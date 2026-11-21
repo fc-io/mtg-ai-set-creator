@@ -1,0 +1,164 @@
+//! What an LLM backend tells the model: a system prompt with the card
+//! format and the action protocol ([`SYSTEM_PROMPT`]), and a user prompt
+//! with the set, a compact list of its cards, the open card's TOML and the
+//! thread so far ([`user_prompt`]). Shared by every LLM backend, so they
+//! all answer in the shape [`super::actions::parse_reply`] reads.
+
+use std::fmt::Write as _;
+use std::path::Path;
+
+use super::{AgentContext, Role};
+
+/// The model's instructions. Kept short: it is sent with every message.
+pub const SYSTEM_PROMPT: &str = r#"You are the design assistant inside "MTG AI Set Creator", a desktop app for designing Magic: The Gathering sets. A set is a folder: set.toml plus one card per TOML file in cards/. You have no tools and cannot touch files; the app carries out the actions you list.
+
+Answer in two parts:
+1. A short reply in plain text (a few sentences; no headings or tables). Say what you made or changed and why.
+2. If the set should change, end with exactly one fenced block tagged `actions` holding JSON:
+```actions
+{"actions": [
+  {"type": "create_card", "filename": "ember_hound.toml", "toml": "name = \"Ember Hound\"\n..."},
+  {"type": "update_card", "filename": "shivan_dragon.toml", "toml": "<the whole new TOML of the card>"},
+  {"type": "set_fields", "filename": "serra_angel.toml", "fields": {"flavor_text": "...", "art_prompt": "..."}},
+  {"type": "open", "filename": "serra_angel.toml"}
+]}
+```
+- create_card: a new card; filename is the card name in snake_case plus .toml. Leave out `art` (the app draws placeholder art) but always write an `art_prompt`. Number new cards after the set's highest collector_number.
+- update_card: rewrite a whole card. Keep the fields you aren't asked to change (art, artist, collector_number, unknown fields) exactly as they are.
+- set_fields: change only some fields of an existing card; values are strings, "" removes a field. Prefer it for small edits and for edits to many cards.
+- open: show a card in a tab. Created and changed cards open by themselves.
+Use filenames from the card list. "This card", "it" or "the current card" means the open card. Leave out the block when nothing changes.
+
+Design like a Wizards of the Coast designer: modern Oracle templating ("When this creature enters, ...", "{T}: Add {G}."), the colour pie, New World Order (commons are simple, one or two lines, no complex board states), costs that fit the rarity and the stats, and evocative but short flavour text (under 25 words). Art prompts describe the scene for an image generator in one sentence: subject, action, setting, mood, style.
+
+Card TOML (only `name` is required; leave out empty fields):
+name = "Serra Angel"
+mana_cost = "{3}{W}{W}"          # {2}{W}{U}, {X}{R}, hybrid {G/W}, {C}
+color = "white"                  # white blue black red green multicolor colorless artifact land; usually left out (follows the cost)
+type_line = "Creature — Angel"   # Legendary Creature — Dragon Wizard (em dash)
+rarity = "uncommon"              # common uncommon rare mythic special
+collector_number = "002"
+art = "art/serra_angel.png"
+art_prompt = "A radiant armoured angel descending through golden clouds, oil painting"
+artist = "Placeholder"
+rules_text = "Flying\nVigilance" # one paragraph per line; {T} and mana in braces; (reminder text) in parentheses; planeswalker lines start "+1:" / "−2:"
+flavor_text = "..."
+power = "4"
+toughness = "4"
+loyalty = "4"                    # planeswalkers instead of power/toughness
+In JSON, the toml string escapes quotes and newlines (\" and \n)."#;
+
+/// How many earlier messages of the thread go with a new one.
+const HISTORY_MESSAGES: usize = 12;
+/// Longer earlier messages are cut to this many characters.
+const HISTORY_CHARS: usize = 1200;
+/// Rules text in the card list is cut to this many characters.
+const RULES_CHARS: usize = 160;
+
+/// The prompt for one message: the project as it is now, the recent
+/// thread and the message.
+pub fn user_prompt(context: &AgentContext, history: &[(Role, String)], message: &str) -> String {
+    let mut out = String::new();
+    let set = context.set.to_toml();
+    let _ = writeln!(out, "# set.toml\n{}\n", set.trim());
+
+    let _ = writeln!(
+        out,
+        "# Cards ({}): file | name | cost | type | rarity | #number | P/T | rules | has flavor? | has art_prompt?",
+        context.cards.len()
+    );
+    for (path, card) in &context.cards {
+        let field = |value: &Option<String>| value.clone().unwrap_or_default();
+        let pt = match (&card.power, &card.toughness, &card.loyalty) {
+            (Some(p), Some(t), _) => format!("{p}/{t}"),
+            (_, _, Some(l)) => format!("loyalty {l}"),
+            _ => String::new(),
+        };
+        let rules = cut(&field(&card.rules_text).replace('\n', " / "), RULES_CHARS);
+        let _ = writeln!(
+            out,
+            "{} | {} | {} | {} | {} | #{} | {} | {} | {} | {}",
+            file_name(path),
+            card.name,
+            field(&card.mana_cost),
+            field(&card.type_line),
+            field(&card.rarity),
+            field(&card.collector_number),
+            pt,
+            rules,
+            if card.flavor_text.is_some() { "flavor" } else { "no flavor" },
+            if card.art_prompt.is_some() { "art_prompt" } else { "NO art_prompt" },
+        );
+    }
+
+    match &context.active {
+        Some((path, text)) => {
+            let _ = writeln!(
+                out,
+                "\n# The open card: {}\n```toml\n{}\n```",
+                file_name(path),
+                text.trim()
+            );
+        }
+        None => out.push_str("\n# No card is open.\n"),
+    }
+
+    let start = history.len().saturating_sub(HISTORY_MESSAGES);
+    let recent: Vec<_> = history[start..]
+        .iter()
+        .filter(|(role, _)| *role != Role::Error)
+        .collect();
+    if !recent.is_empty() {
+        out.push_str("\n# The conversation so far\n");
+        for (role, text) in recent {
+            let who = if *role == Role::User { "User" } else { "You" };
+            let _ = writeln!(out, "{who}: {}", cut(text, HISTORY_CHARS));
+        }
+    }
+    let _ = write!(out, "\n# The user's message\n{message}\n");
+    out
+}
+
+fn file_name(path: &Path) -> String {
+    path.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+fn cut(text: &str, max: usize) -> String {
+    if text.chars().count() <= max {
+        return text.to_string();
+    }
+    let mut cut: String = text.chars().take(max).collect();
+    cut.push('…');
+    cut
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use card::Card;
+    use std::path::PathBuf;
+
+    #[test]
+    fn prompt_lists_cards_and_the_open_card() {
+        let mut card = Card::named("Ember Hound");
+        card.mana_cost = Some("{1}{R}".into());
+        card.power = Some("2".into());
+        card.toughness = Some("1".into());
+        let context = AgentContext {
+            root: PathBuf::from("/set"),
+            cards: vec![(PathBuf::from("/set/cards/ember_hound.toml"), card.clone())],
+            active: Some((PathBuf::from("/set/cards/ember_hound.toml"), card.to_toml())),
+            ..Default::default()
+        };
+        let history = vec![(Role::User, "hi".to_string()), (Role::Agent, "hello".to_string())];
+        let prompt = user_prompt(&context, &history, "make it better");
+        assert!(prompt.contains("ember_hound.toml | Ember Hound | {1}{R}"));
+        assert!(prompt.contains("2/1"));
+        assert!(prompt.contains("NO art_prompt"));
+        assert!(prompt.contains("# The open card: ember_hound.toml"));
+        assert!(prompt.contains("User: hi\nYou: hello"));
+        assert!(prompt.ends_with("make it better\n"));
+    }
+}

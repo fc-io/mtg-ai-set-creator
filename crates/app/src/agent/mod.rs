@@ -1,19 +1,33 @@
 //! The agent: a chat in the right dock ([`panel`]) about the open set,
-//! answered by an [`AgentBackend`]. The only backend so far is a stub that
-//! understands a few phrasings ([`stub`]); a real LLM backend implements
-//! the same trait and is passed to [`panel::AgentPanel::new`].
+//! answered by an [`AgentBackend`]: the locally installed Claude Code CLI
+//! ([`claude_cli`]) when there is one, otherwise a stub that understands a
+//! few phrasings ([`stub`]). [`choose_backend`] picks one; `docs/agent.md`
+//! says how to add another.
 //!
 //! A backend never touches the window: it answers with text and a list of
 //! [`AgentAction`]s, which the workspace carries out (writing card files,
 //! opening tabs), so every backend edits the project the same way.
 
+pub mod actions;
+pub mod claude_cli;
 pub mod panel;
+pub mod prompt;
 pub mod stub;
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use card::{Card, SetMeta};
+use futures::channel::mpsc::UnboundedSender;
 use futures::future::BoxFuture;
+
+/// A change the workspace made for the agent, shown as a chip in the chat.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Applied {
+    /// "Created", "Updated" or "Opened".
+    pub verb: &'static str,
+    pub path: PathBuf,
+}
 
 /// What a backend knows when it answers: the set, its cards as they are
 /// on disk, and the card in the active tab.
@@ -50,6 +64,9 @@ pub enum AgentAction {
 pub struct AgentReply {
     pub text: String,
     pub actions: Vec<AgentAction>,
+    /// Problems with what the backend asked for (an action whose TOML
+    /// doesn't parse), shown in the chat as errors.
+    pub errors: Vec<String>,
 }
 
 impl AgentReply {
@@ -57,20 +74,59 @@ impl AgentReply {
         Self {
             text: text.into(),
             actions: Vec::new(),
+            errors: Vec::new(),
         }
     }
 }
 
+/// Who said a message in the thread.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Role {
+    User,
+    Agent,
+    Error,
+}
+
+/// One message to a backend: the project as it is now, the thread so far
+/// (oldest first, without `message`) and somewhere to stream the answer.
+pub struct AgentRequest {
+    pub context: AgentContext,
+    pub message: String,
+    pub history: Vec<(Role, String)>,
+    /// The answer's text as it arrives, in pieces. Backends that can't
+    /// stream ignore it; the panel shows the final [`AgentReply`] either way.
+    pub stream: Option<UnboundedSender<String>>,
+}
+
 /// Answers the user's messages. `reply` runs off the main thread; it may
 /// take as long as it needs (a network call), and may write files of its
-/// own, such as generated art, under `context.root`.
+/// own, such as generated art, under `context.root`. Dropping the future
+/// cancels the answer (the panel's Stop button), so a backend must clean
+/// up on drop (kill its child process, abort its request).
 pub trait AgentBackend: Send + Sync + 'static {
     /// Shown in the panel's header.
     fn name(&self) -> &str;
 
-    fn reply(
-        &self,
-        context: AgentContext,
-        message: String,
-    ) -> BoxFuture<'static, anyhow::Result<AgentReply>>;
+    /// The panel's first message.
+    fn greeting(&self) -> &str {
+        "Hi! Ask me to design new cards, rework the open card, write flavor text or fill in art prompts."
+    }
+
+    fn reply(&self, request: AgentRequest) -> BoxFuture<'static, anyhow::Result<AgentReply>>;
+}
+
+/// The backend to use: `MTG_AGENT=stub` forces the stub, `MTG_AGENT=claude`
+/// the Claude CLI; otherwise the Claude CLI when `claude` is installed,
+/// else the stub.
+pub fn choose_backend() -> Arc<dyn AgentBackend> {
+    let wanted = std::env::var("MTG_AGENT").unwrap_or_default().to_lowercase();
+    if wanted != "stub" {
+        if let Some(backend) = claude_cli::ClaudeCliBackend::detect() {
+            return Arc::new(backend);
+        }
+        if wanted == "claude" {
+            eprintln!("MTG_AGENT=claude, but no `claude` executable was found; using the stub");
+        }
+    }
+    Arc::new(stub::StubBackend)
 }

@@ -17,7 +17,7 @@ use gpui_kit::*;
 use notify::Watcher as _;
 
 use crate::agent::panel::AgentPanel;
-use crate::agent::{AgentAction, AgentBackend, AgentContext};
+use crate::agent::{AgentAction, AgentBackend, AgentContext, Applied};
 use crate::card_tab::CardTab;
 use crate::project::{self, Entry, Project};
 use crate::set_overview::{OverviewEvent, SetOverview};
@@ -145,6 +145,8 @@ impl Workspace {
             .collect();
         self.refresh_entries_from(cx);
         self.watch(window, cx);
+        self.agent
+            .update(cx, |agent, cx| agent.set_project(root.clone(), cx));
         let title = format!("{} — MTG AI Set Creator", self.project.read(cx).display_name());
         window.set_window_title(&title);
         if let Some(first) = files::card_files(&root).into_iter().next() {
@@ -404,20 +406,22 @@ impl Workspace {
         }
     }
 
-    /// Carries out what the agent's reply asks for.
+    /// Carries out what the agent's reply asks for, and says what it did.
     pub fn apply_agent_actions(
         &mut self,
         actions: Vec<AgentAction>,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> anyhow::Result<()> {
+    ) -> anyhow::Result<Vec<Applied>> {
         let root = self.root(cx);
+        let mut applied = Vec::new();
         for action in actions {
             match action {
                 AgentAction::CreateCard(card) => {
                     let path = files::create_card(&root, &card)?;
                     self.refresh_entries_from(cx);
-                    self.open_path(path, window, cx);
+                    self.open_path(path.clone(), window, cx);
+                    applied.push(Applied { verb: "Created", path });
                 }
                 AgentAction::UpdateCard { path, text } => {
                     let open = self.tabs.iter().find_map(|tab| match tab {
@@ -428,13 +432,17 @@ impl Workspace {
                         Some(tab) => tab.update(cx, |tab, cx| tab.set_text(&text, window, cx)),
                         None => files::atomic_write(&path, &text)?,
                     }
-                    self.open_path(path, window, cx);
+                    self.open_path(path.clone(), window, cx);
+                    applied.push(Applied { verb: "Updated", path });
                 }
-                AgentAction::Open(path) => self.open_path(path, window, cx),
+                AgentAction::Open(path) => {
+                    self.open_path(path.clone(), window, cx);
+                    applied.push(Applied { verb: "Opened", path });
+                }
             }
         }
         cx.notify();
-        Ok(())
+        Ok(applied)
     }
 
     fn new_card(&mut self, window: &mut Window, cx: &mut Context<Self>) {

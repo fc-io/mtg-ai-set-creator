@@ -8,7 +8,7 @@ use card::{Card, Frame, art, mana, project};
 use futures::FutureExt as _;
 use futures::future::BoxFuture;
 
-use super::{AgentAction, AgentBackend, AgentContext, AgentReply};
+use super::{AgentAction, AgentBackend, AgentContext, AgentReply, AgentRequest};
 
 pub struct StubBackend;
 
@@ -17,12 +17,12 @@ impl AgentBackend for StubBackend {
         "Stub agent"
     }
 
-    fn reply(
-        &self,
-        context: AgentContext,
-        message: String,
-    ) -> BoxFuture<'static, anyhow::Result<AgentReply>> {
-        async move { Ok(answer(&context, &message)) }.boxed()
+    fn greeting(&self) -> &str {
+        "Hi! I can create and edit cards in this set. Say “help” to see what I understand."
+    }
+
+    fn reply(&self, request: AgentRequest) -> BoxFuture<'static, anyhow::Result<AgentReply>> {
+        async move { Ok(answer(&request.context, &request.message)) }.boxed()
     }
 }
 
@@ -101,6 +101,7 @@ pub fn answer(context: &AgentContext, message: &str) -> AgentReply {
             return AgentReply {
                 text: format!("Opened {}.", card.name),
                 actions: vec![AgentAction::Open(path.clone())],
+                ..Default::default()
             };
         }
     }
@@ -275,6 +276,7 @@ fn create(context: &AgentContext, message: &str) -> AgentReply {
     AgentReply {
         text: summary,
         actions: vec![AgentAction::CreateCard(card)],
+        ..Default::default()
     }
 }
 
@@ -406,6 +408,7 @@ fn edit(context: &AgentContext, message: &str) -> Option<AgentReply> {
             path,
             text: card.to_toml(),
         }],
+        ..Default::default()
     })
 }
 

@@ -1,35 +1,60 @@
 //! The agent panel in the right dock: the thread's messages, newest at the
-//! bottom, and the composer, where enter sends.
+//! bottom, and the composer, where enter sends and shift-enter starts a new
+//! line. While the backend answers, its text streams into the thread with
+//! animated dots, and Stop cancels it. What the answer changed shows as
+//! chips ("Created cards/ember_hound.toml") that open the card. Each
+//! project keeps its own thread while the app runs.
 
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
-use gpui_kit::component::input::{Input, InputEvent, InputState};
+use futures::StreamExt as _;
+use gpui_kit::component::input::{InputEvent, Textarea, TextareaState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{AgentBackend, AgentReply};
+use super::{AgentBackend, AgentReply, AgentRequest, Applied, Role, actions};
 use crate::theme;
 use crate::workspace::Workspace;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Role {
-    User,
-    Agent,
-    Error,
-}
+/// How often the thinking dots move.
+const DOTS_INTERVAL: Duration = Duration::from_millis(250);
 
 struct Message {
     role: Role,
     text: SharedString,
+    applied: Vec<Applied>,
+}
+
+impl Message {
+    fn new(role: Role, text: impl Into<SharedString>) -> Self {
+        Self {
+            role,
+            text: text.into(),
+            applied: Vec::new(),
+        }
+    }
 }
 
 pub struct AgentPanel {
     backend: Arc<dyn AgentBackend>,
     workspace: WeakEntity<Workspace>,
+    /// The open project, whose thread `messages` is.
+    root: Option<PathBuf>,
     messages: Vec<Message>,
-    composer: Entity<InputState>,
+    /// The threads of projects open earlier in this run.
+    threads: HashMap<PathBuf, Vec<Message>>,
+    composer: Entity<TextareaState>,
     scroll: ScrollHandle,
+    /// The answer being waited for; dropping it cancels the backend.
     pending: Option<Task<()>>,
+    /// The answer's text so far, while it streams.
+    streamed: String,
+    dots: usize,
+    _stream_task: Option<Task<()>>,
+    _dots_task: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -41,28 +66,34 @@ impl AgentPanel {
         cx: &mut Context<Self>,
     ) -> Self {
         let composer = cx.new(|cx| {
-            InputState::new(window, cx).placeholder("Ask the agent… (try “help”)")
+            TextareaState::new(window, cx)
+                .placeholder("Ask the agent…")
+                .submit_on_enter(true)
+                .auto_grow(1, 8)
         });
         let subscriptions = vec![cx.subscribe_in(
             &composer,
             window,
             |this, _, event: &InputEvent, window, cx| {
-                if let InputEvent::PressEnter { .. } = event {
+                if let InputEvent::PressEnter { shift: false, .. } = event {
                     this.send(window, cx);
                 }
             },
         )];
+        let greeting = Message::new(Role::Agent, backend.greeting().to_string());
         Self {
             backend,
             workspace,
-            messages: vec![Message {
-                role: Role::Agent,
-                text: "Hi! I can create and edit cards in this set. Say “help” to see what I understand."
-                    .into(),
-            }],
+            root: None,
+            messages: vec![greeting],
+            threads: HashMap::new(),
             composer,
             scroll: ScrollHandle::new(),
             pending: None,
+            streamed: String::new(),
+            dots: 0,
+            _stream_task: None,
+            _dots_task: None,
             _subscriptions: subscriptions,
         }
     }
@@ -71,19 +102,31 @@ impl AgentPanel {
         self.composer.update(cx, |composer, cx| composer.focus(window, cx));
     }
 
-    /// Sends the composer's text to the backend, and carries out the
-    /// actions of its reply.
+    /// Switches to the thread of the project at `root`, cancelling an
+    /// answer about the previous one.
+    pub fn set_project(&mut self, root: PathBuf, cx: &mut Context<Self>) {
+        if self.root.as_ref() == Some(&root) {
+            return;
+        }
+        self.cancel(cx);
+        let thread = self
+            .threads
+            .remove(&root)
+            .unwrap_or_else(|| vec![Message::new(Role::Agent, self.backend.greeting().to_string())]);
+        let previous = std::mem::replace(&mut self.messages, thread);
+        if let Some(old) = self.root.replace(root) {
+            self.threads.insert(old, previous);
+        }
+        cx.notify();
+    }
+
+    /// Sends the composer's text to the backend, streams its answer and
+    /// carries out the answer's actions.
     fn send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let message = self.composer.read(cx).value().trim().to_string();
         if message.is_empty() || self.pending.is_some() {
             return;
         }
-        self.composer
-            .update(cx, |composer, cx| composer.set_value("", window, cx));
-        self.messages.push(Message {
-            role: Role::User,
-            text: message.clone().into(),
-        });
         let Some(context) = self
             .workspace
             .read_with(cx, |workspace, cx| workspace.agent_context(cx))
@@ -91,17 +134,79 @@ impl AgentPanel {
         else {
             return;
         };
-        let reply = self.backend.reply(context, message);
+        self.composer
+            .update(cx, |composer, cx| composer.set_value("", window, cx));
+        let history = self
+            .messages
+            .iter()
+            .skip(1)
+            .map(|message| (message.role, message.text.to_string()))
+            .collect();
+        self.messages.push(Message::new(Role::User, message.clone()));
+
+        let (stream, mut chunks) = futures::channel::mpsc::unbounded();
+        let reply = self.backend.reply(AgentRequest {
+            context,
+            message,
+            history,
+            stream: Some(stream),
+        });
         let reply = cx.background_spawn(reply);
+        self.streamed.clear();
         self.pending = Some(cx.spawn_in(window, async move |this, cx| {
             let reply = reply.await;
             this.update_in(cx, |this, window, cx| {
-                this.pending = None;
+                this.finish_waiting();
                 this.receive(reply, window, cx);
             })
             .ok();
         }));
+        self._stream_task = Some(cx.spawn(async move |this, cx| {
+            while let Some(chunk) = chunks.next().await {
+                let alive = this.update(cx, |this, cx| {
+                    this.streamed.push_str(&chunk);
+                    this.scroll.scroll_to_bottom();
+                    cx.notify();
+                });
+                if alive.is_err() {
+                    break;
+                }
+            }
+        }));
+        self._dots_task = Some(cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(DOTS_INTERVAL).await;
+                let alive = this.update(cx, |this, cx| {
+                    this.dots = this.dots.wrapping_add(1);
+                    cx.notify();
+                });
+                if alive.is_err() {
+                    break;
+                }
+            }
+        }));
         self.scroll.scroll_to_bottom();
+        cx.notify();
+    }
+
+    fn finish_waiting(&mut self) {
+        self.pending = None;
+        self._stream_task = None;
+        self._dots_task = None;
+        self.streamed.clear();
+    }
+
+    /// Stops waiting for the answer; dropping its task stops the backend.
+    fn cancel(&mut self, cx: &mut Context<Self>) {
+        if self.pending.is_none() {
+            return;
+        }
+        let partial = actions::visible_text(&self.streamed).to_string();
+        self.finish_waiting();
+        if !partial.is_empty() {
+            self.messages.push(Message::new(Role::Agent, partial));
+        }
+        self.messages.push(Message::new(Role::Error, "Stopped."));
         cx.notify();
     }
 
@@ -113,24 +218,32 @@ impl AgentPanel {
     ) {
         match reply {
             Ok(reply) => {
-                self.messages.push(Message {
-                    role: Role::Agent,
-                    text: reply.text.into(),
-                });
+                let mut message = Message::new(Role::Agent, reply.text);
                 let result = self.workspace.update(cx, |workspace, cx| {
                     workspace.apply_agent_actions(reply.actions, window, cx)
                 });
-                if let Ok(Err(err)) = result {
-                    self.messages.push(Message {
-                        role: Role::Error,
-                        text: format!("Couldn't apply that: {err}").into(),
-                    });
+                let failed = match result {
+                    Ok(Ok(applied)) => {
+                        message.applied = applied;
+                        None
+                    }
+                    Ok(Err(err)) => Some(err),
+                    Err(_) => None,
+                };
+                if !message.text.is_empty() || !message.applied.is_empty() {
+                    self.messages.push(message);
+                }
+                for error in reply.errors {
+                    self.messages.push(Message::new(Role::Error, error));
+                }
+                if let Some(err) = failed {
+                    self.messages
+                        .push(Message::new(Role::Error, format!("Couldn't apply that: {err}")));
                 }
             }
-            Err(err) => self.messages.push(Message {
-                role: Role::Error,
-                text: format!("The agent failed: {err}").into(),
-            }),
+            Err(err) => self
+                .messages
+                .push(Message::new(Role::Error, format!("The agent failed: {err:#}"))),
         }
         // Opening a card moves the focus to it; keep the conversation going.
         self.focus(window, cx);
@@ -138,26 +251,116 @@ impl AgentPanel {
         cx.notify();
     }
 
-    fn render_message(&self, ix: usize, message: &Message, cx: &App) -> impl IntoElement {
+    fn relative<'a>(&self, path: &'a Path) -> std::borrow::Cow<'a, str> {
+        match &self.root {
+            Some(root) => path.strip_prefix(root).unwrap_or(path).to_string_lossy(),
+            None => path.to_string_lossy(),
+        }
+    }
+
+    fn render_chip(&self, id: (usize, usize), applied: &Applied, cx: &mut Context<Self>) -> Stateful<Div> {
         let colors = theme::colors(cx);
-        let user = message.role == Role::User;
+        let path = applied.path.clone();
         div()
-            .id(("message", ix))
+            .id(("chip", id.0 * 1000 + id.1))
             .flex()
-            .flex_col()
-            .when(user, |el| el.items_end())
-            .child(
-                div()
-                    .text_size(theme::TEXT_UI_SM_SIZE)
-                    .text_color(colors.text_placeholder)
-                    .mb_0p5()
-                    .child(match message.role {
-                        Role::User => "You",
-                        Role::Agent => "Agent",
-                        Role::Error => "Error",
-                    }),
-            )
-            .child(
+            .flex_row()
+            .items_center()
+            .gap_1()
+            .px_1p5()
+            .py_0p5()
+            .rounded(px(4.))
+            .border_1()
+            .border_color(colors.border)
+            .bg(colors.element_background)
+            .text_size(theme::TEXT_UI_SM_SIZE)
+            .text_color(colors.text_muted)
+            .cursor_pointer()
+            .hover(|el| el.bg(colors.ghost_element_hover).text_color(colors.text))
+            .child(div().text_color(colors.border_focused).child(match applied.verb {
+                "Created" => "+",
+                "Updated" => "✎",
+                _ => "→",
+            }))
+            .child(format!("{} {}", applied.verb, self.relative(&applied.path)))
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.workspace
+                    .update(cx, |workspace, cx| workspace.open_path(path.clone(), window, cx))
+                    .ok();
+            }))
+    }
+
+    fn render_message(&self, ix: usize, message: &Message, cx: &mut Context<Self>) -> Stateful<Div> {
+        let chips: Vec<_> = message
+            .applied
+            .iter()
+            .enumerate()
+            .map(|(chip, applied)| self.render_chip((ix, chip), applied, cx))
+            .collect();
+        bubble(ix, message.role, &message.text, cx)
+            .when(!chips.is_empty(), |el| {
+                el.child(div().flex().flex_row().flex_wrap().gap_1().mt_1().children(chips))
+            })
+    }
+
+    /// The answer while it is on its way: the text so far and the dots.
+    fn render_pending(&self, cx: &App) -> Stateful<Div> {
+        let colors = theme::colors(cx);
+        let text = actions::visible_text(&self.streamed);
+        let dots = div().flex().flex_row().items_center().gap_1().children((0..3).map(|dot| {
+            let lit = self.dots % 4 == dot;
+            div()
+                .size(px(6.))
+                .rounded_full()
+                .bg(colors.text_muted)
+                .opacity(if lit { 1.0 } else { 0.3 })
+        }));
+        let status = div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap_2()
+            .text_size(theme::TEXT_UI_SM_SIZE)
+            .text_color(colors.text_placeholder)
+            .child(dots)
+            .child(if text.is_empty() && self.streamed.is_empty() {
+                "Thinking"
+            } else if text.len() < self.streamed.trim().len() {
+                "Preparing changes"
+            } else {
+                "Writing"
+            });
+        let el = if text.is_empty() {
+            div().id("agent-pending")
+        } else {
+            bubble(usize::MAX, Role::Agent, text, cx)
+        };
+        el.child(div().mt_1().child(status))
+    }
+}
+
+/// A message's label and bubble.
+fn bubble(ix: usize, role: Role, text: &str, cx: &App) -> Stateful<Div> {
+    let colors = theme::colors(cx);
+    let user = role == Role::User;
+    div()
+        .id(("message", ix))
+        .flex()
+        .flex_col()
+        .when(user, |el| el.items_end())
+        .child(
+            div()
+                .text_size(theme::TEXT_UI_SM_SIZE)
+                .text_color(colors.text_placeholder)
+                .mb_0p5()
+                .child(match role {
+                    Role::User => "You",
+                    Role::Agent => "Agent",
+                    Role::Error => "Error",
+                }),
+        )
+        .when(!text.is_empty(), |el| {
+            el.child(
                 div()
                     .max_w(relative(0.92))
                     .px_2()
@@ -165,39 +368,49 @@ impl AgentPanel {
                     .rounded(px(6.))
                     .text_size(theme::TEXT_UI_SIZE)
                     .line_height(relative(1.45))
-                    .when(user, |el| {
-                        el.bg(colors.ghost_element_selected)
-                            .text_color(colors.text)
-                    })
-                    .when(message.role == Role::Agent, |el| {
+                    .when(user, |el| el.bg(colors.ghost_element_selected).text_color(colors.text))
+                    .when(role == Role::Agent, |el| {
                         el.bg(colors.element_background)
                             .border_1()
                             .border_color(colors.border_variant)
                             .text_color(colors.text)
                     })
-                    .when(message.role == Role::Error, |el| {
-                        el.text_color(colors.error)
-                    })
+                    .when(role == Role::Error, |el| el.text_color(colors.error))
                     .children(
-                        message
-                            .text
-                            .split('\n')
-                            .map(|line| div().child(line.replace("**", "")))
+                        text.split('\n')
+                            .map(|line| div().min_h(px(8.)).child(line.replace("**", "")))
                             .collect::<Vec<_>>(),
                     ),
             )
-    }
+        })
 }
 
 impl Render for AgentPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
-        let messages: Vec<_> = self
-            .messages
-            .iter()
-            .enumerate()
-            .map(|(ix, message)| self.render_message(ix, message, cx).into_any_element())
+        let waiting = self.pending.is_some();
+        let messages: Vec<_> = (0..self.messages.len())
+            .map(|ix| self.render_message(ix, &self.messages[ix], cx).into_any_element())
             .collect();
+        let button = div()
+            .id("agent-send")
+            .px_2()
+            .py_0p5()
+            .rounded(px(4.))
+            .border_1()
+            .border_color(colors.border)
+            .text_size(theme::TEXT_UI_SM_SIZE)
+            .text_color(colors.text)
+            .cursor_pointer()
+            .hover(|el| el.bg(colors.ghost_element_hover))
+            .child(if waiting { "■ Stop" } else { "Send ⏎" })
+            .on_click(cx.listener(|this, _, window, cx| {
+                if this.pending.is_some() {
+                    this.cancel(cx);
+                } else {
+                    this.send(window, cx);
+                }
+            }));
         div()
             .flex()
             .flex_col()
@@ -217,7 +430,12 @@ impl Render for AgentPanel {
                     .child(div().text_color(colors.text).child("Agent"))
                     .child(
                         div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap_1p5()
                             .text_color(colors.text_placeholder)
+                            .child(div().size(px(6.)).rounded_full().bg(colors.border_focused))
                             .child(self.backend.name().to_string()),
                     ),
             )
@@ -233,21 +451,28 @@ impl Render for AgentPanel {
                     .flex_col()
                     .gap_3()
                     .children(messages)
-                    .when(self.pending.is_some(), |el| {
-                        el.child(
-                            div()
-                                .text_size(theme::TEXT_UI_SM_SIZE)
-                                .text_color(colors.text_placeholder)
-                                .child("Thinking…"),
-                        )
-                    }),
+                    .when(waiting, |el| el.child(self.render_pending(cx))),
             )
             .child(
                 div()
                     .p_2()
                     .border_t_1()
                     .border_color(colors.border_variant)
-                    .child(Input::new(&self.composer)),
+                    .flex()
+                    .flex_col()
+                    .gap_1p5()
+                    .child(Textarea::new(&self.composer))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .justify_between()
+                            .text_size(theme::TEXT_UI_SM_SIZE)
+                            .text_color(colors.text_placeholder)
+                            .child("⏎ send · ⇧⏎ new line")
+                            .child(button),
+                    ),
             )
     }
 }

@@ -19,11 +19,8 @@ mod theme;
 mod workspace;
 
 use std::path::PathBuf;
-use std::sync::Arc;
-
 use gpui_kit::*;
 
-use crate::agent::stub::StubBackend;
 use crate::workspace::{
     ActivateNextTab, ActivatePreviousTab, CloseActiveTab, ExportCardImages, ExportCockatrice,
     FocusAgent, NewCard, OpenFolder, Quit, ToggleCardView, ToggleLeftDock, ToggleRightDock,
@@ -168,7 +165,7 @@ fn main() {
             ..Default::default()
         };
         let (_window, _workspace) = gpui_kit::open_window(options, cx, |window, cx| {
-            cx.new(|cx| Workspace::new(root, Arc::new(StubBackend), window, cx))
+            cx.new(|cx| Workspace::new(root, agent::choose_backend(), window, cx))
         })
         .expect("failed to open the window");
         #[cfg(feature = "screenshot")]
