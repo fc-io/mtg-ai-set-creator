@@ -1,0 +1,168 @@
+# Card rendering
+
+The design for drawing a card as one finished image: what Cockatrice does,
+the layout we draw to, and the plan. Phases 1 and 2 live in
+`crates/card_render` ("Status" at the end); the app doesn't use it yet.
+
+Sources: Cockatrice `b5e5ba1` (2026-11-20), cockatrice.github.io (just the
+landing page plus Doxygen output, nothing on rendering), MSE
+Full-Magic-Pack (`data/magic-m15.mse-style/style`), Card Conjurer (Investigamer fork,
+`js/frames/packM15Regular-1.js`, `js/creator-23.js`), andrewgioia/mana. Our code: `crates/app/src/card_preview.rs`,
+`card_style.rs`, `render.rs` @ `eb809ef`.
+
+## (a) What Cockatrice does
+
+**The model, confirmed from the code:** Cockatrice never lays out a card. It always shows a complete
+scanned card image (from local disk or a URL). When there is no image, it paints a flat colour fill
+with the card name in plain text. It has no frame, mana or text-box code at all.
+
+| Topic | File / symbol | Detail |
+|---|---|---|
+| Logical card size | `cockatrice/src/game_graphics/card_dimensions.h` | `constexpr int WIDTH = 72; HEIGHT = 102;` (scene units; the ratio 0.706 is slightly off the real 63/88 = 0.716) |
+| Widget aspect | `interface/widgets/cards/card_info_picture_widget.h:34` | `static constexpr qreal ASPECT_RATIO = 1.396;` (88/63 = 1.397) |
+| Corner radius | `game_graphics/board/abstract_card_item.cpp:128`, `card_info_picture_widget.cpp:245` | `0.05 * width`, only if the `roundCardCorners` setting is on; the image is clipped with `QPainterPath::addRoundedRect` + `setClipPath` |
+| Paint | `AbstractCardItem::paintPicture` (`abstract_card_item.cpp:206`) | asks `CardPictureLoader::getPixmap(pixmap, card, translatedSize.toSize())`, so the pixmap is requested at the exact on-screen pixel size (`getTranslatedSize` maps through `combinedTransform`, so zoom is included); skips loading if `width <= 10`; `drawPixmap(boundingRect(), pixmap, …)` inside the rounded clip |
+| Fallback | same, lines 234–258 + `cacheBgColor()` (l. 444) | `painter->setBrush(bgColor); drawPath(shape())`, then the name in white on an opaque black background, at `3*scale` px inset, `AlignTop\|AlignLeft\|TextWrapAnywhere`, font `themeManager->appFont(AppFont::CardText)` at `cardTextMaxSize()*scale` px. Colours: B `(0,0,0)`, U `(0,140,180)`, W `(255,250,140)`, R `(230,0,0)`, G `(0,160,0)`, M `(250,190,30)`, else `(230,230,230)` |
+| Size cache | `CardPictureLoader::getPixmap` (`interface/card_picture_loader/card_picture_loader.cpp:158`) | Two-level `QPixmapCache`: full-res under `key`; scaled copy under `key + "_" + WxH`. Scaling is `bigPixmap.scaled(size*dpr, Qt::KeepAspectRatio, Qt::SmoothTransformation)` with `setDevicePixelRatio(dpr)`. A null pixmap caches failures, retried after `RETRY_FAILED_CARDS_SECS = 300` |
+| Cache key | `libcockatrice_card/.../exact_card.cpp:57` | `"card_" + name + "_" + printingUuid` |
+| Cache size | `libcockatrice_settings/.../cache_storage_settings.h:13` | `PIXMAPCACHE_SIZE_DEFAULT 2048` (MB); optional on-disk cache (`FILESYSTEM_CACHE` → `saveCardImageToLocalStorage`) |
+| Detail widget | `CardInfoPictureWidget::paintEvent` (`card_info_picture_widget.cpp:207`) | rescales again to the widget's physical size (`size()*dpr`, KeepAspectRatio, Smooth), centres it, clips it to radius `0.05*targetW` |
+| Local lookup | `card_picture_loader_local.cpp:136` `tryLoadCardImageFromDisk` + `card_picture_loader_local_schemes.h` | For each name variant, tried in order: the recursive **CUSTOM** index (`picsPath + "/CUSTOM/"`, `cache_settings.cpp:281`; keyed by both `baseName` and `completeBaseName`), then `pics/<SET>/<variant>`, then `pics/downloadedPics/<SET>/<variant>`, then `pics/downloadedPics/<variant>`. Any extension works (`setDecideFormatFromContent(true)`) |
+| Name variants | `importSchemes()` | in order: `{name}_{providerId}`, `{name}_{set}_{collector}`, `{set}_{collector}_{name}`, `{name}_{set}`, `{name}`; each also tried with `-` in place of `_`. The name is the "corrected name": Windows-reserved characters are stripped (`card_info.cpp:156`) |
+| URL templates | `CardPictureToLoad::transformUrl` (`card_picture_to_load.cpp:260`); defaults in `libcockatrice_settings/.../download_settings.cpp:14-21` | Tokens: `!name!`, `!name_lower!`, `!corrected_name!`, `!setcode!`, `!setname!`, `!sflang!`, `!localizedName!`, `!set:<prop>!`, `!prop:<prop>!`, `!set:uuid_substr_0_1!`. Values are percent-encoded; a template with a missing value is dropped. A per-printing `picurl` is tried first. Default: `https://cards.scryfall.io/large/!prop:side!/!set:uuid_substr_0_1!/!set:uuid_substr_1_1!/!set:uuid!.jpg`, then the Scryfall API by uuid, by multiverse id, Gatherer, then a fuzzy name lookup |
+
+Lessons for us: (1) treat a card as **one finished image**; (2) cache it per exact physical size
+(DPR included) and always downscale from the largest source with a smooth filter; (3) clip it to a rounded rect
+of 0.05 × width (a real card's 1/8″ corner on 63 mm is 0.0504 w; we use 0.048); (4) keep a cheap, obvious
+fallback while the image is being made.
+
+## (b) Proposed architecture
+
+**One renderer, one image.** `render_card(card, set, root) -> RgbaImage` always draws at a fixed
+canonical size, **744 × 1039** (300 dpi; we already use this in `render.rs`), with a 2× variant
+**1488 × 2078** for print and hi-DPI zoom. Every view (preview, zoom, set overview, Cockatrice export)
+shows that image scaled smoothly and clipped to `0.05·w` corners, which is the Cockatrice model.
+The gpui div layout in `card_preview.rs` goes away as a renderer; gpui only shows `img()`.
+
+**`card_image` override.** If a card has `card_image = "path.png"` (a finished card: a scan or an
+MSE/Card Conjurer export), show it unchanged, just like Cockatrice's CUSTOM folder, and export that
+file. Use it when a card has a frame we don't draw (sagas, split, adventure, showcase, full-art lands) or the
+designer has a finished render already. `art` stays the art-window picture for the procedural renderer.
+
+**Layout spec, M15 regular at 744 × 1039 (px, x,y,w,h).** These are measured from two independent
+template specs: Card Conjurer (fractions of 1500×2100) and MSE m15 (375×523 px), both converted.
+They agree to within about 4 px.
+
+| Element | Card Conjurer → 744×1039 | MSE m15 → 744×1039 | Use |
+|---|---|---|---|
+| Black border | full card, ≈ 0.0473 w / 0.034 h inset to frame | – | border 35 px sides, 35 px top, ~50 px bottom incl. collector line |
+| Title text box | 64, 54, 617, 56 | 63, 60, 613, 46 | **64, 56, 616, 50** |
+| Mana cost | right edge 691, centre-y ≈ 80, symbol Ø 35 | right 686, top 58, h 46 | right 688, symbols Ø 35, gap 2, drop shadow (−1, +3) |
+| Art window | 57, 117, 631, 460 | 58, 117, 627, 459 | **57, 117, 630, 460** |
+| Type line text | 64, 588, 617, 56 | 63, 588, 615, 40 | **64, 590, 616, 48** |
+| Set symbol | right 685, centre-y 614, h 43, max w 89 | – | right 685, cy 614, h 43 |
+| Rules text box | 64, 655, 616, 299 | 58, 650, 623, 306 | **64, 655, 616, 299** (inner padding 8) |
+| P/T frame plate | 563, 919, 140, 76 | 542, 926, 161, 83 | **563, 919, 140, 76** |
+| P/T text | 590, 937, 102, 39 | 567, 932, 119, 56 | 590, 937, 102, 39, centred |
+| Collector / artist | 48, 992, 648, 18 | – | 48, 992, 648, 18 (two lines on M15: 980–1015) |
+
+Font sizes (em, px at 744 w): title ≈ 40 (CC 0.0381 h), type ≈ 34 (0.0324 h), rules ≈ 38 max (0.0362 h)
+shrinking to fit, P/T ≈ 39, collector ≈ 18. MSE uses 16/13/14 px at 375 w (≈ 32/26/28 px). The two specs
+use different fonts with different em sizes, so tune the final values against reference overlays (d).
+Store all this as data, e.g. `layouts/m15.toml`, in canonical pixels. Planeswalker, saga and similar
+frames become further layout files.
+
+**Layers (bottom → top), each an asset we own or a procedural fill drawn to that spec:**
+1. border (black/white/silver/borderless) with rounded corners; 2. frame body per colour
+(W U B R G M A L C; gold/hybrid by masked blending of two frames, Card Conjurer-style masks:
+Pinline, Title, Type, Rules, Frame, Border); 3. art image `cover`-fitted into the art window;
+4. title/type bars and text box plates with bevels; 5. legendary crown; 6. P/T plate; 7. text,
+mana symbols, set symbol and collector line.
+Assets go in `assets/frames/m15/<color>_<layer>.png` at 1488×2078 (or SVG), **drawn by us**.
+WotC frame art is copyrighted, and Card Conjurer and MSE ship it without a licence, so we must not copy
+their PNGs; their *coordinates* are just measurements of a public layout. In the meantime our
+current procedural `card::texture` + gradients can fill the same boxes.
+
+**Text.** Use real shaping with embedded fonts. Rules text is laid out as rich text with inline mana
+glyphs sized to cap height. Shrink the font in 0.5 px steps until it fits the box (MSE/Card Conjurer both do this;
+our `fit_text_size` only estimates character counts). Title and type line shrink on one line; flavour is italic
+after a rule; short text is centred vertically.
+
+**Cache (like `QPixmapCache`).** The key is `blake3(card TOML + set meta + art/card_image bytes or
+mtime + layout + RENDERER_VERSION)`. Level 1 is the canonical RgbaImage, in memory (LRU) and on disk
+(`~/Library/Caches/mtg-ai-set-creator/<hash>.png`). Level 2 is `(hash, physical w×h)`, downscaled with
+a Lanczos3/CatmullRom filter (`fast_image_resize` or `image::imageops`), handed to gpui as `Arc<RenderImage>`.
+Render on a background executor and show the old image (or a Cockatrice-style colour plus name
+placeholder) until the new one is ready. An edit invalidates the image by its hash.
+
+**Licences (assets we might use):**
+- andrewgioia/mana: the **font is SIL OFL 1.1** and the CSS/LESS/Sass are MIT, but its README says "All mana,
+  tap, and card type symbol images are copyright Wizards of the Coast". It is fine for a free fan tool under
+  the WotC Fan Content Policy. Its `svg/` folder gives a clean glyph per symbol, which we put on our own coloured
+  circles.
+- Scryfall `/symbology` SVGs and card images: provided free under the Fan Content Policy, but Scryfall's
+  API terms forbid paywalling, plain repackaging/proxying, and altering card images. The symbols are still WotC IP.
+  Better to bundle the mana font than to hotlink Scryfall at runtime. Never use Scryfall images for our custom cards.
+- Beleren and MPlantin are proprietary (MSE's "Magic - Fonts" folder is not redistributable). OFL
+  substitutes: **rules: Crimson Pro or EB Garamond** (Plantin-like old style, with italic);
+  **title/type/P-T: Cinzel Bold, or Spectral SemiBold/Bold** (Beleren-ish wedge serif; Spectral SC
+  for small caps); **collector line: Source Sans 3 / Inter** (in place of Gotham/Relay). All OFL, embeddable with
+  `include_bytes!`. Our current `Palatino` is a macOS system font and can't be bundled.
+- MSE templates and Card Conjurer have no licence file, so use them only as measurement references.
+
+## (c) How to do it in Rust
+
+| Option | Pros | Cons |
+|---|---|---|
+| **A. Keep gpui offscreen** (today's `render.rs`: hidden window, capture, crop) | already works; no new deps | needs a window and Metal (no headless CI); CoreText shaping and font fallback vary by machine, so pixels drift; no real masks or blend modes; shadows/bevels are approximations; text measurement is the hacky `bold_width`; slow per card |
+| **B. Dedicated rasteriser**: `tiny-skia` (paths, gradients, masks, blend modes, AA) + `resvg/usvg` (SVG frames, symbols) + `cosmic-text` (rustybuzz shaping, wrapping, rich spans, italics, glyph cache via swash) + `image`/`fast_image_resize` | pure Rust, CPU, deterministic (embedded fonts, no system fallback), so golden tests are byte-stable on every OS and in CI; runs on any thread; exact layout boxes; the same code produces export and preview | new crate (~1.5–2.5k LOC); we write our own text fitting; 1488×2078 renders take ~20–60 ms per card, which the cache hides |
+| C. `fontdue` / `ab_glyph` instead of cosmic-text | smaller, simpler | no shaping (no kerning/ligatures beyond basic kern tables) and no line breaking, so more of our own code |
+
+**Recommendation: B.** Make a new crate `crates/card_render` with no gpui dependency:
+`fn render(card, set, root, layout, scale) -> tiny_skia::Pixmap`, modules `layout`, `frame`, `text`,
+`symbols`, `cache`. The gpui app converts it to `RenderImage` (BGRA) and shows it with
+`img(...).object_fit(Contain)` inside a `rounded(0.05*w).overflow_hidden()` div. `render.rs` then
+just writes PNGs, and the hidden-window capture can be deleted. Glyphs come from cosmic-text
+`SwashCache::with_pixels` (or outlines turned into tiny-skia paths for exact AA). Symbols: usvg tree → `resvg::render`
+into a sub-pixmap at the exact size.
+
+## (d) Pixel-perfect verification
+
+1. **Layout references.** Keep a local folder (git-ignored, not redistributed) of real M15 card scans
+   at 744×1039. A debug overlay (`MTG_DEBUG_OVERLAY=1` or a toolbar toggle) draws our render over the
+   reference at 50% (onion skin), with a slider and a "difference" blend. It also outlines every layout box
+   from `m15.toml` with its name. That is how we tune the boxes and font sizes above.
+2. **Golden tests.** In `crates/card_render/tests/golden/`, about 15 fixture cards (each colour, gold,
+   artifact, land, legendary, P/T, planeswalker, long text, no art, borderless) with committed
+   expected PNGs. The test renders each, compares it with **`image-compare`** (MIT; RMS + SSIM), and fails if
+   SSIM < 0.995 or more than 0.1% of pixels differ by over 8/255 per channel. On failure it writes
+   `actual.png` and `diff.png` (red = changed pixels) next to the golden. `UPDATE_GOLDEN=1` re-blesses.
+   (`dssim` is AGPL-3.0, so avoid it unless that licence is OK.) With embedded fonts the output should be
+   identical across machines, so the tolerance only absorbs AA changes after a dependency bump.
+3. **Unit tests** on the layout: text fitting never overflows its box; the title shrinks before it overlaps
+   the mana cost; symbols sit on the baseline.
+
+## (e) Phased plan
+
+1. **Foundation (renderer crate and cache).** Add `card_render` with tiny-skia + cosmic-text + resvg,
+   embedded OFL fonts, `layouts/m15.toml` with the boxes above, and a flat-colour frame. It renders title,
+   cost (mana-font glyphs on circles), art cover-fit, type line, set symbol, rules text with fitting,
+   P/T and collector line. Add `card_image` override support. The gpui preview, overview and export all
+   show the cached image (two-level cache, smooth downscale, 0.05·w corners). Delivers: one source of truth
+   and a headless export.
+2. **Verification harness.** Golden tests with image-compare, diff PNGs, the onion-skin/box overlay in
+   the app, and tuning of boxes and font sizes against reference scans until the overlay lines up within about 2 px.
+   Delivers: measurable accuracy.
+3. **Frame art.** Our own layered frame assets per colour (PNG/SVG at 1488×2078: border, frame,
+   pinline, title/type bars, text box, P/T plate, crown), Card Conjurer-style masks for gold and hybrid
+   blends, bevels and shadows drawn in tiny-skia, white/silver/borderless borders.
+   Delivers: cards that look printed.
+4. **More frames and polish.** Planeswalker (loyalty abilities, badge), saga, split/adventure layouts
+   as more layout files; flavour bar, italic reminder text, watermark, 2× print export with bleed;
+   re-render in the background when a file is saved. Delivers: full coverage and print-ready output.
+
+## Status
+
+Phases 1 and 2 are in `crates/card_render`, not yet wired into the app.
+Its crate docs and `cargo run -p card_render --bin card-render -- --help`
+describe how to use it.
