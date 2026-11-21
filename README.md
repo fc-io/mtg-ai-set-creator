@@ -1,30 +1,60 @@
 # mtg-ai-set-creator
 
-A native Rust/GPUI prototype for designing Magic: The Gathering sets with
-AI. Each set is a folder; every file in `cards/` is one card as TOML.
+A native Rust/GPUI app for designing Magic: The Gathering sets with AI.
+Each set is a folder; every file in `cards/` is one card as TOML.
 
-- **Project panel** (left): the set folder — `cards/`, `art/`, `set.toml`.
-- **Card tabs** (centre): one card per tab, shown as a printed card
-  (frame in the card's colour, mana symbols, art, type line with a
-  rarity-coloured set symbol, rules and flavor text, P/T or loyalty), or
-  as its TOML in an editor (`⌘E` toggles). Edits save themselves and the
-  preview follows as you type.
-- **Agent panel** (right): a chat that creates and edits cards. For now a
-  stub that understands simple sentences ("create a red creature named
-  Ember Hound with haste, 3/2", "make it blue", "add flying"); a real LLM
-  plugs in behind the `AgentBackend` trait.
-- Changes made outside the app (another editor, git) show up live.
+![The app with a card open](docs/screenshot.png)
+
+## Features
+
+- **Card tabs**: each card is drawn as a printed card (frame in its
+  colours, mana symbols, art, rarity-coloured set symbol, rules and flavor
+  text, P/T or loyalty, the legendary crown, black/white/silver/borderless
+  borders, a foil toggle) or shown as its TOML in an editor (`⌘E`).
+  Edits save themselves, the preview follows as you type, and invalid TOML
+  is reported while the last good card stays on screen.
+- **Project panel**: the set folder, with a filter (name, type line and
+  rules text) and new, duplicate, rename and delete for cards.
+- **Set overview**: card count, colours, rarities, mana curve and every
+  card in collector-number order, plus renumbering.
+- **Agent panel**: a chat that designs new cards and reworks existing
+  ones through the local Claude Code CLI, or a simple stub without it
+  ([docs/agent.md](docs/agent.md)).
+- **Export**: a Cockatrice card database and print-size card images
+  (744 × 1039 PNG, transparent corners).
+- Changes made outside the app (another editor, git, the agent) show up
+  live.
+
+## Running
 
 ```bash
 script/run                  # build and open the sample set
-script/run path/to/my-set   # open another set folder
+script/run --release        # optimised build
+script/run path/to/my-set   # open another set folder (created if missing)
 ```
 
-Shortcuts: `⌘B` project panel, `⌘R` agent panel, `⌘E` preview/TOML,
-`⌘⇧A` focus the agent, `⌘N` new card, `⌘O` open folder, `⌘W` close tab.
+Needs Rust (edition 2024); macOS is the tested platform.
+
+## Shortcuts
+
+| Keys | Action |
+| --- | --- |
+| `⌘E` | Toggle the card tab between Preview and TOML |
+| `⌘N` | New card |
+| `⌘⇧O` | Set overview |
+| `⌘B` | Toggle the project panel |
+| `⌘R` | Toggle the agent panel |
+| `⌘⇧A` | Focus the agent's input |
+| `⌘⇧E` | Export to Cockatrice |
+| `⌘O` | Open a set folder |
+| `⌘W` | Close the tab |
+| `⌘⇧]` / `⌘⇧[` | Next / previous tab |
+
+## Docs
 
 - Card format: [docs/card-format.md](docs/card-format.md)
 - Development: [docs/development.md](docs/development.md)
+- The agent: [docs/agent.md](docs/agent.md)
 - Agent/contributor rules: [AGENTS.md](AGENTS.md)
 
 Sample cards use their real Oracle text for illustration; all art in the
