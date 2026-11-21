@@ -1,7 +1,8 @@
 //! What an LLM backend tells the model: a system prompt with the card
 //! format and the action protocol ([`SYSTEM_PROMPT`]), and a user prompt
-//! with the set, a compact list of its cards, the open card's TOML and the
-//! thread so far ([`user_prompt`]). Shared by every LLM backend, so they
+//! with the set, a compact list of its cards, the biggest gaps against
+//! the set's targets, the open card's TOML and lints, and the thread so
+//! far ([`user_prompt`]). Shared by every LLM backend, so they
 //! all answer in the shape [`super::actions::parse_reply`] reads.
 
 use std::fmt::Write as _;
@@ -46,6 +47,7 @@ flavor_text = "..."
 power = "4"
 toughness = "4"
 loyalty = "4"                    # planeswalkers instead of power/toughness
+archetype = ["WU"]               # the set's draft archetypes (colour pairs) the card is for
 In JSON, the toml string escapes quotes and newlines (\" and \n)."#;
 
 /// How many earlier messages of the thread go with a new one.
@@ -91,6 +93,8 @@ pub fn user_prompt(context: &AgentContext, history: &[(Role, String)], message: 
         );
     }
 
+    target_gaps(&mut out, context);
+
     match &context.active {
         Some((path, text)) => {
             let _ = writeln!(
@@ -99,6 +103,11 @@ pub fn user_prompt(context: &AgentContext, history: &[(Role, String)], message: 
                 file_name(path),
                 text.trim()
             );
+            if let Ok(card) = card::Card::from_toml(text) {
+                let lints = card::lint::lint(&card);
+                let found = if lints.is_empty() { "none".into() } else { card::lint::summary(&lints) };
+                let _ = writeln!(out, "# Lints for the open card\n{found}");
+            }
         }
         None => out.push_str("\n# No card is open.\n"),
     }
@@ -117,6 +126,21 @@ pub fn user_prompt(context: &AgentContext, history: &[(Role, String)], message: 
     }
     let _ = write!(out, "\n# The user's message\n{message}\n");
     out
+}
+
+/// How many target gaps go in the prompt.
+const GAPS: usize = 8;
+
+/// The set's biggest shortfalls against its targets, when it has any.
+fn target_gaps(out: &mut String, context: &AgentContext) {
+    if context.set.targets.is_none() && context.set.archetypes.is_empty() {
+        return;
+    }
+    let report = card::design::Report::of(&context.set, context.cards.iter().map(|(_, card)| card));
+    let gaps = card::design::gap_summary(&report.gaps(), GAPS);
+    if !gaps.is_empty() {
+        let _ = writeln!(out, "\n# Biggest gaps against the set's targets (colour × rarity, signposts, curve)\n{gaps}");
+    }
 }
 
 fn file_name(path: &Path) -> String {
@@ -160,5 +184,17 @@ mod tests {
         assert!(prompt.contains("# The open card: ember_hound.toml"));
         assert!(prompt.contains("User: hi\nYou: hello"));
         assert!(prompt.ends_with("make it better\n"));
+        assert!(prompt.contains("# Lints for the open card\nwarn missing-art-prompt"));
+        assert!(!prompt.contains("# Biggest gaps"));
+    }
+
+    #[test]
+    fn prompt_lists_target_gaps() {
+        let mut set = card::SetMeta::default();
+        set.targets = Some(card::targets::Targets { size: Some(20), ..Default::default() });
+        let context = AgentContext { set, ..Default::default() };
+        let prompt = user_prompt(&context, &[], "fill gaps");
+        assert!(prompt.contains("# Biggest gaps against the set's targets"));
+        assert!(prompt.contains("common: 0 of"));
     }
 }
