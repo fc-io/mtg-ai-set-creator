@@ -86,8 +86,8 @@ name. It changes only the `collector_number` line of each file.
 ```
 crates/
 ├── card/   the model, no GPUI: Card (TOML in and out, unknown fields kept),
-│           mana symbols, the project folder, placeholder art, and the
-│           gen-placeholder-art binary
+│           mana symbols, the project folder, placeholder art, file stamps
+│           and the watcher's debounce, and the gen-placeholder-art binary
 └── app/    the GPUI binary `mtg-ai-set-creator`
     ├── main.rs          startup, menus, window
     ├── theme.rs         One Dark colours and fonts, after Zed (and forska)
@@ -96,6 +96,7 @@ crates/
     │   ├── mod.rs       state, opening files, agent actions
     │   ├── file_tree.rs the file tree: filter, new/duplicate/rename/delete cards
     │   ├── card_commands.rs what the card sidebar's commands do
+    │   ├── watch.rs     the file watcher: batching events, taking them in
     │   └── render.rs    drawing it
     ├── card_tab/        a tab on a TOML file: preview/TOML views, autosave
     │   ├── mod.rs       its state, preview and toolbar
@@ -104,6 +105,7 @@ crates/
     │   └── editor.rs    the TOML view
     ├── card_preview.rs  draws a card as a printed card
     ├── card_style.rs    its parts' look: textures, bevels, symbols, crown
+    ├── live_image.rs    images of project files, reloaded when the files change
     ├── set_overview.rs  the set overview tab: stats, every card, renumbering
     ├── render.rs        card images at print size, offscreen
     ├── agent/
@@ -130,12 +132,40 @@ quits. Writes go through a temporary file and a rename
 
 ### Watching files
 
-The workspace watches the project folder (`notify`, recursively). Changes
-are batched for 120 ms, then the file tree is re-read, `set.toml` is
-reloaded, and open tabs take in their file's new text — unless the text
-is what the tab itself wrote, or the tab has edits not yet written, which
-win. So cards edited in another editor, by `git checkout`, or by the agent
-show at once.
+The workspace watches the project folder recursively (`notify`;
+`workspace/watch.rs`), so whatever changes a file — Finder, a shell,
+`cp`, another editor (including those that write a temporary file and
+rename it over the old one, as vim and VS Code do), `git checkout`, the
+agent — shows at once. Reads and anything under `.git` are ignored. A
+burst of events is taken in as one batch once it settles: 100 ms after
+the last event, or 500 ms after the first at the most
+(`card::watch::Debounce`). Then:
+
+- the file tree is read again, so files and folders created, deleted or
+  renamed anywhere (nested folders, `art/`, `export/` too) appear and go;
+- `set.toml` is reloaded, and with it the title bar and every preview;
+- every card tab takes in its file's new text, unless the text is what
+  the tab itself wrote or the tab has edits not yet written, which win;
+- a card tab whose file was deleted keeps its text but says so (a banner,
+  the tab in red, the status bar) and stops writing it, so autosave
+  doesn't bring the file back; "Restore file" writes it again, and if the
+  file comes back the tab follows it as before;
+- the set overview reads its cards again, and the art versions in the
+  card sidebar are listed again;
+- images follow their files (`live_image.rs`). GPUI's `img(path)` keeps
+  an image loaded from a path until the app quits, so a file written over
+  in place would keep its old pixels. Every image of a project file is
+  drawn with `live_image::file_img`, which remembers the file's
+  modification time and length (`card::watch::FileStamp`); after each
+  batch, an image whose file has a new stamp or is gone is dropped from
+  GPUI's asset cache and the window's sprite atlas (freeing it) and read
+  again. A deleted art file shows the "missing art" placeholder (an image
+  tab says the file was deleted), and the art shows again when it comes
+  back.
+
+When checking this with offscreen screenshots, remember the offscreen
+window draws only on `shot`, and a reloaded image loads asynchronously
+from that draw: take two shots after changing an image file.
 
 ### The agent
 

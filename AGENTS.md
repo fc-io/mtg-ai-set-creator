@@ -40,6 +40,10 @@ Card files are the truth: tabs autosave (500 ms debounce, plus on tab
 switch, close and quit) and the watcher takes in outside changes. Don't
 add save prompts, dirty-state dialogs or manual saving.
 
+Everything shown from a file must follow it live (`docs/development.md`,
+"Watching files"). Draw images of project files with
+`live_image::file_img`, never `img(path)`, which GPUI caches until quit.
+
 ## File length
 
 Keep files under 1,000 lines (about 40 KB). An edit costs about the size
