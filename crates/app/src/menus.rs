@@ -7,9 +7,9 @@ use gpui_kit::*;
 use crate::recent::RecentSets;
 use crate::workspace::{
     ActivateNextTab, ActivatePreviousTab, CloseActiveTab, EjectTemplate, ExportCardImages, ExportCockatrice,
-    FocusAgent, GenerateMissingArt, NewCard, NewSet, OpenArchive, OpenFolder, OpenHistory, OpenPickOrder,
-    OpenRecentSet, OpenSettings, Print, Quit, ResetZoom, SwitchSet, ToggleCardSidebar, ToggleCardView, ToggleLeftDock,
-    ToggleRightDock, ZoomIn, ZoomOut,
+    FocusAgent, GenerateMissingArt, GoToFile, NewCard, NewSet, OpenArchive, OpenFolder, OpenHistory, OpenPickOrder,
+    OpenRecentSet, OpenSettings, Print, Quit, ResetZoom, SwitchSet, ToggleCardSidebar, ToggleCardView,
+    ToggleCommandPalette, ToggleLeftDock, ToggleRightDock, ZoomIn, ZoomOut,
 };
 
 /// Sets the menus again, with the recent sets as they are on disk.
@@ -59,6 +59,7 @@ fn menus(recent: &RecentSets) -> Vec<Menu> {
                 MenuItem::action("Open Set Folder…", OpenFolder),
                 MenuItem::submenu(open_recent(recent)),
                 MenuItem::action("Switch Set…", SwitchSet),
+                MenuItem::action("Go to File or Card…", GoToFile),
                 MenuItem::action("Copy Default Card Template into Set", EjectTemplate),
                 MenuItem::separator(),
                 MenuItem::action("Export to Cockatrice", ExportCockatrice),
@@ -79,6 +80,8 @@ fn menus(recent: &RecentSets) -> Vec<Menu> {
         Menu {
             name: "View".into(),
             items: vec![
+                MenuItem::action("Command Palette…", ToggleCommandPalette),
+                MenuItem::separator(),
                 MenuItem::action("Toggle Project Panel", ToggleLeftDock),
                 MenuItem::action("Toggle Agent Panel", ToggleRightDock),
                 MenuItem::action("Toggle Preview / TOML", ToggleCardView),
