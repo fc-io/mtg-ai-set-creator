@@ -201,6 +201,7 @@ dependencies = [
  "gpui-kit",
  "image",
  "notify",
+ "print",
  "serde_json",
  "tempfile",
  "toml 1.1.8+spec-1.1.0",
@@ -5107,6 +5108,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "pdf-writer"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f5e456864a7a304047bff84977dc6fb162bd956475d40ba50b2dcecaada7f753"
+dependencies = [
+ "bitflags 2.13.2",
+ "itoa",
+ "memchr",
+ "ryu",
+]
+
+[[package]]
 name = "percent-encoding"
 version = "2.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5368,6 +5381,18 @@ name = "presser"
 version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e8cf8e6a8aa66ce33f63993ffc4ea4271eb5b0530a9002db8455ea6050c77bfa"
+
+[[package]]
+name = "print"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "card",
+ "card_render",
+ "image",
+ "pdf-writer",
+ "tempfile",
+]
 
 [[package]]
 name = "proc-macro-crate"

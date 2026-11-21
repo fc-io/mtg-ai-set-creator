@@ -1,0 +1,19 @@
+[package]
+name = "print"
+description = "Print-ready PDFs of a set: its cards in pick order, 9-up at 63 × 88 mm, with bleed, crop marks and backs. No GPUI."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+card.workspace = true
+card_render.workspace = true
+# Cards go into the PDF as JPEG; backs may be PNG or JPEG.
+image = { workspace = true, features = ["png", "jpeg"] }
+# Writes the PDF (MIT/Apache-2.0, from typst; no other dependencies).
+pdf-writer = "0.15"
+
+[dev-dependencies]
+tempfile.workspace = true

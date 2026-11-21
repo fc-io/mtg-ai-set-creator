@@ -31,6 +31,8 @@ image.workspace = true
 # frames offscreen (screenshots).
 gpui-kit = { workspace = true, features = ["tree-sitter-toml", "test-support"] }
 notify.workspace = true
+# Print PDFs of the set in pick order.
+print.workspace = true
 serde_json.workspace = true
 toml.workspace = true
 # Deleting a card moves its file to the Trash.

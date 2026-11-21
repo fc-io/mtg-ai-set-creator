@@ -5,12 +5,14 @@
 //! Subcommands work without the window:
 //! `mtg-ai-set-creator export-cockatrice <set-dir> [out.xml]` writes a
 //! Cockatrice card database, `mtg-ai-set-creator render <set-dir>` the
-//! card images (and the database pointing at them).
+//! card images (and the database pointing at them), `mtg-ai-set-creator
+//! print <set-dir>` the print PDF in pick order ([`print_cli`]).
 
 mod agent;
 mod card_image;
 mod card_tab;
 mod live_image;
+mod print_cli;
 mod project;
 mod render;
 mod set_overview;
@@ -87,7 +89,7 @@ fn menus() -> Vec<Menu> {
 /// Runs a subcommand, if the arguments name one, and returns whether it did.
 fn run_subcommand() -> bool {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let usage = "usage: mtg-ai-set-creator [<set-dir> | export-cockatrice <set-dir> [out.xml] | render <set-dir>]";
+    let usage = format!("usage: mtg-ai-set-creator [{} | {}]", "<set-dir> | export-cockatrice <set-dir> [out.xml] | render <set-dir>", print_cli::USAGE);
     match args.first().map(String::as_str) {
         Some("export-cockatrice") => {
             let Some(root) = args.get(1) else {
@@ -121,6 +123,10 @@ fn run_subcommand() -> bool {
                     std::process::exit(1);
                 }
             }
+            true
+        }
+        Some("print") => {
+            print_cli::run(&args[1..]);
             true
         }
         Some("-h" | "--help" | "help") => {

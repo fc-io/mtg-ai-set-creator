@@ -13,6 +13,7 @@ publish = false
 [workspace.dependencies]
 card = { path = "crates/card" }
 card_render = { path = "crates/card_render" }
+print = { path = "crates/print" }
 
 anyhow = "1.0"
 futures = "0.3"
