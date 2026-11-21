@@ -10,7 +10,9 @@ every subcommand in [cli.md](cli.md).
 
 - A Zed-style window: the set's file tree on the left, one tab per card,
   the agent panel on the right, a status bar. The tabs open last time open
-  again.
+  again. The title bar shows the set's name (the set switcher) and code;
+  drag it to move the window, double-click it to zoom as the macOS setting
+  says (Desktop & Dock ▸ "Double-click a window's title bar to").
 - The file tree has a filter over every file (art, cards, template, by
   file name; cards also by name, type line and rules text; art also by its
   card; `art:`, `card:` and `template:` narrow it), and new, duplicate,

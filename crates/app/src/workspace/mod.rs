@@ -190,6 +190,9 @@ pub struct Workspace {
     known_cards: HashSet<String>,
     /// Set while [`session`] opens the last session's tabs.
     restoring_session: bool,
+    /// A press on empty title bar that moves the window once the mouse
+    /// moves (as Zed and forska do).
+    title_bar_should_move: bool,
     /// The set switcher, while it's open ([`switcher`]).
     switcher: Option<Entity<crate::set_switcher::SetSwitcher>>,
     /// The command palette or the go-to picker, while one is open.
@@ -248,6 +251,7 @@ impl Workspace {
             _watch_task: None,
             known_cards: HashSet::new(),
             restoring_session: false,
+            title_bar_should_move: false,
             switcher: None,
             palette: None,
             agent_fingerprint: settings::fingerprint(crate::settings::Key::affects_agent, false),

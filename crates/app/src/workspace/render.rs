@@ -15,6 +15,31 @@ const TITLE_BAR_HEIGHT: Pixels = px(34.);
 const TAB_BAR_HEIGHT: Pixels = px(32.);
 const STATUS_BAR_HEIGHT: Pixels = px(26.);
 
+/// What a click on empty title bar does to the window.
+#[derive(Debug, PartialEq, Eq)]
+enum TitleBarDoubleClick {
+    /// The macOS setting (Desktop & Dock ▸ "Double-click a window's title
+    /// bar to"): zoom, minimise or nothing, read by
+    /// `Window::titlebar_double_click`.
+    System,
+    /// Maximise or restore (Linux).
+    Zoom,
+}
+
+/// A double-click does the platform's action; Windows does it itself on
+/// the caption (`WindowControlArea::Drag`).
+fn title_bar_double_click(click_count: usize) -> Option<TitleBarDoubleClick> {
+    if click_count != 2 {
+        None
+    } else if cfg!(target_os = "macos") {
+        Some(TitleBarDoubleClick::System)
+    } else if cfg!(target_os = "linux") {
+        Some(TitleBarDoubleClick::Zoom)
+    } else {
+        None
+    }
+}
+
 pub(super) fn file_name(path: &Path) -> String {
     path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
 }
@@ -24,8 +49,8 @@ impl Workspace {
         let colors = theme::colors(cx);
         let project = self.project.read(cx);
         let code = project.set.code.clone();
-        let overview_open = matches!(self.tabs.get(self.active), Some(TabItem::Overview(_)));
         div()
+            .id("title-bar")
             .flex()
             .flex_row()
             .items_center()
@@ -39,9 +64,28 @@ impl Workspace {
             .border_b_1()
             .border_color(colors.border)
             .text_size(theme::TEXT_UI_SIZE)
+            // Empty title bar moves the window and a double-click zooms it,
+            // as in Zed and forska. The switcher occludes it, so presses on
+            // the switcher never reach these.
+            .window_control_area(WindowControlArea::Drag)
+            .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, _| this.title_bar_should_move = true))
+            .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, _| this.title_bar_should_move = false))
+            .on_mouse_down_out(cx.listener(|this, _, _, _| this.title_bar_should_move = false))
+            .on_mouse_move(cx.listener(|this, _, window, _| {
+                if this.title_bar_should_move {
+                    this.title_bar_should_move = false;
+                    window.start_window_move();
+                }
+            }))
+            .on_click(|event, window, _| match title_bar_double_click(event.click_count()) {
+                Some(TitleBarDoubleClick::System) => window.titlebar_double_click(),
+                Some(TitleBarDoubleClick::Zoom) => window.zoom_window(),
+                None => {}
+            })
             .child(
                 div()
                     .id("titlebar-switch-set")
+                    .occlude()
                     .flex()
                     .flex_row()
                     .items_center()
@@ -68,26 +112,6 @@ impl Workspace {
                         .child(code),
                 )
             })
-            .child(
-                div()
-                    .id("titlebar-set")
-                    .px_2()
-                    .rounded(px(4.))
-                    .text_size(theme::TEXT_UI_SM_SIZE)
-                    .text_color(if overview_open { colors.text } else { colors.text_muted })
-                    .when(overview_open, |el| el.bg(colors.ghost_element_selected))
-                    .hover(|el| el.bg(colors.ghost_element_hover))
-                    .cursor_pointer()
-                    .on_click(cx.listener(|this, _, window, cx| this.open_overview(window, cx)))
-                    .child("▦ Set"),
-            )
-            .child(div().flex_1())
-            .child(
-                div()
-                    .text_size(theme::TEXT_UI_SM_SIZE)
-                    .text_color(colors.text_placeholder)
-                    .child(project.root.to_string_lossy().into_owned()),
-            )
     }
 
     fn render_tab_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -414,5 +438,24 @@ impl Render for Workspace {
             .children(self.render_batch_panel(cx))
             .children(self.render_batch_confirm(cx))
             .children(self.render_palette(cx))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{TitleBarDoubleClick, title_bar_double_click};
+
+    #[test]
+    fn only_a_double_click_on_the_title_bar_acts() {
+        assert_eq!(title_bar_double_click(1), None);
+        assert_eq!(title_bar_double_click(3), None);
+        let expected = if cfg!(target_os = "macos") {
+            Some(TitleBarDoubleClick::System)
+        } else if cfg!(target_os = "linux") {
+            Some(TitleBarDoubleClick::Zoom)
+        } else {
+            None
+        };
+        assert_eq!(title_bar_double_click(2), expected);
     }
 }
