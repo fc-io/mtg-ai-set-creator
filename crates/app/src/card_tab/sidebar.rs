@@ -40,7 +40,6 @@ pub enum CardCommand {
     RotateCounterclockwise,
     /// Shows the other side of a double-faced card.
     Flip,
-    ToggleSidebar,
     /// Asks the agent for text for the card's missing fields
     /// ([`card::missing::missing_fields`]), in one request.
     SuggestMissing,

@@ -63,7 +63,9 @@ palette have them). A middle click closes a tab; a pinned tab stays.
 | `⌥⌘→` / `⌥⌘←` | Rotate the card preview a quarter clockwise / counterclockwise (the tab's own, not saved) |
 
 The zoom runs from 40% to 300% in 10% steps and is shared by every card
-tab; the print preview has a zoom of its own.
+tab; the print preview has a zoom of its own. In a pane too narrow for the
+card at the zoom (up to 100%), it shows smaller, as "Fit 74%"; `⌘−` zooms
+out from there and `⌘+` past 100%.
 
 ## Layout overlay
 

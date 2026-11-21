@@ -539,13 +539,12 @@ impl Workspace {
 
     /// Zooms the active tab's card preview (every card tab's) or the
     /// pick order's print preview.
-    fn zoom_preview(&mut self, zoom: fn(f32) -> f32, cx: &mut Context<Self>) {
+    fn zoom_preview(&mut self, step: crate::card_tab::zoom::Step, cx: &mut Context<Self>) {
         let Some(tab) = self.active_card_tab().cloned() else { return };
         if !tab.read(cx).zooms() {
             return;
         }
-        let factor = zoom(tab.read(cx).zoom(cx));
-        tab.update(cx, |tab, cx| tab.set_zoom(factor, cx));
+        tab.update(cx, |tab, cx| tab.step_zoom(step, cx));
     }
 
     fn toggle_expanded(&mut self, path: PathBuf, cx: &mut Context<Self>) {

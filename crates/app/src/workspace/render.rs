@@ -291,9 +291,11 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &SwitchSet, window, cx| this.toggle_switcher(window, cx)))
             .on_action(cx.listener(Self::open_recent))
             .on_action(cx.listener(Self::eject_template))
-            .on_action(cx.listener(|this, _: &ZoomIn, _, cx| this.zoom_preview(crate::card_tab::zoom::zoomed_in, cx)))
-            .on_action(cx.listener(|this, _: &ZoomOut, _, cx| this.zoom_preview(crate::card_tab::zoom::zoomed_out, cx)))
-            .on_action(cx.listener(|this, _: &ResetZoom, _, cx| this.zoom_preview(|_| 1., cx)))
+            .on_action(cx.listener(|this, _: &ZoomIn, _, cx| this.zoom_preview(crate::card_tab::zoom::Step::In, cx)))
+            .on_action(cx.listener(|this, _: &ZoomOut, _, cx| this.zoom_preview(crate::card_tab::zoom::Step::Out, cx)))
+            .on_action(
+                cx.listener(|this, _: &ResetZoom, _, cx| this.zoom_preview(crate::card_tab::zoom::Step::Reset, cx)),
+            )
             .on_action(cx.listener(|_, _: &ToggleLayoutOverlay, window, cx| {
                 crate::card_tab::overlay::toggle(cx);
                 window.refresh();

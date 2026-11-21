@@ -112,14 +112,17 @@ impl CardTab {
                 div()
                     .flex()
                     .flex_row()
+                    .flex_wrap()
                     .items_baseline()
-                    .gap_2()
+                    .gap_x_2()
                     .child(div().text_size(px(18.)).font_weight(FontWeight::SEMIBOLD).child("Pick Order"))
-                    .child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_muted).child(format!(
-                        "{} cards · {}",
-                        state.order.entries.len(),
-                        totals.line()
-                    ))),
+                    .child(
+                        div().min_w_0().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_muted).child(format!(
+                            "{} cards · {}",
+                            state.order.entries.len(),
+                            totals.line()
+                        )),
+                    ),
             )
             .child(
                 div()

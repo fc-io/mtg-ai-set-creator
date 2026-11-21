@@ -22,6 +22,7 @@ use editor::render_code_editor;
 mod art_versions;
 mod card_parts;
 mod editor;
+mod fit;
 mod history_view;
 mod lints;
 pub mod overlay;
@@ -122,6 +123,11 @@ pub struct CardTab {
     save_task: Option<Task<()>>,
     /// The tab menu's "Make Tab Read-Only": the TOML view takes no edits.
     read_only: bool,
+    /// The tab's body as last drawn ([`fit`]).
+    measured: fit::Measured,
+    /// The sidebar toggle asked for the sidebar in a pane too narrow for
+    /// it ([`CardTab::toggle_sidebar`]).
+    sidebar_forced: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -175,6 +181,8 @@ impl CardTab {
             wrote: false,
             save_task: None,
             read_only: false,
+            measured: Default::default(),
+            sidebar_forced: false,
             _subscriptions: subscriptions,
         };
         tab.parse(&text);
@@ -534,7 +542,7 @@ impl CardTab {
 
     fn render_preview(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme::colors(cx);
-        let width = zoom::BASE_WIDTH * zoom::get(cx);
+        let (width, _) = self.preview_width(cx);
         let (set, root) = {
             let project = self.project.read(cx);
             (project.set.clone(), project.root.clone())
@@ -651,7 +659,7 @@ impl Render for CardTab {
             CardView::Toml => render_code_editor(&self.editor, self.read_only, cx).into_any_element(),
             CardView::History => self.render_history_view(cx),
         };
-        let sidebar = self.view == CardView::Preview && self.is_card() && sidebar::is_open(cx);
+        let sidebar = self.shows_sidebar(cx);
         div()
             .flex()
             .flex_col()
@@ -664,6 +672,8 @@ impl Render for CardTab {
                     .flex_row()
                     .flex_1()
                     .min_h_0()
+                    .relative()
+                    .child(self.measure(cx))
                     .id("card-tab-body")
                     .on_drag_move(cx.listener(|_, event: &DragMoveEvent<resize::Drag>, window, cx| {
                         if *event.drag(cx) != resize::Drag::CardSidebar {

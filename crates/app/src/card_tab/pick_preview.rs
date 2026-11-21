@@ -25,6 +25,19 @@ use crate::theme;
 pub const BASE_WIDTH: Pixels = px(150.);
 /// The least space between cards (more when `[print] gap_mm` is wider).
 const MIN_GAP: Pixels = px(6.);
+/// The space left and right of the pages (`px_6`).
+const SIDE: Pixels = px(24.);
+
+/// The widest card a page of [`COLUMNS`] fits in `room` across, with
+/// gaps `gap_mm` wide on a 63 mm card (at least [`MIN_GAP`]).
+pub fn fit_width(room: Pixels, gap_mm: f32) -> Pixels {
+    let across = room - SIDE * 2.;
+    let columns = COLUMNS as f32;
+    let gaps = (COLUMNS - 1) as f32;
+    let width = across / (columns + gaps * gap_mm / layout::CARD_W);
+    let width = if width * (gap_mm / layout::CARD_W) < MIN_GAP { (across - MIN_GAP * gaps) / columns } else { width };
+    width.max(px(24.))
+}
 
 /// What the preview remembers between frames.
 #[derive(Default)]
@@ -90,7 +103,7 @@ impl CardTab {
         let print = &state.order.print;
         // Print sheets and packs are generated: their cards don't drag.
         let sheets = print.order != PrintOrder::Pick;
-        let width = BASE_WIDTH * self.sheet_zoom;
+        let (width, _) = self.sheet_width();
         let height = width * (layout::CARD_H / layout::CARD_W);
         let gap = (width * (print.gap_mm / layout::CARD_W)).max(MIN_GAP);
         let pages = layout::pages(&slots);
@@ -512,5 +525,23 @@ impl CardTab {
             self.sheet.drop = drop;
             cx.notify();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{BASE_WIDTH, fit_width};
+    use gpui_kit::px;
+
+    #[test]
+    fn pages_fit_a_narrow_pane() {
+        // No gap: 6 pt between cards; 400 − 48 − 12 = 340 for three.
+        let width = fit_width(px(400.), 0.);
+        assert!((f32::from(width) - 340. / 3.).abs() < 0.01);
+        // A 6.3 mm gap is a tenth of a card: 3.2 cards across 352.
+        let width = fit_width(px(400.), 6.3);
+        assert!((f32::from(width) - 110.).abs() < 0.01);
+        // A wide pane fits more than 100% (which the zoom caps).
+        assert!(fit_width(px(1200.), 0.) > BASE_WIDTH);
     }
 }

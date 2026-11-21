@@ -14,12 +14,24 @@ const CARD_PADDING: Pixels = px(4.);
 const GAP: Pixels = px(12.);
 /// The grid's padding left and right (`px_6`).
 const SIDE: Pixels = px(24.);
+/// The narrowest the header and panels lay out: the skeleton table's
+/// width with the padding round it.
+const TOP_MIN_WIDTH: Pixels = px(440.);
 
 /// How many cards fit across `width`.
 fn columns_for(width: Pixels) -> usize {
     let cell = CARD_WIDTH + CARD_PADDING * 2.;
     let usable = width - SIDE * 2. + GAP;
     ((usable / (cell + GAP)).floor() as usize).max(1)
+}
+
+/// A card's width across `width`: [`CARD_WIDTH`], or less when one card
+/// doesn't fit (a narrow pane), down to a thumbnail.
+fn card_width_for(width: Pixels) -> Pixels {
+    if width <= px(0.) {
+        return CARD_WIDTH;
+    }
+    CARD_WIDTH.min(width - SIDE * 2. - CARD_PADDING * 2.).max(px(48.))
 }
 
 impl SetOverview {
@@ -48,7 +60,14 @@ impl SetOverview {
         if ix == 0 {
             let header = self.render_header(cx);
             let panels = self.render_panels(cx);
-            return div().flex().flex_col().child(header).child(panels).into_any_element();
+            // In a pane narrower than the panels, they scroll sideways
+            // rather than being cut off.
+            return div()
+                .id("overview-top")
+                .overflow_x_scroll()
+                .restrict_scroll_to_axis()
+                .child(div().flex().flex_col().min_w(TOP_MIN_WIDTH).child(header).child(panels))
+                .into_any_element();
         }
         let columns = self.columns.max(1);
         let start = (ix - 1) * columns;
@@ -68,12 +87,13 @@ impl SetOverview {
             (project.set.clone(), project.root.clone())
         };
         let last = end == self.shown.len();
+        let card_width = self.card_width;
         let cards: Vec<AnyElement> = (start..end)
             .filter_map(|card_ix| {
                 let path = self.shown[card_ix].clone();
                 let cached = self.cards.get(&path)?;
                 let slot = format!("overview:{}", path.display());
-                let image = crate::card_image::view(&cached.card, &set, &root, CARD_WIDTH, slot, window, cx);
+                let image = crate::card_image::view(&cached.card, &set, &root, card_width, slot, window, cx);
                 Some(
                     div()
                         .id(("overview-card", card_ix))
@@ -129,6 +149,12 @@ impl Render for SetOverview {
             width = window.viewport_size().width * 0.55;
         }
         let columns = columns_for(width);
+        // Measured, not a guess: a card shrinks only in a pane known to be narrow.
+        let card_width = card_width_for(self.list.viewport_bounds().size.width);
+        if card_width != self.card_width {
+            self.card_width = card_width;
+            self.list.remeasure();
+        }
         if columns != self.columns {
             self.columns = columns;
             self.sync_list(false);
@@ -149,7 +175,7 @@ impl Render for SetOverview {
 
 #[cfg(test)]
 mod tests {
-    use super::{columns_for, px};
+    use super::{CARD_WIDTH, card_width_for, columns_for, px};
 
     #[test]
     fn columns_fit_the_width() {
@@ -159,6 +185,15 @@ mod tests {
         assert_eq!(columns_for(px(428.)), 2);
         assert_eq!(columns_for(px(427.)), 1);
         assert_eq!(columns_for(px(1000.)), padded(1000.));
+    }
+
+    #[test]
+    fn one_card_shrinks_to_a_narrow_pane() {
+        assert_eq!(card_width_for(px(1000.)), CARD_WIDTH);
+        assert_eq!(card_width_for(px(232.)), CARD_WIDTH);
+        assert_eq!(card_width_for(px(200.)), px(144.));
+        assert_eq!(card_width_for(px(60.)), px(48.));
+        assert_eq!(card_width_for(px(0.)), CARD_WIDTH);
     }
 
     fn padded(width: f32) -> usize {

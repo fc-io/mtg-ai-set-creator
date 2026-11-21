@@ -94,6 +94,21 @@ size on screen, centred, and scrolls when zoomed past the pane. The zoom
 shared by every card tab and changes neither the set overview nor
 exported images. The card is `card_render`'s image of it ("Card images"
 below), drawn again 150 ms after the last keystroke in the TOML view.
+
+In a narrow pane (a split, `card_tab/fit.rs`) the card is no larger than
+fits beside the sidebar with 32 points round it, keeping its shape
+(`zoom::fit_width`, turned or not): at or below 100% it shows smaller and
+the toolbar says "Fit 74%"; past 100% it is as large as the zoom says and
+scrolls. `⌘−` from a fit zooms out from what shows; `⌘+` goes past 100%.
+The tab measures its body as it draws and draws again when that changed.
+The sidebar hides itself in a pane narrower than its width plus 312
+points (560 by default); its toggle (`⌘⇧K`) still shows it there, in that
+tab only, without changing whether it is open in wide panes. The toolbar
+folds as the tab narrows (`fit::ToolbarFit`): first the zoom becomes a
+"74% ▾" menu and "◨ Commands" an icon, then the views a "Preview ▾" menu.
+The print preview's pages fit the pane's width the same way, and the set
+overview shows one column of smaller cards in a pane too narrow for one,
+its header and panels scrolling sideways below 440 points.
 Each card tab can turn its preview a quarter at a time (`⌥⌘→` / `⌥⌘←`,
 the sidebar's Rotate clockwise / counterclockwise; `card_tab/rotation.rs`):
 a card on its side is as wide as it was tall, at the same zoom, and fits
@@ -101,8 +116,8 @@ the pane the same way. The turn is the tab's own and isn't saved; the
 image is turned in memory (`card_image/turn.rs`, GPUI draws images only
 upright), and the layout overlay is drawn upright only.
 
-The tab's toolbar has the Preview / TOML / History switch (`⌘E`), the
-side, zoom and "◨ Commands" on the right, and only problems besides: a
+The tab's toolbar (`card_tab/toolbar.rs`) has the Preview / TOML /
+History switch (`⌘E`), the side, zoom and "◨ Commands" on the right, and only problems besides: a
 TOML error, a failed write, or a file deleted outside the app (with its
 banner). The file's path and "Saved" aren't shown: the file saves itself
 ("Saving" below), and the status bar says "<file> saved" after a write.
@@ -332,7 +347,9 @@ crates/
     │   ├── lints.rs     the sidebar's lints and their fix buttons
     │   ├── history_view.rs the History view: versions, diff, restore
     │   ├── pick_order.rs pickorder.toml's List view: rows, drag, counts, settings
-    │   ├── zoom.rs      the preview's shared zoom
+    │   ├── zoom.rs      the preview's shared zoom, and what fits a pane
+    │   ├── fit.rs       fitting a narrow pane: card size, sidebar, toolbar
+    │   ├── toolbar.rs   the views, flip, zoom and sidebar toggle
     │   ├── rotation.rs  the preview's quarter turns, per tab
     │   ├── overlay.rs   the layout overlay over the preview
     │   └── editor.rs    the TOML view

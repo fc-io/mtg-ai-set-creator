@@ -94,7 +94,8 @@ every subcommand in [cli.md](cli.md).
   print toggles and card parts on a back face; lints, counts,
   printing, the Pick Order tab, the agent and Cockatrice handle every face
   ([card-format.md](card-format.md#layouts-and-faces)).
-- A card tab shows that image (Preview, zoom 40–300%) or the card's TOML
+- A card tab shows that image (Preview, zoom 40–300%; in a narrow pane it
+  fits, "Fit 74%", and the sidebar hides itself) or the card's TOML
   (`⌘E`). The preview follows the TOML as you type; invalid TOML is
   reported and the last good card stays on screen. The fields:
   [card-format.md](card-format.md).

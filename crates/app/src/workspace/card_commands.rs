@@ -25,7 +25,6 @@ impl Workspace {
             CardCommand::RotateClockwise => tab.update(cx, |tab, cx| tab.rotate(true, cx)),
             CardCommand::RotateCounterclockwise => tab.update(cx, |tab, cx| tab.rotate(false, cx)),
             CardCommand::Flip => tab.update(cx, |tab, cx| tab.flip(cx)),
-            CardCommand::ToggleSidebar => self.toggle_card_sidebar(&ToggleCardSidebar, window, cx),
             CardCommand::Duplicate => self.duplicate_card(path, window, cx),
             CardCommand::Rename => {
                 self.left_open = true;
@@ -100,11 +99,13 @@ impl Workspace {
         }
     }
 
-    pub(super) fn toggle_card_sidebar(&mut self, _: &ToggleCardSidebar, _: &mut Window, cx: &mut Context<Self>) {
-        sidebar::toggle(cx);
-        if let Some(tab) = self.active_card_tab() {
-            tab.update(cx, |_, cx| cx.notify());
+    pub(super) fn toggle_card_sidebar(&mut self, _: &ToggleCardSidebar, window: &mut Window, cx: &mut Context<Self>) {
+        // A tab in a pane too narrow for it shows it there only.
+        match self.active_card_tab() {
+            Some(tab) => tab.update(cx, |tab, cx| tab.toggle_sidebar(cx)),
+            None => sidebar::toggle(cx),
         }
+        window.refresh();
         cx.notify();
     }
 

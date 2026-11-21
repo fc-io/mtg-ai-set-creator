@@ -110,6 +110,9 @@ pub struct SetOverview {
     list: ListState,
     /// Cards per row, from the list's width.
     columns: usize,
+    /// A card's width in the grid: less than [`CARD_WIDTH`] when one
+    /// doesn't fit across the list.
+    card_width: Pixels,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -171,6 +174,7 @@ impl SetOverview {
             shown: Vec::new(),
             list: ListState::new(1, ListAlignment::Top, px(600.)),
             columns: 0,
+            card_width: CARD_WIDTH,
             _subscriptions: subscriptions,
         };
         overview.load(Load::All, cx);
