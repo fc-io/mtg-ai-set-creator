@@ -21,6 +21,8 @@ use crate::workspace::Workspace;
 
 /// How often the thinking dots move.
 const DOTS_INTERVAL: Duration = Duration::from_millis(250);
+/// The changed fields listed under an update's chip.
+const MAX_CHANGES_SHOWN: usize = 6;
 
 struct Message {
     role: Role,
@@ -292,6 +294,7 @@ impl AgentPanel {
             .child(div().text_color(colors.border_focused).child(match applied.verb {
                 "Created" => "+",
                 "Updated" => "✎",
+                "Generating art for" => "✦",
                 _ => "→",
             }))
             .child(format!("{} {}", applied.verb, self.relative(&applied.path)))
@@ -303,11 +306,36 @@ impl AgentPanel {
     }
 
     fn render_message(&self, ix: usize, message: &Message, cx: &mut Context<Self>) -> Stateful<Div> {
+        let colors = theme::colors(cx);
         let chips: Vec<_> = message
             .applied
             .iter()
             .enumerate()
-            .map(|(chip, applied)| self.render_chip((ix, chip), applied, cx))
+            .map(|(chip, applied)| {
+                // An update's changed fields, compactly, under its chip.
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_0p5()
+                    .max_w_full()
+                    .child(self.render_chip((ix, chip), applied, cx))
+                    .children(applied.changes.iter().take(MAX_CHANGES_SHOWN).map(|change| {
+                        div()
+                            .pl_2()
+                            .text_size(theme::TEXT_UI_SM_SIZE)
+                            .text_color(colors.text_muted)
+                            .child(change.clone())
+                    }))
+                    .when(applied.changes.len() > MAX_CHANGES_SHOWN, |el| {
+                        el.child(
+                            div()
+                                .pl_2()
+                                .text_size(theme::TEXT_UI_SM_SIZE)
+                                .text_color(colors.text_placeholder)
+                                .child(format!("and {} more", applied.changes.len() - MAX_CHANGES_SHOWN)),
+                        )
+                    })
+            })
             .collect();
         bubble(ix, message.role, &message.text, cx)
             .when(!chips.is_empty(), |el| {

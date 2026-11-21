@@ -25,9 +25,21 @@ use futures::future::BoxFuture;
 /// A change the workspace made for the agent, shown as a chip in the chat.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Applied {
-    /// "Created", "Updated" or "Opened".
+    /// "Created", "Updated", "Opened" or "Generating art for".
     pub verb: &'static str,
     pub path: PathBuf,
+    /// For updates, the fields that changed ("power: 2 → 3").
+    pub changes: Vec<String>,
+}
+
+impl Applied {
+    pub fn new(verb: &'static str, path: PathBuf) -> Self {
+        Self {
+            verb,
+            path,
+            changes: Vec::new(),
+        }
+    }
 }
 
 /// What a backend knows when it answers: the set, its cards as they are
@@ -59,6 +71,8 @@ pub enum AgentAction {
     UpdateCard { path: PathBuf, text: String },
     /// Open `path` in a tab, or show its tab.
     Open(PathBuf),
+    /// Generate `n` new versions of the art of the card at `path`.
+    GenerateArt { path: PathBuf, n: u32 },
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

@@ -2,7 +2,9 @@
 //! JSON (the protocol in [`super::prompt::SYSTEM_PROMPT`]). Each action is
 //! checked before it becomes an [`AgentAction`]: file names must be plain
 //! names in `cards/`, and every card's TOML must parse with the card crate.
-//! What doesn't pass becomes an error in the reply, not a write.
+//! What doesn't pass becomes an error in the reply, not a write, and a
+//! reply writes at most [`MAX_WRITES`] cards and asks for at most
+//! [`MAX_ART_IMAGES`] images.
 
 use std::path::{Path, PathBuf};
 
@@ -13,6 +15,12 @@ use serde_json::Value;
 use super::{AgentAction, AgentContext, AgentReply};
 
 const FENCE: &str = "```actions";
+
+/// The most cards one reply may create or change; the rest are refused.
+pub const MAX_WRITES: usize = 12;
+/// The most images one reply may ask for, and per card.
+pub const MAX_ART_IMAGES: u32 = 8;
+pub const MAX_ART_PER_CARD: u32 = 4;
 
 /// The part of a (partial) answer to show while it streams: the text up to
 /// the actions block.
@@ -43,9 +51,35 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
             return reply;
         }
     };
+    let (mut writes, mut images) = (0, 0);
     for action in &actions {
         match parse_action(context, action) {
-            Ok(Some(action)) => reply.actions.push(action),
+            Ok(Some(action)) => {
+                match &action {
+                    AgentAction::CreateCard(_) | AgentAction::UpdateCard { .. } => {
+                        writes += 1;
+                        if writes > MAX_WRITES {
+                            if writes == MAX_WRITES + 1 {
+                                reply.errors.push(format!(
+                                    "The agent asked for more than {MAX_WRITES} card changes in one reply; the rest weren't made"
+                                ));
+                            }
+                            continue;
+                        }
+                    }
+                    AgentAction::GenerateArt { n, .. } => {
+                        if images + n > MAX_ART_IMAGES {
+                            reply.errors.push(format!(
+                                "The agent asked for more than {MAX_ART_IMAGES} images in one reply; the rest weren't made"
+                            ));
+                            continue;
+                        }
+                        images += n;
+                    }
+                    AgentAction::Open(_) => {}
+                }
+                reply.actions.push(action);
+            }
             Ok(None) => {}
             Err(err) => reply.errors.push(format!("{err:#}")),
         }
@@ -80,19 +114,30 @@ fn parse_action(context: &AgentContext, action: &Value) -> anyhow::Result<Option
         "update_card" => {
             let path = card_path(context, filename)?;
             let toml = toml.ok_or_else(|| anyhow!("update_card {filename} without toml"))?;
-            let mut card = Card::from_toml(toml)
+            let new: toml::Table = toml
+                .parse()
                 .with_context(|| format!("The new text for {filename} isn't valid TOML"))?;
-            let mut text = format!("{}\n", toml.trim_end());
-            // Models sometimes drop the art path when rewriting a card; the
-            // picture shouldn't go with it.
-            let old_art = current_text(context, &path)
-                .ok()
-                .and_then(|old| Card::from_toml(&old).ok())
-                .and_then(|old| old.art);
-            if card.art.is_none() && old_art.is_some() {
-                card.art = old_art;
-                text = card.to_toml();
-            }
+            Card::from_toml(toml).with_context(|| format!("The new text for {filename} isn't a valid card"))?;
+            // Models drop fields when rewriting a card (the art path, the
+            // artist, unknown fields); only those set to "" go.
+            let current = current_text(context, &path)?;
+            let text = match current.parse::<toml::Table>() {
+                Ok(mut table) => {
+                    for (key, value) in new {
+                        if value.as_str() == Some("") {
+                            table.remove(&key);
+                        } else {
+                            table.insert(key, value);
+                        }
+                    }
+                    let merged = toml::to_string(&table)?;
+                    Card::from_toml(&merged)
+                        .with_context(|| format!("The updated {filename} isn't a valid card"))?
+                        .to_toml()
+                }
+                // A file that doesn't parse now is replaced whole.
+                Err(_) => format!("{}\n", toml.trim_end()),
+            };
             Ok(changed(context, path, text))
         }
         "set_fields" => {
@@ -123,6 +168,14 @@ fn parse_action(context: &AgentContext, action: &Value) -> anyhow::Result<Option
             Ok(changed(context, path, card.to_toml()))
         }
         "open" => Ok(Some(AgentAction::Open(card_path(context, filename)?))),
+        "generate_art" => {
+            let path = card_path(context, filename)?;
+            let n = action.get("n").and_then(Value::as_u64).unwrap_or(1);
+            if n == 0 || n > MAX_ART_PER_CARD as u64 {
+                bail!("generate_art {filename}: n must be 1 to {MAX_ART_PER_CARD}");
+            }
+            Ok(Some(AgentAction::GenerateArt { path, n: n as u32 }))
+        }
         "" => bail!("An action without a type"),
         other => bail!("Unknown action “{other}”"),
     }
@@ -162,6 +215,32 @@ fn current_text(context: &AgentContext, path: &Path) -> anyhow::Result<String> {
         return Ok(text.clone());
     }
     Ok(std::fs::read_to_string(path)?)
+}
+
+/// The fields that differ between two card texts, as "field: old → new"
+/// lines, values shortened; for the chat's chips.
+pub fn field_changes(old: &str, new: &str) -> Vec<String> {
+    let parse = |text: &str| text.parse::<toml::Table>().unwrap_or_default();
+    let (old, new) = (parse(old), parse(new));
+    let show = |value: Option<&toml::Value>| match value {
+        None => "—".to_string(),
+        Some(toml::Value::String(text)) => shorten(&text.replace('\n', " / "), 36),
+        Some(other) => shorten(&other.to_string(), 36),
+    };
+    let mut keys: Vec<&String> = new.keys().collect();
+    keys.extend(old.keys().filter(|key| !new.contains_key(*key)));
+    keys.into_iter()
+        .filter(|key| old.get(*key) != new.get(*key))
+        .map(|key| format!("{key}: {} → {}", show(old.get(key)), show(new.get(key))))
+        .collect()
+}
+
+fn shorten(text: &str, max: usize) -> String {
+    if text.chars().count() <= max {
+        return text.to_string();
+    }
+    let cut: String = text.chars().take(max - 1).collect();
+    format!("{}…", cut.trim_end())
 }
 
 /// Points a new card without art at `art/<name>.png`, drawing a
@@ -252,6 +331,51 @@ mod tests {
         assert_eq!(reply.errors.len(), 3, "{:?}", reply.errors);
         assert_eq!(reply.actions.len(), 1);
         assert!(matches!(reply.actions[0], AgentAction::Open(_)));
+    }
+
+    #[test]
+    fn update_card_keeps_omitted_fields_unless_emptied() {
+        let (_dir, context) = project();
+        let answer = r#"```actions
+{"actions": [{"type": "update_card", "filename": "ember_hound.toml", "toml": "name = \"Ember Hound\"\npower = \"3\"\nwatermark = \"\""}]}
+```"#;
+        let reply = parse_reply(&context, answer);
+        let [AgentAction::UpdateCard { text, .. }] = reply.actions.as_slice() else {
+            panic!("{reply:?}")
+        };
+        assert!(text.contains("mana_cost = \"{1}{R}\""), "kept: {text}");
+        assert!(text.contains("power = \"3\""));
+        assert!(!text.contains("watermark"), "emptied fields go: {text}");
+    }
+
+    #[test]
+    fn caps_writes_and_images_per_reply() {
+        let (_dir, context) = project();
+        let creates: Vec<String> = (0..MAX_WRITES + 3)
+            .map(|i| format!(r#"{{"type": "create_card", "filename": "c{i}.toml", "toml": "name = \"Card {i}\"\nart = \"art/x.png\""}}"#))
+            .collect();
+        let art = r#"{"type": "generate_art", "filename": "ember_hound", "n": 4}"#;
+        let answer = format!(
+            "```actions\n{{\"actions\": [{}, {art}, {art}, {art}, {{\"type\": \"generate_art\", \"filename\": \"ember_hound\", \"n\": 9}}]}}\n```",
+            creates.join(",")
+        );
+        let reply = parse_reply(&context, &answer);
+        let created = reply.actions.iter().filter(|a| matches!(a, AgentAction::CreateCard(_))).count();
+        let art = reply.actions.iter().filter(|a| matches!(a, AgentAction::GenerateArt { .. })).count();
+        assert_eq!((created, art), (MAX_WRITES, 2));
+        assert_eq!(reply.errors.len(), 3, "{:?}", reply.errors);
+    }
+
+    #[test]
+    fn lists_changed_fields() {
+        let changes = field_changes(
+            "name = \"A\"\npower = \"2\"\nflavor_text = \"old\"\n",
+            "name = \"A\"\npower = \"3\"\nart_prompt = \"a very long prompt that goes on and on and on forever\"\n",
+        );
+        assert_eq!(changes[0], "power: 2 → 3");
+        assert!(changes[1].starts_with("art_prompt: — → a very long"));
+        assert!(changes[1].ends_with('…'));
+        assert_eq!(changes[2], "flavor_text: old → —");
     }
 
     #[test]

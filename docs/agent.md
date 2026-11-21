@@ -36,16 +36,35 @@ For each message it runs:
 ```
 codex exec --json --skip-git-repo-check --ephemeral --sandbox read-only \
   -c approval_policy="never" -c notify=[] \
+  -c mcp_servers.<each configured server>.enabled=false \
+  --disable plugins --disable apps --disable hooks --disable computer_use … \
   -c developer_instructions=<prompt::SYSTEM_PROMPT + "don't use tools"> \
   -C <set folder> [-m <MTG_CODEX_MODEL>] -
 ```
 
 with the user prompt on stdin. The system prompt goes in as Codex's
 developer instructions; the user's `~/.codex/config.toml` still applies
-(its model, reasoning effort, sign-in), except that the sandbox is
-read-only and approvals are never asked for, so Codex can't write or run
-anything that changes files: the app makes the changes from the answer's
-actions block. `--ephemeral` keeps the runs out of Codex's session list.
+for the model, reasoning effort and sign-in, but the run is isolated from
+the rest of it:
+
+- the sandbox is read-only and approvals are never asked for, so Codex
+  can't write or run anything that changes files: the app makes the
+  changes from the answer's actions block;
+- no `notify` hook runs;
+- every MCP server in the config (`$CODEX_HOME/config.toml`, else
+  `~/.codex/config.toml`) is turned off by name (`-c mcp_servers={}`
+  doesn't work: overrides merge into the config's table). A server whose
+  name needs quoting can't be named in a `-c` path, so it stays on, with a
+  note on stderr;
+- plugins (and the MCP servers they bring), apps, hooks, browser and
+  computer use, sub-agents and memories are disabled with `--disable`.
+  Codex refuses to start on a feature name it doesn't know, so only the
+  names `codex features list` prints (asked once per run of the app) are
+  passed.
+
+Login is untouched: no separate `CODEX_HOME` is used, because Codex
+refreshes and rewrites `auth.json`, and a copy would leave the user's
+sign-in with a spent refresh token. `--ephemeral` keeps the runs out of Codex's session list.
 Codex's JSONL events hold whole messages, not deltas, so the answer shows
 in the panel when Codex has written it (the dots animate until then); the
 last message is the answer.
@@ -114,7 +133,12 @@ Every LLM backend shares two modules, so they behave the same:
   the `card` crate. An action that fails is reported in the chat as an error
   and nothing is written for it; the others still apply. New cards without
   `art` get placeholder art in `art/<name>.png`. `set_fields` edits keep
-  unknown fields. While the answer streams, the panel shows only the text
+  unknown fields. `update_card` merges: fields the model leaves out keep
+  their values (models drop the art path, the artist or unknown fields
+  when rewriting a card), and only a field set to `""` is removed. A reply
+  makes at most 12 card writes (`actions::MAX_WRITES`); more are refused
+  with an error. Each update's chip lists the fields it changed, as
+  `power: 2 → 3` (`actions::field_changes`). While the answer streams, the panel shows only the text
   before the block (`visible_text`).
 
 The workspace then carries the actions out (`Workspace::apply_agent_actions`):

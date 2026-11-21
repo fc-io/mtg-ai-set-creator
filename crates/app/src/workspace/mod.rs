@@ -406,23 +406,32 @@ impl Workspace {
                     let path = files::create_card(&root, &card)?;
                     self.refresh_entries_from(cx);
                     self.open_path(path.clone(), window, cx);
-                    applied.push(Applied { verb: "Created", path });
+                    applied.push(Applied::new("Created", path));
                 }
                 AgentAction::UpdateCard { path, text } => {
                     let open = self.tabs.iter().find_map(|tab| match tab {
                         TabItem::Card(tab) if tab.read(cx).path() == path => Some(tab.clone()),
                         _ => None,
                     });
+                    let old = match &open {
+                        Some(tab) => tab.read(cx).text(cx),
+                        None => std::fs::read_to_string(&path).unwrap_or_default(),
+                    };
                     match open {
                         Some(tab) => tab.update(cx, |tab, cx| tab.set_text(&text, window, cx)),
                         None => files::atomic_write(&path, &text)?,
                     }
                     self.open_path(path.clone(), window, cx);
-                    applied.push(Applied { verb: "Updated", path });
+                    let mut chip = Applied::new("Updated", path);
+                    chip.changes = crate::agent::actions::field_changes(&old, &text);
+                    applied.push(chip);
                 }
                 AgentAction::Open(path) => {
                     self.open_path(path.clone(), window, cx);
-                    applied.push(Applied { verb: "Opened", path });
+                    applied.push(Applied::new("Opened", path));
+                }
+                AgentAction::GenerateArt { .. } => {
+                    anyhow::bail!("art generation isn't wired up yet");
                 }
             }
         }
