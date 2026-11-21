@@ -19,12 +19,14 @@ The crates depend one way: `card` ← `card_render` ← `app`.
   Anything testable without a window goes here, with its unit tests.
 - `crates/card_render`: draws a card as one finished image (M15 frame,
   embedded fonts and symbols; no GPUI), its layout as data in
-  `layouts/m15.toml`, golden tests in `tests/golden/`. The app doesn't use
-  it yet. Design: `docs/card-rendering.md`.
+  `layouts/m15.toml`, golden tests in `tests/golden/`. Every card the app
+  shows or exports is its image. Design: `docs/card-rendering.md`.
 - `crates/app`: the binary `mtg-ai-set-creator`.
   - Shell (docks, tabs, status bar, watcher, actions and keys):
     `workspace/` (`mod.rs` state and behaviour, `render.rs` drawing).
-  - A tab's content: `card_tab/`; the printed-card look: `card_preview.rs`.
+  - A tab's content: `card_tab/`. Cards on screen: `card_image/`
+    (`card_image::view`: `card_render` images, cached and scaled per view;
+    never draw a card any other way); exported images: `render.rs`.
   - The agent: `agent/` — backends implement `AgentBackend` (`agent/mod.rs`)
     and return `AgentAction`s; they never touch the UI. Each backend has its
     own file under `agent/` and is picked in `agent::choose_backend` (the
@@ -33,7 +35,7 @@ The crates depend one way: `card` ← `card_render` ← `app`.
   - Colours and fonts: `theme.rs` (One Dark, as Zed and forska).
 - Card fields: add them to `Card` in `crates/card/src/card.rs` with
   `skip_serializing_if`, document them in `docs/card-format.md`, and draw
-  them in `card_preview.rs`. Unknown fields must keep round-tripping
+  them in `crates/card_render`. Unknown fields must keep round-tripping
   (`#[serde(flatten)] extra`); keep that test green.
 - Sample set: `examples/sample-set`. Art there is generated
   (`gen-placeholder-art`); never add copyrighted card art.

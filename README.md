@@ -7,10 +7,11 @@ Each set is a folder; every file in `cards/` is one card as TOML.
 
 ## Features
 
-- **Card tabs**: each card is drawn as a printed card (frame in its
+- **Card tabs**: each card is drawn as one finished image of a printed
+  card by `crates/card_render` (the same image the exports write; frame in its
   colours, mana symbols, art, rarity-coloured set symbol, rules and flavor
   text, P/T or loyalty, the legendary crown, black/white/silver/borderless
-  borders), about real size and zoomable (`⌘+` / `⌘−` / `⌘0`), or
+  borders), cached and scaled sharply to the screen, about real size and zoomable (`⌘+` / `⌘−` / `⌘0`), or
   shown as its TOML in an editor (`⌘E`). A Commands sidebar (`⌘⇧K`)
   lists what you can do with the card: zoom, duplicate, rename, trash,
   export it as a PNG, and agent quick actions (flavor text, art prompt,

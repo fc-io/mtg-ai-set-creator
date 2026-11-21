@@ -2,7 +2,8 @@
 
 The design for drawing a card as one finished image: what Cockatrice does,
 the layout we draw to, and the plan. Phases 1 and 2 live in
-`crates/card_render` ("Status" at the end); the app doesn't use it yet.
+`crates/card_render` ("Status" at the end); the app shows and exports
+every card as its image.
 
 Sources: Cockatrice `b5e5ba1` (2026-11-20), cockatrice.github.io (just the
 landing page plus Doxygen output, nothing on rendering), MSE
@@ -163,7 +164,15 @@ into a sub-pixmap at the exact size.
 
 ## Status
 
-Phases 1 and 2 are in `crates/card_render`; the app doesn't use it yet.
+Phases 1 and 2 are in `crates/card_render`, and the app uses it
+everywhere, as designed in (b): the preview, its zoom and the set
+overview show the cached image (`crates/app/src/card_image/`, described
+in `docs/development.md`, "Card images"), the exports and the `render`
+subcommand write it, and the gpui div renderer and the hidden-window
+capture are gone. The layout overlay of (d) is in the app
+(`card_tab/overlay.rs`; `MTG_DEBUG_OVERLAY=1` or `⌥⌘⇧L`): boxes with
+names, and `<set>/reference/<card>.png` onion-skinned at an opacity set
+with `⌥[` / `⌥]` (no "difference" blend yet).
 
 ```rust
 let image = card_render::render(&card, &set, root, &RenderOptions { scale: 2, ..Default::default() })?;
@@ -236,5 +245,7 @@ are Wizards of the Coast's, used under the Fan Content Policy).
 
 Still to do: frame art assets and gold/hybrid masks (phase 3), the
 planeswalker, saga and other frames as layout files (phase 4), the
-in-app onion-skin overlay (phase 2's tuning tool), and using the renderer
-in the app with the two-level cache.
+overlay's difference blend and the planeswalker boxes in it, and a
+renderer that draws more than one card at a time (text layout holds one
+lock, so the set overview's cards are drawn one after another, about
+45 ms each).

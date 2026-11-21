@@ -44,7 +44,17 @@ The preview draws a card 360 points wide at 100%, about a real card's
 size on screen, centred, and scrolls when zoomed past the pane. The zoom
 (40%–300%, in 10% steps; −, the percentage and + in the toolbar) is
 shared by every card tab and changes neither the set overview nor
-exported images.
+exported images. The card is `card_render`'s image of it ("Card images"
+below), drawn again 150 ms after the last keystroke in the TOML view.
+
+### The layout overlay
+
+For tuning `crates/card_render/layouts/m15.toml` by eye: start with
+`MTG_DEBUG_OVERLAY=1`, or press `⌥⌘⇧L` ("Toggle layout overlay", in no
+menu). The preview then outlines every box of the layout with its name,
+and if `<set>/reference/<card file name>.png` exists (a scan of a real
+card, 744 × 1039 or any size of the same shape; keep scans out of git),
+lays it over the card at 50% opacity; `⌥[` and `⌥]` change that by 10%.
 
 ### The card sidebar
 
@@ -85,6 +95,7 @@ name. It changes only the `collector_number` line of each file.
 
 ```
 crates/
+├── card_render/ draws a card as one image (M15 frame, fonts, symbols), no GPUI
 ├── card/   the model, no GPUI: Card (TOML in and out, unknown fields kept),
 │           mana symbols, the project folder, placeholder art, file stamps
 │           and the watcher's debounce, and the gen-placeholder-art binary
@@ -102,12 +113,14 @@ crates/
     │   ├── mod.rs       its state, preview and toolbar
     │   ├── sidebar.rs   the commands sidebar and CardCommand
     │   ├── zoom.rs      the preview's shared zoom
+    │   ├── overlay.rs   the layout overlay over the preview
     │   └── editor.rs    the TOML view
-    ├── card_preview.rs  draws a card as a printed card
-    ├── card_style.rs    its parts' look: textures, bevels, symbols, crown
+    ├── card_image/      cards on screen: card_render images, cached
+    │   ├── mod.rs       the cache (GPUI side), view(), the placeholder
+    │   └── store.rs     full renders in memory and on disk, downscaling
     ├── live_image.rs    images of project files, reloaded when the files change
     ├── set_overview.rs  the set overview tab: stats, every card, renumbering
-    ├── render.rs        card images at print size, offscreen
+    ├── render.rs        exported card images (card_render, no window)
     ├── agent/
     │   ├── mod.rs       the AgentBackend trait, its request and actions, choose_backend
     │   ├── codex_cli.rs the OpenAI Codex CLI backend (the default)
@@ -119,7 +132,7 @@ crates/
     └── screenshot.rs    scripted offscreen screenshots (feature `screenshot`)
 ```
 
-`card` ← `app`: the model never depends on GPUI, so it can be tested and
+`card` ← `card_render` ← `app`: the model and the renderer never depend on GPUI, so it can be tested and
 reused (a CLI, a server, an LLM tool) without a window.
 
 ### Saving
@@ -167,6 +180,42 @@ When checking this with offscreen screenshots, remember the offscreen
 window draws only on `shot`, and a reloaded image loads asynchronously
 from that draw: take two shots after changing an image file.
 
+### Card images
+
+Every card on screen is one image drawn by `crates/card_render`, as
+Cockatrice shows scans (`docs/card-rendering.md`); `card_image::view`
+puts it in a view at a given width. It is cached on two levels:
+
+1. the full render, keyed by `card_render::cache_key` (a hash of the
+   card's TOML, `set.toml`'s fields, the art file's size and modification
+   time, the layout and the renderer's version): 744 × 1039, or
+   1488 × 2078 once the card is shown more than 1.1 × as wide in device
+   pixels (zoom past about 110% on a Retina screen). Up to 384 MB stay in
+   memory (least recently used dropped first) and every render is also
+   written to `~/Library/Caches/mtg-ai-set-creator/cards/<key>.png`,
+   pruned to 1 GB at startup, so a set opens with its images at once;
+2. a copy per exact device-pixel width, scaled down with Lanczos3
+   (`fast_image_resize`) and handed to GPUI as a `RenderImage`, so it is
+   drawn 1:1 and sharp, clipped to corners of 0.05 × width. Up to 256 MB
+   stay; a copy a view no longer shows is dropped from GPUI's sprite atlas
+   at once.
+
+Each view has a *slot* (`preview:<file>`, `overview:<file>`). Drawing
+and scaling run on the background executor, one job per slot at a time
+(zooming through sizes draws the last one); until a job is done the slot
+keeps showing its last image, and on its first draw it shows Cockatrice's
+placeholder (the card's colour, its name in white on black). An edit, an
+art file written over (the watcher redraws the views, and the art's
+new stamp makes a new key) or a new `set.toml` changes the key, so the
+card is drawn again; nothing else needs invalidating.
+
+`MTG_RENDER_LOG=1` logs, with times, every edit and every image made:
+where the full render came from (memory, disk, render) and how long it
+and the scaling took. In a release build a card takes about 60 ms at 1×
+and 180 ms at 2× to draw and 2–40 ms to scale, so a keystroke shows in
+the preview about 230 ms later (the 150 ms pause, a frame, the render, a
+frame).
+
 ### The agent
 
 The agent panel's backend implements `agent::AgentBackend`, answering with
@@ -209,7 +258,10 @@ MTG_SCREENSHOT_STEPS="wait:1000,open:cards/shivan_dragon.toml,wait:300,shot:/tmp
 Steps: `wait:<ms>`, `open:<path in project>`, `key:<keystroke>`,
 `type:<text>` (`_` presses enter), `click:<XxY>`, `move:`, `shot:<png>`,
 `info`, `quit` (see `crates/app/src/screenshot.rs`). Images load
-asynchronously, so take a shot twice (as above) when art matters.
+asynchronously, so take a shot twice (as above) when art matters; card
+images are drawn in the background and asked for when a shot draws, so
+take a second shot a moment after a change to a card (the first shows the
+card's last image, or its placeholder).
 Clicks hit what was last drawn, and the offscreen window draws only on
 `shot`, so take a shot between a click that changes the view and the next
 click. Positions are in points of the 1440×900 window (the PNGs are 2×).
@@ -226,10 +278,10 @@ card database (`<cockatrice_carddatabase version="4">`; drop it into
 Cockatrice's `customsets` folder). The fields follow `mse_to_cockatrice.py`:
 the rules text with the flavor text after a blank line, costs without braces
 (`3WW`), `cmc`, `colors`, the main type, `pt` and `loyalty`
-(`card::cockatrice`). `render` draws every card as the preview does, at
-744 × 1039 (about 300 dpi), to `<set>/export/images/<card>.png` in a hidden
-window (`crates/app/src/render.rs`), then rewrites the database with
-`picurl="file://…"` pointing at them. In the app, File → Export to
+(`card::cockatrice`). `render` draws every card with `card_render`, as the preview
+does, at 744 × 1039 (about 300 dpi), to `<set>/export/images/<card>.png`
+(`crates/app/src/render.rs`, on all cores, no window), then rewrites the
+database with `picurl="file://…"` pointing at them. In the app, File → Export to
 Cockatrice (`⌘⇧E`) and Export Card Images do the same, as do the title
 bar's buttons.
 
