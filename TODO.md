@@ -6,11 +6,6 @@ note what's left of it.
 
 ## Now
 
-- **Set design tools**: set targets in `set.toml` (size, rarities, colours,
-  curve, creature share, archetypes), a rules-text linter, target-vs-actual
-  and a colour × rarity skeleton in the overview, lints on the card tab
-  with one-click fixes, and lint results and target gaps in the agent's
-  prompt.
 - **AI art + undo/safety**: generating art from `art_prompt`, undoing the
   agent's changes through git, hardening the agent's actions.
 - **Replaceable card parts**: a project `assets/` folder whose images
@@ -29,6 +24,9 @@ note what's left of it.
 - A command palette.
 - Overview filters (colour, rarity, type, lints) and a virtualised grid for
   large sets.
+- Set design follow-ups: per-archetype common targets (not only a count),
+  a lint for colour-pie breaks, the keyword order beyond the common
+  evergreen pairs, and "Fill skeleton gaps" in rounds past five cards.
 - Agent thread persistence across launches.
 - An agent diff preview before changes are written.
 - Replace the real sample cards with original ones before distributing.
@@ -37,7 +35,6 @@ note what's left of it.
   - Counterspell always opens at startup (the first file), not the last
     open tab;
   - the card fills only half the pane at 100%;
-  - raw `{2}{G}` in agent replies instead of mana symbols;
   - overlay labels overlap in the layout overlay;
   - small `{T}`/`{C}` symbols on Sol Ring;
   - flavor-text attribution (`—Name`) not right-aligned.
