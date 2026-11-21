@@ -49,12 +49,7 @@ impl Workspace {
         let card = Card::from_toml(&text).map_err(|err| anyhow::anyhow!("Fix the card's TOML first: {err}"))?;
         let root = self.root(cx);
         let current = art_versions::card_art_path(&card);
-        // Generated art goes in art/, whatever the card points at.
-        let base = if current.starts_with(&format!("{}/", files::ART_DIR)) && !current.contains("..") {
-            current.clone()
-        } else {
-            format!("{}/{}.png", files::ART_DIR, files::slug(&card.name))
-        };
+        let base = crate::art::version_base(&card);
         let reserved = self
             .art_jobs
             .iter()

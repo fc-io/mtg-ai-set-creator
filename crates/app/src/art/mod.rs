@@ -5,10 +5,12 @@
 //! and dropping its future cancels it (the process or request is killed).
 //!
 //! Backends: the OpenAI Images API ([`openai`], `OPENAI_API_KEY`), fal.ai's
-//! Flux ([`fal`], `FAL_KEY`), the local `mflux-generate` ([`mflux`]) and
-//! placeholder gradients ([`placeholder`]), picked by [`choose_backend`].
+//! Flux ([`fal`], `FAL_KEY`), the signed-in Codex CLI's image generation
+//! ([`codex`]), the local `mflux-generate` ([`mflux`]) and placeholder
+//! gradients ([`placeholder`]), picked by [`choose_backend`].
 //! What they are told is [`prompt::art_prompt`]. `docs/art.md` has the details.
 
+pub mod codex;
 pub mod fal;
 pub mod keys;
 pub mod mflux;
@@ -51,33 +53,48 @@ pub trait ArtBackend: Send + Sync + 'static {
     fn generate(&self, request: ArtRequest) -> BoxFuture<'static, anyhow::Result<Vec<GeneratedImage>>>;
 }
 
-/// The backend to use: `MTG_ART` (`openai`, `fal`, `mflux` or
+/// The backend to use: `MTG_ART` (`openai`, `fal`, `codex`, `mflux` or
 /// `placeholder`) forces one; otherwise the first available of OpenAI (an
-/// `OPENAI_API_KEY`), fal.ai (a `FAL_KEY`), `mflux-generate`, and the
-/// placeholder. Keys come from the environment or the keys file
-/// ([`keys`]); a forced backend that can't run falls back to the
-/// placeholder, with a note on stderr.
+/// `OPENAI_API_KEY`), fal.ai (a `FAL_KEY`), Codex (signed in, with image
+/// generation on), `mflux-generate`, and the placeholder. Keys come from
+/// the environment or the keys file ([`keys`]); a forced backend that
+/// can't run falls back to the placeholder, with a note on stderr.
 pub fn choose_backend() -> Arc<dyn ArtBackend> {
     let wanted = std::env::var("MTG_ART").unwrap_or_default().trim().to_lowercase();
     let openai = || openai::OpenAiBackend::detect().map(|b| Arc::new(b) as Arc<dyn ArtBackend>);
     let fal = || fal::FalBackend::detect().map(|b| Arc::new(b) as Arc<dyn ArtBackend>);
+    let codex = || codex::CodexArtBackend::detect().map(|b| Arc::new(b) as Arc<dyn ArtBackend>);
     let mflux = || mflux::MfluxBackend::detect().map(|b| Arc::new(b) as Arc<dyn ArtBackend>);
     let found = match wanted.as_str() {
         "placeholder" => None,
         "openai" => openai(),
         "fal" => fal(),
+        "codex" => codex(),
         "mflux" => mflux(),
         other => {
             if !other.is_empty() {
-                eprintln!("MTG_ART={other} isn't openai, fal, mflux or placeholder; picking one");
+                eprintln!("MTG_ART={other} isn't openai, fal, codex, mflux or placeholder; picking one");
             }
-            openai().or_else(fal).or_else(mflux)
+            openai().or_else(fal).or_else(codex).or_else(mflux)
         }
     };
-    if found.is_none() && ["openai", "fal", "mflux"].contains(&wanted.as_str()) {
+    if found.is_none() && ["openai", "fal", "codex", "mflux"].contains(&wanted.as_str()) {
         eprintln!("MTG_ART={wanted}, but it has no key or executable; using placeholder art");
     }
     found.unwrap_or_else(|| Arc::new(placeholder::PlaceholderBackend))
+}
+
+/// The art path a card's generated versions are numbered after
+/// (`art/<card>.png` → `art/<card>-<n>.png`): its art if that is in `art/`,
+/// since generated art goes there whatever the card points at.
+pub fn version_base(card: &card::Card) -> String {
+    use card::project::{ART_DIR, slug};
+    let current = card::art_versions::card_art_path(card);
+    if current.starts_with(&format!("{ART_DIR}/")) && !current.contains("..") {
+        current
+    } else {
+        format!("{ART_DIR}/{}.png", slug(&card.name))
+    }
 }
 
 /// A width and height near `aspect`, `long` pixels on the long side, both

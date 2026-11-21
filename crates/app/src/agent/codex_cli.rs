@@ -60,7 +60,7 @@ impl CodexCliBackend {
     }
 }
 
-fn find_codex() -> Option<PathBuf> {
+pub(crate) fn find_codex() -> Option<PathBuf> {
     if let Some(bin) = std::env::var_os("MTG_CODEX_BIN") {
         return Some(PathBuf::from(bin)).filter(|bin| bin.is_file());
     }
@@ -118,7 +118,7 @@ const DISABLED_FEATURES: [&str; 9] = [
 /// The MCP servers in the user's Codex config (`$CODEX_HOME/config.toml`,
 /// else `~/.codex/config.toml`), so each can be turned off: `-c
 /// mcp_servers={}` merges with the config instead of replacing it.
-fn configured_mcp_servers() -> Vec<String> {
+pub(crate) fn configured_mcp_servers() -> Vec<String> {
     let home = std::env::var_os("CODEX_HOME").map(PathBuf::from).or_else(|| {
         std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".codex"))
     });
@@ -139,7 +139,7 @@ fn mcp_server_names(config: &str) -> Vec<String> {
 }
 
 /// The features this `codex` knows (`codex features list`), asked once.
-fn known_features(bin: &Path) -> &'static [String] {
+pub(crate) fn known_features(bin: &Path) -> &'static [String] {
     static KNOWN: OnceLock<Vec<String>> = OnceLock::new();
     KNOWN.get_or_init(|| {
         Command::new(bin)
@@ -162,7 +162,7 @@ fn known_features(bin: &Path) -> &'static [String] {
 /// and the reasoning effort still come from the user's config. A server
 /// whose name needs quoting can't be named in a `-c` path (Codex doesn't
 /// read quoted keys there), so it stays as configured.
-fn isolation_args(mcp_servers: &[String], known_features: &[String]) -> Vec<String> {
+pub(crate) fn isolation_args(mcp_servers: &[String], known_features: &[String]) -> Vec<String> {
     let mut args: Vec<String> = vec!["-c".into(), "notify=[]".into()];
     for name in mcp_servers {
         if !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {

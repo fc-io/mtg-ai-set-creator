@@ -1,11 +1,14 @@
-//! Running a command for a backend (`curl`, `mflux-generate`) on a thread
-//! of its own: its input on stdin, its output collected, and the process
-//! killed when the future is dropped (cancelled).
+//! Running a command for a backend (`curl`, `mflux-generate`, `codex`) on a
+//! thread of its own: its input on stdin, its output collected, and the
+//! process killed when the future is dropped (cancelled) or, with
+//! [`run_for`], when it takes too long.
 
 use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, anyhow, bail};
 use futures::channel::oneshot;
@@ -15,7 +18,12 @@ use crate::agent::claude_cli::{KillOnDrop, last_lines};
 /// Runs `command` with `input` on stdin; its stdout if it exits with 0,
 /// else an error with the end of its stderr (and stdout, where HTTP error
 /// bodies go with `curl --fail-with-body`).
-pub async fn run(mut command: Command, input: Vec<u8>) -> anyhow::Result<Vec<u8>> {
+pub async fn run(command: Command, input: Vec<u8>) -> anyhow::Result<Vec<u8>> {
+    run_for(command, input, None).await
+}
+
+/// [`run`], killing the process if it runs longer than `timeout`.
+pub async fn run_for(mut command: Command, input: Vec<u8>, timeout: Option<Duration>) -> anyhow::Result<Vec<u8>> {
     let program = command.get_program().to_string_lossy().into_owned();
     let mut child = command
         .stdin(Stdio::piped())
@@ -28,6 +36,25 @@ pub async fn run(mut command: Command, input: Vec<u8>) -> anyhow::Result<Vec<u8>
     let mut stderr = child.stderr.take().expect("piped stderr");
     let child = Arc::new(Mutex::new(Some(child)));
     let guard = KillOnDrop(child.clone());
+    let finished = Arc::new(AtomicBool::new(false));
+    let timed_out = Arc::new(AtomicBool::new(false));
+    if let Some(timeout) = timeout {
+        let (child, finished, timed_out) = (child.clone(), finished.clone(), timed_out.clone());
+        std::thread::Builder::new().name("art-timeout".into()).spawn(move || {
+            let deadline = Instant::now() + timeout;
+            while !finished.load(Ordering::Relaxed) {
+                if Instant::now() >= deadline {
+                    // Killed, not taken: the reader still waits for it.
+                    if let Some(child) = child.lock().ok().as_mut().and_then(|child| child.as_mut()) {
+                        timed_out.store(true, Ordering::Relaxed);
+                        child.kill().ok();
+                    }
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(200));
+            }
+        })?;
+    }
     let (done_tx, done_rx) = oneshot::channel();
     let name = program.clone();
     std::thread::Builder::new().name("art-process".into()).spawn(move || {
@@ -53,6 +80,9 @@ pub async fn run(mut command: Command, input: Vec<u8>) -> anyhow::Result<Vec<u8>
                 .map(|mut child| child.wait())
                 .transpose()?;
             match status {
+                _ if timed_out.load(Ordering::Relaxed) => {
+                    bail!("{program} took longer than {} s and was stopped", timeout.unwrap_or_default().as_secs())
+                }
                 Some(status) if status.success() => Ok(out),
                 // Taken by the guard: cancelled.
                 None => bail!("{program} was stopped"),
@@ -67,6 +97,7 @@ pub async fn run(mut command: Command, input: Vec<u8>) -> anyhow::Result<Vec<u8>
                 }
             }
         })();
+        finished.store(true, Ordering::Relaxed);
         done_tx.send(result).ok();
     })?;
     let result = done_rx.await.map_err(|_| anyhow!("the {program} thread stopped"))?;
@@ -167,6 +198,16 @@ mod tests {
         failing.args(["-c", "echo oops >&2; exit 3"]);
         let err = futures::executor::block_on(run(failing, Vec::new())).unwrap_err();
         assert!(err.to_string().contains("oops"), "{err}");
+    }
+
+    #[test]
+    fn kills_what_runs_too_long() {
+        let mut slow = Command::new("sleep");
+        slow.arg("30");
+        let started = Instant::now();
+        let err = futures::executor::block_on(run_for(slow, Vec::new(), Some(Duration::from_millis(300)))).unwrap_err();
+        assert!(err.to_string().contains("took longer"), "{err}");
+        assert!(started.elapsed() < Duration::from_secs(5));
     }
 
     #[test]

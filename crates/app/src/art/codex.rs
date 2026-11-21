@@ -1,0 +1,334 @@
+//! Art from the locally installed, signed-in OpenAI Codex CLI, with its
+//! built-in image generation tool (the `image_generation` feature), so a
+//! ChatGPT sign-in is enough and no API key is needed. One image per run:
+//!
+//! ```sh
+//! codex exec --json --skip-git-repo-check --ephemeral --sandbox read-only \
+//!   -c approval_policy="never" <the agent's isolation> --enable image_generation \
+//!   --disable shell_tool -c developer_instructions=… -C <empty temp dir> -
+//! ```
+//!
+//! with the prompt on stdin. The run is isolated as the agent's
+//! ([`crate::agent::codex_cli`]): no notify hook, MCP servers, plugins,
+//! apps or hooks, and no shell either, in an empty temporary folder, so it
+//! can't touch the set. `codex exec` reports no event for the image; Codex
+//! saves it as `$CODEX_HOME/generated_images/<thread id>/*.png` (1536 ×
+//! 1024 for a landscape prompt), where it is read, cover-cropped to the art
+//! window's shape and the folder removed. A run takes about 30 seconds;
+//! "Generate 4" runs two at a time. `MTG_CODEX_BIN` picks the executable,
+//! `MTG_CODEX_ART_MODEL` the model that calls the tool.
+
+use std::io::Cursor;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::Duration;
+
+use anyhow::{Context as _, anyhow, bail};
+use futures::future::BoxFuture;
+use futures::{FutureExt as _, StreamExt as _, TryStreamExt as _};
+use serde_json::Value;
+
+use super::{ArtBackend, ArtRequest, GeneratedImage, process};
+use crate::agent::codex_cli::{configured_mcp_servers, find_codex, isolation_args, known_features};
+
+/// How long one image may take before its run is stopped.
+const TIMEOUT: Duration = Duration::from_secs(300);
+/// Runs at once for several images.
+const PARALLEL: usize = 2;
+/// The saved image's least height: twice the M15 art window (468 px at 1×).
+const MIN_HEIGHT: u32 = 936;
+
+/// Codex's instructions for an art run.
+const INSTRUCTIONS: &str = "You generate card art for a card-design app. Call your image generation tool exactly once, \
+     with the user's message as the image prompt, at the shape it asks for. Don't run commands, read or write files, \
+     or use skills. Don't ask questions. When the image is done, answer with only: done";
+
+/// Turned off for art runs, besides what the agent's runs turn off: Codex
+/// needs no shell to call the image tool.
+const ALSO_DISABLED: [&str; 2] = ["shell_tool", "skill_search"];
+
+pub struct CodexArtBackend {
+    bin: PathBuf,
+    model: Option<String>,
+    name: String,
+}
+
+impl CodexArtBackend {
+    /// The backend, if `codex` is installed, signed in, and has image
+    /// generation turned on.
+    pub fn detect() -> Option<Self> {
+        let bin = find_codex()?;
+        if !feature_enabled(&features_list(&bin), "image_generation") {
+            return None;
+        }
+        let login = Command::new(&bin)
+            .args(["login", "status"])
+            .stdin(Stdio::null())
+            .output()
+            .ok()
+            .filter(|out| out.status.success())?;
+        let login = String::from_utf8_lossy(&login.stdout).to_string() + &String::from_utf8_lossy(&login.stderr);
+        let account = if login.contains("ChatGPT") { "ChatGPT" } else { "API key" };
+        let model = std::env::var("MTG_CODEX_ART_MODEL")
+            .ok()
+            .map(|model| model.trim().to_string())
+            .filter(|model| !model.is_empty());
+        Some(Self {
+            name: format!("Codex ({account})"),
+            bin,
+            model,
+        })
+    }
+}
+
+fn features_list(bin: &Path) -> String {
+    Command::new(bin)
+        .args(["features", "list"])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .map(|out| String::from_utf8_lossy(&out.stdout).into_owned())
+        .unwrap_or_default()
+}
+
+/// Whether `codex features list` (`name  stage  true|false` rows) has
+/// `feature` turned on.
+fn feature_enabled(list: &str, feature: &str) -> bool {
+    list.lines().any(|line| {
+        let words: Vec<&str> = line.split_whitespace().collect();
+        words.first() == Some(&feature) && words.last() == Some(&"true")
+    })
+}
+
+/// `$CODEX_HOME`, else `~/.codex`.
+fn codex_home() -> PathBuf {
+    std::env::var_os("CODEX_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default().join(".codex"))
+}
+
+/// The shape to ask for: the image tool draws 3:2, 2:3 or square.
+fn shape(aspect: f32) -> &'static str {
+    if aspect > 1.2 {
+        "Landscape 3:2 image."
+    } else if aspect < 0.83 {
+        "Portrait 2:3 image."
+    } else {
+        "Square image."
+    }
+}
+
+/// The command line, without the prompt (which goes on stdin).
+fn args(model: Option<&str>, cwd: &Path, isolation: Vec<String>, known: &[String]) -> Vec<String> {
+    let mut args: Vec<String> = [
+        "exec",
+        "--json",
+        "--skip-git-repo-check",
+        "--ephemeral",
+        "--sandbox",
+        "read-only",
+        "-c",
+        "approval_policy=\"never\"",
+    ]
+    .map(String::from)
+    .into();
+    args.extend(isolation);
+    args.extend(["--enable".into(), "image_generation".into()]);
+    for feature in ALSO_DISABLED {
+        if known.iter().any(|known| known == feature) {
+            args.extend(["--disable".into(), feature.into()]);
+        }
+    }
+    args.push("-c".into());
+    // A JSON string is a valid TOML basic string.
+    args.push(format!("developer_instructions={}", Value::from(INSTRUCTIONS)));
+    args.push("-C".into());
+    args.push(cwd.display().to_string());
+    if let Some(model) = model {
+        args.extend(["-m".into(), model.into()]);
+    }
+    args.push("-".into());
+    args
+}
+
+/// What a run's JSONL said: its thread (whose folder holds the image), its
+/// last message, and an error.
+#[derive(Debug, Default, PartialEq)]
+struct RunEvents {
+    thread: Option<String>,
+    message: Option<String>,
+    error: Option<String>,
+}
+
+fn read_events(out: &[u8]) -> RunEvents {
+    let mut events = RunEvents::default();
+    for line in String::from_utf8_lossy(out).lines() {
+        let Ok(event) = serde_json::from_str::<Value>(line) else { continue };
+        let text = |value: &Value| value.as_str().map(String::from);
+        match event["type"].as_str().unwrap_or_default() {
+            "thread.started" => events.thread = text(&event["thread_id"]),
+            "item.completed" if event["item"]["type"] == "agent_message" => {
+                events.message = text(&event["item"]["text"]);
+            }
+            "turn.failed" => events.error = text(&event["error"]["message"]),
+            "error" => events.error = text(&event["message"]),
+            _ => {}
+        }
+    }
+    events
+}
+
+/// The PNGs in `dir`, oldest first.
+fn images_in(dir: &Path) -> Vec<PathBuf> {
+    let mut files: Vec<(std::time::SystemTime, PathBuf)> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("png")))
+        .map(|path| (path.metadata().and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH), path))
+        .collect();
+    files.sort();
+    files.into_iter().map(|(_, path)| path).collect()
+}
+
+/// `bytes` cropped to `aspect` around its centre (cover fit), scaled up if
+/// it is less than [`MIN_HEIGHT`] tall, as a PNG.
+pub fn cover_fit(bytes: &[u8], aspect: f32) -> anyhow::Result<Vec<u8>> {
+    let image = image::load_from_memory(bytes).context("Codex's image can't be read")?;
+    let (w, h) = (image.width(), image.height());
+    let (cw, ch) = if w as f32 / h as f32 > aspect {
+        (((h as f32 * aspect).round() as u32).clamp(1, w), h)
+    } else {
+        (w, ((w as f32 / aspect).round() as u32).clamp(1, h))
+    };
+    let mut image = image.crop_imm((w - cw) / 2, (h - ch) / 2, cw, ch);
+    if ch < MIN_HEIGHT {
+        let width = (MIN_HEIGHT as f32 * aspect).round() as u32;
+        image = image.resize_exact(width, MIN_HEIGHT, image::imageops::FilterType::Lanczos3);
+    }
+    let mut png = Vec::new();
+    image.to_rgb8().write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png)?;
+    Ok(png)
+}
+
+/// One run, one image.
+async fn generate_one(bin: PathBuf, model: Option<String>, request: ArtRequest) -> anyhow::Result<GeneratedImage> {
+    let dir = tempdir()?;
+    let mut command = Command::new(&bin);
+    command
+        .args(args(
+            model.as_deref(),
+            &dir.0,
+            isolation_args(&configured_mcp_servers(), known_features(&bin)),
+            known_features(&bin),
+        ))
+        .current_dir(&dir.0);
+    let input = format!("{} {}", shape(request.aspect), request.prompt);
+    let out = process::run_for(command, input.into_bytes(), Some(TIMEOUT))
+        .await
+        .map_err(|err| anyhow!("Codex: {err:#}"))?;
+    let events = read_events(&out);
+    if let Some(error) = &events.error {
+        bail!("Codex: {error}");
+    }
+    let thread = events.thread.ok_or_else(|| anyhow!("Codex started no thread"))?;
+    let folder = codex_home().join("generated_images").join(&thread);
+    let Some(file) = images_in(&folder).into_iter().next() else {
+        let said = events.message.unwrap_or_default();
+        bail!("Codex made no image{}", if said.is_empty() { String::new() } else { format!(": {said}") });
+    };
+    let bytes = std::fs::read(&file).with_context(|| format!("couldn't read {}", file.display()))?;
+    // The image is the app's now; Codex keeps no record of an ephemeral run.
+    std::fs::remove_dir_all(&folder).ok();
+    Ok(GeneratedImage {
+        bytes: cover_fit(&bytes, request.aspect)?,
+    })
+}
+
+/// An empty folder for a run to work in, removed when dropped.
+struct TempDir(PathBuf);
+
+fn tempdir() -> anyhow::Result<TempDir> {
+    let file = process::TempFile::new("-codex");
+    let path = file.path().to_path_buf();
+    drop(file);
+    std::fs::create_dir_all(&path)?;
+    Ok(TempDir(path))
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        std::fs::remove_dir_all(&self.0).ok();
+    }
+}
+
+impl ArtBackend for CodexArtBackend {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn generate(&self, request: ArtRequest) -> BoxFuture<'static, anyhow::Result<Vec<GeneratedImage>>> {
+        let (bin, model) = (self.bin.clone(), self.model.clone());
+        futures::stream::iter(0..request.n.max(1))
+            .map(move |_| generate_one(bin.clone(), model.clone(), request.clone()))
+            .buffered(PARALLEL)
+            .try_collect()
+            .boxed()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_features_list() {
+        let list = "image_detail_original     removed   false\nimage_generation          stable    true\nview_image  stable  false\n";
+        assert!(feature_enabled(list, "image_generation"));
+        assert!(!feature_enabled(list, "view_image"));
+        assert!(!feature_enabled(list, "image"));
+        assert!(!feature_enabled("", "image_generation"));
+    }
+
+    #[test]
+    fn reads_the_thread_and_errors() {
+        let out = br#"{"type":"thread.started","thread_id":"01a1-x"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"done"}}
+{"type":"turn.completed","usage":{}}
+"#;
+        let events = read_events(out);
+        assert_eq!(events.thread.as_deref(), Some("01a1-x"));
+        assert_eq!(events.message.as_deref(), Some("done"));
+        assert_eq!(events.error, None);
+        let failed = read_events(br#"{"type":"turn.failed","error":{"message":"usage limit"}}"#);
+        assert_eq!(failed.error.as_deref(), Some("usage limit"));
+    }
+
+    #[test]
+    fn enables_images_and_disables_the_shell() {
+        let known = ["shell_tool".to_string(), "plugins".to_string()];
+        let args = args(None, Path::new("/tmp/x"), isolation_args(&[], &known), &known);
+        assert!(args.windows(2).any(|pair| pair == ["--enable", "image_generation"]));
+        assert!(args.windows(2).any(|pair| pair == ["--disable", "shell_tool"]));
+        assert!(args.windows(2).any(|pair| pair == ["--disable", "plugins"]));
+        assert!(!args.iter().any(|arg| arg == "skill_search"), "unknown features aren't passed");
+        assert!(args.windows(2).any(|pair| pair == ["--sandbox", "read-only"]));
+        assert!(args.windows(2).any(|pair| pair == ["-C", "/tmp/x"]));
+        assert_eq!(args.last().map(String::as_str), Some("-"));
+        assert_eq!(shape(632. / 468.), "Landscape 3:2 image.");
+    }
+
+    #[test]
+    fn crops_to_the_art_window() {
+        let mut png = Vec::new();
+        image::RgbImage::new(1536, 1024).write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
+        let fitted = image::load_from_memory(&cover_fit(&png, 632. / 468.).unwrap()).unwrap();
+        assert_eq!((fitted.width(), fitted.height()), (1383, 1024));
+        let mut small = Vec::new();
+        image::RgbImage::new(600, 400).write_to(&mut Cursor::new(&mut small), image::ImageFormat::Png).unwrap();
+        let fitted = image::load_from_memory(&cover_fit(&small, 632. / 468.).unwrap()).unwrap();
+        assert_eq!((fitted.width(), fitted.height()), (1264, MIN_HEIGHT));
+    }
+}

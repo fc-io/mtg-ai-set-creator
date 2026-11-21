@@ -7,11 +7,13 @@
 //! Cockatrice card database, `mtg-ai-set-creator render <set-dir>` the
 //! card images (and the database pointing at them), `mtg-ai-set-creator
 //! print <set-dir>` the print PDF in pick order ([`print_cli`]),
-//! `mtg-ai-set-creator init <dir> [--name <name>] [--code <code>]` a new
+//! `mtg-ai-set-creator generate-art <set-dir> <card.toml> [n]` new versions
+//! of a card's art ([`art_cli`]), `mtg-ai-set-creator init <dir> [--name <name>] [--code <code>]` a new
 //! set project with the default card template in `<dir>/template/`.
 
 mod agent;
 mod art;
+mod art_cli;
 mod card_image;
 mod card_tab;
 mod live_image;
@@ -102,7 +104,7 @@ fn menus() -> Vec<Menu> {
 /// Runs a subcommand, if the arguments name one, and returns whether it did.
 fn run_subcommand() -> bool {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let usage = format!("usage: mtg-ai-set-creator [{} | {}]", "<set-dir> | init <dir> [--name <name>] [--code <code>] | export-cockatrice <set-dir> [out.xml] | render <set-dir>", print_cli::USAGE);
+    let usage = format!("usage: mtg-ai-set-creator [{} | {}", "<set-dir> | init <dir> [--name <name>] [--code <code>] | export-cockatrice <set-dir> [out.xml] | render <set-dir>", print_cli::USAGE) + &format!(" | {}]", art_cli::USAGE);
     match args.first().map(String::as_str) {
         Some("init") => {
             let Some(dir) = args.get(1) else {
@@ -160,6 +162,10 @@ fn run_subcommand() -> bool {
         }
         Some("print") => {
             print_cli::run(&args[1..]);
+            true
+        }
+        Some("generate-art") => {
+            art_cli::run(&args[1..]);
             true
         }
         Some("-h" | "--help" | "help") => {
