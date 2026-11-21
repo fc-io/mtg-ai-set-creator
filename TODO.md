@@ -14,7 +14,10 @@ note what's left of it.
   adventure, DFC/MDFC, split and battle.
 - Scryfall comparison for balance checks (similar real cards at the same
   cost and rarity).
-- A settings panel (agent backend, model, art generator).
+- Settings follow-ups (`docs/settings.md`): the dropdowns' menus don't
+  tick the current choice; the `settings.toml` tab has no History (it is
+  outside the set); a rebuilt, ad-hoc-signed app may be asked once for
+  Keychain access; no theme/appearance settings yet (One Dark only).
 - A command palette.
 - Overview filters (colour, rarity, type, lints) and a virtualised grid for
   large sets.
@@ -46,10 +49,9 @@ note what's left of it.
   Codex and placeholder backends have been run for real; `docs/art.md`);
   Codex sends about 50k input tokens per image, which a leaner tool set
   might cut; show a version's prompt
-  and backend (a manifest in `.mtg/`); per-backend options in the settings
-  panel.
-- Art batch follow-ups (`docs/art.md`): its parallelism is set in the
-  confirmation or `MTG_ART_PARALLEL`, not yet in the settings panel; the
+  and backend (a manifest in `.mtg/`).
+- Art batch follow-ups (`docs/art.md`): its parallelism defaults to
+  the "images at once" setting and can be changed in the confirmation; the
   agent's prompt step opens a tab for each card it updates (as any agent
   update does); the estimate is a fixed time per backend, not measured;
   the placeholder backend's images still count as no art; the batch isn't

@@ -23,11 +23,13 @@ the card.
 ## Backends
 
 The header shows the backend in use. `agent::choose_backend` (in
-`crates/app/src/agent/mod.rs`) picks it at startup:
+`crates/app/src/agent/mod.rs`) picks it at startup, and again whenever
+the Settings tab's Agent section changes (`⌘,`, [settings.md](settings.md);
+no restart). The backend setting (`MTG_AGENT` overrides it):
 
-| `MTG_AGENT` | Backend |
+| Agent backend | Backend |
 | --- | --- |
-| unset | The Codex CLI if a `codex` executable is found, else the Claude CLI if `claude` is, else the stub |
+| `auto` (default) | The Codex CLI if a `codex` executable is found, else the Claude CLI if `claude` is, else the stub |
 | `codex` | The Codex CLI (falls back to the stub, with a note on stderr, if there is none) |
 | `claude` | The Claude CLI (likewise) |
 | `stub` | The stub: no LLM, understands a few fixed phrasings ("help" lists them) |
@@ -46,7 +48,7 @@ codex exec --json --skip-git-repo-check --ephemeral --sandbox read-only \
   -c mcp_servers.<each configured server>.enabled=false \
   --disable plugins --disable apps --disable hooks --disable computer_use … \
   -c developer_instructions=<prompt::SYSTEM_PROMPT + "don't use tools"> \
-  -C <set folder> [-m <MTG_CODEX_MODEL>] -
+  -C <set folder> [-m <Codex model>] -
 ```
 
 with the user prompt on stdin. The system prompt goes in as Codex's
@@ -78,9 +80,11 @@ Codex's JSONL events hold whole messages, not deltas, so the answer shows
 in the panel when Codex has written it (the dots animate until then); the
 last message is the answer.
 
-- `MTG_CODEX_MODEL` picks the model (default: none passed, so Codex's
-  configured default). The header shows it, or `default`.
-- `MTG_CODEX_BIN` points at another `codex` executable.
+- The Codex model setting (`MTG_CODEX_MODEL`) picks the model (default:
+  none passed, so Codex's configured default). The header shows it, or
+  `default`.
+- The codex executable setting (`MTG_CODEX_BIN`) points at another
+  `codex`.
 
 A message took 6–11 seconds in testing (the configured default model, on
 a fast service tier); a slower model or a higher reasoning effort in
@@ -106,9 +110,10 @@ MCP servers or `CLAUDE.md` files are loaded: the CLI only produces text,
 and the app makes the changes. The process runs on a thread of its own, so
 the window never waits for it.
 
-- `MTG_CLAUDE_MODEL` picks the model (default `sonnet`; `haiku` is cheaper
-  and faster, `opus` stronger).
-- `MTG_CLAUDE_BIN` points at another `claude` executable.
+- The Claude model setting (`MTG_CLAUDE_MODEL`) picks the model (default
+  `sonnet`; `haiku` is cheaper and faster, `opus` stronger).
+- The claude executable setting (`MTG_CLAUDE_BIN`) points at another
+  `claude`.
 
 A message costs about one cent with Sonnet and takes 10–40 seconds.
 

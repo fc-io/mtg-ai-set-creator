@@ -69,6 +69,11 @@ The crates depend one way: `card` ← `card_render` ← `app`.
   - Generated art: `art/` — backends implement `ArtBackend` (`art/mod.rs`),
     one file each, picked in `art::choose_backend`; the workspace writes
     their images as art versions (`workspace/art_jobs.rs`, `docs/art.md`).
+  - Settings: `settings/` (the model, `settings.toml`, env overrides, API
+    keys in the Keychain, what's installed) and the tab, `settings_view/`.
+    Read a value with `settings::get(Key::…)`, never `std::env::var("MTG_…")`;
+    a new setting is a `Key` in `settings/values.rs` and a row in
+    `docs/settings.md`.
   - Colours and fonts: `theme.rs` (One Dark, as Zed and forska).
 - Card fields: add them to `Card` in `crates/card/src/card.rs` with
   `skip_serializing_if`, document them in `docs/card-format.md`, and draw

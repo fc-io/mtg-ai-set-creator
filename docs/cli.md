@@ -102,7 +102,7 @@ name, printed in that order); comments and the other settings are kept. `--dry-r
 ```
 
 Draws `n` (1 to 4, default 1) new versions of the card's art with the art
-backend the app would pick (`MTG_ART`), written as the next free
+backend the app would pick (the art backend setting, or `MTG_ART`), written as the next free
 `art/<card>-<n>.png`; the card keeps its art. `<card.toml>` is a path or a
 file name in `cards/`. Backends and their settings: [art.md](art.md).
 
@@ -151,17 +151,31 @@ names limit it to those cards ([development.md](development.md#placeholder-art))
 
 ## Environment variables
 
-| Variable | What it does | Docs |
+Developer overrides. Everything a user changes is in the Settings tab
+(`⌘,`, [settings.md](settings.md)); each setting's variable below wins
+over it when set and not empty (**environment > settings.toml >
+default**), for development, tests and one-off runs. The tab marks a
+value an environment variable overrides.
+
+| Variable | What it overrides | Docs |
 | --- | --- | --- |
-| `MTG_AGENT` | Agent backend: `codex`, `claude` or `stub` | [agent.md](agent.md) |
+| `MTG_AGENT` | Agent backend: `auto`, `codex`, `claude` or `stub` | [agent.md](agent.md) |
 | `MTG_CODEX_BIN`, `MTG_CODEX_MODEL` | The Codex CLI and its model | [agent.md](agent.md) |
 | `MTG_CLAUDE_BIN`, `MTG_CLAUDE_MODEL` | The Claude CLI and its model | [agent.md](agent.md) |
-| `MTG_ART` | Art backend: `openai`, `fal`, `codex`, `mflux`, `placeholder` | [art.md](art.md) |
-| `MTG_ART_PARALLEL` | Images a batch draws at once (1 to 8, default 2) | [art.md](art.md#art-for-every-card-without-art) |
-| `OPENAI_API_KEY`, `FAL_KEY`, `MTG_KEYS_FILE` | API keys for art, and the file they can live in | [art.md](art.md#api-keys) |
+| `MTG_ART` | Art backend: `auto`, `openai`, `fal`, `codex`, `mflux`, `placeholder` | [art.md](art.md) |
+| `MTG_ART_PARALLEL` | Images drawn at once (a batch's cards, Codex runs) | [settings.md](settings.md#every-setting) |
+| `OPENAI_API_KEY`, `FAL_KEY` | API keys for art (else the Keychain) | [settings.md](settings.md#api-keys) |
 | `MTG_OPENAI_IMAGE_MODEL`, `MTG_ART_QUALITY`, `MTG_FAL_MODEL`, `MTG_CODEX_ART_MODEL`, `MTG_MFLUX_BIN`, `MTG_MFLUX_MODEL`, `MTG_MFLUX_STEPS` | Art backend settings | [art.md](art.md#backends) |
 | `MTG_DEBUG_OVERLAY=1` | Start with the layout overlay on | [development.md](development.md#the-layout-overlay) |
 | `MTG_RENDER_LOG=1` | Log every card image made, with times | [development.md](development.md#card-images) |
-| `MTG_RECENT_FILE` | Use another `recent.toml` (tests, screenshots) | [development.md](development.md#switching-sets) |
+| `MTG_REOPEN_LAST=0`, `MTG_RECENT_MAX` | Reopening the last set; how many recent sets are kept | [settings.md](settings.md#every-setting) |
+
+For tests and screenshots only (not settings):
+
+| Variable | What it does | Docs |
+| --- | --- | --- |
+| `MTG_SETTINGS_FILE` | Use another `settings.toml` (and keep keys in a file beside it, not the Keychain) | [settings.md](settings.md#tests-and-screenshots) |
+| `MTG_KEYS_FILE` | Keep API keys in this file, not the Keychain | [settings.md](settings.md#tests-and-screenshots) |
+| `MTG_RECENT_FILE` | Use another `recent.toml` | [development.md](development.md#switching-sets) |
 | `MTG_SCREENSHOT_STEPS` | Script offscreen screenshots (`screenshot` feature) | [development.md](development.md#tests) |
 | `UPDATE_GOLDEN=1` | Accept new golden images in `cargo test -p card_render` | [development.md](development.md#tests) |

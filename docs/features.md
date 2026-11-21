@@ -148,12 +148,23 @@ every subcommand in [cli.md](cli.md).
 
 - A chat that designs new cards and reworks existing ones, through the
   local **Codex CLI** (the default), the **Claude Code CLI**, or a
-  **stub** that works without either (`MTG_AGENT=codex|claude|stub`).
+  **stub** that works without either (picked in Settings, `⌘,`).
   The agent answers with actions (create, update, open a card, generate
   art) that the app applies and lists as chips under the reply; a reply
   that changed cards can be undone ([agent.md](agent.md)).
 
 ![The agent after designing a card](screenshots/agent.jpg)
+
+## Settings (`⌘,`)
+
+- A Settings tab, Zed-style: agent backend and models, art backend,
+  models and API keys (kept in the Keychain), render and debug options,
+  recent sets. Changes apply live (the agent panel's header and the
+  sidebar's "with …" follow), what's installed is checked inline, and
+  `settings.toml` can be edited as text; `MTG_*` variables still override
+  ([settings.md](settings.md)).
+
+![The Settings tab](screenshots/settings.jpg)
 
 ## Export
 

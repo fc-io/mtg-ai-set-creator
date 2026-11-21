@@ -73,6 +73,7 @@ named after the card. All fields: [docs/card-format.md](docs/card-format.md).
 | `⌘⇧A` | Talk to the agent |
 | `⌃R` | Switch set |
 | `⌘P` | Print… (PDF in pick order) |
+| `⌘,` | Settings: agent and art backends, models, API keys ([docs/settings.md](docs/settings.md)) |
 
 All of them: [docs/shortcuts.md](docs/shortcuts.md).
 

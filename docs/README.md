@@ -13,8 +13,10 @@ Installing and running: the [README](../README.md).
 - [features.md](features.md): a tour of everything the app does, by area,
   with screenshots
 - [shortcuts.md](shortcuts.md): every keyboard shortcut
+- [settings.md](settings.md): the Settings tab (`⌘,`): every setting,
+  `settings.toml`, API keys in the Keychain, environment overrides
 - [cli.md](cli.md): every command-line subcommand and flag, the developer
-  binaries and the environment variables
+  binaries and the environment variables (developer overrides)
 
 ## Set files
 

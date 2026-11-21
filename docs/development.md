@@ -53,7 +53,8 @@ Apple's grid (824 px in 1024) by `uv run --with pillow script/make-icon.py`, whi
 
 ### Switching sets
 
-The sets opened lately are kept, newest first (at most 20), in
+The sets opened lately are kept, newest first (20 by default; the "sets
+remembered" setting, [settings.md](settings.md)), in
 `~/Library/Application Support/mtg-ai-set-creator/recent.toml`
 (`crates/app/src/recent.rs`; `MTG_RECENT_FILE` points it elsewhere for
 tests and screenshots): path, name, code and when it was last opened. A
@@ -97,8 +98,8 @@ below), drawn again 150 ms after the last keystroke in the TOML view.
 
 For tuning the layout (`template/layouts/m15.toml` in a set, or the
 default's `crates/card_render/template-default/layouts/m15.toml`; the
-overlay outlines the default's boxes) by eye: start with
-`MTG_DEBUG_OVERLAY=1`, or press `⌥⌘⇧L` ("Toggle layout overlay", in no
+overlay outlines the default's boxes) by eye: turn on "Layout overlay at
+launch" in Settings (`MTG_DEBUG_OVERLAY=1`), or press `⌥⌘⇧L` ("Toggle layout overlay", in no
 menu). The preview then outlines every box of the layout with its name,
 and if `<set>/reference/<card file name>.png` exists (a scan of a real
 card, 744 × 1039 or any size of the same shape; keep scans out of git),
@@ -427,7 +428,7 @@ looked at again at most every 500 ms; `docs/templates.md`). A change to
 disk cache keeps showing the old images (deleting
 `~/Library/Caches/mtg-ai-set-creator/cards` clears it).
 
-`MTG_RENDER_LOG=1` logs, with times, every edit and every image made:
+The render log (Settings ▸ Rendering, or `MTG_RENDER_LOG=1`) logs, with times, every edit and every image made:
 where the full render came from (memory, disk, render) and how long it
 and the scaling took. In a release build a card takes about 60 ms at 1×
 and 180 ms at 2× to draw and 2–40 ms to scale, so a keystroke shows in
@@ -440,7 +441,8 @@ The agent panel's backend implements `agent::AgentBackend`, answering with
 text plus `AgentAction`s (`CreateCard`, `UpdateCard`, `Open`) that the
 workspace applies, so a backend never touches the UI. `agent::choose_backend`
 uses the locally installed Codex CLI when there is one, else the Claude
-Code CLI, else the stub (`MTG_AGENT=codex|claude|stub` forces one). How it works,
+Code CLI, else the stub (the agent backend setting, [settings.md](settings.md),
+or `MTG_AGENT=codex|claude|stub`, forces one). How it works,
 the prompt and action protocol, and how to add a backend (such as the
 Anthropic API): `docs/agent.md`.
 
@@ -474,6 +476,7 @@ MTG_SCREENSHOT_STEPS="wait:1000,open:cards/shivan_dragon.toml,wait:300,shot:/tmp
 ```
 
 Steps: `wait:<ms>`, `open:<path in project>`, `key:<keystroke>`,
+`key:cmd-comma` for `⌘,`,
 `type:<text>` (`_` presses enter), `click:<XxY>`, `move:`, `shot:<png>`,
 `scroll:<dy>` (at the mouse; negative scrolls down), `info`, `quit` (see
 `crates/app/src/screenshot.rs`). Images load

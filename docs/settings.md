@@ -60,7 +60,7 @@ lists them as developer overrides.
 | `agent` | `codex_model` | (Codex's own) | `MTG_CODEX_MODEL` | The Codex CLI's model |
 | `agent` | `claude_model` | `sonnet` | `MTG_CLAUDE_MODEL` | The Claude CLI's model |
 | `art` | `backend` | `auto` | `MTG_ART` | `auto`, `codex`, `openai`, `fal`, `mflux` or `placeholder` ([art.md](art.md#backends)) |
-| `art` | `parallel` | `2` | `MTG_ART_PARALLEL` | Codex runs at once for several images (1–8) |
+| `art` | `parallel` | `2` | `MTG_ART_PARALLEL` | Images drawn at once: a batch's cards ("Generate art for cards without art"), and Codex runs for several images (1–8) |
 | `art` | `openai_model` | `gpt-image-1` | `MTG_OPENAI_IMAGE_MODEL` | The OpenAI Images API's model |
 | `art` | `openai_quality` | `medium` | `MTG_ART_QUALITY` | `low`, `medium` or `high` |
 | `art` | `fal_model` | `fal-ai/flux/dev` | `MTG_FAL_MODEL` | The fal.ai model |

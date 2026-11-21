@@ -104,22 +104,25 @@ crops the rest (the Codex backend crops its images itself).
 
 ## Backends
 
-`art::choose_backend` picks one when the workspace opens:
+`art::choose_backend` picks one when the workspace opens, and again when
+the Settings tab's Art section or a key changes (`⌘,`,
+[settings.md](settings.md); the sidebar's "with …" follows). The backend
+setting (`MTG_ART` overrides it):
 
-| `MTG_ART` | Backend |
+| Art backend | Backend |
 | --- | --- |
-| unset | OpenAI if there is an `OPENAI_API_KEY`, else fal.ai if there is a `FAL_KEY`, else Codex if `codex` is installed, signed in and has `image_generation` on, else mflux if `mflux-generate` is installed, else the placeholder |
+| `auto` (default) | OpenAI if there is an `OPENAI_API_KEY`, else fal.ai if there is a `FAL_KEY`, else Codex if `codex` is installed, signed in and has `image_generation` on, else mflux if `mflux-generate` is installed, else the placeholder |
 | `openai` / `fal` / `codex` / `mflux` | That one (the placeholder, with a note on stderr, if it can't run) |
 | `placeholder` | The placeholder |
 
 - **OpenAI** (`art/openai.rs`): `POST https://api.openai.com/v1/images/generations`
-  with `gpt-image-1` (`MTG_OPENAI_IMAGE_MODEL`, e.g. `gpt-image-1-mini`),
-  `size` `1536x1024` for M15 and planeswalker cards, `quality`
-  `MTG_ART_QUALITY` (`low`, `medium` by default, `high`), PNG, `n` images in
+  with `gpt-image-1` (the OpenAI model setting, e.g. `gpt-image-1-mini`),
+  `size` `1536x1024` for M15 and planeswalker cards, the OpenAI quality
+  setting (`low`, `medium` by default, `high`), PNG, `n` images in
   one request. At OpenAI's published prices a medium 1536 × 1024 image is
   about $0.06 (low about $0.02, high about $0.25).
 - **fal.ai** (`art/fal.rs`): `POST https://fal.run/fal-ai/flux/dev`
-  (`MTG_FAL_MODEL`, e.g. `fal-ai/flux/schnell`) with `image_size` 1216 × 896
+  (the fal.ai model setting, e.g. `fal-ai/flux/schnell`) with `image_size` 1216 × 896
   (M15), `num_images` n, PNG, the safety checker on; the images are then
   downloaded from the URLs in the answer. Flux dev is about $0.025 per
   megapixel (about 3 cents an image), schnell a tenth of that.
@@ -128,8 +131,8 @@ crops the rest (the Codex backend crops its images itself).
   ("with Codex (ChatGPT)" in the sidebar). See [Codex](#codex) below.
 - **mflux** (`art/mflux.rs`): the local [mflux](https://github.com/filipstrand/mflux)
   on Apple silicon, `mflux-generate --model schnell --steps 4 -q 8` at
-  1024 × 752, once per image (`MTG_MFLUX_MODEL`, `MTG_MFLUX_STEPS`,
-  `MTG_MFLUX_BIN`). Free, but `uv tool install mflux` and the first run's
+  1024 × 752, once per image (the mflux model, steps and executable
+  settings). Free, but `uv tool install mflux` and the first run's
   model download (many GB) come first, and an image takes from seconds to
   minutes.
 - **Placeholder** (`art/placeholder.rs`): `card::art`'s gradients in the
@@ -143,7 +146,7 @@ the project) kills the process.
 
 ### Codex
 
-Codex is picked when `codex` is found (`MTG_CODEX_BIN`, the `PATH`, or
+Codex is picked when `codex` is found (the codex executable setting, the `PATH`, or
 `~/.bun/bin`, `/opt/homebrew/bin`, `/usr/local/bin`), `codex features
 list` shows `image_generation` as `true` (it is stable and on by default
 in codex-cli 0.170) and `codex login status` succeeds. Each image is one
@@ -177,11 +180,12 @@ only if it is under 936 px tall (twice the 468 px window), and returns a
 PNG.
 
 An image takes 20 to 30 seconds. "Generate 4" runs two Codex processes at a
-time (two images took 26 s together in testing). A run is killed after 5
+time (the "images at once" setting) (two images took 26 s together in testing). A run is killed after 5
 minutes, and when the job is cancelled. Each run sends about 50,000 input
 tokens (mostly cached) to the model that calls the tool, besides the image
 itself; both count against the ChatGPT plan's Codex limits.
-`MTG_CODEX_ART_MODEL` picks that model (default: Codex's configured one).
+The art section's Codex model setting picks that model (default: Codex's
+configured one).
 When Codex makes no image (a refusal, a usage limit), the job fails with
 Codex's message.
 
@@ -201,20 +205,16 @@ images at once took 46 s in testing.
 
 ### API keys
 
-A key is read from the environment, else from
-`~/.config/mtg-ai-set-creator/keys.env` (`MTG_KEYS_FILE` points
-elsewhere):
-
-```sh
-OPENAI_API_KEY=sk-…
-FAL_KEY=…
-```
-
-An app started from the Finder, the Dock or Spotlight doesn't see what
-`~/.zshrc` exports (macOS starts it from `launchd`, not a shell), so a key
-exported only there works with `script/run` in a terminal but not
-otherwise; the keys file works both ways. The app never logs or shows a
-key.
+Paste the OpenAI or fal.ai key in the Settings tab's Art section (`⌘,`):
+it is kept in the macOS Keychain, and the tab shows only "set ✓" or "not
+set" ([settings.md](settings.md#api-keys)). `OPENAI_API_KEY` and
+`FAL_KEY` in the environment override it. An app started from the
+Finder, the Dock or Spotlight doesn't see what `~/.zshrc` exports (macOS
+starts it from `launchd`, not a shell), so a key exported only there
+works with `script/run` in a terminal but not otherwise; the Keychain
+works both ways. The old `~/.config/mtg-ai-set-creator/keys.env` is still
+read, and its keys are moved into the Keychain at launch. The app never
+logs or shows a key.
 
 ## Adding a backend
 
