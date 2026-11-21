@@ -11,6 +11,7 @@ mod pick_order;
 mod file_tree;
 mod history;
 mod render;
+mod session;
 mod tree_filter;
 mod watch;
 
@@ -140,6 +141,8 @@ pub struct Workspace {
     /// The card files (names without `.toml`) seen so far, so new ones
     /// can be added to the pick order ([`pick_order`]).
     known_cards: HashSet<String>,
+    /// Set while [`session`] opens the last session's tabs.
+    restoring_session: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -185,6 +188,7 @@ impl Workspace {
             _watcher: None,
             _watch_task: None,
             known_cards: HashSet::new(),
+            restoring_session: false,
             _subscriptions: subscriptions,
         };
         workspace.open_project(root, window, cx);
@@ -192,7 +196,8 @@ impl Workspace {
     }
 
     /// Shows the project at `root`: its tree with `cards/` and `art/`
-    /// open, and its first card; closes the tabs of the one before.
+    /// open, and the tabs it had open last time ([`session`]); closes the
+    /// tabs of the one before.
     pub fn open_project(&mut self, root: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         self.write_all(cx);
         // The last project's edits go in its history before it closes.
@@ -216,9 +221,7 @@ impl Workspace {
             .update(cx, |agent, cx| agent.set_project(root.clone(), cx));
         let title = format!("{} — MTG AI Set Creator", self.project.read(cx).display_name());
         window.set_window_title(&title);
-        if let Some(first) = files::card_files(&root).into_iter().next() {
-            self.open_path(first, window, cx);
-        }
+        self.restore_session(window, cx);
         cx.notify();
     }
 
@@ -384,6 +387,7 @@ impl Workspace {
             }
             _ => self.focus_handle.focus(window, cx),
         }
+        self.save_session(cx);
         cx.notify();
     }
 
