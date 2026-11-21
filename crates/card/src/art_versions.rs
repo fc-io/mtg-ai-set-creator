@@ -245,9 +245,28 @@ pub fn use_art_text(root: &Path, text: &str, path: &str) -> anyhow::Result<Strin
 }
 
 /// The card file `text` with new art `path` as both the art shown and the
-/// art printed, for a card that had no real art ([`use_art_text`], and no
-/// `printed_art`, which could only name placeholders).
-pub fn adopt_art_text(root: &Path, text: &str, path: &str) -> anyhow::Result<String> {
+/// art printed of face `face` (0 the front), for a face that had no real
+/// art. The front: [`use_art_text`], and no `printed_art`, which could
+/// only name placeholders. A later face: the same `art` rule in its
+/// `[[faces]]` table, against the versions matching the face's name.
+pub fn adopt_art_text(root: &Path, text: &str, face: usize, path: &str) -> anyhow::Result<String> {
+    if face > 0 {
+        let card = Card::from_toml(text)?;
+        let face_card = card.face(face).ok_or_else(|| anyhow::anyhow!("the card has no face {}", face + 1))?;
+        let by_name = matched_versions(&ArtIndex::cached(root), &face_card).into_iter().next();
+        let mut doc: toml_edit::DocumentMut = text.parse()?;
+        let table = doc
+            .get_mut("faces")
+            .and_then(toml_edit::Item::as_array_of_tables_mut)
+            .and_then(|faces| faces.get_mut(face - 1))
+            .ok_or_else(|| anyhow::anyhow!("the card has no face {}", face + 1))?;
+        if by_name.is_some_and(|version| version.path == path) {
+            table.remove("art");
+        } else {
+            table.insert("art", toml_edit::value(path));
+        }
+        return Ok(doc.to_string());
+    }
     let text = use_art_text(root, text, path)?;
     let mut doc: toml_edit::DocumentMut = text.parse()?;
     if doc.remove("printed_art").is_none() {

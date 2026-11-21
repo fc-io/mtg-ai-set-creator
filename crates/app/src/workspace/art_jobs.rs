@@ -20,6 +20,8 @@ use crate::card_tab::PendingArt;
 pub struct ArtJob {
     pub id: usize,
     pub card: PathBuf,
+    /// The face it draws, 0 for the front (`card::faces`).
+    pub face: usize,
     /// The versions it will write, relative to the project.
     pub targets: Vec<String>,
     /// Why it failed; the job then stays until dismissed.
@@ -43,6 +45,19 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> anyhow::Result<usize> {
+        self.generate_face_art(path, 0, n, window, cx)
+    }
+
+    /// [`Self::generate_art`] for face `face` of the card (0 the front),
+    /// whose versions match the face's name.
+    pub fn generate_face_art(
+        &mut self,
+        path: &Path,
+        face: usize,
+        n: u32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> anyhow::Result<usize> {
         let tab = self.card_tab_for(path, cx);
         if let Some(tab) = &tab {
             tab.update(cx, |tab, cx| tab.write_now(cx));
@@ -52,6 +67,7 @@ impl Workspace {
             None => std::fs::read_to_string(path)?,
         };
         let card = Card::from_toml(&text).map_err(|err| anyhow::anyhow!("Fix the card's TOML first: {err}"))?;
+        let card = card.face(face).ok_or_else(|| anyhow::anyhow!("The card has no face {}", face + 1))?;
         let root = self.root(cx);
         let base = crate::art::version_base(&root, &card);
         let reserved = self
@@ -85,7 +101,7 @@ impl Workspace {
             let result = generate.await;
             this.update_in(cx, |this, window, cx| this.finish_art_job(id, result, has_real_art, window, cx)).ok();
         });
-        self.art_jobs.push(ArtJob { id, card: card_path, targets, error: None, task: Some(task) });
+        self.art_jobs.push(ArtJob { id, card: card_path, face, targets, error: None, task: Some(task) });
         self.sync_art_jobs(cx);
         Ok(id)
     }
@@ -115,7 +131,7 @@ impl Workspace {
                 self.batch_job_ended(id, Some(Ok(written[0].clone())), window, cx);
                 let name = job.card.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
                 if !has_real_art {
-                    self.set_card_art(&job.card, &written[0], window, cx);
+                    self.set_card_art(&job.card, job.face, &written[0], window, cx);
                 }
                 self.notice = Some(match written.len() {
                     1 => format!("New art for {name}: {}", written[0]).into(),
@@ -150,12 +166,15 @@ impl Workspace {
         self.sync_art_jobs(cx);
     }
 
-    /// Makes `art` the art shown and printed of the card at `path`
-    /// ([`art_versions::adopt_art_text`]), through its tab if it is open.
-    fn set_card_art(&mut self, path: &Path, art: &str, window: &mut Window, cx: &mut Context<Self>) {
+    /// Makes `art` the art shown and printed of face `face` of the card at
+    /// `path` ([`art_versions::adopt_art_text`]), through its tab if it is
+    /// open.
+    fn set_card_art(&mut self, path: &Path, face: usize, art: &str, window: &mut Window, cx: &mut Context<Self>) {
         let root = self.root(cx);
-        let adopt = |text: &str| {
-            art_versions::adopt_art_text(&root, text, art).unwrap_or_else(|_| files::set_string_field(text, "art", art))
+        let adopt = |text: &str| match art_versions::adopt_art_text(&root, text, face, art) {
+            Ok(text) => text,
+            Err(_) if face == 0 => files::set_string_field(text, "art", art),
+            Err(_) => text.to_string(),
         };
         match self.card_tab_for(path, cx) {
             Some(tab) => {
@@ -187,7 +206,8 @@ impl Workspace {
             let pending: Vec<PendingArt> = self
                 .art_jobs
                 .iter()
-                .filter(|job| job.card == path)
+                // The sidebar shows the front's versions.
+                .filter(|job| job.card == path && job.face == 0)
                 .flat_map(|job| {
                     let error = job.error.clone();
                     job.targets.iter().map(move |target| PendingArt {

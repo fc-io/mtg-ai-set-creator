@@ -100,7 +100,8 @@ fn run_missing(args: &[String]) -> anyhow::Result<()> {
         let file = item.path.strip_prefix(&root).unwrap_or(&item.path).display();
         let note =
             if item.has_prompt { "" } else { " (no art_prompt: drawn from its name, type line and flavor text)" };
-        println!("{file}\t{}{note}", item.name);
+        let face = if item.face > 0 { format!(" (face {})", item.face + 1) } else { String::new() };
+        println!("{file}\t{}{face}{note}", item.name);
     }
     if dry_run || missing.is_empty() {
         return Ok(());
@@ -109,7 +110,7 @@ fn run_missing(args: &[String]) -> anyhow::Result<()> {
     let started = Instant::now();
     let mut batch = Batch::new(missing, parallel);
     let total = batch.items.len();
-    let job = |item: &BatchItem| draw(backend.clone(), root.clone(), set.clone(), item.card.clone());
+    let job = |item: &BatchItem| draw(backend.clone(), root.clone(), set.clone(), item.card.clone(), item.face);
     futures::executor::block_on(batch::run_all(&mut batch, job, |batch, ix| {
         let item = &batch.items[ix];
         let finished = total - batch.counts().pending - batch.counts().running;
@@ -127,32 +128,36 @@ fn run_missing(args: &[String]) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Draws one image for the card at `path`, writes it as its next version
-/// and makes it the card's art (shown and printed); returns its path.
+/// Draws one image for face `face` of the card at `path`, writes it as its
+/// next version and makes it the face's art (shown and printed); returns
+/// its path.
 async fn draw(
     backend: Arc<dyn ArtBackend>,
     root: PathBuf,
     set: card::SetMeta,
     path: PathBuf,
+    face: usize,
 ) -> Result<String, String> {
-    let card = read_card(&path).map_err(|err| format!("{err:#}"))?;
+    let card = read_face(&path, face).map_err(|err| format!("{err:#}"))?;
     let images =
         backend.generate(crate::art::prompt::request(&card, &set, 1)).await.map_err(|err| format!("{err:#}"))?;
     let image = images.first().ok_or("the art backend sent no images")?;
-    adopt(&root, &path, &image.bytes).map_err(|err| format!("{err:#}"))
+    adopt(&root, &path, face, &image.bytes).map_err(|err| format!("{err:#}"))
 }
 
-fn read_card(path: &Path) -> anyhow::Result<Card> {
-    Ok(Card::from_toml(&std::fs::read_to_string(path)?)?)
+/// Face `face` of the card at `path`, as a card of its own.
+fn read_face(path: &Path, face: usize) -> anyhow::Result<Card> {
+    let card = Card::from_toml(&std::fs::read_to_string(path)?)?;
+    card.face(face).ok_or_else(|| anyhow::anyhow!("the card has no face {}", face + 1))
 }
 
-/// Writes `bytes` as the next version of the card at `path` and points
-/// the card at it.
-fn adopt(root: &Path, path: &Path, bytes: &[u8]) -> anyhow::Result<String> {
+/// Writes `bytes` as the next version of face `face` of the card at
+/// `path` and points the face at it.
+fn adopt(root: &Path, path: &Path, face: usize, bytes: &[u8]) -> anyhow::Result<String> {
     let text = std::fs::read_to_string(path)?;
-    let card = Card::from_toml(&text)?;
+    let card = read_face(path, face)?;
     let target = art_versions::card_version_path(root, &card, art_versions::next_card_version(root, &card));
     write_image(&root.join(&target), bytes)?;
-    project::atomic_write(path, &art_versions::adopt_art_text(root, &text, &target)?)?;
+    project::atomic_write(path, &art_versions::adopt_art_text(root, &text, face, &target)?)?;
     Ok(target)
 }

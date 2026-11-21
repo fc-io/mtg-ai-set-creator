@@ -6,8 +6,11 @@
 //! without art (the finished image is the whole card), nor is a card whose
 //! TOML doesn't parse (there is nothing to draw from).
 //!
-//! Once cards have faces, each face that needs art is one item; today a
-//! card is one item with `face: None`.
+//! Each face that wants art of its own ([`Card::face_wants_art`]: every
+//! face of a double-faced or split card, only the first of the others) is
+//! checked on its own, as a card ([`Card::face`]) whose art matches the
+//! face's name: a Delver of Secrets with front art but none for Insectile
+//! Aberration is one item, face 1.
 
 use std::path::{Path, PathBuf};
 
@@ -19,10 +22,10 @@ use crate::{Card, art, project};
 pub struct MissingArt {
     /// The card's file.
     pub path: PathBuf,
-    /// The card's name, as shown in the batch.
+    /// The face's name, as shown in the batch.
     pub name: String,
-    /// The face that needs art, for multi-face cards; `None` for the card.
-    pub face: Option<usize>,
+    /// The face that needs art: 0 for the front (or the only face).
+    pub face: usize,
     /// Whether it has an `art_prompt`; without one the prompt is drawn
     /// from its name, type line and flavor text (`art::prompt`).
     pub has_prompt: bool,
@@ -40,20 +43,35 @@ pub fn needs_art(root: &Path, card: &Card) -> bool {
     !has_real
 }
 
-/// Every card in the set at `root` that needs art ([`needs_art`]), by
-/// file name.
+/// The faces of `card` (at `path`) that need art ([`needs_art`] of each
+/// face that wants art of its own); none for a card with a `card_image`.
+pub fn faces_without_art(root: &Path, path: &Path, card: &Card) -> Vec<MissingArt> {
+    if card.card_image.as_deref().is_some_and(|image| !image.trim().is_empty()) {
+        return Vec::new();
+    }
+    (0..card.face_count())
+        .filter(|ix| card.face_wants_art(*ix))
+        .filter_map(|ix| Some((ix, card.face(ix)?)))
+        .filter(|(_, face)| needs_art(root, face))
+        .map(|(ix, face)| MissingArt {
+            path: path.to_path_buf(),
+            has_prompt: face.art_prompt.as_deref().is_some_and(|prompt| !prompt.trim().is_empty()),
+            name: face.name,
+            face: ix,
+        })
+        .collect()
+}
+
+/// Every card face in the set at `root` that needs art, by file name and
+/// face.
 pub fn cards_without_art(root: &Path) -> Vec<MissingArt> {
     project::card_files(root)
         .into_iter()
         .filter_map(|path| {
             let card = Card::from_toml(&std::fs::read_to_string(&path).ok()?).ok()?;
-            needs_art(root, &card).then(|| MissingArt {
-                name: card.name.clone(),
-                has_prompt: card.art_prompt.as_deref().is_some_and(|prompt| !prompt.trim().is_empty()),
-                face: None,
-                path,
-            })
+            Some(faces_without_art(root, &path, &card))
         })
+        .flatten()
         .collect()
 }
 

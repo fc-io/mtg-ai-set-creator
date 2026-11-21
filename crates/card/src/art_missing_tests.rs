@@ -41,7 +41,7 @@ fn a_card_with_no_versions_or_only_placeholders_needs_art() {
     assert!(!missing[0].has_prompt);
     assert!(missing[1].has_prompt);
     assert_eq!(missing[0].path, dir.path().join("cards/bolt.toml"));
-    assert_eq!(missing[0].face, None);
+    assert_eq!(missing[0].face, 0);
 }
 
 #[test]
@@ -80,4 +80,22 @@ fn needs_art_follows_new_files() {
     assert!(needs_art(dir.path(), &card));
     image::RgbImage::new(64, 48).save(dir.path().join("art/lightning_bolt-2.png")).unwrap();
     assert!(!needs_art(dir.path(), &card));
+}
+
+#[test]
+fn each_face_that_wants_art_is_checked_by_its_own_name() {
+    let dfc = "name = \"Delver of Secrets\"\nlayout = \"transform\"\n\n[[faces]]\nname = \"Insectile Aberration\"\nart_prompt = \"A bug\"\n";
+    let adventure = "name = \"Bonecrusher Giant\"\nlayout = \"adventure\"\n\n[[faces]]\nname = \"Stomp\"\n";
+    let split = "name = \"Fire\"\nlayout = \"split\"\n\n[[faces]]\nname = \"Ice\"\n";
+    let dir = set(
+        &[("delver.toml", dfc), ("giant.toml", adventure), ("fire.toml", split)],
+        &["art/delver_of_secrets.png", "art/bonecrusher_giant.png", "art/ice.png"],
+        &[],
+    );
+    let missing = cards_without_art(dir.path());
+    let found: Vec<(&str, usize, bool)> =
+        missing.iter().map(|item| (item.name.as_str(), item.face, item.has_prompt)).collect();
+    // The adventure shares its creature's art; Fire has none yet.
+    assert_eq!(found, [("Insectile Aberration", 1, true), ("Fire", 0, false)]);
+    assert_eq!(missing[0].path, dir.path().join("cards/delver.toml"));
 }

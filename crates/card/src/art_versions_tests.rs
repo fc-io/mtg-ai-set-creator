@@ -184,9 +184,25 @@ fn adopted_art_is_shown_and_printed() {
     let dir = project(&["art/lightning_bolt.png", "art/lightning_bolt-2.png"]);
     let root = dir.path();
     let text = "name = \"Lightning Bolt\"\nprinted_art = [1]\nrules_text = \"Deal 3.\"\n";
-    let adopted = adopt_art_text(root, text, "art/lightning_bolt-2.png").unwrap();
+    let adopted = adopt_art_text(root, text, 0, "art/lightning_bolt-2.png").unwrap();
     assert_eq!(adopted, "name = \"Lightning Bolt\"\nrules_text = \"Deal 3.\"\nart = \"art/lightning_bolt-2.png\"\n");
     // Version 1 by name needs no line at all.
-    let first = adopt_art_text(root, "name = \"Lightning Bolt\"\n", "art/lightning_bolt.png").unwrap();
+    let first = adopt_art_text(root, "name = \"Lightning Bolt\"\n", 0, "art/lightning_bolt.png").unwrap();
     assert_eq!(first, "name = \"Lightning Bolt\"\n");
+}
+
+#[test]
+fn adopted_face_art_goes_in_the_face_table() {
+    let dir = project(&["art/insectile_aberration.png", "art/insectile_aberration-2.png"]);
+    let root = dir.path();
+    let text = "name = \"Delver of Secrets\"\nlayout = \"transform\"\n\n[[faces]]\nname = \"Insectile Aberration\"\nart = \"art/gone.png\"\n";
+    let second = adopt_art_text(root, text, 1, "art/insectile_aberration-2.png").unwrap();
+    assert!(
+        second.ends_with("name = \"Insectile Aberration\"\nart = \"art/insectile_aberration-2.png\"\n"),
+        "{second}"
+    );
+    assert!(second.starts_with("name = \"Delver of Secrets\"\nlayout = \"transform\"\n"), "{second}");
+    let first = adopt_art_text(root, text, 1, "art/insectile_aberration.png").unwrap();
+    assert!(!first.contains("art ="), "{first}");
+    assert!(adopt_art_text(root, text, 2, "art/x.png").is_err());
 }

@@ -8,7 +8,7 @@ fn missing(names: &[&str]) -> Vec<MissingArt> {
         .map(|name| MissingArt {
             path: PathBuf::from(format!("cards/{name}.toml")),
             name: name.to_string(),
-            face: None,
+            face: 0,
             has_prompt: false,
         })
         .collect()

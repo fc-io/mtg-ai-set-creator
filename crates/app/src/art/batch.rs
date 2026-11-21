@@ -45,7 +45,8 @@ pub enum Status {
 pub struct BatchItem {
     pub card: PathBuf,
     pub name: String,
-    pub face: Option<usize>,
+    /// The face to draw, 0 for the front.
+    pub face: usize,
     pub status: Status,
 }
 
