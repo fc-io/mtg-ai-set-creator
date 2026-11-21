@@ -207,7 +207,10 @@ keeps showing its last image, and on its first draw it shows Cockatrice's
 placeholder (the card's colour, its name in white on black). An edit, an
 art file written over (the watcher redraws the views, and the art's
 new stamp makes a new key) or a new `set.toml` changes the key, so the
-card is drawn again; nothing else needs invalidating.
+card is drawn again; nothing else needs invalidating. A change to
+`card_render`'s drawing must bump `card_render::RENDERER_VERSION`, or the
+disk cache keeps showing the old images (deleting
+`~/Library/Caches/mtg-ai-set-creator/cards` clears it).
 
 `MTG_RENDER_LOG=1` logs, with times, every edit and every image made:
 where the full render came from (memory, disk, render) and how long it
