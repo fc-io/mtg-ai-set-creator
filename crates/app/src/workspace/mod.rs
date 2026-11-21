@@ -410,13 +410,14 @@ impl Workspace {
         }
     }
 
-    /// Zooms the preview (every card tab's), when the active tab shows one.
+    /// Zooms the active tab's card preview (every card tab's) or the
+    /// pick order's print preview.
     fn zoom_preview(&mut self, zoom: fn(f32) -> f32, cx: &mut Context<Self>) {
         let Some(tab) = self.active_card_tab().cloned() else { return };
-        if !tab.read(cx).is_card() || tab.read(cx).view() != crate::card_tab::CardView::Preview {
+        if !tab.read(cx).zooms() {
             return;
         }
-        let factor = zoom(crate::card_tab::zoom::get(cx));
+        let factor = zoom(tab.read(cx).zoom(cx));
         tab.update(cx, |tab, cx| tab.set_zoom(factor, cx));
     }
 

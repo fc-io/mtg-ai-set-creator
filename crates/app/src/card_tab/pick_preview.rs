@@ -1,0 +1,340 @@
+//! The Pick Order tab's "Print preview": the cards as Print… lays them
+//! out (`print::layout`: nine to a page, row by row, each item `count`
+//! times), page by page on the app's background, without the paper, bleed
+//! or crop marks. Dragging a card moves its item, every copy with it,
+//! before or after the item it is dropped on; a click opens the card's
+//! tab; hovering shows its name and count with − and +. Changes go
+//! through the same text edits as the List ([`CardTab::edit_pick`]).
+
+use card::pickorder::{self, Entry};
+use card::project;
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::*;
+use print::layout::{self, COLUMNS, PER_PAGE};
+
+use super::pick_order::PickState;
+use super::{CardCommand, CardTab};
+use crate::theme;
+
+/// A card's width at 100%.
+pub const BASE_WIDTH: Pixels = px(150.);
+/// The least space between cards (more when `[print] gap_mm` is wider).
+const MIN_GAP: Pixels = px(6.);
+
+/// What the preview remembers between frames.
+#[derive(Default)]
+pub(super) struct SheetState {
+    /// The slot under the pointer.
+    pub hover: Option<usize>,
+    /// Where a dragged card would land: the item it goes before, and the
+    /// slot and side the line is drawn on.
+    pub drop: Option<DropAt>,
+    /// The item being dragged, dimmed.
+    pub dragging: Option<usize>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub(super) struct DropAt {
+    before: usize,
+    slot: usize,
+    right: bool,
+}
+
+/// A card being dragged: its item, and what follows the pointer.
+#[derive(Clone)]
+struct DraggedCard {
+    item: usize,
+    label: SharedString,
+}
+
+impl Render for DraggedCard {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = theme::colors(cx);
+        div()
+            .px_2()
+            .py_1()
+            .rounded(px(4.))
+            .bg(colors.element_background)
+            .border_1()
+            .border_color(colors.border_focused)
+            .text_size(theme::TEXT_UI_SIZE)
+            .text_color(colors.text)
+            .child(self.label.clone())
+    }
+}
+
+/// Each printed copy's item, in print order: only items with copies and a
+/// card that reads, as Print… skips the rest.
+fn printed_slots(state: &PickState) -> Vec<usize> {
+    layout::slots(state.order.entries.iter().map(|entry| {
+        if state.cards.contains_key(&entry.card) { entry.count } else { 0 }
+    }))
+}
+
+impl CardTab {
+    pub(super) fn render_pick_preview(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let colors = theme::colors(cx);
+        let Some(state) = &self.pick else {
+            return div()
+                .p_6()
+                .text_color(colors.text_muted)
+                .child("pickorder.toml doesn't parse yet; switch to TOML (⌘E) to fix it.")
+                .into_any_element();
+        };
+        let slots = printed_slots(state);
+        let print = &state.order.print;
+        let width = BASE_WIDTH * self.sheet_zoom;
+        let height = width * (layout::CARD_H / layout::CARD_W);
+        let gap = (width * (print.gap_mm / layout::CARD_W)).max(MIN_GAP);
+        let pages = layout::pages(&slots);
+        let page_count = pages.len();
+        let paper = print.paper.label();
+        // A drag that ended outside the preview leaves no line behind.
+        let drop = if cx.has_active_drag() { self.sheet.drop } else { None };
+        let line = drop.map(|d| (d.slot, d.right));
+
+        let page_views: Vec<AnyElement> = pages
+            .iter()
+            .enumerate()
+            .map(|(page, page_slots)| {
+                let rows = (0..layout::ROWS).map(|row| {
+                    div().flex().flex_row().gap(gap).children((0..COLUMNS).map(|column| {
+                        let cell = row * COLUMNS + column;
+                        let slot = page * PER_PAGE + cell;
+                        match page_slots.get(cell) {
+                            Some(&item) => self.render_slot(state, slot, item, width, height, gap, line, window, cx),
+                            None => div()
+                                .w(width)
+                                .h(height)
+                                .rounded(width * 0.05)
+                                .border_1()
+                                .border_color(colors.border_variant.opacity(0.5))
+                                .into_any_element(),
+                        }
+                    }))
+                });
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_none()
+                    .gap(gap)
+                    .child(
+                        div()
+                            .text_size(theme::TEXT_UI_SM_SIZE)
+                            .text_color(colors.text_placeholder)
+                            .child(format!("Page {} of {page_count} · {paper}", page + 1)),
+                    )
+                    .children(rows)
+                    .into_any_element()
+            })
+            .collect();
+
+        let not_printed = state.order.entries.len() - slots.iter().copied().collect::<std::collections::HashSet<_>>().len();
+        let header = self.render_pick_header(state, cx);
+        div()
+            .id("pick-preview")
+            .size_full()
+            .overflow_y_scroll()
+            .bg(colors.editor_background)
+            // The drop lands where the line is, even between cards.
+            .on_drop(cx.listener(|this, card: &DraggedCard, window, cx| {
+                this.sheet.dragging = None;
+                if let Some(drop) = this.sheet.drop.take() {
+                    this.edit_pick(|entries| _ = pickorder::move_before(entries, card.item, drop.before), window, cx);
+                }
+                cx.notify();
+            }))
+            .child(header)
+            .child(
+                div()
+                    .px_4()
+                    .text_size(theme::TEXT_UI_SM_SIZE)
+                    .text_color(colors.text_placeholder)
+                    .child(format!(
+                        "As printed, without paper or bleed. Drag a card to move it (all its copies); click to open it.{}",
+                        if not_printed > 0 {
+                            format!(" {not_printed} listed card{} not printed (0 copies or no card).", if not_printed == 1 { "" } else { "s" })
+                        } else {
+                            String::new()
+                        }
+                    )),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .flex_wrap()
+                    .justify_center()
+                    .gap_x_12()
+                    .gap_y_8()
+                    .px_6()
+                    .pt_4()
+                    .pb_8()
+                    .when(page_views.is_empty(), |el| {
+                        el.child(div().text_color(colors.text_muted).child("Nothing to print: every card has 0 copies."))
+                    })
+                    .children(page_views),
+            )
+            .into_any_element()
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn render_slot(
+        &self,
+        state: &PickState,
+        slot: usize,
+        item: usize,
+        width: Pixels,
+        height: Pixels,
+        gap: Pixels,
+        line: Option<(usize, bool)>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let colors = theme::colors(cx);
+        let entry: &Entry = &state.order.entries[item];
+        let Some(card) = state.cards.get(&entry.card) else {
+            return div().w(width).h(height).into_any_element();
+        };
+        let (set, root) = {
+            let project = self.project.read(cx);
+            (project.set.clone(), project.root.clone())
+        };
+        let image = crate::card_image::view(card, &set, &root, width, format!("sheet:{slot}"), window, cx);
+        let name: SharedString = card.name.clone().into();
+        let count = entry.count;
+        let dragging = cx.has_active_drag();
+        let hovered = self.sheet.hover == Some(slot) && !dragging;
+        let path = root.join(project::CARDS_DIR).join(format!("{}.toml", entry.card));
+        let bar = |right: bool| {
+            div()
+                .absolute()
+                .top(px(-4.))
+                .bottom(px(-4.))
+                .w(px(4.))
+                .rounded(px(2.))
+                .bg(colors.border_focused)
+                .when(right, |el| el.right(-(gap / 2.) - px(2.)))
+                .when(!right, |el| el.left(-(gap / 2.) - px(2.)))
+        };
+        let button = |id: (&'static str, usize), label: &'static str, enabled: bool| {
+            div()
+                .id(id)
+                .w(px(22.))
+                .h(px(22.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(4.))
+                .bg(colors.element_background)
+                .text_size(theme::TEXT_UI_SIZE)
+                .text_color(if enabled { colors.text } else { colors.text_placeholder })
+                .when(enabled, |el| el.hover(|el| el.bg(colors.ghost_element_hover)).cursor_pointer())
+                .child(label)
+        };
+        div()
+            .id(("sheet-slot", slot))
+            .relative()
+            .flex_none()
+            .w(width)
+            .h(height)
+            .cursor_pointer()
+            .when(dragging && self.sheet.dragging == Some(item), |el| el.opacity(0.35))
+            .child(image)
+            .on_hover(cx.listener(move |this, over: &bool, _, cx| {
+                let hover = if *over { Some(slot) } else if this.sheet.hover == Some(slot) { None } else { this.sheet.hover };
+                if hover != this.sheet.hover {
+                    this.sheet.hover = hover;
+                    cx.notify();
+                }
+            }))
+            .on_drag(DraggedCard { item, label: format!("{name}  ×{count}").into() }, |card, _, _, cx| {
+                cx.new(|_| card.clone())
+            })
+            .on_drag_move(cx.listener(move |this, event: &DragMoveEvent<DraggedCard>, _, cx| {
+                this.sheet.dragging = Some(event.drag(cx).item);
+                let position = event.event.position;
+                if !event.bounds.contains(&position) {
+                    return;
+                }
+                let right = position.x > event.bounds.center().x;
+                this.set_drop(slot, right, cx);
+            }))
+            .on_click(cx.listener(move |_, _, _, cx| cx.emit(CardCommand::Open(path.clone()))))
+            .when(line == Some((slot, false)), |el| el.child(bar(false)))
+            .when(line == Some((slot, true)), |el| el.child(bar(true)))
+            .when(hovered, |el| {
+                el.child(
+                    div()
+                        .absolute()
+                        .left_0()
+                        .right_0()
+                        .bottom_0()
+                        .flex()
+                        .flex_col()
+                        .gap_0p5()
+                        .p_1()
+                        .rounded_b(width * 0.05)
+                        .bg(colors.editor_background.opacity(0.9))
+                        .child(
+                            div()
+                                .truncate()
+                                .text_size(theme::TEXT_UI_SM_SIZE)
+                                .text_color(colors.text)
+                                .child(name.clone()),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .justify_center()
+                                .gap_1()
+                                .child(button(("sheet-less", slot), "−", count > 0).on_click(cx.listener(
+                                    move |this, _, window, cx| {
+                                        cx.stop_propagation();
+                                        this.change_count(item, -1, window, cx);
+                                    },
+                                )))
+                                .child(
+                                    div()
+                                        .min_w(px(28.))
+                                        .flex()
+                                        .justify_center()
+                                        .text_size(theme::TEXT_UI_SM_SIZE)
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(colors.text)
+                                        .child(format!("×{count}")),
+                                )
+                                .child(button(("sheet-more", slot), "+", count < pickorder::MAX_COUNT).on_click(
+                                    cx.listener(move |this, _, window, cx| {
+                                        cx.stop_propagation();
+                                        this.change_count(item, 1, window, cx);
+                                    }),
+                                )),
+                        ),
+                )
+            })
+            .into_any_element()
+    }
+
+    /// Puts the drop line on `slot`'s left or right; it is drawn at the
+    /// start or end of the slot's item, where the card would land.
+    fn set_drop(&mut self, slot: usize, right: bool, cx: &mut Context<Self>) {
+        let Some(state) = &self.pick else { return };
+        let slots = printed_slots(state);
+        let Some(before) = layout::drop_before(&slots, slot, right) else { return };
+        let item = slots[slot];
+        let line_slot = if right {
+            slots.iter().rposition(|&s| s == item)
+        } else {
+            slots.iter().position(|&s| s == item)
+        }
+        .unwrap_or(slot);
+        let drop = Some(DropAt { before, slot: line_slot, right });
+        if self.sheet.drop != drop {
+            self.sheet.drop = drop;
+            cx.notify();
+        }
+    }
+}

@@ -48,7 +48,7 @@ fn step(factor: f32, direction: f32) -> f32 {
     next * STEP
 }
 
-fn clamp(factor: f32) -> f32 {
+pub fn clamp(factor: f32) -> f32 {
     ((factor * 100.).round() / 100.).clamp(MIN, MAX)
 }
 

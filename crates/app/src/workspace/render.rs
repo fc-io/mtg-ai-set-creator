@@ -315,7 +315,7 @@ impl Workspace {
     pub(super) fn toggle_card_view(&mut self, _: &ToggleCardView, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(tab) = self.active_card_tab().cloned() {
             tab.update(cx, |tab, cx| tab.toggle_view(window, cx));
-            if tab.read(cx).view() == crate::card_tab::CardView::Preview {
+            if tab.read(cx).view() != crate::card_tab::CardView::Toml {
                 self.focus_handle.focus(window, cx);
             }
         }

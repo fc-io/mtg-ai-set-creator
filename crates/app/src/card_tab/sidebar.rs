@@ -40,6 +40,8 @@ pub enum CardCommand {
     Delete,
     ExportImage,
     OpenOverview,
+    /// Opens a card's file in its tab (the pick order's print preview).
+    Open(std::path::PathBuf),
     /// Sends a prompt about the card to the agent.
     Ask(&'static str),
     /// Makes this version of the art (a path in the project) the card's.

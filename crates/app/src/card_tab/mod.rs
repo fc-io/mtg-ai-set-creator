@@ -24,6 +24,7 @@ mod editor;
 mod history;
 mod lints;
 mod pick_order;
+mod pick_preview;
 pub mod overlay;
 pub mod sidebar;
 pub mod zoom;
@@ -39,7 +40,10 @@ pub const PREVIEW_DELAY: Duration = Duration::from_millis(150);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CardView {
+    /// A card's preview; the Pick Order tab's List.
     Preview,
+    /// The Pick Order tab's print preview.
+    Sheet,
     Toml,
 }
 
@@ -70,6 +74,10 @@ pub struct CardTab {
     pending_art: Vec<PendingArt>,
     /// `pickorder.toml`'s list, as last parsed ([`pick_order`]).
     pick: Option<pick_order::PickState>,
+    /// The print preview's hover and drag ([`pick_preview`]).
+    sheet: pick_preview::SheetState,
+    /// The print preview's zoom, 1.0 at 100%.
+    sheet_zoom: f32,
     /// The card's versions in the set's history, newest first.
     history: Vec<card::history::Entry>,
     /// The file's text as last read or written.
@@ -126,6 +134,8 @@ impl CardTab {
             art_versions: Vec::new(),
             pending_art: Vec::new(),
             pick: None,
+            sheet: Default::default(),
+            sheet_zoom: 1.,
             history: Vec::new(),
             disk_text: text.clone(),
             deleted: false,
@@ -189,11 +199,12 @@ impl CardTab {
         }
     }
 
-    /// Switches between the preview and the TOML; `set.toml` has no
-    /// preview.
+    /// Switches between the preview and the TOML (`set.toml` has no
+    /// preview); the Pick Order tab goes round List, Print preview, TOML.
     pub fn toggle_view(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let view = match self.view {
-            CardView::Preview => CardView::Toml,
+            CardView::Preview if self.is_pick_order() => CardView::Sheet,
+            CardView::Preview | CardView::Sheet => CardView::Toml,
             CardView::Toml if self.is_card() || self.is_pick_order() => CardView::Preview,
             CardView::Toml => CardView::Toml,
         };
@@ -348,16 +359,35 @@ impl CardTab {
         cx.notify();
     }
 
-    /// Changes the preview's zoom (every card tab's) to `factor`.
+    /// Whether the view zooms: a card's preview or the print preview.
+    pub fn zooms(&self) -> bool {
+        match self.view {
+            CardView::Preview => self.is_card(),
+            CardView::Sheet => true,
+            CardView::Toml => false,
+        }
+    }
+
+    /// The zoom of what the tab shows: the print preview's, or the card
+    /// preview's (shared by every card tab).
+    pub fn zoom(&self, cx: &App) -> f32 {
+        if self.view == CardView::Sheet { self.sheet_zoom } else { zoom::get(cx) }
+    }
+
+    /// Changes the zoom of what the tab shows to `factor`.
     pub fn set_zoom(&mut self, factor: f32, cx: &mut Context<Self>) {
-        zoom::set(factor, cx);
+        if self.view == CardView::Sheet {
+            self.sheet_zoom = zoom::clamp(factor);
+        } else {
+            zoom::set(factor, cx);
+        }
         cx.notify();
     }
 
     /// The toolbar's zoom: −, the percentage (a click resets it), +.
     fn render_zoom_controls(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
-        let factor = zoom::get(cx);
+        let factor = self.zoom(cx);
         let button = |id: &'static str, label: String, tooltip: &'static str| {
             div()
                 .id(id)
@@ -469,6 +499,9 @@ impl CardTab {
                         CardView::Preview,
                         self.is_card() || self.is_pick_order(),
                     ))
+                    .when(self.is_pick_order(), |el| {
+                        el.child(segment("view-sheet", "Print preview", CardView::Sheet, true))
+                    })
                     .child(segment("view-toml", "TOML", CardView::Toml, true)),
             )
             .child(
@@ -478,6 +511,7 @@ impl CardTab {
                     .child(relative),
             )
             .child(div().flex_1())
+            .when(self.view == CardView::Sheet, |el| el.child(self.render_zoom_controls(cx)))
             .when(self.view == CardView::Preview && self.is_card(), |el| {
                 let open = sidebar::is_open(cx);
                 el.child(self.render_zoom_controls(cx)).child(
@@ -623,6 +657,7 @@ impl Render for CardTab {
         let content = match self.view {
             CardView::Preview if self.is_pick_order() => self.render_pick_order(window, cx),
             CardView::Preview => self.render_preview(window, cx),
+            CardView::Sheet => self.render_pick_preview(window, cx),
             CardView::Toml => render_code_editor(&self.editor, cx).into_any_element(),
         };
         let sidebar = self.view == CardView::Preview && self.is_card() && sidebar::is_open(cx);

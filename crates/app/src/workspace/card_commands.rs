@@ -39,6 +39,7 @@ impl Workspace {
                 cx.notify();
             }
             CardCommand::DropArtJob(id) => self.drop_art_job(*id, cx),
+            CardCommand::Open(card) => self.open_path(card.clone(), window, cx),
             CardCommand::Print => self.print(&super::Print, window, cx),
             CardCommand::RestoreVersion(id) => self.restore_version(&path, id, window, cx),
             CardCommand::Ask(prompt) => {

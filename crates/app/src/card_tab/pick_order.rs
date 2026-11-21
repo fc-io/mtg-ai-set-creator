@@ -1,5 +1,5 @@
 //! The Pick Order tab: `pickorder.toml` as a list (its "List" view; the
-//! TOML view is the file). Each row is a card, small, with its name,
+//! "Print preview" is [`super::pick_preview`], the TOML view the file). Each row is a card, small, with its name,
 //! rarity and a count stepper; rows reorder by dragging or with the move
 //! buttons. Above the list: the total, the print settings, Reset to
 //! default, Remove missing / Add unlisted and Print…. Every change edits
@@ -125,7 +125,7 @@ impl CardTab {
     }
 
     /// Changes the list's items, writing the change into the text.
-    fn edit_pick(&mut self, change: impl FnOnce(&mut Vec<Entry>), window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn edit_pick(&mut self, change: impl FnOnce(&mut Vec<Entry>), window: &mut Window, cx: &mut Context<Self>) {
         let text = self.text(cx);
         match pickorder::edit(&text, change) {
             Ok(new) if new != text => self.set_text(&new, window, cx),
@@ -159,7 +159,7 @@ impl CardTab {
         );
     }
 
-    fn change_count(&mut self, ix: usize, delta: i64, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn change_count(&mut self, ix: usize, delta: i64, window: &mut Window, cx: &mut Context<Self>) {
         self.edit_pick(
             |entries| {
                 if let Some(entry) = entries.get_mut(ix) {
@@ -198,7 +198,7 @@ impl CardTab {
             .into_any_element()
     }
 
-    fn render_pick_header(&self, state: &PickState, cx: &mut Context<Self>) -> Div {
+    pub(super) fn render_pick_header(&self, state: &PickState, cx: &mut Context<Self>) -> Div {
         let colors = theme::colors(cx);
         let print = state.order.print.clone();
         let total = state.order.total();
