@@ -12,11 +12,15 @@ testing.
 
 ## Where code goes
 
-The crates depend one way: `card` ← `app`.
+The crates depend one way: `card` ← `card_render`, `card` ← `app`.
 
 - `crates/card`: the model, with no GPUI. Card and set (de)serialisation,
   mana symbols, the project folder layout, file writes, placeholder art.
   Anything testable without a window goes here, with its unit tests.
+- `crates/card_render`: draws a card as one finished image (M15 frame,
+  embedded fonts and symbols; no GPUI), its layout as data in
+  `layouts/m15.toml`, golden tests in `tests/golden/`. The app doesn't use
+  it yet. Design: `docs/card-rendering.md`.
 - `crates/app`: the binary `mtg-ai-set-creator`.
   - Shell (docks, tabs, status bar, watcher, actions and keys):
     `workspace/` (`mod.rs` state and behaviour, `render.rs` drawing).

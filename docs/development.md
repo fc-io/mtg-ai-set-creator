@@ -182,6 +182,18 @@ Anthropic API): `docs/agent.md`.
 ```bash
 cargo test                # all crates
 cargo test -p card        # the model: round-trips, unknown fields, frames, mana
+cargo test -p card_render # the card renderer, with its golden images
+```
+
+`card_render`'s golden test draws every card in
+`crates/card_render/tests/golden/cards` and compares it with
+`expected/<card>.png`; a failure writes `out/<card>.actual.png` and
+`out/<card>.diff.png` (changed pixels in red) beside them. After a change
+that is meant to alter the look, look at the renders and accept them:
+
+```bash
+UPDATE_GOLDEN=1 cargo test -p card_render --test golden
+cargo run -p card_render --release --bin card-render -- examples/sample-set /tmp/renders --sheet /tmp/renders/sheet.png
 ```
 
 UI checks are done by running the app. For a look without a screen (no

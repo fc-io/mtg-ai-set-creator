@@ -163,6 +163,53 @@ into a sub-pixmap at the exact size.
 
 ## Status
 
-Phases 1 and 2 are in `crates/card_render`, not yet wired into the app.
-Its crate docs and `cargo run -p card_render --bin card-render -- --help`
-describe how to use it.
+Phases 1 and 2 are in `crates/card_render`; the app doesn't use it yet.
+
+```rust
+let image = card_render::render(&card, &set, root, &RenderOptions { scale: 2, ..Default::default() })?;
+let key = card_render::cache_key(&card, &set, root, &opts); // blake3, for the cache
+```
+
+`render` returns an `RgbaImage` of 744 × 1039 (1488 × 2078 at scale 2),
+transparent outside the 0.05 × width corners. It takes about 45 ms per
+card at 1× and 150 ms at 2× (release, M-series Mac). `card-render
+<set-dir> <out-dir> [--scale 2] [--sheet sheet.png] [card …]` writes PNGs
+without the app.
+
+- **Layout**: `layouts/m15.toml`, the table above tuned against printed
+  M15 cards (Serra Angel DOM, Lightning Bolt A25): a 28 px border, plates
+  from x 40 to 704, title 36 px, type line 31 px, rules 36 px shrinking in
+  0.5 px steps to 12 px, a smaller P/T box (572, 928, 130 × 58).
+- **Frame**: procedural (`frame.rs`): border (black, white, silver,
+  borderless), the frame body in `card::texture`'s mottled colours,
+  bevelled plates, the text panel, the P/T plate, a loyalty shield and
+  ability badges, the legendary crown, a set badge in the rarity's colours.
+- **Text** (`text.rs`): cosmic-text shaping with embedded fonts only, so
+  output is the same on every machine. Rules text wraps and shrinks until
+  it fits and keeps clear of the P/T box; short text is centred
+  vertically; reminder text in parentheses is italic; `+1/+0` doesn't
+  break; flavor text is italic after a thin line; title and type line
+  shrink to one line beside the cost and set badge.
+- **Symbols** (`symbols.rs`): SVG built per symbol (our circles and
+  splits, the Mana font's glyph outlines) rasterised by resvg: colours,
+  generic numbers, X/Y/Z, C, S, T, Q, E, hybrid, two-hybrid, Phyrexian and
+  Phyrexian hybrid. Costs get a drop shadow; symbols in rules text are
+  1.25 × the cap height.
+- **Fonts**: Spectral Bold for title, type and P/T (its wedge serifs
+  are the nearest OFL match to Beleren that has lower case; Cinzel is caps
+  only), Crimson Pro regular and italic for rules and flavor (closer to
+  Plantin's weight than EB Garamond), Source Sans 3 for the collector
+  line.
+- **`card_image`**: shown cover-fitted to the canonical size with the
+  corners clipped; a missing file falls back to the drawn card.
+
+Bundled assets and their licences (all in `crates/card_render/assets/`):
+Spectral, Crimson Pro and Source Sans 3 are SIL OFL 1.1 (from
+google/fonts, `OFL-*.txt` beside them); `mana/mana.ttf` is the Mana font by
+Andrew Gioia, SIL OFL 1.1 (`mana/LICENSE.md`; the symbol shapes themselves
+are Wizards of the Coast's, used under the Fan Content Policy).
+
+Still to do: frame art assets and gold/hybrid masks (phase 3), the
+planeswalker, saga and other frames as layout files (phase 4), the
+in-app onion-skin overlay (phase 2's tuning tool), and using the renderer
+in the app with the two-level cache.
