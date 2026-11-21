@@ -60,8 +60,11 @@ every subcommand in [cli.md](cli.md).
   badges, art on the right), adventures (the adventure on a book page),
   transform and modal double-faced cards (two sides; **⇋ Flip** in the
   toolbar or `⌘⇧F` shows the back, an MDFC names its other side in a
-  strip), split cards (two halves turned sideways) and battles
-  (horizontal, with a defense shield). A card's other faces are
+  strip; transform and meld backs are darker), split cards (two halves
+  on one sideways card; aftermath halves turned, fuse cards' fuse bar),
+  flip cards (the second half upside down; Flip turns the card), meld
+  cards (each back half of the melded card), classes (level bars) and
+  battles (horizontal, with a defense shield). A card's other faces are
   `[[faces]]` tables, each with its own art by name; lints, counts,
   printing and Cockatrice handle every face
   ([card-format.md](card-format.md#layouts-and-faces)).

@@ -92,7 +92,9 @@ toughness = "4"
 | `power`, `toughness` | P/T box, bottom right | Strings or numbers; `*` works. The box shows when either is set. |
 | `loyalty` | Loyalty box, bottom right | For planeswalkers; replaces the P/T box. |
 | `defense` | Defense shield, bottom right | For battles. |
-| `layout` | The whole card | `normal`, `token`, `saga`, `adventure`, `transform`, `modal_dfc`, `split` or `battle` ([Layouts and faces](#layouts-and-faces)). Left out, a type line with Token, Saga or Battle picks that layout, else `normal`. |
+| `layout` | The whole card | `normal`, `token`, `saga`, `adventure`, `transform`, `modal_dfc`, `split` (or `aftermath`, `fuse`), `flip`, `meld`, `class` or `battle` ([Layouts and faces](#layouts-and-faces)). Left out, a type line with Token, Saga, Battle or Class picks that layout, else `normal`. |
+| `split_kind` | — | A split card's kind: `aftermath` or `fuse` (or `plain`). Left out, `layout = "aftermath"` or `"fuse"` says, else the halves' text: a second half starting with "Aftermath", or a line starting with "Fuse" ([Split cards](#split-cards)). |
+| `meld_with`, `melds_into` | — | A meld card's partner and the card the two meld into ([Meld cards](#meld-cards)). |
 | `[[faces]]` | The other faces | A double-faced card's back, a split card's right half, an adventure ([Layouts and faces](#layouts-and-faces)). |
 | `parts` | — | A table: which version of each per-card template part override to show, `[parts]` `landsymbol = 2`. Left out, a part shows its lowest version. The overrides are images in `template/cards/` named `<part>-<Card Name>[-N].<ext>`, matched to the card by name as art is ([templates.md](templates.md#per-card-overrides)). |
 | `archetype` | — | The draft archetypes the card is for, as colour pairs: `["WU"]` or `"WU"` ([set-format.md](set-format.md)). |
@@ -143,29 +145,91 @@ toughness = "2"
 | `adventure` | 2 | The creature, with the adventure (the second face: name, cost, type line, text) on a book page on the left of the text box. One art, the creature's. |
 | `transform` | 2 | Two sides: the front with a sun mark by the name, the back (a second image) with a moon. A costless back takes the front's colour unless it sets `color` or is a land. |
 | `modal_dfc` | 2 | Two sides with a triangle mark by the name and, at the bottom of the text box, a strip naming the other side with its cost (or, for a land, its mana ability). |
-| `split` | 2 | Both halves side by side, turned sideways on one card (turn it clockwise to read). `aftermath` and `fuse` are read as `split` and drawn the same way: the aftermath half isn't turned, and fuse has no bar of its own (put "Fuse" in a half's text). |
+| `split` | 2 | Both halves side by side, turned sideways on one card (turn it clockwise to read), with one border and one collector line ([Split cards](#split-cards)). An aftermath's second half is turned on the bottom half; a fuse card gets a fuse bar. |
+| `flip` | 2 | Kamigawa's flip cards: the first face at the top (name, text, type line with its P/T), the art in the middle, the second face upside down at the bottom. One art, the first face's. **⇋ Flip** turns the card upside down. |
+| `meld` | 1–2 | A double-faced card that melds with another ([Meld cards](#meld-cards)): its front with a sun mark, and as its back its half of the melded card. |
+| `class` | 1 | The art on the left, the text on the right: the first level's text at the top, then each `{2}{G}: Level 2` line as a bar with its cost and level, and that level's text under it. Picked by the Class subtype. |
 | `battle` | 1–2 | A horizontal card, turned sideways on the printed card, with its `defense` in a shield at the bottom right; a second face is the back it transforms into, drawn as a transform card's back. Picked by a type line with "Battle". |
 
 Each face that is a side of its own (double-faced cards and battles) is
 a separate image: the card tab's preview has a **⇋ Flip** button (and
 `⌘⇧F`, View ▸ Flip Card) to show the back; exports write the back as
-`export/images/<back face>.png`. Flip and meld cards, classes and other layouts aren't
-drawn yet: a `layout` this app doesn't know is drawn as `normal` and
-linted (`layout-unknown`).
+`export/images/<back face>.png`. A flip card has one side; Flip turns
+its preview upside down. Case, leveler and prototype cards aren't drawn
+yet: a `layout` this app doesn't know is drawn as `normal` and linted
+(`layout-unknown`).
+
+#### Split cards
+
+`layout = "split"` cards are drawn as one card with one border and one
+collector line (the artists of both halves, joined with `&` when they
+differ). Three kinds (`Card::split_kind`):
+
+- **plain**: the halves side by side, turned sideways (Fire // Ice);
+- **aftermath** (`layout = "aftermath"`, `split_kind = "aftermath"`, or
+  a second half whose text starts with "Aftermath"): the first half
+  upright on the top of the card, the second turned a quarter on the
+  bottom, read with the card turned clockwise (Destined // Lead);
+- **fuse** (`layout = "fuse"`, `split_kind = "fuse"`, or a half with a
+  line starting with "Fuse"): side by side with a bar across the bottom
+  saying "Fuse (You may cast one or both halves of this card from your
+  hand.)"; the halves' own `Fuse …` lines aren't drawn, since the bar
+  says it (Turn // Burn).
+
+#### Meld cards
+
+Two meld cards each have a front of their own and a back that is half
+of a third card, the melded one. Each is a card file with `layout =
+"meld"` and `meld_with` naming the other; the melded card is a
+`[[faces]]` of one of them (its back is the top half), and the other
+names it in `melds_into` (its back is the bottom half):
+
+```toml
+# cards/gisela_the_broken_blade.toml
+name = "Gisela, the Broken Blade"
+layout = "meld"
+meld_with = "Bruna, the Fading Light"
+# …
+[[faces]]
+name = "Brisela, Voice of Nightmares"
+type_line = "Legendary Creature — Eldrazi Angel"
+# …
+
+# cards/bruna_the_fading_light.toml
+name = "Bruna, the Fading Light"
+layout = "meld"
+meld_with = "Gisela, the Broken Blade"
+melds_into = "Brisela, Voice of Nightmares"
+```
+
+Each back is the melded card drawn as a transform card's back, twice
+the size, across the two cards laid sideways one above the other: this
+card's half of it, turned as a split card is. The melded card isn't a
+card of its own (it's not counted, picked or printed apart), and its art
+matches its name like any face's (`art/brisela_voice_of_nightmares.jpg`).
+With no melded card in the set, the back is a blank one named after
+`melds_into`. Lints: `meld-with-missing`, `melds-into-missing`.
+
+**Backs** of transform cards, battles and meld cards are darker, as
+printed: the template's `[faces.night]` darkens the frame and plates and
+draws the name, type line and P/T light ([templates.md](templates.md#faces)).
+A modal double-faced card's back isn't.
 
 **Art.** A face's art matches its own name, by the same rules as a
 card's ([Art versions](#art-versions)): `art/insectile_aberration.png`
 is the back of Delver of Secrets, `art/ice.png` the right half of Fire
-// Ice. Every face of a double-faced or split card wants art (each gets a
-`no-art` lint and its own `art_prompt`); an adventure, a saga and a
-token have one art, the card's. The art versions sidebar and
+// Ice. Every face of a double-faced, split or meld card wants art (each gets a
+`no-art` lint and its own `art_prompt`; a meld card's melded face too);
+an adventure, a flip card, a class, a saga and a token have one art, the
+card's. The art versions sidebar and
 `generate-art` work on the front; `generate-art --face 2` draws a back
 or right half.
 
 **Lints** run on every face; a later face's findings start with its
 name ("Ice: …") and have no fix button. Layout lints: `layout-unknown`,
 `faces-missing` (a two-face layout with one face), `faces-extra`,
-`face-name-missing`, `defense-missing`, `defense-non-battle`.
+`face-name-missing`, `defense-missing`, `defense-non-battle`,
+`meld-with-missing`, `melds-into-missing`.
 
 **Counting** (the overview's numbers and the set's goals): a card counts
 once, as its front face's type (an adventure is a creature; an MDFC

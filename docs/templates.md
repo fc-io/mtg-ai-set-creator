@@ -56,7 +56,8 @@ template/
 │   ├── m15.toml           where everything goes on a regular card
 │   ├── planeswalker.toml  the planeswalker frame (used for any Planeswalker)
 │   ├── token.toml         tokens; saga.toml, adventure.toml, split.toml,
-│   └── …                  battle.toml, transform.toml, modal_dfc.toml (see Layouts)
+│   └── …                  battle.toml, transform.toml, modal_dfc.toml, flip.toml,
+│                          class.toml, aftermath.toml, aftermath_turned.toml (see Layouts)
 ├── frames/<key>/          one folder per frame key, the parts of that frame:
 │   ├── frame.png          the frame body: the whole card, 1488 × 2078
 │   ├── window.png         the art window's edge: bevel, pinline, shadow
@@ -76,7 +77,8 @@ template/
 ├── faces/                 sun.png moon.png mdfc-front.png mdfc-back.png (marks by
 │                          a double-faced card's name), chapter.png (a saga's
 │                          badge), defense.png (a battle's shield), adventure.png
-│                          (an adventure's page), hint.png (an MDFC's strip)
+│                          (an adventure's page), hint.png (an MDFC's strip),
+│                          level.png (a class's level bar, a fuse card's bar)
 └── fonts/                 the TTFs and their licences
 ```
 
@@ -313,13 +315,24 @@ moon = "faces/moon.png"          # its back
 mdfc_front = "faces/mdfc-front.png"
 mdfc_back = "faces/mdfc-back.png"
 chapter = "faces/chapter.png"    # a saga's chapter badge
+level = "faces/level.png"        # a class's level bar and a fuse card's bar
+
+# A transform, battle or meld card's back, darker as printed: each layer
+# named here at this brightness (1 as it is), and the title, type line
+# and P/T text in `text` on the darker plates. An MDFC's back isn't.
+[faces.night]
+text = "#f4f0e8"
+layers = { frame = 0.42, window = 0.5, crown = 0.45, title = 0.42, type = 0.42, pt = 0.42, textbox = 0.86 }
 ```
 
 The marks are placed on the layout's `face_icon` box, left of the name;
 an MDFC's hint strip shows the other side's mark too. A chapter badge is
 placed on the saga layout's badge size, centred on `badge_x` and its
 row, with the numeral in the `loyalty` text style (a `I, II —` line gets
-two badges). How cards get these layouts: [card-format.md, "Layouts and
+two badges). A level bar is nine-sliced to the class layout's bar
+(`[class] bar` tall, the text panel's width), with the level's cost at
+the left and `Level 2` at the right in the `loyalty` text style; a fuse
+card's bar is the same image on `split.toml`'s `[halves.fuse]` plate. How cards get these layouts: [card-format.md, "Layouts and
 faces"](card-format.md#layouts-and-faces).
 
 ### Mana symbols
@@ -424,13 +437,19 @@ layouts are the same with what their kind changes. A card's layout
 | `token.toml` | tokens | a short centred title plate (`title.center = true`), a tall art window, a small text box; `[textless]` moves the art's bottom and the type line down for a token with no text (the text box layer, `when = "text"`, is left out) |
 | `saga.toml` | sagas | the art on the right half, the text box on the left with one row per paragraph, the type line at the bottom; `[saga]` places the chapter badges (`badge_x`, `badge_size`, `badge_text`) |
 | `adventure.toml` | adventurers | the creature's text on the right half; `[adventure]` has the `page` and the adventure's own `title`, `cost`, `type_line` and `rules` |
-| `split.toml` | each half of a split card | drawn as a whole card and shrunk 0.7× onto half of the sideways card, so its text sizes are larger |
+| `split.toml` | each half of a split card | drawn as a whole card and its frame (inside the border) shrunk about 0.7× into `[halves] first` and `second` on the sideways card (1039 × 744), so its text sizes are larger; the card has one border and one collector line (`[halves] collector`), and a fuse card a bar across the bottom (`[halves.fuse]`: `plate`, `text`, `size`, `min_size`), the halves ending above it with a shorter art window |
+| `aftermath.toml` | an aftermath's first half | **744 × 639**: a whole card's top, its frame put on the card 1:1 at `[halves] first`; `[halves]` also places the second half and the collector line |
+| `aftermath_turned.toml` | an aftermath's second half | **448 × 779**: a narrow card as read with the card turned clockwise, its frame turned a quarter to the left onto `[halves] second` (`turned = true`) |
+| `flip.toml` | flip cards | the name, text box and type line (with the P/T at its right end) at the top, the art in the middle centred on the frame's middle; the second face is drawn on the same layout and turned upside down over the bottom, from the art window's bottom to the frame's |
+| `class.toml` | classes | the art on the left, the text on the right; `[class]` (`bar`, `cost_diameter`, `text`, `gap`) sizes the level bars, one per `{2}{G}: Level 2` line |
 | `battle.toml` | a battle's front | **1039 × 744**, landscape, turned sideways on the printed card; `defense` is the shield's box |
 | `transform.toml` | transform sides | `face_icon`, the mark's box, and the title moved right of it |
 | `modal_dfc.toml` | MDFC sides | `face_icon`, and `[hint]` (`plate`, `text`, `size`): the strip at the bottom of the text box |
 
 A double-faced card's planeswalker side uses `planeswalker.toml`, and a
-battle's back `transform.toml`. Boxes in every layout:
+battle's back and both sides of a meld card `transform.toml` (a meld
+card's back is the melded card drawn twice the size, this card's half of
+it turned sideways). Boxes in every layout:
 
 - `frame`: the frame inside the border.
 - `title`, `type_line`: each has a `plate`, a `text` box, a `size` and a
@@ -447,7 +466,8 @@ battle's back `transform.toml`. Boxes in every layout:
   the `shield` box.
 - `collector`: its `box` and `size`.
 
-Layouts must stay 744 × 1039 (the battle's 1039 × 744); a file of
+Layouts must stay 744 × 1039 (the battle's 1039 × 744, the aftermath
+halves' 744 × 639 and 448 × 779); a file of
 another size is warned about and the default used. If you move a box, the layers placed on it
 move with it. The layout overlay (⌥⌘⇧L, `docs/development.md`) outlines
 the default layout's boxes.

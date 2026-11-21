@@ -1,0 +1,17 @@
+name = "Bruna, the Fading Light"
+layout = "meld"
+meld_with = "Gisela, the Broken Blade"
+melds_into = "Brisela, Voice of Nightmares"
+mana_cost = "{5}{W}{W}"
+type_line = "Legendary Creature — Angel Horror"
+rarity = "rare"
+collector_number = "027"
+art_prompt = "A once-radiant archangel with a cracked halo, her face half-veiled by pale tendrils, raising a glowing spear above a misty graveyard at dusk"
+artist = "Codex (AI)"
+rules_text = """
+When you cast this spell, you may return target Angel or Human creature card from your graveyard to the battlefield.
+Flying, vigilance
+(Melds with Gisela, the Broken Blade.)"""
+flavor_text = "She now sees only Emrakul's visions."
+power = "5"
+toughness = "7"
