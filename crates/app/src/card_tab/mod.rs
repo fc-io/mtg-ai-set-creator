@@ -18,6 +18,7 @@ use editor::render_code_editor;
 use crate::project::Project;
 use crate::theme;
 
+mod art_versions;
 mod editor;
 pub mod sidebar;
 pub mod zoom;
@@ -51,6 +52,8 @@ pub struct CardTab {
     /// Why the editor's text doesn't parse.
     parse_error: Option<String>,
     view: CardView,
+    /// The versions of the card's art on disk, for the sidebar.
+    art_versions: Vec<card::art_versions::ArtVersion>,
     /// The file's text as last read or written.
     disk_text: String,
     save: SaveState,
@@ -94,12 +97,14 @@ impl CardTab {
             } else {
                 CardView::Toml
             },
+            art_versions: Vec::new(),
             disk_text: text.clone(),
             save: SaveState::Saved,
             save_task: None,
             _subscriptions: subscriptions,
         };
         tab.parse(&text);
+        tab.refresh_art_versions(cx);
         tab
     }
 
@@ -190,6 +195,7 @@ impl CardTab {
         if let EditorInputEvent::Change = event {
             let text = editor.read(cx).text().to_string();
             self.parse(&text);
+            self.refresh_art_versions(cx);
             self.schedule_save(cx);
             cx.notify();
         }
@@ -236,6 +242,7 @@ impl CardTab {
             self.editor
                 .update(cx, |editor, cx| editor.set_value(text.clone(), window, cx));
             self.parse(&text);
+            self.refresh_art_versions(cx);
         }
         cx.notify();
     }
@@ -245,6 +252,7 @@ impl CardTab {
         self.editor
             .update(cx, |editor, cx| editor.set_value(text.to_string(), window, cx));
         self.parse(text);
+        self.refresh_art_versions(cx);
         self.schedule_save(cx);
         cx.notify();
     }

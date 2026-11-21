@@ -54,7 +54,11 @@ with the card, with shortcuts: the view and zoom; Duplicate, Rename (in
 the file tree), Move to Trash, Export as PNG (`export/images/<card>.png`,
 as Export Card Images draws it) and the set overview; and agent quick
 actions (Write flavor text, Suggest art prompt, Balance check, Make a
-variant), which send a prompt about the card to the agent panel. The tab
+variant), which send a prompt about the card to the agent panel. Under
+them, "Art versions" shows every version of the card's art
+(`art/<name>-<n>.<ext>`) as a thumbnail; a click makes it the card's art
+(only the `art` line changes), "+ Add version" copies the current art to
+the next number, and new files show as the watcher sees them. The tab
 emits a `CardCommand` and the workspace carries it out
 (`workspace/card_commands.rs`).
 
@@ -195,5 +199,12 @@ cargo run -p card --bin gen-placeholder-art -- examples/sample-set --force  # re
 ```
 
 It draws an abstract gradient in the card's frame colours for every card
-whose `art` file is missing, seeded by the card's name. The agent stub
+whose `art` file is missing, seeded by the card's name. `--versions N`
+draws versions 2 to N of each card's art too (`serra_angel-2.png`, …, in
+other hues; see "Art versions" in `docs/card-format.md`), and card file
+names limit it to those cards:
+
+```bash
+cargo run -p card --bin gen-placeholder-art -- examples/sample-set --versions 3 serra_angel lightning_bolt
+``` The agent stub
 does the same for the cards it creates.

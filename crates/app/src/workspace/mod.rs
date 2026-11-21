@@ -242,10 +242,16 @@ impl Workspace {
                 cx.notify();
             });
         }
+        let images = paths.iter().any(|path| card::art_versions::is_image(path));
         for tab in &self.tabs {
             match tab {
-                TabItem::Card(tab) if paths.contains(tab.read(cx).path()) => {
-                    tab.update(cx, |tab, cx| tab.reload_from_disk(window, cx));
+                TabItem::Card(tab) => {
+                    if paths.contains(tab.read(cx).path()) {
+                        tab.update(cx, |tab, cx| tab.reload_from_disk(window, cx));
+                    }
+                    if images {
+                        tab.update(cx, |tab, cx| tab.refresh_art_versions(cx));
+                    }
                 }
                 TabItem::Overview(overview) => overview.update(cx, |overview, cx| overview.reload(cx)),
                 _ => {}

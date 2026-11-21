@@ -89,12 +89,71 @@ pub fn placeholder(seed: &str, frame: Frame) -> RgbImage {
     })
 }
 
+/// Placeholder art for version `version` of a card's art: another
+/// picture from the same seed, its colours turned round the hue circle
+/// (version 1 is [`placeholder`]).
+pub fn placeholder_version(seed: &str, frame: Frame, version: u32) -> RgbImage {
+    if version <= 1 {
+        return placeholder(seed, frame);
+    }
+    let mut image = placeholder(&format!("{seed} #{version}"), frame);
+    let degrees = 50. * (version - 1) as f32;
+    for pixel in image.pixels_mut() {
+        pixel.0 = rotate_hue(pixel.0, degrees);
+    }
+    image
+}
+
+/// `rgb` turned `degrees` round the hue circle, keeping its luminance.
+fn rotate_hue(rgb: [u8; 3], degrees: f32) -> [u8; 3] {
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    let [r, g, b] = rgb.map(|c| c as f32);
+    // The standard luminance-preserving hue rotation matrix.
+    let rows = [
+        [
+            (0.213, 0.787, -0.213),
+            (0.715, -0.715, -0.715),
+            (0.072, -0.072, 0.928),
+        ],
+        [
+            (0.213, -0.213, 0.143),
+            (0.715, 0.285, 0.140),
+            (0.072, -0.072, -0.283),
+        ],
+        [
+            (0.213, -0.213, -0.787),
+            (0.715, -0.715, 0.715),
+            (0.072, 0.928, 0.072),
+        ],
+    ];
+    rows.map(|row| {
+        let weight = |(lum, c, s): (f32, f32, f32)| lum + c * cos + s * sin;
+        (r * weight(row[0]) + g * weight(row[1]) + b * weight(row[2]))
+            .round()
+            .clamp(0., 255.) as u8
+    })
+}
+
 /// Writes placeholder art for `frame`, picked by `seed`, as a PNG at `path`.
 pub fn write_placeholder(path: &Path, seed: &str, frame: Frame) -> anyhow::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
     placeholder(seed, frame).save(path)?;
+    Ok(())
+}
+
+/// Writes [`placeholder_version`] `version` as a PNG at `path`.
+pub fn write_placeholder_version(
+    path: &Path,
+    seed: &str,
+    frame: Frame,
+    version: u32,
+) -> anyhow::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    placeholder_version(seed, frame, version).save(path)?;
     Ok(())
 }
 
@@ -107,5 +166,14 @@ mod tests {
         let a = placeholder("Serra Angel", Frame::White);
         assert_eq!(a, placeholder("Serra Angel", Frame::White));
         assert_ne!(a, placeholder("Shivan Dragon", Frame::White));
+        assert_eq!(placeholder_version("Serra Angel", Frame::White, 1), a);
+        assert_ne!(placeholder_version("Serra Angel", Frame::White, 2), a);
+    }
+
+    #[test]
+    fn hue_rotation_keeps_grey_and_turns_colour() {
+        assert_eq!(rotate_hue([128, 128, 128], 120.), [128, 128, 128]);
+        let [r, g, _] = rotate_hue([200, 30, 30], 120.);
+        assert!(g > r, "red turns towards green");
     }
 }

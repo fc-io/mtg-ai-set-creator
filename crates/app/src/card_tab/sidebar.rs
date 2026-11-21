@@ -1,5 +1,6 @@
 //! The card tab's sidebar, right of the preview, as Zed's panels look: the
-//! commands that work on the card, each with its shortcut. A click emits a
+//! commands that work on the card, each with its shortcut, and the
+//! versions of its art ([`super::art_versions`]). A click emits a
 //! [`CardCommand`], which the workspace carries out. Whether it is open is
 //! shared by every card tab ([`SidebarOpen`], `⌘⇧K`); the TOML view hides it.
 
@@ -40,6 +41,10 @@ pub enum CardCommand {
     OpenOverview,
     /// Sends a prompt about the card to the agent.
     Ask(&'static str),
+    /// Makes this version of the art (a path in the project) the card's.
+    UseArt(String),
+    /// Copies the card's art to its next version and uses that.
+    AddArtVersion,
 }
 
 impl EventEmitter<CardCommand> for CardTab {}
@@ -102,6 +107,7 @@ impl CardTab {
             .child(self.section("View", view, cx))
             .child(self.section("Card", card, cx))
             .child(self.section("Agent", agent, cx))
+            .child(self.render_art_versions(cx))
     }
 
     fn section<const N: usize>(
