@@ -307,6 +307,8 @@ pub struct Shaped {
     pub buffer: Buffer,
     pub size: f32,
     pub symbols: Vec<Symbol>,
+    /// The symbols' size as a share of [`inline_symbol`]'s.
+    pub symbol_scale: f32,
 }
 
 /// The diameter of a symbol in running text of size `size` (about 1.4×
@@ -321,6 +323,20 @@ impl Fonts {
     /// Lays out `spans` at `size` px with line height `line_height` px,
     /// wrapped at `width` (one line if `None`).
     pub fn shape(&mut self, spans: &[Span], face: Face, size: f32, line_height: f32, width: Option<f32>) -> Shaped {
+        self.shape_scaled(spans, face, size, line_height, width, 1.)
+    }
+
+    /// [`Fonts::shape`] with its symbols `symbol_scale` times the size of
+    /// running text's.
+    pub fn shape_scaled(
+        &mut self,
+        spans: &[Span],
+        face: Face,
+        size: f32,
+        line_height: f32,
+        width: Option<f32>,
+        symbol_scale: f32,
+    ) -> Shaped {
         let metrics = Metrics::new(size, line_height);
         let mut buffer = Buffer::new(&mut self.system, metrics);
         buffer.set_wrap(if width.is_some() { Wrap::Word } else { Wrap::None });
@@ -329,7 +345,7 @@ impl Fonts {
             Face::Rules | Face::RulesItalic | Face::Prompt => Face::RulesItalic,
             other => other,
         };
-        let (_, advance) = inline_symbol(size);
+        let advance = inline_symbol(size).1 * symbol_scale;
         let placeholder =
             Attrs::new().family(Family::Name("Mana")).metrics(Metrics::new(advance / self.placeholder_em, line_height));
         let mut symbols = Vec::new();
@@ -347,7 +363,7 @@ impl Fonts {
         let default = self.attrs(face);
         buffer.set_rich_text(rich, &default, Shaping::Advanced, None);
         buffer.shape_until_scroll(&mut self.system, false);
-        Shaped { buffer, size, symbols }
+        Shaped { buffer, size, symbols, symbol_scale }
     }
 
     /// One line of plain text.

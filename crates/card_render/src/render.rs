@@ -10,7 +10,7 @@ use card::{Border, Card, Frame, Rarity, SetMeta};
 use resvg::tiny_skia::{Path as SkPath, PathBuilder, Pixmap};
 
 use crate::art;
-use crate::canvas::{Canvas, rgba, rounded, solid, vertical};
+use crate::canvas::{Canvas, ellipse, rgba, rounded, solid, vertical};
 use crate::compose::{self, Ctx};
 use crate::faces::Side;
 use crate::layout::{Box2, Layout};
@@ -153,13 +153,30 @@ impl Draw<'_> {
 
     /// [`Draw::rich`] in `face`'s style.
     pub(crate) fn rich_in(&mut self, face: Face, shaped: &crate::text::Shaped, x: f32, y: f32) {
+        self.rich_ringed(face, shaped, x, y, None);
+    }
+
+    /// [`Draw::rich_in`], each symbol on a disc `ring` (colour, width)
+    /// wider than it, to stand out on a dark ground.
+    pub(crate) fn rich_ringed(
+        &mut self,
+        face: Face,
+        shaped: &crate::text::Shaped,
+        x: f32,
+        y: f32,
+        ring: Option<(u32, f32)>,
+    ) {
         let cap = self.fonts.cap_height(face) * shaped.size;
-        let (diameter, _) = crate::text::inline_symbol(shaped.size);
+        let diameter = crate::text::inline_symbol(shaped.size).0 * shaped.symbol_scale;
         let spots = self.text(face, shaped, x, y, false);
         for spot in spots {
             // A little below the capitals' middle, as printed.
             let cy = spot.baseline - cap * 0.44;
             let left = spot.x + (spot.w - diameter) / 2.;
+            if let Some((color, width)) = ring {
+                let r = diameter / 2. + width;
+                self.canvas.fill(&ellipse(left + diameter / 2., cy, r, r), &solid(rgba(color, 1.)));
+            }
             self.symbol(&shaped.symbols[spot.index], left, cy - diameter / 2., diameter, false);
         }
     }

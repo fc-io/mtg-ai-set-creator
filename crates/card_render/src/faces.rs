@@ -218,10 +218,12 @@ impl Draw<'_> {
         } else {
             vec![Span::Text { text: other.type_line.clone().unwrap_or_default(), italic: false }]
         };
-        let shaped = self.fonts.shape(&right, Face::Loyalty, spec.size, spec.size * 1.1, None);
+        // Symbols as big as the bold strip text's, ringed light to read on
+        // the dark plate.
+        let shaped = self.fonts.shape_scaled(&right, Face::Loyalty, spec.size, spec.size * 1.1, None, 1.2);
         let right_x = spec.text.right() - shaped.width();
         let top = spec.text.center_y() - shaped.height() / 2.;
-        self.rich_in(Face::Loyalty, &shaped, right_x, top);
+        self.rich_ringed(Face::Loyalty, &shaped, right_x, top, Some((0xe9e4da, 1.5)));
         let room = right_x - 12. - spec.text.x;
         let name = self.fonts.fit_line(other.name.trim(), Face::Loyalty, spec.size, 12., room);
         self.line(Face::Loyalty, &name, spec.text.x, spec.text);

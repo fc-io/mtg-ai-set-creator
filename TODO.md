@@ -17,10 +17,7 @@ note what's left of it.
   is a face of one of the two (not exported to Cockatrice for the
   other); a flip card's second half has no legendary crown of its own
   drawn whole (it is cut at the frame's edge); a class's level bars are
-  dark, not in the frame's colour; per-face lint fixes (findings on a later face have no fix button); an
-  MDFC's hint strip draws `{T}` small and grey on its dark plate, hard to
-  read (`card_render::faces::hint`: a larger symbol scale or a light ring
-  there; the `mdfc_valakut` goldens change with it); the sidebar's Face
+  dark, not in the frame's colour; per-face lint fixes (findings on a later face have no fix button); the sidebar's Face
   switcher has no key; the Print preview's back pages don't drag or show
   − / +; the agent's update_card and the stub rewrite a whole card with
   `Card::to_toml`, so a short `printed_art = [1, 2]` comes back as a
