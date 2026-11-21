@@ -111,8 +111,7 @@ note what's left of it.
 - UX rough edges:
   - the card fills only half the pane at 100%;
   - overlay labels overlap in the layout overlay;
-  - small `{T}`/`{C}` symbols on Sol Ring;
-  - flavor-text attribution (`—Name`) not right-aligned.
+  - small `{T}`/`{C}` symbols on Sol Ring.
 
 ## Not doing (for now)
 

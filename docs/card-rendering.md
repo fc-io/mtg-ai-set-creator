@@ -233,7 +233,8 @@ procedurally, it took 34 ms and 200 ms. `card-render <set-dir> <out-dir>
   output is the same on every machine. Rules text wraps and shrinks until
   it fits and keeps clear of the P/T box; short text is centred
   vertically; reminder text in parentheses is italic; `+1/+0` doesn't
-  break; flavor text is italic after a thin line; title and type line
+  break; flavor text is italic after a thin line, its attribution (`—Name`)
+  right-aligned; title and type line
   shrink to one line beside the cost and set symbol. Basic lands
   whose text is just the mana reminder show the mana symbol, large.
 - **Symbols** (`symbols.rs`): the template's SVGs, one per symbol

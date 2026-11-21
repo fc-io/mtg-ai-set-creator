@@ -201,6 +201,8 @@ pub struct Para {
     /// A planeswalker ability's cost: `+2`, `−1`, `0`.
     pub loyalty: Option<String>,
     pub flavor: bool,
+    /// The flavor's attribution (`—Name`), right-aligned as printed.
+    pub attribution: bool,
 }
 
 /// `+2: Draw…` → (`+2`, `Draw…`). Hyphens and en dashes become minus signs.
@@ -218,7 +220,8 @@ pub fn loyalty_cost(paragraph: &str) -> Option<(String, &str)> {
 
 /// The text box's paragraphs: one per line of `rules` (loyalty abilities
 /// get their cost split off, parenthesised reminder text is italic), then
-/// `flavor`'s lines in italics.
+/// `flavor`'s lines in italics, a last line starting with a dash (`—`,
+/// `–` or `-`) as its attribution, with an em dash.
 pub fn paragraphs(rules: &str, flavor: &str) -> Vec<Para> {
     let mut out = Vec::new();
     for line in rules.lines().map(str::trim).filter(|line| !line.is_empty()) {
@@ -226,16 +229,27 @@ pub fn paragraphs(rules: &str, flavor: &str) -> Vec<Para> {
             Some((cost, rest)) => (Some(cost), rest),
             None => (None, line),
         };
-        out.push(Para { spans: rich(text), loyalty, flavor: false });
+        out.push(Para { spans: rich(text), loyalty, flavor: false, attribution: false });
     }
-    for line in flavor.lines().map(str::trim).filter(|line| !line.is_empty()) {
+    let lines: Vec<&str> = flavor.lines().map(str::trim).filter(|line| !line.is_empty()).collect();
+    for (i, line) in lines.iter().enumerate() {
+        let name = attribution(line).filter(|_| i + 1 == lines.len() && i > 0);
+        let text = name.map_or_else(|| line.to_string(), |name| format!("—{name}"));
         out.push(Para {
-            spans: vec![Span::Text { text: line.to_string(), italic: true }],
+            spans: vec![Span::Text { text, italic: true }],
             loyalty: None,
             flavor: true,
+            attribution: name.is_some(),
         });
     }
     out
+}
+
+/// `—Jeorg` (or `– Jeorg`, `-Jeorg`) → `Jeorg`.
+fn attribution(line: &str) -> Option<&str> {
+    let rest = line.strip_prefix(['—', '–', '-'])?;
+    let name = rest.trim_start_matches(['—', '–', '-']).trim_start();
+    (!name.is_empty()).then_some(name)
 }
 
 /// `+1/+0` and `2/2` stay on one line: a word joiner after each slash
@@ -535,6 +549,7 @@ impl Fonts {
             let indent = if para.loyalty.is_some() { spec.loyalty_indent } else { 0. };
             let text = self.shape(&para.spans, face, size, line_height, Some(area.w - indent));
             let h = text.height();
+            let indent = if para.attribution { (area.w - text.width()).max(0.) } else { indent };
             shaped.push((text, para.loyalty.clone(), indent, y));
             y += h;
         }
@@ -631,6 +646,18 @@ mod tests {
         assert_eq!(loyalty_cost("{T}: Add {G}."), None);
         assert_eq!(loyalty_cost("Equip 2: x"), None);
         assert_eq!(loyalty_cost("2: x"), None);
+    }
+
+    #[test]
+    fn a_last_dashed_flavor_line_is_the_attribution() {
+        for dash in ["—", "–", "-", "- "] {
+            let paras = paragraphs("Draw.", &format!("\"Quiet.\"\n{dash}Jeorg"));
+            let last = paras.last().unwrap();
+            assert!(last.attribution && last.flavor, "{dash}");
+            assert_eq!(last.spans, vec![Span::Text { text: "—Jeorg".into(), italic: true }]);
+        }
+        assert!(!paragraphs("", "—Alone").iter().any(|para| para.attribution));
+        assert!(!paragraphs("", "—Not last\nA line.").iter().any(|para| para.attribution));
     }
 
     #[test]
