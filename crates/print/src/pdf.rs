@@ -55,7 +55,8 @@ pub(crate) fn write(plan: &Plan, sheet: &Sheet, images: &[Jpeg], back: Option<&V
     let image_ids: Vec<Ref> = images.iter().map(|_| ids.next()).collect();
     let back_id = back.map(|_| ids.next());
 
-    let slots = plan.slots();
+    // Slots as images: a card's copies can show different art.
+    let (_, slots) = plan.images();
     let fronts = crate::layout::pages(&slots);
     let total_pages = plan.pages();
     let (page_w, page_h) = (mm_to_pt(sheet.page_w), mm_to_pt(sheet.page_h));

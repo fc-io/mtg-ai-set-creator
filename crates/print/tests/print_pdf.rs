@@ -64,3 +64,30 @@ fn prints_the_default_order_and_the_file_order() {
     let plan = print::plan(root, Some(settings)).unwrap();
     assert_eq!((plan.pages(), plan.back.is_none()), (2, true));
 }
+
+#[test]
+fn copies_cycle_through_the_printed_art_versions() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fixture(root);
+    std::fs::create_dir(root.join("art")).unwrap();
+    for (file, rgb) in [("bolt.png", [200, 30, 30]), ("Bolt – 2.png", [30, 200, 30]), ("Bolt—3.png", [30, 30, 200])] {
+        image::RgbImage::from_pixel(40, 30, image::Rgb(rgb)).save(root.join("art").join(file)).unwrap();
+    }
+    let bolt = root.join("cards/bolt.toml");
+    let text = std::fs::read_to_string(&bolt).unwrap();
+    std::fs::write(&bolt, format!("{text}printed_art = [1, 3]\n")).unwrap();
+    std::fs::write(root.join("pickorder.toml"), "cards = [\"4 bolt\", \"1 think\"]\n").unwrap();
+
+    let plan = print::plan(root, None).unwrap();
+    assert_eq!(plan.cards[0].arts, ["art/bolt.png", "art/Bolt—3.png"]);
+    let arts: Vec<_> = plan.slot_arts().into_iter().map(|(card, art)| (card, art.map(str::to_string))).collect();
+    let (v1, v3) = (Some("art/bolt.png".to_string()), Some("art/Bolt—3.png".to_string()));
+    assert_eq!(arts, [(0, v1.clone()), (0, v3.clone()), (0, v1), (0, v3), (1, None)]);
+    let (images, slots) = plan.images();
+    assert_eq!((images.len(), slots), (3, vec![0, 1, 0, 1, 2]));
+    let out = root.join("bolts.pdf");
+    print::write_pdf(&plan, &out).unwrap();
+    let bytes = std::fs::read(&out).unwrap();
+    assert_eq!(bytes.windows(9).filter(|w| w == b"/DCTDecod").count(), 3, "one image per card and art");
+}

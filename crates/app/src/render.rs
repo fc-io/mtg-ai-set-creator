@@ -1,6 +1,8 @@
 //! Card images at print size, drawn by `card_render` (the same drawing
 //! the app shows) without a window: 744 × 1039, about 300 dpi, to
-//! `<set>/export/images/<card>.png` (`card::cockatrice::image_path`).
+//! `<set>/export/images/<card>.png` (`card::cockatrice::image_path`),
+//! with the art the card shows; its other printed art versions
+//! (`printed_art`) go beside it as `<card>-<version>.png`.
 //! These are blocking; the app runs them on a background thread.
 
 use std::path::{Path, PathBuf};
@@ -21,7 +23,8 @@ pub fn render_set(root: &Path) -> anyhow::Result<Vec<PathBuf>> {
 }
 
 /// Renders `cards` of the set at `root` to `export/images/`, a few at a
-/// time on as many threads, and returns the images written.
+/// time on as many threads, and returns the images written (each card's
+/// main image first).
 pub fn render_cards(root: &Path, cards: &[Card]) -> anyhow::Result<Vec<PathBuf>> {
     let set = card::project::load_set(root)?;
     let opts = card_render::RenderOptions::default();
@@ -35,15 +38,20 @@ pub fn render_cards(root: &Path, cards: &[Card]) -> anyhow::Result<Vec<PathBuf>>
                 scope.spawn(move || {
                     cards
                         .iter()
-                        .map(|card| {
-                            let path = cockatrice::image_path(root, card);
-                            let image = card_render::render(card, set, root, opts)?;
-                            if let Some(dir) = path.parent() {
-                                std::fs::create_dir_all(dir)?;
-                            }
-                            image.save(&path)?;
-                            eprintln!("render: wrote {}", path.display());
-                            Ok(path)
+                        .flat_map(|card| {
+                            images_of(root, card)
+                                .into_iter()
+                                .map(|(path, art)| {
+                                    let opts = card_render::RenderOptions { art_override: art, ..opts.clone() };
+                                    let image = card_render::render(card, set, root, &opts)?;
+                                    if let Some(dir) = path.parent() {
+                                        std::fs::create_dir_all(dir)?;
+                                    }
+                                    image.save(&path)?;
+                                    eprintln!("render: wrote {}", path.display());
+                                    Ok(path)
+                                })
+                                .collect::<Vec<_>>()
                         })
                         .collect::<Vec<_>>()
                 })
@@ -55,6 +63,25 @@ pub fn render_cards(root: &Path, cards: &[Card]) -> anyhow::Result<Vec<PathBuf>>
             .collect()
     });
     results.into_iter().collect()
+}
+
+/// The images exported for `card`: its main image with the art it shows,
+/// then `<card>-<version>.png` for each other printed art version.
+fn images_of(root: &Path, card: &Card) -> Vec<(PathBuf, Option<String>)> {
+    use card::art_versions;
+    let main = cockatrice::image_path(root, card);
+    let mut images = vec![(main.clone(), None)];
+    let primary = art_versions::primary_art(root, card);
+    let versions = art_versions::card_versions(root, card);
+    for art in art_versions::printed_art(root, card) {
+        if Some(&art) == primary.as_ref() {
+            continue;
+        }
+        let Some(version) = versions.iter().find(|v| v.path == art) else { continue };
+        let stem = main.file_stem().unwrap_or_default().to_string_lossy();
+        images.push((main.with_file_name(format!("{stem}-{}.png", version.number)), Some(art)));
+    }
+    images
 }
 
 #[cfg(test)]
@@ -78,5 +105,16 @@ mod tests {
         assert_eq!((image.width(), image.height()), (744, 1039));
         let xml = std::fs::read_to_string(root.join("export/TST.xml")).unwrap();
         assert!(xml.contains("picurl=\"file://"), "{xml}");
+
+        // Other printed versions export beside the main image.
+        std::fs::create_dir(root.join("art")).unwrap();
+        for file in ["Bolt.png", "Bolt – 2.png", "Bolt-3.png"] {
+            image::RgbImage::from_pixel(8, 6, image::Rgb([9, 9, 9])).save(root.join("art").join(file)).unwrap();
+        }
+        let text = std::fs::read_to_string(root.join("cards/bolt.toml")).unwrap();
+        std::fs::write(root.join("cards/bolt.toml"), format!("{text}printed_art = [1, 3]\n")).unwrap();
+        let written = render_set(root).unwrap();
+        let names: Vec<_> = written.iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
+        assert_eq!(names, ["bolt.png", "bolt-3.png"]);
     }
 }

@@ -1,6 +1,7 @@
 //! The Pick Order tab's "Print preview": the cards as Print… lays them
 //! out (`print::layout`: nine to a page, row by row, each item `count`
-//! times), page by page on the app's background, without the paper, bleed
+//! times, its copies cycling through its printed art versions as in the
+//! PDF: `card::art_versions::art_for_copy`), page by page on the app's background, without the paper, bleed
 //! or crop marks. Dragging a card moves its item, every copy with it,
 //! before or after the item it is dropped on; a click opens the card's
 //! tab; hovering shows its name and count with − and +. Changes go
@@ -102,7 +103,11 @@ impl CardTab {
                         let cell = row * COLUMNS + column;
                         let slot = page * PER_PAGE + cell;
                         match page_slots.get(cell) {
-                            Some(&item) => self.render_slot(state, slot, item, width, height, gap, line, window, cx),
+                            Some(&item) => {
+                                // Which copy of its card the slot is: copies cycle through the printed art.
+                                let copy = slot - slots.iter().position(|&s| s == item).unwrap_or(slot);
+                                self.render_slot(state, slot, item, copy, width, height, gap, line, window, cx)
+                            }
                             None => div()
                                 .w(width)
                                 .h(height)
@@ -184,6 +189,7 @@ impl CardTab {
         state: &PickState,
         slot: usize,
         item: usize,
+        copy: usize,
         width: Pixels,
         height: Pixels,
         gap: Pixels,
@@ -200,7 +206,9 @@ impl CardTab {
             let project = self.project.read(cx);
             (project.set.clone(), project.root.clone())
         };
-        let image = crate::card_image::view(card, &set, &root, width, format!("sheet:{slot}"), window, cx);
+        let printed = card::art_versions::printed_art(&root, card);
+        let art = card::art_versions::art_for_copy(&printed, copy).map(str::to_string);
+        let image = crate::card_image::view_with_art(card, &set, &root, width, art, format!("sheet:{slot}"), window, cx);
         let name: SharedString = card.name.clone().into();
         let count = entry.count;
         let dragging = cx.has_active_drag();

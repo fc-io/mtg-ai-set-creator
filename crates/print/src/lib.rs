@@ -25,6 +25,9 @@ pub struct PlanCard {
     pub name: String,
     pub card: Card,
     pub count: u32,
+    /// The art versions printed, in order ([`card::art_versions::printed_art`]);
+    /// the copies cycle through them. Empty when the card has no art.
+    pub arts: Vec<String>,
 }
 
 /// What a PDF will hold, before anything is drawn.
@@ -64,6 +67,38 @@ impl Plan {
     /// The cards in print order, one per copy.
     pub fn slots(&self) -> Vec<usize> {
         layout::slots(self.cards.iter().map(|card| card.count))
+    }
+
+    /// Each slot's card and art: copies of a card cycle through its
+    /// printed art versions ([`card::art_versions::art_for_copy`]).
+    pub fn slot_arts(&self) -> Vec<(usize, Option<&str>)> {
+        let mut copies = vec![0; self.cards.len()];
+        self.slots()
+            .into_iter()
+            .map(|card| {
+                let copy = copies[card];
+                copies[card] += 1;
+                (card, card::art_versions::art_for_copy(&self.cards[card].arts, copy))
+            })
+            .collect()
+    }
+
+    /// The different images to draw, as (card, art) in the order first
+    /// printed, and each slot's image among them.
+    pub fn images(&self) -> (Vec<(usize, Option<&str>)>, Vec<usize>) {
+        let mut images: Vec<(usize, Option<&str>)> = Vec::new();
+        let slots = self
+            .slot_arts()
+            .into_iter()
+            .map(|image| match images.iter().position(|seen| *seen == image) {
+                Some(ix) => ix,
+                None => {
+                    images.push(image);
+                    images.len() - 1
+                }
+            })
+            .collect();
+        (images, slots)
     }
 
     /// The summary shown before writing: one line of numbers, then what is
@@ -133,7 +168,10 @@ pub fn plan(root: &Path, settings: Option<PrintSettings>) -> anyhow::Result<Plan
         let path = root.join(project::CARDS_DIR).join(format!("{}.toml", entry.card));
         let Ok(text) = std::fs::read_to_string(&path) else { continue };
         match Card::from_toml(&text) {
-            Ok(card) => cards.push(PlanCard { name: entry.card.clone(), card, count: entry.count }),
+            Ok(card) => {
+                let arts = card::art_versions::printed_art(root, &card);
+                cards.push(PlanCard { name: entry.card.clone(), card, count: entry.count, arts })
+            }
             Err(err) => skipped.push(format!("{}: invalid TOML ({})", entry.card, err.message().trim())),
         }
     }
@@ -205,22 +243,24 @@ pub(crate) struct Jpeg {
     pub height: u32,
 }
 
-/// Each plan card drawn at 1488 × 2078 with `bleed_mm` of bleed, as JPEG.
+/// Each of the plan's images ([`Plan::images`]: a card with one of its
+/// printed art versions) drawn at 1488 × 2078 with `bleed_mm` of bleed,
+/// as JPEG.
 fn render_images(plan: &Plan, bleed_mm: f32) -> anyhow::Result<Vec<Jpeg>> {
-    let opts = card_render::RenderOptions { scale: 2, ..Default::default() };
+    let (images, _) = plan.images();
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
-    let chunk = plan.cards.len().div_ceil(threads).max(1);
+    let chunk = images.len().div_ceil(threads).max(1);
     let results: Vec<anyhow::Result<Jpeg>> = std::thread::scope(|scope| {
-        let handles: Vec<_> = plan
-            .cards
+        let handles: Vec<_> = images
             .chunks(chunk)
-            .map(|cards| {
-                let opts = &opts;
+            .map(|images| {
                 scope.spawn(move || {
-                    cards
+                    images
                         .iter()
-                        .map(|card| {
-                            let image = card_render::render(&card.card, &plan.set, &plan.root, opts)?;
+                        .map(|&(card, art)| {
+                            let opts = card_render::RenderOptions { scale: 2, art_override: art.map(str::to_string) };
+                            let card = &plan.cards[card].card;
+                            let image = card_render::render(card, &plan.set, &plan.root, &opts)?;
                             let image = bleed::with_bleed(&image, bleed_mm);
                             let (width, height) = image.dimensions();
                             Ok(Jpeg { data: bleed::jpeg(&image)?, width, height })
