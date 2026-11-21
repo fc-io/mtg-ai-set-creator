@@ -9,6 +9,7 @@
 
 mod agent;
 mod card_preview;
+mod card_style;
 mod card_tab;
 mod project;
 mod render;

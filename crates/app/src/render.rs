@@ -79,10 +79,6 @@ pub fn render_set(root: PathBuf, cx: &mut App) -> Task<anyhow::Result<Vec<PathBu
 
         let mut written = Vec::new();
         for card in cards {
-            let has_art = card
-                .art
-                .as_deref()
-                .is_some_and(|art| root.join(art).exists());
             let path = cockatrice::image_path(&root, &card);
             let (width, scale) = window.update(cx, |view, window, cx| {
                 // The card fills the window at whatever its scale is.
@@ -104,13 +100,12 @@ pub fn render_set(root: PathBuf, cx: &mut App) -> Task<anyhow::Result<Vec<PathBu
                 })
             };
             draw(cx)?;
-            if has_art {
-                // Images load in the background; draw again once they have.
-                cx.background_executor()
-                    .timer(Duration::from_millis(350))
-                    .await;
-                draw(cx)?;
-            }
+            // Images (the art, the frame's texture) load in the background;
+            // draw again once they have.
+            cx.background_executor()
+                .timer(Duration::from_millis(300))
+                .await;
+            draw(cx)?;
             let image = cx.update_window(any, |_, window, _| window.render_to_image())??;
             let w = (f32::from(width) * scale).round() as u32;
             let h = (f32::from(width / card_preview::ASPECT) * scale).round() as u32;

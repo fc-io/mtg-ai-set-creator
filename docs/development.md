@@ -64,7 +64,9 @@ crates/
     │   └── render.rs    drawing it
     ├── card_tab.rs      a tab on a TOML file: preview/TOML views, autosave
     ├── card_preview.rs  draws a card as a printed card
+    ├── card_style.rs    its parts' look: textures, bevels, symbols, crown
     ├── set_overview.rs  the set overview tab: stats, every card, renumbering
+    ├── render.rs        card images at print size, offscreen
     ├── agent/
     │   ├── mod.rs       the AgentBackend trait and its context and actions
     │   ├── stub.rs      the heuristic stand-in backend

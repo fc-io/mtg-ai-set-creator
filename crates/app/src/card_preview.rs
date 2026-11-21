@@ -8,115 +8,18 @@
 
 use std::path::Path;
 
-use card::mana::{self, Piece, Symbol};
+use card::mana::{self, Piece};
 use card::{Border, Card, Frame, Rarity, SetMeta};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+
+use crate::card_style::{self, Palette, hex, mana_symbol, palette};
 
 /// Width : height of a card, 63 mm × 88 mm.
 pub const ASPECT: f32 = 63. / 88.;
 /// The card text's typeface: a book face close to MPlantin, and to
 /// Beleren for the title and type line in bold. macOS has it.
-const CARD_FONT: &str = "Palatino";
-
-/// The colours of a frame: the frame itself (two for its gradient), the
-/// title and type bars, and the text box.
-struct Palette {
-    frame: (u32, u32),
-    bar: u32,
-    text_box: u32,
-}
-
-fn palette(frame: Frame) -> Palette {
-    let (frame, bar, text_box) = match frame {
-        Frame::White => ((0xd9d4c2, 0xf3f0e4), 0xf4f1e6, 0xfaf8f1),
-        Frame::Blue => ((0x1c5f9c, 0x4b98d6), 0xc4d9ea, 0xdce8f1),
-        Frame::Black => ((0x231f1e, 0x4a4442), 0xc8c0bb, 0xdcd6d2),
-        Frame::Red => ((0xb3401f, 0xe27b52), 0xf0cdb9, 0xf5e3d8),
-        Frame::Green => ((0x245c33, 0x56965c), 0xc5d8bf, 0xdde9d7),
-        Frame::Multicolor => ((0xb38f35, 0xe8cf7f), 0xf1e3b5, 0xf6eed3),
-        Frame::Colorless => ((0xa9aeb3, 0xdcdfe2), 0xe3e5e7, 0xf0f1f2),
-        Frame::Artifact => ((0x737a80, 0xb1b7bc), 0xd5d8db, 0xe5e8ea),
-        Frame::Land => ((0x6f5a40, 0xb0946f), 0xddcfb8, 0xebe2d3),
-    };
-    Palette {
-        frame,
-        bar,
-        text_box,
-    }
-}
-
-fn hex(rgb: u32) -> Hsla {
-    rgba(rgb << 8 | 0xff).into()
-}
-
-/// The fill of one coloured mana symbol.
-fn mana_fill(letter: &str) -> u32 {
-    match letter {
-        "W" => 0xf8f4d6,
-        "U" => 0xa9ddf5,
-        "B" => 0xc9bfbb,
-        "R" => 0xf5a68b,
-        "G" => 0x9ccfa9,
-        _ => 0xcdc4c1,
-    }
-}
-
-fn rarity_color(rarity: Rarity) -> Hsla {
-    hex(match rarity {
-        Rarity::Common => 0x161616,
-        Rarity::Uncommon => 0x9fb4c2,
-        Rarity::Rare => 0xd4b25b,
-        Rarity::Mythic => 0xe0612c,
-        Rarity::Special => 0x8d5ab8,
-    })
-}
-
-/// A mana symbol `size` across: a circle in its colour (split in two for a
-/// hybrid) with its number or letter, and a drop shadow as printed.
-pub fn mana_symbol(symbol: &Symbol, size: Pixels) -> Div {
-    let parts: Vec<&str> = symbol.0.split('/').collect();
-    let label: SharedString = if symbol.is_tap() {
-        "T".into()
-    } else if symbol.is_untap() {
-        "Q".into()
-    } else if parts.len() == 2 {
-        "".into()
-    } else {
-        symbol.0.clone().into()
-    };
-    let circle = div()
-        .flex_none()
-        .size(size)
-        .rounded_full()
-        .flex()
-        .items_center()
-        .justify_center()
-        .text_color(hex(0x111111))
-        .text_size(size * 0.72)
-        .font_weight(FontWeight::BOLD)
-        .not_italic()
-        .line_height(size)
-        .shadow(vec![BoxShadow {
-            color: hsla(0., 0., 0., 0.85),
-            offset: point(px(-0.6) * (size / px(10.)), size * 0.08),
-            blur_radius: px(0.),
-            spread_radius: px(0.),
-            inset: false,
-        }]);
-    let circle = if parts.len() == 2 {
-        circle.bg(linear_gradient(
-            135.,
-            linear_color_stop(hex(mana_fill(parts[0])), 0.5),
-            linear_color_stop(hex(mana_fill(parts[1])), 0.5),
-        ))
-    } else if symbol.is_tap() || symbol.is_untap() {
-        circle.bg(hex(0xcdc4c1))
-    } else {
-        circle.bg(hex(mana_fill(&symbol.0)))
-    };
-    circle.child(label)
-}
+pub(crate) const CARD_FONT: &str = "Palatino";
 
 /// One rules-text paragraph, with its symbols inline. A planeswalker's
 /// loyalty ability (`+2: …`) starts with its cost in a badge.
@@ -257,16 +160,24 @@ fn bar(palette: &Palette, w: Pixels) -> Div {
         .px(w * 0.025)
         .mx(w * 0.004)
         .rounded(w * 0.018)
-        .bg(hex(palette.bar))
+        .bg(linear_gradient(
+            180.,
+            linear_color_stop(hex(palette.bar), 0.),
+            linear_color_stop(hex(palette.bar).blend(hsla(0., 0., 0., 0.08)), 1.),
+        ))
         .border(w * 0.004)
         .border_color(hsla(0., 0., 0., 0.75))
-        .shadow(vec![BoxShadow {
-            color: hsla(0., 0., 0., 0.5),
-            offset: point(px(0.), w * 0.004),
-            blur_radius: w * 0.006,
-            spread_radius: px(0.),
-            inset: false,
-        }])
+        .shadow({
+            let mut shadows = card_style::bevel(w * 0.003, 0.8);
+            shadows.push(BoxShadow {
+                color: hsla(0., 0., 0., 0.5),
+                offset: point(px(0.), w * 0.004),
+                blur_radius: w * 0.006,
+                spread_radius: px(0.),
+                inset: false,
+            });
+            shadows
+        })
         .text_color(hex(0x111111))
         .font_family(CARD_FONT)
 }
@@ -281,7 +192,7 @@ pub fn render_card(card: &Card, set: &SetMeta, root: &Path, w: Pixels, cx: &App)
     let border_color = match card.border() {
         Border::Black => hex(0x0d0d0d),
         Border::White => hex(0xf4f4f4),
-        Border::Borderless => hex(palette.frame.0),
+        Border::Borderless => hex(palette.frame.1),
     };
     // The collector line sits on the frame: dark on the light frames.
     let footer_color = match frame {
@@ -296,6 +207,11 @@ pub fn render_card(card: &Card, set: &SetMeta, root: &Path, w: Pixels, cx: &App)
     // The width inside a bar: the card less its border and the bar's
     // margins and padding.
     let bar_room = w - border * 2. - w * (0.004 + 0.025) * 2.;
+
+    let is_legendary = card
+        .type_line
+        .as_deref()
+        .is_some_and(|types| types.to_ascii_lowercase().contains("legendary"));
 
     // Title bar: name and mana cost.
     let cost = mana::symbols(card.mana_cost.as_deref().unwrap_or(""));
@@ -334,21 +250,7 @@ pub fn render_card(card: &Card, set: &SetMeta, root: &Path, w: Pixels, cx: &App)
                 .size_full()
                 .object_fit(ObjectFit::Cover)
                 .into_any_element(),
-            _ => div()
-                .size_full()
-                .flex()
-                .items_center()
-                .justify_center()
-                .p(w * 0.04)
-                .text_size(w * 0.032)
-                .text_color(hex(0xbbbbbb))
-                .italic()
-                .child(
-                    card.art_prompt
-                        .clone()
-                        .map(|prompt| format!("No art yet — {prompt}"))
-                        .unwrap_or_else(|| "No art yet".into()),
-                )
+            _ => card_style::art_placeholder(frame, card.art_prompt.as_deref(), w)
                 .into_any_element(),
         });
 
@@ -375,23 +277,7 @@ pub fn render_card(card: &Card, set: &SetMeta, root: &Path, w: Pixels, cx: &App)
                 .font_weight(FontWeight::BOLD)
                 .child(card.type_line.clone().unwrap_or_default()),
         )
-        .child(
-            div()
-                .flex_none()
-                .px(w * 0.012)
-                .rounded(w * 0.01)
-                .bg(rarity_color(card.rarity()))
-                .border(w * 0.003)
-                .border_color(hex(0x000000))
-                .text_color(if card.rarity() == Rarity::Common {
-                    hex(0xffffff)
-                } else {
-                    hex(0x111111)
-                })
-                .text_size(w * 0.03)
-                .font_weight(FontWeight::BOLD)
-                .child(symbol_text),
-        );
+        .child(card_style::set_symbol(symbol_text, card.rarity(), w));
 
     // Text box: rules, then flavor in italics, shrinking for long text.
     let rules = card.rules_text.clone().unwrap_or_default();
@@ -410,6 +296,13 @@ pub fn render_card(card: &Card, set: &SetMeta, root: &Path, w: Pixels, cx: &App)
         .bg(hex(palette.text_box))
         .border(w * 0.004)
         .border_color(hsla(0., 0., 0., 0.6))
+        .shadow(vec![BoxShadow {
+            color: hsla(0., 0., 0., 0.18),
+            offset: point(px(0.), px(0.)),
+            blur_radius: w * 0.02,
+            spread_radius: px(0.),
+            inset: true,
+        }])
         .overflow_hidden()
         .when(has_stat_box, |el| el.pb(w * 0.045))
         .font_family(CARD_FONT)
@@ -518,12 +411,38 @@ pub fn render_card(card: &Card, set: &SetMeta, root: &Path, w: Pixels, cx: &App)
         .flex_col()
         .gap(w * 0.012)
         .pt(w * 0.022)
+        .relative()
         .rounded(w * 0.022)
         .bg(linear_gradient(
             160.,
-            linear_color_stop(hex(palette.frame.1), 0.),
-            linear_color_stop(hex(palette.frame.0), 1.),
+            linear_color_stop(hex(palette.frame.0), 0.),
+            linear_color_stop(hex(palette.frame.1), 1.),
         ))
+        .when_some(card_style::frame_texture(frame), |el, texture| {
+            el.child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full()
+                    .rounded(w * 0.022)
+                    .overflow_hidden()
+                    .child(img(texture).size_full().object_fit(ObjectFit::Fill)),
+            )
+        })
+        .child(
+            // The frame's bevel, over the texture.
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full()
+                .rounded(w * 0.022)
+                .shadow(card_style::bevel(w * 0.005, 1.)),
+        )
+        .when(is_legendary, |el| {
+            el.child(card_style::legendary_crown(frame, w - border * 2., w * 0.02))
+        })
         .child(title)
         .child(art)
         .child(type_line)

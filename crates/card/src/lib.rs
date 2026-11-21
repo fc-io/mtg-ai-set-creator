@@ -11,6 +11,7 @@ mod card;
 pub mod mana;
 pub mod project;
 pub mod stats;
+pub mod texture;
 
 pub use card::{Border, Card, Frame, Rarity};
 pub use project::SetMeta;

@@ -11,6 +11,17 @@ pub enum ManaColor {
 }
 
 impl ManaColor {
+    /// The colour's letter: `W`, `U`, `B`, `R`, `G`.
+    pub fn letter(self) -> char {
+        match self {
+            ManaColor::White => 'W',
+            ManaColor::Blue => 'U',
+            ManaColor::Black => 'B',
+            ManaColor::Red => 'R',
+            ManaColor::Green => 'G',
+        }
+    }
+
     fn of_letter(letter: char) -> Option<ManaColor> {
         Some(match letter.to_ascii_uppercase() {
             'W' => ManaColor::White,
@@ -21,6 +32,37 @@ impl ManaColor {
             _ => return None,
         })
     }
+}
+
+/// What a symbol is, for drawing it and counting it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SymbolKind {
+    /// `{3}`: generic mana.
+    Generic(u32),
+    /// `{X}`, `{Y}`, `{Z}`: a variable amount.
+    Variable(char),
+    /// `{W}`: one coloured mana.
+    Color(ManaColor),
+    /// `{G/W}`: either of two colours.
+    Hybrid(ManaColor, ManaColor),
+    /// `{2/W}`: two generic or one coloured.
+    TwoHybrid(ManaColor),
+    /// `{W/P}` (or `{P/W}`): one coloured or 2 life.
+    Phyrexian(ManaColor),
+    /// `{G/W/P}`: a Phyrexian hybrid.
+    PhyrexianHybrid(ManaColor, ManaColor),
+    /// `{C}`: colourless mana.
+    Colorless,
+    /// `{S}`: snow mana.
+    Snow,
+    /// `{T}`.
+    Tap,
+    /// `{Q}`.
+    Untap,
+    /// `{E}`: energy.
+    Energy,
+    /// Anything else, drawn as its text.
+    Other,
 }
 
 /// One symbol, the text between its braces: `2`, `W`, `G/W`, `T`, `X`.
@@ -45,6 +87,56 @@ impl Symbol {
         colors.sort();
         colors.dedup();
         colors
+    }
+
+    /// What the symbol is.
+    pub fn kind(&self) -> SymbolKind {
+        let text = self.0.trim().to_ascii_uppercase();
+        if let Ok(number) = text.parse::<u32>() {
+            return SymbolKind::Generic(number);
+        }
+        let parts: Vec<&str> = text.split('/').collect();
+        let color = |part: &str| {
+            let mut chars = part.chars();
+            match (chars.next(), chars.next()) {
+                (Some(letter), None) => ManaColor::of_letter(letter),
+                _ => None,
+            }
+        };
+        match parts.as_slice() {
+            ["X"] => SymbolKind::Variable('X'),
+            ["Y"] => SymbolKind::Variable('Y'),
+            ["Z"] => SymbolKind::Variable('Z'),
+            ["C"] => SymbolKind::Colorless,
+            ["S"] => SymbolKind::Snow,
+            ["T"] => SymbolKind::Tap,
+            ["Q"] => SymbolKind::Untap,
+            ["E"] => SymbolKind::Energy,
+            [one] => color(one).map_or(SymbolKind::Other, SymbolKind::Color),
+            ["2", c] => color(c).map_or(SymbolKind::Other, SymbolKind::TwoHybrid),
+            [c, "P"] | ["P", c] => color(c).map_or(SymbolKind::Other, SymbolKind::Phyrexian),
+            [a, b] => match (color(a), color(b)) {
+                (Some(a), Some(b)) => SymbolKind::Hybrid(a, b),
+                _ => SymbolKind::Other,
+            },
+            [a, b, "P"] => match (color(a), color(b)) {
+                (Some(a), Some(b)) => SymbolKind::PhyrexianHybrid(a, b),
+                _ => SymbolKind::Other,
+            },
+            _ => SymbolKind::Other,
+        }
+    }
+
+    /// What the symbol adds to the mana value: generic numbers themselves,
+    /// `{X}` nothing, `{2/W}` two, the rest one.
+    pub fn mana_value(&self) -> u32 {
+        match self.kind() {
+            SymbolKind::Generic(number) => number,
+            SymbolKind::Variable(_) => 0,
+            SymbolKind::TwoHybrid(_) => 2,
+            SymbolKind::Tap | SymbolKind::Untap | SymbolKind::Energy => 0,
+            _ => 1,
+        }
     }
 
     /// `{T}`, the tap symbol.
@@ -107,16 +199,9 @@ pub fn colors(cost: &str) -> Vec<ManaColor> {
 }
 
 /// The converted mana cost (mana value): numbers count as themselves, `X`
-/// as zero, every other symbol as one.
+/// as zero, `{2/W}` as two, every other symbol as one.
 pub fn mana_value(cost: &str) -> u32 {
-    symbols(cost)
-        .iter()
-        .map(|symbol| match symbol.0.parse::<u32>() {
-            Ok(number) => number,
-            Err(_) if symbol.0 == "X" => 0,
-            Err(_) => 1,
-        })
-        .sum()
+    symbols(cost).iter().map(Symbol::mana_value).sum()
 }
 
 #[cfg(test)]
@@ -146,5 +231,29 @@ mod tests {
         assert_eq!(colors("{1}{G/W}{W}"), vec![ManaColor::White, ManaColor::Green]);
         assert_eq!(mana_value("{X}{4}{R}{R}"), 6);
         assert!(Symbol("T".into()).is_tap());
+        assert_eq!(mana_value("{2/W}{W/P}{X}{C}{S}"), 5);
+    }
+
+    #[test]
+    fn symbol_kinds() {
+        let kind = |text: &str| Symbol(text.into()).kind();
+        assert_eq!(kind("12"), SymbolKind::Generic(12));
+        assert_eq!(kind("X"), SymbolKind::Variable('X'));
+        assert_eq!(kind("R"), SymbolKind::Color(ManaColor::Red));
+        assert_eq!(
+            kind("G/W"),
+            SymbolKind::Hybrid(ManaColor::Green, ManaColor::White)
+        );
+        assert_eq!(kind("2/B"), SymbolKind::TwoHybrid(ManaColor::Black));
+        assert_eq!(kind("U/P"), SymbolKind::Phyrexian(ManaColor::Blue));
+        assert_eq!(kind("P/U"), SymbolKind::Phyrexian(ManaColor::Blue));
+        assert_eq!(
+            kind("G/U/P"),
+            SymbolKind::PhyrexianHybrid(ManaColor::Green, ManaColor::Blue)
+        );
+        assert_eq!(kind("C"), SymbolKind::Colorless);
+        assert_eq!(kind("S"), SymbolKind::Snow);
+        assert_eq!(kind("T"), SymbolKind::Tap);
+        assert_eq!(kind("HW"), SymbolKind::Other);
     }
 }
