@@ -43,9 +43,21 @@ impl Workspace {
             .text_size(theme::TEXT_UI_SIZE)
             .child(
                 div()
+                    .id("titlebar-switch-set")
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_1()
+                    .px_1p5()
+                    .rounded(px(4.))
                     .text_color(colors.text)
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(project.display_name()),
+                    .when(self.switcher.is_some(), |el| el.bg(colors.ghost_element_selected))
+                    .hover(|el| el.bg(colors.ghost_element_hover))
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, window, cx| this.toggle_switcher(window, cx)))
+                    .child(project.display_name())
+                    .child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_muted).child("▾")),
             )
             .when(!code.is_empty(), |el| {
                 el.child(
@@ -209,7 +221,7 @@ impl Workspace {
                 .text_color(colors.text_placeholder)
                 .text_size(theme::TEXT_UI_SIZE)
                 .child("Open a card from the project tree")
-                .child("⌘N new card · ⌘⇧O set overview · ⌘O open set folder · ⌘B / ⌘R toggle docks · ⌘E preview/TOML")
+                .child("⌘N new card · ⌘⇧O set overview · ⌃R switch set · ⌘O open set folder · ⌘B / ⌘R toggle docks · ⌘E preview/TOML")
                 .into_any_element(),
         };
         div()
@@ -341,6 +353,7 @@ impl Render for Workspace {
         let colors = theme::colors(cx);
         div()
             .id("workspace")
+            .relative()
             .key_context("Workspace")
             .track_focus(&self.focus_handle)
             .on_action(cx.listener(Self::toggle_left_dock))
@@ -354,6 +367,8 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &OpenFolder, window, cx| this.open_folder(window, cx)))
             .on_action(cx.listener(|this, _: &NewCard, window, cx| this.new_card(window, cx)))
             .on_action(cx.listener(|this, _: &NewSet, window, cx| this.new_set(window, cx)))
+            .on_action(cx.listener(|this, _: &SwitchSet, window, cx| this.toggle_switcher(window, cx)))
+            .on_action(cx.listener(Self::open_recent))
             .on_action(cx.listener(Self::eject_template))
             .on_action(cx.listener(|this, _: &ZoomIn, _, cx| {
                 this.zoom_preview(crate::card_tab::zoom::zoomed_in, cx)
@@ -410,5 +425,6 @@ impl Render for Workspace {
                     }),
             )
             .child(self.render_status_bar(cx))
+            .children(self.render_switcher(cx))
     }
 }

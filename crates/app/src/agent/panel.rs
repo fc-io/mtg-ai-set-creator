@@ -214,6 +214,11 @@ impl AgentPanel {
     }
 
     /// Stops waiting for the answer; dropping its task stops the backend.
+    /// Whether a reply is on its way.
+    pub fn is_busy(&self) -> bool {
+        self.pending.is_some()
+    }
+
     fn cancel(&mut self, cx: &mut Context<Self>) {
         if self.pending.is_none() {
             return;

@@ -12,6 +12,7 @@ mod file_tree;
 mod history;
 mod render;
 mod session;
+mod switcher;
 mod tree_filter;
 mod watch;
 
@@ -32,6 +33,7 @@ use crate::set_overview::{OverviewEvent, SetOverview};
 pub use export::{ExportCardImages, ExportCockatrice};
 pub use new_set::{EjectTemplate, NewSet};
 pub use pick_order::{OpenPickOrder, Print};
+pub use switcher::{OpenRecentSet, SwitchSet, register_window};
 
 actions!(
     workspace,
@@ -70,6 +72,9 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-tab", ActivateNextTab, None),
         KeyBinding::new("ctrl-shift-tab", ActivatePreviousTab, None),
         KeyBinding::new("cmd-o", OpenFolder, None),
+        // The set switcher, as Zed's recent projects.
+        KeyBinding::new("ctrl-r", SwitchSet, None),
+        KeyBinding::new("alt-cmd-o", SwitchSet, None),
         KeyBinding::new("cmd-n", NewCard, None),
         KeyBinding::new("cmd-shift-n", NewSet, None),
         KeyBinding::new("cmd-shift-a", FocusAgent, None),
@@ -143,6 +148,8 @@ pub struct Workspace {
     known_cards: HashSet<String>,
     /// Set while [`session`] opens the last session's tabs.
     restoring_session: bool,
+    /// The set switcher, while it's open ([`switcher`]).
+    switcher: Option<Entity<crate::set_switcher::SetSwitcher>>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -159,6 +166,7 @@ impl Workspace {
         let subscriptions = vec![
             cx.on_app_quit(|this, cx| {
                 this.write_all(cx);
+                this.save_session(cx);
                 this.commit_history_now(None);
                 async {}
             }),
@@ -189,6 +197,7 @@ impl Workspace {
             _watch_task: None,
             known_cards: HashSet::new(),
             restoring_session: false,
+            switcher: None,
             _subscriptions: subscriptions,
         };
         workspace.open_project(root, window, cx);
@@ -197,15 +206,25 @@ impl Workspace {
 
     /// Shows the project at `root`: its tree with `cards/` and `art/`
     /// open, and the tabs it had open last time ([`session`]); closes the
-    /// tabs of the one before.
+    /// one before cleanly ([`switcher`]): its edits written, its tabs
+    /// remembered, its history committed, its watcher, agent reply and art
+    /// jobs stopped.
     pub fn open_project(&mut self, root: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         self.write_all(cx);
+        if !self.tabs.is_empty() {
+            self.save_session(cx);
+        }
         // The last project's edits go in its history before it closes.
         self.commit_history_now(None);
+        self.history_idle = None;
         // Watcher events name files by their real path (`/private/tmp/…`).
         let root = root.canonicalize().unwrap_or(root);
-        // Art still being drawn for the last project is dropped (cancelled).
-        self.art_jobs.clear();
+        // The last project's agent reply and art jobs are cancelled.
+        let stopped = self.stop_jobs(cx);
+        self._watcher = None;
+        self._watch_task = None;
+        self.switcher = None;
+        self.renaming = None;
         self.tabs.clear();
         self.active = 0;
         self.project = cx.new(|_| Project::open(root.clone()));
@@ -221,7 +240,9 @@ impl Workspace {
             .update(cx, |agent, cx| agent.set_project(root.clone(), cx));
         let title = format!("{} — MTG AI Set Creator", self.project.read(cx).display_name());
         window.set_window_title(&title);
+        self.remember_recent(cx);
         self.restore_session(window, cx);
+        self.notice = stopped.map(Into::into);
         cx.notify();
     }
 
@@ -543,7 +564,7 @@ impl Workspace {
             else {
                 return;
             };
-            this.update_in(cx, |this, window, cx| this.open_project(root, window, cx))
+            this.update_in(cx, |this, window, cx| this.switch_to(root, window, cx))
                 .ok();
         })
         .detach();

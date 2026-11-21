@@ -1,0 +1,157 @@
+//! Switching sets: the set switcher ([`crate::set_switcher`]) over the
+//! window (⌃R, ⌥⌘O, or the set's name in the title bar), File ▸ Open
+//! Recent, and the recent list kept up to date. Each set's open tabs come
+//! back when it opens again ([`super::session`]), and its agent thread
+//! too (the agent panel keeps one per set). A set already open in another
+//! window is brought to the front rather than opened twice.
+
+use super::*;
+use crate::set_switcher::{SetSwitcher, SwitcherEvent};
+
+/// Opens a recent set in this window (File ▸ Open Recent).
+#[derive(Clone, PartialEq, Debug, Action)]
+#[action(namespace = workspace, no_json)]
+pub struct OpenRecentSet {
+    pub path: PathBuf,
+}
+
+actions!(workspace, [SwitchSet]);
+
+/// Every window's workspace, to find a set that is already open.
+#[derive(Default)]
+struct OpenWindows(Vec<(AnyWindowHandle, WeakEntity<Workspace>)>);
+
+impl Global for OpenWindows {}
+
+/// Records the window showing `workspace`.
+pub fn register_window(window: AnyWindowHandle, workspace: &Entity<Workspace>, cx: &mut App) {
+    let windows = cx.default_global::<OpenWindows>();
+    windows.0.retain(|(_, weak)| weak.upgrade().is_some());
+    windows.0.push((window, workspace.downgrade()));
+}
+
+/// The window, other than `except`, whose workspace shows `root`.
+fn window_showing(root: &Path, except: &Entity<Workspace>, cx: &App) -> Option<AnyWindowHandle> {
+    let windows = cx.try_global::<OpenWindows>()?;
+    windows.0.iter().find_map(|(window, weak)| {
+        let workspace = weak.upgrade()?;
+        (workspace != *except && workspace.read(cx).root(cx) == root).then_some(*window)
+    })
+}
+
+impl Workspace {
+    pub(super) fn toggle_switcher(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.switcher.take().is_some() {
+            self.focus_handle.focus(window, cx);
+            cx.notify();
+            return;
+        }
+        let root = self.root(cx);
+        let switcher = cx.new(|cx| SetSwitcher::new(root, window, cx));
+        self._subscriptions.push(cx.subscribe_in(&switcher, window, |this, _, event: &SwitcherEvent, window, cx| {
+            this.switcher = None;
+            this.focus_handle.focus(window, cx);
+            match event {
+                SwitcherEvent::Open { path, new_window: false } => this.switch_to(path.clone(), window, cx),
+                SwitcherEvent::Open { path, new_window: true } => this.open_in_new_window(path.clone(), cx),
+                SwitcherEvent::OpenFolder => this.open_folder(window, cx),
+                SwitcherEvent::NewSet => this.new_set(window, cx),
+                SwitcherEvent::Dismiss => {}
+            }
+            cx.notify();
+        }));
+        self.switcher = Some(switcher);
+        cx.notify();
+    }
+
+    /// Opens the set at `root` in this window, unless another window has
+    /// it, which then comes to the front.
+    pub(super) fn switch_to(&mut self, root: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        let root = root.canonicalize().unwrap_or(root);
+        if root == self.root(cx) {
+            return;
+        }
+        if let Some(other) = window_showing(&root, &cx.entity(), cx) {
+            other.update(cx, |_, window, _| window.activate_window()).ok();
+            return;
+        }
+        self.open_project(root, window, cx);
+    }
+
+    fn open_in_new_window(&mut self, root: PathBuf, cx: &mut Context<Self>) {
+        let root = root.canonicalize().unwrap_or(root);
+        let this = cx.entity();
+        if let Some(window) = window_showing(&root, &this, cx) {
+            window.update(cx, |_, window, _| window.activate_window()).ok();
+            return;
+        }
+        if root == self.root(cx) {
+            self.notice = Some("That set is open in this window".into());
+            return;
+        }
+        cx.defer(move |cx| {
+            if let Err(err) = crate::open_set_window(root, cx) {
+                eprintln!("mtg-ai-set-creator: can't open a window: {err:#}");
+            }
+        });
+    }
+
+    /// What closing the set will stop, for the status bar.
+    pub(super) fn stop_jobs(&mut self, cx: &mut Context<Self>) -> Option<String> {
+        let agent = self.agent.read(cx).is_busy();
+        let art = self.running_art_jobs();
+        self.art_jobs.clear();
+        let mut stopped = Vec::new();
+        if agent {
+            stopped.push("the agent's reply".to_string());
+        }
+        if art > 0 {
+            stopped.push(format!("{art} art job{}", if art == 1 { "" } else { "s" }));
+        }
+        (!stopped.is_empty()).then(|| format!("Stopped {} in the last set", stopped.join(" and ")))
+    }
+
+    /// Puts the open set first in the recent list and the menus.
+    pub(super) fn remember_recent(&self, cx: &mut Context<Self>) {
+        let project = self.project.read(cx);
+        crate::recent::touch(&project.root, &project.display_name(), &project.set.code);
+        crate::menus::refresh(cx);
+    }
+
+    pub(super) fn open_recent(&mut self, action: &OpenRecentSet, window: &mut Window, cx: &mut Context<Self>) {
+        if !action.path.join(files::SET_FILE).is_file() {
+            self.notice = Some(format!("{} is gone, or no longer a set", action.path.display()).into());
+            cx.notify();
+            return;
+        }
+        self.switch_to(action.path.clone(), window, cx);
+    }
+
+    pub(super) fn render_switcher(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
+        let switcher = self.switcher.clone()?;
+        Some(
+            div()
+                .id("switcher-backdrop")
+                .absolute()
+                .inset_0()
+                .flex()
+                .flex_col()
+                .items_center()
+                .pt(px(48.))
+                .occlude()
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, _, window, cx| {
+                        this.switcher = None;
+                        this.focus_handle.focus(window, cx);
+                        cx.notify();
+                    }),
+                )
+                .child(
+                    div()
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .child(switcher),
+                ),
+        )
+    }
+}

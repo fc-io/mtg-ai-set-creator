@@ -1,0 +1,205 @@
+//! The sets opened lately, newest first, for the set switcher and File ▸
+//! Open Recent: `~/Library/Application Support/mtg-ai-set-creator/recent.toml`.
+//! A set goes to the top each time it opens; its name and code are
+//! remembered from then, so sets whose folders are gone still show (greyed,
+//! removable).
+
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use serde::{Deserialize, Serialize};
+
+/// How many sets the list keeps.
+const MAX: usize = 20;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecentSet {
+    pub path: PathBuf,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub code: String,
+    /// Seconds since the Unix epoch.
+    #[serde(default)]
+    pub last_opened: u64,
+}
+
+impl RecentSet {
+    /// Whether the folder is still a set (it has a `set.toml`).
+    pub fn exists(&self) -> bool {
+        self.path.join(card::project::SET_FILE).is_file()
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecentSets {
+    #[serde(default, rename = "set")]
+    pub sets: Vec<RecentSet>,
+}
+
+/// Where the list lives; `MTG_RECENT_FILE` overrides it (tests, screenshots).
+pub fn file() -> Option<PathBuf> {
+    if let Some(path) = std::env::var_os("MTG_RECENT_FILE") {
+        return Some(PathBuf::from(path));
+    }
+    Some(dirs::data_dir()?.join("mtg-ai-set-creator").join("recent.toml"))
+}
+
+impl RecentSets {
+    pub fn load() -> Self {
+        file().map(|path| Self::load_from(&path)).unwrap_or_default()
+    }
+
+    pub fn load_from(path: &Path) -> Self {
+        std::fs::read_to_string(path)
+            .ok()
+            .and_then(|text| toml::from_str(&text).ok())
+            .unwrap_or_default()
+    }
+
+    pub fn save(&self) {
+        let Some(path) = file() else { return };
+        if let Err(err) = self.save_to(&path) {
+            eprintln!("mtg-ai-set-creator: can't write {}: {err}", path.display());
+        }
+    }
+
+    pub fn save_to(&self, path: &Path) -> std::io::Result<()> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let text = toml::to_string(self).map_err(std::io::Error::other)?;
+        card::project::atomic_write(path, &text)
+    }
+
+    /// Puts the set at `path` first, as opened now.
+    pub fn touch(&mut self, path: &Path, name: &str, code: &str) {
+        self.sets.retain(|set| set.path != path);
+        self.sets.insert(
+            0,
+            RecentSet {
+                path: path.to_path_buf(),
+                name: name.to_string(),
+                code: code.to_string(),
+                last_opened: now(),
+            },
+        );
+        self.sets.truncate(MAX);
+    }
+
+    pub fn remove(&mut self, path: &Path) {
+        self.sets.retain(|set| set.path != path);
+    }
+
+    /// The most recent set whose folder is still there.
+    pub fn last_existing(&self) -> Option<&RecentSet> {
+        self.sets.iter().find(|set| set.exists())
+    }
+}
+
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+/// Adds the set to the list on disk, first.
+pub fn touch(path: &Path, name: &str, code: &str) -> RecentSets {
+    let mut recent = RecentSets::load();
+    recent.touch(path, name, code);
+    recent.save();
+    recent
+}
+
+/// "3 hours ago", for the switcher.
+pub fn ago(seconds: u64) -> String {
+    let elapsed = now().saturating_sub(seconds);
+    let (n, unit) = match elapsed {
+        0..60 => return "just now".into(),
+        60..3600 => (elapsed / 60, "minute"),
+        3600..86_400 => (elapsed / 3600, "hour"),
+        86_400..2_592_000 => (elapsed / 86_400, "day"),
+        _ => (elapsed / 2_592_000, "month"),
+    };
+    format!("{n} {unit}{} ago", if n == 1 { "" } else { "s" })
+}
+
+/// How well `query` matches `text`: `None` unless every character of the
+/// query appears in order (case-insensitive); higher is better, rewarding
+/// runs of consecutive characters and matches at word starts.
+pub fn fuzzy_score(query: &str, text: &str) -> Option<i64> {
+    let query: Vec<char> = query.to_lowercase().chars().filter(|c| !c.is_whitespace()).collect();
+    if query.is_empty() {
+        return Some(0);
+    }
+    let text: Vec<char> = text.to_lowercase().chars().collect();
+    let mut score = 0;
+    let mut qi = 0;
+    let mut last: Option<usize> = None;
+    for (ti, &c) in text.iter().enumerate() {
+        if qi < query.len() && c == query[qi] {
+            score += 1;
+            if last.is_some_and(|l| l + 1 == ti) {
+                score += 5;
+            }
+            if ti == 0 || !text[ti - 1].is_alphanumeric() {
+                score += 3;
+            }
+            last = Some(ti);
+            qi += 1;
+        }
+    }
+    (qi == query.len()).then(|| score - text.len() as i64 / 20)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn touch_moves_to_front_and_round_trips() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("sub/recent.toml");
+        let mut recent = RecentSets::default();
+        recent.touch(Path::new("/a"), "Alpha", "ALP");
+        recent.touch(Path::new("/b"), "Beta", "BET");
+        recent.touch(Path::new("/a"), "Alpha 2", "ALP");
+        assert_eq!(recent.sets.len(), 2);
+        assert_eq!(recent.sets[0].name, "Alpha 2");
+        recent.save_to(&file).unwrap();
+        assert_eq!(RecentSets::load_from(&file), recent);
+        recent.remove(Path::new("/a"));
+        assert_eq!(recent.sets[0].path, Path::new("/b"));
+        assert_eq!(RecentSets::load_from(&dir.path().join("none.toml")), RecentSets::default());
+    }
+
+    #[test]
+    fn last_existing_skips_missing_folders() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join(card::project::SET_FILE), "name = \"X\"\n").unwrap();
+        let mut recent = RecentSets::default();
+        recent.touch(dir.path(), "X", "XXX");
+        recent.touch(Path::new("/definitely/not/here"), "Gone", "GON");
+        assert_eq!(recent.last_existing().unwrap().path, dir.path());
+    }
+
+    #[test]
+    fn keeps_at_most_max() {
+        let mut recent = RecentSets::default();
+        for i in 0..MAX + 5 {
+            recent.touch(Path::new(&format!("/s{i}")), "", "");
+        }
+        assert_eq!(recent.sets.len(), MAX);
+        assert_eq!(recent.sets[0].path, Path::new(&format!("/s{}", MAX + 4)));
+    }
+
+    #[test]
+    fn fuzzy_matches_in_order() {
+        assert!(fuzzy_score("sec", "Second Set SEC").is_some());
+        assert!(fuzzy_score("xyz", "Second Set").is_none());
+        assert!(fuzzy_score("ss", "Second Set").is_some());
+        assert!(fuzzy_score("sam", "Sample Set") > fuzzy_score("sam", "Some Arcane Magic"));
+        assert_eq!(fuzzy_score("", "anything"), Some(0));
+    }
+}

@@ -29,6 +29,11 @@ pub struct ArtJob {
 }
 
 impl Workspace {
+    /// The art jobs still drawing.
+    pub(super) fn running_art_jobs(&self) -> usize {
+        self.art_jobs.iter().filter(|job| job.task.is_some() && job.error.is_none()).count()
+    }
+
     /// Starts generating `n` versions of the art of the card at `path`;
     /// returns the job's id, or why it can't start.
     pub fn generate_art(

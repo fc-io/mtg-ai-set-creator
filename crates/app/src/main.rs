@@ -1,6 +1,6 @@
 //! MTG AI Set Creator: opens the set project given as the first argument,
-//! or the sample set in `examples/sample-set`, in a Zed-style window (see
-//! [`workspace`]).
+//! else the set used last ([`recent`]), else the sample set in
+//! `examples/sample-set`, in a Zed-style window (see [`workspace`]).
 //!
 //! Subcommands work without the window:
 //! `mtg-ai-set-creator export-cockatrice <set-dir> [out.xml]` writes a
@@ -17,11 +17,14 @@ mod art_cli;
 mod card_image;
 mod card_tab;
 mod live_image;
+mod menus;
 mod pickorder_cli;
 mod print_cli;
 mod project;
+mod recent;
 mod render;
 mod set_overview;
+mod set_switcher;
 #[cfg(feature = "screenshot")]
 mod screenshot;
 mod theme;
@@ -30,17 +33,15 @@ mod workspace;
 use std::path::PathBuf;
 use gpui_kit::*;
 
-use crate::workspace::{
-    ActivateNextTab, ActivatePreviousTab, CloseActiveTab, EjectTemplate, ExportCardImages, ExportCockatrice, NewSet, OpenPickOrder, Print,
-    FocusAgent, NewCard, OpenFolder, Quit, ResetZoom, ToggleCardSidebar, ZoomIn, ZoomOut, ToggleCardView, ToggleLeftDock, ToggleRightDock,
-    Workspace,
-};
+use crate::workspace::{Quit, Workspace};
 
-const APP_NAME: &str = "MTG AI Set Creator";
+pub const APP_NAME: &str = "MTG AI Set Creator";
 
-/// The project to open: the first argument, or the sample set.
+/// The project to open: the first argument, else the set used last
+/// (still there), else the sample set.
 fn project_root() -> PathBuf {
-    let root = std::env::args_os().nth(1).map(PathBuf::from).unwrap_or_else(|| {
+    let last = || recent::RecentSets::load().last_existing().map(|set| set.path.clone());
+    let root = std::env::args_os().nth(1).map(PathBuf::from).or_else(last).unwrap_or_else(|| {
         let sample = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");
         if sample.exists() {
             sample
@@ -55,51 +56,6 @@ fn project_root() -> PathBuf {
         card::pickorder::create(&root).ok();
     }
     root.canonicalize().unwrap_or(root)
-}
-
-fn menus() -> Vec<Menu> {
-    vec![
-        Menu {
-            name: APP_NAME.into(),
-            items: vec![MenuItem::action(format!("Quit {APP_NAME}"), Quit)],
-            disabled: false,
-        },
-        Menu {
-            name: "File".into(),
-            items: vec![
-                MenuItem::action("New Card", NewCard),
-                MenuItem::action("New Set…", NewSet),
-                MenuItem::action("Open Set Folder…", OpenFolder),
-                MenuItem::action("Copy Default Card Template into Set", EjectTemplate),
-                MenuItem::separator(),
-                MenuItem::action("Export to Cockatrice", ExportCockatrice),
-                MenuItem::action("Export Card Images", ExportCardImages),
-                MenuItem::separator(),
-                MenuItem::action("Pick Order", OpenPickOrder),
-                MenuItem::action("Print…", Print),
-                MenuItem::separator(),
-                MenuItem::action("Close Tab", CloseActiveTab),
-            ],
-            disabled: false,
-        },
-        Menu {
-            name: "View".into(),
-            items: vec![
-                MenuItem::action("Toggle Project Panel", ToggleLeftDock),
-                MenuItem::action("Toggle Agent Panel", ToggleRightDock),
-                MenuItem::action("Toggle Preview / TOML", ToggleCardView),
-                MenuItem::action("Toggle Card Sidebar", ToggleCardSidebar),
-                MenuItem::action("Zoom In", ZoomIn),
-                MenuItem::action("Zoom Out", ZoomOut),
-                MenuItem::action("Actual Size", ResetZoom),
-                MenuItem::separator(),
-                MenuItem::action("Next Tab", ActivateNextTab),
-                MenuItem::action("Previous Tab", ActivatePreviousTab),
-                MenuItem::action("Focus Agent", FocusAgent),
-            ],
-            disabled: false,
-        },
-    ]
 }
 
 /// Runs a subcommand, if the arguments name one, and returns whether it did.
@@ -194,7 +150,7 @@ fn main() {
         card_tab::overlay::init(cx);
         workspace::bind_keys(cx);
         cx.on_action(|_: &Quit, cx| cx.quit());
-        cx.set_menus(menus());
+        menus::refresh(cx);
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
                 cx.quit();
@@ -202,21 +158,28 @@ fn main() {
         })
         .detach();
 
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::centered(size(px(1440.), px(900.)), cx)),
-            titlebar: Some(TitlebarOptions {
-                title: Some(APP_NAME.into()),
-                appears_transparent: true,
-                traffic_light_position: Some(point(px(10.), px(10.))),
-            }),
-            ..Default::default()
-        };
-        let (_window, _workspace) = gpui_kit::open_window(options, cx, |window, cx| {
-            cx.new(|cx| Workspace::new(root, agent::choose_backend(), window, cx))
-        })
-        .expect("failed to open the window");
+        let (_window, _workspace) = open_set_window(root, cx).expect("failed to open the window");
         #[cfg(feature = "screenshot")]
         screenshot::run_script(_window, _workspace, cx);
         cx.activate(true);
     });
+}
+
+/// Opens a window on the set at `root` (File ▸ Open Recent with ⌘, the
+/// switcher's ⌘Enter, and the first window at launch).
+pub fn open_set_window(root: PathBuf, cx: &mut App) -> anyhow::Result<(AnyWindowHandle, Entity<Workspace>)> {
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::centered(size(px(1440.), px(900.)), cx)),
+        titlebar: Some(TitlebarOptions {
+            title: Some(APP_NAME.into()),
+            appears_transparent: true,
+            traffic_light_position: Some(point(px(10.), px(10.))),
+        }),
+        ..Default::default()
+    };
+    let (window, workspace) = gpui_kit::open_window(options, cx, |window, cx| {
+        cx.new(|cx| Workspace::new(root, agent::choose_backend(), window, cx))
+    })?;
+    workspace::register_window(window, &workspace, cx);
+    Ok((window, workspace))
 }
