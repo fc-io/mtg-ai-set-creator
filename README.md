@@ -175,6 +175,7 @@ GPUI.
 - [docs/card-rendering.md](docs/card-rendering.md): how cards are drawn
 - [docs/agent.md](docs/agent.md): agent backends and the action protocol
 - [AGENTS.md](AGENTS.md): rules for contributors and coding agents
+- [TODO.md](TODO.md): the roadmap (now, later, not doing)
 
 ![The layout overlay](docs/screenshots/overlay.jpg)
 

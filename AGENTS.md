@@ -7,6 +7,10 @@ Zed-style workspace (file tree left, one tab per card, agent chat right),
 modelled on `../native-forska.ai`, which has the same owner; borrow its
 patterns, but keep this repo self-contained (no path dependencies on it).
 
+The roadmap is `TODO.md`: what's in progress, what's next and what we
+decided not to do. Keep it updated as you work: move an item to "Now"
+when you start it, and remove it (or note what's left) when it lands.
+
 See `docs/development.md` for running, shortcuts, the architecture and
 testing.
 
