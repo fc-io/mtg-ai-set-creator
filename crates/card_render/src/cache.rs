@@ -1,0 +1,72 @@
+//! The render cache's key: a hash of everything a render depends on.
+
+use std::path::Path;
+
+use card::{Card, SetMeta};
+
+use crate::{RENDERER_VERSION, RenderOptions};
+
+/// `blake3` of the card (as TOML), the set's metadata, the art and
+/// `card_image` files (path, size and modification time, so the files
+/// aren't read), the layout file, the scale and [`RENDERER_VERSION`].
+/// Equal keys mean equal images.
+pub fn cache_key(card: &Card, set: &SetMeta, root: &Path, opts: &RenderOptions) -> blake3::Hash {
+    let mut hasher = blake3::Hasher::new();
+    let mut field = |bytes: &[u8]| {
+        hasher.update(&(bytes.len() as u64).to_le_bytes());
+        hasher.update(bytes);
+    };
+    field(&RENDERER_VERSION.to_le_bytes());
+    field(&opts.scale.to_le_bytes());
+    field(opts.layout.source().as_bytes());
+    field(card.to_toml().as_bytes());
+    field(set.to_toml().as_bytes());
+    for path in [&card.art, &card.card_image].into_iter().flatten() {
+        field(path.as_bytes());
+        let stamp = std::fs::metadata(root.join(path)).ok().map(|meta| {
+            let modified = meta
+                .modified()
+                .ok()
+                .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                .map_or(0, |since| since.as_nanos());
+            (meta.len(), modified)
+        });
+        match stamp {
+            Some((len, modified)) => {
+                field(&len.to_le_bytes());
+                field(&modified.to_le_bytes());
+            }
+            None => field(b"missing"),
+        }
+    }
+    hasher.finalize()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn key_changes_with_inputs() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut card = Card::named("Bolt");
+        card.art = Some("bolt.png".into());
+        let set = SetMeta::default();
+        let opts = RenderOptions::default();
+        let key = cache_key(&card, &set, dir.path(), &opts);
+        assert_eq!(key, cache_key(&card, &set, dir.path(), &opts));
+        std::fs::write(dir.path().join("bolt.png"), b"png").unwrap();
+        let with_art = cache_key(&card, &set, dir.path(), &opts);
+        assert_ne!(key, with_art);
+        card.rules_text = Some("Deal 3.".into());
+        assert_ne!(with_art, cache_key(&card, &set, dir.path(), &opts));
+        let big = RenderOptions {
+            scale: 2,
+            ..Default::default()
+        };
+        assert_ne!(
+            cache_key(&card, &set, dir.path(), &opts),
+            cache_key(&card, &set, dir.path(), &big)
+        );
+    }
+}

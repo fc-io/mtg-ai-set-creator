@@ -1,0 +1,393 @@
+//! Draws a card, layer by layer: border and frame, art, plates, text,
+//! symbols, P/T or loyalty, the collector line; then clips the corners.
+
+use std::path::Path;
+
+use card::mana::{self, Symbol};
+use card::{Border, Card, Frame, Rarity, SetMeta};
+use resvg::tiny_skia::{PathBuilder, Pixmap};
+
+use crate::art;
+use crate::canvas::{Canvas, rgba, vertical};
+use crate::frame::{self, Palette};
+use crate::layout::{Box2, Layout};
+use crate::symbols;
+use crate::text::{Face, Fonts, SymbolSpot, fonts, paragraphs};
+
+const INK: u32 = 0x111010;
+
+pub fn draw(card: &Card, set: &SetMeta, root: &Path, layout: &Layout, s: f32) -> Pixmap {
+    let frame = card.frame();
+    let border = card.border();
+    let palette = frame::palette(frame);
+    let mut canvas = Canvas::new(layout.width, layout.height, s);
+    let mut fonts = fonts();
+
+    frame::border_and_body(&mut canvas, layout, frame, border);
+    let window = if border == Border::Borderless {
+        layout.art.borderless
+    } else {
+        layout.art.window
+    };
+    draw_art(&mut canvas, &mut fonts, card, root, window, frame);
+    if border != Border::Borderless {
+        frame::art_edge(&mut canvas, window);
+    }
+    let types = card.type_line.as_deref().unwrap_or("");
+    if types.to_ascii_lowercase().contains("legendary") {
+        frame::crown(&mut canvas, layout, frame, &palette);
+    }
+    frame::plate(&mut canvas, layout.title.plate, &palette);
+    frame::plate(&mut canvas, layout.type_line.plate, &palette);
+    frame::panel(&mut canvas, layout.rules.panel, &palette);
+
+    draw_title(&mut canvas, &mut fonts, card, layout);
+    draw_type_line(&mut canvas, &mut fonts, card, set, layout, types);
+    draw_rules(&mut canvas, &mut fonts, card, layout);
+    draw_corner_box(&mut canvas, &mut fonts, card, layout, frame, &palette);
+    draw_collector(&mut canvas, &mut fonts, card, set, layout, frame, border);
+
+    let mask = canvas.mask(&frame::card_outline(layout));
+    canvas.pix.apply_mask(&mask);
+    canvas.pix
+}
+
+/// The art cover-fitted into `window`, or a placeholder with its prompt.
+fn draw_art(
+    canvas: &mut Canvas,
+    fonts: &mut Fonts,
+    card: &Card,
+    root: &Path,
+    window: Box2,
+    frame: Frame,
+) {
+    let s = canvas.s;
+    let (px, py) = ((window.x * s).round() as i32, (window.y * s).round() as i32);
+    let (pw, ph) = ((window.w * s).round() as u32, (window.h * s).round() as u32);
+    let image = card
+        .art
+        .as_deref()
+        .and_then(|art| art::load(&root.join(art)).ok());
+    if let Some(image) = image {
+        let fitted = art::to_pixmap(&art::cover(&image, pw, ph));
+        canvas.blit(&fitted, px, py, None);
+        return;
+    }
+    let (light, dark) = card::texture::frame_colors(frame);
+    let path = crate::canvas::rounded(window, 0.);
+    canvas.fill(
+        &path,
+        &vertical(window.y, window.bottom(), &[(0., light), (1., dark)]),
+    );
+    let Some(prompt) = card.art_prompt.as_deref().filter(|p| !p.trim().is_empty()) else {
+        return;
+    };
+    let area = window.inset(48.);
+    let paras = paragraphs("", prompt);
+    let spec = crate::layout::Rules {
+        size: 30.,
+        min_size: 14.,
+        ..crate::Layout::m15().rules.clone()
+    };
+    let laid = fonts.fit_rules(&paras, area, None, &spec);
+    let color = if matches!(
+        frame,
+        Frame::Black | Frame::Blue | Frame::Red | Frame::Green
+    ) {
+        0xf4efe6
+    } else {
+        0x2a2520
+    };
+    for (shaped, _, x, y) in &laid.paras {
+        // Centre each line in the window.
+        let left = x + (area.w - shaped.width()) / 2.;
+        fonts.draw(canvas, shaped, left, *y, color);
+    }
+}
+
+/// Mana cost symbols right-aligned in the title bar, then the name in
+/// what's left.
+fn draw_title(canvas: &mut Canvas, fonts: &mut Fonts, card: &Card, layout: &Layout) {
+    let spec = &layout.cost;
+    let costs = mana::symbols(card.mana_cost.as_deref().unwrap_or(""));
+    let n = costs.len() as f32;
+    let cost_w = if costs.is_empty() {
+        0.
+    } else {
+        n * spec.diameter + (n - 1.) * spec.gap
+    };
+    let mut x = spec.right - cost_w;
+    for symbol in &costs {
+        draw_symbol(
+            canvas,
+            symbol,
+            x,
+            spec.center_y - spec.diameter / 2.,
+            spec.diameter,
+            true,
+        );
+        x += spec.diameter + spec.gap;
+    }
+    let text = layout.title.text;
+    let room = if costs.is_empty() {
+        text.w
+    } else {
+        spec.right - cost_w - 12. - text.x
+    };
+    let shaped = fonts.fit_line(
+        &card.name,
+        Face::Title,
+        layout.title.size,
+        layout.title.min_size,
+        room,
+    );
+    draw_line(canvas, fonts, &shaped, text.x, text, INK);
+}
+
+/// Draws one shaped line with its caps centred in `b`'s height.
+fn draw_line(
+    canvas: &mut Canvas,
+    fonts: &mut Fonts,
+    shaped: &crate::text::Shaped,
+    x: f32,
+    b: Box2,
+    color: u32,
+) {
+    let baseline = b.center_y() + Face::Title.cap_height() * shaped.size / 2.;
+    fonts.draw(canvas, shaped, x, baseline - shaped.baseline(), color);
+}
+
+/// The set symbol badge at the right, then the type line.
+fn draw_type_line(
+    canvas: &mut Canvas,
+    fonts: &mut Fonts,
+    card: &Card,
+    set: &SetMeta,
+    layout: &Layout,
+    types: &str,
+) {
+    let spec = &layout.set_symbol;
+    let code = card.set_symbol.clone().unwrap_or_else(|| set.code.clone());
+    let text = layout.type_line.text;
+    let mut room = text.w;
+    if !code.trim().is_empty() {
+        let h = spec.height * 0.8;
+        let label = fonts.fit_line(
+            code.trim(),
+            Face::SansBold,
+            h * 0.62,
+            8.,
+            spec.max_width - 14.,
+        );
+        let w = (label.width() + 16.).max(h);
+        let badge = Box2 {
+            x: spec.right - w,
+            y: spec.center_y - h / 2.,
+            w,
+            h,
+        };
+        let color = frame::set_badge(canvas, badge, card.rarity());
+        let baseline = badge.center_y() + Face::Sans.cap_height() * label.size / 2.;
+        let left = badge.x + (w - label.width()) / 2.;
+        fonts.draw(canvas, &label, left, baseline - label.baseline(), color);
+        room = badge.x - 10. - text.x;
+    }
+    let types = types.replace(" - ", " — ");
+    let shaped = fonts.fit_line(
+        &types,
+        Face::Title,
+        layout.type_line.size,
+        layout.type_line.min_size,
+        room,
+    );
+    draw_line(canvas, fonts, &shaped, text.x, text, INK);
+}
+
+/// A symbol whose circle has its top left at canonical (`x`, `y`).
+fn draw_symbol(canvas: &mut Canvas, symbol: &Symbol, x: f32, y: f32, diameter: f32, shadow: bool) {
+    let s = canvas.s;
+    let (pixmap, origin) = symbols::render(symbol, diameter * s, shadow);
+    canvas.blit(
+        &pixmap,
+        (x * s - origin.0).round() as i32,
+        (y * s - origin.1).round() as i32,
+        None,
+    );
+}
+
+/// Rules and flavor text, fitted to the text box, with inline symbols,
+/// loyalty badges and the line before the flavor.
+fn draw_rules(canvas: &mut Canvas, fonts: &mut Fonts, card: &Card, layout: &Layout) {
+    let spec = &layout.rules;
+    let paras = paragraphs(
+        card.rules_text.as_deref().unwrap_or(""),
+        card.flavor_text.as_deref().unwrap_or(""),
+    );
+    if paras.is_empty() {
+        return;
+    }
+    let area = spec.text.inset(spec.padding);
+    let avoid = (card.has_power_toughness() || card.loyalty.is_some()).then_some(layout.pt.plate);
+    let laid = fonts.fit_rules(&paras, area, avoid, spec);
+    let cap = Face::Rules.cap_height() * laid.size;
+    let (diameter, _) = crate::text::inline_symbol(laid.size);
+    for (shaped, loyalty, x, y) in &laid.paras {
+        let spots: Vec<SymbolSpot> = fonts.draw(canvas, shaped, *x, *y, INK);
+        for spot in spots {
+            let cy = spot.baseline - cap / 2.;
+            let left = spot.x + (spot.w - diameter) / 2.;
+            draw_symbol(
+                canvas,
+                &shaped.symbols[spot.index],
+                left,
+                cy - diameter / 2.,
+                diameter,
+                false,
+            );
+        }
+        if let Some(cost) = loyalty {
+            let cy = y + shaped.height() / 2.;
+            let badge = frame::loyalty_badge(canvas, area.x + 22., cy, cost);
+            let label = fonts.fit_line(cost, Face::Title, 27., 14., badge.w - 6.);
+            draw_line(
+                canvas,
+                fonts,
+                &label,
+                badge.x + (badge.w - label.width()) / 2.,
+                badge,
+                0xffffff,
+            );
+        }
+    }
+    if let Some(y) = laid.rule_y {
+        let mut p = PathBuilder::new();
+        p.move_to(area.x + 24., y);
+        p.line_to(area.right() - 24., y);
+        if let Some(path) = p.finish() {
+            canvas.stroke(&path, rgba(0x000000, 0.45), 1.5);
+        }
+    }
+}
+
+/// The P/T plate, or a planeswalker's loyalty shield.
+fn draw_corner_box(
+    canvas: &mut Canvas,
+    fonts: &mut Fonts,
+    card: &Card,
+    layout: &Layout,
+    frame: Frame,
+    palette: &Palette,
+) {
+    let spec = &layout.pt;
+    if let Some(loyalty) = card.loyalty.as_deref() {
+        let shield = frame::loyalty_shield(canvas, spec.plate);
+        let label = fonts.fit_line(
+            loyalty.trim(),
+            Face::Title,
+            spec.size + 2.,
+            16.,
+            shield.w - 16.,
+        );
+        draw_line(
+            canvas,
+            fonts,
+            &label,
+            shield.x + (shield.w - label.width()) / 2.,
+            shield,
+            0xffffff,
+        );
+        return;
+    }
+    if !card.has_power_toughness() {
+        return;
+    }
+    frame::pt_plate(canvas, spec.plate, frame, palette);
+    let text = format!(
+        "{}/{}",
+        card.power.as_deref().unwrap_or("").trim(),
+        card.toughness.as_deref().unwrap_or("").trim()
+    );
+    let label = fonts.fit_line(&text, Face::Title, spec.size, 16., spec.text.w);
+    let middle = spec.plate.x + spec.plate.w / 2.;
+    draw_line(
+        canvas,
+        fonts,
+        &label,
+        middle - label.width() / 2.,
+        spec.text,
+        INK,
+    );
+}
+
+/// "001 · SMP · R" and "Illus. Artist" on the bottom border.
+fn draw_collector(
+    canvas: &mut Canvas,
+    fonts: &mut Fonts,
+    card: &Card,
+    set: &SetMeta,
+    layout: &Layout,
+    frame: Frame,
+    border: Border,
+) {
+    let spec = &layout.collector;
+    let rarity = match card.rarity() {
+        Rarity::Common => "C",
+        Rarity::Uncommon => "U",
+        Rarity::Rare => "R",
+        Rarity::Mythic => "M",
+        Rarity::Special => "S",
+    };
+    let code = card.set_symbol.clone().unwrap_or_else(|| set.code.clone());
+    let first: Vec<&str> = [
+        card.collector_number.as_deref().unwrap_or(""),
+        code.trim(),
+        rarity,
+    ]
+    .into_iter()
+    .filter(|part| !part.trim().is_empty())
+    .collect();
+    let color = match border {
+        Border::Black => 0xf2efe9,
+        Border::White | Border::Silver => 0x141414,
+        Border::Borderless
+            if matches!(
+                frame,
+                Frame::White | Frame::Colorless | Frame::Artifact | Frame::Land | Frame::Multicolor
+            ) =>
+        {
+            0x141414
+        }
+        Border::Borderless => 0xf2efe9,
+    };
+    let half = spec.area.h / 2.;
+    let line1 = fonts.fit_line(
+        &first.join(" · "),
+        Face::SansBold,
+        spec.size,
+        9.,
+        spec.area.w,
+    );
+    fonts.draw(
+        canvas,
+        &line1,
+        spec.area.x,
+        spec.area.y + half / 2. - line1.height() / 2.,
+        color,
+    );
+    if let Some(artist) = card.artist.as_deref().filter(|a| !a.trim().is_empty()) {
+        let line2 = fonts.fit_line(
+            &format!("Illus. {}", artist.trim()),
+            Face::Sans,
+            spec.size,
+            9.,
+            spec.area.w,
+        );
+        fonts.draw(
+            canvas,
+            &line2,
+            spec.area.x,
+            spec.area.y + half * 1.5 - line2.height() / 2.,
+            color,
+        );
+    }
+}

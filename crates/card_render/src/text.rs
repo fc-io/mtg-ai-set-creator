@@ -1,0 +1,604 @@
+//! Text: the embedded fonts, shaping with cosmic-text, fitting text to its
+//! box, and drawing glyphs on the canvas. Layout happens in canonical
+//! pixels; glyphs are rasterised at the canvas's scale.
+
+use std::sync::{LazyLock, Mutex, MutexGuard};
+
+use card::mana::{self, Piece, Symbol};
+use cosmic_text::{
+    Attrs, Buffer, Color, Family, FontSystem, Metrics, Shaping, Style, SwashCache, Weight, Wrap,
+    fontdb,
+};
+
+use crate::canvas::Canvas;
+use crate::layout::{Box2, Rules};
+
+/// Title, type line and P/T: Spectral Bold (a sharp wedge serif, the
+/// nearest OFL face to Beleren that has lower case; Cinzel is caps only).
+pub const TITLE_FONT: &[u8] = include_bytes!("../assets/fonts/Spectral-Bold.ttf");
+/// Rules and flavor text: Crimson Pro (an old-style serif in the
+/// Plantin family's spirit, with a true italic).
+pub const RULES_FONT: &[u8] = include_bytes!("../assets/fonts/CrimsonPro-wght.ttf");
+pub const RULES_ITALIC_FONT: &[u8] = include_bytes!("../assets/fonts/CrimsonPro-Italic-wght.ttf");
+/// The collector line: Source Sans 3.
+pub const SANS_FONT: &[u8] = include_bytes!("../assets/fonts/SourceSans3-wght.ttf");
+/// The mana symbols' glyphs (andrewgioia/mana).
+pub const MANA_FONT: &[u8] = include_bytes!("../assets/mana/mana.ttf");
+
+/// Where a symbol in running text stands in: a mana-font glyph whose
+/// advance is sized to the symbol, then drawn over by the symbol itself.
+const PLACEHOLDER: &str = "\u{e600}";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Face {
+    Title,
+    Rules,
+    RulesItalic,
+    Sans,
+    SansBold,
+}
+
+impl Face {
+    fn attrs(self) -> Attrs<'static> {
+        let attrs = Attrs::new();
+        match self {
+            Face::Title => attrs.family(Family::Name("Spectral")).weight(Weight::BOLD),
+            Face::Rules => attrs.family(Family::Name("Crimson Pro")),
+            Face::RulesItalic => attrs
+                .family(Family::Name("Crimson Pro"))
+                .style(Style::Italic),
+            Face::Sans => attrs
+                .family(Family::Name("Source Sans 3"))
+                .weight(Weight::MEDIUM),
+            Face::SansBold => attrs
+                .family(Family::Name("Source Sans 3"))
+                .weight(Weight::BOLD),
+        }
+    }
+
+    /// Cap height, in ems.
+    pub fn cap_height(self) -> f32 {
+        let font = match self {
+            Face::Title => TITLE_FONT,
+            Face::Rules => RULES_FONT,
+            Face::RulesItalic => RULES_ITALIC_FONT,
+            Face::Sans | Face::SansBold => SANS_FONT,
+        };
+        let face = ttf_parser::Face::parse(font, 0).expect("embedded fonts parse");
+        let cap = face.capital_height().unwrap_or(face.ascender() * 7 / 10);
+        cap as f32 / face.units_per_em() as f32
+    }
+}
+
+pub struct Fonts {
+    pub system: FontSystem,
+    pub swash: SwashCache,
+    /// The placeholder glyph's advance, in ems.
+    placeholder_em: f32,
+}
+
+static FONTS: LazyLock<Mutex<Fonts>> = LazyLock::new(|| {
+    let mut db = fontdb::Database::new();
+    for font in [
+        TITLE_FONT,
+        RULES_FONT,
+        RULES_ITALIC_FONT,
+        SANS_FONT,
+        MANA_FONT,
+    ] {
+        db.load_font_data(font.to_vec());
+    }
+    let mana = ttf_parser::Face::parse(MANA_FONT, 0).expect("the mana font parses");
+    let glyph = mana.glyph_index('\u{e600}').expect("the mana font has W");
+    let advance = mana.glyph_hor_advance(glyph).unwrap_or(mana.units_per_em());
+    Mutex::new(Fonts {
+        system: FontSystem::new_with_locale_and_db("en-US".into(), db),
+        swash: SwashCache::new(),
+        placeholder_em: advance as f32 / mana.units_per_em() as f32,
+    })
+});
+
+/// The fonts, locked: shaping and the glyph cache need `&mut`.
+pub fn fonts() -> MutexGuard<'static, Fonts> {
+    FONTS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// A piece of rich text.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Span {
+    Text { text: String, italic: bool },
+    Symbol(Symbol),
+}
+
+/// A paragraph of the text box.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Para {
+    pub spans: Vec<Span>,
+    /// A planeswalker ability's cost: `+2`, `−1`, `0`.
+    pub loyalty: Option<String>,
+    pub flavor: bool,
+}
+
+/// `+2: Draw…` → (`+2`, `Draw…`). Hyphens and en dashes become minus signs.
+pub fn loyalty_cost(paragraph: &str) -> Option<(String, &str)> {
+    let (cost, rest) = paragraph.split_once(':')?;
+    let cost = cost.trim();
+    let (sign, number) = match cost.chars().next()? {
+        '+' => ("+", &cost[1..]),
+        '-' | '−' | '–' => ("−", &cost[cost.chars().next()?.len_utf8()..]),
+        _ => ("", cost),
+    };
+    let number_ok =
+        number == "X" || (!number.is_empty() && number.chars().all(|c| c.is_ascii_digit()));
+    (number_ok && (sign.is_empty() == (number == "0")))
+        .then(|| (format!("{sign}{number}"), rest.trim_start()))
+}
+
+/// The text box's paragraphs: one per line of `rules` (loyalty abilities
+/// get their cost split off, parenthesised reminder text is italic), then
+/// `flavor`'s lines in italics.
+pub fn paragraphs(rules: &str, flavor: &str) -> Vec<Para> {
+    let mut out = Vec::new();
+    for line in rules.lines().map(str::trim).filter(|line| !line.is_empty()) {
+        let (loyalty, text) = match loyalty_cost(line) {
+            Some((cost, rest)) => (Some(cost), rest),
+            None => (None, line),
+        };
+        out.push(Para {
+            spans: rich(text),
+            loyalty,
+            flavor: false,
+        });
+    }
+    for line in flavor
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+    {
+        out.push(Para {
+            spans: vec![Span::Text {
+                text: line.to_string(),
+                italic: true,
+            }],
+            loyalty: None,
+            flavor: true,
+        });
+    }
+    out
+}
+
+/// Symbols in braces become symbols, text in parentheses italics.
+pub fn rich(text: &str) -> Vec<Span> {
+    let mut spans = Vec::new();
+    let mut depth = 0usize;
+    for piece in mana::pieces(text) {
+        match piece {
+            Piece::Symbol(symbol) => spans.push(Span::Symbol(symbol)),
+            Piece::Text(text) => {
+                let mut current = String::new();
+                for ch in text.chars() {
+                    let italic_before = depth > 0;
+                    if ch == '(' {
+                        depth += 1;
+                    }
+                    let italic = depth > 0;
+                    if italic != italic_before && !current.is_empty() {
+                        spans.push(Span::Text {
+                            text: std::mem::take(&mut current),
+                            italic: italic_before,
+                        });
+                    }
+                    current.push(ch);
+                    if ch == ')' && depth > 0 {
+                        depth -= 1;
+                        if depth == 0 {
+                            spans.push(Span::Text {
+                                text: std::mem::take(&mut current),
+                                italic: true,
+                            });
+                        }
+                    }
+                }
+                if !current.is_empty() {
+                    spans.push(Span::Text {
+                        text: current,
+                        italic: depth > 0,
+                    });
+                }
+            }
+        }
+    }
+    spans
+}
+
+/// A symbol in laid-out text: its index in the text's symbols, left edge
+/// and advance, and baseline, in canonical pixels.
+#[derive(Clone, Copy, Debug)]
+pub struct SymbolSpot {
+    pub index: usize,
+    pub x: f32,
+    pub w: f32,
+    pub baseline: f32,
+}
+
+/// Shaped text in canonical pixels.
+pub struct Shaped {
+    pub buffer: Buffer,
+    pub size: f32,
+    pub symbols: Vec<Symbol>,
+}
+
+/// The diameter of a symbol in running text of size `size` (about 1.25×
+/// the cap height), and the advance it takes up.
+pub fn inline_symbol(size: f32) -> (f32, f32) {
+    // As printed: a little taller than the capitals.
+    let diameter = size * 0.72;
+    (diameter, diameter + size * 0.08)
+}
+
+impl Fonts {
+    /// Lays out `spans` at `size` px with line height `line_height` px,
+    /// wrapped at `width` (one line if `None`).
+    pub fn shape(
+        &mut self,
+        spans: &[Span],
+        face: Face,
+        size: f32,
+        line_height: f32,
+        width: Option<f32>,
+    ) -> Shaped {
+        let metrics = Metrics::new(size, line_height);
+        let mut buffer = Buffer::new(&mut self.system, metrics);
+        buffer.set_wrap(if width.is_some() {
+            Wrap::Word
+        } else {
+            Wrap::None
+        });
+        buffer.set_size(width, None);
+        let italic = match face {
+            Face::Rules | Face::RulesItalic => Face::RulesItalic,
+            other => other,
+        };
+        let (_, advance) = inline_symbol(size);
+        let placeholder = Attrs::new()
+            .family(Family::Name("Mana"))
+            .metrics(Metrics::new(advance / self.placeholder_em, line_height));
+        let mut symbols = Vec::new();
+        let rich: Vec<(&str, Attrs)> = spans
+            .iter()
+            .map(|span| match span {
+                Span::Text { text, italic: true } => (text.as_str(), italic.attrs()),
+                Span::Text { text, .. } => (text.as_str(), face.attrs()),
+                Span::Symbol(symbol) => {
+                    symbols.push(symbol.clone());
+                    (PLACEHOLDER, placeholder.clone().metadata(symbols.len()))
+                }
+            })
+            .collect();
+        buffer.set_rich_text(rich, &face.attrs(), Shaping::Advanced, None);
+        buffer.shape_until_scroll(&mut self.system, false);
+        Shaped {
+            buffer,
+            size,
+            symbols,
+        }
+    }
+
+    /// One line of plain text.
+    pub fn line(&mut self, text: &str, face: Face, size: f32) -> Shaped {
+        let spans = [Span::Text {
+            text: text.to_string(),
+            italic: false,
+        }];
+        self.shape(&spans, face, size, size, None)
+    }
+
+    /// The largest size from `size` down to `min` in 0.5 px steps at which
+    /// `text` fits in `width` on one line.
+    pub fn fit_line(&mut self, text: &str, face: Face, size: f32, min: f32, width: f32) -> Shaped {
+        let mut size = size;
+        loop {
+            let shaped = self.line(text, face, size);
+            if shaped.width() <= width || size <= min {
+                return shaped;
+            }
+            size -= 0.5;
+        }
+    }
+
+    /// Draws `shaped` with its top left at canonical (`x`, `y`) and returns
+    /// where its symbols go.
+    pub fn draw(
+        &mut self,
+        canvas: &mut Canvas,
+        shaped: &Shaped,
+        x: f32,
+        y: f32,
+        color: u32,
+    ) -> Vec<SymbolSpot> {
+        let s = canvas.s;
+        let base = Color::rgb((color >> 16) as u8, (color >> 8) as u8, color as u8);
+        let mut spots = Vec::new();
+        for run in shaped.buffer.layout_runs() {
+            for glyph in run.glyphs {
+                if glyph.metadata > 0 {
+                    spots.push(SymbolSpot {
+                        index: glyph.metadata - 1,
+                        x: x + glyph.x,
+                        w: glyph.w,
+                        baseline: y + run.line_y,
+                    });
+                    continue;
+                }
+                let physical = glyph.physical((x * s, (y + run.line_y) * s), s);
+                self.swash
+                    .with_pixels(&mut self.system, physical.cache_key, base, |dx, dy, c| {
+                        canvas.blend(physical.x + dx, physical.y + dy, c.r(), c.g(), c.b(), c.a());
+                    });
+            }
+        }
+        spots
+    }
+}
+
+impl Shaped {
+    /// The widest line's width.
+    pub fn width(&self) -> f32 {
+        self.buffer
+            .layout_runs()
+            .map(|run| run.line_w)
+            .fold(0., f32::max)
+    }
+
+    pub fn height(&self) -> f32 {
+        self.buffer
+            .layout_runs()
+            .map(|run| run.line_top + run.line_height)
+            .fold(0., f32::max)
+    }
+
+    /// Each line's top, height and width, relative to the text's top left.
+    pub fn lines(&self) -> Vec<(f32, f32, f32)> {
+        self.buffer
+            .layout_runs()
+            .map(|run| (run.line_top, run.line_height, run.line_w))
+            .collect()
+    }
+
+    /// The first line's baseline below the text's top.
+    pub fn baseline(&self) -> f32 {
+        self.buffer
+            .layout_runs()
+            .next()
+            .map_or(self.size, |run| run.line_y)
+    }
+}
+
+/// The text box, laid out.
+pub struct RulesLayout {
+    pub size: f32,
+    /// Each paragraph, its loyalty cost and its top left (canonical).
+    pub paras: Vec<(Shaped, Option<String>, f32, f32)>,
+    /// Where the line between rules and flavor text goes.
+    pub rule_y: Option<f32>,
+    /// Whether the text fit at the smallest size.
+    pub fits: bool,
+}
+
+impl RulesLayout {
+    /// Every line's box, in canonical pixels.
+    #[cfg(test)]
+    pub fn line_boxes(&self) -> Vec<Box2> {
+        let mut boxes = Vec::new();
+        for (shaped, _, x, y) in &self.paras {
+            for (top, h, w) in shaped.lines() {
+                boxes.push(Box2 {
+                    x: *x,
+                    y: y + top,
+                    w,
+                    h,
+                });
+            }
+        }
+        boxes
+    }
+}
+
+impl Fonts {
+    /// Lays out the text box's paragraphs at the largest size (in 0.5 px
+    /// steps down from `spec.size`) at which they fit in `area`, keeping
+    /// clear of `avoid` (the P/T plate) at the bottom right.
+    pub fn fit_rules(
+        &mut self,
+        paras: &[Para],
+        area: Box2,
+        avoid: Option<Box2>,
+        spec: &Rules,
+    ) -> RulesLayout {
+        let steps = ((spec.size - spec.min_size) / 0.5).floor() as usize;
+        let size_at = |step: usize| spec.size - step as f32 * 0.5;
+        // Binary search for the first step that fits: fitting only gets
+        // easier as the text shrinks.
+        let (mut lo, mut hi) = (0, steps);
+        while lo < hi {
+            let mid = (lo + hi) / 2;
+            if self
+                .layout_rules(paras, area, avoid, spec, size_at(mid))
+                .fits
+            {
+                hi = mid;
+            } else {
+                lo = mid + 1;
+            }
+        }
+        self.layout_rules(paras, area, avoid, spec, size_at(lo))
+    }
+
+    /// The text box laid out at `size`, centred vertically (or from the
+    /// top if centring would run into `avoid`).
+    pub fn layout_rules(
+        &mut self,
+        paras: &[Para],
+        area: Box2,
+        avoid: Option<Box2>,
+        spec: &Rules,
+        size: f32,
+    ) -> RulesLayout {
+        let line_height = (size * spec.line_height).round();
+        let mut shaped = Vec::new();
+        let (mut y, mut rule_y) = (0., None);
+        for (i, para) in paras.iter().enumerate() {
+            if i > 0 {
+                let flavor_starts = para.flavor && !paras[i - 1].flavor;
+                let gap = if flavor_starts {
+                    spec.flavor_gap
+                } else {
+                    spec.paragraph_gap
+                } * size;
+                if flavor_starts {
+                    rule_y = Some(y + gap / 2.);
+                }
+                y += gap;
+            }
+            let indent = if para.loyalty.is_some() {
+                spec.loyalty_indent
+            } else {
+                0.
+            };
+            let text = self.shape(
+                &para.spans,
+                Face::Rules,
+                size,
+                line_height,
+                Some(area.w - indent),
+            );
+            let h = text.height();
+            shaped.push((text, para.loyalty.clone(), indent, y));
+            y += h;
+        }
+        let total = y;
+        let clear = |top: f32, shaped: &[(Shaped, Option<String>, f32, f32)]| {
+            let Some(avoid) = avoid else { return true };
+            shaped.iter().all(|(text, _, indent, y)| {
+                text.lines().iter().all(|(line_top, h, w)| {
+                    let bottom = area.y + top + y + line_top + h;
+                    let right = area.x + indent + w;
+                    bottom <= avoid.y + size * 0.25 || right <= avoid.x - 6.
+                })
+            })
+        };
+        let centred = ((area.h - total) / 2.).max(0.);
+        let top = if clear(centred, &shaped) { centred } else { 0. };
+        let fits = total <= area.h && clear(top, &shaped);
+        RulesLayout {
+            size,
+            paras: shaped
+                .into_iter()
+                .map(|(text, loyalty, indent, y)| {
+                    (text, loyalty, area.x + indent, area.y + top + y)
+                })
+                .collect(),
+            rule_y: rule_y.map(|y| area.y + top + y),
+            fits,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::layout::Layout;
+
+    #[test]
+    fn embedded_fonts_have_the_families_we_ask_for() {
+        let fonts = fonts();
+        let families: Vec<String> = fonts
+            .system
+            .db()
+            .faces()
+            .flat_map(|face| face.families.iter().map(|(name, _)| name.clone()))
+            .collect();
+        for name in ["Spectral", "Crimson Pro", "Source Sans 3", "Mana"] {
+            assert!(
+                families.iter().any(|f| f == name),
+                "{name} not in {families:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn splits_loyalty_costs() {
+        assert_eq!(loyalty_cost("+2: Look."), Some(("+2".into(), "Look.")));
+        assert_eq!(loyalty_cost("−12: Exile."), Some(("−12".into(), "Exile.")));
+        assert_eq!(loyalty_cost("-1: Bounce."), Some(("−1".into(), "Bounce.")));
+        assert_eq!(loyalty_cost("0: Draw."), Some(("0".into(), "Draw.")));
+        assert_eq!(loyalty_cost("−X: Deal X."), Some(("−X".into(), "Deal X.")));
+        assert_eq!(loyalty_cost("{T}: Add {G}."), None);
+        assert_eq!(loyalty_cost("Equip 2: x"), None);
+        assert_eq!(loyalty_cost("2: x"), None);
+    }
+
+    #[test]
+    fn reminder_text_is_italic() {
+        let spans = rich("Flying (This can't be blocked except by {W}.)");
+        assert_eq!(
+            spans[0],
+            Span::Text {
+                text: "Flying ".into(),
+                italic: false
+            }
+        );
+        assert!(matches!(&spans[1], Span::Text { italic: true, text } if text.starts_with('(')));
+        assert_eq!(spans[2], Span::Symbol(Symbol("W".into())));
+        assert!(matches!(&spans[3], Span::Text { italic: true, text } if text == ".)"));
+    }
+
+    #[test]
+    fn long_text_shrinks_and_never_overflows() {
+        let m15 = Layout::m15();
+        let area = m15.rules.text.inset(m15.rules.padding);
+        let pt = Some(m15.pt.plate);
+        let long = "When this creature enters, draw two cards, then discard a card. ".repeat(6);
+        for (rules, avoid) in [("Flying", pt), (long.as_str(), pt), (long.as_str(), None)] {
+            let paras = paragraphs(rules, "A long flavor line that runs on and on for a while.");
+            let laid = fonts().fit_rules(&paras, area, avoid, &m15.rules);
+            assert!(laid.fits, "{rules}");
+            assert!(laid.size <= m15.rules.size && laid.size >= m15.rules.min_size);
+            for line in laid.line_boxes() {
+                assert!(
+                    line.y >= area.y - 0.01 && line.bottom() <= area.bottom() + 0.01,
+                    "{line:?}"
+                );
+                assert!(
+                    line.x >= area.x && line.right() <= area.right() + 0.5,
+                    "{line:?}"
+                );
+                if let Some(pt) = avoid {
+                    assert!(
+                        line.bottom() <= pt.y + laid.size * 0.25 || line.right() <= pt.x - 6.,
+                        "{line:?}"
+                    );
+                }
+            }
+        }
+        let short = fonts().fit_rules(&paragraphs("Flying", ""), area, pt, &m15.rules);
+        let long = fonts().fit_rules(&paragraphs(&long, ""), area, pt, &m15.rules);
+        assert_eq!(short.size, m15.rules.size);
+        assert!(long.size < short.size);
+    }
+
+    #[test]
+    fn titles_shrink_to_one_line() {
+        let mut fonts = fonts();
+        let name = "Asmoranomardicadaistinaculdacar, the Unpronounceable";
+        let shaped = fonts.fit_line(name, Face::Title, 40., 10., 400.);
+        assert!(shaped.width() <= 400. && shaped.size < 40.);
+        assert_eq!(shaped.lines().len(), 1);
+        assert_eq!(
+            fonts.fit_line("Bolt", Face::Title, 40., 10., 400.).size,
+            40.
+        );
+    }
+}
