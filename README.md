@@ -170,6 +170,7 @@ GPUI.
 ## Docs
 
 - [docs/card-format.md](docs/card-format.md): the set folder and card fields
+- [docs/set-format.md](docs/set-format.md): set targets and draft archetypes
 - [docs/development.md](docs/development.md): running, architecture,
   saving and watching, the image cache, tests, offscreen screenshots
 - [docs/card-rendering.md](docs/card-rendering.md): how cards are drawn

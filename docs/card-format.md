@@ -26,7 +26,9 @@ description = "Classic cards to try the editor on."
 symbol = "symbol.svg"   # the set symbol, an SVG in the folder; left out, a cut gem
 ```
 
-All fields are optional; unknown fields are kept.
+All fields are optional; unknown fields are kept. A set can also have
+targets (size, rarities, colours, curve, creature share) and draft
+archetypes: see [set-format.md](set-format.md).
 
 ## A card
 
@@ -65,6 +67,7 @@ toughness = "4"
 | `flavor_text` | Text box, italic | Under a rule, after the rules text. |
 | `power`, `toughness` | P/T box, bottom right | Strings or numbers; `*` works. The box shows when either is set. |
 | `loyalty` | Loyalty box, bottom right | For planeswalkers; replaces the P/T box. |
+| `archetype` | — | The draft archetypes the card is for, as colour pairs: `["WU"]` or `"WU"` ([set-format.md](set-format.md)). |
 
 Multi-line text can use TOML's multi-line strings:
 

@@ -77,6 +77,10 @@ pub struct Card {
         deserialize_with = "string_or_number"
     )]
     pub loyalty: Option<String>,
+    /// The draft archetypes the card is for, as colour pairs: `["WU"]`.
+    /// A single string works too.
+    #[serde(default, skip_serializing_if = "Vec::is_empty", deserialize_with = "one_or_many")]
+    pub archetype: Vec<String>,
     /// Fields this version doesn't know, kept as they were.
     #[serde(flatten)]
     pub extra: toml::Table,
@@ -96,6 +100,20 @@ fn string_or_number<'de, D: Deserializer<'de>>(de: D) -> Result<Option<String>, 
         Value::Int(int) => int.to_string(),
         Value::Float(float) => float.to_string(),
     }))
+}
+
+/// Accepts `archetype = "WU"` as well as `archetype = ["WU", "UB"]`.
+fn one_or_many<'de, D: Deserializer<'de>>(de: D) -> Result<Vec<String>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Value {
+        One(String),
+        Many(Vec<String>),
+    }
+    Ok(match Value::deserialize(de)? {
+        Value::One(one) => vec![one],
+        Value::Many(many) => many,
+    })
 }
 
 /// The frame colour of a card.
@@ -344,6 +362,15 @@ rules_text = "Lightning Bolt deals 3 damage to any target."
         assert_eq!(border(Some("silver")), Border::Silver);
         assert_eq!(border(Some("borderless")), Border::Borderless);
         assert_eq!(border(Some("plaid")), Border::Black);
+    }
+
+    #[test]
+    fn reads_archetypes() {
+        let card = Card::from_toml("name = \"x\"\narchetype = \"WU\"\n").unwrap();
+        assert_eq!(card.archetype, ["WU"]);
+        let card = Card::from_toml("name = \"x\"\narchetype = [\"WU\", \"UB\"]\n").unwrap();
+        assert_eq!(Card::from_toml(&card.to_toml()).unwrap(), card);
+        assert!(!Card::named("x").to_toml().contains("archetype"));
     }
 
     #[test]

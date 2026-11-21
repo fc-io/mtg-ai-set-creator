@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::Card;
+use crate::targets::{Archetype, Targets};
 
 pub const SET_FILE: &str = "set.toml";
 pub const CARDS_DIR: &str = "cards";
@@ -21,6 +22,12 @@ pub struct SetMeta {
     pub code: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub description: String,
+    /// What the set aims for (`[targets]`); see [`crate::targets`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub targets: Option<Targets>,
+    /// Its draft archetypes (`[[archetypes]]`), one per colour pair.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub archetypes: Vec<Archetype>,
     #[serde(flatten)]
     pub extra: toml::Table,
 }
@@ -283,5 +290,16 @@ mod tests {
         let set = SetMeta::from_toml(text).unwrap();
         assert_eq!(set.extra["release"].as_integer(), Some(1993));
         assert_eq!(set.to_toml(), text);
+    }
+
+    #[test]
+    fn set_meta_reads_targets_and_archetypes() {
+        let text = "name = \"A\"\n\n[targets]\nsize = 60\nmood = \"grim\"\n\n[[archetypes]]\npair = \"WU\"\nname = \"Fliers\"\n";
+        let set = SetMeta::from_toml(text).unwrap();
+        let targets = set.targets.as_ref().unwrap();
+        assert_eq!(targets.size, Some(60));
+        assert_eq!(targets.extra["mood"].as_str(), Some("grim"));
+        assert_eq!(set.archetypes[0].name, "Fliers");
+        assert_eq!(SetMeta::from_toml(&set.to_toml()).unwrap(), set);
     }
 }
