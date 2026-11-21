@@ -116,18 +116,18 @@ fn parse_action(context: &AgentContext, action: &Value) -> anyhow::Result<Option
             let toml = toml.ok_or_else(|| anyhow!("update_card {filename} without toml"))?;
             let new: toml::Table =
                 toml.parse().with_context(|| format!("The new text for {filename} isn't valid TOML"))?;
-            Card::from_toml(toml).with_context(|| format!("The new text for {filename} isn't a valid card"))?;
+            let current = current_text(context, &path)?;
+            let face = target_face(action, &current, filename)?;
+            if face == 0 {
+                Card::from_toml(toml).with_context(|| format!("The new text for {filename} isn't a valid card"))?;
+            }
             // Models drop fields when rewriting a card (the art path, the
             // artist, unknown fields); only those set to "" go.
-            let current = current_text(context, &path)?;
             let text = match current.parse::<toml::Table>() {
                 Ok(mut table) => {
-                    for (key, value) in new {
-                        if value.as_str() == Some("") {
-                            table.remove(&key);
-                        } else {
-                            table.insert(key, value);
-                        }
+                    match face {
+                        0 => merge(&mut table, new),
+                        face => merge(face_table(&mut table, face, filename)?, new),
                     }
                     let merged = toml::to_string(&table)?;
                     Card::from_toml(&merged)
@@ -135,7 +135,8 @@ fn parse_action(context: &AgentContext, action: &Value) -> anyhow::Result<Option
                         .to_toml()
                 }
                 // A file that doesn't parse now is replaced whole.
-                Err(_) => format!("{}\n", toml.trim_end()),
+                Err(_) if face == 0 => format!("{}\n", toml.trim_end()),
+                Err(_) => bail!("{filename} doesn't parse now, so its face can't be updated"),
             };
             Ok(changed(context, path, text))
         }
@@ -146,8 +147,11 @@ fn parse_action(context: &AgentContext, action: &Value) -> anyhow::Result<Option
                 .and_then(Value::as_object)
                 .ok_or_else(|| anyhow!("set_fields {filename} without fields"))?;
             let current = current_text(context, &path)?;
-            let mut table: toml::Table =
+            let face = target_face(action, &current, filename)?;
+            // Only the lines of the fields set change, in the face's table.
+            let mut doc: toml_edit::DocumentMut =
                 current.parse().with_context(|| format!("{filename} doesn't parse now, so it can't be edited"))?;
+            let table = card::face_edit::table_mut(&mut doc, face)?;
             for (key, value) in fields {
                 let value = match value {
                     Value::String(text) => text.clone(),
@@ -157,12 +161,12 @@ fn parse_action(context: &AgentContext, action: &Value) -> anyhow::Result<Option
                 if value.is_empty() {
                     table.remove(key);
                 } else {
-                    table.insert(key.clone(), toml::Value::String(value));
+                    card::face_edit::set_value(table, key, value);
                 }
             }
-            let text = toml::to_string(&table)?;
-            let card = Card::from_toml(&text).with_context(|| format!("The edited {filename} isn't a valid card"))?;
-            Ok(changed(context, path, card.to_toml()))
+            let text = doc.to_string();
+            Card::from_toml(&text).with_context(|| format!("The edited {filename} isn't a valid card"))?;
+            Ok(changed(context, path, text))
         }
         "open" => Ok(Some(AgentAction::Open(card_path(context, filename)?))),
         "generate_art" => {
@@ -175,6 +179,54 @@ fn parse_action(context: &AgentContext, action: &Value) -> anyhow::Result<Option
         }
         "" => bail!("An action without a type"),
         other => bail!("Unknown action “{other}”"),
+    }
+}
+
+/// The face an action's `face` names in the card file `text`: 1 (the
+/// front, the default), 2 the first `[[faces]]` table, …, or a face's name
+/// (`"front"` and `"back"` too); 0-based.
+fn target_face(action: &Value, text: &str, filename: &str) -> anyhow::Result<usize> {
+    let target = match action.get("face") {
+        None | Some(Value::Null) => return Ok(0),
+        Some(Value::String(name)) => name.clone(),
+        Some(other) => other.to_string(),
+    };
+    let card = Card::from_toml(text).with_context(|| format!("{filename} doesn't parse now"))?;
+    card::face_edit::resolve(&card, &target)
+        .ok_or_else(|| anyhow!("{filename} has no face “{target}” (its faces: {})", card.face_names().join(", ")))
+}
+
+/// Face `face`'s `[[faces]]` table in a card's `table` (face ≥ 1).
+fn face_table<'a>(table: &'a mut toml::Table, face: usize, filename: &str) -> anyhow::Result<&'a mut toml::Table> {
+    table
+        .get_mut("faces")
+        .and_then(toml::Value::as_array_mut)
+        .and_then(|faces| faces.get_mut(face - 1))
+        .and_then(toml::Value::as_table_mut)
+        .ok_or_else(|| anyhow!("{filename} has no face {}", face + 1))
+}
+
+/// `new`'s fields over `table`'s: "" removes a field, and `faces` merges
+/// face by face (a face left out, or a field left out of one, is kept).
+fn merge(table: &mut toml::Table, new: toml::Table) {
+    for (key, value) in new {
+        if value.as_str() == Some("") {
+            table.remove(&key);
+            continue;
+        }
+        if let (toml::Value::Array(new_faces), Some(toml::Value::Array(faces))) = (&value, table.get_mut(&key))
+            && key == "faces"
+        {
+            for (ix, new_face) in new_faces.iter().enumerate() {
+                match (faces.get_mut(ix), new_face.as_table()) {
+                    (Some(toml::Value::Table(face)), Some(new_face)) => merge(face, new_face.clone()),
+                    (Some(face), _) => *face = new_face.clone(),
+                    (None, _) => faces.push(new_face.clone()),
+                }
+            }
+            continue;
+        }
+        table.insert(key, value);
     }
 }
 
@@ -211,10 +263,36 @@ fn current_text(context: &AgentContext, path: &Path) -> anyhow::Result<String> {
 }
 
 /// The fields that differ between two card texts, as "field: old → new"
-/// lines, values shortened; for the chat's chips.
+/// lines, values shortened, a later face's prefixed with its name
+/// ("Ice: rules_text: …"); for the chat's chips.
 pub fn field_changes(old: &str, new: &str) -> Vec<String> {
     let parse = |text: &str| text.parse::<toml::Table>().unwrap_or_default();
     let (old, new) = (parse(old), parse(new));
+    let mut changes = table_changes(&old, &new, "");
+    let faces = |table: &toml::Table| -> Vec<toml::Table> {
+        let faces = table.get("faces").and_then(toml::Value::as_array);
+        faces.into_iter().flatten().filter_map(|face| face.as_table().cloned()).collect()
+    };
+    let (old_faces, new_faces) = (faces(&old), faces(&new));
+    for ix in 0..old_faces.len().max(new_faces.len()) {
+        let (old_face, new_face) = (old_faces.get(ix).cloned(), new_faces.get(ix).cloned());
+        let name = [&new_face, &old_face]
+            .into_iter()
+            .flatten()
+            .find_map(|face| face.get("name").and_then(toml::Value::as_str).map(str::to_string))
+            .filter(|name| !name.trim().is_empty())
+            .unwrap_or_else(|| format!("Face {}", ix + 2));
+        changes.extend(table_changes(
+            &old_face.unwrap_or_default(),
+            &new_face.unwrap_or_default(),
+            &format!("{name}: "),
+        ));
+    }
+    changes
+}
+
+/// [`field_changes`] of one table (`faces` aside), each line after `prefix`.
+fn table_changes(old: &toml::Table, new: &toml::Table, prefix: &str) -> Vec<String> {
     let show = |value: Option<&toml::Value>| match value {
         None => "—".to_string(),
         Some(toml::Value::String(text)) => shorten(&text.replace('\n', " / "), 36),
@@ -223,8 +301,8 @@ pub fn field_changes(old: &str, new: &str) -> Vec<String> {
     let mut keys: Vec<&String> = new.keys().collect();
     keys.extend(old.keys().filter(|key| !new.contains_key(*key)));
     keys.into_iter()
-        .filter(|key| old.get(*key) != new.get(*key))
-        .map(|key| format!("{key}: {} → {}", show(old.get(key)), show(new.get(key))))
+        .filter(|key| *key != "faces" && old.get(*key) != new.get(*key))
+        .map(|key| format!("{prefix}{key}: {} → {}", show(old.get(key)), show(new.get(key))))
         .collect()
 }
 
@@ -364,6 +442,66 @@ mod tests {
         assert!(changes[1].starts_with("art_prompt: — → a very long"));
         assert!(changes[1].ends_with('…'));
         assert_eq!(changes[2], "flavor_text: old → —");
+    }
+
+    const DELVER: &str = "name = \"Delver of Secrets\" # the front\nlayout = \"transform\"\nrules_text = \"Upkeep.\"\n\n[[faces]]\nname = \"Insectile Aberration\"\nrules_text = \"Flying\"\npower = \"3\"\n";
+
+    fn delver() -> (tempfile::TempDir, AgentContext) {
+        let (dir, context) = project();
+        std::fs::write(dir.path().join("cards/delver_of_secrets.toml"), DELVER).unwrap();
+        (dir, context)
+    }
+
+    fn only_update(reply: &AgentReply) -> &str {
+        let [AgentAction::UpdateCard { text, .. }] = reply.actions.as_slice() else { panic!("{reply:?}") };
+        text
+    }
+
+    #[test]
+    fn set_fields_targets_a_face_by_number_or_name() {
+        let (_dir, context) = delver();
+        for face in ["2", "\"Insectile Aberration\"", "\"back\""] {
+            let answer = format!(
+                r#"```actions
+{{"actions": [{{"type": "set_fields", "filename": "delver_of_secrets", "face": {face}, "fields": {{"flavor_text": "Bzzt.", "power": ""}}}}]}}
+```"#
+            );
+            let reply = parse_reply(&context, &answer);
+            assert!(reply.errors.is_empty(), "{face}: {:?}", reply.errors);
+            let text = only_update(&reply);
+            // Only the face's lines change; the front keeps its comment.
+            assert_eq!(text, DELVER.replace("power = \"3\"\n", "flavor_text = \"Bzzt.\"\n"), "{face}");
+            let changes = field_changes(DELVER, text);
+            assert_eq!(changes, ["Insectile Aberration: flavor_text: — → Bzzt.", "Insectile Aberration: power: 3 → —"]);
+        }
+        let answer = r#"```actions
+{"actions": [{"type": "set_fields", "filename": "delver_of_secrets", "face": 3, "fields": {"flavor_text": "x"}},
+             {"type": "set_fields", "filename": "delver_of_secrets", "face": 1, "fields": {"flavor_text": "Front."}}]}
+```"#;
+        let reply = parse_reply(&context, answer);
+        assert_eq!(reply.errors.len(), 1, "{:?}", reply.errors);
+        assert!(reply.errors[0].contains("no face “3”"), "{:?}", reply.errors);
+        assert!(only_update(&reply).starts_with("name = \"Delver of Secrets\" # the front\nlayout = \"transform\"\nrules_text = \"Upkeep.\"\nflavor_text = \"Front.\"\n\n[[faces]]"));
+    }
+
+    #[test]
+    fn update_card_merges_into_a_face() {
+        let (_dir, context) = delver();
+        let answer = r#"```actions
+{"actions": [{"type": "update_card", "filename": "delver_of_secrets", "face": 2, "toml": "flavor_text = \"Bzzt.\"\npower = \"4\""}]}
+```"#;
+        let reply = parse_reply(&context, answer);
+        let card = Card::from_toml(only_update(&reply)).unwrap();
+        assert_eq!(card.rules_text.as_deref(), Some("Upkeep."));
+        assert_eq!(card.faces[0].rules_text.as_deref(), Some("Flying"), "kept");
+        assert_eq!((card.faces[0].power.as_deref(), card.faces[0].flavor_text.as_deref()), (Some("4"), Some("Bzzt.")));
+        // A whole rewrite with [[faces]] merges face by face, too.
+        let answer = r#"```actions
+{"actions": [{"type": "update_card", "filename": "delver_of_secrets", "toml": "name = \"Delver of Secrets\"\n\n[[faces]]\nname = \"Insectile Aberration\"\nflavor_text = \"Bzzt.\""}]}
+```"#;
+        let card = Card::from_toml(only_update(&parse_reply(&context, answer))).unwrap();
+        assert_eq!(card.faces[0].rules_text.as_deref(), Some("Flying"), "kept");
+        assert_eq!(card.faces[0].flavor_text.as_deref(), Some("Bzzt."));
     }
 
     #[test]

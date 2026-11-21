@@ -31,9 +31,15 @@ pub fn set_value(table: &mut Table, key: &str, value: impl Into<toml_edit::Value
 }
 
 /// Which face `target` names on `card`: a number from 1 (`"2"` the second
-/// face) or a face's name, case-insensitively. `None` when it names none.
+/// face), a face's name, case-insensitively, or `front` / `back` (the
+/// second face). `None` when it names none.
 pub fn resolve(card: &crate::Card, target: &str) -> Option<usize> {
     let target = target.trim();
+    match target.to_ascii_lowercase().as_str() {
+        "front" => return Some(0),
+        "back" => return (card.face_count() > 1).then_some(1),
+        _ => {}
+    }
     if let Ok(number) = target.parse::<usize>() {
         return (1..=card.face_count()).contains(&number).then(|| number - 1);
     }
@@ -63,6 +69,8 @@ mod tests {
         assert_eq!(resolve(&card, "3"), None);
         assert_eq!(resolve(&card, "insectile aberration"), Some(1));
         assert_eq!(resolve(&card, "Nope"), None);
+        assert_eq!((resolve(&card, "Back"), resolve(&card, "front")), (Some(1), Some(0)));
+        assert_eq!(resolve(&crate::Card::named("Bolt"), "back"), None);
         assert_eq!(label(&card, 1), "Insectile Aberration");
         let mut doc: DocumentMut = DELVER.parse().unwrap();
         table_mut(&mut doc, 1).unwrap().insert("flavor_text", toml_edit::value("Bzz."));

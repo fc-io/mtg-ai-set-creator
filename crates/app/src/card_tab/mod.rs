@@ -437,7 +437,7 @@ impl CardTab {
     }
 
     /// The sidebar's face as a card of its own ([`Card::face`]).
-    pub(super) fn sidebar_card(&self) -> Option<Card> {
+    pub fn sidebar_card(&self) -> Option<Card> {
         self.card.as_ref()?.face(self.sidebar_face())
     }
 

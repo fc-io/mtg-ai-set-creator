@@ -21,6 +21,7 @@ Answer in two parts:
   {"type": "create_card", "filename": "ember_hound.toml", "toml": "name = \"Ember Hound\"\n..."},
   {"type": "update_card", "filename": "shivan_dragon.toml", "toml": "<the whole new TOML of the card>"},
   {"type": "set_fields", "filename": "serra_angel.toml", "fields": {"flavor_text": "...", "art_prompt": "..."}},
+  {"type": "set_fields", "filename": "delver_of_secrets.toml", "face": 2, "fields": {"flavor_text": "..."}},
   {"type": "open", "filename": "serra_angel.toml"},
   {"type": "generate_art", "filename": "serra_angel.toml", "n": 1}
 ]}
@@ -28,6 +29,7 @@ Answer in two parts:
 - create_card: a new card; filename is the card name in snake_case plus .toml. Leave out `art` (the app draws placeholder art) but always write an `art_prompt`. Number new cards after the set's highest collector_number.
 - update_card: rewrite a card. Fields you leave out are kept as they are (art, artist, collector_number, unknown fields); "" removes a field.
 - set_fields: change only some fields of an existing card; values are strings, "" removes a field. Prefer it for small edits and for edits to many cards.
+- face (set_fields and update_card, optional): which face of a card with [[faces]] to change: 1 the front (the default, the top-level fields), 2 the first [[faces]] table (a double-faced card's back, a split card's right half, an adventure), and so on, or the face's name. With face, update_card's toml holds only that face's fields. Use it for "the back", "the adventure", "Ice", ….
 - open: show a card in a tab. Created and changed cards open by themselves.
 - generate_art: draw n (1-4) new versions of an existing card's art from its art_prompt and the set's art_style; the user picks one. Only when asked for art, at most 8 images per answer; images can cost money.
 At most 12 create_card/update_card/set_fields actions per answer. Use filenames from the card list. "This card", "it" or "the current card" means the open card. Leave out the block when nothing changes.

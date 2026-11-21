@@ -1,7 +1,7 @@
 //! A stand-in for an LLM: it creates cards from a sentence ("create a red
 //! creature named Ember Hound with haste, 3/2"), edits the active card
 //! ("make it blue", "set power to 5", "add flying", "rename it to X",
-//! "flavor: …"), lists and reviews cards, and otherwise says what it can
+//! "flavor: …", "back flavor: …" for a back face), lists and reviews cards, and otherwise says what it can
 //! do. New cards get placeholder art.
 
 use card::{Card, Frame, art, mana, project};
@@ -31,7 +31,7 @@ const HELP: &str = "I'm a stub agent (no LLM yet). Try:\n\
 • make a blue instant called Mana Leak\n\
 • make it green / set power to 5 / set toughness to 2\n\
 • add flying / rename it to Storm Hound / rarity mythic\n\
-• flavor: The hound never sleeps.\n\
+• flavor: The hound never sleeps. (back flavor: … for a back face)\n\
 • list cards / open shivan / review this card\n\
 • generate art / generate 3 arts (for the open card)";
 
@@ -379,8 +379,17 @@ fn edit(context: &AgentContext, message: &str) -> Option<AgentReply> {
     for marker in ["flavor:", "flavour:", "flavor text:", "flavour text:"] {
         if let Some(start) = lower.find(marker) {
             let text = message[start + marker.len()..].trim().to_string();
-            card.flavor_text = Some(text);
-            changes.push("rewrote the flavor text".into());
+            // "back flavor: …" writes the back face's (the first [[faces]]).
+            match card.faces.first_mut().filter(|_| lower[..start].contains("back")) {
+                Some(back) => {
+                    back.flavor_text = Some(text);
+                    changes.push(format!("rewrote {}'s flavor text", back.name));
+                }
+                None => {
+                    card.flavor_text = Some(text);
+                    changes.push("rewrote the flavor text".into());
+                }
+            }
             break;
         }
     }
@@ -443,6 +452,21 @@ mod tests {
         };
         assert!(text.contains("power = \"5\""));
         assert!(answer(&context, "add flying").text.contains("flying"));
+    }
+
+    #[test]
+    fn writes_a_back_faces_flavor_text() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut context = context(dir.path());
+        let path = dir.path().join("cards/delver.toml");
+        let text = "name = \"Delver\"\nlayout = \"transform\"\n\n[[faces]]\nname = \"Aberration\"\n";
+        context.active = Some((path, text.into()));
+        let reply = answer(&context, "back flavor: Bzzt.");
+        let [AgentAction::UpdateCard { text: new, .. }] = reply.actions.as_slice() else {
+            panic!("{reply:?}");
+        };
+        assert_eq!(reply.text, "Done: rewrote Aberration's flavor text.");
+        assert_eq!(super::super::actions::field_changes(text, new), ["Aberration: flavor_text: — → Bzzt."]);
     }
 
     #[test]

@@ -56,7 +56,13 @@ impl Workspace {
             CardCommand::MoreHistory => self.sync_history(cx),
             CardCommand::Ask(prompt) => {
                 self.right_open = true;
-                self.agent.update(cx, |agent, cx| agent.ask(prompt, window, cx));
+                // On a back face, the quick actions are about that face.
+                let face_name = (face > 0).then(|| tab.read(cx).sidebar_card()).flatten().map(|card| card.name);
+                let prompt = match face_name {
+                    Some(name) => format!("{prompt} Work on face {} of the card, {name}.", face + 1),
+                    None => prompt.to_string(),
+                };
+                self.agent.update(cx, |agent, cx| agent.ask(&prompt, window, cx));
                 cx.notify();
             }
         }
