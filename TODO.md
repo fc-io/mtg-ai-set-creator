@@ -15,6 +15,8 @@ note what's left of it.
   agent's changes through git, hardening the agent's actions.
 - **Replaceable card parts**: a project `assets/` folder whose images
   replace the renderer's frame parts, set up when a project is created.
+- **Pick order + printing**: a `pickorder.toml` at the set root and
+  print/PDF export (in progress, separate worker).
 
 ## Later
 
@@ -47,8 +49,6 @@ note what's left of it.
 
 - Playtesting (booster/sealed generator, draft simulator, bot drafting):
   a game engine's worth of work; export to Cockatrice covers playing.
-- Proxy/print PDF sheets: `card-render` exports images and contact
-  sheets, which any print tool can lay out.
 - Real-time collaboration/sync: a set is plain files, so git is enough.
 - Linux/Windows support: GPUI could, but nobody tests there yet.
 - Using WotC frame assets or Scryfall images on custom cards: we draw our
