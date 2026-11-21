@@ -150,26 +150,31 @@ fn paragraph(text: &str, size: Pixels, italic: bool) -> Div {
         );
         rest = after;
     }
-    let mut space_before = false;
+    // Each word or symbol, and whether a space follows it. The space is a
+    // right margin, so that a wrapped line starts flush left.
+    let mut tokens: Vec<(Div, bool)> = Vec::new();
     for piece in mana::pieces(rest) {
         match piece {
             Piece::Symbol(symbol) => {
-                row = row.child(
-                    mana_symbol(&symbol, size * 0.85)
-                        .when(space_before, |el| el.ml(space))
-                        .mx(size * 0.04),
-                );
-                space_before = false;
+                tokens.push((mana_symbol(&symbol, size * 0.85).mx(size * 0.04), false));
             }
             Piece::Text(text) => {
-                let starts_with_space = text.starts_with(char::is_whitespace);
-                for (ix, word) in text.split_whitespace().enumerate() {
-                    let gap = ix > 0 || starts_with_space || space_before && ix > 0;
-                    row = row.child(div().when(gap, |el| el.ml(space)).child(word.to_string()));
+                if text.starts_with(char::is_whitespace)
+                    && let Some(last) = tokens.last_mut()
+                {
+                    last.1 = true;
                 }
-                space_before = text.ends_with(char::is_whitespace);
+                let words: Vec<&str> = text.split_whitespace().collect();
+                let trailing = text.ends_with(char::is_whitespace);
+                for (ix, word) in words.iter().enumerate() {
+                    let space_after = ix + 1 < words.len() || trailing;
+                    tokens.push((div().child(word.to_string()), space_after));
+                }
             }
         }
+    }
+    for (token, space_after) in tokens {
+        row = row.child(token.when(space_after, |el| el.mr(space)));
     }
     row
 }
@@ -184,6 +189,45 @@ fn loyalty_cost(text: &str) -> Option<(&str, &str)> {
         && digits.chars().all(|c| c.is_ascii_digit() || c == 'X')
         && cost.len() <= 5;
     is_cost.then(|| (cost, rest.trim_start()))
+}
+
+/// The text size, as a fraction of the card's width, at which the rules
+/// and flavor text fit the text box: estimated from the lines each
+/// paragraph wraps to, in a book face whose letters average about half
+/// their size across.
+fn fit_text_size(rules: &str, flavor: &str, has_stat_box: bool) -> f32 {
+    let paragraphs: Vec<usize> = rules
+        .lines()
+        .chain(flavor.lines())
+        .map(|line| line.trim().chars().count())
+        .filter(|len| *len > 0)
+        .collect();
+    let room = if has_stat_box { 0.26 } else { 0.3 };
+    let mut size: f32 = 0.045;
+    while size > 0.024 {
+        let per_line = (0.8 / (size * 0.48)).floor().max(1.);
+        let lines: f32 = paragraphs
+            .iter()
+            .map(|len| (*len as f32 / per_line).ceil())
+            .sum();
+        let gaps = paragraphs.len().saturating_sub(1) as f32 * 0.35 + if flavor.is_empty() { 0. } else { 0.4 };
+        if (lines * 1.25 + gaps) * size <= room {
+            break;
+        }
+        size *= 0.94;
+    }
+    size
+}
+
+/// `base`, made smaller if `text` would be wider than `room` (both as
+/// fractions of the card's width) in bold.
+fn fit_line(text: &str, base: f32, room: f32) -> f32 {
+    let width = text.chars().count() as f32 * base * 0.6;
+    if width > room && width > 0. {
+        (base * room / width).max(base * 0.6)
+    } else {
+        base
+    }
 }
 
 /// A bar of the frame: the title bar or the type line.
@@ -242,7 +286,7 @@ pub fn render_card(card: &Card, set: &SetMeta, root: &Path, w: Pixels) -> Div {
                 .min_w_0()
                 .overflow_hidden()
                 .whitespace_nowrap()
-                .text_size(w * 0.054)
+                .text_size(w * fit_line(&card.name, 0.054, 0.86 - cost.len() as f32 * 0.056))
                 .font_weight(FontWeight::BOLD)
                 .child(card.name.clone()),
         )
@@ -300,7 +344,11 @@ pub fn render_card(card: &Card, set: &SetMeta, root: &Path, w: Pixels) -> Div {
                 .min_w_0()
                 .overflow_hidden()
                 .whitespace_nowrap()
-                .text_size(w * 0.046)
+                .text_size(w * fit_line(
+                    card.type_line.as_deref().unwrap_or(""),
+                    0.046,
+                    0.86 - symbol_text.len() as f32 * 0.026,
+                ))
                 .font_weight(FontWeight::BOLD)
                 .child(card.type_line.clone().unwrap_or_default()),
         )
@@ -325,13 +373,8 @@ pub fn render_card(card: &Card, set: &SetMeta, root: &Path, w: Pixels) -> Div {
     // Text box: rules, then flavor in italics, shrinking for long text.
     let rules = card.rules_text.clone().unwrap_or_default();
     let flavor = card.flavor_text.clone().unwrap_or_default();
-    let length = (rules.len() + flavor.len()) as f32;
-    let shrink = if length > 170. {
-        (170. / length).sqrt().max(0.62)
-    } else {
-        1.
-    };
-    let text_size = w * 0.045 * shrink;
+    let has_stat_box = card.loyalty.is_some() || card.has_power_toughness();
+    let text_size = fit_text_size(&rules, &flavor, has_stat_box) * w;
     let mut text_box = div()
         .flex_1()
         .min_h_0()
@@ -345,6 +388,7 @@ pub fn render_card(card: &Card, set: &SetMeta, root: &Path, w: Pixels) -> Div {
         .border(w * 0.004)
         .border_color(hsla(0., 0., 0., 0.6))
         .overflow_hidden()
+        .when(has_stat_box, |el| el.pb(w * 0.045))
         .font_family(CARD_FONT)
         .text_color(hex(0x111111));
     let only_reminder = rules.trim().starts_with('(') && flavor.is_empty();

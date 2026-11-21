@@ -4,9 +4,7 @@
 //! after the last keystroke, as forska's buffers do; the preview follows
 //! the text, keeping the last card that parsed while the TOML is invalid.
 
-use std::cell::Cell;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 use std::time::Duration;
 
 use card::{Card, project};
@@ -53,8 +51,6 @@ pub struct CardTab {
     disk_text: String,
     save: SaveState,
     save_task: Option<Task<()>>,
-    /// The preview area's size, measured as it is painted.
-    measured: Rc<Cell<Size<Pixels>>>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -97,7 +93,6 @@ impl CardTab {
             disk_text: text.clone(),
             save: SaveState::Saved,
             save_task: None,
-            measured: Rc::new(Cell::new(size(px(0.), px(0.)))),
             _subscriptions: subscriptions,
         };
         tab.parse(&text);
@@ -337,15 +332,21 @@ impl CardTab {
             )
     }
 
-    fn render_preview(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn render_preview(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme::colors(cx);
         let project = self.project.read(cx);
-        let available = self.measured.get();
+        // The centre's size as last painted, the same for every tab; before
+        // the first paint, a guess from the window's.
+        let mut available = project.preview_size.get();
+        if available.width <= px(0.) {
+            let viewport = window.viewport_size();
+            available = size(viewport.width - px(600.), viewport.height - px(120.));
+        }
         let pad = px(32.);
         let width = (available.width - pad * 2.)
             .min((available.height - pad * 2.) * ASPECT)
             .max(px(180.));
-        let measured = self.measured.clone();
+        let measured = project.preview_size.clone();
         let measure = canvas(
             move |bounds, window, _| {
                 if measured.get() != bounds.size {
@@ -360,11 +361,10 @@ impl CardTab {
         .left_0()
         .size_full();
         let body = match &self.card {
-            Some(card) if available.width > px(0.) => {
+            Some(card) => {
                 card_preview::render_card(card, &project.set, &project.root, width)
                     .into_any_element()
             }
-            Some(_) => div().into_any_element(),
             None => div()
                 .text_color(colors.text_muted)
                 .child("This card's TOML doesn't parse yet; switch to TOML (⌘E) to fix it.")
@@ -404,9 +404,9 @@ impl Focusable for CardTab {
 }
 
 impl Render for CardTab {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let content = match self.view {
-            CardView::Preview => self.render_preview(cx),
+            CardView::Preview => self.render_preview(window, cx),
             CardView::Toml => render_code_editor(&self.editor, cx).into_any_element(),
         };
         div()

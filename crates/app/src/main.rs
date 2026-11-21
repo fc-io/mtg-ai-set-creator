@@ -95,12 +95,12 @@ fn main() {
             }),
             ..Default::default()
         };
-        let (_window, _) = gpui_kit::open_window(options, cx, |window, cx| {
+        let (_window, _workspace) = gpui_kit::open_window(options, cx, |window, cx| {
             cx.new(|cx| Workspace::new(root, Arc::new(StubBackend), window, cx))
         })
         .expect("failed to open the window");
         #[cfg(feature = "screenshot")]
-        screenshot::run_script(_window, cx);
+        screenshot::run_script(_window, _workspace, cx);
         cx.activate(true);
     });
 }

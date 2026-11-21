@@ -143,6 +143,11 @@ impl Workspace {
         cx.notify();
     }
 
+    /// The project folder.
+    pub fn root_path(&self, cx: &App) -> PathBuf {
+        self.root(cx)
+    }
+
     fn root(&self, cx: &App) -> PathBuf {
         self.project.read(cx).root.clone()
     }

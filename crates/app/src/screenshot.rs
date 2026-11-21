@@ -10,6 +10,9 @@
 //! - `drag:<XxY>` moves to the point in steps with the left button pressed,
 //! - `click:<XxY>`, `rclick:<XxY>`, `mclick:<XxY>` click a button,
 //! - `shot:<path.png>` renders the current frame offscreen and saves it,
+//! - `open:<path>` opens a file of the project, relative to its folder,
+//! - `type:<text>` types text into the focused input, `_` pressing enter,
+//! - `info` prints the window's bounds and scale factor,
 //! - `quit` exits.
 //!
 //! For example:
@@ -65,7 +68,11 @@ fn mouse_up(position: Point<Pixels>, button: MouseButton) -> PlatformInput {
     .to_platform_input()
 }
 
-pub fn run_script(window: AnyWindowHandle, cx: &mut App) {
+pub fn run_script(
+    window: AnyWindowHandle,
+    workspace: Entity<crate::workspace::Workspace>,
+    cx: &mut App,
+) {
     let Ok(script) = env::var("MTG_SCREENSHOT_STEPS") else {
         return;
     };
@@ -149,6 +156,48 @@ pub fn run_script(window: AnyWindowHandle, cx: &mut App) {
                             eprintln!("screenshot: could not render: {error}")
                         }
                     }
+                }
+                ("open", _) => {
+                    let relative = arg.to_string();
+                    let workspace = workspace.clone();
+                    cx.update_window(window, |_, window, cx| {
+                        workspace.update(cx, |workspace, cx| {
+                            let path = workspace.root_path(cx).join(&relative);
+                            workspace.open_path(path, window, cx);
+                        })
+                    })
+                    .ok();
+                }
+                ("type", _) => {
+                    for ch in arg.chars() {
+                        let key = match ch {
+                            ' ' => "space".to_string(),
+                            '_' => "enter".to_string(),
+                            '/' => "/".to_string(),
+                            ch => ch.to_string(),
+                        };
+                        if let Ok(keystroke) = Keystroke::parse(&key) {
+                            let keystroke = Keystroke {
+                                key_char: (ch != '_').then(|| ch.to_string()),
+                                ..keystroke
+                            };
+                            cx.update_window(window, |_, window, cx| {
+                                window.dispatch_keystroke(keystroke, cx);
+                            })
+                            .ok();
+                        }
+                    }
+                }
+                ("info", _) => {
+                    cx.update_window(window, |_, window, _| {
+                        eprintln!(
+                            "screenshot: bounds {:?}, scale {}, viewport {:?}",
+                            window.bounds(),
+                            window.scale_factor(),
+                            window.viewport_size()
+                        );
+                    })
+                    .ok();
                 }
                 ("quit", _) => {
                     cx.update(|cx| cx.quit());

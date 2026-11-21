@@ -305,11 +305,7 @@ impl Workspace {
                 .child(label)
         };
         let project = self.project.read(cx);
-        let cards = self
-            .entries
-            .iter()
-            .filter(|entry| files::is_card_file(&entry.path))
-            .count();
+        let cards = files::card_files(&project.root).len();
         let (message, error) = match self.active_card_tab().map(|tab| tab.read(cx)) {
             Some(tab) if tab.parse_error().is_some() => (
                 format!("{}: {}", file_name(tab.path()), tab.parse_error().unwrap_or_default()),
