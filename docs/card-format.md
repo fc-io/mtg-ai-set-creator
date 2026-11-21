@@ -244,7 +244,7 @@ its own right after each copy of the front ([pickorder.md](pickorder.md)).
 
 **Cockatrice**: a double-faced card is one `<card>` per side, linked
 with `<related attach="transform">` and the back marked `<side>back</side>`;
-a split or adventure card is one card named `Fire // Ice` with its
+a split, adventure or flip card is one card named `Fire // Ice` with its
 faces' costs, types and texts joined; tokens get `<token>1</token>`.
 
 ### Art versions

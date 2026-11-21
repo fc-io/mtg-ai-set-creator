@@ -11,12 +11,13 @@ note what's left of it.
 ## Later
 
 - Card type follow-ups (`docs/card-format.md`, "Layouts and faces"):
-  flip, meld, class, case, leveler and prototype layouts aren't drawn
-  (a `layout` we don't know draws as normal, with a lint); aftermath
-  halves aren't turned and fuse has no bar; split halves each keep a
-  border and collector line of their own; transform backs don't get the
-  darker "night" frame; the saga's reminder text takes a row of its own;
-  the art versions sidebar and "Generate art" in a card tab work on the
+  case, leveler and prototype layouts aren't drawn (a `layout` we don't
+  know draws as normal, with a lint); a meld card's back uses the
+  transform back frame, not a meld frame of its own, and the melded card
+  is a face of one of the two (not exported to Cockatrice for the
+  other); a flip card's second half has no legendary crown of its own
+  drawn whole (it is cut at the frame's edge); a class's level bars are
+  dark, not in the frame's colour; the art versions sidebar and "Generate art" in a card tab work on the
   front face only (`generate-art --face 2` and the batch do backs); the
   Pick Order tab's print preview and thumbnails show fronts only (the PDF
   prints backs); per-face lint fixes (findings on a later face have no

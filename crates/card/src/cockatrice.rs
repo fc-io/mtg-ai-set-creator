@@ -179,7 +179,7 @@ struct Entry {
 
 /// The entries for `card`, as Cockatrice's own Oracle import makes them:
 /// a double-faced card is one entry per side, linked as transforming
-/// into each other; a split or adventure card one entry named
+/// into each other; a split, adventure or flip card one entry named
 /// `Fire // Ice` whose costs, types and texts are its faces' joined with
 /// ` // ` (texts with a `---` line between).
 fn entries(card: &Card) -> Vec<Entry> {
@@ -203,7 +203,7 @@ fn entries(card: &Card) -> Vec<Entry> {
             .collect();
     }
     let mut joined = card.face(0).unwrap_or_else(|| card.clone());
-    if matches!(layout, CardLayout::Split | CardLayout::Adventure) && card.face_count() > 1 {
+    if matches!(layout, CardLayout::Split | CardLayout::Adventure | CardLayout::Flip) && card.face_count() > 1 {
         let faces = card.face_cards();
         let join = |field: fn(&Card) -> Option<&str>, sep: &str| -> Option<String> {
             let parts: Vec<&str> = faces.iter().map(|f| field(f).unwrap_or("").trim()).collect();
