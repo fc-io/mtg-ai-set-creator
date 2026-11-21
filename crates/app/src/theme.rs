@@ -31,7 +31,6 @@ pub struct ThemeColors {
     pub text: Hsla,
     pub text_muted: Hsla,
     pub text_placeholder: Hsla,
-    pub text_accent: Hsla,
     pub icon_muted: Hsla,
     pub ghost_element_hover: Hsla,
     pub ghost_element_active: Hsla,
@@ -44,10 +43,7 @@ pub struct ThemeColors {
     pub title_bar_background: Hsla,
     pub status_bar_background: Hsla,
     pub element_background: Hsla,
-    pub element_hover: Hsla,
     pub error: Hsla,
-    pub warning: Hsla,
-    pub success: Hsla,
 }
 
 impl ThemeColors {
@@ -60,7 +56,6 @@ impl ThemeColors {
             text: rgba(0xdce0e5ff).into(),
             text_muted: rgba(0xa9afbcff).into(),
             text_placeholder: rgba(0x878a98ff).into(),
-            text_accent: rgba(0x74ade8ff).into(),
             icon_muted: rgba(0xa9afbcff).into(),
             ghost_element_hover: rgba(0x363c46ff).into(),
             ghost_element_active: rgba(0x454a56ff).into(),
@@ -73,10 +68,7 @@ impl ThemeColors {
             title_bar_background: rgba(0x3b414dff).into(),
             status_bar_background: rgba(0x3b414dff).into(),
             element_background: rgba(0x2e343eff).into(),
-            element_hover: rgba(0x363c46ff).into(),
             error: rgba(0xd07277ff).into(),
-            warning: rgba(0xdec184ff).into(),
-            success: rgba(0xa1c181ff).into(),
         }
     }
 }

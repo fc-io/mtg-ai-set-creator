@@ -1,0 +1,161 @@
+//! Scripted screenshots for development, behind the `screenshot` feature.
+//!
+//! `MTG_SCREENSHOT_STEPS` is a comma-separated script run against the
+//! main window. Positions are window-local points written `XxY`:
+//!
+//! - `wait:<ms>` pauses,
+//! - `key:<keystroke>` dispatches a keystroke such as `cmd-b` or `cmd-k`,
+//! - `move:<XxY>` moves the mouse with no button pressed,
+//! - `down:<XxY>` / `up:<XxY>` press and release the left button,
+//! - `drag:<XxY>` moves to the point in steps with the left button pressed,
+//! - `click:<XxY>`, `rclick:<XxY>`, `mclick:<XxY>` click a button,
+//! - `shot:<path.png>` renders the current frame offscreen and saves it,
+//! - `quit` exits.
+//!
+//! For example:
+//! `MTG_SCREENSHOT_STEPS="wait:800,shot:/tmp/a.png,key:cmd-b,wait:300,shot:/tmp/b.png,quit"`.
+//! Rendering offscreen needs no screen-recording permission.
+
+use std::{env, time::Duration};
+
+use gpui_kit::*;
+
+fn parse_point(arg: &str) -> Option<Point<Pixels>> {
+    let (x, y) = arg.split_once('x')?;
+    Some(point(
+        px(x.trim().parse().ok()?),
+        px(y.trim().parse().ok()?),
+    ))
+}
+
+fn dispatch(window: AnyWindowHandle, event: PlatformInput, cx: &mut AsyncApp) {
+    cx.update_window(window, |_, window, cx| {
+        window.dispatch_event(event, cx);
+    })
+    .ok();
+}
+
+fn mouse_move(position: Point<Pixels>, pressed_button: Option<MouseButton>) -> PlatformInput {
+    MouseMoveEvent {
+        position,
+        pressed_button,
+        modifiers: Modifiers::default(),
+    }
+    .to_platform_input()
+}
+
+fn mouse_down(position: Point<Pixels>, button: MouseButton) -> PlatformInput {
+    MouseDownEvent {
+        button,
+        position,
+        modifiers: Modifiers::default(),
+        click_count: 1,
+        first_mouse: false,
+    }
+    .to_platform_input()
+}
+
+fn mouse_up(position: Point<Pixels>, button: MouseButton) -> PlatformInput {
+    MouseUpEvent {
+        button,
+        position,
+        modifiers: Modifiers::default(),
+        click_count: 1,
+    }
+    .to_platform_input()
+}
+
+pub fn run_script(window: AnyWindowHandle, cx: &mut App) {
+    let Ok(script) = env::var("MTG_SCREENSHOT_STEPS") else {
+        return;
+    };
+    let steps: Vec<String> = script
+        .split(',')
+        .map(|step| step.trim().to_string())
+        .filter(|step| !step.is_empty())
+        .collect();
+    cx.spawn(async move |cx| {
+        let mut cursor = point(px(0.), px(0.));
+        for step in steps {
+            let (kind, arg) = step.split_once(':').unwrap_or((step.as_str(), ""));
+            let position = parse_point(arg);
+            match (kind, position) {
+                ("wait", _) => {
+                    let ms = arg.parse().unwrap_or(500);
+                    cx.background_executor()
+                        .timer(Duration::from_millis(ms))
+                        .await;
+                }
+                ("key", _) => {
+                    let Ok(keystroke) = Keystroke::parse(arg) else {
+                        eprintln!("screenshot: invalid keystroke {arg:?}");
+                        continue;
+                    };
+                    cx.update_window(window, |_, window, cx| {
+                        window.dispatch_keystroke(keystroke, cx);
+                    })
+                    .ok();
+                }
+                ("move", Some(to)) => {
+                    dispatch(window, mouse_move(to, None), cx);
+                    cursor = to;
+                }
+                ("down", Some(at)) => {
+                    dispatch(window, mouse_move(at, None), cx);
+                    dispatch(window, mouse_down(at, MouseButton::Left), cx);
+                    cursor = at;
+                }
+                ("up", Some(at)) => {
+                    dispatch(window, mouse_up(at, MouseButton::Left), cx);
+                    cursor = at;
+                }
+                ("drag", Some(to)) => {
+                    let from = cursor;
+                    for i in 1..=12 {
+                        let t = i as f32 / 12.;
+                        let at = point(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
+                        dispatch(window, mouse_move(at, Some(MouseButton::Left)), cx);
+                        cx.background_executor()
+                            .timer(Duration::from_millis(16))
+                            .await;
+                    }
+                    cursor = to;
+                }
+                ("click" | "rclick" | "mclick", Some(at)) => {
+                    let button = match kind {
+                        "rclick" => MouseButton::Right,
+                        "mclick" => MouseButton::Middle,
+                        _ => MouseButton::Left,
+                    };
+                    dispatch(window, mouse_move(at, None), cx);
+                    dispatch(window, mouse_down(at, button), cx);
+                    dispatch(window, mouse_up(at, button), cx);
+                    cursor = at;
+                }
+                ("shot", _) => {
+                    let path = arg.to_string();
+                    let result = cx.update_window(window, |_, window, cx| {
+                        // Draw any pending changes before reading the frame.
+                        window.refresh();
+                        window.draw(cx).clear(cx);
+                        window.render_to_image()
+                    });
+                    match result {
+                        Ok(Ok(image)) => match image.save(&path) {
+                            Ok(()) => eprintln!("screenshot: saved {path}"),
+                            Err(error) => eprintln!("screenshot: could not save {path}: {error}"),
+                        },
+                        Ok(Err(error)) | Err(error) => {
+                            eprintln!("screenshot: could not render: {error}")
+                        }
+                    }
+                }
+                ("quit", _) => {
+                    cx.update(|cx| cx.quit());
+                }
+                (other, _) => eprintln!("screenshot: bad step {other:?} {arg:?}"),
+            }
+        }
+    })
+    .detach();
+}

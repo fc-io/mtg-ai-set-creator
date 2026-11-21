@@ -1,0 +1,415 @@
+//! The window's shell, after Zed's workspace: the file tree in the left
+//! dock, one tab per open file in the centre, the agent panel in the right
+//! dock and the status bar ([`render`] draws them). It watches the project
+//! folder, so files changed outside the app (or by the agent) show at once.
+
+mod render;
+
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use card::{Card, project as files};
+use futures::StreamExt as _;
+use gpui_kit::*;
+use notify::Watcher as _;
+
+use crate::agent::panel::AgentPanel;
+use crate::agent::{AgentAction, AgentBackend, AgentContext};
+use crate::card_tab::CardTab;
+use crate::project::{self, Entry, Project};
+
+actions!(
+    workspace,
+    [
+        ToggleLeftDock,
+        ToggleRightDock,
+        ToggleCardView,
+        CloseActiveTab,
+        ActivateNextTab,
+        ActivatePreviousTab,
+        OpenFolder,
+        NewCard,
+        FocusAgent,
+        Quit,
+    ]
+);
+
+/// The app's keys; see the README's "Shortcuts".
+pub fn bind_keys(cx: &mut App) {
+    cx.bind_keys([
+        KeyBinding::new("cmd-b", ToggleLeftDock, None),
+        KeyBinding::new("cmd-r", ToggleRightDock, None),
+        KeyBinding::new("cmd-e", ToggleCardView, None),
+        KeyBinding::new("cmd-w", CloseActiveTab, None),
+        KeyBinding::new("cmd-shift-]", ActivateNextTab, None),
+        KeyBinding::new("cmd-shift-[", ActivatePreviousTab, None),
+        KeyBinding::new("ctrl-tab", ActivateNextTab, None),
+        KeyBinding::new("ctrl-shift-tab", ActivatePreviousTab, None),
+        KeyBinding::new("cmd-o", OpenFolder, None),
+        KeyBinding::new("cmd-n", NewCard, None),
+        KeyBinding::new("cmd-shift-a", FocusAgent, None),
+        KeyBinding::new("cmd-q", Quit, None),
+    ]);
+}
+
+/// What a tab shows.
+pub enum TabItem {
+    /// A TOML file: a card, or `set.toml`.
+    Card(Entity<CardTab>),
+    /// An image, such as a card's art.
+    Image(PathBuf),
+}
+
+impl TabItem {
+    fn path<'a>(&'a self, cx: &'a App) -> &'a Path {
+        match self {
+            TabItem::Card(tab) => tab.read(cx).path(),
+            TabItem::Image(path) => path,
+        }
+    }
+}
+
+pub struct Workspace {
+    project: Entity<Project>,
+    tabs: Vec<TabItem>,
+    active: usize,
+    left_open: bool,
+    right_open: bool,
+    /// The folders open in the file tree.
+    expanded: HashSet<PathBuf>,
+    /// The file tree's rows, read again when files change.
+    entries: Vec<Entry>,
+    agent: Entity<AgentPanel>,
+    focus_handle: FocusHandle,
+    /// A passing message for the status bar.
+    notice: Option<SharedString>,
+    _watcher: Option<notify::RecommendedWatcher>,
+    _watch_task: Option<Task<()>>,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl Workspace {
+    pub fn new(
+        root: PathBuf,
+        backend: Arc<dyn AgentBackend>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let weak = cx.entity().downgrade();
+        let agent = cx.new(|cx| AgentPanel::new(backend, weak, window, cx));
+        let subscriptions = vec![cx.on_app_quit(|this, cx| {
+            this.write_all(cx);
+            async {}
+        })];
+        let mut workspace = Self {
+            project: cx.new(|_| Project::open(root.clone())),
+            tabs: Vec::new(),
+            active: 0,
+            left_open: true,
+            right_open: true,
+            expanded: HashSet::new(),
+            entries: Vec::new(),
+            agent,
+            focus_handle: cx.focus_handle(),
+            notice: None,
+            _watcher: None,
+            _watch_task: None,
+            _subscriptions: subscriptions,
+        };
+        workspace.open_project(root, window, cx);
+        workspace
+    }
+
+    /// Shows the project at `root`: its tree with `cards/` and `art/`
+    /// open, and its first card; closes the tabs of the one before.
+    pub fn open_project(&mut self, root: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        self.write_all(cx);
+        self.tabs.clear();
+        self.active = 0;
+        self.project = cx.new(|_| Project::open(root.clone()));
+        self.expanded = [files::CARDS_DIR, files::ART_DIR]
+            .iter()
+            .map(|dir| root.join(dir))
+            .collect();
+        self.refresh_entries_from(cx);
+        self.watch(window, cx);
+        let title = format!("{} — MTG AI Set Creator", self.project.read(cx).display_name());
+        window.set_window_title(&title);
+        if let Some(first) = files::card_files(&root).into_iter().next() {
+            self.open_path(first, window, cx);
+        }
+        cx.notify();
+    }
+
+    fn root(&self, cx: &App) -> PathBuf {
+        self.project.read(cx).root.clone()
+    }
+
+    /// Watches the project folder for changes, and takes them in a moment
+    /// after they stop.
+    fn watch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let root = self.root(cx);
+        let (tx, mut rx) = futures::channel::mpsc::unbounded::<PathBuf>();
+        let watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
+            if let Ok(event) = event {
+                for path in event.paths {
+                    tx.unbounded_send(path).ok();
+                }
+            }
+        })
+        .and_then(|mut watcher| {
+            watcher.watch(&root, notify::RecursiveMode::Recursive)?;
+            Ok(watcher)
+        });
+        match watcher {
+            Ok(watcher) => self._watcher = Some(watcher),
+            Err(err) => {
+                eprintln!("mtg-ai-set-creator: can't watch {}: {err}", root.display());
+                self._watcher = None;
+                return;
+            }
+        }
+        self._watch_task = Some(cx.spawn_in(window, async move |this, cx| {
+            while let Some(first) = rx.next().await {
+                let mut paths = vec![first];
+                cx.background_executor()
+                    .timer(Duration::from_millis(120))
+                    .await;
+                while let Ok(path) = rx.try_recv() {
+                    paths.push(path);
+                }
+                let changed = this.update_in(cx, |this, window, cx| {
+                    this.files_changed(paths, window, cx)
+                });
+                if changed.is_err() {
+                    break;
+                }
+            }
+        }));
+    }
+
+    fn files_changed(&mut self, paths: Vec<PathBuf>, window: &mut Window, cx: &mut Context<Self>) {
+        let paths: HashSet<PathBuf> = paths.into_iter().collect();
+        let root = self.root(cx);
+        if paths.contains(&root.join(files::SET_FILE)) {
+            self.project.update(cx, |project, cx| {
+                project.reload_set();
+                cx.notify();
+            });
+        }
+        for tab in &self.tabs {
+            if let TabItem::Card(tab) = tab
+                && paths.contains(tab.read(cx).path())
+            {
+                tab.update(cx, |tab, cx| tab.reload_from_disk(window, cx));
+            }
+        }
+        self.refresh_entries_from(cx);
+        cx.notify();
+    }
+
+    /// Writes every tab's edits not yet written.
+    fn write_all(&mut self, cx: &mut Context<Self>) {
+        for tab in &self.tabs {
+            if let TabItem::Card(tab) = tab {
+                tab.update(cx, |tab, cx| tab.write_now(cx));
+            }
+        }
+    }
+
+    /// Shows `path`'s tab, opening one if there is none: an editor for a
+    /// TOML file, a viewer for an image.
+    pub fn open_path(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(ix) = self.tabs.iter().position(|tab| tab.path(cx) == path) {
+            self.activate(ix, window, cx);
+            return;
+        }
+        let ext = path
+            .extension()
+            .map(|ext| ext.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
+        let item = match ext.as_str() {
+            "toml" => {
+                let project = self.project.clone();
+                TabItem::Card(cx.new(|cx| CardTab::open(path, project, window, cx)))
+            }
+            "png" | "jpg" | "jpeg" | "webp" | "gif" => TabItem::Image(path),
+            _ => {
+                self.notice = Some(format!("Can't open {} here", path.display()).into());
+                cx.notify();
+                return;
+            }
+        };
+        if let TabItem::Card(tab) = &item {
+            self._subscriptions.push(cx.observe(tab, |_, _, cx| cx.notify()));
+        }
+        let at = if self.tabs.is_empty() { 0 } else { self.active + 1 };
+        self.tabs.insert(at, item);
+        self.activate(at, window, cx);
+    }
+
+    fn activate(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(TabItem::Card(previous)) = self.tabs.get(self.active)
+            && self.active != ix
+        {
+            previous.update(cx, |tab, cx| tab.write_now(cx));
+        }
+        self.active = ix.min(self.tabs.len().saturating_sub(1));
+        match self.tabs.get(self.active) {
+            Some(TabItem::Card(tab)) if tab.read(cx).view() == crate::card_tab::CardView::Toml => {
+                tab.read(cx).focus_handle(cx).focus(window, cx);
+            }
+            _ => self.focus_handle.focus(window, cx),
+        }
+        cx.notify();
+    }
+
+    fn close_tab(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if ix >= self.tabs.len() {
+            return;
+        }
+        if let TabItem::Card(tab) = &self.tabs[ix] {
+            tab.update(cx, |tab, cx| tab.write_now(cx));
+        }
+        self.tabs.remove(ix);
+        let active = if ix < self.active || self.active >= self.tabs.len() {
+            self.active.saturating_sub(1)
+        } else {
+            self.active
+        };
+        self.active = active;
+        self.activate(active, window, cx);
+    }
+
+    fn active_card_tab(&self) -> Option<&Entity<CardTab>> {
+        match self.tabs.get(self.active)? {
+            TabItem::Card(tab) => Some(tab),
+            TabItem::Image(_) => None,
+        }
+    }
+
+    fn toggle_expanded(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        if !self.expanded.remove(&path) {
+            self.expanded.insert(path);
+        }
+        self.refresh_entries_from(cx);
+        cx.notify();
+    }
+
+    fn refresh_entries_from(&mut self, cx: &App) {
+        let root = self.root(cx);
+        let expanded = &self.expanded;
+        self.entries = project::entries(&root, &|path| expanded.contains(path));
+    }
+
+    /// What the agent knows: the set, its cards and the active card.
+    pub fn agent_context(&self, cx: &App) -> AgentContext {
+        let project = self.project.read(cx);
+        let cards = files::card_files(&project.root)
+            .into_iter()
+            .filter_map(|path| {
+                let text = std::fs::read_to_string(&path).ok()?;
+                Some((path, Card::from_toml(&text).ok()?))
+            })
+            .collect();
+        let active = self.active_card_tab().and_then(|tab| {
+            let tab = tab.read(cx);
+            tab.is_card()
+                .then(|| (tab.path().to_path_buf(), tab.text(cx)))
+        });
+        AgentContext {
+            root: project.root.clone(),
+            set: project.set.clone(),
+            cards,
+            active,
+        }
+    }
+
+    /// Carries out what the agent's reply asks for.
+    pub fn apply_agent_actions(
+        &mut self,
+        actions: Vec<AgentAction>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> anyhow::Result<()> {
+        let root = self.root(cx);
+        for action in actions {
+            match action {
+                AgentAction::CreateCard(card) => {
+                    let path = files::create_card(&root, &card)?;
+                    self.refresh_entries_from(cx);
+                    self.open_path(path, window, cx);
+                }
+                AgentAction::UpdateCard { path, text } => {
+                    let open = self.tabs.iter().find_map(|tab| match tab {
+                        TabItem::Card(tab) if tab.read(cx).path() == path => Some(tab.clone()),
+                        _ => None,
+                    });
+                    match open {
+                        Some(tab) => tab.update(cx, |tab, cx| tab.set_text(&text, window, cx)),
+                        None => files::atomic_write(&path, &text)?,
+                    }
+                    self.open_path(path, window, cx);
+                }
+                AgentAction::Open(path) => self.open_path(path, window, cx),
+            }
+        }
+        cx.notify();
+        Ok(())
+    }
+
+    fn new_card(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let root = self.root(cx);
+        let mut card = Card::named("New Card");
+        card.mana_cost = Some("{1}{W}".into());
+        card.type_line = Some("Creature — Human Soldier".into());
+        card.rarity = Some("common".into());
+        card.rules_text = Some("Vigilance".into());
+        card.power = Some("2".into());
+        card.toughness = Some("2".into());
+        match files::create_card(&root, &card) {
+            Ok(path) => {
+                self.refresh_entries_from(cx);
+                self.open_path(path, window, cx);
+                if let Some(tab) = self.active_card_tab().cloned() {
+                    tab.update(cx, |tab, cx| {
+                        tab.set_view(crate::card_tab::CardView::Toml, window, cx)
+                    });
+                }
+            }
+            Err(err) => self.notice = Some(format!("Couldn't create a card: {err}").into()),
+        }
+        cx.notify();
+    }
+
+    fn open_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let picked = cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: Some("Open Set".into()),
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let Some(root) = picked
+                .await
+                .ok()
+                .and_then(Result::ok)
+                .flatten()
+                .and_then(|paths| paths.into_iter().next())
+            else {
+                return;
+            };
+            this.update_in(cx, |this, window, cx| this.open_project(root, window, cx))
+                .ok();
+        })
+        .detach();
+    }
+}
+
+impl Focusable for Workspace {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus_handle.clone()
+    }
+}
