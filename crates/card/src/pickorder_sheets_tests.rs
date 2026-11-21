@@ -131,17 +131,14 @@ fn the_same_card_is_never_next_to_itself_when_avoidable() {
 
 #[test]
 fn colours_are_striped() {
-    // Colours spread evenly: no two of one colour side by side, within
-    // each rarity's run.
+    // Colours spread evenly: no two of one colour side by side, even where
+    // one rarity's run ends and the next begins.
     for seed in 0..100 {
         let pool = pool(21, 14, 7);
         let items = items(&pool);
         let slots = sequence(&items, PrintOrder::Sheets, seed);
-        let runs: Vec<(u8, usize)> = slots
-            .iter()
-            .map(|&s| (rarity_bucket(items[s].1.unwrap()), color(items[s].1.unwrap())))
-            .collect();
-        assert_eq!(longest_run(&runs), 1, "seed {seed}");
+        let colors: Vec<usize> = slots.iter().map(|&s| color(items[s].1.unwrap())).collect();
+        assert_eq!(longest_run(&colors), 1, "seed {seed}");
     }
     // A colour with most of the copies: as few side by side as can be.
     let mut skewed: Vec<(u32, Card)> =
@@ -176,19 +173,52 @@ fn neighbours_on_a_page_differ_across_and_down() {
             }
         }
     }
-    // A set's worth: the card above is another colour too.
+    // A set's worth: the card above is another colour too, across runs.
     for seed in 0..50 {
         let pool = pool(25, 15, 10);
         let items = items(&pool);
         let slots = sequence(&items, PrintOrder::Sheets, seed);
-        let colors: Vec<(u8, usize)> = slots
-            .iter()
-            .map(|&s| (rarity_bucket(items[s].1.unwrap()), color(items[s].1.unwrap())))
-            .collect();
+        let colors: Vec<usize> = slots.iter().map(|&s| color(items[s].1.unwrap())).collect();
         let same_above = (0..slots.len())
             .filter(|&ix| ix % PER_PAGE >= COLUMNS && colors[ix - COLUMNS] == colors[ix])
             .count();
         assert_eq!(same_above, 0, "seed {seed}");
+    }
+}
+
+#[test]
+fn the_sample_sets_pages_have_no_like_neighbours() {
+    // The sample set's limited default: 2 mythics and 3 rares (3 blue),
+    // 4 uncommons ×2 and 3 commons ×6, red, black and green.
+    let cards = [
+        ("jace", "mythic", "{2}{U}{U}", 1),
+        ("tezzeret", "mythic", "{3}{U}", 1),
+        ("constable", "rare", "{1}{U}", 1),
+        ("shivan", "rare", "{4}{R}{R}", 1),
+        ("niv", "rare", "{2}{U}{R}", 1),
+        ("serra", "uncommon", "{3}{W}", 2),
+        ("counterspell", "uncommon", "{U}{U}", 2),
+        ("riders", "uncommon", "{3}{R}", 2),
+        ("sol_ring", "uncommon", "{1}", 2),
+        ("bolt", "common", "{R}", 6),
+        ("ritual", "common", "{B}", 6),
+        ("elves", "common", "{G}", 6),
+    ];
+    let pool: Vec<(u32, Card)> =
+        cards.iter().map(|(name, rarity, cost, count)| (*count, card(name, rarity, cost, "Creature"))).collect();
+    for seed in 0..200 {
+        let items = items(&pool);
+        let slots = sequence(&items, PrintOrder::Sheets, seed);
+        let colors: Vec<usize> = slots.iter().map(|&s| color(items[s].1.unwrap())).collect();
+        for at in 0..slots.len() {
+            let slot = at % PER_PAGE;
+            if slot % COLUMNS > 0 {
+                assert_ne!(colors[at - 1], colors[at], "seed {seed}: beside {at}");
+            }
+            if slot >= COLUMNS {
+                assert_ne!(slots[at - COLUMNS], slots[at], "seed {seed}: card above {at}");
+            }
+        }
     }
 }
 

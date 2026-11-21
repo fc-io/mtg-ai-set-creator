@@ -100,9 +100,14 @@ pub fn sequence(items: &[(u32, Option<&Card>)], order: PrintOrder, seed: u64) ->
             }
             let mut rng = Rng::new(seed);
             let mut out = Vec::new();
+            // Each slot's colour so far: a run starts where the last ended,
+            // on the same page, and stays clear of its colours.
+            let mut colors = Vec::new();
             for run in runs {
-                let start = out.len();
-                out.extend(stripe(run, start, &mut rng));
+                let color_of: std::collections::HashMap<usize, usize> = run.iter().map(|c| (c.item, c.color)).collect();
+                let printed = stripe(run, &colors, &mut rng);
+                colors.extend(printed.iter().map(|item| color_of[item]));
+                out.extend(printed);
             }
             out
         }
@@ -170,13 +175,13 @@ pub const PACK: usize = 10;
 
 /// One run as a striped print run: the best of a few seeded layouts
 /// ([`stripe_once`]), by how few neighbours on the pages are alike.
-fn stripe(run: Vec<Copies>, start: usize, rng: &mut Rng) -> Vec<usize> {
+fn stripe(run: Vec<Copies>, before: &[usize], rng: &mut Rng) -> Vec<usize> {
     let color_of: std::collections::HashMap<usize, usize> = run.iter().map(|c| (c.item, c.color)).collect();
     let spread = spread(run.len());
     let mut best: Option<(u64, Vec<usize>)> = None;
     for _ in 0..ATTEMPTS {
-        let out = stripe_once(run.clone(), start, rng);
-        let score = clashes(&out, start, spread, |item| color_of[&item]);
+        let out = stripe_once(run.clone(), before, rng);
+        let score = clashes(&out, before, spread, |item| color_of[&item]);
         if best.as_ref().is_none_or(|(best, _)| score < *best) {
             best = Some((score, out));
         }
@@ -187,29 +192,38 @@ fn stripe(run: Vec<Copies>, start: usize, rng: &mut Rng) -> Vec<usize> {
     best.map(|(_, out)| out).unwrap_or_default()
 }
 
-/// How alike neighbours are in a run printed from page slot `start` on:
-/// the same card side by side counts most, then the same card above, then
-/// a card again within `spread`, then the same colour side by side, then
-/// above.
-fn clashes(out: &[usize], start: usize, spread: usize, color: impl Fn(usize) -> usize) -> u64 {
+/// How alike neighbours are in a run printed after slots of the colours
+/// `before`: the same card side by side counts most, then the same card
+/// above, then a card again within `spread`, then the same colour side by
+/// side, then above.
+fn clashes(out: &[usize], before: &[usize], spread: usize, color: impl Fn(usize) -> usize) -> u64 {
+    let start = before.len();
+    let colors: Vec<usize> = before.iter().copied().chain(out.iter().map(|&item| color(item))).collect();
     let mut score = 0;
-    for ix in 1..out.len() {
+    for ix in 0..out.len() {
+        let at = start + ix;
+        let slot = at % PER_PAGE;
         if out[ix.saturating_sub(spread - 1)..ix].contains(&out[ix]) {
             score += 50;
         }
-        let slot = (start + ix) % PER_PAGE;
-        let (item, item_color) = (out[ix], color(out[ix]));
-        if slot % COLUMNS > 0 {
-            score += if out[ix - 1] == item { 1000 } else if color(out[ix - 1]) == item_color { 10 } else { 0 };
-        }
-        if slot >= COLUMNS && ix >= COLUMNS {
-            score += if out[ix - COLUMNS] == item { 100 } else if color(out[ix - COLUMNS]) == item_color { 1 } else { 0 };
+        // Beside and above: the same card (only in this run), or colour.
+        for (back, card, color) in [(1, 1000, 10), (COLUMNS, 100, 1)] {
+            let on_page = if back == 1 { slot % COLUMNS > 0 } else { slot >= COLUMNS };
+            if !on_page || at < back {
+                continue;
+            }
+            if ix >= back && out[ix - back] == out[ix] {
+                score += card;
+            } else if colors[at - back] == colors[at] {
+                score += color;
+            }
         }
     }
     score
 }
 
-fn stripe_once(mut run: Vec<Copies>, start: usize, rng: &mut Rng) -> Vec<usize> {
+fn stripe_once(mut run: Vec<Copies>, before: &[usize], rng: &mut Rng) -> Vec<usize> {
+    let start = before.len();
     let total: usize = run.iter().map(|c| c.left).sum();
     // The seeded shuffle that breaks ties: by card, and by colour.
     rng.shuffle(&mut run);
@@ -229,7 +243,8 @@ fn stripe_once(mut run: Vec<Copies>, start: usize, rng: &mut Rng) -> Vec<usize> 
     let max_streak = most.div_ceil(total - most + 1).max(1);
     let spread = spread(run.len());
     let mut last_used: Vec<Option<usize>> = vec![None; run.len()];
-    let mut recent: Vec<usize> = Vec::new();
+    // Every slot's colour, from the runs before this one on.
+    let mut recent: Vec<usize> = before.to_vec();
     let mut out = Vec::with_capacity(total);
     for position in 0..total {
         let mut left_by_color = [0usize; ColorGroup::ALL.len()];
@@ -239,14 +254,14 @@ fn stripe_once(mut run: Vec<Copies>, start: usize, rng: &mut Rng) -> Vec<usize> 
         let left = total - position;
         let streak = |c: usize| recent.iter().rev().take_while(|&&r| r == c).count();
         let before_last = recent.len().checked_sub(2).map(|ix| recent[ix]);
-        // The card above this one on its page, when it is of this run.
-        let above = ((start + position) % PER_PAGE >= COLUMNS && position >= COLUMNS)
-            .then(|| position - COLUMNS);
-        let color_above = above.map(|at| recent[at]);
+        // The slot above this one on its page, and its colour and card
+        // (when that is of this run).
+        let at = start + position;
+        let above = (at % PER_PAGE >= COLUMNS).then(|| at - COLUMNS);
+        let color_above = above.map(|slot| recent[slot]);
+        let item_above = above.and_then(|slot| slot.checked_sub(start)).map(|ix| out[ix]);
         // The colour above the next slot, which can't go there.
-        let next_above = ((start + position + 1) % PER_PAGE >= COLUMNS && position + 1 >= COLUMNS)
-            .then(|| recent[position + 1 - COLUMNS]);
-        let item_above = above.map(|at| out[at]);
+        let next_above = ((at + 1) % PER_PAGE >= COLUMNS).then(|| recent[at + 1 - COLUMNS]);
         // Skipping a colour (or card) with more than half the copies left
         // would put two of it side by side later.
         let urgent = |n: usize| 2 * n > left;
