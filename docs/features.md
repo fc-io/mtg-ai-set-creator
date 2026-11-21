@@ -38,6 +38,18 @@ every subcommand in [cli.md](cli.md).
 - Tabs save themselves (500 ms after the last edit, and on tab switch,
   close and quit). There is no save command
   ([development.md](development.md#saving)).
+- Tabs as Chrome's: a fixed width (narrower to fit, then the bar
+  scrolls), and after closing one with the mouse the next one's × comes
+  under it; a middle click closes a tab. A tab's right-click menu has
+  Zed's Close, Close Others, Left, Right, Clean and All, Make Tab
+  Read-Only (a lock; its TOML takes no edits) and Pin Tab (pinned tabs go
+  first, compact, and stay open through the closes). Split panes, as
+  Zed's: ⌘K and an arrow (or the tab bar's split button, View ▸ Editor
+  Layout) opens the tab again beside it; each pane has its tab bar, the
+  dividers drag, ⌘K ⌘-arrow moves between panes, and tabs drag from pane
+  to pane. The docks' and the card sidebar's borders drag too. Each set
+  keeps its panes, pins and widths
+  ([development.md](development.md#tabs-and-panes)).
 - Sets: click the set's name in the title bar or press `⌃R` (`⌥⌘O`) for a
   picker of recent sets (fuzzy search; name, code, card count, path) plus
   Open Folder… and New Set…; `↵` switches in this window, `⌘↵` opens the

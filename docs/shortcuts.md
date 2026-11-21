@@ -16,11 +16,24 @@ keys of their own. Keep this page in step with them.
 | `⌘W` | Close the tab |
 | `⌘⇧]` / `⌘⇧[` | Next / previous tab |
 | `⌃Tab` / `⌃⇧Tab` | Next / previous tab |
+| `⌥⌘T` | Close the other tabs (not pinned ones) |
+| `⌘K E` / `⌘K T` | Close the tabs left / right of this one |
+| `⌘K U` | Close the clean tabs (nothing waiting to save, no error) |
+| `⌘K W` | Close all tabs (not pinned ones) |
+| `⌘K ⌘W` | Close all tabs, and the panes left empty |
+| `⌘K ⇧↵` | Pin or unpin the tab |
+| `⌘\` / `⌘K →` | Split right (the tab opens again in a new pane) |
+| `⌘K ←` / `⌘K ↑` / `⌘K ↓` | Split left / up / down |
+| `⌘K ⌘←` / `⌘K ⌘→` / `⌘K ⌘↑` / `⌘K ⌘↓` | Focus the pane to the left / right / above / below |
 | `⌘⇧P` | Command palette: run any command ([below](#command-palette-and-go-to)) |
 | `⌘T` | Go to File or Card (`⌘P` is Print…) |
 | `⌘Q` | Quit (writes unsaved edits first) |
 
-The status bar's "☰ Project" and "✦ Agent" toggle the docks too.
+The status bar's "☰ Project" and "✦ Agent" toggle the docks too. The
+keys are Zed's; `⌘K` chords are two keystrokes (press `⌘K`, let go, then
+the next key). Make Tab Read-Only, Close Pane and Move Tab to Next Pane
+have no keys (the tab's menu, View ▸ Editor Layout and the command
+palette have them). A middle click closes a tab; a pinned tab stays.
 
 ## Sets and cards
 

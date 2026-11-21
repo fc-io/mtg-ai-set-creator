@@ -308,7 +308,12 @@ crates/
     │   ├── file_tree.rs the file tree: search, new/duplicate/rename/delete cards
     │   ├── tree_filter.rs what the search matches, the cards the filter hides (tested)
     │   ├── filters.rs   the shared card filter: its state, the Filters tab, the funnel
-    │   ├── session.rs   the open tabs and the filter, kept in <set>/.mtg/session.toml
+    │   ├── session.rs   panes, tabs, widths, folders and the filter, in <set>/.mtg/session.toml
+    │   ├── pane.rs      a pane's tabs: closes, pins, Chrome's tab widths (no window, tested)
+    │   ├── pane_group.rs the split layout: split, remove, neighbours, resize (tested)
+    │   ├── panes.rs     the workspace's panes: open, show, close, split, move tabs
+    │   ├── pane_render.rs drawing panes: tab bars, the tab menu, dividers
+    │   ├── resize.rs    the drag handle for docks, the card sidebar and dividers
     │   ├── switcher.rs  switching sets: the picker, Open Recent, windows
     │   ├── palette.rs   the command palette and go to over the window, card actions
     │   ├── card_commands.rs what the card sidebar's commands do
@@ -412,6 +417,53 @@ file 500 ms after the last edit (`card_tab::AUTOSAVE_DELAY`, as forska and
 Zed do), when another tab is activated, when it closes and when the app
 quits. Writes go through a temporary file and a rename
 (`card::project::atomic_write`).
+
+### Tabs and panes
+
+The centre is a tree of panes (`workspace/pane_group.rs`, as Zed's
+`PaneGroup`): splitting along the parent's axis adds a sibling, across it
+nests a new axis; closing a pane's last tab closes the pane (unless it is
+the only one). Each pane (`workspace/pane.rs`) has its tabs, pinned ones
+first. A split (`⌘K` and an arrow, `⌘\`, the split button at the tab
+bar's end, the tab menu, View ▸ Editor Layout) opens the active tab again
+in the new pane: a card file then has two tabs, each with its own editor
+(and its own view, rotation, read-only state). An edit in one shows in the
+other at once (`Workspace::mirror_card_text`, on `CardCommand::Edited`);
+only the edited one writes, so a file isn't written twice, except that
+both tabs write the same text if both are flushed (tab switch, close,
+quit) before the first write lands. Opening a file shows its tab if any
+pane has one (the active pane's first), rather than opening it again.
+Move Tab to Next Pane, or dragging a tab onto another pane's tab bar,
+moves it; a tab dropped where its file is already open is closed there.
+
+Tab widths follow Chrome (`TabWidths`): every unpinned tab is 180 points,
+or narrower to fit (down to 96, then the bar scrolls); a pinned tab is 64
+(its first letters and a pin). Closing a tab with its × or a middle click
+keeps the width while the mouse stays over the bar, so the next tab's ×
+comes under it; the tabs fit again once the mouse leaves. A close from
+the keyboard or the menu reflows at once.
+
+The tab menu's closes are Zed's with `close_pinned: false`: Close Others,
+Left, Right, Clean and All leave pinned tabs; Close closes a pinned tab
+too. "Clean" means nothing pending: everything saves itself, so a clean
+tab has no write waiting or failed, no parse error and its file still
+there. Make Tab Read-Only makes a card tab's TOML editor take no edits
+(selecting and copying work; the preview, the sidebar's commands and the
+agent still change the file), shown by a lock in the tab.
+
+`session.toml` keeps each pane's tabs (`[[panes]]`: `tabs`, `active`,
+`pinned` (how many), `read_only`), the split (`[layout]`: `axis` "row" or
+"column", `flexes`, `members`, a leaf naming its pane by index) and the
+widths (`[widths]`: `left`, `right`, `card_sidebar`, in points). A file
+from before panes (`tabs` and `active` at the top) opens as one pane.
+
+The borders that drag (`workspace/resize.rs`) are one handle: a few
+points either side of the border, a resize cursor and a highlight on
+hover; a double-click resets it (docks 240 / 360, the sidebar 248, panes
+equal). Docks and the sidebar keep between 160 and 600 points and leave
+the centre 240; panes keep 160 wide, 120 high. The widths are the set's
+(in `session.toml`, as Zed keeps dock sizes per workspace); the card
+sidebar's is shared by every card tab.
 
 ### Watching files
 

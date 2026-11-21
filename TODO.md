@@ -10,6 +10,14 @@ note what's left of it.
 
 ## Later
 
+- Tabs and panes follow-ups (`docs/development.md`, "Tabs and panes"):
+  dropping a tab on a pane's content doesn't split it (only tab bars take
+  drops); a split card tab's mirror resets the other editor's cursor and
+  scroll; a narrow pane cuts off the card preview and toolbar (hide the
+  sidebar, `⌘⇧K`); a `set.toml` text tab comes back as the overview;
+  swapping panes (Zed's `⌘K ⇧`-arrow) and closing the inactive tabs and
+  panes aren't there.
+
 - Card type follow-ups (`docs/card-format.md`, "Layouts and faces"):
   case, leveler and prototype layouts aren't drawn (a `layout` we don't
   know draws as normal, with a lint); a meld card's back uses the
