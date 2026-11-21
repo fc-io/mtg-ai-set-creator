@@ -157,6 +157,23 @@ pub fn view_with_art(
     view_opts(card, set, root, width, art, 0, slot, window, cx)
 }
 
+/// [`view_side`] with `art` in place of that side's own: a copy's art
+/// version, as the print preview cycles them.
+#[allow(clippy::too_many_arguments)]
+pub fn view_side_with_art(
+    card: &Card,
+    set: &SetMeta,
+    root: &Path,
+    width: Pixels,
+    art: Option<String>,
+    face: usize,
+    slot: impl Into<SharedString>,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    view_opts(card, set, root, width, art, face, slot, window, cx)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn view_opts(
     card: &Card,

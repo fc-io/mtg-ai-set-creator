@@ -30,6 +30,9 @@ pub(super) struct PickState {
     pub names: Vec<String>,
     /// Each card file that parses.
     pub cards: HashMap<String, Card>,
+    /// The card back printed on back pages, when `backs` is on and the set
+    /// has one ([`print::find_back`]).
+    pub back: Option<std::path::PathBuf>,
 }
 
 impl PickState {
@@ -46,7 +49,28 @@ impl PickState {
                 Some((name.clone(), card))
             })
             .collect();
-        Ok(PickState { order, warnings, names, cards })
+        let back = if order.print.backs { print::find_back(root) } else { None };
+        Ok(PickState { order, warnings, names, cards, back })
+    }
+
+    /// Whether backs print on back pages, as in the PDF.
+    pub fn duplex(&self) -> bool {
+        self.back.is_some()
+    }
+
+    /// What each place on the front pages shows, by the PDF's rule
+    /// ([`print::places::places`]): only items with copies and a card that
+    /// reads, double-faced cards' backs behind or after their fronts.
+    pub fn places(&self) -> Vec<print::places::Place> {
+        let items: Vec<(u32, Option<&Card>)> =
+            self.order.entries.iter().map(|entry| (entry.count, self.cards.get(&entry.card))).collect();
+        let print = &self.order.print;
+        print::places::places(&items, print.order, print.seed, self.duplex())
+    }
+
+    /// What the PDF will print: copies, backs and pages.
+    pub fn totals(&self) -> print::places::Totals {
+        print::places::Totals::of(&self.places(), self.duplex())
     }
 
     fn missing(&self) -> usize {
@@ -229,10 +253,17 @@ impl CardTab {
                 .child(label)
         };
         let counts = summary.counts;
-        let (now_copies, now_pages) = self
+        // Both lists counted as the PDF prints them (the new one's order
+        // doesn't change its counts).
+        let (now, new) = self
             .pick
             .as_ref()
-            .map(|state| (state.order.total(), state.order.total().div_ceil(limited::PAGE)))
+            .map(|state| {
+                let items: Vec<(u32, Option<&Card>)> =
+                    summary.entries.iter().map(|entry| (entry.count, state.cards.get(&entry.card))).collect();
+                let places = print::places::places(&items, PrintOrder::Sheets, 0, state.duplex());
+                (state.totals().line(), print::places::Totals::of(&places, state.duplex()).line())
+            })
             .unwrap_or_default();
         div()
             .flex()
@@ -260,8 +291,8 @@ impl CardTab {
                             .child(format!("Replace the list with the limited default ({})?", counts.label())),
                     )
                     .child(div().text_color(colors.text).child(format!(
-                        "{} (now {now_copies} copies · {now_pages} pages)",
-                        summary.line()
+                        "{} cards ({} printed) · {new} (now {now})",
+                        summary.cards, summary.printed
                     )))
                     .child(div().text_color(colors.text_muted).child(format!(
                         "Copies: mythic {} · rare {} · uncommon {} · common {} · special {} · basic land {} \
@@ -321,8 +352,8 @@ impl CardTab {
     pub(super) fn render_pick_header(&self, state: &PickState, cx: &mut Context<Self>) -> Div {
         let colors = theme::colors(cx);
         let print = state.order.print.clone();
-        let total = state.order.total();
-        let pages = (total as usize).div_ceil(9) * if print.backs { 2 } else { 1 };
+        // Counted as the PDF prints: backs, back pages and all.
+        let totals = state.totals();
         let button = |id: &'static str, label: String| {
             div()
                 .id(id)
@@ -444,11 +475,11 @@ impl CardTab {
                             .text_size(theme::TEXT_UI_SM_SIZE)
                             .text_color(colors.text_muted)
                             .child(format!(
-                                "{} cards · {} printed · {pages} {} page{}",
+                                "{} cards · {} · {}{}",
                                 state.order.entries.len(),
-                                total,
+                                totals.line(),
                                 print.paper.label(),
-                                if pages == 1 { "" } else { "s" }
+                                if print.backs && !state.duplex() { " · no back.png, so no back pages" } else { "" }
                             )),
                     )
                     .child(div().flex_1())
@@ -572,8 +603,23 @@ impl CardTab {
                 .bg(colors.element_background)
                 .into_any_element(),
         };
+        // A double-faced card's back, as the PDF prints it.
+        let back = card.filter(|card| card.sides() > 1).map(|card| {
+            let slot = format!("pick-back:{}", entry.card);
+            crate::card_image::view_side(card, &set, &root, THUMB_WIDTH, 1, slot, window, cx)
+        });
         let name: SharedString = card.map_or(entry.card.clone(), |c| c.name.clone()).into();
         let detail = match card {
+            Some(card) if card.sides() > 1 => format!(
+                "{} · back: {}, {}",
+                card.type_line.clone().unwrap_or_default(),
+                card::face_edit::label(card, 1),
+                if state.duplex() {
+                    "printed behind its front"
+                } else {
+                    "printed as a card of its own after each copy"
+                }
+            ),
             Some(card) => card.type_line.clone().unwrap_or_default(),
             None if exists => "Invalid TOML — skipped when printing".into(),
             None => format!("No file cards/{}.toml — skipped when printing", entry.card),
@@ -672,7 +718,7 @@ impl CardTab {
                     .text_color(colors.text_placeholder)
                     .child(format!("{}", ix + 1)),
             )
-            .child(div().flex_none().child(thumb))
+            .child(div().flex_none().flex().flex_row().gap_1().child(thumb).children(back))
             .child(
                 div()
                     .flex()

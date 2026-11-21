@@ -12,6 +12,7 @@
 pub mod bleed;
 pub mod layout;
 mod pdf;
+pub mod places;
 
 use std::path::{Path, PathBuf};
 
@@ -25,9 +26,10 @@ pub struct PlanCard {
     pub name: String,
     pub card: Card,
     pub count: u32,
-    /// The art versions printed, in order ([`card::art_versions::printed_art`]);
-    /// the copies cycle through them. Empty when the card has no art.
-    pub arts: Vec<String>,
+    /// Each side's art versions printed, in order ([`places::side_arts`]):
+    /// `arts[0]` the front's, then a double-faced card's back's; the
+    /// copies cycle through them. Empty when a side has no art.
+    pub arts: Vec<Vec<String>>,
 }
 
 /// What a PDF will hold, before anything is drawn.
@@ -65,10 +67,17 @@ fn index_of<'a>(image: Image<'a>, images: &mut Vec<Image<'a>>) -> usize {
 pub type Image<'a> = (usize, Option<&'a str>, usize);
 
 impl Plan {
+    /// What each place on the front pages shows ([`places::places`], as
+    /// the Pick Order tab's previews count them).
+    pub fn places(&self) -> Vec<places::Place> {
+        let items: Vec<(u32, Option<&Card>)> = self.cards.iter().map(|c| (c.count, Some(&c.card))).collect();
+        places::places(&items, self.settings.order, self.settings.seed, self.duplex())
+    }
+
     /// How many cards are printed: every copy, and without duplex backs
     /// each double-faced card's back as a card of its own.
     pub fn total(&self) -> usize {
-        self.cards.iter().map(|card| card.count as usize * self.separate_sides(&card.card)).sum()
+        self.places().len()
     }
 
     /// Whether backs are printed on back pages (`backs`, with a card back
@@ -77,20 +86,14 @@ impl Plan {
         self.back.is_some()
     }
 
-    /// How many fronts a copy of `card` takes: its sides when its backs
-    /// aren't printed behind it, else 1.
-    fn separate_sides(&self, card: &Card) -> usize {
-        if self.duplex() { 1 } else { card.sides() }
-    }
-
     /// Pages of fronts.
     pub fn front_pages(&self) -> usize {
-        self.total().div_ceil(layout::PER_PAGE)
+        places::front_pages(self.total())
     }
 
     /// Pages in the PDF: fronts, and as many backs.
     pub fn pages(&self) -> usize {
-        self.front_pages() * if self.back.is_some() { 2 } else { 1 }
+        places::page_count(self.total(), self.duplex())
     }
 
     /// The cards in print order, one per copy: the pick order, or print
@@ -101,32 +104,28 @@ impl Plan {
         pickorder::sheets::sequence(&items, self.settings.order, self.settings.seed)
     }
 
+    /// The art of side `side` of copy `copy` of card `card`.
+    fn art(&self, card: usize, side: usize, copy: usize) -> Option<&str> {
+        self.cards[card].arts.get(side).and_then(|arts| card::art_versions::art_for_copy(arts, copy))
+    }
+
     /// Each slot's card and art: copies of a card cycle through its
     /// printed art versions ([`card::art_versions::art_for_copy`]).
     pub fn slot_arts(&self) -> Vec<(usize, Option<&str>)> {
-        let mut copies = vec![0; self.cards.len()];
-        self.slots()
-            .into_iter()
-            .map(|card| {
-                let copy = copies[card];
-                copies[card] += 1;
-                (card, card::art_versions::art_for_copy(&self.cards[card].arts, copy))
-            })
-            .collect()
+        let copies = pickorder::sheets::copy_numbers(&self.slots());
+        self.slots().into_iter().zip(copies).map(|(card, copy)| (card, self.art(card, 0, copy))).collect()
     }
 
-    /// What each place on the front pages shows: the slots' cards and art,
-    /// each double-faced card's back right after its front when there are
-    /// no duplex backs.
+    /// What each place on the front pages shows: the places' cards, art
+    /// and sides ([`Plan::places`]).
     pub fn printed(&self) -> Vec<Image<'_>> {
-        let mut printed = Vec::new();
-        for (card, art) in self.slot_arts() {
-            printed.push((card, art, 0));
-            for side in 1..self.separate_sides(&self.cards[card].card) {
-                printed.push((card, None, side));
-            }
-        }
-        printed
+        self.places().into_iter().map(|p| (p.item, self.art(p.item, p.side, p.copy), p.side)).collect()
+    }
+
+    /// What goes behind each place with duplex backs: a double-faced
+    /// card's back side, with its art for that copy.
+    fn behind(&self) -> Vec<Option<Image<'_>>> {
+        self.places().into_iter().map(|p| p.back.map(|side| (p.item, self.art(p.item, side, p.copy), side))).collect()
     }
 
     /// The different images to draw in the order first printed, and each
@@ -135,14 +134,9 @@ impl Plan {
     /// ([`Plan::back_images`]).
     pub fn images(&self) -> (Vec<Image<'_>>, Vec<usize>) {
         let mut images: Vec<Image> = Vec::new();
-        let printed = self.printed();
-        let slots = printed.iter().map(|&image| index_of(image, &mut images)).collect();
-        if self.duplex() {
-            for &(card, _, _) in &printed {
-                if self.cards[card].card.sides() > 1 {
-                    index_of((card, None, 1), &mut images);
-                }
-            }
+        let slots = self.printed().into_iter().map(|image| index_of(image, &mut images)).collect();
+        for back in self.behind().into_iter().flatten() {
+            index_of(back, &mut images);
         }
         (images, slots)
     }
@@ -151,15 +145,7 @@ impl Plan {
     /// of its back side among `images` for a double-faced card, else
     /// `None` (the card back).
     pub fn back_images(&self, images: &[Image<'_>]) -> Vec<Option<usize>> {
-        self.printed()
-            .into_iter()
-            .map(|(card, _, _)| {
-                let back = (card, None, 1);
-                (self.duplex() && self.cards[card].card.sides() > 1)
-                    .then(|| images.iter().position(|image| *image == back))
-                    .flatten()
-            })
-            .collect()
+        self.behind().into_iter().map(|back| back.and_then(|back| images.iter().position(|i| *i == back))).collect()
     }
 
     /// The summary shown before writing: one line of numbers, then what is
@@ -236,7 +222,7 @@ pub fn plan(root: &Path, settings: Option<PrintSettings>) -> anyhow::Result<Plan
         let Ok(text) = std::fs::read_to_string(&path) else { continue };
         match Card::from_toml(&text) {
             Ok(card) => {
-                let arts = card::art_versions::printed_art(root, &card);
+                let arts = places::side_arts(root, &card);
                 cards.push(PlanCard { name: entry.card.clone(), card, count: entry.count, arts })
             }
             Err(err) => skipped.push(format!("{}: invalid TOML ({})", entry.card, err.message().trim())),

@@ -79,7 +79,7 @@ fn copies_cycle_through_the_printed_art_versions() {
     std::fs::write(root.join("pickorder.toml"), "cards = [\"4 bolt\", \"1 think\"]\n").unwrap();
 
     let plan = print::plan(root, None).unwrap();
-    assert_eq!(plan.cards[0].arts, ["art/bolt.png", "art/Bolt—3.png"]);
+    assert_eq!(plan.cards[0].arts, [["art/bolt.png", "art/Bolt—3.png"]]);
     let arts: Vec<_> = plan.slot_arts().into_iter().map(|(card, art)| (card, art.map(str::to_string))).collect();
     let (v1, v3) = (Some("art/bolt.png".to_string()), Some("art/Bolt—3.png".to_string()));
     assert_eq!(arts, [(0, v1.clone()), (0, v3.clone()), (0, v1), (0, v3), (1, None)]);
@@ -165,4 +165,32 @@ fn prints_a_double_faced_cards_back_after_it_or_behind_it() {
     assert_eq!(page_count(&bytes), 2);
     // Front, back side and bolt, and the card back.
     assert_eq!(bytes.windows(9).filter(|w| w == b"/DCTDecod").count(), 4);
+}
+
+#[test]
+fn a_back_faces_copies_cycle_through_its_own_printed_art() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fixture(root);
+    std::fs::create_dir(root.join("art")).unwrap();
+    for (file, rgb) in [("aberration.png", [200, 30, 30]), ("aberration-2.png", [30, 200, 30])] {
+        image::RgbImage::from_pixel(40, 30, image::Rgb(rgb)).save(root.join("art").join(file)).unwrap();
+    }
+    std::fs::write(
+        root.join("cards/delver.toml"),
+        "name = \"Delver\"\nlayout = \"transform\"\n\n[[faces]]\nname = \"Aberration\"\nprinted_art = [1, 2]\n",
+    )
+    .unwrap();
+    std::fs::write(root.join("pickorder.toml"), "cards = [\"2 delver\"]\n").unwrap();
+    let plan = print::plan(root, None).unwrap();
+    let backs: Vec<_> = plan.printed().into_iter().filter(|image| image.2 == 1).map(|image| image.1).collect();
+    assert_eq!(backs, [Some("art/aberration.png"), Some("art/aberration-2.png")]);
+
+    // Behind their fronts with duplex backs, still cycling.
+    image::RgbaImage::from_pixel(63, 88, image::Rgba([20, 20, 120, 255])).save(root.join("back.png")).unwrap();
+    std::fs::write(root.join("pickorder.toml"), "cards = [\"2 delver\"]\n\n[print]\nbacks = true\n").unwrap();
+    let plan = print::plan(root, None).unwrap();
+    let (images, _) = plan.images();
+    let behind: Vec<_> = plan.back_images(&images).into_iter().map(|ix| images[ix.unwrap()].1).collect();
+    assert_eq!(behind, [Some("art/aberration.png"), Some("art/aberration-2.png")]);
 }

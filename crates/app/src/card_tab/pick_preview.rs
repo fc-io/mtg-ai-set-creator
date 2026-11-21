@@ -3,7 +3,11 @@
 //! times in the print order, `card::pickorder::sheets::sequence`, its
 //! copies cycling through its printed art versions as in the
 //! PDF: `card::art_versions::art_for_copy`), page by page on the app's background, without the paper, bleed
-//! or crop marks. In the pick order, dragging a card moves its item, every copy with it,
+//! or crop marks. Double-faced cards' backs are placed by the PDF's rule
+//! (`print::places`): with back pages (`backs` and a `back.png`) each page
+//! is followed by its back page, mirrored as it prints, the backs behind
+//! their fronts and the card back behind the rest; without them each
+//! copy's back follows it as a card of its own. In the pick order, dragging a card moves its item, every copy with it,
 //! before or after the item it is dropped on (print sheets don't drag); a click opens the card's
 //! tab; hovering shows its name and count with − and +. Changes go
 //! through the same text edits as the List ([`CardTab::edit_pick`]).
@@ -65,14 +69,10 @@ impl Render for DraggedCard {
     }
 }
 
-/// Each printed copy's item, in print order (the pick order or print
-/// sheets, by the same function as the PDF): only items with copies and a
-/// card that reads, as Print… skips the rest.
+/// Each place's item, in print order ([`PickState::places`], the PDF's
+/// rule): a double-faced card's back printed apart takes its item too.
 fn printed_slots(state: &PickState) -> Vec<usize> {
-    let items: Vec<(u32, Option<&card::Card>)> =
-        state.order.entries.iter().map(|entry| (entry.count, state.cards.get(&entry.card))).collect();
-    let print = &state.order.print;
-    pickorder::sheets::sequence(&items, print.order, print.seed)
+    state.places().iter().map(|place| place.item).collect()
 }
 
 impl CardTab {
@@ -85,57 +85,93 @@ impl CardTab {
                 .child("pickorder.toml doesn't parse yet; switch to TOML in the toolbar to fix it.")
                 .into_any_element();
         };
-        let slots = printed_slots(state);
-        let copies = pickorder::sheets::copy_numbers(&slots);
+        let places = state.places();
+        let slots: Vec<usize> = places.iter().map(|place| place.item).collect();
+        let duplex = state.duplex();
         let print = &state.order.print;
         let sheets = print.order == PrintOrder::Sheets;
         let width = BASE_WIDTH * self.sheet_zoom;
         let height = width * (layout::CARD_H / layout::CARD_W);
         let gap = (width * (print.gap_mm / layout::CARD_W)).max(MIN_GAP);
         let pages = layout::pages(&slots);
-        let page_count = pages.len();
+        let page_count = print::places::page_count(places.len(), duplex);
         let paper = print.paper.label();
         // A drag that ended outside the preview leaves no line behind.
         let drop = if cx.has_active_drag() { self.sheet.drop } else { None };
         let line = drop.map(|d| (d.slot, d.right));
 
+        let empty = || {
+            div()
+                .w(width)
+                .h(height)
+                .rounded(width * 0.05)
+                .border_1()
+                .border_color(colors.border_variant.opacity(0.5))
+                .into_any_element()
+        };
+        let page_label = |number: usize, what: &str| {
+            div()
+                .text_size(theme::TEXT_UI_SM_SIZE)
+                .text_color(colors.text_placeholder)
+                .child(format!("Page {number} of {page_count} · {paper}{what}"))
+        };
         let page_views: Vec<AnyElement> = pages
             .iter()
             .enumerate()
-            .map(|(page, page_slots)| {
+            .flat_map(|(page, page_slots)| {
                 let rows = (0..layout::ROWS).map(|row| {
                     div().flex().flex_row().gap(gap).children((0..COLUMNS).map(|column| {
                         let cell = row * COLUMNS + column;
                         let slot = page * PER_PAGE + cell;
                         match page_slots.get(cell) {
-                            Some(&item) => {
-                                // Which copy of its card the slot is: copies cycle through the printed art.
-                                let copy = copies[slot];
-                                self.render_slot(state, slot, item, copy, width, height, gap, line, sheets, window, cx)
-                            }
-                            None => div()
-                                .w(width)
-                                .h(height)
-                                .rounded(width * 0.05)
-                                .border_1()
-                                .border_color(colors.border_variant.opacity(0.5))
-                                .into_any_element(),
+                            Some(_) => self.render_slot(
+                                state,
+                                slot,
+                                places[slot],
+                                width,
+                                height,
+                                gap,
+                                line,
+                                sheets,
+                                window,
+                                cx,
+                            ),
+                            None => empty(),
                         }
                     }))
                 });
-                div()
+                let number = if duplex { page * 2 + 1 } else { page + 1 };
+                let front = div()
                     .flex()
                     .flex_col()
                     .flex_none()
                     .gap(gap)
-                    .child(
-                        div()
-                            .text_size(theme::TEXT_UI_SM_SIZE)
-                            .text_color(colors.text_placeholder)
-                            .child(format!("Page {} of {page_count} · {paper}", page + 1)),
-                    )
+                    .child(page_label(number, if duplex { " · fronts" } else { "" }))
                     .children(rows)
-                    .into_any_element()
+                    .into_any_element();
+                // The back page: each place's back mirrored left to right,
+                // as it prints for duplex flipped on the long edge.
+                let back = duplex.then(|| {
+                    let rows = (0..layout::ROWS).map(|row| {
+                        div().flex().flex_row().gap(gap).children((0..COLUMNS).map(|column| {
+                            let cell = row * COLUMNS + (COLUMNS - 1 - column);
+                            let slot = page * PER_PAGE + cell;
+                            match page_slots.get(cell) {
+                                Some(_) => self.render_back(state, slot, places[slot], width, height, window, cx),
+                                None => empty(),
+                            }
+                        }))
+                    });
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_none()
+                        .gap(gap)
+                        .child(page_label(number + 1, " · backs, mirrored"))
+                        .children(rows)
+                        .into_any_element()
+                });
+                std::iter::once(front).chain(back)
             })
             .collect();
 
@@ -157,7 +193,18 @@ impl CardTab {
             }))
             .child(header)
             .child(div().px_4().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(format!(
-                "{}{}",
+                "{1}{0}{2}",
+                if duplex {
+                    " Each page is followed by its back page as it prints: double-faced cards' backs behind \
+                     their fronts, the card back behind the rest."
+                        .to_string()
+                } else if places.iter().any(|place| place.side > 0) {
+                    " Double-faced cards' backs follow each copy as cards of their own (no back pages: turn on \
+                     Backs and add a back.png to print them behind)."
+                        .to_string()
+                } else {
+                    String::new()
+                },
                 if sheets {
                     format!(
                         "As printed, without paper or bleed: print sheets, seed {} (rares and mythics, uncommons, \
@@ -199,13 +246,61 @@ impl CardTab {
             .into_any_element()
     }
 
+    /// What prints behind `place` on a back page: its card's back side,
+    /// or the card back. A click opens the card.
+    #[allow(clippy::too_many_arguments)]
+    fn render_back(
+        &self,
+        state: &PickState,
+        slot: usize,
+        place: print::places::Place,
+        width: Pixels,
+        height: Pixels,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let entry: &Entry = &state.order.entries[place.item];
+        let Some(card) = state.cards.get(&entry.card) else {
+            return div().w(width).h(height).into_any_element();
+        };
+        let (set, root) = {
+            let project = self.project.read(cx);
+            (project.set.clone(), project.root.clone())
+        };
+        let image = match (place.back, &state.back) {
+            (Some(side), _) => {
+                let arts = print::places::side_arts(&root, card);
+                let art = arts.get(side).and_then(|arts| card::art_versions::art_for_copy(arts, place.copy));
+                let art = art.map(str::to_string);
+                let slot = format!("sheet-back:{slot}");
+                crate::card_image::view_side_with_art(card, &set, &root, width, art, side, slot, window, cx)
+            }
+            (None, Some(back)) => crate::live_image::file_img(back.clone(), cx)
+                .w(width)
+                .h(height)
+                .rounded(crate::card_image::corner_radius(width))
+                .object_fit(ObjectFit::Cover)
+                .into_any_element(),
+            (None, None) => div().w(width).h(height).into_any_element(),
+        };
+        let path = root.join(project::CARDS_DIR).join(format!("{}.toml", entry.card));
+        div()
+            .id(("sheet-back", slot))
+            .flex_none()
+            .w(width)
+            .h(height)
+            .cursor_pointer()
+            .on_click(cx.listener(move |_, _, _, cx| cx.emit(CardCommand::Open(path.clone()))))
+            .child(image)
+            .into_any_element()
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn render_slot(
         &self,
         state: &PickState,
         slot: usize,
-        item: usize,
-        copy: usize,
+        place: print::places::Place,
         width: Pixels,
         height: Pixels,
         gap: Pixels,
@@ -215,6 +310,7 @@ impl CardTab {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let colors = theme::colors(cx);
+        let item = place.item;
         let entry: &Entry = &state.order.entries[item];
         let Some(card) = state.cards.get(&entry.card) else {
             return div().w(width).h(height).into_any_element();
@@ -223,10 +319,13 @@ impl CardTab {
             let project = self.project.read(cx);
             (project.set.clone(), project.root.clone())
         };
-        let printed = card::art_versions::printed_art(&root, card);
-        let art = card::art_versions::art_for_copy(&printed, copy).map(str::to_string);
+        // Copies cycle through each side's printed art, as in the PDF.
+        let arts = print::places::side_arts(&root, card);
+        let art = arts.get(place.side).and_then(|arts| card::art_versions::art_for_copy(arts, place.copy));
+        let art = art.map(str::to_string);
+        let slot_id = format!("sheet:{slot}");
         let image =
-            crate::card_image::view_with_art(card, &set, &root, width, art, format!("sheet:{slot}"), window, cx);
+            crate::card_image::view_side_with_art(card, &set, &root, width, art, place.side, slot_id, window, cx);
         let name: SharedString = card.name.clone().into();
         let count = entry.count;
         let dragging = cx.has_active_drag();

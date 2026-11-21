@@ -5,9 +5,9 @@
 //! with a new seed, `--default` sets `order = "pick"`. Without `--limited`/`--default` it prints what
 //! the file holds.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use card::pickorder::{self, PickOrder, PrintOrder, limited};
+use card::pickorder::{self, PickOrder, PrintOrder, PrintSettings, limited};
 
 pub const USAGE: &str = "pickorder <set-dir> [--limited | --default] [--dry-run]";
 
@@ -55,7 +55,7 @@ fn try_run(args: &[String]) -> anyhow::Result<()> {
             let (order, warnings) = PickOrder::parse(&text).map_err(|err| anyhow::anyhow!(err))?;
             let print = order.print.clone();
             let summary = limited::LimitedSummary::new(order.limited, order.entries);
-            println!("{}: {}", path.display(), summary.line());
+            println!("{}: {}", path.display(), line(&root, &summary, &print));
             match print.order {
                 PrintOrder::Pick => println!("printed in the pick order"),
                 PrintOrder::Sheets => println!("printed in print sheets, seed {}", print.seed),
@@ -68,8 +68,12 @@ fn try_run(args: &[String]) -> anyhow::Result<()> {
         Mode::Limited => {
             let summary = limited::plan(&text, &limited::read_cards(&root)).map_err(|err| anyhow::anyhow!(err))?;
             let seed = pickorder::sheets::fresh_seed();
-            let line =
-                format!("limited default ({}): {}; print sheets, seed {seed}", summary.counts.label(), summary.line());
+            let print = PrintSettings { order: PrintOrder::Sheets, seed, ..current_print(&text) };
+            let line = format!(
+                "limited default ({}): {}; print sheets, seed {seed}",
+                summary.counts.label(),
+                line(&root, &summary, &print)
+            );
             let new = limited::apply(&text, &summary)
                 .and_then(|text| pickorder::set_print_order(&text, PrintOrder::Sheets, Some(seed)))
                 .map_err(|err| anyhow::anyhow!(err))?;
@@ -81,7 +85,8 @@ fn try_run(args: &[String]) -> anyhow::Result<()> {
             let new = pickorder::edit(&text, |list| *list = entries)
                 .and_then(|text| pickorder::set_print_order(&text, PrintOrder::Pick, None))
                 .map_err(|err| anyhow::anyhow!(err))?;
-            (new, format!("default (4× by name): {}", summary.line()))
+            let print = PrintSettings { order: PrintOrder::Pick, ..current_print(&text) };
+            (new, format!("default (4× by name): {}", line(&root, &summary, &print)))
         }
     };
     println!("{line}");
@@ -92,4 +97,23 @@ fn try_run(args: &[String]) -> anyhow::Result<()> {
         println!("wrote {}", path.display());
     }
     Ok(())
+}
+
+/// The file's `[print]` settings, or the defaults when it doesn't parse.
+fn current_print(text: &str) -> PrintSettings {
+    PickOrder::parse(text).map(|(order, _)| order.print).unwrap_or_default()
+}
+
+/// `10 cards (9 printed) · 23 copies · 3 pages`: the list, and what the
+/// PDF prints from it with `print`, backs and all
+/// ([`print::places::totals`], as the Pick Order tab counts).
+fn line(root: &Path, summary: &limited::LimitedSummary, print: &PrintSettings) -> String {
+    let totals = print::places::totals(root, &summary.entries, print);
+    format!(
+        "{} card{} ({} printed) · {}",
+        summary.cards,
+        if summary.cards == 1 { "" } else { "s" },
+        summary.printed,
+        totals.line()
+    )
 }
