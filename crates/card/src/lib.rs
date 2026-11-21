@@ -4,14 +4,15 @@
 //! ([`targets`]) and their presets ([`presets`]), placeholder art
 //! ([`art`]), the pick and print order ([`pickorder`]), matching art to
 //! cards by name ([`art_match`]), versions of a card's art
-//! ([`art_versions`]) and following
-//! files as they change ([`watch`]).
+//! ([`art_versions`]), per-card template part overrides
+//! ([`card_parts`]) and following files as they change ([`watch`]).
 //!
 //! The file format is documented in `docs/card-format.md`.
 
 pub mod art;
 pub mod art_match;
 pub mod art_versions;
+pub mod card_parts;
 pub mod cockatrice;
 pub mod history;
 mod card;
