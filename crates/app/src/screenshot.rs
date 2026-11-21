@@ -26,10 +26,7 @@ use gpui_kit::*;
 
 fn parse_point(arg: &str) -> Option<Point<Pixels>> {
     let (x, y) = arg.split_once('x')?;
-    Some(point(
-        px(x.trim().parse().ok()?),
-        px(y.trim().parse().ok()?),
-    ))
+    Some(point(px(x.trim().parse().ok()?), px(y.trim().parse().ok()?)))
 }
 
 fn dispatch(window: AnyWindowHandle, event: PlatformInput, cx: &mut AsyncApp) {
@@ -40,48 +37,24 @@ fn dispatch(window: AnyWindowHandle, event: PlatformInput, cx: &mut AsyncApp) {
 }
 
 fn mouse_move(position: Point<Pixels>, pressed_button: Option<MouseButton>) -> PlatformInput {
-    MouseMoveEvent {
-        position,
-        pressed_button,
-        modifiers: Modifiers::default(),
-    }
-    .to_platform_input()
+    MouseMoveEvent { position, pressed_button, modifiers: Modifiers::default() }.to_platform_input()
 }
 
 fn mouse_down(position: Point<Pixels>, button: MouseButton) -> PlatformInput {
-    MouseDownEvent {
-        button,
-        position,
-        modifiers: Modifiers::default(),
-        click_count: 1,
-        first_mouse: false,
-    }
-    .to_platform_input()
+    MouseDownEvent { button, position, modifiers: Modifiers::default(), click_count: 1, first_mouse: false }
+        .to_platform_input()
 }
 
 fn mouse_up(position: Point<Pixels>, button: MouseButton) -> PlatformInput {
-    MouseUpEvent {
-        button,
-        position,
-        modifiers: Modifiers::default(),
-        click_count: 1,
-    }
-    .to_platform_input()
+    MouseUpEvent { button, position, modifiers: Modifiers::default(), click_count: 1 }.to_platform_input()
 }
 
-pub fn run_script(
-    window: AnyWindowHandle,
-    workspace: Entity<crate::workspace::Workspace>,
-    cx: &mut App,
-) {
+pub fn run_script(window: AnyWindowHandle, workspace: Entity<crate::workspace::Workspace>, cx: &mut App) {
     let Ok(script) = env::var("MTG_SCREENSHOT_STEPS") else {
         return;
     };
-    let steps: Vec<String> = script
-        .split(',')
-        .map(|step| step.trim().to_string())
-        .filter(|step| !step.is_empty())
-        .collect();
+    let steps: Vec<String> =
+        script.split(',').map(|step| step.trim().to_string()).filter(|step| !step.is_empty()).collect();
     cx.spawn(async move |cx| {
         let mut cursor = point(px(0.), px(0.));
         for step in steps {
@@ -90,9 +63,7 @@ pub fn run_script(
             match (kind, position) {
                 ("wait", _) => {
                     let ms = arg.parse().unwrap_or(500);
-                    cx.background_executor()
-                        .timer(Duration::from_millis(ms))
-                        .await;
+                    cx.background_executor().timer(Duration::from_millis(ms)).await;
                 }
                 ("key", _) => {
                     let Ok(keystroke) = Keystroke::parse(arg) else {
@@ -133,9 +104,7 @@ pub fn run_script(
                         let t = i as f32 / 12.;
                         let at = point(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
                         dispatch(window, mouse_move(at, Some(MouseButton::Left)), cx);
-                        cx.background_executor()
-                            .timer(Duration::from_millis(16))
-                            .await;
+                        cx.background_executor().timer(Duration::from_millis(16)).await;
                     }
                     cursor = to;
                 }
@@ -188,10 +157,7 @@ pub fn run_script(
                             ch => ch.to_string(),
                         };
                         if let Ok(keystroke) = Keystroke::parse(&key) {
-                            let keystroke = Keystroke {
-                                key_char: (ch != '_').then(|| ch.to_string()),
-                                ..keystroke
-                            };
+                            let keystroke = Keystroke { key_char: (ch != '_').then(|| ch.to_string()), ..keystroke };
                             cx.update_window(window, |_, window, cx| {
                                 window.dispatch_keystroke(keystroke, cx);
                             })

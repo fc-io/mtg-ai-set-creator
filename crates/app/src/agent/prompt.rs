@@ -99,12 +99,7 @@ pub fn user_prompt(context: &AgentContext, history: &[(Role, String)], message: 
 
     match &context.active {
         Some((path, text)) => {
-            let _ = writeln!(
-                out,
-                "\n# The open card: {}\n```toml\n{}\n```",
-                file_name(path),
-                text.trim()
-            );
+            let _ = writeln!(out, "\n# The open card: {}\n```toml\n{}\n```", file_name(path), text.trim());
             if let Ok(card) = card::Card::from_toml(text) {
                 let lints = card::lint::lint(&card);
                 let found = if lints.is_empty() { "none".into() } else { card::lint::summary(&lints) };
@@ -115,10 +110,7 @@ pub fn user_prompt(context: &AgentContext, history: &[(Role, String)], message: 
     }
 
     let start = history.len().saturating_sub(HISTORY_MESSAGES);
-    let recent: Vec<_> = history[start..]
-        .iter()
-        .filter(|(role, _)| *role != Role::Error)
-        .collect();
+    let recent: Vec<_> = history[start..].iter().filter(|(role, _)| *role != Role::Error).collect();
     if !recent.is_empty() {
         out.push_str("\n# The conversation so far\n");
         for (role, text) in recent {
@@ -152,9 +144,7 @@ fn target_gaps(out: &mut String, context: &AgentContext) {
 }
 
 fn file_name(path: &Path) -> String {
-    path.file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default()
+    path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
 fn cut(text: &str, max: usize) -> String {

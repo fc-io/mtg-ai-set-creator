@@ -6,10 +6,8 @@ use image::{Rgba, RgbaImage};
 use crate::{Layout, RenderOptions, invalidate_template, render};
 
 fn island() -> Card {
-    Card::from_toml(
-        "name = \"Island\"\ntype_line = \"Basic Land — Island\"\nrules_text = \"({T}: Add {U}.)\"\n",
-    )
-    .unwrap()
+    Card::from_toml("name = \"Island\"\ntype_line = \"Basic Land — Island\"\nrules_text = \"({T}: Add {U}.)\"\n")
+        .unwrap()
 }
 
 fn solid(path: &Path, rgba: [u8; 4]) {
@@ -72,10 +70,7 @@ fn a_mana_override_draws_wherever_the_symbol_does() {
 fn a_layer_override_replaces_the_layer() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    let card = Card::from_toml(
-        "name = \"Shock\"\nmana_cost = \"{R}\"\ntype_line = \"Instant\"\n",
-    )
-    .unwrap();
+    let card = Card::from_toml("name = \"Shock\"\nmana_cost = \"{R}\"\ntype_line = \"Instant\"\n").unwrap();
     let before = middle(&card, root);
     solid(&root.join("template/cards/textbox_Shock.png"), [10, 20, 30, 255]);
     assert_eq!(middle(&card, root), [10, 20, 30, 255]);
@@ -88,7 +83,8 @@ fn available_parts_and_their_sources() {
     let root = dir.path();
     let card = island();
     let parts = super::available(&card, root);
-    for part in ["frame", "border", "window", "title", "type", "textbox", "setsymbol", "landsymbol", "mana-t", "mana-u"] {
+    for part in ["frame", "border", "window", "title", "type", "textbox", "setsymbol", "landsymbol", "mana-t", "mana-u"]
+    {
         assert!(parts.contains(&part.to_string()), "{part} in {parts:?}");
     }
     assert!(!parts.contains(&"pt".to_string()) && !parts.contains(&"crown".to_string()));

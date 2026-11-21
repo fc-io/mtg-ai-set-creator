@@ -148,13 +148,7 @@ impl CardType {
     }
 }
 
-pub const RARITIES: [Rarity; 5] = [
-    Rarity::Common,
-    Rarity::Uncommon,
-    Rarity::Rare,
-    Rarity::Mythic,
-    Rarity::Special,
-];
+pub const RARITIES: [Rarity; 5] = [Rarity::Common, Rarity::Uncommon, Rarity::Rare, Rarity::Mythic, Rarity::Special];
 
 /// The mana curve's last column counts this mana value and up.
 pub const CURVE_MAX: usize = 7;
@@ -315,9 +309,6 @@ mod tests {
             card("Angel", "{3}{W}", "Creature — Angel"),
             card("Charm", "{W}{U}", "Instant"),
         ];
-        assert_eq!(
-            assign_collector_numbers(&cards),
-            ["006", "005", "002", "004", "001", "003"]
-        );
+        assert_eq!(assign_collector_numbers(&cards), ["006", "005", "002", "004", "001", "003"]);
     }
 }

@@ -27,11 +27,7 @@ impl OpenAiBackend {
         keys::get("OPENAI_API_KEY")?;
         let model = env_or("MTG_OPENAI_IMAGE_MODEL", DEFAULT_MODEL);
         let quality = env_or("MTG_ART_QUALITY", "medium");
-        Some(Self {
-            name: format!("OpenAI {model}"),
-            model,
-            quality,
-        })
+        Some(Self { name: format!("OpenAI {model}"), model, quality })
     }
 }
 
@@ -91,9 +87,7 @@ impl ArtBackend for OpenAiBackend {
         async move {
             let key = keys::get("OPENAI_API_KEY").ok_or_else(|| anyhow!("OPENAI_API_KEY isn't set"))?;
             let headers = [format!("Authorization: Bearer {key}")];
-            let response = process::post_json(URL, &headers, &body)
-                .await
-                .map_err(|err| anyhow!("OpenAI: {err:#}"))?;
+            let response = process::post_json(URL, &headers, &body).await.map_err(|err| anyhow!("OpenAI: {err:#}"))?;
             images(&response)
         }
         .boxed()

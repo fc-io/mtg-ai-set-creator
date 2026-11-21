@@ -72,27 +72,13 @@ fn tree(template: &Template, code: &str, diameter: f32) -> Option<std::sync::Arc
 /// The room round the symbol for its shadow, as a share of its size:
 /// left, top, right, bottom.
 fn padding(template: &Template) -> [f32; 4] {
-    let [dx, dy] = template
-        .manifest
-        .symbols
-        .cost_shadow
-        .map_or([0., 0.], |shadow| shadow.offset);
-    [
-        (0.01 - dx).max(0.04),
-        (0.01 - dy).max(0.),
-        (dx + 0.01).max(0.04),
-        (dy + 0.02).max(0.1),
-    ]
+    let [dx, dy] = template.manifest.symbols.cost_shadow.map_or([0., 0.], |shadow| shadow.offset);
+    [(0.01 - dx).max(0.04), (0.01 - dy).max(0.), (dx + 0.01).max(0.04), (dy + 0.02).max(0.1)]
 }
 
 /// The symbol rasterised `diameter` physical pixels across; returns the
 /// pixmap and the symbol's top left within it.
-pub fn render(
-    template: &Template,
-    symbol: &Symbol,
-    diameter: f32,
-    shadow: bool,
-) -> (Pixmap, (f32, f32)) {
+pub fn render(template: &Template, symbol: &Symbol, diameter: f32, shadow: bool) -> (Pixmap, (f32, f32)) {
     let pad = padding(template).map(|p| p * diameter);
     let origin = (pad[0], pad[1]);
     let key = (symbol.0.clone(), (diameter * 64.).round() as u32, shadow);
@@ -105,15 +91,8 @@ pub fn render(
     if let Some(tree) = tree(template, &symbol.0, diameter) {
         let size = tree.size();
         let k = diameter / size.width().max(size.height());
-        let (ox, oy) = (
-            pad[0] + (diameter - size.width() * k) / 2.,
-            pad[1] + (diameter - size.height() * k) / 2.,
-        );
-        resvg::render(
-            &tree,
-            Transform::from_scale(k, k).post_translate(ox, oy),
-            &mut shape.as_mut(),
-        );
+        let (ox, oy) = (pad[0] + (diameter - size.width() * k) / 2., pad[1] + (diameter - size.height() * k) / 2.);
+        resvg::render(&tree, Transform::from_scale(k, k).post_translate(ox, oy), &mut shape.as_mut());
     }
     let spec = &template.manifest.symbols;
     let out = match (shadow, spec.cost_shadow, spec.text_rim) {
@@ -121,39 +100,16 @@ pub fn render(
             let mut out = Pixmap::new(shape.width(), shape.height()).expect("a size");
             out.fill(rgba(cast.color.rgb, cast.color.alpha));
             let mut moved = Pixmap::new(shape.width(), shape.height()).expect("a size");
-            let paint = PixmapPaint {
-                quality: FilterQuality::Bilinear,
-                ..Default::default()
-            };
+            let paint = PixmapPaint { quality: FilterQuality::Bilinear, ..Default::default() };
             let (dx, dy) = (cast.offset[0] * diameter, cast.offset[1] * diameter);
-            moved.draw_pixmap(
-                0,
-                0,
-                shape.as_ref(),
-                &paint,
-                Transform::from_translate(dx, dy),
-                None,
-            );
+            moved.draw_pixmap(0, 0, shape.as_ref(), &paint, Transform::from_translate(dx, dy), None);
             out.apply_mask(&Mask::from_pixmap(moved.as_ref(), MaskType::Alpha));
-            out.draw_pixmap(
-                0,
-                0,
-                shape.as_ref(),
-                &PixmapPaint::default(),
-                Transform::identity(),
-                None,
-            );
+            out.draw_pixmap(0, 0, shape.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
             out
         }
         (false, _, Some(rim)) => {
             let mut out = shape.clone();
-            add_rim(
-                &mut out,
-                &shape,
-                rim.width * diameter,
-                rim.color.rgb,
-                rim.color.alpha,
-            );
+            add_rim(&mut out, &shape, rim.width * diameter, rim.color.rgb, rim.color.alpha);
             out
         }
         _ => shape,
@@ -167,33 +123,16 @@ pub fn render(
 fn add_rim(out: &mut Pixmap, shape: &Pixmap, width: f32, color: u32, alpha: f32) {
     let (w, h) = (shape.width() as i32, shape.height() as i32);
     let a = |x: i32, y: i32| -> u8 {
-        if x < 0 || y < 0 || x >= w || y >= h {
-            0
-        } else {
-            shape.pixels()[(y * w + x) as usize].alpha()
-        }
+        if x < 0 || y < 0 || x >= w || y >= h { 0 } else { shape.pixels()[(y * w + x) as usize].alpha() }
     };
     let mut offsets = Vec::new();
     for step in [width, width / 2.] {
         let d = step * std::f32::consts::FRAC_1_SQRT_2;
-        for (dx, dy) in [
-            (step, 0.),
-            (-step, 0.),
-            (0., step),
-            (0., -step),
-            (d, d),
-            (-d, d),
-            (d, -d),
-            (-d, -d),
-        ] {
+        for (dx, dy) in [(step, 0.), (-step, 0.), (0., step), (0., -step), (d, d), (-d, d), (d, -d), (-d, -d)] {
             offsets.push((dx.round() as i32, dy.round() as i32));
         }
     }
-    let (r, g, b) = (
-        ((color >> 16) & 0xff) as f32,
-        ((color >> 8) & 0xff) as f32,
-        (color & 0xff) as f32,
-    );
+    let (r, g, b) = (((color >> 16) & 0xff) as f32, ((color >> 8) & 0xff) as f32, (color & 0xff) as f32);
     let pixels = out.pixels_mut();
     for y in 0..h {
         for x in 0..w {
@@ -201,33 +140,22 @@ fn add_rim(out: &mut Pixmap, shape: &Pixmap, width: f32, color: u32, alpha: f32)
             if here == 0 {
                 continue;
             }
-            let shrunk = offsets
-                .iter()
-                .map(|(dx, dy)| a(x + dx, y + dy))
-                .min()
-                .unwrap_or(0)
-                .min(here);
+            let shrunk = offsets.iter().map(|(dx, dy)| a(x + dx, y + dy)).min().unwrap_or(0).min(here);
             let k = (here as f32 - shrunk as f32) / 255. * alpha;
             if k <= 0. {
                 continue;
             }
             let i = (y * w + x) as usize;
             let p = pixels[i];
-            let over =
-                |src: f32, dst: u8| (src * k + dst as f32 * (1. - k)).round().clamp(0., 255.) as u8;
+            let over = |src: f32, dst: u8| (src * k + dst as f32 * (1. - k)).round().clamp(0., 255.) as u8;
             let pa = p.alpha();
             let (nr, ng, nb) = (
                 over(r * pa as f32 / 255., p.red()),
                 over(g * pa as f32 / 255., p.green()),
                 over(b * pa as f32 / 255., p.blue()),
             );
-            pixels[i] = resvg::tiny_skia::PremultipliedColorU8::from_rgba(
-                nr.min(pa),
-                ng.min(pa),
-                nb.min(pa),
-                pa,
-            )
-            .unwrap_or(p);
+            pixels[i] =
+                resvg::tiny_skia::PremultipliedColorU8::from_rgba(nr.min(pa), ng.min(pa), nb.min(pa), pa).unwrap_or(p);
         }
     }
 }
@@ -249,8 +177,8 @@ mod tests {
     fn every_kind_renders() {
         let template = Template::builtin();
         for code in [
-            "W", "U", "B", "R", "G", "C", "X", "S", "T", "Q", "E", "0", "7", "12", "20", "W/U",
-            "U/W", "2/R", "G/P", "B/G/P", "H",
+            "W", "U", "B", "R", "G", "C", "X", "S", "T", "Q", "E", "0", "7", "12", "20", "W/U", "U/W", "2/R", "G/P",
+            "B/G/P", "H",
         ] {
             let (pixmap, _) = render(&template, &Symbol(code.into()), 35., true);
             let painted = pixmap.pixels().iter().filter(|p| p.alpha() > 0).count();

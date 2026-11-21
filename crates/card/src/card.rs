@@ -32,11 +32,7 @@ pub struct Card {
     /// The set symbol's text; the set's code when left out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub set_symbol: Option<String>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "string_or_number"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "string_or_number")]
     pub collector_number: Option<String>,
     /// The image, relative to the project folder: `art/serra_angel.png`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -62,24 +58,12 @@ pub struct Card {
     /// Italic text under the rules text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flavor_text: Option<String>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "string_or_number"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "string_or_number")]
     pub power: Option<String>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "string_or_number"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "string_or_number")]
     pub toughness: Option<String>,
     /// A planeswalker's starting loyalty, shown in place of P/T.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "string_or_number"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "string_or_number")]
     pub loyalty: Option<String>,
     /// The draft archetypes the card is for, as colour pairs: `["WU"]`.
     /// A single string works too.
@@ -226,10 +210,7 @@ impl Rarity {
 impl Card {
     /// A card named `name` with nothing else set.
     pub fn named(name: impl Into<String>) -> Self {
-        Self {
-            name: name.into(),
-            ..Default::default()
-        }
+        Self { name: name.into(), ..Default::default() }
     }
 
     /// Parses a card file's text.
@@ -273,10 +254,7 @@ impl Card {
     }
 
     pub fn rarity(&self) -> Rarity {
-        self.rarity
-            .as_deref()
-            .and_then(Rarity::parse)
-            .unwrap_or(Rarity::Common)
+        self.rarity.as_deref().and_then(Rarity::parse).unwrap_or(Rarity::Common)
     }
 
     /// Whether the card shows a power/toughness box.

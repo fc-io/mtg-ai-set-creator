@@ -40,11 +40,7 @@ pub fn zoomed_out(factor: f32) -> f32 {
 /// The next multiple of [`STEP`] in `direction`, so 105% goes to 110%.
 fn step(factor: f32, direction: f32) -> f32 {
     let steps = factor / STEP;
-    let next = if direction > 0. {
-        (steps + 0.01).floor() + 1.
-    } else {
-        (steps - 0.01).ceil() - 1.
-    };
+    let next = if direction > 0. { (steps + 0.01).floor() + 1. } else { (steps - 0.01).ceil() - 1. };
     next * STEP
 }
 

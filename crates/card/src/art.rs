@@ -60,12 +60,7 @@ pub fn placeholder(seed: &str, frame: Frame) -> RgbImage {
     let (dx, dy) = (angle.cos(), angle.sin());
     let circles: Vec<(f32, f32, f32, f32)> = (0..7)
         .map(|_| {
-            (
-                rng.next() * WIDTH as f32,
-                rng.next() * HEIGHT as f32,
-                40. + rng.next() * 160.,
-                rng.next() * 0.5 - 0.15,
-            )
+            (rng.next() * WIDTH as f32, rng.next() * HEIGHT as f32, 40. + rng.next() * 160., rng.next() * 0.5 - 0.15)
         })
         .collect();
     RgbImage::from_fn(WIDTH, HEIGHT, |x, y| {
@@ -110,27 +105,13 @@ fn rotate_hue(rgb: [u8; 3], degrees: f32) -> [u8; 3] {
     let [r, g, b] = rgb.map(|c| c as f32);
     // The standard luminance-preserving hue rotation matrix.
     let rows = [
-        [
-            (0.213, 0.787, -0.213),
-            (0.715, -0.715, -0.715),
-            (0.072, -0.072, 0.928),
-        ],
-        [
-            (0.213, -0.213, 0.143),
-            (0.715, 0.285, 0.140),
-            (0.072, -0.072, -0.283),
-        ],
-        [
-            (0.213, -0.213, -0.787),
-            (0.715, -0.715, 0.715),
-            (0.072, 0.928, 0.072),
-        ],
+        [(0.213, 0.787, -0.213), (0.715, -0.715, -0.715), (0.072, -0.072, 0.928)],
+        [(0.213, -0.213, 0.143), (0.715, 0.285, 0.140), (0.072, -0.072, -0.283)],
+        [(0.213, -0.213, -0.787), (0.715, -0.715, 0.715), (0.072, 0.928, 0.072)],
     ];
     rows.map(|row| {
         let weight = |(lum, c, s): (f32, f32, f32)| lum + c * cos + s * sin;
-        (r * weight(row[0]) + g * weight(row[1]) + b * weight(row[2]))
-            .round()
-            .clamp(0., 255.) as u8
+        (r * weight(row[0]) + g * weight(row[1]) + b * weight(row[2])).round().clamp(0., 255.) as u8
     })
 }
 
@@ -144,12 +125,7 @@ pub fn write_placeholder(path: &Path, seed: &str, frame: Frame) -> anyhow::Resul
 }
 
 /// Writes [`placeholder_version`] `version` as a PNG at `path`.
-pub fn write_placeholder_version(
-    path: &Path,
-    seed: &str,
-    frame: Frame,
-    version: u32,
-) -> anyhow::Result<()> {
+pub fn write_placeholder_version(path: &Path, seed: &str, frame: Frame, version: u32) -> anyhow::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }

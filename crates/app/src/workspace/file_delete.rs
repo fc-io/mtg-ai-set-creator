@@ -80,7 +80,8 @@ impl Workspace {
             })
             .collect();
         // An art file's card, by the first card it changes.
-        let card_name = fixes.first().and_then(|(_, before, _)| card::Card::from_toml(before).ok()).map(|card| card.name);
+        let card_name =
+            fixes.first().and_then(|(_, before, _)| card::Card::from_toml(before).ok()).map(|card| card.name);
         if let Err(err) = self.archive_path(&path, card_name, fixups, window, cx) {
             self.notice = Some(format!("Couldn't delete: {err:#}").into());
             cx.notify();
@@ -103,19 +104,27 @@ impl Workspace {
             n => format!("Archive {rel}, update {n} cards"),
         };
         self.commit_history(Some(message), cx);
-        self.notice = Some(match fixes.len() {
-            0 => format!("Moved {} to the archive", file_name(&path)),
-            1 => format!("Moved {} to the archive and updated 1 card", file_name(&path)),
-            n => format!("Moved {} to the archive and updated {n} cards", file_name(&path)),
-        }
-        .into());
+        self.notice = Some(
+            match fixes.len() {
+                0 => format!("Moved {} to the archive", file_name(&path)),
+                1 => format!("Moved {} to the archive and updated 1 card", file_name(&path)),
+                n => format!("Moved {} to the archive and updated {n} cards", file_name(&path)),
+            }
+            .into(),
+        );
         self.refresh_entries_from(cx);
         cx.notify();
     }
 
     /// Renames a file that isn't a card to `new_stem` plus its extension,
     /// pointing the cards whose `art` named it at the new name.
-    pub(super) fn rename_project_file(&mut self, path: &Path, new_stem: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn rename_project_file(
+        &mut self,
+        path: &Path,
+        new_stem: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let root = self.root(cx);
         let ext = path.extension().map(|ext| format!(".{}", ext.to_string_lossy())).unwrap_or_default();
         let stem = new_stem.trim();
@@ -143,10 +152,8 @@ impl Workspace {
                 Some(tab) => tab.read(cx).text(cx).to_string(),
                 None => std::fs::read_to_string(&card).unwrap_or_default(),
             };
-            let points_here = card::Card::from_toml(&text)
-                .ok()
-                .and_then(|card| card.art)
-                .is_some_and(|art| art.trim() == from_rel);
+            let points_here =
+                card::Card::from_toml(&text).ok().and_then(|card| card.art).is_some_and(|art| art.trim() == from_rel);
             if points_here {
                 self.write_text(&card, &files::set_string_field(&text, "art", &to_rel), window, cx);
                 updated += 1;
@@ -158,10 +165,12 @@ impl Workspace {
         while let Some(ix) = self.tabs.iter().position(|tab| tab.path(cx) == path) {
             self.close_tab(ix, window, cx);
         }
-        self.notice = Some(match updated {
-            0 => format!("Renamed to {}", file_name(&to)),
-            n => format!("Renamed to {} and pointed {n} card(s) at it", file_name(&to)),
-        }
-        .into());
+        self.notice = Some(
+            match updated {
+                0 => format!("Renamed to {}", file_name(&to)),
+                n => format!("Renamed to {} and pointed {n} card(s) at it", file_name(&to)),
+            }
+            .into(),
+        );
     }
 }

@@ -13,8 +13,8 @@ use crate::text::{Face, fonts, rich};
 
 /// Every symbol kind the renderer draws.
 pub const SYMBOLS: [&str; 32] = [
-    "W", "U", "B", "R", "G", "C", "S", "T", "Q", "E", "0", "1", "2", "7", "10", "16", "20", "X",
-    "Y", "Z", "W/U", "U/B", "B/R", "R/G", "G/W", "2/W", "2/R", "W/P", "G/P", "B/G/P", "R/W/P", "H",
+    "W", "U", "B", "R", "G", "C", "S", "T", "Q", "E", "0", "1", "2", "7", "10", "16", "20", "X", "Y", "Z", "W/U",
+    "U/B", "B/R", "R/G", "G/W", "2/W", "2/R", "W/P", "G/P", "B/G/P", "R/W/P", "H",
 ];
 
 const LINES: [&str; 5] = [
@@ -39,23 +39,13 @@ pub fn symbol_sheet_with(template: &Template, scale: u32) -> RgbaImage {
     let grid_h = 2. * rows as f32 * cell;
     let height = grid_h + 70. + LINES.len() as f32 * 56. * 1.4;
     let mut canvas = Canvas::new(744, height.ceil() as u32, s);
-    let all = Box2 {
-        x: 0.,
-        y: 0.,
-        w: 744.,
-        h: height.ceil(),
-    };
+    let all = Box2 { x: 0., y: 0., w: 744., h: height.ceil() };
     canvas.fill(&crate::canvas::rounded(all, 0.), &solid(rgb(0xf3f1ec)));
     let x0 = (744. - columns as f32 * cell) / 2.;
     let mut fonts = fonts();
     fonts.use_template(template);
-    let mut draw = Draw {
-        canvas: &mut canvas,
-        fonts: &mut fonts,
-        template,
-        layout: Layout::m15(),
-        parts: &Default::default(),
-    };
+    let mut draw =
+        Draw { canvas: &mut canvas, fonts: &mut fonts, template, layout: Layout::m15(), parts: &Default::default() };
     for (pass, shadow) in [true, false].into_iter().enumerate() {
         for (i, code) in SYMBOLS.iter().enumerate() {
             let (column, row) = (i % columns, i / columns + pass * rows);
@@ -68,9 +58,7 @@ pub fn symbol_sheet_with(template: &Template, scale: u32) -> RgbaImage {
     // Each line at a card's largest and a typical shrunk rules size.
     for (i, line) in LINES.iter().enumerate() {
         let size = if i % 2 == 0 { 36. } else { 28. };
-        let shaped = draw
-            .fonts
-            .shape(&rich(line), Face::Rules, size, size * 1.1, Some(700.));
+        let shaped = draw.fonts.shape(&rich(line), Face::Rules, size, size * 1.1, Some(700.));
         draw.rich(&shaped, 22., y);
         y += shaped.height() + 14.;
     }

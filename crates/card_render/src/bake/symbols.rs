@@ -100,10 +100,7 @@ fn glyph_svg(code: &str, cx: f32, cy: f32, size: f32, fill: &str, bold: f32) -> 
     let k = size / w.max(h);
     let (bx, by) = ((b.x_min as f32 + w / 2.), (b.y_min as f32 + h / 2.));
     let stroke = if bold > 0. {
-        format!(
-            r#" stroke="{fill}" stroke-width="{}" stroke-linejoin="round""#,
-            bold / k
-        )
+        format!(r#" stroke="{fill}" stroke-width="{}" stroke-linejoin="round""#, bold / k)
     } else {
         String::new()
     };
@@ -138,23 +135,13 @@ pub fn is_thin(code: &str) -> bool {
 pub fn symbol_svg(symbol: &Symbol, bold: f32) -> String {
     let mut body = String::new();
     let glyph_svg = |code: &str, cx: f32, cy: f32, size: f32, fill: &str| {
-        glyph_svg(
-            code,
-            cx,
-            cy,
-            size,
-            fill,
-            if is_thin(code) { bold } else { 0. },
-        )
+        glyph_svg(code, cx, cy, size, fill, if is_thin(code) { bold } else { 0. })
     };
     let disc = |fill: &str| format!(r#"<circle cx="50" cy="50" r="50" fill="{fill}"/>"#);
     let half = |fill: &str, first: bool| {
         // Split along the top-right to bottom-left diagonal.
-        let d = if first {
-            "M85.36 14.64 A50 50 0 0 0 14.64 85.36 Z"
-        } else {
-            "M85.36 14.64 A50 50 0 0 1 14.64 85.36 Z"
-        };
+        let d =
+            if first { "M85.36 14.64 A50 50 0 0 0 14.64 85.36 Z" } else { "M85.36 14.64 A50 50 0 0 1 14.64 85.36 Z" };
         format!(r#"<path d="{d}" fill="{fill}"/>"#)
     };
     let letter = |color: ManaColor| color.letter().to_string();
@@ -203,9 +190,7 @@ pub fn symbol_svg(symbol: &Symbol, bold: f32) -> String {
             body += &glyph_svg(&symbol.0, 50., 50., 100. * glyph_share(&symbol.0), INK);
         }
     }
-    format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">{body}</svg>"#
-    )
+    format!(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">{body}</svg>"#)
 }
 
 /// Whether `symbol`'s SVG changes with `bold`.
@@ -219,9 +204,7 @@ mod tests {
 
     #[test]
     fn glyphs_exist_for_the_common_symbols() {
-        for code in [
-            "W", "U", "B", "R", "G", "C", "X", "S", "T", "Q", "P", "E", "1", "10", "16",
-        ] {
+        for code in ["W", "U", "B", "R", "G", "C", "X", "S", "T", "Q", "P", "E", "1", "10", "16"] {
             assert!(glyph(code).and_then(outline).is_some(), "{code}");
         }
     }

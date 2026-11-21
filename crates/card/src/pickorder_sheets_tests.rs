@@ -179,9 +179,8 @@ fn neighbours_on_a_page_differ_across_and_down() {
         let items = items(&pool);
         let slots = sequence(&items, PrintOrder::Sheets, seed);
         let colors: Vec<usize> = slots.iter().map(|&s| color(items[s].1.unwrap())).collect();
-        let same_above = (0..slots.len())
-            .filter(|&ix| ix % PER_PAGE >= COLUMNS && colors[ix - COLUMNS] == colors[ix])
-            .count();
+        let same_above =
+            (0..slots.len()).filter(|&ix| ix % PER_PAGE >= COLUMNS && colors[ix - COLUMNS] == colors[ix]).count();
         assert_eq!(same_above, 0, "seed {seed}");
     }
 }
@@ -230,8 +229,7 @@ fn a_packs_worth_of_commons_has_no_duplicates() {
         let pool = pool(30, 10, 5);
         let items = items(&pool);
         let slots = sequence(&items, PrintOrder::Sheets, seed);
-        let commons: Vec<usize> =
-            slots.iter().copied().filter(|&s| rarity_bucket(items[s].1.unwrap()) == 2).collect();
+        let commons: Vec<usize> = slots.iter().copied().filter(|&s| rarity_bucket(items[s].1.unwrap()) == 2).collect();
         assert_eq!(commons.len(), 180);
         for window in commons.windows(10) {
             let distinct: std::collections::HashSet<_> = window.iter().collect();

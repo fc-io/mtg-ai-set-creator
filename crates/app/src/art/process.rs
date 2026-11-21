@@ -73,12 +73,8 @@ pub async fn run_for(mut command: Command, input: Vec<u8>, timeout: Option<Durat
             stdout.read_to_end(&mut out)?;
             writer.join().ok();
             let errors = errors.join().unwrap_or_default();
-            let status = child
-                .lock()
-                .ok()
-                .and_then(|mut child| child.take())
-                .map(|mut child| child.wait())
-                .transpose()?;
+            let status =
+                child.lock().ok().and_then(|mut child| child.take()).map(|mut child| child.wait()).transpose()?;
             match status {
                 _ if timed_out.load(Ordering::Relaxed) => {
                     bail!("{program} took longer than {} s and was stopped", timeout.unwrap_or_default().as_secs())

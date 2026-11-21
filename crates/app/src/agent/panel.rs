@@ -34,12 +34,7 @@ struct Message {
 
 impl Message {
     fn new(role: Role, text: impl Into<SharedString>) -> Self {
-        Self {
-            role,
-            text: text.into(),
-            applied: Vec::new(),
-            undone: false,
-        }
+        Self { role, text: text.into(), applied: Vec::new(), undone: false }
     }
 }
 
@@ -71,20 +66,13 @@ impl AgentPanel {
         cx: &mut Context<Self>,
     ) -> Self {
         let composer = cx.new(|cx| {
-            TextareaState::new(window, cx)
-                .placeholder("Ask the agent…")
-                .submit_on_enter(true)
-                .auto_grow(1, 8)
+            TextareaState::new(window, cx).placeholder("Ask the agent…").submit_on_enter(true).auto_grow(1, 8)
         });
-        let subscriptions = vec![cx.subscribe_in(
-            &composer,
-            window,
-            |this, _, event: &InputEvent, window, cx| {
-                if let InputEvent::PressEnter { shift: false, .. } = event {
-                    this.send(window, cx);
-                }
-            },
-        )];
+        let subscriptions = vec![cx.subscribe_in(&composer, window, |this, _, event: &InputEvent, window, cx| {
+            if let InputEvent::PressEnter { shift: false, .. } = event {
+                this.send(window, cx);
+            }
+        })];
         let greeting = Message::new(Role::Agent, backend.greeting().to_string());
         Self {
             backend,
@@ -114,8 +102,7 @@ impl AgentPanel {
         if self.pending.is_some() {
             return;
         }
-        self.composer
-            .update(cx, |composer, cx| composer.set_value(prompt, window, cx));
+        self.composer.update(cx, |composer, cx| composer.set_value(prompt, window, cx));
         cx.defer_in(window, |this, window, cx| this.send(window, cx));
     }
 
@@ -144,30 +131,15 @@ impl AgentPanel {
         if message.is_empty() || self.pending.is_some() {
             return;
         }
-        let Some(context) = self
-            .workspace
-            .read_with(cx, |workspace, cx| workspace.agent_context(cx))
-            .ok()
-        else {
+        let Some(context) = self.workspace.read_with(cx, |workspace, cx| workspace.agent_context(cx)).ok() else {
             return;
         };
-        self.composer
-            .update(cx, |composer, cx| composer.set_value("", window, cx));
-        let history = self
-            .messages
-            .iter()
-            .skip(1)
-            .map(|message| (message.role, message.text.to_string()))
-            .collect();
+        self.composer.update(cx, |composer, cx| composer.set_value("", window, cx));
+        let history = self.messages.iter().skip(1).map(|message| (message.role, message.text.to_string())).collect();
         self.messages.push(Message::new(Role::User, message.clone()));
 
         let (stream, mut chunks) = futures::channel::mpsc::unbounded();
-        let reply = self.backend.reply(AgentRequest {
-            context,
-            message,
-            history,
-            stream: Some(stream),
-        });
+        let reply = self.backend.reply(AgentRequest { context, message, history, stream: Some(stream) });
         let reply = cx.background_spawn(reply);
         self.streamed.clear();
         self.pending = Some(cx.spawn_in(window, async move |this, cx| {
@@ -232,18 +204,12 @@ impl AgentPanel {
         cx.notify();
     }
 
-    fn receive(
-        &mut self,
-        reply: anyhow::Result<AgentReply>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn receive(&mut self, reply: anyhow::Result<AgentReply>, window: &mut Window, cx: &mut Context<Self>) {
         match reply {
             Ok(reply) => {
                 let mut message = Message::new(Role::Agent, reply.text);
-                let result = self.workspace.update(cx, |workspace, cx| {
-                    workspace.apply_agent_actions(reply.actions, window, cx)
-                });
+                let result =
+                    self.workspace.update(cx, |workspace, cx| workspace.apply_agent_actions(reply.actions, window, cx));
                 let failed = match result {
                     Ok(Ok(applied)) => {
                         message.applied = applied;
@@ -259,13 +225,10 @@ impl AgentPanel {
                     self.messages.push(Message::new(Role::Error, error));
                 }
                 if let Some(err) = failed {
-                    self.messages
-                        .push(Message::new(Role::Error, format!("Couldn't apply that: {err}")));
+                    self.messages.push(Message::new(Role::Error, format!("Couldn't apply that: {err}")));
                 }
             }
-            Err(err) => self
-                .messages
-                .push(Message::new(Role::Error, format!("The agent failed: {err:#}"))),
+            Err(err) => self.messages.push(Message::new(Role::Error, format!("The agent failed: {err:#}"))),
         }
         // Opening a card moves the focus to it; keep the conversation going.
         self.focus(window, cx);
@@ -307,9 +270,7 @@ impl AgentPanel {
             }))
             .child(format!("{} {}", applied.verb, self.relative(&applied.path)))
             .on_click(cx.listener(move |this, _, window, cx| {
-                this.workspace
-                    .update(cx, |workspace, cx| workspace.open_path(path.clone(), window, cx))
-                    .ok();
+                this.workspace.update(cx, |workspace, cx| workspace.open_path(path.clone(), window, cx)).ok();
             }))
     }
 
@@ -317,10 +278,8 @@ impl AgentPanel {
     fn undo(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
         let Some(message) = self.messages.get(ix).filter(|message| !message.undone) else { return };
         let applied = message.applied.clone();
-        let undone = self
-            .workspace
-            .update(cx, |workspace, cx| workspace.undo_agent_reply(&applied, window, cx))
-            .unwrap_or(0);
+        let undone =
+            self.workspace.update(cx, |workspace, cx| workspace.undo_agent_reply(&applied, window, cx)).unwrap_or(0);
         if let Some(message) = self.messages.get_mut(ix) {
             message.undone = true;
         }
@@ -331,10 +290,7 @@ impl AgentPanel {
     }
 
     fn render_undo(&self, ix: usize, message: &Message, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let undoable = message
-            .applied
-            .iter()
-            .any(|applied| applied.verb == "Created" || applied.before.is_some());
+        let undoable = message.applied.iter().any(|applied| applied.verb == "Created" || applied.before.is_some());
         if !undoable {
             return None;
         }
@@ -398,9 +354,7 @@ impl AgentPanel {
             .collect();
         let undo = self.render_undo(ix, message, cx);
         bubble(ix, message.role, &message.text, cx)
-            .when(!chips.is_empty(), |el| {
-                el.child(div().flex().flex_row().flex_wrap().gap_1().mt_1().children(chips))
-            })
+            .when(!chips.is_empty(), |el| el.child(div().flex().flex_row().flex_wrap().gap_1().mt_1().children(chips)))
             .when_some(undo, |el, undo| el.child(div().flex().mt_1().child(undo)))
     }
 
@@ -410,11 +364,7 @@ impl AgentPanel {
         let text = actions::visible_text(&self.streamed);
         let dots = div().flex().flex_row().items_center().gap_1().children((0..3).map(|dot| {
             let lit = self.dots % 4 == dot;
-            div()
-                .size(px(6.))
-                .rounded_full()
-                .bg(colors.text_muted)
-                .opacity(if lit { 1.0 } else { 0.3 })
+            div().size(px(6.)).rounded_full().bg(colors.text_muted).opacity(if lit { 1.0 } else { 0.3 })
         }));
         let status = div()
             .flex()
@@ -431,11 +381,7 @@ impl AgentPanel {
             } else {
                 "Writing"
             });
-        let el = if text.is_empty() {
-            div().id("agent-pending")
-        } else {
-            bubble(usize::MAX, Role::Agent, text, cx)
-        };
+        let el = if text.is_empty() { div().id("agent-pending") } else { bubble(usize::MAX, Role::Agent, text, cx) };
         el.child(div().mt_1().child(status))
     }
 }
@@ -449,17 +395,11 @@ fn bubble(ix: usize, role: Role, text: &str, cx: &App) -> Stateful<Div> {
         .flex()
         .flex_col()
         .when(user, |el| el.items_end())
-        .child(
-            div()
-                .text_size(theme::TEXT_UI_SM_SIZE)
-                .text_color(colors.text_placeholder)
-                .mb_0p5()
-                .child(match role {
-                    Role::User => "You",
-                    Role::Agent => "Agent",
-                    Role::Error => "Error",
-                }),
-        )
+        .child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).mb_0p5().child(match role {
+            Role::User => "You",
+            Role::Agent => "Agent",
+            Role::Error => "Error",
+        }))
         .when(!text.is_empty(), |el| {
             el.child(
                 div()

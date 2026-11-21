@@ -10,12 +10,8 @@ fn project(files: &[&str]) -> tempfile::TempDir {
     dir
 }
 
-const ANGELS: [&str; 4] = [
-    "art/serra_angel.png",
-    "art/serra_angel-2.png",
-    "art/serra_angel-3.png",
-    "art/serra_angel-4.png",
-];
+const ANGELS: [&str; 4] =
+    ["art/serra_angel.png", "art/serra_angel-2.png", "art/serra_angel-3.png", "art/serra_angel-4.png"];
 
 fn card(lines: &str) -> String {
     format!("name = \"Serra Angel\"\n{lines}rarity = \"uncommon\" # kept\n")
@@ -112,7 +108,13 @@ fn parts_project(files: &[&str]) -> tempfile::TempDir {
 
 #[test]
 fn parts_follow_the_same_rule() {
-    let dir = parts_project(&["frame-Island.png", "frame-Island-2.png", "frame-Island-3.png", "textbox-Island.png", "textbox-Island-2.png"]);
+    let dir = parts_project(&[
+        "frame-Island.png",
+        "frame-Island-2.png",
+        "frame-Island-3.png",
+        "textbox-Island.png",
+        "textbox-Island-2.png",
+    ]);
     let index = PartIndex::scan(dir.path());
     let text = "name = \"Island\"\n\n[parts]\nframe = 2 # chosen\ntextbox = 2\n";
     let after = part_deleted_text(&index, text, "template/cards/frame-Island-2.png").unwrap();

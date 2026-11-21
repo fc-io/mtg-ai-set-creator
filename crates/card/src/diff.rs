@@ -46,12 +46,8 @@ pub fn lines(old: &str, new: &str) -> Vec<DiffLine> {
 /// Empty when the texts are the same.
 pub fn hunks(old: &str, new: &str, context: usize) -> Vec<DiffLine> {
     let all = lines(old, new);
-    let changed: Vec<usize> = all
-        .iter()
-        .enumerate()
-        .filter(|(_, line)| line.kind != LineKind::Same)
-        .map(|(ix, _)| ix)
-        .collect();
+    let changed: Vec<usize> =
+        all.iter().enumerate().filter(|(_, line)| line.kind != LineKind::Same).map(|(ix, _)| ix).collect();
     if changed.is_empty() {
         return Vec::new();
     }

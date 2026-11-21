@@ -26,10 +26,7 @@ impl FalBackend {
             .map(|model| model.trim().trim_matches('/').to_string())
             .filter(|model| !model.is_empty())
             .unwrap_or_else(|| DEFAULT_MODEL.to_string());
-        Some(Self {
-            name: format!("fal.ai {}", model.trim_start_matches("fal-ai/")),
-            model,
-        })
+        Some(Self { name: format!("fal.ai {}", model.trim_start_matches("fal-ai/")), model })
     }
 }
 
@@ -53,12 +50,7 @@ fn urls(response: &[u8]) -> anyhow::Result<Vec<String>> {
     let images = value["images"].as_array().ok_or_else(|| anyhow!("fal.ai sent no images"))?;
     images
         .iter()
-        .map(|image| {
-            image["url"]
-                .as_str()
-                .map(String::from)
-                .ok_or_else(|| anyhow!("an image without a URL"))
-        })
+        .map(|image| image["url"].as_str().map(String::from).ok_or_else(|| anyhow!("an image without a URL")))
         .collect()
 }
 
@@ -73,9 +65,7 @@ impl ArtBackend for FalBackend {
         async move {
             let key = keys::get("FAL_KEY").ok_or_else(|| anyhow!("FAL_KEY isn't set"))?;
             let headers = [format!("Authorization: Key {key}")];
-            let response = process::post_json(&url, &headers, &body)
-                .await
-                .map_err(|err| anyhow!("fal.ai: {err:#}"))?;
+            let response = process::post_json(&url, &headers, &body).await.map_err(|err| anyhow!("fal.ai: {err:#}"))?;
             let mut images = Vec::new();
             for url in urls(&response)? {
                 let bytes = if let Some(data) = url.strip_prefix("data:") {

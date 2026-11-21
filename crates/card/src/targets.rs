@@ -324,10 +324,8 @@ impl Targets {
         let mut common_curve = [[0; CURVE_MAX]; 5];
         // At the preset's own size with its colours and commons, its real
         // common curves; otherwise each colour's commons split by a shape.
-        let real_commons = size == preset.size
-            && !self.explicit_rarity(0)
-            && self.colors.is_none()
-            && self.color_share.is_none();
+        let real_commons =
+            size == preset.size && !self.explicit_rarity(0) && self.colors.is_none() && self.color_share.is_none();
         for (ix, row) in common_curve.iter_mut().enumerate() {
             let weights = self.common_curve_weights(ix, preset);
             let commons = if real_commons {
@@ -360,9 +358,9 @@ impl Targets {
             _ => None,
         };
         let custom = table.and_then(|table| {
-            let own = COLOR_KEYS[color].iter().find_map(|key| {
-                table.colors.get(*key)?.as_array()?.iter().map(as_f32).collect::<Option<Vec<f32>>>()
-            });
+            let own = COLOR_KEYS[color]
+                .iter()
+                .find_map(|key| table.colors.get(*key)?.as_array()?.iter().map(as_f32).collect::<Option<Vec<f32>>>());
             own.or_else(|| table.default.clone())
         });
         let weights = custom.unwrap_or_else(|| preset.common_curve(color).map(|n| n as f32).to_vec());
@@ -401,9 +399,7 @@ pub fn scale<const N: usize>(weights: &[f32], total: u32) -> [u32; N] {
     if sum <= 0. {
         return out;
     }
-    let exact: Vec<f32> = (0..N)
-        .map(|ix| weights.get(ix).copied().unwrap_or(0.) * total as f32 / sum)
-        .collect();
+    let exact: Vec<f32> = (0..N).map(|ix| weights.get(ix).copied().unwrap_or(0.) * total as f32 / sum).collect();
     for (ix, value) in exact.iter().enumerate() {
         out[ix] = value.floor() as u32;
     }

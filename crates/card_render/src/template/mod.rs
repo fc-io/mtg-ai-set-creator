@@ -84,8 +84,7 @@ pub struct Template {
 static BUILTIN: LazyLock<Arc<Template>> = LazyLock::new(|| Arc::new(Template::load(None)));
 
 /// Loaded templates by set root, and when each was last checked.
-static LOADED: LazyLock<Mutex<HashMap<PathBuf, (Arc<Template>, Instant)>>> =
-    LazyLock::new(Default::default);
+static LOADED: LazyLock<Mutex<HashMap<PathBuf, (Arc<Template>, Instant)>>> = LazyLock::new(Default::default);
 
 /// How long a template is trusted before its files are looked at again.
 const RECHECK: Duration = Duration::from_millis(500);
@@ -112,11 +111,7 @@ impl Template {
                 return template.clone();
             }
         }
-        let template = if dir.is_dir() {
-            Arc::new(Template::load(Some(dir)))
-        } else {
-            Template::builtin()
-        };
+        let template = if dir.is_dir() { Arc::new(Template::load(Some(dir))) } else { Template::builtin() };
         loaded.insert(root.to_path_buf(), (template.clone(), Instant::now()));
         template
     }
@@ -144,14 +139,9 @@ impl Template {
             Ok(None) => {}
             Err(err) => template.warn(format!("{MANIFEST}: {err:#}; using the default")),
         }
-        let (regular, planeswalker) = (
-            template.manifest.layouts.regular.clone(),
-            template.manifest.layouts.planeswalker.clone(),
-        );
-        for (file, builtin_name, is_regular) in [
-            (regular, "m15", true),
-            (planeswalker, "planeswalker", false),
-        ] {
+        let (regular, planeswalker) =
+            (template.manifest.layouts.regular.clone(), template.manifest.layouts.planeswalker.clone());
+        for (file, builtin_name, is_regular) in [(regular, "m15", true), (planeswalker, "planeswalker", false)] {
             match template.merged::<Layout>(&file) {
                 Ok(Some(layout)) if layout.width == 744 && layout.height == 1039 => {
                     if is_regular {
@@ -160,9 +150,7 @@ impl Template {
                         template.planeswalker = layout;
                     }
                 }
-                Ok(Some(_)) => template.warn(format!(
-                    "{file}: layouts must be 744 × 1039; using {builtin_name}"
-                )),
+                Ok(Some(_)) => template.warn(format!("{file}: layouts must be 744 × 1039; using {builtin_name}")),
                 Ok(None) => {}
                 Err(err) => template.warn(format!("{file}: {err:#}; using {builtin_name}")),
             }
@@ -188,11 +176,7 @@ impl Template {
     /// The layout for `card`: planeswalkers get the planeswalker layout.
     pub fn layout_for(&self, card: &Card) -> &Layout {
         let types = card.type_line.as_deref().unwrap_or("").to_ascii_lowercase();
-        if types.contains("planeswalker") {
-            &self.planeswalker
-        } else {
-            &self.regular
-        }
+        if types.contains("planeswalker") { &self.planeswalker } else { &self.regular }
     }
 
     /// The canonical pixels per image pixel's inverse: how many image
@@ -209,10 +193,7 @@ impl Template {
     /// Says `message` on stderr, once per template.
     pub(crate) fn warn(&self, message: String) {
         if self.warned.lock().unwrap().insert(message.clone()) {
-            let dir = self
-                .dir
-                .as_deref()
-                .map_or("built-in template".into(), |d| d.display().to_string());
+            let dir = self.dir.as_deref().map_or("built-in template".into(), |d| d.display().to_string());
             eprintln!("card template {dir}: {message}");
         }
     }
@@ -245,10 +226,7 @@ impl Template {
             let image = image::load_from_memory(bytes)?.into_rgba8();
             Ok(Arc::new(crate::art::to_pixmap(&image)))
         });
-        self.images
-            .lock()
-            .unwrap()
-            .insert(rel.to_string(), image.clone());
+        self.images.lock().unwrap().insert(rel.to_string(), image.clone());
         image
     }
 
@@ -257,20 +235,14 @@ impl Template {
         if let Some(hit) = self.svgs.lock().unwrap().get(rel) {
             return hit.clone();
         }
-        let tree = self.resolve(rel, |bytes| {
-            Ok(Arc::new(usvg::Tree::from_data(bytes, &Default::default())?))
-        });
-        self.svgs
-            .lock()
-            .unwrap()
-            .insert(rel.to_string(), tree.clone());
+        let tree = self.resolve(rel, |bytes| Ok(Arc::new(usvg::Tree::from_data(bytes, &Default::default())?)));
+        self.svgs.lock().unwrap().insert(rel.to_string(), tree.clone());
         tree
     }
 
     /// Whether either the user's template or the default has `rel`.
     pub(crate) fn has(&self, rel: &str) -> bool {
-        self.dir.as_ref().is_some_and(|dir| dir.join(rel).is_file())
-            || files::builtin(rel).is_some()
+        self.dir.as_ref().is_some_and(|dir| dir.join(rel).is_file()) || files::builtin(rel).is_some()
     }
 
     /// The font file `rel`'s bytes, if it parses as a font.
@@ -291,10 +263,7 @@ fn builtin_manifest() -> Manifest {
 /// Forgets the loaded template of the set at `root`, so the next card
 /// drawn loads it anew (the app calls this when `template/` changes).
 pub fn invalidate(root: &Path) {
-    LOADED
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .remove(root);
+    LOADED.lock().unwrap_or_else(|e| e.into_inner()).remove(root);
 }
 
 #[cfg(test)]

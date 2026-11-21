@@ -68,7 +68,8 @@ fn try_run(args: &[String]) -> anyhow::Result<()> {
         Mode::Limited => {
             let summary = limited::plan(&text, &limited::read_cards(&root)).map_err(|err| anyhow::anyhow!(err))?;
             let seed = pickorder::sheets::fresh_seed();
-            let line = format!("limited default ({}): {}; print sheets, seed {seed}", summary.counts.label(), summary.line());
+            let line =
+                format!("limited default ({}): {}; print sheets, seed {seed}", summary.counts.label(), summary.line());
             let new = limited::apply(&text, &summary)
                 .and_then(|text| pickorder::set_print_order(&text, PrintOrder::Sheets, Some(seed)))
                 .map_err(|err| anyhow::anyhow!(err))?;

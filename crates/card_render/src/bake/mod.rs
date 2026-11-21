@@ -36,20 +36,13 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
     let builtin = Template::builtin();
     let manifest = &builtin.manifest;
     let (m15, pw) = (Layout::m15(), Layout::planeswalker());
-    let mut out = Out {
-        dir,
-        written: &mut written,
-    };
+    let mut out = Out { dir, written: &mut written };
 
     for layer in &manifest.layers {
         let Some(file) = layer.file.as_deref() else {
             continue;
         };
-        let layout = if layer.area.as_deref() == Some("shield") {
-            pw
-        } else {
-            m15
-        };
+        let layout = if layer.area.as_deref() == Some("shield") { pw } else { m15 };
         let area = layout
             .named_box(layer.area.as_deref().unwrap_or("card"))
             .with_context(|| format!("layer {}: no box {:?}", layer.name, layer.area))?;
@@ -63,10 +56,7 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
             for frame in Frame::ALL {
                 let look = Look::of(frame);
                 let pix = part(&layer.name, &look, Pin(look.pinline), area)?;
-                out.png(
-                    &file.replace("{frame}", frame_key(frame)),
-                    &crop(&pix, rect),
-                )?;
+                out.png(&file.replace("{frame}", frame_key(frame)), &crop(&pix, rect))?;
             }
             if let Some(mask) = &layer.pinline_mask {
                 // Where the pinline is: what changes with its colour.
@@ -95,24 +85,13 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
     }
 
     // Loyalty badges, drawn on the planeswalker layout's badge size.
-    let loyalty = pw
-        .loyalty
-        .as_ref()
-        .context("the planeswalker layout has loyalty")?;
+    let loyalty = pw.loyalty.as_ref().context("the planeswalker layout has loyalty")?;
     let [w, h] = loyalty.badge_size;
     let m = manifest.loyalty.badge_margin;
     let (cx, cy) = (200., 300.);
-    let rect = Box2 {
-        x: cx - w / 2. - m[0],
-        y: cy - h / 2. - m[1],
-        w: w + m[0] + m[2],
-        h: h + m[1] + m[3],
-    };
-    for (file, cost) in [
-        (&manifest.loyalty.plus, "+1"),
-        (&manifest.loyalty.minus, "−1"),
-        (&manifest.loyalty.zero, "0"),
-    ] {
+    let rect = Box2 { x: cx - w / 2. - m[0], y: cy - h / 2. - m[1], w: w + m[0] + m[2], h: h + m[1] + m[3] };
+    for (file, cost) in [(&manifest.loyalty.plus, "+1"), (&manifest.loyalty.minus, "−1"), (&manifest.loyalty.zero, "0")]
+    {
         let mut canvas = Canvas::new(744, 1039, S);
         frame::loyalty_badge(&mut canvas, cx, cy, loyalty.badge_size, cost);
         out.png(file, &crop(&canvas.pix, rect))?;
@@ -122,20 +101,8 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
     // across the middle fifth.
     let mut canvas = Canvas::new(744, 1039, S);
     canvas.fill(
-        &rounded(
-            Box2 {
-                x: 0.,
-                y: 0.,
-                w: 744.,
-                h: 1039.,
-            },
-            0.,
-        ),
-        &gradient_alpha(
-            (744. * 0.4, 0.),
-            (744. * 0.6, 0.),
-            &[(0., 0xffffff, 0.), (1., 0xffffff, 1.)],
-        ),
+        &rounded(Box2 { x: 0., y: 0., w: 744., h: 1039. }, 0.),
+        &gradient_alpha((744. * 0.4, 0.), (744. * 0.6, 0.), &[(0., 0xffffff, 0.), (1., 0xffffff, 1.)]),
     );
     out.mask(&manifest.frames.split_mask, &canvas.pix)?;
 
@@ -144,15 +111,9 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
     for code in symbol_codes() {
         let symbol = Symbol(code.clone());
         let stem = crate::symbols::file_stem(&code);
-        out.text(
-            &format!("{dir_symbols}/{stem}.svg"),
-            &symbols::symbol_svg(&symbol, 0.),
-        )?;
+        out.text(&format!("{dir_symbols}/{stem}.svg"), &symbols::symbol_svg(&symbol, 0.))?;
         if symbols::has_thin_glyph(&symbol) {
-            out.text(
-                &format!("{dir_symbols}/small/{stem}.svg"),
-                &symbols::symbol_svg(&symbol, 3.),
-            )?;
+            out.text(&format!("{dir_symbols}/small/{stem}.svg"), &symbols::symbol_svg(&symbol, 3.))?;
         }
     }
     out.text(
@@ -169,10 +130,7 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
         (Rarity::Mythic, &rarities.mythic),
         (Rarity::Special, &rarities.special),
     ] {
-        let file = manifest
-            .set_symbol
-            .gem
-            .replace("{rarity}", rarity_key(rarity));
+        let file = manifest.set_symbol.gem.replace("{rarity}", rarity_key(rarity));
         out.text(&file, &gem::gem_svg(paint, m15.set_symbol.height))?;
     }
     Ok(written)
@@ -187,9 +145,7 @@ fn symbol_codes() -> Vec<String> {
     }
     codes.extend((0..=20).map(|n| n.to_string()));
     // Hybrids in the order cards print them.
-    let pairs = [
-        "W/U", "U/B", "B/R", "R/G", "G/W", "W/B", "U/R", "B/G", "R/W", "G/U",
-    ];
+    let pairs = ["W/U", "U/B", "B/R", "R/G", "G/W", "W/B", "U/R", "B/G", "R/W", "G/U"];
     codes.extend(pairs.iter().map(|p| p.to_string()));
     codes.extend(colors.iter().map(|c| format!("2/{c}")));
     codes.extend(colors.iter().map(|c| format!("{c}/P")));
@@ -205,18 +161,7 @@ fn part(name: &str, look: &Look, pin: Pin, area: Box2) -> anyhow::Result<Pixmap>
     match name {
         "frame" => {
             let stone = texture::stone(look);
-            canvas.fill(
-                &rounded(
-                    Box2 {
-                        x: 0.,
-                        y: 0.,
-                        w: 744.,
-                        h: 1039.,
-                    },
-                    0.,
-                ),
-                &texture::card_paint(&stone, 1.),
-            );
+            canvas.fill(&rounded(Box2 { x: 0., y: 0., w: 744., h: 1039. }, 0.), &texture::card_paint(&stone, 1.));
         }
         "window" => frame::art_edge(&mut canvas, area, pin, width),
         "crown" => frame::crown(&mut canvas, m15, look, pin),
@@ -231,10 +176,7 @@ fn part(name: &str, look: &Look, pin: Pin, area: Box2) -> anyhow::Result<Pixmap>
 /// `rect` (canonical) of a 2× card.
 fn crop(pix: &Pixmap, rect: Box2) -> Pixmap {
     let (x0, y0) = ((rect.x * S).round() as i32, (rect.y * S).round() as i32);
-    let (x1, y1) = (
-        (rect.right() * S).round() as i32,
-        (rect.bottom() * S).round() as i32,
-    );
+    let (x1, y1) = ((rect.right() * S).round() as i32, (rect.bottom() * S).round() as i32);
     let rect = IntRect::from_ltrb(x0, y0, x1, y1).expect("a crop");
     pix.clone_rect(rect).expect("the crop is on the card")
 }
@@ -243,14 +185,9 @@ fn crop(pix: &Pixmap, rect: Box2) -> Pixmap {
 fn difference(a: &Pixmap, b: &Pixmap) -> Pixmap {
     let mut out = Pixmap::new(a.width(), a.height()).expect("a size");
     for ((dst, pa), pb) in out.pixels_mut().iter_mut().zip(a.pixels()).zip(b.pixels()) {
-        let d = [
-            pa.red().abs_diff(pb.red()),
-            pa.green().abs_diff(pb.green()),
-            pa.blue().abs_diff(pb.blue()),
-        ];
+        let d = [pa.red().abs_diff(pb.red()), pa.green().abs_diff(pb.green()), pa.blue().abs_diff(pb.blue())];
         let alpha = d.into_iter().max().unwrap_or(0);
-        *dst = resvg::tiny_skia::PremultipliedColorU8::from_rgba(alpha, alpha, alpha, alpha)
-            .expect("valid");
+        *dst = resvg::tiny_skia::PremultipliedColorU8::from_rgba(alpha, alpha, alpha, alpha).expect("valid");
     }
     out
 }

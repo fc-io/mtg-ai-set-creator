@@ -127,7 +127,12 @@ impl CardTab {
     }
 
     /// Changes the list's items, writing the change into the text.
-    pub(super) fn edit_pick(&mut self, change: impl FnOnce(&mut Vec<Entry>), window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn edit_pick(
+        &mut self,
+        change: impl FnOnce(&mut Vec<Entry>),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let text = self.text(cx);
         match pickorder::edit(&text, change) {
             Ok(new) if new != text => self.set_text(&new, window, cx),
@@ -149,7 +154,12 @@ impl CardTab {
     }
 
     /// Changes the whole text at once (one save, one undo step).
-    fn change_text(&mut self, change: impl FnOnce(&str) -> Result<String, String>, window: &mut Window, cx: &mut Context<Self>) {
+    fn change_text(
+        &mut self,
+        change: impl FnOnce(&str) -> Result<String, String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let text = self.text(cx);
         match change(&text) {
             Ok(new) if new != text => self.set_text(&new, window, cx),
@@ -352,26 +362,25 @@ impl CardTab {
         };
         let papers = Paper::ALL.iter().fold(group("Paper"), |el, &paper| {
             let id = if paper == Paper::A4 { "paper-a4" } else { "paper-letter" };
-            el.child(choice(id, paper.label().into(), print.paper == paper).on_click(cx.listener(
-                move |this, _, window, cx| this.set_print(|p| p.paper = paper, window, cx),
-            )))
+            el.child(
+                choice(id, paper.label().into(), print.paper == paper)
+                    .on_click(cx.listener(move |this, _, window, cx| this.set_print(|p| p.paper = paper, window, cx))),
+            )
         });
-        let bleeds = [("bleed-0", 0.), ("bleed-1", 1.), ("bleed-3", 3.)].into_iter().fold(
-            group("Bleed"),
-            |el, (id, mm)| {
-                el.child(choice(id, format!("{mm} mm"), print.bleed_mm == mm).on_click(cx.listener(
-                    move |this, _, window, cx| this.set_print(|p| p.bleed_mm = mm, window, cx),
-                )))
-            },
-        );
-        let gaps = [("gap-0", 0.), ("gap-2", 2.), ("gap-4", 4.)].into_iter().fold(
-            group("Gap"),
-            |el, (id, mm)| {
-                el.child(choice(id, format!("{mm} mm"), print.gap_mm == mm).on_click(cx.listener(
-                    move |this, _, window, cx| this.set_print(|p| p.gap_mm = mm, window, cx),
-                )))
-            },
-        );
+        let bleeds =
+            [("bleed-0", 0.), ("bleed-1", 1.), ("bleed-3", 3.)].into_iter().fold(group("Bleed"), |el, (id, mm)| {
+                el.child(
+                    choice(id, format!("{mm} mm"), print.bleed_mm == mm).on_click(
+                        cx.listener(move |this, _, window, cx| this.set_print(|p| p.bleed_mm = mm, window, cx)),
+                    ),
+                )
+            });
+        let gaps = [("gap-0", 0.), ("gap-2", 2.), ("gap-4", 4.)].into_iter().fold(group("Gap"), |el, (id, mm)| {
+            el.child(
+                choice(id, format!("{mm} mm"), print.gap_mm == mm)
+                    .on_click(cx.listener(move |this, _, window, cx| this.set_print(|p| p.gap_mm = mm, window, cx))),
+            )
+        });
         let orders = [("order-pick", PrintOrder::Pick), ("order-sheets", PrintOrder::Sheets)].into_iter().fold(
             group("Print order"),
             |el, (id, order)| {
@@ -397,7 +406,9 @@ impl CardTab {
         let orders = orders.when(print.order == PrintOrder::Sheets, |el| {
             el.child(
                 choice("order-reshuffle", format!("Reshuffle (seed {})", print.seed), false)
-                    .tooltip(|window, cx| Tooltip::new("A new seed: another print-sheet order, same cards and counts").build(window, cx))
+                    .tooltip(|window, cx| {
+                        Tooltip::new("A new seed: another print-sheet order, same cards and counts").build(window, cx)
+                    })
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.set_print_order(PrintOrder::Sheets, Some(pickorder::sheets::fresh_seed()), window, cx)
                     })),
@@ -408,12 +419,8 @@ impl CardTab {
         };
         let unlisted = state.unlisted();
         let missing = state.missing();
-        let other: Vec<String> = state
-            .warnings
-            .iter()
-            .filter(|w| !matches!(w, Warning::Unlisted(_)))
-            .map(ToString::to_string)
-            .collect();
+        let other: Vec<String> =
+            state.warnings.iter().filter(|w| !matches!(w, Warning::Unlisted(_))).map(ToString::to_string).collect();
 
         div()
             .flex()
@@ -593,26 +600,30 @@ impl CardTab {
             .flex()
             .flex_row()
             .gap(px(2.))
-            .child(small(("pick-top", ix), "⇑", "Move to top", ix > 0).on_click(
-                cx.listener(move |this, _, window, cx| this.move_entry(ix, 0, window, cx)),
+            .child(
+                small(("pick-top", ix), "⇑", "Move to top", ix > 0)
+                    .on_click(cx.listener(move |this, _, window, cx| this.move_entry(ix, 0, window, cx))),
+            )
+            .child(small(("pick-up", ix), "↑", "Move up", ix > 0).on_click(
+                cx.listener(move |this, _, window, cx| this.move_entry(ix, ix.saturating_sub(1), window, cx)),
             ))
-            .child(small(("pick-up", ix), "↑", "Move up", ix > 0).on_click(cx.listener(
-                move |this, _, window, cx| this.move_entry(ix, ix.saturating_sub(1), window, cx),
-            )))
-            .child(small(("pick-down", ix), "↓", "Move down", ix < last).on_click(cx.listener(
-                move |this, _, window, cx| this.move_entry(ix, ix + 1, window, cx),
-            )))
-            .child(small(("pick-bottom", ix), "⇓", "Move to bottom", ix < last).on_click(
-                cx.listener(move |this, _, window, cx| this.move_entry(ix, last, window, cx)),
-            ));
+            .child(
+                small(("pick-down", ix), "↓", "Move down", ix < last)
+                    .on_click(cx.listener(move |this, _, window, cx| this.move_entry(ix, ix + 1, window, cx))),
+            )
+            .child(
+                small(("pick-bottom", ix), "⇓", "Move to bottom", ix < last)
+                    .on_click(cx.listener(move |this, _, window, cx| this.move_entry(ix, last, window, cx))),
+            );
         let stepper = div()
             .flex()
             .flex_row()
             .items_center()
             .gap_1()
-            .child(small(("pick-less", ix), "−", "One copy fewer", entry.count > 0).on_click(
-                cx.listener(move |this, _, window, cx| this.change_count(ix, -1, window, cx)),
-            ))
+            .child(
+                small(("pick-less", ix), "−", "One copy fewer", entry.count > 0)
+                    .on_click(cx.listener(move |this, _, window, cx| this.change_count(ix, -1, window, cx))),
+            )
             .child(
                 div()
                     .w(px(30.))
@@ -623,9 +634,10 @@ impl CardTab {
                     .text_color(if entry.count == 0 { colors.text_placeholder } else { colors.text })
                     .child(format!("{}×", entry.count)),
             )
-            .child(small(("pick-more", ix), "+", "One copy more", entry.count < pickorder::MAX_COUNT).on_click(
-                cx.listener(move |this, _, window, cx| this.change_count(ix, 1, window, cx)),
-            ));
+            .child(
+                small(("pick-more", ix), "+", "One copy more", entry.count < pickorder::MAX_COUNT)
+                    .on_click(cx.listener(move |this, _, window, cx| this.change_count(ix, 1, window, cx))),
+            );
         let dragged = DraggedRow { ix, label: name.clone() };
         div()
             .id(("pick-row", ix))
@@ -645,16 +657,14 @@ impl CardTab {
             // dragged down, above it when dragged up.
             .drag_over::<DraggedRow>(move |style, row, _, _| {
                 let line = colors.border_focused;
-                if row.ix < ix { style.border_b_2().border_color(line).border_t_0() } else { style.border_t_2().border_color(line).border_b_0() }
+                if row.ix < ix {
+                    style.border_b_2().border_color(line).border_t_0()
+                } else {
+                    style.border_t_2().border_color(line).border_b_0()
+                }
             })
             .on_drop(cx.listener(move |this, row: &DraggedRow, window, cx| this.move_entry(row.ix, ix, window, cx)))
-            .child(
-                div()
-                    .w(px(14.))
-                    .text_color(colors.text_placeholder)
-                    .cursor_grab()
-                    .child("⠿"),
-            )
+            .child(div().w(px(14.)).text_color(colors.text_placeholder).cursor_grab().child("⠿"))
             .child(
                 div()
                     .w(px(28.))

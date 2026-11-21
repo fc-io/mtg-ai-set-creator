@@ -19,8 +19,10 @@ impl Workspace {
         }
         let root = self.root(cx);
         let view = cx.new(|_| HistoryTimeline::new(&root));
-        self._subscriptions.push(cx.subscribe_in(&view, window, |this, _, event: &TimelineEvent, window, cx| {
-            match event {
+        self._subscriptions.push(cx.subscribe_in(
+            &view,
+            window,
+            |this, _, event: &TimelineEvent, window, cx| match event {
                 TimelineEvent::More => this.load_timeline(cx),
                 TimelineEvent::Open { file, id } => {
                     let path = this.root(cx).join(file);
@@ -34,8 +36,8 @@ impl Workspace {
                         tab.update(cx, |tab, cx| tab.show_version(id.clone(), window, cx));
                     }
                 }
-            }
-        }));
+            },
+        ));
         let at = if self.tabs.is_empty() { 0 } else { self.active + 1 };
         self.tabs.insert(at, TabItem::Timeline(view));
         self.activate(at, window, cx);

@@ -106,12 +106,8 @@ impl SetOverview {
         let current = (!resolved.custom).then(|| preset.id.clone());
         let custom = resolved.custom;
         let this = cx.entity().downgrade();
-        let dropdown = Button::new("goals-preset")
-            .label(label)
-            .outline()
-            .small()
-            .dropdown_caret(true)
-            .dropdown_menu(move |menu, _, _| {
+        let dropdown = Button::new("goals-preset").label(label).outline().small().dropdown_caret(true).dropdown_menu(
+            move |menu, _, _| {
                 let emit = |edit: GoalEdit| {
                     let this = this.clone();
                     move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
@@ -132,7 +128,8 @@ impl SetOverview {
                         .checked(custom)
                         .on_click(emit(GoalEdit::Freeze)),
                 )
-            });
+            },
+        );
         let size = resolved.size;
         // "Zendikar · 229 cards, +20 basics", or scaled with a way back.
         let note = if resolved.scaled {
@@ -200,8 +197,6 @@ impl SetOverview {
             })
             .collect();
         let sum = report.targets.types.iter().sum();
-        stat_block("CARD TYPES", &colors)
-            .children(rows)
-            .children(sum_note("Type", sum, report.targets.size))
+        stat_block("CARD TYPES", &colors).children(rows).children(sum_note("Type", sum, report.targets.size))
     }
 }

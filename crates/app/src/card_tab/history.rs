@@ -55,17 +55,12 @@ impl CardTab {
                             .text_ellipsis()
                             .child(entry.message.clone()),
                     )
-                    .child(
-                        div()
-                            .text_size(theme::TEXT_UI_SM_SIZE)
-                            .text_color(colors.text_placeholder)
-                            .child(format!(
-                                "{}{} · {}",
-                                ago(entry.time, now),
-                                if latest { " · latest" } else { "" },
-                                entry.author.label()
-                            )),
-                    )
+                    .child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(format!(
+                        "{}{} · {}",
+                        ago(entry.time, now),
+                        if latest { " · latest" } else { "" },
+                        entry.author.label()
+                    )))
                     .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
                     .into_any_element()
             })

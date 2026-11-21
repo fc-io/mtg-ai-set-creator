@@ -18,8 +18,8 @@ use crate::project::ART_DIR;
 /// non-breaking hyphen, figure dash, en dash, em dash, horizontal bar,
 /// minus sign, small em dash, small hyphen-minus, fullwidth hyphen-minus.
 pub const DASHES: [char; 11] = [
-    '-', '\u{2010}', '\u{2011}', '\u{2012}', '\u{2013}', '\u{2014}', '\u{2015}', '\u{2212}',
-    '\u{FE58}', '\u{FE63}', '\u{FF0D}',
+    '-', '\u{2010}', '\u{2011}', '\u{2012}', '\u{2013}', '\u{2014}', '\u{2015}', '\u{2212}', '\u{FE58}', '\u{FE63}',
+    '\u{FF0D}',
 ];
 
 /// The file extensions matched art can have.
@@ -34,12 +34,7 @@ pub const MATCH_EXTENSIONS: [&str; 5] = ["png", "jpg", "jpeg", "webp", "gif"];
 pub fn split_suffix(text: &str) -> (&str, Option<u32>) {
     let none = (text, None);
     let trimmed = text.trim_end();
-    let digits_start = trimmed
-        .char_indices()
-        .rev()
-        .take_while(|(_, ch)| ch.is_ascii_digit())
-        .last()
-        .map(|(ix, _)| ix);
+    let digits_start = trimmed.char_indices().rev().take_while(|(_, ch)| ch.is_ascii_digit()).last().map(|(ix, _)| ix);
     let Some(digits_start) = digits_start else { return none };
     let Ok(number) = trimmed[digits_start..].parse::<u32>() else { return none };
     if number == 0 {

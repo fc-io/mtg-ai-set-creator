@@ -105,7 +105,14 @@ impl Render for HistoryTimeline {
                             .flex_row()
                             .gap_2()
                             .items_baseline()
-                            .child(div().flex_1().min_w_0().text_size(theme::TEXT_UI_SIZE).text_color(colors.text).child(entry.message.clone()))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .text_size(theme::TEXT_UI_SIZE)
+                                    .text_color(colors.text)
+                                    .child(entry.message.clone()),
+                            )
                             .child(
                                 div()
                                     .flex_none()

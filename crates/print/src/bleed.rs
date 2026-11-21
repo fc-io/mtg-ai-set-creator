@@ -40,9 +40,7 @@ pub fn with_bleed(card: &RgbaImage, bleed_mm: f32) -> RgbImage {
 /// `image` scaled and cropped to fill a card of `w` × `h` pixels (for a
 /// back of any size).
 pub fn cover(image: &image::DynamicImage, w: u32, h: u32) -> RgbaImage {
-    image
-        .resize_to_fill(w, h, image::imageops::FilterType::Lanczos3)
-        .to_rgba8()
+    image.resize_to_fill(w, h, image::imageops::FilterType::Lanczos3).to_rgba8()
 }
 
 pub fn jpeg(image: &RgbImage) -> anyhow::Result<Vec<u8>> {

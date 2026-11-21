@@ -111,19 +111,13 @@ impl SetOverview {
             .flat_map(|g| (0..4).map(move |r| (g, r)))
             .map(|(g, r)| report.skeleton_targets[g][r].saturating_sub(report.skeleton[g][r]) as usize)
             .sum();
-        stat_block(format!("SKELETON · {empty} EMPTY SLOTS"), colors)
-            .child(header_row)
-            .children(rows)
+        stat_block(format!("SKELETON · {empty} EMPTY SLOTS"), colors).child(header_row).children(rows)
     }
 
     fn render_common_curves(&self, colors: &theme::ThemeColors) -> Div {
         let report = &self.report;
-        let header_row = div()
-            .flex()
-            .flex_row()
-            .gap_1()
-            .child(div().w(px(92.)))
-            .children((0..card::stats::CURVE_MAX).map(|v| {
+        let header_row =
+            div().flex().flex_row().gap_1().child(div().w(px(92.))).children((0..card::stats::CURVE_MAX).map(|v| {
                 let label = if v == card::stats::CURVE_MAX - 1 { format!("{v}+") } else { v.to_string() };
                 head(label, px(34.), colors)
             }));
@@ -135,9 +129,7 @@ impl SetOverview {
                 }),
             )
         });
-        stat_block("COMMON CURVE BY COLOUR (MANA VALUE)", colors)
-            .child(header_row)
-            .children(rows)
+        stat_block("COMMON CURVE BY COLOUR (MANA VALUE)", colors).child(header_row).children(rows)
     }
 
     fn render_archetypes(&self, colors: &theme::ThemeColors) -> Div {
@@ -184,14 +176,20 @@ impl SetOverview {
         let in_order: Vec<_> = self.cards_in_order().collect();
         let cards: Vec<&card::Card> = in_order.iter().map(|(_, cached)| &cached.card).collect();
         let shared = card::lint::art::shared_key_lints(&cards);
-        let unmatched: Vec<(std::path::PathBuf, String, card::lint::Lint)> = card::lint::art::unmatched_art_lints(&root, &cards)
-            .into_iter()
-            .map(|(image, lint)| (root.join(&image), image, lint))
-            .collect();
+        let unmatched: Vec<(std::path::PathBuf, String, card::lint::Lint)> =
+            card::lint::art::unmatched_art_lints(&root, &cards)
+                .into_iter()
+                .map(|(image, lint)| (root.join(&image), image, lint))
+                .collect();
         let mut all: Vec<(&std::path::PathBuf, &str, &card::lint::Lint)> = in_order
             .iter()
             .flat_map(|(path, cached)| cached.lints.iter().map(move |lint| (*path, cached.card.name.as_str(), lint)))
-            .chain(in_order.iter().zip(&shared).filter_map(|((path, cached), lint)| Some((*path, cached.card.name.as_str(), lint.as_ref()?))))
+            .chain(
+                in_order
+                    .iter()
+                    .zip(&shared)
+                    .filter_map(|((path, cached), lint)| Some((*path, cached.card.name.as_str(), lint.as_ref()?))),
+            )
             .chain(unmatched.iter().map(|(path, image, lint)| (path, image.as_str(), lint)))
             .collect();
         all.sort_by_key(|(_, _, lint)| lint.severity);
@@ -219,8 +217,12 @@ impl SetOverview {
                     .hover(|el| el.bg(colors.ghost_element_hover))
                     .cursor_pointer()
                     .on_click(cx.listener(move |_, _, _, cx| cx.emit(OverviewEvent::Open(path.clone()))))
-                    .child(div().flex_none().size(px(8.)).rounded_full().bg(header::severity_color(lint.severity, colors)))
-                    .child(div().w(px(150.)).flex_none().overflow_hidden().text_color(colors.text).child(name.to_string()))
+                    .child(
+                        div().flex_none().size(px(8.)).rounded_full().bg(header::severity_color(lint.severity, colors)),
+                    )
+                    .child(
+                        div().w(px(150.)).flex_none().overflow_hidden().text_color(colors.text).child(name.to_string()),
+                    )
                     .child(div().w(px(150.)).flex_none().text_color(colors.text_placeholder).child(lint.id))
                     .child(div().flex_1().text_color(colors.text_muted).child(lint.message.clone()))
             }))

@@ -26,11 +26,7 @@ const DEFAULT_MODEL: &str = "sonnet";
 
 /// Where `claude` is often installed, for when the app is started from
 /// Finder with a short `PATH`.
-const KNOWN_PLACES: [&str; 3] = [
-    "/opt/homebrew/bin/claude",
-    "/usr/local/bin/claude",
-    "~/.claude/local/claude",
-];
+const KNOWN_PLACES: [&str; 3] = ["/opt/homebrew/bin/claude", "/usr/local/bin/claude", "~/.claude/local/claude"];
 
 pub struct ClaudeCliBackend {
     bin: PathBuf,
@@ -46,11 +42,7 @@ impl ClaudeCliBackend {
             .ok()
             .filter(|model| !model.trim().is_empty())
             .unwrap_or_else(|| DEFAULT_MODEL.to_string());
-        Some(Self {
-            name: format!("Claude CLI · {model}"),
-            bin,
-            model,
-        })
+        Some(Self { name: format!("Claude CLI · {model}"), bin, model })
     }
 }
 
@@ -67,12 +59,7 @@ impl AgentBackend for ClaudeCliBackend {
         let bin = self.bin.clone();
         let model = self.model.clone();
         async move {
-            let AgentRequest {
-                context,
-                message,
-                history,
-                stream,
-            } = request;
+            let AgentRequest { context, message, history, stream } = request;
             let input = prompt::user_prompt(&context, &history, &message);
             let answer = run(&bin, &model, &context.root, input, stream).await?;
             Ok(actions::parse_reply(&context, &answer))
@@ -139,40 +126,36 @@ async fn run(
     let guard = KillOnDrop(child.clone());
 
     let (done_tx, done_rx) = oneshot::channel();
-    std::thread::Builder::new()
-        .name("claude-cli".into())
-        .spawn(move || {
-            let result = (|| {
-                stdin.write_all(input.as_bytes())?;
-                drop(stdin);
-                let mut answer = String::new();
-                let mut result = None;
-                for line in BufReader::new(stdout).lines() {
-                    let Ok(event) = serde_json::from_str::<Value>(&line?) else {
-                        continue;
-                    };
-                    if let Some(delta) = text_delta(&event) {
-                        answer.push_str(delta);
-                        if let Some(stream) = &stream {
-                            stream.unbounded_send(delta.to_string()).ok();
-                        }
-                    }
-                    if event["type"] == "result" {
-                        result = Some(event);
+    std::thread::Builder::new().name("claude-cli".into()).spawn(move || {
+        let result = (|| {
+            stdin.write_all(input.as_bytes())?;
+            drop(stdin);
+            let mut answer = String::new();
+            let mut result = None;
+            for line in BufReader::new(stdout).lines() {
+                let Ok(event) = serde_json::from_str::<Value>(&line?) else {
+                    continue;
+                };
+                if let Some(delta) = text_delta(&event) {
+                    answer.push_str(delta);
+                    if let Some(stream) = &stream {
+                        stream.unbounded_send(delta.to_string()).ok();
                     }
                 }
-                let mut errors = String::new();
-                stderr.read_to_string(&mut errors).ok();
-                if let Some(mut child) = child.lock().ok().and_then(|mut child| child.take()) {
-                    child.wait().ok();
+                if event["type"] == "result" {
+                    result = Some(event);
                 }
-                finish(answer, result, &errors)
-            })();
-            done_tx.send(result).ok();
-        })?;
-    let answer = done_rx
-        .await
-        .map_err(|_| anyhow!("the Claude CLI thread stopped"))?;
+            }
+            let mut errors = String::new();
+            stderr.read_to_string(&mut errors).ok();
+            if let Some(mut child) = child.lock().ok().and_then(|mut child| child.take()) {
+                child.wait().ok();
+            }
+            finish(answer, result, &errors)
+        })();
+        done_tx.send(result).ok();
+    })?;
+    let answer = done_rx.await.map_err(|_| anyhow!("the Claude CLI thread stopped"))?;
     drop(guard);
     answer
 }

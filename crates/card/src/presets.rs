@@ -120,12 +120,7 @@ const FILES: [&str; 8] = [
 /// Every preset, the default first, then by year.
 pub fn all() -> &'static [Preset] {
     static ALL: OnceLock<Vec<Preset>> = OnceLock::new();
-    ALL.get_or_init(|| {
-        FILES
-            .iter()
-            .map(|text| toml::from_str(text).expect("built-in presets parse"))
-            .collect()
-    })
+    ALL.get_or_init(|| FILES.iter().map(|text| toml::from_str(text).expect("built-in presets parse")).collect())
 }
 
 /// The default preset (`presets/default.toml`).
@@ -201,8 +196,18 @@ mod tests {
     #[test]
     fn in_order_of_year() {
         let ids: Vec<_> = all().iter().map(|p| p.id.as_str()).collect();
-        assert_eq!(ids, [
-            "default", "invasion", "mirrodin", "ravnica", "time-spiral", "zendikar", "rise-of-the-eldrazi", "bloomburrow",
-        ]);
+        assert_eq!(
+            ids,
+            [
+                "default",
+                "invasion",
+                "mirrodin",
+                "ravnica",
+                "time-spiral",
+                "zendikar",
+                "rise-of-the-eldrazi",
+                "bloomburrow",
+            ]
+        );
     }
 }

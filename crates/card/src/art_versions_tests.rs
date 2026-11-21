@@ -122,10 +122,7 @@ fn new_versions_are_named_after_the_card() {
     assert_eq!(version_base(root, &Card::named("Serra Angel")), "art/Serra Angel.png");
     // No match: the slug if it matches the name, else the clean name.
     assert_eq!(version_base(root, &Card::named("Shivan Dragon")), "art/shivan_dragon.png");
-    assert_eq!(
-        version_base(root, &Card::named("Jace, the Mind Sculptor")),
-        "art/jace_the_mind_sculptor.png"
-    );
+    assert_eq!(version_base(root, &Card::named("Jace, the Mind Sculptor")), "art/jace_the_mind_sculptor.png");
     assert_eq!(version_base(root, &Card::named("Niv-Mizzet, Parun")), "art/NivMizzet Parun.png");
     assert_eq!(version_base(root, &Card::named("Lim-Dûl's Vault")), "art/LimDls Vault.png");
     // An `art` elsewhere in art/ keeps its base.

@@ -33,10 +33,7 @@ fn changed(expected: &RgbaImage, actual: &RgbaImage) -> (f64, RgbaImage) {
             Rgba([grey, grey, grey, 255])
         }
     });
-    (
-        count as f64 / (expected.width() * expected.height()) as f64,
-        diff,
-    )
+    (count as f64 / (expected.width() * expected.height()) as f64, diff)
 }
 
 #[test]
@@ -62,33 +59,19 @@ fn renders_match_the_goldens() {
             continue;
         };
         if expected.dimensions() != actual.dimensions() {
-            failures.push(format!(
-                "{stem}: size {:?}, golden {:?}",
-                actual.dimensions(),
-                expected.dimensions()
-            ));
+            failures.push(format!("{stem}: size {:?}, golden {:?}", actual.dimensions(), expected.dimensions()));
             continue;
         }
-        let ssim = image_compare::rgba_hybrid_compare(&expected, &actual)
-            .unwrap()
-            .score;
+        let ssim = image_compare::rgba_hybrid_compare(&expected, &actual).unwrap().score;
         let (share, diff) = changed(&expected, &actual);
         if ssim < MIN_SSIM || share > MAX_CHANGED {
             std::fs::create_dir_all(&out).unwrap();
             actual.save(out.join(format!("{stem}.actual.png"))).unwrap();
             diff.save(out.join(format!("{stem}.diff.png"))).unwrap();
-            failures.push(format!(
-                "{stem}: SSIM {ssim:.4}, {:.3}% of pixels changed",
-                share * 100.
-            ));
+            failures.push(format!("{stem}: SSIM {ssim:.4}, {:.3}% of pixels changed", share * 100.));
         }
     }
-    assert!(
-        failures.is_empty(),
-        "renders differ from the goldens (see {}):\n{}",
-        out.display(),
-        failures.join("\n")
-    );
+    assert!(failures.is_empty(), "renders differ from the goldens (see {}):\n{}", out.display(), failures.join("\n"));
 }
 
 #[test]
@@ -97,17 +80,12 @@ fn renders_at_twice_the_size() {
     let set = card::project::load_set(&root).unwrap();
     let path = root.join("cards/red_bolt.toml");
     let card = card::Card::from_toml(&std::fs::read_to_string(path).unwrap()).unwrap();
-    let opts = RenderOptions {
-        scale: 2,
-        ..Default::default()
-    };
+    let opts = RenderOptions { scale: 2, ..Default::default() };
     let big = card_render::render(&card, &set, &root, &opts).unwrap();
     assert_eq!(big.dimensions(), (1488, 2078));
     // Half of it looks like the 1× render.
     let small = card_render::render(&card, &set, &root, &RenderOptions::default()).unwrap();
     let half = image::imageops::resize(&big, 744, 1039, image::imageops::FilterType::Triangle);
-    let ssim = image_compare::rgba_hybrid_compare(&small, &half)
-        .unwrap()
-        .score;
+    let ssim = image_compare::rgba_hybrid_compare(&small, &half).unwrap().score;
     assert!(ssim > 0.9, "2× differs from 1×: SSIM {ssim}");
 }

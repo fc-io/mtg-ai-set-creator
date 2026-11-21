@@ -143,9 +143,7 @@ impl PartIndex {
                 Some(PartFile { part, key, number, path: format!("{PARTS_DIR}/{file}") })
             })
             .collect();
-        files.sort_by(|a, b| {
-            (&a.part, &a.key, a.number, &a.path).cmp(&(&b.part, &b.key, b.number, &b.path))
-        });
+        files.sort_by(|a, b| (&a.part, &a.key, a.number, &a.path).cmp(&(&b.part, &b.key, b.number, &b.path)));
         PartIndex { files }
     }
 

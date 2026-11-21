@@ -26,8 +26,7 @@ fn is_relevant(event: &notify::Event) -> bool {
 /// Whether the app ignores changes to `path`: anything in `.git` or the
 /// app's own `.mtg` (the history).
 fn is_ignored(path: &Path) -> bool {
-    path.components()
-        .any(|part| part.as_os_str() == ".git" || part.as_os_str() == card::history::APP_DIR)
+    path.components().any(|part| part.as_os_str() == ".git" || part.as_os_str() == card::history::APP_DIR)
 }
 
 /// Starts watching `root` recursively, sending each relevant event's paths.
@@ -80,9 +79,7 @@ impl Workspace {
                         paths.extend(more);
                     }
                 }
-                let changed = this.update_in(cx, |this, window, cx| {
-                    this.files_changed(paths, window, cx)
-                });
+                let changed = this.update_in(cx, |this, window, cx| this.files_changed(paths, window, cx));
                 if changed.is_err() {
                     break;
                 }
@@ -90,12 +87,7 @@ impl Workspace {
         }));
     }
 
-    pub(super) fn files_changed(
-        &mut self,
-        paths: HashSet<PathBuf>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub(super) fn files_changed(&mut self, paths: HashSet<PathBuf>, window: &mut Window, cx: &mut Context<Self>) {
         let root = self.root(cx);
         self.schedule_history_commit(&paths.iter().cloned().collect::<Vec<_>>(), &root, cx);
         if paths.contains(&root.join(files::SET_FILE)) {

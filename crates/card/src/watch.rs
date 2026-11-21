@@ -18,10 +18,7 @@ impl FileStamp {
     /// The stamp of the file at `path`, or `None` if there is none.
     pub fn of(path: &Path) -> Option<Self> {
         let meta = std::fs::metadata(path).ok()?;
-        meta.is_file().then(|| Self {
-            modified: meta.modified().ok(),
-            len: meta.len(),
-        })
+        meta.is_file().then(|| Self { modified: meta.modified().ok(), len: meta.len() })
     }
 }
 
@@ -49,12 +46,7 @@ impl Debounce {
     }
 
     pub fn with(quiet: Duration, max: Duration, now: Instant) -> Self {
-        Self {
-            quiet,
-            max,
-            first: now,
-            last: now,
-        }
+        Self { quiet, max, first: now, last: now }
     }
 
     /// Another event came at `now`.

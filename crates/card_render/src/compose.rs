@@ -59,54 +59,34 @@ impl<'a> Ctx<'a> {
     pub(crate) fn rect(&self, layer: &LayerSpec) -> Option<Box2> {
         let name = layer.area.as_deref().unwrap_or("card");
         let Some(area) = self.layout.named_box(name) else {
-            self.template
-                .warn(format!("layer {}: no layout box {name:?}", layer.name));
+            self.template.warn(format!("layer {}: no layout box {name:?}", layer.name));
             return None;
         };
         let m = layer.margin;
-        Some(Box2 {
-            x: area.x - m[0],
-            y: area.y - m[1],
-            w: area.w + m[0] + m[2],
-            h: area.h + m[1] + m[3],
-        })
+        Some(Box2 { x: area.x - m[0], y: area.y - m[1], w: area.w + m[0] + m[2], h: area.h + m[1] + m[3] })
     }
 
     /// `rel` placed for `layer`.
     fn place(&self, layer: &LayerSpec, rel: &str) -> Option<Placed> {
-        let placed = self
-            .template
-            .place(rel, self.rect(layer)?, layer.slice, self.s);
+        let placed = self.template.place(rel, self.rect(layer)?, layer.slice, self.s);
         if placed.is_none() && !self.template.has(rel) {
-            self.template
-                .warn(format!("layer {}: no {rel}", layer.name));
+            self.template.warn(format!("layer {}: no {rel}", layer.name));
         }
         placed
     }
 
     /// The split mask over the whole card.
     fn split(&self) -> Option<Placed> {
-        let card = Box2 {
-            x: 0.,
-            y: 0.,
-            w: self.layout.width as f32,
-            h: self.layout.height as f32,
-        };
-        self.template.place(
-            &self.template.manifest.frames.split_mask,
-            card,
-            [0.; 4],
-            self.s,
-        )
+        let card = Box2 { x: 0., y: 0., w: self.layout.width as f32, h: self.layout.height as f32 };
+        self.template.place(&self.template.manifest.frames.split_mask, card, [0.; 4], self.s)
     }
 
     /// Draws one image layer.
     pub fn draw_layer(&self, canvas: &mut Canvas, layer: &LayerSpec) {
         if let Some(rel) = self.parts.get(&layer.name) {
             // The card's own: as it is, in no colour scheme.
-            if let Some(placed) = self
-                .rect(layer)
-                .and_then(|rect| crate::parts::place(self.template, rel, rect, layer.slice, self.s))
+            if let Some(placed) =
+                self.rect(layer).and_then(|rect| crate::parts::place(self.template, rel, rect, layer.slice, self.s))
             {
                 blit(canvas, &placed, 1.);
                 return;
@@ -124,12 +104,7 @@ impl<'a> Ctx<'a> {
             return;
         }
         let of = |key: &str| file.replace("{frame}", key);
-        let pinline = || {
-            layer
-                .pinline_mask
-                .as_deref()
-                .and_then(|mask| self.place(layer, mask))
-        };
+        let pinline = || layer.pinline_mask.as_deref().and_then(|mask| self.place(layer, mask));
         match self.scheme {
             Scheme::One(look) => {
                 if let Some(placed) = self.look(layer, &file, look) {
@@ -156,8 +131,7 @@ impl<'a> Ctx<'a> {
                 if let Some(placed) = self.look(layer, &file, left) {
                     blit(canvas, &placed, 1.);
                 }
-                if let (Some(placed), Some(split)) = (self.look(layer, &file, right), self.split())
-                {
+                if let (Some(placed), Some(split)) = (self.look(layer, &file, right), self.split()) {
                     blit(canvas, &masked(&placed, None, Some(&split)), 1.);
                 }
             }
@@ -180,27 +154,17 @@ impl<'a> Ctx<'a> {
                 if layer.land_tint > 0. {
                     draw(&mut pix, &over.pix, dx, dy, layer.land_tint);
                 }
-                if let Some(mask) = layer
-                    .pinline_mask
-                    .as_deref()
-                    .and_then(|m| self.place(layer, m))
-                {
+                if let Some(mask) = layer.pinline_mask.as_deref().and_then(|m| self.place(layer, m)) {
                     draw(&mut pix, &masked(&over, Some(&mask), None).pix, dx, dy, 1.);
                 }
-                Some(Placed {
-                    pix: Arc::new(pix),
-                    ..land
-                })
+                Some(Placed { pix: Arc::new(pix), ..land })
             }
         }
     }
 }
 
 fn draw(dst: &mut Pixmap, src: &Pixmap, x: i32, y: i32, opacity: f32) {
-    let paint = PixmapPaint {
-        opacity,
-        ..Default::default()
-    };
+    let paint = PixmapPaint { opacity, ..Default::default() };
     dst.draw_pixmap(x, y, src.as_ref(), &paint, Transform::identity(), None);
 }
 
@@ -239,8 +203,5 @@ fn masked(placed: &Placed, mask: Option<&Placed>, split: Option<&Placed>) -> Pla
             }
         }
     }
-    Placed {
-        pix: Arc::new(pix),
-        ..placed.clone()
-    }
+    Placed { pix: Arc::new(pix), ..placed.clone() }
 }

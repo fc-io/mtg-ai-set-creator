@@ -145,9 +145,7 @@ pub(crate) fn write(plan: &Plan, sheet: &Sheet, images: &[Jpeg], back: Option<&V
 
     pdf.catalog(catalog).pages(tree);
     pdf.pages(tree).kids(page_ids.iter().copied()).count(page_ids.len() as i32);
-    pdf.type1_font(font)
-        .base_font(Name(b"Helvetica"))
-        .encoding_predefined(Name(b"WinAnsiEncoding"));
+    pdf.type1_font(font).base_font(Name(b"Helvetica")).encoding_predefined(Name(b"WinAnsiEncoding"));
     for (jpeg, id) in images.iter().zip(&image_ids) {
         write_jpeg(&mut pdf, *id, &jpeg.data, jpeg.width, jpeg.height);
     }

@@ -21,36 +21,20 @@ fn the_default_has_every_file_its_manifest_names() {
             assert!(template.image(mask).is_some(), "{mask}");
         }
     }
-    for rel in [
-        &manifest.loyalty.plus,
-        &manifest.loyalty.minus,
-        &manifest.loyalty.zero,
-        &manifest.frames.split_mask,
-    ] {
+    for rel in [&manifest.loyalty.plus, &manifest.loyalty.minus, &manifest.loyalty.zero, &manifest.frames.split_mask] {
         assert!(template.image(rel).is_some(), "{rel}");
     }
-    for face in [
-        &manifest.text.title,
-        &manifest.text.rules,
-        &manifest.text.collector,
-    ] {
+    for face in [&manifest.text.title, &manifest.text.rules, &manifest.text.collector] {
         assert!(template.font(&face.font).is_some(), "{}", face.font);
     }
     for rarity in ["common", "uncommon", "rare", "mythic", "special"] {
-        assert!(
-            template
-                .svg(&manifest.set_symbol.gem.replace("{rarity}", rarity))
-                .is_some()
-        );
+        assert!(template.svg(&manifest.set_symbol.gem.replace("{rarity}", rarity)).is_some());
     }
     // Part images are drawn at 2×.
     let title = template.image("frames/r/title.png").unwrap();
     let layer = manifest.layers.iter().find(|l| l.name == "title").unwrap();
     let plate = template.regular.title.plate;
-    assert_eq!(
-        title.width() as f32,
-        (plate.w + layer.margin[0] + layer.margin[2]) * 2.
-    );
+    assert_eq!(title.width() as f32, (plate.w + layer.margin[0] + layer.margin[2]) * 2.);
     assert_eq!(template.asset_scale(), 2.);
 }
 
@@ -66,9 +50,7 @@ fn a_users_file_replaces_the_defaults_and_a_broken_one_falls_back() {
     let dir = set_dir();
     let frames = dir.path().join("template/frames/r");
     std::fs::create_dir_all(&frames).unwrap();
-    image::RgbaImage::from_pixel(8, 8, image::Rgba([0, 255, 0, 255]))
-        .save(frames.join("frame.png"))
-        .unwrap();
+    image::RgbaImage::from_pixel(8, 8, image::Rgba([0, 255, 0, 255])).save(frames.join("frame.png")).unwrap();
     std::fs::write(frames.join("title.png"), b"not a png").unwrap();
     let template = Template::for_set(dir.path());
     let frame = template.image("frames/r/frame.png").unwrap();
@@ -86,28 +68,18 @@ fn a_partial_manifest_and_layout_merge_over_the_defaults() {
     let dir = set_dir();
     let root = dir.path().join("template");
     std::fs::create_dir_all(root.join("layouts")).unwrap();
-    std::fs::write(
-        root.join(MANIFEST),
-        "name = \"Mine\"\n[text.title]\ncolor = \"#ff0000\"\n",
-    )
-    .unwrap();
+    std::fs::write(root.join(MANIFEST), "name = \"Mine\"\n[text.title]\ncolor = \"#ff0000\"\n").unwrap();
     std::fs::write(root.join("layouts/m15.toml"), "[title]\nsize = 30\n").unwrap();
     let template = Template::for_set(dir.path());
     assert_eq!(template.manifest.name, "Mine");
     assert_eq!(template.manifest.text.title.color.rgb, 0xff0000);
-    assert_eq!(
-        template.manifest.text.title.font,
-        Template::builtin().manifest.text.title.font
-    );
+    assert_eq!(template.manifest.text.title.font, Template::builtin().manifest.text.title.font);
     assert_eq!(template.regular.title.size, 30.);
     assert_eq!(template.regular.title.plate, Layout::m15().title.plate);
     // A manifest that doesn't parse is the default's.
     std::fs::write(root.join(MANIFEST), "name = [").unwrap();
     invalidate(dir.path());
-    assert_eq!(
-        Template::for_set(dir.path()).manifest.name,
-        Template::builtin().manifest.name
-    );
+    assert_eq!(Template::for_set(dir.path()).manifest.name, Template::builtin().manifest.name);
 }
 
 #[test]
@@ -133,10 +105,7 @@ fn copying_the_default_keeps_what_is_there() {
     std::fs::write(root.join(MANIFEST), "name = \"Mine\"\n").unwrap();
     let written = copy_default(&root).unwrap();
     assert_eq!(written.len(), builtin_files().len() - 1);
-    assert_eq!(
-        std::fs::read_to_string(root.join(MANIFEST)).unwrap(),
-        "name = \"Mine\"\n"
-    );
+    assert_eq!(std::fs::read_to_string(root.join(MANIFEST)).unwrap(), "name = \"Mine\"\n");
     assert!(root.join("frames/r/frame.png").is_file());
     assert!(root.join("symbols/w.svg").is_file());
     assert!(copy_default(&root).unwrap().is_empty());

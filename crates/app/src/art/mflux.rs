@@ -16,11 +16,8 @@ use super::{ArtBackend, ArtRequest, GeneratedImage, size_for};
 
 /// Where `mflux-generate` is often installed (`uv tool install mflux`,
 /// `pipx`, Homebrew), for when the app is started with a short `PATH`.
-const KNOWN_PLACES: [&str; 3] = [
-    "~/.local/bin/mflux-generate",
-    "/opt/homebrew/bin/mflux-generate",
-    "/usr/local/bin/mflux-generate",
-];
+const KNOWN_PLACES: [&str; 3] =
+    ["~/.local/bin/mflux-generate", "/opt/homebrew/bin/mflux-generate", "/usr/local/bin/mflux-generate"];
 
 pub struct MfluxBackend {
     bin: PathBuf,
@@ -37,16 +34,8 @@ impl MfluxBackend {
             .ok()
             .filter(|model| !model.trim().is_empty())
             .unwrap_or_else(|| "schnell".into());
-        let steps = std::env::var("MTG_MFLUX_STEPS")
-            .ok()
-            .and_then(|steps| steps.trim().parse().ok())
-            .unwrap_or(4);
-        Some(Self {
-            name: format!("mflux {model} (local)"),
-            bin,
-            model,
-            steps,
-        })
+        let steps = std::env::var("MTG_MFLUX_STEPS").ok().and_then(|steps| steps.trim().parse().ok()).unwrap_or(4);
+        Some(Self { name: format!("mflux {model} (local)"), bin, model, steps })
     }
 }
 
@@ -58,14 +47,22 @@ fn find() -> Option<PathBuf> {
 fn args(model: &str, steps: u32, request: &ArtRequest, seed: u64, output: &str) -> Vec<String> {
     let (width, height) = size_for(request.aspect, 1024);
     [
-        "--model", model,
-        "--steps", &steps.to_string(),
-        "-q", "8",
-        "--width", &width.to_string(),
-        "--height", &height.to_string(),
-        "--seed", &seed.to_string(),
-        "--prompt", &request.prompt,
-        "--output", output,
+        "--model",
+        model,
+        "--steps",
+        &steps.to_string(),
+        "-q",
+        "8",
+        "--width",
+        &width.to_string(),
+        "--height",
+        &height.to_string(),
+        "--seed",
+        &seed.to_string(),
+        "--prompt",
+        &request.prompt,
+        "--output",
+        output,
     ]
     .map(String::from)
     .into()
@@ -89,9 +86,7 @@ impl ArtBackend for MfluxBackend {
                 let mut command = Command::new(&bin);
                 command.args(args(&model, steps, &request, base + i as u64, &file.path().to_string_lossy()));
                 process::run(command, Vec::new()).await?;
-                images.push(GeneratedImage {
-                    bytes: std::fs::read(file.path())?,
-                });
+                images.push(GeneratedImage { bytes: std::fs::read(file.path())? });
             }
             Ok(images)
         }

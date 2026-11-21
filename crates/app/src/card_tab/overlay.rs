@@ -147,10 +147,7 @@ pub fn wrap(
                 .left_0()
                 .text_size(px(10.))
                 .text_color(rgb(0xaaaaaa))
-                .child(format!(
-                    "layout overlay · reference {:.0}% (⌥[ ⌥])",
-                    opacity * 100.
-                )),
+                .child(format!("layout overlay · reference {:.0}% (⌥[ ⌥])", opacity * 100.)),
         )
         .into_any_element()
 }

@@ -157,12 +157,8 @@ impl CardTab {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<N> {
         let colors = theme::colors(cx);
-        div()
-            .flex()
-            .flex_col()
-            .px_1()
-            .child(section_header(title, cx))
-            .children(rows.into_iter().map(|(label, keys, command)| {
+        div().flex().flex_col().px_1().child(section_header(title, cx)).children(rows.into_iter().map(
+            |(label, keys, command)| {
                 div()
                     .id(label)
                     .flex()
@@ -181,13 +177,11 @@ impl CardTab {
                     .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().child(label))
                     .when(!keys.is_empty(), |el| {
                         el.child(
-                            div()
-                                .text_size(theme::TEXT_UI_SM_SIZE)
-                                .text_color(colors.text_placeholder)
-                                .child(keys),
+                            div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(keys),
                         )
                     })
-            }))
+            },
+        ))
     }
 }
 

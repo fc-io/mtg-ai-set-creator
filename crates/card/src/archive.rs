@@ -210,10 +210,7 @@ impl Archive {
         }
         let deleted_at = now();
         let stamp = utc_stamp(deleted_at);
-        let id = (1..)
-            .map(|n| format!("{stamp}-{n}"))
-            .find(|id| !self.dir().join(id).exists())
-            .unwrap_or(stamp);
+        let id = (1..).map(|n| format!("{stamp}-{n}")).find(|id| !self.dir().join(id).exists()).unwrap_or(stamp);
         let entry = Entry { id, original: rel.to_string(), deleted_at, kind: Kind::of(rel), card, fixups };
         let to = self.file_path(&entry);
         std::fs::create_dir_all(to.parent().context("no parent")?)?;

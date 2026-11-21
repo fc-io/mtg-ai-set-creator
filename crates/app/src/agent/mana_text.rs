@@ -33,9 +33,7 @@ fn pieces(text: &str) -> Vec<Piece> {
     mana::pieces(text)
         .into_iter()
         .map(|piece| match piece {
-            Piece::Symbol(symbol) if symbol.kind() == SymbolKind::Other => {
-                Piece::Text(format!("{{{}}}", symbol.0))
-            }
+            Piece::Symbol(symbol) if symbol.kind() == SymbolKind::Other => Piece::Text(format!("{{{}}}", symbol.0)),
             other => other,
         })
         .collect()

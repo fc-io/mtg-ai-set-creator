@@ -9,9 +9,9 @@ use std::path::PathBuf;
 
 /// The keys file.
 pub fn keys_file() -> Option<PathBuf> {
-    std::env::var_os("MTG_KEYS_FILE").map(PathBuf::from).or_else(|| {
-        dirs::home_dir().map(|home| home.join(".config/mtg-ai-set-creator/keys.env"))
-    })
+    std::env::var_os("MTG_KEYS_FILE")
+        .map(PathBuf::from)
+        .or_else(|| dirs::home_dir().map(|home| home.join(".config/mtg-ai-set-creator/keys.env")))
 }
 
 /// The value of `name`, if it is set and not empty.

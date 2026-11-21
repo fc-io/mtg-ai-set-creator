@@ -76,8 +76,7 @@ static MARBLE: LazyLock<Marble> = LazyLock::new(|| {
             // Contrast round the middle.
             tone.push(((t - 0.5) * 1.9 + 0.5).clamp(0., 1.));
             // Veins: where a warped diagonal wave crosses zero.
-            let wave =
-                (u * 0.8 + v * 0.45 + fbm(u * 0.7, v * 0.7, 37, 4) * 3.4) * std::f32::consts::PI;
+            let wave = (u * 0.8 + v * 0.45 + fbm(u * 0.7, v * 0.7, 37, 4) * 3.4) * std::f32::consts::PI;
             let d = (wave.sin().abs() / 0.22).min(1.);
             let soft = 1. - d * d * (3. - 2. * d);
             let fine = fbm(u * 3., v * 3., 41, 2);
@@ -89,18 +88,9 @@ static MARBLE: LazyLock<Marble> = LazyLock::new(|| {
 
 /// A pixmap and the canonical size it covers.
 fn pattern(pixmap: &Pixmap, over_w: f32, over_h: f32, opacity: f32) -> Paint<'_> {
-    let ts = Transform::from_scale(
-        over_w / pixmap.width() as f32,
-        over_h / pixmap.height() as f32,
-    );
+    let ts = Transform::from_scale(over_w / pixmap.width() as f32, over_h / pixmap.height() as f32);
     Paint {
-        shader: Pattern::new(
-            pixmap.as_ref(),
-            SpreadMode::Pad,
-            FilterQuality::Bicubic,
-            opacity,
-            ts,
-        ),
+        shader: Pattern::new(pixmap.as_ref(), SpreadMode::Pad, FilterQuality::Bicubic, opacity, ts),
         anti_alias: true,
         ..Paint::default()
     }
@@ -113,19 +103,9 @@ fn channels(c: u32) -> [f32; 3] {
 /// The marble in `look`'s stone colours, lit from the top left.
 fn colour_stone(look: &Look) -> Pixmap {
     let marble = &*MARBLE;
-    let (light, dark, vein) = (
-        channels(look.stone.0),
-        channels(look.stone.1),
-        channels(look.stone.2),
-    );
+    let (light, dark, vein) = (channels(look.stone.0), channels(look.stone.1), channels(look.stone.2));
     let mut pixmap = Pixmap::new(W, H).expect("the texture has a size");
-    for (i, px) in pixmap
-        .data_mut()
-        .as_chunks_mut::<4>()
-        .0
-        .iter_mut()
-        .enumerate()
-    {
+    for (i, px) in pixmap.data_mut().as_chunks_mut::<4>().0.iter_mut().enumerate() {
         let (x, y) = ((i as u32 % W) as f32, (i as u32 / W) as f32);
         let lit = 1. - (x / W as f32 * 0.35 + y / H as f32 * 0.65);
         let t = (marble.tone[i] * 0.75 + lit * 0.25).clamp(0., 1.);
@@ -150,10 +130,7 @@ pub fn stone(look: &Look) -> Pixmap {
     if cache.len() > 24 {
         cache.clear();
     }
-    cache
-        .entry(key)
-        .or_insert_with(|| colour_stone(look))
-        .clone()
+    cache.entry(key).or_insert_with(|| colour_stone(look)).clone()
 }
 
 pub fn card_paint(pixmap: &Pixmap, opacity: f32) -> Paint<'_> {
@@ -165,13 +142,7 @@ pub fn card_paint(pixmap: &Pixmap, opacity: f32) -> Paint<'_> {
 static PLATE_GRAIN: LazyLock<Pixmap> = LazyLock::new(|| {
     let marble = &*MARBLE;
     let mut pixmap = Pixmap::new(W, H).expect("the texture has a size");
-    for (i, px) in pixmap
-        .data_mut()
-        .as_chunks_mut::<4>()
-        .0
-        .iter_mut()
-        .enumerate()
-    {
+    for (i, px) in pixmap.data_mut().as_chunks_mut::<4>().0.iter_mut().enumerate() {
         let d = marble.tone[i] - 0.5 + marble.vein[i] * 0.4;
         let a = (d.abs() * 0.5).min(1.);
         let c = if d > 0. { a } else { 0. };
@@ -186,17 +157,8 @@ static PLATE_GRAIN: LazyLock<Pixmap> = LazyLock::new(|| {
 static PARCHMENT: LazyLock<Pixmap> = LazyLock::new(|| {
     let (w, h) = (W, H);
     let mut pixmap = Pixmap::new(w, h).expect("the texture has a size");
-    for (i, px) in pixmap
-        .data_mut()
-        .as_chunks_mut::<4>()
-        .0
-        .iter_mut()
-        .enumerate()
-    {
-        let (u, v) = (
-            (i as u32 % w) as f32 / (100. * R),
-            (i as u32 / w) as f32 / (100. * R),
-        );
+    for (i, px) in pixmap.data_mut().as_chunks_mut::<4>().0.iter_mut().enumerate() {
+        let (u, v) = ((i as u32 % w) as f32 / (100. * R), (i as u32 / w) as f32 / (100. * R));
         let blotch = fbm(u * 0.7, v * 0.7, 53, 5) - 0.5;
         let fibre = fbm(u * 1.5, v * 14., 59, 2) - 0.5;
         let speck = lattice(i as i32, 7, 61) - 0.5;
@@ -230,11 +192,8 @@ mod tests {
             let p = pixels[i];
             p.red() as u32 + p.green() as u32 + p.blue() as u32
         };
-        let (min, max) = (0..pixels.len())
-            .step_by(97)
-            .fold((u32::MAX, 0), |(lo, hi), i| {
-                (lo.min(lum(i)), hi.max(lum(i)))
-            });
+        let (min, max) =
+            (0..pixels.len()).step_by(97).fold((u32::MAX, 0), |(lo, hi), i| (lo.min(lum(i)), hi.max(lum(i))));
         assert!(max - min > 120, "mottled: {min}..{max}");
         let mid = pixels[pixels.len() / 2];
         assert!(mid.blue() > mid.red(), "blue: {mid:?}");

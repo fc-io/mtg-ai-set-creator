@@ -28,11 +28,7 @@ pub fn init(cx: &mut App) {
 /// `img(path)` for a file of the project, reloaded when the file changes.
 pub fn file_img(path: PathBuf, cx: &App) -> Img {
     if let Some(shown) = cx.try_global::<Shown>() {
-        shown
-            .0
-            .borrow_mut()
-            .entry(path.clone())
-            .or_insert_with(|| FileStamp::of(&path));
+        shown.0.borrow_mut().entry(path.clone()).or_insert_with(|| FileStamp::of(&path));
     }
     img(path)
 }
@@ -102,10 +98,8 @@ mod tests {
         let other = dir.path().join("lightning_bolt.png");
         std::fs::write(&art, b"angel").unwrap();
         std::fs::write(&other, b"bolt").unwrap();
-        let mut shown: HashMap<_, _> = [&art, &other]
-            .into_iter()
-            .map(|path| (path.clone(), FileStamp::of(path)))
-            .collect();
+        let mut shown: HashMap<_, _> =
+            [&art, &other].into_iter().map(|path| (path.clone(), FileStamp::of(path))).collect();
         assert!(restamp(&mut shown).is_empty(), "nothing changed yet");
 
         std::thread::sleep(Duration::from_millis(10));

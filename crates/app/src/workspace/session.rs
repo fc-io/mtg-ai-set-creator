@@ -26,10 +26,7 @@ fn session_path(root: &Path) -> PathBuf {
 
 impl Session {
     pub fn load(root: &Path) -> Session {
-        std::fs::read_to_string(session_path(root))
-            .ok()
-            .and_then(|text| toml::from_str(&text).ok())
-            .unwrap_or_default()
+        std::fs::read_to_string(session_path(root)).ok().and_then(|text| toml::from_str(&text).ok()).unwrap_or_default()
     }
 
     /// Writes the session if it changed.
@@ -108,10 +105,7 @@ mod tests {
     fn round_trips_and_defaults_to_nothing_open() {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(Session::load(dir.path()), Session::default());
-        let session = Session {
-            tabs: vec!["cards/serra_angel.toml".into(), "set.toml".into()],
-            active: 1,
-        };
+        let session = Session { tabs: vec!["cards/serra_angel.toml".into(), "set.toml".into()], active: 1 };
         session.save(dir.path());
         assert!(dir.path().join(".mtg/session.toml").is_file());
         assert_eq!(Session::load(dir.path()), session);

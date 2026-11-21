@@ -22,10 +22,7 @@ fn main() -> anyhow::Result<()> {
         match arg.as_str() {
             "--force" => force = true,
             "--versions" => {
-                versions = args
-                    .next()
-                    .and_then(|n| n.parse().ok())
-                    .ok_or_else(|| anyhow::anyhow!("{usage}"))?
+                versions = args.next().and_then(|n| n.parse().ok()).ok_or_else(|| anyhow::anyhow!("{usage}"))?
             }
             _ if root.is_none() => root = Some(PathBuf::from(arg)),
             _ => only.push(arg),
@@ -46,11 +43,9 @@ fn main() -> anyhow::Result<()> {
             }
         };
         // Its art, or the file that would match its name.
-        let art_path = &art_versions::primary_art(&root, &card)
-            .unwrap_or_else(|| art_versions::version_base(&root, &card));
-        write(&root.join(art_path), force, |target| {
-            art::write_placeholder(target, &card.name, card.frame())
-        })?;
+        let art_path =
+            &art_versions::primary_art(&root, &card).unwrap_or_else(|| art_versions::version_base(&root, &card));
+        write(&root.join(art_path), force, |target| art::write_placeholder(target, &card.name, card.frame()))?;
         // Versions are named after version 1, whichever one `art` names.
         let (base, _) = art_versions::split_version(
             Path::new(art_path).file_stem().unwrap_or_default().to_str().unwrap_or_default(),
@@ -58,20 +53,14 @@ fn main() -> anyhow::Result<()> {
         let folder = Path::new(art_path).parent().unwrap_or(Path::new(""));
         for version in 2..=versions {
             let target = root.join(folder).join(format!("{base}-{version}.png"));
-            write(&target, force, |target| {
-                art::write_placeholder_version(target, &card.name, card.frame(), version)
-            })?;
+            write(&target, force, |target| art::write_placeholder_version(target, &card.name, card.frame(), version))?;
         }
     }
     Ok(())
 }
 
 /// Draws `target` with `draw` unless it exists and `force` is off.
-fn write(
-    target: &Path,
-    force: bool,
-    draw: impl FnOnce(&Path) -> anyhow::Result<()>,
-) -> anyhow::Result<()> {
+fn write(target: &Path, force: bool, draw: impl FnOnce(&Path) -> anyhow::Result<()>) -> anyhow::Result<()> {
     if target.exists() && !force {
         return Ok(());
     }

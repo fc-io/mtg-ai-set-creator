@@ -34,18 +34,11 @@ impl Template {
     /// unstretched.
     pub(crate) fn place(&self, rel: &str, rect: Box2, slice: [f32; 4], s: f32) -> Option<Placed> {
         let (x0, y0) = ((rect.x * s).round() as i32, (rect.y * s).round() as i32);
-        let (x1, y1) = (
-            (rect.right() * s).round() as i32,
-            (rect.bottom() * s).round() as i32,
-        );
+        let (x1, y1) = ((rect.right() * s).round() as i32, (rect.bottom() * s).round() as i32);
         let (w, h) = ((x1 - x0).max(1) as u32, (y1 - y0).max(1) as u32);
         let key = (rel.to_string(), [x0, y0, x1, y1], slice.map(f32::to_bits));
         if let Some(pix) = self.placed.0.lock().unwrap().0.get(&key) {
-            return Some(Placed {
-                pix: pix.clone(),
-                x: x0,
-                y: y0,
-            });
+            return Some(Placed { pix: pix.clone(), x: x0, y: y0 });
         }
         let source = self.image(rel)?;
         let k = self.asset_scale();
@@ -69,8 +62,7 @@ impl Template {
 pub(crate) fn fit(src: &Pixmap, w: u32, h: u32, slice: [f32; 4], k: f32, s: f32) -> Pixmap {
     let (sw, sh) = (src.width(), src.height());
     let ratio = s / k;
-    let uniform = ((sw as f32 * ratio) - w as f32).abs() <= 1.
-        && ((sh as f32 * ratio) - h as f32).abs() <= 1.;
+    let uniform = ((sw as f32 * ratio) - w as f32).abs() <= 1. && ((sh as f32 * ratio) - h as f32).abs() <= 1.;
     if uniform || slice == [0.; 4] {
         return resize(src, w, h);
     }
@@ -80,14 +72,8 @@ pub(crate) fn fit(src: &Pixmap, w: u32, h: u32, slice: [f32; 4], k: f32, s: f32)
         let b = ((edges[1] * scale).round() as u32).min(size - a);
         [0, a, size - b, size]
     };
-    let (sx, sy) = (
-        cut([slice[0], slice[2]], sw, k),
-        cut([slice[1], slice[3]], sh, k),
-    );
-    let (dx, dy) = (
-        cut([slice[0], slice[2]], w, s),
-        cut([slice[1], slice[3]], h, s),
-    );
+    let (sx, sy) = (cut([slice[0], slice[2]], sw, k), cut([slice[1], slice[3]], sh, k));
+    let (dx, dy) = (cut([slice[0], slice[2]], w, s), cut([slice[1], slice[3]], h, s));
     let mut out = Pixmap::new(w, h).expect("a placed image has a size");
     for row in 0..3 {
         for col in 0..3 {
@@ -130,11 +116,7 @@ pub(crate) fn resize(src: &Pixmap, w: u32, h: u32) -> Pixmap {
     }
     let buffer: ImageBuffer<Rgba<u8>, Vec<u8>> =
         ImageBuffer::from_raw(sw, sh, src.data().to_vec()).expect("pixmap bytes are RGBA");
-    let filter = if w < sw {
-        FilterType::Lanczos3
-    } else {
-        FilterType::CatmullRom
-    };
+    let filter = if w < sw { FilterType::Lanczos3 } else { FilterType::CatmullRom };
     let mut data = image::imageops::resize(&buffer, w, h, filter).into_raw();
     // Resampling can overshoot: keep colours within their alpha.
     for px in data.chunks_exact_mut(4) {
@@ -157,10 +139,7 @@ fn halve(src: &Pixmap) -> Pixmap {
         for x in 0..w as usize {
             let (a, b) = (r0 + 8 * x, r1 + 8 * x);
             for c in 0..4 {
-                let sum = data[a + c] as u32
-                    + data[a + 4 + c] as u32
-                    + data[b + c] as u32
-                    + data[b + 4 + c] as u32;
+                let sum = data[a + c] as u32 + data[a + 4 + c] as u32 + data[b + c] as u32 + data[b + 4 + c] as u32;
                 out[(y * w as usize + x) * 4 + c] = ((sum + 2) / 4) as u8;
             }
         }

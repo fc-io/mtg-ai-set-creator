@@ -37,12 +37,7 @@ pub struct Applied {
 
 impl Applied {
     pub fn new(verb: &'static str, path: PathBuf) -> Self {
-        Self {
-            verb,
-            path,
-            changes: Vec::new(),
-            before: None,
-        }
+        Self { verb, path, changes: Vec::new(), before: None }
     }
 }
 
@@ -90,11 +85,7 @@ pub struct AgentReply {
 
 impl AgentReply {
     pub fn text(text: impl Into<String>) -> Self {
-        Self {
-            text: text.into(),
-            actions: Vec::new(),
-            errors: Vec::new(),
-        }
+        Self { text: text.into(), actions: Vec::new(), errors: Vec::new() }
     }
 }
 

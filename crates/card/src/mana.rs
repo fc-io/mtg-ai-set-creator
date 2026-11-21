@@ -210,10 +210,7 @@ mod tests {
 
     #[test]
     fn splits_costs_and_text() {
-        assert_eq!(
-            symbols("{2}{W}{U}"),
-            vec![Symbol("2".into()), Symbol("W".into()), Symbol("U".into())]
-        );
+        assert_eq!(symbols("{2}{W}{U}"), vec![Symbol("2".into()), Symbol("W".into()), Symbol("U".into())]);
         assert_eq!(
             pieces("{T}: Add {g}."),
             vec![
@@ -240,17 +237,11 @@ mod tests {
         assert_eq!(kind("12"), SymbolKind::Generic(12));
         assert_eq!(kind("X"), SymbolKind::Variable('X'));
         assert_eq!(kind("R"), SymbolKind::Color(ManaColor::Red));
-        assert_eq!(
-            kind("G/W"),
-            SymbolKind::Hybrid(ManaColor::Green, ManaColor::White)
-        );
+        assert_eq!(kind("G/W"), SymbolKind::Hybrid(ManaColor::Green, ManaColor::White));
         assert_eq!(kind("2/B"), SymbolKind::TwoHybrid(ManaColor::Black));
         assert_eq!(kind("U/P"), SymbolKind::Phyrexian(ManaColor::Blue));
         assert_eq!(kind("P/U"), SymbolKind::Phyrexian(ManaColor::Blue));
-        assert_eq!(
-            kind("G/U/P"),
-            SymbolKind::PhyrexianHybrid(ManaColor::Green, ManaColor::Blue)
-        );
+        assert_eq!(kind("G/U/P"), SymbolKind::PhyrexianHybrid(ManaColor::Green, ManaColor::Blue));
         assert_eq!(kind("C"), SymbolKind::Colorless);
         assert_eq!(kind("S"), SymbolKind::Snow);
         assert_eq!(kind("T"), SymbolKind::Tap);

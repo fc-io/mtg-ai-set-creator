@@ -132,14 +132,8 @@ impl CardTab {
         let rows: Vec<AnyElement> = self.parts.rows.iter().map(|row| self.render_part_row(row, cx)).collect();
         let open = self.parts.menu_open;
         let menu = open.then(|| {
-            div()
-                .flex()
-                .flex_row()
-                .flex_wrap()
-                .gap(px(2.))
-                .px_2()
-                .pb_1()
-                .children(self.parts.available.iter().map(|part| {
+            div().flex().flex_row().flex_wrap().gap(px(2.)).px_2().pb_1().children(self.parts.available.iter().map(
+                |part| {
                     let command = CardCommand::OverridePart(part.clone());
                     let hint = part_hint(part);
                     div()
@@ -159,7 +153,8 @@ impl CardTab {
                         }))
                         .child(part.clone())
                         .tooltip(move |window, cx| Tooltip::new(hint.clone()).build(window, cx))
-                }))
+                },
+            ))
         });
         div()
             .flex()

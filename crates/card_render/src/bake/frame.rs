@@ -24,10 +24,7 @@ impl Pin {
 }
 
 fn stroke(canvas: &mut Canvas, path: &Path, paint: &Paint, width: f32) {
-    let stroke = Stroke {
-        width,
-        ..Stroke::default()
-    };
+    let stroke = Stroke { width, ..Stroke::default() };
     let ts = canvas.ts();
     canvas.pix.stroke_path(path, paint, &stroke, ts, None);
 }
@@ -41,31 +38,14 @@ pub fn border(canvas: &mut Canvas, layout: &Layout, border: Border) {
         Border::White => {
             canvas.fill(&outline, &solid(rgb(0xf4f2ee)));
             canvas.stroke(
-                &rounded(
-                    Box2 {
-                        x: 0.5,
-                        y: 0.5,
-                        w: w - 1.,
-                        h: h - 1.,
-                    },
-                    layout.corner_radius,
-                ),
+                &rounded(Box2 { x: 0.5, y: 0.5, w: w - 1., h: h - 1. }, layout.corner_radius),
                 rgb(0xc9c6c0),
                 1.,
             );
         }
         Border::Silver => canvas.fill(
             &outline,
-            &gradient(
-                (0., 0.),
-                (w, h),
-                &[
-                    (0., 0xd9dde1),
-                    (0.45, 0xa3aab0),
-                    (0.55, 0xc5cacf),
-                    (1., 0x8e959b),
-                ],
-            ),
+            &gradient((0., 0.), (w, h), &[(0., 0xd9dde1), (0.45, 0xa3aab0), (0.55, 0xc5cacf), (1., 0x8e959b)]),
         ),
         Border::Borderless => {}
     }
@@ -75,16 +55,8 @@ pub fn border(canvas: &mut Canvas, layout: &Layout, border: Border) {
 pub fn body_edge(canvas: &mut Canvas, layout: &Layout) {
     let (b, radius) = (layout.frame, layout.frame_radius);
     canvas.stroke(&rounded(b, radius), rgba(0x000000, 0.6), 2.);
-    canvas.stroke(
-        &rounded(b.inset(2.), radius - 2.),
-        rgba(0xffffff, 0.22),
-        1.5,
-    );
-    canvas.stroke(
-        &rounded(b.inset(4.), radius - 4.),
-        rgba(0x000000, 0.12),
-        1.5,
-    );
+    canvas.stroke(&rounded(b.inset(2.), radius - 2.), rgba(0xffffff, 0.22), 1.5);
+    canvas.stroke(&rounded(b.inset(4.), radius - 4.), rgba(0x000000, 0.12), 1.5);
 }
 
 /// A sunken bevel `w` wide round `b`, as if `b` were set into the frame:
@@ -125,11 +97,7 @@ pub fn art_edge(canvas: &mut Canvas, window: Box2, pin: Pin, width: f32) {
     inset_bevel(canvas, window, 4., 1.);
     canvas.fill(
         &rounded(Box2 { h: 10., ..window }, 0.),
-        &gradient_alpha(
-            (0., window.y),
-            (0., window.y + 10.),
-            &[(0., 0x000000, 0.45), (1., 0x000000, 0.)],
-        ),
+        &gradient_alpha((0., window.y), (0., window.y + 10.), &[(0., 0x000000, 0.45), (1., 0x000000, 0.)]),
     );
     canvas.stroke(&rounded(window.inset(-0.75), 0.), rgba(0x0a0908, 0.95), 1.5);
 }
@@ -140,39 +108,19 @@ pub fn plate(canvas: &mut Canvas, b: Box2, look: &Look, pin: Pin, width: f32) {
     let radius = b.h * 0.32;
     let path = rounded(b, radius);
     // A soft shadow under the plate.
-    canvas.fill(
-        &rounded(Box2 { y: b.y + 3., ..b }, radius),
-        &solid(rgba(0x000000, 0.35)),
-    );
+    canvas.fill(&rounded(Box2 { y: b.y + 3., ..b }, radius), &solid(rgba(0x000000, 0.35)));
     canvas.fill(
         &path,
         &vertical(
             b.y,
             b.bottom(),
-            &[
-                (0., look.plate.0),
-                (0.55, mix(look.plate.0, look.plate.1, 0.45)),
-                (1., look.plate.1),
-            ],
+            &[(0., look.plate.0), (0.55, mix(look.plate.0, look.plate.1, 0.45)), (1., look.plate.1)],
         ),
     );
     canvas.fill(&path, &texture::plate_grain());
-    canvas.stroke(
-        &rounded(b.inset(4.5), radius - 4.5),
-        rgba(0xffffff, 0.5),
-        1.5,
-    );
-    stroke(
-        canvas,
-        &rounded(b.inset(1.8), radius - 1.8),
-        &pin.paint(width),
-        3.,
-    );
-    canvas.stroke(
-        &rounded(b.inset(3.6), radius - 3.6),
-        rgba(look.edge, 0.35),
-        0.8,
-    );
+    canvas.stroke(&rounded(b.inset(4.5), radius - 4.5), rgba(0xffffff, 0.5), 1.5);
+    stroke(canvas, &rounded(b.inset(1.8), radius - 1.8), &pin.paint(width), 3.);
+    canvas.stroke(&rounded(b.inset(3.6), radius - 3.6), rgba(look.edge, 0.35), 0.8);
     canvas.stroke(&path, rgb(look.edge), 1.6);
 }
 
@@ -184,14 +132,7 @@ pub fn panel(canvas: &mut Canvas, b: Box2, look: &Look, pin: Pin, width: f32) {
     let path = rounded(b, 0.);
     canvas.fill(
         &path,
-        &vertical(
-            b.y,
-            b.bottom(),
-            &[
-                (0., mix(look.panel, 0xffffff, 0.15)),
-                (1., mix(look.panel, 0x000000, 0.06)),
-            ],
-        ),
+        &vertical(b.y, b.bottom(), &[(0., mix(look.panel, 0xffffff, 0.15)), (1., mix(look.panel, 0x000000, 0.06))]),
     );
     canvas.fill(&path, &texture::parchment());
     canvas.stroke(&rounded(b.inset(2.5), 0.), rgba(0x000000, 0.07), 2.);
@@ -201,10 +142,7 @@ pub fn panel(canvas: &mut Canvas, b: Box2, look: &Look, pin: Pin, width: f32) {
 /// The P/T plate: a small marble box holding a plate.
 pub fn pt_plate(canvas: &mut Canvas, b: Box2, look: &Look, pin: Pin, width: f32) {
     let path = rounded(b, 12.);
-    canvas.fill(
-        &rounded(Box2 { y: b.y + 3., ..b }, 12.),
-        &solid(rgba(0x000000, 0.4)),
-    );
+    canvas.fill(&rounded(Box2 { y: b.y + 3., ..b }, 12.), &solid(rgba(0x000000, 0.4)));
     let stone = texture::stone(look);
     canvas.fill(&path, &texture::card_paint(&stone, 1.));
     canvas.fill(&path, &solid(rgba(0x000000, 0.08)));
@@ -225,17 +163,9 @@ pub fn loyalty_shield(canvas: &mut Canvas, b: Box2) -> Box2 {
     p.quad_to(x0, y0 + h * 0.8, x0, y0 + h * 0.55);
     p.close();
     let path = p.finish().expect("the shield is a path");
-    canvas.fill(
-        &path,
-        &vertical(y0, y0 + h, &[(0., 0x3a3836), (1., 0x0d0c0c)]),
-    );
+    canvas.fill(&path, &vertical(y0, y0 + h, &[(0., 0x3a3836), (1., 0x0d0c0c)]));
     canvas.stroke(&path, rgb(0xc8ccd0), 3.);
-    Box2 {
-        x: x0,
-        y: y0,
-        w,
-        h: h * 0.8,
-    }
+    Box2 { x: x0, y: y0, w, h: h * 0.8 }
 }
 
 /// A loyalty ability's cost badge: up for `+`, down for `−`, flat for 0.
@@ -264,10 +194,7 @@ pub fn loyalty_badge(canvas: &mut Canvas, cx: f32, cy: f32, size: [f32; 2], cost
     }
     p.close();
     let path = p.finish().expect("the badge is a path");
-    canvas.fill(
-        &path,
-        &vertical(y0, y0 + h, &[(0., 0x3a3836), (1., 0x0d0c0c)]),
-    );
+    canvas.fill(&path, &vertical(y0, y0 + h, &[(0., 0x3a3836), (1., 0x0d0c0c)]));
     canvas.stroke(&path, rgb(0xc8ccd0), 2.);
     Box2 { x: x0, y: y0, w, h }
 }
@@ -299,11 +226,7 @@ pub fn crown(canvas: &mut Canvas, layout: &Layout, look: &Look, pin: Pin) {
     canvas.fill(&outline(-2.), &solid(rgba(0x000000, 0.5)));
     let stone = texture::stone(look);
     canvas.fill(&path, &texture::card_paint(&stone, 1.));
-    let sheen = vertical(
-        peak,
-        base,
-        &[(0., mix(look.plate.0, 0xffffff, 0.3)), (1., look.plate.1)],
-    );
+    let sheen = vertical(peak, base, &[(0., mix(look.plate.0, 0xffffff, 0.3)), (1., look.plate.1)]);
     canvas.fill(&path, &sheen.with_opacity(0.45));
     canvas.stroke(&outline(5.), rgba(0x000000, 0.35), 1.5);
     canvas.stroke(&outline(6.5), rgba(0xffffff, 0.35), 1.);

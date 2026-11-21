@@ -39,11 +39,7 @@ impl Workspace {
         let root = self.root(cx);
         self.notice = Some(match project::eject_template(&root) {
             Ok(written) if written.is_empty() => "template/ already has every file of the default".into(),
-            Ok(written) => format!(
-                "Copied {} files of the default card template into template/",
-                written.len()
-            )
-            .into(),
+            Ok(written) => format!("Copied {} files of the default card template into template/", written.len()).into(),
             Err(err) => format!("Couldn't copy the template: {err}").into(),
         });
         self.expanded.insert(root.join(card_render::template::DIR));

@@ -22,12 +22,7 @@ use crate::text::{Face, Fonts, SymbolSpot, fonts, paragraphs};
 
 /// The card's outline: the whole card with rounded corners.
 pub fn card_outline(layout: &Layout) -> SkPath {
-    let card = Box2 {
-        x: 0.,
-        y: 0.,
-        w: layout.width as f32,
-        h: layout.height as f32,
-    };
+    let card = Box2 { x: 0., y: 0., w: layout.width as f32, h: layout.height as f32 };
     rounded(card, layout.corner_radius)
 }
 
@@ -36,27 +31,14 @@ pub fn draw(card: &Card, set: &SetMeta, root: &Path, template: &Template, s: f32
     let mut canvas = Canvas::new(layout.width, layout.height, s);
     let mut fonts = fonts();
     fonts.use_template(template);
-    let ctx = Ctx {
-        parts: Parts::for_card(root, card),
-        ..Ctx::new(template, card, s)
-    };
-    let mut t = Draw {
-        canvas: &mut canvas,
-        fonts: &mut fonts,
-        template,
-        layout,
-        parts: &ctx.parts,
-    };
+    let ctx = Ctx { parts: Parts::for_card(root, card), ..Ctx::new(template, card, s) };
+    let mut t = Draw { canvas: &mut canvas, fonts: &mut fonts, template, layout, parts: &ctx.parts };
     for layer in &template.manifest.layers {
         if !ctx.wants(layer) {
             continue;
         }
         if layer.art {
-            let window = if card.border() == Border::Borderless {
-                layout.art.borderless
-            } else {
-                layout.art.window
-            };
+            let window = if card.border() == Border::Borderless { layout.art.borderless } else { layout.art.window };
             t.art(card, root, window);
         } else {
             ctx.draw_layer(t.canvas, layer);
@@ -88,43 +70,23 @@ fn light_under_collector(card: &Card) -> bool {
     match card.border() {
         Border::Black => false,
         Border::White | Border::Silver => true,
-        Border::Borderless => matches!(
-            card.frame(),
-            Frame::White | Frame::Colorless | Frame::Artifact | Frame::Land | Frame::Multicolor
-        ),
+        Border::Borderless => {
+            matches!(card.frame(), Frame::White | Frame::Colorless | Frame::Artifact | Frame::Land | Frame::Multicolor)
+        }
     }
 }
 
 impl Draw<'_> {
     /// Draws `shaped` in `face`'s style (its light colour if `light`),
     /// shadow first, with its top left at (`x`, `y`).
-    fn text(
-        &mut self,
-        face: Face,
-        shaped: &crate::text::Shaped,
-        x: f32,
-        y: f32,
-        light: bool,
-    ) -> Vec<SymbolSpot> {
+    fn text(&mut self, face: Face, shaped: &crate::text::Shaped, x: f32, y: f32, light: bool) -> Vec<SymbolSpot> {
         let style = face.style(self.template);
-        let color = if light {
-            style.on_light.unwrap_or(style.color)
-        } else {
-            style.color
-        };
+        let color = if light { style.on_light.unwrap_or(style.color) } else { style.color };
         if let Some(shadow) = style.shadow {
             let [dx, dy] = shadow.offset;
-            self.fonts.draw(
-                self.canvas,
-                shaped,
-                x + dx,
-                y + dy,
-                shadow.color.rgb,
-                shadow.color.alpha,
-            );
+            self.fonts.draw(self.canvas, shaped, x + dx, y + dy, shadow.color.rgb, shadow.color.alpha);
         }
-        self.fonts
-            .draw(self.canvas, shaped, x, y, color.rgb, color.alpha)
+        self.fonts.draw(self.canvas, shaped, x, y, color.rgb, color.alpha)
     }
 
     /// Draws one shaped line with its caps centred in `b`'s height.
@@ -145,12 +107,7 @@ impl Draw<'_> {
             self.template.warn(format!("{part}: {rel} doesn't load"));
         }
         let (pixmap, origin) = symbols::render(self.template, symbol, diameter * s, shadow);
-        self.canvas.blit(
-            &pixmap,
-            (x * s - origin.0).round() as i32,
-            (y * s - origin.1).round() as i32,
-            None,
-        );
+        self.canvas.blit(&pixmap, (x * s - origin.0).round() as i32, (y * s - origin.1).round() as i32, None);
     }
 
     /// Shaped rules text with its top left at canonical (`x`, `y`) and its
@@ -163,13 +120,7 @@ impl Draw<'_> {
             // A little below the capitals' middle, as printed.
             let cy = spot.baseline - cap * 0.44;
             let left = spot.x + (spot.w - diameter) / 2.;
-            self.symbol(
-                &shaped.symbols[spot.index],
-                left,
-                cy - diameter / 2.,
-                diameter,
-                false,
-            );
+            self.symbol(&shaped.symbols[spot.index], left, cy - diameter / 2., diameter, false);
         }
     }
 
@@ -178,10 +129,7 @@ impl Draw<'_> {
         let s = self.canvas.s;
         let (px, py) = ((window.x * s).round() as i32, (window.y * s).round() as i32);
         let (pw, ph) = ((window.w * s).round() as u32, (window.h * s).round() as u32);
-        let image = card
-            .art
-            .as_deref()
-            .and_then(|art| art::load(&root.join(art)).ok());
+        let image = card.art.as_deref().and_then(|art| art::load(&root.join(art)).ok());
         if let Some(image) = image {
             let fitted = art::to_pixmap(&art::cover(&image, pw, ph));
             self.canvas.blit(&fitted, px, py, None);
@@ -190,27 +138,15 @@ impl Draw<'_> {
         let frame = card.frame();
         let (light, dark) = card::texture::frame_colors(frame);
         let path = rounded(window, 0.);
-        self.canvas.fill(
-            &path,
-            &vertical(window.y, window.bottom(), &[(0., light), (1., dark)]),
-        );
+        self.canvas.fill(&path, &vertical(window.y, window.bottom(), &[(0., light), (1., dark)]));
         let Some(prompt) = card.art_prompt.as_deref().filter(|p| !p.trim().is_empty()) else {
             return;
         };
         let area = window.inset(48.);
         let paras = paragraphs("", prompt);
-        let spec = crate::layout::Rules {
-            size: 30.,
-            min_size: 14.,
-            ..self.layout.rules.clone()
-        };
-        let laid = self
-            .fonts
-            .fit_rules_in(&paras, area, None, &spec, Face::Prompt);
-        let on_light = !matches!(
-            frame,
-            Frame::Black | Frame::Blue | Frame::Red | Frame::Green
-        );
+        let spec = crate::layout::Rules { size: 30., min_size: 14., ..self.layout.rules.clone() };
+        let laid = self.fonts.fit_rules_in(&paras, area, None, &spec, Face::Prompt);
+        let on_light = !matches!(frame, Frame::Black | Frame::Blue | Frame::Red | Frame::Green);
         for (shaped, _, x, y) in &laid.paras {
             // Centre each line in the window.
             let left = x + (area.w - shaped.width()) / 2.;
@@ -224,32 +160,16 @@ impl Draw<'_> {
         let spec = self.layout.cost.clone();
         let costs = mana::symbols(card.mana_cost.as_deref().unwrap_or(""));
         let n = costs.len() as f32;
-        let cost_w = if costs.is_empty() {
-            0.
-        } else {
-            n * spec.diameter + (n - 1.) * spec.gap
-        };
+        let cost_w = if costs.is_empty() { 0. } else { n * spec.diameter + (n - 1.) * spec.gap };
         let mut x = spec.right - cost_w;
         for symbol in &costs {
-            self.symbol(
-                symbol,
-                x,
-                spec.center_y - spec.diameter / 2.,
-                spec.diameter,
-                true,
-            );
+            self.symbol(symbol, x, spec.center_y - spec.diameter / 2., spec.diameter, true);
             x += spec.diameter + spec.gap;
         }
         let title = &self.layout.title;
         let text = title.text;
-        let room = if costs.is_empty() {
-            text.w
-        } else {
-            spec.right - cost_w - 12. - text.x
-        };
-        let shaped = self
-            .fonts
-            .fit_line(&card.name, Face::Title, title.size, title.min_size, room);
+        let room = if costs.is_empty() { text.w } else { spec.right - cost_w - 12. - text.x };
+        let shaped = self.fonts.fit_line(&card.name, Face::Title, title.size, title.min_size, room);
         self.line(Face::Title, &shaped, text.x, text);
     }
 
@@ -273,9 +193,7 @@ impl Draw<'_> {
         };
         let room = left - 10. - text.x;
         let types = types.replace(" - ", " — ");
-        let shaped = self
-            .fonts
-            .fit_line(&types, Face::Type, spec.size, spec.min_size, room);
+        let shaped = self.fonts.fit_line(&types, Face::Type, spec.size, spec.min_size, room);
         self.line(Face::Type, &shaped, text.x, text);
     }
 
@@ -295,35 +213,21 @@ impl Draw<'_> {
             }
             return;
         }
-        let paras = paragraphs(
-            card.rules_text.as_deref().unwrap_or(""),
-            card.flavor_text.as_deref().unwrap_or(""),
-        );
+        let paras = paragraphs(card.rules_text.as_deref().unwrap_or(""), card.flavor_text.as_deref().unwrap_or(""));
         if paras.is_empty() {
             return;
         }
         let area = spec.text.inset(spec.padding);
-        let avoid =
-            (card.has_power_toughness() || card.loyalty.is_some()).then_some(layout.pt.plate);
+        let avoid = (card.has_power_toughness() || card.loyalty.is_some()).then_some(layout.pt.plate);
         let laid = self.fonts.fit_rules(&paras, area, avoid, spec);
         // Planeswalker rows: shaded in turn, running the panel's width.
         let panel = spec.panel;
         for (i, &(top, bottom)) in laid.rows.iter().enumerate() {
             let top = if i == 0 { panel.y } else { top };
-            let bottom = if i + 1 == laid.rows.len() {
-                panel.bottom()
-            } else {
-                bottom
-            };
-            let row = Box2 {
-                x: panel.x,
-                y: top,
-                w: panel.w,
-                h: bottom - top,
-            };
+            let bottom = if i + 1 == laid.rows.len() { panel.bottom() } else { bottom };
+            let row = Box2 { x: panel.x, y: top, w: panel.w, h: bottom - top };
             if i % 2 == 1 {
-                self.canvas
-                    .fill(&rounded(row, 0.), &solid(rgba(0x000000, 0.07)));
+                self.canvas.fill(&rounded(row, 0.), &solid(rgba(0x000000, 0.07)));
             }
             if i > 0 {
                 let mut p = PathBuilder::new();
@@ -340,25 +244,13 @@ impl Draw<'_> {
             let (cx, cy, size, text) = match &layout.loyalty {
                 Some(spec) => {
                     let (top, bottom) = laid.rows[i];
-                    (
-                        spec.badge_x,
-                        (top + bottom) / 2.,
-                        spec.badge_size,
-                        spec.badge_text,
-                    )
+                    (spec.badge_x, (top + bottom) / 2., spec.badge_size, spec.badge_text)
                 }
                 None => (area.x + 22., y + shaped.height() / 2., [60., 42.], 27.),
             };
             let badge = self.badge(cx, cy, size, cost);
-            let label = self
-                .fonts
-                .fit_line(cost, Face::Loyalty, text, 14., badge.w - 6.);
-            self.line(
-                Face::Loyalty,
-                &label,
-                badge.x + (badge.w - label.width()) / 2.,
-                badge,
-            );
+            let label = self.fonts.fit_line(cost, Face::Loyalty, text, 14., badge.w - 6.);
+            self.line(Face::Loyalty, &label, badge.x + (badge.w - label.width()) / 2., badge);
         }
         if let Some(y) = laid.rule_y {
             let mut p = PathBuilder::new();
@@ -382,23 +274,10 @@ impl Draw<'_> {
         } else {
             (&spec.zero, "loyaltyzero")
         };
-        let b = Box2 {
-            x: cx - w / 2.,
-            y: cy - h / 2.,
-            w,
-            h,
-        };
+        let b = Box2 { x: cx - w / 2., y: cy - h / 2., w, h };
         let m = spec.badge_margin;
-        let rect = Box2 {
-            x: b.x - m[0],
-            y: b.y - m[1],
-            w: b.w + m[0] + m[2],
-            h: b.h + m[1] + m[3],
-        };
-        let own = self
-            .parts
-            .get(part)
-            .and_then(|rel| parts::place(self.template, rel, rect, [0.; 4], self.canvas.s));
+        let rect = Box2 { x: b.x - m[0], y: b.y - m[1], w: b.w + m[0] + m[2], h: b.h + m[1] + m[3] };
+        let own = self.parts.get(part).and_then(|rel| parts::place(self.template, rel, rect, [0.; 4], self.canvas.s));
         match own.or_else(|| self.template.place(file, rect, [0.; 4], self.canvas.s)) {
             Some(placed) => compose::blit(self.canvas, &placed, 1.),
             None => self.template.warn(format!("no loyalty badge {file}")),
@@ -412,23 +291,9 @@ impl Draw<'_> {
         let spec = &self.layout.pt;
         if let Some(loyalty) = card.loyalty.as_deref() {
             let place = self.layout.shield();
-            let shield = Box2 {
-                h: place.h * 0.8,
-                ..place
-            };
-            let label = self.fonts.fit_line(
-                loyalty.trim(),
-                Face::Loyalty,
-                spec.size + 2.,
-                16.,
-                shield.w - 16.,
-            );
-            self.line(
-                Face::Loyalty,
-                &label,
-                shield.x + (shield.w - label.width()) / 2.,
-                shield,
-            );
+            let shield = Box2 { h: place.h * 0.8, ..place };
+            let label = self.fonts.fit_line(loyalty.trim(), Face::Loyalty, spec.size + 2., 16., shield.w - 16.);
+            self.line(Face::Loyalty, &label, shield.x + (shield.w - label.width()) / 2., shield);
             return;
         }
         if !card.has_power_toughness() {
@@ -439,9 +304,7 @@ impl Draw<'_> {
             card.power.as_deref().unwrap_or("").trim(),
             card.toughness.as_deref().unwrap_or("").trim()
         );
-        let label = self
-            .fonts
-            .fit_line(&text, Face::Pt, spec.size, 16., spec.text.w);
+        let label = self.fonts.fit_line(&text, Face::Pt, spec.size, 16., spec.text.w);
         let middle = spec.plate.x + spec.plate.w / 2.;
         let text_box = spec.text;
         self.line(Face::Pt, &label, middle - label.width() / 2., text_box);
@@ -463,33 +326,18 @@ impl Draw<'_> {
             .clone()
             .filter(|code| !code.to_ascii_lowercase().ends_with(".svg"))
             .unwrap_or_else(|| set.code.clone());
-        let first: Vec<&str> = [
-            card.collector_number.as_deref().unwrap_or(""),
-            code.trim(),
-            rarity,
-        ]
-        .into_iter()
-        .filter(|part| !part.trim().is_empty())
-        .collect();
+        let first: Vec<&str> = [card.collector_number.as_deref().unwrap_or(""), code.trim(), rarity]
+            .into_iter()
+            .filter(|part| !part.trim().is_empty())
+            .collect();
         let light = light_under_collector(card);
         let half = spec.area.h / 2.;
-        let line1 = self.fonts.fit_line(
-            &first.join(" · "),
-            Face::Collector,
-            spec.size,
-            9.,
-            spec.area.w,
-        );
+        let line1 = self.fonts.fit_line(&first.join(" · "), Face::Collector, spec.size, 9., spec.area.w);
         let y1 = spec.area.y + half / 2. - line1.height() / 2.;
         self.text(Face::Collector, &line1, spec.area.x, y1, light);
         if let Some(artist) = card.artist.as_deref().filter(|a| !a.trim().is_empty()) {
-            let line2 = self.fonts.fit_line(
-                &format!("Illus. {}", artist.trim()),
-                Face::Artist,
-                spec.size,
-                9.,
-                spec.area.w,
-            );
+            let line2 =
+                self.fonts.fit_line(&format!("Illus. {}", artist.trim()), Face::Artist, spec.size, 9., spec.area.w);
             let y2 = spec.area.y + half * 1.5 - line2.height() / 2.;
             self.text(Face::Artist, &line2, spec.area.x, y2, light);
         }

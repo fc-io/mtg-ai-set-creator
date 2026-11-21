@@ -69,10 +69,7 @@ mod tests {
         card.rules_text = Some("Deal 3.".into());
         assert_ne!(with_art, cache_key(&card, &set, dir.path(), &opts));
         let big = RenderOptions { scale: 2, ..Default::default() };
-        assert_ne!(
-            cache_key(&card, &set, dir.path(), &opts),
-            cache_key(&card, &set, dir.path(), &big)
-        );
+        assert_ne!(cache_key(&card, &set, dir.path(), &opts), cache_key(&card, &set, dir.path(), &big));
     }
 
     #[test]

@@ -20,11 +20,9 @@ pub fn card_art_lints(root: &Path, card: &Card) -> Vec<Lint> {
     let explicit = card.art.as_deref().map(str::trim).filter(|art| !art.is_empty());
     let versions = art_versions::card_versions(root, card);
     match explicit {
-        Some(art) if !root.join(art).is_file() => lints.push(lint(
-            "art-missing",
-            Severity::Warn,
-            format!("`art` names {art}, which isn't there"),
-        )),
+        Some(art) if !root.join(art).is_file() => {
+            lints.push(lint("art-missing", Severity::Warn, format!("`art` names {art}, which isn't there")))
+        }
         None if versions.is_empty() && card.card_image.is_none() => lints.push(lint(
             "no-art",
             Severity::Warn,

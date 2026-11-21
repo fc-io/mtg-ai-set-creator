@@ -10,14 +10,14 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use card::{Card, project};
-use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::input::{EditorState, InputEvent as EditorInputEvent, TabSize};
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use editor::render_code_editor;
 use crate::project::Project;
 use crate::theme;
+use editor::render_code_editor;
 
 mod art_versions;
 mod card_parts;
@@ -25,9 +25,9 @@ mod editor;
 mod history;
 mod history_view;
 mod lints;
+pub mod overlay;
 mod pick_order;
 mod pick_preview;
-pub mod overlay;
 pub mod sidebar;
 pub mod zoom;
 
@@ -110,22 +110,14 @@ pub struct CardTab {
 
 impl CardTab {
     /// A tab on `path`, read from disk; card files open on the preview.
-    pub fn open(
-        path: PathBuf,
-        project: Entity<Project>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
+    pub fn open(path: PathBuf, project: Entity<Project>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let text = std::fs::read_to_string(&path).unwrap_or_default();
         let is_toml = path.extension().is_some_and(|ext| ext == "toml");
         let editor = cx.new(|cx| {
             let editor = EditorState::new(window, cx);
             let editor = if is_toml { editor.language("toml") } else { editor };
             editor
-                .tab_size(TabSize {
-                    tab_size: 2,
-                    hard_tabs: false,
-                })
+                .tab_size(TabSize { tab_size: 2, hard_tabs: false })
                 .soft_wrap(true)
                 .line_number(true)
                 .default_value(text.clone())
@@ -135,8 +127,8 @@ impl CardTab {
             cx.observe(&project, |_, _, cx| cx.notify()),
         ];
         // Cards and the pick order open on their own view, other TOML as TOML.
-        let is_card = project::is_card_file(&path)
-            || path.file_name().is_some_and(|name| name == card::pickorder::FILE);
+        let is_card =
+            project::is_card_file(&path) || path.file_name().is_some_and(|name| name == card::pickorder::FILE);
         let mut tab = Self {
             path,
             project,
@@ -145,11 +137,7 @@ impl CardTab {
             preview_card: None,
             preview_task: None,
             parse_error: None,
-            view: if is_card {
-                CardView::Preview
-            } else {
-                CardView::Toml
-            },
+            view: if is_card { CardView::Preview } else { CardView::Toml },
             art_versions: Vec::new(),
             art_lints: Vec::new(),
             pending_art: Vec::new(),
@@ -219,12 +207,7 @@ impl CardTab {
         }
         match &self.card {
             Some(card) if !card.name.is_empty() => card.name.clone().into(),
-            _ => self
-                .path
-                .file_name()
-                .map(|name| name.to_string_lossy().into_owned())
-                .unwrap_or_default()
-                .into(),
+            _ => self.path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default().into(),
         }
     }
 
@@ -372,8 +355,7 @@ impl CardTab {
         }
         self.disk_text = text.clone();
         if self.text(cx) != text {
-            self.editor
-                .update(cx, |editor, cx| editor.set_value(text.clone(), window, cx));
+            self.editor.update(cx, |editor, cx| editor.set_value(text.clone(), window, cx));
             self.parse(&text);
             self.refresh_art_versions(cx);
         }
@@ -389,8 +371,7 @@ impl CardTab {
 
     /// Replaces the text, as the agent's edits do, and writes it soon.
     pub fn set_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
-        self.editor
-            .update(cx, |editor, cx| editor.set_value(text.to_string(), window, cx));
+        self.editor.update(cx, |editor, cx| editor.set_value(text.to_string(), window, cx));
         self.parse(text);
         self.refresh_art_versions(cx);
         self.schedule_save(cx);
@@ -444,9 +425,8 @@ impl CardTab {
             .flex_row()
             .items_center()
             .child(
-                button("zoom-out", "−".into(), "Zoom out (⌘−)").on_click(cx.listener(
-                    move |this, _, _, cx| this.set_zoom(zoom::zoomed_out(factor), cx),
-                )),
+                button("zoom-out", "−".into(), "Zoom out (⌘−)")
+                    .on_click(cx.listener(move |this, _, _, cx| this.set_zoom(zoom::zoomed_out(factor), cx))),
             )
             .child(
                 button("zoom-reset", zoom::label(factor), "Reset zoom (⌘0)")
@@ -456,9 +436,8 @@ impl CardTab {
                     .on_click(cx.listener(|this, _, _, cx| this.set_zoom(1., cx))),
             )
             .child(
-                button("zoom-in", "+".into(), "Zoom in (⌘+)").on_click(cx.listener(
-                    move |this, _, _, cx| this.set_zoom(zoom::zoomed_in(factor), cx),
-                )),
+                button("zoom-in", "+".into(), "Zoom in (⌘+)")
+                    .on_click(cx.listener(move |this, _, _, cx| this.set_zoom(zoom::zoomed_in(factor), cx))),
             )
     }
 
@@ -480,38 +459,20 @@ impl CardTab {
                     colors.text_placeholder
                 })
                 .when(selected, |el| el.bg(colors.ghost_element_selected))
-                .when(enabled && !selected, |el| {
-                    el.hover(|el| el.bg(colors.ghost_element_hover))
-                        .cursor_pointer()
-                })
+                .when(enabled && !selected, |el| el.hover(|el| el.bg(colors.ghost_element_hover)).cursor_pointer())
                 .when(enabled, |el| {
-                    el.on_click(cx.listener(move |this, _, window, cx| {
-                        this.set_view(view, window, cx)
-                    }))
+                    el.on_click(cx.listener(move |this, _, window, cx| this.set_view(view, window, cx)))
                 })
                 .child(label)
         };
         let root = self.project.read(cx).root.clone();
-        let relative = self
-            .path
-            .strip_prefix(&root)
-            .unwrap_or(&self.path)
-            .to_string_lossy()
-            .into_owned();
+        let relative = self.path.strip_prefix(&root).unwrap_or(&self.path).to_string_lossy().into_owned();
         let status = match (&self.parse_error, &self.save) {
-            _ if self.deleted => div()
-                .text_color(colors.error)
-                .child("Deleted outside the app — not saved"),
-            (Some(err), _) => div()
-                .text_color(colors.error)
-                .child(format!("TOML error: {err}")),
-            (None, SaveState::Failed(err)) => div()
-                .text_color(colors.error)
-                .child(format!("Couldn't save: {err}")),
+            _ if self.deleted => div().text_color(colors.error).child("Deleted outside the app — not saved"),
+            (Some(err), _) => div().text_color(colors.error).child(format!("TOML error: {err}")),
+            (None, SaveState::Failed(err)) => div().text_color(colors.error).child(format!("Couldn't save: {err}")),
             (None, SaveState::Pending) => div().text_color(colors.text_muted).child("Saving…"),
-            (None, SaveState::Saved) if self.wrote => {
-                div().text_color(colors.text_placeholder).child("Saved")
-            }
+            (None, SaveState::Saved) if self.wrote => div().text_color(colors.text_placeholder).child("Saved"),
             (None, SaveState::Saved) => div(),
         };
         div()
@@ -551,12 +512,7 @@ impl CardTab {
                     ))
                     .child(segment("view-history", "History", CardView::History, true)),
             )
-            .child(
-                div()
-                    .text_size(theme::TEXT_UI_SM_SIZE)
-                    .text_color(colors.text_muted)
-                    .child(relative),
-            )
+            .child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_muted).child(relative))
             .child(div().flex_1())
             .when(self.view == CardView::Sheet, |el| el.child(self.render_zoom_controls(cx)))
             .when(self.view == CardView::Preview && self.is_card(), |el| {
@@ -585,12 +541,7 @@ impl CardTab {
                     .whitespace_nowrap()
                     .child(status),
             )
-            .child(
-                div()
-                    .text_size(theme::TEXT_UI_SM_SIZE)
-                    .text_color(colors.text_placeholder)
-                    .child("⌘E"),
-            )
+            .child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child("⌘E"))
     }
 
     fn render_preview(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -641,11 +592,7 @@ impl CardTab {
     /// Says the file is gone, with a button to write it back.
     fn render_deleted_banner(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
-        let name = self
-            .path
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default();
+        let name = self.path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
         div()
             .flex()
             .flex_row()

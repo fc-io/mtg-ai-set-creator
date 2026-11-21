@@ -76,10 +76,7 @@ fn index_groups_versions_and_shows_the_chosen_one() {
         .into_iter()
         .map(|(part, versions)| (part, versions.iter().map(|f| f.number).collect()))
         .collect();
-    assert_eq!(
-        parts,
-        vec![("landsymbol".into(), vec![1, 2]), ("textbox".into(), vec![1])]
-    );
+    assert_eq!(parts, vec![("landsymbol".into(), vec![1, 2]), ("textbox".into(), vec![1])]);
     let shown = index.shown(&island);
     assert_eq!(shown[0].1.path, "template/cards/landsymbol-Island.png");
     assert_eq!(shown[0].1.template_rel(), "cards/landsymbol-Island.png");
@@ -97,16 +94,10 @@ fn new_paths_and_choosing_versions() {
     let root = dir.path();
     let card = Card::named("Jace, the Mind Sculptor");
     let index = PartIndex::scan(root);
-    assert_eq!(
-        new_part_path(&index, &card, "frame", "png"),
-        "template/cards/frame-Jace the Mind Sculptor.png"
-    );
+    assert_eq!(new_part_path(&index, &card, "frame", "png"), "template/cards/frame-Jace the Mind Sculptor.png");
     write(root, "frame-Jace the Mind Sculptor.png");
     let index = PartIndex::scan(root);
-    assert_eq!(
-        new_part_path(&index, &card, "frame", "png"),
-        "template/cards/frame-Jace the Mind Sculptor-2.png"
-    );
+    assert_eq!(new_part_path(&index, &card, "frame", "png"), "template/cards/frame-Jace the Mind Sculptor-2.png");
     write(root, "frame-Jace the Mind Sculptor-2.png");
     let index = PartIndex::scan(root);
     let text = "name = \"Jace, the Mind Sculptor\"\nmystery = 1 # kept\n";

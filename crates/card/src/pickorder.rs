@@ -76,9 +76,7 @@ impl Entry {
             (Some(card), None) => (DEFAULT_COUNT, card),
             (Some(count), Some(card)) => {
                 let digits = count.strip_suffix(['x', 'X']).unwrap_or(count);
-                let count = digits
-                    .parse::<u32>()
-                    .map_err(|_| format!("\"{count}\" is not a number of copies"))?;
+                let count = digits.parse::<u32>().map_err(|_| format!("\"{count}\" is not a number of copies"))?;
                 if count > MAX_COUNT {
                     return Err(format!("{count} copies is more than {MAX_COUNT}"));
                 }
@@ -220,9 +218,7 @@ impl PickOrder {
     /// Reads the file's text. Invalid items and duplicates are dropped and
     /// reported; only TOML that doesn't parse at all is an error.
     pub fn parse(text: &str) -> Result<(PickOrder, Vec<Warning>), String> {
-        let doc: DocumentMut = text.parse().map_err(|err: toml_edit::TomlError| {
-            err.message().trim().to_string()
-        })?;
+        let doc: DocumentMut = text.parse().map_err(|err: toml_edit::TomlError| err.message().trim().to_string())?;
         let mut warnings = Vec::new();
         let mut entries = Vec::new();
         let mut seen = HashSet::new();
@@ -243,10 +239,7 @@ impl PickOrder {
                                 warnings.push(Warning::Duplicate(entry.card))
                             }
                             Ok(entry) => entries.push(entry),
-                            Err(reason) => warnings.push(Warning::Invalid {
-                                item: text.to_string(),
-                                reason,
-                            }),
+                            Err(reason) => warnings.push(Warning::Invalid { item: text.to_string(), reason }),
                         }
                     }
                 }
@@ -306,10 +299,7 @@ impl PickOrder {
             .map(|entry| Warning::Missing(entry.card.clone()))
             .collect();
         warnings.extend(
-            cards
-                .iter()
-                .filter(|card| !listed.contains(card.as_str()))
-                .map(|card| Warning::Unlisted(card.clone())),
+            cards.iter().filter(|card| !listed.contains(card.as_str())).map(|card| Warning::Unlisted(card.clone())),
         );
         warnings
     }
@@ -324,9 +314,7 @@ fn parse_print(item: Option<&Item>, warnings: &mut Vec<Warning>) -> PrintSetting
     let Some(table) = item.and_then(Item::as_table_like) else {
         return print;
     };
-    let mut bad = |key: &str, reason: &str| {
-        warnings.push(Warning::Setting { key: key.into(), reason: reason.into() })
-    };
+    let mut bad = |key: &str, reason: &str| warnings.push(Warning::Setting { key: key.into(), reason: reason.into() });
     for (key, value) in table.iter() {
         let float = value.as_float().or(value.as_integer().map(|n| n as f64));
         match key {
@@ -367,10 +355,7 @@ fn parse_print(item: Option<&Item>, warnings: &mut Vec<Warning>) -> PrintSetting
 /// The set's cards as the file names it lists them by: `cards/*.toml`
 /// without `.toml`, by file name.
 pub fn card_names(root: &Path) -> Vec<String> {
-    project::card_files(root)
-        .iter()
-        .filter_map(|path| Some(path.file_stem()?.to_string_lossy().into_owned()))
-        .collect()
+    project::card_files(root).iter().filter_map(|path| Some(path.file_stem()?.to_string_lossy().into_owned())).collect()
 }
 
 pub fn path(root: &Path) -> PathBuf {
@@ -390,16 +375,13 @@ pub fn load(root: &Path) -> anyhow::Result<Effective> {
     let cards = card_names(root);
     match std::fs::read_to_string(path(root)) {
         Ok(text) => {
-            let (order, mut warnings) =
-                PickOrder::parse(&text).map_err(|err| anyhow::anyhow!("{FILE}: {err}"))?;
+            let (order, mut warnings) = PickOrder::parse(&text).map_err(|err| anyhow::anyhow!("{FILE}: {err}"))?;
             warnings.extend(order.check(&cards));
             Ok(Effective { order, warnings, exists: true })
         }
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(Effective {
-            order: PickOrder::default_for(&cards),
-            warnings: Vec::new(),
-            exists: false,
-        }),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            Ok(Effective { order: PickOrder::default_for(&cards), warnings: Vec::new(), exists: false })
+        }
         Err(err) => Err(err.into()),
     }
 }
@@ -435,24 +417,13 @@ pub fn move_before(entries: &mut Vec<Entry>, from: usize, before: usize) -> bool
     true
 }
 
-fn edit_renaming(
-    text: &str,
-    renames: &[(&str, &str)],
-    change: impl FnOnce(&mut Vec<Entry>),
-) -> Result<String, String> {
+fn edit_renaming(text: &str, renames: &[(&str, &str)], change: impl FnOnce(&mut Vec<Entry>)) -> Result<String, String> {
     let (order, _) = PickOrder::parse(text)?;
     let mut doc: DocumentMut = text.parse().map_err(|err: toml_edit::TomlError| err.to_string())?;
-    let rename = |card: &str| {
-        renames
-            .iter()
-            .find(|(from, _)| *from == card)
-            .map_or(card.to_string(), |(_, to)| to.to_string())
-    };
-    let mut entries: Vec<Entry> = order
-        .entries
-        .into_iter()
-        .map(|entry| Entry::new(rename(&entry.card), entry.count))
-        .collect();
+    let rename =
+        |card: &str| renames.iter().find(|(from, _)| *from == card).map_or(card.to_string(), |(_, to)| to.to_string());
+    let mut entries: Vec<Entry> =
+        order.entries.into_iter().map(|entry| Entry::new(rename(&entry.card), entry.count)).collect();
     change(&mut entries);
 
     // What belongs to each card: the lines above its item (comments,
@@ -477,10 +448,7 @@ fn edit_renaming(
             } else {
                 opening = tail.to_string();
             }
-            previous = value
-                .as_str()
-                .and_then(|text| Entry::parse(text).ok())
-                .map(|entry| rename(&entry.card));
+            previous = value.as_str().and_then(|text| Entry::parse(text).ok()).map(|entry| rename(&entry.card));
             if let Some(card) = &previous {
                 own.entry(card.clone()).or_insert((lead.to_string(), String::new()));
             }
@@ -531,10 +499,7 @@ pub fn sync(text: &str, cards: &[String]) -> Option<String> {
     if new.is_empty() {
         return None;
     }
-    edit(text, |entries| {
-        entries.extend(new.into_iter().map(|card| Entry::new(card.clone(), DEFAULT_COUNT)))
-    })
-    .ok()
+    edit(text, |entries| entries.extend(new.into_iter().map(|card| Entry::new(card.clone(), DEFAULT_COUNT)))).ok()
 }
 
 /// `text` with the card `from` renamed `to` (file names without
@@ -569,22 +534,18 @@ pub fn set_print(text: &str, print: &PrintSettings) -> Result<String, String> {
         doc.insert("print", Item::Table(toml_edit::Table::new()));
     }
     let table = doc["print"].as_table_mut().expect("just made a table");
-    let mm = |n: f32| -> Value {
-        if n.fract() == 0. { Value::from(n as i64) } else { Value::from(n as f64) }
-    };
-    let set = |table: &mut toml_edit::Table, key: &str, value: Value| match table
-        .get_mut(key)
-        .and_then(Item::as_value_mut)
-    {
-        Some(old) => {
-            let decor = old.decor().clone();
-            *old = value;
-            *old.decor_mut() = decor;
-        }
-        None => {
-            table.insert(key, Item::Value(value));
-        }
-    };
+    let mm = |n: f32| -> Value { if n.fract() == 0. { Value::from(n as i64) } else { Value::from(n as f64) } };
+    let set =
+        |table: &mut toml_edit::Table, key: &str, value: Value| match table.get_mut(key).and_then(Item::as_value_mut) {
+            Some(old) => {
+                let decor = old.decor().clone();
+                *old = value;
+                *old.decor_mut() = decor;
+            }
+            None => {
+                table.insert(key, Item::Value(value));
+            }
+        };
     set(table, "paper", Value::from(print.paper.key()));
     set(table, "bleed_mm", mm(print.bleed_mm));
     set(table, "crop_marks", Value::from(print.crop_marks));

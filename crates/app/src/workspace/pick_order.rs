@@ -69,11 +69,7 @@ impl Workspace {
     /// hand isn't put back when its file changes.
     pub(super) fn sync_pick_order(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let names = pickorder::card_names(&self.root(cx));
-        let new: Vec<String> = names
-            .iter()
-            .filter(|name| !self.known_cards.contains(*name))
-            .cloned()
-            .collect();
+        let new: Vec<String> = names.iter().filter(|name| !self.known_cards.contains(*name)).cloned().collect();
         self.known_cards = names.into_iter().collect();
         if !new.is_empty() {
             self.edit_pick_order(|text| pickorder::sync(text, &new), window, cx);
@@ -119,7 +115,8 @@ impl Workspace {
         }
         let out = print::default_out(&root, &plan.set, &plan.settings);
         let shown = out.strip_prefix(&root).unwrap_or(&out).display().to_string();
-        let detail = format!("{}\n\nWrites {shown} and opens it in Preview; print it at 100% (actual size).", plan.summary());
+        let detail =
+            format!("{}\n\nWrites {shown} and opens it in Preview; print it at 100% (actual size).", plan.summary());
         let answer = window.prompt(
             PromptLevel::Info,
             &format!("Print {}?", self.project.read(cx).display_name()),
@@ -136,18 +133,12 @@ impl Workspace {
                 cx.notify();
             })
             .ok();
-            let written = cx
-                .background_spawn(async move { print::write_pdf(&plan, &out) })
-                .await;
+            let written = cx.background_spawn(async move { print::write_pdf(&plan, &out) }).await;
             let notice: SharedString = match written {
                 Ok(written) => {
                     open_in_default_app(&written.path);
-                    format!(
-                        "Wrote {shown}: {} pages, {:.1} MB",
-                        written.pages,
-                        written.bytes as f64 / 1_000_000.
-                    )
-                    .into()
+                    format!("Wrote {shown}: {} pages, {:.1} MB", written.pages, written.bytes as f64 / 1_000_000.)
+                        .into()
                 }
                 Err(err) => format!("Print failed: {err:#}").into(),
             };

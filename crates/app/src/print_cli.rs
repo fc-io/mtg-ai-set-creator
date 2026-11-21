@@ -27,7 +27,9 @@ fn try_run(args: &[String]) -> anyhow::Result<()> {
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--paper" | "--bleed" | "--gap" | "--order" | "--seed" | "--out" => {
-                let value = args.next().ok_or_else(|| anyhow::anyhow!("{arg} needs a value\nusage: mtg-ai-set-creator {USAGE}"))?;
+                let value = args
+                    .next()
+                    .ok_or_else(|| anyhow::anyhow!("{arg} needs a value\nusage: mtg-ai-set-creator {USAGE}"))?;
                 if arg == "--out" {
                     out = Some(PathBuf::from(value));
                 } else {

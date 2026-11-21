@@ -204,7 +204,12 @@ impl CardTab {
     fn render_version_diff(&self, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme::colors(cx);
         let muted = |text: String| {
-            div().p_4().text_size(theme::TEXT_UI_SIZE).text_color(colors.text_placeholder).child(text).into_any_element()
+            div()
+                .p_4()
+                .text_size(theme::TEXT_UI_SIZE)
+                .text_color(colors.text_placeholder)
+                .child(text)
+                .into_any_element()
         };
         let Some(id) = self.history.selected.clone() else {
             return muted("Pick a version on the left to compare it with the text now.".into());

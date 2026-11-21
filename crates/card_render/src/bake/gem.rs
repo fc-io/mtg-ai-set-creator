@@ -18,39 +18,19 @@ pub fn gem_svg(paint: &RarityPaint, height: f32) -> String {
     let (top, girdle, point) = (cy - h * 0.46, cy - h * 0.12, cy + h * 0.5);
     let (left, right) = (cx - w / 2., cx + w / 2.);
     let (table_l, table_r) = (cx - w * 0.27, cx + w * 0.27);
-    let poly = |points: &[(f32, f32)]| {
-        points
-            .iter()
-            .map(|(x, y)| format!("{x:.2},{y:.2}"))
-            .collect::<Vec<_>>()
-            .join(" ")
-    };
+    let poly =
+        |points: &[(f32, f32)]| points.iter().map(|(x, y)| format!("{x:.2},{y:.2}")).collect::<Vec<_>>().join(" ");
     let hex = |rgb: u32| format!("#{rgb:06x}");
     let mut stops = String::new();
     let n = paint.fill.len().max(2) as f32 - 1.;
     for (i, color) in paint.fill.iter().enumerate() {
         let at = paint.stops.get(i).copied().unwrap_or(i as f32 / n);
-        let _ = write!(
-            stops,
-            r#"<stop offset="{at}" stop-color="{}"/>"#,
-            hex(color.rgb)
-        );
+        let _ = write!(stops, r#"<stop offset="{at}" stop-color="{}"/>"#, hex(color.rgb));
     }
     let edge = hex(paint.outline.rgb);
-    let outline = poly(&[
-        (left, girdle),
-        (table_l, top),
-        (table_r, top),
-        (right, girdle),
-        (cx, point),
-    ]);
+    let outline = poly(&[(left, girdle), (table_l, top), (table_r, top), (right, girdle), (cx, point)]);
     let crown_left = poly(&[(left, girdle), (table_l, top), (cx - w * 0.1, girdle)]);
-    let table = poly(&[
-        (table_l, top),
-        (table_r, top),
-        (cx + w * 0.1, girdle),
-        (cx - w * 0.1, girdle),
-    ]);
+    let table = poly(&[(table_l, top), (table_r, top), (cx + w * 0.1, girdle), (cx - w * 0.1, girdle)]);
     let pavilion_right = poly(&[(cx, girdle), (right, girdle), (cx, point)]);
     let pavilion_mid = poly(&[(cx - w * 0.1, girdle), (cx + w * 0.1, girdle), (cx, point)]);
     let mut facets = format!("M{left:.2} {girdle:.2}L{right:.2} {girdle:.2}");

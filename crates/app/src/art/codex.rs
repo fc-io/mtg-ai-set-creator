@@ -73,11 +73,7 @@ impl CodexArtBackend {
             .ok()
             .map(|model| model.trim().to_string())
             .filter(|model| !model.is_empty());
-        Some(Self {
-            name: format!("Codex ({account})"),
-            bin,
-            model,
-        })
+        Some(Self { name: format!("Codex ({account})"), bin, model })
     }
 }
 
@@ -225,9 +221,8 @@ async fn generate_one(bin: PathBuf, model: Option<String>, request: ArtRequest) 
         ))
         .current_dir(&dir.0);
     let input = format!("{} {}", shape(request.aspect), request.prompt);
-    let out = process::run_for(command, input.into_bytes(), Some(TIMEOUT))
-        .await
-        .map_err(|err| anyhow!("Codex: {err:#}"))?;
+    let out =
+        process::run_for(command, input.into_bytes(), Some(TIMEOUT)).await.map_err(|err| anyhow!("Codex: {err:#}"))?;
     let events = read_events(&out);
     if let Some(error) = &events.error {
         bail!("Codex: {error}");
@@ -241,9 +236,7 @@ async fn generate_one(bin: PathBuf, model: Option<String>, request: ArtRequest) 
     let bytes = std::fs::read(&file).with_context(|| format!("couldn't read {}", file.display()))?;
     // The image is the app's now; Codex keeps no record of an ephemeral run.
     std::fs::remove_dir_all(&folder).ok();
-    Ok(GeneratedImage {
-        bytes: cover_fit(&bytes, request.aspect)?,
-    })
+    Ok(GeneratedImage { bytes: cover_fit(&bytes, request.aspect)? })
 }
 
 /// An empty folder for a run to work in, removed when dropped.

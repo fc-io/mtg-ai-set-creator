@@ -54,19 +54,13 @@ impl Workspace {
             CardCommand::MoreHistory => self.sync_history(cx),
             CardCommand::Ask(prompt) => {
                 self.right_open = true;
-                self.agent
-                    .update(cx, |agent, cx| agent.ask(prompt, window, cx));
+                self.agent.update(cx, |agent, cx| agent.ask(prompt, window, cx));
                 cx.notify();
             }
         }
     }
 
-    pub(super) fn toggle_card_sidebar(
-        &mut self,
-        _: &ToggleCardSidebar,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub(super) fn toggle_card_sidebar(&mut self, _: &ToggleCardSidebar, _: &mut Window, cx: &mut Context<Self>) {
         sidebar::toggle(cx);
         if let Some(tab) = self.active_card_tab() {
             tab.update(cx, |_, cx| cx.notify());
@@ -130,7 +124,14 @@ impl Workspace {
 
     /// Shows version `number` of the card's override of `part`, changing
     /// only its `[parts]` table.
-    fn use_part(&mut self, tab: &Entity<CardTab>, part: &str, number: u32, window: &mut Window, cx: &mut Context<Self>) {
+    fn use_part(
+        &mut self,
+        tab: &Entity<CardTab>,
+        part: &str,
+        number: u32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let index = PartIndex::scan(&self.root(cx));
         match card_parts::use_part_text(&index, &tab.read(cx).text(cx), part, number) {
             Ok(text) => tab.update(cx, |tab, cx| tab.set_text(&text, window, cx)),
@@ -159,19 +160,12 @@ impl Workspace {
         };
         let rel = card_parts::new_part_path(&PartIndex::scan(&root), &card, part, &ext);
         let to = root.join(&rel);
-        let written = to
-            .parent()
-            .map_or(Ok(()), std::fs::create_dir_all)
-            .and_then(|()| std::fs::write(&to, bytes));
+        let written = to.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(&to, bytes));
         match written {
             Ok(()) => {
                 card_render::invalidate_template(&root);
                 self.notice = Some(format!("Added {rel}: edit it to change this card's {part}").into());
-                let number = PartIndex::scan(&root)
-                    .files
-                    .iter()
-                    .find(|file| file.path == rel)
-                    .map(|file| file.number);
+                let number = PartIndex::scan(&root).files.iter().find(|file| file.path == rel).map(|file| file.number);
                 if let Some(number) = number {
                     self.use_part(tab, part, number, window, cx);
                 }

@@ -57,10 +57,7 @@ pub fn render_cards(root: &Path, cards: &[Card]) -> anyhow::Result<Vec<PathBuf>>
                 })
             })
             .collect();
-        handles
-            .into_iter()
-            .flat_map(|handle| handle.join().expect("render thread panicked"))
-            .collect()
+        handles.into_iter().flat_map(|handle| handle.join().expect("render thread panicked")).collect()
     });
     results.into_iter().collect()
 }

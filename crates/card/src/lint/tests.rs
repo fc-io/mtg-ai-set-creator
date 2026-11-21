@@ -9,10 +9,7 @@ fn ids(card: &Card) -> Vec<&'static str> {
 }
 
 fn find(card: &Card, id: &str) -> Lint {
-    lint(card)
-        .into_iter()
-        .find(|lint| lint.id == id)
-        .unwrap_or_else(|| panic!("no {id} in {:?}", ids(card)))
+    lint(card).into_iter().find(|lint| lint.id == id).unwrap_or_else(|| panic!("no {id} in {:?}", ids(card)))
 }
 
 fn fixed(card: &Card, id: &str, field: &str) -> Option<String> {
@@ -49,7 +46,9 @@ fn self_name_becomes_this_creature() {
 
 #[test]
 fn self_name_skips_named_and_suggests_this_spell() {
-    let bolt = card("name = \"Bolt\"\ntype_line = \"Instant\"\nart_prompt = \"x\"\nrules_text = \"Bolt deals 3 damage to any target. Search for a card named Bolt.\"\n");
+    let bolt = card(
+        "name = \"Bolt\"\ntype_line = \"Instant\"\nart_prompt = \"x\"\nrules_text = \"Bolt deals 3 damage to any target. Search for a card named Bolt.\"\n",
+    );
     let lint = find(&bolt, "self-name");
     assert_eq!(lint.severity, Severity::Info);
     assert_eq!(
@@ -77,7 +76,9 @@ fn cardname_and_etb() {
 
 #[test]
 fn hyphens_and_dashes() {
-    let mut walker = card("name = \"J\"\ntype_line = \"Legendary Planeswalker - Jace\"\nloyalty = 3\nart_prompt = \"x\"\nrules_text = \"+1: Draw a card.\\n-2: Return target creature.\\nLandfall - Scry 1.\"\n");
+    let mut walker = card(
+        "name = \"J\"\ntype_line = \"Legendary Planeswalker - Jace\"\nloyalty = 3\nart_prompt = \"x\"\nrules_text = \"+1: Draw a card.\\n-2: Return target creature.\\nLandfall - Scry 1.\"\n",
+    );
     assert_eq!(fixed(&walker, "type-line-hyphen", "type_line").unwrap(), "Legendary Planeswalker — Jace");
     assert_eq!(
         fixed(&walker, "loyalty-hyphen", "rules_text").unwrap(),
@@ -126,7 +127,8 @@ fn reminder_text_at_common_only() {
     let mut bear = card(BEAR);
     bear.rules_text = Some("Prowess\nWard {2}".into());
     assert!(find(&bear, "reminder-text").message.contains("prowess"));
-    bear.rules_text = Some("Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)".into());
+    bear.rules_text =
+        Some("Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)".into());
     assert!(!ids(&bear).contains(&"reminder-text"));
     bear.rules_text = Some("Prowess".into());
     bear.rarity = Some("rare".into());

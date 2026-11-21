@@ -51,10 +51,7 @@ impl RecentSets {
     }
 
     pub fn load_from(path: &Path) -> Self {
-        std::fs::read_to_string(path)
-            .ok()
-            .and_then(|text| toml::from_str(&text).ok())
-            .unwrap_or_default()
+        std::fs::read_to_string(path).ok().and_then(|text| toml::from_str(&text).ok()).unwrap_or_default()
     }
 
     pub fn save(&self) {
@@ -77,12 +74,7 @@ impl RecentSets {
         self.sets.retain(|set| set.path != path);
         self.sets.insert(
             0,
-            RecentSet {
-                path: path.to_path_buf(),
-                name: name.to_string(),
-                code: code.to_string(),
-                last_opened: now(),
-            },
+            RecentSet { path: path.to_path_buf(), name: name.to_string(), code: code.to_string(), last_opened: now() },
         );
         self.sets.truncate(MAX);
     }
@@ -98,10 +90,7 @@ impl RecentSets {
 }
 
 fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
 /// Adds the set to the list on disk, first.

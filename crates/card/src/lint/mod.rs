@@ -60,13 +60,7 @@ pub struct FieldEdit {
 
 impl Fix {
     fn set(label: impl Into<String>, field: &'static str, value: impl Into<String>) -> Fix {
-        Fix {
-            label: label.into(),
-            edits: vec![FieldEdit {
-                field,
-                value: Some(value.into()),
-            }],
-        }
+        Fix { label: label.into(), edits: vec![FieldEdit { field, value: Some(value.into()) }] }
     }
 }
 
@@ -102,11 +96,8 @@ pub fn apply_fix(text: &str, fix: &Fix) -> anyhow::Result<String> {
                     // Keep the old style: a one-line string stays one line.
                     let repr = old.to_string();
                     let multiline = repr.trim_start().starts_with("\"\"\"") || repr.trim_start().starts_with("'''");
-                    let mut new = if multiline {
-                        toml_edit::Value::from(value.as_str())
-                    } else {
-                        basic_string(value).parse()?
-                    };
+                    let mut new =
+                        if multiline { toml_edit::Value::from(value.as_str()) } else { basic_string(value).parse()? };
                     *new.decor_mut() = decor;
                     *old = new;
                 }

@@ -138,9 +138,7 @@ impl Report {
                     .iter()
                     .filter(|card| {
                         card.rarity() == Rarity::Uncommon
-                            && colors.is_some_and(|pair| {
-                                mana::colors(card.mana_cost.as_deref().unwrap_or("")) == pair
-                            })
+                            && colors.is_some_and(|pair| mana::colors(card.mana_cost.as_deref().unwrap_or("")) == pair)
                     })
                     .map(|card| card.name.clone())
                     .collect();
@@ -276,18 +274,29 @@ pub fn rarity_name(rarity: Rarity) -> &'static str {
 /// The goals in a few lines, for a prompt: where they come from, then
 /// rarities, colours, types and the curve as counts.
 pub fn goals_summary(goals: &Resolved) -> String {
-    let mut source = if goals.custom {
-        format!("custom, based on {}", goals.preset.label())
-    } else {
-        goals.preset.label()
-    };
+    let mut source =
+        if goals.custom { format!("custom, based on {}", goals.preset.label()) } else { goals.preset.label() };
     if goals.scaled {
         source.push_str(&format!(", its {} cards scaled to this size", goals.preset.size));
     }
     let join = |parts: Vec<String>| parts.join(", ");
-    let rarities = join(TARGET_RARITIES.iter().zip(goals.rarities).map(|(r, n)| format!("{n} {}", rarity_name(*r))).collect());
-    let colors = join(ColorGroup::ALL.iter().zip(goals.colors).map(|(g, n)| format!("{n} {}", group_name(*g).to_lowercase())).collect());
-    let types = join(CardType::ALL.iter().zip(goals.types).filter(|(_, n)| *n > 0).map(|(t, n)| format!("{n} {}", t.key())).collect());
+    let rarities =
+        join(TARGET_RARITIES.iter().zip(goals.rarities).map(|(r, n)| format!("{n} {}", rarity_name(*r))).collect());
+    let colors = join(
+        ColorGroup::ALL
+            .iter()
+            .zip(goals.colors)
+            .map(|(g, n)| format!("{n} {}", group_name(*g).to_lowercase()))
+            .collect(),
+    );
+    let types = join(
+        CardType::ALL
+            .iter()
+            .zip(goals.types)
+            .filter(|(_, n)| *n > 0)
+            .map(|(t, n)| format!("{n} {}", t.key()))
+            .collect(),
+    );
     let curve = goals.curve.map(|n| n.to_string()).join(" / ");
     format!(
         "- {} cards ({source}), basic lands apart\n- Rarity: {rarities}\n- Colour: {colors}\n- Type: {types}\n- Nonland curve, mana value 0 to 7+: {curve}\n- Creatures at common: {:.0}%",
@@ -361,10 +370,7 @@ mod tests {
 
     #[test]
     fn basics_count_toward_no_goal() {
-        let cards = [
-            card("Forest", "", "Basic Land — Forest", "common"),
-            card("Ruins", "", "Land", "common"),
-        ];
+        let cards = [card("Forest", "", "Basic Land — Forest", "common"), card("Ruins", "", "Land", "common")];
         let report = Report::of(&set(), &cards);
         assert_eq!(report.basics, 1);
         assert_eq!(report.rarities, [1, 0, 0, 0]);
@@ -380,7 +386,12 @@ mod tests {
         assert!(gaps.windows(2).all(|w| w[0].missing() >= w[1].missing()));
         assert!(gaps.iter().any(|gap| gap.what == "RG signpost uncommon (Stompy)"));
         let goals = goals_summary(&report.targets);
-        assert!(goals.starts_with("- 20 cards (Default, its 261 cards scaled to this size), basic lands apart\n- Rarity: 8 common"), "{goals}");
+        assert!(
+            goals.starts_with(
+                "- 20 cards (Default, its 261 cards scaled to this size), basic lands apart\n- Rarity: 8 common"
+            ),
+            "{goals}"
+        );
         let summary = gap_summary(&gaps, 3);
         assert_eq!(summary.lines().count(), 3);
         assert!(summary.starts_with("- "));

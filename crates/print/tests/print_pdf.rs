@@ -7,9 +7,7 @@ use card::pickorder::{Paper, PrintSettings};
 /// `/Type /Page` objects (not `/Pages`) in the PDF.
 fn page_count(pdf: &[u8]) -> usize {
     let needle = b"/Type /Page";
-    pdf.windows(needle.len() + 1)
-        .filter(|w| &w[..needle.len()] == needle && w[needle.len()] != b's')
-        .count()
+    pdf.windows(needle.len() + 1).filter(|w| &w[..needle.len()] == needle && w[needle.len()] != b's').count()
 }
 
 fn fixture(root: &Path) {
@@ -71,7 +69,8 @@ fn copies_cycle_through_the_printed_art_versions() {
     let root = dir.path();
     fixture(root);
     std::fs::create_dir(root.join("art")).unwrap();
-    for (file, rgb) in [("bolt.png", [200, 30, 30]), ("Bolt – 2.png", [30, 200, 30]), ("Bolt—3.png", [30, 30, 200])] {
+    for (file, rgb) in [("bolt.png", [200, 30, 30]), ("Bolt – 2.png", [30, 200, 30]), ("Bolt—3.png", [30, 30, 200])]
+    {
         image::RgbImage::from_pixel(40, 30, image::Rgb(rgb)).save(root.join("art").join(file)).unwrap();
     }
     let bolt = root.join("cards/bolt.toml");
@@ -117,7 +116,8 @@ fn print_sheets_shuffle_by_the_seed_and_keep_the_art_cycling() {
     assert!(slots.windows(2).all(|w| w[0] != w[1]), "{slots:?}");
     assert!(plan.summary().contains("print-sheet order (seed 11)"), "{}", plan.summary());
     // Bolt's copies still go v1, v2, v1, v2 wherever they land.
-    let bolts: Vec<_> = plan.slot_arts().into_iter().filter(|(card, _)| *card == 0).map(|(_, art)| art.unwrap().to_string()).collect();
+    let bolts: Vec<_> =
+        plan.slot_arts().into_iter().filter(|(card, _)| *card == 0).map(|(_, art)| art.unwrap().to_string()).collect();
     assert_eq!(bolts, ["art/bolt.png", "art/Bolt – 2.png", "art/bolt.png", "art/Bolt – 2.png"]);
     let seeds: std::collections::HashSet<Vec<usize>> = (0..20)
         .map(|seed| {

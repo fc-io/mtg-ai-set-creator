@@ -139,7 +139,8 @@ impl CardTab {
             })
             .collect();
 
-        let not_printed = state.order.entries.len() - slots.iter().copied().collect::<std::collections::HashSet<_>>().len();
+        let not_printed =
+            state.order.entries.len() - slots.iter().copied().collect::<std::collections::HashSet<_>>().len();
         let header = self.render_pick_header(state, cx);
         div()
             .id("pick-preview")
@@ -155,30 +156,28 @@ impl CardTab {
                 cx.notify();
             }))
             .child(header)
-            .child(
-                div()
-                    .px_4()
-                    .text_size(theme::TEXT_UI_SM_SIZE)
-                    .text_color(colors.text_placeholder)
-                    .child(format!(
-                        "{}{}",
-                        if sheets {
-                            format!(
-                                "As printed, without paper or bleed: print sheets, seed {} (rares and mythics, uncommons, \
+            .child(div().px_4().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(format!(
+                "{}{}",
+                if sheets {
+                    format!(
+                        "As printed, without paper or bleed: print sheets, seed {} (rares and mythics, uncommons, \
                                  then commons, striped by colour). The order is generated, so cards don't drag; \
                                  switch to Pick order to arrange them. Click a card to open it.",
-                                print.seed
-                            )
-                        } else {
-                            "As printed, without paper or bleed. Drag a card to move it (all its copies); click to open it.".into()
-                        },
-                        if not_printed > 0 {
-                            format!(" {not_printed} listed card{} not printed (0 copies or no card).", if not_printed == 1 { "" } else { "s" })
-                        } else {
-                            String::new()
-                        }
-                    )),
-            )
+                        print.seed
+                    )
+                } else {
+                    "As printed, without paper or bleed. Drag a card to move it (all its copies); click to open it."
+                        .into()
+                },
+                if not_printed > 0 {
+                    format!(
+                        " {not_printed} listed card{} not printed (0 copies or no card).",
+                        if not_printed == 1 { "" } else { "s" }
+                    )
+                } else {
+                    String::new()
+                }
+            )))
             .child(
                 div()
                     .flex()
@@ -191,7 +190,9 @@ impl CardTab {
                     .pt_4()
                     .pb_8()
                     .when(page_views.is_empty(), |el| {
-                        el.child(div().text_color(colors.text_muted).child("Nothing to print: every card has 0 copies."))
+                        el.child(
+                            div().text_color(colors.text_muted).child("Nothing to print: every card has 0 copies."),
+                        )
                     })
                     .children(page_views),
             )
@@ -224,7 +225,8 @@ impl CardTab {
         };
         let printed = card::art_versions::printed_art(&root, card);
         let art = card::art_versions::art_for_copy(&printed, copy).map(str::to_string);
-        let image = crate::card_image::view_with_art(card, &set, &root, width, art, format!("sheet:{slot}"), window, cx);
+        let image =
+            crate::card_image::view_with_art(card, &set, &root, width, art, format!("sheet:{slot}"), window, cx);
         let name: SharedString = card.name.clone().into();
         let count = entry.count;
         let dragging = cx.has_active_drag();
@@ -266,7 +268,13 @@ impl CardTab {
             .when(dragging && self.sheet.dragging == Some(item), |el| el.opacity(0.35))
             .child(image)
             .on_hover(cx.listener(move |this, over: &bool, _, cx| {
-                let hover = if *over { Some(slot) } else if this.sheet.hover == Some(slot) { None } else { this.sheet.hover };
+                let hover = if *over {
+                    Some(slot)
+                } else if this.sheet.hover == Some(slot) {
+                    None
+                } else {
+                    this.sheet.hover
+                };
                 if hover != this.sheet.hover {
                     this.sheet.hover = hover;
                     cx.notify();
@@ -352,12 +360,9 @@ impl CardTab {
         let slots = printed_slots(state);
         let Some(before) = layout::drop_before(&slots, slot, right) else { return };
         let item = slots[slot];
-        let line_slot = if right {
-            slots.iter().rposition(|&s| s == item)
-        } else {
-            slots.iter().position(|&s| s == item)
-        }
-        .unwrap_or(slot);
+        let line_slot =
+            if right { slots.iter().rposition(|&s| s == item) } else { slots.iter().position(|&s| s == item) }
+                .unwrap_or(slot);
         let drop = Some(DropAt { before, slot: line_slot, right });
         if self.sheet.drop != drop {
             self.sheet.drop = drop;

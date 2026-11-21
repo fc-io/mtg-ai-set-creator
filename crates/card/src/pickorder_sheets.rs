@@ -68,9 +68,7 @@ pub const MAX_FRESH_SEED: u64 = 999_999;
 pub fn fresh_seed() -> u64 {
     use std::hash::{BuildHasher, Hasher};
     let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos());
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
     hasher.write_u128(nanos);
     hasher.finish() % (MAX_FRESH_SEED + 1)
 }
@@ -81,11 +79,9 @@ pub fn fresh_seed() -> u64 {
 pub fn sequence(items: &[(u32, Option<&Card>)], order: PrintOrder, seed: u64) -> Vec<usize> {
     let count = |&(count, card): &(u32, Option<&Card>)| if card.is_some() { count as usize } else { 0 };
     match order {
-        PrintOrder::Pick => items
-            .iter()
-            .enumerate()
-            .flat_map(|(ix, item)| std::iter::repeat_n(ix, count(item)))
-            .collect(),
+        PrintOrder::Pick => {
+            items.iter().enumerate().flat_map(|(ix, item)| std::iter::repeat_n(ix, count(item))).collect()
+        }
         PrintOrder::Sheets => {
             let mut runs: Vec<Vec<Copies>> = vec![Vec::new(); RARITY_BUCKETS];
             for (ix, item) in items.iter().enumerate() {
@@ -269,8 +265,7 @@ fn stripe_once(mut run: Vec<Copies>, before: &[usize], rng: &mut Rng) -> Vec<usi
         // Whether the colour has a card other than the one just printed.
         let fresh = |c: usize| run.iter().any(|r| r.color == c && r.left > 0 && Some(r.item) != last_item);
         let streak_limit = |c: usize| if by_color[c] == most { max_streak } else { 1 };
-        let urgent_card = (0..run.len())
-            .find(|&ix| urgent(run[ix].left) && Some(run[ix].item) != last_item);
+        let urgent_card = (0..run.len()).find(|&ix| urgent(run[ix].left) && Some(run[ix].item) != last_item);
         let color = match urgent_card {
             Some(ix) => run[ix].color,
             None => {
@@ -326,7 +321,13 @@ fn stripe_once(mut run: Vec<Copies>, before: &[usize], rng: &mut Rng) -> Vec<usi
                 .filter(|&ix| run[ix].color == color && run[ix].left > 0)
                 .max_by_key(|&ix| {
                     let since = last_used[ix].map_or(usize::MAX, |at| position - at);
-                    (Some(run[ix].item) != last_item, Some(run[ix].item) != item_above, since, run[ix].left, std::cmp::Reverse(ix))
+                    (
+                        Some(run[ix].item) != last_item,
+                        Some(run[ix].item) != item_above,
+                        since,
+                        run[ix].left,
+                        std::cmp::Reverse(ix),
+                    )
                 })
                 .expect("a card of that colour")
         });

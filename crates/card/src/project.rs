@@ -53,10 +53,7 @@ pub fn load_set(root: &Path) -> anyhow::Result<SetMeta> {
     match std::fs::read_to_string(&path) {
         Ok(text) => Ok(SetMeta::from_toml(&text)?),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(SetMeta {
-            name: root
-                .file_name()
-                .map(|name| name.to_string_lossy().into_owned())
-                .unwrap_or_default(),
+            name: root.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default(),
             ..Default::default()
         }),
         Err(err) => Err(err.into()),
@@ -78,10 +75,7 @@ pub fn card_files(root: &Path) -> Vec<PathBuf> {
 /// Whether `path` is a `.toml` file directly in a `cards` folder.
 pub fn is_card_file(path: &Path) -> bool {
     path.extension().is_some_and(|ext| ext == "toml")
-        && path
-            .parent()
-            .and_then(Path::file_name)
-            .is_some_and(|dir| dir == CARDS_DIR)
+        && path.parent().and_then(Path::file_name).is_some_and(|dir| dir == CARDS_DIR)
 }
 
 /// `Serra Angel` → `serra_angel`: lower case letters and digits, the rest
@@ -118,10 +112,7 @@ pub fn atomic_write(path: &Path, text: &str) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    let name = path
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
+    let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
     let tmp = path.with_file_name(format!(".{name}.tmp"));
     std::fs::write(&tmp, text)?;
     std::fs::rename(&tmp, path)
@@ -141,9 +132,7 @@ pub fn set_string_field(text: &str, key: &str, value: &str) -> String {
         let trimmed = raw.trim_start();
         let starts_key = !in_multiline
             && !in_table
-            && trimmed
-                .strip_prefix(key)
-                .is_some_and(|rest| rest.trim_start().starts_with('='));
+            && trimmed.strip_prefix(key).is_some_and(|rest| rest.trim_start().starts_with('='));
         if !in_multiline && trimmed.starts_with('[') {
             in_table = true;
         }

@@ -147,11 +147,7 @@ impl Workspace {
                         cx.notify();
                     }),
                 )
-                .child(
-                    div()
-                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .child(switcher),
-                ),
+                .child(div().on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()).child(switcher)),
         )
     }
 }

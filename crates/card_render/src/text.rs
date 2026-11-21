@@ -7,8 +7,7 @@ use std::sync::{LazyLock, Mutex, MutexGuard};
 
 use card::mana::{self, Piece, Symbol};
 use cosmic_text::{
-    Attrs, Buffer, Color, Family, FontSystem, Metrics, Shaping, Style, SwashCache, Weight, Wrap,
-    fontdb,
+    Attrs, Buffer, Color, Family, FontSystem, Metrics, Shaping, Style, SwashCache, Weight, Wrap, fontdb,
 };
 
 use crate::canvas::Canvas;
@@ -112,9 +111,7 @@ static FONTS: LazyLock<Mutex<Fonts>> = LazyLock::new(|| {
 /// The fonts, locked: shaping and the glyph cache need `&mut`. They are
 /// the default template's until [`Fonts::use_template`].
 pub fn fonts() -> MutexGuard<'static, Fonts> {
-    FONTS
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
+    FONTS.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 impl Fonts {
@@ -127,17 +124,9 @@ impl Fonts {
         let builtin = Template::builtin();
         for face in Face::ALL {
             let style = face.style(template);
-            let font = self
-                .load(template, &style.font)
-                .or_else(|| self.load(&builtin, &face.style(&builtin).font));
+            let font = self.load(template, &style.font).or_else(|| self.load(&builtin, &face.style(&builtin).font));
             if let Some(font) = font {
-                self.faces.insert(
-                    face,
-                    FontRef {
-                        weight: Weight(style.weight),
-                        ..font
-                    },
-                );
+                self.faces.insert(face, FontRef { weight: Weight(style.weight), ..font });
             }
         }
         self.template = Some(template.fingerprint);
@@ -153,8 +142,7 @@ impl Fonts {
             return Some(*font);
         }
         let face = ttf_parser::Face::parse(&bytes, 0).ok()?;
-        let cap = face.capital_height().unwrap_or(face.ascender() * 7 / 10) as f32
-            / face.units_per_em() as f32;
+        let cap = face.capital_height().unwrap_or(face.ascender() * 7 / 10) as f32 / face.units_per_em() as f32;
         let db = self.system.db_mut();
         let ids = db.load_font_source(fontdb::Source::Binary(std::sync::Arc::new(bytes)));
         let info = db.face(*ids.first()?)?;
@@ -174,14 +162,8 @@ impl Fonts {
         for id in stale {
             db.remove_face(id);
         }
-        self.loaded
-            .retain(|_, font| font.family != family || font.style != style);
-        let font = FontRef {
-            family: Box::leak(family.into_boxed_str()),
-            weight: Weight(weight.0),
-            style,
-            cap,
-        };
+        self.loaded.retain(|_, font| font.family != family || font.style != style);
+        let font = FontRef { family: Box::leak(family.into_boxed_str()), weight: Weight(weight.0), style, cap };
         self.loaded.insert(hash, font);
         Some(font)
     }
@@ -196,10 +178,7 @@ impl Fonts {
 
     fn attrs(&self, face: Face) -> Attrs<'static> {
         let font = self.font(face);
-        Attrs::new()
-            .family(Family::Name(font.family))
-            .weight(font.weight)
-            .style(font.style)
+        Attrs::new().family(Family::Name(font.family)).weight(font.weight).style(font.style)
     }
 
     /// `face`'s cap height, in ems.
@@ -233,10 +212,8 @@ pub fn loyalty_cost(paragraph: &str) -> Option<(String, &str)> {
         '-' | '−' | '–' => ("−", &cost[cost.chars().next()?.len_utf8()..]),
         _ => ("", cost),
     };
-    let number_ok =
-        number == "X" || (!number.is_empty() && number.chars().all(|c| c.is_ascii_digit()));
-    (number_ok && (sign.is_empty() == (number == "0")))
-        .then(|| (format!("{sign}{number}"), rest.trim_start()))
+    let number_ok = number == "X" || (!number.is_empty() && number.chars().all(|c| c.is_ascii_digit()));
+    (number_ok && (sign.is_empty() == (number == "0"))).then(|| (format!("{sign}{number}"), rest.trim_start()))
 }
 
 /// The text box's paragraphs: one per line of `rules` (loyalty abilities
@@ -249,22 +226,11 @@ pub fn paragraphs(rules: &str, flavor: &str) -> Vec<Para> {
             Some((cost, rest)) => (Some(cost), rest),
             None => (None, line),
         };
-        out.push(Para {
-            spans: rich(text),
-            loyalty,
-            flavor: false,
-        });
+        out.push(Para { spans: rich(text), loyalty, flavor: false });
     }
-    for line in flavor
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-    {
+    for line in flavor.lines().map(str::trim).filter(|line| !line.is_empty()) {
         out.push(Para {
-            spans: vec![Span::Text {
-                text: line.to_string(),
-                italic: true,
-            }],
+            spans: vec![Span::Text { text: line.to_string(), italic: true }],
             loyalty: None,
             flavor: true,
         });
@@ -279,10 +245,7 @@ fn keep_slashes(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for (i, &ch) in chars.iter().enumerate() {
         out.push(ch);
-        let between = i > 0
-            && i + 1 < chars.len()
-            && !chars[i - 1].is_whitespace()
-            && !chars[i + 1].is_whitespace();
+        let between = i > 0 && i + 1 < chars.len() && !chars[i - 1].is_whitespace() && !chars[i + 1].is_whitespace();
         if ch == '/' && between {
             out.push('\u{2060}');
         }
@@ -310,27 +273,18 @@ pub fn rich(text: &str) -> Vec<Span> {
                     }
                     let italic = depth > 0;
                     if italic != italic_before && !current.is_empty() {
-                        spans.push(Span::Text {
-                            text: std::mem::take(&mut current),
-                            italic: italic_before,
-                        });
+                        spans.push(Span::Text { text: std::mem::take(&mut current), italic: italic_before });
                     }
                     current.push(ch);
                     if ch == ')' && depth > 0 {
                         depth -= 1;
                         if depth == 0 {
-                            spans.push(Span::Text {
-                                text: std::mem::take(&mut current),
-                                italic: true,
-                            });
+                            spans.push(Span::Text { text: std::mem::take(&mut current), italic: true });
                         }
                     }
                 }
                 if !current.is_empty() {
-                    spans.push(Span::Text {
-                        text: current,
-                        italic: depth > 0,
-                    });
+                    spans.push(Span::Text { text: current, italic: depth > 0 });
                 }
             }
         }
@@ -366,30 +320,18 @@ pub fn inline_symbol(size: f32) -> (f32, f32) {
 impl Fonts {
     /// Lays out `spans` at `size` px with line height `line_height` px,
     /// wrapped at `width` (one line if `None`).
-    pub fn shape(
-        &mut self,
-        spans: &[Span],
-        face: Face,
-        size: f32,
-        line_height: f32,
-        width: Option<f32>,
-    ) -> Shaped {
+    pub fn shape(&mut self, spans: &[Span], face: Face, size: f32, line_height: f32, width: Option<f32>) -> Shaped {
         let metrics = Metrics::new(size, line_height);
         let mut buffer = Buffer::new(&mut self.system, metrics);
-        buffer.set_wrap(if width.is_some() {
-            Wrap::Word
-        } else {
-            Wrap::None
-        });
+        buffer.set_wrap(if width.is_some() { Wrap::Word } else { Wrap::None });
         buffer.set_size(width, None);
         let italic = match face {
             Face::Rules | Face::RulesItalic | Face::Prompt => Face::RulesItalic,
             other => other,
         };
         let (_, advance) = inline_symbol(size);
-        let placeholder = Attrs::new()
-            .family(Family::Name("Mana"))
-            .metrics(Metrics::new(advance / self.placeholder_em, line_height));
+        let placeholder =
+            Attrs::new().family(Family::Name("Mana")).metrics(Metrics::new(advance / self.placeholder_em, line_height));
         let mut symbols = Vec::new();
         let rich: Vec<(&str, Attrs)> = spans
             .iter()
@@ -405,19 +347,12 @@ impl Fonts {
         let default = self.attrs(face);
         buffer.set_rich_text(rich, &default, Shaping::Advanced, None);
         buffer.shape_until_scroll(&mut self.system, false);
-        Shaped {
-            buffer,
-            size,
-            symbols,
-        }
+        Shaped { buffer, size, symbols }
     }
 
     /// One line of plain text.
     pub fn line(&mut self, text: &str, face: Face, size: f32) -> Shaped {
-        let spans = [Span::Text {
-            text: text.to_string(),
-            italic: false,
-        }];
+        let spans = [Span::Text { text: text.to_string(), italic: false }];
         self.shape(&spans, face, size, size, None)
     }
 
@@ -461,11 +396,10 @@ impl Fonts {
                     continue;
                 }
                 let physical = glyph.physical((x * s, (y + run.line_y) * s), s);
-                self.swash
-                    .with_pixels(&mut self.system, physical.cache_key, base, |dx, dy, c| {
-                        let a = (c.a() as f32 * alpha).round() as u8;
-                        canvas.blend(physical.x + dx, physical.y + dy, c.r(), c.g(), c.b(), a);
-                    });
+                self.swash.with_pixels(&mut self.system, physical.cache_key, base, |dx, dy, c| {
+                    let a = (c.a() as f32 * alpha).round() as u8;
+                    canvas.blend(physical.x + dx, physical.y + dy, c.r(), c.g(), c.b(), a);
+                });
             }
         }
         spots
@@ -475,33 +409,21 @@ impl Fonts {
 impl Shaped {
     /// The widest line's width.
     pub fn width(&self) -> f32 {
-        self.buffer
-            .layout_runs()
-            .map(|run| run.line_w)
-            .fold(0., f32::max)
+        self.buffer.layout_runs().map(|run| run.line_w).fold(0., f32::max)
     }
 
     pub fn height(&self) -> f32 {
-        self.buffer
-            .layout_runs()
-            .map(|run| run.line_top + run.line_height)
-            .fold(0., f32::max)
+        self.buffer.layout_runs().map(|run| run.line_top + run.line_height).fold(0., f32::max)
     }
 
     /// Each line's top, height and width, relative to the text's top left.
     pub fn lines(&self) -> Vec<(f32, f32, f32)> {
-        self.buffer
-            .layout_runs()
-            .map(|run| (run.line_top, run.line_height, run.line_w))
-            .collect()
+        self.buffer.layout_runs().map(|run| (run.line_top, run.line_height, run.line_w)).collect()
     }
 
     /// The first line's baseline below the text's top.
     pub fn baseline(&self) -> f32 {
-        self.buffer
-            .layout_runs()
-            .next()
-            .map_or(self.size, |run| run.line_y)
+        self.buffer.layout_runs().next().map_or(self.size, |run| run.line_y)
     }
 }
 
@@ -526,12 +448,7 @@ impl RulesLayout {
         let mut boxes = Vec::new();
         for (shaped, _, x, y) in &self.paras {
             for (top, h, w) in shaped.lines() {
-                boxes.push(Box2 {
-                    x: *x,
-                    y: y + top,
-                    w,
-                    h,
-                });
+                boxes.push(Box2 { x: *x, y: y + top, w, h });
             }
         }
         boxes
@@ -542,13 +459,7 @@ impl Fonts {
     /// Lays out the text box's paragraphs at the largest size (in 0.5 px
     /// steps down from `spec.size`) at which they fit in `area`, keeping
     /// clear of `avoid` (the P/T plate) at the bottom right.
-    pub fn fit_rules(
-        &mut self,
-        paras: &[Para],
-        area: Box2,
-        avoid: Option<Box2>,
-        spec: &Rules,
-    ) -> RulesLayout {
+    pub fn fit_rules(&mut self, paras: &[Para], area: Box2, avoid: Option<Box2>, spec: &Rules) -> RulesLayout {
         self.fit_rules_in(paras, area, avoid, spec, Face::Rules)
     }
 
@@ -568,10 +479,7 @@ impl Fonts {
         let (mut lo, mut hi) = (0, steps);
         while lo < hi {
             let mid = (lo + hi) / 2;
-            if self
-                .layout_rules(paras, area, avoid, spec, size_at(mid), face)
-                .fits
-            {
+            if self.layout_rules(paras, area, avoid, spec, size_at(mid), face).fits {
                 hi = mid;
             } else {
                 lo = mid + 1;
@@ -597,21 +505,13 @@ impl Fonts {
         for (i, para) in paras.iter().enumerate() {
             if i > 0 {
                 let flavor_starts = para.flavor && !paras[i - 1].flavor;
-                let gap = if flavor_starts {
-                    spec.flavor_gap
-                } else {
-                    spec.paragraph_gap
-                } * size;
+                let gap = if flavor_starts { spec.flavor_gap } else { spec.paragraph_gap } * size;
                 if flavor_starts {
                     rule_y = Some(y + gap / 2.);
                 }
                 y += gap;
             }
-            let indent = if para.loyalty.is_some() {
-                spec.loyalty_indent
-            } else {
-                0.
-            };
+            let indent = if para.loyalty.is_some() { spec.loyalty_indent } else { 0. };
             let text = self.shape(&para.spans, face, size, line_height, Some(area.w - indent));
             let h = text.height();
             shaped.push((text, para.loyalty.clone(), indent, y));
@@ -686,17 +586,10 @@ mod tests {
     #[test]
     fn embedded_fonts_have_the_families_we_ask_for() {
         let fonts = fonts();
-        let families: Vec<String> = fonts
-            .system
-            .db()
-            .faces()
-            .flat_map(|face| face.families.iter().map(|(name, _)| name.clone()))
-            .collect();
+        let families: Vec<String> =
+            fonts.system.db().faces().flat_map(|face| face.families.iter().map(|(name, _)| name.clone())).collect();
         for name in ["Spectral", "Crimson Pro", "Source Sans 3", "Mana"] {
-            assert!(
-                families.iter().any(|f| f == name),
-                "{name} not in {families:?}"
-            );
+            assert!(families.iter().any(|f| f == name), "{name} not in {families:?}");
         }
     }
 
@@ -715,13 +608,7 @@ mod tests {
     #[test]
     fn reminder_text_is_italic() {
         let spans = rich("Flying (This can't be blocked except by {W}.)");
-        assert_eq!(
-            spans[0],
-            Span::Text {
-                text: "Flying ".into(),
-                italic: false
-            }
-        );
+        assert_eq!(spans[0], Span::Text { text: "Flying ".into(), italic: false });
         assert!(matches!(&spans[1], Span::Text { italic: true, text } if text.starts_with('(')));
         assert_eq!(spans[2], Span::Symbol(Symbol("W".into())));
         assert!(matches!(&spans[3], Span::Text { italic: true, text } if text == ".)"));
@@ -735,18 +622,10 @@ mod tests {
         let lines: Vec<String> = shaped
             .buffer
             .layout_runs()
-            .map(|run| {
-                run.glyphs
-                    .iter()
-                    .map(|g| &run.text[g.start..g.end])
-                    .collect()
-            })
+            .map(|run| run.glyphs.iter().map(|g| &run.text[g.start..g.end]).collect())
             .collect();
         assert!(lines.len() > 1);
-        assert!(
-            lines.iter().any(|line| line.contains("+3/\u{2060}+0")),
-            "{lines:?}"
-        );
+        assert!(lines.iter().any(|line| line.contains("+3/\u{2060}+0")), "{lines:?}");
     }
 
     #[test]
@@ -761,19 +640,10 @@ mod tests {
             assert!(laid.fits, "{rules}");
             assert!(laid.size <= m15.rules.size && laid.size >= m15.rules.min_size);
             for line in laid.line_boxes() {
-                assert!(
-                    line.y >= area.y - 0.01 && line.bottom() <= area.bottom() + 0.01,
-                    "{line:?}"
-                );
-                assert!(
-                    line.x >= area.x && line.right() <= area.right() + 0.5,
-                    "{line:?}"
-                );
+                assert!(line.y >= area.y - 0.01 && line.bottom() <= area.bottom() + 0.01, "{line:?}");
+                assert!(line.x >= area.x && line.right() <= area.right() + 0.5, "{line:?}");
                 if let Some(pt) = avoid {
-                    assert!(
-                        line.bottom() <= pt.y + laid.size * 0.25 || line.right() <= pt.x - 6.,
-                        "{line:?}"
-                    );
+                    assert!(line.bottom() <= pt.y + laid.size * 0.25 || line.right() <= pt.x - 6., "{line:?}");
                 }
             }
         }
@@ -811,9 +681,6 @@ mod tests {
         let shaped = fonts.fit_line(name, Face::Title, 40., 10., 400.);
         assert!(shaped.width() <= 400. && shaped.size < 40.);
         assert_eq!(shaped.lines().len(), 1);
-        assert_eq!(
-            fonts.fit_line("Bolt", Face::Title, 40., 10., 400.).size,
-            40.
-        );
+        assert_eq!(fonts.fit_line("Bolt", Face::Title, 40., 10., 400.).size, 40.);
     }
 }

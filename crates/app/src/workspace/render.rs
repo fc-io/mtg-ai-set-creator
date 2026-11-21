@@ -16,9 +16,7 @@ const TAB_BAR_HEIGHT: Pixels = px(32.);
 const STATUS_BAR_HEIGHT: Pixels = px(26.);
 
 pub(super) fn file_name(path: &Path) -> String {
-    path.file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default()
+    path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
 impl Workspace {
@@ -130,10 +128,7 @@ impl Workspace {
                     .border_r_1()
                     .border_color(colors.border)
                     .text_size(theme::TEXT_UI_SIZE)
-                    .when(active, |el| {
-                        el.bg(colors.tab_active_background)
-                            .text_color(colors.text)
-                    })
+                    .when(active, |el| el.bg(colors.tab_active_background).text_color(colors.text))
                     .when(!active, |el| {
                         el.bg(colors.tab_inactive_background)
                             .text_color(colors.text_muted)
@@ -142,11 +137,7 @@ impl Workspace {
                     })
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, window, cx| this.activate(ix, window, cx)))
-                    .child(
-                        div()
-                            .when(error, |el| el.text_color(colors.error))
-                            .child(title),
-                    )
+                    .child(div().when(error, |el| el.text_color(colors.error)).child(title))
                     .child(
                         div()
                             .id(("tab-close", ix))
@@ -175,13 +166,7 @@ impl Workspace {
             .bg(colors.tab_bar_background)
             .overflow_x_scroll()
             .children(tabs)
-            .child(
-                div()
-                    .flex_1()
-                    .h_full()
-                    .border_b_1()
-                    .border_color(colors.border),
-            )
+            .child(div().flex_1().h_full().border_b_1().border_color(colors.border))
     }
 
     fn render_center(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -253,14 +238,10 @@ impl Workspace {
         let project = self.project.read(cx);
         let cards = files::card_files(&project.root).len();
         let (message, error) = match self.active_card_tab().map(|tab| tab.read(cx)) {
-            Some(tab) if tab.is_deleted() => (
-                format!("{} was deleted outside the app", file_name(tab.path())),
-                true,
-            ),
-            Some(tab) if tab.parse_error().is_some() => (
-                format!("{}: {}", file_name(tab.path()), tab.parse_error().unwrap_or_default()),
-                true,
-            ),
+            Some(tab) if tab.is_deleted() => (format!("{} was deleted outside the app", file_name(tab.path())), true),
+            Some(tab) if tab.parse_error().is_some() => {
+                (format!("{}: {}", file_name(tab.path()), tab.parse_error().unwrap_or_default()), true)
+            }
             Some(tab) => match tab.save_state() {
                 SaveState::Failed(err) => (format!("Couldn't save: {err}"), true),
                 SaveState::Pending => ("Saving…".into(), false),
@@ -288,9 +269,8 @@ impl Workspace {
             .text_size(theme::TEXT_UI_SM_SIZE)
             .text_color(colors.text_muted)
             .child(
-                button("toggle-left", "☰ Project", self.left_open).on_click(cx.listener(
-                    |this, _, window, cx| this.toggle_left_dock(&ToggleLeftDock, window, cx),
-                )),
+                button("toggle-left", "☰ Project", self.left_open)
+                    .on_click(cx.listener(|this, _, window, cx| this.toggle_left_dock(&ToggleLeftDock, window, cx))),
             )
             .child(format!("{cards} cards"))
             .child(
@@ -303,9 +283,8 @@ impl Workspace {
                     .child(message.0),
             )
             .child(
-                button("toggle-right", "✦ Agent", self.right_open).on_click(cx.listener(
-                    |this, _, window, cx| this.toggle_right_dock(&ToggleRightDock, window, cx),
-                )),
+                button("toggle-right", "✦ Agent", self.right_open)
+                    .on_click(cx.listener(|this, _, window, cx| this.toggle_right_dock(&ToggleRightDock, window, cx))),
             )
     }
 
@@ -374,12 +353,8 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &SwitchSet, window, cx| this.toggle_switcher(window, cx)))
             .on_action(cx.listener(Self::open_recent))
             .on_action(cx.listener(Self::eject_template))
-            .on_action(cx.listener(|this, _: &ZoomIn, _, cx| {
-                this.zoom_preview(crate::card_tab::zoom::zoomed_in, cx)
-            }))
-            .on_action(cx.listener(|this, _: &ZoomOut, _, cx| {
-                this.zoom_preview(crate::card_tab::zoom::zoomed_out, cx)
-            }))
+            .on_action(cx.listener(|this, _: &ZoomIn, _, cx| this.zoom_preview(crate::card_tab::zoom::zoomed_in, cx)))
+            .on_action(cx.listener(|this, _: &ZoomOut, _, cx| this.zoom_preview(crate::card_tab::zoom::zoomed_out, cx)))
             .on_action(cx.listener(|this, _: &ResetZoom, _, cx| this.zoom_preview(|_| 1., cx)))
             .on_action(cx.listener(|_, _: &ToggleLayoutOverlay, window, cx| {
                 crate::card_tab::overlay::toggle(cx);
@@ -399,9 +374,7 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &OpenPickOrder, window, cx| this.open_pick_order(window, cx)))
             .on_action(cx.listener(|this, _: &OpenArchive, window, cx| this.open_archive(window, cx)))
             .on_action(cx.listener(|this, _: &OpenHistory, window, cx| this.open_timeline(window, cx)))
-            .on_action(cx.listener(|this, _: &OpenSetOverview, window, cx| {
-                this.open_overview(window, cx)
-            }))
+            .on_action(cx.listener(|this, _: &OpenSetOverview, window, cx| this.open_overview(window, cx)))
             .flex()
             .flex_col()
             .size_full()

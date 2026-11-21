@@ -7,12 +7,12 @@ mod archive;
 mod art_jobs;
 mod card_commands;
 mod export;
-mod new_set;
-mod pick_order;
 mod file_delete;
 mod file_tree;
 mod goals;
 mod history;
+mod new_set;
+mod pick_order;
 mod render;
 mod session;
 mod switcher;
@@ -35,11 +35,11 @@ use crate::project::{self, Entry, Project};
 use crate::set_overview::{OverviewEvent, SetOverview};
 
 pub use archive::OpenArchive;
-pub use timeline::OpenHistory;
 pub use export::{ExportCardImages, ExportCockatrice};
 pub use new_set::{EjectTemplate, NewSet};
 pub use pick_order::{OpenPickOrder, Print};
 pub use switcher::{OpenRecentSet, SwitchSet, register_window};
+pub use timeline::OpenHistory;
 
 actions!(
     workspace,
@@ -172,12 +172,7 @@ pub struct Workspace {
 }
 
 impl Workspace {
-    pub fn new(
-        root: PathBuf,
-        backend: Arc<dyn AgentBackend>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
+    pub fn new(root: PathBuf, backend: Arc<dyn AgentBackend>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let weak = cx.entity().downgrade();
         let agent = cx.new(|cx| AgentPanel::new(backend, weak, window, cx));
         let (filter, filter_subscription) = file_tree::new_filter(window, cx);
@@ -248,17 +243,13 @@ impl Workspace {
         self.tabs.clear();
         self.active = 0;
         self.project = cx.new(|_| Project::open(root.clone()));
-        self.expanded = [files::CARDS_DIR, files::ART_DIR]
-            .iter()
-            .map(|dir| root.join(dir))
-            .collect();
+        self.expanded = [files::CARDS_DIR, files::ART_DIR].iter().map(|dir| root.join(dir)).collect();
         self.refresh_entries_from(cx);
         self.open_history(&root, cx);
         self.archive_count = card::archive::Archive::new(&root).list().len();
         self.watch(window, cx);
         self.remember_cards(cx);
-        self.agent
-            .update(cx, |agent, cx| agent.set_project(root.clone(), cx));
+        self.agent.update(cx, |agent, cx| agent.set_project(root.clone(), cx));
         let title = format!("{} — MTG AI Set Creator", self.project.read(cx).display_name());
         window.set_window_title(&title);
         self.remember_recent(cx);
@@ -293,10 +284,7 @@ impl Workspace {
             self.activate(ix, window, cx);
             return;
         }
-        let ext = path
-            .extension()
-            .map(|ext| ext.to_string_lossy().to_lowercase())
-            .unwrap_or_default();
+        let ext = path.extension().map(|ext| ext.to_string_lossy().to_lowercase()).unwrap_or_default();
         let item = match ext.as_str() {
             "toml" | "md" | "txt" | "markdown" => {
                 let project = self.project.clone();
@@ -311,13 +299,9 @@ impl Workspace {
         };
         if let TabItem::Card(tab) = &item {
             self._subscriptions.push(cx.observe(tab, |_, _, cx| cx.notify()));
-            self._subscriptions.push(cx.subscribe_in(
-                tab,
-                window,
-                |this, tab, command: &CardCommand, window, cx| {
-                    this.run_card_command(tab.clone(), command, window, cx)
-                },
-            ));
+            self._subscriptions.push(cx.subscribe_in(tab, window, |this, tab, command: &CardCommand, window, cx| {
+                this.run_card_command(tab.clone(), command, window, cx)
+            }));
         }
         let at = if self.tabs.is_empty() { 0 } else { self.active + 1 };
         let is_card = matches!(item, TabItem::Card(_));
@@ -336,10 +320,8 @@ impl Workspace {
             return;
         }
         let overview = cx.new(|cx| SetOverview::new(self.project.clone(), cx));
-        self._subscriptions.push(cx.subscribe_in(
-            &overview,
-            window,
-            |this, _, event: &OverviewEvent, window, cx| match event {
+        self._subscriptions.push(cx.subscribe_in(&overview, window, |this, _, event: &OverviewEvent, window, cx| {
+            match event {
                 OverviewEvent::Open(path) => this.open_path(path.clone(), window, cx),
                 OverviewEvent::EditSet => {
                     let path = this.root(cx).join(files::SET_FILE);
@@ -350,8 +332,8 @@ impl Workspace {
                 OverviewEvent::PickOrder => this.open_pick_order(window, cx),
                 OverviewEvent::Print => this.print(&Print, window, cx),
                 OverviewEvent::Goals(edit, resolved) => this.edit_goals(edit, resolved, window, cx),
-            },
-        ));
+            }
+        }));
         let at = if self.tabs.is_empty() { 0 } else { self.active + 1 };
         self.tabs.insert(at, TabItem::Overview(overview));
         self.activate(at, window, cx);
@@ -363,9 +345,8 @@ impl Workspace {
     fn renumber_cards(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.write_all(cx);
         let cards = SetOverview::read_cards(&self.root(cx));
-        let numbers = card::stats::assign_collector_numbers(
-            &cards.iter().map(|(_, card)| card.clone()).collect::<Vec<_>>(),
-        );
+        let numbers =
+            card::stats::assign_collector_numbers(&cards.iter().map(|(_, card)| card.clone()).collect::<Vec<_>>());
         let mut changed = 0;
         for ((path, card), number) in cards.iter().zip(numbers) {
             if card.collector_number.as_deref() == Some(number.as_str()) {
@@ -497,15 +478,9 @@ impl Workspace {
             .collect();
         let active = self.active_card_tab().and_then(|tab| {
             let tab = tab.read(cx);
-            tab.is_card()
-                .then(|| (tab.path().to_path_buf(), tab.text(cx)))
+            tab.is_card().then(|| (tab.path().to_path_buf(), tab.text(cx)))
         });
-        AgentContext {
-            root: project.root.clone(),
-            set: project.set.clone(),
-            cards,
-            active,
-        }
+        AgentContext { root: project.root.clone(), set: project.set.clone(), cards, active }
     }
 
     /// Carries out what the agent's reply asks for, and says what it did.
@@ -552,11 +527,8 @@ impl Workspace {
                     self.generate_art(&path, n, window, cx)?;
                     self.open_path(path.clone(), window, cx);
                     let mut chip = Applied::new("Generating art for", path);
-                    chip.changes = vec![format!(
-                        "{n} image{} with {}",
-                        if n == 1 { "" } else { "s" },
-                        self.art_backend.name()
-                    )];
+                    chip.changes =
+                        vec![format!("{n} image{} with {}", if n == 1 { "" } else { "s" }, self.art_backend.name())];
                     applied.push(chip);
                 }
             }
@@ -578,17 +550,12 @@ impl Workspace {
             prompt: Some("Open Set".into()),
         });
         cx.spawn_in(window, async move |this, cx| {
-            let Some(root) = picked
-                .await
-                .ok()
-                .and_then(Result::ok)
-                .flatten()
-                .and_then(|paths| paths.into_iter().next())
+            let Some(root) =
+                picked.await.ok().and_then(Result::ok).flatten().and_then(|paths| paths.into_iter().next())
             else {
                 return;
             };
-            this.update_in(cx, |this, window, cx| this.switch_to(root, window, cx))
-                .ok();
+            this.update_in(cx, |this, window, cx| this.switch_to(root, window, cx)).ok();
         })
         .detach();
     }

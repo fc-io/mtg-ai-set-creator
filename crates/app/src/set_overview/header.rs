@@ -12,8 +12,8 @@ use gpui_kit::*;
 
 use super::goals::{stepper, sum_note};
 use super::{OverviewEvent, SetOverview};
-use card::targets_edit::GoalEdit;
 use crate::theme;
+use card::targets_edit::GoalEdit;
 
 pub(super) fn hex(rgb: u32) -> Hsla {
     rgba(rgb << 8 | 0xff).into()
@@ -36,13 +36,7 @@ pub(super) fn group_color(group: ColorGroup) -> Hsla {
 
 /// A colour group's dot, rimmed so dark ones show on dark panels.
 pub(super) fn group_dot(group: ColorGroup) -> Div {
-    div()
-        .flex_none()
-        .size(px(9.))
-        .rounded_full()
-        .bg(group_color(group))
-        .border_1()
-        .border_color(hsla(0., 0., 1., 0.35))
+    div().flex_none().size(px(9.)).rounded_full().bg(group_color(group)).border_1().border_color(hsla(0., 0., 1., 0.35))
 }
 
 pub(super) fn rarity_label(rarity: Rarity) -> &'static str {
@@ -85,11 +79,7 @@ pub(super) fn mark(actual: u32, target: u32) -> Div {
         std::cmp::Ordering::Equal => ("✓".to_string(), ON),
         std::cmp::Ordering::Greater => (format!("▲{}", actual - target), OVER),
     };
-    div()
-        .w(px(34.))
-        .text_size(theme::TEXT_UI_SM_SIZE)
-        .text_color(hex(color))
-        .child(text)
+    div().w(px(34.)).text_size(theme::TEXT_UI_SM_SIZE).text_color(hex(color)).child(text)
 }
 
 /// A labelled block of the stats row.
@@ -103,12 +93,7 @@ pub(super) fn stat_block(title: impl Into<SharedString>, colors: &theme::ThemeCo
         .bg(colors.panel_background)
         .border_1()
         .border_color(colors.border_variant)
-        .child(
-            div()
-                .text_size(theme::TEXT_UI_SM_SIZE)
-                .text_color(colors.text_placeholder)
-                .child(title.into()),
-        )
+        .child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(title.into()))
 }
 
 /// One row of a goal table: a swatch, a label, actual / goal (with its
@@ -158,45 +143,48 @@ impl SetOverview {
 
         // Basic lands count toward no goal.
         let counted = (report.cards - report.basics) as u32;
-        let size = stat_block("CARDS", &colors).child(
-            div()
-                .flex()
-                .flex_row()
-                .items_end()
-                .gap_1()
-                .child(div().text_size(px(28.)).font_weight(FontWeight::SEMIBOLD).child(counted.to_string()))
-                .child(
+        let size = stat_block("CARDS", &colors)
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_end()
+                    .gap_1()
+                    .child(div().text_size(px(28.)).font_weight(FontWeight::SEMIBOLD).child(counted.to_string()))
+                    .child(div().pb_1().text_color(colors.text_placeholder).child(format!("/ {}", targets.size)))
+                    .child(div().pb_1().child(mark(counted, targets.size))),
+            )
+            .when(report.basics > 0, |el| {
+                el.child(
                     div()
-                        .pb_1()
+                        .text_size(theme::TEXT_UI_SM_SIZE)
                         .text_color(colors.text_placeholder)
-                        .child(format!("/ {}", targets.size)),
+                        .child(format!("+ {} basic lands", report.basics)),
                 )
-                .child(div().pb_1().child(mark(counted, targets.size))),
-        )
-        .when(report.basics > 0, |el| {
-            el.child(
-                div()
-                    .text_size(theme::TEXT_UI_SM_SIZE)
-                    .text_color(colors.text_placeholder)
-                    .child(format!("+ {} basic lands", report.basics)),
-            )
-        })
-        .when(!report.has_targets, |el| {
-            el.child(
-                div()
-                    .max_w(px(120.))
-                    .text_size(theme::TEXT_UI_SM_SIZE)
-                    .text_color(colors.text_placeholder)
-                    .child("No [targets] in set.toml: defaults"),
-            )
-        });
+            })
+            .when(!report.has_targets, |el| {
+                el.child(
+                    div()
+                        .max_w(px(120.))
+                        .text_size(theme::TEXT_UI_SM_SIZE)
+                        .text_color(colors.text_placeholder)
+                        .child("No [targets] in set.toml: defaults"),
+                )
+            });
 
         let rarity_rows: Vec<Div> = TARGET_RARITIES
             .iter()
             .enumerate()
             .map(|(ix, rarity)| {
                 let goal = targets.rarities[ix];
-                let edit = stepper(format!("goal-rarity-{ix}"), goal, goals.explicit_rarity(ix), move |n| GoalEdit::Rarity(ix, n), &colors, cx);
+                let edit = stepper(
+                    format!("goal-rarity-{ix}"),
+                    goal,
+                    goals.explicit_rarity(ix),
+                    move |n| GoalEdit::Rarity(ix, n),
+                    &colors,
+                    cx,
+                );
                 target_row(
                     div().flex_none().size(px(9.)).rounded_full().bg(rarity_dot(*rarity)),
                     rarity_label(*rarity),
@@ -207,9 +195,11 @@ impl SetOverview {
                 )
             })
             .collect();
-        let rarities = stat_block("RARITY", &colors)
-            .children(rarity_rows)
-            .children(sum_note("Rarity", targets.rarities.iter().sum(), targets.size));
+        let rarities = stat_block("RARITY", &colors).children(rarity_rows).children(sum_note(
+            "Rarity",
+            targets.rarities.iter().sum(),
+            targets.size,
+        ));
 
         // Colour distribution: one bar, a segment per group, then a table.
         let total = report.cards.max(1) as f32;
@@ -221,22 +211,34 @@ impl SetOverview {
             .rounded(px(3.))
             .overflow_hidden()
             .bg(colors.element_background)
-            .children(ColorGroup::ALL.iter().zip(report.colors).filter(|(_, n)| *n > 0).map(|(group, n)| {
-                div().h_full().w(relative(n as f32 / total)).bg(group_color(*group))
-            }));
+            .children(
+                ColorGroup::ALL
+                    .iter()
+                    .zip(report.colors)
+                    .filter(|(_, n)| *n > 0)
+                    .map(|(group, n)| div().h_full().w(relative(n as f32 / total)).bg(group_color(*group))),
+            );
         let color_rows: Vec<Div> = ColorGroup::ALL
             .iter()
             .enumerate()
             .map(|(ix, group)| {
                 let goal = targets.colors[ix];
-                let edit = stepper(format!("goal-color-{ix}"), goal, goals.explicit_color(ix), move |n| GoalEdit::Color(ix, n), &colors, cx);
+                let edit = stepper(
+                    format!("goal-color-{ix}"),
+                    goal,
+                    goals.explicit_color(ix),
+                    move |n| GoalEdit::Color(ix, n),
+                    &colors,
+                    cx,
+                );
                 target_row(group_dot(*group), design::group_name(*group), report.colors[ix], edit, goal, &colors)
             })
             .collect();
-        let colours = stat_block("COLOURS", &colors)
-            .child(color_bar)
-            .children(color_rows)
-            .children(sum_note("Colour", targets.color_total(), targets.size));
+        let colours = stat_block("COLOURS", &colors).child(color_bar).children(color_rows).children(sum_note(
+            "Colour",
+            targets.color_total(),
+            targets.size,
+        ));
 
         // Mana curve of the nonland cards: a column per mana value, its
         // goal a tick across the bar, with −/+ under each.
@@ -339,18 +341,15 @@ impl SetOverview {
                     .child(format!("{} of {} commons", report.common_creatures, report.commons))
                     .child(mark(report.common_creatures, report.creature_target())),
             )
-            .child(
-                div()
-                    .text_size(theme::TEXT_UI_SM_SIZE)
-                    .text_color(colors.text_muted)
-                    .child(format!("{:.0}% (target {:.0}%)", share * 100., target_share * 100.)),
-            )
-            .child(
-                div()
-                    .text_size(theme::TEXT_UI_SM_SIZE)
-                    .text_color(colors.text_placeholder)
-                    .child(format!("All rarities: {} creatures, {} other", self.stats.creatures, self.stats.non_creatures)),
-            );
+            .child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_muted).child(format!(
+                "{:.0}% (target {:.0}%)",
+                share * 100.,
+                target_share * 100.
+            )))
+            .child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(format!(
+                "All rarities: {} creatures, {} other",
+                self.stats.creatures, self.stats.non_creatures
+            )));
 
         div()
             .flex()
@@ -365,7 +364,9 @@ impl SetOverview {
                     .flex_row()
                     .items_center()
                     .gap_2()
-                    .child(div().text_size(px(22.)).font_weight(FontWeight::SEMIBOLD).text_color(colors.text).child(name))
+                    .child(
+                        div().text_size(px(22.)).font_weight(FontWeight::SEMIBOLD).text_color(colors.text).child(name),
+                    )
                     .when(!code.is_empty(), |el| {
                         el.child(
                             div()
@@ -378,21 +379,26 @@ impl SetOverview {
                         )
                     })
                     .child(div().flex_1())
-                    .child(button("overview-fill-gaps", "✦ Fill skeleton gaps").on_click(
-                        cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::FillGaps)),
-                    ))
-                    .child(button("overview-renumber", "Renumber cards").on_click(
-                        cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::Renumber)),
-                    ))
-                    .child(button("overview-pick-order", "Pick order").on_click(
-                        cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::PickOrder)),
-                    ))
-                    .child(button("overview-print", "Print…").on_click(
-                        cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::Print)),
-                    ))
-                    .child(button("overview-edit-set", "Edit set.toml").on_click(
-                        cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::EditSet)),
-                    )),
+                    .child(
+                        button("overview-fill-gaps", "✦ Fill skeleton gaps")
+                            .on_click(cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::FillGaps))),
+                    )
+                    .child(
+                        button("overview-renumber", "Renumber cards")
+                            .on_click(cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::Renumber))),
+                    )
+                    .child(
+                        button("overview-pick-order", "Pick order")
+                            .on_click(cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::PickOrder))),
+                    )
+                    .child(
+                        button("overview-print", "Print…")
+                            .on_click(cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::Print))),
+                    )
+                    .child(
+                        button("overview-edit-set", "Edit set.toml")
+                            .on_click(cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::EditSet))),
+                    ),
             )
             .when(!description.is_empty(), |el| {
                 el.child(div().text_size(theme::TEXT_UI_SIZE).text_color(colors.text_muted).child(description))

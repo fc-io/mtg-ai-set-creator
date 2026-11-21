@@ -99,10 +99,8 @@ fn set_in(table: &mut dyn TableLike, key: &str, names: &[&str], n: u32) -> Resul
     if !table.contains_key(key) {
         table.insert(key, Item::Value(Value::InlineTable(InlineTable::new())));
     }
-    let sub = table
-        .get_mut(key)
-        .and_then(Item::as_table_like_mut)
-        .ok_or_else(|| format!("targets.{key} isn't a table"))?;
+    let sub =
+        table.get_mut(key).and_then(Item::as_table_like_mut).ok_or_else(|| format!("targets.{key} isn't a table"))?;
     let name = names.iter().find(|name| sub.contains_key(name)).unwrap_or(&names[0]);
     set_value(sub, name, (n as i64).into());
     // `{ w = 11, multicolor = 2 }`, not `{ w = 11 , multicolor = 2 }`.

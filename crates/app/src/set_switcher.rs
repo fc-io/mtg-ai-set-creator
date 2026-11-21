@@ -258,16 +258,8 @@ impl SetSwitcher {
                     .items_end()
                     .flex_none()
                     .text_size(theme::TEXT_UI_SM_SIZE)
-                    .child(
-                        div()
-                            .text_color(if item.exists { colors.text_muted } else { colors.error })
-                            .child(detail),
-                    )
-                    .child(
-                        div()
-                            .text_color(colors.text_placeholder)
-                            .child(recent::ago(item.set.last_opened)),
-                    ),
+                    .child(div().text_color(if item.exists { colors.text_muted } else { colors.error }).child(detail))
+                    .child(div().text_color(colors.text_placeholder).child(recent::ago(item.set.last_opened))),
             )
             .child(
                 div()
@@ -293,7 +285,13 @@ impl SetSwitcher {
             .into_any_element()
     }
 
-    fn render_command(&self, row_ix: usize, label: &'static str, keys: &'static str, cx: &mut Context<Self>) -> AnyElement {
+    fn render_command(
+        &self,
+        row_ix: usize,
+        label: &'static str,
+        keys: &'static str,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let colors = theme::colors(cx);
         let row = self.rows[row_ix].clone();
         div()
@@ -309,12 +307,7 @@ impl SetSwitcher {
             .cursor_pointer()
             .on_click(cx.listener(move |this, _, _, cx| this.activate(row.clone(), false, cx)))
             .child(div().flex_1().text_color(colors.text).child(label))
-            .child(
-                div()
-                    .text_size(theme::TEXT_UI_SM_SIZE)
-                    .text_color(colors.text_placeholder)
-                    .child(keys),
-            )
+            .child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(keys))
             .into_any_element()
     }
 }
@@ -351,13 +344,7 @@ impl Render for SetSwitcher {
             .shadow_lg()
             .overflow_hidden()
             .text_size(theme::TEXT_UI_SIZE)
-            .child(
-                div()
-                    .p_2()
-                    .border_b_1()
-                    .border_color(colors.border_variant)
-                    .child(Input::new(&self.query)),
-            )
+            .child(div().p_2().border_b_1().border_color(colors.border_variant).child(Input::new(&self.query)))
             .child(
                 div()
                     .id("set-switcher-rows")

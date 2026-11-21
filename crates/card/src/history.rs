@@ -76,10 +76,7 @@ impl History {
     /// The history of the set at `root`, created if it doesn't exist.
     pub fn open(root: &Path) -> anyhow::Result<History> {
         let git_dir = root.join(APP_DIR).join("history.git");
-        let history = History {
-            root: root.to_path_buf(),
-            git_dir,
-        };
+        let history = History { root: root.to_path_buf(), git_dir };
         if !history.git_dir.join("HEAD").exists() {
             std::fs::create_dir_all(&history.git_dir)?;
             let output = Command::new("git")
@@ -113,33 +110,31 @@ impl History {
             .env_remove("GIT_INDEX_FILE")
             .current_dir(&self.root)
             .args([
-                "-c", "core.hooksPath=/dev/null",
-                "-c", "commit.gpgSign=false",
-                "-c", "core.autocrlf=false",
-                "-c", "core.quotePath=false",
-                "-c", "user.name=MTG AI Set Creator",
-                "-c", "user.email=history@mtg-ai-set-creator.invalid",
+                "-c",
+                "core.hooksPath=/dev/null",
+                "-c",
+                "commit.gpgSign=false",
+                "-c",
+                "core.autocrlf=false",
+                "-c",
+                "core.quotePath=false",
+                "-c",
+                "user.name=MTG AI Set Creator",
+                "-c",
+                "user.email=history@mtg-ai-set-creator.invalid",
             ]);
         command
     }
 
     fn run(&self, args: &[&str]) -> anyhow::Result<Output> {
-        self.command()
-            .args(args)
-            .stdin(std::process::Stdio::null())
-            .output()
-            .context("couldn't run git")
+        self.command().args(args).stdin(std::process::Stdio::null()).output().context("couldn't run git")
     }
 
     /// Runs git; its stdout, or an error with its stderr.
     fn git(&self, args: &[&str]) -> anyhow::Result<String> {
         let output = self.run(args)?;
         if !output.status.success() {
-            bail!(
-                "git {} failed: {}",
-                args.first().unwrap_or(&""),
-                String::from_utf8_lossy(&output.stderr).trim()
-            );
+            bail!("git {} failed: {}", args.first().unwrap_or(&""), String::from_utf8_lossy(&output.stderr).trim());
         }
         Ok(String::from_utf8_lossy(&output.stdout).into_owned())
     }
@@ -320,7 +315,9 @@ mod tests {
         let log = history.log(0, 10).unwrap();
         let summary: Vec<(&str, Author, Vec<(char, &str)>)> = log
             .iter()
-            .map(|c| (c.entry.message.as_str(), c.entry.author, c.files.iter().map(|(s, f)| (*s, f.as_str())).collect()))
+            .map(|c| {
+                (c.entry.message.as_str(), c.entry.author, c.files.iter().map(|(s, f)| (*s, f.as_str())).collect())
+            })
             .collect();
         assert_eq!(
             summary,

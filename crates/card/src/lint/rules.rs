@@ -8,25 +8,86 @@ use crate::mana::{self, Piece, SymbolKind};
 
 const SUPERTYPES: [&str; 5] = ["legendary", "basic", "snow", "world", "ongoing"];
 const CARD_TYPES: [&str; 11] = [
-    "artifact", "battle", "creature", "enchantment", "instant", "land", "planeswalker", "sorcery",
-    "kindred", "tribal", "token",
+    "artifact",
+    "battle",
+    "creature",
+    "enchantment",
+    "instant",
+    "land",
+    "planeswalker",
+    "sorcery",
+    "kindred",
+    "tribal",
+    "token",
 ];
 
 /// Evergreen keywords that share a line, in the order Oracle text lists
 /// them ("Flying, vigilance"; "Flying, deathtouch, lifelink").
 const KEYWORD_ORDER: [&str; 13] = [
-    "defender", "flying", "menace", "first strike", "double strike", "deathtouch", "vigilance",
-    "lifelink", "reach", "trample", "haste", "hexproof", "indestructible",
+    "defender",
+    "flying",
+    "menace",
+    "first strike",
+    "double strike",
+    "deathtouch",
+    "vigilance",
+    "lifelink",
+    "reach",
+    "trample",
+    "haste",
+    "hexproof",
+    "indestructible",
 ];
 
 /// Keywords outside the evergreen set: at common they want reminder text.
 const NON_EVERGREEN: [&str; 47] = [
-    "adapt", "afflict", "afterlife", "amass", "bargain", "blitz", "bushido", "cascade", "connive",
-    "convoke", "crew", "cycling", "dash", "delve", "devour", "disguise", "embalm", "emerge",
-    "escape", "evoke", "evolve", "exalted", "exploit", "explore", "extort", "fabricate",
-    "flashback", "foretell", "investigate", "kicker", "mentor", "morph", "ninjutsu", "offspring",
-    "outlast", "persist", "plot", "proliferate", "prowess", "riot", "scavenge", "skulk",
-    "surveil", "training", "undying", "unearth", "scry",
+    "adapt",
+    "afflict",
+    "afterlife",
+    "amass",
+    "bargain",
+    "blitz",
+    "bushido",
+    "cascade",
+    "connive",
+    "convoke",
+    "crew",
+    "cycling",
+    "dash",
+    "delve",
+    "devour",
+    "disguise",
+    "embalm",
+    "emerge",
+    "escape",
+    "evoke",
+    "evolve",
+    "exalted",
+    "exploit",
+    "explore",
+    "extort",
+    "fabricate",
+    "flashback",
+    "foretell",
+    "investigate",
+    "kicker",
+    "mentor",
+    "morph",
+    "ninjutsu",
+    "offspring",
+    "outlast",
+    "persist",
+    "plot",
+    "proliferate",
+    "prowess",
+    "riot",
+    "scavenge",
+    "skulk",
+    "surveil",
+    "training",
+    "undying",
+    "unearth",
+    "scry",
 ];
 
 pub(super) fn run(card: &Card) -> Vec<Lint> {
@@ -53,12 +114,7 @@ pub(super) fn run(card: &Card) -> Vec<Lint> {
 }
 
 fn lint(id: &'static str, severity: Severity, message: impl Into<String>, fix: Option<Fix>) -> Lint {
-    Lint {
-        id,
-        severity,
-        message: message.into(),
-        fix,
-    }
+    Lint { id, severity, message: message.into(), fix }
 }
 
 fn type_line(card: &Card) -> String {
@@ -66,9 +122,7 @@ fn type_line(card: &Card) -> String {
 }
 
 fn has_type(card: &Card, word: &str) -> bool {
-    type_line(card)
-        .split(|ch: char| !ch.is_alphanumeric())
-        .any(|part| part == word)
+    type_line(card).split(|ch: char| !ch.is_alphanumeric()).any(|part| part == word)
 }
 
 fn rules(card: &Card) -> &str {
@@ -104,9 +158,7 @@ fn short_name(card: &Card) -> &str {
 /// paragraph, or after `. `, `: `, `"` or a bullet.
 fn starts_sentence(text: &str, at: usize) -> bool {
     let before = text[..at].trim_end_matches(' ');
-    before.is_empty()
-        || before.ends_with(['\n', '.', ':', '"', '•', '('])
-        || before.ends_with('—')
+    before.is_empty() || before.ends_with(['\n', '.', ':', '"', '•', '(']) || before.ends_with('—')
 }
 
 /// `text` with every whole-word `word` replaced by `with(start_of_sentence)`;
@@ -143,7 +195,9 @@ fn mana_cost_syntax(card: &Card, lints: &mut Vec<Lint>) {
     let mut problems = Vec::new();
     for piece in mana::pieces(cost) {
         match piece {
-            Piece::Text(text) if !text.trim().is_empty() => problems.push(format!("\"{}\" outside braces", text.trim())),
+            Piece::Text(text) if !text.trim().is_empty() => {
+                problems.push(format!("\"{}\" outside braces", text.trim()))
+            }
             Piece::Symbol(symbol) => match symbol.kind() {
                 SymbolKind::Other => problems.push(format!("{{{}}} isn't a mana symbol", symbol.0)),
                 SymbolKind::Tap | SymbolKind::Untap | SymbolKind::Energy => {
@@ -173,12 +227,7 @@ fn mana_cost_syntax(card: &Card, lints: &mut Vec<Lint>) {
         Some(Fix::set(format!("Use {braced}"), "mana_cost", braced))
     })
     .flatten();
-    lints.push(lint(
-        "mana-cost-syntax",
-        Severity::Error,
-        format!("Mana cost {cost}: {}.", problems.join("; ")),
-        fix,
-    ));
+    lints.push(lint("mana-cost-syntax", Severity::Error, format!("Mana cost {cost}: {}.", problems.join("; ")), fix));
 }
 
 fn rules_symbols(card: &Card, lints: &mut Vec<Lint>) {
@@ -242,40 +291,24 @@ fn power_toughness(card: &Card, lints: &mut Vec<Lint>) {
             "Only creatures (and Vehicles) have power and toughness.",
             Some(Fix {
                 label: "Remove power/toughness".into(),
-                edits: vec![
-                    FieldEdit { field: "power", value: None },
-                    FieldEdit { field: "toughness", value: None },
-                ],
+                edits: vec![FieldEdit { field: "power", value: None }, FieldEdit { field: "toughness", value: None }],
             }),
         ));
     } else if creature && (card.power.is_none() || card.toughness.is_none()) {
-        lints.push(lint(
-            "pt-missing",
-            Severity::Error,
-            "A creature needs both power and toughness.",
-            None,
-        ));
+        lints.push(lint("pt-missing", Severity::Error, "A creature needs both power and toughness.", None));
     }
 }
 
 fn loyalty(card: &Card, lints: &mut Vec<Lint>) {
     let planeswalker = has_type(card, "planeswalker");
     if planeswalker && card.loyalty.is_none() {
-        lints.push(lint(
-            "loyalty-missing",
-            Severity::Error,
-            "A planeswalker needs a starting loyalty.",
-            None,
-        ));
+        lints.push(lint("loyalty-missing", Severity::Error, "A planeswalker needs a starting loyalty.", None));
     } else if !planeswalker && card.loyalty.is_some() && card.type_line.is_some() {
         lints.push(lint(
             "loyalty-non-planeswalker",
             Severity::Warn,
             "Only planeswalkers have loyalty.",
-            Some(Fix {
-                label: "Remove loyalty".into(),
-                edits: vec![FieldEdit { field: "loyalty", value: None }],
-            }),
+            Some(Fix { label: "Remove loyalty".into(), edits: vec![FieldEdit { field: "loyalty", value: None }] }),
         ));
     }
 }
@@ -328,9 +361,7 @@ fn etb_wording(card: &Card, lints: &mut Vec<Lint>) {
     if !text.contains("the battlefield") {
         return;
     }
-    let fixed = text
-        .replace("enters the battlefield", "enters")
-        .replace("enter the battlefield", "enter");
+    let fixed = text.replace("enters the battlefield", "enters").replace("enter the battlefield", "enter");
     if fixed != text {
         lints.push(lint(
             "etb-wording",
@@ -350,7 +381,13 @@ fn hyphens_in_rules(card: &Card, lints: &mut Vec<Lint>) {
             let trimmed = line.trim_start();
             let rest = trimmed.strip_prefix('-');
             match rest {
-                Some(rest) if rest.split(':').next().is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit() || c == 'X')) && rest.contains(':') => {
+                Some(rest)
+                    if rest
+                        .split(':')
+                        .next()
+                        .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit() || c == 'X'))
+                        && rest.contains(':') =>
+                {
                     loyalty = true;
                     format!("−{rest}")
                 }
@@ -380,10 +417,7 @@ fn hyphens_in_rules(card: &Card, lints: &mut Vec<Lint>) {
 /// The evergreen keywords of a paragraph that is only keywords.
 fn keyword_line(line: &str) -> Option<Vec<String>> {
     let words: Vec<String> = line.split(',').map(|w| w.trim().to_lowercase()).collect();
-    words
-        .iter()
-        .all(|w| KEYWORD_ORDER.contains(&w.as_str()))
-        .then_some(words)
+    words.iter().all(|w| KEYWORD_ORDER.contains(&w.as_str())).then_some(words)
 }
 
 fn capitalise(text: &str) -> String {
@@ -430,8 +464,8 @@ fn reminder_text(card: &Card, lints: &mut Vec<Lint>) {
         }
         let lower = line.trim().to_lowercase();
         for keyword in NON_EVERGREEN {
-            let at_start = lower.starts_with(keyword)
-                && lower[keyword.len()..].chars().next().is_none_or(|c| !c.is_alphabetic());
+            let at_start =
+                lower.starts_with(keyword) && lower[keyword.len()..].chars().next().is_none_or(|c| !c.is_alphabetic());
             if at_start && !missing.contains(&keyword) {
                 missing.push(keyword);
             }
@@ -451,9 +485,7 @@ fn empty_rules(card: &Card, lints: &mut Vec<Lint>) {
     if !rules(card).trim().is_empty() || card.type_line.is_none() {
         return;
     }
-    let needs_text = ["instant", "sorcery", "enchantment", "planeswalker", "battle"]
-        .iter()
-        .any(|t| has_type(card, t))
+    let needs_text = ["instant", "sorcery", "enchantment", "planeswalker", "battle"].iter().any(|t| has_type(card, t))
         || (has_type(card, "artifact") && !has_type(card, "creature"))
         || (has_type(card, "land") && !has_type(card, "basic"));
     if needs_text {
@@ -469,11 +501,6 @@ fn empty_rules(card: &Card, lints: &mut Vec<Lint>) {
 fn missing_art_prompt(card: &Card, lints: &mut Vec<Lint>) {
     let empty = card.art_prompt.as_deref().is_none_or(|p| p.trim().is_empty());
     if empty && card.card_image.is_none() {
-        lints.push(lint(
-            "missing-art-prompt",
-            Severity::Warn,
-            "No art_prompt: say what the art should show.",
-            None,
-        ));
+        lints.push(lint("missing-art-prompt", Severity::Warn, "No art_prompt: say what the art should show.", None));
     }
 }

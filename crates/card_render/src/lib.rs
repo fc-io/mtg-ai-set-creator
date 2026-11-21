@@ -93,12 +93,7 @@ pub fn resolved_card<'a>(card: &'a Card, root: &Path, opts: &RenderOptions) -> C
 /// cover-fitted to the canonical size with the corners clipped; otherwise
 /// the frame is drawn. Missing art shows a placeholder with the card's
 /// `art_prompt`.
-pub fn render(
-    card: &Card,
-    set: &SetMeta,
-    root: &Path,
-    opts: &RenderOptions,
-) -> anyhow::Result<RgbaImage> {
+pub fn render(card: &Card, set: &SetMeta, root: &Path, opts: &RenderOptions) -> anyhow::Result<RgbaImage> {
     render_with(card, set, root, &Template::for_set(root), opts)
 }
 
@@ -113,11 +108,7 @@ pub fn render_with(
     let card = &*resolved_card(card, root, opts);
     let s = opts.scale.clamp(1, 4) as f32;
     let layout = template.layout_for(card);
-    if let Some(image) = card
-        .card_image
-        .as_deref()
-        .and_then(|path| art::load(&root.join(path)).ok())
-    {
+    if let Some(image) = card.card_image.as_deref().and_then(|path| art::load(&root.join(path)).ok()) {
         let (w, h) = opts.size();
         let mut canvas = canvas::Canvas::new(layout.width, layout.height, s);
         canvas.blit(&art::to_pixmap(&art::cover(&image, w, h)), 0, 0, None);
@@ -135,11 +126,10 @@ mod tests {
 
     #[test]
     fn renders_at_both_scales_with_clear_corners() {
-        let card = Card::from_toml("name = \"Bolt\"\nmana_cost = \"{R}\"\ntype_line = \"Instant\"\nrules_text = \"Deal 3.\"").unwrap();
-        let set = SetMeta {
-            code: "TST".into(),
-            ..Default::default()
-        };
+        let card =
+            Card::from_toml("name = \"Bolt\"\nmana_cost = \"{R}\"\ntype_line = \"Instant\"\nrules_text = \"Deal 3.\"")
+                .unwrap();
+        let set = SetMeta { code: "TST".into(), ..Default::default() };
         for scale in [1, 2] {
             let opts = RenderOptions { scale, ..Default::default() };
             let image = render(&card, &set, Path::new("."), &opts).unwrap();
@@ -153,30 +143,16 @@ mod tests {
     #[test]
     fn card_image_replaces_the_frame() {
         let dir = tempfile::tempdir().unwrap();
-        RgbaImage::from_pixel(63, 88, image::Rgba([10, 200, 30, 255]))
-            .save(dir.path().join("scan.png"))
-            .unwrap();
+        RgbaImage::from_pixel(63, 88, image::Rgba([10, 200, 30, 255])).save(dir.path().join("scan.png")).unwrap();
         let mut card = Card::named("Scanned");
         card.card_image = Some("scan.png".into());
-        let image = render(
-            &card,
-            &SetMeta::default(),
-            dir.path(),
-            &RenderOptions::default(),
-        )
-        .unwrap();
+        let image = render(&card, &SetMeta::default(), dir.path(), &RenderOptions::default()).unwrap();
         assert_eq!(image.dimensions(), (744, 1039));
         assert_eq!(image.get_pixel(372, 500).0, [10, 200, 30, 255]);
         assert_eq!(image.get_pixel(0, 0)[3], 0);
         // A missing file draws the card instead.
         card.card_image = Some("missing.png".into());
-        let drawn = render(
-            &card,
-            &SetMeta::default(),
-            dir.path(),
-            &RenderOptions::default(),
-        )
-        .unwrap();
+        let drawn = render(&card, &SetMeta::default(), dir.path(), &RenderOptions::default()).unwrap();
         assert_ne!(drawn.get_pixel(372, 500).0, [10, 200, 30, 255]);
     }
 }

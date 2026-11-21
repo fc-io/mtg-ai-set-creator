@@ -59,9 +59,7 @@ pub fn art_deleted_text(root: &Path, text: &str, deleted: &str) -> anyhow::Resul
         .files
         .iter()
         .find(|file| file.path == deleted)
-        .and_then(|gone| {
-            index.with_key(&gone.key).iter().find(|file| file.number == number && file.path != deleted)
-        })
+        .and_then(|gone| index.with_key(&gone.key).iter().find(|file| file.number == number && file.path != deleted))
         .map(|file| file.path.clone());
     let mut doc: DocumentMut = text.parse()?;
     let mut changed = false;

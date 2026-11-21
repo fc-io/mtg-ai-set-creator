@@ -13,8 +13,8 @@
 
 mod agent;
 mod app_icon;
-mod art;
 mod archive_view;
+mod art;
 mod art_cli;
 mod card_image;
 mod card_tab;
@@ -27,15 +27,15 @@ mod print_cli;
 mod project;
 mod recent;
 mod render;
-mod set_overview;
-mod set_switcher;
 #[cfg(feature = "screenshot")]
 mod screenshot;
+mod set_overview;
+mod set_switcher;
 mod theme;
 mod workspace;
 
-use std::path::PathBuf;
 use gpui_kit::*;
+use std::path::PathBuf;
 
 use crate::workspace::{Quit, Workspace};
 
@@ -47,11 +47,7 @@ fn project_root() -> PathBuf {
     let last = || recent::RecentSets::load().last_existing().map(|set| set.path.clone());
     let root = std::env::args_os().nth(1).map(PathBuf::from).or_else(last).unwrap_or_else(|| {
         let sample = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");
-        if sample.exists() {
-            sample
-        } else {
-            PathBuf::from("examples/sample-set")
-        }
+        if sample.exists() { sample } else { PathBuf::from("examples/sample-set") }
     });
     // A new set (no `cards/` yet) starts with its pick order.
     let new_set = !root.join(card::project::CARDS_DIR).exists();
@@ -65,19 +61,19 @@ fn project_root() -> PathBuf {
 /// Runs a subcommand, if the arguments name one, and returns whether it did.
 fn run_subcommand() -> bool {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let usage = format!("usage: mtg-ai-set-creator [{} | {}", "<set-dir> | init <dir> [--name <name>] [--code <code>] | export-cockatrice <set-dir> [out.xml] | render <set-dir>", print_cli::USAGE) + &format!(" | {} | {}]", pickorder_cli::USAGE, art_cli::USAGE);
+    let usage = format!(
+        "usage: mtg-ai-set-creator [{} | {}",
+        "<set-dir> | init <dir> [--name <name>] [--code <code>] | export-cockatrice <set-dir> [out.xml] | render <set-dir>",
+        print_cli::USAGE
+    ) + &format!(" | {} | {}]", pickorder_cli::USAGE, art_cli::USAGE);
     match args.first().map(String::as_str) {
         Some("init") => {
             let Some(dir) = args.get(1) else {
                 eprintln!("{usage}");
                 std::process::exit(2);
             };
-            let flag = |name: &str| {
-                args.iter()
-                    .position(|arg| arg == name)
-                    .and_then(|i| args.get(i + 1))
-                    .map(String::as_str)
-            };
+            let flag =
+                |name: &str| args.iter().position(|arg| arg == name).and_then(|i| args.get(i + 1)).map(String::as_str);
             match project::init(&PathBuf::from(dir), flag("--name"), flag("--code")) {
                 Ok(made) => println!("{dir}: {} files and folders made", made.len()),
                 Err(err) => {

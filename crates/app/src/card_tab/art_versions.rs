@@ -16,8 +16,8 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::sidebar::{CardCommand, section_header};
 use super::CardTab;
+use super::sidebar::{CardCommand, section_header};
 use crate::theme;
 
 const THUMB_WIDTH: Pixels = px(96.);
@@ -77,9 +77,7 @@ impl CardTab {
                 .child("Generating…")
                 .with_animation(
                     SharedString::from(format!("pending-art-{}", pending.target)),
-                    Animation::new(Duration::from_millis(1200))
-                        .repeat()
-                        .with_easing(pulsating_between(0.35, 1.0)),
+                    Animation::new(Duration::from_millis(1200)).repeat().with_easing(pulsating_between(0.35, 1.0)),
                     |tile, delta| tile.opacity(delta),
                 )
                 .into_any_element()
@@ -143,14 +141,22 @@ impl CardTab {
                     .rounded(px(2.))
                     .border_1()
                     .border_color(if printed { colors.border_focused } else { colors.border })
-                    .when(printed, |el| el.bg(colors.border_focused).text_color(colors.background).text_size(px(8.)).child("✓")),
+                    .when(printed, |el| {
+                        el.bg(colors.border_focused).text_color(colors.background).text_size(px(8.)).child("✓")
+                    }),
             )
             .child("print")
     }
 
     /// The × over a version's tile (shown while `group` is hovered),
     /// which asks whether to delete `path`.
-    pub(super) fn delete_button(&self, group: &'static str, path: &str, label: SharedString, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn delete_button(
+        &self,
+        group: &'static str,
+        path: &str,
+        label: SharedString,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let colors = theme::colors(cx);
         let path = path.to_string();
         div()
@@ -179,7 +185,11 @@ impl CardTab {
     }
 
     /// "Delete v3? Move to Archive · Cancel", when one of `paths` awaits it.
-    pub(super) fn delete_confirm<'a>(&self, mut paths: impl Iterator<Item = &'a str>, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(super) fn delete_confirm<'a>(
+        &self,
+        mut paths: impl Iterator<Item = &'a str>,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let (path, label) = self.confirm_delete.clone()?;
         if !paths.any(|candidate| candidate == path) {
             return None;
@@ -237,7 +247,13 @@ impl CardTab {
     }
 
     /// A row of the section that runs `command`.
-    fn art_row(&self, id: &'static str, label: &'static str, command: CardCommand, cx: &mut Context<Self>) -> impl IntoElement {
+    fn art_row(
+        &self,
+        id: &'static str,
+        label: &'static str,
+        command: CardCommand,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let colors = theme::colors(cx);
         div()
             .id(id)
@@ -297,9 +313,7 @@ impl CardTab {
                 .border_1()
                 .border_color(if active { colors.border_focused } else { transparent_black() })
                 .when(active, |el| el.bg(colors.ghost_element_selected))
-                .when(!active, |el| {
-                    el.hover(|el| el.bg(colors.ghost_element_hover)).cursor_pointer()
-                })
+                .when(!active, |el| el.hover(|el| el.bg(colors.ghost_element_hover)).cursor_pointer())
                 .on_click(cx.listener(move |_, _, _, cx| cx.emit(command.clone())))
                 .child(
                     crate::live_image::file_img(root.join(path), cx)
@@ -317,9 +331,7 @@ impl CardTab {
                         .text_size(theme::TEXT_UI_SM_SIZE)
                         .text_color(if active { colors.text } else { colors.text_muted })
                         .child(div().font_weight(FontWeight::SEMIBOLD).child(format!("v{number}")))
-                        .when(active, |el| {
-                            el.child(div().text_color(colors.text_placeholder).child("shown"))
-                        }),
+                        .when(active, |el| el.child(div().text_color(colors.text_placeholder).child("shown"))),
                 )
                 .child(self.printed_toggle(number, is_printed, cx))
                 .child(self.delete_button("art-tile", path, format!("v{number}").into(), cx))
@@ -328,22 +340,12 @@ impl CardTab {
         });
         let thumbs: Vec<AnyElement> = thumbs.collect();
         let confirm = self.delete_confirm(self.art_versions.iter().map(|version| version.path.as_str()), cx);
-        let pending: Vec<_> = self
-            .pending_art
-            .iter()
-            .map(|pending| self.render_pending_art(pending, cx))
-            .collect();
+        let pending: Vec<_> = self.pending_art.iter().map(|pending| self.render_pending_art(pending, cx)).collect();
         // One message per failed job.
-        let mut errors: Vec<(usize, SharedString)> = self
-            .pending_art
-            .iter()
-            .filter_map(|pending| Some((pending.job, pending.error.clone()?)))
-            .collect();
+        let mut errors: Vec<(usize, SharedString)> =
+            self.pending_art.iter().filter_map(|pending| Some((pending.job, pending.error.clone()?))).collect();
         errors.dedup_by_key(|(job, _)| *job);
-        let backend = cx
-            .try_global::<ArtBackendName>()
-            .map(|name| name.0.clone())
-            .unwrap_or_default();
+        let backend = cx.try_global::<ArtBackendName>().map(|name| name.0.clone()).unwrap_or_default();
         div()
             .flex()
             .flex_col()
@@ -360,12 +362,7 @@ impl CardTab {
                     .child(format!("with {backend}")),
             )
             .children(errors.into_iter().map(|(_, error)| {
-                div()
-                    .mx_2()
-                    .mb_1()
-                    .text_size(theme::TEXT_UI_SM_SIZE)
-                    .text_color(colors.error)
-                    .child(error)
+                div().mx_2().mb_1().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.error).child(error)
             }))
             .when(self.art_versions.is_empty() && self.pending_art.is_empty(), |el| {
                 el.child(
@@ -377,16 +374,7 @@ impl CardTab {
                         .child("No art yet"),
                 )
             })
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .flex_wrap()
-                    .gap(px(2.))
-                    .px_1()
-                    .children(thumbs)
-                    .children(pending),
-            )
+            .child(div().flex().flex_row().flex_wrap().gap(px(2.)).px_1().children(thumbs).children(pending))
             .children(confirm)
             .child(
                 div()

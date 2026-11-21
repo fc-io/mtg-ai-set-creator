@@ -95,9 +95,11 @@ impl CardTab {
                                         .text_color(colors.text)
                                         .hover(|el| el.bg(colors.ghost_element_hover))
                                         .cursor_pointer()
-                                        .on_click(cx.listener(move |this, _, window, cx| {
-                                            this.apply_lint_fix(&fix, window, cx)
-                                        }))
+                                        .on_click(
+                                            cx.listener(move |this, _, window, cx| {
+                                                this.apply_lint_fix(&fix, window, cx)
+                                            }),
+                                        )
                                         .child(label),
                                 )
                             })

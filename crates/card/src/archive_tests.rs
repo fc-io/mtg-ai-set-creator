@@ -15,7 +15,8 @@ fn read(root: &Path, rel: &str) -> Option<String> {
     std::fs::read_to_string(root.join(rel)).ok()
 }
 
-const CARD: &str = "name = \"Serra Angel\"\nart = \"art/serra_angel-2.png\" # chosen\nprinted_art = [1, 2]\nrarity = \"uncommon\"\n";
+const CARD: &str =
+    "name = \"Serra Angel\"\nart = \"art/serra_angel-2.png\" # chosen\nprinted_art = [1, 2]\nrarity = \"uncommon\"\n";
 
 /// Deletes `rel` as the app does: the card fix-ups first, then the archive.
 fn delete_art(root: &Path, rel: &str) -> Entry {
@@ -37,11 +38,8 @@ fn restore(root: &Path, entry: &Entry) -> RestorePlan {
 
 #[test]
 fn archives_and_restores_with_the_card_fixups_undone() {
-    let dir = project(&[
-        ("art/serra_angel.png", "v1"),
-        ("art/serra_angel-2.png", "v2"),
-        ("cards/serra_angel.toml", CARD),
-    ]);
+    let dir =
+        project(&[("art/serra_angel.png", "v1"), ("art/serra_angel-2.png", "v2"), ("cards/serra_angel.toml", CARD)]);
     let root = dir.path();
     let entry = delete_art(root, "art/serra_angel-2.png");
     assert!(!root.join("art/serra_angel-2.png").exists());

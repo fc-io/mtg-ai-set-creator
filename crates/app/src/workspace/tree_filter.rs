@@ -112,9 +112,7 @@ impl Index {
                 let name = file_name(path);
                 let mut text = name.clone();
                 let scope = if files::is_card_file(path) {
-                    if let Some(card) = std::fs::read_to_string(path)
-                        .ok()
-                        .and_then(|toml| Card::from_toml(&toml).ok())
+                    if let Some(card) = std::fs::read_to_string(path).ok().and_then(|toml| Card::from_toml(&toml).ok())
                     {
                         for part in [Some(card.name), card.type_line, card.rules_text].into_iter().flatten() {
                             text.push('\n');
@@ -139,12 +137,7 @@ impl Index {
                 };
                 // Lines kept apart, so a word never matches across two.
                 let key = text.lines().map(normalize).collect::<Vec<_>>().join("\n");
-                Item {
-                    path: path.clone(),
-                    scope,
-                    text: text.to_lowercase(),
-                    key,
-                }
+                Item { path: path.clone(), scope, text: text.to_lowercase(), key }
             })
             .collect();
         Index { entries, items }
@@ -291,7 +284,10 @@ mod tests {
     #[test]
     fn matches_every_folder_and_file() {
         let dir = project();
-        assert_eq!(names(&dir, "frame"), ["template/", "template/frames/", "template/frames/u/", "template/frames/u/frame.png"]);
+        assert_eq!(
+            names(&dir, "frame"),
+            ["template/", "template/frames/", "template/frames/u/", "template/frames/u/frame.png"]
+        );
         assert_eq!(
             names(&dir, "toml"),
             [

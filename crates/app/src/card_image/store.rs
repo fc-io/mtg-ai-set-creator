@@ -19,12 +19,7 @@ pub struct FullImages {
 
 impl FullImages {
     pub fn new(budget: usize) -> Self {
-        Self {
-            map: HashMap::new(),
-            bytes: 0,
-            budget,
-            tick: 0,
-        }
+        Self { map: HashMap::new(), bytes: 0, budget, tick: 0 }
     }
 
     pub fn get(&mut self, key: &blake3::Hash) -> Option<Arc<RgbaImage>> {
@@ -43,12 +38,7 @@ impl FullImages {
             self.bytes -= old.as_raw().len();
         }
         while self.bytes > self.budget && self.map.len() > 1 {
-            let oldest = *self
-                .map
-                .iter()
-                .min_by_key(|(_, (_, used))| *used)
-                .map(|(key, _)| key)
-                .expect("not empty");
+            let oldest = *self.map.iter().min_by_key(|(_, (_, used))| *used).map(|(key, _)| key).expect("not empty");
             let (image, _) = self.map.remove(&oldest).expect("present");
             self.bytes -= image.as_raw().len();
         }
@@ -105,8 +95,7 @@ pub fn prune_disk(dir: &Path, budget: u64) -> usize {
         .flatten()
         .filter_map(|entry| {
             let meta = entry.metadata().ok()?;
-            meta.is_file()
-                .then(|| (meta.modified().ok(), meta.len(), entry.path()))
+            meta.is_file().then(|| (meta.modified().ok(), meta.len(), entry.path()))
         })
         .collect();
     let mut total: u64 = files.iter().map(|(_, len, _)| len).sum();

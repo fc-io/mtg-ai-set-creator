@@ -173,9 +173,7 @@ impl SetOverview {
             paths
                 .into_iter()
                 .map(|path| {
-                    let card = std::fs::read_to_string(&path)
-                        .ok()
-                        .and_then(|text| Card::from_toml(&text).ok());
+                    let card = std::fs::read_to_string(&path).ok().and_then(|text| Card::from_toml(&text).ok());
                     let cached = card.map(|card| {
                         let mut lints = lint::lint(&card);
                         lints.extend(lint::art::card_art_lints(&root, &card));
@@ -193,16 +191,8 @@ impl SetOverview {
         .detach();
     }
 
-    fn take_in(
-        &mut self,
-        all: bool,
-        generation: u64,
-        read: Vec<(PathBuf, Option<Cached>)>,
-        cx: &mut Context<Self>,
-    ) {
-        let newer = |this: &Self, path: &PathBuf| {
-            this.file_generation.get(path).is_some_and(|&g| g > generation)
-        };
+    fn take_in(&mut self, all: bool, generation: u64, read: Vec<(PathBuf, Option<Cached>)>, cx: &mut Context<Self>) {
+        let newer = |this: &Self, path: &PathBuf| this.file_generation.get(path).is_some_and(|&g| g > generation);
         if all {
             if generation != self.all_generation {
                 return;
@@ -306,9 +296,7 @@ impl Render for SetOverview {
                     .rounded(px(10.))
                     .hover(|el| el.bg(colors.ghost_element_hover))
                     .cursor_pointer()
-                    .on_click(cx.listener(move |_, _, _, cx| {
-                        cx.emit(OverviewEvent::Open(path.clone()))
-                    }))
+                    .on_click(cx.listener(move |_, _, _, cx| cx.emit(OverviewEvent::Open(path.clone()))))
                     .child(image)
                     .children(lint_badge(&cached.lints, &colors))
             })
@@ -322,21 +310,12 @@ impl Render for SetOverview {
             .bg(colors.editor_background)
             .child(header)
             .child(panels)
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .flex_wrap()
-                    .gap_3()
-                    .p_6()
-                    .children(cards)
-                    .when(empty, |el| {
-                        el.text_color(colors.text_placeholder).child(if loaded {
-                            "No cards yet — ⌘N makes one."
-                        } else {
-                            "Reading cards…"
-                        })
-                    }),
-            )
+            .child(div().flex().flex_row().flex_wrap().gap_3().p_6().children(cards).when(empty, |el| {
+                el.text_color(colors.text_placeholder).child(if loaded {
+                    "No cards yet — ⌘N makes one."
+                } else {
+                    "Reading cards…"
+                })
+            }))
     }
 }

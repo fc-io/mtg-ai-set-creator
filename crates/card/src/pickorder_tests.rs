@@ -35,14 +35,8 @@ fn parses_and_reports_bad_items_and_duplicates() {
 
 #[test]
 fn checks_missing_and_unlisted_cards() {
-    let order = PickOrder {
-        entries: vec![Entry::new("a", 4), Entry::new("gone", 1)],
-        ..Default::default()
-    };
-    assert_eq!(
-        order.check(&names(&["a", "b"])),
-        vec![Warning::Missing("gone".into()), Warning::Unlisted("b".into())]
-    );
+    let order = PickOrder { entries: vec![Entry::new("a", 4), Entry::new("gone", 1)], ..Default::default() };
+    assert_eq!(order.check(&names(&["a", "b"])), vec![Warning::Missing("gone".into()), Warning::Unlisted("b".into())]);
 }
 
 #[test]
@@ -118,10 +112,7 @@ paper = \"letter\" # US
 #[test]
 fn sync_appends_new_cards_keeping_comments() {
     let text = sync(HAND, &names(&["counterspell", "island", "new_card", "shivan_dragon"])).unwrap();
-    assert_eq!(
-        text,
-        HAND.replace("  \"4 island\",\n", "  \"4 island\",\n  \"4 new_card\",\n")
-    );
+    assert_eq!(text, HAND.replace("  \"4 island\",\n", "  \"4 island\",\n  \"4 new_card\",\n"));
     assert_eq!(sync(&text, &names(&["island"])), None, "missing cards stay");
 }
 
@@ -182,7 +173,10 @@ fn sets_the_print_order_alone() {
     let back = set_print_order(&text, PrintOrder::Pick, None).unwrap();
     let print = PickOrder::parse(&back).unwrap().0.print;
     assert_eq!((print.order, print.seed), (PrintOrder::Pick, 1234));
-    let written = PickOrder { print: PrintSettings { order: PrintOrder::Sheets, seed: 5, ..Default::default() }, ..Default::default() };
+    let written = PickOrder {
+        print: PrintSettings { order: PrintOrder::Sheets, seed: 5, ..Default::default() },
+        ..Default::default()
+    };
     assert_eq!(PickOrder::parse(&written.to_toml()).unwrap().0, written);
 }
 

@@ -173,14 +173,8 @@ impl Rgba {
         let hex = text.trim().strip_prefix('#')?;
         let value = u32::from_str_radix(hex, 16).ok()?;
         match hex.len() {
-            6 => Some(Rgba {
-                rgb: value,
-                alpha: 1.,
-            }),
-            8 => Some(Rgba {
-                rgb: value >> 8,
-                alpha: (value & 0xff) as f32 / 255.,
-            }),
+            6 => Some(Rgba { rgb: value, alpha: 1. }),
+            8 => Some(Rgba { rgb: value >> 8, alpha: (value & 0xff) as f32 / 255. }),
             _ => None,
         }
     }
@@ -189,8 +183,7 @@ impl Rgba {
 impl<'de> Deserialize<'de> for Rgba {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let text = String::deserialize(deserializer)?;
-        Rgba::parse(&text)
-            .ok_or_else(|| serde::de::Error::custom(format!("{text:?} isn't #rrggbb or #rrggbbaa")))
+        Rgba::parse(&text).ok_or_else(|| serde::de::Error::custom(format!("{text:?} isn't #rrggbb or #rrggbbaa")))
     }
 }
 
@@ -221,8 +214,7 @@ mod tests {
 
     #[test]
     fn merging_keeps_what_isnt_overridden() {
-        let mut base: toml::Table =
-            toml::from_str("a = 1\n[t]\nx = 1\ny = 2\n[[l]]\nn = 1\n[[l]]\nn = 2").unwrap();
+        let mut base: toml::Table = toml::from_str("a = 1\n[t]\nx = 1\ny = 2\n[[l]]\nn = 1\n[[l]]\nn = 2").unwrap();
         let over: toml::Table = toml::from_str("[t]\ny = 3\n[[l]]\nn = 9").unwrap();
         merge(&mut base, over);
         assert_eq!(base["a"].as_integer(), Some(1));

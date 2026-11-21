@@ -69,13 +69,15 @@ impl Workspace {
             return;
         }
         let view = cx.new(|cx| ArchiveView::new(self.project.clone(), cx));
-        self._subscriptions.push(cx.subscribe_in(&view, window, |this, _, event: &ArchiveEvent, window, cx| {
-            match event {
+        self._subscriptions.push(cx.subscribe_in(
+            &view,
+            window,
+            |this, _, event: &ArchiveEvent, window, cx| match event {
                 ArchiveEvent::Restore { id, open } => this.restore_archived(id, *open, window, cx),
                 ArchiveEvent::DeleteForGood(id) => this.delete_archived(id, cx),
                 ArchiveEvent::Empty => this.empty_archive(window, cx),
-            }
-        }));
+            },
+        ));
         let at = if self.tabs.is_empty() { 0 } else { self.active + 1 };
         self.tabs.insert(at, TabItem::Archive(view));
         self.activate(at, window, cx);

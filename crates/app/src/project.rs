@@ -14,11 +14,7 @@ pub struct Project {
 
 impl Project {
     pub fn open(root: PathBuf) -> Self {
-        let mut project = Self {
-            root,
-            set: SetMeta::default(),
-            set_error: None,
-        };
+        let mut project = Self { root, set: SetMeta::default(), set_error: None };
         project.reload_set();
         project
     }
@@ -38,10 +34,7 @@ impl Project {
         if !self.set.name.is_empty() {
             return self.set.name.clone();
         }
-        self.root
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default()
+        self.root.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
     }
 }
 
@@ -79,11 +72,7 @@ fn walk(dir: &Path, depth: usize, expanded: &dyn Fn(&Path) -> bool, out: &mut Ve
         .collect();
     children.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
     for (is_dir, path) in children {
-        out.push(Entry {
-            path: path.clone(),
-            depth,
-            is_dir,
-        });
+        out.push(Entry { path: path.clone(), depth, is_dir });
         if is_dir && expanded(&path) {
             walk(&path, depth + 1, expanded, out);
         }
@@ -112,14 +101,11 @@ pub fn init(dir: &Path, name: Option<&str>, code: Option<&str>) -> anyhow::Resul
     std::fs::create_dir_all(dir)?;
     let set_file = dir.join(card::project::SET_FILE);
     if !set_file.exists() {
-        let name = name.map(str::to_string).unwrap_or_else(|| {
-            dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
-        });
-        let set = SetMeta {
-            code: code.map(str::to_string).unwrap_or_else(|| set_code(&name)),
-            name,
-            ..Default::default()
-        };
+        let name = name
+            .map(str::to_string)
+            .unwrap_or_else(|| dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
+        let set =
+            SetMeta { code: code.map(str::to_string).unwrap_or_else(|| set_code(&name)), name, ..Default::default() };
         card::project::atomic_write(&set_file, &set.to_toml())?;
         made.push(set_file);
     }
@@ -156,18 +142,8 @@ mod tests {
         std::fs::write(dir.path().join("cards/.a.toml.tmp"), "").unwrap();
         std::fs::write(dir.path().join("set.toml"), "name = \"S\"").unwrap();
         let all = entries(dir.path(), &|_| true);
-        let names: Vec<_> = all
-            .iter()
-            .map(|e| e.path.strip_prefix(dir.path()).unwrap().to_owned())
-            .collect();
-        assert_eq!(
-            names,
-            vec![
-                PathBuf::from("cards"),
-                PathBuf::from("cards/a.toml"),
-                PathBuf::from("set.toml")
-            ]
-        );
+        let names: Vec<_> = all.iter().map(|e| e.path.strip_prefix(dir.path()).unwrap().to_owned()).collect();
+        assert_eq!(names, vec![PathBuf::from("cards"), PathBuf::from("cards/a.toml"), PathBuf::from("set.toml")]);
         assert_eq!(entries(dir.path(), &|_| false).len(), 2);
     }
 

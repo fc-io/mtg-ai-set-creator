@@ -93,20 +93,11 @@ impl Sheet {
                 let side = |first: bool| if first { bleed } else { inner };
                 let (l, r) = (side(column == 0), side(column == COLUMNS - 1));
                 let (t, b) = (side(row == 0), side(row == ROWS - 1));
-                bleeds.push(Rect {
-                    x: card.x - l,
-                    y: card.y - t,
-                    w: card.w + l + r,
-                    h: card.h + t + b,
-                });
+                bleeds.push(Rect { x: card.x - l, y: card.y - t, w: card.w + l + r, h: card.h + t + b });
                 cards.push(card);
             }
         }
-        let crop_marks = if settings.crop_marks {
-            crop_marks(&cards, page_w, page_h, bleed)
-        } else {
-            Vec::new()
-        };
+        let crop_marks = if settings.crop_marks { crop_marks(&cards, page_w, page_h, bleed) } else { Vec::new() };
         // The footer sits in the middle of the bottom margin, below any
         // crop marks' ends when there is room.
         let bottom = top + grid_h + bleed;
@@ -153,11 +144,7 @@ fn crop_marks(cards: &[Rect], page_w: f32, page_h: f32, bleed: f32) -> Vec<Line>
 /// `counts[i]` times. Pages are [`PER_PAGE`] of these at a time
 /// ([`pages`]), placed row by row as [`Sheet::cards`].
 pub fn slots(counts: impl IntoIterator<Item = u32>) -> Vec<usize> {
-    counts
-        .into_iter()
-        .enumerate()
-        .flat_map(|(ix, count)| std::iter::repeat_n(ix, count as usize))
-        .collect()
+    counts.into_iter().enumerate().flat_map(|(ix, count)| std::iter::repeat_n(ix, count as usize)).collect()
 }
 
 /// `slots` page by page.
@@ -295,7 +282,10 @@ mod tests {
         // The PDF draws page slot `i` in `Sheet::cards[i]`, row by row.
         let sheet = Sheet::new(&settings(Paper::A4, 0., 0., false)).unwrap();
         let (_, row, column) = place(5);
-        assert_eq!(sheet.cards[5], Rect { x: sheet.cards[column].x, y: sheet.cards[row * COLUMNS].y, w: CARD_W, h: CARD_H });
+        assert_eq!(
+            sheet.cards[5],
+            Rect { x: sheet.cards[column].x, y: sheet.cards[row * COLUMNS].y, w: CARD_W, h: CARD_H }
+        );
     }
 
     #[test]

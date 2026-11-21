@@ -196,16 +196,7 @@ pub fn plan(root: &Path, settings: Option<PrintSettings>) -> anyhow::Result<Plan
     if let Err(err) = layout::Sheet::new(&settings) {
         anyhow::bail!(err);
     }
-    Ok(Plan {
-        root: root.to_path_buf(),
-        set,
-        settings,
-        cards,
-        skipped,
-        warnings,
-        back,
-        from_file: effective.exists,
-    })
+    Ok(Plan { root: root.to_path_buf(), set, settings, cards, skipped, warnings, back, from_file: effective.exists })
 }
 
 /// Where the app and the CLI write a set's PDF: `export/print/<code>-<paper>.pdf`.
@@ -278,10 +269,7 @@ fn render_images(plan: &Plan, bleed_mm: f32) -> anyhow::Result<Vec<Jpeg>> {
                 })
             })
             .collect();
-        handles
-            .into_iter()
-            .flat_map(|handle| handle.join().expect("render thread panicked"))
-            .collect()
+        handles.into_iter().flat_map(|handle| handle.join().expect("render thread panicked")).collect()
     });
     results.into_iter().collect()
 }

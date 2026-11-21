@@ -17,31 +17,18 @@ pub const IMAGES_DIR: &str = "images";
 
 /// `<set>/export/images/<card>.png`, the image `render` writes for a card.
 pub fn image_path(root: &Path, card: &Card) -> PathBuf {
-    root.join(EXPORT_DIR)
-        .join(IMAGES_DIR)
-        .join(format!("{}.png", slug(&card.name)))
+    root.join(EXPORT_DIR).join(IMAGES_DIR).join(format!("{}.png", slug(&card.name)))
 }
 
 /// The set code Cockatrice gets: the set's code in upper case letters and
 /// digits, or one made from its name.
 pub fn set_code(set: &SetMeta) -> String {
     let clean = |text: &str| -> String {
-        text.chars()
-            .filter(char::is_ascii_alphanumeric)
-            .map(|c| c.to_ascii_uppercase())
-            .collect()
+        text.chars().filter(char::is_ascii_alphanumeric).map(|c| c.to_ascii_uppercase()).collect()
     };
     let code = clean(&set.code);
-    let code = if code.is_empty() {
-        clean(&set.name).chars().take(5).collect()
-    } else {
-        code
-    };
-    if code.is_empty() {
-        "CSTM".into()
-    } else {
-        code.chars().take(8).collect()
-    }
+    let code = if code.is_empty() { clean(&set.name).chars().take(5).collect() } else { code };
+    if code.is_empty() { "CSTM".into() } else { code.chars().take(8).collect() }
 }
 
 /// `{2}{W}{U}` → `2WU`, `{G/W}` → `G/W`, as the script writes them.
@@ -83,11 +70,7 @@ const MAIN_TYPES: [&str; 14] = [
 /// The card's main type, as Cockatrice sorts by: `Artifact Creature —
 /// Golem` → `Creature`.
 pub fn main_type(type_line: &str) -> String {
-    let left = type_line
-        .split(['—', '-'])
-        .next()
-        .unwrap_or("")
-        .trim();
+    let left = type_line.split(['—', '-']).next().unwrap_or("").trim();
     let words: Vec<&str> = left.split_whitespace().collect();
     MAIN_TYPES
         .iter()
@@ -151,17 +134,9 @@ fn element(out: &mut String, indent: &str, name: &str, value: &str) {
 
 /// The database for `set` and `cards`. `picurl` gives a card's image URL,
 /// if it has one.
-pub fn to_xml(
-    set: &SetMeta,
-    cards: &[Card],
-    picurl: impl Fn(&Card) -> Option<String>,
-) -> String {
+pub fn to_xml(set: &SetMeta, cards: &[Card], picurl: impl Fn(&Card) -> Option<String>) -> String {
     let code = set_code(set);
-    let long_name = if set.name.trim().is_empty() {
-        code.clone()
-    } else {
-        set.name.trim().to_string()
-    };
+    let long_name = if set.name.trim().is_empty() { code.clone() } else { set.name.trim().to_string() };
     let release = set
         .extra
         .get("release_date")
@@ -194,26 +169,15 @@ pub fn to_xml(
         element(&mut out, "        ", "colors", &colors);
         element(&mut out, "        ", "coloridentity", &colors);
         if card.has_power_toughness() {
-            let pt = format!(
-                "{}/{}",
-                card.power.as_deref().unwrap_or(""),
-                card.toughness.as_deref().unwrap_or("")
-            );
+            let pt = format!("{}/{}", card.power.as_deref().unwrap_or(""), card.toughness.as_deref().unwrap_or(""));
             element(&mut out, "        ", "pt", &pt);
         }
         element(&mut out, "        ", "loyalty", card.loyalty.as_deref().unwrap_or(""));
         out.push_str("      </prop>\n");
 
-        let num = card
-            .collector_number
-            .clone()
-            .filter(|n| !n.trim().is_empty())
-            .unwrap_or_else(|| (ix + 1).to_string());
-        let mut attrs = format!(
-            "rarity=\"{}\" num=\"{}\"",
-            rarity_name(card.rarity()),
-            escape(num.trim())
-        );
+        let num =
+            card.collector_number.clone().filter(|n| !n.trim().is_empty()).unwrap_or_else(|| (ix + 1).to_string());
+        let mut attrs = format!("rarity=\"{}\" num=\"{}\"", rarity_name(card.rarity()), escape(num.trim()));
         if let Some(url) = picurl(card) {
             attrs.push_str(&format!(" picurl=\"{}\"", escape(&url)));
         }
@@ -249,9 +213,7 @@ pub fn file_url(path: &Path) -> String {
     let mut url = String::from("file://");
     for byte in path.to_string_lossy().bytes() {
         match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'/' | b'-' | b'_' | b'.' | b'~' => {
-                url.push(byte as char)
-            }
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'/' | b'-' | b'_' | b'.' | b'~' => url.push(byte as char),
             _ => url.push_str(&format!("%{byte:02X}")),
         }
     }
@@ -299,11 +261,7 @@ mod tests {
 
     #[test]
     fn set_codes() {
-        let set = |name: &str, code: &str| SetMeta {
-            name: name.into(),
-            code: code.into(),
-            ..Default::default()
-        };
+        let set = |name: &str, code: &str| SetMeta { name: name.into(), code: code.into(), ..Default::default() };
         assert_eq!(set_code(&set("Alpha", "lea")), "LEA");
         assert_eq!(set_code(&set("My Cool Set", "")), "MYCOO");
         assert_eq!(set_code(&set("", "")), "CSTM");
@@ -311,22 +269,18 @@ mod tests {
 
     #[test]
     fn writes_a_database() {
-        let set = SetMeta {
-            name: "Sample & Co".into(),
-            code: "SMP".into(),
-            ..Default::default()
-        };
+        let set = SetMeta { name: "Sample & Co".into(), code: "SMP".into(), ..Default::default() };
         let cards = vec![
             card(
                 "name = \"Serra Angel\"\nmana_cost = \"{3}{W}{W}\"\ntype_line = \"Creature — Angel\"\n\
                  rarity = \"uncommon\"\ncollector_number = 2\nrules_text = \"Flying\\nVigilance\"\n\
                  flavor_text = \"Wings <of> light.\"\npower = 4\ntoughness = 4\n",
             ),
-            card("name = \"Jace\"\nmana_cost = \"{2}{U}{U}\"\ntype_line = \"Legendary Planeswalker — Jace\"\nloyalty = 3\nrarity = \"mythic\"\n"),
+            card(
+                "name = \"Jace\"\nmana_cost = \"{2}{U}{U}\"\ntype_line = \"Legendary Planeswalker — Jace\"\nloyalty = 3\nrarity = \"mythic\"\n",
+            ),
         ];
-        let xml = to_xml(&set, &cards, |card| {
-            (card.name == "Jace").then(|| "file:///tmp/jace.png".to_string())
-        });
+        let xml = to_xml(&set, &cards, |card| (card.name == "Jace").then(|| "file:///tmp/jace.png".to_string()));
         assert!(xml.starts_with("<?xml"));
         assert!(xml.contains("<cockatrice_carddatabase version=\"4\">"));
         assert!(xml.contains("<longname>Sample &amp; Co</longname>"));
@@ -348,7 +302,8 @@ mod tests {
     fn exports_a_folder() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("set.toml"), "name = \"T\"\ncode = \"tst\"\n").unwrap();
-        project::create_card(dir.path(), &card("name = \"Sol Ring\"\nmana_cost = \"{1}\"\ntype_line = \"Artifact\"\n")).unwrap();
+        project::create_card(dir.path(), &card("name = \"Sol Ring\"\nmana_cost = \"{1}\"\ntype_line = \"Artifact\"\n"))
+            .unwrap();
         std::fs::write(dir.path().join("cards/bad.toml"), "nope = ").unwrap();
         let image = image_path(dir.path(), &Card::named("Sol Ring"));
         std::fs::create_dir_all(image.parent().unwrap()).unwrap();

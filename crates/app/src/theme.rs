@@ -206,8 +206,7 @@ pub fn init(cx: &mut App) {
         .expect("the bundled IBM Plex Sans and Lilex fonts load");
     cx.set_global(ThemeColors::one_dark());
 
-    let config: ThemeConfig =
-        serde_json::from_str(COMPONENT_THEME).expect("the bundled One Dark theme parses");
+    let config: ThemeConfig = serde_json::from_str(COMPONENT_THEME).expect("the bundled One Dark theme parses");
     Theme::global_mut(cx).dark_theme = Rc::new(config);
     Theme::change(ThemeMode::Dark, None, cx);
 }

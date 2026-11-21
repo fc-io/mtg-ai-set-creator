@@ -6,9 +6,9 @@ use gpui_kit::*;
 
 use crate::recent::RecentSets;
 use crate::workspace::{
-    ActivateNextTab, ActivatePreviousTab, CloseActiveTab, OpenArchive, OpenHistory, EjectTemplate, ExportCardImages, ExportCockatrice, FocusAgent,
-    NewCard, NewSet, OpenFolder, OpenPickOrder, OpenRecentSet, Print, Quit, ResetZoom, SwitchSet, ToggleCardSidebar,
-    ToggleCardView, ToggleLeftDock, ToggleRightDock, ZoomIn, ZoomOut,
+    ActivateNextTab, ActivatePreviousTab, CloseActiveTab, EjectTemplate, ExportCardImages, ExportCockatrice,
+    FocusAgent, NewCard, NewSet, OpenArchive, OpenFolder, OpenHistory, OpenPickOrder, OpenRecentSet, Print, Quit,
+    ResetZoom, SwitchSet, ToggleCardSidebar, ToggleCardView, ToggleLeftDock, ToggleRightDock, ZoomIn, ZoomOut,
 };
 
 /// Sets the menus again, with the recent sets as they are on disk.
@@ -36,11 +36,7 @@ fn open_recent(recent: &RecentSets) -> Menu {
         items.push(MenuItem::separator());
     }
     items.push(MenuItem::action("More…", SwitchSet));
-    Menu {
-        name: "Open Recent".into(),
-        items,
-        disabled: false,
-    }
+    Menu { name: "Open Recent".into(), items, disabled: false }
 }
 
 fn menus(recent: &RecentSets) -> Vec<Menu> {

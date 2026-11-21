@@ -36,12 +36,7 @@ impl Box2 {
 
     /// The box shrunk by `by` on every side.
     pub fn inset(&self, by: f32) -> Box2 {
-        Box2 {
-            x: self.x + by,
-            y: self.y + by,
-            w: self.w - 2. * by,
-            h: self.h - 2. * by,
-        }
+        Box2 { x: self.x + by, y: self.y + by, w: self.w - 2. * by, h: self.h - 2. * by }
     }
 }
 
@@ -173,22 +168,13 @@ impl Layout {
     /// M15 frame. A set's own: [`crate::Template::layout_for`].
     pub fn for_card(&'static self, card: &card::Card) -> &'static Layout {
         let types = card.type_line.as_deref().unwrap_or("").to_ascii_lowercase();
-        if self.name == "m15" && types.contains("planeswalker") {
-            Layout::planeswalker()
-        } else {
-            self
-        }
+        if self.name == "m15" && types.contains("planeswalker") { Layout::planeswalker() } else { self }
     }
 
     /// The box a template layer names: `card`, `art`, `title`, `type`,
     /// `rules`, `pt` or `shield`.
     pub fn named_box(&self, name: &str) -> Option<Box2> {
-        let card = Box2 {
-            x: 0.,
-            y: 0.,
-            w: self.width as f32,
-            h: self.height as f32,
-        };
+        let card = Box2 { x: 0., y: 0., w: self.width as f32, h: self.height as f32 };
         Some(match name {
             "card" => card,
             "art" => self.art.window,
@@ -205,12 +191,7 @@ impl Layout {
     pub fn shield(&self) -> Box2 {
         match &self.loyalty {
             Some(loyalty) => loyalty.shield,
-            None => Box2 {
-                x: self.pt.plate.x + self.pt.plate.w / 2. - 42.,
-                y: self.pt.plate.y,
-                w: 96.,
-                h: 80.,
-            },
+            None => Box2 { x: self.pt.plate.x + self.pt.plate.w / 2. - 42., y: self.pt.plate.y, w: 96., h: 80. },
         }
     }
 }
@@ -224,17 +205,8 @@ mod tests {
         let m15 = Layout::m15();
         assert_eq!((m15.width, m15.height), (744, 1039));
         assert!((m15.corner_radius - 0.05 * 744.).abs() < 0.01);
-        for b in [
-            m15.title.text,
-            m15.art.window,
-            m15.type_line.text,
-            m15.rules.text,
-            m15.pt.plate,
-        ] {
-            assert!(
-                b.x >= 0. && b.right() <= 744. && b.bottom() <= 1039.,
-                "{b:?}"
-            );
+        for b in [m15.title.text, m15.art.window, m15.type_line.text, m15.rules.text, m15.pt.plate] {
+            assert!(b.x >= 0. && b.right() <= 744. && b.bottom() <= 1039., "{b:?}");
         }
         // Top to bottom: title, art, type line, rules.
         assert!(m15.title.text.bottom() <= m15.art.window.y);
@@ -249,13 +221,7 @@ mod tests {
         assert!(pw.art.window.bottom() <= pw.type_line.plate.y);
         assert!(pw.type_line.plate.bottom() <= pw.rules.panel.y);
         assert!(pw.rules.panel.h > Layout::m15().rules.panel.h + 50.);
-        assert_eq!(
-            pw.named_box("shield"),
-            Some(pw.loyalty.as_ref().unwrap().shield)
-        );
-        assert_eq!(
-            Layout::m15().named_box("rules"),
-            Some(Layout::m15().rules.panel)
-        );
+        assert_eq!(pw.named_box("shield"), Some(pw.loyalty.as_ref().unwrap().shield));
+        assert_eq!(Layout::m15().named_box("rules"), Some(Layout::m15().rules.panel));
     }
 }

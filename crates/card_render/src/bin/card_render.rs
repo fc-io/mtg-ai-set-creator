@@ -28,12 +28,7 @@ fn main() -> anyhow::Result<()> {
         let dir = PathBuf::from(std::env::args().nth(2).context(USAGE)?);
         let start = Instant::now();
         let written = card_render::bake::bake(&dir)?;
-        println!(
-            "{} files in {} ({} ms)",
-            written.len(),
-            dir.display(),
-            start.elapsed().as_millis()
-        );
+        println!("{} files in {} ({} ms)", written.len(), dir.display(), start.elapsed().as_millis());
         return Ok(());
     }
     let mut args = std::env::args().skip(1);
@@ -47,30 +42,13 @@ fn main() -> anyhow::Result<()> {
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--repeat" => {
-                repeat = args
-                    .next()
-                    .context(USAGE)?
-                    .parse::<u32>()
-                    .context("--repeat takes a number")?
-                    .max(1)
+                repeat = args.next().context(USAGE)?.parse::<u32>().context("--repeat takes a number")?.max(1)
             }
-            "--scale" => {
-                scale = args
-                    .next()
-                    .context(USAGE)?
-                    .parse()
-                    .context("--scale takes 1 or 2")?
-            }
+            "--scale" => scale = args.next().context(USAGE)?.parse().context("--scale takes 1 or 2")?,
             "--art" => art_override = Some(args.next().context(USAGE)?),
             "--sheet" => sheet = Some(PathBuf::from(args.next().context(USAGE)?)),
             "--columns" => {
-                columns = Some(
-                    args.next()
-                        .context(USAGE)?
-                        .parse::<u32>()
-                        .context("--columns takes a number")?
-                        .max(1),
-                )
+                columns = Some(args.next().context(USAGE)?.parse::<u32>().context("--columns takes a number")?.max(1))
             }
             "--symbols" => symbols = Some(PathBuf::from(args.next().context(USAGE)?)),
             "-h" | "--help" => {
@@ -95,12 +73,7 @@ fn main() -> anyhow::Result<()> {
         println!("{}", symbols.display());
     }
     let mut files = card::project::card_files(&root);
-    let stem_of = |path: &PathBuf| {
-        path.file_stem()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .into_owned()
-    };
+    let stem_of = |path: &PathBuf| path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
     if !only.is_empty() {
         // In the order they were named.
         files.retain(|path| only.contains(&stem_of(path)));
@@ -151,20 +124,12 @@ fn contact_sheet(images: &[image::RgbaImage], columns: Option<u32>) -> image::Rg
     let gap = 16;
     let columns = columns.unwrap_or((images.len() as f32).sqrt().ceil() as u32);
     let rows = (images.len() as u32).div_ceil(columns);
-    let mut sheet = image::RgbaImage::from_pixel(
-        columns * (w + gap) + gap,
-        rows * (h + gap) + gap,
-        image::Rgba([40, 42, 46, 255]),
-    );
+    let mut sheet =
+        image::RgbaImage::from_pixel(columns * (w + gap) + gap, rows * (h + gap) + gap, image::Rgba([40, 42, 46, 255]));
     for (i, image) in images.iter().enumerate() {
         let small = image::imageops::resize(image, w, h, image::imageops::FilterType::Lanczos3);
         let (column, row) = (i as u32 % columns, i as u32 / columns);
-        image::imageops::overlay(
-            &mut sheet,
-            &small,
-            (gap + column * (w + gap)) as i64,
-            (gap + row * (h + gap)) as i64,
-        );
+        image::imageops::overlay(&mut sheet, &small, (gap + column * (w + gap)) as i64, (gap + row * (h + gap)) as i64);
     }
     sheet
 }

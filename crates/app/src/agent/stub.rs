@@ -50,23 +50,9 @@ const KEYWORDS: [&str; 12] = [
     "flash",
 ];
 
-const COLORS: [(&str, &str); 5] = [
-    ("white", "W"),
-    ("blue", "U"),
-    ("black", "B"),
-    ("red", "R"),
-    ("green", "G"),
-];
+const COLORS: [(&str, &str); 5] = [("white", "W"), ("blue", "U"), ("black", "B"), ("red", "R"), ("green", "G")];
 
-const TYPES: [&str; 7] = [
-    "creature",
-    "instant",
-    "sorcery",
-    "artifact",
-    "enchantment",
-    "planeswalker",
-    "land",
-];
+const TYPES: [&str; 7] = ["creature", "instant", "sorcery", "artifact", "enchantment", "planeswalker", "land"];
 
 const FLAVOR: [&str; 5] = [
     "Some legends are written. Others are drafted.",
@@ -97,11 +83,7 @@ pub fn answer(context: &AgentContext, message: &str) -> AgentReply {
     }
     if let Some(name) = lower.strip_prefix("open ").or_else(|| lower.strip_prefix("show ")) {
         let name = name.trim().trim_matches('"');
-        if let Some((path, card)) = context
-            .cards
-            .iter()
-            .find(|(_, card)| card.name.to_lowercase().contains(name))
-        {
+        if let Some((path, card)) = context.cards.iter().find(|(_, card)| card.name.to_lowercase().contains(name)) {
             return AgentReply {
                 text: format!("Opened {}.", card.name),
                 actions: vec![AgentAction::Open(path.clone())],
@@ -115,9 +97,7 @@ pub fn answer(context: &AgentContext, message: &str) -> AgentReply {
     if let Some(reply) = edit(context, message) {
         return reply;
     }
-    AgentReply::text(format!(
-        "I didn't catch that, and I'm only a stub for now.\n\n{HELP}"
-    ))
+    AgentReply::text(format!("I didn't catch that, and I'm only a stub for now.\n\n{HELP}"))
 }
 
 /// Asks for new versions of the open card's art: one, or the number in
@@ -184,22 +164,12 @@ fn power_toughness(message: &str) -> Option<(String, String)> {
 
 fn create(context: &AgentContext, message: &str) -> AgentReply {
     let lower = message.to_lowercase();
-    let colors: Vec<(&str, &str)> = COLORS
-        .iter()
-        .copied()
-        .filter(|(word, _)| lower.contains(word))
-        .collect();
-    let card_type = TYPES
-        .iter()
-        .copied()
-        .find(|t| lower.contains(t))
-        .unwrap_or("creature");
-    let name = name_after(message, "named ")
-        .or_else(|| name_after(message, "called "))
-        .unwrap_or_else(|| {
-            let color = colors.first().map(|c| c.0).unwrap_or("colorless");
-            title_case(&format!("untitled {color} {card_type}"))
-        });
+    let colors: Vec<(&str, &str)> = COLORS.iter().copied().filter(|(word, _)| lower.contains(word)).collect();
+    let card_type = TYPES.iter().copied().find(|t| lower.contains(t)).unwrap_or("creature");
+    let name = name_after(message, "named ").or_else(|| name_after(message, "called ")).unwrap_or_else(|| {
+        let color = colors.first().map(|c| c.0).unwrap_or("colorless");
+        title_case(&format!("untitled {color} {card_type}"))
+    });
 
     let mut card = Card::named(&name);
     let pt = power_toughness(message);
@@ -217,10 +187,8 @@ fn create(context: &AgentContext, message: &str) -> AgentReply {
     } else if card_type == "land" {
         None
     } else {
-        let size = pt
-            .as_ref()
-            .and_then(|(p, t)| Some((p.parse::<u32>().ok()? + t.parse::<u32>().ok()?) / 2))
-            .unwrap_or(2);
+        let size =
+            pt.as_ref().and_then(|(p, t)| Some((p.parse::<u32>().ok()? + t.parse::<u32>().ok()?) / 2)).unwrap_or(2);
         let total = (size + keywords.len() as u32 / 2).max(colors.len() as u32).max(1);
         let generic = total.saturating_sub(colors.len().max(1) as u32);
         let mut cost = String::new();
@@ -275,9 +243,8 @@ fn create(context: &AgentContext, message: &str) -> AgentReply {
         _ => "multicolor",
     };
     card.color = Some(frame_word.into());
-    card.art_prompt = Some(format!(
-        "{name}, a {frame_word} {card_type} — epic fantasy oil painting, dramatic lighting"
-    ));
+    card.art_prompt =
+        Some(format!("{name}, a {frame_word} {card_type} — epic fantasy oil painting, dramatic lighting"));
     let art_path = format!("{}/{}.png", project::ART_DIR, project::slug(&name));
     let frame = Frame::parse(frame_word).unwrap_or(Frame::Colorless);
     let target = context.root.join(&art_path);
@@ -295,11 +262,7 @@ fn create(context: &AgentContext, message: &str) -> AgentReply {
         card.type_line.clone().unwrap_or_default(),
         card.mana_cost.clone().unwrap_or_else(|| "no cost".into()),
     );
-    AgentReply {
-        text: summary,
-        actions: vec![AgentAction::CreateCard(card)],
-        ..Default::default()
-    }
+    AgentReply { text: summary, actions: vec![AgentAction::CreateCard(card)], ..Default::default() }
 }
 
 fn list(context: &AgentContext) -> AgentReply {
@@ -426,10 +389,7 @@ fn edit(context: &AgentContext, message: &str) -> Option<AgentReply> {
     }
     Some(AgentReply {
         text: format!("Done: {}.", changes.join(", ")),
-        actions: vec![AgentAction::UpdateCard {
-            path,
-            text: card.to_toml(),
-        }],
+        actions: vec![AgentAction::UpdateCard { path, text: card.to_toml() }],
         ..Default::default()
     })
 }
@@ -437,10 +397,7 @@ fn edit(context: &AgentContext, message: &str) -> Option<AgentReply> {
 /// The number or `*` after `marker` in `text`.
 fn number_after(text: &str, marker: &str) -> Option<String> {
     let start = text.find(marker)? + marker.len();
-    let value: String = text[start..]
-        .chars()
-        .take_while(|c| c.is_ascii_digit() || *c == '*')
-        .collect();
+    let value: String = text[start..].chars().take_while(|c| c.is_ascii_digit() || *c == '*').collect();
     (!value.is_empty()).then_some(value)
 }
 
@@ -449,19 +406,13 @@ mod tests {
     use super::*;
 
     fn context(root: &std::path::Path) -> AgentContext {
-        AgentContext {
-            root: root.to_path_buf(),
-            ..Default::default()
-        }
+        AgentContext { root: root.to_path_buf(), ..Default::default() }
     }
 
     #[test]
     fn creates_a_card_from_a_sentence() {
         let dir = tempfile::tempdir().unwrap();
-        let reply = answer(
-            &context(dir.path()),
-            "Create a red creature named ember hound with haste, 3/2",
-        );
+        let reply = answer(&context(dir.path()), "Create a red creature named ember hound with haste, 3/2");
         let [AgentAction::CreateCard(card)] = reply.actions.as_slice() else {
             panic!("{reply:?}");
         };

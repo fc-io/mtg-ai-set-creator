@@ -30,13 +30,7 @@ pub(crate) struct Parts(BTreeMap<String, String>);
 impl Parts {
     pub fn for_card(root: &Path, card: &Card) -> Parts {
         let index = PartIndex::scan(root);
-        Parts(
-            index
-                .shown(card)
-                .into_iter()
-                .map(|(part, file)| (part, file.template_rel().to_string()))
-                .collect(),
-        )
+        Parts(index.shown(card).into_iter().map(|(part, file)| (part, file.template_rel().to_string())).collect())
     }
 
     /// The override of `part`, if the card has one.
@@ -89,7 +83,13 @@ pub(crate) fn contained(template: &Template, rel: &str, rect: Box2, right: bool)
 
 /// Draws the part file `rel` as large as fits in `rect`, keeping its
 /// shape; returns the box it took.
-pub(crate) fn draw_contained(canvas: &mut Canvas, template: &Template, rel: &str, rect: Box2, right: bool) -> Option<Box2> {
+pub(crate) fn draw_contained(
+    canvas: &mut Canvas,
+    template: &Template,
+    rel: &str,
+    rect: Box2,
+    right: bool,
+) -> Option<Box2> {
     let b = contained(template, rel, rect, right)?;
     let placed = place(template, rel, b, [0.; 4], canvas.s)?;
     crate::compose::blit(canvas, &placed, 1.);
@@ -109,21 +109,14 @@ pub fn available(card: &Card, root: &Path) -> Vec<String> {
             "setsymbol" => true,
             "landsymbol" => crate::render::basic_land_symbol(card).is_some(),
             "mana" => false,
-            _ => template
-                .manifest
-                .layers
-                .iter()
-                .any(|layer| layer.name == keyword && !layer.art && ctx.wants(layer)),
+            _ => template.manifest.layers.iter().any(|layer| layer.name == keyword && !layer.art && ctx.wants(layer)),
         };
         if wanted {
             parts.push(keyword.to_string());
         }
     }
-    let text = [card.mana_cost.as_deref(), card.rules_text.as_deref()]
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>()
-        .join(" ");
+    let text =
+        [card.mana_cost.as_deref(), card.rules_text.as_deref()].into_iter().flatten().collect::<Vec<_>>().join(" ");
     let mut symbols: Vec<Symbol> = mana::symbols(&text);
     symbols.extend(crate::render::basic_land_symbol(card));
     for symbol in symbols {
@@ -154,7 +147,8 @@ pub fn source(card: &Card, set: &SetMeta, root: &Path, part: &str) -> Option<(Ve
         let ext = Path::new(rel).extension()?.to_string_lossy().to_lowercase();
         Some((bytes, ext))
     };
-    let symbol_file = |code: &str| file(&format!("{}/{}.svg", template.manifest.symbols.dir, crate::symbols::file_stem(code)));
+    let symbol_file =
+        |code: &str| file(&format!("{}/{}.svg", template.manifest.symbols.dir, crate::symbols::file_stem(code)));
     let loyalty = &template.manifest.loyalty;
     match part {
         "loyaltyplus" => file(&loyalty.plus),
@@ -180,11 +174,7 @@ pub fn source(card: &Card, set: &SetMeta, root: &Path, part: &str) -> Option<(Ve
 fn layer_png(template: &Template, card: &Card, name: &str) -> Option<Vec<u8>> {
     let s = template.asset_scale();
     let ctx = Ctx::new(template, card, s);
-    let layer = template
-        .manifest
-        .layers
-        .iter()
-        .find(|layer| layer.name == name && !layer.art)?;
+    let layer = template.manifest.layers.iter().find(|layer| layer.name == name && !layer.art)?;
     let rect = ctx.rect(layer)?;
     let mut canvas = Canvas::new(ctx.layout.width, ctx.layout.height, s);
     ctx.draw_layer(&mut canvas, layer);

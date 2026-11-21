@@ -9,8 +9,7 @@ use std::path::{Path, PathBuf};
 
 use card::{Card, Rarity, SetMeta};
 use resvg::tiny_skia::{
-    FillRule, GradientStop, LinearGradient, Mask, MaskType, Paint, Pixmap, Point, Shader,
-    SpreadMode, Transform,
+    FillRule, GradientStop, LinearGradient, Mask, MaskType, Paint, Pixmap, Point, Shader, SpreadMode, Transform,
 };
 use resvg::usvg;
 
@@ -20,16 +19,8 @@ use crate::template::{Template, rarity_key};
 
 /// The symbol file a card uses, relative to the set's folder, if any.
 pub fn symbol_path(card: &Card, set: &SetMeta) -> Option<String> {
-    let own = card
-        .set_symbol
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| s.to_ascii_lowercase().ends_with(".svg"));
-    let set = set
-        .extra
-        .get("symbol")
-        .and_then(|v| v.as_str())
-        .map(str::trim);
+    let own = card.set_symbol.as_deref().map(str::trim).filter(|s| s.to_ascii_lowercase().ends_with(".svg"));
+    let set = set.extra.get("symbol").and_then(|v| v.as_str()).map(str::trim);
     own.or(set).filter(|s| !s.is_empty()).map(str::to_string)
 }
 
@@ -61,20 +52,13 @@ fn rarity_paint(template: &Template, rarity: Rarity, b: Box2) -> (Paint<'static>
         Transform::identity(),
     )
     .unwrap_or_else(|| Shader::SolidColor(rgba(paint.fill.first().map_or(0, |c| c.rgb), 1.)));
-    let fill = Paint {
-        shader,
-        anti_alias: true,
-        ..Paint::default()
-    };
+    let fill = Paint { shader, anti_alias: true, ..Paint::default() };
     (fill, paint.outline.rgb)
 }
 
 fn load_svg(path: &Path) -> Option<usvg::Tree> {
     let data = std::fs::read(path).ok()?;
-    let opts = usvg::Options {
-        resources_dir: path.parent().map(PathBuf::from),
-        ..Default::default()
-    };
+    let opts = usvg::Options { resources_dir: path.parent().map(PathBuf::from), ..Default::default() };
     usvg::Tree::from_data(&data, &opts).ok()
 }
 
@@ -90,17 +74,11 @@ pub fn draw(
 ) -> f32 {
     let own = symbol_path(card, set).and_then(|path| load_svg(&root.join(path)));
     let symbol = &template.manifest.set_symbol.symbol;
-    let own = own
-        .map(std::sync::Arc::new)
-        .or_else(|| template.has(symbol).then(|| template.svg(symbol)).flatten());
+    let own = own.map(std::sync::Arc::new).or_else(|| template.has(symbol).then(|| template.svg(symbol)).flatten());
     if let Some(tree) = own {
         return draw_svg(canvas, template, spec, &tree, card.rarity());
     }
-    let gem = template
-        .manifest
-        .set_symbol
-        .gem
-        .replace("{rarity}", rarity_key(card.rarity()));
+    let gem = template.manifest.set_symbol.gem.replace("{rarity}", rarity_key(card.rarity()));
     match template.svg(&gem) {
         Some(tree) => draw_tree(canvas, spec, &tree),
         None => spec.right,
@@ -113,12 +91,7 @@ fn fit(spec: &SetSymbol, tree: &usvg::Tree) -> (Box2, f32) {
     let size = tree.size();
     let k = (spec.height / size.height()).min(spec.max_width / size.width());
     let (w, h) = (size.width() * k, size.height() * k);
-    let b = Box2 {
-        x: spec.right - w,
-        y: spec.center_y - h / 2.,
-        w,
-        h,
-    };
+    let b = Box2 { x: spec.right - w, y: spec.center_y - h / 2., w, h };
     (b, k)
 }
 
@@ -132,13 +105,7 @@ fn draw_tree(canvas: &mut Canvas, spec: &SetSymbol, tree: &usvg::Tree) -> f32 {
 }
 
 /// The SVG's shape, scaled to fit, filled with the rarity's colours.
-fn draw_svg(
-    canvas: &mut Canvas,
-    template: &Template,
-    spec: &SetSymbol,
-    tree: &usvg::Tree,
-    rarity: Rarity,
-) -> f32 {
+fn draw_svg(canvas: &mut Canvas, template: &Template, spec: &SetSymbol, tree: &usvg::Tree, rarity: Rarity) -> f32 {
     let s = canvas.s;
     let (b, k) = fit(spec, tree);
     // The silhouette in a small pixmap round it, in physical pixels.
@@ -154,24 +121,8 @@ fn draw_svg(
     // The outline: the silhouette nudged round, in the outline's colour.
     let mut spread = Pixmap::new(cw, ch).expect("the symbol has a size");
     let r = (1.8 * s).round() as i32;
-    for (dx, dy) in [
-        (-r, 0),
-        (r, 0),
-        (0, -r),
-        (0, r),
-        (-r, -r),
-        (r, r),
-        (-r, r),
-        (r, -r),
-    ] {
-        spread.draw_pixmap(
-            dx,
-            dy,
-            shape.as_ref(),
-            &Default::default(),
-            Transform::identity(),
-            None,
-        );
+    for (dx, dy) in [(-r, 0), (r, 0), (0, -r), (0, r), (-r, -r), (r, r), (-r, r), (r, -r)] {
+        spread.draw_pixmap(dx, dy, shape.as_ref(), &Default::default(), Transform::identity(), None);
     }
     let mut edge = Pixmap::new(cw, ch).expect("the symbol has a size");
     edge.fill(rgb(outline));
@@ -219,19 +170,9 @@ mod tests {
         card.rarity = Some("rare".into());
         let spec = crate::Layout::m15().set_symbol.clone();
         let mut canvas = Canvas::new(744, 1039, 1.);
-        let left = draw(
-            &mut canvas,
-            &Template::builtin(),
-            &spec,
-            &card,
-            &set,
-            dir.path(),
-        );
+        let left = draw(&mut canvas, &Template::builtin(), &spec, &card, &set, dir.path());
         assert!((spec.right - left - spec.height).abs() < 0.5, "{left}");
-        let p = canvas
-            .pix
-            .pixel((spec.right - spec.height / 2.) as u32, spec.center_y as u32)
-            .unwrap();
+        let p = canvas.pix.pixel((spec.right - spec.height / 2.) as u32, spec.center_y as u32).unwrap();
         // Gold, not the SVG's own blue.
         assert!(p.red() > p.blue() && p.alpha() == 255, "{p:?}");
     }
@@ -247,19 +188,9 @@ mod gem_tests {
         let mut card = Card::named("Bolt");
         card.rarity = Some("mythic".into());
         let mut canvas = Canvas::new(744, 1039, 1.);
-        let left = draw(
-            &mut canvas,
-            &Template::builtin(),
-            &spec,
-            &card,
-            &SetMeta::default(),
-            Path::new("."),
-        );
+        let left = draw(&mut canvas, &Template::builtin(), &spec, &card, &SetMeta::default(), Path::new("."));
         assert!(left < spec.right - 30., "{left}");
-        let p = canvas
-            .pix
-            .pixel((spec.right - 20.) as u32, spec.center_y as u32)
-            .unwrap();
+        let p = canvas.pix.pixel((spec.right - 20.) as u32, spec.center_y as u32).unwrap();
         assert!(p.red() > p.blue() && p.alpha() > 200, "orange-red: {p:?}");
     }
 }

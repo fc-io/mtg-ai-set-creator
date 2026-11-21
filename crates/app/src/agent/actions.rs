@@ -103,8 +103,8 @@ fn parse_action(context: &AgentContext, action: &Value) -> anyhow::Result<Option
     match kind {
         "create_card" => {
             let toml = toml.ok_or_else(|| anyhow!("create_card without toml"))?;
-            let mut card = Card::from_toml(toml)
-                .with_context(|| format!("The new card {filename} isn't valid TOML"))?;
+            let mut card =
+                Card::from_toml(toml).with_context(|| format!("The new card {filename} isn't valid TOML"))?;
             if card.name.trim().is_empty() {
                 bail!("The new card {filename} has no name");
             }
@@ -114,9 +114,8 @@ fn parse_action(context: &AgentContext, action: &Value) -> anyhow::Result<Option
         "update_card" => {
             let path = card_path(context, filename)?;
             let toml = toml.ok_or_else(|| anyhow!("update_card {filename} without toml"))?;
-            let new: toml::Table = toml
-                .parse()
-                .with_context(|| format!("The new text for {filename} isn't valid TOML"))?;
+            let new: toml::Table =
+                toml.parse().with_context(|| format!("The new text for {filename} isn't valid TOML"))?;
             Card::from_toml(toml).with_context(|| format!("The new text for {filename} isn't a valid card"))?;
             // Models drop fields when rewriting a card (the art path, the
             // artist, unknown fields); only those set to "" go.
@@ -147,9 +146,8 @@ fn parse_action(context: &AgentContext, action: &Value) -> anyhow::Result<Option
                 .and_then(Value::as_object)
                 .ok_or_else(|| anyhow!("set_fields {filename} without fields"))?;
             let current = current_text(context, &path)?;
-            let mut table: toml::Table = current
-                .parse()
-                .with_context(|| format!("{filename} doesn't parse now, so it can't be edited"))?;
+            let mut table: toml::Table =
+                current.parse().with_context(|| format!("{filename} doesn't parse now, so it can't be edited"))?;
             for (key, value) in fields {
                 let value = match value {
                     Value::String(text) => text.clone(),
@@ -163,8 +161,7 @@ fn parse_action(context: &AgentContext, action: &Value) -> anyhow::Result<Option
                 }
             }
             let text = toml::to_string(&table)?;
-            let card = Card::from_toml(&text)
-                .with_context(|| format!("The edited {filename} isn't a valid card"))?;
+            let card = Card::from_toml(&text).with_context(|| format!("The edited {filename} isn't a valid card"))?;
             Ok(changed(context, path, card.to_toml()))
         }
         "open" => Ok(Some(AgentAction::Open(card_path(context, filename)?))),
@@ -194,11 +191,7 @@ fn card_path(context: &AgentContext, filename: &str) -> anyhow::Result<PathBuf> 
     if name.is_empty() || name.contains(['/', '\\']) || name.starts_with('.') {
         bail!("“{filename}” isn't a card file name");
     }
-    let name = if name.ends_with(".toml") {
-        name.to_string()
-    } else {
-        format!("{name}.toml")
-    };
+    let name = if name.ends_with(".toml") { name.to_string() } else { format!("{name}.toml") };
     let path = context.root.join(project::CARDS_DIR).join(name);
     if !path.exists() {
         bail!("There is no card file {filename}");
@@ -272,10 +265,7 @@ mod tests {
             "name = \"Ember Hound\"\nmana_cost = \"{1}{R}\"\nart = \"art/hound.png\"\n# a note\nwatermark = \"x\"\n",
         )
         .unwrap();
-        let context = AgentContext {
-            root: dir.path().to_path_buf(),
-            ..Default::default()
-        };
+        let context = AgentContext { root: dir.path().to_path_buf(), ..Default::default() };
         (dir, context)
     }
 
@@ -340,9 +330,7 @@ mod tests {
 {"actions": [{"type": "update_card", "filename": "ember_hound.toml", "toml": "name = \"Ember Hound\"\npower = \"3\"\nwatermark = \"\""}]}
 ```"#;
         let reply = parse_reply(&context, answer);
-        let [AgentAction::UpdateCard { text, .. }] = reply.actions.as_slice() else {
-            panic!("{reply:?}")
-        };
+        let [AgentAction::UpdateCard { text, .. }] = reply.actions.as_slice() else { panic!("{reply:?}") };
         assert!(text.contains("mana_cost = \"{1}{R}\""), "kept: {text}");
         assert!(text.contains("power = \"3\""));
         assert!(!text.contains("watermark"), "emptied fields go: {text}");

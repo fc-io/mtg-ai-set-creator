@@ -28,11 +28,7 @@ use super::{AgentBackend, AgentReply, AgentRequest, actions, prompt};
 
 /// Where `codex` is often installed, for when the app is started from
 /// Finder with a short `PATH`.
-const KNOWN_PLACES: [&str; 3] = [
-    "~/.bun/bin/codex",
-    "/opt/homebrew/bin/codex",
-    "/usr/local/bin/codex",
-];
+const KNOWN_PLACES: [&str; 3] = ["~/.bun/bin/codex", "/opt/homebrew/bin/codex", "/usr/local/bin/codex"];
 
 /// Added to the shared system prompt: Codex is an agent with a shell, which
 /// it doesn't need here.
@@ -52,11 +48,7 @@ impl CodexCliBackend {
             .ok()
             .map(|model| model.trim().to_string())
             .filter(|model| !model.is_empty());
-        Some(Self {
-            name: format!("Codex CLI · {}", model.as_deref().unwrap_or("default")),
-            bin,
-            model,
-        })
+        Some(Self { name: format!("Codex CLI · {}", model.as_deref().unwrap_or("default")), bin, model })
     }
 }
 
@@ -73,12 +65,7 @@ impl AgentBackend for CodexCliBackend {
         let bin = self.bin.clone();
         let model = self.model.clone();
         async move {
-            let AgentRequest {
-                context,
-                message,
-                history,
-                stream,
-            } = request;
+            let AgentRequest { context, message, history, stream } = request;
             let input = prompt::user_prompt(&context, &history, &message);
             let answer = run(&bin, model.as_deref(), &context.root, input, stream).await?;
             Ok(actions::parse_reply(&context, &answer))
@@ -107,9 +94,9 @@ const DISABLED_FEATURES: [&str; 9] = [
 /// else `~/.codex/config.toml`), so each can be turned off: `-c
 /// mcp_servers={}` merges with the config instead of replacing it.
 pub(crate) fn configured_mcp_servers() -> Vec<String> {
-    let home = std::env::var_os("CODEX_HOME").map(PathBuf::from).or_else(|| dirs::home_dir().map(|home| home.join(".codex")));
-    let Some(text) = home.and_then(|home| std::fs::read_to_string(home.join("config.toml")).ok())
-    else {
+    let home =
+        std::env::var_os("CODEX_HOME").map(PathBuf::from).or_else(|| dirs::home_dir().map(|home| home.join(".codex")));
+    let Some(text) = home.and_then(|home| std::fs::read_to_string(home.join("config.toml")).ok()) else {
         return Vec::new();
     };
     mcp_server_names(&text)
@@ -222,35 +209,31 @@ async fn run(
     let guard = KillOnDrop(child.clone());
 
     let (done_tx, done_rx) = oneshot::channel();
-    std::thread::Builder::new()
-        .name("codex-cli".into())
-        .spawn(move || {
-            let result = (|| {
-                stdin.write_all(input.as_bytes())?;
-                drop(stdin);
-                let mut events = Events::default();
-                for line in BufReader::new(stdout).lines() {
-                    let Ok(event) = serde_json::from_str::<Value>(&line?) else {
-                        continue;
-                    };
-                    if let Some(message) = events.take(&event) {
-                        if let Some(stream) = &stream {
-                            stream.unbounded_send(message).ok();
-                        }
+    std::thread::Builder::new().name("codex-cli".into()).spawn(move || {
+        let result = (|| {
+            stdin.write_all(input.as_bytes())?;
+            drop(stdin);
+            let mut events = Events::default();
+            for line in BufReader::new(stdout).lines() {
+                let Ok(event) = serde_json::from_str::<Value>(&line?) else {
+                    continue;
+                };
+                if let Some(message) = events.take(&event) {
+                    if let Some(stream) = &stream {
+                        stream.unbounded_send(message).ok();
                     }
                 }
-                let mut errors = String::new();
-                stderr.read_to_string(&mut errors).ok();
-                if let Some(mut child) = child.lock().ok().and_then(|mut child| child.take()) {
-                    child.wait().ok();
-                }
-                events.finish(&errors)
-            })();
-            done_tx.send(result).ok();
-        })?;
-    let answer = done_rx
-        .await
-        .map_err(|_| anyhow!("the Codex CLI thread stopped"))?;
+            }
+            let mut errors = String::new();
+            stderr.read_to_string(&mut errors).ok();
+            if let Some(mut child) = child.lock().ok().and_then(|mut child| child.take()) {
+                child.wait().ok();
+            }
+            events.finish(&errors)
+        })();
+        done_tx.send(result).ok();
+    })?;
+    let answer = done_rx.await.map_err(|_| anyhow!("the Codex CLI thread stopped"))?;
     drop(guard);
     answer
 }
@@ -340,7 +323,9 @@ mod tests {
         let instructions = args.iter().find_map(|arg| arg.strip_prefix("developer_instructions=")).unwrap();
         let parsed: toml::Value = toml::from_str(&format!("x = {instructions}")).unwrap();
         assert!(parsed["x"].as_str().unwrap().starts_with(prompt::SYSTEM_PROMPT));
-        assert!(super::args(Some("gpt-5"), Path::new("/tmp"), Vec::new()).windows(2).any(|pair| pair == ["-m", "gpt-5"]));
+        assert!(
+            super::args(Some("gpt-5"), Path::new("/tmp"), Vec::new()).windows(2).any(|pair| pair == ["-m", "gpt-5"])
+        );
     }
 
     #[test]

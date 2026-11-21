@@ -88,9 +88,8 @@ pub fn init(cx: &mut App) {
 /// in device pixels, and the width in points that gives exactly that.
 pub fn pixel_size(width: Pixels, scale_factor: f32) -> (u32, u32, Pixels) {
     let w = (f32::from(width) * scale_factor).round().max(1.) as u32;
-    let h = (w as f32 * card_render::Layout::m15().height as f32
-        / card_render::Layout::m15().width as f32)
-        .round() as u32;
+    let h =
+        (w as f32 * card_render::Layout::m15().height as f32 / card_render::Layout::m15().width as f32).round() as u32;
     (w, h, px(w as f32 / scale_factor))
 }
 
@@ -109,10 +108,7 @@ pub fn corner_radius(width: Pixels) -> Pixels {
 /// have to be enlarged by more than a little.
 fn options_for(pixels: u32) -> RenderOptions {
     let canonical = card_render::Layout::m15().width;
-    RenderOptions {
-        scale: if pixels as f32 > canonical as f32 * 1.1 { 2 } else { 1 },
-        ..Default::default()
-    }
+    RenderOptions { scale: if pixels as f32 > canonical as f32 * 1.1 { 2 } else { 1 }, ..Default::default() }
 }
 
 /// `card` as an image `width` points wide with rounded corners. `slot`
@@ -165,10 +161,7 @@ pub fn view_with_art(
         } else {
             let start = !state.pending.contains(&wanted)
                 && !state.busy.contains(&slot)
-                && state
-                    .failed
-                    .get(&key)
-                    .is_none_or(|at| at.elapsed() > RETRY_FAILED);
+                && state.failed.get(&key).is_none_or(|at| at.elapsed() > RETRY_FAILED);
             if start {
                 state.pending.insert(wanted);
                 state.busy.insert(slot.clone());
@@ -186,11 +179,7 @@ pub fn view_with_art(
                 });
             }
             // Until it's ready, what this view showed before.
-            state
-                .slots
-                .get(&slot)
-                .and_then(|old| state.sized.get(old))
-                .map(|sized| sized.image.clone())
+            state.slots.get(&slot).and_then(|old| state.sized.get(old)).map(|sized| sized.image.clone())
         };
         (image, std::mem::take(&mut state.to_drop), job)
     };
@@ -215,11 +204,7 @@ fn finish(
         job.spawn(cx);
     }
     match image {
-        Some(image) => img(image)
-            .w(width)
-            .h(height)
-            .rounded(corner_radius(width))
-            .into_any_element(),
+        Some(image) => img(image).w(width).h(height).rounded(corner_radius(width)).into_any_element(),
         None => placeholder(card, width, height).into_any_element(),
     }
 }
@@ -251,12 +236,7 @@ impl State {
             self.to_drop.push(old.image);
         }
         while self.sized_bytes > SIZED_BUDGET && self.sized.len() > 1 {
-            let oldest = *self
-                .sized
-                .iter()
-                .min_by_key(|(_, sized)| sized.used)
-                .map(|(key, _)| key)
-                .expect("not empty");
+            let oldest = *self.sized.iter().min_by_key(|(_, sized)| sized.used).map(|(key, _)| key).expect("not empty");
             self.evict(&oldest);
         }
     }
@@ -338,10 +318,7 @@ impl Job {
         let full = match self.full {
             Some(full) => full,
             None => {
-                let cached = self
-                    .disk
-                    .as_deref()
-                    .and_then(|dir| store::load_disk(dir, &self.key, full_size));
+                let cached = self.disk.as_deref().and_then(|dir| store::load_disk(dir, &self.key, full_size));
                 let full = match cached {
                     Some(image) => {
                         from = "disk";
@@ -359,10 +336,7 @@ impl Job {
                                 image
                             }
                             Err(err) => {
-                                return Made {
-                                    full: None,
-                                    sized: Err(err),
-                                };
+                                return Made { full: None, sized: Err(err) };
                             }
                         }
                     }
@@ -389,10 +363,7 @@ impl Job {
             ));
         }
         let frame = image::Frame::new(sized);
-        Made {
-            full: new_full,
-            sized: Ok(RenderImage::new(vec![frame])),
-        }
+        Made { full: new_full, sized: Ok(RenderImage::new(vec![frame])) }
     }
 }
 
@@ -430,11 +401,5 @@ pub fn placeholder(card: &Card, width: Pixels, height: Pixels) -> impl IntoEleme
         .overflow_hidden()
         .bg(rgb((r << 16) | (g << 8) | b))
         .p(px(3.) * scale)
-        .child(
-            div()
-                .bg(rgb(0x000000))
-                .text_color(rgb(0xffffff))
-                .text_size(px(5.) * scale)
-                .child(card.name.clone()),
-        )
+        .child(div().bg(rgb(0x000000)).text_color(rgb(0xffffff)).text_size(px(5.) * scale).child(card.name.clone()))
 }

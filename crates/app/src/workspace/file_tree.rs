@@ -9,9 +9,9 @@
 use std::path::{Path, PathBuf};
 
 use card::Card;
+use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
-use gpui_kit::component::Sizable as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -71,9 +71,7 @@ impl Workspace {
                 self.refresh_entries_from(cx);
                 self.open_path(path, window, cx);
                 if let Some(tab) = self.active_card_tab().cloned() {
-                    tab.update(cx, |tab, cx| {
-                        tab.set_view(crate::card_tab::CardView::Toml, window, cx)
-                    });
+                    tab.update(cx, |tab, cx| tab.set_view(crate::card_tab::CardView::Toml, window, cx));
                 }
             }
             Err(err) => self.notice = Some(format!("Couldn't create a card: {err}").into()),
@@ -92,11 +90,7 @@ impl Workspace {
                 .unwrap_or_else(|_| file_name(&path).trim_end_matches(".toml").to_string());
             let name = format!("{name} Copy");
             let text = files::set_string_field(&text, "name", &name);
-            let text = files::set_string_field(
-                &text,
-                "collector_number",
-                &files::next_collector_number(&root),
-            );
+            let text = files::set_string_field(&text, "collector_number", &files::next_collector_number(&root));
             let copy = files::new_card_path(&root, &name);
             files::atomic_write(&copy, &text)?;
             Ok(copy)
@@ -119,12 +113,10 @@ impl Workspace {
             path.file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default()
         };
         let input = cx.new(|cx| InputState::new(window, cx).default_value(stem));
-        let subscription = cx.subscribe_in(&input, window, |this, _, event: &InputEvent, window, cx| {
-            match event {
-                InputEvent::PressEnter { .. } => this.finish_rename(true, window, cx),
-                InputEvent::Blur => this.finish_rename(false, window, cx),
-                _ => {}
-            }
+        let subscription = cx.subscribe_in(&input, window, |this, _, event: &InputEvent, window, cx| match event {
+            InputEvent::PressEnter { .. } => this.finish_rename(true, window, cx),
+            InputEvent::Blur => this.finish_rename(false, window, cx),
+            _ => {}
         });
         input.update(cx, |input, cx| input.focus(window, cx));
         self.renaming = Some((path, input, subscription));
@@ -139,9 +131,7 @@ impl Workspace {
         if commit && !new_name.trim().is_empty() && !files::is_card_file(&path) {
             self.rename_project_file(&path, &new_name, window, cx);
         } else if commit && !new_name.trim().is_empty() {
-            if let Some(TabItem::Card(tab)) =
-                self.tabs.iter().find(|tab| tab.path(cx) == path.as_path())
-            {
+            if let Some(TabItem::Card(tab)) = self.tabs.iter().find(|tab| tab.path(cx) == path.as_path()) {
                 tab.update(cx, |tab, cx| tab.write_now(cx));
             }
             match files::rename_card_file(&path, &new_name) {
@@ -475,25 +465,19 @@ impl Workspace {
                         )
                     }),
             )
-            .child(
-                div()
-                    .id("file-tree")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .py_1()
-                    .children(rows)
-                    .when(matches == Some(0), |el| {
-                        el.child(
-                            div()
-                                .px_3()
-                                .py_2()
-                                .text_size(theme::TEXT_UI_SM_SIZE)
-                                .text_color(colors.text_placeholder)
-                                .child("No files match"),
-                        )
-                    }),
-            )
+            .child(div().id("file-tree").flex_1().min_h_0().overflow_y_scroll().py_1().children(rows).when(
+                matches == Some(0),
+                |el| {
+                    el.child(
+                        div()
+                            .px_3()
+                            .py_2()
+                            .text_size(theme::TEXT_UI_SM_SIZE)
+                            .text_color(colors.text_placeholder)
+                            .child("No files match"),
+                    )
+                },
+            ))
             .child(
                 div()
                     .id("tree-archive")

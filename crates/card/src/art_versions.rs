@@ -85,10 +85,7 @@ pub fn primary_art(root: &Path, card: &Card) -> Option<String> {
     if let Some(art) = explicit_art(card) {
         return Some(art.to_string());
     }
-    matched_versions(&ArtIndex::cached(root), card)
-        .into_iter()
-        .next()
-        .map(|version| version.path)
+    matched_versions(&ArtIndex::cached(root), card).into_iter().next().map(|version| version.path)
 }
 
 /// The number of the version the card shows, among `versions`.
@@ -127,27 +124,14 @@ pub fn art_for_copy(printed: &[String], copy: usize) -> Option<&str> {
 /// and extension.
 fn folder_and_base(art: &str) -> (String, String, String) {
     let path = Path::new(art);
-    let folder = path
-        .parent()
-        .map(|dir| dir.to_string_lossy().replace('\\', "/"))
-        .unwrap_or_default();
-    let stem = path
-        .file_stem()
-        .map(|stem| stem.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let ext = path
-        .extension()
-        .map(|ext| ext.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "png".into());
+    let folder = path.parent().map(|dir| dir.to_string_lossy().replace('\\', "/")).unwrap_or_default();
+    let stem = path.file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default();
+    let ext = path.extension().map(|ext| ext.to_string_lossy().into_owned()).unwrap_or_else(|| "png".into());
     (folder, split_version(&stem).0.to_string(), ext)
 }
 
 fn join(folder: &str, file: &str) -> String {
-    if folder.is_empty() {
-        file.to_string()
-    } else {
-        format!("{folder}/{file}")
-    }
+    if folder.is_empty() { file.to_string() } else { format!("{folder}/{file}") }
 }
 
 /// Every version of the art at `art` (relative to `root`) on disk: the
@@ -174,21 +158,13 @@ pub fn next_version_path(root: &Path, art: &str) -> String {
 /// `art/serra_angel.png`, 3, `png` is `art/serra_angel-3.png`.
 pub fn numbered_path(art: &str, number: u32, ext: &str) -> String {
     let (folder, base, _) = folder_and_base(art);
-    let file = if number <= 1 {
-        format!("{base}.{ext}")
-    } else {
-        format!("{base}-{number}.{ext}")
-    };
+    let file = if number <= 1 { format!("{base}.{ext}") } else { format!("{base}-{number}.{ext}") };
     join(&folder, &file)
 }
 
 /// The highest version number of the art at `art` on disk (1 if none).
 pub fn highest_version(root: &Path, art: &str) -> u32 {
-    art_versions(root, art)
-        .iter()
-        .map(|version| version.number)
-        .max()
-        .unwrap_or(1)
+    art_versions(root, art).iter().map(|version| version.number).max().unwrap_or(1)
 }
 
 /// The version-1 path new versions of the card's art are numbered after
@@ -283,17 +259,9 @@ pub fn adopt_art_text(root: &Path, text: &str, path: &str) -> anyhow::Result<Str
 /// The version numbers printed: `printed_art`'s that exist, else the one
 /// shown.
 pub fn printed_numbers(card: &Card, versions: &[ArtVersion]) -> Vec<u32> {
-    let printed: Vec<u32> = card
-        .printed_art
-        .iter()
-        .copied()
-        .filter(|number| versions.iter().any(|v| v.number == *number))
-        .collect();
-    if printed.is_empty() {
-        primary_number(card, versions).into_iter().collect()
-    } else {
-        printed
-    }
+    let printed: Vec<u32> =
+        card.printed_art.iter().copied().filter(|number| versions.iter().any(|v| v.number == *number)).collect();
+    if printed.is_empty() { primary_number(card, versions).into_iter().collect() } else { printed }
 }
 
 /// The card file `text` with version `number` printed or not, toggled:

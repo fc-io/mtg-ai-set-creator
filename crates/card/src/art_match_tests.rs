@@ -101,10 +101,7 @@ fn indexes_the_art_folder() {
             (10, "art/SERRA ANGEL - 10.jpeg"),
         ]
     );
-    assert_eq!(
-        index.duplicates("serra angel"),
-        [(1, vec!["art/serra_angel-1.webp", "art/serra_angel.png"])]
-    );
+    assert_eq!(index.duplicates("serra angel"), [(1, vec!["art/serra_angel-1.webp", "art/serra_angel.png"])]);
     assert_eq!(index.versions("jace the mind sculptor").len(), 1);
     assert!(index.versions("").is_empty());
     assert!(index.versions("shivan dragon").is_empty());

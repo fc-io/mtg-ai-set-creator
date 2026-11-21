@@ -169,8 +169,7 @@ pub fn limited_entries(cards: &[(String, Option<Card>)], counts: &LimitedCounts)
     });
     let mut entries: Vec<Entry> =
         readable.into_iter().map(|(name, card)| Entry::new(name.clone(), counts.of(card))).collect();
-    let mut unreadable: Vec<&String> =
-        cards.iter().filter(|(_, card)| card.is_none()).map(|(name, _)| name).collect();
+    let mut unreadable: Vec<&String> = cards.iter().filter(|(_, card)| card.is_none()).map(|(name, _)| name).collect();
     unreadable.sort();
     entries.extend(unreadable.into_iter().map(|name| Entry::new(name.clone(), 0)));
     entries
@@ -266,9 +265,7 @@ pub fn apply(text: &str, summary: &LimitedSummary) -> Result<String, String> {
 
 /// The `[limited]` table as written fresh.
 pub(super) fn limited_table(counts: &LimitedCounts) -> String {
-    let mut text = String::from(
-        "\n# Copies per rarity for \"Limited default\" (docs/pickorder.md).\n[limited]\n",
-    );
+    let mut text = String::from("\n# Copies per rarity for \"Limited default\" (docs/pickorder.md).\n[limited]\n");
     for key in LimitedCounts::KEYS {
         text.push_str(&format!("{key} = {}\n", counts.get(key)));
     }

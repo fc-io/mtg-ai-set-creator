@@ -41,11 +41,7 @@ fn scene(card: &Card) -> String {
 pub fn art_prompt(card: &Card, set: &SetMeta) -> String {
     let style = set.art_style.trim();
     let style = if style.is_empty() { DEFAULT_STYLE } else { style };
-    let shape = if aspect(card) >= 1.1 {
-        "Wide landscape composition"
-    } else {
-        "Tall portrait composition"
-    };
+    let shape = if aspect(card) >= 1.1 { "Wide landscape composition" } else { "Tall portrait composition" };
     format!(
         "{}. {}. {shape}, the subject clearly readable when small. {NO_TEXT}",
         scene(card),
@@ -55,13 +51,7 @@ pub fn art_prompt(card: &Card, set: &SetMeta) -> String {
 
 /// The request for `n` images of `card`'s art.
 pub fn request(card: &Card, set: &SetMeta, n: u32) -> ArtRequest {
-    ArtRequest {
-        prompt: art_prompt(card, set),
-        aspect: aspect(card),
-        n,
-        seed: card.name.clone(),
-        frame: card.frame(),
-    }
+    ArtRequest { prompt: art_prompt(card, set), aspect: aspect(card), n, seed: card.name.clone(), frame: card.frame() }
 }
 
 #[cfg(test)]
@@ -74,10 +64,7 @@ mod tests {
             "name = \"Ember Hound\"\ntype_line = \"Creature — Elemental Dog\"\nart_prompt = \"A hound of living embers.\"",
         )
         .unwrap();
-        let set = SetMeta {
-            art_style: "Watercolour, muted palette".into(),
-            ..Default::default()
-        };
+        let set = SetMeta { art_style: "Watercolour, muted palette".into(), ..Default::default() };
         let prompt = art_prompt(&card, &set);
         assert!(prompt.starts_with("A hound of living embers. Watercolour, muted palette. Wide landscape"), "{prompt}");
         assert!(prompt.contains("No text"));
@@ -86,8 +73,13 @@ mod tests {
 
     #[test]
     fn falls_back_to_the_card_and_follows_its_frame() {
-        let card = Card::from_toml("name = \"Ajani\"\ntype_line = \"Legendary Planeswalker — Ajani\"\nflavor_text = \"Roar.\"").unwrap();
-        assert!(art_prompt(&card, &SetMeta::default()).starts_with("Ajani, a Legendary Planeswalker — Ajani. Mood: Roar."));
+        let card = Card::from_toml(
+            "name = \"Ajani\"\ntype_line = \"Legendary Planeswalker — Ajani\"\nflavor_text = \"Roar.\"",
+        )
+        .unwrap();
+        assert!(
+            art_prompt(&card, &SetMeta::default()).starts_with("Ajani, a Legendary Planeswalker — Ajani. Mood: Roar.")
+        );
         let walker = aspect(&card);
         let bolt = aspect(&Card::named("Bolt"));
         assert!((bolt - 632. / 468.).abs() < 0.01, "{bolt}");

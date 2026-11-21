@@ -8,8 +8,8 @@
 
 use std::path::PathBuf;
 
-use card::archive::{Archive, Entry, Kind};
 use card::Card;
+use card::archive::{Archive, Entry, Kind};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -79,7 +79,9 @@ impl ArchiveView {
         let frame = div().w(THUMB_WIDTH).h(THUMB_WIDTH * 1.4).flex_none().flex().items_center().justify_center();
         if let Some(card) = &self.cards[ix] {
             let slot = format!("archive:{}", entry.id);
-            return frame.child(crate::card_image::view(card, &set, &root, THUMB_WIDTH, slot, window, cx)).into_any_element();
+            return frame
+                .child(crate::card_image::view(card, &set, &root, THUMB_WIDTH, slot, window, cx))
+                .into_any_element();
         }
         if card::art_versions::is_image(&file) {
             return frame
@@ -150,10 +152,11 @@ impl Render for ArchiveView {
                             .gap_1()
                             .child(div().text_size(theme::TEXT_UI_SIZE).text_color(colors.text).child(name))
                             .child(
-                                div()
-                                    .text_size(theme::TEXT_UI_SM_SIZE)
-                                    .text_color(colors.text_muted)
-                                    .child(format!("{} · was {}", entry.kind.label(), entry.original)),
+                                div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_muted).child(format!(
+                                    "{} · was {}",
+                                    entry.kind.label(),
+                                    entry.original
+                                )),
                             )
                             .child(
                                 div()
@@ -175,14 +178,21 @@ impl Render for ArchiveView {
                             ))
                             .when(is_card, |el| {
                                 let id = id.clone();
-                                el.child(button(SharedString::from(format!("restore-open-{id}")), "Restore and Open", cx).on_click(
-                                    cx.listener(move |_, _, _, cx| cx.emit(ArchiveEvent::Restore { id: id.clone(), open: true })),
-                                ))
+                                el.child(
+                                    button(SharedString::from(format!("restore-open-{id}")), "Restore and Open", cx)
+                                        .on_click(cx.listener(move |_, _, _, cx| {
+                                            cx.emit(ArchiveEvent::Restore { id: id.clone(), open: true })
+                                        })),
+                                )
                             })
                             .child(
                                 button(SharedString::from(format!("trash-{id}")), "Delete for Good", cx)
                                     .text_color(colors.error)
-                                    .on_click(cx.listener(move |_, _, _, cx| cx.emit(ArchiveEvent::DeleteForGood(id.clone())))),
+                                    .on_click(
+                                        cx.listener(move |_, _, _, cx| {
+                                            cx.emit(ArchiveEvent::DeleteForGood(id.clone()))
+                                        }),
+                                    ),
                             ),
                     )
                     .into_any_element()

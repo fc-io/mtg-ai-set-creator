@@ -58,7 +58,9 @@ impl Workspace {
             .art_jobs
             .iter()
             .flat_map(|job| &job.targets)
-            .filter(|target| art_versions::numbered_path(target, 1, "png") == art_versions::numbered_path(&base, 1, "png"))
+            .filter(|target| {
+                art_versions::numbered_path(target, 1, "png") == art_versions::numbered_path(&base, 1, "png")
+            })
             .filter_map(|target| {
                 let stem = Path::new(target).file_stem()?.to_str()?;
                 Some(art_versions::split_version(stem).1)
@@ -68,10 +70,10 @@ impl Workspace {
             Some(reserved) => art_versions::next_card_version(&root, &card).max(reserved + 1),
             None => art_versions::next_card_version(&root, &card),
         };
-        let targets: Vec<String> = (first..first + n)
-            .map(|number| art_versions::numbered_path(&base, number, "png"))
-            .collect();
-        let has_real_art = art_versions::primary_art(&root, &card).is_some_and(|art| !art::is_placeholder(&root.join(art)));
+        let targets: Vec<String> =
+            (first..first + n).map(|number| art_versions::numbered_path(&base, number, "png")).collect();
+        let has_real_art =
+            art_versions::primary_art(&root, &card).is_some_and(|art| !art::is_placeholder(&root.join(art)));
 
         let set = self.project.read(cx).set.clone();
         let request = crate::art::prompt::request(&card, &set, n);
@@ -81,18 +83,9 @@ impl Workspace {
         let card_path = path.to_path_buf();
         let task = cx.spawn_in(window, async move |this, cx| {
             let result = generate.await;
-            this.update_in(cx, |this, window, cx| {
-                this.finish_art_job(id, result, has_real_art, window, cx)
-            })
-            .ok();
+            this.update_in(cx, |this, window, cx| this.finish_art_job(id, result, has_real_art, window, cx)).ok();
         });
-        self.art_jobs.push(ArtJob {
-            id,
-            card: card_path,
-            targets,
-            error: None,
-            task: Some(task),
-        });
+        self.art_jobs.push(ArtJob { id, card: card_path, targets, error: None, task: Some(task) });
         self.sync_art_jobs(cx);
         Ok(id)
     }
