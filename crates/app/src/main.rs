@@ -43,7 +43,12 @@ fn project_root() -> PathBuf {
             PathBuf::from("examples/sample-set")
         }
     });
+    // A new set (no `cards/` yet) starts with its pick order.
+    let new_set = !root.join(card::project::CARDS_DIR).exists();
     std::fs::create_dir_all(root.join(card::project::CARDS_DIR)).ok();
+    if new_set {
+        card::pickorder::create(&root).ok();
+    }
     root.canonicalize().unwrap_or(root)
 }
 

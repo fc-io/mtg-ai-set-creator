@@ -166,3 +166,11 @@ fn a_one_line_array_becomes_one_item_per_line() {
     let text = edit("cards = [\"4 a\", \"2 b\"] # all\n", |entries| entries.reverse()).unwrap();
     assert_eq!(text, "cards = [\n  \"2 b\",\n  \"4 a\",\n] # all\n");
 }
+
+#[test]
+fn a_new_sets_empty_list_takes_its_first_cards() {
+    let empty = PickOrder::default_for(&[]).to_toml();
+    assert!(empty.contains("cards = [\n]\n"), "{empty}");
+    let text = sync(&empty, &names(&["first"])).unwrap();
+    assert!(text.contains("cards = [\n  \"4 first\",\n]\n"), "{text}");
+}

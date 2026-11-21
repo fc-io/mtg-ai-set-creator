@@ -52,9 +52,10 @@ renames cards it moves the comment with it.
 Without `pickorder.toml` the order is every card in `cards/` by file name,
 4 copies each, which is also what printing uses. The file is written:
 
-- when a set is created (`card::pickorder::create`, called by project
-  initialisation), and by **Create pick order** (the Pick Order tab and the
-  set overview) for a set without one;
+- when a set is created (`card::pickorder::create`: the app calls it when
+  it opens a folder with no `cards/` yet, and project initialisation
+  should too), and when the Pick Order tab is opened (`⌘⇧R`, the
+  overview's "Pick order", File → Pick Order) for a set without one;
 - **Reset to default (4× by name)** in the Pick Order tab writes the
   default list again (the `[print]` settings stay).
 
