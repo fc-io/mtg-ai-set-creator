@@ -1,5 +1,6 @@
 //! The card tab's sidebar, right of the preview, as Zed's panels look: the
-//! commands that work on the card, each with its shortcut, and the
+//! card's lints with their fixes ([`super::lints`]), the commands that
+//! work on the card, each with its shortcut, and the
 //! versions of its art ([`super::art_versions`]). A click emits a
 //! [`CardCommand`], which the workspace carries out. Whether it is open is
 //! shared by every card tab ([`SidebarOpen`], `⌘⇧K`); the TOML view hides it.
@@ -50,7 +51,13 @@ pub enum CardCommand {
 impl EventEmitter<CardCommand> for CardTab {}
 
 /// The agent's quick actions: a label and the prompt it sends.
-const AGENT_PROMPTS: [(&str, &str); 4] = [
+const AGENT_PROMPTS: [(&str, &str); 5] = [
+    (
+        "Fix lint issues",
+        "Fix this card's lint issues (listed in the prompt under the open card): rewrite its \
+         fields in modern Oracle templating and the card format, keeping its design. Skip \
+         lints that would change what the card does, and say which.",
+    ),
     (
         "Write flavor text",
         "Write flavor text for this card: one or two evocative sentences that fit its name, \
@@ -104,6 +111,7 @@ impl CardTab {
             .bg(colors.panel_background)
             .border_l_1()
             .border_color(colors.border)
+            .child(self.render_lints(cx))
             .child(self.section("View", view, cx))
             .child(self.section("Card", card, cx))
             .child(self.section("Agent", agent, cx))

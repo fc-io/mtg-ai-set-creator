@@ -97,7 +97,14 @@ pub fn apply_fix(text: &str, fix: &Fix) -> anyhow::Result<String> {
             Some(value) => match doc.get_mut(edit.field) {
                 Some(toml_edit::Item::Value(old)) => {
                     let decor = old.decor().clone();
-                    let mut new = toml_edit::Value::from(value.as_str());
+                    // Keep the old style: a one-line string stays one line.
+                    let repr = old.to_string();
+                    let multiline = repr.trim_start().starts_with("\"\"\"") || repr.trim_start().starts_with("'''");
+                    let mut new = if multiline {
+                        toml_edit::Value::from(value.as_str())
+                    } else {
+                        basic_string(value).parse()?
+                    };
                     *new.decor_mut() = decor;
                     *old = new;
                 }
@@ -108,6 +115,24 @@ pub fn apply_fix(text: &str, fix: &Fix) -> anyhow::Result<String> {
         }
     }
     Ok(doc.to_string())
+}
+
+/// `value` as a one-line TOML basic string: `"Flying\nVigilance"`.
+fn basic_string(value: &str) -> String {
+    let mut out = String::from("\"");
+    for ch in value.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\t' => out.push_str("\\t"),
+            '\r' => out.push_str("\\r"),
+            ch if ch.is_control() => out.push_str(&format!("\\u{:04X}", ch as u32)),
+            ch => out.push(ch),
+        }
+    }
+    out.push('"');
+    out
 }
 
 /// The lines of `lints` for a prompt or a log: `error pt-missing: …`.

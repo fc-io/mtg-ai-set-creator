@@ -1,0 +1,104 @@
+//! The sidebar's "Lints": what `card::lint` finds in the card, worst
+//! first, each with its fix as a button. A fix changes only the fields it
+//! names in the TOML ([`card::lint::apply_fix`]), keeping the rest of the
+//! file as it is, and is written like any edit.
+
+use card::lint::{self, Fix, Lint, Severity};
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::*;
+
+use super::CardTab;
+use super::sidebar::section_header;
+use crate::theme;
+
+fn severity_color(severity: Severity, colors: &theme::ThemeColors) -> Hsla {
+    match severity {
+        Severity::Error => colors.error,
+        Severity::Warn => rgba(0xe5c07bff).into(),
+        Severity::Info => rgba(0x61afefff).into(),
+    }
+}
+
+impl CardTab {
+    /// The card's lints; none while its TOML doesn't parse.
+    pub fn lints(&self) -> Vec<Lint> {
+        self.card.as_ref().map(lint::lint).unwrap_or_default()
+    }
+
+    /// Applies `fix` to the tab's text.
+    fn apply_lint_fix(&mut self, fix: &Fix, window: &mut Window, cx: &mut Context<Self>) {
+        match lint::apply_fix(&self.text(cx), fix) {
+            Ok(text) => self.set_text(&text, window, cx),
+            Err(err) => eprintln!("mtg-ai-set-creator: can't apply \"{}\": {err}", fix.label),
+        }
+    }
+
+    pub(super) fn render_lints(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = theme::colors(cx);
+        let lints = self.lints();
+        let clean = lints.is_empty();
+        div()
+            .flex()
+            .flex_col()
+            .px_1()
+            .child(section_header("Lints", cx))
+            .when(clean, |el| {
+                el.child(
+                    div()
+                        .px_2()
+                        .text_size(theme::TEXT_UI_SM_SIZE)
+                        .text_color(rgba(0x98c379ff))
+                        .child(if self.card.is_some() { "✓ No lints" } else { "Fix the TOML first" }),
+                )
+            })
+            .children(lints.into_iter().enumerate().map(|(ix, lint)| {
+                let dot = severity_color(lint.severity, &colors);
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .px_2()
+                    .py_1()
+                    .text_size(theme::TEXT_UI_SM_SIZE)
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .gap_1p5()
+                            .child(div().flex_none().mt(px(4.)).size(px(7.)).rounded_full().bg(dot))
+                            .child(div().flex_1().min_w_0().text_color(colors.text).child(lint.message.clone())),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .flex_wrap()
+                            .items_center()
+                            .gap_x_2()
+                            .gap_y_0p5()
+                            .ml(px(13.))
+                            .when_some(lint.fix.clone(), |el, fix| {
+                                let label = format!("Fix: {}", fix.label);
+                                el.child(
+                                    div()
+                                        .id(("lint-fix", ix))
+                                        .px_1p5()
+                                        .py_0p5()
+                                        .rounded(px(4.))
+                                        .border_1()
+                                        .border_color(colors.border)
+                                        .bg(colors.element_background)
+                                        .text_color(colors.text)
+                                        .hover(|el| el.bg(colors.ghost_element_hover))
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(move |this, _, window, cx| {
+                                            this.apply_lint_fix(&fix, window, cx)
+                                        }))
+                                        .child(label),
+                                )
+                            })
+                            .child(div().text_color(colors.text_placeholder).child(lint.id)),
+                    )
+            }))
+    }
+}

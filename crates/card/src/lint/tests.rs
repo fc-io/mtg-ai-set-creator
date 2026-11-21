@@ -161,6 +161,11 @@ fn fixes_change_only_their_field() {
     assert_eq!(out, text.replace("Creature - Bear", "Creature — Bear"));
     let out = apply_fix(text, &find(&bear, "keywords-one-line").fix.unwrap()).unwrap();
     assert_eq!(out, text.replace("\"\"\"\nFlying\nVigilance\"\"\"", "\"Flying, vigilance\""));
+    let one_line = "name = \"Shivan\"\ntype_line = \"Creature — Dragon\"\nrules_text = \"Flying\\n{R}: Shivan gets +1/+0 \\\"now\\\".\" # note\npower = 5\ntoughness = 5\n";
+    let shivan = card(one_line);
+    let out = apply_fix(one_line, &find(&shivan, "self-name").fix.unwrap()).unwrap();
+    assert_eq!(out, one_line.replace("{R}: Shivan gets", "{R}: This creature gets"));
+    assert_eq!(card(&out).rules_text.as_deref(), Some("Flying\n{R}: This creature gets +1/+0 \"now\"."));
     let mut sorcery = bear.clone();
     sorcery.type_line = Some("Sorcery".into());
     let out = apply_fix(text, &find(&sorcery, "pt-non-creature").fix.unwrap()).unwrap();

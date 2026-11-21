@@ -29,9 +29,11 @@ follows them as they change.
 - A card tab shows that image (Preview, zoom 40–300%) or the card's TOML
   (`⌘E`). The preview follows the TOML as you type; invalid TOML is
   reported and the last good card stays on screen.
-- A Commands sidebar (`⌘⇧K`): zoom, duplicate, rename, move to Trash,
-  export as PNG, and agent quick actions (write flavor text, suggest an
-  art prompt, balance check, make a variant).
+- A Commands sidebar (`⌘⇧K`): the card's lints (modern templating, type
+  line, P/T, costs, keywords; `docs/set-format.md`) with one-click fixes
+  that change only the field they fix; zoom, duplicate, rename, move to
+  Trash, export as PNG, and agent quick actions (fix lint issues, write
+  flavor text, suggest an art prompt, balance check, make a variant).
 - A layout overlay (`⌥⌘⇧L`) outlines every box of the layout and
   onion-skins a reference scan over the card, for tuning the layout.
 - Rendered images are cached in memory and on disk, so a set opens with

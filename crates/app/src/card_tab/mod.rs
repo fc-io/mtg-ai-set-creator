@@ -21,6 +21,7 @@ use crate::theme;
 
 mod art_versions;
 mod editor;
+mod lints;
 pub mod overlay;
 pub mod sidebar;
 pub mod zoom;

@@ -59,12 +59,16 @@ lays it over the card at 50% opacity; `⌥[` and `⌥]` change that by 10%.
 ### The card sidebar
 
 Right of the preview, a card tab has a sidebar (toggled with `⌘⇧K` or the
-toolbar's "◨ Commands"; the TOML view hides it) listing what can be done
-with the card, with shortcuts: the view and zoom; Duplicate, Rename (in
+toolbar's "◨ Commands"; the TOML view hides it). At the top, "Lints"
+lists what `card::lint` finds in the card, worst first
+(`docs/set-format.md`, "Lints"); a lint with a fix has a button that
+applies it to the TOML, changing only the fields it names and keeping
+comments and the rest of the file (`card_tab/lints.rs`). Then it lists
+what can be done with the card, with shortcuts: the view and zoom; Duplicate, Rename (in
 the file tree), Move to Trash, Export as PNG (`export/images/<card>.png`,
 as Export Card Images draws it) and the set overview; and agent quick
-actions (Write flavor text, Suggest art prompt, Balance check, Make a
-variant), which send a prompt about the card to the agent panel. Under
+actions (Fix lint issues, Write flavor text, Suggest art prompt, Balance
+check, Make a variant), which send a prompt about the card to the agent panel. Under
 them, "Art versions" shows every version of the card's art
 (`art/<name>-<n>.<ext>`) as a thumbnail; a click makes it the card's art
 (only the `art` line changes), "+ Add version" copies the current art to
@@ -127,6 +131,7 @@ crates/
     ├── card_tab/        a tab on a TOML file: preview/TOML views, autosave
     │   ├── mod.rs       its state, preview and toolbar
     │   ├── sidebar.rs   the commands sidebar and CardCommand
+    │   ├── lints.rs     the sidebar's lints and their fix buttons
     │   ├── zoom.rs      the preview's shared zoom
     │   ├── overlay.rs   the layout overlay over the preview
     │   └── editor.rs    the TOML view
