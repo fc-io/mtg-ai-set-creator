@@ -92,6 +92,8 @@ toolbar switches between three views (`⌘E` goes round them):
   Remove missing, Add unlisted, Print…).
 - **Print preview**: the cards as Print… lays them out, page by page
   (`print::layout`: 9 a page, 3 × 3 row by row, each item `count` times,
+  its copies cycling through the card's printed art versions as in the
+  PDF,
   items with 0 copies or no readable card left out, as in the PDF), on
   the app's background without paper, bleed or crop marks; each page is
   labelled "Page 1 of 4 · A4", and the gap between cards follows
@@ -201,8 +203,12 @@ prints with the system dialog — print at **100% / actual size**, not
 
 - 9 cards a page, 3 × 3, centred, each exactly 63 × 88 mm.
 - The cards are `card_render`'s 1488 × 2078 renders, about 600 dpi at that
-  size, embedded once per card (copies reuse the image) as JPEG at
-  quality 92.
+  size, embedded once per card and art version (copies reuse the image)
+  as JPEG at quality 92.
+- A card with several printed art versions (`printed_art = [1, 3]`,
+  `docs/card-format.md`) cycles through them over its copies, in order:
+  4 copies are v1, v3, v1, v3 (`card::art_versions::art_for_copy`, which
+  the Print preview uses too).
 - Each page has a footer: the set's name and code, the page number and the
   paper.
 

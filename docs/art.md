@@ -1,8 +1,10 @@
 # Generated art
 
 A card's art can be drawn by an image model. Each image becomes a new
-version of the card's art (`art/<card>-<n>.png`, the "Art versions" in
+version of the card's art (`art/<card>-<n>.png`, named so it matches the
+card's name: `card::art_versions::version_base`; the "Art versions" in
 the card sidebar; see `docs/card-format.md`), so nothing is overwritten.
+A card with no art at all gets version 1, `art/<card>.png`.
 
 ## In the app
 
@@ -16,7 +18,7 @@ thumbnails. A failure shows its message in red above the tiles, and the
 tiles turn into "Failed"; a click dismisses them.
 
 A new version becomes the card's art only when the card has no real art
-yet: no `art`, a missing file, or placeholder art (`card::art::is_placeholder`:
+yet: no `art` and no image matching its name, a missing file, or placeholder art (`card::art::is_placeholder`:
 an image of exactly the placeholder's 548 × 400). Otherwise the card keeps
 its art, and a click on a thumbnail picks another.
 

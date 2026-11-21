@@ -81,6 +81,8 @@ message and, where the fix is clear, a fix that changes only the fields it
 names (`card::lint::apply_fix`, which keeps every other line of the file,
 comments included). The card tab shows a card's lints with their fixes;
 the overview badges cards that have any; the agent sees the open card's.
+The art lints read the disk (`card::lint::art`); the last two compare
+cards with each other, so only the set overview shows them.
 
 | Id | Severity | What | Fix |
 | --- | --- | --- | --- |
@@ -102,3 +104,9 @@ the overview badges cards that have any; the agent sees the open card's.
 | `reminder-text` | info | A non-evergreen keyword (prowess, scry, kicker, …) at common without reminder text | — |
 | `empty-rules` | warn | No rules text on an instant, sorcery, enchantment, non-creature artifact, planeswalker, battle or non-basic land | — |
 | `missing-art-prompt` | warn | No `art_prompt` (and no `card_image`) | — |
+| `no-art` | warn | No `art` and no image in `art/` matching the card's name (`docs/card-format.md`, "Art versions") | — |
+| `art-missing` | warn | `art` names a file that isn't there | — |
+| `art-duplicate-version` | warn | Two images are the same version of the card's art (`bolt.png` and `Bolt-1.jpg`) | — |
+| `printed-art-unknown` | warn | `printed_art` names a version with no image | — |
+| `art-key-shared` | warn | Two cards' names normalise to the same key, so they match the same images (set overview only) | — |
+| `art-unmatched` | info | An image in `art/` that matches no card and no card's `art` names (set overview only) | — |

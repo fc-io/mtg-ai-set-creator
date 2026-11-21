@@ -9,9 +9,9 @@ my-set/
 ├── cards/            # one card per file
 │   ├── serra_angel.toml
 │   └── …
-└── art/              # images the cards point at (any path in the folder works)
+└── art/              # images named after the cards (see "Art versions")
     ├── serra_angel.png
-    └── serra_angel-2.png # another version of its art (see "Art versions")
+    └── Serra Angel – 2.png # another version of its art
 ```
 
 Every `cards/*.toml` file is one card. File names don't matter to the app
@@ -64,7 +64,6 @@ border = "black"
 type_line = "Creature — Angel"
 rarity = "uncommon"
 collector_number = "002"
-art = "art/serra_angel.png"
 art_prompt = "A radiant armoured angel with vast white wings descending through golden clouds"
 artist = "Placeholder"
 rules_text = "Flying\nVigilance"
@@ -83,7 +82,8 @@ toughness = "4"
 | `rarity` | Set symbol colour | `common` (black), `uncommon` (silver), `rare` (gold), `mythic` (orange-red), `special` (purple). Default `common`. |
 | `set_symbol` | Set symbol | A path ending in `.svg` draws that symbol on this card instead of the set's `symbol`. |
 | `collector_number` | Bottom line | A string or a number. |
-| `art` | Art box | Image path relative to the project folder (PNG, JPEG, WebP, GIF). Missing files show `art_prompt` instead. |
+| `art` | Art box | Image path relative to the project folder (PNG, JPEG, WebP, GIF). Usually left out: the card shows the image in `art/` named after it (["Art versions"](#art-versions)); set it to show another version, or any image (it always wins). A missing file, or no matching image, shows `art_prompt` instead. |
+| `printed_art` | — | The art versions printed, by number: `[1, 3]`. A card's copies cycle through them in the PDF and the print preview (4 copies: v1, v3, v1, v3). Left out, only the art shown is printed. |
 | `card_image` | The whole card | A finished card image (a scan, an MSE or Card Conjurer export), relative to the project folder. When set, the renderer shows it scaled to the card's size (744 × 1039, rounded corners) instead of drawing a frame, and exports it as the card; use it for frames we don't draw (sagas, split cards, showcase frames). `art` stays the art window's picture. A missing file falls back to the drawn card. See `docs/card-rendering.md`. |
 | `art_prompt` | — | What an image generator should draw for `art`. |
 | `artist` | Bottom line | `Illus. <artist>`. |
@@ -103,21 +103,83 @@ rules_text = """
 
 ### Art versions
 
-A card can have several versions of its art, as files beside each other
-with the same name and a `-<number>` suffix:
+Art matches cards by name. Every image directly in `art/` (PNG, JPEG,
+WebP or GIF; subfolders aren't looked in) whose name matches a card's
+name is a version of that card's art, with a number from its suffix:
 
 ```
-art/serra_angel.png      # version 1 (no suffix)
-art/serra_angel-2.png    # version 2
-art/serra_angel-3.jpg    # version 3; any image format
+art/serra_angel.png        # version 1 (no suffix, or -1)
+art/Serra Angel – 2.png    # version 2: any dash, spaces or not
+art/SERRA ANGEL—3.jpg      # version 3, in any image format
 ```
 
-The card's `art` names the version it uses. The card tab's sidebar shows
-every version ("Art versions"); a click makes it the card's art, changing
-only the `art` line of the file, and "+ Add version" copies the current
-art to the next free number (`serra_angel-4.png`) and selects it — the
-place a generated image will go. Only numbers from 2 count as versions,
-so `angel-1.png` is a picture of its own (`card::art_versions`).
+A name and a file name (without its extension) match when their keys are
+equal. The key:
+
+1. **Split off a version suffix**: a dash at the end followed by digits,
+   with or without spaces (or `_`) around the dash. Any dash counts,
+   since nobody keeps to one: hyphen-minus `-`, hyphen `‐`, non-breaking
+   hyphen `‑`, figure dash `‒`, en dash `–`, em dash `—`, horizontal bar
+   `―`, minus sign `−`, small em dash `﹘`, small hyphen `﹣` and
+   fullwidth hyphen `－`. `Serra Angel – 2`, `serra_angel-2`,
+   `Serra Angel—3` and `Serra Angel -10` all have one. Without one the
+   file is version 1. Digits without a dash before them (`Serra Angel 2`)
+   aren't a suffix, nor is a dash with nothing before it (`-3`), nor
+   `-0`. `-1` is version 1 written out; leading zeros are ignored
+   (`-02` is 2).
+2. **Normalise what's left**: `_` counts as a space (so snake_case files
+   like `jace_the_mind_sculptor.png` match), every character that isn't
+   an ASCII letter `A`–`Z`, `a`–`z` or a space is dropped (`Jace, the
+   Mind Sculptor` → `Jace the Mind Sculptor`, `Lim-Dûl's Vault` →
+   `LimDls Vault`, `Æther Vial` → `ther Vial`, `Borrowing 100,000
+   Arrows` → `Borrowing Arrows`), runs of spaces become one, the ends are
+   trimmed, and case is ignored.
+
+So `Niv-Mizzet, Parun.png` and `nivmizzet_parun.png` are Niv-Mizzet's art,
+but `niv_mizzet_parun.png` is not (`niv mizzet parun` ≠ `nivmizzet
+parun`). A card's name is keyed the same way (a version suffix on a name
+is ignored). Renaming a card matches it again at once. The code is
+`card::art_match`; `card::art_versions` builds on it.
+
+- **The art shown** (the preview, exports, version 1 of the print) is
+  the card's `art` if it has one, else its lowest-numbered version. An
+  `art` that names a file matching the card is one of its versions; one
+  that names another file (an older set's `art/angel.png` on "Serra
+  Angel") still works, and then the card's versions are the files beside
+  that one with the same key, as before name matching.
+- **The art printed** is `printed_art`'s versions, in order, else the art
+  shown. Numbers with no file are skipped (and linted).
+- **Two files for one number** (`serra_angel.png` and `Serra Angel.jpg`,
+  or `x.png` and `x-1.png`): the first by path is used, and the card gets
+  a warning.
+
+The card tab's sidebar shows every version ("Art versions"), the one
+shown highlighted. A click shows that version: it sets `art`, or, for
+the version the card shows by name anyway, removes the `art` line. Each
+tile's **print** box adds the version to `printed_art` or takes it out
+(the line is left out when only the version shown is printed; the last
+printed version can't be unticked). Both change only that line.
+"+ Add version" copies the art shown to the next free number and shows
+it; generated art goes there too (`docs/art.md`).
+
+New files are named so they match the card, with an ASCII `-` and the
+number (`numbered_path`, `version_base`):
+
+- after the card's lowest-numbered matching file: `serra_angel.png` →
+  `serra_angel-5.png`, `Serra Angel – 2.png` → `Serra Angel-5.png`;
+- if its `art` names a non-matching file in `art/`, after that file, so
+  the new version shows beside it;
+- with no art yet, after the card's file-name slug if that matches its
+  name (`shivan_dragon-2.png`), else after its name with only ASCII
+  letters and spaces (`NivMizzet Parun-2.png`). The first image of a
+  card with no art at all is version 1, without a suffix.
+
+Lints (`card::lint::art`): a card with no matching image (`no-art`), an
+`art` file that is gone (`art-missing`), two files for one version
+(`art-duplicate-version`), `printed_art` numbers with no file
+(`printed-art-unknown`), two cards whose names have the same key
+(`art-key-shared`, in the set overview), and images in `art/` that match
+no card (`art-unmatched`, info, in the set overview).
 
 ### Unknown fields
 

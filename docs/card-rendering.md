@@ -89,7 +89,11 @@ glyphs sized to cap height. Shrink the font in 0.5 px steps until it fits the bo
 our `fit_text_size` only estimates character counts). Title and type line shrink on one line; flavour is italic
 after a rule; short text is centred vertically.
 
-**Cache (like `QPixmapCache`).** The key is `blake3(card TOML + set meta + art/card_image bytes or
+**Art.** The art drawn is `RenderOptions::art_override` (one of the card's art versions, as the print
+cycles them), else the card's `art`, else the image in `art/` matching its name
+(`card_render::resolved_card`, `card::art_versions::primary_art`; `docs/card-format.md`, "Art versions").
+
+**Cache (like `QPixmapCache`).** The key is `blake3(card TOML, its art resolved as drawn + set meta + art/card_image bytes or
 mtime + layout + RENDERER_VERSION)`. Level 1 is the canonical RgbaImage, in memory (LRU) and on disk
 (`~/Library/Caches/mtg-ai-set-creator/<hash>.png`). Level 2 is `(hash, physical w×h)`, downscaled with
 a Lanczos3/CatmullRom filter (`fast_image_resize` or `image::imageops`), handed to gpui as `Arc<RenderImage>`.

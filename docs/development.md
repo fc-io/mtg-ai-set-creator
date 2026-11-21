@@ -73,10 +73,12 @@ the file tree), Move to Trash, Export as PNG (`export/images/<card>.png`,
 as Export Card Images draws it) and the set overview; and agent quick
 actions (Fix lint issues, Write flavor text, Suggest art prompt, Balance
 check, Make a variant), which send a prompt about the card to the agent panel. Under
-them, "Art versions" shows every version of the card's art
-(`art/<name>-<n>.<ext>`) as a thumbnail; a click makes it the card's art
-(only the `art` line changes), "+ Add version" copies the current art to
-the next number, and new files show as the watcher sees them.
+them, "Art versions" shows every version of the card's art (the images
+in `art/` matching its name, `card::art_versions`) as a thumbnail; a
+click shows it (only the `art` line changes), each tile's "print" box
+puts it in `printed_art` or takes it out, "+ Add version" copies the
+current art to the next number, and new files show as the watcher sees
+them.
 "Generate art" and "Generate 4" draw new versions with the art backend
 named under them (`docs/art.md`), shown as pulsing tiles until they
 arrive. "History" lists the card's last 20 versions in the set's history
@@ -411,7 +413,9 @@ cargo run -p card --bin gen-placeholder-art -- examples/sample-set --force  # re
 ```
 
 It draws an abstract gradient in the card's frame colours for every card
-whose `art` file is missing, seeded by the card's name. `--versions N`
+without art (its `art` file, or an image in `art/` matching its name,
+written as `card::art_versions::version_base` names it), seeded by the
+card's name. `--versions N`
 draws versions 2 to N of each card's art too (`serra_angel-2.png`, …, in
 other hues; see "Art versions" in `docs/card-format.md`), and card file
 names limit it to those cards:

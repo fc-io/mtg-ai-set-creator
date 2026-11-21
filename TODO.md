@@ -29,6 +29,12 @@ note what's left of it.
   `[limited]` count); use the pick order in a
   booster/draft tool if one comes; a 2-up/4-up or poker-size option; CMYK
   or an ICC profile for print shops.
+- Art matching follow-ups: names whose key is empty (all non-ASCII) or
+  that share a key match nothing better than a lint; `art/` subfolders
+  aren't matched; the Cockatrice database points at the main image only
+  (other printed versions are exported beside it as `<card>-<n>.png`);
+  new `printed_art`/`art` lines go after the last field, not beside each
+  other.
 - Art follow-ups: try the OpenAI and fal.ai backends with real keys (the
   Codex and placeholder backends have been run for real; `docs/art.md`);
   Codex sends about 50k input tokens per image, which a leaner tool set

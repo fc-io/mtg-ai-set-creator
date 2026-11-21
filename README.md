@@ -49,9 +49,12 @@ follows them as they change.
 
 **Art versions**
 
-- `art/serra_angel.png`, `art/serra_angel-2.png`, … are versions of one
-  card's art. The sidebar shows them as thumbnails; a click makes one the
-  card's art, "+ Add version" adds the next.
+- Art matches cards by name: `art/serra_angel.png`, `art/Serra Angel –
+  2.png`, `art/SERRA ANGEL—3.jpg`, … are versions 1, 2 and 3 of Serra
+  Angel's art (any dash before the number; only ASCII letters and spaces
+  of the names count). The sidebar shows them as thumbnails; a click
+  picks the one shown, a "print" box per version picks the ones printed
+  (a card's copies cycle through them), "+ Add version" adds the next.
 - **Generate art** and **Generate 4** draw new versions with an image
   model: OpenAI or fal.ai with an API key, the signed-in Codex CLI (no API
   key: ChatGPT's image generation, about 25 s an image), local mflux, or
@@ -147,7 +150,6 @@ mana_cost = "{3}{W}{W}"
 type_line = "Creature — Angel"
 rarity = "uncommon"
 collector_number = "002"
-art = "art/serra_angel.png"
 rules_text = "Flying\nVigilance"
 flavor_text = "Born with wings of light and a sword of faith, this angel embodies the virtues of the Serra."
 power = "4"
@@ -155,7 +157,8 @@ toughness = "4"
 ```
 
 The frame colour follows the mana cost and type line unless `color` is
-set. Fields the app doesn't know are kept. All fields, `set.toml` and
+set, and the art is the image in `art/` named after the card unless
+`art` names one. Fields the app doesn't know are kept. All fields, `set.toml` and
 art versions: [docs/card-format.md](docs/card-format.md).
 
 ![The same card as TOML](docs/screenshots/toml.jpg)
