@@ -11,7 +11,10 @@ Each set is a folder; every file in `cards/` is one card as TOML.
   colours, mana symbols, art, rarity-coloured set symbol, rules and flavor
   text, P/T or loyalty, the legendary crown, black/white/silver/borderless
   borders), about real size and zoomable (`⌘+` / `⌘−` / `⌘0`), or
-  shown as its TOML in an editor (`⌘E`).
+  shown as its TOML in an editor (`⌘E`). A Commands sidebar (`⌘⇧K`)
+  lists what you can do with the card: zoom, duplicate, rename, trash,
+  export it as a PNG, and agent quick actions (flavor text, art prompt,
+  balance check, a variant).
   Edits save themselves, the preview follows as you type, and invalid TOML
   is reported while the last good card stays on screen.
 - **Project panel**: the set folder, with a filter (name, type line and
@@ -42,6 +45,7 @@ Needs Rust (edition 2024); macOS is the tested platform.
 | --- | --- |
 | `⌘E` | Toggle the card tab between Preview and TOML |
 | `⌘+` / `⌘−` / `⌘0` | Zoom the card preview in / out / back to 100% |
+| `⌘⇧K` | Show or hide the card's Commands sidebar |
 | `⌘N` | New card |
 | `⌘⇧O` | Set overview |
 | `⌘B` | Toggle the project panel |

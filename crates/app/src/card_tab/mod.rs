@@ -19,7 +19,10 @@ use crate::project::Project;
 use crate::theme;
 
 mod editor;
+pub mod sidebar;
 pub mod zoom;
+
+pub use sidebar::CardCommand;
 
 /// How long after the last edit the file is written: forska's and Zed's
 /// `autosave.after_delay` default.
@@ -369,7 +372,22 @@ impl CardTab {
             )
             .child(div().flex_1())
             .when(self.view == CardView::Preview && self.is_card(), |el| {
-                el.child(self.render_zoom_controls(cx))
+                let open = sidebar::is_open(cx);
+                el.child(self.render_zoom_controls(cx)).child(
+                    div()
+                        .id("toggle-sidebar")
+                        .px_1p5()
+                        .py(px(1.))
+                        .rounded(px(4.))
+                        .text_size(theme::TEXT_UI_SM_SIZE)
+                        .text_color(if open { colors.text } else { colors.text_muted })
+                        .when(open, |el| el.bg(colors.ghost_element_selected))
+                        .hover(|el| el.bg(colors.ghost_element_hover))
+                        .cursor_pointer()
+                        .tooltip(|window, cx| Tooltip::new("Toggle the sidebar (⌘⇧K)").build(window, cx))
+                        .on_click(cx.listener(|_, _, _, cx| cx.emit(CardCommand::ToggleSidebar)))
+                        .child("◨ Commands"),
+                )
             })
             .child(
                 div()
@@ -451,11 +469,20 @@ impl Render for CardTab {
             CardView::Preview => self.render_preview(cx),
             CardView::Toml => render_code_editor(&self.editor, cx).into_any_element(),
         };
+        let sidebar = self.view == CardView::Preview && self.is_card() && sidebar::is_open(cx);
         div()
             .flex()
             .flex_col()
             .size_full()
             .child(self.render_toolbar(cx))
-            .child(div().flex_1().min_h_0().child(content))
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .flex_1()
+                    .min_h_0()
+                    .child(div().flex_1().min_w_0().h_full().child(content))
+                    .when(sidebar, |el| el.child(self.render_sidebar(cx))),
+            )
     }
 }

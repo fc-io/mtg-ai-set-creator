@@ -293,7 +293,7 @@ impl Workspace {
         cx.notify();
     }
 
-    fn toggle_card_view(&mut self, _: &ToggleCardView, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn toggle_card_view(&mut self, _: &ToggleCardView, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(tab) = self.active_card_tab().cloned() {
             tab.update(cx, |tab, cx| tab.toggle_view(window, cx));
             if tab.read(cx).view() == crate::card_tab::CardView::Preview {
@@ -336,6 +336,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::toggle_left_dock))
             .on_action(cx.listener(Self::toggle_right_dock))
             .on_action(cx.listener(Self::toggle_card_view))
+            .on_action(cx.listener(Self::toggle_card_sidebar))
             .on_action(cx.listener(Self::close_active_tab))
             .on_action(cx.listener(Self::next_tab))
             .on_action(cx.listener(Self::previous_tab))

@@ -1,0 +1,159 @@
+//! The card tab's sidebar, right of the preview, as Zed's panels look: the
+//! commands that work on the card, each with its shortcut. A click emits a
+//! [`CardCommand`], which the workspace carries out. Whether it is open is
+//! shared by every card tab ([`SidebarOpen`], `⌘⇧K`); the TOML view hides it.
+
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::*;
+
+use super::CardTab;
+use crate::theme;
+
+pub const WIDTH: Pixels = px(232.);
+
+/// Whether card tabs show the sidebar; open by default.
+pub struct SidebarOpen(pub bool);
+
+impl Global for SidebarOpen {}
+
+pub fn is_open(cx: &App) -> bool {
+    cx.try_global::<SidebarOpen>().is_none_or(|open| open.0)
+}
+
+pub fn toggle(cx: &mut App) {
+    let open = !is_open(cx);
+    cx.set_global(SidebarOpen(open));
+}
+
+/// What the sidebar asks the workspace to do with the tab's card.
+#[derive(Clone, Debug, PartialEq)]
+pub enum CardCommand {
+    ToggleView,
+    ZoomIn,
+    ZoomOut,
+    ResetZoom,
+    ToggleSidebar,
+    Duplicate,
+    Rename,
+    Delete,
+    ExportImage,
+    OpenOverview,
+    /// Sends a prompt about the card to the agent.
+    Ask(&'static str),
+}
+
+impl EventEmitter<CardCommand> for CardTab {}
+
+/// The agent's quick actions: a label and the prompt it sends.
+const AGENT_PROMPTS: [(&str, &str); 4] = [
+    (
+        "Write flavor text",
+        "Write flavor text for this card: one or two evocative sentences that fit its name, \
+         colours and abilities. Update the card's flavor_text.",
+    ),
+    (
+        "Suggest art prompt",
+        "Suggest an art prompt for this card: a vivid, specific scene an illustrator could \
+         paint, in the style of Magic art. Update the card's art_prompt.",
+    ),
+    (
+        "Balance check",
+        "Check this card's balance: compare its cost, stats and abilities with similar Magic \
+         cards at its rarity, say whether it is too weak or too strong, and suggest a fix. \
+         Don't change the file.",
+    ),
+    (
+        "Make a variant",
+        "Make a variant of this card: a new card on the same idea with a twist (another \
+         colour, cost or rarity), as a new card file.",
+    ),
+];
+
+impl CardTab {
+    pub(super) fn render_sidebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = theme::colors(cx);
+        let view = [
+            ("Show TOML", "⌘E", CardCommand::ToggleView),
+            ("Zoom in", "⌘+", CardCommand::ZoomIn),
+            ("Zoom out", "⌘−", CardCommand::ZoomOut),
+            ("Reset zoom", "⌘0", CardCommand::ResetZoom),
+            ("Hide sidebar", "⌘⇧K", CardCommand::ToggleSidebar),
+        ];
+        let card = [
+            ("Duplicate card", "", CardCommand::Duplicate),
+            ("Rename file…", "", CardCommand::Rename),
+            ("Move to Trash", "", CardCommand::Delete),
+            ("Export as PNG", "", CardCommand::ExportImage),
+            ("Open set overview", "⌘⇧O", CardCommand::OpenOverview),
+        ];
+        let agent = AGENT_PROMPTS.map(|(label, prompt)| (label, "", CardCommand::Ask(prompt)));
+        div()
+            .id("card-sidebar")
+            .w(WIDTH)
+            .flex_none()
+            .h_full()
+            .flex()
+            .flex_col()
+            .overflow_y_scroll()
+            .pb_2()
+            .bg(colors.panel_background)
+            .border_l_1()
+            .border_color(colors.border)
+            .child(self.section("View", view, cx))
+            .child(self.section("Card", card, cx))
+            .child(self.section("Agent", agent, cx))
+    }
+
+    fn section<const N: usize>(
+        &self,
+        title: &'static str,
+        rows: [(&'static str, &'static str, CardCommand); N],
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<N> {
+        let colors = theme::colors(cx);
+        div()
+            .flex()
+            .flex_col()
+            .px_1()
+            .child(section_header(title, cx))
+            .children(rows.into_iter().map(|(label, keys, command)| {
+                div()
+                    .id(label)
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .h(px(24.))
+                    .px_2()
+                    .gap_2()
+                    .rounded(px(4.))
+                    .text_size(theme::TEXT_UI_SIZE)
+                    .text_color(colors.text)
+                    .hover(|el| el.bg(colors.ghost_element_hover))
+                    .active(|el| el.bg(colors.ghost_element_active))
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |_, _, _, cx| cx.emit(command.clone())))
+                    .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().child(label))
+                    .when(!keys.is_empty(), |el| {
+                        el.child(
+                            div()
+                                .text_size(theme::TEXT_UI_SM_SIZE)
+                                .text_color(colors.text_placeholder)
+                                .child(keys),
+                        )
+                    })
+            }))
+    }
+}
+
+/// A section's title, small and muted, as Zed's panels have.
+pub(super) fn section_header(title: &'static str, cx: &App) -> impl IntoElement {
+    let colors = theme::colors(cx);
+    div()
+        .px_2()
+        .pt_3()
+        .pb_1()
+        .text_size(theme::TEXT_UI_SM_SIZE)
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(colors.text_muted)
+        .child(title.to_uppercase())
+}

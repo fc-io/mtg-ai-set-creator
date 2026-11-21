@@ -102,6 +102,18 @@ impl AgentPanel {
         self.composer.update(cx, |composer, cx| composer.focus(window, cx));
     }
 
+    /// Sends `prompt` as if typed, once the caller (such as the workspace,
+    /// which the agent reads) is done; does nothing while an answer is
+    /// pending.
+    pub fn ask(&mut self, prompt: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.pending.is_some() {
+            return;
+        }
+        self.composer
+            .update(cx, |composer, cx| composer.set_value(prompt, window, cx));
+        cx.defer_in(window, |this, window, cx| this.send(window, cx));
+    }
+
     /// Switches to the thread of the project at `root`, cancelling an
     /// answer about the previous one.
     pub fn set_project(&mut self, root: PathBuf, cx: &mut Context<Self>) {

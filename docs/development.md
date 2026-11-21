@@ -28,6 +28,7 @@ another folder in the same window.
 | `⌘E` | Toggle the card tab between Preview and TOML |
 | `⌘+` (`⌘=`) / `⌘−` / `⌘0` | Zoom the card preview in / out / back to 100% (Preview only) |
 | `⌘⇧A` | Show and focus the agent's input |
+| `⌘⇧K` | Show or hide the card tab's sidebar (Preview only) |
 | `⌘N` | New card (opens it in the TOML view) |
 | `⌘⇧O` | Set overview (also the title bar's "▦ Set", or `set.toml` in the tree) |
 | `⌘O` | Open a set folder |
@@ -44,6 +45,18 @@ size on screen, centred, and scrolls when zoomed past the pane. The zoom
 (40%–300%, in 10% steps; −, the percentage and + in the toolbar) is
 shared by every card tab and changes neither the set overview nor
 exported images.
+
+### The card sidebar
+
+Right of the preview, a card tab has a sidebar (toggled with `⌘⇧K` or the
+toolbar's "◨ Commands"; the TOML view hides it) listing what can be done
+with the card, with shortcuts: the view and zoom; Duplicate, Rename (in
+the file tree), Move to Trash, Export as PNG (`export/images/<card>.png`,
+as Export Card Images draws it) and the set overview; and agent quick
+actions (Write flavor text, Suggest art prompt, Balance check, Make a
+variant), which send a prompt about the card to the agent panel. The tab
+emits a `CardCommand` and the workspace carries it out
+(`workspace/card_commands.rs`).
 
 ### The file tree
 
@@ -78,9 +91,12 @@ crates/
     ├── workspace/       the shell: docks, tabs, status bar, file watcher,
     │   ├── mod.rs       state, opening files, agent actions
     │   ├── file_tree.rs the file tree: filter, new/duplicate/rename/delete cards
+    │   ├── card_commands.rs what the card sidebar's commands do
     │   └── render.rs    drawing it
     ├── card_tab/        a tab on a TOML file: preview/TOML views, autosave
     │   ├── mod.rs       its state, preview and toolbar
+    │   ├── sidebar.rs   the commands sidebar and CardCommand
+    │   ├── zoom.rs      the preview's shared zoom
     │   └── editor.rs    the TOML view
     ├── card_preview.rs  draws a card as a printed card
     ├── card_style.rs    its parts' look: textures, bevels, symbols, crown

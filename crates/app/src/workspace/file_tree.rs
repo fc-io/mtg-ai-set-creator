@@ -100,7 +100,7 @@ impl Workspace {
 
     /// Copies the card at `path` as "<name> Copy" with the next collector
     /// number, and opens the copy.
-    fn duplicate_card(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn duplicate_card(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         self.write_all(cx);
         let root = self.root(cx);
         let result = std::fs::read_to_string(&path).and_then(|text| {
@@ -129,7 +129,7 @@ impl Workspace {
     }
 
     /// Shows an input in place of `path`'s row to rename the file.
-    fn start_rename(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn start_rename(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         let stem = file_name(&path).trim_end_matches(".toml").to_string();
         let input = cx.new(|cx| InputState::new(window, cx).default_value(stem));
         let subscription = cx.subscribe_in(&input, window, |this, _, event: &InputEvent, window, cx| {
@@ -175,7 +175,7 @@ impl Workspace {
     }
 
     /// Closes the card's tab and moves its file to the Trash.
-    fn delete_card(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn delete_card(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(ix) = self.tabs.iter().position(|tab| tab.path(cx) == path.as_path()) {
             self.close_tab(ix, window, cx);
         }

@@ -42,12 +42,27 @@ impl Render for CardImage {
 /// rewrites the Cockatrice database so it points at them. Returns the
 /// images written.
 pub fn render_set(root: PathBuf, cx: &mut App) -> Task<anyhow::Result<Vec<PathBuf>>> {
+    let (cards, errors) = cockatrice::load_cards(&root);
+    for (path, err) in &errors {
+        eprintln!("render: skipped {}: {err}", path.display());
+    }
+    let task = render_cards(root.clone(), cards, cx);
+    cx.spawn(async move |_| {
+        let written = task.await?;
+        cockatrice::export(&root, None)?;
+        Ok(written)
+    })
+}
+
+/// Renders `cards` of the set at `root` to `export/images/`, as
+/// [`render_set`] does, and returns the images written.
+pub fn render_cards(
+    root: PathBuf,
+    cards: Vec<Card>,
+    cx: &mut App,
+) -> Task<anyhow::Result<Vec<PathBuf>>> {
     cx.spawn(async move |cx| {
         let set = card::project::load_set(&root)?;
-        let (cards, errors) = cockatrice::load_cards(&root);
-        for (path, err) in &errors {
-            eprintln!("render: skipped {}: {err}", path.display());
-        }
         // Guess a Retina screen; the card is sized to the real scale below.
         let size = size(
             px(IMAGE_WIDTH as f32 / 2.),
@@ -115,7 +130,6 @@ pub fn render_set(root: PathBuf, cx: &mut App) -> Task<anyhow::Result<Vec<PathBu
             written.push(path);
         }
         cx.update_window(window.into(), |_, window, _| window.remove_window()).ok();
-        cockatrice::export(&root, None)?;
         Ok(written)
     })
 }

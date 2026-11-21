@@ -3,6 +3,7 @@
 //! dock and the status bar ([`render`] draws them). It watches the project
 //! folder, so files changed outside the app (or by the agent) show at once.
 
+mod card_commands;
 mod export;
 mod file_tree;
 mod render;
@@ -20,7 +21,7 @@ use notify::Watcher as _;
 
 use crate::agent::panel::AgentPanel;
 use crate::agent::{AgentAction, AgentBackend, AgentContext, Applied};
-use crate::card_tab::CardTab;
+use crate::card_tab::{CardCommand, CardTab};
 use crate::project::{self, Entry, Project};
 use crate::set_overview::{OverviewEvent, SetOverview};
 
@@ -32,6 +33,7 @@ actions!(
         ToggleLeftDock,
         ToggleRightDock,
         ToggleCardView,
+        ToggleCardSidebar,
         CloseActiveTab,
         ActivateNextTab,
         ActivatePreviousTab,
@@ -52,6 +54,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-b", ToggleLeftDock, None),
         KeyBinding::new("cmd-r", ToggleRightDock, None),
         KeyBinding::new("cmd-e", ToggleCardView, None),
+        KeyBinding::new("cmd-shift-k", ToggleCardSidebar, None),
         KeyBinding::new("cmd-w", CloseActiveTab, None),
         KeyBinding::new("cmd-shift-]", ActivateNextTab, None),
         KeyBinding::new("cmd-shift-[", ActivatePreviousTab, None),
@@ -286,6 +289,13 @@ impl Workspace {
         };
         if let TabItem::Card(tab) = &item {
             self._subscriptions.push(cx.observe(tab, |_, _, cx| cx.notify()));
+            self._subscriptions.push(cx.subscribe_in(
+                tab,
+                window,
+                |this, tab, command: &CardCommand, window, cx| {
+                    this.run_card_command(tab.clone(), command, window, cx)
+                },
+            ));
         }
         let at = if self.tabs.is_empty() { 0 } else { self.active + 1 };
         self.tabs.insert(at, item);
