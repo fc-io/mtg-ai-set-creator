@@ -116,6 +116,49 @@ pub fn atomic_write(path: &Path, text: &str) -> std::io::Result<()> {
     std::fs::rename(&tmp, path)
 }
 
+/// `text` with its top-level `key` set to the string `value`, the rest of
+/// the file (comments, order, other fields) as it was. A missing key goes
+/// after the last top-level field, before any `[table]`.
+pub fn set_string_field(text: &str, key: &str, value: &str) -> String {
+    let line = format!("{key} = {}", toml::Value::String(value.into()));
+    let mut out: Vec<String> = Vec::new();
+    let mut in_multiline = false;
+    let mut in_table = false;
+    let mut done = false;
+    let mut last_field = None;
+    for raw in text.lines() {
+        let trimmed = raw.trim_start();
+        let starts_key = !in_multiline
+            && !in_table
+            && trimmed
+                .strip_prefix(key)
+                .is_some_and(|rest| rest.trim_start().starts_with('='));
+        if !in_multiline && trimmed.starts_with('[') {
+            in_table = true;
+        }
+        if starts_key && !done {
+            out.push(line.clone());
+            done = true;
+        } else {
+            out.push(raw.to_string());
+        }
+        if raw.matches("\"\"\"").count() % 2 == 1 || raw.matches("'''").count() % 2 == 1 {
+            in_multiline = !in_multiline;
+        }
+        if !in_table && !in_multiline && !trimmed.is_empty() && !trimmed.starts_with('#') {
+            last_field = Some(out.len());
+        }
+    }
+    if !done {
+        out.insert(last_field.unwrap_or(0), line);
+    }
+    let mut result = out.join("\n");
+    if text.ends_with('\n') || text.is_empty() {
+        result.push('\n');
+    }
+    result
+}
+
 /// Writes `card` to a new file in `cards/` and returns its path.
 pub fn create_card(root: &Path, card: &Card) -> std::io::Result<PathBuf> {
     let path = new_card_path(root, &card.name);
@@ -144,6 +187,20 @@ mod tests {
         assert_eq!(card_files(dir.path()), vec![a.clone(), b]);
         let text = std::fs::read_to_string(a).unwrap();
         assert_eq!(Card::from_toml(&text).unwrap().name, "Grizzly Bears");
+    }
+
+    #[test]
+    fn sets_a_field_in_place() {
+        let text = "# A card\nname = \"A\"\ncollector_number = 7\nrules_text = \"\"\"\ncollector_number = 1\"\"\"\n";
+        assert_eq!(
+            set_string_field(text, "collector_number", "003"),
+            "# A card\nname = \"A\"\ncollector_number = \"003\"\nrules_text = \"\"\"\ncollector_number = 1\"\"\"\n"
+        );
+        let text = "name = \"A\"\n\n[ai]\nnote = \"x\"\n";
+        assert_eq!(
+            set_string_field(text, "collector_number", "1"),
+            "name = \"A\"\ncollector_number = \"1\"\n\n[ai]\nnote = \"x\"\n"
+        );
     }
 
     #[test]

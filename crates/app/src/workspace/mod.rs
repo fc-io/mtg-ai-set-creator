@@ -20,6 +20,7 @@ use crate::agent::panel::AgentPanel;
 use crate::agent::{AgentAction, AgentBackend, AgentContext};
 use crate::card_tab::CardTab;
 use crate::project::{self, Entry, Project};
+use crate::set_overview::{OverviewEvent, SetOverview};
 
 pub use export::{ExportCardImages, ExportCockatrice};
 
@@ -35,6 +36,7 @@ actions!(
         OpenFolder,
         NewCard,
         FocusAgent,
+        OpenSetOverview,
         Quit,
     ]
 );
@@ -54,6 +56,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-n", NewCard, None),
         KeyBinding::new("cmd-shift-a", FocusAgent, None),
         KeyBinding::new("cmd-shift-e", ExportCockatrice, None),
+        KeyBinding::new("cmd-shift-o", OpenSetOverview, None),
         KeyBinding::new("cmd-q", Quit, None),
     ]);
 }
@@ -64,6 +67,8 @@ pub enum TabItem {
     Card(Entity<CardTab>),
     /// An image, such as a card's art.
     Image(PathBuf),
+    /// The set overview: its numbers and every card.
+    Overview(Entity<SetOverview>),
 }
 
 impl TabItem {
@@ -71,6 +76,7 @@ impl TabItem {
         match self {
             TabItem::Card(tab) => tab.read(cx).path(),
             TabItem::Image(path) => path,
+            TabItem::Overview(overview) => overview.read(cx).path(),
         }
     }
 }
@@ -210,10 +216,12 @@ impl Workspace {
             });
         }
         for tab in &self.tabs {
-            if let TabItem::Card(tab) = tab
-                && paths.contains(tab.read(cx).path())
-            {
-                tab.update(cx, |tab, cx| tab.reload_from_disk(window, cx));
+            match tab {
+                TabItem::Card(tab) if paths.contains(tab.read(cx).path()) => {
+                    tab.update(cx, |tab, cx| tab.reload_from_disk(window, cx));
+                }
+                TabItem::Overview(overview) => overview.update(cx, |overview, cx| overview.reload(cx)),
+                _ => {}
             }
         }
         self.refresh_entries_from(cx);
@@ -260,6 +268,65 @@ impl Workspace {
         self.activate(at, window, cx);
     }
 
+    /// Shows the set overview, opening its tab if it isn't open.
+    pub fn open_overview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(ix) = self.tabs.iter().position(|tab| matches!(tab, TabItem::Overview(_))) {
+            self.activate(ix, window, cx);
+            return;
+        }
+        let overview = cx.new(|cx| SetOverview::new(self.project.clone(), cx));
+        self._subscriptions.push(cx.subscribe_in(
+            &overview,
+            window,
+            |this, _, event: &OverviewEvent, window, cx| match event {
+                OverviewEvent::Open(path) => this.open_path(path.clone(), window, cx),
+                OverviewEvent::EditSet => {
+                    let path = this.root(cx).join(files::SET_FILE);
+                    this.open_path(path, window, cx)
+                }
+                OverviewEvent::Renumber => this.renumber_cards(window, cx),
+            },
+        ));
+        let at = if self.tabs.is_empty() { 0 } else { self.active + 1 };
+        self.tabs.insert(at, TabItem::Overview(overview));
+        self.activate(at, window, cx);
+    }
+
+    /// Gives every card a collector number by colour (white, blue, black,
+    /// red, green, multicolor, colourless, artifacts, lands), then name,
+    /// changing only the `collector_number` line of each file.
+    fn renumber_cards(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.write_all(cx);
+        let cards = SetOverview::read_cards(&self.root(cx));
+        let numbers = card::stats::assign_collector_numbers(
+            &cards.iter().map(|(_, card)| card.clone()).collect::<Vec<_>>(),
+        );
+        let mut changed = 0;
+        for ((path, card), number) in cards.iter().zip(numbers) {
+            if card.collector_number.as_deref() == Some(number.as_str()) {
+                continue;
+            }
+            let Ok(text) = std::fs::read_to_string(path) else { continue };
+            let text = files::set_string_field(&text, "collector_number", &number);
+            let open = self.tabs.iter().find_map(|tab| match tab {
+                TabItem::Card(tab) if tab.read(cx).path() == path => Some(tab.clone()),
+                _ => None,
+            });
+            match open {
+                Some(tab) => tab.update(cx, |tab, cx| tab.set_text(&text, window, cx)),
+                None => {
+                    if let Err(err) = files::atomic_write(path, &text) {
+                        self.notice = Some(format!("Couldn't renumber {}: {err}", path.display()).into());
+                        continue;
+                    }
+                }
+            }
+            changed += 1;
+        }
+        self.notice = Some(format!("Renumbered {changed} of {} cards", cards.len()).into());
+        cx.notify();
+    }
+
     fn activate(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(TabItem::Card(previous)) = self.tabs.get(self.active)
             && self.active != ix
@@ -296,7 +363,7 @@ impl Workspace {
     fn active_card_tab(&self) -> Option<&Entity<CardTab>> {
         match self.tabs.get(self.active)? {
             TabItem::Card(tab) => Some(tab),
-            TabItem::Image(_) => None,
+            TabItem::Image(_) | TabItem::Overview(_) => None,
         }
     }
 

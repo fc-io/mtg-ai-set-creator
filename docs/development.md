@@ -28,6 +28,7 @@ another folder in the same window.
 | `⌘E` | Toggle the card tab between Preview and TOML |
 | `⌘⇧A` | Show and focus the agent's input |
 | `⌘N` | New card (opens it in the TOML view) |
+| `⌘⇧O` | Set overview (also the title bar's "▦ Set", or `set.toml` in the tree) |
 | `⌘O` | Open a set folder |
 | `⌘W` | Close the tab |
 | `⌘⇧]` / `⌘⇧[`, `Ctrl-Tab` / `Ctrl-⇧-Tab` | Next / previous tab |
@@ -36,6 +37,16 @@ another folder in the same window.
 
 The status bar's "☰ Project" and "✦ Agent" toggle the docks too, and the
 Preview / TOML switch sits in each card tab's toolbar.
+
+### The set overview
+
+The overview tab shows the set's name, code and description, its numbers
+(card count, colours, rarities, the mana curve of non-land cards, creatures
+against the rest) and every card, small, in collector-number order; a click
+opens the card. It follows the files as they change. "Edit set.toml" opens
+the set's TOML, and "Renumber cards" numbers every card from 001: white,
+blue, black, red, green, multicolor, colourless, artifacts, lands, each by
+name. It changes only the `collector_number` line of each file.
 
 ## Architecture
 
@@ -53,6 +64,7 @@ crates/
     │   └── render.rs    drawing it
     ├── card_tab.rs      a tab on a TOML file: preview/TOML views, autosave
     ├── card_preview.rs  draws a card as a printed card
+    ├── set_overview.rs  the set overview tab: stats, every card, renumbering
     ├── agent/
     │   ├── mod.rs       the AgentBackend trait and its context and actions
     │   ├── stub.rs      the heuristic stand-in backend
@@ -123,6 +135,9 @@ Steps: `wait:<ms>`, `open:<path in project>`, `key:<keystroke>`,
 `type:<text>` (`_` presses enter), `click:<XxY>`, `move:`, `shot:<png>`,
 `info`, `quit` (see `crates/app/src/screenshot.rs`). Images load
 asynchronously, so take a shot twice (as above) when art matters.
+Clicks hit what was last drawn, and the offscreen window draws only on
+`shot`, so take a shot between a click that changes the view and the next
+click. Positions are in points of the 1440×900 window (the PNGs are 2×).
 
 ## Exporting
 

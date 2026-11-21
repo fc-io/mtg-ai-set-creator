@@ -40,6 +40,7 @@ impl Workspace {
         let colors = theme::colors(cx);
         let project = self.project.read(cx);
         let code = project.set.code.clone();
+        let overview_open = matches!(self.tabs.get(self.active), Some(TabItem::Overview(_)));
         div()
             .flex()
             .flex_row()
@@ -71,6 +72,19 @@ impl Workspace {
                         .child(code),
                 )
             })
+            .child(
+                div()
+                    .id("titlebar-set")
+                    .px_2()
+                    .rounded(px(4.))
+                    .text_size(theme::TEXT_UI_SM_SIZE)
+                    .text_color(if overview_open { colors.text } else { colors.text_muted })
+                    .when(overview_open, |el| el.bg(colors.ghost_element_selected))
+                    .hover(|el| el.bg(colors.ghost_element_hover))
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, window, cx| this.open_overview(window, cx)))
+                    .child("▦ Set"),
+            )
             .child(div().flex_1())
             .child(
                 div()
@@ -92,10 +106,12 @@ impl Workspace {
 
     fn render_file_tree(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
-        let active_path = self
-            .tabs
-            .get(self.active)
-            .map(|tab| tab.path(cx).to_path_buf());
+        let set_file = self.root(cx).join(files::SET_FILE);
+        // The overview shows as `set.toml` in the tree.
+        let active_path = self.tabs.get(self.active).map(|tab| match tab {
+            TabItem::Overview(_) => set_file.clone(),
+            tab => tab.path(cx).to_path_buf(),
+        });
         let rows: Vec<_> = self
             .entries
             .iter()
@@ -105,6 +121,7 @@ impl Workspace {
                 let selected = active_path.as_deref() == Some(entry.path.as_path());
                 let path = entry.path.clone();
                 let is_dir = entry.is_dir;
+                let is_set_file = path == set_file;
                 div()
                     .id(("tree-row", ix))
                     .flex()
@@ -126,6 +143,8 @@ impl Workspace {
                     .on_click(cx.listener(move |this, _, window, cx| {
                         if is_dir {
                             this.toggle_expanded(path.clone(), cx);
+                        } else if is_set_file {
+                            this.open_overview(window, cx);
                         } else {
                             this.open_path(path.clone(), window, cx);
                         }
@@ -196,6 +215,7 @@ impl Workspace {
                         )
                     }
                     TabItem::Image(path) => (file_name(path).into(), false, false),
+                    TabItem::Overview(_) => ("Set Overview".into(), false, false),
                 };
                 div()
                     .id(("tab", ix))
@@ -269,6 +289,7 @@ impl Workspace {
         let colors = theme::colors(cx);
         let content = match self.tabs.get(self.active) {
             Some(TabItem::Card(tab)) => tab.clone().into_any_element(),
+            Some(TabItem::Overview(overview)) => overview.clone().into_any_element(),
             Some(TabItem::Image(path)) => div()
                 .size_full()
                 .p_6()
@@ -289,7 +310,7 @@ impl Workspace {
                 .text_color(colors.text_placeholder)
                 .text_size(theme::TEXT_UI_SIZE)
                 .child("Open a card from the project tree")
-                .child("⌘N new card · ⌘O open set folder · ⌘B / ⌘R toggle docks · ⌘E preview/TOML")
+                .child("⌘N new card · ⌘⇧O set overview · ⌘O open set folder · ⌘B / ⌘R toggle docks · ⌘E preview/TOML")
                 .into_any_element(),
         };
         div()
@@ -429,6 +450,9 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &NewCard, window, cx| this.new_card(window, cx)))
             .on_action(cx.listener(Self::export_cockatrice))
             .on_action(cx.listener(Self::export_card_images))
+            .on_action(cx.listener(|this, _: &OpenSetOverview, window, cx| {
+                this.open_overview(window, cx)
+            }))
             .flex()
             .flex_col()
             .size_full()

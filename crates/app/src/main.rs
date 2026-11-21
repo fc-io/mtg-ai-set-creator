@@ -12,6 +12,7 @@ mod card_preview;
 mod card_tab;
 mod project;
 mod render;
+mod set_overview;
 #[cfg(feature = "screenshot")]
 mod screenshot;
 mod theme;
