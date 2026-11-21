@@ -6,8 +6,6 @@ note what's left of it.
 
 ## Now
 
-- **AI art + undo/safety**: generating art from `art_prompt`, undoing the
-  agent's changes through git, hardening the agent's actions.
 - **Replaceable card parts**: a project `assets/` folder whose images
   replace the renderer's frame parts, set up when a project is created.
 
@@ -29,6 +27,16 @@ note what's left of it.
   creation ("New Set"/`init`) once that lands; use the pick order in a
   booster/draft tool if one comes; a 2-up/4-up or poker-size option; CMYK
   or an ICC profile for print shops.
+- Art follow-ups: try the OpenAI and fal.ai backends with real keys (only
+  the placeholder backend has been run for real; `docs/art.md`); "Generate
+  art for every card without art" as one batch; show a version's prompt
+  and backend (a manifest in `.mtg/`); per-backend options in the settings
+  panel.
+- History follow-ups: generated PNGs make `.mtg/history.git` grow (a
+  `git gc` now and then, or leave `art/` out); undoing an agent reply
+  leaves the placeholder art of the cards it created and the art versions
+  it generated; a history view for `set.toml` and the whole set, not only
+  per card.
 - Agent thread persistence across launches.
 - An agent diff preview before changes are written.
 - Replace the real sample cards with original ones before distributing.

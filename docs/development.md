@@ -230,6 +230,8 @@ git config left out (no hooks, no signing) and record everything but
   changed since the last commit;
 - after each agent reply that created or updated cards ("Agent: created
   cards/ember_hound.toml, updated cards/serra_angel.toml");
+- when generated art arrives ("Generate art for cards/x.toml:
+  art/x-3.png");
 - 30 seconds after the last other change the watcher saw (typing,
   generated art, files changed outside the app): "Edit cards/x.toml",
   "Edit cards/x.toml, cards/y.toml" or "Edit 5 files";

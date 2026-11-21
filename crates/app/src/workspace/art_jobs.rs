@@ -133,6 +133,11 @@ impl Workspace {
                     1 => format!("New art for {name}: {}", written[0]).into(),
                     count => format!("{count} new versions of {name}'s art").into(),
                 });
+                // One step in the history, with the card's new art line.
+                self.write_all(cx);
+                let card = job.card.strip_prefix(&root).unwrap_or(&job.card).display().to_string();
+                let message = card::history::describe(&format!("Generate art for {card}:"), &written);
+                self.commit_history(Some(message), cx);
             }
             Ok(_) => self.art_jobs[ix].error = Some("The art backend sent no images".into()),
             Err(err) => self.art_jobs[ix].error = Some(format!("{err:#}").into()),
