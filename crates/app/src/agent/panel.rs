@@ -320,11 +320,12 @@ impl AgentPanel {
                     .max_w_full()
                     .child(self.render_chip((ix, chip), applied, cx))
                     .children(applied.changes.iter().take(MAX_CHANGES_SHOWN).map(|change| {
-                        div()
-                            .pl_2()
-                            .text_size(theme::TEXT_UI_SM_SIZE)
-                            .text_color(colors.text_muted)
-                            .child(change.clone())
+                        let line = if super::mana_text::has_symbols(change) {
+                            super::mana_text::line(change, px(12.))
+                        } else {
+                            div().child(change.clone())
+                        };
+                        line.pl_2().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_muted)
                     }))
                     .when(applied.changes.len() > MAX_CHANGES_SHOWN, |el| {
                         el.child(
@@ -418,7 +419,14 @@ fn bubble(ix: usize, role: Role, text: &str, cx: &App) -> Stateful<Div> {
                     .when(role == Role::Error, |el| el.text_color(colors.error))
                     .children(
                         text.split('\n')
-                            .map(|line| div().min_h(px(8.)).child(line.replace("**", "")))
+                            .map(|line| {
+                                let line = line.replace("**", "");
+                                if super::mana_text::has_symbols(&line) {
+                                    super::mana_text::line(&line, px(14.)).min_h(px(8.))
+                                } else {
+                                    div().min_h(px(8.)).child(line)
+                                }
+                            })
                             .collect::<Vec<_>>(),
                     ),
             )

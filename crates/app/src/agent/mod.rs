@@ -11,6 +11,7 @@
 pub mod actions;
 pub mod claude_cli;
 pub mod codex_cli;
+pub mod mana_text;
 pub mod panel;
 pub mod prompt;
 pub mod stub;

@@ -8,6 +8,9 @@ shows in the chat as a chip ("Created cards/ember_hound.toml") that opens
 the card.
 
 - `⏎` sends, `⇧⏎` starts a new line.
+- Mana and other symbols in braces (`{2}{W}{U}`, `{T}`) are drawn as the
+  card renderer's symbols, in messages and in update diffs
+  (`agent/mana_text.rs`); braces that aren't a symbol stay text.
 - While the agent answers, its text streams in with animated dots; **Stop**
   cancels it (the backend's process is killed).
 - Each project keeps its own thread while the app runs (switching sets with

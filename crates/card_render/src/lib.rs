@@ -36,6 +36,7 @@ use image::RgbaImage;
 pub use cache::cache_key;
 pub use layout::Layout;
 pub use sheet::symbol_sheet;
+pub use symbols::symbol_svg;
 
 /// Part of every cache key: bump it when the output changes.
 pub const RENDERER_VERSION: u32 = 7;
