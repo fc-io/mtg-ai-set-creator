@@ -188,5 +188,6 @@ cards with each other, so only the set overview shows them.
 | `art-missing` | warn | `art` names a file that isn't there | — |
 | `art-duplicate-version` | warn | Two images are the same version of the card's art (`bolt.png` and `Bolt-1.jpg`) | — |
 | `printed-art-unknown` | warn | `printed_art` names a version with no image | — |
+| `art-extension-mismatch` | warn | An image of the card's isn't in the format its extension says (a JPEG named `.png`); it still renders, read by its content | Rename it to the right extension, and the `art`/`card_image` line naming it |
 | `art-key-shared` | warn | Two cards' names normalise to the same key, so they match the same images (set overview only) | — |
 | `art-unmatched` | info | An image in `art/` that matches no card and no card's `art` names (set overview only) | — |

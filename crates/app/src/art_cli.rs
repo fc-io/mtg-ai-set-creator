@@ -16,7 +16,7 @@ use std::time::Instant;
 use card::{Card, art_missing, art_versions, project};
 
 use crate::art::batch::{self, Batch, BatchItem, Status};
-use crate::art::{ArtBackend, write_image};
+use crate::art::{ArtBackend, write_art};
 
 pub const USAGE: &str =
     "generate-art <set-dir> <card.toml> [n] [--face N] | generate-art <set-dir> --missing [--dry-run] [--parallel N]";
@@ -65,8 +65,7 @@ fn try_run(args: &[String]) -> anyhow::Result<()> {
     let base = crate::art::version_base(&root, &card);
     let first = art_versions::next_card_version(&root, &card);
     for (number, image) in (first..).zip(&images) {
-        let target = art_versions::numbered_path(&base, number, "png");
-        write_image(&root.join(&target), &image.bytes)?;
+        let target = write_art(&root, &art_versions::numbered_path(&base, number, "png"), &image.bytes)?;
         println!("{target}");
     }
     eprintln!("{} in {:.1} s", images.len(), started.elapsed().as_secs_f32());
@@ -169,7 +168,7 @@ fn adopt(root: &Path, path: &Path, face: usize, bytes: &[u8]) -> anyhow::Result<
     let text = std::fs::read_to_string(path)?;
     let card = read_face(path, face)?;
     let target = art_versions::card_version_path(root, &card, art_versions::next_card_version(root, &card));
-    write_image(&root.join(&target), bytes)?;
+    let target = write_art(root, &target, bytes)?;
     project::atomic_write(path, &art_versions::adopt_art_text(root, &text, face, &target)?)?;
     Ok(target)
 }

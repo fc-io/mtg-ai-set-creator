@@ -137,14 +137,14 @@ pub fn source(card: &Card, set: &SetMeta, root: &Path, part: &str) -> Option<(Ve
     let parts = Parts::for_card(root, card);
     if let Some(rel) = parts.get(part) {
         let bytes = std::fs::read(root.join(crate::template::DIR).join(rel)).ok()?;
-        let ext = Path::new(rel).extension()?.to_string_lossy().to_lowercase();
+        let ext = file_extension(rel, &bytes)?;
         return Some((bytes, ext));
     }
     let file = |rel: &str| -> Option<(Vec<u8>, String)> {
         let bytes = std::fs::read(root.join(crate::template::DIR).join(rel))
             .ok()
             .or_else(|| crate::template::builtin_file(rel).map(<[u8]>::to_vec))?;
-        let ext = Path::new(rel).extension()?.to_string_lossy().to_lowercase();
+        let ext = file_extension(rel, &bytes)?;
         Some((bytes, ext))
     };
     let symbol_file =
@@ -166,6 +166,15 @@ pub fn source(card: &Card, set: &SetMeta, root: &Path, part: &str) -> Option<(Ve
         },
         _ if part.starts_with("mana-") => symbol_file(&part["mana-".len()..]),
         _ => layer_png(&template, card, part).map(|bytes| (bytes, "png".into())),
+    }
+}
+
+/// The extension a copy of `rel` gets: its content's format for a raster
+/// image ([`card::image_file::real_extension`]), else its own (`svg`).
+fn file_extension(rel: &str, bytes: &[u8]) -> Option<String> {
+    match card::image_file::real_extension(bytes) {
+        Some(ext) => Some(ext.into()),
+        None => Some(Path::new(rel).extension()?.to_string_lossy().to_lowercase()),
     }
 }
 

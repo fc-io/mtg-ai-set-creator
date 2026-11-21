@@ -7,6 +7,10 @@
 //! watcher sees files change, [`refresh`] drops each image whose file has a
 //! new stamp (or is gone) from GPUI's asset cache and sprite atlas, so the
 //! next frame reads it again and the old one's memory is freed.
+//!
+//! GPUI decodes a file in the format its bytes have (`image::guess_format`),
+//! not its extension's, so a JPEG named `.png` draws as the card renderer
+//! draws it ([`card::image_file`]).
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};

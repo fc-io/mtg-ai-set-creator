@@ -1,7 +1,8 @@
 //! The sidebar's "Lints": what `card::lint` finds in the card, worst
 //! first, each with its fix as a button. A fix changes only the fields it
 //! names in the TOML ([`card::lint::apply_fix`]), keeping the rest of the
-//! file as it is, and is written like any edit.
+//! file as it is, and is written like any edit; one may rename a file of
+//! the set first ([`card::lint::apply_rename`]).
 
 use card::lint::{self, Fix, Lint, Severity};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -29,8 +30,13 @@ impl CardTab {
         lints
     }
 
-    /// Applies `fix` to the tab's text.
+    /// Applies `fix` to the tab's text, renaming the file it renames first.
     fn apply_lint_fix(&mut self, fix: &Fix, window: &mut Window, cx: &mut Context<Self>) {
+        let root = self.project.read(cx).root.clone();
+        if let Err(err) = lint::apply_rename(&root, fix) {
+            eprintln!("mtg-ai-set-creator: can't apply \"{}\": {err}", fix.label);
+            return;
+        }
         match lint::apply_fix(&self.text(cx), fix) {
             Ok(text) => self.set_text(&text, window, cx),
             Err(err) => eprintln!("mtg-ai-set-creator: can't apply \"{}\": {err}", fix.label),

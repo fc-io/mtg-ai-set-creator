@@ -246,7 +246,14 @@ impl Archive {
     /// What restoring `entry` will do; `current(file)` is a set file's text
     /// as it is now (a tab's, which may not be written yet), `None` if gone.
     pub fn plan_restore(&self, entry: &Entry, current: impl Fn(&str) -> Option<String>) -> RestorePlan {
-        let target = free_path(&self.root, &entry.original);
+        // An image named with the wrong extension goes back with the right one.
+        let original = match crate::image_file::real_file_extension(&self.file_path(entry)) {
+            Some(ext) if art_match::has_art_extension(Path::new(&entry.original)) => {
+                crate::image_file::with_extension(&entry.original, ext)
+            }
+            _ => entry.original.clone(),
+        };
+        let target = free_path(&self.root, &original);
         let rename = (target != entry.original).then(|| Rename::new(&entry.original, &target));
         let fixes = entry
             .fixups

@@ -6,9 +6,10 @@ use std::path::Path;
 use image::{RgbaImage, imageops::FilterType};
 use resvg::tiny_skia::Pixmap;
 
-/// Loads the image at `path`.
+/// Loads the image at `path`, in the format of its content whatever its
+/// extension says ([`card::image_file::open`]).
 pub fn load(path: &Path) -> anyhow::Result<RgbaImage> {
-    Ok(image::open(path)?.into_rgba8())
+    Ok(card::image_file::open(path)?.into_rgba8())
 }
 
 /// `image` scaled to cover `w` × `h` and cropped to it, centred.

@@ -229,6 +229,17 @@ pub fn card_version_path(root: &Path, card: &Card, number: u32) -> String {
     numbered_path(&version_base(root, card), number, "png")
 }
 
+/// Where version `number` of the card's art goes as a copy of the image
+/// `source` ([`card_version_path`]), in `source`'s real format whatever
+/// its extension says: a copy of a JPEG is `-N.jpg`. A PNG without one.
+pub fn copy_version_path(root: &Path, card: &Card, number: u32, source: Option<&Path>) -> String {
+    let path = card_version_path(root, card, number);
+    match source.and_then(crate::image_file::real_file_extension) {
+        Some(ext) => crate::image_file::with_extension(&path, ext),
+        None => path,
+    }
+}
+
 /// Face `face` (0 the front) of the card file `text`, as a card of its own.
 fn face_of(text: &str, face: usize) -> anyhow::Result<Card> {
     Card::from_toml(text)?.face(face).ok_or_else(|| anyhow::anyhow!("the card has no face {}", face + 1))

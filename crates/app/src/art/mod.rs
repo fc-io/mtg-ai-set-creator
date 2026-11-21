@@ -70,6 +70,16 @@ pub fn write_image(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> 
     std::fs::rename(&partial, path)
 }
 
+/// Writes the image `bytes` as `rel` (relative to `root`), with the
+/// extension of their real format ([`card::image_file::named_for`]): a
+/// backend that sends a JPEG for `art/serra_angel-2.png` gets
+/// `art/serra_angel-2.jpg`. Returns the path written.
+pub fn write_art(root: &std::path::Path, rel: &str, bytes: &[u8]) -> std::io::Result<String> {
+    let rel = card::image_file::named_for(rel, bytes);
+    write_image(&root.join(&rel), bytes)?;
+    Ok(rel)
+}
+
 /// The backend to use: the art backend setting (`openai`, `fal`, `codex`,
 /// `mflux` or `placeholder`; `MTG_ART` overrides it, [`crate::settings`])
 /// forces one; otherwise (`auto`) the first available of OpenAI (an

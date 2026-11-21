@@ -1,13 +1,14 @@
 //! Lints about a card's art and the set's `art/` folder, which need the
 //! disk: art that matches no card, cards that match no art, two cards
-//! matching the same images ([`crate::art_match`]).
+//! matching the same images ([`crate::art_match`]), an image whose
+//! extension isn't its format ([`crate::image_file`]).
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use super::{Lint, Severity};
+use super::{FieldEdit, FileRename, Fix, Lint, Severity};
 use crate::art_match::{self, ArtIndex};
-use crate::{Card, art_versions};
+use crate::{Card, art_versions, image_file};
 
 fn lint(id: &'static str, severity: Severity, message: String) -> Lint {
     Lint { id, severity, message, fix: None }
@@ -20,11 +21,11 @@ pub fn card_art_lints(root: &Path, card: &Card) -> Vec<Lint> {
     let mut lints = face_art_lints(root, card);
     for (ix, face) in card.face_cards().into_iter().enumerate().skip(1) {
         if card.face_wants_art(ix) {
-            lints.extend(
-                face_art_lints(root, &face)
-                    .into_iter()
-                    .map(|lint| Lint { message: format!("{}: {}", face.name.trim(), lint.message), ..lint }),
-            );
+            lints.extend(face_art_lints(root, &face).into_iter().map(|lint| Lint {
+                message: format!("{}: {}", face.name.trim(), lint.message),
+                fix: lint.fix.map(|fix| Fix { face: ix, ..fix }),
+                ..lint
+            }));
         }
     }
     lints
@@ -73,7 +74,43 @@ fn face_art_lints(root: &Path, card: &Card) -> Vec<Lint> {
             format!("`printed_art` names {}, which the card has no image for", unknown.join(", ")),
         ));
     }
+    let card_image = card.card_image.as_deref().map(str::trim).filter(|path| !path.is_empty());
+    let mut files: Vec<&str> = explicit.into_iter().chain(versions.iter().map(|v| v.path.as_str())).collect();
+    files.extend(card_image);
+    files.dedup();
+    let mut seen = HashSet::new();
+    for file in files.into_iter().filter(|file| seen.insert(*file)) {
+        lints.extend(extension_lint(root, file, explicit, card_image));
+    }
     lints
+}
+
+/// A lint if the image `rel` isn't in the format its extension says (a
+/// JPEG named `.png`), with a fix renaming it to the right extension and
+/// changing the `art` or `card_image` line naming it; no fix when a file
+/// has that name.
+fn extension_lint(root: &Path, rel: &str, art: Option<&str>, card_image: Option<&str>) -> Option<Lint> {
+    let format = image_file::sniff_file(&root.join(rel))?;
+    let ext = Path::new(rel).extension().and_then(|ext| ext.to_str()).unwrap_or("");
+    if image_file::extension_fits(ext, format) {
+        return None;
+    }
+    let real = image_file::extension_of(format);
+    let to = image_file::with_extension(rel, real);
+    let file = |path: &str| path.rsplit('/').next().unwrap_or(path).to_string();
+    let edits: Vec<FieldEdit> = [("art", art), ("card_image", card_image)]
+        .into_iter()
+        .filter(|(_, named)| *named == Some(rel))
+        .map(|(field, _)| FieldEdit { field, value: Some(to.clone()) })
+        .collect();
+    let fix = (!root.join(&to).exists()).then(|| Fix {
+        label: format!("Rename to {}", file(&to)),
+        face: 0,
+        edits,
+        rename: Some(FileRename { from: rel.to_string(), to: to.clone() }),
+    });
+    let message = format!("{rel} is a {} image: the file's extension doesn't match its content", real.to_uppercase());
+    Some(Lint { id: "art-extension-mismatch", severity: Severity::Warn, message, fix })
 }
 
 /// For each card in `cards` (by position), a lint if another card's name
@@ -185,5 +222,41 @@ mod tests {
         dfc.faces[0].name = "Night".into();
         let lints = card_art_lints(root, &dfc);
         assert!(lints.iter().any(|lint| lint.id == "no-art" && lint.message.starts_with("Night: ")), "{lints:?}");
+    }
+
+    #[test]
+    fn a_jpeg_named_png_is_renamed() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::create_dir_all(root.join("art")).unwrap();
+        let jpeg = b"\xFF\xD8\xFF\xE0\0\x10JFIF\0";
+        std::fs::write(root.join("art/divination.jpg"), jpeg).unwrap();
+        std::fs::write(root.join("art/divination-2.png"), jpeg).unwrap();
+        let text = "name = \"Divination\"\nart = \"art/divination-2.png\" # v2\nprinted_art = [2]\n";
+        let card = Card::from_toml(text).unwrap();
+        let lints = card_art_lints(root, &card);
+        let found: Vec<&Lint> = lints.iter().filter(|lint| lint.id == "art-extension-mismatch").collect();
+        assert_eq!(found.len(), 1, "only the misnamed file: {lints:?}");
+        assert!(found[0].message.contains("art/divination-2.png is a JPG image"), "{}", found[0].message);
+        let fix = found[0].fix.clone().unwrap();
+        assert_eq!(fix.label, "Rename to divination-2.jpg");
+
+        crate::lint::apply_rename(root, &fix).unwrap();
+        let out = crate::lint::apply_fix(text, &fix).unwrap();
+        assert_eq!(out, "name = \"Divination\"\nart = \"art/divination-2.jpg\" # v2\nprinted_art = [2]\n");
+        assert!(root.join("art/divination-2.jpg").is_file() && !root.join("art/divination-2.png").exists());
+        let card = Card::from_toml(&out).unwrap();
+        assert!(card_art_lints(root, &card).iter().all(|lint| lint.id != "art-extension-mismatch"));
+        // The fix never renames over another file.
+        assert!(
+            crate::lint::apply_rename(
+                root,
+                &Fix {
+                    rename: Some(FileRename { from: "art/divination.jpg".into(), to: "art/divination-2.jpg".into() }),
+                    ..fix
+                }
+            )
+            .is_err()
+        );
     }
 }

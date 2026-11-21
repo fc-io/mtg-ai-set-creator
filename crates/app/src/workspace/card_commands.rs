@@ -127,9 +127,9 @@ impl Workspace {
         };
         let root = self.root(cx);
         let number = art_versions::next_card_version(&root, &card);
-        let next = art_versions::card_version_path(&root, &card, number);
-        let to = root.join(&next);
         let from = art_versions::primary_art(&root, &card).map(|art| root.join(art)).filter(|from| from.is_file());
+        let next = art_versions::copy_version_path(&root, &card, number, from.as_deref());
+        let to = root.join(&next);
         let result = match from {
             Some(from) => std::fs::copy(&from, &to).map(drop).map_err(anyhow::Error::from),
             None => art::write_placeholder_version(&to, &card.name, card.frame(), number),

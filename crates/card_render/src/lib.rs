@@ -168,4 +168,31 @@ mod tests {
         let drawn = render(&card, &SetMeta::default(), dir.path(), &RenderOptions::default()).unwrap();
         assert_ne!(drawn.get_pixel(372, 500).0, [10, 200, 30, 255]);
     }
+
+    #[test]
+    fn a_jpeg_named_png_renders() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut jpeg = Vec::new();
+        image::RgbImage::from_pixel(64, 48, image::Rgb([20, 40, 230]))
+            .write_to(&mut std::io::Cursor::new(&mut jpeg), image::ImageFormat::Jpeg)
+            .unwrap();
+        std::fs::create_dir_all(dir.path().join("art")).unwrap();
+        std::fs::write(dir.path().join("art/divination.jpg"), &jpeg).unwrap();
+        std::fs::write(dir.path().join("art/divination-2.png"), &jpeg).unwrap();
+        let mut card = Card::named("Divination");
+        let (set, opts) = (SetMeta::default(), RenderOptions::default());
+        card.art = Some("art/divination.jpg".into());
+        let named_right = render(&card, &set, dir.path(), &opts).unwrap();
+        card.art = Some("art/divination-2.png".into());
+        let misnamed = render(&card, &set, dir.path(), &opts).unwrap();
+        assert!(misnamed == named_right, "drawn as the same JPEG");
+        card.art = Some("art/missing.png".into());
+        assert!(render(&card, &set, dir.path(), &opts).unwrap() != named_right, "not the placeholder");
+        // The scan of a whole card too.
+        std::fs::write(dir.path().join("scan.png"), &jpeg).unwrap();
+        card.card_image = Some("scan.png".into());
+        let scan = render(&card, &set, dir.path(), &opts).unwrap();
+        let [r, g, b, _] = scan.get_pixel(372, 500).0;
+        assert!(b > 200 && r < 60 && g < 80, "{:?}", (r, g, b));
+    }
 }

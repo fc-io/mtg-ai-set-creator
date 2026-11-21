@@ -134,6 +134,24 @@ fn new_versions_are_named_after_the_card() {
 }
 
 #[test]
+fn a_copy_keeps_its_sources_real_format() {
+    let dir = project(&[]);
+    let root = dir.path();
+    std::fs::create_dir_all(root.join("art")).unwrap();
+    std::fs::write(root.join("art/divination.jpg"), b"\xFF\xD8\xFF\xE0\0\x10JFIF\0").unwrap();
+    let mut card = Card::named("Divination");
+    card.art = Some("art/divination.jpg".into());
+    let number = next_card_version(root, &card);
+    assert_eq!(number, 2);
+    let source = root.join("art/divination.jpg");
+    assert_eq!(copy_version_path(root, &card, number, Some(&source)), "art/divination-2.jpg");
+    // A JPEG named .png copies as a .jpg too; nothing to copy is a PNG.
+    std::fs::rename(&source, root.join("art/divination.png")).unwrap();
+    assert_eq!(copy_version_path(root, &card, 2, Some(&root.join("art/divination.png"))), "art/divination-2.jpg");
+    assert_eq!(copy_version_path(root, &card, 2, None), "art/divination-2.png");
+}
+
+#[test]
 fn printed_versions_cycle_over_the_copies() {
     let dir = project(&["art/lightning_bolt.png", "art/lightning_bolt-2.png", "art/Lightning Bolt – 3.png"]);
     let root = dir.path();

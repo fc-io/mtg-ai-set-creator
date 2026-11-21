@@ -264,7 +264,7 @@ pub fn write_pdf(plan: &Plan, out: &Path) -> anyhow::Result<Written> {
     let images = render_images(plan, sheet.bleed)?;
     let back = match &plan.back {
         Some(path) => {
-            let image = image::open(path).map_err(|err| anyhow::anyhow!("{}: {err}", path.display()))?;
+            let image = card::image_file::open(path).map_err(|err| anyhow::anyhow!("{}: {err}", path.display()))?;
             let (w, h) = card_render::RenderOptions { scale: 2, ..Default::default() }.size();
             Some(bleed::jpeg(&bleed::with_bleed(&bleed::cover(&image, w, h), sheet.bleed))?)
         }

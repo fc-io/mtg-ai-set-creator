@@ -372,7 +372,8 @@ extension and points cards whose `art` named it at the new name.
 Lints (`card::lint::art`): a card with no matching image (`no-art`), an
 `art` file that is gone (`art-missing`), two files for one version
 (`art-duplicate-version`), `printed_art` numbers with no file
-(`printed-art-unknown`), two cards whose names have the same key
+(`printed-art-unknown`), an image whose extension isn't its format
+(`art-extension-mismatch`, with a fix that renames it), two cards whose names have the same key
 (`art-key-shared`, in the set overview), and images in `art/` that match
 no card (`art-unmatched`, info, in the set overview).
 

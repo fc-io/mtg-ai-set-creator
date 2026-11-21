@@ -53,6 +53,16 @@ pub struct Fix {
     /// `[[faces]]` table ([`crate::face_edit::table_mut`]).
     pub face: usize,
     pub edits: Vec<FieldEdit>,
+    /// A file of the set to rename first ([`apply_rename`]), its fields'
+    /// lines naming it changed by `edits`.
+    pub rename: Option<FileRename>,
+}
+
+/// A file renamed, both paths relative to the set.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FileRename {
+    pub from: String,
+    pub to: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -65,12 +75,12 @@ pub struct FieldEdit {
 
 impl Fix {
     fn set(label: impl Into<String>, field: &'static str, value: impl Into<String>) -> Fix {
-        Fix { label: label.into(), face: 0, edits: vec![FieldEdit { field, value: Some(value.into()) }] }
+        Fix { label: label.into(), face: 0, edits: vec![FieldEdit { field, value: Some(value.into()) }], rename: None }
     }
 
     pub(crate) fn remove(label: impl Into<String>, fields: &[&'static str]) -> Fix {
         let edits = fields.iter().map(|&field| FieldEdit { field, value: None }).collect();
-        Fix { label: label.into(), face: 0, edits }
+        Fix { label: label.into(), face: 0, edits, rename: None }
     }
 }
 
@@ -157,6 +167,16 @@ pub fn apply_fix(text: &str, fix: &Fix) -> anyhow::Result<String> {
         }
     }
     Ok(doc.to_string())
+}
+
+/// Renames the file `fix` renames, if any, under the set at `root`; never
+/// over another file. Before [`apply_fix`], which changes the lines.
+pub fn apply_rename(root: &std::path::Path, fix: &Fix) -> anyhow::Result<()> {
+    let Some(rename) = &fix.rename else { return Ok(()) };
+    let to = root.join(&rename.to);
+    anyhow::ensure!(!to.exists(), "{} exists", rename.to);
+    std::fs::rename(root.join(&rename.from), to)?;
+    Ok(())
 }
 
 /// `value` as a one-line TOML basic string: `"Flying\nVigilance"`.

@@ -120,8 +120,7 @@ impl Workspace {
             let job = &self.art_jobs[ix];
             let mut written = Vec::new();
             for (image, target) in images.iter().zip(&job.targets) {
-                crate::art::write_image(&root.join(target), &image.bytes)?;
-                written.push(target.clone());
+                written.push(crate::art::write_art(&root, target, &image.bytes)?);
             }
             Ok(written)
         });
