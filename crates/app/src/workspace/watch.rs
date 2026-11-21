@@ -103,6 +103,12 @@ impl Workspace {
         }
         let images = crate::live_image::refresh(&paths, window, cx) > 0
             || paths.iter().any(|path| card::art_versions::is_image(path));
+        // A changed frame, symbol, font or layout redraws every card.
+        let template_dir = root.join(card_render::template::DIR);
+        let template = paths.iter().any(|path| path.starts_with(&template_dir));
+        if template {
+            card_render::invalidate_template(&root);
+        }
         for tab in &self.tabs {
             match tab {
                 TabItem::Card(tab) => tab.update(cx, |tab, cx| {
@@ -111,12 +117,17 @@ impl Workspace {
                     tab.reload_from_disk(window, cx);
                     if images {
                         tab.refresh_art_versions(cx);
+                    }
+                    if images || template {
                         cx.notify();
                     }
                 }),
-                TabItem::Overview(overview) => {
-                    overview.update(cx, |overview, cx| overview.files_changed(&paths, cx))
-                }
+                TabItem::Overview(overview) => overview.update(cx, |overview, cx| {
+                    overview.files_changed(&paths, cx);
+                    if template {
+                        cx.notify();
+                    }
+                }),
                 TabItem::Image(_) => {}
             }
         }

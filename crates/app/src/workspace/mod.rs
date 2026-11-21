@@ -243,7 +243,7 @@ impl Workspace {
                 let project = self.project.clone();
                 TabItem::Card(cx.new(|cx| CardTab::open(path, project, window, cx)))
             }
-            "png" | "jpg" | "jpeg" | "webp" | "gif" => TabItem::Image(path),
+            "png" | "jpg" | "jpeg" | "webp" | "gif" | "svg" => TabItem::Image(path),
             _ => {
                 self.notice = Some(format!("Can't open {} here", path.display()).into());
                 cx.notify();

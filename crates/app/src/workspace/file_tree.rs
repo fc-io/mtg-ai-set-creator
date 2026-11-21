@@ -27,7 +27,7 @@ fn file_icon(path: &Path, is_dir: bool, open: bool) -> &'static str {
     match path.extension().and_then(|e| e.to_str()) {
         Some("toml") if files::is_card_file(path) => "▤",
         Some("toml") => "⚙",
-        Some("png" | "jpg" | "jpeg" | "webp" | "gif") => "◩",
+        Some("png" | "jpg" | "jpeg" | "webp" | "gif" | "svg") => "◩",
         _ => "·",
     }
 }
