@@ -189,21 +189,25 @@ pub fn render_card(card: &Card, set: &SetMeta, root: &Path, w: Pixels, cx: &App)
     let frame = card.frame();
     let palette = palette(frame);
     let h = w / ASPECT;
-    let border_color = match card.border() {
-        Border::Black => hex(0x0d0d0d),
-        Border::White => hex(0xf4f4f4),
-        Border::Borderless => hex(palette.frame.1),
+    let borderless = card.border() == Border::Borderless;
+    let border_fill: Background = match card.border() {
+        Border::Black => hex(0x0d0d0d).into(),
+        Border::White => hex(0xf4f4f4).into(),
+        Border::Silver => linear_gradient(
+            160.,
+            linear_color_stop(hex(0xeceef0), 0.),
+            linear_color_stop(hex(0x9ba1a7), 1.),
+        ),
+        Border::Borderless => hex(palette.frame.1).into(),
     };
+    // Light borders have a thin black keyline around the frame.
+    let keyline = matches!(card.border(), Border::White | Border::Silver);
     // The collector line sits on the frame: dark on the light frames.
     let footer_color = match frame {
         Frame::White | Frame::Colorless => hex(0x222222),
         _ => hex(0xf0f0f0),
     };
-    let border = if card.border() == Border::Borderless {
-        w * 0.012
-    } else {
-        w * 0.042
-    };
+    let border = if borderless { px(0.) } else { w * 0.042 };
     // The width inside a bar: the card less its border and the bar's
     // margins and padding.
     let bar_room = w - border * 2. - w * (0.004 + 0.025) * 2.;
@@ -237,11 +241,12 @@ pub fn render_card(card: &Card, set: &SetMeta, root: &Path, w: Pixels, cx: &App)
         );
 
     // Art box.
+    // Borderless art runs to the card's sides.
     let art = div()
-        .mx(w * 0.022)
-        .h(w * 0.64)
+        .when(!borderless, |el| el.mx(w * 0.022).border(w * 0.004))
+        .when(borderless, |el| el.border_y(w * 0.004))
+        .h(if borderless { w * 0.68 } else { w * 0.64 })
         .flex_none()
-        .border(w * 0.004)
         .border_color(hsla(0., 0., 0., 0.8))
         .bg(hex(0x222222))
         .overflow_hidden()
@@ -405,14 +410,16 @@ pub fn render_card(card: &Card, set: &SetMeta, root: &Path, w: Pixels, cx: &App)
             )
     });
 
+    let inner_radius = if borderless { w * 0.048 } else { w * 0.022 };
     let inner = div()
         .size_full()
         .flex()
         .flex_col()
         .gap(w * 0.012)
-        .pt(w * 0.022)
+        .pt(if borderless { w * 0.04 } else { w * 0.022 })
         .relative()
-        .rounded(w * 0.022)
+        .rounded(inner_radius)
+        .when(keyline, |el| el.border(w * 0.003).border_color(hex(0x111111)))
         .bg(linear_gradient(
             160.,
             linear_color_stop(hex(palette.frame.0), 0.),
@@ -425,7 +432,7 @@ pub fn render_card(card: &Card, set: &SetMeta, root: &Path, w: Pixels, cx: &App)
                     .top_0()
                     .left_0()
                     .size_full()
-                    .rounded(w * 0.022)
+                    .rounded(inner_radius)
                     .overflow_hidden()
                     .child(img(texture).size_full().object_fit(ObjectFit::Fill)),
             )
@@ -437,11 +444,15 @@ pub fn render_card(card: &Card, set: &SetMeta, root: &Path, w: Pixels, cx: &App)
                 .top_0()
                 .left_0()
                 .size_full()
-                .rounded(w * 0.022)
+                .rounded(inner_radius)
                 .shadow(card_style::bevel(w * 0.005, 1.)),
         )
         .when(is_legendary, |el| {
-            el.child(card_style::legendary_crown(frame, w - border * 2., w * 0.02))
+            el.child(card_style::legendary_crown(
+                frame,
+                w - border * 2.,
+                if borderless { w * 0.034 } else { w * 0.02 },
+            ))
         })
         .child(title)
         .child(art)
@@ -456,7 +467,7 @@ pub fn render_card(card: &Card, set: &SetMeta, root: &Path, w: Pixels, cx: &App)
         .h(h)
         .p(border)
         .rounded(w * 0.048)
-        .bg(border_color)
+        .bg(border_fill)
         .shadow(vec![BoxShadow {
             color: hsla(0., 0., 0., 0.55),
             offset: point(px(0.), w * 0.02),

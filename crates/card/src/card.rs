@@ -19,7 +19,7 @@ pub struct Card {
     /// type line ([`Card::frame`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
-    /// The outer border: black (default), white or borderless.
+    /// The outer border: black (default), white, silver or borderless.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub border: Option<String>,
     /// `Legendary Creature — Angel`: supertypes, types, an em dash (or
@@ -164,6 +164,8 @@ impl Frame {
 pub enum Border {
     Black,
     White,
+    /// The silver border of Un-sets and playtest cards.
+    Silver,
     Borderless,
 }
 
@@ -232,6 +234,7 @@ impl Card {
     pub fn border(&self) -> Border {
         match self.border.as_deref().map(|b| b.trim().to_ascii_lowercase()) {
             Some(b) if b == "white" => Border::White,
+            Some(b) if b == "silver" || b == "acorn" => Border::Silver,
             Some(b) if b == "borderless" || b == "none" => Border::Borderless,
             _ => Border::Black,
         }
@@ -313,6 +316,20 @@ rules_text = "Lightning Bolt deals 3 damage to any target."
         let mut card = Card::named("x");
         card.color = Some("Gold".into());
         assert_eq!(card.frame(), Frame::Multicolor);
+    }
+
+    #[test]
+    fn parses_borders() {
+        let border = |text: Option<&str>| {
+            let mut card = Card::named("x");
+            card.border = text.map(str::to_string);
+            card.border()
+        };
+        assert_eq!(border(None), Border::Black);
+        assert_eq!(border(Some("White")), Border::White);
+        assert_eq!(border(Some("silver")), Border::Silver);
+        assert_eq!(border(Some("borderless")), Border::Borderless);
+        assert_eq!(border(Some("plaid")), Border::Black);
     }
 
     #[test]

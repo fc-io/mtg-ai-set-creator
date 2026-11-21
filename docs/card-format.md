@@ -50,7 +50,7 @@ toughness = "4"
 | `name` | Title bar | **Required.** |
 | `mana_cost` | Mana symbols, top right | Symbols in braces: `{2}{W}{U}`, `{X}{R}`, hybrids `{G/W}` and `{2/W}`, Phyrexian `{W/P}` and `{G/U/P}`, colourless `{C}`, snow `{S}`. Rules text also knows `{T}`, `{Q}` and `{E}`. |
 | `color` | Frame colour | `white`, `blue`, `black`, `red`, `green`, `multicolor` (or `gold`), `colorless`, `artifact`, `land`. Left out, it follows the mana cost and type line: lands get the land frame, two or more colours multicolor, colourless artifacts the artifact frame. |
-| `border` | Outer border | `black` (default), `white`, `borderless`. |
+| `border` | Outer border | `black` (default), `white`, `silver`, `borderless` (the frame runs to the card's edge and the art to the frame's sides). |
 | `type_line` | Type line | Supertypes, types, an em dash, subtypes: `Legendary Creature — Dragon Wizard`. Legendary cards get a crown over the title bar. |
 | `rarity` | Set symbol colour | `common` (black), `uncommon` (silver), `rare` (gold), `mythic` (orange-red), `special` (purple). Default `common`. |
 | `set_symbol` | Set symbol text | Defaults to the set's `code`. |
@@ -70,6 +70,9 @@ rules_text = """
 +2: Look at the top card of target player's library.
 0: Draw three cards, then put two cards from your hand on top of your library in any order."""
 ```
+
+The preview's toolbar has a ✦ Foil toggle that shows the card with a
+foil's shimmer; it isn't saved in the file.
 
 ### Unknown fields
 

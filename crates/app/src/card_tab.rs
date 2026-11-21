@@ -17,6 +17,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::card_preview::{self, ASPECT};
+use crate::card_style;
 use crate::project::Project;
 use crate::theme;
 
@@ -47,6 +48,8 @@ pub struct CardTab {
     /// Why the editor's text doesn't parse.
     parse_error: Option<String>,
     view: CardView,
+    /// Whether the preview shows the card as a foil.
+    foil: bool,
     /// The file's text as last read or written.
     disk_text: String,
     save: SaveState,
@@ -90,6 +93,7 @@ impl CardTab {
             } else {
                 CardView::Toml
             },
+            foil: false,
             disk_text: text.clone(),
             save: SaveState::Saved,
             save_task: None,
@@ -316,6 +320,26 @@ impl CardTab {
                     .child(relative),
             )
             .child(div().flex_1())
+            .when(self.view == CardView::Preview && self.is_card(), |el| {
+                let foil = self.foil;
+                el.child(
+                    div()
+                        .id("toggle-foil")
+                        .px_2()
+                        .py(px(1.))
+                        .rounded(px(4.))
+                        .text_size(theme::TEXT_UI_SM_SIZE)
+                        .text_color(if foil { colors.text } else { colors.text_muted })
+                        .when(foil, |el| el.bg(colors.ghost_element_selected))
+                        .hover(|el| el.bg(colors.ghost_element_hover))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.foil = !this.foil;
+                            cx.notify();
+                        }))
+                        .child("✦ Foil"),
+                )
+            })
             .child(
                 div()
                     .text_size(theme::TEXT_UI_SM_SIZE)
@@ -363,6 +387,7 @@ impl CardTab {
         let body = match &self.card {
             Some(card) => {
                 card_preview::render_card(card, &project.set, &project.root, width, cx)
+                    .when(self.foil, |el| el.child(card_style::foil_overlay(width)))
                     .into_any_element()
             }
             None => div()
