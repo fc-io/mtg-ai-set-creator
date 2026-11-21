@@ -29,6 +29,10 @@ pub fn cache_key(card: &Card, set: &SetMeta, root: &Path, opts: &RenderOptions) 
     field(Template::for_set(root).fingerprint.as_bytes());
     field(card.to_toml().as_bytes());
     field(set.to_toml().as_bytes());
+    // A meld card's back drawn from the card holding the melded card.
+    if let Some(melded) = crate::faces::meld_back(card, root, opts.face) {
+        field(melded.to_toml().as_bytes());
+    }
     let symbol = crate::set_symbol::symbol_path(card, set);
     // The other faces' art too: a split card's right half, an MDFC's hint.
     let arts = crate::faces::arts(card, root, opts.face, opts.art_override.as_deref());

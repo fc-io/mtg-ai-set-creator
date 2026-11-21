@@ -77,6 +77,44 @@ pub struct Layout {
     /// Tokens with no rules text: the art runs down to the type line.
     #[serde(default)]
     pub textless: Option<Textless>,
+    /// Classes: the level bars in the text box.
+    #[serde(default)]
+    pub class: Option<Class>,
+    /// Split and aftermath cards: where the halves go on the whole card,
+    /// which shares one border and collector line.
+    #[serde(default)]
+    pub halves: Option<Halves>,
+}
+
+/// A class's level bar: `{2}{G}` at the left, `Level 2` at the right.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct Class {
+    /// The bar's height.
+    pub bar: f32,
+    pub cost_diameter: f32,
+    /// The `Level 2` text's size.
+    pub text: f32,
+    /// Space above and below a bar.
+    pub gap: f32,
+}
+
+/// The whole card a split or aftermath card's halves are put on (a split
+/// card's sideways, 1039 × 744; an aftermath's upright): each half's
+/// frame (inside its border, drawn on its own layout) fitted into
+/// `first` and `second`, one collector line, and a fuse card's fuse bar.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct Halves {
+    pub width: u32,
+    pub height: u32,
+    pub first: Box2,
+    pub second: Box2,
+    /// The second half turned a quarter to the left (an aftermath).
+    #[serde(default)]
+    pub turned: bool,
+    pub collector: Collector,
+    /// A fuse card's bar; the halves end above it.
+    #[serde(default)]
+    pub fuse: Option<Line>,
 }
 
 /// A one-line text on a plate: the title and the type line.

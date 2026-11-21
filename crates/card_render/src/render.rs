@@ -31,12 +31,26 @@ pub fn card_outline(layout: &Layout) -> SkPath {
 /// on its layout's canvas (a battle's is landscape); `side` says which
 /// face it is and what the other is, for marks, hints and adventures.
 pub fn draw(card: &Card, set: &SetMeta, root: &Path, template: &Template, s: f32, side: &Side) -> Pixmap {
-    let layout = template.layout_for(card);
+    draw_on(template.layout_for(card), card, set, root, template, s, side)
+}
+
+/// [`draw`] on `layout`: a part of a card (an aftermath's halves), or a
+/// layout the card's kind doesn't pick by itself.
+pub(crate) fn draw_on(
+    layout: &Layout,
+    card: &Card,
+    set: &SetMeta,
+    root: &Path,
+    template: &Template,
+    s: f32,
+    side: &Side,
+) -> Pixmap {
     let mut canvas = Canvas::new(layout.width, layout.height, s);
     let mut fonts = fonts();
     fonts.use_template(template);
-    let ctx = Ctx { parts: Parts::for_card(root, card), ..Ctx::new(template, card, s) };
-    let mut t = Draw { canvas: &mut canvas, fonts: &mut fonts, template, layout, parts: &ctx.parts };
+    let night = side.night();
+    let ctx = Ctx { parts: Parts::for_card(root, card), layout, night, ..Ctx::new(template, card, s) };
+    let mut t = Draw { canvas: &mut canvas, fonts: &mut fonts, template, layout, parts: &ctx.parts, night };
     for layer in &template.manifest.layers {
         if !ctx.wants(layer) {
             continue;
@@ -70,6 +84,9 @@ pub(crate) struct Draw<'a> {
     pub template: &'a Template,
     pub layout: &'a Layout,
     pub parts: &'a Parts,
+    /// A transform or meld card's back: the title, type line and P/T in
+    /// the template's night text colour.
+    pub night: bool,
 }
 
 /// Whether the background under the collector line is light.
@@ -96,6 +113,10 @@ impl Draw<'_> {
     ) -> Vec<SymbolSpot> {
         let style = face.style(self.template);
         let color = if light { style.on_light.unwrap_or(style.color) } else { style.color };
+        let color = match face {
+            Face::Title | Face::Type | Face::Pt if self.night => self.template.manifest.faces.night.text,
+            _ => color,
+        };
         if let Some(shadow) = style.shadow {
             let [dx, dy] = shadow.offset;
             self.fonts.draw(self.canvas, shaped, x + dx, y + dy, shadow.color.rgb, shadow.color.alpha);
@@ -233,6 +254,10 @@ impl Draw<'_> {
             }
             return;
         }
+        if let Some(class) = layout.class.clone() {
+            self.class_rules(card, &class);
+            return;
+        }
         let mut paras = paragraphs(card.rules_text.as_deref().unwrap_or(""), card.flavor_text.as_deref().unwrap_or(""));
         if layout.saga.is_some() {
             crate::faces::chapters(&mut paras, card.rules_text.as_deref().unwrap_or(""));
@@ -346,7 +371,7 @@ impl Draw<'_> {
     }
 
     /// "001 · SMP · R" and "Illus. Artist" on the bottom border.
-    fn collector(&mut self, card: &Card, set: &SetMeta) {
+    pub(crate) fn collector(&mut self, card: &Card, set: &SetMeta) {
         let spec = self.layout.collector.clone();
         let rarity = match card.rarity() {
             Rarity::Common => "C",

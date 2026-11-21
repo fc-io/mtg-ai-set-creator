@@ -1,7 +1,7 @@
 //! The images of the layouts beyond M15 (`faces.rs`): the face marks
 //! double-faced cards show by their name, a saga's chapter badge, a
-//! battle's defense shield, an adventure's page and a modal double-faced
-//! card's hint strip. Each is drawn at its layout box's size, at 2×.
+//! battle's defense shield, an adventure's page, a modal double-faced
+//! card's hint strip and a class's level bar. Each is drawn at its layout box's size, at 2×.
 
 use resvg::tiny_skia::{PathBuilder, Pixmap};
 
@@ -142,5 +142,16 @@ pub(super) fn hint(plate: Box2) -> Pixmap {
     let b = Box2 { x: 1., y: 1., w: plate.w - 2., h: plate.h - 2. };
     canvas.fill(&rounded(b, 10.), &solid(rgba(0x121110, 0.88)));
     canvas.stroke(&rounded(b, 10.), rgba(0xd8d4cc, 0.7), 1.5);
+    canvas.pix
+}
+
+/// A class's level bar (and a fuse card's fuse bar): dark, a little
+/// lighter at the top, with the light rim the marks have. Nine-sliced to
+/// the bar's length.
+pub(super) fn level([w, h]: [f32; 2]) -> Pixmap {
+    let mut canvas = canvas(Box2 { x: 0., y: 0., w, h });
+    let b = Box2 { x: 1.5, y: 1.5, w: w - 3., h: h - 3. };
+    canvas.fill(&rounded(b, 8.), &vertical(0., h, &[(0., 0x4a4642), (0.45, 0x24221f), (1., 0x0f0e0d)]));
+    canvas.stroke(&rounded(b, 8.), rgb(RIM), 2.);
     canvas.pix
 }

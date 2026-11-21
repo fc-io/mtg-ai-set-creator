@@ -11,10 +11,9 @@ use std::path::Path;
 use card::{Card, CardLayout, SetMeta};
 use resvg::tiny_skia::Pixmap;
 
-use crate::canvas::Canvas;
 use crate::compose;
 use crate::layout::{Box2, Saga};
-use crate::render::{Draw, card_outline, draw};
+use crate::render::{Draw, draw};
 use crate::template::Template;
 use crate::text::{Face, Para, Span, rich};
 
@@ -28,9 +27,18 @@ pub struct Side {
     pub other: Option<Card>,
 }
 
+impl Side {
+    /// A transform card's, a battle's or a meld card's back: drawn darker
+    /// (the template's `[faces.night]`). A modal double-faced card's
+    /// isn't.
+    pub fn night(&self) -> bool {
+        self.ix > 0 && matches!(self.kind, Some(CardLayout::Transform | CardLayout::Battle | CardLayout::Meld))
+    }
+}
+
 /// The art face `ix` of `card` shows: `art_override` (for the face the
 /// options draw), else the face's `art`, else the image matching its name.
-fn with_art(mut face: Card, root: &Path, art_override: Option<&str>) -> Card {
+pub(crate) fn with_art(mut face: Card, root: &Path, art_override: Option<&str>) -> Card {
     face.art = match art_override {
         Some(art) => Some(art.to_string()),
         None => card::art_versions::primary_art(root, &face),
@@ -39,9 +47,15 @@ fn with_art(mut face: Card, root: &Path, art_override: Option<&str>) -> Card {
 }
 
 /// The face of `card` a render with `face` draws: that side of a
-/// double-faced card (the last if there are fewer), else the front.
+/// double-faced card (the last if there are fewer; a meld card's back is
+/// 1 whether or not it holds the melded card), a flip card turned upside
+/// down for 1, else the front.
 pub fn drawn_face(card: &Card, face: usize) -> usize {
-    if card.card_layout().double_faced() { face.min(card.face_count() - 1) } else { 0 }
+    match card.card_layout() {
+        CardLayout::Meld | CardLayout::Flip => face.min(1),
+        layout if layout.double_faced() => face.min(card.face_count() - 1),
+        _ => 0,
+    }
 }
 
 /// Every face's art as drawn, with `art_override` on face `face`: what a
@@ -52,7 +66,15 @@ pub fn arts(card: &Card, root: &Path, face: usize, art_override: Option<&str>) -
         .into_iter()
         .enumerate()
         .map(|(ix, f)| with_art(f, root, if ix == drawn { art_override } else { None }).art)
+        .chain(meld_back(card, root, face).map(|melded| with_art(melded, root, None).art))
         .collect()
+}
+
+/// The melded card a render of side `face` of `card` draws half of, if
+/// it's another card's face.
+pub(crate) fn meld_back(card: &Card, root: &Path, face: usize) -> Option<Card> {
+    let held_elsewhere = card.card_layout() == CardLayout::Meld && card.face_count() == 1;
+    (held_elsewhere && drawn_face(card, face) == 1).then(|| card::faces::meld_result(root, card)).flatten().map(|r| r.0)
 }
 
 /// Draws face `face` of `card` (portrait, the canonical size at scale
@@ -69,8 +91,13 @@ pub(crate) fn draw_card(
 ) -> Pixmap {
     let kind = card.card_layout();
     let ix = drawn_face(card, face);
-    if kind == CardLayout::Split && card.face_count() > 1 {
-        return split(card, set, root, template, s, art_override);
+    match kind {
+        CardLayout::Split if card.face_count() > 1 => {
+            return crate::split::split(card, set, root, template, s, art_override);
+        }
+        CardLayout::Flip => return crate::flip::flip(card, set, root, template, s, art_override, ix == 1),
+        CardLayout::Meld if ix == 1 => return crate::flip::meld_back(card, set, root, template, s),
+        _ => {}
     }
     let drawn = with_art(card.face(ix).unwrap_or_else(|| card.clone()), root, art_override);
     let other = card.face(if ix == 0 { 1 } else { 0 }).filter(|_| card.face_count() > 1);
@@ -81,31 +108,8 @@ pub(crate) fn draw_card(
 
 /// A landscape image turned a quarter to the left, so the printed card is
 /// read by turning it clockwise.
-fn turn(pix: &Pixmap) -> Pixmap {
+pub(crate) fn turn(pix: &Pixmap) -> Pixmap {
     crate::art::to_pixmap(&image::imageops::rotate270(&crate::art::to_image(pix)))
-}
-
-/// A split card: each half drawn as a card of its own on the split
-/// layout, shrunk to half of the sideways card, side by side, turned.
-fn split(card: &Card, set: &SetMeta, root: &Path, template: &Template, s: f32, art_override: Option<&str>) -> Pixmap {
-    let portrait = template.layout_named("regular");
-    let (w, h) = (portrait.height as f32, portrait.width as f32);
-    let mut canvas = Canvas::new(w as u32, h as u32, s);
-    let half = w / 2.;
-    for ix in 0..2 {
-        let Some(face) = card.face(ix) else { continue };
-        let face = with_art(face, root, if ix == 0 { art_override } else { None });
-        let side = Side { ix, kind: Some(CardLayout::Split), other: None };
-        let pix = draw(&face, set, root, template, s, &side);
-        let (pw, ph) = ((half * s).round() as u32, (h * s).round() as u32);
-        let small = image::imageops::resize(&crate::art::to_image(&pix), pw, ph, image::imageops::FilterType::Lanczos3);
-        let x = (ix as f32 * half * s).round() as i32;
-        canvas.blit(&crate::art::to_pixmap(&small), x, 0, None);
-    }
-    let outline = crate::layout::Layout { width: w as u32, height: h as u32, ..portrait.clone() };
-    let mask = canvas.mask(&card_outline(&outline));
-    canvas.pix.apply_mask(&mask);
-    turn(&canvas.pix)
 }
 
 /// A saga's chapter lines, `I — …` or `II, III — …`: their numerals as
@@ -185,6 +189,7 @@ impl Draw<'_> {
             template: self.template,
             layout: &page,
             parts: self.parts,
+            night: self.night,
         };
         t.title(adventure);
         let types = adventure.type_line.as_deref().unwrap_or("").replace(" - ", " — ");

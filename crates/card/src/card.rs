@@ -12,10 +12,23 @@ pub struct Card {
     /// The title, in the title bar.
     pub name: String,
     /// How the card's faces are laid out: normal, token, saga, adventure,
-    /// transform, modal_dfc, split or battle. Left out, it follows the type
+    /// transform, modal_dfc, split, flip, meld, class or battle. Left out, it follows the type
     /// line ([`Card::card_layout`], `faces.rs`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub layout: Option<String>,
+    /// A split card's kind: `aftermath` (the second half turned on the
+    /// bottom half) or `fuse` (a fuse bar across the bottom). Left out,
+    /// the `layout` (`aftermath`, `fuse`) or the halves' keywords say
+    /// ([`Card::split_kind`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub split_kind: Option<String>,
+    /// A meld card: the name of the card it melds with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub meld_with: Option<String>,
+    /// A meld card: the name of the card the two meld into, a `[[faces]]`
+    /// of one of them ([`crate::faces::meld_result`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub melds_into: Option<String>,
     /// Mana symbols in braces: `{2}{W}{U}`, `{X}{R}`, `{G/W}`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mana_cost: Option<String>,

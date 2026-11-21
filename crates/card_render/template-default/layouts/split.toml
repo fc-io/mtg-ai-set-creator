@@ -63,3 +63,20 @@ size = 35
 [collector]
 box = [30, 980, 640, 40]
 size = 21
+
+# The whole card, sideways (1039 × 744; turned upright when drawn): each
+# half's frame shrunk into `first` and `second`, one border and one
+# collector line for both, and a fuse card's bar across the bottom (the
+# halves end above it).
+[halves]
+width = 1039
+height = 744
+first = [28, 28, 484, 653]
+second = [526, 28, 485, 653]
+collector = { box = [36, 689, 960, 34], size = 16 }
+
+[halves.fuse]
+plate = [36, 626, 967, 52]
+text = [60, 631, 919, 42]
+size = 26
+min_size = 14

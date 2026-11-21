@@ -30,7 +30,30 @@ pub const DIR: &str = "template";
 pub const MANIFEST: &str = "template.toml";
 
 /// The layouts besides the regular and planeswalker ones, by kind.
-pub const OTHER_LAYOUTS: [&str; 7] = ["token", "saga", "adventure", "split", "battle", "transform", "modal_dfc"];
+pub const OTHER_LAYOUTS: [&str; 11] = [
+    "token",
+    "saga",
+    "adventure",
+    "split",
+    "battle",
+    "transform",
+    "modal_dfc",
+    "flip",
+    "class",
+    "aftermath",
+    "aftermath_turned",
+];
+
+/// The size a layout of kind `name` must have: a battle is sideways, an
+/// aftermath's halves are parts of a card.
+fn layout_size(name: &str) -> (u32, u32) {
+    match name {
+        "battle" => (1039, 744),
+        "aftermath" => (744, 639),
+        "aftermath_turned" => (448, 779),
+        _ => (744, 1039),
+    }
+}
 
 /// A frame's folder under `frames/`.
 pub fn frame_key(frame: Frame) -> &'static str {
@@ -175,7 +198,7 @@ impl Template {
         let files: Vec<(&'static str, String)> =
             OTHER_LAYOUTS.iter().map(|&name| (name, template.manifest.layouts.file(name).to_string())).collect();
         for (name, file) in files {
-            let size = if name == "battle" { (1039, 744) } else { (744, 1039) };
+            let size = layout_size(name);
             match template.merged::<Layout>(&file) {
                 Ok(Some(layout)) if (layout.width, layout.height) == size => {
                     template.layouts.insert(name, layout);
@@ -238,8 +261,10 @@ impl Template {
             CardLayout::Adventure => self.layout_named("adventure"),
             CardLayout::Split => self.layout_named("split"),
             CardLayout::Battle => self.layout_named("battle"),
+            CardLayout::Flip => self.layout_named("flip"),
+            CardLayout::Class => self.layout_named("class"),
             _ if planeswalker => &self.planeswalker,
-            CardLayout::Transform => self.layout_named("transform"),
+            CardLayout::Transform | CardLayout::Meld => self.layout_named("transform"),
             CardLayout::ModalDfc => self.layout_named("modal_dfc"),
             CardLayout::Normal => &self.regular,
         }

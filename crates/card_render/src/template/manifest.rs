@@ -32,6 +32,10 @@ pub struct Layouts {
     pub battle: String,
     pub transform: String,
     pub modal_dfc: String,
+    pub flip: String,
+    pub class: String,
+    pub aftermath: String,
+    pub aftermath_turned: String,
 }
 
 impl Layouts {
@@ -46,6 +50,10 @@ impl Layouts {
             "battle" => &self.battle,
             "transform" => &self.transform,
             "modal_dfc" => &self.modal_dfc,
+            "flip" => &self.flip,
+            "class" => &self.class,
+            "aftermath" => &self.aftermath,
+            "aftermath_turned" => &self.aftermath_turned,
             _ => &self.regular,
         }
     }
@@ -103,6 +111,19 @@ pub struct FacesSpec {
     pub mdfc_front: String,
     pub mdfc_back: String,
     pub chapter: String,
+    /// A class's level bar, nine-sliced, and a fuse card's fuse bar.
+    pub level: String,
+    /// A transform or meld card's back, as real ones are: darker.
+    pub night: NightSpec,
+}
+
+/// How a transform or meld card's back is darkened: each named layer's
+/// brightness (1 as it is), and the title, type line and P/T text's
+/// colour on the darker plates.
+#[derive(Clone, Debug, Deserialize)]
+pub struct NightSpec {
+    pub text: Rgba,
+    pub layers: std::collections::BTreeMap<String, f32>,
 }
 
 #[derive(Clone, Debug, Deserialize)]

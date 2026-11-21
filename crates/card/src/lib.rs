@@ -37,5 +37,5 @@ pub mod texture;
 pub mod watch;
 
 pub use card::{Border, Card, Frame, Rarity};
-pub use faces::{CardLayout, Face};
+pub use faces::{CardLayout, Face, MeldHalf, SplitKind};
 pub use project::SetMeta;

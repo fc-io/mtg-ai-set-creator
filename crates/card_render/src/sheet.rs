@@ -44,8 +44,14 @@ pub fn symbol_sheet_with(template: &Template, scale: u32) -> RgbaImage {
     let x0 = (744. - columns as f32 * cell) / 2.;
     let mut fonts = fonts();
     fonts.use_template(template);
-    let mut draw =
-        Draw { canvas: &mut canvas, fonts: &mut fonts, template, layout: Layout::m15(), parts: &Default::default() };
+    let mut draw = Draw {
+        canvas: &mut canvas,
+        fonts: &mut fonts,
+        template,
+        layout: Layout::m15(),
+        parts: &Default::default(),
+        night: false,
+    };
     for (pass, shadow) in [true, false].into_iter().enumerate() {
         for (i, code) in SYMBOLS.iter().enumerate() {
             let (column, row) = (i % columns, i / columns + pass * rows);

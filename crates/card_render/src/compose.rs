@@ -26,6 +26,9 @@ pub(crate) struct Ctx<'a> {
     pub s: f32,
     /// The card's part overrides; a layer named after one draws it.
     pub parts: Parts,
+    /// A transform or meld card's back: layers darkened as the template's
+    /// `[faces.night]` says.
+    pub night: bool,
 }
 
 impl<'a> Ctx<'a> {
@@ -38,6 +41,7 @@ impl<'a> Ctx<'a> {
             scheme: crate::look::scheme(card),
             s,
             parts: Parts::default(),
+            night: false,
         }
     }
 
@@ -89,8 +93,21 @@ impl<'a> Ctx<'a> {
         self.template.place(&self.template.manifest.frames.split_mask, card, [0.; 4], self.s)
     }
 
-    /// Draws one image layer.
+    /// Draws one image layer, darkened on a night side.
     pub fn draw_layer(&self, canvas: &mut Canvas, layer: &LayerSpec) {
+        let brightness = self.night.then(|| self.template.manifest.faces.night.layers.get(&layer.name)).flatten();
+        let Some(&k) = brightness.filter(|&&k| k < 1.) else {
+            self.draw_layer_lit(canvas, layer);
+            return;
+        };
+        let mut lit =
+            Canvas { pix: Pixmap::new(canvas.pix.width(), canvas.pix.height()).expect("same size"), s: canvas.s };
+        self.draw_layer_lit(&mut lit, layer);
+        darken(&mut lit.pix, k);
+        draw(&mut canvas.pix, &lit.pix, 0, 0, 1.);
+    }
+
+    fn draw_layer_lit(&self, canvas: &mut Canvas, layer: &LayerSpec) {
         if let Some(rel) = self.parts.get(&layer.name) {
             // The card's own: as it is, in no colour scheme.
             if let Some(placed) =
@@ -167,6 +184,16 @@ impl<'a> Ctx<'a> {
                 }
                 Some(Placed { pix: Arc::new(pix), ..land })
             }
+        }
+    }
+}
+
+/// `pix`'s colours times `k`, its alpha as it is.
+fn darken(pix: &mut Pixmap, k: f32) {
+    let k = (k.clamp(0., 1.) * 256.) as u32;
+    for px in pix.data_mut().as_chunks_mut::<4>().0 {
+        for c in &mut px[..3] {
+            *c = ((*c as u32 * k) >> 8) as u8;
         }
     }
 }

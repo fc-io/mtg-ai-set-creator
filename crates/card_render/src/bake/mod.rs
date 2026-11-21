@@ -127,6 +127,9 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
     out.png(&faces_spec.mdfc_back, &faces::triangle(icon.w, false))?;
     let saga = crate::layout::builtin_layout("saga").and_then(|l| l.saga).context("the saga layout's badges")?;
     out.png(&faces_spec.chapter, &faces::chapter(saga.badge_size))?;
+    let class = crate::layout::builtin_layout("class").and_then(|l| Some((l.rules.panel, l.class?)));
+    let (panel, class) = class.context("the class layout's level bar")?;
+    out.png(&faces_spec.level, &faces::level([panel.w, class.bar]))?;
 
     // The two-colour blend: nothing on the left, all on the right, fading
     // across the middle fifth.

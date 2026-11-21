@@ -21,14 +21,17 @@ mod art;
 pub mod bake;
 mod cache;
 mod canvas;
+mod class;
 mod compose;
 mod faces;
+mod flip;
 pub mod layout;
 mod look;
 pub mod parts;
 mod render;
 mod set_symbol;
 mod sheet;
+mod split;
 mod symbols;
 pub mod template;
 mod text;
@@ -40,6 +43,7 @@ use card::{Card, SetMeta};
 use image::RgbaImage;
 
 pub use cache::cache_key;
+pub use class::level_line;
 pub use faces::{chapter, drawn_face};
 pub use layout::Layout;
 pub use sheet::{symbol_sheet, symbol_sheet_with};
@@ -47,7 +51,7 @@ pub use symbols::symbol_svg;
 pub use template::{Template, invalidate as invalidate_template};
 
 /// Part of every cache key: bump it when the output changes.
-pub const RENDERER_VERSION: u32 = 9;
+pub const RENDERER_VERSION: u32 = 10;
 
 #[derive(Clone, Debug)]
 pub struct RenderOptions {

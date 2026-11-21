@@ -427,6 +427,11 @@ impl Shaped {
     }
 }
 
+/// Whether `para` is all reminder text: italic, with nothing else.
+fn reminder(para: &Para) -> bool {
+    !para.flavor && para.spans.iter().all(|span| matches!(span, Span::Text { italic: true, .. } | Span::Symbol(_)))
+}
+
 /// The text box, laid out.
 pub struct RulesLayout {
     #[cfg_attr(not(test), allow(dead_code))]
@@ -532,13 +537,20 @@ impl Fonts {
         let fits;
         if spec.rows {
             // Every paragraph a row; the space left over shared between
-            // them, each paragraph centred in its row.
+            // them, each paragraph centred in its row. Reminder text
+            // before abilities with a badge (a saga's) takes only its
+            // own height.
             let heights: Vec<f32> = shaped.iter().map(|(text, ..)| text.height()).collect();
-            let n = heights.len().max(1) as f32;
-            let sum: f32 = heights.iter().sum();
-            let extra = ((area.h - sum) / n).max(spec.paragraph_gap * size);
+            let badged = paras.iter().any(|para| para.loyalty.is_some());
+            let tight: Vec<bool> =
+                paras.iter().map(|para| badged && para.loyalty.is_none() && reminder(para)).collect();
+            let gap = spec.paragraph_gap * size;
+            let n = tight.iter().filter(|tight| !**tight).count().max(1) as f32;
+            let sum: f32 = heights.iter().sum::<f32>() + tight.iter().filter(|t| **t).count() as f32 * gap;
+            let extra = ((area.h - sum) / n).max(gap);
             let mut top = 0.;
-            for (para, h) in shaped.iter_mut().zip(&heights) {
+            for ((para, h), tight) in shaped.iter_mut().zip(&heights).zip(&tight) {
+                let extra = if *tight { gap } else { extra };
                 para.3 = top + extra / 2.;
                 rows.push((area.y + top, area.y + top + h + extra));
                 top += h + extra;

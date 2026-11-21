@@ -76,10 +76,39 @@ pub enum CardLayout {
     Split,
     /// A horizontal battle with its defense, transforming into its back.
     Battle,
+    /// Two halves on one card (Kamigawa's flip cards): the second face
+    /// upside down at the bottom, sharing the art.
+    Flip,
+    /// A double-faced card that melds with another (`meld_with`) into a
+    /// third (`melds_into`): each back is half of the melded card
+    /// ([`meld_result`]).
+    Meld,
+    /// Level sections (`{2}{G}: Level 2`) in a tall text box, the art on
+    /// the left.
+    Class,
+}
+
+/// What kind of split card: two halves side by side, an aftermath (the
+/// second half turned on the bottom half), or a fuse card (a fuse bar
+/// across the bottom).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SplitKind {
+    Plain,
+    Aftermath,
+    Fuse,
+}
+
+/// Which half of the melded card a meld card's back is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MeldHalf {
+    /// The card whose `[[faces]]` holds the melded card.
+    Top,
+    /// The card that names it in `melds_into`.
+    Bottom,
 }
 
 impl CardLayout {
-    pub const ALL: [CardLayout; 8] = [
+    pub const ALL: [CardLayout; 11] = [
         CardLayout::Normal,
         CardLayout::Token,
         CardLayout::Saga,
@@ -88,6 +117,9 @@ impl CardLayout {
         CardLayout::ModalDfc,
         CardLayout::Split,
         CardLayout::Battle,
+        CardLayout::Flip,
+        CardLayout::Meld,
+        CardLayout::Class,
     ];
 
     /// `"modal_dfc"`, `"split"`, … (aliases: `dfc`, `mdfc`, `aftermath`,
@@ -102,6 +134,9 @@ impl CardLayout {
             "modal_dfc" | "mdfc" | "modal" => CardLayout::ModalDfc,
             "split" | "aftermath" | "fuse" => CardLayout::Split,
             "battle" => CardLayout::Battle,
+            "flip" => CardLayout::Flip,
+            "meld" => CardLayout::Meld,
+            "class" => CardLayout::Class,
             _ => return None,
         })
     }
@@ -116,29 +151,37 @@ impl CardLayout {
             CardLayout::ModalDfc => "modal_dfc",
             CardLayout::Split => "split",
             CardLayout::Battle => "battle",
+            CardLayout::Flip => "flip",
+            CardLayout::Meld => "meld",
+            CardLayout::Class => "class",
         }
     }
 
     /// Whether each face is a side of its own (front and back), not two
     /// parts of one side.
     pub fn double_faced(self) -> bool {
-        matches!(self, CardLayout::Transform | CardLayout::ModalDfc | CardLayout::Battle)
+        matches!(self, CardLayout::Transform | CardLayout::ModalDfc | CardLayout::Battle | CardLayout::Meld)
     }
 
     /// How many faces the layout is for: 2 for multi-face layouts, 1 for
     /// the rest.
     pub fn faces(self) -> usize {
         match self {
-            CardLayout::Adventure | CardLayout::Transform | CardLayout::ModalDfc | CardLayout::Split => 2,
-            // A battle's back is usual but not required.
+            CardLayout::Adventure
+            | CardLayout::Transform
+            | CardLayout::ModalDfc
+            | CardLayout::Split
+            | CardLayout::Flip => 2,
+            // A battle's back is usual but not required; only one of two
+            // meld cards holds the melded card.
             _ => 1,
         }
     }
 }
 
 impl Card {
-    /// The layout: `layout` if it names one, else a token, saga or battle
-    /// by its type line, else normal.
+    /// The layout: `layout` if it names one, else a token, saga, battle or
+    /// class by its type line, else normal.
     pub fn card_layout(&self) -> CardLayout {
         if let Some(layout) = self.layout.as_deref().and_then(CardLayout::parse) {
             return layout;
@@ -151,6 +194,8 @@ impl Card {
             CardLayout::Saga
         } else if words.contains(&"battle") {
             CardLayout::Battle
+        } else if words.contains(&"class") {
+            CardLayout::Class
         } else {
             CardLayout::Normal
         }
@@ -162,9 +207,49 @@ impl Card {
     }
 
     /// The faces printed as sides of their own: every face of a
-    /// double-faced card, else 1.
+    /// double-faced card (2 for a meld card, whose back is half of the
+    /// melded card), else 1.
     pub fn sides(&self) -> usize {
-        if self.card_layout().double_faced() { self.face_count() } else { 1 }
+        match self.card_layout() {
+            CardLayout::Meld => 2,
+            layout if layout.double_faced() => self.face_count(),
+            _ => 1,
+        }
+    }
+
+    /// The ways the preview shows the card: its sides, or for a flip card
+    /// 2, the second the card turned upside down.
+    pub fn views(&self) -> usize {
+        if self.card_layout() == CardLayout::Flip { 2 } else { self.sides() }
+    }
+
+    /// A split card's kind: its `split_kind`, else its `layout` if that
+    /// is `aftermath` or `fuse`, else an aftermath if the second half's
+    /// text starts with "Aftermath", a fuse card if a half has a line
+    /// starting with "Fuse", else plain.
+    pub fn split_kind(&self) -> SplitKind {
+        let named = |text: &str| match text.trim().to_ascii_lowercase().as_str() {
+            "aftermath" => Some(SplitKind::Aftermath),
+            "fuse" => Some(SplitKind::Fuse),
+            "plain" => Some(SplitKind::Plain),
+            _ => None,
+        };
+        if let Some(kind) = self.split_kind.as_deref().and_then(named) {
+            return kind;
+        }
+        if let Some(kind) = self.layout.as_deref().and_then(named) {
+            return kind;
+        }
+        let second = self.faces.first().and_then(|face| face.rules_text.as_deref()).unwrap_or("");
+        if second.trim_start().starts_with("Aftermath") {
+            return SplitKind::Aftermath;
+        }
+        let texts =
+            std::iter::once(self.rules_text.as_deref()).chain(self.faces.iter().map(|f| f.rules_text.as_deref()));
+        if texts.flatten().flat_map(str::lines).any(|line| line.trim_start().starts_with("Fuse")) {
+            return SplitKind::Fuse;
+        }
+        SplitKind::Plain
     }
 
     /// The names of every face: `["Fire", "Ice"]`.
@@ -219,6 +304,8 @@ impl Card {
             defense: face.defense.clone(),
             parts: face.parts.clone(),
             faces: Vec::new(),
+            meld_with: None,
+            melds_into: None,
             extra: Default::default(),
             ..self.clone()
         })
@@ -234,6 +321,11 @@ impl Card {
     /// adventure shares its creature's art).
     pub fn face_wants_art(&self, ix: usize) -> bool {
         ix == 0 || matches!(self.card_layout(), CardLayout::Split) || self.card_layout().double_faced()
+    }
+
+    /// Whether this is a meld card: its layout, or `meld_with` set.
+    pub fn is_meld(&self) -> bool {
+        self.card_layout() == CardLayout::Meld
     }
 
     /// The mana value as the rules count it: a split card's halves added
@@ -259,6 +351,37 @@ impl Card {
         }
         costs
     }
+}
+
+/// The melded card a meld card's back is half of, as a face of the card
+/// holding it, and which half: the card's own second face (the top half),
+/// else the face named `melds_into` (or the second face of the card named
+/// `meld_with`) on another card in the set at `root` (the bottom half).
+pub fn meld_result(root: &std::path::Path, card: &Card) -> Option<(Card, MeldHalf)> {
+    if !card.is_meld() {
+        return None;
+    }
+    if card.face_count() > 1 {
+        return Some((card.face(1)?, MeldHalf::Top));
+    }
+    let key = |name: &str| crate::art_match::name_key(name);
+    let into = card.melds_into.as_deref().map(key).filter(|k| !k.is_empty());
+    let with = card.meld_with.as_deref().map(key).filter(|k| !k.is_empty());
+    let own = key(&card.name);
+    let others = crate::project::card_files(root)
+        .into_iter()
+        .filter_map(|path| Card::from_toml(&std::fs::read_to_string(path).ok()?).ok())
+        .filter(|other| other.face_count() > 1 && key(&other.name) != own);
+    let mut partner = None;
+    for other in others {
+        if let Some(ix) = other.faces.iter().position(|face| Some(key(&face.name)) == into) {
+            return Some((other.face(ix + 1)?, MeldHalf::Bottom));
+        }
+        if partner.is_none() && with.as_ref() == Some(&key(&other.name)) {
+            partner = other.face(1);
+        }
+    }
+    partner.map(|face| (face, MeldHalf::Bottom))
 }
 
 #[cfg(test)]

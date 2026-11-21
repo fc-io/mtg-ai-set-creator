@@ -387,9 +387,10 @@ impl CardTab {
         cx.notify();
     }
 
-    /// How many sides the previewed card has: 2 for a double-faced card.
+    /// How many ways the preview shows the card ([`Card::views`]): 2 for
+    /// a double-faced card, and for a flip card (the second upside down).
     fn sides(&self) -> usize {
-        self.preview_card.as_ref().map_or(1, Card::sides)
+        self.preview_card.as_ref().map_or(1, Card::views)
     }
 
     /// Shows the other side of a double-faced card in the preview
@@ -579,6 +580,7 @@ impl CardTab {
             .when(self.view == CardView::Sheet, |el| el.child(self.render_zoom_controls(cx)))
             .when(self.view == CardView::Preview && self.is_card() && self.sides() > 1, |el| {
                 let back = self.side % self.sides() == 1;
+                let flips = self.preview_card.as_ref().is_some_and(|card| card.card_layout() == card::CardLayout::Flip);
                 el.child(
                     div()
                         .id("flip-card")
@@ -591,7 +593,12 @@ impl CardTab {
                         .hover(|el| el.bg(colors.ghost_element_hover))
                         .cursor_pointer()
                         .tooltip(move |window, cx| {
-                            let label = if back { "Show the front (⌘⇧F)" } else { "Show the back (⌘⇧F)" };
+                            let label = match (back, flips) {
+                                (false, true) => "Turn the card upside down (⌘⇧F)",
+                                (true, true) => "Turn the card back up (⌘⇧F)",
+                                (true, false) => "Show the front (⌘⇧F)",
+                                (false, false) => "Show the back (⌘⇧F)",
+                            };
                             Tooltip::new(label).build(window, cx)
                         })
                         .on_click(cx.listener(|this, _, _, cx| this.flip(cx)))
@@ -637,7 +644,7 @@ impl CardTab {
         let body = match &self.preview_card {
             Some(card) => {
                 let slot = format!("preview:{}", self.path.display());
-                let side = self.side % card.sides();
+                let side = self.side % card.views();
                 let slot = format!("{slot}:{side}");
                 let image = crate::card_image::view_side(card, &set, &root, width, side, slot, window, cx);
                 overlay::wrap(image, &self.path, &root, width, window, cx)

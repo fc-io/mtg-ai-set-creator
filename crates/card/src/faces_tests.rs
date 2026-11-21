@@ -68,7 +68,8 @@ fn layouts_parse_and_follow_the_type_line() {
     let layout = |text: &str| Card::from_toml(text).unwrap().card_layout();
     assert_eq!(layout("name = \"x\"\nlayout = \"MDFC\""), CardLayout::ModalDfc);
     assert_eq!(layout("name = \"x\"\nlayout = \"aftermath\""), CardLayout::Split);
-    assert_eq!(layout("name = \"x\"\nlayout = \"meld\"\ntype_line = \"Token Creature\""), CardLayout::Token);
+    assert_eq!(layout("name = \"x\"\nlayout = \"leveler\"\ntype_line = \"Token Creature\""), CardLayout::Token);
+    assert_eq!(layout("name = \"x\"\ntype_line = \"Enchantment — Class\""), CardLayout::Class);
     assert_eq!(layout("name = \"x\"\ntype_line = \"Token Creature — Soldier\""), CardLayout::Token);
     assert_eq!(layout("name = \"x\"\ntype_line = \"Enchantment — Saga\""), CardLayout::Saga);
     assert_eq!(layout("name = \"x\"\ntype_line = \"Battle — Siege\""), CardLayout::Battle);
@@ -122,4 +123,44 @@ fn a_battles_back_is_a_transform_back_and_lands_keep_their_frame() {
             .unwrap()
             .face_wants_art(1)
     );
+}
+
+#[test]
+fn split_kinds_come_from_the_field_the_layout_or_keywords() {
+    let kind = |text: &str| Card::from_toml(text).unwrap().split_kind();
+    let halves = "\n\n[[faces]]\nname = \"b\"\n";
+    assert_eq!(kind(&format!("name = \"a\"\nlayout = \"split\"{halves}")), SplitKind::Plain);
+    assert_eq!(kind(&format!("name = \"a\"\nlayout = \"aftermath\"{halves}")), SplitKind::Aftermath);
+    assert_eq!(kind(&format!("name = \"a\"\nlayout = \"split\"\nsplit_kind = \"fuse\"{halves}")), SplitKind::Fuse);
+    let fuse = "name = \"Turn\"\nlayout = \"split\"\nrules_text = \"Untap.\\nFuse (You may cast…)\"\n\n[[faces]]\nname = \"Burn\"\n";
+    assert_eq!(kind(fuse), SplitKind::Fuse);
+    let after =
+        "name = \"a\"\nlayout = \"split\"\n\n[[faces]]\nname = \"b\"\nrules_text = \"Aftermath (Cast…)\\nDraw.\"\n";
+    assert_eq!(kind(after), SplitKind::Aftermath);
+}
+
+#[test]
+fn flip_and_meld_cards_have_two_views() {
+    let flip = Card::from_toml("name = \"a\"\nlayout = \"flip\"\n\n[[faces]]\nname = \"b\"\n").unwrap();
+    assert_eq!((flip.sides(), flip.views()), (1, 2));
+    assert!(!flip.face_wants_art(1));
+    let partner = Card::from_toml("name = \"Bruna\"\nlayout = \"meld\"\nmeld_with = \"Gisela\"\n").unwrap();
+    assert_eq!((partner.sides(), partner.views()), (2, 2));
+}
+
+#[test]
+fn a_meld_card_finds_the_melded_card() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("cards")).unwrap();
+    let gisela =
+        "name = \"Gisela\"\nlayout = \"meld\"\nmeld_with = \"Bruna\"\n\n[[faces]]\nname = \"Brisela\"\npower = \"9\"\n";
+    std::fs::write(dir.path().join("cards/gisela.toml"), gisela).unwrap();
+    let bruna = "name = \"Bruna\"\nlayout = \"meld\"\nmeld_with = \"Gisela\"\nmelds_into = \"Brisela\"\n";
+    std::fs::write(dir.path().join("cards/bruna.toml"), bruna).unwrap();
+    let (top, half) = meld_result(dir.path(), &Card::from_toml(gisela).unwrap()).unwrap();
+    assert_eq!((top.name.as_str(), half), ("Brisela", MeldHalf::Top));
+    let (bottom, half) = meld_result(dir.path(), &Card::from_toml(bruna).unwrap()).unwrap();
+    assert_eq!((bottom.name.as_str(), bottom.power.as_deref(), half), ("Brisela", Some("9"), MeldHalf::Bottom));
+    let lone = Card::from_toml("name = \"Lone\"\nlayout = \"meld\"\nmelds_into = \"Nobody\"\n").unwrap();
+    assert!(meld_result(dir.path(), &lone).is_none());
 }

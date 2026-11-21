@@ -24,10 +24,12 @@ pub(super) fn run(card: &Card) -> Vec<Lint> {
             severity: Severity::Error,
             ..warn("faces-missing", format!("A {} card needs a second face: add a [[faces]] table.", layout.name()))
         });
-    } else if card.face_count() > wanted && !(layout == CardLayout::Battle && card.face_count() == 2) {
+    } else if card.face_count() > wanted
+        && !(matches!(layout, CardLayout::Battle | CardLayout::Meld) && card.face_count() == 2)
+    {
         let what = if wanted == 1 {
             format!(
-                "A {} card has one face; set layout (transform, modal_dfc, split, adventure) for more.",
+                "A {} card has one face; set layout (transform, modal_dfc, split, adventure, flip) for more.",
                 layout.name()
             )
         } else {
@@ -41,6 +43,18 @@ pub(super) fn run(card: &Card) -> Vec<Lint> {
                 severity: Severity::Error,
                 ..warn("face-name-missing", format!("Face {} has no name.", ix + 2))
             });
+        }
+    }
+    if layout == CardLayout::Meld {
+        let blank = |field: &Option<String>| field.as_deref().is_none_or(|name| name.trim().is_empty());
+        if blank(&card.meld_with) {
+            lints.push(warn("meld-with-missing", "A meld card names the card it melds with: set meld_with.".into()));
+        }
+        if card.face_count() == 1 && blank(&card.melds_into) {
+            lints.push(warn(
+                "melds-into-missing",
+                "A meld card without the melded card as its [[faces]] names it: set melds_into.".into(),
+            ));
         }
     }
     let battle = card.type_line.as_deref().unwrap_or("").to_ascii_lowercase().contains("battle");
