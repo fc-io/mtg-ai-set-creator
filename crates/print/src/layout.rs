@@ -317,6 +317,12 @@ mod tests {
     }
 
     #[test]
+    fn print_sheets_stripe_the_same_grid() {
+        // `card::pickorder::sheets` keeps neighbours apart on this page grid.
+        assert_eq!((card::pickorder::sheets::COLUMNS, card::pickorder::sheets::PER_PAGE), (COLUMNS, PER_PAGE));
+    }
+
+    #[test]
     fn backs_mirror_left_to_right() {
         let sheet = Sheet::new(&settings(Paper::A4, 0., 0., false)).unwrap();
         assert_eq!(sheet.cards[0].mirrored(210.), sheet.cards[2]);

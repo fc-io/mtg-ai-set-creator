@@ -158,6 +158,41 @@ fn colours_are_striped() {
 }
 
 #[test]
+fn neighbours_on_a_page_differ_across_and_down() {
+    // Three commons of three colours, as the sample set has: a plain
+    // R, B, G cycle would put each card under itself on a 3-wide page.
+    let three: Vec<(u32, Card)> = [("bolt", "{R}"), ("ritual", "{B}"), ("elves", "{G}")]
+        .iter()
+        .map(|(name, cost)| (6, card(name, "common", cost, "Instant")))
+        .collect();
+    for seed in 0..100 {
+        let slots = sequence(&items(&three), PrintOrder::Sheets, seed);
+        for (ix, &item) in slots.iter().enumerate() {
+            if ix % COLUMNS > 0 {
+                assert_ne!(slots[ix - 1], item, "seed {seed}: left of {ix} in {slots:?}");
+            }
+            if ix % PER_PAGE >= COLUMNS {
+                assert_ne!(slots[ix - COLUMNS], item, "seed {seed}: above {ix} in {slots:?}");
+            }
+        }
+    }
+    // A set's worth: the card above is another colour too.
+    for seed in 0..50 {
+        let pool = pool(25, 15, 10);
+        let items = items(&pool);
+        let slots = sequence(&items, PrintOrder::Sheets, seed);
+        let colors: Vec<(u8, usize)> = slots
+            .iter()
+            .map(|&s| (rarity_bucket(items[s].1.unwrap()), color(items[s].1.unwrap())))
+            .collect();
+        let same_above = (0..slots.len())
+            .filter(|&ix| ix % PER_PAGE >= COLUMNS && colors[ix - COLUMNS] == colors[ix])
+            .count();
+        assert_eq!(same_above, 0, "seed {seed}");
+    }
+}
+
+#[test]
 fn a_packs_worth_of_commons_has_no_duplicates() {
     // Ten commons in a row, as a draft booster's, are ten different cards
     // when the set has enough commons to spread them over.

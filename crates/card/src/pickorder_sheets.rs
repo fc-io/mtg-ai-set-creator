@@ -55,6 +55,11 @@ impl PrintOrder {
     }
 }
 
+/// Cards across and on a printed page, as `print::layout` places them
+/// (row by row): the card above a slot is [`COLUMNS`] before it.
+pub const COLUMNS: usize = 3;
+pub const PER_PAGE: usize = 9;
+
 /// The largest seed the app writes; any non-negative integer is read.
 pub const MAX_FRESH_SEED: u64 = 999_999;
 
@@ -94,7 +99,12 @@ pub fn sequence(items: &[(u32, Option<&Card>)], order: PrintOrder, seed: u64) ->
                 }
             }
             let mut rng = Rng::new(seed);
-            runs.into_iter().flat_map(|run| stripe(run, &mut rng)).collect()
+            let mut out = Vec::new();
+            for run in runs {
+                let start = out.len();
+                out.extend(stripe(run, start, &mut rng));
+            }
+            out
         }
     }
 }
@@ -122,7 +132,14 @@ struct Copies {
     left: usize,
 }
 
-/// One run: the copies in `run` ordered as a striped print run.
+/// How far apart copies of a card should be in a run of `cards` different
+/// cards: a pack's worth, or as far as taking turns allows (a little less,
+/// so the stripes can also run down a page's columns).
+fn spread(cards: usize) -> usize {
+    cards.saturating_sub(1).clamp(1, PACK)
+}
+
+/// One layout of a run: the copies in `run` ordered as a striped print run.
 ///
 /// Each step picks a colour, then a card of it:
 ///
@@ -130,17 +147,69 @@ struct Copies {
 ///   two of it would have to sit side by side later (this rule alone keeps
 ///   neighbours apart whenever that is possible at all);
 /// - otherwise not the colour just printed (nor a colour whose only card
-///   left is the card just printed), and not the one before it if another
-///   is left; among those, one with about as many copies left as the most
-///   (within a quarter), so no colour is left to clump at the end, chosen
-///   by a seeded shuffle of the colours, reshuffled every eight cards;
+///   left is the card just printed), and, if another is left, not the
+///   colour of the card above on the page ([`COLUMNS`] back), so stripes
+///   run across rows and down columns, and one with a card not printed in
+///   the last [`PACK`]; among those, one with about as many copies left as the most
+///   (within a quarter), so no colour is left to clump at the end: the
+///   colour above the next slot if it is one of them (it can't go there),
+///   else, on a page's top row, not the colour before last; then by a
+///   seeded shuffle of the colours, reshuffled every eight cards;
 /// - within the colour, the card printed longest ago (never printed first,
-///   in a seeded shuffle), so a colour's cards take turns and copies of a
-///   card are spread as far apart as the run allows.
+///   in a seeded shuffle), and not the card above on the page, so a
+///   colour's cards take turns and copies of a card are spread as far
+///   apart as the run allows.
 ///
 /// A colour with more copies than all the others and one can't be kept
 /// apart; it comes in stretches as short and even as can be.
-fn stripe(mut run: Vec<Copies>, rng: &mut Rng) -> Vec<usize> {
+/// How many times [`stripe`] lays a run out before it takes the best.
+const ATTEMPTS: usize = 16;
+/// A draft booster's commons: no card twice within this many of a run,
+/// when the run has as many different cards.
+pub const PACK: usize = 10;
+
+/// One run as a striped print run: the best of a few seeded layouts
+/// ([`stripe_once`]), by how few neighbours on the pages are alike.
+fn stripe(run: Vec<Copies>, start: usize, rng: &mut Rng) -> Vec<usize> {
+    let color_of: std::collections::HashMap<usize, usize> = run.iter().map(|c| (c.item, c.color)).collect();
+    let spread = spread(run.len());
+    let mut best: Option<(u64, Vec<usize>)> = None;
+    for _ in 0..ATTEMPTS {
+        let out = stripe_once(run.clone(), start, rng);
+        let score = clashes(&out, start, spread, |item| color_of[&item]);
+        if best.as_ref().is_none_or(|(best, _)| score < *best) {
+            best = Some((score, out));
+        }
+        if best.as_ref().is_some_and(|(score, _)| *score == 0) {
+            break;
+        }
+    }
+    best.map(|(_, out)| out).unwrap_or_default()
+}
+
+/// How alike neighbours are in a run printed from page slot `start` on:
+/// the same card side by side counts most, then the same card above, then
+/// a card again within `spread`, then the same colour side by side, then
+/// above.
+fn clashes(out: &[usize], start: usize, spread: usize, color: impl Fn(usize) -> usize) -> u64 {
+    let mut score = 0;
+    for ix in 1..out.len() {
+        if out[ix.saturating_sub(spread - 1)..ix].contains(&out[ix]) {
+            score += 50;
+        }
+        let slot = (start + ix) % PER_PAGE;
+        let (item, item_color) = (out[ix], color(out[ix]));
+        if slot % COLUMNS > 0 {
+            score += if out[ix - 1] == item { 1000 } else if color(out[ix - 1]) == item_color { 10 } else { 0 };
+        }
+        if slot >= COLUMNS && ix >= COLUMNS {
+            score += if out[ix - COLUMNS] == item { 100 } else if color(out[ix - COLUMNS]) == item_color { 1 } else { 0 };
+        }
+    }
+    score
+}
+
+fn stripe_once(mut run: Vec<Copies>, start: usize, rng: &mut Rng) -> Vec<usize> {
     let total: usize = run.iter().map(|c| c.left).sum();
     // The seeded shuffle that breaks ties: by card, and by colour.
     rng.shuffle(&mut run);
@@ -158,6 +227,7 @@ fn stripe(mut run: Vec<Copies>, rng: &mut Rng) -> Vec<usize> {
     }
     let most = by_color.iter().copied().max().unwrap_or(0);
     let max_streak = most.div_ceil(total - most + 1).max(1);
+    let spread = spread(run.len());
     let mut last_used: Vec<Option<usize>> = vec![None; run.len()];
     let mut recent: Vec<usize> = Vec::new();
     let mut out = Vec::with_capacity(total);
@@ -169,6 +239,14 @@ fn stripe(mut run: Vec<Copies>, rng: &mut Rng) -> Vec<usize> {
         let left = total - position;
         let streak = |c: usize| recent.iter().rev().take_while(|&&r| r == c).count();
         let before_last = recent.len().checked_sub(2).map(|ix| recent[ix]);
+        // The card above this one on its page, when it is of this run.
+        let above = ((start + position) % PER_PAGE >= COLUMNS && position >= COLUMNS)
+            .then(|| position - COLUMNS);
+        let color_above = above.map(|at| recent[at]);
+        // The colour above the next slot, which can't go there.
+        let next_above = ((start + position + 1) % PER_PAGE >= COLUMNS && position + 1 >= COLUMNS)
+            .then(|| recent[position + 1 - COLUMNS]);
+        let item_above = above.map(|at| out[at]);
         // Skipping a colour (or card) with more than half the copies left
         // would put two of it side by side later.
         let urgent = |n: usize| 2 * n > left;
@@ -188,18 +266,40 @@ fn stripe(mut run: Vec<Copies>, rng: &mut Rng) -> Vec<usize> {
                 match allowed.iter().copied().find(|&c| urgent(left_by_color[c])) {
                     Some(c) => c,
                     None => {
-                        // Not the colour before last either, if there's another.
-                        let spaced: Vec<usize> = allowed.iter().copied().filter(|&c| Some(c) != before_last).collect();
-                        let choices = if spaced.is_empty() { allowed } else { spaced };
+                        // Not the colour above on the page, if there's another.
+                        let prefer = |choices: Vec<usize>, avoid: Option<usize>| {
+                            let kept: Vec<usize> = choices.iter().copied().filter(|&c| Some(c) != avoid).collect();
+                            if kept.is_empty() { choices } else { kept }
+                        };
+                        let choices = prefer(allowed, color_above);
+                        // With a card not printed within a pack's worth.
+                        let spread_out: Vec<usize> = choices
+                            .iter()
+                            .copied()
+                            .filter(|&c| {
+                                (0..run.len()).any(|ix| {
+                                    run[ix].color == c
+                                        && run[ix].left > 0
+                                        && last_used[ix].is_none_or(|at| position - at >= spread)
+                                })
+                            })
+                            .collect();
+                        let choices = if spread_out.is_empty() { choices } else { spread_out };
                         // Any colour with about as many left as the most;
                         // the seed decides which.
                         let most_left = choices.iter().map(|&c| left_by_color[c]).max().expect("a colour");
-                        let slack = (most_left / 4).max(1);
-                        choices
-                            .into_iter()
-                            .filter(|&c| left_by_color[c] + slack >= most_left)
-                            .min_by_key(|&c| color_rank[c])
-                            .expect("a colour")
+                        let slack = most_left / 4;
+                        let choices: Vec<usize> =
+                            choices.into_iter().filter(|&c| left_by_color[c] + slack >= most_left).collect();
+                        // In a page's lower rows, the colour above the next
+                        // slot goes now if it can, as it can't go there;
+                        // on a top row, not the colour before last, for variety.
+                        let choices = match next_above {
+                            Some(next) if choices.contains(&next) => vec![next],
+                            Some(_) => choices,
+                            None => prefer(choices, before_last),
+                        };
+                        choices.into_iter().min_by_key(|&c| color_rank[c]).expect("a colour")
                     }
                 }
             }
@@ -211,7 +311,7 @@ fn stripe(mut run: Vec<Copies>, rng: &mut Rng) -> Vec<usize> {
                 .filter(|&ix| run[ix].color == color && run[ix].left > 0)
                 .max_by_key(|&ix| {
                     let since = last_used[ix].map_or(usize::MAX, |at| position - at);
-                    (since, run[ix].left, std::cmp::Reverse(ix))
+                    (Some(run[ix].item) != last_item, Some(run[ix].item) != item_above, since, run[ix].left, std::cmp::Reverse(ix))
                 })
                 .expect("a card of that colour")
         });

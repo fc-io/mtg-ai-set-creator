@@ -396,7 +396,7 @@ impl CardTab {
         );
         let orders = orders.when(print.order == PrintOrder::Sheets, |el| {
             el.child(
-                choice("order-reshuffle", format!("⟳ Reshuffle (seed {})", print.seed), false)
+                choice("order-reshuffle", format!("Reshuffle (seed {})", print.seed), false)
                     .tooltip(|window, cx| Tooltip::new("A new seed: another print-sheet order, same cards and counts").build(window, cx))
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.set_print_order(PrintOrder::Sheets, Some(pickorder::sheets::fresh_seed()), window, cx)
