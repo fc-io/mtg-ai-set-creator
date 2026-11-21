@@ -157,6 +157,13 @@ pub fn write_placeholder_version(
     Ok(())
 }
 
+/// Whether the image at `path` looks like placeholder art: drawn by this
+/// module, at exactly its size. Missing or unreadable files count too, so
+/// generated art replaces them.
+pub fn is_placeholder(path: &Path) -> bool {
+    image::image_dimensions(path).map_or(true, |size| size == (WIDTH, HEIGHT))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -168,6 +175,18 @@ mod tests {
         assert_ne!(a, placeholder("Shivan Dragon", Frame::White));
         assert_eq!(placeholder_version("Serra Angel", Frame::White, 1), a);
         assert_ne!(placeholder_version("Serra Angel", Frame::White, 2), a);
+    }
+
+    #[test]
+    fn knows_placeholders_by_size() {
+        let dir = tempfile::tempdir().unwrap();
+        let placeholder = dir.path().join("a.png");
+        write_placeholder(&placeholder, "A", Frame::Red).unwrap();
+        assert!(is_placeholder(&placeholder));
+        assert!(is_placeholder(&dir.path().join("missing.png")));
+        let real = dir.path().join("b.png");
+        RgbImage::new(1536, 1024).save(&real).unwrap();
+        assert!(!is_placeholder(&real));
     }
 
     #[test]

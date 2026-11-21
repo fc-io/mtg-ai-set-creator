@@ -3,6 +3,7 @@
 //! dock and the status bar ([`render`] draws them). It watches the project
 //! folder, so files changed outside the app (or by the agent) show at once.
 
+mod art_jobs;
 mod card_commands;
 mod export;
 mod file_tree;
@@ -115,6 +116,10 @@ pub struct Workspace {
     /// The card file being renamed in the tree, and its name input.
     renaming: Option<(PathBuf, Entity<InputState>, Subscription)>,
     agent: Entity<AgentPanel>,
+    /// Draws new versions of cards' art ([`art_jobs`]).
+    art_backend: Arc<dyn crate::art::ArtBackend>,
+    art_jobs: Vec<art_jobs::ArtJob>,
+    next_art_job: usize,
     focus_handle: FocusHandle,
     /// A passing message for the status bar.
     notice: Option<SharedString>,
@@ -140,6 +145,8 @@ impl Workspace {
             }),
             filter_subscription,
         ];
+        let art_backend = crate::art::choose_backend();
+        cx.set_global(crate::card_tab::ArtBackendName(art_backend.name().to_string().into()));
         let mut workspace = Self {
             project: cx.new(|_| Project::open(root.clone())),
             tabs: Vec::new(),
@@ -152,6 +159,9 @@ impl Workspace {
             card_search: HashMap::new(),
             renaming: None,
             agent,
+            art_backend,
+            art_jobs: Vec::new(),
+            next_art_job: 0,
             focus_handle: cx.focus_handle(),
             notice: None,
             _watcher: None,
@@ -168,6 +178,8 @@ impl Workspace {
         self.write_all(cx);
         // Watcher events name files by their real path (`/private/tmp/…`).
         let root = root.canonicalize().unwrap_or(root);
+        // Art still being drawn for the last project is dropped (cancelled).
+        self.art_jobs.clear();
         self.tabs.clear();
         self.active = 0;
         self.project = cx.new(|_| Project::open(root.clone()));
@@ -240,7 +252,11 @@ impl Workspace {
             ));
         }
         let at = if self.tabs.is_empty() { 0 } else { self.active + 1 };
+        let is_card = matches!(item, TabItem::Card(_));
         self.tabs.insert(at, item);
+        if is_card {
+            self.sync_art_jobs(cx);
+        }
         self.activate(at, window, cx);
     }
 
@@ -456,8 +472,16 @@ impl Workspace {
                     self.open_path(path.clone(), window, cx);
                     applied.push(Applied::new("Opened", path));
                 }
-                AgentAction::GenerateArt { .. } => {
-                    anyhow::bail!("art generation isn't wired up yet");
+                AgentAction::GenerateArt { path, n } => {
+                    self.generate_art(&path, n, window, cx)?;
+                    self.open_path(path.clone(), window, cx);
+                    let mut chip = Applied::new("Generating art for", path);
+                    chip.changes = vec![format!(
+                        "{n} image{} with {}",
+                        if n == 1 { "" } else { "s" },
+                        self.art_backend.name()
+                    )];
+                    applied.push(chip);
                 }
             }
         }

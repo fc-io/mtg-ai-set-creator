@@ -1,0 +1,190 @@
+//! Running a command for a backend (`curl`, `mflux-generate`) on a thread
+//! of its own: its input on stdin, its output collected, and the process
+//! killed when the future is dropped (cancelled).
+
+use std::io::{Read as _, Write as _};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::{Arc, Mutex};
+
+use anyhow::{Context as _, anyhow, bail};
+use futures::channel::oneshot;
+
+use crate::agent::claude_cli::{KillOnDrop, last_lines};
+
+/// Runs `command` with `input` on stdin; its stdout if it exits with 0,
+/// else an error with the end of its stderr (and stdout, where HTTP error
+/// bodies go with `curl --fail-with-body`).
+pub async fn run(mut command: Command, input: Vec<u8>) -> anyhow::Result<Vec<u8>> {
+    let program = command.get_program().to_string_lossy().into_owned();
+    let mut child = command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .with_context(|| format!("couldn't start {program}"))?;
+    let mut stdin = child.stdin.take().expect("piped stdin");
+    let mut stdout = child.stdout.take().expect("piped stdout");
+    let mut stderr = child.stderr.take().expect("piped stderr");
+    let child = Arc::new(Mutex::new(Some(child)));
+    let guard = KillOnDrop(child.clone());
+    let (done_tx, done_rx) = oneshot::channel();
+    let name = program.clone();
+    std::thread::Builder::new().name("art-process".into()).spawn(move || {
+        let program = name;
+        let result = (|| -> anyhow::Result<Vec<u8>> {
+            // Write stdin on its own thread, so a large output can't block it.
+            let writer = std::thread::spawn(move || {
+                stdin.write_all(&input).ok();
+            });
+            let errors = std::thread::spawn(move || {
+                let mut text = String::new();
+                stderr.read_to_string(&mut text).ok();
+                text
+            });
+            let mut out = Vec::new();
+            stdout.read_to_end(&mut out)?;
+            writer.join().ok();
+            let errors = errors.join().unwrap_or_default();
+            let status = child
+                .lock()
+                .ok()
+                .and_then(|mut child| child.take())
+                .map(|mut child| child.wait())
+                .transpose()?;
+            match status {
+                Some(status) if status.success() => Ok(out),
+                // Taken by the guard: cancelled.
+                None => bail!("{program} was stopped"),
+                Some(status) => {
+                    let body = String::from_utf8_lossy(&out);
+                    let detail = [errors.trim(), body.trim()]
+                        .into_iter()
+                        .filter(|text| !text.is_empty())
+                        .collect::<Vec<_>>()
+                        .join("\n");
+                    bail!("{program} failed ({status}): {}", last_lines(&detail, 6))
+                }
+            }
+        })();
+        done_tx.send(result).ok();
+    })?;
+    let result = done_rx.await.map_err(|_| anyhow!("the {program} thread stopped"))?;
+    drop(guard);
+    result
+}
+
+/// A file under the system's temporary folder, deleted when dropped.
+pub struct TempFile(pub PathBuf);
+
+impl TempFile {
+    pub fn new(suffix: &str) -> Self {
+        static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let name = format!("mtg-art-{}-{n}{suffix}", std::process::id());
+        TempFile(std::env::temp_dir().join(name))
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for TempFile {
+    fn drop(&mut self) {
+        std::fs::remove_file(&self.0).ok();
+    }
+}
+
+/// `curl` posting `body` (JSON, from a temporary file) to `url` with
+/// `headers`; the answer's body if its status is 2xx, else an error with
+/// the API's message. The headers go in on stdin (`-H @-`), so an API key
+/// never shows in the process list.
+pub async fn post_json(url: &str, headers: &[String], body: &serde_json::Value) -> anyhow::Result<Vec<u8>> {
+    let file = TempFile::new(".json");
+    std::fs::write(file.path(), serde_json::to_vec(body)?)?;
+    let mut command = Command::new("curl");
+    command
+        .args(["-sS", "--max-time", "300", "-w", "\n%{http_code}", "-X", "POST", "-H", "@-"])
+        .arg("--data-binary")
+        .arg(format!("@{}", file.path().display()))
+        .arg(url);
+    let mut input = headers.join("\n");
+    input.push_str("\nContent-Type: application/json\n");
+    let out = run(command, input.into_bytes()).await;
+    drop(file);
+    let (status, body) = split_status(&out?)?;
+    if !(200..300).contains(&status) {
+        bail!("HTTP {status}: {}", api_message(&body));
+    }
+    Ok(body)
+}
+
+/// The body and the status `-w "\n%{http_code}"` put after it.
+fn split_status(out: &[u8]) -> anyhow::Result<(u16, Vec<u8>)> {
+    let at = out.iter().rposition(|&b| b == b'\n').ok_or_else(|| anyhow!("no HTTP status"))?;
+    let status = std::str::from_utf8(&out[at + 1..])?.trim().parse()?;
+    Ok((status, out[..at].to_vec()))
+}
+
+/// The message in an API's error body: OpenAI's `error.message`, fal's
+/// `detail` (a string or a list of `{msg}`), or the start of the body.
+pub fn api_message(body: &[u8]) -> String {
+    let text = String::from_utf8_lossy(body);
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else {
+        return text.chars().take(300).collect::<String>().trim().to_string();
+    };
+    let detail = &value["detail"];
+    value["error"]["message"]
+        .as_str()
+        .or_else(|| value["error"].as_str())
+        .or_else(|| value["message"].as_str())
+        .or_else(|| detail.as_str())
+        .map(String::from)
+        .or_else(|| {
+            let messages: Vec<&str> = detail.as_array()?.iter().filter_map(|d| d["msg"].as_str()).collect();
+            (!messages.is_empty()).then(|| messages.join("; "))
+        })
+        .unwrap_or_else(|| text.chars().take(300).collect())
+}
+
+/// `curl` fetching `url`.
+pub async fn get(url: &str) -> anyhow::Result<Vec<u8>> {
+    let mut command = Command::new("curl");
+    command.args(["-sS", "--fail", "--max-time", "120", "-L"]).arg(url);
+    run(command, Vec::new()).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn collects_output_and_reports_failures() {
+        let out = futures::executor::block_on(run(Command::new("cat"), b"hello".to_vec())).unwrap();
+        assert_eq!(out, b"hello");
+        let mut failing = Command::new("sh");
+        failing.args(["-c", "echo oops >&2; exit 3"]);
+        let err = futures::executor::block_on(run(failing, Vec::new())).unwrap_err();
+        assert!(err.to_string().contains("oops"), "{err}");
+    }
+
+    #[test]
+    fn reads_statuses_and_api_messages() {
+        let (status, body) = split_status(b"{\"a\": 1}\n201").unwrap();
+        assert_eq!((status, body.as_slice()), (201, b"{\"a\": 1}".as_slice()));
+        assert_eq!(api_message(br#"{"error": {"message": "Incorrect API key"}}"#), "Incorrect API key");
+        assert_eq!(api_message(br#"{"detail": "Unauthorized"}"#), "Unauthorized");
+        assert_eq!(api_message(br#"{"detail": [{"msg": "bad size"}]}"#), "bad size");
+        assert_eq!(api_message(b"Bad gateway"), "Bad gateway");
+    }
+
+    #[test]
+    fn temp_files_go_away() {
+        let file = TempFile::new(".txt");
+        std::fs::write(file.path(), "x").unwrap();
+        let path = file.path().to_path_buf();
+        drop(file);
+        assert!(!path.exists());
+    }
+}

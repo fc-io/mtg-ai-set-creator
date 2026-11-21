@@ -36,6 +36,9 @@ The crates depend one way: `card` ← `card_render` ← `app`.
     own file under `agent/` and is picked in `agent::choose_backend` (the
     Codex CLI by default, then the Claude CLI, then the stub); LLM backends
     share `agent/prompt.rs` and `agent/actions.rs` (`docs/agent.md`).
+  - Generated art: `art/` — backends implement `ArtBackend` (`art/mod.rs`),
+    one file each, picked in `art::choose_backend`; the workspace writes
+    their images as art versions (`workspace/art_jobs.rs`, `docs/art.md`).
   - Colours and fonts: `theme.rs` (One Dark, as Zed and forska).
 - Card fields: add them to `Card` in `crates/card/src/card.rs` with
   `skip_serializing_if`, document them in `docs/card-format.md`, and draw

@@ -32,6 +32,13 @@ impl Workspace {
             CardCommand::OpenOverview => self.open_overview(window, cx),
             CardCommand::UseArt(art) => self.use_art(&tab, art, window, cx),
             CardCommand::AddArtVersion => self.add_art_version(&tab, window, cx),
+            CardCommand::GenerateArt(n) => {
+                if let Err(err) = self.generate_art(&path, *n, window, cx) {
+                    self.notice = Some(format!("{err:#}").into());
+                }
+                cx.notify();
+            }
+            CardCommand::DropArtJob(id) => self.drop_art_job(*id, cx),
             CardCommand::Ask(prompt) => {
                 self.right_open = true;
                 self.agent

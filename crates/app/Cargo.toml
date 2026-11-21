@@ -16,6 +16,8 @@ screenshot = []
 
 [dependencies]
 anyhow.workspace = true
+# Images in the OpenAI Images API's answers (src/art/openai.rs).
+base64 = "0.22"
 # The card image cache's key type (src/card_image).
 blake3 = "1.8"
 card.workspace = true

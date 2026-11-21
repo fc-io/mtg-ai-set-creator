@@ -1,6 +1,11 @@
 //! The sidebar's "Art versions": a thumbnail of every version of the
 //! card's art (`card::art_versions`), the one the card uses highlighted. A
 //! click makes a version the card's art; "+ Add version" makes a new one.
+//! "Generate art" and "Generate 4" ask the art backend (named under them)
+//! for new versions, which show as pulsing tiles until they are written; a
+//! click on one cancels it, and a failure shows its message in its place.
+
+use std::time::Duration;
 
 use card::art_versions::{self, ArtVersion};
 use gpui_kit::component::tooltip::Tooltip;
@@ -15,7 +20,113 @@ const THUMB_WIDTH: Pixels = px(96.);
 /// The art box's proportions.
 const THUMB_HEIGHT: Pixels = px(70.);
 
+/// The art backend's name, for the sidebar.
+pub struct ArtBackendName(pub SharedString);
+
+impl Global for ArtBackendName {}
+
+/// A version of the card's art being generated.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PendingArt {
+    pub job: usize,
+    /// The file it will be, relative to the project.
+    pub target: String,
+    /// Why its job failed.
+    pub error: Option<SharedString>,
+}
+
 impl CardTab {
+    /// The art being generated for this card (the workspace's jobs).
+    pub fn set_pending_art(&mut self, pending: Vec<PendingArt>, cx: &mut Context<Self>) {
+        if pending != self.pending_art {
+            self.pending_art = pending;
+            cx.notify();
+        }
+    }
+
+    fn render_pending_art(&self, pending: &PendingArt, cx: &mut Context<Self>) -> AnyElement {
+        let colors = theme::colors(cx);
+        let job = pending.job;
+        let number = pending
+            .target
+            .rsplit('/')
+            .next()
+            .and_then(|file| file.rsplit_once('.'))
+            .map(|(stem, _)| art_versions::split_version(stem).1)
+            .unwrap_or(0);
+        let failed = pending.error.is_some();
+        let tile = div()
+            .w(THUMB_WIDTH)
+            .h(THUMB_HEIGHT)
+            .rounded(px(3.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_size(theme::TEXT_UI_SM_SIZE)
+            .border_1()
+            .border_color(if failed { colors.error } else { colors.border });
+        let tile = if failed {
+            tile.text_color(colors.error).child("Failed").into_any_element()
+        } else {
+            tile.bg(colors.element_background)
+                .text_color(colors.text_muted)
+                .child("Generating…")
+                .with_animation(
+                    SharedString::from(format!("pending-art-{}", pending.target)),
+                    Animation::new(Duration::from_millis(1200))
+                        .repeat()
+                        .with_easing(pulsating_between(0.35, 1.0)),
+                    |tile, delta| tile.opacity(delta),
+                )
+                .into_any_element()
+        };
+        let hint: SharedString = if failed { "Dismiss".into() } else { "Cancel".into() };
+        div()
+            .id(SharedString::from(format!("pending-art-tile-{}", pending.target)))
+            .flex()
+            .flex_col()
+            .gap(px(2.))
+            .p(px(3.))
+            .rounded(px(5.))
+            .border_1()
+            .border_color(transparent_black())
+            .hover(|el| el.bg(colors.ghost_element_hover))
+            .cursor_pointer()
+            .on_click(cx.listener(move |_, _, _, cx| cx.emit(CardCommand::DropArtJob(job))))
+            .child(tile)
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .justify_between()
+                    .w(THUMB_WIDTH)
+                    .text_size(theme::TEXT_UI_SM_SIZE)
+                    .text_color(colors.text_muted)
+                    .child(div().font_weight(FontWeight::SEMIBOLD).child(format!("v{number}")))
+                    .child(div().text_color(colors.text_placeholder).child(hint.clone())),
+            )
+            .tooltip(move |window, cx| Tooltip::new(hint.clone()).build(window, cx))
+            .into_any_element()
+    }
+
+    /// A row of the section that runs `command`.
+    fn art_row(&self, id: &'static str, label: &'static str, command: CardCommand, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = theme::colors(cx);
+        div()
+            .id(id)
+            .flex()
+            .items_center()
+            .h(px(24.))
+            .px_2()
+            .rounded(px(4.))
+            .text_size(theme::TEXT_UI_SIZE)
+            .text_color(colors.text)
+            .hover(|el| el.bg(colors.ghost_element_hover))
+            .cursor_pointer()
+            .on_click(cx.listener(move |_, _, _, cx| cx.emit(command.clone())))
+            .child(label)
+    }
+
     /// Reads the versions of the card's art from disk again, after the card
     /// changed or files appeared in its folder.
     pub fn refresh_art_versions(&mut self, cx: &mut Context<Self>) {
@@ -75,13 +186,49 @@ impl CardTab {
                         }),
                 )
                 .tooltip(move |window, cx| Tooltip::new(file.clone()).build(window, cx))
+                .into_any_element()
         });
+        let thumbs: Vec<AnyElement> = thumbs.collect();
+        let pending: Vec<_> = self
+            .pending_art
+            .iter()
+            .map(|pending| self.render_pending_art(pending, cx))
+            .collect();
+        // One message per failed job.
+        let mut errors: Vec<(usize, SharedString)> = self
+            .pending_art
+            .iter()
+            .filter_map(|pending| Some((pending.job, pending.error.clone()?)))
+            .collect();
+        errors.dedup_by_key(|(job, _)| *job);
+        let backend = cx
+            .try_global::<ArtBackendName>()
+            .map(|name| name.0.clone())
+            .unwrap_or_default();
         div()
             .flex()
             .flex_col()
             .px_1()
             .child(section_header("Art versions", cx))
-            .when(self.art_versions.is_empty(), |el| {
+            .child(self.art_row("generate-art-1", "Generate art", CardCommand::GenerateArt(1), cx))
+            .child(self.art_row("generate-art-4", "Generate 4", CardCommand::GenerateArt(4), cx))
+            .child(
+                div()
+                    .px_2()
+                    .pb_1()
+                    .text_size(theme::TEXT_UI_SM_SIZE)
+                    .text_color(colors.text_placeholder)
+                    .child(format!("with {backend}")),
+            )
+            .children(errors.into_iter().map(|(_, error)| {
+                div()
+                    .mx_2()
+                    .mb_1()
+                    .text_size(theme::TEXT_UI_SM_SIZE)
+                    .text_color(colors.error)
+                    .child(error)
+            }))
+            .when(self.art_versions.is_empty() && self.pending_art.is_empty(), |el| {
                 el.child(
                     div()
                         .px_2()
@@ -91,7 +238,16 @@ impl CardTab {
                         .child("No art yet"),
                 )
             })
-            .child(div().flex().flex_row().flex_wrap().gap(px(2.)).px_1().children(thumbs))
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .flex_wrap()
+                    .gap(px(2.))
+                    .px_1()
+                    .children(thumbs)
+                    .children(pending),
+            )
             .child(
                 div()
                     .id("add-art-version")

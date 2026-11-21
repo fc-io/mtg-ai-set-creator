@@ -1,0 +1,105 @@
+//! Art generation: an [`ArtBackend`] turns a prompt into images, which the
+//! workspace writes as new versions of a card's art (`art/<card>-<n>.png`,
+//! `card::art_versions`). Like an [`AgentBackend`](crate::agent::AgentBackend),
+//! a backend never touches the window: `generate` runs in the background,
+//! and dropping its future cancels it (the process or request is killed).
+//!
+//! Backends: the OpenAI Images API ([`openai`], `OPENAI_API_KEY`), fal.ai's
+//! Flux ([`fal`], `FAL_KEY`), the local `mflux-generate` ([`mflux`]) and
+//! placeholder gradients ([`placeholder`]), picked by [`choose_backend`].
+//! What they are told is [`prompt::art_prompt`]. `docs/art.md` has the details.
+
+pub mod fal;
+pub mod keys;
+pub mod mflux;
+pub mod openai;
+pub mod placeholder;
+mod process;
+pub mod prompt;
+
+use std::sync::Arc;
+
+use card::Frame;
+use futures::future::BoxFuture;
+
+/// What to draw.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ArtRequest {
+    /// The whole prompt: the card's scene, the set's style, no text.
+    pub prompt: String,
+    /// The art window's width over its height (about 1.35 for M15 cards).
+    pub aspect: f32,
+    /// How many images, 1 to 4.
+    pub n: u32,
+    /// The card's name and frame, for backends that draw without a model.
+    pub seed: String,
+    pub frame: Frame,
+}
+
+/// One generated image, encoded (PNG, as every backend is asked for).
+#[derive(Clone, Debug, PartialEq)]
+pub struct GeneratedImage {
+    pub bytes: Vec<u8>,
+}
+
+pub trait ArtBackend: Send + Sync + 'static {
+    /// Shown in the card sidebar ("OpenAI gpt-image-1").
+    fn name(&self) -> &str;
+
+    /// Draws `request.n` images. Runs off the main thread; dropping the
+    /// future cancels it.
+    fn generate(&self, request: ArtRequest) -> BoxFuture<'static, anyhow::Result<Vec<GeneratedImage>>>;
+}
+
+/// The backend to use: `MTG_ART` (`openai`, `fal`, `mflux` or
+/// `placeholder`) forces one; otherwise the first available of OpenAI (an
+/// `OPENAI_API_KEY`), fal.ai (a `FAL_KEY`), `mflux-generate`, and the
+/// placeholder. Keys come from the environment or the keys file
+/// ([`keys`]); a forced backend that can't run falls back to the
+/// placeholder, with a note on stderr.
+pub fn choose_backend() -> Arc<dyn ArtBackend> {
+    let wanted = std::env::var("MTG_ART").unwrap_or_default().trim().to_lowercase();
+    let openai = || openai::OpenAiBackend::detect().map(|b| Arc::new(b) as Arc<dyn ArtBackend>);
+    let fal = || fal::FalBackend::detect().map(|b| Arc::new(b) as Arc<dyn ArtBackend>);
+    let mflux = || mflux::MfluxBackend::detect().map(|b| Arc::new(b) as Arc<dyn ArtBackend>);
+    let found = match wanted.as_str() {
+        "placeholder" => None,
+        "openai" => openai(),
+        "fal" => fal(),
+        "mflux" => mflux(),
+        other => {
+            if !other.is_empty() {
+                eprintln!("MTG_ART={other} isn't openai, fal, mflux or placeholder; picking one");
+            }
+            openai().or_else(fal).or_else(mflux)
+        }
+    };
+    if found.is_none() && ["openai", "fal", "mflux"].contains(&wanted.as_str()) {
+        eprintln!("MTG_ART={wanted}, but it has no key or executable; using placeholder art");
+    }
+    found.unwrap_or_else(|| Arc::new(placeholder::PlaceholderBackend))
+}
+
+/// A width and height near `aspect`, `long` pixels on the long side, both
+/// multiples of 16 (what diffusion models want).
+pub fn size_for(aspect: f32, long: u32) -> (u32, u32) {
+    let round16 = |value: f32| ((value / 16.).round() as u32).max(1) * 16;
+    if aspect >= 1. {
+        (round16(long as f32), round16(long as f32 / aspect))
+    } else {
+        (round16(long as f32 * aspect), round16(long as f32))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sizes_follow_the_aspect_in_steps_of_16() {
+        assert_eq!(size_for(632. / 468., 1024), (1024, 752));
+        assert_eq!(size_for(632. / 400., 1216), (1216, 768));
+        assert_eq!(size_for(0.75, 1024), (768, 1024));
+        assert_eq!(size_for(1., 512), (512, 512));
+    }
+}

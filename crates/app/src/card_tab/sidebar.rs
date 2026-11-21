@@ -46,12 +46,16 @@ pub enum CardCommand {
     UseArt(String),
     /// Copies the card's art to its next version and uses that.
     AddArtVersion,
+    /// Generates this many new versions of the card's art.
+    GenerateArt(u32),
+    /// Cancels an art job, or dismisses its error.
+    DropArtJob(usize),
 }
 
 impl EventEmitter<CardCommand> for CardTab {}
 
 /// The agent's quick actions: a label and the prompt it sends.
-const AGENT_PROMPTS: [(&str, &str); 5] = [
+const AGENT_PROMPTS: [(&str, &str); 6] = [
     (
         "Fix lint issues",
         "Fix this card's lint issues (listed in the prompt under the open card): rewrite its \
@@ -67,6 +71,11 @@ const AGENT_PROMPTS: [(&str, &str); 5] = [
         "Suggest art prompt",
         "Suggest an art prompt for this card: a vivid, specific scene an illustrator could \
          paint, in the style of Magic art. Update the card's art_prompt.",
+    ),
+    (
+        "Art prompt + art",
+        "Write a vivid art prompt for this card that fits the set's art style, update its \
+         art_prompt, then generate one version of its art (generate_art, n = 1).",
     ),
     (
         "Balance check",

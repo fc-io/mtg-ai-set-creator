@@ -116,6 +116,27 @@ pub fn next_version_path(root: &Path, art: &str) -> String {
     join(&folder, &format!("{base}-{}.{ext}", highest + 1))
 }
 
+/// Version `number` of the art at `art`, as a file with extension `ext`:
+/// `art/serra_angel.png`, 3, `png` is `art/serra_angel-3.png`.
+pub fn numbered_path(art: &str, number: u32, ext: &str) -> String {
+    let (folder, base, _) = folder_and_base(art);
+    let file = if number <= 1 {
+        format!("{base}.{ext}")
+    } else {
+        format!("{base}-{number}.{ext}")
+    };
+    join(&folder, &file)
+}
+
+/// The highest version number of the art at `art` on disk (1 if none).
+pub fn highest_version(root: &Path, art: &str) -> u32 {
+    art_versions(root, art)
+        .iter()
+        .map(|version| version.number)
+        .max()
+        .unwrap_or(1)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -167,6 +188,10 @@ mod tests {
         assert_eq!(next_version_path(dir.path(), "art/shivan_dragon.png"), "art/shivan_dragon-2.png");
         assert_eq!(next_version_path(dir.path(), "art/missing.jpg"), "art/missing-2.jpg");
         assert!(art_versions(dir.path(), "nowhere/x.png").is_empty());
+        assert_eq!(highest_version(dir.path(), "art/serra_angel.png"), 10);
+        assert_eq!(highest_version(dir.path(), "art/missing.png"), 1);
+        assert_eq!(numbered_path("art/serra_angel-2.jpg", 12, "png"), "art/serra_angel-12.png");
+        assert_eq!(numbered_path("x.png", 1, "png"), "x.png");
     }
 
     #[test]

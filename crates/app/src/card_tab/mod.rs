@@ -26,6 +26,7 @@ pub mod overlay;
 pub mod sidebar;
 pub mod zoom;
 
+pub use art_versions::{ArtBackendName, PendingArt};
 pub use sidebar::CardCommand;
 
 /// How long after the last edit the file is written: forska's and Zed's
@@ -63,6 +64,8 @@ pub struct CardTab {
     view: CardView,
     /// The versions of the card's art on disk, for the sidebar.
     art_versions: Vec<card::art_versions::ArtVersion>,
+    /// Art being generated for the card, shown after its versions.
+    pending_art: Vec<PendingArt>,
     /// The file's text as last read or written.
     disk_text: String,
     /// The file was deleted outside the app: the tab keeps its text but
@@ -113,6 +116,7 @@ impl CardTab {
                 CardView::Toml
             },
             art_versions: Vec::new(),
+            pending_art: Vec::new(),
             disk_text: text.clone(),
             deleted: false,
             save: SaveState::Saved,

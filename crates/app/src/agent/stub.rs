@@ -32,7 +32,8 @@ const HELP: &str = "I'm a stub agent (no LLM yet). Try:\n\
 • make it green / set power to 5 / set toughness to 2\n\
 • add flying / rename it to Storm Hound / rarity mythic\n\
 • flavor: The hound never sleeps.\n\
-• list cards / open shivan / review this card";
+• list cards / open shivan / review this card\n\
+• generate art / generate 3 arts (for the open card)";
 
 const KEYWORDS: [&str; 12] = [
     "flying",
@@ -82,6 +83,9 @@ pub fn answer(context: &AgentContext, message: &str) -> AgentReply {
     if lower.is_empty() || lower == "help" || has("what can you do") {
         return AgentReply::text(HELP);
     }
+    if (has("generate") || has("draw")) && (has(" art") || has("image") || has("picture")) {
+        return generate_art(context, &lower);
+    }
     if has("card") && ["create", "make", "new", "add", "design", "generate"].iter().any(|w| has(w))
         || has(" named ")
         || has(" called ")
@@ -114,6 +118,24 @@ pub fn answer(context: &AgentContext, message: &str) -> AgentReply {
     AgentReply::text(format!(
         "I didn't catch that, and I'm only a stub for now.\n\n{HELP}"
     ))
+}
+
+/// Asks for new versions of the open card's art: one, or the number in
+/// the message (up to four).
+fn generate_art(context: &AgentContext, lower: &str) -> AgentReply {
+    let Some((path, card)) = context.active_card() else {
+        return AgentReply::text("Open a card first, then ask me to generate its art.");
+    };
+    let n = lower
+        .split_whitespace()
+        .find_map(|word| word.parse::<u32>().ok())
+        .unwrap_or(1)
+        .clamp(1, super::actions::MAX_ART_PER_CARD);
+    AgentReply {
+        text: format!("Generating {n} new version{} of {}'s art.", if n == 1 { "" } else { "s" }, card.name),
+        actions: vec![AgentAction::GenerateArt { path, n }],
+        ..Default::default()
+    }
 }
 
 /// The text after `marker` (`named`, `called`), up to a comma, a full stop

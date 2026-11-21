@@ -9,6 +9,7 @@
 //! print <set-dir>` the print PDF in pick order ([`print_cli`]).
 
 mod agent;
+mod art;
 mod card_image;
 mod card_tab;
 mod live_image;

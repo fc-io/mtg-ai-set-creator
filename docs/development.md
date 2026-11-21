@@ -72,7 +72,10 @@ check, Make a variant), which send a prompt about the card to the agent panel. U
 them, "Art versions" shows every version of the card's art
 (`art/<name>-<n>.<ext>`) as a thumbnail; a click makes it the card's art
 (only the `art` line changes), "+ Add version" copies the current art to
-the next number, and new files show as the watcher sees them. The tab
+the next number, and new files show as the watcher sees them.
+"Generate art" and "Generate 4" draw new versions with the art backend
+named under them (`docs/art.md`), shown as pulsing tiles until they
+arrive. The tab
 emits a `CardCommand` and the workspace carries it out
 (`workspace/card_commands.rs`).
 
@@ -126,6 +129,7 @@ crates/
     │   ├── mod.rs       state, opening files, agent actions
     │   ├── file_tree.rs the file tree: filter, new/duplicate/rename/delete cards
     │   ├── card_commands.rs what the card sidebar's commands do
+    │   ├── art_jobs.rs  generating art in the background into art versions
     │   ├── watch.rs     the file watcher: batching events, taking them in
     │   └── render.rs    drawing it
     ├── card_tab/        a tab on a TOML file: preview/TOML views, autosave
@@ -142,6 +146,8 @@ crates/
     ├── set_overview/    the set overview tab: numbers vs targets (header.rs),
     │                    skeleton, curves, archetypes, lints (panels.rs), cards
     ├── render.rs        exported card images (card_render, no window)
+    ├── art/             generated art: the ArtBackend trait, choose_backend,
+    │   │                the prompt, OpenAI, fal.ai, mflux, placeholder (docs/art.md)
     ├── agent/
     │   ├── mod.rs       the AgentBackend trait, its request and actions, choose_backend
     │   ├── codex_cli.rs the OpenAI Codex CLI backend (the default)

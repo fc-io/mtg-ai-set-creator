@@ -130,7 +130,8 @@ Every LLM backend shares two modules, so they behave the same:
     {"type": "create_card", "filename": "ember_hound.toml", "toml": "name = \"Ember Hound\"\n…"},
     {"type": "update_card", "filename": "shivan_dragon.toml", "toml": "<the whole card>"},
     {"type": "set_fields",  "filename": "serra_angel.toml", "fields": {"flavor_text": "…"}},
-    {"type": "open",        "filename": "serra_angel.toml"}
+    {"type": "open",        "filename": "serra_angel.toml"},
+    {"type": "generate_art", "filename": "serra_angel.toml", "n": 1}
   ]}
   ```
   ````
@@ -148,6 +149,10 @@ Every LLM backend shares two modules, so they behave the same:
   with an error. Each update's chip lists the fields it changed, as
   `power: 2 → 3` (`actions::field_changes`). While the answer streams, the panel shows only the text
   before the block (`visible_text`).
+
+`generate_art` asks the art backend for 1 to 4 new versions of an
+existing card's art (at most 8 images per reply, `MAX_ART_IMAGES`); see
+`docs/art.md`.
 
 The workspace then carries the actions out (`Workspace::apply_agent_actions`):
 new cards are written with `card::project::create_card` (a free file name
