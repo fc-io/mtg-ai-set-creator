@@ -6,6 +6,7 @@
 mod art_jobs;
 mod card_commands;
 mod export;
+mod new_set;
 mod pick_order;
 mod file_tree;
 mod history;
@@ -27,6 +28,7 @@ use crate::project::{self, Entry, Project};
 use crate::set_overview::{OverviewEvent, SetOverview};
 
 pub use export::{ExportCardImages, ExportCockatrice};
+pub use new_set::{EjectTemplate, NewSet};
 pub use pick_order::{OpenPickOrder, Print};
 
 actions!(
@@ -67,6 +69,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-shift-tab", ActivatePreviousTab, None),
         KeyBinding::new("cmd-o", OpenFolder, None),
         KeyBinding::new("cmd-n", NewCard, None),
+        KeyBinding::new("cmd-shift-n", NewSet, None),
         KeyBinding::new("cmd-shift-a", FocusAgent, None),
         KeyBinding::new("cmd-shift-e", ExportCockatrice, None),
         KeyBinding::new("cmd-p", Print, None),

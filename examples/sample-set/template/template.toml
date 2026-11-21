@@ -1,0 +1,222 @@
+# A card template: every image, symbol, font and layout a card is drawn
+# with. A set's own copy lives in `<set>/template/`; any file missing
+# there (or that doesn't load) comes from the built-in default, and this
+# manifest is merged over the default's key by key, so a set's
+# template.toml need only hold what it changes. Documented in
+# docs/templates.md.
+
+name = "M15 (default)"
+version = 1
+# The size images are drawn for: a whole card at 2× the canonical
+# 744 × 1039 of the layouts. Part images are this scale too.
+size = [1488, 2078]
+
+# Which layout file draws which kind of card.
+[layouts]
+regular = "layouts/m15.toml"
+planeswalker = "layouts/planeswalker.toml"
+
+[frames]
+# The two-colour blend: transparent where the left colour shows, opaque
+# where the right one does. Hybrid cards (and two-colour lands) draw every
+# {frame} layer in both colours through it; gold cards draw their
+# colours' pinlines through it.
+split_mask = "masks/split.png"
+
+# The layers, bottom to top. In `file`, {frame} is the card's frame key
+# (w u b r g gold colorless artifact land) and {border} its border
+# (black white silver). `box` places the image on a box of the layout
+# (card art title type rules pt shield), `margin` [left, top, right,
+# bottom] is how far it reaches past the box, in canonical pixels, and
+# `slice` the edges that keep their size when the box isn't the image's
+# size (nine-slice). `when`: always, bordered, borderless, legendary,
+# pt (power and toughness, no loyalty), loyalty. `pinline_mask` is where
+# the pinline is in the image, for two-colour pinlines; `land_tint` how
+# strongly a land's colour shows over the land frame.
+[[layers]]
+name = "frame"
+file = "frames/{frame}/frame.png"
+land_tint = 0.65
+
+[[layers]]
+name = "border"
+file = "borders/{border}.png"
+when = "bordered"
+
+[[layers]]
+name = "art"
+# The card's art, cover-fitted to the art box (no file).
+art = true
+
+[[layers]]
+name = "window"
+file = "frames/{frame}/window.png"
+box = "art"
+margin = [12, 12, 12, 12]
+slice = [24, 24, 24, 24]
+when = "bordered"
+pinline_mask = "masks/pinline/window.png"
+land_tint = 0.65
+
+[[layers]]
+name = "crown"
+file = "frames/{frame}/crown.png"
+box = "title"
+margin = [0, 46, 0, 0]
+slice = [60, 0, 60, 0]
+when = "legendary"
+pinline_mask = "masks/pinline/crown.png"
+land_tint = 0.65
+
+[[layers]]
+name = "title"
+file = "frames/{frame}/title.png"
+box = "title"
+margin = [2, 2, 2, 6]
+slice = [28, 14, 28, 14]
+pinline_mask = "masks/pinline/title.png"
+land_tint = 0.5
+
+[[layers]]
+name = "type"
+file = "frames/{frame}/type.png"
+box = "type"
+margin = [2, 2, 2, 6]
+slice = [28, 14, 28, 14]
+pinline_mask = "masks/pinline/type.png"
+land_tint = 0.5
+
+[[layers]]
+name = "textbox"
+file = "frames/{frame}/textbox.png"
+box = "rules"
+margin = [10, 10, 10, 10]
+slice = [16, 16, 16, 16]
+pinline_mask = "masks/pinline/textbox.png"
+land_tint = 0.6
+
+[[layers]]
+name = "pt"
+file = "frames/{frame}/pt.png"
+box = "pt"
+margin = [2, 2, 2, 6]
+slice = [18, 18, 18, 18]
+when = "pt"
+pinline_mask = "masks/pinline/pt.png"
+land_tint = 0.5
+
+[[layers]]
+name = "shield"
+file = "loyalty/shield.png"
+box = "shield"
+margin = [3, 3, 3, 3]
+slice = [0, 0, 0, 0]
+when = "loyalty"
+
+# A planeswalker ability's cost badge, by the cost's sign, placed on the
+# layout's badge box.
+[loyalty]
+plus = "loyalty/plus.png"
+minus = "loyalty/minus.png"
+zero = "loyalty/zero.png"
+badge_margin = [3, 10, 3, 10]
+
+# Mana symbols: symbols/<code>.svg, the code in lower case without
+# slashes (w.svg, 2.svg, wu.svg, 2w.svg, wp.svg, t.svg, infinity.svg).
+# symbols/small/ holds bolder versions of the thin ones, used when a
+# symbol is drawn fewer than `small_below` pixels across.
+[symbols]
+dir = "symbols"
+small_below = 42
+# Costs: a shadow of the symbol's shape, offset by this share of its
+# size.
+cost_shadow = { color = "#000000", offset = [-0.03, 0.08] }
+# Symbols in rules text: a dark rim inside the shape's edge.
+text_rim = { color = "#00000073", width = 0.03 }
+
+# The set symbol: the set's SVG (set.toml `symbol`, a card's `set_symbol`,
+# or else `symbol` here) filled with the rarity's colours inside an
+# outline; with none of those, the rarity's gem, drawn as it is.
+[set_symbol]
+symbol = "set-symbol/symbol.svg"
+gem = "set-symbol/{rarity}.svg"
+
+[set_symbol.rarity.common]
+fill = ["#2a2a2a", "#050505"]
+stops = [0, 1]
+outline = "#e8e4dc"
+
+[set_symbol.rarity.uncommon]
+fill = ["#5d7480", "#e4eff4", "#c4d4dc", "#5d7480"]
+stops = [0, 0.45, 0.55, 1]
+outline = "#0a0a0a"
+
+[set_symbol.rarity.rare]
+fill = ["#8a6a22", "#f4dc94", "#dcbc68", "#8a6a22"]
+stops = [0, 0.45, 0.55, 1]
+outline = "#0a0a0a"
+
+[set_symbol.rarity.mythic]
+fill = ["#b2260e", "#f9b03a", "#ee8a26", "#b2260e"]
+stops = [0, 0.45, 0.55, 1]
+outline = "#0a0a0a"
+
+[set_symbol.rarity.special]
+fill = ["#4a1f5e", "#c39bd8", "#a478bd", "#4a1f5e"]
+stops = [0, 0.45, 0.55, 1]
+outline = "#0a0a0a"
+
+# Text: the font file (italic if the font is), its weight (for variable
+# fonts), the colour, and an optional shadow ({ color, offset = [x, y] } in canonical
+# pixels). Sizes are in the layout files. `on_light` is the colour on a
+# light background (white or silver borders, light borderless frames,
+# light art placeholders).
+[text.title]
+font = "fonts/Spectral-Bold.ttf"
+weight = 700
+color = "#111010"
+
+[text.type]
+font = "fonts/Spectral-Bold.ttf"
+weight = 700
+color = "#111010"
+
+[text.pt]
+font = "fonts/Spectral-Bold.ttf"
+weight = 700
+color = "#111010"
+
+[text.loyalty]
+font = "fonts/Spectral-Bold.ttf"
+weight = 700
+color = "#ffffff"
+
+[text.rules]
+font = "fonts/CrimsonPro-wght.ttf"
+weight = 400
+color = "#111010"
+
+# Reminder and flavor text (in the rules text's colour).
+[text.rules_italic]
+font = "fonts/CrimsonPro-Italic-wght.ttf"
+weight = 400
+color = "#111010"
+
+[text.collector]
+font = "fonts/SourceSans3-wght.ttf"
+weight = 700
+color = "#f2efe9"
+on_light = "#141414"
+
+[text.artist]
+font = "fonts/SourceSans3-wght.ttf"
+weight = 500
+color = "#f2efe9"
+on_light = "#141414"
+
+# The art prompt on a card without art.
+[text.prompt]
+font = "fonts/CrimsonPro-wght.ttf"
+weight = 400
+color = "#f4efe6"
+on_light = "#2a2520"

@@ -362,6 +362,8 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::focus_agent))
             .on_action(cx.listener(|this, _: &OpenFolder, window, cx| this.open_folder(window, cx)))
             .on_action(cx.listener(|this, _: &NewCard, window, cx| this.new_card(window, cx)))
+            .on_action(cx.listener(|this, _: &NewSet, window, cx| this.new_set(window, cx)))
+            .on_action(cx.listener(Self::eject_template))
             .on_action(cx.listener(|this, _: &ZoomIn, _, cx| {
                 this.zoom_preview(crate::card_tab::zoom::zoomed_in, cx)
             }))

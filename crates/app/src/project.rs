@@ -90,6 +90,56 @@ fn walk(dir: &Path, depth: usize, expanded: &dyn Fn(&Path) -> bool, out: &mut Ve
     }
 }
 
+/// A set code from its name: the initials of its words, or the first
+/// letters of one word, three letters in capitals.
+pub fn set_code(name: &str) -> String {
+    let words: Vec<&str> = name.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    let mut code: String = if words.len() >= 2 {
+        words.iter().filter_map(|w| w.chars().next()).collect()
+    } else {
+        words.first().map(|w| w.chars().take(3).collect()).unwrap_or_default()
+    };
+    code = code.to_uppercase().chars().take(3).collect();
+    if code.is_empty() { "SET".into() } else { code }
+}
+
+/// Makes `dir` a set project: `set.toml` (named `name`, or after the
+/// folder), `cards/`, `art/`, and the default card template in
+/// `template/`, for the user to change. Files already there are kept.
+/// Returns the files and folders it made.
+pub fn init(dir: &Path, name: Option<&str>, code: Option<&str>) -> anyhow::Result<Vec<PathBuf>> {
+    let mut made = Vec::new();
+    std::fs::create_dir_all(dir)?;
+    let set_file = dir.join(card::project::SET_FILE);
+    if !set_file.exists() {
+        let name = name.map(str::to_string).unwrap_or_else(|| {
+            dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+        });
+        let set = SetMeta {
+            code: code.map(str::to_string).unwrap_or_else(|| set_code(&name)),
+            name,
+            ..Default::default()
+        };
+        card::project::atomic_write(&set_file, &set.to_toml())?;
+        made.push(set_file);
+    }
+    for sub in [card::project::CARDS_DIR, card::project::ART_DIR] {
+        let path = dir.join(sub);
+        if !path.exists() {
+            std::fs::create_dir_all(&path)?;
+            made.push(path);
+        }
+    }
+    made.extend(eject_template(dir)?);
+    Ok(made)
+}
+
+/// Copies the default card template into the set's `template/` folder,
+/// leaving any file already there as it is. Returns the files written.
+pub fn eject_template(root: &Path) -> std::io::Result<Vec<PathBuf>> {
+    card_render::template::copy_default(&root.join(card_render::template::DIR))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -115,5 +165,30 @@ mod tests {
             ]
         );
         assert_eq!(entries(dir.path(), &|_| false).len(), 2);
+    }
+
+    #[test]
+    fn codes_come_from_names() {
+        assert_eq!(set_code("Shadows over Lorwyn"), "SOL");
+        assert_eq!(set_code("Dominaria"), "DOM");
+        assert_eq!(set_code(""), "SET");
+    }
+
+    #[test]
+    fn init_makes_a_set_with_a_template_and_keeps_what_is_there() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("my-set");
+        let made = init(&root, Some("Glass Kingdoms"), None).unwrap();
+        assert!(made.len() > 100, "{}", made.len());
+        let set = card::project::load_set(&root).unwrap();
+        assert_eq!((set.name.as_str(), set.code.as_str()), ("Glass Kingdoms", "GK"));
+        assert!(root.join("cards").is_dir() && root.join("art").is_dir());
+        assert!(root.join("template/template.toml").is_file());
+        assert!(root.join("template/frames/r/frame.png").is_file());
+        // Again: nothing to do, and an edited file stays.
+        std::fs::write(root.join("template/symbols/r.svg"), "<svg/>").unwrap();
+        assert!(init(&root, Some("Other"), None).unwrap().is_empty());
+        assert_eq!(std::fs::read_to_string(root.join("template/symbols/r.svg")).unwrap(), "<svg/>");
+        assert_eq!(card::project::load_set(&root).unwrap().name, "Glass Kingdoms");
     }
 }

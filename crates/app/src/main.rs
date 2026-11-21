@@ -6,7 +6,9 @@
 //! `mtg-ai-set-creator export-cockatrice <set-dir> [out.xml]` writes a
 //! Cockatrice card database, `mtg-ai-set-creator render <set-dir>` the
 //! card images (and the database pointing at them), `mtg-ai-set-creator
-//! print <set-dir>` the print PDF in pick order ([`print_cli`]).
+//! print <set-dir>` the print PDF in pick order ([`print_cli`]),
+//! `mtg-ai-set-creator init <dir> [--name <name>] [--code <code>]` a new
+//! set project with the default card template in `<dir>/template/`.
 
 mod agent;
 mod art;
@@ -26,7 +28,7 @@ use std::path::PathBuf;
 use gpui_kit::*;
 
 use crate::workspace::{
-    ActivateNextTab, ActivatePreviousTab, CloseActiveTab, ExportCardImages, ExportCockatrice, OpenPickOrder, Print,
+    ActivateNextTab, ActivatePreviousTab, CloseActiveTab, EjectTemplate, ExportCardImages, ExportCockatrice, NewSet, OpenPickOrder, Print,
     FocusAgent, NewCard, OpenFolder, Quit, ResetZoom, ToggleCardSidebar, ZoomIn, ZoomOut, ToggleCardView, ToggleLeftDock, ToggleRightDock,
     Workspace,
 };
@@ -63,7 +65,9 @@ fn menus() -> Vec<Menu> {
             name: "File".into(),
             items: vec![
                 MenuItem::action("New Card", NewCard),
+                MenuItem::action("New Set…", NewSet),
                 MenuItem::action("Open Set Folder…", OpenFolder),
+                MenuItem::action("Copy Default Card Template into Set", EjectTemplate),
                 MenuItem::separator(),
                 MenuItem::action("Export to Cockatrice", ExportCockatrice),
                 MenuItem::action("Export Card Images", ExportCardImages),
@@ -98,8 +102,28 @@ fn menus() -> Vec<Menu> {
 /// Runs a subcommand, if the arguments name one, and returns whether it did.
 fn run_subcommand() -> bool {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let usage = format!("usage: mtg-ai-set-creator [{} | {}]", "<set-dir> | export-cockatrice <set-dir> [out.xml] | render <set-dir>", print_cli::USAGE);
+    let usage = format!("usage: mtg-ai-set-creator [{} | {}]", "<set-dir> | init <dir> [--name <name>] [--code <code>] | export-cockatrice <set-dir> [out.xml] | render <set-dir>", print_cli::USAGE);
     match args.first().map(String::as_str) {
+        Some("init") => {
+            let Some(dir) = args.get(1) else {
+                eprintln!("{usage}");
+                std::process::exit(2);
+            };
+            let flag = |name: &str| {
+                args.iter()
+                    .position(|arg| arg == name)
+                    .and_then(|i| args.get(i + 1))
+                    .map(String::as_str)
+            };
+            match project::init(&PathBuf::from(dir), flag("--name"), flag("--code")) {
+                Ok(made) => println!("{dir}: {} files and folders made", made.len()),
+                Err(err) => {
+                    eprintln!("init failed: {err:#}");
+                    std::process::exit(1);
+                }
+            }
+            true
+        }
         Some("export-cockatrice") => {
             let Some(root) = args.get(1) else {
                 eprintln!("{usage}");
