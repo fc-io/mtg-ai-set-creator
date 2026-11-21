@@ -38,6 +38,10 @@ pub enum OverviewEvent {
     Renumber,
     /// Ask the agent for cards for the biggest skeleton gaps.
     FillGaps,
+    /// Open the Pick Order tab (creating `pickorder.toml` if need be).
+    PickOrder,
+    /// Write the print PDF.
+    Print,
 }
 
 /// A card as the overview keeps it: parsed, with its lints.

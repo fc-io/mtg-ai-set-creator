@@ -120,6 +120,7 @@ impl Workspace {
                 TabItem::Image(_) => {}
             }
         }
+        self.sync_pick_order(window, cx);
         self.refresh_entries_from(cx);
         cx.notify();
     }

@@ -22,6 +22,7 @@ use crate::theme;
 mod art_versions;
 mod editor;
 mod lints;
+mod pick_order;
 pub mod overlay;
 pub mod sidebar;
 pub mod zoom;
@@ -66,6 +67,8 @@ pub struct CardTab {
     art_versions: Vec<card::art_versions::ArtVersion>,
     /// Art being generated for the card, shown after its versions.
     pending_art: Vec<PendingArt>,
+    /// `pickorder.toml`'s list, as last parsed ([`pick_order`]).
+    pick: Option<pick_order::PickState>,
     /// The file's text as last read or written.
     disk_text: String,
     /// The file was deleted outside the app: the tab keeps its text but
@@ -101,7 +104,9 @@ impl CardTab {
             cx.subscribe_in(&editor, window, Self::handle_editor_event),
             cx.observe(&project, |_, _, cx| cx.notify()),
         ];
-        let is_card = project::is_card_file(&path);
+        // Cards and the pick order open on their own view, other TOML as TOML.
+        let is_card = project::is_card_file(&path)
+            || path.file_name().is_some_and(|name| name == card::pickorder::FILE);
         let mut tab = Self {
             path,
             project,
@@ -117,6 +122,7 @@ impl CardTab {
             },
             art_versions: Vec::new(),
             pending_art: Vec::new(),
+            pick: None,
             disk_text: text.clone(),
             deleted: false,
             save: SaveState::Saved,
@@ -165,6 +171,9 @@ impl CardTab {
 
     /// The tab's title: the card's name, or the file's name.
     pub fn title(&self) -> SharedString {
+        if self.is_pick_order() {
+            return "Pick Order".into();
+        }
         match &self.card {
             Some(card) if !card.name.is_empty() => card.name.clone().into(),
             _ => self
@@ -181,7 +190,7 @@ impl CardTab {
     pub fn toggle_view(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let view = match self.view {
             CardView::Preview => CardView::Toml,
-            CardView::Toml if self.is_card() => CardView::Preview,
+            CardView::Toml if self.is_card() || self.is_pick_order() => CardView::Preview,
             CardView::Toml => CardView::Toml,
         };
         self.set_view(view, window, cx);
@@ -196,6 +205,10 @@ impl CardTab {
     }
 
     fn parse(&mut self, text: &str) {
+        if self.is_pick_order() {
+            self.parse_pick_order(text);
+            return;
+        }
         if !self.is_card() {
             self.parse_error = card::SetMeta::from_toml(text)
                 .err()
@@ -274,6 +287,12 @@ impl CardTab {
     /// not yet written, which win. A file gone shows as deleted; when it
     /// comes back, the tab follows it again.
     pub fn reload_from_disk(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_pick_order() {
+            // The cards it lists may have changed.
+            let text = self.text(cx);
+            self.parse_pick_order(&text);
+            cx.notify();
+        }
         let text = match std::fs::read_to_string(&self.path) {
             Ok(text) => text,
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
@@ -440,7 +459,12 @@ impl CardTab {
                     .bg(colors.element_background)
                     .border_1()
                     .border_color(colors.border_variant)
-                    .child(segment("view-preview", "Preview", CardView::Preview, self.is_card()))
+                    .child(segment(
+                        "view-preview",
+                        if self.is_pick_order() { "List" } else { "Preview" },
+                        CardView::Preview,
+                        self.is_card() || self.is_pick_order(),
+                    ))
                     .child(segment("view-toml", "TOML", CardView::Toml, true)),
             )
             .child(
@@ -593,6 +617,7 @@ impl Focusable for CardTab {
 impl Render for CardTab {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let content = match self.view {
+            CardView::Preview if self.is_pick_order() => self.render_pick_order(window, cx),
             CardView::Preview => self.render_preview(window, cx),
             CardView::Toml => render_code_editor(&self.editor, cx).into_any_element(),
         };

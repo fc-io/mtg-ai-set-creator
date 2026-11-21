@@ -50,6 +50,8 @@ pub enum CardCommand {
     GenerateArt(u32),
     /// Cancels an art job, or dismisses its error.
     DropArtJob(usize),
+    /// Writes the print PDF (the Pick Order tab's Print…).
+    Print,
 }
 
 impl EventEmitter<CardCommand> for CardTab {}

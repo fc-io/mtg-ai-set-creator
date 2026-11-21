@@ -26,7 +26,7 @@ use std::path::PathBuf;
 use gpui_kit::*;
 
 use crate::workspace::{
-    ActivateNextTab, ActivatePreviousTab, CloseActiveTab, ExportCardImages, ExportCockatrice,
+    ActivateNextTab, ActivatePreviousTab, CloseActiveTab, ExportCardImages, ExportCockatrice, OpenPickOrder, Print,
     FocusAgent, NewCard, OpenFolder, Quit, ResetZoom, ToggleCardSidebar, ZoomIn, ZoomOut, ToggleCardView, ToggleLeftDock, ToggleRightDock,
     Workspace,
 };
@@ -62,6 +62,9 @@ fn menus() -> Vec<Menu> {
                 MenuItem::separator(),
                 MenuItem::action("Export to Cockatrice", ExportCockatrice),
                 MenuItem::action("Export Card Images", ExportCardImages),
+                MenuItem::separator(),
+                MenuItem::action("Pick Order", OpenPickOrder),
+                MenuItem::action("Print…", Print),
                 MenuItem::separator(),
                 MenuItem::action("Close Tab", CloseActiveTab),
             ],

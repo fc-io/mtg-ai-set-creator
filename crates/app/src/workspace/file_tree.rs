@@ -165,6 +165,8 @@ impl Workspace {
                         }
                     }
                     self.notice = Some(format!("Renamed to {}", file_name(&to)).into());
+                    let stem = |path: &Path| file_name(path).trim_end_matches(".toml").to_string();
+                    self.pick_order_renamed(&stem(&path), &stem(&to), window, cx);
                 }
                 Err(err) => self.notice = Some(format!("Couldn't rename: {err}").into()),
             }
@@ -181,7 +183,9 @@ impl Workspace {
         }
         match move_to_trash(&path) {
             Ok(()) => {
-                self.notice = Some(format!("Moved {} to the Trash", file_name(&path)).into())
+                self.notice = Some(format!("Moved {} to the Trash", file_name(&path)).into());
+                let card = file_name(&path).trim_end_matches(".toml").to_string();
+                self.pick_order_removed(&card, window, cx);
             }
             Err(err) => self.notice = Some(format!("Couldn't delete: {err}").into()),
         }

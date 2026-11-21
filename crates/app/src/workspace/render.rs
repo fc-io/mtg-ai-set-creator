@@ -383,6 +383,8 @@ impl Render for Workspace {
             }))
             .on_action(cx.listener(Self::export_cockatrice))
             .on_action(cx.listener(Self::export_card_images))
+            .on_action(cx.listener(Self::print))
+            .on_action(cx.listener(|this, _: &OpenPickOrder, window, cx| this.open_pick_order(window, cx)))
             .on_action(cx.listener(|this, _: &OpenSetOverview, window, cx| {
                 this.open_overview(window, cx)
             }))

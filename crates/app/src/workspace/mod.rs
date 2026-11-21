@@ -6,6 +6,7 @@
 mod art_jobs;
 mod card_commands;
 mod export;
+mod pick_order;
 mod file_tree;
 mod render;
 mod watch;
@@ -25,6 +26,7 @@ use crate::project::{self, Entry, Project};
 use crate::set_overview::{OverviewEvent, SetOverview};
 
 pub use export::{ExportCardImages, ExportCockatrice};
+pub use pick_order::{OpenPickOrder, Print};
 
 actions!(
     workspace,
@@ -66,6 +68,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-n", NewCard, None),
         KeyBinding::new("cmd-shift-a", FocusAgent, None),
         KeyBinding::new("cmd-shift-e", ExportCockatrice, None),
+        KeyBinding::new("cmd-p", Print, None),
+        KeyBinding::new("cmd-shift-r", OpenPickOrder, None),
         KeyBinding::new("cmd-shift-o", OpenSetOverview, None),
         KeyBinding::new("cmd-=", ZoomIn, None),
         KeyBinding::new("cmd-+", ZoomIn, None),
@@ -125,6 +129,9 @@ pub struct Workspace {
     notice: Option<SharedString>,
     _watcher: Option<notify::RecommendedWatcher>,
     _watch_task: Option<Task<()>>,
+    /// The card files (names without `.toml`) seen so far, so new ones
+    /// can be added to the pick order ([`pick_order`]).
+    known_cards: HashSet<String>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -166,6 +173,7 @@ impl Workspace {
             notice: None,
             _watcher: None,
             _watch_task: None,
+            known_cards: HashSet::new(),
             _subscriptions: subscriptions,
         };
         workspace.open_project(root, window, cx);
@@ -189,6 +197,7 @@ impl Workspace {
             .collect();
         self.refresh_entries_from(cx);
         self.watch(window, cx);
+        self.remember_cards(cx);
         self.agent
             .update(cx, |agent, cx| agent.set_project(root.clone(), cx));
         let title = format!("{} — MTG AI Set Creator", self.project.read(cx).display_name());
@@ -278,6 +287,8 @@ impl Workspace {
                 }
                 OverviewEvent::Renumber => this.renumber_cards(window, cx),
                 OverviewEvent::FillGaps => this.fill_skeleton_gaps(window, cx),
+                OverviewEvent::PickOrder => this.open_pick_order(window, cx),
+                OverviewEvent::Print => this.print(&Print, window, cx),
             },
         ));
         let at = if self.tabs.is_empty() { 0 } else { self.active + 1 };
