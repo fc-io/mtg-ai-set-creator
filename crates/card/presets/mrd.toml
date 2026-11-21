@@ -1,0 +1,21 @@
+# Mirrodin (MRD, 2003), counted from Scryfall by
+# script/presets-from-scryfall.py: booster cards, one per Oracle card,
+# basic lands apart. Don't edit by hand; run the script again.
+id = "mirrodin"
+name = "Mirrodin"
+code = "MRD"
+year = 2003
+size = 286
+basics = 20
+creature_share = 0.509   # 56 of 110 commons
+rarities = { common = 110, uncommon = 88, rare = 88, mythic = 0 }
+colors = { w = 28, u = 28, b = 28, r = 28, g = 28, multicolor = 0, colorless = 137, land = 9 }
+curve = [4, 36, 55, 73, 45, 31, 17, 16]   # nonland, mana value 0 to 7+
+types = { land = 9, creature = 123, planeswalker = 0, instant = 34, sorcery = 18, enchantment = 14, artifact = 88, other = 0 }
+
+[common_curve]   # mono-coloured nonland commons, 0 to 7+
+w = [0, 3, 3, 3, 2, 0, 1, 0]
+u = [0, 3, 3, 3, 0, 2, 1, 0]
+b = [0, 1, 4, 3, 3, 1, 0, 0]
+r = [0, 2, 3, 5, 1, 1, 0, 0]
+g = [0, 2, 2, 3, 1, 2, 1, 1]

@@ -106,11 +106,14 @@ impl Preset {
     }
 }
 
-const FILES: [&str; 5] = [
+const FILES: [&str; 8] = [
     include_str!("../presets/default.toml"),
     include_str!("../presets/inv.toml"),
+    include_str!("../presets/mrd.toml"),
+    include_str!("../presets/rav.toml"),
     include_str!("../presets/tsp.toml"),
     include_str!("../presets/zen.toml"),
+    include_str!("../presets/roe.toml"),
     include_str!("../presets/blb.toml"),
 ];
 
@@ -131,12 +134,22 @@ pub fn default_preset() -> &'static Preset {
 }
 
 /// The preset `name` names: its id, name or code, any case, spaces or
-/// hyphens alike (`"Time Spiral"`, `"time-spiral"`, `"TSP"`).
+/// hyphens alike (`"Time Spiral"`, `"time-spiral"`, `"TSP"`), or a short
+/// name in [`ALIASES`] (`"Eldrazi"`, `"City of Guilds"`).
 pub fn find(name: &str) -> Option<&'static Preset> {
-    let key = |s: &str| s.trim().to_lowercase().replace([' ', '_'], "-");
+    let key = |s: &str| s.trim().to_lowercase().replace([' ', '_'], "-").replace(':', "");
     let want = key(name);
-    all().iter().find(|p| key(&p.id) == want || key(&p.name) == want || (!p.code.is_empty() && key(&p.code) == want))
+    let alias = ALIASES.iter().find(|(a, _)| key(a) == want).map(|(_, id)| *id);
+    all().iter().find(|p| {
+        key(&p.id) == want
+            || key(&p.name) == want
+            || (!p.code.is_empty() && key(&p.code) == want)
+            || alias == Some(p.id.as_str())
+    })
 }
+
+/// Other names for presets, beside their ids, names and codes.
+const ALIASES: [(&str, &str); 2] = [("eldrazi", "rise-of-the-eldrazi"), ("city of guilds", "ravnica")];
 
 // Keep the arrays above in the order of the groups they're indexed by.
 const _: () = assert!(ColorGroup::ALL.len() == 8 && CardType::ALL.len() == 8);
@@ -169,6 +182,27 @@ mod tests {
         assert_eq!(find("Time Spiral").unwrap().size, 281);
         assert_eq!(find("bloomburrow").unwrap().rarities(), [81, 100, 60, 20]);
         assert_eq!(find("default").unwrap().size, 261);
+        // The official 306 / 306 / 248 are with the 20 basics.
+        let mrd = find("mirrodin").unwrap();
+        assert_eq!((mrd.size + mrd.basics, mrd.rarities()), (306, [110, 88, 88, 0]));
+        assert_eq!((mrd.colors.multicolor, mrd.colors.colorless), (0, 137));
+        let rav = find("RAV").unwrap();
+        assert_eq!((rav.size + rav.basics, rav.colors.multicolor), (306, 64));
+        assert_eq!(find("Ravnica: City of Guilds").unwrap().id, "ravnica");
+        let roe = find("roe").unwrap();
+        assert_eq!((roe.size + roe.basics, roe.rarities()), (248, [100, 60, 53, 15]));
+        assert_eq!(find("Rise of the Eldrazi").unwrap().id, "rise-of-the-eldrazi");
+        assert_eq!(find("mrd").unwrap().id, "mirrodin");
+        assert_eq!(find("Eldrazi").unwrap().id, "rise-of-the-eldrazi");
+        assert_eq!(find("city of guilds").unwrap().id, "ravnica");
         assert!(find("alara").is_none());
+    }
+
+    #[test]
+    fn in_order_of_year() {
+        let ids: Vec<_> = all().iter().map(|p| p.id.as_str()).collect();
+        assert_eq!(ids, [
+            "default", "invasion", "mirrodin", "ravnica", "time-spiral", "zendikar", "rise-of-the-eldrazi", "bloomburrow",
+        ]);
     }
 }

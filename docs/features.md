@@ -99,8 +99,9 @@ every subcommand in [cli.md](cli.md).
 
 ## Set overview (`⌘⇧O`)
 
-- Goals: pick a preset (Default, or the real numbers of Invasion, Time
-  Spiral, Zendikar or Bloomburrow) scaled to the set's size, and change
+- Goals: pick a preset (Default, or the real numbers of Invasion,
+  Mirrodin, Ravnica, Time Spiral, Zendikar, Rise of the Eldrazi or
+  Bloomburrow) scaled to the set's size, and change
   any goal with −/+ (the dropdown then reads "Custom (based on …)"); both
   are written into `[targets]` in `set.toml`, keeping the rest of the file
   ([set-format.md](set-format.md#presets)).

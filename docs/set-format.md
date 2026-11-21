@@ -90,24 +90,37 @@ reprints count once), with basic lands counted apart. Time Spiral is its
 (Scryfall's TSB) and are left out. The default is written by hand: a
 play-booster-era set of 261 with a small gold section.
 
-| | Default | Invasion | Time Spiral | Zendikar | Bloomburrow |
-| --- | --- | --- | --- | --- | --- |
-| Year | — | 2000 | 2006 | 2009 | 2024 |
-| Cards (+ basics) | 261 | 330 (+20) | 281 (+20) | 229 (+20) | 261 (+20) |
-| C / U / R / M | 101 / 80 / 60 / 20 | 110 / 110 / 110 / 0 | 121 / 80 / 80 / 0 | 101 / 60 / 53 / 15 | 81 / 100 / 60 / 20 |
-| W / U / B / R / G | 44 each | 45 each | 47 each | 39 / 39 / 39 / 38 / 39 | 40 / 41 / 40 / 41 / 41 |
-| Multicolor | 26 | 71 | 12 | 0 | 39 |
-| Colorless (nonland) | 6 | 22 | 21 | 15 | 9 |
-| Land (nonbasic) | 9 | 12 | 13 | 20 | 10 |
-| Curve 0 / 1 / 2 / 3 / 4 / 5 / 6 / 7+ | 2 / 25 / 60 / 55 / 45 / 35 / 20 / 10 | 0 / 30 / 81 / 87 / 57 / 34 / 21 / 8 | 6 / 29 / 50 / 62 / 43 / 41 / 23 / 14 | 1 / 35 / 46 / 40 / 34 / 30 / 18 / 5 | 0 / 30 / 82 / 65 / 38 / 26 / 8 / 2 |
-| Creature | 152 | 156 | 165 | 112 | 159 |
-| Instant | 35 | 55 | 40 | 36 | 34 |
-| Sorcery | 28 | 39 | 32 | 19 | 27 |
-| Enchantment | 20 | 55 | 17 | 26 | 19 |
-| Artifact | 14 | 13 | 14 | 13 | 11 |
-| Planeswalker | 3 | 0 | 0 | 3 | 1 |
-| Land | 9 | 12 | 13 | 20 | 10 |
-| Creatures at common | 60% | 51% (56/110) | 63% (76/121) | 54% (55/101) | 60% (49/81) |
+A card with two or more colours is multicolour, hybrid included (Ravnica's
+64 are 52 gold and 12 hybrid). Colourless means no colour and not a land,
+so Mirrodin's artifact creatures are colourless by colour and creatures by
+type (49 of its 137 colourless cards; an artifact counts under Artifact
+only when it isn't a creature or land), and Rise of the Eldrazi's
+colourless Eldrazi are among its 25. Level-up cards are plain creatures.
+The sets' official sizes include their 20 basics: Mirrodin and Ravnica
+306, Rise of the Eldrazi 248.
+
+`preset =` takes a preset's id, name or set code in any case (`"mirrodin"`,
+`"MRD"`, `"ravnica"`, `"Ravnica: City of Guilds"`, `"RAV"`,
+`"rise-of-the-eldrazi"`, `"ROE"`, `"eldrazi"`).
+
+| | Default | Invasion | Mirrodin | Ravnica | Time Spiral | Zendikar | Rise of the Eldrazi | Bloomburrow |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Year | — | 2000 | 2003 | 2005 | 2006 | 2009 | 2010 | 2024 |
+| Cards (+ basics) | 261 | 330 (+20) | 286 (+20) | 286 (+20) | 281 (+20) | 229 (+20) | 228 (+20) | 261 (+20) |
+| C / U / R / M | 101 / 80 / 60 / 20 | 110 / 110 / 110 / 0 | 110 / 88 / 88 / 0 | 110 / 88 / 88 / 0 | 121 / 80 / 80 / 0 | 101 / 60 / 53 / 15 | 100 / 60 / 53 / 15 | 81 / 100 / 60 / 20 |
+| W / U / B / R / G | 44 each | 45 each | 28 each | 37 / 39 / 37 / 39 / 37 | 47 each | 39 / 39 / 39 / 38 / 39 | 40 each | 40 / 41 / 40 / 41 / 41 |
+| Multicolor | 26 | 71 | 0 | 64 | 12 | 0 | 1 | 39 |
+| Colorless (nonland) | 6 | 22 | 137 | 21 | 21 | 15 | 25 | 9 |
+| Land (nonbasic) | 9 | 12 | 9 | 12 | 13 | 20 | 2 | 10 |
+| Curve 0 / 1 / 2 / 3 / 4 / 5 / 6 / 7+ | 2 / 25 / 60 / 55 / 45 / 35 / 20 / 10 | 0 / 30 / 81 / 87 / 57 / 34 / 21 / 8 | 4 / 36 / 55 / 73 / 45 / 31 / 17 / 16 | 0 / 22 / 56 / 55 / 55 / 38 / 29 / 19 | 6 / 29 / 50 / 62 / 43 / 41 / 23 / 14 | 1 / 35 / 46 / 40 / 34 / 30 / 18 / 5 | 0 / 40 / 46 / 46 / 31 / 26 / 14 / 23 | 0 / 30 / 82 / 65 / 38 / 26 / 8 / 2 |
+| Creature | 152 | 156 | 123 | 149 | 165 | 112 | 122 | 159 |
+| Instant | 35 | 55 | 34 | 45 | 40 | 36 | 30 | 34 |
+| Sorcery | 28 | 39 | 18 | 29 | 32 | 19 | 33 | 27 |
+| Enchantment | 20 | 55 | 14 | 34 | 17 | 26 | 30 | 19 |
+| Artifact | 14 | 13 | 88 | 17 | 14 | 13 | 9 | 11 |
+| Planeswalker | 3 | 0 | 0 | 0 | 0 | 3 | 2 | 1 |
+| Land | 9 | 12 | 9 | 12 | 13 | 20 | 2 | 10 |
+| Creatures at common | 60% | 51% (56/110) | 51% (56/110) | 55% (61/110) | 63% (76/121) | 54% (55/101) | 55% (55/100) | 60% (49/81) |
 
 ## Archetypes
 

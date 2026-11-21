@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Recompute the set presets in crates/card/presets/ from Scryfall.
 
-    python3 script/presets-from-scryfall.py            # writes inv, tsp, zen, blb
+    python3 script/presets-from-scryfall.py            # writes inv, mrd, rav, tsp, zen, roe, blb
     python3 script/presets-from-scryfall.py zen        # only Zendikar
 
 How the numbers are counted (docs/set-format.md, "Presets"):
@@ -38,8 +38,11 @@ from pathlib import Path
 
 SETS = {
     "inv": ("invasion", "Invasion", "INV", 2000),
+    "mrd": ("mirrodin", "Mirrodin", "MRD", 2003),
+    "rav": ("ravnica", "Ravnica: City of Guilds", "RAV", 2005),
     "tsp": ("time-spiral", "Time Spiral", "TSP", 2006),
     "zen": ("zendikar", "Zendikar", "ZEN", 2009),
+    "roe": ("rise-of-the-eldrazi", "Rise of the Eldrazi", "ROE", 2010),
     "blb": ("bloomburrow", "Bloomburrow", "BLB", 2024),
 }
 OUT = Path(__file__).resolve().parent.parent / "crates" / "card" / "presets"

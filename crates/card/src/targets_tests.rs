@@ -137,6 +137,24 @@ fn pairs_parse_in_either_order() {
 }
 
 #[test]
+fn the_older_presets_scale_to_60() {
+    for (name, id) in [("mrd", "mirrodin"), ("rav", "ravnica"), ("roe", "rise-of-the-eldrazi")] {
+        let r = parse(&format!("preset = \"{name}\"\nsize = 60")).resolve(3);
+        assert_eq!(r.preset.id, id);
+        assert_eq!(r.rarities.iter().sum::<u32>(), 60, "{id} rarities");
+        assert_eq!(r.colors.iter().sum::<u32>(), 60, "{id} colours");
+        assert_eq!(r.types.iter().sum::<u32>(), 60, "{id} types");
+        assert_eq!(r.curve.iter().sum::<u32>(), 60 - r.colors[7], "{id} curve");
+    }
+    // Mirrodin: 137 of 286 colourless is 28.74 of 60, but the colours' 5.87s
+    // and the lands' 1.89 have the bigger remainders. Ravnica's 64 gold, 13.4.
+    assert_eq!(parse("preset = \"mirrodin\"\nsize = 60").resolve(3).colors[6], 28);
+    assert_eq!(parse("preset = \"ravnica\"\nsize = 60").resolve(3).colors[5], 13);
+    // Rise of the Eldrazi keeps its mythics: 15 of 228 is 3.9.
+    assert_eq!(parse("preset = \"roe\"\nsize = 60").resolve(3).rarities[3], 4);
+}
+
+#[test]
 fn scale_adds_up() {
     let parts: [u32; 3] = scale(&[1., 1., 1.], 10);
     assert_eq!(parts.iter().sum::<u32>(), 10);
