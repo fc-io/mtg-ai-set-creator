@@ -52,9 +52,23 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
         }
     };
     let (mut writes, mut images) = (0, 0);
+    let mut edits = Edits::new();
     for action in &actions {
-        match parse_action(context, action) {
+        match parse_action(context, &edits, action) {
             Ok(Some(action)) => {
+                // A later action on a file already changed (another face's
+                // set_fields) builds on that change, in the same update.
+                if let AgentAction::UpdateCard { path, text } = &action {
+                    edits.insert(path.clone(), text.clone());
+                    let earlier = reply.actions.iter_mut().find_map(|earlier| match earlier {
+                        AgentAction::UpdateCard { path: earlier, text } if earlier == path => Some(text),
+                        _ => None,
+                    });
+                    if let Some(earlier) = earlier {
+                        *earlier = text.clone();
+                        continue;
+                    }
+                }
                 match &action {
                     AgentAction::CreateCard(_) | AgentAction::UpdateCard { .. } => {
                         writes += 1;
@@ -96,7 +110,10 @@ fn actions_json(answer: &str) -> Option<&str> {
     Some(rest[..end].trim())
 }
 
-fn parse_action(context: &AgentContext, action: &Value) -> anyhow::Result<Option<AgentAction>> {
+/// The texts the reply's earlier actions gave card files.
+type Edits = std::collections::HashMap<PathBuf, String>;
+
+fn parse_action(context: &AgentContext, edits: &Edits, action: &Value) -> anyhow::Result<Option<AgentAction>> {
     let kind = action.get("type").and_then(Value::as_str).unwrap_or_default();
     let filename = action.get("filename").and_then(Value::as_str).unwrap_or_default();
     let toml = action.get("toml").and_then(Value::as_str);
@@ -116,7 +133,7 @@ fn parse_action(context: &AgentContext, action: &Value) -> anyhow::Result<Option
             let toml = toml.ok_or_else(|| anyhow!("update_card {filename} without toml"))?;
             let new: toml::Table =
                 toml.parse().with_context(|| format!("The new text for {filename} isn't valid TOML"))?;
-            let current = current_text(context, &path)?;
+            let current = current_text(context, edits, &path)?;
             let face = target_face(action, &current, filename)?;
             if face == 0 {
                 Card::from_toml(toml).with_context(|| format!("The new text for {filename} isn't a valid card"))?;
@@ -138,7 +155,7 @@ fn parse_action(context: &AgentContext, action: &Value) -> anyhow::Result<Option
                 Err(_) if face == 0 => format!("{}\n", toml.trim_end()),
                 Err(_) => bail!("{filename} doesn't parse now, so its face can't be updated"),
             };
-            Ok(changed(context, path, text))
+            Ok(changed(context, edits, path, text))
         }
         "set_fields" => {
             let path = card_path(context, filename)?;
@@ -146,7 +163,7 @@ fn parse_action(context: &AgentContext, action: &Value) -> anyhow::Result<Option
                 .get("fields")
                 .and_then(Value::as_object)
                 .ok_or_else(|| anyhow!("set_fields {filename} without fields"))?;
-            let current = current_text(context, &path)?;
+            let current = current_text(context, edits, &path)?;
             let face = target_face(action, &current, filename)?;
             // Only the lines of the fields set change, in the face's table.
             let mut doc: toml_edit::DocumentMut =
@@ -166,7 +183,7 @@ fn parse_action(context: &AgentContext, action: &Value) -> anyhow::Result<Option
             }
             let text = doc.to_string();
             Card::from_toml(&text).with_context(|| format!("The edited {filename} isn't a valid card"))?;
-            Ok(changed(context, path, text))
+            Ok(changed(context, edits, path, text))
         }
         "open" => Ok(Some(AgentAction::Open(card_path(context, filename)?))),
         "generate_art" => {
@@ -231,8 +248,8 @@ fn merge(table: &mut toml::Table, new: toml::Table) {
 }
 
 /// An update to `path`, unless `text` is what it holds already.
-fn changed(context: &AgentContext, path: PathBuf, text: String) -> Option<AgentAction> {
-    let same = current_text(context, &path).is_ok_and(|current| current.trim() == text.trim());
+fn changed(context: &AgentContext, edits: &Edits, path: PathBuf, text: String) -> Option<AgentAction> {
+    let same = current_text(context, edits, &path).is_ok_and(|current| current.trim() == text.trim());
     (!same).then_some(AgentAction::UpdateCard { path, text })
 }
 
@@ -251,9 +268,13 @@ fn card_path(context: &AgentContext, filename: &str) -> anyhow::Result<PathBuf> 
     Ok(path)
 }
 
-/// A card file's text: the open tab's if it is open (it may be newer than
-/// the file), else the file's.
-fn current_text(context: &AgentContext, path: &Path) -> anyhow::Result<String> {
+/// A card file's text: as an earlier action of the reply left it, else
+/// the open tab's if it is open (it may be newer than the file), else the
+/// file's.
+fn current_text(context: &AgentContext, edits: &Edits, path: &Path) -> anyhow::Result<String> {
+    if let Some(text) = edits.get(path) {
+        return Ok(text.clone());
+    }
     if let Some((active, text)) = &context.active
         && active == path
     {
@@ -368,7 +389,8 @@ mod tests {
         let reply = parse_reply(&context, answer);
         assert_eq!(reply.text, "Here you go.");
         assert!(reply.errors.is_empty(), "{:?}", reply.errors);
-        assert_eq!(reply.actions.len(), 3);
+        // The two changes to ember_hound.toml are one update.
+        assert_eq!(reply.actions.len(), 2);
         let AgentAction::CreateCard(card) = &reply.actions[0] else { panic!() };
         assert_eq!(card.name, "Sky Kite");
         assert_eq!(card.art.as_deref(), Some("art/sky_kite.png"));
@@ -378,8 +400,7 @@ mod tests {
         assert!(text.contains("art_prompt = \"A hound of embers\""));
         assert!(!text.contains("mana_cost"));
         assert!(text.contains("watermark"), "unknown fields are kept: {text}");
-        let AgentAction::UpdateCard { text, .. } = &reply.actions[2] else { panic!() };
-        assert!(text.contains("power = \"3\""));
+        assert!(text.contains("power = \"3\""), "the update builds on the set_fields: {text}");
         assert!(text.contains("art = \"art/hound.png\""), "the art path is kept: {text}");
     }
 
@@ -482,6 +503,18 @@ mod tests {
         assert_eq!(reply.errors.len(), 1, "{:?}", reply.errors);
         assert!(reply.errors[0].contains("no face “3”"), "{:?}", reply.errors);
         assert!(only_update(&reply).starts_with("name = \"Delver of Secrets\" # the front\nlayout = \"transform\"\nrules_text = \"Upkeep.\"\nflavor_text = \"Front.\"\n\n[[faces]]"));
+    }
+
+    #[test]
+    fn set_fields_on_two_faces_make_one_update() {
+        let (_dir, context) = delver();
+        let answer = r#"```actions
+{"actions": [{"type": "set_fields", "filename": "delver_of_secrets", "face": 1, "fields": {"flavor_text": "Front."}},
+             {"type": "set_fields", "filename": "delver_of_secrets", "face": 2, "fields": {"flavor_text": "Back."}}]}
+```"#;
+        let reply = parse_reply(&context, answer);
+        let changes = field_changes(DELVER, only_update(&reply));
+        assert_eq!(changes, ["flavor_text: — → Front.", "Insectile Aberration: flavor_text: — → Back."]);
     }
 
     #[test]
