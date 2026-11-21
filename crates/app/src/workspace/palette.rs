@@ -54,7 +54,11 @@ impl Workspace {
     /// What the active tab is, for which commands apply.
     fn command_scope(&self, cx: &App) -> Scope {
         let card = self.active_card_tab().map(|tab| tab.read(cx));
-        Scope { card: card.is_some_and(|tab| tab.is_card()), zoomable: card.is_some_and(|tab| tab.zooms()) }
+        Scope {
+            card: card.is_some_and(|tab| tab.is_card()),
+            zoomable: card.is_some_and(|tab| tab.zooms()),
+            legacy_folders: self.has_legacy_folders(cx),
+        }
     }
 
     pub(super) fn toggle_command_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -202,7 +206,7 @@ impl Workspace {
 /// Every file of the set as the go-to picker lists it, cards first (by
 /// name, with their type), then art, then the rest; not the `hidden` cards.
 fn go_to_items(root: &Path, hidden: &HashSet<PathBuf>) -> (Vec<PathBuf>, Vec<PaletteItem>) {
-    let art_dir = root.join(files::ART_DIR);
+    let art_dir = card::folders::art_dir(root);
     let mut rows: Vec<(PathBuf, PaletteItem)> = project::entries(root, &|_| true)
         .into_iter()
         .filter(|entry| !entry.is_dir && !hidden.contains(&entry.path))

@@ -67,7 +67,7 @@ note what's left of it.
   two in the other) or deal ready-made packs; a 2-up/4-up or poker-size option; CMYK
   or an ICC profile for print shops.
 - Art matching follow-ups: names whose key is empty (all non-ASCII) or
-  that share a key match nothing better than a lint; `art/` subfolders
+  that share a key match nothing better than a lint; `card art/` subfolders
   aren't matched; the Cockatrice database points at the main image only
   (other printed versions are exported beside it as `<card>-<n>.png`);
   new `printed_art`/`art` lines go after the last field, not beside each
@@ -84,7 +84,7 @@ note what's left of it.
   the placeholder backend's images still count as no art; the batch isn't
   resumed after quitting (what it drew is kept).
 - History follow-ups: generated PNGs make `.mtg/history.git` grow (a
-  `git gc` now and then, or leave `art/` out); undoing an agent reply
+  `git gc` now and then, or leave `card art/` out); undoing an agent reply
   leaves the placeholder art of the cards it created and the art versions
   it generated; "Restore just this field" for card TOMLs; the History
   view's diff isn't syntax-highlighted; the set history's file chips

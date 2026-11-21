@@ -12,7 +12,7 @@ use std::path::Path;
 
 use card::pickorder::limited::{self, LimitedSummary};
 use card::pickorder::{self, Entry, Paper, PickOrder, PrintOrder, PrintSettings, Warning};
-use card::{Card, Rarity, project};
+use card::{Card, Rarity};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -44,7 +44,7 @@ impl PickState {
         let cards = names
             .iter()
             .filter_map(|name| {
-                let path = root.join(project::CARDS_DIR).join(format!("{name}.toml"));
+                let path = card::folders::cards_dir(root).join(format!("{name}.toml"));
                 let card = Card::from_toml(&std::fs::read_to_string(path).ok()?).ok()?;
                 Some((name.clone(), card))
             })
@@ -506,7 +506,7 @@ impl CardTab {
                     .child(
                         button("pick-reset", "Reset to default (4× by name)".into())
                             .tooltip(|window, cx| {
-                                Tooltip::new("Every card in cards/, 4 copies each, by file name, printed in that order").build(window, cx)
+                                Tooltip::new("Every card in the card folder, 4 copies each, by file name, printed in that order").build(window, cx)
                             })
                             .on_click(cx.listener(|this, _, window, cx| {
                                 let names = this.pick.as_ref().map(|s| s.names.clone()).unwrap_or_default();
@@ -622,7 +622,9 @@ impl CardTab {
             ),
             Some(card) => card.type_line.clone().unwrap_or_default(),
             None if exists => "Invalid TOML — skipped when printing".into(),
-            None => format!("No file cards/{}.toml — skipped when printing", entry.card),
+            None => {
+                format!("No file {}/{}.toml — skipped when printing", card::folders::cards_dir_name(&root), entry.card)
+            }
         };
         let last = state.order.entries.len().saturating_sub(1);
         let small = |id: (&'static str, usize), label: &'static str, tooltip: &'static str, enabled: bool| {

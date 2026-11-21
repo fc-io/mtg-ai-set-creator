@@ -112,7 +112,7 @@ impl Workspace {
             match tab {
                 TabItem::Card(tab) => tab.update(cx, |tab, cx| {
                     // Every tab, not only those named: an event can name a
-                    // folder (a whole `cards/` moved away) or come late.
+                    // folder (a whole `card/` moved away) or come late.
                     tab.reload_from_disk(window, cx);
                     if images || template {
                         tab.refresh_art_versions(cx);

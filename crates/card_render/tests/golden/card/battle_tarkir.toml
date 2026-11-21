@@ -1,0 +1,22 @@
+name = "Invasion of Tarkir"
+mana_cost = "{1}{R}"
+type_line = "Battle — Siege"
+rarity = "mythic"
+collector_number = "025"
+art = "card art/shivan_dragon.png"
+art_prompt = "Dragons"
+artist = "Placeholder"
+rules_text = """
+(As a Siege enters, choose an opponent to protect it. You and others can attack it. When it's defeated, exile it, then cast it transformed.)
+When this Siege enters, reveal any number of Dragon cards from your hand. When you do, this Siege deals X plus 2 damage to any other target, where X is the number of cards revealed this way. (X can be 0.)"""
+defense = "5"
+
+[[faces]]
+name = "Defiant Thundermaw"
+type_line = "Creature — Dragon"
+art_prompt = "A storm dragon"
+rules_text = """
+Flying, trample
+Whenever a Dragon you control attacks, it deals 2 damage to any target."""
+power = "4"
+toughness = "4"

@@ -16,7 +16,7 @@ From a checkout, run it with `cargo run -p app -- <args>` (or
 mtg-ai-set-creator [<set-dir>]
 ```
 
-Opens the set folder in a window, creating `cards/` (and a default
+Opens the set folder in a window, creating `card/` (and a default
 `pickorder.toml`) if it has none. Without an argument it opens the set used
 last (the first in `recent.toml` whose folder is still there), else
 `examples/sample-set` from the checkout it was built in. More on running
@@ -29,7 +29,7 @@ mtg-ai-set-creator init <dir> [--name <name>] [--code <code>]
 ```
 
 Makes a new set project in `<dir>`: `set.toml` (with the name and code
-given), `cards/`, `art/`, `pickorder.toml` and the full default card
+given), `card/`, `card art/`, `pickorder.toml` and the full default card
 template in `<dir>/template/` to edit ([templates.md](templates.md)). In
 the app: File ▸ New Set… (`⌘⇧N`).
 
@@ -104,8 +104,9 @@ name, printed in that order); comments and the other settings are kept. `--dry-r
 
 Draws `n` (1 to 4, default 1) new versions of the card's art with the art
 backend the app would pick (the art backend setting, or `MTG_ART`), written as the next free
-`art/<card>-<n>.png`; the card keeps its art. `<card.toml>` is a path or a
-file name in `cards/`. `--face 2` draws a card's second face instead (a
+`card art/<card>-<n>.png`; the card keeps its art. `<card.toml>` is a path or a
+file name in `card/` (`cards/` and `art/` in an older set:
+[card-format.md](card-format.md#older-folder-names)). `--face 2` draws a card's second face instead (a
 double-faced card's back, a split card's right half), named after that
 face ([card-format.md](card-format.md#layouts-and-faces)); the art's shape
 follows the face's layout (a saga's is tall, a battle's wide). Backends

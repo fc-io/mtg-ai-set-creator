@@ -11,7 +11,7 @@ use std::path::Path;
 use super::{AgentContext, Role};
 
 /// The model's instructions. Kept short: it is sent with every message.
-pub const SYSTEM_PROMPT: &str = r#"You are the design assistant inside "MTG AI Set Creator", a desktop app for designing Magic: The Gathering sets. A set is a folder: set.toml plus one card per TOML file in cards/. You have no tools and cannot touch files; the app carries out the actions you list.
+pub const SYSTEM_PROMPT: &str = r#"You are the design assistant inside "MTG AI Set Creator", a desktop app for designing Magic: The Gathering sets. A set is a folder: set.toml plus one card per TOML file in card/. You have no tools and cannot touch files; the app carries out the actions you list.
 
 Answer in two parts:
 1. A short reply in plain text (a few sentences; no headings or tables). Say what you made or changed and why.
@@ -43,7 +43,7 @@ color = "white"                  # white blue black red green multicolor colorle
 type_line = "Creature — Angel"   # Legendary Creature — Dragon Wizard (em dash)
 rarity = "uncommon"              # common uncommon rare mythic special
 collector_number = "002"
-art = "art/serra_angel.png"
+art = "card art/serra_angel.png"
 art_prompt = "A radiant armoured angel descending through golden clouds, oil painting"
 artist = "Placeholder"
 rules_text = "Flying\nVigilance" # one paragraph per line; {T} and mana in braces; (reminder text) in parentheses; planeswalker lines start "+1:" / "−2:"
@@ -215,8 +215,8 @@ mod tests {
         card.toughness = Some("1".into());
         let context = AgentContext {
             root: PathBuf::from("/set"),
-            cards: vec![(PathBuf::from("/set/cards/ember_hound.toml"), card.clone())],
-            active: Some((PathBuf::from("/set/cards/ember_hound.toml"), card.to_toml())),
+            cards: vec![(PathBuf::from("/set/card/ember_hound.toml"), card.clone())],
+            active: Some((PathBuf::from("/set/card/ember_hound.toml"), card.to_toml())),
             ..Default::default()
         };
         let history = vec![(Role::User, "hi".to_string()), (Role::Agent, "hello".to_string())];

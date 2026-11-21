@@ -1,4 +1,4 @@
-//! A tab on one TOML file: a card in `cards/`, or `set.toml`. A card shows
+//! A tab on one TOML file: a card in `card/`, or `set.toml`. A card shows
 //! as a printed card (the preview) or as its TOML in an editor; `set.toml`
 //! only as TOML. Edits write the file by themselves, [`AUTOSAVE_DELAY`]
 //! after the last keystroke, as forska's buffers do; the preview follows

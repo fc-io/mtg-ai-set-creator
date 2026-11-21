@@ -9,7 +9,7 @@
 //! # fn main() -> anyhow::Result<()> {
 //! let root = std::path::Path::new("examples/sample-set");
 //! let set = card::project::load_set(root)?;
-//! let text = std::fs::read_to_string(root.join("cards/serra_angel.toml"))?;
+//! let text = std::fs::read_to_string(root.join("card/serra_angel.toml"))?;
 //! let card = card::Card::from_toml(&text)?;
 //! let image = card_render::render(&card, &set, root, &card_render::RenderOptions::default())?;
 //! image.save("serra_angel.png")?;
@@ -80,7 +80,7 @@ impl RenderOptions {
 }
 
 /// `card` with `art` set to the art drawn: the options' `art_override`,
-/// else the card's `art`, else the image in `art/` matching its name
+/// else the card's `art`, else the image in `card art/` matching its name
 /// ([`card::art_versions::primary_art`]).
 pub fn resolved_card<'a>(card: &'a Card, root: &Path, opts: &RenderOptions) -> Cow<'a, Card> {
     let art = match &opts.art_override {

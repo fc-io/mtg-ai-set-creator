@@ -2,7 +2,7 @@
 
 A native Rust app on GPUI (`gpui-kit` 0.7.3) for designing Magic: The
 Gathering sets with AI. A set is a folder: `set.toml` plus one card per
-file in `cards/*.toml` (format: `docs/card-format.md`). The window is a
+file in `card/*.toml` (format: `docs/card-format.md`). The window is a
 Zed-style workspace (file tree left, one tab per card, agent chat right),
 modelled on `../native-forska.ai`, which has the same owner; borrow its
 patterns, but keep this repo self-contained (no path dependencies on it).

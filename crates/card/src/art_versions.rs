@@ -1,7 +1,7 @@
-//! Versions of a card's art. Every image directly in `art/` whose name
+//! Versions of a card's art. Every image directly in `card art/` whose name
 //! matches the card's name is a version of its art ([`crate::art_match`]):
-//! `art/serra_angel.png` and `art/Serra Angel.png` are version 1,
-//! `art/Serra Angel – 2.png` version 2, in any image format. The card's
+//! `card art/serra_angel.png` and `card art/Serra Angel.png` are version 1,
+//! `card art/Serra Angel – 2.png` version 2, in any image format. The card's
 //! `art` names the version shown (else version 1, the lowest), and
 //! `printed_art` the versions printed ([`printed_art`], [`art_for_copy`]).
 //!
@@ -14,7 +14,8 @@ use std::path::Path;
 use crate::Card;
 use crate::art_match::{self, ArtIndex};
 use crate::face_edit;
-use crate::project::{ART_DIR, slug};
+use crate::folders::{art_dir_name, strip_art_dir};
+use crate::project::slug;
 
 /// The file extensions art can have, as the preview loads them.
 pub const IMAGE_EXTENSIONS: [&str; 5] = art_match::MATCH_EXTENSIONS;
@@ -47,15 +48,16 @@ pub(crate) fn explicit_art(card: &Card) -> Option<&str> {
 }
 
 /// The art path a card uses, or would use: its `art`, else
-/// `art/<card name>.png`. Without the disk; [`primary_art`] looks there.
-pub fn card_art_path(card: &Card) -> String {
+/// `<art folder>/<card name>.png`. Only the art folder's name is read from
+/// the disk; [`primary_art`] looks for the files.
+pub fn card_art_path(root: &Path, card: &Card) -> String {
     match explicit_art(card) {
         Some(art) => art.to_string(),
-        None => format!("{ART_DIR}/{}.png", slug(&card.name)),
+        None => format!("{}/{}.png", art_dir_name(root), slug(&card.name)),
     }
 }
 
-/// The versions in `art/` matching the card's name (`index` is
+/// The versions in `card art/` matching the card's name (`index` is
 /// [`ArtIndex::scan`] or [`ArtIndex::cached`] of the project).
 pub fn matched_versions(index: &ArtIndex, card: &Card) -> Vec<ArtVersion> {
     index
@@ -70,7 +72,7 @@ fn art_matches_name(card: &Card, matched: &[ArtVersion]) -> bool {
     explicit_art(card).is_none_or(|art| matched.iter().any(|version| version.path == art))
 }
 
-/// Every version of the card's art: the images in `art/` matching its
+/// Every version of the card's art: the images in `card art/` matching its
 /// name; or, if its `art` names another file, that file's versions.
 pub fn card_versions(root: &Path, card: &Card) -> Vec<ArtVersion> {
     let matched = matched_versions(&ArtIndex::cached(root), card);
@@ -156,7 +158,7 @@ pub fn next_version_path(root: &Path, art: &str) -> String {
 }
 
 /// Version `number` of the art at `art`, as a file with extension `ext`:
-/// `art/serra_angel.png`, 3, `png` is `art/serra_angel-3.png`.
+/// `card art/serra_angel.png`, 3, `png` is `card art/serra_angel-3.png`.
 pub fn numbered_path(art: &str, number: u32, ext: &str) -> String {
     let (folder, base, _) = folder_and_base(art);
     let file = if number <= 1 { format!("{base}.{ext}") } else { format!("{base}-{number}.{ext}") };
@@ -169,21 +171,20 @@ pub fn highest_version(root: &Path, art: &str) -> u32 {
 }
 
 /// The version-1 path new versions of the card's art are numbered after
-/// ([`numbered_path`]), always a PNG in `art/`:
-/// - if its `art` is a file in `art/` that doesn't match its name, that
+/// ([`numbered_path`]), always a PNG in `card art/`:
+/// - if its `art` is a file in `card art/` that doesn't match its name, that
 ///   file's base (the older rule, so new versions show beside it);
 /// - if it has matched versions, the base of the lowest one
-///   (`art/serra_angel.png`, `art/Serra Angel.png`);
-/// - else its slug if that matches its name (`art/serra_angel.png`),
+///   (`card art/serra_angel.png`, `card art/Serra Angel.png`);
+/// - else its slug if that matches its name (`card art/serra_angel.png`),
 ///   else its name with only ASCII letters and spaces: `Niv-Mizzet,
-///   Parun` is `art/NivMizzet Parun.png`, since `niv_mizzet_parun` keys
+///   Parun` is `card art/NivMizzet Parun.png`, since `niv_mizzet_parun` keys
 ///   as `niv mizzet parun`, not `nivmizzet parun`.
 pub fn version_base(root: &Path, card: &Card) -> String {
     let matched = matched_versions(&ArtIndex::cached(root), card);
     if let Some(art) = explicit_art(card)
         && !art_matches_name(card, &matched)
-        && art.starts_with(&format!("{ART_DIR}/"))
-        && !art[ART_DIR.len() + 1..].contains('/')
+        && strip_art_dir(art).is_some_and(|file| !file.contains('/'))
         && !art.contains("..")
     {
         return numbered_path(art, 1, "png");
@@ -198,7 +199,7 @@ pub fn version_base(root: &Path, card: &Card) -> String {
     } else {
         art_match::clean_name(split_version(&card.name).0)
     };
-    format!("{ART_DIR}/{base}.png")
+    format!("{}/{base}.png", art_dir_name(root))
 }
 
 /// The highest version number among the card's versions (1 if none).

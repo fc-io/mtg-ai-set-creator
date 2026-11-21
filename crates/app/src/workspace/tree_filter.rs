@@ -109,7 +109,7 @@ pub struct Index {
 
 impl Index {
     /// Reads the project at `root`: its files, its cards and which card
-    /// each image in `art/` belongs to.
+    /// each image in `card art/` belongs to.
     pub fn build(root: &Path) -> Index {
         let entries = project::entries(root, &|_| true);
         let cards: Vec<(PathBuf, Card)> = files::card_files(root)
@@ -119,7 +119,7 @@ impl Index {
                 Some((path, card))
             })
             .collect();
-        let art_dir = root.join(files::ART_DIR);
+        let art_dir = card::folders::art_dir(root);
         let template_dir = root.join(card_render::template::DIR);
         let items = entries
             .iter()

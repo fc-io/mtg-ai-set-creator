@@ -2,7 +2,7 @@
 
 MTG AI Set Creator is a native Rust app (GPUI) for designing Magic: The
 Gathering sets with an AI agent. A set is a folder: `set.toml`, one card
-per TOML file in `cards/`, art in `art/`, a card template in `template/`
+per TOML file in `card/`, art in `card art/`, a card template in `template/`
 and the pick order in `pickorder.toml`. The files are the truth; the app
 shows them, edits them and follows them as they change.
 

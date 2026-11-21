@@ -2,7 +2,7 @@
 //! bottom, and the composer, where enter sends and shift-enter starts a new
 //! line. While the backend answers, its text streams into the thread with
 //! animated dots, and Stop cancels it. What the answer changed shows as
-//! chips ("Created cards/ember_hound.toml") that open the card. Each
+//! chips ("Created card/ember_hound.toml") that open the card. Each
 //! project keeps its own thread while the app runs.
 
 use std::collections::HashMap;

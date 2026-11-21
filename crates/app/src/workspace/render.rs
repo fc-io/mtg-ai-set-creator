@@ -401,6 +401,7 @@ impl Render for Workspace {
                 window.refresh();
             }))
             .on_action(cx.listener(Self::export_cockatrice))
+            .on_action(cx.listener(Self::rename_legacy_folders))
             .on_action(cx.listener(Self::export_card_images))
             .on_action(cx.listener(Self::print))
             .on_action(cx.listener(|this, _: &OpenPickOrder, window, cx| this.open_pick_order(window, cx)))

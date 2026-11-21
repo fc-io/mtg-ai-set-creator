@@ -39,7 +39,7 @@ basic_land = 0
 ## `cards`
 
 One string per card: `"<copies> <card>"`, where the card is its file name
-in `cards/` without `.toml` (`counterspell` for `cards/counterspell.toml`).
+in `card/` without `.toml` (`counterspell` for `card/counterspell.toml`).
 Also read: `"4x counterspell"`, `"counterspell"` (4 copies) and
 `"4 counterspell.toml"`; the app writes `"4 counterspell"`.
 
@@ -48,7 +48,7 @@ Also read: `"4x counterspell"`, `"counterspell"` (4 copies) and
 - `0` copies keeps a card in the pick order without printing it.
 - A card listed twice counts once (the first); the rest are reported.
 - A listed card with no file is reported as missing and skipped when
-  printing; a card in `cards/` that isn't listed isn't printed (reported
+  printing; a card in `card/` that isn't listed isn't printed (reported
   too).
 - Items that don't read as `<copies> <card>` are reported and ignored.
 
@@ -60,11 +60,11 @@ renames cards it moves the comment with it.
 
 ## Without the file, and keeping it current
 
-Without `pickorder.toml` the order is every card in `cards/` by file name,
+Without `pickorder.toml` the order is every card in `card/` by file name,
 4 copies each, which is also what printing uses. The file is written:
 
 - when a set is created (`card::pickorder::create`: the app calls it when
-  it opens a folder with no `cards/` yet, and project initialisation
+  it opens a folder with no `card/` yet, and project initialisation
   should too), and when the Pick Order tab is opened (`⌘⇧R`, the
   overview's "Pick order", File → Pick Order) for a set without one;
 - **Reset to default (4× by name)** in the Pick Order tab writes the
@@ -78,7 +78,7 @@ While the app is open it keeps the list current, editing only the
 `cards` items and keeping the rest of the file (comments, spacing,
 `[print]`) as it was:
 
-- a card file that appears in `cards/` (a new card, a duplicate, the
+- a card file that appears in `card/` (a new card, a duplicate, the
   agent's, one copied in from Finder) is appended at the end with 4
   copies;
 - renaming a card in the app's file tree renames its item, in place;

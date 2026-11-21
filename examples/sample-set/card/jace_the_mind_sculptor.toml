@@ -1,0 +1,16 @@
+name = "Jace, the Mind Sculptor"
+mana_cost = "{2}{U}{U}"
+color = "blue"
+border = "black"
+type_line = "Legendary Planeswalker — Jace"
+rarity = "mythic"
+collector_number = "008"
+art = "card art/jace_the_mind_sculptor-2.jpg"
+art_prompt = "A young hooded mind mage in blue and silver robes, eyes glowing pale blue, translucent arcane sigils and fractured memories swirling around his raised hands in a twilight library tower"
+artist = "Codex (AI)"
+rules_text = """
++2: Look at the top card of target player's library. You may put that card on the bottom of that player's library.
+0: Draw three cards, then put two cards from your hand on top of your library in any order.
+−1: Return target creature to its owner's hand.
+−12: Exile all cards from target player's library, then that player shuffles their hand into their library."""
+loyalty = "3"

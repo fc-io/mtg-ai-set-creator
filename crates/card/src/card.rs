@@ -1,4 +1,4 @@
-//! One card: a `cards/*.toml` file. See `docs/card-format.md`.
+//! One card: a `card/*.toml` file. See `docs/card-format.md`.
 
 use serde::{Deserialize, Deserializer, Serialize};
 
@@ -52,7 +52,7 @@ pub struct Card {
     pub set_symbol: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "string_or_number")]
     pub collector_number: Option<String>,
-    /// The image, relative to the project folder: `art/serra_angel.png`.
+    /// The image, relative to the project folder: `card art/serra_angel.png`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub art: Option<String>,
     /// The art versions printed, by number (`[1, 3]`): the copies of the

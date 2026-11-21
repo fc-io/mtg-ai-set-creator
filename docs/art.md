@@ -1,10 +1,10 @@
 # Generated art
 
 A card's art can be drawn by an image model. Each image becomes a new
-version of the card's art (`art/<card>-<n>.png`, named so it matches the
+version of the card's art (`card art/<card>-<n>.png`, named so it matches the
 card's name: `card::art_versions::version_base`; the "Art versions" in
 the card sidebar; see `docs/card-format.md`), so nothing is overwritten.
-A card with no art at all gets version 1, `art/<card>.png`.
+A card with no art at all gets version 1, `card art/<card>.png`.
 
 ## In the app
 
@@ -71,7 +71,7 @@ The queue (`art::batch::Batch`) runs the images as ordinary art jobs,
 `parallel` at a time, so an open card's sidebar shows its "Generating…"
 tile. Each finished image is written as the card's next version, made
 its art (shown and printed) and committed to the history on its own
-("Generate art for cards/x.toml: art/x.png"), as a single Generate art
+("Generate art for card/x.toml: card art/x.png"), as a single Generate art
 is: a cancelled or half-failed batch keeps what it drew, and one bad
 image is undone alone. The status bar shows the progress ("Art 3/12 ·
 Counterspell…", then "Art: 11 done, 1 failed"); a click opens the

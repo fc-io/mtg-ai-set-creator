@@ -42,8 +42,8 @@ pub fn extension_fits(ext: &str, format: ImageFormat) -> bool {
 }
 
 /// `rel` with its extension replaced by the one its content `ext` calls
-/// for, unless it already fits: `art/divination-2.png`, a JPEG, is
-/// `art/divination-2.jpg`.
+/// for, unless it already fits: `card art/divination-2.png`, a JPEG, is
+/// `card art/divination-2.jpg`.
 pub fn with_extension(rel: &str, ext: &str) -> String {
     let path = Path::new(rel);
     let current = path.extension().and_then(|ext| ext.to_str()).unwrap_or("");

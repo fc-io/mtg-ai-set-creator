@@ -145,7 +145,7 @@ palette (`⌘⇧P`), the set overview in the File menu (`⌘⇧O`); Show TOML,
 zoom and hiding the sidebar are in the toolbar, the View menu and their
 keys. Under
 them, "Art versions" shows every version of the card's art (the images
-in `art/` matching its name, `card::art_versions`) as a thumbnail; a
+in `card art/` matching its name, `card::art_versions`) as a thumbnail; a
 click shows it (only the `art` line changes), each tile's "print" box
 puts it in `printed_art` or takes it out, "+ Add version" copies the
 current art to the next number, and new files show as the watcher sees
@@ -160,15 +160,15 @@ emits a `CardCommand` and the workspace carries it out
 ### The file tree
 
 The Search box at the top filters the whole tree: every file
-in every folder (`art/`, `cards/`, `template/` and its subfolders,
+in every folder (`card art/`, `card/`, `template/` and its subfolders,
 `export/`, `set.toml`, …) by its name, card files also by the card's name,
-type line and rules text, and images in `art/` also by the name of the
+type line and rules text, and images in `card art/` also by the name of the
 card they belong to (`card::art_match`), so "serra" shows `Serra Angel –
 2.png` and a card's name shows its art versions. Matching ignores case,
 every word must match, and a word matches as typed or as a name key (only
 ASCII letters and spaces), so "niv mizzet" finds `Niv-Mizzet, Parun.png`.
 A word `art:`, `card:` or `template:` (alone or before a word:
-`art:serra`) keeps the filter to `art/`, card files or `template/`. The
+`art:serra`) keeps the filter to `card art/`, card files or `template/`. The
 folders of the files that match show open, the matched part of each name
 is highlighted, the count of matching files sits in the box, and
 `Esc` clears it. The shared card filter ([Card filters](#card-filters))
@@ -179,7 +179,7 @@ right-click menu. Rename renames the file (to lowercase with underscores),
 not the card; Delete closes the tab and moves the file to the archive
 ("The archive" below).
 Every other file but `set.toml` (art, part overrides, exports, …) shows
-Delete on hover and in its right-click menu, and images in `art/` and
+Delete on hover and in its right-click menu, and images in `card art/` and
 `template/cards/` also Rename (the stem; the extension stays). Deleting
 art or a part override fixes the cards that used it first
 (`workspace/file_delete.rs`, `card::deleted`;
@@ -251,7 +251,7 @@ five cards for the biggest gaps.
 It follows the files as they change, incrementally: the overview keeps
 every card parsed and linted (`set_overview/mod.rs`), and the watcher's
 paths go to `SetOverview::files_changed`, which reads and lints only the
-card files named, on a background thread; a change to `cards/` itself
+card files named, on a background thread; a change to `card/` itself
 reads the whole set. Reads carry a generation, so a slow older read never
 overwrites a newer one. The numbers (`card::design::Report`) are worked
 out again from the cache, which is cheap. "Edit set.toml" opens
@@ -407,7 +407,7 @@ the last event, or 500 ms after the first at the most
 (`card::watch::Debounce`). Then:
 
 - the file tree is read again, so files and folders created, deleted or
-  renamed anywhere (nested folders, `art/`, `export/` too) appear and go;
+  renamed anywhere (nested folders, `card art/`, `export/` too) appear and go;
 - `set.toml` is reloaded, and with it the title bar and every preview;
 - every card tab takes in its file's new text, unless the text is what
   the tab itself wrote or the tab has edits not yet written, which win;
@@ -447,17 +447,17 @@ in the history, and git stores a restored file's blob once) and
 - a snapshot when the set opens ("Snapshot on opening"), if anything
   changed since the last commit;
 - after each agent reply that created or updated cards ("Agent: created
-  cards/ember_hound.toml, updated cards/serra_angel.toml");
-- when generated art arrives ("Generate art for cards/x.toml:
-  art/x-3.png");
+  card/ember_hound.toml, updated card/serra_angel.toml");
+- when generated art arrives ("Generate art for card/x.toml:
+  card art/x-3.png");
 - after each burst of other changes the watcher saw (typing, generated
   art, files changed outside the app), coalesced into one commit
   (`card::history::commit_due`): 5 seconds after the last change, but no
   more than 60 seconds after the first while changes keep coming, so
   each pause in typing leaves a version to go back to: "Edit
-  cards/x.toml", "Edit cards/x.toml, cards/y.toml" or "Edit 5 files";
-- for each deletion ("Archive art/x-3.png, update cards/x.toml"), restore
-  from the archive ("Restore cards/x.toml from the archive") and restored
+  card/x.toml", "Edit card/x.toml, card/y.toml" or "Edit 5 files";
+- for each deletion ("Archive card art/x-3.png, update card/x.toml"), restore
+  from the archive ("Restore card/x.toml from the archive") and restored
   version;
 - when the app quits or another set is opened.
 
@@ -473,7 +473,7 @@ Preview and TOML: the file's versions, newest first (50 at a time, "Show
 one's line diff against the text now (`card::diff`, `similar`'s Myers
 diff, three lines of context, the rest folded: red "−" lines are the
 version's, green "+" the text now's); and "Restore this version", which
-writes it through the tab ("Restore cards/x.toml from <id>"). File ▸
+writes it through the tab ("Restore card/x.toml from <id>"). File ▸
 History… (`⌘Y`, `history_timeline.rs`) lists the whole set's commits
 (100 at a time) with the files each changed (`A`/`M`/`D`); a click on a
 text file opens it on its History view at that version. Restoring and
@@ -635,7 +635,7 @@ and script it:
 
 ```bash
 cargo build -p app --features screenshot
-MTG_SCREENSHOT_STEPS="wait:1000,open:cards/shivan_dragon.toml,wait:300,shot:/tmp/a.png,wait:800,shot:/tmp/a.png,key:cmd-e,wait:300,shot:/tmp/b.png,quit" \
+MTG_SCREENSHOT_STEPS="wait:1000,open:card/shivan_dragon.toml,wait:300,shot:/tmp/a.png,wait:800,shot:/tmp/a.png,key:cmd-e,wait:300,shot:/tmp/b.png,quit" \
   ./target/debug/mtg-ai-set-creator
 ```
 
@@ -775,7 +775,7 @@ cargo run -p card --bin gen-placeholder-art -- examples/sample-set --force  # re
 ```
 
 It draws an abstract gradient in the card's frame colours for every card
-without art (its `art` file, or an image in `art/` matching its name,
+without art (its `art` file, or an image in `card art/` matching its name,
 written as `card::art_versions::version_base` names it), seeded by the
 card's name. `--versions N`
 draws versions 2 to N of each card's art too (`serra_angel-2.png`, …, in

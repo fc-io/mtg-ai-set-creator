@@ -10,12 +10,19 @@ fn page_count(pdf: &[u8]) -> usize {
     pdf.windows(needle.len() + 1).filter(|w| &w[..needle.len()] == needle && w[needle.len()] != b's').count()
 }
 
+/// A set made before the folder rename: `cards/` (and `art/`), which
+/// prints as a new set does.
 fn fixture(root: &Path) {
+    fixture_in(root, "cards");
+}
+
+/// The three cards in `root/<cards>/`.
+fn fixture_in(root: &Path, cards: &str) {
     std::fs::write(root.join("set.toml"), "name = \"Fixture\"\ncode = \"FIX\"\n").unwrap();
-    std::fs::create_dir(root.join("cards")).unwrap();
+    std::fs::create_dir(root.join(cards)).unwrap();
     for (file, name, cost) in [("bolt", "Bolt", "{R}"), ("growth", "Growth", "{G}"), ("think", "Think", "{U}")] {
         std::fs::write(
-            root.join(format!("cards/{file}.toml")),
+            root.join(format!("{cards}/{file}.toml")),
             format!("name = \"{name}\"\nmana_cost = \"{cost}\"\ntype_line = \"Instant\"\nrules_text = \"Do it.\"\n"),
         )
         .unwrap();
@@ -67,21 +74,22 @@ fn prints_the_default_order_and_the_file_order() {
 fn copies_cycle_through_the_printed_art_versions() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    fixture(root);
-    std::fs::create_dir(root.join("art")).unwrap();
+    // The new folder names, with a space in `card art/`.
+    fixture_in(root, "card");
+    std::fs::create_dir(root.join("card art")).unwrap();
     for (file, rgb) in [("bolt.png", [200, 30, 30]), ("Bolt – 2.png", [30, 200, 30]), ("Bolt—3.png", [30, 30, 200])]
     {
-        image::RgbImage::from_pixel(40, 30, image::Rgb(rgb)).save(root.join("art").join(file)).unwrap();
+        image::RgbImage::from_pixel(40, 30, image::Rgb(rgb)).save(root.join("card art").join(file)).unwrap();
     }
-    let bolt = root.join("cards/bolt.toml");
+    let bolt = root.join("card/bolt.toml");
     let text = std::fs::read_to_string(&bolt).unwrap();
     std::fs::write(&bolt, format!("{text}printed_art = [1, 3]\n")).unwrap();
     std::fs::write(root.join("pickorder.toml"), "cards = [\"4 bolt\", \"1 think\"]\n").unwrap();
 
     let plan = print::plan(root, None).unwrap();
-    assert_eq!(plan.cards[0].arts, [["art/bolt.png", "art/Bolt—3.png"]]);
+    assert_eq!(plan.cards[0].arts, [["card art/bolt.png", "card art/Bolt—3.png"]]);
     let arts: Vec<_> = plan.slot_arts().into_iter().map(|(card, art)| (card, art.map(str::to_string))).collect();
-    let (v1, v3) = (Some("art/bolt.png".to_string()), Some("art/Bolt—3.png".to_string()));
+    let (v1, v3) = (Some("card art/bolt.png".to_string()), Some("card art/Bolt—3.png".to_string()));
     assert_eq!(arts, [(0, v1.clone()), (0, v3.clone()), (0, v1), (0, v3), (1, None)]);
     let (images, slots) = plan.images();
     assert_eq!((images.len(), slots), (3, vec![0, 1, 0, 1, 2]));

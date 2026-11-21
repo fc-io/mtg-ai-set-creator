@@ -21,6 +21,10 @@ every subcommand in [cli.md](cli.md).
   rename and delete for cards; delete (to the archive) for every other file
   but `set.toml`, and rename for art and part files
   ([development.md](development.md#the-file-tree)).
+- Cards live in `card/`, their art in `card art/`. Sets made with the older
+  `cards/` and `art/` keep working as they are; **Set: Rename Folders to
+  card/ and card art/** (command palette) moves one over
+  ([card-format.md](card-format.md#older-folder-names)).
 - The command palette (`⌘⇧P`, as Zed's): every command of the app,
   fuzzy-searched, with its shortcut, only those that apply to the active
   tab (card commands and the agent's card prompts on a card, zoom where a
@@ -120,8 +124,8 @@ every subcommand in [cli.md](cli.md).
 
 ## Art versions
 
-- Art matches cards by name: `art/serra_angel.png`, `art/Serra Angel –
-  2.png`, `art/SERRA ANGEL—3.jpg`, … are versions 1, 2 and 3 of Serra
+- Art matches cards by name: `card art/serra_angel.png`, `card art/Serra Angel –
+  2.png`, `card art/SERRA ANGEL—3.jpg`, … are versions 1, 2 and 3 of Serra
   Angel's art (any dash before the number; only ASCII letters and spaces
   of the names count). The sidebar shows them as thumbnails; a click
   picks the one shown, a "print" box per version picks the ones printed

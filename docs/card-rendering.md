@@ -90,7 +90,7 @@ our `fit_text_size` only estimates character counts). Title and type line shrink
 after a rule; short text is centred vertically.
 
 **Art.** The art drawn is `RenderOptions::art_override` (one of the card's art versions, as the print
-cycles them), else the card's `art`, else the image in `art/` matching its name
+cycles them), else the card's `art`, else the image in `card art/` matching its name
 (`card_render::resolved_card`, `card::art_versions::primary_art`; `docs/card-format.md`, "Art versions").
 
 **Cache (like `QPixmapCache`).** The key is `blake3(card TOML, its art resolved as drawn + set meta + art/card_image bytes or

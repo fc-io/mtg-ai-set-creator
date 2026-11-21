@@ -1,5 +1,5 @@
 //! The card and set model, with no GPUI: a card ([`Card`], one
-//! `cards/*.toml` file), its mana symbols ([`mana`]), the set project
+//! `card/*.toml` file), its mana symbols ([`mana`]), the set project
 //! folder ([`project`]), a set's numbers ([`stats`]), targets
 //! ([`targets`]) and their presets ([`presets`]), placeholder art
 //! ([`art`]), the pick and print order ([`pickorder`]), matching art to
@@ -24,6 +24,7 @@ pub mod diff;
 pub mod face_edit;
 pub mod faces;
 pub mod filter;
+pub mod folders;
 pub mod history;
 pub mod image_file;
 pub mod lint;

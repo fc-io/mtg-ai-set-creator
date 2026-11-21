@@ -1,6 +1,6 @@
 //! `mtg-ai-set-creator generate-art`: new versions of cards' art from the
 //! art backend the app would pick (`MTG_ART`; `docs/art.md`), without a
-//! window. The images are written as the next free `art/<card>-<n>.png`.
+//! window. The images are written as the next free `card art/<card>-<n>.png`.
 //!
 //! - `generate-art <set-dir> <card.toml> [n] [--face 2]`: `n` images of
 //!   one card, which keeps its art (`--face 2`: of its second face, a back
@@ -53,7 +53,7 @@ fn try_run(args: &[String]) -> anyhow::Result<()> {
     let root = PathBuf::from(root);
     let path = Some(PathBuf::from(card_file))
         .filter(|path| path.is_file())
-        .unwrap_or_else(|| root.join(project::CARDS_DIR).join(card_file));
+        .unwrap_or_else(|| card::folders::cards_dir(&root).join(card_file));
     let whole = Card::from_toml(&std::fs::read_to_string(&path)?)?;
     let card = whole.face(face).ok_or_else(|| anyhow::anyhow!("{} has {} faces", whole.name, whole.face_count()))?;
     let set = project::load_set(&root)?;

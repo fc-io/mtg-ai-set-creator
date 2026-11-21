@@ -58,9 +58,10 @@ fn project_root() -> PathBuf {
         let sample = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");
         if sample.exists() { sample } else { PathBuf::from("examples/sample-set") }
     });
-    // A new set (no `cards/` yet) starts with its pick order.
-    let new_set = !root.join(card::project::CARDS_DIR).exists();
-    std::fs::create_dir_all(root.join(card::project::CARDS_DIR)).ok();
+    // A new set (no card folder yet) starts with its pick order.
+    let cards_dir = card::folders::cards_dir(&root);
+    let new_set = !cards_dir.exists();
+    std::fs::create_dir_all(&cards_dir).ok();
     if new_set {
         card::pickorder::create(&root).ok();
     }

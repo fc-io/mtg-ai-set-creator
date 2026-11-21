@@ -1,0 +1,16 @@
+name = "Archivist of the Endless Concordance"
+mana_cost = "{X}{2/W}{G/W}{U/P}{B/G/P}"
+border = "white"
+type_line = "Legendary Creature — Human Advisor Wizard"
+rarity = "mythic"
+collector_number = "011"
+art = "card art/serra_angel.png"
+artist = "Placeholder"
+rules_text = """
+Flying, vigilance, ward {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)
+When Archivist of the Endless Concordance enters, look at the top X cards of your library. Put any number of them into your hand and the rest on the bottom of your library in a random order.
+{T}, Pay 2 life: Add one mana of any color. Spend this mana only to cast instant or sorcery spells.
+At the beginning of your end step, if you drew three or more cards this turn, create a 2/2 blue Wizard creature token with "Whenever you cast a noncreature spell, scry 1.\""""
+flavor_text = "Every answer is shelved beside a better question."
+power = "*"
+toughness = "4"

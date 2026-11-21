@@ -26,6 +26,8 @@ pub enum When {
     Card,
     /// The active tab zooms: a card's preview or the print preview.
     Zoomable,
+    /// The set still has the older `cards/` or `art/` folder.
+    LegacyFolders,
     /// Never in the palette: a menu item only (the palette itself).
     MenuOnly,
 }
@@ -35,6 +37,7 @@ pub enum When {
 pub struct Scope {
     pub card: bool,
     pub zoomable: bool,
+    pub legacy_folders: bool,
 }
 
 impl When {
@@ -43,6 +46,7 @@ impl When {
             When::Always => true,
             When::Card => scope.card,
             When::Zoomable => scope.zoomable,
+            When::LegacyFolders => scope.legacy_folders,
             When::MenuOnly => false,
         }
     }
@@ -162,6 +166,7 @@ pub static COMMANDS: &[Command] = &[
     command("Set: Switch Set…", When::Always, || Box::new(SwitchSet)).menu(File, 40),
     command("Set: Open Set Folder…", When::Always, || Box::new(OpenFolder)).menu(File, 30),
     command("Set: New Set…", When::Always, || Box::new(NewSet)).menu(File, 20),
+    command("Set: Rename Folders to card/ and card art/", When::LegacyFolders, || Box::new(RenameLegacyFolders)),
     // Filters
     command("View: Search Files and Cards", When::Always, || Box::new(FocusSearch)),
     command("View: Filters…", When::Always, || Box::new(OpenFilters)).menu(ViewMenu, 35).separated(),

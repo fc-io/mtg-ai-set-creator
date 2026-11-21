@@ -77,6 +77,29 @@ impl Session {
     }
 }
 
+/// Points the session's paths in the renamed folders (`renames`, as
+/// `card::folders::rename_legacy_folders` did them) at the new ones.
+pub(super) fn rename_folders(root: &Path, renames: &[(&str, &str)]) {
+    let mut session = Session::load(root);
+    for rel in session.tabs.iter_mut() {
+        *rel = renamed(rel, renames);
+    }
+    session.save(root);
+}
+
+/// `rel` with its first folder renamed if `renames` names it.
+fn renamed(rel: &str, renames: &[(&str, &str)]) -> String {
+    for (from, to) in renames {
+        if rel == *from {
+            return to.to_string();
+        }
+        if let Some(rest) = rel.strip_prefix(from).and_then(|rest| rest.strip_prefix('/')) {
+            return format!("{to}/{rest}");
+        }
+    }
+    rel.to_string()
+}
+
 impl Workspace {
     /// The open tabs, for `session.toml`.
     fn session(&self, cx: &App) -> Session {
@@ -151,6 +174,17 @@ mod tests {
         session.save(dir.path());
         assert!(dir.path().join(".mtg/session.toml").is_file());
         assert_eq!(Session::load(dir.path()), session);
+    }
+
+    #[test]
+    fn renaming_folders_moves_the_tabs() {
+        let dir = tempfile::tempdir().unwrap();
+        let session =
+            Session { tabs: vec!["cards/a.toml".into(), "art/a.png".into(), "set.toml".into()], ..Default::default() };
+        session.save(dir.path());
+        super::rename_folders(dir.path(), &[("cards", "card"), ("art", "card art")]);
+        assert_eq!(Session::load(dir.path()).tabs, ["card/a.toml", "card art/a.png", "set.toml"]);
+        assert_eq!(super::renamed("artwork/a.png", &[("art", "card art")]), "artwork/a.png");
     }
 
     #[test]

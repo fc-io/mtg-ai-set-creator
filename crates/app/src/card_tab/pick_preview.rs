@@ -13,7 +13,6 @@
 //! through the same text edits as the List ([`CardTab::edit_pick`]).
 
 use card::pickorder::{self, Entry, PrintOrder};
-use card::project;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use print::layout::{self, COLUMNS, PER_PAGE};
@@ -283,7 +282,7 @@ impl CardTab {
                 .into_any_element(),
             (None, None) => div().w(width).h(height).into_any_element(),
         };
-        let path = root.join(project::CARDS_DIR).join(format!("{}.toml", entry.card));
+        let path = card::folders::cards_dir(&root).join(format!("{}.toml", entry.card));
         div()
             .id(("sheet-back", slot))
             .flex_none()
@@ -330,7 +329,7 @@ impl CardTab {
         let count = entry.count;
         let dragging = cx.has_active_drag();
         let hovered = self.sheet.hover == Some(slot) && !dragging;
-        let path = root.join(project::CARDS_DIR).join(format!("{}.toml", entry.card));
+        let path = card::folders::cards_dir(&root).join(format!("{}.toml", entry.card));
         let bar = |right: bool| {
             div()
                 .absolute()

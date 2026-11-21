@@ -22,7 +22,7 @@ use card::{Card, SetMeta, project};
 /// One card to print.
 #[derive(Clone, Debug)]
 pub struct PlanCard {
-    /// Its file name in `cards/` without `.toml`.
+    /// Its file name in `card/` without `.toml`.
     pub name: String,
     pub card: Card,
     pub count: u32,
@@ -209,7 +209,9 @@ pub fn plan(root: &Path, settings: Option<PrintSettings>) -> anyhow::Result<Plan
     let mut warnings = Vec::new();
     for warning in &effective.warnings {
         match warning {
-            Warning::Missing(card) => skipped.push(format!("{card}: no file cards/{card}.toml")),
+            Warning::Missing(card) => {
+                skipped.push(format!("{card}: no file {}/{card}.toml", card::folders::cards_dir_name(root)))
+            }
             other => warnings.push(other.to_string()),
         }
     }
@@ -218,7 +220,7 @@ pub fn plan(root: &Path, settings: Option<PrintSettings>) -> anyhow::Result<Plan
         if entry.count == 0 {
             continue;
         }
-        let path = root.join(project::CARDS_DIR).join(format!("{}.toml", entry.card));
+        let path = card::folders::cards_dir(root).join(format!("{}.toml", entry.card));
         let Ok(text) = std::fs::read_to_string(&path) else { continue };
         match Card::from_toml(&text) {
             Ok(card) => {

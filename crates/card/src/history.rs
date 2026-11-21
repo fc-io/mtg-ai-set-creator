@@ -248,8 +248,8 @@ fn parse_log(out: &str) -> Vec<Commit> {
         .collect()
 }
 
-/// A commit message for changes to `files`: "Edit cards/x.toml", "Edit
-/// cards/x.toml, cards/y.toml", "Edit 5 files".
+/// A commit message for changes to `files`: "Edit card/x.toml", "Edit
+/// card/x.toml, card/y.toml", "Edit 5 files".
 pub fn describe(verb: &str, files: &[String]) -> String {
     match files {
         [] => verb.to_string(),

@@ -1,6 +1,6 @@
 //! Generating art ([`crate::art`]) for cards: each request is a job that
 //! runs in the background and writes its images as the card's next art
-//! versions (`art/<card>-<n>.png`). The numbers are taken when the job
+//! versions (`card art/<card>-<n>.png`). The numbers are taken when the job
 //! starts, so jobs for the same card don't collide. A new version is made
 //! the card's art only when the card has no real art yet (none, a missing
 //! file or placeholder art); otherwise the user picks it in the sidebar.

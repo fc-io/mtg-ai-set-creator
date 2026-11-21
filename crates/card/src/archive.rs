@@ -42,9 +42,9 @@ impl Kind {
     /// What the file at `rel` (relative to the set, with `/`) is.
     pub fn of(rel: &str) -> Kind {
         let in_dir = |dir: &str| rel.starts_with(&format!("{dir}/"));
-        if in_dir(crate::project::CARDS_DIR) && rel.ends_with(".toml") {
+        if crate::folders::strip_cards_dir(rel).is_some() && rel.ends_with(".toml") {
             Kind::Card
-        } else if in_dir(crate::project::ART_DIR) {
+        } else if crate::folders::strip_art_dir(rel).is_some() {
             Kind::Art
         } else if in_dir(crate::card_parts::PARTS_DIR) {
             Kind::Part

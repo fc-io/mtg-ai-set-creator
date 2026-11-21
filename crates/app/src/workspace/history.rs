@@ -1,8 +1,8 @@
 //! The set's history (`card::history`, a git repository of the app's own
 //! in `<set>/.mtg/history.git`): a snapshot when the set opens, a commit
 //! after each agent reply that changed files ("Agent: created
-//! cards/x.toml", by the agent), one after each burst of other changes
-//! ("Edit cards/y.toml": `history::commit_due`, 5 s after the last change,
+//! card/x.toml", by the agent), one after each burst of other changes
+//! ("Edit card/y.toml": `history::commit_due`, 5 s after the last change,
 //! 60 s after the first at most), one for each deletion, archive restore
 //! and version restore, and one on quit. Every text tab lists the versions
 //! of its file ([`Workspace::sync_history`]) and can restore one, and an
@@ -38,7 +38,7 @@ fn commit(history: &SharedHistory, message: Option<&str>) -> anyhow::Result<Opti
     history.commit_by(&message, author)
 }
 
-/// "Agent: created cards/x.toml, updated cards/y.toml".
+/// "Agent: created card/x.toml, updated card/y.toml".
 pub fn describe_reply(applied: &[Applied], root: &Path) -> Option<String> {
     let parts: Vec<String> = applied
         .iter()

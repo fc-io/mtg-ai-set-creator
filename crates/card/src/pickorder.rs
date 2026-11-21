@@ -4,7 +4,7 @@
 //!
 //! ```toml
 //! cards = [
-//!   "4 counterspell",   # <copies> <card file in cards/, without .toml>
+//!   "4 counterspell",   # <copies> <card file in card/, without .toml>
 //!   "2 serra_angel",
 //! ]
 //!
@@ -12,7 +12,7 @@
 //! paper = "a4"
 //! ```
 //!
-//! Without the file the order is every card in `cards/` by file name,
+//! Without the file the order is every card in `card/` by file name,
 //! [`DEFAULT_COUNT`] copies each ([`PickOrder::default_for`]). Edits made
 //! here ([`edit`], [`sync`], [`rename`], [`set_print`]) keep the file's
 //! comments and layout (`toml_edit`); a comment above an item moves with
@@ -41,14 +41,14 @@ pub const MAX_COUNT: u32 = 999;
 
 const HEADER: &str = "\
 # Pick order for limited (best pick first) and the order cards are printed in.
-# Each item is \"<copies> <card file in cards/, without .toml>\"; 0 copies =
-# listed but not printed. Cards added to cards/ are appended with 4 copies.
+# Each item is \"<copies> <card file in card/, without .toml>\"; 0 copies =
+# listed but not printed. Cards added to card/ are appended with 4 copies.
 # See docs/pickorder.md.
 ";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
-    /// The card's file name in `cards/` without `.toml`.
+    /// The card's file name in `card/` without `.toml`.
     pub card: String,
     pub count: u32,
 }
@@ -174,9 +174,9 @@ pub enum Warning {
     Invalid { item: String, reason: String },
     /// A card listed again; the first one counts.
     Duplicate(String),
-    /// A listed card with no file in `cards/`.
+    /// A listed card with no file in `card/`.
     Missing(String),
-    /// A card in `cards/` that isn't listed, so isn't printed.
+    /// A card in `card/` that isn't listed, so isn't printed.
     Unlisted(String),
     /// A `[print]` setting that isn't valid; the default is used.
     Setting { key: String, reason: String },
@@ -189,7 +189,7 @@ impl fmt::Display for Warning {
         match self {
             Warning::Invalid { item, reason } => write!(f, "\"{item}\": {reason}"),
             Warning::Duplicate(card) => write!(f, "{card} is listed more than once; the first counts"),
-            Warning::Missing(card) => write!(f, "{card}: no such file in cards/"),
+            Warning::Missing(card) => write!(f, "{card}: no such file in the card folder"),
             Warning::Unlisted(card) => write!(f, "{card} isn't in the pick order, so isn't printed"),
             Warning::Setting { key, reason } => write!(f, "print.{key}: {reason}"),
             Warning::Limited { key, reason } => write!(f, "limited.{key}: {reason}"),
@@ -288,7 +288,7 @@ impl PickOrder {
     }
 
     /// Listed cards with no file and files not listed, given the cards in
-    /// `cards/`.
+    /// `card/`.
     pub fn check(&self, cards: &[String]) -> Vec<Warning> {
         let have: HashSet<&str> = cards.iter().map(String::as_str).collect();
         let listed: HashSet<&str> = self.entries.iter().map(|e| e.card.as_str()).collect();
@@ -352,7 +352,7 @@ fn parse_print(item: Option<&Item>, warnings: &mut Vec<Warning>) -> PrintSetting
     print
 }
 
-/// The set's cards as the file names it lists them by: `cards/*.toml`
+/// The set's cards as the file names it lists them by: `card/*.toml`
 /// without `.toml`, by file name.
 pub fn card_names(root: &Path) -> Vec<String> {
     project::card_files(root).iter().filter_map(|path| Some(path.file_stem()?.to_string_lossy().into_owned())).collect()

@@ -23,7 +23,7 @@ pub struct Face {
     pub color: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub type_line: Option<String>,
-    /// The face's own image; left out, the image in `art/` named after the
+    /// The face's own image; left out, the image in `card art/` named after the
     /// face ([`crate::art_versions`]), as for any card.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub art: Option<String>,

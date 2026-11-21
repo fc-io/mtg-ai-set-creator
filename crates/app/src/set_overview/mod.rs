@@ -195,12 +195,12 @@ impl SetOverview {
     }
 
     /// Takes in a burst of changed paths: card files are read again; a
-    /// change to `cards/` itself or the project folder (a folder moved,
+    /// change to the card folder itself or the project folder (a folder moved,
     /// deleted or renamed) reads the whole set again.
     pub fn files_changed(&mut self, paths: &HashSet<PathBuf>, cx: &mut Context<Self>) {
         let root = self.project.read(cx).root.clone();
-        let cards_dir = root.join(files::CARDS_DIR);
-        let art_dir = root.join(files::ART_DIR);
+        let cards_dir = card::folders::cards_dir(&root);
+        let art_dir = card::folders::art_dir(&root);
         let mut changed = Vec::new();
         for path in paths {
             // Art matches cards by name: an image added, renamed or removed

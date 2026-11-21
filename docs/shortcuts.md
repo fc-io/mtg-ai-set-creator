@@ -26,7 +26,7 @@ The status bar's "☰ Project" and "✦ Agent" toggle the docks too.
 | Keys | Action |
 | --- | --- |
 | `⌘N` | New card (opens it in the TOML view) |
-| `⌘⇧N` | New set: a folder with `set.toml`, `cards/`, `art/` and the card template |
+| `⌘⇧N` | New set: a folder with `set.toml`, `card/`, `card art/` and the card template |
 | `⌘O` | Open a set folder |
 | `⌃R` / `⌥⌘O` | Switch set: the recent sets picker (also the set's name in the title bar) |
 | `⌘⇧O` | Set overview (also "Set: Overview" in the command palette, or `set.toml` in the tree) |

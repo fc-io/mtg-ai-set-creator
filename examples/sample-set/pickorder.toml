@@ -1,6 +1,6 @@
 # Pick order for limited (best pick first) and the order cards are printed in.
-# Each item is "<copies> <card file in cards/, without .toml>"; 0 copies =
-# listed but not printed. Cards added to cards/ are appended with 4 copies.
+# Each item is "<copies> <card file in card/, without .toml>"; 0 copies =
+# listed but not printed. Cards added to card/ are appended with 4 copies.
 # See docs/pickorder.md.
 cards = [
   # Bombs and removal first.

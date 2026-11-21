@@ -3,7 +3,7 @@
 //! of any kind, then digits: `Serra Angel – 2`, `serra_angel-2`) is split
 //! off, `_` counts as a space, everything but ASCII letters and spaces is
 //! dropped, spaces are collapsed and trimmed, and case is ignored
-//! ([`art_key`], [`name_key`]). Every image directly in `art/` whose key is
+//! ([`art_key`], [`name_key`]). Every image directly in `card art/` whose key is
 //! a card's name key is a version of that card's art ([`ArtIndex`]).
 //! Rules and decisions: `docs/card-format.md`, "Art versions".
 
@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::SystemTime;
 
-use crate::project::ART_DIR;
+use crate::folders::{art_dir, art_dir_name};
 
 /// The dashes a version suffix may start with: hyphen-minus, hyphen,
 /// non-breaking hyphen, figure dash, en dash, em dash, horizontal bar,
@@ -102,16 +102,16 @@ pub fn clean_name(name: &str) -> String {
     clean.trim_end().to_string()
 }
 
-/// One image in `art/`.
+/// One image in `card art/`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ArtFile {
     pub key: String,
     pub number: u32,
-    /// Relative to the project folder, with `/`: `art/serra_angel-2.png`.
+    /// Relative to the project folder, with `/`: `card art/serra_angel-2.png`.
     pub path: String,
 }
 
-/// The images directly in a project's `art/` folder (not its
+/// The images directly in a project's `card art/` folder (not its
 /// subfolders), by key, then number, then path.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ArtIndex {
@@ -126,9 +126,9 @@ pub fn has_art_extension(path: &Path) -> bool {
 }
 
 impl ArtIndex {
-    /// Reads `root/art/`.
+    /// Reads the set's art folder (`root/card art/`, or `root/art/`).
     pub fn scan(root: &Path) -> ArtIndex {
-        Self::scan_folder(root, ART_DIR)
+        Self::scan_folder(root, art_dir_name(root))
     }
 
     /// Reads `root/folder/` (`folder` relative, `""` for the project's).
@@ -155,11 +155,11 @@ impl ArtIndex {
         ArtIndex { files }
     }
 
-    /// The index of `root/art/`, read again only when the folder changed
+    /// The index of the set's art folder, read again only when the folder changed
     /// (its modification time): cheap enough to call on every render.
     pub fn cached(root: &Path) -> Arc<ArtIndex> {
         static CACHE: OnceLock<Mutex<HashMap<PathBuf, (SystemTime, Arc<ArtIndex>)>>> = OnceLock::new();
-        let dir = root.join(ART_DIR);
+        let dir = art_dir(root);
         let Some(modified) = std::fs::metadata(&dir).and_then(|meta| meta.modified()).ok() else {
             return Arc::new(ArtIndex::default());
         };

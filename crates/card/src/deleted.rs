@@ -67,7 +67,7 @@ fn art_deleted_in(root: &Path, card: &Card, table: &mut Table, deleted: &str) ->
     };
     let number = gone.number;
     let index = ArtIndex::cached(root);
-    // Another file in `art/` with the deleted one's key and number.
+    // Another file in `card art/` with the deleted one's key and number.
     let twin = index
         .files
         .iter()

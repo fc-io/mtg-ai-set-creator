@@ -3,8 +3,8 @@
 The panel in the right dock (`⌘R`, focus it with `⌘⇧A`) is a chat about
 the open set. The agent can design new cards, rework the open card, write
 flavor text, fill in art prompts across the set, and so on. Its changes
-are written to real files in `cards/`, which open in tabs; each change
-shows in the chat as a chip ("Created cards/ember_hound.toml") that opens
+are written to real files in `card/`, which open in tabs; each change
+shows in the chat as a chip ("Created card/ember_hound.toml") that opens
 the card.
 
 - `⏎` sends, `⇧⏎` starts a new line.
@@ -151,11 +151,11 @@ Every LLM backend shares two modules, so they behave the same:
   ````
 
   `parse_reply` turns the block into `AgentAction`s, and checks each one
-  first: file names must be plain names of existing files in `cards/` (an
+  first: file names must be plain names of existing files in `card/` (an
   answer can't write anywhere else), and every card's TOML must parse with
   the `card` crate. An action that fails is reported in the chat as an error
   and nothing is written for it; the others still apply. New cards without
-  `art` get placeholder art in `art/<name>.png`. `set_fields` changes only
+  `art` get placeholder art in `card art/<name>.png`. `set_fields` changes only
   the lines of the fields it sets (comments and the rest of the file stay).
   `set_fields` and `update_card` take an optional `face`: 1 the front (the
   default), 2 the first `[[faces]]` table, …, a face's name, or

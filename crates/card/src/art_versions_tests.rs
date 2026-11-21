@@ -62,10 +62,11 @@ fn finds_every_version_of_a_file_by_number() {
 
 #[test]
 fn a_card_without_art_uses_its_name() {
+    let dir = tempfile::tempdir().unwrap();
     let mut card = Card::named("Serra Angel");
-    assert_eq!(card_art_path(&card), "art/serra_angel.png");
+    assert_eq!(card_art_path(dir.path(), &card), "card art/serra_angel.png");
     card.art = Some("art/angel-2.png".into());
-    assert_eq!(card_art_path(&card), "art/angel-2.png");
+    assert_eq!(card_art_path(dir.path(), &card), "art/angel-2.png");
 }
 
 #[test]
@@ -125,7 +126,7 @@ fn new_versions_are_named_after_the_card() {
     assert_eq!(version_base(root, &Card::named("Jace, the Mind Sculptor")), "art/jace_the_mind_sculptor.png");
     assert_eq!(version_base(root, &Card::named("Niv-Mizzet, Parun")), "art/NivMizzet Parun.png");
     assert_eq!(version_base(root, &Card::named("Lim-Dûl's Vault")), "art/LimDls Vault.png");
-    // An `art` elsewhere in art/ keeps its base.
+    // An `art` elsewhere in card art/ keeps its base.
     let mut card = Card::named("Shivan Dragon");
     card.art = Some("art/other.png".into());
     assert_eq!(version_base(root, &card), "art/other.png");

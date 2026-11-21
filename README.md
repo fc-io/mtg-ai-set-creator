@@ -11,8 +11,8 @@ A set is a folder:
 my-set/
 ├── set.toml          # name, code, goals (presets: Invasion, Zendikar, …), art style
 ├── pickorder.toml    # pick order and print counts
-├── cards/            # one card per file: serra_angel.toml, …
-├── art/              # images named after the cards (versions: serra_angel-2.png)
+├── card/             # one card per file: serra_angel.toml, …
+├── card art/         # images named after the cards (versions: serra_angel-2.png)
 └── template/         # the card template: frames, symbols, fonts, layouts
 ```
 
@@ -57,7 +57,7 @@ power = "4"
 toughness = "4"
 ```
 
-The frame colour follows the mana cost and the art is the image in `art/`
+The frame colour follows the mana cost and the art is the image in `card art/`
 named after the card. All fields: [docs/card-format.md](docs/card-format.md).
 
 ## Shortcuts

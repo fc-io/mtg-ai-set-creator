@@ -132,13 +132,13 @@ impl Totals {
 }
 
 /// The [`Totals`] of printing `entries` of the set at `root` with
-/// `settings`, reading the cards from `cards/` (one that doesn't read
+/// `settings`, reading the cards from `card/` (one that doesn't read
 /// isn't printed, as in the PDF).
 pub fn totals(root: &Path, entries: &[card::pickorder::Entry], settings: &PrintSettings) -> Totals {
     let cards: Vec<Option<Card>> = entries
         .iter()
         .map(|entry| {
-            let path = root.join(card::project::CARDS_DIR).join(format!("{}.toml", entry.card));
+            let path = card::folders::cards_dir(root).join(format!("{}.toml", entry.card));
             Card::from_toml(&std::fs::read_to_string(path).ok()?).ok()
         })
         .collect();

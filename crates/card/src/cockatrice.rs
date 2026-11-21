@@ -385,7 +385,7 @@ mod tests {
         std::fs::write(dir.path().join("set.toml"), "name = \"T\"\ncode = \"tst\"\n").unwrap();
         project::create_card(dir.path(), &card("name = \"Sol Ring\"\nmana_cost = \"{1}\"\ntype_line = \"Artifact\"\n"))
             .unwrap();
-        std::fs::write(dir.path().join("cards/bad.toml"), "nope = ").unwrap();
+        std::fs::write(dir.path().join("card/bad.toml"), "nope = ").unwrap();
         let image = image_path(dir.path(), &Card::named("Sol Ring"));
         std::fs::create_dir_all(image.parent().unwrap()).unwrap();
         std::fs::write(&image, b"png").unwrap();
@@ -397,6 +397,8 @@ mod tests {
         assert!(xml.contains("picurl=\"file://"));
         assert!(xml.contains("sol_ring.png"));
         assert!(xml.contains("<tablerow>3</tablerow>"));
+        // A space (as in `card art/`) is percent-encoded.
+        assert!(file_url(Path::new("/no such/card art/a b.png")).ends_with("/no%20such/card%20art/a%20b.png"));
     }
 
     #[test]

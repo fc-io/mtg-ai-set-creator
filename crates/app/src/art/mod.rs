@@ -1,5 +1,5 @@
 //! Art generation: an [`ArtBackend`] turns a prompt into images, which the
-//! workspace writes as new versions of a card's art (`art/<card>-<n>.png`,
+//! workspace writes as new versions of a card's art (`card art/<card>-<n>.png`,
 //! `card::art_versions`). Like an [`AgentBackend`](crate::agent::AgentBackend),
 //! a backend never touches the window: `generate` runs in the background,
 //! and dropping its future cancels it (the process or request is killed).
@@ -72,8 +72,8 @@ pub fn write_image(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> 
 
 /// Writes the image `bytes` as `rel` (relative to `root`), with the
 /// extension of their real format ([`card::image_file::named_for`]): a
-/// backend that sends a JPEG for `art/serra_angel-2.png` gets
-/// `art/serra_angel-2.jpg`. Returns the path written.
+/// backend that sends a JPEG for `card art/serra_angel-2.png` gets
+/// `card art/serra_angel-2.jpg`. Returns the path written.
 pub fn write_art(root: &std::path::Path, rel: &str, bytes: &[u8]) -> std::io::Result<String> {
     let rel = card::image_file::named_for(rel, bytes);
     write_image(&root.join(&rel), bytes)?;
@@ -113,7 +113,7 @@ pub fn choose_backend() -> Arc<dyn ArtBackend> {
 }
 
 /// The art path a card's generated versions are numbered after
-/// (`art/<base>.png` → `art/<base>-<n>.png`), always in `art/`, named so
+/// (`card art/<base>.png` → `card art/<base>-<n>.png`), always in `card art/`, named so
 /// they match the card ([`card::art_versions::version_base`]).
 pub fn version_base(root: &std::path::Path, card: &card::Card) -> String {
     card::art_versions::version_base(root, card)

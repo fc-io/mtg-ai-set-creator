@@ -248,7 +248,7 @@ fn create(context: &AgentContext, message: &str) -> AgentReply {
     card.color = Some(frame_word.into());
     card.art_prompt =
         Some(format!("{name}, a {frame_word} {card_type} — epic fantasy oil painting, dramatic lighting"));
-    let art_path = format!("{}/{}.png", project::ART_DIR, project::slug(&name));
+    let art_path = format!("{}/{}.png", card::folders::art_dir_name(&context.root), project::slug(&name));
     let frame = Frame::parse(frame_word).unwrap_or(Frame::Colorless);
     let target = context.root.join(&art_path);
     let art_note = if target.exists() {
@@ -487,7 +487,7 @@ mod tests {
         assert_eq!(card.toughness.as_deref(), Some("2"));
         assert_eq!(card.rules_text.as_deref(), Some("Haste"));
         assert_eq!(card.type_line.as_deref(), Some("Creature — Hound"));
-        assert!(dir.path().join("art/ember_hound.png").exists());
+        assert!(dir.path().join("card art/ember_hound.png").exists());
     }
 
     #[test]

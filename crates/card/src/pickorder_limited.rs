@@ -19,7 +19,6 @@ use toml_edit::{DocumentMut, Item};
 
 use super::{Entry, MAX_COUNT, PickOrder, Warning, edit};
 use crate::card::{Card, Rarity};
-use crate::project;
 use crate::stats::{self, ColorGroup};
 
 /// Cards on a printed page (3 × 3).
@@ -181,7 +180,7 @@ pub fn read_cards(root: &Path) -> Vec<(String, Option<Card>)> {
     super::card_names(root)
         .into_iter()
         .map(|name| {
-            let path = root.join(project::CARDS_DIR).join(format!("{name}.toml"));
+            let path = crate::folders::cards_dir(root).join(format!("{name}.toml"));
             let card = std::fs::read_to_string(path).ok().and_then(|text| Card::from_toml(&text).ok());
             (name, card)
         })

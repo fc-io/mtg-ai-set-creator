@@ -1,7 +1,8 @@
 //! Reads an LLM's answer: plain text, then an optional ```actions block of
 //! JSON (the protocol in [`super::prompt::SYSTEM_PROMPT`]). Each action is
 //! checked before it becomes an [`AgentAction`]: file names must be plain
-//! names in `cards/`, and every card's TOML must parse with the card crate.
+//! names in the card folder, and every card's TOML must parse with the
+//! card crate.
 //! What doesn't pass becomes an error in the reply, not a write, and a
 //! reply writes at most [`MAX_WRITES`] cards and asks for at most
 //! [`MAX_ART_IMAGES`] images.
@@ -9,7 +10,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, anyhow, bail};
-use card::{Card, art, project};
+use card::{Card, art, folders, project};
 use serde_json::Value;
 
 use super::{AgentAction, AgentContext, AgentReply};
@@ -253,15 +254,17 @@ fn changed(context: &AgentContext, edits: &Edits, path: PathBuf, text: String) -
     (!same).then_some(AgentAction::UpdateCard { path, text })
 }
 
-/// The existing card file named `filename` in `cards/`. Only plain names
-/// (or `cards/<name>`) are allowed, so an answer can't write elsewhere.
+/// The existing card file named `filename` in the card folder. Only plain
+/// names (or `card/<name>`, or the older `cards/<name>`) are allowed, so an
+/// answer can't write elsewhere.
 fn card_path(context: &AgentContext, filename: &str) -> anyhow::Result<PathBuf> {
-    let name = filename.trim().trim_start_matches("cards/");
+    let name = filename.trim();
+    let name = folders::strip_cards_dir(name).unwrap_or(name);
     if name.is_empty() || name.contains(['/', '\\']) || name.starts_with('.') {
         bail!("“{filename}” isn't a card file name");
     }
     let name = if name.ends_with(".toml") { name.to_string() } else { format!("{name}.toml") };
-    let path = context.root.join(project::CARDS_DIR).join(name);
+    let path = folders::cards_dir(&context.root).join(name);
     if !path.exists() {
         bail!("There is no card file {filename}");
     }
@@ -335,13 +338,13 @@ fn shorten(text: &str, max: usize) -> String {
     format!("{}…", cut.trim_end())
 }
 
-/// Points a new card without art at `art/<name>.png`, drawing a
+/// Points a new card without art at `card art/<name>.png`, drawing a
 /// placeholder there if there is no file yet.
 fn add_placeholder_art(root: &Path, card: &mut Card) {
     if card.art.is_some() {
         return;
     }
-    let art_path = format!("{}/{}.png", project::ART_DIR, project::slug(&card.name));
+    let art_path = format!("{}/{}.png", folders::art_dir_name(root), project::slug(&card.name));
     let target = root.join(&art_path);
     if !target.exists() {
         if art::write_placeholder(&target, &card.name, card.frame()).is_err() {
@@ -357,7 +360,7 @@ mod tests {
 
     fn project() -> (tempfile::TempDir, AgentContext) {
         let dir = tempfile::tempdir().unwrap();
-        let cards = dir.path().join("cards");
+        let cards = dir.path().join("card");
         std::fs::create_dir_all(&cards).unwrap();
         std::fs::write(
             cards.join("ember_hound.toml"),
@@ -389,14 +392,15 @@ mod tests {
         let reply = parse_reply(&context, answer);
         assert_eq!(reply.text, "Here you go.");
         assert!(reply.errors.is_empty(), "{:?}", reply.errors);
-        // The two changes to ember_hound.toml are one update.
+        // The two changes to ember_hound.toml are one update (`cards/`, the
+        // older folder name, is the same folder).
         assert_eq!(reply.actions.len(), 2);
         let AgentAction::CreateCard(card) = &reply.actions[0] else { panic!() };
         assert_eq!(card.name, "Sky Kite");
-        assert_eq!(card.art.as_deref(), Some("art/sky_kite.png"));
-        assert!(dir.path().join("art/sky_kite.png").exists());
+        assert_eq!(card.art.as_deref(), Some("card art/sky_kite.png"));
+        assert!(dir.path().join("card art/sky_kite.png").exists());
         let AgentAction::UpdateCard { path, text } = &reply.actions[1] else { panic!() };
-        assert!(path.ends_with("cards/ember_hound.toml"));
+        assert!(path.ends_with("card/ember_hound.toml"));
         assert!(text.contains("art_prompt = \"A hound of embers\""));
         assert!(!text.contains("mana_cost"));
         assert!(text.contains("watermark"), "unknown fields are kept: {text}");
@@ -469,7 +473,7 @@ mod tests {
 
     fn delver() -> (tempfile::TempDir, AgentContext) {
         let (dir, context) = project();
-        std::fs::write(dir.path().join("cards/delver_of_secrets.toml"), DELVER).unwrap();
+        std::fs::write(dir.path().join("card/delver_of_secrets.toml"), DELVER).unwrap();
         (dir, context)
     }
 

@@ -64,7 +64,7 @@ impl AgentContext {
 /// A change to the project an answer asks for.
 #[derive(Clone, Debug, PartialEq)]
 pub enum AgentAction {
-    /// Write `card` to a new file in `cards/` and open it.
+    /// Write `card` to a new file in `card/` and open it.
     CreateCard(Card),
     /// Replace the card file at `path` with `text` (the tab follows).
     UpdateCard { path: PathBuf, text: String },

@@ -1,6 +1,6 @@
 //! The file tree in the left dock, and managing cards from it: a filter
 //! box over every file (what it matches: [`super::tree_filter`]), "+" on
-//! the `cards` folder,
+//! the card folder,
 //! and on each card (hover buttons, or a right-click menu) Duplicate,
 //! Rename (the file) and Delete (to the set's archive, [`super::archive`]). Other
 //! files get Delete too, and art and part files Rename
@@ -65,7 +65,7 @@ impl Workspace {
     pub(super) fn new_card(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let root = self.root(cx);
         let path = files::new_card_path(&root, "New Card");
-        let text = files::card_template("New Card", &files::next_collector_number(&root));
+        let text = files::card_template(&root, "New Card", &files::next_collector_number(&root));
         match files::atomic_write(&path, &text) {
             Ok(()) => {
                 self.refresh_entries_from(cx);
@@ -208,7 +208,7 @@ impl Workspace {
         let colors = theme::colors(cx);
         let root = self.root(cx);
         let set_file = root.join(files::SET_FILE);
-        let cards_dir = root.join(files::CARDS_DIR);
+        let cards_dir = card::folders::cards_dir(&root);
         // The overview shows as `set.toml` in the tree.
         let active_path = self.tabs.get(self.active).map(|tab| match tab {
             TabItem::Overview(_) => set_file.clone(),

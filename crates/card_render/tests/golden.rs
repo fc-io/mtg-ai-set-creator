@@ -1,4 +1,4 @@
-//! Golden tests: every card in `tests/golden/cards` is drawn and compared
+//! Golden tests: every card in `tests/golden/card` is drawn and compared
 //! with `tests/golden/expected/<card>.png` (a double-faced card's back with
 //! `<card>-back.png`). A render passes when its SSIM
 //! is at least 0.995 and no more than 0.1% of its pixels differ by over
@@ -87,7 +87,7 @@ fn renders_match_the_goldens() {
 fn renders_at_twice_the_size() {
     let root = root();
     let set = card::project::load_set(&root).unwrap();
-    let path = root.join("cards/red_bolt.toml");
+    let path = root.join("card/red_bolt.toml");
     let card = card::Card::from_toml(&std::fs::read_to_string(path).unwrap()).unwrap();
     let opts = RenderOptions { scale: 2, ..Default::default() };
     let big = card_render::render(&card, &set, &root, &opts).unwrap();

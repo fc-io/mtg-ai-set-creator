@@ -21,12 +21,12 @@ pub(super) fn can_delete(root: &Path, path: &Path) -> bool {
     path.is_file() && path != root.join(files::SET_FILE)
 }
 
-/// Whether `path` is an image directly in `art/` or `template/cards/`,
-/// which the tree can also rename.
+/// Whether `path` is an image directly in the art folder or
+/// `template/cards/`, which the tree can also rename.
 pub(super) fn is_art_or_part(root: &Path, path: &Path) -> bool {
-    let in_folder = |folder: &str| path.parent() == Some(root.join(folder).as_path());
-    (in_folder(files::ART_DIR) && art_match::has_art_extension(path))
-        || (in_folder(card_parts::PARTS_DIR) && card_parts::has_part_extension(path))
+    let in_folder = |folder: &Path| path.parent() == Some(folder);
+    (in_folder(&card::folders::art_dir(root)) && art_match::has_art_extension(path))
+        || (in_folder(&root.join(card_parts::PARTS_DIR)) && card_parts::has_part_extension(path))
 }
 
 impl Workspace {
@@ -43,7 +43,7 @@ impl Workspace {
     /// The card files' texts as they would be after `rel` goes: each card
     /// that changes, with its text now and after.
     fn cards_after_delete(&self, root: &Path, rel: &str, cx: &App) -> Vec<(PathBuf, String, String)> {
-        let is_art = rel.starts_with(&format!("{}/", files::ART_DIR));
+        let is_art = rel.starts_with(&format!("{}/", card::folders::art_dir_name(root)));
         let is_part = rel.starts_with(&format!("{}/", card_parts::PARTS_DIR));
         if !is_art && !is_part {
             return Vec::new();

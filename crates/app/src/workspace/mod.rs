@@ -12,6 +12,7 @@ mod export;
 mod file_delete;
 mod file_tree;
 mod filters;
+mod folders;
 mod goals;
 mod history;
 mod new_set;
@@ -43,6 +44,7 @@ pub use archive::OpenArchive;
 pub use art_batch::GenerateMissingArt;
 pub use export::{ExportCardImages, ExportCockatrice};
 pub use filters::{ClearFilters, FocusSearch, OpenFilters};
+pub use folders::RenameLegacyFolders;
 pub use new_set::{EjectTemplate, NewSet};
 pub use palette::{
     AddArtVersion, AgentArtPromptAndArt, AgentBalanceCheck, AgentFixLints, AgentMakeVariant, AgentSuggestArtPrompt,
@@ -277,7 +279,7 @@ impl Workspace {
         workspace
     }
 
-    /// Shows the project at `root`: its tree with `cards/` and `art/`
+    /// Shows the project at `root`: its tree with `card/` and `card art/`
     /// open, and the tabs it had open last time ([`session`]); closes the
     /// one before cleanly ([`switcher`]): its edits written, its tabs
     /// remembered, its history committed, its watcher, agent reply and art
@@ -302,7 +304,7 @@ impl Workspace {
         self.tabs.clear();
         self.active = 0;
         self.project = cx.new(|_| Project::open(root.clone()));
-        self.expanded = [files::CARDS_DIR, files::ART_DIR].iter().map(|dir| root.join(dir)).collect();
+        self.expanded = [card::folders::cards_dir(&root), card::folders::art_dir(&root)].into_iter().collect();
         self.refresh_entries_from(cx);
         self.load_filters(&root, cx);
         self.open_history(&root, cx);

@@ -93,7 +93,7 @@ pub fn set_code(name: &str) -> String {
 }
 
 /// Makes `dir` a set project: `set.toml` (named `name`, or after the
-/// folder), `cards/`, `art/`, `pickorder.toml`, and the default card
+/// folder), `card/`, `card art/`, `pickorder.toml`, and the default card
 /// template in `template/`, for the user to change. Files already there are kept.
 /// Returns the files and folders it made.
 pub fn init(dir: &Path, name: Option<&str>, code: Option<&str>) -> anyhow::Result<Vec<PathBuf>> {
@@ -109,8 +109,8 @@ pub fn init(dir: &Path, name: Option<&str>, code: Option<&str>) -> anyhow::Resul
         card::project::atomic_write(&set_file, &set.to_toml())?;
         made.push(set_file);
     }
-    for sub in [card::project::CARDS_DIR, card::project::ART_DIR] {
-        let path = dir.join(sub);
+    // An older set keeps its `cards/` and `art/`.
+    for path in [card::folders::cards_dir(dir), card::folders::art_dir(dir)] {
         if !path.exists() {
             std::fs::create_dir_all(&path)?;
             made.push(path);
@@ -162,7 +162,7 @@ mod tests {
         assert!(made.len() > 100, "{}", made.len());
         let set = card::project::load_set(&root).unwrap();
         assert_eq!((set.name.as_str(), set.code.as_str()), ("Glass Kingdoms", "GK"));
-        assert!(root.join("cards").is_dir() && root.join("art").is_dir());
+        assert!(root.join("card").is_dir() && root.join("card art").is_dir());
         assert!(card::pickorder::path(&root).is_file());
         assert!(root.join("template/template.toml").is_file());
         assert!(root.join("template/frames/r/frame.png").is_file());
@@ -171,5 +171,14 @@ mod tests {
         assert!(init(&root, Some("Other"), None).unwrap().is_empty());
         assert_eq!(std::fs::read_to_string(root.join("template/symbols/r.svg")).unwrap(), "<svg/>");
         assert_eq!(card::project::load_set(&root).unwrap().name, "Glass Kingdoms");
+    }
+
+    #[test]
+    fn init_keeps_an_older_sets_folders() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("cards")).unwrap();
+        std::fs::create_dir_all(dir.path().join("art")).unwrap();
+        init(dir.path(), None, None).unwrap();
+        assert!(!dir.path().join("card").exists() && !dir.path().join("card art").exists());
     }
 }

@@ -10,7 +10,7 @@ replacing one file.
 
 - **New sets** get a full copy of the default: File ▸ New Set… (⌘⇧N) or
   `mtg-ai-set-creator init <dir> [--name <name>] [--code <code>]`. Both
-  make `set.toml`, `cards/` and `art/` and copy the template into
+  make `set.toml`, `card/` and `card art/` and copy the template into
   `template/`.
 - **Existing sets**: File ▸ Copy Default Card Template into Set copies the
   default into `template/`. Neither command ever overwrites a file that is

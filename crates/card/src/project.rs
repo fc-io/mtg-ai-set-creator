@@ -1,16 +1,16 @@
 //! A set project: a folder with `set.toml` and one card per file in
-//! `cards/*.toml`, their images usually in `art/`.
+//! `card/*.toml`, their images usually in `card art/` (the folder names,
+//! and the older `cards/` and `art/`: [`crate::folders`]).
 
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
 use crate::Card;
+use crate::folders;
 use crate::targets::{Archetype, Targets};
 
 pub const SET_FILE: &str = "set.toml";
-pub const CARDS_DIR: &str = "cards";
-pub const ART_DIR: &str = "art";
 
 /// `set.toml`: the set's metadata. Unknown fields are kept, as a card's are.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -62,7 +62,7 @@ pub fn load_set(root: &Path) -> anyhow::Result<SetMeta> {
 
 /// The card files of the project at `root`, sorted by file name.
 pub fn card_files(root: &Path) -> Vec<PathBuf> {
-    let mut files: Vec<PathBuf> = std::fs::read_dir(root.join(CARDS_DIR))
+    let mut files: Vec<PathBuf> = std::fs::read_dir(folders::cards_dir(root))
         .into_iter()
         .flatten()
         .filter_map(|entry| entry.ok().map(|entry| entry.path()))
@@ -72,10 +72,11 @@ pub fn card_files(root: &Path) -> Vec<PathBuf> {
     files
 }
 
-/// Whether `path` is a `.toml` file directly in a `cards` folder.
+/// Whether `path` is a `.toml` file directly in a card folder (`card`, or
+/// `cards` in an older set).
 pub fn is_card_file(path: &Path) -> bool {
     path.extension().is_some_and(|ext| ext == "toml")
-        && path.parent().and_then(Path::file_name).is_some_and(|dir| dir == CARDS_DIR)
+        && path.parent().and_then(Path::file_name).is_some_and(folders::is_cards_dir_name)
 }
 
 /// `Serra Angel` → `serra_angel`: lower case letters and digits, the rest
@@ -93,9 +94,10 @@ pub fn slug(name: &str) -> String {
     if slug.is_empty() { "card".into() } else { slug }
 }
 
-/// A path in `cards/` for a new card named `name` that no file has yet.
+/// A path in the card folder for a new card named `name` that no file has
+/// yet.
 pub fn new_card_path(root: &Path, name: &str) -> PathBuf {
-    let dir = root.join(CARDS_DIR);
+    let dir = folders::cards_dir(root);
     let base = slug(name);
     let mut path = dir.join(format!("{base}.toml"));
     let mut n = 2;
@@ -176,8 +178,8 @@ pub fn next_collector_number(root: &Path) -> String {
 }
 
 /// A new card's file: a vanilla creature to edit, with the fields to fill
-/// in commented out.
-pub fn card_template(name: &str, collector_number: &str) -> String {
+/// in commented out (`art` in the set at `root`'s art folder).
+pub fn card_template(root: &Path, name: &str, collector_number: &str) -> String {
     let string = |text: &str| toml::Value::String(text.into()).to_string();
     format!(
         "# A new card: see docs/card-format.md for every field.\n\
@@ -188,13 +190,13 @@ pub fn card_template(name: &str, collector_number: &str) -> String {
          collector_number = {}\n\
          rules_text = \"Vigilance\"\n\
          # flavor_text = \"\"\n\
-         # art = \"art/{}.png\"\n\
+         # art = {}\n\
          # art_prompt = \"\"\n\
          power = \"2\"\n\
          toughness = \"2\"\n",
         string(name),
         string(collector_number),
-        slug(name),
+        string(&format!("{}/{}.png", folders::art_dir_name(root), slug(name))),
     )
 }
 
@@ -216,7 +218,7 @@ pub fn rename_card_file(path: &Path, new_name: &str) -> std::io::Result<PathBuf>
     Ok(to)
 }
 
-/// Writes `card` to a new file in `cards/` and returns its path.
+/// Writes `card` to a new file in the card folder and returns its path.
 pub fn create_card(root: &Path, card: &Card) -> std::io::Result<PathBuf> {
     let path = new_card_path(root, &card.name);
     atomic_write(&path, &card.to_toml())?;
@@ -239,8 +241,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let a = create_card(dir.path(), &Card::named("Grizzly Bears")).unwrap();
         let b = create_card(dir.path(), &Card::named("Grizzly Bears")).unwrap();
-        assert!(a.ends_with("cards/grizzly_bears.toml"));
-        assert!(b.ends_with("cards/grizzly_bears_2.toml"));
+        assert!(a.ends_with("card/grizzly_bears.toml"));
+        assert!(b.ends_with("card/grizzly_bears_2.toml"));
         assert_eq!(card_files(dir.path()), vec![a.clone(), b]);
         let text = std::fs::read_to_string(a).unwrap();
         assert_eq!(Card::from_toml(&text).unwrap().name, "Grizzly Bears");
@@ -251,13 +253,14 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(next_collector_number(dir.path()), "001");
         let path = new_card_path(dir.path(), "New Card");
-        atomic_write(&path, &card_template("New Card", "009")).unwrap();
+        atomic_write(&path, &card_template(dir.path(), "New Card", "009")).unwrap();
         let card = Card::from_toml(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(card.name, "New Card");
         assert_eq!(card.collector_number.as_deref(), Some("009"));
+        assert!(std::fs::read_to_string(&path).unwrap().contains("# art = \"card art/new_card.png\""));
         assert_eq!(next_collector_number(dir.path()), "010");
         let renamed = rename_card_file(&path, "Fire Drake").unwrap();
-        assert!(renamed.ends_with("cards/fire_drake.toml"));
+        assert!(renamed.ends_with("card/fire_drake.toml"));
         assert!(!path.exists());
         atomic_write(&path, "name = \"B\"").unwrap();
         assert!(rename_card_file(&path, "fire_drake.toml").is_err());

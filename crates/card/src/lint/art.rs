@@ -1,4 +1,4 @@
-//! Lints about a card's art and the set's `art/` folder, which need the
+//! Lints about a card's art and the set's `card art/` folder, which need the
 //! disk: art that matches no card, cards that match no art, two cards
 //! matching the same images ([`crate::art_match`]), an image whose
 //! extension isn't its format ([`crate::image_file`]).
@@ -43,9 +43,10 @@ fn face_art_lints(root: &Path, card: &Card) -> Vec<Lint> {
             "no-art",
             Severity::Warn,
             format!(
-                "No image in art/ matches \"{}\" (name an image after the card, e.g. \"{}\")",
+                "No image in {}/ matches \"{}\" (name an image after the card, e.g. \"{}\")",
+                crate::folders::art_dir_name(root),
                 card.name,
-                art_versions::version_base(root, card).trim_start_matches("art/"),
+                crate::folders::strip_art_dir(&art_versions::version_base(root, card)).unwrap_or_default(),
             ),
         )),
         _ => {}
@@ -144,7 +145,7 @@ pub fn shared_key_lints(cards: &[&Card]) -> Vec<Option<Lint>> {
     lints
 }
 
-/// The images directly in `art/` that are no card's art: they match no
+/// The images directly in `card art/` that are no card's art: they match no
 /// card's or face's name and no card's `art` (or its versions) names them.
 pub fn unmatched_art(root: &Path, cards: &[&Card]) -> Vec<String> {
     let index = ArtIndex::cached(root);

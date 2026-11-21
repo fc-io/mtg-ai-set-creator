@@ -1,6 +1,6 @@
 //! `gen-placeholder-art <project> [--force] [--versions N] [card ...]`:
 //! draws placeholder art for every card without art: its `art` file, or
-//! else an image in `art/` matching its name, which is drawn as
+//! else an image in `card art/` matching its name, which is drawn as
 //! `card::art_versions::version_base` names it (with `--force`, every
 //! card's art is redrawn). With `--versions N` it draws
 //! versions 2 to N of each card's art as well (`serra_angel-2.png`, …; see

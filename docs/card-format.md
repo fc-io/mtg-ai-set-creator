@@ -6,17 +6,28 @@ A set project is a folder:
 my-set/
 ├── set.toml          # the set's metadata
 ├── pickorder.toml    # pick order for limited, and what to print (docs/pickorder.md)
-├── cards/            # one card per file
+├── card/             # one card per file
 │   ├── serra_angel.toml
 │   └── …
-└── art/              # images named after the cards (see "Art versions")
+└── card art/         # images named after the cards (see "Art versions")
     ├── serra_angel.png
     └── Serra Angel – 2.png # another version of its art
 ```
 
-Every `cards/*.toml` file is one card. File names don't matter to the app
+Every `card/*.toml` file is one card. File names don't matter to the app
 (the agent names new files after the card, `serra_angel.toml`), and files
 starting with `.` are ignored.
+
+### Older folder names
+
+Sets made before the rename have `cards/` and `art/` instead. They keep
+working: the app, the CLI, the agent, printing and exports use whichever
+folder a set has (the new name when both exist), and art paths such as
+`art = "art/serra_angel.png"` stay valid. The command palette's **Rename
+Folders to card/ and card art/** (shown only for such a set) renames them
+and points every card's `art` and `card_image` at `card art/`; the names
+live in one place, `card::folders`. A path with a space needs quotes in a
+shell: `card-render my-set out --art "card art/serra_angel-2.png" serra_angel`.
 
 ## `pickorder.toml`
 
@@ -26,7 +37,7 @@ print settings:
 
 ```toml
 cards = [
-  "2 shivan_dragon",   # <copies> <card file in cards/, without .toml>
+  "2 shivan_dragon",   # <copies> <card file in card/, without .toml>
   "4 counterspell",
 ]
 
@@ -82,7 +93,7 @@ toughness = "4"
 | `rarity` | Set symbol colour | `common` (black), `uncommon` (silver), `rare` (gold), `mythic` (orange-red), `special` (purple). Default `common`. |
 | `set_symbol` | Set symbol | A path ending in `.svg` draws that symbol on this card instead of the set's `symbol`. |
 | `collector_number` | Bottom line | A string or a number. |
-| `art` | Art box | Image path relative to the project folder (PNG, JPEG, WebP, GIF). Usually left out: the card shows the image in `art/` named after it (["Art versions"](#art-versions)); set it to show another version, or any image (it always wins). A missing file, or no matching image, shows `art_prompt` instead. |
+| `art` | Art box | Image path relative to the project folder (PNG, JPEG, WebP, GIF). Usually left out: the card shows the image in `card art/` named after it (["Art versions"](#art-versions)); set it to show another version, or any image (it always wins). A missing file, or no matching image, shows `art_prompt` instead. |
 | `printed_art` | — | The art versions printed, by number: `[1, 3]`. A card's copies cycle through them in the PDF and the print preview (4 copies: v1, v3, v1, v3). Left out, only the art shown is printed. |
 | `card_image` | The whole card | A finished card image (a scan, an MSE or Card Conjurer export), relative to the project folder. When set, the renderer shows it scaled to the card's size (744 × 1039, rounded corners) instead of drawing a frame, and exports it as the card; use it for frames we don't draw (showcase frames, flip cards). `art` stays the art window's picture. A missing file falls back to the drawn card. See `docs/card-rendering.md`. |
 | `art_prompt` | — | What an image generator should draw for `art`. |
@@ -194,7 +205,7 @@ of a third card, the melded one. Each is a card file with `layout =
 names it in `melds_into` (its back is the bottom half):
 
 ```toml
-# cards/gisela_the_broken_blade.toml
+# card/gisela_the_broken_blade.toml
 name = "Gisela, the Broken Blade"
 layout = "meld"
 meld_with = "Bruna, the Fading Light"
@@ -204,7 +215,7 @@ name = "Brisela, Voice of Nightmares"
 type_line = "Legendary Creature — Eldrazi Angel"
 # …
 
-# cards/bruna_the_fading_light.toml
+# card/bruna_the_fading_light.toml
 name = "Bruna, the Fading Light"
 layout = "meld"
 meld_with = "Gisela, the Broken Blade"
@@ -215,7 +226,7 @@ Each back is the melded card drawn as a transform card's back, twice
 the size, across the two cards laid sideways one above the other: this
 card's half of it, turned as a split card is. The melded card isn't a
 card of its own (it's not counted, picked or printed apart), and its art
-matches its name like any face's (`art/brisela_voice_of_nightmares.jpg`).
+matches its name like any face's (`card art/brisela_voice_of_nightmares.jpg`).
 With no melded card in the set, the back is a blank one named after
 `melds_into`. Lints: `meld-with-missing`, `melds-into-missing`.
 
@@ -225,8 +236,8 @@ draws the name, type line and P/T light ([templates.md](templates.md#faces)).
 A modal double-faced card's back isn't.
 
 **Art.** A face's art matches its own name, by the same rules as a
-card's ([Art versions](#art-versions)): `art/insectile_aberration.png`
-is the back of Delver of Secrets, `art/ice.png` the right half of Fire
+card's ([Art versions](#art-versions)): `card art/insectile_aberration.png`
+is the back of Delver of Secrets, `card art/ice.png` the right half of Fire
 // Ice. Every face of a double-faced, split or meld card wants art (each gets a
 `no-art` lint and its own `art_prompt`; a meld card's melded face too);
 an adventure, a flip card, a class, a saga and a token have one art, the
@@ -260,14 +271,14 @@ faces' costs, types and texts joined; tokens get `<token>1</token>`.
 
 ### Art versions
 
-Art matches cards by name. Every image directly in `art/` (PNG, JPEG,
+Art matches cards by name. Every image directly in `card art/` (PNG, JPEG,
 WebP or GIF; subfolders aren't looked in) whose name matches a card's
 name is a version of that card's art, with a number from its suffix:
 
 ```
-art/serra_angel.png        # version 1 (no suffix, or -1)
-art/Serra Angel – 2.png    # version 2: any dash, spaces or not
-art/SERRA ANGEL—3.jpg      # version 3, in any image format
+card art/serra_angel.png        # version 1 (no suffix, or -1)
+card art/Serra Angel – 2.png    # version 2: any dash, spaces or not
+card art/SERRA ANGEL—3.jpg      # version 3, in any image format
 ```
 
 A name and a file name (without its extension) match when their keys are
@@ -301,7 +312,7 @@ is ignored). Renaming a card matches it again at once. The code is
 - **The art shown** (the preview, exports, version 1 of the print) is
   the card's `art` if it has one, else its lowest-numbered version. An
   `art` that names a file matching the card is one of its versions; one
-  that names another file (an older set's `art/angel.png` on "Serra
+  that names another file (an older set's `card art/angel.png` on "Serra
   Angel") still works, and then the card's versions are the files beside
   that one with the same key, as before name matching.
 - **The art printed** is `printed_art`'s versions, in order, else the art
@@ -324,7 +335,7 @@ number (`numbered_path`, `version_base`):
 
 - after the card's lowest-numbered matching file: `serra_angel.png` →
   `serra_angel-5.png`, `Serra Angel – 2.png` → `Serra Angel-5.png`;
-- if its `art` names a non-matching file in `art/`, after that file, so
+- if its `art` names a non-matching file in `card art/`, after that file, so
   the new version shows beside it;
 - with no art yet, after the card's file-name slug if that matches its
   name (`shivan_dragon-2.png`), else after its name with only ASCII
@@ -360,8 +371,8 @@ changing only these lines:
 If another file has the deleted one's number (two files for one
 version), the version isn't gone: `art` moves to that file and
 `printed_art` stays. The deletion and the card changes are one commit in
-the set's history ("Archive art/lightning_bolt-4.png, update
-cards/lightning_bolt.toml"). The archive entry records the card changes,
+the set's history ("Archive card art/lightning_bolt-4.png, update
+card/lightning_bolt.toml"). The archive entry records the card changes,
 so Restore in the Archive tab puts the image back (as the next free
 number if a new version took its name meanwhile) and puts the `art`,
 `printed_art` or `[parts]` lines back where they still apply. Deleting a
@@ -374,7 +385,7 @@ Lints (`card::lint::art`): a card with no matching image (`no-art`), an
 (`art-duplicate-version`), `printed_art` numbers with no file
 (`printed-art-unknown`), an image whose extension isn't its format
 (`art-extension-mismatch`, with a fix that renames it), two cards whose names have the same key
-(`art-key-shared`, in the set overview), and images in `art/` that match
+(`art-key-shared`, in the set overview), and images in `card art/` that match
 no card (`art-unmatched`, info, in the set overview).
 
 ### Unknown fields
