@@ -4,15 +4,17 @@
 //! folder, so files changed outside the app (or by the agent) show at once.
 
 mod export;
+mod file_tree;
 mod render;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
 use card::{Card, project as files};
 use futures::StreamExt as _;
+use gpui_kit::component::input::InputState;
 use gpui_kit::*;
 use notify::Watcher as _;
 
@@ -91,6 +93,12 @@ pub struct Workspace {
     expanded: HashSet<PathBuf>,
     /// The file tree's rows, read again when files change.
     entries: Vec<Entry>,
+    /// The file tree's filter box.
+    filter: Entity<InputState>,
+    /// What the filter matches in each card ([`file_tree::search_index`]).
+    card_search: HashMap<PathBuf, String>,
+    /// The card file being renamed in the tree, and its name input.
+    renaming: Option<(PathBuf, Entity<InputState>, Subscription)>,
     agent: Entity<AgentPanel>,
     focus_handle: FocusHandle,
     /// A passing message for the status bar.
@@ -109,10 +117,14 @@ impl Workspace {
     ) -> Self {
         let weak = cx.entity().downgrade();
         let agent = cx.new(|cx| AgentPanel::new(backend, weak, window, cx));
-        let subscriptions = vec![cx.on_app_quit(|this, cx| {
-            this.write_all(cx);
-            async {}
-        })];
+        let (filter, filter_subscription) = file_tree::new_filter(window, cx);
+        let subscriptions = vec![
+            cx.on_app_quit(|this, cx| {
+                this.write_all(cx);
+                async {}
+            }),
+            filter_subscription,
+        ];
         let mut workspace = Self {
             project: cx.new(|_| Project::open(root.clone())),
             tabs: Vec::new(),
@@ -121,6 +133,9 @@ impl Workspace {
             right_open: true,
             expanded: HashSet::new(),
             entries: Vec::new(),
+            filter,
+            card_search: HashMap::new(),
+            renaming: None,
             agent,
             focus_handle: cx.focus_handle(),
             notice: None,
@@ -381,6 +396,7 @@ impl Workspace {
         let root = self.root(cx);
         let expanded = &self.expanded;
         self.entries = project::entries(&root, &|path| expanded.contains(path));
+        self.card_search = file_tree::search_index(&root);
     }
 
     /// What the agent knows: the set, its cards and the active card.
@@ -443,30 +459,6 @@ impl Workspace {
         }
         cx.notify();
         Ok(applied)
-    }
-
-    fn new_card(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let root = self.root(cx);
-        let mut card = Card::named("New Card");
-        card.mana_cost = Some("{1}{W}".into());
-        card.type_line = Some("Creature — Human Soldier".into());
-        card.rarity = Some("common".into());
-        card.rules_text = Some("Vigilance".into());
-        card.power = Some("2".into());
-        card.toughness = Some("2".into());
-        match files::create_card(&root, &card) {
-            Ok(path) => {
-                self.refresh_entries_from(cx);
-                self.open_path(path, window, cx);
-                if let Some(tab) = self.active_card_tab().cloned() {
-                    tab.update(cx, |tab, cx| {
-                        tab.set_view(crate::card_tab::CardView::Toml, window, cx)
-                    });
-                }
-            }
-            Err(err) => self.notice = Some(format!("Couldn't create a card: {err}").into()),
-        }
-        cx.notify();
     }
 
     fn open_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {

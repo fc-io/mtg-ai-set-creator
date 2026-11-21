@@ -38,6 +38,15 @@ another folder in the same window.
 The status bar's "☰ Project" and "✦ Agent" toggle the docks too, and the
 Preview / TOML switch sits in each card tab's toolbar.
 
+### The file tree
+
+The box at the top filters the cards by name, type line and rules text
+(every word must match). The `cards` folder's "+" makes a card from a
+template with the next collector number, as `⌘N` does. A card row shows
+Duplicate (⧉), Rename (✎) and Delete (🗑) on hover, and the same in its
+right-click menu. Rename renames the file (to lowercase with underscores),
+not the card; Delete closes the tab and moves the file to the Trash.
+
 ### The set overview
 
 The overview tab shows the set's name, code and description, its numbers
@@ -61,6 +70,7 @@ crates/
     ├── project.rs       the open project (set.toml) and the file tree's rows
     ├── workspace/       the shell: docks, tabs, status bar, file watcher,
     │   ├── mod.rs       state, opening files, agent actions
+    │   ├── file_tree.rs the file tree: filter, new/duplicate/rename/delete cards
     │   └── render.rs    drawing it
     ├── card_tab.rs      a tab on a TOML file: preview/TOML views, autosave
     ├── card_preview.rs  draws a card as a printed card

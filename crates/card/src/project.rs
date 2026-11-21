@@ -159,6 +159,63 @@ pub fn set_string_field(text: &str, key: &str, value: &str) -> String {
     result
 }
 
+/// The collector number after the set's highest, zero-padded to three
+/// digits: `011` after `010`, `001` in an empty set.
+pub fn next_collector_number(root: &Path) -> String {
+    let highest = card_files(root)
+        .iter()
+        .filter_map(|path| Card::from_toml(&std::fs::read_to_string(path).ok()?).ok())
+        .filter_map(|card| {
+            let number = card.collector_number?;
+            let digits: String = number.trim().chars().take_while(char::is_ascii_digit).collect();
+            digits.parse::<u32>().ok()
+        })
+        .max()
+        .unwrap_or(0);
+    format!("{:03}", highest + 1)
+}
+
+/// A new card's file: a vanilla creature to edit, with the fields to fill
+/// in commented out.
+pub fn card_template(name: &str, collector_number: &str) -> String {
+    let string = |text: &str| toml::Value::String(text.into()).to_string();
+    format!(
+        "# A new card: see docs/card-format.md for every field.\n\
+         name = {}\n\
+         mana_cost = \"{{1}}{{W}}\"\n\
+         type_line = \"Creature — Human Soldier\"\n\
+         rarity = \"common\"\n\
+         collector_number = {}\n\
+         rules_text = \"Vigilance\"\n\
+         # flavor_text = \"\"\n\
+         # art = \"art/{}.png\"\n\
+         # art_prompt = \"\"\n\
+         power = \"2\"\n\
+         toughness = \"2\"\n",
+        string(name),
+        string(collector_number),
+        slug(name),
+    )
+}
+
+/// Renames the card file at `path` to `<slug of new_name>.toml` beside it
+/// and returns the new path; fails if another file has that name.
+pub fn rename_card_file(path: &Path, new_name: &str) -> std::io::Result<PathBuf> {
+    let stem = new_name.trim().trim_end_matches(".toml");
+    let to = path.with_file_name(format!("{}.toml", slug(stem)));
+    if to == path {
+        return Ok(to);
+    }
+    if to.exists() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            format!("{} already exists", to.file_name().unwrap_or_default().to_string_lossy()),
+        ));
+    }
+    std::fs::rename(path, &to)?;
+    Ok(to)
+}
+
 /// Writes `card` to a new file in `cards/` and returns its path.
 pub fn create_card(root: &Path, card: &Card) -> std::io::Result<PathBuf> {
     let path = new_card_path(root, &card.name);
@@ -187,6 +244,23 @@ mod tests {
         assert_eq!(card_files(dir.path()), vec![a.clone(), b]);
         let text = std::fs::read_to_string(a).unwrap();
         assert_eq!(Card::from_toml(&text).unwrap().name, "Grizzly Bears");
+    }
+
+    #[test]
+    fn templates_number_and_rename() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(next_collector_number(dir.path()), "001");
+        let path = new_card_path(dir.path(), "New Card");
+        atomic_write(&path, &card_template("New Card", "009")).unwrap();
+        let card = Card::from_toml(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(card.name, "New Card");
+        assert_eq!(card.collector_number.as_deref(), Some("009"));
+        assert_eq!(next_collector_number(dir.path()), "010");
+        let renamed = rename_card_file(&path, "Fire Drake").unwrap();
+        assert!(renamed.ends_with("cards/fire_drake.toml"));
+        assert!(!path.exists());
+        atomic_write(&path, "name = \"B\"").unwrap();
+        assert!(rename_card_file(&path, "fire_drake.toml").is_err());
     }
 
     #[test]

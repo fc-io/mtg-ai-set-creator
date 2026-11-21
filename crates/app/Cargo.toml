@@ -26,6 +26,8 @@ gpui-kit = { workspace = true, features = ["tree-sitter-toml", "test-support"] }
 notify.workspace = true
 serde_json.workspace = true
 toml.workspace = true
+# Deleting a card moves its file to the Trash.
+trash = "5"
 
 [dev-dependencies]
 tempfile.workspace = true

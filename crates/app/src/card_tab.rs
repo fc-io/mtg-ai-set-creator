@@ -107,6 +107,11 @@ impl CardTab {
         &self.path
     }
 
+    /// Points the tab at its file's new name after a rename.
+    pub fn set_path(&mut self, path: PathBuf) {
+        self.path = path;
+    }
+
     pub fn is_card(&self) -> bool {
         project::is_card_file(&self.path)
     }
