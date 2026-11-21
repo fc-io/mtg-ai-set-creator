@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Builds the app and opens a set project in it: the sample set, or the
+# folder given as the first argument.
+#
+#   script/run                    # examples/sample-set
+#   script/run ~/sets/my-set      # another set folder
+#   script/run --release          # an optimised build
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+export PATH="$HOME/.cargo/bin:$PATH"
+
+profile=()
+args=()
+for arg in "$@"; do
+  case "$arg" in
+    --release) profile=(--release) ;;
+    *) args+=("$arg") ;;
+  esac
+done
+
+project="${args[0]:-examples/sample-set}"
+cargo build ${profile[@]+"${profile[@]}"} -p app
+target="debug"
+[[ ${#profile[@]} -gt 0 ]] && target="release"
+exec "./target/$target/mtg-ai-set-creator" "$project"

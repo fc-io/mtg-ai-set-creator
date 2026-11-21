@@ -1,0 +1,62 @@
+# AGENTS.md
+
+A native Rust app on GPUI (`gpui-kit` 0.7.3) for designing Magic: The
+Gathering sets with AI. A set is a folder: `set.toml` plus one card per
+file in `cards/*.toml` (format: `docs/card-format.md`). The window is a
+Zed-style workspace (file tree left, one tab per card, agent chat right),
+modelled on `../native-forska.ai`, which has the same owner; borrow its
+patterns, but keep this repo self-contained (no path dependencies on it).
+
+See `docs/development.md` for running, shortcuts, the architecture and
+testing.
+
+## Where code goes
+
+The crates depend one way: `card` ← `app`.
+
+- `crates/card`: the model, with no GPUI. Card and set (de)serialisation,
+  mana symbols, the project folder layout, file writes, placeholder art.
+  Anything testable without a window goes here, with its unit tests.
+- `crates/app`: the binary `mtg-ai-set-creator`.
+  - Shell (docks, tabs, status bar, watcher, actions and keys):
+    `workspace/` (`mod.rs` state and behaviour, `render.rs` drawing).
+  - A tab's content: `card_tab.rs`; the printed-card look: `card_preview.rs`.
+  - The agent: `agent/` — backends implement `AgentBackend` (`agent/mod.rs`)
+    and return `AgentAction`s; they never touch the UI. A real LLM backend
+    goes in its own file under `agent/` and is chosen in `main.rs`.
+  - Colours and fonts: `theme.rs` (One Dark, as Zed and forska).
+- Card fields: add them to `Card` in `crates/card/src/card.rs` with
+  `skip_serializing_if`, document them in `docs/card-format.md`, and draw
+  them in `card_preview.rs`. Unknown fields must keep round-tripping
+  (`#[serde(flatten)] extra`); keep that test green.
+- Sample set: `examples/sample-set`. Art there is generated
+  (`gen-placeholder-art`); never add copyrighted card art.
+
+## Files save themselves
+
+Card files are the truth: tabs autosave (500 ms debounce, plus on tab
+switch, close and quit) and the watcher takes in outside changes. Don't
+add save prompts, dirty-state dialogs or manual saving.
+
+## File length
+
+Keep files under 1,000 lines (about 40 KB). An edit costs about the size
+of its file, and large tool outputs count against the agent's turn limit.
+If a change would take a file past 1,000 lines, first split it in a commit
+of its own: move whole items into child modules (`foo/mod.rs` and
+`foo/<part>.rs`, as `workspace/` is), make what they share `pub(super)`,
+and re-export so outside paths stay the same. Data files (images, sample
+TOML) are exempt.
+
+## Checking changes
+
+- `cargo build` and `cargo test` must pass, with no new warnings.
+- For UI changes, look at the result: run `script/run`, or take offscreen
+  screenshots with the `screenshot` feature (`docs/development.md`,
+  "Tests") and look at the PNGs.
+
+## Landing changes
+
+Commit straight to `main` in small, logical steps and push each one
+(`git push origin main`). Every pushed commit must build. Commit messages
+are imperative and descriptive ("Add loyalty box to the card preview").

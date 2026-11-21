@@ -1,0 +1,135 @@
+# Development
+
+## Setup
+
+Rust (edition 2024) with cargo in `~/.cargo/bin` (`export PATH="$HOME/.cargo/bin:$PATH"`
+if it isn't on your `PATH`). The app is macOS-first; GPUI also builds on
+Linux and Windows, but only macOS is tried so far.
+
+## Running
+
+```bash
+script/run                    # build and open examples/sample-set
+script/run ~/sets/my-set      # open another set folder (created if missing)
+script/run --release          # optimised build
+cargo run -p app -- <folder>  # the same by hand
+```
+
+Without an argument the binary opens `examples/sample-set` from the
+checkout it was built in. File → Open Set Folder… (`⌘O`) switches to
+another folder in the same window.
+
+## Shortcuts
+
+| Keys | Action |
+| --- | --- |
+| `⌘B` | Toggle the project panel (left dock) |
+| `⌘R` | Toggle the agent panel (right dock) |
+| `⌘E` | Toggle the card tab between Preview and TOML |
+| `⌘⇧A` | Show and focus the agent's input |
+| `⌘N` | New card (opens it in the TOML view) |
+| `⌘O` | Open a set folder |
+| `⌘W` | Close the tab |
+| `⌘⇧]` / `⌘⇧[`, `Ctrl-Tab` / `Ctrl-⇧-Tab` | Next / previous tab |
+| `⌘Q` | Quit (writes unsaved edits first) |
+
+The status bar's "☰ Project" and "✦ Agent" toggle the docks too, and the
+Preview / TOML switch sits in each card tab's toolbar.
+
+## Architecture
+
+```
+crates/
+├── card/   the model, no GPUI: Card (TOML in and out, unknown fields kept),
+│           mana symbols, the project folder, placeholder art, and the
+│           gen-placeholder-art binary
+└── app/    the GPUI binary `mtg-ai-set-creator`
+    ├── main.rs          startup, menus, window
+    ├── theme.rs         One Dark colours and fonts, after Zed (and forska)
+    ├── project.rs       the open project (set.toml) and the file tree's rows
+    ├── workspace/       the shell: docks, tabs, status bar, file watcher,
+    │   ├── mod.rs       state, opening files, agent actions
+    │   └── render.rs    drawing it
+    ├── card_tab.rs      a tab on a TOML file: preview/TOML views, autosave
+    ├── card_preview.rs  draws a card as a printed card
+    ├── agent/
+    │   ├── mod.rs       the AgentBackend trait and its context and actions
+    │   ├── stub.rs      the heuristic stand-in backend
+    │   └── panel.rs     the chat panel
+    └── screenshot.rs    scripted offscreen screenshots (feature `screenshot`)
+```
+
+`card` ← `app`: the model never depends on GPUI, so it can be tested and
+reused (a CLI, a server, an LLM tool) without a window.
+
+### Saving
+
+The files are the truth; there is no save command. A card tab writes its
+file 500 ms after the last edit (`card_tab::AUTOSAVE_DELAY`, as forska and
+Zed do), when another tab is activated, when it closes and when the app
+quits. Writes go through a temporary file and a rename
+(`card::project::atomic_write`).
+
+### Watching files
+
+The workspace watches the project folder (`notify`, recursively). Changes
+are batched for 120 ms, then the file tree is re-read, `set.toml` is
+reloaded, and open tabs take in their file's new text — unless the text
+is what the tab itself wrote, or the tab has edits not yet written, which
+win. So cards edited in another editor, by `git checkout`, or by the agent
+show at once.
+
+### The agent
+
+`agent::AgentBackend` is the seam for a real LLM:
+
+```rust
+pub trait AgentBackend: Send + Sync + 'static {
+    fn name(&self) -> &str;
+    fn reply(&self, context: AgentContext, message: String)
+        -> BoxFuture<'static, anyhow::Result<AgentReply>>;
+}
+```
+
+`reply` runs on a background thread with the set, every card and the
+active card's text (`AgentContext`), and answers with text plus
+`AgentAction`s (`CreateCard`, `UpdateCard`, `Open`) that the workspace
+applies, so a backend never touches the UI. It may write files of its own
+(generated art) under the project folder. `main.rs` picks the backend;
+today that is `StubBackend`, which understands sentences like
+"create a red creature named Ember Hound with haste, 3/2", "make it blue",
+"set power to 5", "add flying", "rename it to …", "flavor: …",
+"list cards", "open shivan" and "review this card".
+
+## Tests
+
+```bash
+cargo test                # all crates
+cargo test -p card        # the model: round-trips, unknown fields, frames, mana
+```
+
+UI checks are done by running the app. For a look without a screen (no
+screen-recording permission needed), build with the `screenshot` feature
+and script it:
+
+```bash
+cargo build -p app --features screenshot
+MTG_SCREENSHOT_STEPS="wait:1000,open:cards/shivan_dragon.toml,wait:300,shot:/tmp/a.png,wait:800,shot:/tmp/a.png,key:cmd-e,wait:300,shot:/tmp/b.png,quit" \
+  ./target/debug/mtg-ai-set-creator
+```
+
+Steps: `wait:<ms>`, `open:<path in project>`, `key:<keystroke>`,
+`type:<text>` (`_` presses enter), `click:<XxY>`, `move:`, `shot:<png>`,
+`info`, `quit` (see `crates/app/src/screenshot.rs`). Images load
+asynchronously, so take a shot twice (as above) when art matters.
+
+## Placeholder art
+
+```bash
+cargo run -p card --bin gen-placeholder-art -- examples/sample-set          # missing art only
+cargo run -p card --bin gen-placeholder-art -- examples/sample-set --force  # redraw all
+```
+
+It draws an abstract gradient in the card's frame colours for every card
+whose `art` file is missing, seeded by the card's name. The agent stub
+does the same for the cards it creates.
