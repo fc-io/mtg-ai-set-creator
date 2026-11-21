@@ -72,6 +72,10 @@ pub struct CardTab {
     /// The side the preview shows: 0 the front, 1 a double-faced card's
     /// back ([`CardTab::flip`]).
     side: usize,
+    /// The face the sidebar's art versions and card parts are for, on a
+    /// card whose faces aren't sides (a split card's halves); a
+    /// double-faced card's follows [`Self::side`] ([`CardTab::sidebar_face`]).
+    art_face: usize,
     preview_task: Option<Task<()>>,
     /// Why the editor's text doesn't parse.
     parse_error: Option<String>,
@@ -139,6 +143,7 @@ impl CardTab {
             card: None,
             preview_card: None,
             side: 0,
+            art_face: 0,
             preview_task: None,
             parse_error: None,
             view: if is_card { CardView::Preview } else { CardView::Toml },
@@ -395,7 +400,44 @@ impl CardTab {
         }
         self.side = (self.side + 1) % self.sides();
         self.view = CardView::Preview;
+        self.refresh_art_versions(cx);
         cx.notify();
+    }
+
+    /// The faces the sidebar switches between: those with art of their own
+    /// ([`Card::face_wants_art`]); just the front for most cards.
+    pub fn art_faces(&self) -> Vec<usize> {
+        let Some(card) = &self.card else { return vec![0] };
+        (0..card.face_count()).filter(|&ix| card.face_wants_art(ix)).collect()
+    }
+
+    /// The face the sidebar's art versions, "Generate art" and card parts
+    /// work on: the side the preview shows of a double-faced card, else
+    /// the face picked in the sidebar.
+    pub fn sidebar_face(&self) -> usize {
+        let faces = self.art_faces();
+        let face = match &self.card {
+            Some(card) if card.card_layout().double_faced() => self.side % card.sides().max(1),
+            _ => self.art_face,
+        };
+        if faces.contains(&face) { face } else { 0 }
+    }
+
+    /// Picks the face the sidebar works on; a double-faced card's preview
+    /// turns to it.
+    pub fn set_sidebar_face(&mut self, face: usize, cx: &mut Context<Self>) {
+        match &self.card {
+            Some(card) if card.card_layout().double_faced() => self.side = face,
+            _ => self.art_face = face,
+        }
+        self.confirm_delete = None;
+        self.refresh_art_versions(cx);
+        cx.notify();
+    }
+
+    /// The sidebar's face as a card of its own ([`Card::face`]).
+    pub(super) fn sidebar_card(&self) -> Option<Card> {
+        self.card.as_ref()?.face(self.sidebar_face())
     }
 
     /// Whether the view zooms: a card's preview or the print preview.

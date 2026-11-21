@@ -130,3 +130,16 @@ fn parts_follow_the_same_rule() {
     assert_eq!(part_deleted_text(&index, text, "template/cards/frame-Island-3.png").unwrap(), None);
     assert_eq!(part_deleted_text(&index, "name = \"Plains\"\n", "template/cards/frame-Island.png").unwrap(), None);
 }
+
+#[test]
+fn a_back_face_follows_its_deleted_art() {
+    let dir =
+        project(&["art/insectile_aberration.png", "art/insectile_aberration-2.png", "art/insectile_aberration-3.png"]);
+    let text = "name = \"Delver of Secrets\"\nlayout = \"transform\"\n\n[[faces]]\nname = \"Insectile Aberration\"\nart = \"art/insectile_aberration-2.png\"\nprinted_art = [2, 3]\n";
+    let after = art_deleted_text(dir.path(), text, "art/insectile_aberration-2.png").unwrap().unwrap();
+    assert_eq!(
+        after,
+        "name = \"Delver of Secrets\"\nlayout = \"transform\"\n\n[[faces]]\nname = \"Insectile Aberration\"\nart = \"art/insectile_aberration-3.png\"\nprinted_art = [3]\n"
+    );
+    assert_eq!(art_deleted_text(dir.path(), text, "art/delver.png").unwrap(), None);
+}

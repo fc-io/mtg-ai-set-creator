@@ -41,7 +41,7 @@ impl CardTab {
     /// versions).
     pub(super) fn refresh_parts(&mut self, cx: &mut Context<Self>) {
         let root = self.project.read(cx).root.clone();
-        let (rows, available) = match &self.card {
+        let (rows, available) = match &self.sidebar_card() {
             Some(card) => {
                 let index = PartIndex::scan(&root);
                 let rows: Vec<PartRow> = index

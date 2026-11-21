@@ -18,12 +18,13 @@
 
 use std::path::Path;
 
-use toml_edit::{DocumentMut, Item, Value};
+use toml_edit::{DocumentMut, Item, Table, Value};
 
 use crate::Card;
 use crate::art_match::ArtIndex;
 use crate::art_versions::{self, ArtVersion};
 use crate::card_parts::PartIndex;
+use crate::face_edit;
 
 /// Sets `doc[key]` to `value`, keeping the old value's comments and
 /// spacing.
@@ -45,12 +46,24 @@ fn next_number<T>(left: &[T], number: impl Fn(&T) -> u32, gone: u32) -> Option<&
 }
 
 /// The card file `text` after `deleted` (an art file, relative to the
-/// project, with `/`) goes. Call it before deleting the file.
+/// project, with `/`) goes, on every face whose art it is (a later face's
+/// lines are in its `[[faces]]` table). Call it before deleting the file.
 pub fn art_deleted_text(root: &Path, text: &str, deleted: &str) -> anyhow::Result<Option<String>> {
     let card = Card::from_toml(text)?;
-    let versions = art_versions::card_versions(root, &card);
+    let mut doc: DocumentMut = text.parse()?;
+    let mut changed = false;
+    for (ix, face) in card.face_cards().iter().enumerate() {
+        changed |= art_deleted_in(root, face, face_edit::table_mut(&mut doc, ix)?, deleted);
+    }
+    Ok(changed.then(|| doc.to_string()))
+}
+
+/// [`art_deleted_text`] for one face, `card`, whose fields are `table`;
+/// whether it changed.
+fn art_deleted_in(root: &Path, card: &Card, table: &mut Table, deleted: &str) -> bool {
+    let versions = art_versions::card_versions(root, card);
     let Some(gone) = versions.iter().find(|version| version.path == deleted) else {
-        return Ok(None);
+        return false;
     };
     let number = gone.number;
     let index = ArtIndex::cached(root);
@@ -61,48 +74,58 @@ pub fn art_deleted_text(root: &Path, text: &str, deleted: &str) -> anyhow::Resul
         .find(|file| file.path == deleted)
         .and_then(|gone| index.with_key(&gone.key).iter().find(|file| file.number == number && file.path != deleted))
         .map(|file| file.path.clone());
-    let mut doc: DocumentMut = text.parse()?;
     let mut changed = false;
-    if art_versions::explicit_art(&card) == Some(deleted) {
+    if art_versions::explicit_art(card) == Some(deleted) {
         let left: Vec<&ArtVersion> = versions.iter().filter(|version| version.path != deleted).collect();
         let next = twin
             .clone()
             .or_else(|| next_number(&left, |version| version.number, number).map(|version| version.path.clone()));
-        let by_name = art_versions::matched_versions(&index, &card)
+        let by_name = art_versions::matched_versions(&index, card)
             .into_iter()
             .find(|version| version.path != deleted)
             .map(|version| version.path);
-        match next {
-            Some(next) if Some(&next) != by_name.as_ref() => replace_value(&mut doc["art"], Value::from(next)),
+        match (next, table.get_mut("art")) {
+            (Some(next), Some(item)) if Some(&next) != by_name.as_ref() => replace_value(item, Value::from(next)),
             _ => {
-                doc.remove("art");
+                table.remove("art");
             }
         }
         changed = true;
     }
     if twin.is_none() && card.printed_art.contains(&number) {
-        if let Some(array) = doc.get_mut("printed_art").and_then(Item::as_array_mut) {
+        if let Some(array) = table.get_mut("printed_art").and_then(Item::as_array_mut) {
             array.retain(|value| value.as_integer() != Some(i64::from(number)));
             if let Some(first) = array.get_mut(0) {
                 // The first number had a space before it after a comma.
                 first.decor_mut().set_prefix("");
             }
             if array.is_empty() {
-                doc.remove("printed_art");
+                table.remove("printed_art");
             }
         }
         changed = true;
     }
-    Ok(changed.then(|| doc.to_string()))
+    changed
 }
 
 /// The card file `text` after `deleted` (a part override in
-/// `template/cards/`, relative to the project) goes. `index` is the
-/// project's [`PartIndex`] with the file still in it.
+/// `template/cards/`, relative to the project) goes, on every face that
+/// shows it. `index` is the project's [`PartIndex`] with the file still
+/// in it.
 pub fn part_deleted_text(index: &PartIndex, text: &str, deleted: &str) -> anyhow::Result<Option<String>> {
     let card = Card::from_toml(text)?;
+    let mut doc: DocumentMut = text.parse()?;
+    let mut changed = false;
+    for (ix, face) in card.face_cards().iter().enumerate() {
+        changed |= part_deleted_in(index, face, face_edit::table_mut(&mut doc, ix)?, deleted);
+    }
+    Ok(changed.then(|| doc.to_string()))
+}
+
+/// [`part_deleted_text`] for one face; whether it changed.
+fn part_deleted_in(index: &PartIndex, card: &Card, table: &mut Table, deleted: &str) -> bool {
     let Some(file) = index.files.iter().find(|file| file.path == deleted) else {
-        return Ok(None);
+        return false;
     };
     let (part, number) = (file.part.clone(), file.number);
     let twin = index
@@ -110,31 +133,30 @@ pub fn part_deleted_text(index: &PartIndex, text: &str, deleted: &str) -> anyhow
         .iter()
         .any(|other| other.part == part && other.key == file.key && other.number == number && other.path != deleted);
     if twin || card.parts.get(&part) != Some(&number) {
-        return Ok(None);
+        return false;
     }
-    let Some((_, versions)) = index.for_card(&card).into_iter().find(|(name, _)| *name == part) else {
-        return Ok(None);
+    let Some((_, versions)) = index.for_card(card).into_iter().find(|(name, _)| *name == part) else {
+        return false;
     };
     let left: Vec<u32> = versions.iter().map(|file| file.number).filter(|n| *n != number).collect();
     let next = next_number(&left, |n| *n, number).copied();
-    let mut doc: DocumentMut = text.parse()?;
-    let Some(table) = doc.get_mut("parts").and_then(|item| item.as_table_like_mut()) else {
-        return Ok(None);
+    let Some(parts) = table.get_mut("parts").and_then(|item| item.as_table_like_mut()) else {
+        return false;
     };
     match next {
         Some(next) if Some(next) != left.first().copied() => {
-            if let Some(item) = table.get_mut(&part) {
+            if let Some(item) = parts.get_mut(&part) {
                 replace_value(item, Value::from(i64::from(next)));
             }
         }
         _ => {
-            table.remove(&part);
-            if table.is_empty() {
-                doc.remove("parts");
+            parts.remove(&part);
+            if parts.is_empty() {
+                table.remove("parts");
             }
         }
     }
-    Ok(Some(doc.to_string()))
+    true
 }
 
 #[cfg(test)]

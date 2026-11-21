@@ -13,6 +13,7 @@ use std::path::Path;
 
 use crate::Card;
 use crate::art_match::{self, ArtIndex};
+use crate::face_edit;
 use crate::project::{ART_DIR, slug};
 
 /// The file extensions art can have, as the preview loads them.
@@ -228,48 +229,41 @@ pub fn card_version_path(root: &Path, card: &Card, number: u32) -> String {
     numbered_path(&version_base(root, card), number, "png")
 }
 
-/// The card file `text` showing version `path` of its art: without an
-/// `art` line when `path` is the version it shows by name anyway (its
-/// lowest matched version), else with `art = path`. Only that line
-/// changes.
-pub fn use_art_text(root: &Path, text: &str, path: &str) -> anyhow::Result<String> {
-    let card = Card::from_toml(text)?;
-    let mut doc: toml_edit::DocumentMut = text.parse()?;
+/// Face `face` (0 the front) of the card file `text`, as a card of its own.
+fn face_of(text: &str, face: usize) -> anyhow::Result<Card> {
+    Card::from_toml(text)?.face(face).ok_or_else(|| anyhow::anyhow!("the card has no face {}", face + 1))
+}
+
+/// The card file `text` showing version `path` of face `face`'s art (0
+/// the front, else its `[[faces]]` table): without an `art` line when
+/// `path` is the version it shows by name anyway (its lowest matched
+/// version), else with `art = path`. Only that line changes.
+pub fn use_art_text(root: &Path, text: &str, face: usize, path: &str) -> anyhow::Result<String> {
+    let card = face_of(text, face)?;
     let by_name = matched_versions(&ArtIndex::cached(root), &card).into_iter().next();
-    if by_name.is_some_and(|version| version.path == path) {
-        doc.remove("art");
-        Ok(doc.to_string())
-    } else {
-        Ok(crate::project::set_string_field(text, "art", path))
+    let by_name = by_name.is_some_and(|version| version.path == path);
+    if face == 0 && !by_name {
+        // A new line goes after the other top-level fields.
+        return Ok(crate::project::set_string_field(text, "art", path));
     }
+    let mut doc: toml_edit::DocumentMut = text.parse()?;
+    let table = face_edit::table_mut(&mut doc, face)?;
+    if by_name {
+        table.remove("art");
+    } else {
+        face_edit::set_value(table, "art", path);
+    }
+    Ok(doc.to_string())
 }
 
 /// The card file `text` with new art `path` as both the art shown and the
 /// art printed of face `face` (0 the front), for a face that had no real
-/// art. The front: [`use_art_text`], and no `printed_art`, which could
-/// only name placeholders. A later face: the same `art` rule in its
-/// `[[faces]]` table, against the versions matching the face's name.
+/// art: [`use_art_text`], and no `printed_art`, which could only name
+/// placeholders.
 pub fn adopt_art_text(root: &Path, text: &str, face: usize, path: &str) -> anyhow::Result<String> {
-    if face > 0 {
-        let card = Card::from_toml(text)?;
-        let face_card = card.face(face).ok_or_else(|| anyhow::anyhow!("the card has no face {}", face + 1))?;
-        let by_name = matched_versions(&ArtIndex::cached(root), &face_card).into_iter().next();
-        let mut doc: toml_edit::DocumentMut = text.parse()?;
-        let table = doc
-            .get_mut("faces")
-            .and_then(toml_edit::Item::as_array_of_tables_mut)
-            .and_then(|faces| faces.get_mut(face - 1))
-            .ok_or_else(|| anyhow::anyhow!("the card has no face {}", face + 1))?;
-        if by_name.is_some_and(|version| version.path == path) {
-            table.remove("art");
-        } else {
-            table.insert("art", toml_edit::value(path));
-        }
-        return Ok(doc.to_string());
-    }
-    let text = use_art_text(root, text, path)?;
+    let text = use_art_text(root, text, face, path)?;
     let mut doc: toml_edit::DocumentMut = text.parse()?;
-    if doc.remove("printed_art").is_none() {
+    if face_edit::table_mut(&mut doc, face)?.remove("printed_art").is_none() {
         return Ok(text);
     }
     Ok(doc.to_string())
@@ -283,12 +277,12 @@ pub fn printed_numbers(card: &Card, versions: &[ArtVersion]) -> Vec<u32> {
     if printed.is_empty() { primary_number(card, versions).into_iter().collect() } else { printed }
 }
 
-/// The card file `text` with version `number` printed or not, toggled:
-/// `printed_art` lists the versions in order, and is left out when it
-/// would only hold the version shown (the default). `None` when that
-/// would leave nothing to print.
-pub fn toggle_printed_text(root: &Path, text: &str, number: u32) -> anyhow::Result<Option<String>> {
-    let card = Card::from_toml(text)?;
+/// The card file `text` with version `number` of face `face`'s art
+/// printed or not, toggled: `printed_art` (in the face's table) lists the
+/// versions in order, and is left out when it would only hold the version
+/// shown (the default). `None` when that would leave nothing to print.
+pub fn toggle_printed_text(root: &Path, text: &str, face: usize, number: u32) -> anyhow::Result<Option<String>> {
+    let card = face_of(text, face)?;
     let versions = card_versions(root, &card);
     let mut printed = printed_numbers(&card, &versions);
     match printed.iter().position(|n| *n == number) {
@@ -302,21 +296,12 @@ pub fn toggle_printed_text(root: &Path, text: &str, number: u32) -> anyhow::Resu
     }
     printed.sort_unstable();
     let mut doc: toml_edit::DocumentMut = text.parse()?;
+    let table = face_edit::table_mut(&mut doc, face)?;
     if printed == primary_number(&card, &versions).into_iter().collect::<Vec<_>>() {
-        doc.remove("printed_art");
+        table.remove("printed_art");
     } else {
         let array: toml_edit::Array = printed.iter().map(|n| i64::from(*n)).collect();
-        match doc.get_mut("printed_art") {
-            Some(toml_edit::Item::Value(old)) => {
-                let decor = old.decor().clone();
-                let mut new = toml_edit::Value::Array(array);
-                *new.decor_mut() = decor;
-                *old = new;
-            }
-            _ => {
-                doc.insert("printed_art", toml_edit::value(array));
-            }
-        }
+        face_edit::set_value(table, "printed_art", array);
     }
     Ok(Some(doc.to_string()))
 }

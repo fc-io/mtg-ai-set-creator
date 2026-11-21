@@ -206,12 +206,13 @@ impl Workspace {
             let pending: Vec<PendingArt> = self
                 .art_jobs
                 .iter()
-                // The sidebar shows the front's versions.
-                .filter(|job| job.card == path && job.face == 0)
+                // The sidebar shows those of the face it is on.
+                .filter(|job| job.card == path)
                 .flat_map(|job| {
                     let error = job.error.clone();
                     job.targets.iter().map(move |target| PendingArt {
                         job: job.id,
+                        face: job.face,
                         target: target.clone(),
                         error: error.clone(),
                     })

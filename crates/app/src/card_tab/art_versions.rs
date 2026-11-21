@@ -33,6 +33,8 @@ impl Global for ArtBackendName {}
 #[derive(Clone, Debug, PartialEq)]
 pub struct PendingArt {
     pub job: usize,
+    /// The face it is for (0 the front).
+    pub face: usize,
     /// The file it will be, relative to the project.
     pub target: String,
     /// Why its job failed.
@@ -274,9 +276,11 @@ impl CardTab {
     /// disk again, after the card changed or files appeared in its folders.
     pub fn refresh_art_versions(&mut self, cx: &mut Context<Self>) {
         let root = self.project.read(cx).root.clone();
-        let (versions, lints) = match &self.card {
-            Some(card) => (art_versions::card_versions(&root, card), card::lint::art::card_art_lints(&root, card)),
-            None => (Vec::new(), Vec::new()),
+        let (versions, lints) = match (&self.card, self.sidebar_card()) {
+            (Some(card), Some(face)) => {
+                (art_versions::card_versions(&root, &face), card::lint::art::card_art_lints(&root, card))
+            }
+            _ => (Vec::new(), Vec::new()),
         };
         if versions != self.art_versions || lints != self.art_lints {
             self.art_versions = versions;
@@ -289,13 +293,15 @@ impl CardTab {
     pub(super) fn render_art_versions(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
         let root = self.project.read(cx).root.clone();
-        let (shown, printed) = match &self.card {
+        let (shown, printed) = match &self.sidebar_card() {
             Some(card) => (
                 art_versions::primary_number(card, &self.art_versions),
                 art_versions::printed_numbers(card, &self.art_versions),
             ),
             None => (None, Vec::new()),
         };
+        let face = self.sidebar_face();
+        let pending_art: Vec<&PendingArt> = self.pending_art.iter().filter(|pending| pending.face == face).collect();
         let thumbs = self.art_versions.iter().map(|&ArtVersion { number, ref path }| {
             let active = shown == Some(number);
             let is_printed = printed.contains(&number);
@@ -340,10 +346,10 @@ impl CardTab {
         });
         let thumbs: Vec<AnyElement> = thumbs.collect();
         let confirm = self.delete_confirm(self.art_versions.iter().map(|version| version.path.as_str()), cx);
-        let pending: Vec<_> = self.pending_art.iter().map(|pending| self.render_pending_art(pending, cx)).collect();
+        let pending: Vec<_> = pending_art.iter().map(|pending| self.render_pending_art(pending, cx)).collect();
         // One message per failed job.
         let mut errors: Vec<(usize, SharedString)> =
-            self.pending_art.iter().filter_map(|pending| Some((pending.job, pending.error.clone()?))).collect();
+            pending_art.iter().filter_map(|pending| Some((pending.job, pending.error.clone()?))).collect();
         errors.dedup_by_key(|(job, _)| *job);
         let backend = cx.try_global::<ArtBackendName>().map(|name| name.0.clone()).unwrap_or_default();
         div()
@@ -364,7 +370,7 @@ impl CardTab {
             .children(errors.into_iter().map(|(_, error)| {
                 div().mx_2().mb_1().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.error).child(error)
             }))
-            .when(self.art_versions.is_empty() && self.pending_art.is_empty(), |el| {
+            .when(self.art_versions.is_empty() && pending_art.is_empty(), |el| {
                 el.child(
                     div()
                         .px_2()

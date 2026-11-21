@@ -159,21 +159,22 @@ fn edits_only_the_art_lines() {
     let text = "# Bolt\nname = \"Lightning Bolt\" # the classic\nart = \"art/lightning_bolt.png\"\nrules_text = \"Deal 3.\"\n\n[ai]\nnote = \"x\"\n";
 
     // Showing v2 sets `art`; v1, the default by name, removes it.
-    let v2 = use_art_text(root, text, "art/Lightning Bolt – 2.png").unwrap();
+    let v2 = use_art_text(root, text, 0, "art/Lightning Bolt – 2.png").unwrap();
     assert!(v2.contains("art = \"art/Lightning Bolt – 2.png\"\n"), "{v2}");
-    let v1 = use_art_text(root, &v2, "art/lightning_bolt.png").unwrap();
+    let v1 = use_art_text(root, &v2, 0, "art/lightning_bolt.png").unwrap();
     assert!(!v1.contains("art ="), "{v1}");
     assert!(v1.contains("name = \"Lightning Bolt\" # the classic\n"));
 
     // Printing v3 too, then v1 off, then v3 off (nothing left: refused).
-    let both = toggle_printed_text(root, text, 3).unwrap().unwrap();
+    let both = toggle_printed_text(root, text, 0, 3).unwrap().unwrap();
     assert!(both.contains("printed_art = [1, 3]\n"), "{both}");
     assert!(both.ends_with("[ai]\nnote = \"x\"\n"), "{both}");
-    let three = toggle_printed_text(root, &both, 1).unwrap().unwrap();
+    let three = toggle_printed_text(root, &both, 0, 1).unwrap().unwrap();
     assert!(three.contains("printed_art = [3]\n"), "{three}");
-    assert_eq!(toggle_printed_text(root, &three, 3).unwrap(), None);
+    assert_eq!(toggle_printed_text(root, &three, 0, 3).unwrap(), None);
     // Back to just the version shown: the default, so no line.
-    let back = toggle_printed_text(root, &toggle_printed_text(root, &three, 1).unwrap().unwrap(), 3).unwrap().unwrap();
+    let back =
+        toggle_printed_text(root, &toggle_printed_text(root, &three, 0, 1).unwrap().unwrap(), 0, 3).unwrap().unwrap();
     assert!(!back.contains("printed_art"), "{back}");
     let card = Card::from_toml(&both).unwrap();
     assert_eq!(printed_numbers(&card, &card_versions(root, &card)), [1, 3]);
@@ -205,4 +206,28 @@ fn adopted_face_art_goes_in_the_face_table() {
     let first = adopt_art_text(root, text, 1, "art/insectile_aberration.png").unwrap();
     assert!(!first.contains("art ="), "{first}");
     assert!(adopt_art_text(root, text, 2, "art/x.png").is_err());
+}
+
+#[test]
+fn face_edits_touch_only_the_face_table() {
+    let dir = project(&["art/insectile_aberration.png", "art/insectile_aberration-2.png", "art/delver_of_secrets.png"]);
+    let root = dir.path();
+    let text = "name = \"Delver of Secrets\" # front\nlayout = \"transform\"\n\n[[faces]]\nname = \"Insectile Aberration\"\nrules_text = \"Flying\"\n\n[[faces]]\nname = \"Third\"\n";
+    let v2 = use_art_text(root, text, 1, "art/insectile_aberration-2.png").unwrap();
+    assert!(
+        v2.contains("rules_text = \"Flying\"\nart = \"art/insectile_aberration-2.png\"\n\n[[faces]]\nname = \"Third\""),
+        "{v2}"
+    );
+    assert_eq!(use_art_text(root, &v2, 1, "art/insectile_aberration.png").unwrap(), text);
+    let both = toggle_printed_text(root, text, 1, 2).unwrap().unwrap();
+    assert!(both.contains("rules_text = \"Flying\"\nprinted_art = [1, 2]\n\n[[faces]]"), "{both}");
+    let card = Card::from_toml(&both).unwrap();
+    assert!(card.printed_art.is_empty());
+    assert_eq!(card.faces[0].printed_art, [1, 2]);
+    assert_eq!(printed_art(root, &card.face(1).unwrap()).len(), 2);
+    assert_eq!(
+        toggle_printed_text(root, &toggle_printed_text(root, &both, 1, 2).unwrap().unwrap(), 1, 1).unwrap(),
+        None
+    );
+    assert!(toggle_printed_text(root, text, 3, 1).is_err());
 }

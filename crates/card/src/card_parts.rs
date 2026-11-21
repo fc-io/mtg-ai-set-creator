@@ -207,29 +207,35 @@ pub fn new_part_path(index: &PartIndex, card: &Card, part: &str, ext: &str) -> S
     }
 }
 
-/// The card file `text` showing version `number` of `part`: `[parts]`
+/// The card file `text` showing version `number` of `part` on face
+/// `face` (0 the front, whose overrides match its name; a later face's
+/// match the face's name): `[parts]` (`[faces.parts]` for a later face)
 /// gets `part = number`, or loses it when `number` is the lowest version
 /// (shown anyway; the table goes when it empties). Only that changes.
-pub fn use_part_text(index: &PartIndex, text: &str, part: &str, number: u32) -> anyhow::Result<String> {
-    let card = Card::from_toml(text)?;
+pub fn use_part_text(index: &PartIndex, text: &str, face: usize, part: &str, number: u32) -> anyhow::Result<String> {
+    let card = Card::from_toml(text)?.face(face).ok_or_else(|| anyhow::anyhow!("the card has no face {}", face + 1))?;
     let lowest = index
         .for_card(&card)
         .into_iter()
         .find(|(name, _)| name == part)
         .and_then(|(_, versions)| versions.first().map(|file| file.number));
     let mut doc: toml_edit::DocumentMut = text.parse()?;
+    let table = crate::face_edit::table_mut(&mut doc, face)?;
     if lowest == Some(number) {
-        if let Some(table) = doc.get_mut("parts").and_then(|item| item.as_table_like_mut()) {
-            table.remove(part);
-            if table.is_empty() {
-                doc.remove("parts");
+        if let Some(parts) = table.get_mut("parts").and_then(|item| item.as_table_like_mut()) {
+            parts.remove(part);
+            if parts.is_empty() {
+                table.remove("parts");
             }
         }
     } else {
-        if !doc.contains_key("parts") {
-            doc.insert("parts", toml_edit::Item::Table(toml_edit::Table::new()));
+        if !table.contains_key("parts") {
+            let mut parts = toml_edit::Table::new();
+            // After the face's own fields, as `[parts]` / `[faces.parts]`.
+            parts.set_implicit(false);
+            table.insert("parts", toml_edit::Item::Table(parts));
         }
-        doc["parts"][part] = toml_edit::value(i64::from(number));
+        table["parts"][part] = toml_edit::value(i64::from(number));
     }
     Ok(doc.to_string())
 }

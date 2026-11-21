@@ -101,10 +101,27 @@ fn new_paths_and_choosing_versions() {
     write(root, "frame-Jace the Mind Sculptor-2.png");
     let index = PartIndex::scan(root);
     let text = "name = \"Jace, the Mind Sculptor\"\nmystery = 1 # kept\n";
-    let two = use_part_text(&index, text, "frame", 2).unwrap();
+    let two = use_part_text(&index, text, 0, "frame", 2).unwrap();
     assert!(two.contains("mystery = 1 # kept"), "{two}");
     assert_eq!(Card::from_toml(&two).unwrap().parts.get("frame"), Some(&2));
-    let back = use_part_text(&index, &two, "frame", 1).unwrap();
+    let back = use_part_text(&index, &two, 0, "frame", 1).unwrap();
     assert!(!back.contains("parts"), "{back}");
     assert_eq!(back, text);
+}
+
+#[test]
+fn a_later_face_chooses_its_own_parts() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "frame-Insectile Aberration.png");
+    write(root, "frame-Insectile Aberration-2.png");
+    let index = PartIndex::scan(root);
+    let text = "name = \"Delver of Secrets\"\nlayout = \"transform\"\n\n[[faces]]\nname = \"Insectile Aberration\"\n\n[[faces]]\nname = \"Third\"\n";
+    let two = use_part_text(&index, text, 1, "frame", 2).unwrap();
+    let card = Card::from_toml(&two).unwrap();
+    assert!(card.parts.is_empty(), "{two}");
+    assert_eq!(card.faces[0].parts.get("frame"), Some(&2), "{two}");
+    assert_eq!(card.faces[1].name, "Third", "{two}");
+    assert_eq!(index.shown(&card.face(1).unwrap())[0].1.number, 2);
+    assert_eq!(use_part_text(&index, &two, 1, "frame", 1).unwrap(), text);
 }

@@ -17,6 +17,8 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let path = tab.read(cx).path().to_path_buf();
+        // Art and part commands work on the face the sidebar is on.
+        let face = tab.read(cx).sidebar_face();
         match command {
             CardCommand::ToggleView => self.toggle_card_view(&ToggleCardView, window, cx),
             CardCommand::ZoomIn => self.zoom_preview(zoom::zoomed_in, cx),
@@ -31,17 +33,17 @@ impl Workspace {
             CardCommand::Delete => self.delete_card(path, window, cx),
             CardCommand::ExportImage => self.export_card_image(&tab, cx),
             CardCommand::OpenOverview => self.open_overview(window, cx),
-            CardCommand::UseArt(art) => self.use_art(&tab, art, window, cx),
-            CardCommand::TogglePrintedArt(number) => self.toggle_printed_art(&tab, *number, window, cx),
-            CardCommand::AddArtVersion => self.add_art_version(&tab, window, cx),
+            CardCommand::UseArt(art) => self.use_art(&tab, face, art, window, cx),
+            CardCommand::TogglePrintedArt(number) => self.toggle_printed_art(&tab, face, *number, window, cx),
+            CardCommand::AddArtVersion => self.add_art_version(&tab, face, window, cx),
             CardCommand::GenerateArt(n) => {
-                if let Err(err) = self.generate_art(&path, *n, window, cx) {
+                if let Err(err) = self.generate_face_art(&path, face, *n, window, cx) {
                     self.notice = Some(format!("{err:#}").into());
                 }
                 cx.notify();
             }
-            CardCommand::UsePart(part, number) => self.use_part(&tab, part, *number, window, cx),
-            CardCommand::OverridePart(part) => self.override_part(&tab, part, window, cx),
+            CardCommand::UsePart(part, number) => self.use_part(&tab, face, part, *number, window, cx),
+            CardCommand::OverridePart(part) => self.override_part(&tab, face, part, window, cx),
             CardCommand::DropArtJob(id) => self.drop_art_job(*id, window, cx),
             CardCommand::DeleteFile(file) => {
                 let file = self.root(cx).join(file);
@@ -75,11 +77,12 @@ impl Workspace {
         }
     }
 
-    /// Makes `art` the art the tab's card shows, changing only its `art`
-    /// line (removing it when `art` is the card's art by name anyway).
-    fn use_art(&mut self, tab: &Entity<CardTab>, art: &str, window: &mut Window, cx: &mut Context<Self>) {
+    /// Makes `art` the art face `face` of the tab's card shows, changing
+    /// only its `art` line (removing it when `art` is the face's art by
+    /// name anyway).
+    fn use_art(&mut self, tab: &Entity<CardTab>, face: usize, art: &str, window: &mut Window, cx: &mut Context<Self>) {
         let root = self.root(cx);
-        match art_versions::use_art_text(&root, &tab.read(cx).text(cx), art) {
+        match art_versions::use_art_text(&root, &tab.read(cx).text(cx), face, art) {
             Ok(text) => tab.update(cx, |tab, cx| tab.set_text(&text, window, cx)),
             Err(err) => {
                 self.notice = Some(format!("Fix the card's TOML first: {err}").into());
@@ -88,11 +91,18 @@ impl Workspace {
         }
     }
 
-    /// Prints version `number` of the tab's card's art, or stops printing
-    /// it, changing only its `printed_art` line.
-    fn toggle_printed_art(&mut self, tab: &Entity<CardTab>, number: u32, window: &mut Window, cx: &mut Context<Self>) {
+    /// Prints version `number` of face `face`'s art, or stops printing it,
+    /// changing only its `printed_art` line.
+    fn toggle_printed_art(
+        &mut self,
+        tab: &Entity<CardTab>,
+        face: usize,
+        number: u32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let root = self.root(cx);
-        match art_versions::toggle_printed_text(&root, &tab.read(cx).text(cx), number) {
+        match art_versions::toggle_printed_text(&root, &tab.read(cx).text(cx), face, number) {
             Ok(Some(text)) => tab.update(cx, |tab, cx| tab.set_text(&text, window, cx)),
             Ok(None) => self.notice = Some("A card prints at least one version of its art".into()),
             Err(err) => self.notice = Some(format!("Fix the card's TOML first: {err}").into()),
@@ -100,12 +110,11 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Copies the card's art to its next version (named so it matches the
-    /// card: `card::art_versions::version_base`) and makes that the card's
-    /// art; without art, draws a placeholder. This is where a generated
-    /// image will go.
-    fn add_art_version(&mut self, tab: &Entity<CardTab>, window: &mut Window, cx: &mut Context<Self>) {
-        let Ok(card) = Card::from_toml(&tab.read(cx).text(cx)) else {
+    /// Copies face `face`'s art to its next version (named so it matches
+    /// the face: `card::art_versions::version_base`) and makes that the
+    /// face's art; without art, draws a placeholder.
+    fn add_art_version(&mut self, tab: &Entity<CardTab>, face: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(card) = Card::from_toml(&tab.read(cx).text(cx)).ok().and_then(|card| card.face(face)) else {
             self.notice = Some("Fix the card's TOML before adding art".into());
             cx.notify();
             return;
@@ -122,25 +131,26 @@ impl Workspace {
         match result {
             Ok(()) => {
                 self.notice = Some(format!("Added {next}").into());
-                self.use_art(tab, &next, window, cx);
+                self.use_art(tab, face, &next, window, cx);
             }
             Err(err) => self.notice = Some(format!("Couldn't add a version: {err:#}").into()),
         }
         cx.notify();
     }
 
-    /// Shows version `number` of the card's override of `part`, changing
-    /// only its `[parts]` table.
+    /// Shows version `number` of face `face`'s override of `part`,
+    /// changing only its `[parts]` table.
     fn use_part(
         &mut self,
         tab: &Entity<CardTab>,
+        face: usize,
         part: &str,
         number: u32,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let index = PartIndex::scan(&self.root(cx));
-        match card_parts::use_part_text(&index, &tab.read(cx).text(cx), part, number) {
+        match card_parts::use_part_text(&index, &tab.read(cx).text(cx), face, part, number) {
             Ok(text) => tab.update(cx, |tab, cx| tab.set_text(&text, window, cx)),
             Err(err) => {
                 self.notice = Some(format!("Fix the card's TOML first: {err}").into());
@@ -149,11 +159,18 @@ impl Workspace {
         }
     }
 
-    /// Copies `part` as the card shows it (its override, else the set's
-    /// template file, else the default's) to the card's next version of it,
-    /// `template/cards/<part>-<Card Name>[-N].<ext>`, and shows that.
-    fn override_part(&mut self, tab: &Entity<CardTab>, part: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let Ok(card) = Card::from_toml(&tab.read(cx).text(cx)) else {
+    /// Copies `part` as face `face` shows it (its override, else the set's
+    /// template file, else the default's) to the face's next version of
+    /// it, `template/cards/<part>-<Face Name>[-N].<ext>`, and shows that.
+    fn override_part(
+        &mut self,
+        tab: &Entity<CardTab>,
+        face: usize,
+        part: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(card) = Card::from_toml(&tab.read(cx).text(cx)).ok().and_then(|card| card.face(face)) else {
             self.notice = Some("Fix the card's TOML before overriding a part".into());
             cx.notify();
             return;
@@ -174,7 +191,7 @@ impl Workspace {
                 self.notice = Some(format!("Added {rel}: edit it to change this card's {part}").into());
                 let number = PartIndex::scan(&root).files.iter().find(|file| file.path == rel).map(|file| file.number);
                 if let Some(number) = number {
-                    self.use_part(tab, part, number, window, cx);
+                    self.use_part(tab, face, part, number, window, cx);
                 }
                 tab.update(cx, |tab, cx| tab.refresh_art_versions(cx));
             }

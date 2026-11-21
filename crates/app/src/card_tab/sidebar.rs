@@ -2,10 +2,12 @@
 //! card's lints with their fixes ([`super::lints`]), the commands that
 //! work on the card, each with its shortcut, and the
 //! versions of its art ([`super::art_versions`]) and its template part
-//! overrides ([`super::card_parts`]). A click emits a
+//! overrides ([`super::card_parts`]), for the face picked under "Face" on
+//! a card with more faces that have art. A click emits a
 //! [`CardCommand`], which the workspace carries out. Whether it is open is
 //! shared by every card tab ([`SidebarOpen`], `⌘⇧K`); the TOML view hides it.
 
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -145,9 +147,82 @@ impl CardTab {
             .child(self.section("View", view, cx))
             .child(self.section("Card", card, cx))
             .child(self.section("Agent", agent, cx))
+            .children(self.render_face_switcher(cx))
             .child(self.render_art_versions(cx))
             .child(self.render_card_parts(cx))
             .child(self.render_history(cx))
+    }
+
+    /// "Face": a button per face with art of its own (Front / Back for a
+    /// double-faced card, else the faces' names), the one the art versions
+    /// and card parts below are for selected; it follows the preview's
+    /// Flip. `None` for a card with one such face.
+    fn render_face_switcher(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let card = self.card.as_ref()?;
+        let faces = self.art_faces();
+        if faces.len() < 2 {
+            return None;
+        }
+        let colors = theme::colors(cx);
+        let current = self.sidebar_face();
+        let sides = card.card_layout().double_faced() && faces.len() == 2;
+        let buttons = faces.into_iter().map(|ix| {
+            let name = card::face_edit::label(card, ix);
+            let label: SharedString = match (sides, ix) {
+                (true, 0) => "Front".into(),
+                (true, _) => "Back".into(),
+                _ => name.clone().into(),
+            };
+            let selected = ix == current;
+            div()
+                .id(("sidebar-face", ix))
+                .flex_1()
+                .min_w_0()
+                .px_1()
+                .py(px(2.))
+                .rounded(px(4.))
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .text_ellipsis()
+                .text_center()
+                .text_size(theme::TEXT_UI_SM_SIZE)
+                .text_color(if selected { colors.text } else { colors.text_muted })
+                .when(selected, |el| el.bg(colors.ghost_element_selected))
+                .when(!selected, |el| el.hover(|el| el.bg(colors.ghost_element_hover)).cursor_pointer())
+                .tooltip(move |window, cx| Tooltip::new(name.clone()).build(window, cx))
+                .on_click(cx.listener(move |this, _, _, cx| this.set_sidebar_face(ix, cx)))
+                .child(label)
+        });
+        let name = card::face_edit::label(card, current);
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .px_1()
+                .child(section_header("Face", cx))
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .gap(px(2.))
+                        .mx_1()
+                        .p(px(2.))
+                        .rounded(px(6.))
+                        .bg(colors.element_background)
+                        .border_1()
+                        .border_color(colors.border_variant)
+                        .children(buttons),
+                )
+                .child(
+                    div()
+                        .px_2()
+                        .pt_1()
+                        .text_size(theme::TEXT_UI_SM_SIZE)
+                        .text_color(colors.text_placeholder)
+                        .child(format!("Art and parts below: {name}")),
+                )
+                .into_any_element(),
+        )
     }
 
     fn section<const N: usize>(

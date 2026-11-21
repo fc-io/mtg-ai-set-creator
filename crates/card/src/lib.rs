@@ -21,6 +21,7 @@ pub mod cockatrice;
 pub mod deleted;
 pub mod design;
 pub mod diff;
+pub mod face_edit;
 pub mod faces;
 pub mod filter;
 pub mod history;

@@ -27,6 +27,9 @@ pub struct Face {
     /// face ([`crate::art_versions`]), as for any card.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub art: Option<String>,
+    /// The versions of the face's art printed, as the card's `printed_art`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub printed_art: Vec<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub art_prompt: Option<String>,
     /// Left out, the card's.
@@ -44,6 +47,10 @@ pub struct Face {
     pub loyalty: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "string_or_number")]
     pub defense: Option<String>,
+    /// The face's part override versions, as the card's `[parts]`
+    /// (`[faces.parts]` under its `[[faces]]`).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub parts: std::collections::BTreeMap<String, u32>,
     /// Fields this version doesn't know, kept as they were.
     #[serde(flatten)]
     pub extra: toml::Table,
@@ -200,7 +207,7 @@ impl Card {
             color,
             type_line: face.type_line.clone(),
             art: face.art.clone(),
-            printed_art: Vec::new(),
+            printed_art: face.printed_art.clone(),
             card_image: None,
             art_prompt: face.art_prompt.clone(),
             artist: face.artist.clone().or_else(|| self.artist.clone()),
@@ -210,7 +217,7 @@ impl Card {
             toughness: face.toughness.clone(),
             loyalty: face.loyalty.clone(),
             defense: face.defense.clone(),
-            parts: Default::default(),
+            parts: face.parts.clone(),
             faces: Vec::new(),
             extra: Default::default(),
             ..self.clone()
