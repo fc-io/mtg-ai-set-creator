@@ -104,8 +104,8 @@ pub fn set_code(name: &str) -> String {
 }
 
 /// Makes `dir` a set project: `set.toml` (named `name`, or after the
-/// folder), `cards/`, `art/`, and the default card template in
-/// `template/`, for the user to change. Files already there are kept.
+/// folder), `cards/`, `art/`, `pickorder.toml`, and the default card
+/// template in `template/`, for the user to change. Files already there are kept.
 /// Returns the files and folders it made.
 pub fn init(dir: &Path, name: Option<&str>, code: Option<&str>) -> anyhow::Result<Vec<PathBuf>> {
     let mut made = Vec::new();
@@ -129,6 +129,10 @@ pub fn init(dir: &Path, name: Option<&str>, code: Option<&str>) -> anyhow::Resul
             std::fs::create_dir_all(&path)?;
             made.push(path);
         }
+    }
+    let pick_order = card::pickorder::path(dir);
+    if !pick_order.exists() {
+        made.push(card::pickorder::create(dir)?);
     }
     made.extend(eject_template(dir)?);
     Ok(made)
@@ -183,6 +187,7 @@ mod tests {
         let set = card::project::load_set(&root).unwrap();
         assert_eq!((set.name.as_str(), set.code.as_str()), ("Glass Kingdoms", "GK"));
         assert!(root.join("cards").is_dir() && root.join("art").is_dir());
+        assert!(card::pickorder::path(&root).is_file());
         assert!(root.join("template/template.toml").is_file());
         assert!(root.join("template/frames/r/frame.png").is_file());
         // Again: nothing to do, and an edited file stays.

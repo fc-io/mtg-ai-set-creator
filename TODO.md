@@ -6,8 +6,7 @@ note what's left of it.
 
 ## Now
 
-- **Replaceable card parts**: a project `assets/` folder whose images
-  replace the renderer's frame parts, set up when a project is created.
+(Nothing in progress.)
 
 ## Later
 
@@ -23,8 +22,7 @@ note what's left of it.
 - Set design follow-ups: per-archetype common targets (not only a count),
   a lint for colour-pie breaks, the keyword order beyond the common
   evergreen pairs, and "Fill skeleton gaps" in rounds past five cards.
-- Printing follow-ups: call `card::pickorder::create` from project
-  creation ("New Set"/`init`) once that lands; use the pick order in a
+- Printing follow-ups: use the pick order in a
   booster/draft tool if one comes; a 2-up/4-up or poker-size option; CMYK
   or an ICC profile for print shops.
 - Art follow-ups: try the OpenAI and fal.ai backends with real keys (only
@@ -37,6 +35,17 @@ note what's left of it.
   leaves the placeholder art of the cards it created and the art versions
   it generated; a history view for `set.toml` and the whole set, not only
   per card.
+- Card template follow-ups (`docs/templates.md`): the agent chat's mana
+  symbols come from the default template, not the set's
+  (`card_render::symbol_svg`); the layout overlay outlines the default
+  layout, not the set's; a set's copied template doesn't pick up a newer
+  default (a "reset these files" command, or a template version check);
+  white/silver-border frame art and a borderless frame of its own (today
+  borderless cards show `frame.png` to the edge); the planeswalker row
+  shading and the flavor rule are still drawn in code; the default
+  template is 14 MB (an opaque `frame.png` per colour), which could
+  shrink if the parts under the art and text box were left flat; a
+  template picker (several templates per set, per-card `template =`).
 - Agent thread persistence across launches.
 - An agent diff preview before changes are written.
 - Replace the real sample cards with original ones before distributing.
