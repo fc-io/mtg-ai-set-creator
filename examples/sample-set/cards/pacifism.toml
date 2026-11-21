@@ -1,0 +1,11 @@
+name = "Pacifism"
+mana_cost = "{1}{W}"
+type_line = "Enchantment — Aura"
+rarity = "common"
+collector_number = "015"
+art_prompt = "A hulking armoured ogre sits calmly in a sunlit meadow, wrapped in soft white light, its war club forgotten in the grass as butterflies settle on its shoulders"
+artist = "Codex (AI)"
+rules_text = """
+Enchant creature
+Enchanted creature can't attack or block."""
+flavor_text = "For the first time in his life, Grakk felt a little warm and fuzzy inside."
