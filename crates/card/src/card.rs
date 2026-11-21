@@ -11,6 +11,11 @@ use crate::mana::{self, ManaColor};
 pub struct Card {
     /// The title, in the title bar.
     pub name: String,
+    /// How the card's faces are laid out: normal, token, saga, adventure,
+    /// transform, modal_dfc, split or battle. Left out, it follows the type
+    /// line ([`Card::card_layout`], `faces.rs`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout: Option<String>,
     /// Mana symbols in braces: `{2}{W}{U}`, `{X}{R}`, `{G/W}`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mana_cost: Option<String>,
@@ -65,6 +70,9 @@ pub struct Card {
     /// A planeswalker's starting loyalty, shown in place of P/T.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "string_or_number")]
     pub loyalty: Option<String>,
+    /// A battle's defense, shown in the shield at the bottom right.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "string_or_number")]
+    pub defense: Option<String>,
     /// The draft archetypes the card is for, as colour pairs: `["WU"]`.
     /// A single string works too.
     #[serde(default, skip_serializing_if = "Vec::is_empty", deserialize_with = "one_or_many")]
@@ -74,13 +82,17 @@ pub struct Card {
     /// version (`card_parts`, `docs/templates.md`).
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub parts: std::collections::BTreeMap<String, u32>,
+    /// The faces after the first (`[[faces]]`): a double-faced card's back,
+    /// a split card's right half, an adventure (`faces.rs`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub faces: Vec<crate::faces::Face>,
     /// Fields this version doesn't know, kept as they were.
     #[serde(flatten)]
     pub extra: toml::Table,
 }
 
 /// Accepts `power = 3` as well as `power = "*"`.
-fn string_or_number<'de, D: Deserializer<'de>>(de: D) -> Result<Option<String>, D::Error> {
+pub(crate) fn string_or_number<'de, D: Deserializer<'de>>(de: D) -> Result<Option<String>, D::Error> {
     #[derive(Deserialize)]
     #[serde(untagged)]
     enum Value {

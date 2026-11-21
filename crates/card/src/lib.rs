@@ -21,6 +21,7 @@ pub mod cockatrice;
 pub mod deleted;
 pub mod design;
 pub mod diff;
+pub mod faces;
 pub mod history;
 pub mod lint;
 pub mod mana;
@@ -34,4 +35,5 @@ pub mod texture;
 pub mod watch;
 
 pub use card::{Border, Card, Frame, Rarity};
+pub use faces::{CardLayout, Face};
 pub use project::SetMeta;

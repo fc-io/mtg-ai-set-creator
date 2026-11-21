@@ -50,6 +50,13 @@ power = "4"
 toughness = "4"
 loyalty = "4"                    # planeswalkers instead of power/toughness
 archetype = ["WU"]               # the set's draft archetypes (colour pairs) the card is for
+Tokens (type_line "Token Creature — Soldier"), sagas ("Enchantment — Saga", chapters "I — ...") and battles ("Battle — Siege", defense = "5") need nothing more. A card with two faces sets layout = "transform" (DFC), "modal_dfc", "split" or "adventure"; the top-level fields are the front (or left half, or the creature) and the other face goes last in a [[faces]] table with its own name, mana_cost, type_line, rules_text, flavor_text, power/toughness/loyalty/defense, art_prompt (and color for a costless back):
+[[faces]]
+name = "Insectile Aberration"
+type_line = "Creature — Human Insect"
+rules_text = "Flying"
+power = "3"
+toughness = "2"
 In JSON, the toml string escapes quotes and newlines (\" and \n)."#;
 
 /// How many earlier messages of the thread go with a new one.
@@ -83,7 +90,7 @@ pub fn user_prompt(context: &AgentContext, history: &[(Role, String)], message: 
             out,
             "{} | {} | {} | {} | {} | #{} | {} | {} | {} | {}",
             file_name(path),
-            card.name,
+            card.full_name(),
             field(&card.mana_cost),
             field(&card.type_line),
             field(&card.rarity),

@@ -6,6 +6,7 @@
 //! read the disk, are in [`art`].
 
 pub mod art;
+mod faces;
 mod rules;
 #[cfg(test)]
 mod tests;
@@ -64,9 +65,25 @@ impl Fix {
     }
 }
 
-/// Everything wrong with `card`, errors first.
+/// Everything wrong with `card`, errors first: its layout and faces
+/// ([`faces`]), then the rules on each face ([`Card::face`]). A later
+/// face's findings name the face ("Ice: …") and have no fix, since fixes
+/// edit top-level fields.
 pub fn lint(card: &Card) -> Vec<Lint> {
-    let mut lints = rules::run(card);
+    let mut lints = faces::run(card);
+    for (ix, face) in card.face_cards().into_iter().enumerate() {
+        let found = rules::run(&face);
+        if ix == 0 {
+            lints.extend(found);
+            continue;
+        }
+        let wants_art = card.face_wants_art(ix);
+        lints.extend(found.into_iter().filter(|lint| wants_art || lint.id != "missing-art-prompt").map(|lint| Lint {
+            message: format!("{}: {}", face.name.trim(), lint.message),
+            fix: None,
+            ..lint
+        }));
+    }
     lints.sort_by_key(|lint| lint.severity);
     lints
 }

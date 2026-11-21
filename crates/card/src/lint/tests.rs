@@ -181,3 +181,23 @@ fn counts_and_summary() {
     assert_eq!(counts(&lints), [1, 2, 0]);
     assert!(summary(&lints).starts_with("error pt-non-creature:"));
 }
+
+#[test]
+fn faces_are_linted_by_name_and_layouts_checked() {
+    let split = card(
+        "name = \"Fire\"\nlayout = \"split\"\nmana_cost = \"{1}{R}\"\ntype_line = \"Instant\"\nart_prompt = \"x\"\nrules_text = \"Fire deals 2 damage to any target.\"\n\n[[faces]]\nname = \"Ice\"\nmana_cost = \"{1}{U}\"\ntype_line = \"Instant\"\nart_prompt = \"y\"\npower = \"2\"\n",
+    );
+    let pt = find(&split, "pt-non-creature");
+    assert!(pt.message.starts_with("Ice: "), "{}", pt.message);
+    assert!(pt.fix.is_none());
+    assert!(ids(&split).contains(&"empty-rules"));
+    let lone = card("name = \"Fire\"\nlayout = \"split\"\n");
+    assert!(ids(&lone).contains(&"faces-missing"));
+    assert!(ids(&card("name = \"x\"\nlayout = \"meld\"\n")).contains(&"layout-unknown"));
+    assert!(ids(&card("name = \"x\"\ntype_line = \"Battle — Siege\"\n")).contains(&"defense-missing"));
+    // An adventure shares its creature's art.
+    let adventure = card(
+        "name = \"Giant\"\nlayout = \"adventure\"\nart_prompt = \"a giant\"\n\n[[faces]]\nname = \"Stomp\"\ntype_line = \"Instant — Adventure\"\nrules_text = \"Stomp deals 2 damage to any target.\"\n",
+    );
+    assert!(!ids(&adventure).contains(&"missing-art-prompt"), "{:?}", ids(&adventure));
+}

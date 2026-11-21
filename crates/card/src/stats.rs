@@ -32,12 +32,14 @@ impl ColorGroup {
     ];
 
     /// A land's group is [`ColorGroup::Land`]; any other card's is its
-    /// mana cost's: one colour, several, or none.
+    /// mana cost's: one colour, several, or none. A split or adventure
+    /// card's costs count together ([`Card::colour_costs`]); a
+    /// double-faced card's is its front's.
     pub fn of(card: &Card) -> ColorGroup {
         if is_land(card) {
             return ColorGroup::Land;
         }
-        let colors = mana::colors(card.mana_cost.as_deref().unwrap_or(""));
+        let colors = mana::colors(&card.colour_costs());
         match colors.as_slice() {
             [] => ColorGroup::Colorless,
             [ManaColor::White] => ColorGroup::White,
@@ -181,7 +183,9 @@ pub struct SetStats {
     pub rarities: [usize; 5],
     /// Non-land cards by mana value, 0 to [`CURVE_MAX`]+.
     pub curve: [usize; CURVE_MAX + 1],
-    /// Cards per [`CardType::ALL`].
+    /// Cards per [`CardType::ALL`], by the front face's type line (one type
+    /// per card: an adventure is a creature, an MDFC with a land back a
+    /// spell).
     pub types: [usize; 8],
     pub creatures: usize,
     pub non_creatures: usize,
@@ -197,7 +201,7 @@ impl SetStats {
             let rarity = card.rarity();
             stats.rarities[RARITIES.iter().position(|r| *r == rarity).unwrap_or(0)] += 1;
             if !is_land(card) {
-                let value = mana::mana_value(card.mana_cost.as_deref().unwrap_or("")) as usize;
+                let value = card.mana_value() as usize;
                 stats.curve[value.min(CURVE_MAX)] += 1;
             }
             stats.types[CardType::of(card).index()] += 1;

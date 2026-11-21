@@ -112,7 +112,7 @@ impl Report {
             report.colors[group] += 1;
             report.types[CardType::of(card).index()] += 1;
             if !stats::is_land(card) {
-                let value = mana::mana_value(card.mana_cost.as_deref().unwrap_or("")) as usize;
+                let value = card.mana_value() as usize;
                 report.curve[value.min(CURVE_MAX)] += 1;
             }
             let Some(rarity) = rarity_index(card.rarity()) else { continue };
@@ -124,7 +124,7 @@ impl Report {
                     report.common_creatures += 1;
                 }
                 if group < 5 && !stats::is_land(card) {
-                    let value = mana::mana_value(card.mana_cost.as_deref().unwrap_or("")) as usize;
+                    let value = card.mana_value() as usize;
                     report.common_curve[group][value.min(CURVE_MAX - 1)] += 1;
                 }
             }
@@ -138,7 +138,7 @@ impl Report {
                     .iter()
                     .filter(|card| {
                         card.rarity() == Rarity::Uncommon
-                            && colors.is_some_and(|pair| mana::colors(card.mana_cost.as_deref().unwrap_or("")) == pair)
+                            && colors.is_some_and(|pair| mana::colors(&card.colour_costs()) == pair)
                     })
                     .map(|card| card.name.clone())
                     .collect();

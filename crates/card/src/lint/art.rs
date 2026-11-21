@@ -14,8 +14,23 @@ fn lint(id: &'static str, severity: Severity, message: String) -> Lint {
 }
 
 /// The card's art lints: no art, a missing `art` file, two files for one
-/// version, `printed_art` numbers with no file.
+/// version, `printed_art` numbers with no file; for each face that wants
+/// art of its own ([`Card::face_wants_art`]), a later face's naming it.
 pub fn card_art_lints(root: &Path, card: &Card) -> Vec<Lint> {
+    let mut lints = face_art_lints(root, card);
+    for (ix, face) in card.face_cards().into_iter().enumerate().skip(1) {
+        if card.face_wants_art(ix) {
+            lints.extend(
+                face_art_lints(root, &face)
+                    .into_iter()
+                    .map(|lint| Lint { message: format!("{}: {}", face.name.trim(), lint.message), ..lint }),
+            );
+        }
+    }
+    lints
+}
+
+fn face_art_lints(root: &Path, card: &Card) -> Vec<Lint> {
     let mut lints = Vec::new();
     let explicit = card.art.as_deref().map(str::trim).filter(|art| !art.is_empty());
     let versions = art_versions::card_versions(root, card);
@@ -93,11 +108,12 @@ pub fn shared_key_lints(cards: &[&Card]) -> Vec<Option<Lint>> {
 }
 
 /// The images directly in `art/` that are no card's art: they match no
-/// card's name and no card's `art` (or its versions) names them.
+/// card's or face's name and no card's `art` (or its versions) names them.
 pub fn unmatched_art(root: &Path, cards: &[&Card]) -> Vec<String> {
     let index = ArtIndex::cached(root);
-    let keys: HashSet<String> = cards.iter().map(|card| art_match::name_key(&card.name)).collect();
-    let used: HashSet<String> = cards
+    let faces: Vec<Card> = cards.iter().flat_map(|card| card.face_cards()).collect();
+    let keys: HashSet<String> = faces.iter().map(|card| art_match::name_key(&card.name)).collect();
+    let used: HashSet<String> = faces
         .iter()
         .filter(|card| card.art.is_some())
         .flat_map(|card| art_versions::card_versions(root, card))
@@ -161,5 +177,13 @@ mod tests {
         assert!(shared[0].as_ref().unwrap().message.contains("\"serra angel!\""));
         assert_eq!(unmatched_art(root, &cards), ["art/stray.png"]);
         assert_eq!(unmatched_art_lints(root, &cards)[0].1.severity, Severity::Info);
+
+        // A back face's art is its own, by the face's name.
+        let mut dfc =
+            Card::from_toml("name = \"Day\"\nlayout = \"transform\"\n\n[[faces]]\nname = \"Stray\"\n").unwrap();
+        assert!(unmatched_art(root, &[&dfc]).iter().all(|path| path != "art/stray.png"));
+        dfc.faces[0].name = "Night".into();
+        let lints = card_art_lints(root, &dfc);
+        assert!(lints.iter().any(|lint| lint.id == "no-art" && lint.message.starts_with("Night: ")), "{lints:?}");
     }
 }

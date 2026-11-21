@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use crate::mana::{self, ManaColor};
 use crate::project::{self, slug};
-use crate::{Card, Rarity, SetMeta};
+use crate::{Card, CardLayout, Rarity, SetMeta};
 
 /// The folder exports go to: `<set>/export`.
 pub const EXPORT_DIR: &str = "export";
@@ -152,42 +152,123 @@ pub fn to_xml(set: &SetMeta, cards: &[Card], picurl: impl Fn(&Card) -> Option<St
     out.push_str("    </set>\n  </sets>\n  <cards>\n");
 
     for (ix, card) in cards.iter().enumerate() {
-        let cost = card.mana_cost.as_deref().unwrap_or("");
-        let type_line = card.type_line.as_deref().unwrap_or("").trim();
-        let main = main_type(type_line);
-        let colors = colors(cost);
-        out.push_str("    <card>\n");
-        element(&mut out, "      ", "name", card.name.trim());
-        element(&mut out, "      ", "text", &text(card));
-        out.push_str("      <prop>\n");
-        element(&mut out, "        ", "layout", "normal");
-        element(&mut out, "        ", "side", "front");
-        element(&mut out, "        ", "type", type_line);
-        element(&mut out, "        ", "maintype", &main);
-        element(&mut out, "        ", "manacost", &mana_cost(cost));
-        element(&mut out, "        ", "cmc", &mana::mana_value(cost).to_string());
-        element(&mut out, "        ", "colors", &colors);
-        element(&mut out, "        ", "coloridentity", &colors);
-        if card.has_power_toughness() {
-            let pt = format!("{}/{}", card.power.as_deref().unwrap_or(""), card.toughness.as_deref().unwrap_or(""));
-            element(&mut out, "        ", "pt", &pt);
+        for entry in entries(card) {
+            write_card(&mut out, &code, ix, &entry, &picurl);
         }
-        element(&mut out, "        ", "loyalty", card.loyalty.as_deref().unwrap_or(""));
-        out.push_str("      </prop>\n");
-
-        let num =
-            card.collector_number.clone().filter(|n| !n.trim().is_empty()).unwrap_or_else(|| (ix + 1).to_string());
-        let mut attrs = format!("rarity=\"{}\" num=\"{}\"", rarity_name(card.rarity()), escape(num.trim()));
-        if let Some(url) = picurl(card) {
-            attrs.push_str(&format!(" picurl=\"{}\"", escape(&url)));
-        }
-        out.push_str(&format!("      <set {attrs}>{}</set>\n", escape(&code)));
-        let table_row = table_row(&main).to_string();
-        element(&mut out, "      ", "tablerow", &table_row);
-        out.push_str("    </card>\n");
     }
     out.push_str("  </cards>\n</cockatrice_carddatabase>\n");
     out
+}
+
+/// One `<card>` of the database: a card, or one side of a double-faced
+/// card.
+struct Entry {
+    /// What is written: the card, a side, or a split or adventure card
+    /// with its faces' fields joined.
+    card: Card,
+    /// What `picurl` is asked about: the card or the side drawn.
+    image: Card,
+    layout: &'static str,
+    side: &'static str,
+    /// The other side's name, for `<related attach="transform">`.
+    related: Option<String>,
+    token: bool,
+    /// The colours: a double-faced card's back has its front's.
+    colors: String,
+}
+
+/// The entries for `card`, as Cockatrice's own Oracle import makes them:
+/// a double-faced card is one entry per side, linked as transforming
+/// into each other; a split or adventure card one entry named
+/// `Fire // Ice` whose costs, types and texts are its faces' joined with
+/// ` // ` (texts with a `---` line between).
+fn entries(card: &Card) -> Vec<Entry> {
+    let layout = card.card_layout();
+    let token = layout == CardLayout::Token;
+    if layout.double_faced() && card.face_count() > 1 {
+        let faces = card.face_cards();
+        let names = card.face_names();
+        return faces
+            .into_iter()
+            .enumerate()
+            .map(|(ix, face)| Entry {
+                card: face.clone(),
+                image: face,
+                layout: layout.name(),
+                side: if ix == 0 { "front" } else { "back" },
+                related: Some(names[if ix == 0 { 1 } else { 0 }].trim().to_string()),
+                token,
+                colors: colors(&card.colour_costs()),
+            })
+            .collect();
+    }
+    let mut joined = card.face(0).unwrap_or_else(|| card.clone());
+    if matches!(layout, CardLayout::Split | CardLayout::Adventure) && card.face_count() > 1 {
+        let faces = card.face_cards();
+        let join = |field: fn(&Card) -> Option<&str>, sep: &str| -> Option<String> {
+            let parts: Vec<&str> = faces.iter().map(|f| field(f).unwrap_or("").trim()).collect();
+            parts.iter().any(|p| !p.is_empty()).then(|| parts.join(sep))
+        };
+        joined.name = card.full_name();
+        joined.mana_cost = join(|f| f.mana_cost.as_deref(), " // ");
+        joined.type_line = join(|f| f.type_line.as_deref(), " // ");
+        joined.rules_text = Some(faces.iter().map(text).collect::<Vec<_>>().join("\n\n---\n\n"));
+        joined.flavor_text = None;
+    }
+    vec![Entry {
+        image: card.clone(),
+        card: joined,
+        layout: layout.name(),
+        side: "front",
+        related: None,
+        token,
+        colors: colors(&card.colour_costs()),
+    }]
+}
+
+fn write_card(out: &mut String, code: &str, ix: usize, entry: &Entry, picurl: &impl Fn(&Card) -> Option<String>) {
+    let card = &entry.card;
+    let cost = card.mana_cost.as_deref().unwrap_or("");
+    let type_line = card.type_line.as_deref().unwrap_or("").trim();
+    let main = main_type(type_line);
+    let colors = &entry.colors;
+    out.push_str("    <card>\n");
+    element(out, "      ", "name", card.name.trim());
+    element(out, "      ", "text", &text(card));
+    out.push_str("      <prop>\n");
+    element(out, "        ", "layout", entry.layout);
+    element(out, "        ", "side", entry.side);
+    element(out, "        ", "type", type_line);
+    element(out, "        ", "maintype", &main);
+    let costs: Vec<String> = cost.split(" // ").map(mana_cost).collect();
+    element(out, "        ", "manacost", &costs.join(" // "));
+    let cmc = if entry.side == "back" { 0 } else { entry.image.mana_value() };
+    element(out, "        ", "cmc", &cmc.to_string());
+    element(out, "        ", "colors", colors);
+    element(out, "        ", "coloridentity", colors);
+    if card.has_power_toughness() {
+        let pt = format!("{}/{}", card.power.as_deref().unwrap_or(""), card.toughness.as_deref().unwrap_or(""));
+        element(out, "        ", "pt", &pt);
+    }
+    element(out, "        ", "loyalty", card.loyalty.as_deref().unwrap_or(""));
+    element(out, "        ", "defense", card.defense.as_deref().unwrap_or(""));
+    out.push_str("      </prop>\n");
+
+    let num = card.collector_number.clone().filter(|n| !n.trim().is_empty()).unwrap_or_else(|| (ix + 1).to_string());
+    let mut attrs = format!("rarity=\"{}\" num=\"{}\"", rarity_name(card.rarity()), escape(num.trim()));
+    if let Some(url) = picurl(&entry.image) {
+        attrs.push_str(&format!(" picurl=\"{}\"", escape(&url)));
+    }
+    out.push_str(&format!("      <set {attrs}>{}</set>\n", escape(code)));
+    if let Some(related) = &entry.related {
+        out.push_str(&format!("      <related attach=\"transform\">{}</related>\n", escape(related)));
+    }
+    if entry.token {
+        element(out, "      ", "token", "1");
+    }
+    let table_row = table_row(&main).to_string();
+    element(out, "      ", "tablerow", &table_row);
+    out.push_str("    </card>\n");
 }
 
 /// The set's cards in file order; files that don't parse are skipped and
@@ -316,5 +397,29 @@ mod tests {
         assert!(xml.contains("picurl=\"file://"));
         assert!(xml.contains("sol_ring.png"));
         assert!(xml.contains("<tablerow>3</tablerow>"));
+    }
+
+    #[test]
+    fn writes_faces_as_cockatrice_does() {
+        let delver = card(
+            "name = \"Delver\"\nlayout = \"transform\"\nmana_cost = \"{U}\"\ntype_line = \"Creature\"\n\n[[faces]]\nname = \"Aberration\"\ntype_line = \"Creature\"\n",
+        );
+        let fire = card(
+            "name = \"Fire\"\nlayout = \"split\"\nmana_cost = \"{1}{R}\"\ntype_line = \"Instant\"\nrules_text = \"Burn.\"\n\n[[faces]]\nname = \"Ice\"\nmana_cost = \"{1}{U}\"\ntype_line = \"Instant\"\nrules_text = \"Tap.\"\n",
+        );
+        let soldier = card("name = \"Soldier\"\ntype_line = \"Token Creature — Soldier\"\n");
+        let xml = to_xml(&SetMeta::default(), &[delver, fire, soldier], |card| Some(format!("{}.png", card.name)));
+        assert!(xml.contains("<name>Aberration</name>"));
+        assert!(xml.contains("<side>back</side>"));
+        assert!(xml.contains("<related attach=\"transform\">Aberration</related>"));
+        assert!(xml.contains("<related attach=\"transform\">Delver</related>"));
+        assert!(xml.contains("picurl=\"Aberration.png\""));
+        assert!(xml.contains("<name>Fire // Ice</name>"));
+        assert!(xml.contains("<manacost>1R // 1U</manacost>"));
+        assert!(xml.contains("<cmc>4</cmc>"));
+        assert!(xml.contains("<text>Burn.\n\n---\n\nTap.</text>"));
+        assert!(xml.contains("<colors>UR</colors>") || xml.contains("<colors>RU</colors>"));
+        assert!(xml.contains("<token>1</token>"));
+        assert!(xml.contains("<layout>token</layout>"));
     }
 }

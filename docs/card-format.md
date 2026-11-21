@@ -91,6 +91,9 @@ toughness = "4"
 | `flavor_text` | Text box, italic | Under a rule, after the rules text. |
 | `power`, `toughness` | P/T box, bottom right | Strings or numbers; `*` works. The box shows when either is set. |
 | `loyalty` | Loyalty box, bottom right | For planeswalkers; replaces the P/T box. |
+| `defense` | Defense shield, bottom right | For battles. |
+| `layout` | The whole card | `normal`, `token`, `saga`, `adventure`, `transform`, `modal_dfc`, `split` or `battle` ([Layouts and faces](#layouts-and-faces)). Left out, a type line with Token, Saga or Battle picks that layout, else `normal`. |
+| `[[faces]]` | The other faces | A double-faced card's back, a split card's right half, an adventure ([Layouts and faces](#layouts-and-faces)). |
 | `parts` | — | A table: which version of each per-card template part override to show, `[parts]` `landsymbol = 2`. Left out, a part shows its lowest version. The overrides are images in `template/cards/` named `<part>-<Card Name>[-N].<ext>`, matched to the card by name as art is ([templates.md](templates.md#per-card-overrides)). |
 | `archetype` | — | The draft archetypes the card is for, as colour pairs: `["WU"]` or `"WU"` ([set-format.md](set-format.md)). |
 
@@ -101,6 +104,83 @@ rules_text = """
 +2: Look at the top card of target player's library.
 0: Draw three cards, then put two cards from your hand on top of your library in any order."""
 ```
+
+### Layouts and faces
+
+Most cards have one face and need no `layout`. Cards with more faces
+keep the first face in the top-level fields (the front of a
+double-faced card, the left half of a split card, the creature of an
+adventure) and the others in `[[faces]]` tables at the end of the file,
+each with its own `name`, `mana_cost`, `color`, `type_line`,
+`rules_text`, `flavor_text`, `power`/`toughness`, `loyalty`, `defense`,
+`art`, `art_prompt` and `artist`. The card's rarity, border, set symbol,
+collector number, artist and archetypes are shared. Unknown fields in a
+face are kept, as at the top level. The model is `card::faces`.
+
+```toml
+name = "Delver of Secrets"
+layout = "transform"
+mana_cost = "{U}"
+type_line = "Creature — Human Wizard"
+rarity = "common"
+rules_text = "At the beginning of your upkeep, look at the top card of your library. …"
+power = "1"
+toughness = "1"
+
+[[faces]]
+name = "Insectile Aberration"
+type_line = "Creature — Human Insect"
+rules_text = "Flying"
+power = "3"
+toughness = "2"
+```
+
+| `layout` | Faces | Drawn as |
+| --- | --- | --- |
+| `normal` | 1 | The M15 frame (planeswalkers get theirs). |
+| `token` | 1 | A token frame: the name centred over a tall art window; with no rules text the art runs down to the type line. Picked by a type line with "Token" (`Token Creature — Soldier`). |
+| `saga` | 1 | Chapter rows down the left (`I — …`, `II, III — …` lines get a numeral badge), the art on the right half. Picked by the Saga subtype. |
+| `adventure` | 2 | The creature, with the adventure (the second face: name, cost, type line, text) on a book page on the left of the text box. One art, the creature's. |
+| `transform` | 2 | Two sides: the front with a sun mark by the name, the back (a second image) with a moon. A costless back takes the front's colour unless it sets `color` or is a land. |
+| `modal_dfc` | 2 | Two sides with a triangle mark by the name and, at the bottom of the text box, a strip naming the other side with its cost (or, for a land, its mana ability). |
+| `split` | 2 | Both halves side by side, turned sideways on one card (turn it clockwise to read). `aftermath` and `fuse` are read as `split` and drawn the same way: the aftermath half isn't turned, and fuse has no bar of its own (put "Fuse" in a half's text). |
+| `battle` | 1–2 | A horizontal card, turned sideways on the printed card, with its `defense` in a shield at the bottom right; a second face is the back it transforms into, drawn as a transform card's back. Picked by a type line with "Battle". |
+
+Each face that is a side of its own (double-faced cards and battles) is
+a separate image: the card tab's preview has a **Flip** button (and `F`)
+to show the back. Flip and meld cards, classes and other layouts aren't
+drawn yet: a `layout` this app doesn't know is drawn as `normal` and
+linted (`layout-unknown`).
+
+**Art.** A face's art matches its own name, by the same rules as a
+card's ([Art versions](#art-versions)): `art/insectile_aberration.png`
+is the back of Delver of Secrets, `art/ice.png` the right half of Fire
+// Ice. Every face of a double-faced or split card wants art (each gets a
+`no-art` lint and its own `art_prompt`); an adventure, a saga and a
+token have one art, the card's. The art versions sidebar and
+`generate-art` work on the front; `generate-art --face 2` draws a back
+or right half.
+
+**Lints** run on every face; a later face's findings start with its
+name ("Ice: …") and have no fix button. Layout lints: `layout-unknown`,
+`faces-missing` (a two-face layout with one face), `faces-extra`,
+`face-name-missing`, `defense-missing`, `defense-non-battle`.
+
+**Counting** (the overview's numbers and the set's goals): a card counts
+once, as its front face's type (an adventure is a creature; an MDFC
+with a land back is a spell, not a land). Its colours are its front's
+mana cost, or both halves' for split and adventure cards; its mana value
+is its front's, or the halves' sum for a split card, as the rules say.
+
+**Printing**: a double-faced card's back is printed on the back of its
+front when `[print] backs = true` (each back page shows the backs at the
+mirrored places, so duplex printing lines them up), else as a card of
+its own right after each copy of the front ([pickorder.md](pickorder.md)).
+
+**Cockatrice**: a double-faced card is one `<card>` per side, linked
+with `<related attach="transform">` and the back marked `<side>back</side>`;
+a split or adventure card is one card named `Fire // Ice` with its
+faces' costs, types and texts joined; tokens get `<token>1</token>`.
 
 ### Art versions
 
