@@ -1,0 +1,279 @@
+//! A backend that asks the locally installed, already signed-in OpenAI
+//! Codex CLI: `codex exec --json` in a read-only sandbox, run in the
+//! project folder. It shares the Claude backend's system prompt (as Codex's
+//! developer instructions), user prompt ([`super::prompt`]) and action
+//! protocol ([`super::actions`]): Codex only answers with text, and the app
+//! carries out the answer's actions. The sandbox keeps Codex from writing
+//! any file itself.
+//!
+//! Codex's JSONL events hold whole messages, not deltas, so each message
+//! streams into the panel when it is done.
+//!
+//! `MTG_CODEX_MODEL` picks the model (default: Codex's own configured
+//! default); `MTG_CODEX_BIN` the executable.
+
+use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::{Arc, Mutex};
+
+use anyhow::{Context as _, anyhow, bail};
+use futures::FutureExt as _;
+use futures::channel::{mpsc::UnboundedSender, oneshot};
+use futures::future::BoxFuture;
+use serde_json::Value;
+
+use super::claude_cli::{KillOnDrop, last_lines};
+use super::{AgentBackend, AgentReply, AgentRequest, actions, prompt};
+
+/// Where `codex` is often installed, for when the app is started from
+/// Finder with a short `PATH`.
+const KNOWN_PLACES: [&str; 3] = [
+    "~/.bun/bin/codex",
+    "/opt/homebrew/bin/codex",
+    "/usr/local/bin/codex",
+];
+
+/// Added to the shared system prompt: Codex is an agent with a shell, which
+/// it doesn't need here.
+const NO_TOOLS: &str = "\n\nDon't run commands, read files or edit files: everything you need is in the message, and the app writes the files from your actions block. Answer in one message.";
+
+pub struct CodexCliBackend {
+    bin: PathBuf,
+    model: Option<String>,
+    name: String,
+}
+
+impl CodexCliBackend {
+    /// The backend, if a `codex` executable can be found.
+    pub fn detect() -> Option<Self> {
+        let bin = find_codex()?;
+        let model = std::env::var("MTG_CODEX_MODEL")
+            .ok()
+            .map(|model| model.trim().to_string())
+            .filter(|model| !model.is_empty());
+        Some(Self {
+            name: format!("Codex CLI · {}", model.as_deref().unwrap_or("default")),
+            bin,
+            model,
+        })
+    }
+}
+
+fn find_codex() -> Option<PathBuf> {
+    if let Some(bin) = std::env::var_os("MTG_CODEX_BIN") {
+        return Some(PathBuf::from(bin)).filter(|bin| bin.is_file());
+    }
+    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+    std::env::var_os("PATH")
+        .map(|path| std::env::split_paths(&path).map(|dir| dir.join("codex")).collect())
+        .unwrap_or_else(Vec::new)
+        .into_iter()
+        .chain(KNOWN_PLACES.iter().map(|place| match place.strip_prefix("~/") {
+            Some(rest) => home.join(rest),
+            None => PathBuf::from(place),
+        }))
+        .find(|bin| bin.is_file())
+}
+
+impl AgentBackend for CodexCliBackend {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn reply(&self, request: AgentRequest) -> BoxFuture<'static, anyhow::Result<AgentReply>> {
+        let bin = self.bin.clone();
+        let model = self.model.clone();
+        async move {
+            let AgentRequest {
+                context,
+                message,
+                history,
+                stream,
+            } = request;
+            let input = prompt::user_prompt(&context, &history, &message);
+            let answer = run(&bin, model.as_deref(), &context.root, input, stream).await?;
+            Ok(actions::parse_reply(&context, &answer))
+        }
+        .boxed()
+    }
+}
+
+/// The command line, without the prompt (which goes on stdin).
+fn args(model: Option<&str>, cwd: &Path) -> Vec<String> {
+    let instructions = format!("{}{NO_TOOLS}", prompt::SYSTEM_PROMPT);
+    let mut args: Vec<String> = [
+        "exec",
+        "--json",
+        "--skip-git-repo-check",
+        "--ephemeral",
+        // Codex may look, but never write: the app applies the actions.
+        "--sandbox",
+        "read-only",
+        "-c",
+        "approval_policy=\"never\"",
+        // No desktop notification hook from the user's config.
+        "-c",
+        "notify=[]",
+    ]
+    .map(String::from)
+    .into();
+    args.push("-c".into());
+    // A JSON string is a valid TOML basic string.
+    args.push(format!("developer_instructions={}", Value::from(instructions)));
+    args.push("-C".into());
+    args.push(cwd.display().to_string());
+    if let Some(model) = model {
+        args.push("-m".into());
+        args.push(model.into());
+    }
+    args.push("-".into());
+    args
+}
+
+/// Runs the CLI on `input` and returns the answer (its last message),
+/// sending each message to `stream` as it completes. The process runs on a
+/// thread of its own; the future only waits for it.
+async fn run(
+    bin: &Path,
+    model: Option<&str>,
+    cwd: &Path,
+    input: String,
+    stream: Option<UnboundedSender<String>>,
+) -> anyhow::Result<String> {
+    let mut child = Command::new(bin)
+        .args(args(model, cwd))
+        .current_dir(cwd)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .with_context(|| format!("couldn't start {}", bin.display()))?;
+    let mut stdin = child.stdin.take().expect("piped stdin");
+    let stdout = child.stdout.take().expect("piped stdout");
+    let mut stderr = child.stderr.take().expect("piped stderr");
+    let child = Arc::new(Mutex::new(Some(child)));
+    let guard = KillOnDrop(child.clone());
+
+    let (done_tx, done_rx) = oneshot::channel();
+    std::thread::Builder::new()
+        .name("codex-cli".into())
+        .spawn(move || {
+            let result = (|| {
+                stdin.write_all(input.as_bytes())?;
+                drop(stdin);
+                let mut events = Events::default();
+                for line in BufReader::new(stdout).lines() {
+                    let Ok(event) = serde_json::from_str::<Value>(&line?) else {
+                        continue;
+                    };
+                    if let Some(message) = events.take(&event) {
+                        if let Some(stream) = &stream {
+                            stream.unbounded_send(message).ok();
+                        }
+                    }
+                }
+                let mut errors = String::new();
+                stderr.read_to_string(&mut errors).ok();
+                if let Some(mut child) = child.lock().ok().and_then(|mut child| child.take()) {
+                    child.wait().ok();
+                }
+                events.finish(&errors)
+            })();
+            done_tx.send(result).ok();
+        })?;
+    let answer = done_rx
+        .await
+        .map_err(|_| anyhow!("the Codex CLI thread stopped"))?;
+    drop(guard);
+    answer
+}
+
+/// What the JSONL events said so far.
+#[derive(Default)]
+struct Events {
+    /// The agent's messages, in order.
+    messages: Vec<String>,
+    error: Option<String>,
+    completed: bool,
+}
+
+impl Events {
+    /// Takes in one event; returns the text to stream, if any.
+    fn take(&mut self, event: &Value) -> Option<String> {
+        match event["type"].as_str()? {
+            "item.completed" if event["item"]["type"] == "agent_message" => {
+                let text = event["item"]["text"].as_str()?.to_string();
+                let piece = if self.messages.is_empty() { text.clone() } else { format!("\n\n{text}") };
+                self.messages.push(text);
+                Some(piece)
+            }
+            "turn.completed" => {
+                self.completed = true;
+                None
+            }
+            "turn.failed" => {
+                self.error = event["error"]["message"].as_str().map(String::from);
+                None
+            }
+            "error" => {
+                self.error = event["message"].as_str().map(String::from);
+                None
+            }
+            _ => None,
+        }
+    }
+
+    /// The answer: the last message, which holds the actions block.
+    fn finish(self, stderr: &str) -> anyhow::Result<String> {
+        if let Some(error) = self.error.filter(|_| !self.completed) {
+            bail!("Codex: {error}");
+        }
+        if let Some(answer) = self.messages.into_iter().last() {
+            return Ok(answer);
+        }
+        let stderr = stderr.trim();
+        if stderr.is_empty() {
+            bail!("the Codex CLI stopped without an answer");
+        }
+        bail!("the Codex CLI failed: {}", last_lines(stderr, 6));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn streams_messages_and_answers_with_the_last() {
+        let mut events = Events::default();
+        let message = |text| json!({"type": "item.completed", "item": {"type": "agent_message", "text": text}});
+        assert_eq!(events.take(&json!({"type": "turn.started"})), None);
+        assert_eq!(events.take(&message("Looking.")).as_deref(), Some("Looking."));
+        let reasoning = json!({"type": "item.completed", "item": {"type": "reasoning", "text": "hm"}});
+        assert_eq!(events.take(&reasoning), None);
+        assert_eq!(events.take(&message("Done.")).as_deref(), Some("\n\nDone."));
+        events.take(&json!({"type": "turn.completed"}));
+        assert_eq!(events.finish("").unwrap(), "Done.");
+    }
+
+    #[test]
+    fn reports_failures() {
+        let mut events = Events::default();
+        events.take(&json!({"type": "turn.failed", "error": {"message": "Not logged in"}}));
+        assert!(events.finish("").unwrap_err().to_string().contains("Not logged in"));
+        assert!(Events::default().finish("boom").unwrap_err().to_string().contains("boom"));
+    }
+
+    #[test]
+    fn passes_the_prompt_as_toml_and_the_model_only_when_set() {
+        let args = args(None, Path::new("/tmp/set"));
+        assert!(!args.contains(&"-m".to_string()));
+        assert!(args.windows(2).any(|pair| pair == ["--sandbox", "read-only"]));
+        let instructions = args.iter().find_map(|arg| arg.strip_prefix("developer_instructions=")).unwrap();
+        let parsed: toml::Value = toml::from_str(&format!("x = {instructions}")).unwrap();
+        assert!(parsed["x"].as_str().unwrap().starts_with(prompt::SYSTEM_PROMPT));
+        assert!(super::args(Some("gpt-5"), Path::new("/tmp")).windows(2).any(|pair| pair == ["-m", "gpt-5"]));
+    }
+}

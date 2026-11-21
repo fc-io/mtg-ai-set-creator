@@ -1,7 +1,7 @@
 //! The agent: a chat in the right dock ([`panel`]) about the open set,
-//! answered by an [`AgentBackend`]: the locally installed Claude Code CLI
-//! ([`claude_cli`]) when there is one, otherwise a stub that understands a
-//! few phrasings ([`stub`]). [`choose_backend`] picks one; `docs/agent.md`
+//! answered by an [`AgentBackend`]: the locally installed OpenAI Codex CLI
+//! ([`codex_cli`]) or Claude Code CLI ([`claude_cli`]) when there is one,
+//! otherwise a stub that understands a few phrasings ([`stub`]). [`choose_backend`] picks one; `docs/agent.md`
 //! says how to add another.
 //!
 //! A backend never touches the window: it answers with text and a list of
@@ -10,6 +10,7 @@
 
 pub mod actions;
 pub mod claude_cli;
+pub mod codex_cli;
 pub mod panel;
 pub mod prompt;
 pub mod stub;
@@ -115,18 +116,27 @@ pub trait AgentBackend: Send + Sync + 'static {
     fn reply(&self, request: AgentRequest) -> BoxFuture<'static, anyhow::Result<AgentReply>>;
 }
 
-/// The backend to use: `MTG_AGENT=stub` forces the stub, `MTG_AGENT=claude`
-/// the Claude CLI; otherwise the Claude CLI when `claude` is installed,
-/// else the stub.
+/// The backend to use: `MTG_AGENT` (`codex`, `claude` or `stub`) forces
+/// one; otherwise the Codex CLI when `codex` is installed, else the Claude
+/// CLI when `claude` is, else the stub. A forced CLI that isn't installed
+/// falls back to the stub.
 pub fn choose_backend() -> Arc<dyn AgentBackend> {
-    let wanted = std::env::var("MTG_AGENT").unwrap_or_default().to_lowercase();
-    if wanted != "stub" {
-        if let Some(backend) = claude_cli::ClaudeCliBackend::detect() {
-            return Arc::new(backend);
+    let wanted = std::env::var("MTG_AGENT").unwrap_or_default().trim().to_lowercase();
+    let codex = || codex_cli::CodexCliBackend::detect().map(|b| Arc::new(b) as Arc<dyn AgentBackend>);
+    let claude = || claude_cli::ClaudeCliBackend::detect().map(|b| Arc::new(b) as Arc<dyn AgentBackend>);
+    let found = match wanted.as_str() {
+        "stub" => None,
+        "codex" => codex(),
+        "claude" => claude(),
+        other => {
+            if !other.is_empty() {
+                eprintln!("MTG_AGENT={other} isn't codex, claude or stub; picking one");
+            }
+            codex().or_else(claude)
         }
-        if wanted == "claude" {
-            eprintln!("MTG_AGENT=claude, but no `claude` executable was found; using the stub");
-        }
+    };
+    if found.is_none() && (wanted == "codex" || wanted == "claude") {
+        eprintln!("MTG_AGENT={wanted}, but no `{wanted}` executable was found; using the stub");
     }
-    Arc::new(stub::StubBackend)
+    found.unwrap_or_else(|| Arc::new(stub::StubBackend))
 }

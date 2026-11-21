@@ -94,7 +94,7 @@ impl AgentBackend for ClaudeCliBackend {
 }
 
 /// Kills the child when the answer is dropped (cancelled) before it's done.
-struct KillOnDrop(Arc<Mutex<Option<Child>>>);
+pub(super) struct KillOnDrop(pub(super) Arc<Mutex<Option<Child>>>);
 
 impl Drop for KillOnDrop {
     fn drop(&mut self) {
@@ -218,7 +218,7 @@ fn finish(streamed: String, result: Option<Value>, stderr: &str) -> anyhow::Resu
     Ok(if text.is_empty() { streamed } else { text })
 }
 
-fn last_lines(text: &str, count: usize) -> String {
+pub(super) fn last_lines(text: &str, count: usize) -> String {
     let lines: Vec<_> = text.lines().collect();
     lines[lines.len().saturating_sub(count)..].join("\n")
 }
