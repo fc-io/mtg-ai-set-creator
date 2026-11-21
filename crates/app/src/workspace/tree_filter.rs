@@ -228,7 +228,8 @@ mod tests {
         let names: Vec<String> = rows
             .iter()
             .map(|entry| {
-                let rel = entry.path.strip_prefix(dir.path()).unwrap().to_string_lossy().into_owned();
+                // With `/` on Windows too.
+                let rel = entry.path.strip_prefix(dir.path()).unwrap().to_string_lossy().replace('\\', "/");
                 if entry.is_dir { format!("{rel}/") } else { rel }
             })
             .collect();
