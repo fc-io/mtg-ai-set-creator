@@ -77,8 +77,11 @@ note what's left of it.
   `[limited]` count); use the pick order in a
   booster/draft tool if one comes; print sheets could split commons into
   two runs by colour (as C1/C2 sets do: three colours alternating in one,
-  two in the other) or deal ready-made packs; a 2-up/4-up or poker-size option; CMYK
-  or an ICC profile for print shops.
+  two in the other); Play Booster packs don't balance colours within a
+  pack, can't start each pack on a new page, don't mark the foil
+  wildcard on the printed card (only in the Print preview), and use one
+  set of approximate wildcard odds for both wildcards; a 2-up/4-up or
+  poker-size option; CMYK or an ICC profile for print shops.
 - Art matching follow-ups: names whose key is empty (all non-ASCII) or
   that share a key match nothing better than a lint; `card art/` subfolders
   aren't matched; the Cockatrice database points at the main image only

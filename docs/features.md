@@ -260,20 +260,24 @@ every subcommand in [cli.md](cli.md).
   deleted cards ([pickorder.md](pickorder.md)).
 - The Pick Order tab (`⌘⇧R`, the overview's "Pick order", or the file in
   the tree) lists the cards with thumbnails: drag to reorder (or move
-  buttons), − / + for copies, paper, bleed, gap, crop marks and card
-  backs, Reset to default, and **Limited default (1R · 2U · 6C)**: every
-  rare and mythic once, uncommons 2×, commons 6×, basic lands 0, ordered
-  mythic → rare → uncommon → common (multipliers in `[limited]`), printed
-  in **print sheets**: rarity runs striped by colour, copies spread apart,
-  like a booster print run, from a seed (**Reshuffle** for another; the
-  **Print order** toggle switches back to the list's order;
-  [print-sheets.md](print-sheets.md)).
+  buttons), − / + for copies. Its header has three dropdowns and Print…:
+  **Defaults** (Reset to default; **Limited default (1R · 2U · 6C)**:
+  every rare and mythic once, uncommons 2×, commons 6×, basic lands 0,
+  ordered mythic → rare → uncommon → common, multipliers in `[limited]`,
+  printed in **print sheets**: rarity runs striped by colour, copies
+  spread apart, like a booster print run, from a seed,
+  [print-sheets.md](print-sheets.md); **Play Booster packs…**: N packs of
+  14 by the real slots, 1 rare or mythic, 3 uncommons, 7 commons, a land,
+  2 wildcards, counts ignored, [pickorder.md](pickorder.md#play-booster-packs)),
+  **Print order** (Pick order / Print sheets / Packs, Reshuffle for a new
+  seed) and **Print setup** (paper, bleed, gap, crop marks, card backs).
 - Its **Print preview** shows the pages as they print (9-up, each card
   `count` times in the print order, without paper or bleed): in the pick
   order drag a card to move it with all its copies; hover for its name,
   count and − / +, click to open it. Double-faced cards' backs show as
   they print: behind their fronts on mirrored back pages, or as cards of
-  their own; the totals and page counts are the PDF's. `⌘E`
+  their own; with packs, each pack's first card is labelled; the totals
+  and page counts are the PDF's. `⌘E`
   goes List → Print preview → TOML.
 - Print… (`⌘P`) writes a print-ready PDF in exactly that order and count:
   9 cards a page on A4 or US Letter at exactly 63 × 88 mm, from 600 dpi

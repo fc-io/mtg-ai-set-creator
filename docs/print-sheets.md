@@ -108,6 +108,10 @@ play booster). Consecutive cards of a pile are different cards in
 different colours, so a pack has no duplicates and a spread of colours,
 as a real one does. For a cube or a sealed pool, just shuffle.
 
+To print packs ready-made instead, by the Play Booster's slots rather
+than from the counts, use `order = "packs"`
+([pickorder.md](pickorder.md#play-booster-packs)).
+
 ## Sources
 
 - MTG Wiki, "Print sheet": sheet sizes, the per-set sheet table

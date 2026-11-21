@@ -58,11 +58,12 @@ with `picurl`s pointing at them. In the app: File ▸ Export Card Images.
 
 ```bash
 mtg-ai-set-creator print <set-dir> [--paper a4|letter] [--bleed mm] [--gap mm] \
-  [--crop-marks | --no-crop-marks] [--backs] [--order pick|sheets] [--seed n] [--out file.pdf]
+  [--crop-marks | --no-crop-marks] [--backs] [--order pick|sheets|packs] [--packs n] [--seed n] \
+  [--out file.pdf]
 ```
 
-Writes the print-ready PDF in the file's print order (the pick order, or
-print sheets), 9 cards a page at 63 × 88 mm, by
+Writes the print-ready PDF in the file's print order (the pick order,
+print sheets or Play Booster packs), 9 cards a page at 63 × 88 mm, by
 default to `<set>/export/print/<CODE>-<paper>.pdf`. The flags override
 `pickorder.toml`'s `[print]` table:
 
@@ -73,8 +74,9 @@ default to `<set>/export/print/<CODE>-<paper>.pdf`. The flags override
 | `--gap mm` | Gap between cards, in millimetres |
 | `--crop-marks` / `--no-crop-marks` | Draw crop marks or not |
 | `--backs` | Add mirrored card-back pages for duplex printing (double-faced cards show their backs there) |
-| `--order pick\|sheets` | Print in the list's order, or in print sheets: rarity runs striped by colour ([print-sheets.md](print-sheets.md)) |
-| `--seed n` | The seed print sheets are shuffled by (implies `--order sheets`) |
+| `--order pick\|sheets\|packs` | Print in the list's order, in print sheets (rarity runs striped by colour, [print-sheets.md](print-sheets.md)), or as Play Booster packs (counts ignored, [pickorder.md](pickorder.md#play-booster-packs)) |
+| `--packs n` | How many packs, 1–999 (implies `--order packs`) |
+| `--seed n` | The seed print sheets or packs are shuffled by (alone, implies `--order sheets` unless the file already prints sheets or packs) |
 | `--out file.pdf` | Where to write the PDF |
 
 In the app: Print… (`⌘P`). The order, counts and settings:
@@ -83,7 +85,7 @@ In the app: Print… (`⌘P`). The order, counts and settings:
 ## `pickorder`
 
 ```bash
-mtg-ai-set-creator pickorder <set-dir> [--limited | --default] [--dry-run]
+mtg-ai-set-creator pickorder <set-dir> [--limited | --default | --packs n] [--dry-run]
 ```
 
 Without a flag, prints what `pickorder.toml` holds (cards, copies,
@@ -92,7 +94,9 @@ the Pick Order tab does; print order) and any warnings. `--limited` rewrites its
 **Limited default** does (rares and mythics 1×, uncommons 2×, commons 6×,
 basic lands 0, ordered by rarity, printed in print sheets with a new
 seed), `--default` as **Reset to default** does (every card 4×, by file
-name, printed in that order); comments and the other settings are kept. `--dry-run` shows the result without writing it.
+name, printed in that order), `--packs n` as **Play Booster packs…** does
+(`[print] order = "packs"`, `packs = n`, a new seed; the list stays);
+comments and the other settings are kept. `--dry-run` shows the result without writing it.
 [pickorder.md](pickorder.md#the-limited-default)
 
 ## `generate-art`
