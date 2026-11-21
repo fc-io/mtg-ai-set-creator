@@ -1,0 +1,365 @@
+//! Exports a set to a Cockatrice custom card database
+//! (`<cockatrice_carddatabase version="4">`), the format Cockatrice reads
+//! from its `customsets` folder. Field conventions follow Fredrik's
+//! `mse_to_cockatrice.py`: rules text with the flavor text after a blank
+//! line, mana costs without braces, the main type picked from the type line.
+
+use std::path::{Path, PathBuf};
+
+use crate::mana::{self, ManaColor};
+use crate::project::{self, slug};
+use crate::{Card, Rarity, SetMeta};
+
+/// The folder exports go to: `<set>/export`.
+pub const EXPORT_DIR: &str = "export";
+/// The card images' folder inside [`EXPORT_DIR`].
+pub const IMAGES_DIR: &str = "images";
+
+/// `<set>/export/images/<card>.png`, the image `render` writes for a card.
+pub fn image_path(root: &Path, card: &Card) -> PathBuf {
+    root.join(EXPORT_DIR)
+        .join(IMAGES_DIR)
+        .join(format!("{}.png", slug(&card.name)))
+}
+
+/// The set code Cockatrice gets: the set's code in upper case letters and
+/// digits, or one made from its name.
+pub fn set_code(set: &SetMeta) -> String {
+    let clean = |text: &str| -> String {
+        text.chars()
+            .filter(char::is_ascii_alphanumeric)
+            .map(|c| c.to_ascii_uppercase())
+            .collect()
+    };
+    let code = clean(&set.code);
+    let code = if code.is_empty() {
+        clean(&set.name).chars().take(5).collect()
+    } else {
+        code
+    };
+    if code.is_empty() {
+        "CSTM".into()
+    } else {
+        code.chars().take(8).collect()
+    }
+}
+
+/// `{2}{W}{U}` → `2WU`, `{G/W}` → `G/W`, as the script writes them.
+pub fn mana_cost(cost: &str) -> String {
+    mana::symbols(cost).into_iter().map(|s| s.0).collect()
+}
+
+/// The colours as Cockatrice writes them: `WU`.
+pub fn colors(cost: &str) -> String {
+    mana::colors(cost)
+        .into_iter()
+        .map(|color| match color {
+            ManaColor::White => 'W',
+            ManaColor::Blue => 'U',
+            ManaColor::Black => 'B',
+            ManaColor::Red => 'R',
+            ManaColor::Green => 'G',
+        })
+        .collect()
+}
+
+const MAIN_TYPES: [&str; 14] = [
+    "Planeswalker",
+    "Creature",
+    "Land",
+    "Artifact",
+    "Enchantment",
+    "Instant",
+    "Sorcery",
+    "Battle",
+    "Conspiracy",
+    "Phenomenon",
+    "Plane",
+    "Scheme",
+    "Tribal",
+    "Vanguard",
+];
+
+/// The card's main type, as Cockatrice sorts by: `Artifact Creature —
+/// Golem` → `Creature`.
+pub fn main_type(type_line: &str) -> String {
+    let left = type_line
+        .split(['—', '-'])
+        .next()
+        .unwrap_or("")
+        .trim();
+    let words: Vec<&str> = left.split_whitespace().collect();
+    MAIN_TYPES
+        .iter()
+        .find(|major| words.iter().any(|w| w.eq_ignore_ascii_case(major)))
+        .map(|major| major.to_string())
+        .unwrap_or_else(|| left.to_string())
+}
+
+/// Which row of the table a card goes to: lands 0, creatures,
+/// planeswalkers and battles 2, the rest 3.
+fn table_row(main_type: &str) -> u8 {
+    match main_type {
+        "Land" => 0,
+        "Creature" | "Planeswalker" | "Battle" => 2,
+        _ => 3,
+    }
+}
+
+fn rarity_name(rarity: Rarity) -> &'static str {
+    match rarity {
+        Rarity::Common => "common",
+        Rarity::Uncommon => "uncommon",
+        Rarity::Rare => "rare",
+        Rarity::Mythic => "mythic",
+        Rarity::Special => "special",
+    }
+}
+
+/// Rules text, then the flavor text after a blank line.
+fn text(card: &Card) -> String {
+    let rules = card.rules_text.as_deref().unwrap_or("").trim();
+    let flavor = card.flavor_text.as_deref().unwrap_or("").trim();
+    match (rules.is_empty(), flavor.is_empty()) {
+        (false, false) => format!("{rules}\n\n{flavor}"),
+        (false, true) => rules.to_string(),
+        (true, false) => flavor.to_string(),
+        (true, true) => String::new(),
+    }
+}
+
+fn escape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for ch in text.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&apos;"),
+            ch => out.push(ch),
+        }
+    }
+    out
+}
+
+fn element(out: &mut String, indent: &str, name: &str, value: &str) {
+    if !value.is_empty() {
+        out.push_str(&format!("{indent}<{name}>{}</{name}>\n", escape(value)));
+    }
+}
+
+/// The database for `set` and `cards`. `picurl` gives a card's image URL,
+/// if it has one.
+pub fn to_xml(
+    set: &SetMeta,
+    cards: &[Card],
+    picurl: impl Fn(&Card) -> Option<String>,
+) -> String {
+    let code = set_code(set);
+    let long_name = if set.name.trim().is_empty() {
+        code.clone()
+    } else {
+        set.name.trim().to_string()
+    };
+    let release = set
+        .extra
+        .get("release_date")
+        .and_then(|value| value.as_str().map(str::to_string).or_else(|| Some(value.to_string())))
+        .unwrap_or_default();
+
+    let mut out = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+    out.push_str("<cockatrice_carddatabase version=\"4\">\n  <sets>\n    <set>\n");
+    element(&mut out, "      ", "name", &code);
+    element(&mut out, "      ", "longname", &long_name);
+    element(&mut out, "      ", "settype", "Custom");
+    element(&mut out, "      ", "releasedate", &release);
+    out.push_str("    </set>\n  </sets>\n  <cards>\n");
+
+    for (ix, card) in cards.iter().enumerate() {
+        let cost = card.mana_cost.as_deref().unwrap_or("");
+        let type_line = card.type_line.as_deref().unwrap_or("").trim();
+        let main = main_type(type_line);
+        let colors = colors(cost);
+        out.push_str("    <card>\n");
+        element(&mut out, "      ", "name", card.name.trim());
+        element(&mut out, "      ", "text", &text(card));
+        out.push_str("      <prop>\n");
+        element(&mut out, "        ", "layout", "normal");
+        element(&mut out, "        ", "side", "front");
+        element(&mut out, "        ", "type", type_line);
+        element(&mut out, "        ", "maintype", &main);
+        element(&mut out, "        ", "manacost", &mana_cost(cost));
+        element(&mut out, "        ", "cmc", &mana::mana_value(cost).to_string());
+        element(&mut out, "        ", "colors", &colors);
+        element(&mut out, "        ", "coloridentity", &colors);
+        if card.has_power_toughness() {
+            let pt = format!(
+                "{}/{}",
+                card.power.as_deref().unwrap_or(""),
+                card.toughness.as_deref().unwrap_or("")
+            );
+            element(&mut out, "        ", "pt", &pt);
+        }
+        element(&mut out, "        ", "loyalty", card.loyalty.as_deref().unwrap_or(""));
+        out.push_str("      </prop>\n");
+
+        let num = card
+            .collector_number
+            .clone()
+            .filter(|n| !n.trim().is_empty())
+            .unwrap_or_else(|| (ix + 1).to_string());
+        let mut attrs = format!(
+            "rarity=\"{}\" num=\"{}\"",
+            rarity_name(card.rarity()),
+            escape(num.trim())
+        );
+        if let Some(url) = picurl(card) {
+            attrs.push_str(&format!(" picurl=\"{}\"", escape(&url)));
+        }
+        out.push_str(&format!("      <set {attrs}>{}</set>\n", escape(&code)));
+        let table_row = table_row(&main).to_string();
+        element(&mut out, "      ", "tablerow", &table_row);
+        out.push_str("    </card>\n");
+    }
+    out.push_str("  </cards>\n</cockatrice_carddatabase>\n");
+    out
+}
+
+/// The set's cards in file order; files that don't parse are skipped and
+/// returned with their error.
+pub fn load_cards(root: &Path) -> (Vec<Card>, Vec<(PathBuf, String)>) {
+    let mut cards = Vec::new();
+    let mut errors = Vec::new();
+    for path in project::card_files(root) {
+        match std::fs::read_to_string(&path)
+            .map_err(|e| e.to_string())
+            .and_then(|text| Card::from_toml(&text).map_err(|e| e.to_string()))
+        {
+            Ok(card) => cards.push(card),
+            Err(err) => errors.push((path, err)),
+        }
+    }
+    (cards, errors)
+}
+
+/// A `file://` URL for `path`.
+pub fn file_url(path: &Path) -> String {
+    let path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    let mut url = String::from("file://");
+    for byte in path.to_string_lossy().bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'/' | b'-' | b'_' | b'.' | b'~' => {
+                url.push(byte as char)
+            }
+            _ => url.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    url
+}
+
+/// Writes the set at `root` to `out` (default `<set>/export/<CODE>.xml`)
+/// and returns the path written and the card files skipped. Cards whose
+/// image is in `export/images/` point at it.
+pub fn export(root: &Path, out: Option<&Path>) -> anyhow::Result<(PathBuf, Vec<(PathBuf, String)>)> {
+    let set = project::load_set(root)?;
+    let (cards, errors) = load_cards(root);
+    let xml = to_xml(&set, &cards, |card| {
+        let image = image_path(root, card);
+        image.exists().then(|| file_url(&image))
+    });
+    let out = match out {
+        Some(out) => out.to_path_buf(),
+        None => root.join(EXPORT_DIR).join(format!("{}.xml", set_code(&set))),
+    };
+    project::atomic_write(&out, &xml)?;
+    Ok((out, errors))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn card(toml: &str) -> Card {
+        Card::from_toml(toml).unwrap()
+    }
+
+    #[test]
+    fn converts_fields() {
+        assert_eq!(mana_cost("{2}{W}{U}"), "2WU");
+        assert_eq!(mana_cost("{X}{G/W}"), "XG/W");
+        assert_eq!(colors("{1}{G/W}{U}"), "WUG");
+        assert_eq!(main_type("Legendary Creature — Dragon"), "Creature");
+        assert_eq!(main_type("Artifact Creature - Golem"), "Creature");
+        assert_eq!(main_type("Legendary Planeswalker — Jace"), "Planeswalker");
+        assert_eq!(main_type("Basic Land — Island"), "Land");
+        assert_eq!(main_type("Artifact"), "Artifact");
+        assert_eq!(main_type("Kindred Instant"), "Instant");
+    }
+
+    #[test]
+    fn set_codes() {
+        let set = |name: &str, code: &str| SetMeta {
+            name: name.into(),
+            code: code.into(),
+            ..Default::default()
+        };
+        assert_eq!(set_code(&set("Alpha", "lea")), "LEA");
+        assert_eq!(set_code(&set("My Cool Set", "")), "MYCOO");
+        assert_eq!(set_code(&set("", "")), "CSTM");
+    }
+
+    #[test]
+    fn writes_a_database() {
+        let set = SetMeta {
+            name: "Sample & Co".into(),
+            code: "SMP".into(),
+            ..Default::default()
+        };
+        let cards = vec![
+            card(
+                "name = \"Serra Angel\"\nmana_cost = \"{3}{W}{W}\"\ntype_line = \"Creature — Angel\"\n\
+                 rarity = \"uncommon\"\ncollector_number = 2\nrules_text = \"Flying\\nVigilance\"\n\
+                 flavor_text = \"Wings <of> light.\"\npower = 4\ntoughness = 4\n",
+            ),
+            card("name = \"Jace\"\nmana_cost = \"{2}{U}{U}\"\ntype_line = \"Legendary Planeswalker — Jace\"\nloyalty = 3\nrarity = \"mythic\"\n"),
+        ];
+        let xml = to_xml(&set, &cards, |card| {
+            (card.name == "Jace").then(|| "file:///tmp/jace.png".to_string())
+        });
+        assert!(xml.starts_with("<?xml"));
+        assert!(xml.contains("<cockatrice_carddatabase version=\"4\">"));
+        assert!(xml.contains("<longname>Sample &amp; Co</longname>"));
+        assert!(xml.contains("<name>Serra Angel</name>"));
+        assert!(xml.contains("<text>Flying\nVigilance\n\nWings &lt;of&gt; light.</text>"));
+        assert!(xml.contains("<manacost>3WW</manacost>"));
+        assert!(xml.contains("<cmc>5</cmc>"));
+        assert!(xml.contains("<colors>W</colors>"));
+        assert!(xml.contains("<maintype>Creature</maintype>"));
+        assert!(xml.contains("<pt>4/4</pt>"));
+        assert!(xml.contains("<set rarity=\"uncommon\" num=\"2\">SMP</set>"));
+        assert!(xml.contains("<loyalty>3</loyalty>"));
+        assert!(xml.contains("<set rarity=\"mythic\" num=\"2\" picurl=\"file:///tmp/jace.png\">SMP</set>"));
+        assert!(xml.contains("<tablerow>2</tablerow>"));
+        assert_eq!(xml.matches("<card>").count(), 2);
+    }
+
+    #[test]
+    fn exports_a_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("set.toml"), "name = \"T\"\ncode = \"tst\"\n").unwrap();
+        project::create_card(dir.path(), &card("name = \"Sol Ring\"\nmana_cost = \"{1}\"\ntype_line = \"Artifact\"\n")).unwrap();
+        std::fs::write(dir.path().join("cards/bad.toml"), "nope = ").unwrap();
+        let image = image_path(dir.path(), &Card::named("Sol Ring"));
+        std::fs::create_dir_all(image.parent().unwrap()).unwrap();
+        std::fs::write(&image, b"png").unwrap();
+        let (out, errors) = export(dir.path(), None).unwrap();
+        assert!(out.ends_with("export/TST.xml"));
+        assert_eq!(errors.len(), 1);
+        let xml = std::fs::read_to_string(out).unwrap();
+        assert!(xml.contains("<name>Sol Ring</name>"));
+        assert!(xml.contains("picurl=\"file://"));
+        assert!(xml.contains("sol_ring.png"));
+        assert!(xml.contains("<tablerow>3</tablerow>"));
+    }
+}

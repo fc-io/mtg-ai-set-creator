@@ -3,6 +3,7 @@
 //! dock and the status bar ([`render`] draws them). It watches the project
 //! folder, so files changed outside the app (or by the agent) show at once.
 
+mod export;
 mod render;
 
 use std::collections::HashSet;
@@ -19,6 +20,8 @@ use crate::agent::panel::AgentPanel;
 use crate::agent::{AgentAction, AgentBackend, AgentContext};
 use crate::card_tab::CardTab;
 use crate::project::{self, Entry, Project};
+
+pub use export::{ExportCardImages, ExportCockatrice};
 
 actions!(
     workspace,
@@ -50,6 +53,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-o", OpenFolder, None),
         KeyBinding::new("cmd-n", NewCard, None),
         KeyBinding::new("cmd-shift-a", FocusAgent, None),
+        KeyBinding::new("cmd-shift-e", ExportCockatrice, None),
         KeyBinding::new("cmd-q", Quit, None),
     ]);
 }

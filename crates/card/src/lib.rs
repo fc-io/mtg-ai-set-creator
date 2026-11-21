@@ -5,6 +5,7 @@
 //! The file format is documented in `docs/card-format.md`.
 
 pub mod art;
+pub mod cockatrice;
 mod card;
 pub mod mana;
 pub mod project;

@@ -31,6 +31,7 @@ another folder in the same window.
 | `⌘O` | Open a set folder |
 | `⌘W` | Close the tab |
 | `⌘⇧]` / `⌘⇧[`, `Ctrl-Tab` / `Ctrl-⇧-Tab` | Next / previous tab |
+| `⌘⇧E` | Export the set to Cockatrice (`<set>/export/<CODE>.xml`) |
 | `⌘Q` | Quit (writes unsaved edits first) |
 
 The status bar's "☰ Project" and "✦ Agent" toggle the docks too, and the
@@ -122,6 +123,25 @@ Steps: `wait:<ms>`, `open:<path in project>`, `key:<keystroke>`,
 `type:<text>` (`_` presses enter), `click:<XxY>`, `move:`, `shot:<png>`,
 `info`, `quit` (see `crates/app/src/screenshot.rs`). Images load
 asynchronously, so take a shot twice (as above) when art matters.
+
+## Exporting
+
+```bash
+mtg-ai-set-creator export-cockatrice <set-dir> [out.xml]   # Cockatrice card database
+mtg-ai-set-creator render <set-dir>                        # card images, then the database
+```
+
+`export-cockatrice` writes `<set>/export/<CODE>.xml`, a Cockatrice custom
+card database (`<cockatrice_carddatabase version="4">`; drop it into
+Cockatrice's `customsets` folder). The fields follow `mse_to_cockatrice.py`:
+the rules text with the flavor text after a blank line, costs without braces
+(`3WW`), `cmc`, `colors`, the main type, `pt` and `loyalty`
+(`card::cockatrice`). `render` draws every card as the preview does, at
+744 × 1039 (about 300 dpi), to `<set>/export/images/<card>.png` in a hidden
+window (`crates/app/src/render.rs`), then rewrites the database with
+`picurl="file://…"` pointing at them. In the app, File → Export to
+Cockatrice (`⌘⇧E`) and Export Card Images do the same, as do the title
+bar's buttons.
 
 ## Placeholder art
 

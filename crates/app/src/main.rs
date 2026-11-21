@@ -1,11 +1,17 @@
 //! MTG AI Set Creator: opens the set project given as the first argument,
 //! or the sample set in `examples/sample-set`, in a Zed-style window (see
 //! [`workspace`]).
+//!
+//! Subcommands work without the window:
+//! `mtg-ai-set-creator export-cockatrice <set-dir> [out.xml]` writes a
+//! Cockatrice card database, `mtg-ai-set-creator render <set-dir>` the
+//! card images (and the database pointing at them).
 
 mod agent;
 mod card_preview;
 mod card_tab;
 mod project;
+mod render;
 #[cfg(feature = "screenshot")]
 mod screenshot;
 mod theme;
@@ -18,8 +24,9 @@ use gpui_kit::*;
 
 use crate::agent::stub::StubBackend;
 use crate::workspace::{
-    ActivateNextTab, ActivatePreviousTab, CloseActiveTab, FocusAgent, NewCard, OpenFolder, Quit,
-    ToggleCardView, ToggleLeftDock, ToggleRightDock, Workspace,
+    ActivateNextTab, ActivatePreviousTab, CloseActiveTab, ExportCardImages, ExportCockatrice,
+    FocusAgent, NewCard, OpenFolder, Quit, ToggleCardView, ToggleLeftDock, ToggleRightDock,
+    Workspace,
 };
 
 const APP_NAME: &str = "MTG AI Set Creator";
@@ -51,6 +58,9 @@ fn menus() -> Vec<Menu> {
                 MenuItem::action("New Card", NewCard),
                 MenuItem::action("Open Set Folder…", OpenFolder),
                 MenuItem::separator(),
+                MenuItem::action("Export to Cockatrice", ExportCockatrice),
+                MenuItem::action("Export Card Images", ExportCardImages),
+                MenuItem::separator(),
                 MenuItem::action("Close Tab", CloseActiveTab),
             ],
             disabled: false,
@@ -71,7 +81,68 @@ fn menus() -> Vec<Menu> {
     ]
 }
 
+/// Runs a subcommand, if the arguments name one, and returns whether it did.
+fn run_subcommand() -> bool {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let usage = "usage: mtg-ai-set-creator [<set-dir> | export-cockatrice <set-dir> [out.xml] | render <set-dir>]";
+    match args.first().map(String::as_str) {
+        Some("export-cockatrice") => {
+            let Some(root) = args.get(1) else {
+                eprintln!("{usage}");
+                std::process::exit(2);
+            };
+            let out = args.get(2).map(PathBuf::from);
+            match card::cockatrice::export(&PathBuf::from(root), out.as_deref()) {
+                Ok((path, skipped)) => {
+                    for (file, err) in skipped {
+                        eprintln!("skipped {}: {err}", file.display());
+                    }
+                    println!("{}", path.display());
+                }
+                Err(err) => {
+                    eprintln!("export failed: {err:#}");
+                    std::process::exit(1);
+                }
+            }
+            true
+        }
+        Some("render") => {
+            let Some(root) = args.get(1) else {
+                eprintln!("{usage}");
+                std::process::exit(2);
+            };
+            let root = PathBuf::from(root);
+            gpui_kit::application().run(move |cx| {
+                cx.spawn(async move |cx| {
+                    let task = cx.update(|cx| render::render_set(root, cx));
+                    let code = match task.await {
+                        Ok(images) => {
+                            println!("{} card images", images.len());
+                            0
+                        }
+                        Err(err) => {
+                            eprintln!("render failed: {err:#}");
+                            1
+                        }
+                    };
+                    std::process::exit(code);
+                })
+                .detach();
+            });
+            true
+        }
+        Some("-h" | "--help" | "help") => {
+            println!("{usage}");
+            true
+        }
+        _ => false,
+    }
+}
+
 fn main() {
+    if run_subcommand() {
+        return;
+    }
     let root = project_root();
     gpui_kit::application().run(move |cx| {
         gpui_kit::init(cx);

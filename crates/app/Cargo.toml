@@ -12,15 +12,17 @@ path = "src/main.rs"
 
 [features]
 # Scripted offscreen screenshots for development; see src/screenshot.rs.
-screenshot = ["gpui-kit/test-support", "dep:image"]
+screenshot = []
 
 [dependencies]
 anyhow.workspace = true
 card.workspace = true
 futures.workspace = true
-image = { workspace = true, optional = true }
-# TOML highlighting in the card's TOML view.
-gpui-kit = { workspace = true, features = ["tree-sitter-toml"] }
+# Card images (src/render.rs).
+image.workspace = true
+# TOML highlighting in the card's TOML view; test-support for rendering
+# frames offscreen (card images and screenshots).
+gpui-kit = { workspace = true, features = ["tree-sitter-toml", "test-support"] }
 notify.workspace = true
 serde_json.workspace = true
 toml.workspace = true
