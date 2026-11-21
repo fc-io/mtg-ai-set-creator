@@ -5,13 +5,17 @@
 //! (only ASCII letters and spaces, [`card::art_match::normalize`]), so
 //! "niv mizzet" finds `Niv-Mizzet, Parun.png`. A word `art:`, `card:` or
 //! `template:` keeps the filter to art, card files or the template folder.
-//! No GPUI here, so it is tested on its own.
+//! The shared card filter (`card::filter`, [`crate::filters`]) hides the
+//! card files it doesn't let through ([`Index::hidden_cards`]); other
+//! files stay. No GPUI here, so it is tested on its own.
 
 use std::collections::HashSet;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use card::art_match::{self, normalize};
+use card::filter::{ArtFilter, CardFilter, Facts, LintFilter};
 use card::{Card, project as files};
 
 use crate::project::{self, Entry};
@@ -63,6 +67,11 @@ impl Query {
             .iter()
             .all(|(word, word_key)| text.contains(word) || (!word_key.is_empty() && key.contains(word_key)))
     }
+
+    /// The words, for the cards' filter (`CardFilter::text`).
+    pub fn card_words(&self) -> String {
+        self.words.iter().map(|(word, _)| word.as_str()).collect::<Vec<_>>().join(" ")
+    }
 }
 
 fn scope_of(prefix: &str) -> Option<Scope> {
@@ -91,6 +100,11 @@ pub struct Index {
     /// The whole tree, every folder open.
     entries: Vec<Entry>,
     items: Vec<Item>,
+    root: PathBuf,
+    /// The card files that parse.
+    cards: Vec<(PathBuf, Card)>,
+    /// Each card's lints and art, worked out once a filter needs them.
+    facts: OnceLock<Vec<Facts>>,
 }
 
 impl Index {
@@ -98,9 +112,12 @@ impl Index {
     /// each image in `art/` belongs to.
     pub fn build(root: &Path) -> Index {
         let entries = project::entries(root, &|_| true);
-        let cards: Vec<Card> = files::card_files(root)
+        let cards: Vec<(PathBuf, Card)> = files::card_files(root)
             .into_iter()
-            .filter_map(|path| Card::from_toml(&std::fs::read_to_string(path).ok()?).ok())
+            .filter_map(|path| {
+                let card = Card::from_toml(&std::fs::read_to_string(&path).ok()?).ok()?;
+                Some((path, card))
+            })
             .collect();
         let art_dir = root.join(files::ART_DIR);
         let template_dir = root.join(card_render::template::DIR);
@@ -112,11 +129,11 @@ impl Index {
                 let name = file_name(path);
                 let mut text = name.clone();
                 let scope = if files::is_card_file(path) {
-                    if let Some(card) = std::fs::read_to_string(path).ok().and_then(|toml| Card::from_toml(&toml).ok())
-                    {
-                        for part in [Some(card.name), card.type_line, card.rules_text].into_iter().flatten() {
+                    if let Some((_, card)) = cards.iter().find(|(card_path, _)| card_path == path) {
+                        let parts = [Some(&card.name), card.type_line.as_ref(), card.rules_text.as_ref()];
+                        for part in parts.into_iter().flatten() {
                             text.push('\n');
-                            text.push_str(&part);
+                            text.push_str(part);
                         }
                     }
                     Scope::Cards
@@ -124,7 +141,7 @@ impl Index {
                     if path.parent() == Some(art_dir.as_path()) && art_match::has_art_extension(path) {
                         let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
                         let (key, _) = art_match::art_key(&stem);
-                        for card in cards.iter().filter(|card| art_match::name_key(&card.name) == key) {
+                        for (_, card) in cards.iter().filter(|(_, card)| art_match::name_key(&card.name) == key) {
                             text.push('\n');
                             text.push_str(&card.name);
                         }
@@ -140,15 +157,51 @@ impl Index {
                 Item { path: path.clone(), scope, text: text.to_lowercase(), key }
             })
             .collect();
-        Index { entries, items }
+        Index { entries, items, root: root.to_path_buf(), cards, facts: OnceLock::new() }
     }
 
-    /// The rows to show for `query`: the files that match and the folders
-    /// they are in, in tree order, and how many files match.
-    pub fn rows(&self, query: &Query) -> (Vec<Entry>, usize) {
+    /// The set's cards that parse.
+    pub fn cards(&self) -> impl Iterator<Item = &Card> {
+        self.cards.iter().map(|(_, card)| card)
+    }
+
+    /// Whether each card passes `filter` (its text aside), in `cards` order.
+    fn passing(&self, filter: &CardFilter) -> Vec<bool> {
+        let needs_facts = filter.lints != LintFilter::Any || filter.art != ArtFilter::Any;
+        let facts = needs_facts.then(|| {
+            self.facts.get_or_init(|| self.cards.iter().map(|(_, card)| Facts::of(&self.root, card)).collect())
+        });
+        let filter = CardFilter { text: String::new(), ..filter.clone() };
+        self.cards
+            .iter()
+            .enumerate()
+            .map(|(ix, (_, card))| filter.matches(card, facts.map_or_else(Facts::default, |facts| facts[ix])))
+            .collect()
+    }
+
+    /// The card files `filter` hides; none while it is empty.
+    pub fn hidden_cards(&self, filter: &CardFilter) -> HashSet<PathBuf> {
+        if filter.active_groups().is_empty() {
+            return HashSet::new();
+        }
+        let passing = self.passing(filter);
+        self.cards.iter().zip(passing).filter(|(_, pass)| !pass).map(|((path, _), _)| path.clone()).collect()
+    }
+
+    /// (cards `filter` lets through, cards in the set).
+    pub fn card_counts(&self, filter: &CardFilter) -> (usize, usize) {
+        let hidden = self.hidden_cards(filter).len();
+        (self.cards.len() - hidden, self.cards.len())
+    }
+
+    /// The rows to show for `query`, leaving out the `hidden` cards: the
+    /// files that match and the folders they are in, in tree order, and
+    /// how many files match.
+    pub fn rows(&self, query: &Query, hidden: &HashSet<PathBuf>) -> (Vec<Entry>, usize) {
         let matched: HashSet<&Path> = self
             .items
             .iter()
+            .filter(|item| !hidden.contains(&item.path))
             .filter(|item| query.scope == Scope::All || item.scope == query.scope)
             .filter(|item| query.matches(&item.text, &item.key))
             .map(|item| item.path.as_path())
@@ -224,7 +277,7 @@ mod tests {
 
     fn names(dir: &tempfile::TempDir, query: &str) -> Vec<String> {
         let index = Index::build(dir.path());
-        let (rows, count) = index.rows(&Query::parse(query).unwrap());
+        let (rows, count) = index.rows(&Query::parse(query).unwrap(), &HashSet::new());
         let names: Vec<String> = rows
             .iter()
             .map(|entry| {
@@ -319,5 +372,25 @@ mod tests {
         let query = Query::parse("serra ra angel").unwrap();
         assert_eq!(highlights("Serra Angel – 2.png", &query), [0..5, 6..11]);
         assert!(highlights("İstanbul", &Query::parse("i").unwrap()).is_empty());
+    }
+
+    #[test]
+    fn the_card_filter_hides_cards_and_keeps_other_files() {
+        let dir = project();
+        let index = Index::build(dir.path());
+        assert!(index.hidden_cards(&CardFilter::default()).is_empty());
+        let creatures = CardFilter { types: vec!["creature".into()], ..Default::default() };
+        let hidden = index.hidden_cards(&creatures);
+        assert_eq!(hidden, HashSet::from([dir.path().join("cards/counterspell.toml")]));
+        assert_eq!(index.card_counts(&creatures), (2, 3));
+        // The search goes on matching art and other files.
+        let (rows, count) = index.rows(&Query::parse("counter").unwrap(), &hidden);
+        let rel: Vec<_> = rows.iter().map(|e| e.path.strip_prefix(dir.path()).unwrap().to_path_buf()).collect();
+        assert_eq!(rel, [PathBuf::from("art"), PathBuf::from("art/counterspell.png")]);
+        assert_eq!(count, 1);
+        // Lints and art are worked out once a filter needs them.
+        let missing = CardFilter { art: ArtFilter::Missing, ..Default::default() };
+        assert_eq!(index.card_counts(&missing).1, 3);
+        assert_eq!(Query::parse("card: Niv mizzet").unwrap().card_words(), "niv mizzet");
     }
 }

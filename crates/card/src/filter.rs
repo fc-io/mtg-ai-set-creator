@@ -1,7 +1,8 @@
-//! The set overview's card filter and sort: colour, rarity, type, mana
-//! value, lints, art, archetype and free text, kept per set in
-//! `.mtg/session.toml`. Each part left at its default lets every card
-//! through; parts are AND-ed, the choices within a part OR-ed.
+//! The card filter every card view shares (the file tree, the set
+//! overview, Go to): colour, rarity, type, mana value, lints and art, kept
+//! per set in `.mtg/session.toml`, plus the search box's text (never
+//! kept), and the overview's sort. Each part left at its default lets
+//! every card through; parts are AND-ed, the choices within a part OR-ed.
 //!
 //! Colours: the WUBRG toggles match by the mana cost's colours, either
 //! *including* (the card has any of the chosen colours) or *exactly* (its
@@ -13,6 +14,7 @@
 //! key ([`crate::art_match::normalize`], as the file tree's filter does).
 
 use std::cmp::Ordering;
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
@@ -67,6 +69,19 @@ pub enum SortKey {
 }
 
 impl SortKey {
+    /// Orders two cards by this key, then collector number.
+    pub fn compare(self, a: &Card, b: &Card) -> Ordering {
+        let by = match self {
+            SortKey::Number => Ordering::Equal,
+            SortKey::Name => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
+            SortKey::ManaValue => mana_value(a).cmp(&mana_value(b)),
+            SortKey::Color => ColorGroup::of(a).cmp(&ColorGroup::of(b)),
+            SortKey::Rarity => rarity_rank(a).cmp(&rarity_rank(b)),
+            SortKey::Type => CardType::of(a).index().cmp(&CardType::of(b).index()),
+        };
+        by.then_with(|| stats::collector_key(a).cmp(&stats::collector_key(b)))
+    }
+
     pub const ALL: [SortKey; 6] =
         [SortKey::Number, SortKey::Name, SortKey::ManaValue, SortKey::Color, SortKey::Rarity, SortKey::Type];
 
@@ -114,6 +129,19 @@ pub struct Facts {
     pub needs_art: bool,
 }
 
+impl Facts {
+    /// Lints the card (its art too) and looks for its art in `root`.
+    pub fn of(root: &Path, card: &Card) -> Facts {
+        let mut lints = crate::lint::lint(card);
+        lints.extend(crate::lint::art::card_art_lints(root, card));
+        Facts {
+            worst: lints.iter().map(|lint| lint.severity).min(),
+            warnings: lints.iter().any(|lint| lint.severity == Severity::Warn),
+            needs_art: crate::art_missing::needs_art(root, card),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct CardFilter {
@@ -142,16 +170,10 @@ pub struct CardFilter {
     pub lints: LintFilter,
     #[serde(skip_serializing_if = "is_default")]
     pub art: ArtFilter,
-    /// An archetype's colour pair: `"WU"`.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub archetype: Option<String>,
-    #[serde(skip_serializing_if = "String::is_empty")]
+    /// The search box's words, matched in name, type line and rules
+    /// text; set by the workspace, never kept.
+    #[serde(skip)]
     pub text: String,
-    #[serde(skip_serializing_if = "is_default")]
-    pub sort: SortKey,
-    /// The overview's numbers count the filtered cards, not the set.
-    #[serde(skip_serializing_if = "is_default")]
-    pub stats_filtered: bool,
 }
 
 fn is_default<T: Default + PartialEq>(value: &T) -> bool {
@@ -192,25 +214,56 @@ pub fn type_words<'a>(cards: impl IntoIterator<Item = &'a Card>) -> Vec<&'static
 }
 
 impl CardFilter {
-    /// Whether it lets every card through (the sort and stats choice
-    /// aside).
+    /// Whether it lets every card through.
     pub fn is_empty(&self) -> bool {
-        let mut plain = self.clone();
-        plain.sort = SortKey::default();
-        plain.stats_filtered = false;
-        plain.text = plain.text.trim().to_string();
-        plain == CardFilter::default()
+        self.active_groups().is_empty() && self.text.trim().is_empty()
     }
 
-    /// Whether it is the default in every part, the sort and stats choice
-    /// too (to leave it out of `session.toml`).
-    pub fn is_default_filter(&self) -> bool {
-        *self == CardFilter::default()
-    }
-
-    /// Clears what filters, keeping the sort and stats choice.
+    /// Clears every part.
     pub fn clear(&mut self) {
-        *self = CardFilter { sort: self.sort, stats_filtered: self.stats_filtered, ..CardFilter::default() };
+        *self = CardFilter::default();
+    }
+
+    /// The parts that filter (not the text), each as "Colour: U, R": for
+    /// the filter button's count and tooltip.
+    pub fn active_groups(&self) -> Vec<String> {
+        let mut groups = Vec::new();
+        let mut colours: Vec<String> = self.colors.chars().map(String::from).collect();
+        if !colours.is_empty() && self.color_mode == ColorMode::Exactly {
+            colours = vec![format!("exactly {}", self.colors)];
+        }
+        for (on, name) in [(self.multicolor, "multicolour"), (self.colorless, "colourless"), (self.land, "land")] {
+            if on {
+                colours.push(name.into());
+            }
+        }
+        if !colours.is_empty() {
+            groups.push(format!("Colour: {}", colours.join(", ")));
+        }
+        if !self.rarities.is_empty() {
+            groups.push(format!("Rarity: {}", self.rarities.join(", ")));
+        }
+        if !self.types.is_empty() {
+            groups.push(format!("Card type: {}", self.types.join(", ").replace('_', " ")));
+        }
+        match (self.mana_min, self.mana_max) {
+            (None, None) => {}
+            (Some(min), None) => groups.push(format!("Mana value: {min}+")),
+            (None, Some(max)) => groups.push(format!("Mana value: 0–{max}")),
+            (Some(min), Some(max)) => groups.push(format!("Mana value: {min}–{max}")),
+        }
+        match self.lints {
+            LintFilter::Any => {}
+            LintFilter::Errors => groups.push("Lints: errors".into()),
+            LintFilter::Warnings => groups.push("Lints: warnings".into()),
+            LintFilter::Clean => groups.push("Lints: none".into()),
+        }
+        match self.art {
+            ArtFilter::Any => {}
+            ArtFilter::Has => groups.push("Art: has art".into()),
+            ArtFilter::Missing => groups.push("Art: missing".into()),
+        }
+        groups
     }
 
     pub fn matches(&self, card: &Card, facts: Facts) -> bool {
@@ -229,10 +282,6 @@ impl CardFilter {
                 ArtFilter::Has => !facts.needs_art,
                 ArtFilter::Missing => facts.needs_art,
             }
-            && self
-                .archetype
-                .as_ref()
-                .is_none_or(|pair| card.archetype.iter().any(|tag| tag.eq_ignore_ascii_case(pair)))
             && self.matches_text(card)
     }
 
@@ -284,19 +333,6 @@ impl CardFilter {
             let word_key = normalize(&word);
             lower.contains(&word) || (!word_key.is_empty() && key.contains(&word_key))
         })
-    }
-
-    /// Orders two cards by [`CardFilter::sort`], then collector number.
-    pub fn compare(&self, a: &Card, b: &Card) -> Ordering {
-        let by = match self.sort {
-            SortKey::Number => Ordering::Equal,
-            SortKey::Name => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
-            SortKey::ManaValue => mana_value(a).cmp(&mana_value(b)),
-            SortKey::Color => ColorGroup::of(a).cmp(&ColorGroup::of(b)),
-            SortKey::Rarity => rarity_rank(a).cmp(&rarity_rank(b)),
-            SortKey::Type => CardType::of(a).index().cmp(&CardType::of(b).index()),
-        };
-        by.then_with(|| stats::collector_key(a).cmp(&stats::collector_key(b)))
     }
 }
 

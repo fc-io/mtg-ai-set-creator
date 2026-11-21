@@ -2,15 +2,16 @@
 //! against its targets ([`header`]), the colour × rarity skeleton, the
 //! common curves, the archetypes and every lint ([`panels`]), and every
 //! card as a small preview in collector-number order, badged with its
-//! lints. Clicking a card opens its tab. A filter bar over it all
-//! ([`filter_bar`], `card::filter`) narrows and sorts the cards; the grid
-//! draws only the rows in view ([`grid`]), so large sets stay quick.
+//! lints. Clicking a card opens its tab. The shared card filter and the
+//! search box ([`crate::filters`]) narrow the cards; the line over it all
+//! ([`filter_line`]) says so and sorts them; the grid draws only the rows
+//! in view ([`grid`]), so large sets stay quick.
 //!
 //! The cards are cached, each with its lints: the workspace passes on the
 //! watcher's paths ([`SetOverview::files_changed`]) and only the card files
 //! named are read and linted again, off the UI thread.
 
-mod filter_bar;
+mod filter_line;
 mod goals;
 mod grid;
 mod header;
@@ -25,6 +26,9 @@ use card::lint::{self, Lint};
 use card::stats::{self, SetStats};
 use card::{Card, project as files};
 use gpui_kit::component::input::{InputEvent, InputState};
+
+use crate::filters::FilterState;
+use crate::workspace::OverviewPrefs;
 use gpui_kit::*;
 
 use crate::project::Project;
@@ -52,6 +56,10 @@ pub enum OverviewEvent {
     Print,
     /// Change the set's goals in `set.toml`; the goals as they are now.
     Goals(card::targets_edit::GoalEdit, Box<card::targets::Resolved>),
+    /// Open the Filters tab.
+    EditFilters,
+    /// Clear the card filter and the search.
+    ClearFilters,
 }
 
 /// A card as the overview keeps it: parsed, with its lints.
@@ -97,16 +105,16 @@ pub struct SetOverview {
     file_generation: HashMap<PathBuf, u64>,
     /// Show every lint in the lint list, not only the first few.
     pub(super) all_lints: bool,
-    /// What the grid shows, kept in `.mtg/session.toml`, and its text box.
-    pub(super) filter: CardFilter,
-    filter_input: Entity<InputState>,
+    /// The shared card filter and search, and what was last applied.
+    pub(super) filters: Entity<FilterState>,
+    pub(super) applied: CardFilter,
+    /// The sort and what the numbers count, kept in `.mtg/session.toml`.
+    pub(super) prefs: OverviewPrefs,
     /// The goals bar's size field, and why what was typed in it didn't take.
     pub(super) size_input: Entity<InputState>,
     pub(super) size_note: Option<String>,
     /// The paths the filter lets through, in its order.
     pub(super) shown: Vec<PathBuf>,
-    /// The type words the filter bar offers (`card::filter::type_words`).
-    pub(super) type_words: Vec<&'static str>,
     /// The scrolling list: the header and panels, then rows of cards.
     list: ListState,
     /// Cards per row, from the list's width.
@@ -117,16 +125,16 @@ pub struct SetOverview {
 impl EventEmitter<OverviewEvent> for SetOverview {}
 
 impl SetOverview {
-    pub fn new(project: Entity<Project>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        project: Entity<Project>,
+        filters: Entity<FilterState>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let root = project.read(cx).root.clone();
         let path = root.join(TAB_FILE);
-        let filter = crate::workspace::load_overview_filter(&root);
-        let text = filter.text.clone();
-        let filter_input = cx.new(|cx| {
-            let mut input = InputState::new(window, cx).placeholder("Filter cards: name, type, rules…");
-            input.set_value(text, window, cx);
-            input
-        });
+        let prefs = crate::workspace::load_overview_prefs(&root);
+        let applied = filters.read(cx).with_search();
         let size_input = cx.new(|cx| InputState::new(window, cx));
         let subscriptions = vec![
             cx.subscribe_in(&size_input, window, |this: &mut Self, input, event: &InputEvent, window, cx| {
@@ -145,12 +153,12 @@ impl SetOverview {
             }),
             // `set.toml` changed: the targets may have.
             cx.observe(&project, |this: &mut Self, _, cx| this.rebuild(cx)),
-            cx.subscribe(&filter_input, |this: &mut Self, input, event: &InputEvent, cx| {
-                if let InputEvent::Change = event {
-                    let text = input.read(cx).value().to_string();
-                    if text != this.filter.text {
-                        this.change_filter(|filter| filter.text = text, cx);
-                    }
+            // A changed filter shows its cards.
+            cx.observe(&filters, |this: &mut Self, filters, cx| {
+                let filter = filters.read(cx).with_search();
+                if filter != this.applied {
+                    this.applied = filter;
+                    this.apply_filter(true, cx);
                 }
             }),
         ];
@@ -167,12 +175,12 @@ impl SetOverview {
             all_generation: 0,
             file_generation: HashMap::new(),
             all_lints: false,
-            filter,
-            filter_input,
+            filters,
+            applied,
+            prefs,
             size_input,
             size_note: None,
             shown: Vec::new(),
-            type_words: card::filter::MAIN_TYPES.to_vec(),
             list: ListState::new(1, ListAlignment::Top, px(600.)),
             columns: 0,
             _subscriptions: subscriptions,
@@ -310,7 +318,6 @@ impl SetOverview {
         let mut order: Vec<PathBuf> = self.cards.keys().cloned().collect();
         order.sort_by_cached_key(|path| stats::collector_key(&self.cards[path].card));
         self.order = order;
-        self.type_words = card::filter::type_words(self.cards.values().map(|cached| &cached.card));
         self.apply_filter(false, cx);
     }
 
@@ -322,13 +329,14 @@ impl SetOverview {
             .order
             .iter()
             .filter(|path| {
-                self.cards.get(*path).is_some_and(|cached| self.filter.matches(&cached.card, cached.facts()))
+                self.cards.get(*path).is_some_and(|cached| self.applied.matches(&cached.card, cached.facts()))
             })
             .cloned()
             .collect();
-        shown.sort_by(|a, b| self.filter.compare(&self.cards[a].card, &self.cards[b].card));
+        let sort = self.prefs.sort;
+        shown.sort_by(|a, b| sort.compare(&self.cards[a].card, &self.cards[b].card));
         self.shown = shown;
-        let counted = if self.filter.stats_filtered { &self.shown } else { &self.order };
+        let counted = if self.prefs.stats_filtered { &self.shown } else { &self.order };
         let cards = counted.iter().map(|path| &self.cards[path].card);
         self.report = Report::of(&self.project.read(cx).set, cards.clone());
         self.stats = SetStats::of(cards);
@@ -336,27 +344,14 @@ impl SetOverview {
         cx.notify();
     }
 
-    /// Changes the filter, shows its cards and remembers it for the set.
-    pub(super) fn change_filter(&mut self, change: impl FnOnce(&mut CardFilter), cx: &mut Context<Self>) {
-        let before = self.filter.clone();
-        change(&mut self.filter);
-        if self.filter == before {
-            return;
+    /// Changes the sort or what the numbers count, and remembers it.
+    pub(super) fn change_prefs(&mut self, change: impl FnOnce(&mut OverviewPrefs), cx: &mut Context<Self>) {
+        let before = self.prefs;
+        change(&mut self.prefs);
+        if self.prefs != before {
+            crate::workspace::save_overview_prefs(&self.project.read(cx).root, self.prefs);
+            self.apply_filter(before.sort != self.prefs.sort, cx);
         }
-        crate::workspace::save_overview_filter(&self.project.read(cx).root, &self.filter);
-        self.apply_filter(true, cx);
-    }
-
-    /// Clears the filter, keeping the sort (the palette's "Overview: Clear
-    /// Filters" and the bar's ×).
-    pub fn clear_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.filter_input.update(cx, |input, cx| input.set_value("", window, cx));
-        self.change_filter(CardFilter::clear, cx);
-    }
-
-    /// Puts the cursor in the filter's text box.
-    pub fn focus_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.filter_input.update(cx, |input, cx| input.focus(window, cx));
     }
 
     /// The cards in collector-number order, with their lints.

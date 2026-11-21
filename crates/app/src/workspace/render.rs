@@ -138,6 +138,7 @@ impl Workspace {
                     TabItem::Archive(_) => ("Archive".into(), false, false),
                     TabItem::Timeline(_) => ("Set History".into(), false, false),
                     TabItem::Settings(_) => ("Settings".into(), false, false),
+                    TabItem::Filters(_) => ("Filters".into(), false, false),
                 };
                 div()
                     .id(("tab", ix))
@@ -202,6 +203,7 @@ impl Workspace {
             Some(TabItem::Archive(view)) => view.clone().into_any_element(),
             Some(TabItem::Timeline(view)) => view.clone().into_any_element(),
             Some(TabItem::Settings(view)) => view.clone().into_any_element(),
+            Some(TabItem::Filters(view)) => view.clone().into_any_element(),
             Some(TabItem::Image(path)) => div()
                 .size_full()
                 .p_6()
@@ -362,7 +364,7 @@ impl Render for Workspace {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
         let root = div().id("workspace");
-        self.palette_actions(root, cx)
+        self.filter_actions(self.palette_actions(root, cx), cx)
             .relative()
             .key_context("Workspace")
             .track_focus(&self.focus_handle)

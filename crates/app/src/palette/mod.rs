@@ -88,13 +88,13 @@ const MAX_ROWS: usize = 14;
 
 impl Palette {
     pub fn new(
-        placeholder: &'static str,
+        placeholder: impl Into<SharedString>,
         empty: &'static str,
         items: Vec<PaletteItem>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let query = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder));
+        let query = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder.into()));
         let subscription = cx.subscribe_in(&query, window, |this, _, event: &InputEvent, _, cx| match event {
             InputEvent::Change => this.filter(cx),
             InputEvent::PressEnter { .. } => this.confirm(cx),

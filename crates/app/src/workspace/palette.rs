@@ -31,8 +31,6 @@ actions!(
         AgentMakeVariant,
         RenumberCards,
         FillSkeletonGaps,
-        ClearOverviewFilters,
-        FocusOverviewFilter,
     ]
 );
 
@@ -55,18 +53,7 @@ impl Workspace {
     /// What the active tab is, for which commands apply.
     fn command_scope(&self, cx: &App) -> Scope {
         let card = self.active_card_tab().map(|tab| tab.read(cx));
-        Scope {
-            card: card.is_some_and(|tab| tab.is_card()),
-            zoomable: card.is_some_and(|tab| tab.zooms()),
-            overview: self.active_overview().is_some(),
-        }
-    }
-
-    fn active_overview(&self) -> Option<Entity<SetOverview>> {
-        match self.tabs.get(self.active)? {
-            TabItem::Overview(overview) => Some(overview.clone()),
-            _ => None,
-        }
+        Scope { card: card.is_some_and(|tab| tab.is_card()), zoomable: card.is_some_and(|tab| tab.zooms()) }
     }
 
     pub(super) fn toggle_command_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -102,8 +89,17 @@ impl Workspace {
         }
         self.write_all(cx);
         let root = self.root(cx);
-        let (paths, items) = go_to_items(&root);
-        let view = cx.new(|cx| Palette::new("Go to a card or file…", "No card or file matches", items, window, cx));
+        // The card filter's hidden cards are left out.
+        let state = self.filters.read(cx);
+        let hidden = self.search.hidden_cards(state.filter());
+        let placeholder = if hidden.is_empty() {
+            "Go to a card or file…".to_string()
+        } else {
+            let (shown, total) = state.counts();
+            format!("Go to a card or file… ({shown} of {total} cards: filtered)")
+        };
+        let (paths, items) = go_to_items(&root, &hidden);
+        let view = cx.new(|cx| Palette::new(placeholder, "No card or file matches", items, window, cx));
         self.show_palette(view, PaletteKind::Files(paths), window, cx);
     }
 
@@ -161,19 +157,6 @@ impl Workspace {
             .on_action(cx.listener(|this, _: &GoToFile, w, cx| this.toggle_go_to_file(w, cx)))
             .on_action(cx.listener(|this, _: &RenumberCards, w, cx| this.renumber_cards(w, cx)))
             .on_action(cx.listener(|this, _: &FillSkeletonGaps, w, cx| this.fill_skeleton_gaps(w, cx)))
-            .on_action(cx.listener(|this, _: &ClearOverviewFilters, w, cx| {
-                if let Some(overview) = this.active_overview() {
-                    overview.update(cx, |overview, cx| overview.clear_filter(w, cx));
-                }
-            }))
-            .on_action(cx.listener(|this, _: &FocusOverviewFilter, w, cx| {
-                if this.active_overview().is_none() {
-                    this.open_overview(w, cx);
-                }
-                if let Some(overview) = this.active_overview() {
-                    overview.update(cx, |overview, cx| overview.focus_filter(w, cx));
-                }
-            }))
             .on_action(cx.listener(|this, _: &DuplicateCard, w, cx| this.on_active_card(CardCommand::Duplicate, w, cx)))
             .on_action(cx.listener(|this, _: &RenameCard, w, cx| this.on_active_card(CardCommand::Rename, w, cx)))
             .on_action(cx.listener(|this, _: &ArchiveCard, w, cx| this.on_active_card(CardCommand::Delete, w, cx)))
@@ -213,12 +196,12 @@ impl Workspace {
 }
 
 /// Every file of the set as the go-to picker lists it, cards first (by
-/// name, with their type), then art, then the rest.
-fn go_to_items(root: &Path) -> (Vec<PathBuf>, Vec<PaletteItem>) {
+/// name, with their type), then art, then the rest; not the `hidden` cards.
+fn go_to_items(root: &Path, hidden: &HashSet<PathBuf>) -> (Vec<PathBuf>, Vec<PaletteItem>) {
     let art_dir = root.join(files::ART_DIR);
     let mut rows: Vec<(PathBuf, PaletteItem)> = project::entries(root, &|_| true)
         .into_iter()
-        .filter(|entry| !entry.is_dir)
+        .filter(|entry| !entry.is_dir && !hidden.contains(&entry.path))
         .map(|entry| {
             let path = entry.path;
             let rel = path.strip_prefix(root).unwrap_or(&path).to_string_lossy().into_owned();

@@ -11,6 +11,7 @@ mod card_commands;
 mod export;
 mod file_delete;
 mod file_tree;
+mod filters;
 mod goals;
 mod history;
 mod new_set;
@@ -41,14 +42,15 @@ use crate::set_overview::{OverviewEvent, SetOverview};
 pub use archive::OpenArchive;
 pub use art_batch::GenerateMissingArt;
 pub use export::{ExportCardImages, ExportCockatrice};
+pub use filters::{ClearFilters, FocusSearch, OpenFilters};
 pub use new_set::{EjectTemplate, NewSet};
 pub use palette::{
     AddArtVersion, AgentArtPromptAndArt, AgentBalanceCheck, AgentFixLints, AgentMakeVariant, AgentSuggestArtPrompt,
-    AgentWriteFlavorText, ArchiveCard, ClearOverviewFilters, DuplicateCard, ExportCardImage, FillSkeletonGaps,
-    FocusOverviewFilter, GenerateCardArt, GoToFile, RenameCard, RenumberCards, ToggleCommandPalette,
+    AgentWriteFlavorText, ArchiveCard, DuplicateCard, ExportCardImage, FillSkeletonGaps, GenerateCardArt, GoToFile,
+    RenameCard, RenumberCards, ToggleCommandPalette,
 };
 pub use pick_order::{OpenPickOrder, Print};
-pub use session::{load_overview_filter, save_overview_filter};
+pub use session::{OverviewPrefs, load_card_filter, load_overview_prefs, save_card_filter, save_overview_prefs};
 pub use settings::OpenSettings;
 pub use switcher::{OpenRecentSet, SwitchSet, register_window};
 pub use timeline::OpenHistory;
@@ -135,6 +137,8 @@ pub enum TabItem {
     Timeline(Entity<crate::history_timeline::HistoryTimeline>),
     /// The app's settings ([`settings`]).
     Settings(Entity<crate::settings_view::SettingsView>),
+    /// The card filter ([`filters`]).
+    Filters(Entity<crate::filters::FiltersView>),
 }
 
 impl TabItem {
@@ -146,6 +150,7 @@ impl TabItem {
             TabItem::Archive(view) => view.read(cx).path(),
             TabItem::Timeline(view) => view.read(cx).path(),
             TabItem::Settings(view) => view.read(cx).path(),
+            TabItem::Filters(view) => view.read(cx).path(),
         }
     }
 }
@@ -164,6 +169,9 @@ pub struct Workspace {
     filter: Entity<InputState>,
     /// What the filter matches in every file ([`tree_filter`]).
     search: tree_filter::Index,
+    /// The card filter every card view shares ([`filters`]).
+    filters: Entity<crate::filters::FilterState>,
+    filters_subscription: Option<Subscription>,
     /// The card file being renamed in the tree, and its name input.
     renaming: Option<(PathBuf, Entity<InputState>, Subscription)>,
     agent: Entity<AgentPanel>,
@@ -235,6 +243,8 @@ impl Workspace {
             entries: Vec::new(),
             filter,
             search: tree_filter::Index::default(),
+            filters: cx.new(|_| crate::filters::FilterState::load(&root)),
+            filters_subscription: None,
             renaming: None,
             agent,
             art_backend,
@@ -290,6 +300,7 @@ impl Workspace {
         self.project = cx.new(|_| Project::open(root.clone()));
         self.expanded = [files::CARDS_DIR, files::ART_DIR].iter().map(|dir| root.join(dir)).collect();
         self.refresh_entries_from(cx);
+        self.load_filters(&root, cx);
         self.open_history(&root, cx);
         self.archive_count = card::archive::Archive::new(&root).list().len();
         self.watch(window, cx);
@@ -391,7 +402,7 @@ impl Workspace {
             self.activate(ix, window, cx);
             return;
         }
-        let overview = cx.new(|cx| SetOverview::new(self.project.clone(), window, cx));
+        let overview = cx.new(|cx| SetOverview::new(self.project.clone(), self.filters.clone(), window, cx));
         self._subscriptions.push(cx.subscribe_in(&overview, window, |this, _, event: &OverviewEvent, window, cx| {
             match event {
                 OverviewEvent::Open(path) => this.open_path(path.clone(), window, cx),
@@ -405,6 +416,8 @@ impl Workspace {
                 OverviewEvent::PickOrder => this.open_pick_order(window, cx),
                 OverviewEvent::Print => this.print(&Print, window, cx),
                 OverviewEvent::Goals(edit, resolved) => this.edit_goals(edit, resolved, window, cx),
+                OverviewEvent::EditFilters => this.open_filters(window, cx),
+                OverviewEvent::ClearFilters => this.clear_filters(window, cx),
             }
         }));
         let at = if self.tabs.is_empty() { 0 } else { self.active + 1 };
@@ -513,7 +526,8 @@ impl Workspace {
             | TabItem::Overview(_)
             | TabItem::Archive(_)
             | TabItem::Timeline(_)
-            | TabItem::Settings(_) => None,
+            | TabItem::Settings(_)
+            | TabItem::Filters(_) => None,
         }
     }
 

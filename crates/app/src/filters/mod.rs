@@ -1,0 +1,97 @@
+//! The card filter every card view shares: the file tree's cards, the set
+//! overview's grid and the go-to picker (⌘T). One [`FilterState`] per set,
+//! made by the workspace and kept in `.mtg/session.toml` (`[filter]`), with
+//! the search box's text beside it (never kept). The Filters tab
+//! ([`FiltersView`], opened from the funnel in the search box) changes it;
+//! [`view`] draws it. The pick order and printing never filter: they are
+//! the whole set.
+
+mod view;
+
+use std::path::{Path, PathBuf};
+
+use card::filter::CardFilter;
+use gpui_kit::*;
+
+pub use view::FiltersView;
+
+/// The Filters tab's path: no file, a name of its own in `.mtg/`.
+pub const TAB_FILE: &str = ".mtg/filters";
+
+pub struct FilterState {
+    root: PathBuf,
+    filter: CardFilter,
+    /// The search box's words, for the cards (`CardFilter::text`).
+    search: String,
+    /// The type words to offer (`card::filter::type_words`).
+    type_words: Vec<&'static str>,
+    /// How many cards the filter lets through, of how many.
+    counts: (usize, usize),
+}
+
+impl FilterState {
+    /// The filter `root` had last time.
+    pub fn load(root: &Path) -> FilterState {
+        FilterState {
+            root: root.to_path_buf(),
+            filter: crate::workspace::load_card_filter(root),
+            search: String::new(),
+            type_words: card::filter::MAIN_TYPES.to_vec(),
+            counts: (0, 0),
+        }
+    }
+
+    /// The parts the Filters tab sets (no text).
+    pub fn filter(&self) -> &CardFilter {
+        &self.filter
+    }
+
+    pub fn search(&self) -> &str {
+        &self.search
+    }
+
+    /// The filter with the search's words: what the overview shows.
+    pub fn with_search(&self) -> CardFilter {
+        CardFilter { text: self.search.clone(), ..self.filter.clone() }
+    }
+
+    pub fn type_words(&self) -> &[&'static str] {
+        &self.type_words
+    }
+
+    /// (cards shown, cards in the set), by the filter without the search.
+    pub fn counts(&self) -> (usize, usize) {
+        self.counts
+    }
+
+    /// Changes the filter and keeps it for the set.
+    pub fn change(&mut self, change: impl FnOnce(&mut CardFilter), cx: &mut Context<Self>) {
+        let before = self.filter.clone();
+        change(&mut self.filter);
+        self.filter.text.clear();
+        if self.filter != before {
+            crate::workspace::save_card_filter(&self.root, &self.filter);
+            cx.notify();
+        }
+    }
+
+    pub fn clear(&mut self, cx: &mut Context<Self>) {
+        self.change(CardFilter::clear, cx);
+    }
+
+    pub fn set_search(&mut self, words: String, cx: &mut Context<Self>) {
+        if self.search != words {
+            self.search = words;
+            cx.notify();
+        }
+    }
+
+    /// Takes in what the workspace worked out from the set's cards.
+    pub fn set_facts(&mut self, type_words: Vec<&'static str>, counts: (usize, usize), cx: &mut Context<Self>) {
+        if self.type_words != type_words || self.counts != counts {
+            self.type_words = type_words;
+            self.counts = counts;
+            cx.notify();
+        }
+    }
+}

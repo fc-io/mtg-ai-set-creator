@@ -32,8 +32,9 @@ fn an_empty_filter_lets_everything_through() {
     let filter = CardFilter::default();
     assert!(filter.is_empty());
     assert_eq!(names(&filter).len(), cards().len());
-    let sorted = CardFilter { sort: SortKey::Name, stats_filtered: true, text: "  ".into(), ..Default::default() };
-    assert!(sorted.is_empty());
+    let blank = CardFilter { text: "  ".into(), ..Default::default() };
+    assert!(blank.is_empty());
+    assert!(!CardFilter { text: "angel".into(), ..Default::default() }.is_empty());
 }
 
 #[test]
@@ -99,15 +100,6 @@ fn lints_and_art_use_the_facts() {
 }
 
 #[test]
-fn archetype_matches_tags() {
-    let mut tagged = cards()[1].clone();
-    tagged.archetype = vec!["UR".into()];
-    let filter = CardFilter { archetype: Some("ur".into()), ..Default::default() };
-    assert!(filter.matches(&tagged, Facts::default()));
-    assert!(!filter.matches(&cards()[1], Facts::default()));
-}
-
-#[test]
 fn text_matches_every_word_as_typed_or_as_a_name_key() {
     let filter = CardFilter { text: "niv mizzet".into(), ..Default::default() };
     assert_eq!(names(&filter), ["Niv-Mizzet, Parun"]);
@@ -121,8 +113,7 @@ fn text_matches_every_word_as_typed_or_as_a_name_key() {
 fn sorts_then_falls_back_to_collector_order() {
     let mut all = cards();
     let by = |sort: SortKey, all: &mut Vec<Card>| {
-        let filter = CardFilter { sort, ..Default::default() };
-        all.sort_by(|a, b| filter.compare(a, b));
+        all.sort_by(|a, b| sort.compare(a, b));
         all.iter().map(|card| card.name.as_str()).take(3).collect::<Vec<_>>().join(", ")
     };
     assert_eq!(by(SortKey::Name, &mut all), "Counterspell, Island, Jace, the Mind Sculptor");
@@ -136,20 +127,54 @@ fn sorts_then_falls_back_to_collector_order() {
 }
 
 #[test]
-fn round_trips_through_toml_leaving_defaults_out() {
+fn round_trips_through_toml_leaving_defaults_and_text_out() {
     assert_eq!(toml::to_string(&CardFilter::default()).unwrap(), "");
     let filter = CardFilter {
         colors: "U".into(),
         rarities: vec!["rare".into()],
         art: ArtFilter::Missing,
         mana_max: Some(3),
-        sort: SortKey::ManaValue,
+        text: "angel".into(),
         ..Default::default()
     };
     let text = toml::to_string(&filter).unwrap();
-    assert!(text.contains("art = \"missing\"") && text.contains("sort = \"manavalue\""), "{text}");
-    assert_eq!(toml::from_str::<CardFilter>(&text).unwrap(), filter);
-    let mut cleared = filter.clone();
+    assert!(text.contains("art = \"missing\"") && !text.contains("angel"), "{text}");
+    assert_eq!(toml::from_str::<CardFilter>(&text).unwrap(), CardFilter { text: String::new(), ..filter.clone() });
+    // An old overview filter's archetype, sort and text are left behind.
+    let old: CardFilter =
+        toml::from_str("colors = \"W\"\narchetype = \"WU\"\nsort = \"name\"\ntext = \"x\"\n").unwrap();
+    assert_eq!(old, CardFilter { colors: "W".into(), ..Default::default() });
+    let mut cleared = filter;
     cleared.clear();
-    assert_eq!(cleared, CardFilter { sort: SortKey::ManaValue, ..Default::default() });
+    assert!(cleared.is_empty());
+}
+
+#[test]
+fn active_groups_name_each_part_that_filters() {
+    assert!(CardFilter::default().active_groups().is_empty());
+    let filter = CardFilter {
+        colors: "UR".into(),
+        multicolor: true,
+        rarities: vec!["rare".into(), "mythic".into()],
+        types: vec!["modal_dfc".into()],
+        mana_min: Some(2),
+        lints: LintFilter::Errors,
+        art: ArtFilter::Has,
+        text: "ignored".into(),
+        ..Default::default()
+    };
+    assert_eq!(
+        filter.active_groups(),
+        [
+            "Colour: U, R, multicolour",
+            "Rarity: rare, mythic",
+            "Card type: modal dfc",
+            "Mana value: 2+",
+            "Lints: errors",
+            "Art: has art"
+        ]
+    );
+    let exactly =
+        CardFilter { colors: "WU".into(), color_mode: ColorMode::Exactly, mana_max: Some(3), ..Default::default() };
+    assert_eq!(exactly.active_groups(), ["Colour: exactly WU", "Mana value: 0–3"]);
 }

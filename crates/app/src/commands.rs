@@ -26,8 +26,6 @@ pub enum When {
     Card,
     /// The active tab zooms: a card's preview or the print preview.
     Zoomable,
-    /// The active tab is the set overview.
-    Overview,
     /// Never in the palette: a menu item only (the palette itself).
     MenuOnly,
 }
@@ -37,7 +35,6 @@ pub enum When {
 pub struct Scope {
     pub card: bool,
     pub zoomable: bool,
-    pub overview: bool,
 }
 
 impl When {
@@ -46,7 +43,6 @@ impl When {
             When::Always => true,
             When::Card => scope.card,
             When::Zoomable => scope.zoomable,
-            When::Overview => scope.overview,
             When::MenuOnly => false,
         }
     }
@@ -166,11 +162,12 @@ pub static COMMANDS: &[Command] = &[
     command("Set: Switch Set…", When::Always, || Box::new(SwitchSet)).menu(File, 40),
     command("Set: Open Set Folder…", When::Always, || Box::new(OpenFolder)).menu(File, 30),
     command("Set: New Set…", When::Always, || Box::new(NewSet)).menu(File, 20),
-    // Overview
-    command("Overview: Filter Cards…", When::Always, || Box::new(FocusOverviewFilter)),
-    command("Overview: Clear Filters", When::Overview, || Box::new(ClearOverviewFilters)),
+    // Filters
+    command("View: Search Files and Cards", When::Always, || Box::new(FocusSearch)),
+    command("View: Filters…", When::Always, || Box::new(OpenFilters)).menu(ViewMenu, 35).separated(),
+    command("View: Clear Filters", When::Always, || Box::new(ClearFilters)).menu(ViewMenu, 36),
     // Card
-    command("Card: Toggle Preview / TOML", When::Card, || Box::new(ToggleCardView)).menu(ViewMenu, 40),
+    command("Card: Toggle Preview / TOML", When::Card, || Box::new(ToggleCardView)).menu(ViewMenu, 40).separated(),
     command("Card: Duplicate", When::Card, || Box::new(DuplicateCard)),
     command("Card: Rename File…", When::Card, || Box::new(RenameCard)),
     command("Card: Move to Archive", When::Card, || Box::new(ArchiveCard)),

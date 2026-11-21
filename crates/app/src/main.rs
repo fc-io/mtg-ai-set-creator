@@ -21,8 +21,10 @@ mod card_image;
 mod card_tab;
 mod commands;
 mod dropdown;
+mod filters;
 mod find_bin;
 mod history_timeline;
+mod icons;
 mod live_image;
 mod menus;
 mod palette;
@@ -149,7 +151,7 @@ fn main() {
         return;
     }
     let root = project_root();
-    gpui_kit::application().run(move |cx| {
+    gpui_kit::application().with_assets(icons::Assets).run(move |cx| {
         gpui_kit::init(cx);
         app_icon::set();
         theme::init(cx);

@@ -50,10 +50,10 @@ pub(super) fn move_to_trash(path: &Path) -> Result<(), trash::Error> {
 
 /// The filter box, which redraws the tree as it changes.
 pub(super) fn new_filter(window: &mut Window, cx: &mut Context<Workspace>) -> (Entity<InputState>, Subscription) {
-    let filter = cx.new(|cx| InputState::new(window, cx).placeholder("Filter files…").clean_on_escape());
-    let subscription = cx.subscribe_in(&filter, window, |_, _, event: &InputEvent, _, cx| {
+    let filter = cx.new(|cx| InputState::new(window, cx).placeholder("Search").clean_on_escape());
+    let subscription = cx.subscribe_in(&filter, window, |this, _, event: &InputEvent, _, cx| {
         if let InputEvent::Change = event {
-            cx.notify();
+            this.search_changed(cx);
         }
     });
     (filter, subscription)
@@ -186,17 +186,19 @@ impl Workspace {
     }
 
     /// The filter's query, `None` while it is empty.
-    fn filter_query(&self, cx: &App) -> Option<tree_filter::Query> {
+    pub(super) fn filter_query(&self, cx: &App) -> Option<tree_filter::Query> {
         tree_filter::Query::parse(&self.filter.read(cx).value())
     }
 
-    /// The rows to show and, while filtering, how many files match: the
-    /// tree, or the matching files and the folders they are in, open.
-    fn visible_entries(&self, query: Option<&tree_filter::Query>) -> (Vec<Entry>, Option<usize>) {
+    /// The rows to show and, while searching, how many files match: the
+    /// tree, or the matching files and the folders they are in, open;
+    /// either without the cards the card filter hides.
+    fn visible_entries(&self, query: Option<&tree_filter::Query>, cx: &App) -> (Vec<Entry>, Option<usize>) {
+        let hidden = self.search.hidden_cards(self.filters.read(cx).filter());
         match query {
-            None => (self.entries.clone(), None),
+            None => (self.entries.iter().filter(|entry| !hidden.contains(&entry.path)).cloned().collect(), None),
             Some(query) => {
-                let (rows, count) = self.search.rows(query);
+                let (rows, count) = self.search.rows(query, &hidden);
                 (rows, Some(count))
             }
         }
@@ -214,7 +216,11 @@ impl Workspace {
         });
         let query = self.filter_query(cx);
         let filtering = query.is_some();
-        let (entries, matches) = self.visible_entries(query.as_ref());
+        let (entries, matches) = self.visible_entries(query.as_ref(), cx);
+        let card_counts = {
+            let state = self.filters.read(cx);
+            (!state.filter().active_groups().is_empty()).then(|| state.counts())
+        };
         let workspace = cx.entity().downgrade();
         let icon_button = |id: (&'static str, usize), glyph: &'static str| {
             div()
@@ -320,6 +326,15 @@ impl Workspace {
                             .child(file_icon(&entry.path, is_dir, open)),
                     )
                     .child(label)
+                    .when_some(card_counts.filter(|_| is_cards_dir), |el, (shown, total)| {
+                        el.child(
+                            div()
+                                .flex_none()
+                                .text_size(theme::TEXT_UI_SM_SIZE)
+                                .text_color(colors.text_accent)
+                                .child(format!("{shown} of {total}")),
+                        )
+                    })
                     .when(is_cards_dir, |el| {
                         el.child(
                             icon_button(("tree-new-card", ix), "+")
@@ -462,16 +477,26 @@ impl Workspace {
                     .py_1p5()
                     .border_b_1()
                     .border_color(colors.border_variant)
-                    .child(div().flex_1().min_w_0().child(Input::new(&self.filter).small().cleanable(true)))
-                    .when_some(matches, |el, count| {
-                        el.child(
-                            div()
-                                .flex_none()
-                                .text_size(theme::TEXT_UI_SM_SIZE)
-                                .text_color(colors.text_placeholder)
-                                .child(count.to_string()),
-                        )
-                    }),
+                    .child(
+                        div().flex_1().min_w_0().child(
+                            Input::new(&self.filter).small().cleanable(true).prefix(self.search_icon(cx)).suffix(
+                                div()
+                                    .flex()
+                                    .flex_row()
+                                    .items_center()
+                                    .gap_1()
+                                    .when_some(matches, |el, count| {
+                                        el.child(
+                                            div()
+                                                .text_size(theme::TEXT_UI_SM_SIZE)
+                                                .text_color(colors.text_placeholder)
+                                                .child(count.to_string()),
+                                        )
+                                    })
+                                    .child(self.filter_button(cx)),
+                            ),
+                        ),
+                    ),
             )
             .child(div().id("file-tree").flex_1().min_h_0().overflow_y_scroll().py_1().children(rows).when(
                 matches == Some(0),

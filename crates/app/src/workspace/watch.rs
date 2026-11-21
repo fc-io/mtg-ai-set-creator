@@ -127,11 +127,16 @@ impl Workspace {
                         cx.notify();
                     }
                 }),
-                TabItem::Image(_) | TabItem::Archive(_) | TabItem::Timeline(_) | TabItem::Settings(_) => {}
+                TabItem::Image(_)
+                | TabItem::Archive(_)
+                | TabItem::Timeline(_)
+                | TabItem::Settings(_)
+                | TabItem::Filters(_) => {}
             }
         }
         self.sync_pick_order(window, cx);
         self.refresh_entries_from(cx);
+        self.sync_filter_facts(cx);
         cx.notify();
     }
 }

@@ -162,6 +162,10 @@ View
   ---
   Toggle Project Panel
   Toggle Agent Panel
+  ---
+  Filters…
+  Clear Filters
+  ---
   Toggle Preview / TOML
   Toggle Card Sidebar
   Flip Card
