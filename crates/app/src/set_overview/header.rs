@@ -27,6 +27,7 @@ pub(super) fn group_color(group: ColorGroup) -> Hsla {
         ColorGroup::Green => 0x3f9a57,
         ColorGroup::Multicolor => 0xd4b25b,
         ColorGroup::Colorless => 0xa9aeb3,
+        ColorGroup::Land => 0xa07a52,
     })
 }
 

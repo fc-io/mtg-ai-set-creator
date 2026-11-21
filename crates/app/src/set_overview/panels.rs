@@ -107,7 +107,7 @@ impl SetOverview {
                 .child(row_label(*group, colors))
                 .children((0..4).map(|r| cell(report.skeleton[g][r], report.skeleton_targets[g][r], colors)))
         });
-        let empty: usize = (0..7)
+        let empty: usize = (0..8)
             .flat_map(|g| (0..4).map(move |r| (g, r)))
             .map(|(g, r)| report.skeleton_targets[g][r].saturating_sub(report.skeleton[g][r]) as usize)
             .sum();

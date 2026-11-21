@@ -14,7 +14,7 @@ uncommon = 18
 rare = 14
 mythic = 5
 
-[targets.colors]
+[targets.color_share]
 white = 17
 blue = 17
 black = 17

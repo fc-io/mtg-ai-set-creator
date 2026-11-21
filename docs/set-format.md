@@ -1,36 +1,39 @@
 # Set targets and archetypes
 
-`set.toml` can say what the set aims for. The set overview compares the
-cards with it (target vs actual, the colour × rarity skeleton, the
-archetype panel) and the agent sees the biggest gaps in its prompt.
-Everything here is optional; unknown fields are kept.
+`set.toml` can say what the set aims for: goals for its size, rarities,
+colours, mana curve and card types. The set overview compares the cards
+with them (actual vs goal, the colour × rarity skeleton, the archetype
+panel) and lets you pick a preset and edit goals; the agent sees the
+biggest gaps in its prompt. Everything here is optional; unknown fields
+are kept.
 
 ```toml
 name = "Sample Set"
 code = "SMP"
 
 [targets]
-size = 60                 # cards when done; left out, the current count
+preset = "zendikar"       # fills in every goal not given; left out: "default"
+size = 60                 # cards when done, basic lands left out
 creature_share = 0.6      # creatures among commons, 0 to 1
 
-[targets.rarities]        # left out: 101 / 80 / 60 / 20 scaled to size
-common = 23
-uncommon = 18
-rare = 14
-mythic = 5
+[targets.rarities]        # counts; any left out come from the preset
+mythic = 3
 
-[targets.colors]          # relative weights, scaled to size
-white = 17                # left out: mono colours 17, multicolor 10,
-blue = 17                 # colorless 5
-black = 17
-red = 17
-green = 17
-multicolor = 10
-colorless = 5
+[targets.colors]          # counts: w u b r g (or white, blue, …),
+w = 10                    # multicolor, colorless, land
+multicolor = 4
 
-[targets.curve]           # each colour's commons by mana value 0, 1, … 6+
-default = [0, 2, 5, 5, 4, 2, 1]   # relative weights (the default)
-red = [0, 3, 6, 4, 3, 1, 1]       # a colour's own curve instead
+# color_share = { w = 18, u = 18, b = 18, r = 18, g = 18, multicolor = 6, colorless = 2, land = 2 }
+#                         # relative weights (percentages), scaled to size
+
+curve = [0, 6, 13, 11, 9, 7, 4, 1]   # nonland cards by mana value 0 … 7+
+
+[targets.types]           # creature instant sorcery enchantment artifact
+planeswalker = 0          # planeswalker land other
+
+[targets.common_curve]    # each colour's commons by mana value 0, 1, … 6+
+default = [0, 2, 5, 5, 4, 2, 1]   # a shape (relative weights)
+r = [0, 3, 6, 4, 3, 1, 1]         # a colour's own shape instead
 
 [[archetypes]]
 pair = "WU"               # two colour letters, any order
@@ -38,23 +41,73 @@ name = "Fliers"
 description = "Evasive creatures and tempo tricks."
 ```
 
-How the targets become counts (`card::targets::Targets::resolve`):
+How the goals become counts (`card::targets::Targets::resolve`):
 
-- **Size**: `size`; without it, the sum of `rarities`, or the set's
-  current card count.
-- **Rarities**: given counts, or the play-booster split
-  101 C / 80 U / 60 R / 20 M scaled to the size. Special cards count
-  toward no target.
-- **Colours**: the weights scaled to the size. A card's colour group is
-  its mana cost's: one colour, several (multicolor) or none (colorless,
-  which takes in artifacts and lands).
+- **Preset**: `preset` names one of the presets below by id, name or code
+  (`"zendikar"`, `"Time Spiral"`, `"BLB"`); left out (or unknown), the
+  default. Each of its numbers is scaled to the set's size, rounded so the
+  parts add up to the whole (largest remainders first): Zendikar's 229
+  cards at 60 are 26 C / 16 U / 14 R / 4 M.
+- **Explicit goals override the preset**, one value at a time: with
+  `rarities = { mythic = 3 }` the other three rarities stay the preset's.
+  Overridden goals no longer have to add up to the size; the overview
+  shows when they don't. The overview calls such targets "Custom (based
+  on …)".
+- **Size**: `size`; without it, the sum of all four `rarities`, the
+  preset's own size when a preset is named, or the set's current card
+  count.
+- **Rarities**: counts. Special cards count toward no goal.
+- **Colours**: counts per group. A land is in the `land` group whatever
+  its colour; any other card goes by its mana cost: one colour, several
+  (multicolor, hybrid too) or none (colorless). `color_share` gives
+  weights instead, scaled to the size; `colors` still wins where both
+  give a group. (Before presets, `colors` held weights; move such a table
+  to `color_share`.)
+- **Curve**: nonland cards by mana value 0 to 7+, counts; longer lists
+  fold into 7+. Left out, the preset's curve scaled to the nonland goal
+  (size minus the land goal).
+- **Types**: each card counts once, as the first of land, creature,
+  planeswalker, instant, sorcery, enchantment and artifact it is (an
+  artifact creature is a creature); anything else (a battle) is `other`.
 - **Skeleton** (colour × rarity): a rarity's count times the colour's
-  share.
-- **Curve**: each mono colour's commons (common count × colour share)
-  split by the weights. Lists longer than seven fold into 6+.
-- **Creature share**: among commons only.
+  share of the colour goals.
+- **Common curve**: each mono colour's commons (common count × colour
+  share) split by a shape: the colour's own list, `default`, or the
+  preset's real common curve for that colour. The older form,
+  `[targets.curve]` as a table with `default = [...]`, is read as
+  `common_curve`.
+- **Creature share**: among commons only; left out, the preset's.
+- **Basic lands** count toward no goal (the presets leave them out too).
 
-Rounding keeps parts adding up to the whole (largest remainders first).
+## Presets
+
+The built-in presets are real sets' numbers, counted from Scryfall by
+`script/presets-from-scryfall.py` into `crates/card/presets/*.toml` (run
+it again to refresh them; `cargo test` doesn't touch the network). It
+takes each set's booster cards, one print per Oracle card (showcase
+reprints count once), with basic lands counted apart. Time Spiral is its
+301-card main set: the 121 "timeshifted" reprints are a separate sheet
+(Scryfall's TSB) and are left out. The default is written by hand: a
+play-booster-era set of 261 with a small gold section.
+
+| | Default | Invasion | Time Spiral | Zendikar | Bloomburrow |
+| --- | --- | --- | --- | --- | --- |
+| Year | — | 2000 | 2006 | 2009 | 2024 |
+| Cards (+ basics) | 261 | 330 (+20) | 281 (+20) | 229 (+20) | 261 (+20) |
+| C / U / R / M | 101 / 80 / 60 / 20 | 110 / 110 / 110 / 0 | 121 / 80 / 80 / 0 | 101 / 60 / 53 / 15 | 81 / 100 / 60 / 20 |
+| W / U / B / R / G | 44 each | 45 each | 47 each | 39 / 39 / 39 / 38 / 39 | 40 / 41 / 40 / 41 / 41 |
+| Multicolor | 26 | 71 | 12 | 0 | 39 |
+| Colorless (nonland) | 6 | 22 | 21 | 15 | 9 |
+| Land (nonbasic) | 9 | 12 | 13 | 20 | 10 |
+| Curve 0 / 1 / 2 / 3 / 4 / 5 / 6 / 7+ | 2 / 25 / 60 / 55 / 45 / 35 / 20 / 10 | 0 / 30 / 81 / 87 / 57 / 34 / 21 / 8 | 6 / 29 / 50 / 62 / 43 / 41 / 23 / 14 | 1 / 35 / 46 / 40 / 34 / 30 / 18 / 5 | 0 / 30 / 82 / 65 / 38 / 26 / 8 / 2 |
+| Creature | 152 | 156 | 165 | 112 | 159 |
+| Instant | 35 | 55 | 40 | 36 | 34 |
+| Sorcery | 28 | 39 | 32 | 19 | 27 |
+| Enchantment | 20 | 55 | 17 | 26 | 19 |
+| Artifact | 14 | 13 | 14 | 13 | 11 |
+| Planeswalker | 3 | 0 | 0 | 3 | 1 |
+| Land | 9 | 12 | 13 | 20 | 10 |
+| Creatures at common | 60% | 51% (56/110) | 63% (76/121) | 54% (55/101) | 60% (49/81) |
 
 ## Archetypes
 
