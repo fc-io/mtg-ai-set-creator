@@ -321,7 +321,7 @@ crates/
     ├── live_image.rs    images of project files, reloaded when the files change
     ├── set_overview/    the set overview tab: numbers vs targets (header.rs),
     │                    skeleton, curves, archetypes, lints (panels.rs), the
-    │                    filter line and sort (filter_line.rs), the virtualised grid (grid.rs)
+    │                    virtualised grid (grid.rs)
     ├── filters/         the card filter every card view shares (FilterState) and
     │                    the Filters tab (view.rs)
     ├── icons.rs         the asset source: the components' Lucide icons and the funnel
@@ -357,7 +357,7 @@ worst lint, or any warning); art (`card::art_missing::needs_art`, as the
 art batch decides); and text, every word in the name, type line or rules
 text as typed or as a name key (`art_match::normalize`). Parts are AND-ed,
 choices within a part OR-ed. `CardFilter::active_groups` names the parts
-that filter, for the funnel's count and tooltip and the overview's line.
+that filter, for the funnel's count and tooltip.
 
 One `filters::FilterState` entity per set holds it, made by the workspace
 (`workspace/filters.rs`), with the Search box's words (its text is never
@@ -369,14 +369,14 @@ filters by the parts and the search's words. The pick order's list and
 print preview, and the PDF, never filter: printing is the whole set.
 
 The filter is kept in `<set>/.mtg/session.toml` under `[filter]`
-(`workspace::save_card_filter`), the overview's sort and "Numbers" under
-`[overview]`. A file from before had the overview's filter under
-`[overview]` with an archetype pair and text: `Session::parse` takes it as
-the filter, without those.
+(`workspace::save_card_filter`). A file from before had the overview's
+filter under `[overview]` with an archetype pair and text:
+`Session::parse` takes it as the filter, without those (and ignores the
+overview's old `sort` and `stats_filtered` there).
 
-The numbers above the grid count the whole set; "Numbers: Cards shown"
-makes the header and panels count the filtered cards (the lint list
-always lists the set's).
+The overview shows the cards the filter lets through in collector-number
+order; the numbers above the grid (the header, the panels and the lint
+list) always count the whole set.
 
 The overview scrolls as a GPUI `list` (`set_overview/grid.rs`): the
 header and panels are its first item and each row of cards one more, so

@@ -35,7 +35,8 @@ note what's left of it.
   doesn't match art by the card it belongs to (the file tree's filter
   does); the recent commands are global, not per set.
 - Card filter follow-ups (`docs/development.md`, "Card filters"): no
-  keys for the Filters tab's choices; a filter restored at launch shows
+  keys for the Filters tab's choices; the overview doesn't say a filter
+  is on (only the funnel's count does); a filter restored at launch shows
   the overview's header first (a changed filter jumps to the cards); the
   lint list ignores the filter; the Pick Order list doesn't dim the cards
   the filter hides (printing must stay whole, so it shows them all); the

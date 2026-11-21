@@ -3,15 +3,14 @@
 //! common curves, the archetypes and every lint ([`panels`]), and every
 //! card as a small preview in collector-number order, badged with its
 //! lints. Clicking a card opens its tab. The shared card filter and the
-//! search box ([`crate::filters`]) narrow the cards; the line over it all
-//! ([`filter_line`]) says so and sorts them; the grid draws only the rows
-//! in view ([`grid`]), so large sets stay quick.
+//! search box ([`crate::filters`]) narrow the cards; the numbers always
+//! count the whole set. The grid draws only the rows in view ([`grid`]),
+//! so large sets stay quick.
 //!
 //! The cards are cached, each with its lints: the workspace passes on the
 //! watcher's paths ([`SetOverview::files_changed`]) and only the card files
 //! named are read and linted again, off the UI thread.
 
-mod filter_line;
 mod goals;
 mod grid;
 mod header;
@@ -28,7 +27,6 @@ use card::{Card, project as files};
 use gpui_kit::component::input::{InputEvent, InputState};
 
 use crate::filters::FilterState;
-use crate::workspace::OverviewPrefs;
 use gpui_kit::*;
 
 use crate::project::Project;
@@ -56,10 +54,6 @@ pub enum OverviewEvent {
     Print,
     /// Change the set's goals in `set.toml`; the goals as they are now.
     Goals(card::targets_edit::GoalEdit, Box<card::targets::Resolved>),
-    /// Open the Filters tab.
-    EditFilters,
-    /// Clear the card filter and the search.
-    ClearFilters,
 }
 
 /// A card as the overview keeps it: parsed, with its lints.
@@ -105,15 +99,12 @@ pub struct SetOverview {
     file_generation: HashMap<PathBuf, u64>,
     /// Show every lint in the lint list, not only the first few.
     pub(super) all_lints: bool,
-    /// The shared card filter and search, and what was last applied.
-    pub(super) filters: Entity<FilterState>,
-    pub(super) applied: CardFilter,
-    /// The sort and what the numbers count, kept in `.mtg/session.toml`.
-    pub(super) prefs: OverviewPrefs,
+    /// The shared card filter and search as last applied.
+    applied: CardFilter,
     /// The goals bar's size field, and why what was typed in it didn't take.
     pub(super) size_input: Entity<InputState>,
     pub(super) size_note: Option<String>,
-    /// The paths the filter lets through, in its order.
+    /// The paths the filter lets through, in collector-number order.
     pub(super) shown: Vec<PathBuf>,
     /// The scrolling list: the header and panels, then rows of cards.
     list: ListState,
@@ -133,7 +124,6 @@ impl SetOverview {
     ) -> Self {
         let root = project.read(cx).root.clone();
         let path = root.join(TAB_FILE);
-        let prefs = crate::workspace::load_overview_prefs(&root);
         let applied = filters.read(cx).with_search();
         let size_input = cx.new(|cx| InputState::new(window, cx));
         let subscriptions = vec![
@@ -175,9 +165,7 @@ impl SetOverview {
             all_generation: 0,
             file_generation: HashMap::new(),
             all_lints: false,
-            filters,
             applied,
-            prefs,
             size_input,
             size_note: None,
             shown: Vec::new(),
@@ -321,11 +309,10 @@ impl SetOverview {
         self.apply_filter(false, cx);
     }
 
-    /// Works out the cards shown, and the numbers for the whole set or, if
-    /// the filter says so, for the cards shown. `to_cards` (scrolls to the
-    /// cards) after the filter changed.
+    /// Works out the cards shown, and the numbers for the whole set.
+    /// `to_cards` (scrolls to the cards) after the filter changed.
     fn apply_filter(&mut self, to_cards: bool, cx: &mut Context<Self>) {
-        let mut shown: Vec<PathBuf> = self
+        self.shown = self
             .order
             .iter()
             .filter(|path| {
@@ -333,25 +320,11 @@ impl SetOverview {
             })
             .cloned()
             .collect();
-        let sort = self.prefs.sort;
-        shown.sort_by(|a, b| sort.compare(&self.cards[a].card, &self.cards[b].card));
-        self.shown = shown;
-        let counted = if self.prefs.stats_filtered { &self.shown } else { &self.order };
-        let cards = counted.iter().map(|path| &self.cards[path].card);
+        let cards = self.order.iter().map(|path| &self.cards[path].card);
         self.report = Report::of(&self.project.read(cx).set, cards.clone());
         self.stats = SetStats::of(cards);
         self.sync_list(to_cards);
         cx.notify();
-    }
-
-    /// Changes the sort or what the numbers count, and remembers it.
-    pub(super) fn change_prefs(&mut self, change: impl FnOnce(&mut OverviewPrefs), cx: &mut Context<Self>) {
-        let before = self.prefs;
-        change(&mut self.prefs);
-        if self.prefs != before {
-            crate::workspace::save_overview_prefs(&self.project.read(cx).root, self.prefs);
-            self.apply_filter(before.sort != self.prefs.sort, cx);
-        }
     }
 
     /// The cards in collector-number order, with their lints.

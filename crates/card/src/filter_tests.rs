@@ -110,23 +110,6 @@ fn text_matches_every_word_as_typed_or_as_a_name_key() {
 }
 
 #[test]
-fn sorts_then_falls_back_to_collector_order() {
-    let mut all = cards();
-    let by = |sort: SortKey, all: &mut Vec<Card>| {
-        all.sort_by(|a, b| sort.compare(a, b));
-        all.iter().map(|card| card.name.as_str()).take(3).collect::<Vec<_>>().join(", ")
-    };
-    assert_eq!(by(SortKey::Name, &mut all), "Counterspell, Island, Jace, the Mind Sculptor");
-    assert_eq!(by(SortKey::ManaValue, &mut all), "Island, Spirit, Sol Ring");
-    by(SortKey::Rarity, &mut all);
-    assert_eq!(all[0].rarity.as_deref(), Some("common"));
-    assert_eq!(all.last().unwrap().name, "Jace, the Mind Sculptor");
-    by(SortKey::Color, &mut all);
-    assert_eq!(all[0].name, "Serra Angel");
-    assert_eq!(all.last().unwrap().name, "Island");
-}
-
-#[test]
 fn round_trips_through_toml_leaving_defaults_and_text_out() {
     assert_eq!(toml::to_string(&CardFilter::default()).unwrap(), "");
     let filter = CardFilter {

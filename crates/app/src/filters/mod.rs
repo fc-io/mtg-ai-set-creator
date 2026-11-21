@@ -46,10 +46,6 @@ impl FilterState {
         &self.filter
     }
 
-    pub fn search(&self) -> &str {
-        &self.search
-    }
-
     /// The filter with the search's words: what the overview shows.
     pub fn with_search(&self) -> CardFilter {
         CardFilter { text: self.search.clone(), ..self.filter.clone() }

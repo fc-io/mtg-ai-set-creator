@@ -50,7 +50,7 @@ pub use palette::{
     RenameCard, RenumberCards, SuggestMissingFields, ToggleCommandPalette,
 };
 pub use pick_order::{OpenPickOrder, Print};
-pub use session::{OverviewPrefs, load_card_filter, load_overview_prefs, save_card_filter, save_overview_prefs};
+pub use session::{load_card_filter, save_card_filter};
 pub use settings::OpenSettings;
 pub use switcher::{OpenRecentSet, SwitchSet, register_window};
 pub use timeline::OpenHistory;
@@ -420,8 +420,6 @@ impl Workspace {
                 OverviewEvent::PickOrder => this.open_pick_order(window, cx),
                 OverviewEvent::Print => this.print(&Print, window, cx),
                 OverviewEvent::Goals(edit, resolved) => this.edit_goals(edit, resolved, window, cx),
-                OverviewEvent::EditFilters => this.open_filters(window, cx),
-                OverviewEvent::ClearFilters => this.clear_filters(window, cx),
             }
         }));
         let at = if self.tabs.is_empty() { 0 } else { self.active + 1 };

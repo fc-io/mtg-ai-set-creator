@@ -1,11 +1,10 @@
 //! The tabs open in a set, kept in `<set>/.mtg/session.toml` so the next
 //! launch opens them again (and nothing when there were none), the card
-//! filter every card view shares (`[filter]`, `card::filter`) and the set
-//! overview's sort (`[overview]`).
+//! filter every card view shares (`[filter]`, `card::filter`).
 
 use std::path::{Path, PathBuf};
 
-use card::filter::{CardFilter, SortKey};
+use card::filter::CardFilter;
 use serde::{Deserialize, Serialize};
 
 use super::*;
@@ -24,30 +23,6 @@ pub(super) struct Session {
     /// The card filter ([`crate::filters`]).
     #[serde(default, skip_serializing_if = "CardFilter::is_empty")]
     pub filter: CardFilter,
-    /// The set overview's sort.
-    #[serde(default, skip_serializing_if = "OverviewPrefs::is_default")]
-    pub overview: OverviewPrefs,
-}
-
-/// How the set overview orders and counts its cards.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct OverviewPrefs {
-    #[serde(skip_serializing_if = "is_default")]
-    pub sort: SortKey,
-    /// The overview's numbers count the filtered cards, not the set.
-    #[serde(skip_serializing_if = "is_default")]
-    pub stats_filtered: bool,
-}
-
-fn is_default<T: Default + PartialEq>(value: &T) -> bool {
-    *value == T::default()
-}
-
-impl OverviewPrefs {
-    fn is_default(&self) -> bool {
-        is_default(self)
-    }
 }
 
 /// The card filter the set had last time.
@@ -62,17 +37,6 @@ pub fn save_card_filter(root: &Path, filter: &CardFilter) {
     session.save(root);
 }
 
-/// The overview's sort the set had last time.
-pub fn load_overview_prefs(root: &Path) -> OverviewPrefs {
-    Session::load(root).overview
-}
-
-pub fn save_overview_prefs(root: &Path, prefs: OverviewPrefs) {
-    let mut session = Session::load(root);
-    session.overview = prefs;
-    session.save(root);
-}
-
 fn session_path(root: &Path) -> PathBuf {
     root.join(card::history::APP_DIR).join(SESSION_FILE)
 }
@@ -83,7 +47,8 @@ impl Session {
     }
 
     /// Reads `session.toml`; a file from before the shared filter had it
-    /// under `[overview]`, with an archetype (now gone, so dropped).
+    /// under `[overview]`, with an archetype (now gone, so dropped). The
+    /// overview's old sort and numbers there are ignored.
     fn parse(text: &str) -> Option<Session> {
         let table: toml::Table = toml::from_str(text).ok()?;
         let mut session: Session = table.clone().try_into().ok()?;
@@ -127,9 +92,9 @@ impl Workspace {
                 path.to_string_lossy().replace('\\', "/")
             })
             .collect();
-        // The filter and the overview's sort are kept as they change.
-        let Session { filter, overview, .. } = Session::load(&root);
-        Session { tabs, active: self.active, filter, overview }
+        // The filter is kept as it changes.
+        let Session { filter, .. } = Session::load(&root);
+        Session { tabs, active: self.active, filter }
     }
 
     /// Writes the open tabs to `session.toml`, unless they are being
@@ -172,7 +137,7 @@ impl Workspace {
 
 #[cfg(test)]
 mod tests {
-    use super::{CardFilter, OverviewPrefs, Session, SortKey};
+    use super::{CardFilter, Session};
 
     #[test]
     fn round_trips_and_defaults_to_nothing_open() {
@@ -182,7 +147,6 @@ mod tests {
             tabs: vec!["cards/serra_angel.toml".into(), "set.toml".into()],
             active: 1,
             filter: CardFilter { colors: "U".into(), ..Default::default() },
-            overview: OverviewPrefs { sort: SortKey::Name, stats_filtered: true },
         };
         session.save(dir.path());
         assert!(dir.path().join(".mtg/session.toml").is_file());
@@ -201,10 +165,10 @@ mod tests {
             session.filter,
             CardFilter { colors: "U".into(), rarities: vec!["rare".into()], ..Default::default() }
         );
-        assert_eq!(session.overview, OverviewPrefs { sort: SortKey::ManaValue, stats_filtered: false });
         session.save(dir.path());
         let text = std::fs::read_to_string(dir.path().join(".mtg/session.toml")).unwrap();
         assert!(text.contains("[filter]") && !text.contains("archetype") && !text.contains("angel"), "{text}");
+        assert!(!text.contains("[overview]") && !text.contains("sort"), "{text}");
         assert_eq!(Session::load(dir.path()), session);
         // Once kept as `[filter]`, a cleared filter stays cleared.
         let mut cleared = session;

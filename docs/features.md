@@ -171,11 +171,9 @@ every subcommand in [cli.md](cli.md).
   "Renumber cards" numbers them by colour, then type, then name; "✦ Fill
   skeleton gaps" asks the agent for cards for the biggest gaps
   ([development.md](development.md#the-set-overview)).
-- A line over the cards: "Showing n of N cards" with what filters them
-  (the search's words and each filter), Edit Filters and Clear, the sort
-  (number, name, mana value, colour, rarity, type) and whether the numbers
-  above count the whole set or the cards shown. The grid draws only the
-  rows in view, so sets of hundreds of cards stay quick
+- The card filter and the search narrow the cards shown; the numbers
+  above always count the whole set. The grid draws only the rows in view,
+  so sets of hundreds of cards stay quick
   ([development.md](development.md#card-filters)).
 
 ## Filters

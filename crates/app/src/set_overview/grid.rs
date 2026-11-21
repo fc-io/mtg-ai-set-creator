@@ -2,8 +2,7 @@
 //! panels as the first item, then one item per row of cards. Only the
 //! items in view (and a screen's worth around them) are laid out and
 //! drawn, so a set of hundreds of cards scrolls as quickly as a small one.
-//! How many cards fit in a row follows the list's width; the filter line
-//! ([`super::filter_line`]) stays above it.
+//! How many cards fit in a row follows the list's width.
 
 use gpui_kit::*;
 
@@ -142,12 +141,8 @@ impl Render for SetOverview {
         // again each frame; it's one item.
         self.list.remeasure_items(0..1);
         self.sync_size_input(window, cx);
-        let filter_line = self.render_filter_line(cx);
-        div().id("set-overview").size_full().flex().flex_col().bg(colors.editor_background).child(filter_line).child(
-            div().flex_1().min_h_0().child(
-                list(self.list.clone(), cx.processor(|this, ix, window, cx| this.render_item(ix, window, cx)))
-                    .size_full(),
-            ),
+        div().id("set-overview").size_full().bg(colors.editor_background).child(
+            list(self.list.clone(), cx.processor(|this, ix, window, cx| this.render_item(ix, window, cx))).size_full(),
         )
     }
 }

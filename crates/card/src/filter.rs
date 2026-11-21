@@ -1,7 +1,7 @@
 //! The card filter every card view shares (the file tree, the set
 //! overview, Go to): colour, rarity, type, mana value, lints and art, kept
 //! per set in `.mtg/session.toml`, plus the search box's text (never
-//! kept), and the overview's sort. Each part left at its default lets
+//! kept). Each part left at its default lets
 //! every card through; parts are AND-ed, the choices within a part OR-ed.
 //!
 //! Colours: the WUBRG toggles match by the mana cost's colours, either
@@ -13,7 +13,6 @@
 //! every word in the name, type line or rules text (a face's too), as typed or as a name
 //! key ([`crate::art_match::normalize`], as the file tree's filter does).
 
-use std::cmp::Ordering;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -22,7 +21,7 @@ use crate::Card;
 use crate::art_match::normalize;
 use crate::lint::Severity;
 use crate::mana::{self, ManaColor};
-use crate::stats::{self, CardType, ColorGroup};
+use crate::stats;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -53,48 +52,6 @@ pub enum ArtFilter {
     Has,
     /// No real art yet ([`crate::art_missing::needs_art`]).
     Missing,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum SortKey {
-    /// Collector number, the set's own order.
-    #[default]
-    Number,
-    Name,
-    ManaValue,
-    Color,
-    Rarity,
-    Type,
-}
-
-impl SortKey {
-    /// Orders two cards by this key, then collector number.
-    pub fn compare(self, a: &Card, b: &Card) -> Ordering {
-        let by = match self {
-            SortKey::Number => Ordering::Equal,
-            SortKey::Name => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
-            SortKey::ManaValue => mana_value(a).cmp(&mana_value(b)),
-            SortKey::Color => ColorGroup::of(a).cmp(&ColorGroup::of(b)),
-            SortKey::Rarity => rarity_rank(a).cmp(&rarity_rank(b)),
-            SortKey::Type => CardType::of(a).index().cmp(&CardType::of(b).index()),
-        };
-        by.then_with(|| stats::collector_key(a).cmp(&stats::collector_key(b)))
-    }
-
-    pub const ALL: [SortKey; 6] =
-        [SortKey::Number, SortKey::Name, SortKey::ManaValue, SortKey::Color, SortKey::Rarity, SortKey::Type];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            SortKey::Number => "Number",
-            SortKey::Name => "Name",
-            SortKey::ManaValue => "Mana value",
-            SortKey::Color => "Colour",
-            SortKey::Rarity => "Rarity",
-            SortKey::Type => "Type",
-        }
-    }
 }
 
 /// The type words the overview always offers; others ("token", "saga",
@@ -334,14 +291,6 @@ impl CardFilter {
             lower.contains(&word) || (!word_key.is_empty() && key.contains(&word_key))
         })
     }
-}
-
-fn mana_value(card: &Card) -> u32 {
-    mana::mana_value(card.mana_cost.as_deref().unwrap_or(""))
-}
-
-fn rarity_rank(card: &Card) -> usize {
-    stats::RARITIES.iter().position(|r| *r == card.rarity()).unwrap_or(stats::RARITIES.len())
 }
 
 #[cfg(test)]
