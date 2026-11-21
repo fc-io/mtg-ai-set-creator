@@ -2,8 +2,10 @@
 //! Oracle templating and the card format, each finding with an id, a
 //! severity, a message and, where one is clear, a fix that changes only
 //! the fields it names ([`apply_fix`]). The rules are in [`rules`]; the
-//! list is in `docs/set-format.md`, "Lints".
+//! list is in `docs/set-format.md`, "Lints". Lints about art, which
+//! read the disk, are in [`art`].
 
+pub mod art;
 mod rules;
 #[cfg(test)]
 mod tests;

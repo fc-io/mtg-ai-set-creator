@@ -1,0 +1,154 @@
+use super::*;
+
+fn project(files: &[&str]) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    for file in files {
+        let path = dir.path().join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, b"").unwrap();
+    }
+    dir
+}
+
+fn numbers(versions: &[ArtVersion]) -> Vec<(u32, &str)> {
+    versions.iter().map(|v| (v.number, v.path.as_str())).collect()
+}
+
+#[test]
+fn splits_the_version_suffix() {
+    assert_eq!(split_version("serra_angel"), ("serra_angel", 1));
+    assert_eq!(split_version("serra_angel-2"), ("serra_angel", 2));
+    assert_eq!(split_version("serra_angel-12"), ("serra_angel", 12));
+    assert_eq!(split_version("Serra Angel – 3"), ("Serra Angel", 3));
+    assert_eq!(split_version("serra_angel-1"), ("serra_angel", 1));
+    assert_eq!(split_version("serra-angel"), ("serra-angel", 1));
+    assert_eq!(split_version("-3"), ("-3", 1));
+    assert_eq!(split_version("bolt-2b"), ("bolt-2b", 1));
+}
+
+#[test]
+fn finds_every_version_of_a_file_by_number() {
+    let dir = project(&[
+        "art/serra_angel.png",
+        "art/serra_angel-10.png",
+        "art/serra_angel-2.jpg",
+        "art/serra_angel-3.WEBP",
+        "art/serra_angel-notes.txt",
+        "art/serra_angel-2.txt",
+        "art/serra_angels.png",
+        "art/shivan_dragon.png",
+    ]);
+    let versions = art_versions(dir.path(), "art/serra_angel-2.jpg");
+    assert_eq!(
+        numbers(&versions),
+        [
+            (1, "art/serra_angel.png"),
+            (2, "art/serra_angel-2.jpg"),
+            (3, "art/serra_angel-3.WEBP"),
+            (10, "art/serra_angel-10.png"),
+        ]
+    );
+    assert_eq!(art_versions(dir.path(), "art/serra_angel.png"), versions);
+    assert_eq!(next_version_path(dir.path(), "art/serra_angel.png"), "art/serra_angel-11.png");
+    assert_eq!(next_version_path(dir.path(), "art/shivan_dragon.png"), "art/shivan_dragon-2.png");
+    assert_eq!(next_version_path(dir.path(), "art/missing.jpg"), "art/missing-2.jpg");
+    assert!(art_versions(dir.path(), "nowhere/x.png").is_empty());
+    assert_eq!(highest_version(dir.path(), "art/serra_angel.png"), 10);
+    assert_eq!(highest_version(dir.path(), "art/missing.png"), 1);
+    assert_eq!(numbered_path("art/serra_angel-2.jpg", 12, "png"), "art/serra_angel-12.png");
+    assert_eq!(numbered_path("art/Serra Angel – 2.jpg", 1, "png"), "art/Serra Angel.png");
+    assert_eq!(numbered_path("x.png", 1, "png"), "x.png");
+}
+
+#[test]
+fn a_card_without_art_uses_its_name() {
+    let mut card = Card::named("Serra Angel");
+    assert_eq!(card_art_path(&card), "art/serra_angel.png");
+    card.art = Some("art/angel-2.png".into());
+    assert_eq!(card_art_path(&card), "art/angel-2.png");
+}
+
+#[test]
+fn matches_versions_by_name() {
+    let dir = project(&[
+        "art/jace_the_mind_sculptor.png",
+        "art/Jace, the Mind Sculptor – 2.png",
+        "art/JACE THE MIND SCULPTOR—4.jpg",
+        "art/jace.png",
+        "art/sub/jace_the_mind_sculptor-3.png",
+    ]);
+    let root = dir.path();
+    let mut card = Card::named("Jace, the Mind Sculptor");
+    let versions = card_versions(root, &card);
+    assert_eq!(
+        numbers(&versions),
+        [
+            (1, "art/jace_the_mind_sculptor.png"),
+            (2, "art/Jace, the Mind Sculptor – 2.png"),
+            (4, "art/JACE THE MIND SCULPTOR—4.jpg"),
+        ]
+    );
+    assert_eq!(primary_art(root, &card).as_deref(), Some("art/jace_the_mind_sculptor.png"));
+    assert_eq!(primary_number(&card, &versions), Some(1));
+    assert_eq!(highest_card_version(root, &card), 4);
+    assert_eq!(card_version_path(root, &card, 5), "art/jace_the_mind_sculptor-5.png");
+
+    // An explicit `art` wins and, matching the name, keeps the list.
+    card.art = Some("art/Jace, the Mind Sculptor – 2.png".into());
+    assert_eq!(primary_art(root, &card).as_deref(), card.art.as_deref());
+    assert_eq!(card_versions(root, &card), versions);
+    assert_eq!(primary_number(&card, &versions), Some(2));
+
+    // One that doesn't match the name lists its own versions.
+    card.art = Some("art/jace.png".into());
+    assert_eq!(numbers(&card_versions(root, &card)), [(1, "art/jace.png")]);
+    assert_eq!(card_version_path(root, &card, 2), "art/jace-2.png");
+
+    // Renaming the card matches other files.
+    let renamed = Card::named("Jace");
+    assert_eq!(numbers(&card_versions(root, &renamed)), [(1, "art/jace.png")]);
+    let nothing = Card::named("Shivan Dragon");
+    assert!(card_versions(root, &nothing).is_empty());
+    assert_eq!(primary_art(root, &nothing), None);
+}
+
+#[test]
+fn new_versions_are_named_after_the_card() {
+    let dir = project(&["art/other.png", "art/Serra Angel – 2.png"]);
+    let root = dir.path();
+    // The lowest match's base.
+    assert_eq!(version_base(root, &Card::named("Serra Angel")), "art/Serra Angel.png");
+    // No match: the slug if it matches the name, else the clean name.
+    assert_eq!(version_base(root, &Card::named("Shivan Dragon")), "art/shivan_dragon.png");
+    assert_eq!(
+        version_base(root, &Card::named("Jace, the Mind Sculptor")),
+        "art/jace_the_mind_sculptor.png"
+    );
+    assert_eq!(version_base(root, &Card::named("Niv-Mizzet, Parun")), "art/NivMizzet Parun.png");
+    assert_eq!(version_base(root, &Card::named("Lim-Dûl's Vault")), "art/LimDls Vault.png");
+    // An `art` elsewhere in art/ keeps its base.
+    let mut card = Card::named("Shivan Dragon");
+    card.art = Some("art/other.png".into());
+    assert_eq!(version_base(root, &card), "art/other.png");
+    card.art = Some("../elsewhere/other.png".into());
+    assert_eq!(version_base(root, &card), "art/shivan_dragon.png");
+}
+
+#[test]
+fn printed_versions_cycle_over_the_copies() {
+    let dir = project(&["art/lightning_bolt.png", "art/lightning_bolt-2.png", "art/Lightning Bolt – 3.png"]);
+    let root = dir.path();
+    let mut card = Card::named("Lightning Bolt");
+    assert_eq!(printed_art(root, &card), ["art/lightning_bolt.png"]);
+    card.printed_art = vec![1, 3, 9];
+    let printed = printed_art(root, &card);
+    assert_eq!(printed, ["art/lightning_bolt.png", "art/Lightning Bolt – 3.png"]);
+    let copies: Vec<_> = (0..4).map(|copy| art_for_copy(&printed, copy).unwrap()).collect();
+    assert_eq!(copies, [&printed[0], &printed[1], &printed[0], &printed[1]]);
+    // Unknown numbers only: the art shown.
+    card.printed_art = vec![7];
+    card.art = Some("art/lightning_bolt-2.png".into());
+    assert_eq!(printed_art(root, &card), ["art/lightning_bolt-2.png"]);
+    assert_eq!(art_for_copy(&[], 3), None);
+    assert!(printed_art(root, &Card::named("Nothing")).is_empty());
+}

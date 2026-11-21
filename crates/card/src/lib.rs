@@ -2,12 +2,15 @@
 //! `cards/*.toml` file), its mana symbols ([`mana`]), the set project
 //! folder ([`project`]), a set's numbers ([`stats`]) and targets
 //! ([`targets`]), placeholder art
-//! ([`art`]), the pick and print order ([`pickorder`]), versions of a card's art ([`art_versions`]) and following
+//! ([`art`]), the pick and print order ([`pickorder`]), matching art to
+//! cards by name ([`art_match`]), versions of a card's art
+//! ([`art_versions`]) and following
 //! files as they change ([`watch`]).
 //!
 //! The file format is documented in `docs/card-format.md`.
 
 pub mod art;
+pub mod art_match;
 pub mod art_versions;
 pub mod cockatrice;
 pub mod history;

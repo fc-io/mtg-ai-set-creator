@@ -1,0 +1,167 @@
+//! Lints about a card's art and the set's `art/` folder, which need the
+//! disk: art that matches no card, cards that match no art, two cards
+//! matching the same images ([`crate::art_match`]).
+
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
+
+use super::{Lint, Severity};
+use crate::art_match::{self, ArtIndex};
+use crate::{Card, art_versions};
+
+fn lint(id: &'static str, severity: Severity, message: String) -> Lint {
+    Lint { id, severity, message, fix: None }
+}
+
+/// The card's art lints: no art, a missing `art` file, two files for one
+/// version, `printed_art` numbers with no file.
+pub fn card_art_lints(root: &Path, card: &Card) -> Vec<Lint> {
+    let mut lints = Vec::new();
+    let explicit = card.art.as_deref().map(str::trim).filter(|art| !art.is_empty());
+    let versions = art_versions::card_versions(root, card);
+    match explicit {
+        Some(art) if !root.join(art).is_file() => lints.push(lint(
+            "art-missing",
+            Severity::Warn,
+            format!("`art` names {art}, which isn't there"),
+        )),
+        None if versions.is_empty() && card.card_image.is_none() => lints.push(lint(
+            "no-art",
+            Severity::Warn,
+            format!(
+                "No image in art/ matches \"{}\" (name an image after the card, e.g. \"{}\")",
+                card.name,
+                art_versions::version_base(root, card).trim_start_matches("art/"),
+            ),
+        )),
+        _ => {}
+    }
+    let index = ArtIndex::cached(root);
+    let key = art_match::name_key(&card.name);
+    if explicit.is_none_or(|art| versions.iter().any(|v| v.path == art)) {
+        for (number, paths) in index.duplicates(&key) {
+            lints.push(lint(
+                "art-duplicate-version",
+                Severity::Warn,
+                format!("{} are all version {number}; {} is used", paths.join(", "), paths[0]),
+            ));
+        }
+    }
+    let unknown: Vec<String> = card
+        .printed_art
+        .iter()
+        .filter(|number| !versions.iter().any(|v| v.number == **number))
+        .map(|number| format!("v{number}"))
+        .collect();
+    if !unknown.is_empty() {
+        lints.push(lint(
+            "printed-art-unknown",
+            Severity::Warn,
+            format!("`printed_art` names {}, which the card has no image for", unknown.join(", ")),
+        ));
+    }
+    lints
+}
+
+/// For each card in `cards` (by position), a lint if another card's name
+/// has the same key, so both match the same images.
+pub fn shared_key_lints(cards: &[&Card]) -> Vec<Option<Lint>> {
+    let mut by_key: HashMap<String, Vec<usize>> = HashMap::new();
+    for (ix, card) in cards.iter().enumerate() {
+        let key = art_match::name_key(&card.name);
+        if !key.is_empty() {
+            by_key.entry(key).or_default().push(ix);
+        }
+    }
+    let mut lints = vec![None; cards.len()];
+    for (key, owners) in by_key {
+        if owners.len() < 2 {
+            continue;
+        }
+        for &ix in &owners {
+            let others: Vec<String> = owners
+                .iter()
+                .filter(|&&other| other != ix)
+                .map(|&other| format!("\"{}\"", cards[other].name))
+                .collect();
+            lints[ix] = Some(lint(
+                "art-key-shared",
+                Severity::Warn,
+                format!("{} matches the same art as this card (both are \"{key}\")", others.join(", ")),
+            ));
+        }
+    }
+    lints
+}
+
+/// The images directly in `art/` that are no card's art: they match no
+/// card's name and no card's `art` (or its versions) names them.
+pub fn unmatched_art(root: &Path, cards: &[&Card]) -> Vec<String> {
+    let index = ArtIndex::cached(root);
+    let keys: HashSet<String> = cards.iter().map(|card| art_match::name_key(&card.name)).collect();
+    let used: HashSet<String> = cards
+        .iter()
+        .filter(|card| card.art.is_some())
+        .flat_map(|card| art_versions::card_versions(root, card))
+        .map(|version| version.path)
+        .collect();
+    index
+        .files
+        .iter()
+        .filter(|file| !keys.contains(&file.key) && !used.contains(&file.path))
+        .map(|file| file.path.clone())
+        .collect()
+}
+
+/// [`unmatched_art`] as info lints.
+pub fn unmatched_art_lints(root: &Path, cards: &[&Card]) -> Vec<(String, Lint)> {
+    unmatched_art(root, cards)
+        .into_iter()
+        .map(|path| {
+            let message = format!("{path} matches no card's name");
+            (path, lint("art-unmatched", Severity::Info, message))
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lints_art_by_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let art = dir.path().join("art");
+        std::fs::create_dir_all(&art).unwrap();
+        for file in ["serra_angel.png", "Serra Angel-1.png", "Serra Angel – 2.png", "stray.png", "old.png"] {
+            std::fs::write(art.join(file), b"").unwrap();
+        }
+        let root = dir.path();
+        let ids = |lints: Vec<Lint>| lints.into_iter().map(|l| l.id).collect::<Vec<_>>();
+
+        let mut angel = Card::named("Serra Angel");
+        assert_eq!(ids(card_art_lints(root, &angel)), ["art-duplicate-version"]);
+        angel.printed_art = vec![2, 5];
+        let lints = card_art_lints(root, &angel);
+        assert!(lints[1].message.contains("v5"), "{lints:?}");
+
+        let dragon = Card::named("Shivan Dragon");
+        let lints = card_art_lints(root, &dragon);
+        assert_eq!(ids(lints.clone()), ["no-art"]);
+        assert!(lints[0].message.contains("shivan_dragon.png"));
+
+        let mut moved = Card::named("Moved");
+        moved.art = Some("art/gone.png".into());
+        assert_eq!(ids(card_art_lints(root, &moved)), ["art-missing"]);
+        moved.art = Some("art/old.png".into());
+        assert!(card_art_lints(root, &moved).is_empty());
+
+        let twin = Card::named("serra angel!");
+        let cards = [&angel, &dragon, &twin, &moved];
+        let shared = shared_key_lints(&cards);
+        assert_eq!(shared.iter().filter(|lint| lint.is_some()).count(), 2);
+        assert!(shared[0].as_ref().unwrap().message.contains("\"serra angel!\""));
+        assert_eq!(unmatched_art(root, &cards), ["art/stray.png"]);
+        assert_eq!(unmatched_art_lints(root, &cards)[0].1.severity, Severity::Info);
+    }
+}

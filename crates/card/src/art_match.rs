@@ -1,0 +1,217 @@
+//! Matching images to cards by name. A card's name and an image's file
+//! stem match when their keys are equal: a trailing version suffix (a dash
+//! of any kind, then digits: `Serra Angel – 2`, `serra_angel-2`) is split
+//! off, `_` counts as a space, everything but ASCII letters and spaces is
+//! dropped, spaces are collapsed and trimmed, and case is ignored
+//! ([`art_key`], [`name_key`]). Every image directly in `art/` whose key is
+//! a card's name key is a version of that card's art ([`ArtIndex`]).
+//! Rules and decisions: `docs/card-format.md`, "Art versions".
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::SystemTime;
+
+use crate::project::ART_DIR;
+
+/// The dashes a version suffix may start with: hyphen-minus, hyphen,
+/// non-breaking hyphen, figure dash, en dash, em dash, horizontal bar,
+/// minus sign, small em dash, small hyphen-minus, fullwidth hyphen-minus.
+pub const DASHES: [char; 11] = [
+    '-', '\u{2010}', '\u{2011}', '\u{2012}', '\u{2013}', '\u{2014}', '\u{2015}', '\u{2212}',
+    '\u{FE58}', '\u{FE63}', '\u{FF0D}',
+];
+
+/// The file extensions matched art can have.
+pub const MATCH_EXTENSIONS: [&str; 5] = ["png", "jpg", "jpeg", "webp", "gif"];
+
+/// `text` split into its base and version suffix: a dash of any kind
+/// ([`DASHES`]), optionally with spaces or `_` around it, then ASCII digits
+/// at the very end. `Serra Angel – 2` is `("Serra Angel", Some(2))`,
+/// `serra_angel-10` `("serra_angel", Some(10))`. Without a dash before the
+/// digits, or with nothing before the dash, or with the number 0 (or one
+/// too big), there is no suffix: `("Serra Angel 2", None)`.
+pub fn split_suffix(text: &str) -> (&str, Option<u32>) {
+    let none = (text, None);
+    let trimmed = text.trim_end();
+    let digits_start = trimmed
+        .char_indices()
+        .rev()
+        .take_while(|(_, ch)| ch.is_ascii_digit())
+        .last()
+        .map(|(ix, _)| ix);
+    let Some(digits_start) = digits_start else { return none };
+    let Ok(number) = trimmed[digits_start..].parse::<u32>() else { return none };
+    if number == 0 {
+        return none;
+    }
+    let before = trimmed[..digits_start].trim_end_matches([' ', '_']);
+    let Some(dash) = before.chars().next_back().filter(|ch| DASHES.contains(ch)) else {
+        return none;
+    };
+    let base = before[..before.len() - dash.len_utf8()].trim_end_matches([' ', '_']);
+    if normalize(base).is_empty() {
+        return none;
+    }
+    (base, Some(number))
+}
+
+/// `text` as a key: `_` as a space, every character but ASCII `A`–`Z`,
+/// `a`–`z` and space dropped, runs of spaces collapsed, trimmed and
+/// lowercased. `Jace, the Mind Sculptor` is `jace the mind sculptor`,
+/// `Lim-Dûl's Vault` `limdls vault`, `Æther Vial` `ther vial`.
+pub fn normalize(text: &str) -> String {
+    let mut key = String::with_capacity(text.len());
+    for ch in text.chars() {
+        let ch = if ch == '_' { ' ' } else { ch };
+        if ch == ' ' {
+            if !key.is_empty() && !key.ends_with(' ') {
+                key.push(' ');
+            }
+        } else if ch.is_ascii_alphabetic() {
+            key.push(ch.to_ascii_lowercase());
+        }
+    }
+    let len = key.trim_end().len();
+    key.truncate(len);
+    key
+}
+
+/// An image stem's key and version (1 without a suffix):
+/// `Serra Angel – 2` is `("serra angel", 2)`.
+pub fn art_key(stem: &str) -> (String, u32) {
+    let (base, number) = split_suffix(stem);
+    (normalize(base), number.unwrap_or(1))
+}
+
+/// A card name's key. A version suffix on the name is dropped as on a
+/// file stem, so `Serra Angel - 2` names the same card as `Serra Angel`.
+pub fn name_key(name: &str) -> String {
+    normalize(split_suffix(name).0)
+}
+
+/// `name` with only ASCII letters and single spaces, case kept: the base
+/// of new art files when the card's slug doesn't match its name
+/// (`Jace, the Mind Sculptor` → `Jace the Mind Sculptor`).
+pub fn clean_name(name: &str) -> String {
+    let mut clean = String::new();
+    for ch in name.chars() {
+        if ch == ' ' || ch == '_' {
+            if !clean.is_empty() && !clean.ends_with(' ') {
+                clean.push(' ');
+            }
+        } else if ch.is_ascii_alphabetic() {
+            clean.push(ch);
+        }
+    }
+    clean.trim_end().to_string()
+}
+
+/// One image in `art/`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ArtFile {
+    pub key: String,
+    pub number: u32,
+    /// Relative to the project folder, with `/`: `art/serra_angel-2.png`.
+    pub path: String,
+}
+
+/// The images directly in a project's `art/` folder (not its
+/// subfolders), by key, then number, then path.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ArtIndex {
+    pub files: Vec<ArtFile>,
+}
+
+/// Whether `path` has an extension art can have.
+pub fn has_art_extension(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| MATCH_EXTENSIONS.contains(&ext.to_lowercase().as_str()))
+}
+
+impl ArtIndex {
+    /// Reads `root/art/`.
+    pub fn scan(root: &Path) -> ArtIndex {
+        Self::scan_folder(root, ART_DIR)
+    }
+
+    /// Reads `root/folder/` (`folder` relative, `""` for the project's).
+    pub fn scan_folder(root: &Path, folder: &str) -> ArtIndex {
+        let Ok(entries) = std::fs::read_dir(root.join(folder)) else {
+            return ArtIndex::default();
+        };
+        let mut files: Vec<ArtFile> = entries
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .filter(|path| has_art_extension(path) && path.is_file())
+            .filter_map(|path| {
+                let file = path.file_name()?.to_str()?;
+                if file.starts_with('.') {
+                    return None;
+                }
+                let (key, number) = art_key(path.file_stem()?.to_str()?);
+                let path = if folder.is_empty() { file.to_string() } else { format!("{folder}/{file}") };
+                Some(ArtFile { key, number, path })
+            })
+            .filter(|file| !file.key.is_empty())
+            .collect();
+        files.sort_by(|a, b| (&a.key, a.number, &a.path).cmp(&(&b.key, b.number, &b.path)));
+        ArtIndex { files }
+    }
+
+    /// The index of `root/art/`, read again only when the folder changed
+    /// (its modification time): cheap enough to call on every render.
+    pub fn cached(root: &Path) -> Arc<ArtIndex> {
+        static CACHE: OnceLock<Mutex<HashMap<PathBuf, (SystemTime, Arc<ArtIndex>)>>> = OnceLock::new();
+        let dir = root.join(ART_DIR);
+        let Some(modified) = std::fs::metadata(&dir).and_then(|meta| meta.modified()).ok() else {
+            return Arc::new(ArtIndex::default());
+        };
+        let cache = CACHE.get_or_init(Default::default);
+        if let Some((stamp, index)) = cache.lock().unwrap().get(&dir)
+            && *stamp == modified
+        {
+            return index.clone();
+        }
+        let index = Arc::new(Self::scan(root));
+        cache.lock().unwrap().insert(dir, (modified, index.clone()));
+        index
+    }
+
+    /// Every file with `key`, duplicates included.
+    pub fn with_key(&self, key: &str) -> &[ArtFile] {
+        let start = self.files.partition_point(|file| file.key.as_str() < key);
+        let end = self.files.partition_point(|file| file.key.as_str() <= key);
+        &self.files[start..end]
+    }
+
+    /// The versions of `key`: one file per number, the first by path when
+    /// several have the same number.
+    pub fn versions(&self, key: &str) -> Vec<&ArtFile> {
+        let mut versions: Vec<&ArtFile> = Vec::new();
+        for file in self.with_key(key) {
+            if versions.last().is_none_or(|last| last.number != file.number) {
+                versions.push(file);
+            }
+        }
+        versions
+    }
+
+    /// Numbers of `key` that more than one file claims, with the files.
+    pub fn duplicates(&self, key: &str) -> Vec<(u32, Vec<&str>)> {
+        let mut found: Vec<(u32, Vec<&str>)> = Vec::new();
+        for file in self.with_key(key) {
+            match found.last_mut() {
+                Some((number, paths)) if *number == file.number => paths.push(&file.path),
+                _ => found.push((file.number, vec![&file.path])),
+            }
+        }
+        found.retain(|(_, paths)| paths.len() > 1);
+        found
+    }
+}
+
+#[cfg(test)]
+#[path = "art_match_tests.rs"]
+mod tests;

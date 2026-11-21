@@ -41,6 +41,10 @@ pub struct Card {
     /// The image, relative to the project folder: `art/serra_angel.png`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub art: Option<String>,
+    /// The art versions printed, by number (`[1, 3]`): the copies of the
+    /// card cycle through them. Left out, only the art shown is printed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub printed_art: Vec<u32>,
     /// A finished card image (a scan, an MSE or Card Conjurer export),
     /// relative to the project folder. When set, it is shown and exported
     /// as the card instead of drawing a frame.
