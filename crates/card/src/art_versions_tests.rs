@@ -181,3 +181,15 @@ fn edits_only_the_art_lines() {
     let card = Card::from_toml(&both).unwrap();
     assert_eq!(printed_numbers(&card, &card_versions(root, &card)), [1, 3]);
 }
+
+#[test]
+fn adopted_art_is_shown_and_printed() {
+    let dir = project(&["art/lightning_bolt.png", "art/lightning_bolt-2.png"]);
+    let root = dir.path();
+    let text = "name = \"Lightning Bolt\"\nprinted_art = [1]\nrules_text = \"Deal 3.\"\n";
+    let adopted = adopt_art_text(root, text, "art/lightning_bolt-2.png").unwrap();
+    assert_eq!(adopted, "name = \"Lightning Bolt\"\nrules_text = \"Deal 3.\"\nart = \"art/lightning_bolt-2.png\"\n");
+    // Version 1 by name needs no line at all.
+    let first = adopt_art_text(root, "name = \"Lightning Bolt\"\n", "art/lightning_bolt.png").unwrap();
+    assert_eq!(first, "name = \"Lightning Bolt\"\n");
+}

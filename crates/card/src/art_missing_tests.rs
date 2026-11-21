@@ -1,0 +1,83 @@
+use super::*;
+use crate::Frame;
+
+/// A set with `cards` (file name, TOML) and images in `art/`: `real` ones
+/// at 64 × 48, placeholders at the placeholder's size.
+fn set(cards: &[(&str, &str)], real: &[&str], placeholders: &[&str]) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("cards")).unwrap();
+    std::fs::create_dir_all(dir.path().join("art")).unwrap();
+    for (file, text) in cards {
+        std::fs::write(dir.path().join("cards").join(file), text).unwrap();
+    }
+    for file in real {
+        image::RgbImage::new(64, 48).save(dir.path().join(file)).unwrap();
+    }
+    for file in placeholders {
+        art::write_placeholder(&dir.path().join(file), file, Frame::Red).unwrap();
+    }
+    dir
+}
+
+fn names(missing: &[MissingArt]) -> Vec<&str> {
+    missing.iter().map(|item| item.name.as_str()).collect()
+}
+
+#[test]
+fn a_card_with_no_versions_or_only_placeholders_needs_art() {
+    let dir = set(
+        &[
+            ("bolt.toml", "name = \"Lightning Bolt\"\n"),
+            ("shock.toml", "name = \"Shock\"\nart_prompt = \"A spark\"\n"),
+            ("angel.toml", "name = \"Serra Angel\"\n"),
+            ("dragon.toml", "name = \"Shivan Dragon\"\n"),
+        ],
+        &["art/Serra Angel.png", "art/shivan_dragon-2.png"],
+        &["art/shock.png", "art/shock-2.png", "art/shivan_dragon.png"],
+    );
+    let missing = cards_without_art(dir.path());
+    // Shivan Dragon shows a placeholder, but has real art as version 2.
+    assert_eq!(names(&missing), ["Lightning Bolt", "Shock"]);
+    assert!(!missing[0].has_prompt);
+    assert!(missing[1].has_prompt);
+    assert_eq!(missing[0].path, dir.path().join("cards/bolt.toml"));
+    assert_eq!(missing[0].face, None);
+}
+
+#[test]
+fn a_missing_file_is_no_art_but_another_real_file_is() {
+    let dir = set(
+        &[
+            ("bolt.toml", "name = \"Lightning Bolt\"\nart = \"art/gone.png\"\n"),
+            ("angel.toml", "name = \"Serra Angel\"\nart = \"scans/angel.png\"\n"),
+        ],
+        &[],
+        &[],
+    );
+    std::fs::create_dir_all(dir.path().join("scans")).unwrap();
+    image::RgbImage::new(64, 48).save(dir.path().join("scans/angel.png")).unwrap();
+    assert_eq!(names(&cards_without_art(dir.path())), ["Lightning Bolt"]);
+}
+
+#[test]
+fn card_images_and_broken_cards_are_skipped() {
+    let dir = set(
+        &[
+            ("saga.toml", "name = \"History\"\ncard_image = \"scans/history.png\"\n"),
+            ("broken.toml", "name = \n"),
+            ("blank.toml", "name = \"Blank\"\ncard_image = \"  \"\n"),
+        ],
+        &[],
+        &[],
+    );
+    assert_eq!(names(&cards_without_art(dir.path())), ["Blank"]);
+}
+
+#[test]
+fn needs_art_follows_new_files() {
+    let dir = set(&[("bolt.toml", "name = \"Lightning Bolt\"\n")], &[], &["art/lightning_bolt.png"]);
+    let card = Card::from_toml("name = \"Lightning Bolt\"\n").unwrap();
+    assert!(needs_art(dir.path(), &card));
+    image::RgbImage::new(64, 48).save(dir.path().join("art/lightning_bolt-2.png")).unwrap();
+    assert!(!needs_art(dir.path(), &card));
+}

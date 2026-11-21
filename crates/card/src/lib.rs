@@ -13,6 +13,7 @@
 pub mod archive;
 pub mod art;
 pub mod art_match;
+pub mod art_missing;
 pub mod art_versions;
 pub mod card_parts;
 pub mod cockatrice;

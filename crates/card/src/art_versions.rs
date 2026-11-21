@@ -268,6 +268,18 @@ pub fn use_art_text(root: &Path, text: &str, path: &str) -> anyhow::Result<Strin
     }
 }
 
+/// The card file `text` with new art `path` as both the art shown and the
+/// art printed, for a card that had no real art ([`use_art_text`], and no
+/// `printed_art`, which could only name placeholders).
+pub fn adopt_art_text(root: &Path, text: &str, path: &str) -> anyhow::Result<String> {
+    let text = use_art_text(root, text, path)?;
+    let mut doc: toml_edit::DocumentMut = text.parse()?;
+    if doc.remove("printed_art").is_none() {
+        return Ok(text);
+    }
+    Ok(doc.to_string())
+}
+
 /// The version numbers printed: `printed_art`'s that exist, else the one
 /// shown.
 pub fn printed_numbers(card: &Card, versions: &[ArtVersion]) -> Vec<u32> {
