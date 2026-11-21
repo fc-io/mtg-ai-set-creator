@@ -141,7 +141,7 @@ impl Workspace {
                 .await;
             let notice: SharedString = match written {
                 Ok(written) => {
-                    std::process::Command::new("open").arg(&written.path).spawn().ok();
+                    open_in_default_app(&written.path);
                     format!(
                         "Wrote {shown}: {} pages, {:.1} MB",
                         written.pages,
@@ -159,4 +159,22 @@ impl Workspace {
         })
         .detach();
     }
+}
+
+/// Opens `path` in the app the system picks for it (Preview, for a PDF on
+/// macOS), without waiting for it.
+fn open_in_default_app(path: &std::path::Path) {
+    use std::process::Command;
+    #[cfg(target_os = "macos")]
+    let mut command = Command::new("open");
+    #[cfg(target_os = "windows")]
+    let mut command = {
+        // `start`'s first quoted argument is the window title.
+        let mut command = Command::new("cmd");
+        command.args(["/C", "start", ""]);
+        command
+    };
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let mut command = Command::new("xdg-open");
+    command.arg(path).spawn().ok();
 }
