@@ -76,6 +76,8 @@ pub struct CardTab {
     pending_art: Vec<PendingArt>,
     /// `pickorder.toml`'s list, as last parsed ([`pick_order`]).
     pick: Option<pick_order::PickState>,
+    /// The limited default awaiting "Replace list" in the Pick Order tab.
+    limited_confirm: Option<card::pickorder::limited::LimitedSummary>,
     /// The print preview's hover and drag ([`pick_preview`]).
     sheet: pick_preview::SheetState,
     /// The print preview's zoom, 1.0 at 100%.
@@ -137,6 +139,7 @@ impl CardTab {
             art_lints: Vec::new(),
             pending_art: Vec::new(),
             pick: None,
+            limited_confirm: None,
             sheet: Default::default(),
             sheet_zoom: 1.,
             history: Vec::new(),

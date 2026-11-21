@@ -2,13 +2,14 @@
 //! "Print preview" is [`super::pick_preview`], the TOML view the file). Each row is a card, small, with its name,
 //! rarity and a count stepper; rows reorder by dragging or with the move
 //! buttons. Above the list: the total, the print settings, Reset to
-//! default, Remove missing / Add unlisted and Print…. Every change edits
+//! default, Limited default (asking first, in a bar), Remove missing / Add unlisted and Print…. Every change edits
 //! the tab's text ([`card::pickorder::edit`], keeping comments) and so
 //! saves itself as typing does.
 
 use std::collections::HashMap;
 use std::path::Path;
 
+use card::pickorder::limited::{self, LimitedSummary};
 use card::pickorder::{self, Entry, Paper, PickOrder, PrintSettings, Warning};
 use card::{Card, Rarity, project};
 use gpui_kit::component::tooltip::Tooltip;
@@ -169,6 +170,95 @@ impl CardTab {
             window,
             cx,
         );
+    }
+
+    /// "Limited default": works out the new list and asks before
+    /// replacing the old one.
+    fn propose_limited(&mut self, cx: &mut Context<Self>) {
+        let Some(state) = &self.pick else { return };
+        let cards: Vec<(String, Option<Card>)> =
+            state.names.iter().map(|name| (name.clone(), state.cards.get(name).cloned())).collect();
+        match limited::plan(&self.text(cx), &cards) {
+            Ok(summary) => self.limited_confirm = Some(summary),
+            Err(err) => self.parse_error = Some(err),
+        }
+        cx.notify();
+    }
+
+    fn render_limited_confirm(&self, summary: LimitedSummary, cx: &mut Context<Self>) -> Div {
+        let colors = theme::colors(cx);
+        let action = |id: &'static str, label: &'static str, primary: bool| {
+            div()
+                .id(id)
+                .px_2()
+                .py_0p5()
+                .rounded(px(4.))
+                .border_1()
+                .border_color(if primary { colors.border_focused } else { colors.border })
+                .bg(colors.element_background)
+                .text_color(colors.text)
+                .hover(|el| el.bg(colors.ghost_element_hover))
+                .cursor_pointer()
+                .flex_none()
+                .child(label)
+        };
+        let counts = summary.counts;
+        let (now_copies, now_pages) = self
+            .pick
+            .as_ref()
+            .map(|state| (state.order.total(), state.order.total().div_ceil(limited::PAGE)))
+            .unwrap_or_default();
+        div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap_3()
+            .px_3()
+            .py_2()
+            .rounded(px(6.))
+            .border_1()
+            .border_color(colors.border_focused)
+            .bg(colors.element_background)
+            .text_size(theme::TEXT_UI_SM_SIZE)
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap_0p5()
+                    .child(
+                        div()
+                            .text_color(colors.text)
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(format!("Replace the list with the limited default ({})?", counts.label())),
+                    )
+                    .child(div().text_color(colors.text).child(format!(
+                        "{} (now {now_copies} copies · {now_pages} pages)",
+                        summary.line()
+                    )))
+                    .child(div().text_color(colors.text_muted).child(format!(
+                        "Copies: mythic {} · rare {} · uncommon {} · common {} · special {} · basic land {} \
+                         ([limited] in the file). Mythics first, then rares, uncommons, commons, each by \
+                         colour (WUBRG, multicolour, colourless, lands) and name. Comments on cards that stay are kept.",
+                        counts.mythic, counts.rare, counts.uncommon, counts.common, counts.special, counts.basic_land
+                    ))),
+            )
+            .child(action("limited-apply", "Replace list", true).on_click(cx.listener(
+                move |this, _, window, cx| {
+                    this.limited_confirm = None;
+                    let text = this.text(cx);
+                    match limited::apply(&text, &summary) {
+                        Ok(new) if new != text => this.set_text(&new, window, cx),
+                        Ok(_) => cx.notify(),
+                        Err(err) => this.parse_error = Some(err),
+                    }
+                },
+            )))
+            .child(action("limited-cancel", "Cancel", false).on_click(cx.listener(|this, _, _, cx| {
+                this.limited_confirm = None;
+                cx.notify();
+            })))
     }
 
     pub(super) fn render_pick_order(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -335,6 +425,17 @@ impl CardTab {
                             })),
                     )
                     .child(
+                        button("pick-limited", format!("Limited default ({})", state.order.limited.label()))
+                            .tooltip(|window, cx| {
+                                Tooltip::new(
+                                    "Rares and mythics once, uncommons and commons several times ([limited] in the file), \
+                                     mythics first, then rares, uncommons, commons; basic lands 0",
+                                )
+                                .build(window, cx)
+                            })
+                            .on_click(cx.listener(|this, _, _, cx| this.propose_limited(cx))),
+                    )
+                    .child(
                         button("pick-print", "Print…".into())
                             .border_color(colors.border_focused)
                             .tooltip(|window, cx| Tooltip::new("Write the print PDF and open it (⌘P)").build(window, cx))
@@ -366,6 +467,7 @@ impl CardTab {
                             })),
                     ),
             )
+            .when_some(self.limited_confirm.clone(), |el, summary| el.child(self.render_limited_confirm(summary, cx)))
             .when(!other.is_empty(), |el| {
                 el.child(
                     div()
