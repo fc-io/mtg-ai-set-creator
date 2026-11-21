@@ -159,6 +159,10 @@ emits a `CardCommand` and the workspace carries it out
 
 ### The file tree
 
+Folders open and close with a click and stay as they were per set
+(`expanded` in `<set>/.mtg/session.toml`, `workspace/session.rs`); a set
+opened for the first time shows only `card/` open.
+
 The Search box at the top filters the whole tree: every file
 in every folder (`card art/`, `card/`, `template/` and its subfolders,
 `export/`, `set.toml`, …) by its name, card files also by the card's name,
@@ -172,7 +176,7 @@ A word `art:`, `card:` or `template:` (alone or before a word:
 folders of the files that match show open, the matched part of each name
 is highlighted, the count of matching files sits in the box, and
 `Esc` clears it. The shared card filter ([Card filters](#card-filters))
-hides the card files it doesn't let through, searching or not. The matcher is `workspace/tree_filter.rs`, with its tests. The `cards` folder's "+" makes a card from a
+hides the card files it doesn't let through, searching or not. The matcher is `workspace/tree_filter.rs`, with its tests. The card folder's "+" makes a card from a
 template with the next collector number, as `⌘N` does. A card row shows
 Duplicate (⧉), Rename (✎) and Delete (🗑) on hover, and the same in its
 right-click menu. Rename renames the file (to lowercase with underscores),

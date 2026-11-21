@@ -279,8 +279,8 @@ impl Workspace {
         workspace
     }
 
-    /// Shows the project at `root`: its tree with `card/` and `card art/`
-    /// open, and the tabs it had open last time ([`session`]); closes the
+    /// Shows the project at `root`: its tree with the folders open last
+    /// time (at first only `card/`), and the tabs it had open last time ([`session`]); closes the
     /// one before cleanly ([`switcher`]): its edits written, its tabs
     /// remembered, its history committed, its watcher, agent reply and art
     /// jobs stopped.
@@ -304,7 +304,7 @@ impl Workspace {
         self.tabs.clear();
         self.active = 0;
         self.project = cx.new(|_| Project::open(root.clone()));
-        self.expanded = [card::folders::cards_dir(&root), card::folders::art_dir(&root)].into_iter().collect();
+        self.expanded = session::expanded_folders(&root);
         self.refresh_entries_from(cx);
         self.load_filters(&root, cx);
         self.open_history(&root, cx);
@@ -550,6 +550,7 @@ impl Workspace {
         if !self.expanded.remove(&path) {
             self.expanded.insert(path);
         }
+        self.save_session(cx);
         self.refresh_entries_from(cx);
         cx.notify();
     }

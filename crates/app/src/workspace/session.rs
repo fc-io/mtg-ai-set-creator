@@ -1,7 +1,9 @@
 //! The tabs open in a set, kept in `<set>/.mtg/session.toml` so the next
-//! launch opens them again (and nothing when there were none), the card
+//! launch opens them again (and nothing when there were none), the folders
+//! open in the file tree (only the card folder at first) and the card
 //! filter every card view shares (`[filter]`, `card::filter`).
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use card::filter::CardFilter;
@@ -20,6 +22,10 @@ pub(super) struct Session {
     pub tabs: Vec<String>,
     #[serde(default)]
     pub active: usize,
+    /// The folders open in the file tree, relative to the set; left out
+    /// until the set is first opened, when only the card folder is open.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expanded: Option<Vec<String>>,
     /// The card filter ([`crate::filters`]).
     #[serde(default, skip_serializing_if = "CardFilter::is_empty")]
     pub filter: CardFilter,
@@ -35,6 +41,15 @@ pub fn save_card_filter(root: &Path, filter: &CardFilter) {
     let mut session = Session::load(root);
     session.filter = filter.clone();
     session.save(root);
+}
+
+/// The folders the file tree opens with: those open last time, or only
+/// the card folder (`card/`, or `cards/` in an older set).
+pub(super) fn expanded_folders(root: &Path) -> HashSet<PathBuf> {
+    match Session::load(root).expanded {
+        Some(folders) => folders.iter().map(|rel| root.join(rel)).collect(),
+        None => HashSet::from([card::folders::cards_dir(root)]),
+    }
 }
 
 fn session_path(root: &Path) -> PathBuf {
@@ -81,7 +96,7 @@ impl Session {
 /// `card::folders::rename_legacy_folders` did them) at the new ones.
 pub(super) fn rename_folders(root: &Path, renames: &[(&str, &str)]) {
     let mut session = Session::load(root);
-    for rel in session.tabs.iter_mut() {
+    for rel in session.tabs.iter_mut().chain(session.expanded.iter_mut().flatten()) {
         *rel = renamed(rel, renames);
     }
     session.save(root);
@@ -101,7 +116,7 @@ fn renamed(rel: &str, renames: &[(&str, &str)]) -> String {
 }
 
 impl Workspace {
-    /// The open tabs, for `session.toml`.
+    /// The open tabs and folders, for `session.toml`.
     fn session(&self, cx: &App) -> Session {
         let root = self.root(cx);
         let tabs = self
@@ -115,9 +130,16 @@ impl Workspace {
                 path.to_string_lossy().replace('\\', "/")
             })
             .collect();
+        let mut expanded: Vec<String> = self
+            .expanded
+            .iter()
+            .filter_map(|path| path.strip_prefix(&root).ok())
+            .map(|rel| rel.to_string_lossy().replace('\\', "/"))
+            .collect();
+        expanded.sort();
         // The filter is kept as it changes.
         let Session { filter, .. } = Session::load(&root);
-        Session { tabs, active: self.active, filter }
+        Session { tabs, active: self.active, expanded: Some(expanded), filter }
     }
 
     /// Writes the open tabs to `session.toml`, unless they are being
@@ -160,7 +182,9 @@ impl Workspace {
 
 #[cfg(test)]
 mod tests {
-    use super::{CardFilter, Session};
+    use std::collections::HashSet;
+
+    use super::{CardFilter, Session, expanded_folders};
 
     #[test]
     fn round_trips_and_defaults_to_nothing_open() {
@@ -169,6 +193,7 @@ mod tests {
         let session = Session {
             tabs: vec!["cards/serra_angel.toml".into(), "set.toml".into()],
             active: 1,
+            expanded: Some(vec!["card".into(), "template/frames".into()]),
             filter: CardFilter { colors: "U".into(), ..Default::default() },
         };
         session.save(dir.path());
@@ -177,13 +202,31 @@ mod tests {
     }
 
     #[test]
+    fn only_the_card_folder_is_open_at_first() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        assert_eq!(expanded_folders(root), HashSet::from([root.join("card")]));
+        std::fs::create_dir(root.join("cards")).unwrap();
+        assert_eq!(expanded_folders(root), HashSet::from([root.join("cards")]), "an older set's");
+        // Once kept, what was open (even nothing) opens again.
+        Session { expanded: Some(vec!["card art".into()]), ..Default::default() }.save(root);
+        assert_eq!(expanded_folders(root), HashSet::from([root.join("card art")]));
+        Session { expanded: Some(Vec::new()), ..Default::default() }.save(root);
+        assert!(expanded_folders(root).is_empty());
+    }
+
+    #[test]
     fn renaming_folders_moves_the_tabs() {
         let dir = tempfile::tempdir().unwrap();
-        let session =
-            Session { tabs: vec!["cards/a.toml".into(), "art/a.png".into(), "set.toml".into()], ..Default::default() };
+        let session = Session {
+            tabs: vec!["cards/a.toml".into(), "art/a.png".into(), "set.toml".into()],
+            expanded: Some(vec!["cards".into(), "template".into()]),
+            ..Default::default()
+        };
         session.save(dir.path());
         super::rename_folders(dir.path(), &[("cards", "card"), ("art", "card art")]);
         assert_eq!(Session::load(dir.path()).tabs, ["card/a.toml", "card art/a.png", "set.toml"]);
+        assert_eq!(Session::load(dir.path()).expanded.unwrap(), ["card", "template"]);
         assert_eq!(super::renamed("artwork/a.png", &[("art", "card art")]), "artwork/a.png");
     }
 
