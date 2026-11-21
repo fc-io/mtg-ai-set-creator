@@ -1,6 +1,8 @@
 //! `gen-placeholder-art <project> [--force] [--versions N] [card ...]`:
-//! draws placeholder art for every card whose `art` file is missing (with
-//! `--force`, for every card with `art`). With `--versions N` it draws
+//! draws placeholder art for every card without art: its `art` file, or
+//! else an image in `art/` matching its name, which is drawn as
+//! `card::art_versions::version_base` names it (with `--force`, every
+//! card's art is redrawn). With `--versions N` it draws
 //! versions 2 to N of each card's art as well (`serra_angel-2.png`, …; see
 //! `card::art_versions`), in other hues. Card file names (`serra_angel`)
 //! limit it to those cards.
@@ -43,9 +45,9 @@ fn main() -> anyhow::Result<()> {
                 continue;
             }
         };
-        let Some(art_path) = card.art.as_deref() else {
-            continue;
-        };
+        // Its art, or the file that would match its name.
+        let art_path = &art_versions::primary_art(&root, &card)
+            .unwrap_or_else(|| art_versions::version_base(&root, &card));
         write(&root.join(art_path), force, |target| {
             art::write_placeholder(target, &card.name, card.frame())
         })?;

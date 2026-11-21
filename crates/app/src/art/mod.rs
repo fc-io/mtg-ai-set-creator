@@ -85,16 +85,10 @@ pub fn choose_backend() -> Arc<dyn ArtBackend> {
 }
 
 /// The art path a card's generated versions are numbered after
-/// (`art/<card>.png` → `art/<card>-<n>.png`): its art if that is in `art/`,
-/// since generated art goes there whatever the card points at.
-pub fn version_base(card: &card::Card) -> String {
-    use card::project::{ART_DIR, slug};
-    let current = card::art_versions::card_art_path(card);
-    if current.starts_with(&format!("{ART_DIR}/")) && !current.contains("..") {
-        current
-    } else {
-        format!("{ART_DIR}/{}.png", slug(&card.name))
-    }
+/// (`art/<base>.png` → `art/<base>-<n>.png`), always in `art/`, named so
+/// they match the card ([`card::art_versions::version_base`]).
+pub fn version_base(root: &std::path::Path, card: &card::Card) -> String {
+    card::art_versions::version_base(root, card)
 }
 
 /// A width and height near `aspect`, `long` pixels on the long side, both

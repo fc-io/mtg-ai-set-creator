@@ -92,6 +92,8 @@ fn matches_versions_by_name() {
     assert_eq!(primary_number(&card, &versions), Some(1));
     assert_eq!(highest_card_version(root, &card), 4);
     assert_eq!(card_version_path(root, &card, 5), "art/jace_the_mind_sculptor-5.png");
+    assert_eq!(next_card_version(root, &card), 5);
+    assert_eq!(next_card_version(root, &Card::named("Shivan Dragon")), 1);
 
     // An explicit `art` wins and, matching the name, keeps the list.
     card.art = Some("art/Jace, the Mind Sculptor – 2.png".into());
@@ -151,4 +153,31 @@ fn printed_versions_cycle_over_the_copies() {
     assert_eq!(printed_art(root, &card), ["art/lightning_bolt-2.png"]);
     assert_eq!(art_for_copy(&[], 3), None);
     assert!(printed_art(root, &Card::named("Nothing")).is_empty());
+}
+
+#[test]
+fn edits_only_the_art_lines() {
+    let dir = project(&["art/lightning_bolt.png", "art/Lightning Bolt – 2.png", "art/lightning_bolt-3.png"]);
+    let root = dir.path();
+    let text = "# Bolt\nname = \"Lightning Bolt\" # the classic\nart = \"art/lightning_bolt.png\"\nrules_text = \"Deal 3.\"\n\n[ai]\nnote = \"x\"\n";
+
+    // Showing v2 sets `art`; v1, the default by name, removes it.
+    let v2 = use_art_text(root, text, "art/Lightning Bolt – 2.png").unwrap();
+    assert!(v2.contains("art = \"art/Lightning Bolt – 2.png\"\n"), "{v2}");
+    let v1 = use_art_text(root, &v2, "art/lightning_bolt.png").unwrap();
+    assert!(!v1.contains("art ="), "{v1}");
+    assert!(v1.contains("name = \"Lightning Bolt\" # the classic\n"));
+
+    // Printing v3 too, then v1 off, then v3 off (nothing left: refused).
+    let both = toggle_printed_text(root, text, 3).unwrap().unwrap();
+    assert!(both.contains("printed_art = [1, 3]\n"), "{both}");
+    assert!(both.ends_with("[ai]\nnote = \"x\"\n"), "{both}");
+    let three = toggle_printed_text(root, &both, 1).unwrap().unwrap();
+    assert!(three.contains("printed_art = [3]\n"), "{three}");
+    assert_eq!(toggle_printed_text(root, &three, 3).unwrap(), None);
+    // Back to just the version shown: the default, so no line.
+    let back = toggle_printed_text(root, &toggle_printed_text(root, &three, 1).unwrap().unwrap(), 3).unwrap().unwrap();
+    assert!(!back.contains("printed_art"), "{back}");
+    let card = Card::from_toml(&both).unwrap();
+    assert_eq!(printed_numbers(&card, &card_versions(root, &card)), [1, 3]);
 }

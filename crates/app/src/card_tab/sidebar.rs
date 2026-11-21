@@ -44,8 +44,11 @@ pub enum CardCommand {
     Open(std::path::PathBuf),
     /// Sends a prompt about the card to the agent.
     Ask(&'static str),
-    /// Makes this version of the art (a path in the project) the card's.
+    /// Makes this version of the art (a path in the project) the one the
+    /// card shows.
     UseArt(String),
+    /// Prints this version of the card's art, or stops printing it.
+    TogglePrintedArt(u32),
     /// Copies the card's art to its next version and uses that.
     AddArtVersion,
     /// Generates this many new versions of the card's art.

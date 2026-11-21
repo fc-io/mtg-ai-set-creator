@@ -236,9 +236,90 @@ pub fn highest_card_version(root: &Path, card: &Card) -> u32 {
         .unwrap_or(1)
 }
 
+/// The number a new version of the card's art gets: 1 when it has none
+/// (so it is the card's art by name), else the one after the highest.
+pub fn next_card_version(root: &Path, card: &Card) -> u32 {
+    let base = version_base(root, card);
+    if card_versions(root, card).is_empty() && art_versions(root, &base).is_empty() {
+        1
+    } else {
+        highest_card_version(root, card) + 1
+    }
+}
+
 /// Where version `number` of the card's art goes ([`version_base`]).
 pub fn card_version_path(root: &Path, card: &Card, number: u32) -> String {
     numbered_path(&version_base(root, card), number, "png")
+}
+
+/// The card file `text` showing version `path` of its art: without an
+/// `art` line when `path` is the version it shows by name anyway (its
+/// lowest matched version), else with `art = path`. Only that line
+/// changes.
+pub fn use_art_text(root: &Path, text: &str, path: &str) -> anyhow::Result<String> {
+    let card = Card::from_toml(text)?;
+    let mut doc: toml_edit::DocumentMut = text.parse()?;
+    let by_name = matched_versions(&ArtIndex::cached(root), &card).into_iter().next();
+    if by_name.is_some_and(|version| version.path == path) {
+        doc.remove("art");
+        Ok(doc.to_string())
+    } else {
+        Ok(crate::project::set_string_field(text, "art", path))
+    }
+}
+
+/// The version numbers printed: `printed_art`'s that exist, else the one
+/// shown.
+pub fn printed_numbers(card: &Card, versions: &[ArtVersion]) -> Vec<u32> {
+    let printed: Vec<u32> = card
+        .printed_art
+        .iter()
+        .copied()
+        .filter(|number| versions.iter().any(|v| v.number == *number))
+        .collect();
+    if printed.is_empty() {
+        primary_number(card, versions).into_iter().collect()
+    } else {
+        printed
+    }
+}
+
+/// The card file `text` with version `number` printed or not, toggled:
+/// `printed_art` lists the versions in order, and is left out when it
+/// would only hold the version shown (the default). `None` when that
+/// would leave nothing to print.
+pub fn toggle_printed_text(root: &Path, text: &str, number: u32) -> anyhow::Result<Option<String>> {
+    let card = Card::from_toml(text)?;
+    let versions = card_versions(root, &card);
+    let mut printed = printed_numbers(&card, &versions);
+    match printed.iter().position(|n| *n == number) {
+        Some(ix) => {
+            printed.remove(ix);
+        }
+        None => printed.push(number),
+    }
+    if printed.is_empty() {
+        return Ok(None);
+    }
+    printed.sort_unstable();
+    let mut doc: toml_edit::DocumentMut = text.parse()?;
+    if printed == primary_number(&card, &versions).into_iter().collect::<Vec<_>>() {
+        doc.remove("printed_art");
+    } else {
+        let array: toml_edit::Array = printed.iter().map(|n| i64::from(*n)).collect();
+        match doc.get_mut("printed_art") {
+            Some(toml_edit::Item::Value(old)) => {
+                let decor = old.decor().clone();
+                let mut new = toml_edit::Value::Array(array);
+                *new.decor_mut() = decor;
+                *old = new;
+            }
+            _ => {
+                doc.insert("printed_art", toml_edit::value(array));
+            }
+        }
+    }
+    Ok(Some(doc.to_string()))
 }
 
 #[cfg(test)]

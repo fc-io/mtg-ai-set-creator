@@ -20,9 +20,13 @@ fn severity_color(severity: Severity, colors: &theme::ThemeColors) -> Hsla {
 }
 
 impl CardTab {
-    /// The card's lints; none while its TOML doesn't parse.
+    /// The card's lints, its art's included; none while its TOML doesn't
+    /// parse.
     pub fn lints(&self) -> Vec<Lint> {
-        self.card.as_ref().map(lint::lint).unwrap_or_default()
+        let mut lints = self.card.as_ref().map(lint::lint).unwrap_or_default();
+        lints.extend(self.art_lints.iter().cloned());
+        lints.sort_by_key(|lint| lint.severity);
+        lints
     }
 
     /// Applies `fix` to the tab's text.

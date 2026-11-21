@@ -39,8 +39,8 @@ fn try_run(args: &[String]) -> anyhow::Result<()> {
     eprintln!("{} image{} of {} with {}", n, if n == 1 { "" } else { "s" }, card.name, backend.name());
     let started = Instant::now();
     let images = futures::executor::block_on(backend.generate(request))?;
-    let base = crate::art::version_base(&card);
-    let first = art_versions::highest_version(&root, &base) + 1;
+    let base = crate::art::version_base(&root, &card);
+    let first = art_versions::next_card_version(&root, &card);
     for (number, image) in (first..).zip(&images) {
         let target = art_versions::numbered_path(&base, number, "png");
         write(&root.join(&target), &image.bytes)?;

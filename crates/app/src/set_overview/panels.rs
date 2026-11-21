@@ -179,9 +179,20 @@ impl SetOverview {
     }
 
     fn render_lints(&self, colors: &theme::ThemeColors, cx: &mut Context<Self>) -> Div {
-        let mut all: Vec<(&std::path::PathBuf, &str, &card::lint::Lint)> = self
-            .cards_in_order()
-            .flat_map(|(path, cached)| cached.lints.iter().map(move |lint| (path, cached.card.name.as_str(), lint)))
+        // Set-wide art lints: names sharing a key, images matching no card.
+        let root = self.project.read(cx).root.clone();
+        let in_order: Vec<_> = self.cards_in_order().collect();
+        let cards: Vec<&card::Card> = in_order.iter().map(|(_, cached)| &cached.card).collect();
+        let shared = card::lint::art::shared_key_lints(&cards);
+        let unmatched: Vec<(std::path::PathBuf, String, card::lint::Lint)> = card::lint::art::unmatched_art_lints(&root, &cards)
+            .into_iter()
+            .map(|(image, lint)| (root.join(&image), image, lint))
+            .collect();
+        let mut all: Vec<(&std::path::PathBuf, &str, &card::lint::Lint)> = in_order
+            .iter()
+            .flat_map(|(path, cached)| cached.lints.iter().map(move |lint| (*path, cached.card.name.as_str(), lint)))
+            .chain(in_order.iter().zip(&shared).filter_map(|((path, cached), lint)| Some((*path, cached.card.name.as_str(), lint.as_ref()?))))
+            .chain(unmatched.iter().map(|(path, image, lint)| (path, image.as_str(), lint)))
             .collect();
         all.sort_by_key(|(_, _, lint)| lint.severity);
         let counts = [Severity::Error, Severity::Warn, Severity::Info]

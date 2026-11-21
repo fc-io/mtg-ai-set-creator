@@ -127,8 +127,15 @@ impl SetOverview {
     pub fn files_changed(&mut self, paths: &HashSet<PathBuf>, cx: &mut Context<Self>) {
         let root = self.project.read(cx).root.clone();
         let cards_dir = root.join(files::CARDS_DIR);
+        let art_dir = root.join(files::ART_DIR);
         let mut changed = Vec::new();
         for path in paths {
+            // Art matches cards by name: an image added, renamed or removed
+            // can change any card's art lints.
+            if path.parent() == Some(art_dir.as_path()) && card::art_versions::is_image(path) {
+                self.load(Load::All, cx);
+                return;
+            }
             if files::is_card_file(path) {
                 changed.push(path.clone());
             } else if *path == cards_dir || *path == root || cards_dir.starts_with(path) {
@@ -166,7 +173,12 @@ impl SetOverview {
                     let card = std::fs::read_to_string(&path)
                         .ok()
                         .and_then(|text| Card::from_toml(&text).ok());
-                    let cached = card.map(|card| Cached { lints: lint::lint(&card), card });
+                    let cached = card.map(|card| {
+                        let mut lints = lint::lint(&card);
+                        lints.extend(lint::art::card_art_lints(&root, &card));
+                        lints.sort_by_key(|lint| lint.severity);
+                        Cached { lints, card }
+                    });
                     (path, cached)
                 })
                 .collect::<Vec<_>>()

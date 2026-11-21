@@ -70,6 +70,8 @@ pub struct CardTab {
     view: CardView,
     /// The versions of the card's art on disk, for the sidebar.
     art_versions: Vec<card::art_versions::ArtVersion>,
+    /// Lints about the card's art, read from disk with its versions.
+    art_lints: Vec<card::lint::Lint>,
     /// Art being generated for the card, shown after its versions.
     pending_art: Vec<PendingArt>,
     /// `pickorder.toml`'s list, as last parsed ([`pick_order`]).
@@ -132,6 +134,7 @@ impl CardTab {
                 CardView::Toml
             },
             art_versions: Vec::new(),
+            art_lints: Vec::new(),
             pending_art: Vec::new(),
             pick: None,
             sheet: Default::default(),

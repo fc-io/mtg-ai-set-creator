@@ -48,8 +48,7 @@ impl Workspace {
         };
         let card = Card::from_toml(&text).map_err(|err| anyhow::anyhow!("Fix the card's TOML first: {err}"))?;
         let root = self.root(cx);
-        let current = art_versions::card_art_path(&card);
-        let base = crate::art::version_base(&card);
+        let base = crate::art::version_base(&root, &card);
         let reserved = self
             .art_jobs
             .iter()
@@ -59,13 +58,15 @@ impl Workspace {
                 let stem = Path::new(target).file_stem()?.to_str()?;
                 Some(art_versions::split_version(stem).1)
             })
-            .max()
-            .unwrap_or(1);
-        let first = art_versions::highest_version(&root, &base).max(reserved) + 1;
+            .max();
+        let first = match reserved {
+            Some(reserved) => art_versions::next_card_version(&root, &card).max(reserved + 1),
+            None => art_versions::next_card_version(&root, &card),
+        };
         let targets: Vec<String> = (first..first + n)
             .map(|number| art_versions::numbered_path(&base, number, "png"))
             .collect();
-        let has_real_art = card.art.is_some() && !art::is_placeholder(&root.join(&current));
+        let has_real_art = art_versions::primary_art(&root, &card).is_some_and(|art| !art::is_placeholder(&root.join(art)));
 
         let set = self.project.read(cx).set.clone();
         let request = crate::art::prompt::request(&card, &set, n);

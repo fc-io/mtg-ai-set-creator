@@ -1,6 +1,8 @@
 //! The sidebar's "Art versions": a thumbnail of every version of the
-//! card's art (`card::art_versions`), the one the card uses highlighted. A
-//! click makes a version the card's art; "+ Add version" makes a new one.
+//! card's art (the images matching its name, `card::art_versions`), the
+//! one the card shows highlighted. A click makes a version the one shown;
+//! each tile's "print" box puts it in `printed_art` or takes it out;
+//! "+ Add version" makes a new one.
 //! "Generate art" and "Generate 4" ask the art backend (named under them)
 //! for new versions, which show as pulsing tiles until they are written; a
 //! click on one cancels it, and a failure shows its message in its place.
@@ -109,6 +111,41 @@ impl CardTab {
             .into_any_element()
     }
 
+    /// A tile's "print" box: whether the version is printed, and a click
+    /// that toggles it (not the tile's click, which shows the version).
+    fn printed_toggle(&self, number: u32, printed: bool, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = theme::colors(cx);
+        div()
+            .id(SharedString::from(format!("print-art-{number}")))
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(4.))
+            .w(THUMB_WIDTH)
+            .px(px(1.))
+            .rounded(px(3.))
+            .text_size(theme::TEXT_UI_SM_SIZE)
+            .text_color(if printed { colors.text } else { colors.text_placeholder })
+            .hover(|el| el.bg(colors.ghost_element_hover))
+            .cursor_pointer()
+            .on_click(cx.listener(move |_, _, _, cx| {
+                cx.stop_propagation();
+                cx.emit(CardCommand::TogglePrintedArt(number));
+            }))
+            .child(
+                div()
+                    .size(px(10.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(2.))
+                    .border_1()
+                    .border_color(if printed { colors.border_focused } else { colors.border })
+                    .when(printed, |el| el.bg(colors.border_focused).text_color(colors.background).text_size(px(8.)).child("✓")),
+            )
+            .child("print")
+    }
+
     /// A row of the section that runs `command`.
     fn art_row(&self, id: &'static str, label: &'static str, command: CardCommand, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
@@ -130,15 +167,14 @@ impl CardTab {
     /// Reads the versions of the card's art from disk again, after the card
     /// changed or files appeared in its folder.
     pub fn refresh_art_versions(&mut self, cx: &mut Context<Self>) {
-        let versions = match &self.card {
-            Some(card) => {
-                let root = self.project.read(cx).root.clone();
-                art_versions::art_versions(&root, &art_versions::card_art_path(card))
-            }
-            None => Vec::new(),
+        let root = self.project.read(cx).root.clone();
+        let (versions, lints) = match &self.card {
+            Some(card) => (art_versions::card_versions(&root, card), card::lint::art::card_art_lints(&root, card)),
+            None => (Vec::new(), Vec::new()),
         };
-        if versions != self.art_versions {
+        if versions != self.art_versions || lints != self.art_lints {
             self.art_versions = versions;
+            self.art_lints = lints;
             cx.notify();
         }
     }
@@ -146,9 +182,16 @@ impl CardTab {
     pub(super) fn render_art_versions(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
         let root = self.project.read(cx).root.clone();
-        let current = self.card.as_ref().and_then(|card| card.art.clone());
-        let thumbs = self.art_versions.iter().map(|ArtVersion { number, path }| {
-            let active = current.as_deref() == Some(path.as_str());
+        let (shown, printed) = match &self.card {
+            Some(card) => (
+                art_versions::primary_number(card, &self.art_versions),
+                art_versions::printed_numbers(card, &self.art_versions),
+            ),
+            None => (None, Vec::new()),
+        };
+        let thumbs = self.art_versions.iter().map(|&ArtVersion { number, ref path }| {
+            let active = shown == Some(number);
+            let is_printed = printed.contains(&number);
             let command = CardCommand::UseArt(path.clone());
             let file = path.rsplit('/').next().unwrap_or(path).to_string();
             div()
@@ -182,9 +225,10 @@ impl CardTab {
                         .text_color(if active { colors.text } else { colors.text_muted })
                         .child(div().font_weight(FontWeight::SEMIBOLD).child(format!("v{number}")))
                         .when(active, |el| {
-                            el.child(div().text_color(colors.text_placeholder).child("in use"))
+                            el.child(div().text_color(colors.text_placeholder).child("shown"))
                         }),
                 )
+                .child(self.printed_toggle(number, is_printed, cx))
                 .tooltip(move |window, cx| Tooltip::new(file.clone()).build(window, cx))
                 .into_any_element()
         });
