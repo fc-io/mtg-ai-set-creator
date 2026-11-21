@@ -1,0 +1,10 @@
+name = "Sunpetal Grove"
+border = "black"
+type_line = "Land"
+rarity = "rare"
+collector_number = "012"
+art_prompt = "A sunlit grove of golden-petalled trees around a still pool"
+artist = "Placeholder"
+rules_text = """
+Sunpetal Grove enters tapped unless you control a Forest or a Plains.
+{T}: Add {G} or {W}."""

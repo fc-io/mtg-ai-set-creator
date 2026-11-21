@@ -1,93 +1,44 @@
-//! The procedural frame: border, textured frame body, bevelled title and
-//! type plates, the text panel, the P/T and loyalty plates and the
-//! legendary crown, all drawn with tiny-skia to the layout's boxes.
+//! The frame, drawn with tiny-skia to the layout's boxes in a card's
+//! [`Look`]: border, marble body, plates with pinlines, the art window and
+//! text box sunk into the frame, the P/T and loyalty plates and the
+//! legendary crown. Textures come from `texture.rs`.
 
-use std::collections::HashMap;
-use std::sync::{LazyLock, Mutex};
-
-use card::{Border, Frame};
-use resvg::tiny_skia::{
-    FilterQuality, Paint, Path, PathBuilder, Pattern, Pixmap, SpreadMode, Transform,
-};
+use card::Border;
+use resvg::tiny_skia::{Paint, Path, PathBuilder, Stroke};
 
 use crate::canvas::{Canvas, gradient, gradient_alpha, mix, rgb, rgba, rounded, solid, vertical};
 use crate::layout::{Box2, Layout};
+use crate::look::Look;
+use crate::texture;
 
-/// The colours of one frame, beyond its texture.
+/// The colour of a pinline: one colour, or two blended left to right
+/// across the card (gold two-colour frames).
 #[derive(Clone, Copy, Debug)]
-pub struct Palette {
-    /// The title and type plates, top and bottom of their gradient.
-    pub plate: (u32, u32),
-    /// Outlines of plates and panels.
-    pub edge: u32,
-    /// The text box.
-    pub panel: u32,
+pub enum Pin {
+    Solid(u32),
+    Split(u32, u32),
 }
 
-pub fn palette(frame: Frame) -> Palette {
-    let (plate, edge, panel) = match frame {
-        Frame::White => ((0xfbf8ee, 0xdcd3b9), 0x7d735c, 0xf7f3e8),
-        Frame::Blue => ((0xd9e8f3, 0x95bbd8), 0x24486a, 0xe6eff6),
-        Frame::Black => ((0xd9d3cf, 0x9d948f), 0x1e1a19, 0xe4e0dd),
-        Frame::Red => ((0xf7dccd, 0xdc9d82), 0x6e2512, 0xf7e8df),
-        Frame::Green => ((0xd7e8d2, 0x96bd90), 0x1f4529, 0xe5eee2),
-        Frame::Multicolor => ((0xf9ecbf, 0xd9b766), 0x6e5418, 0xf9f1d9),
-        Frame::Colorless => ((0xf1f1f1, 0xc2c2c2), 0x5c5c5c, 0xf3f3f3),
-        Frame::Artifact => ((0xe5e8ea, 0xaab1b6), 0x464d53, 0xeef0f2),
-        Frame::Land => ((0xefe6d4, 0xc5ae88), 0x56422b, 0xf4eee3),
-    };
-    Palette { plate, edge, panel }
-}
-
-static TEXTURES: LazyLock<Mutex<HashMap<Frame, Pixmap>>> = LazyLock::new(Default::default);
-
-/// The frame's mottled texture (`card::texture`) as a pixmap.
-fn texture(frame: Frame) -> Pixmap {
-    let mut cache = TEXTURES.lock().unwrap();
-    cache
-        .entry(frame)
-        .or_insert_with(|| {
-            let image = card::texture::frame_texture(frame);
-            let mut pixmap =
-                Pixmap::new(image.width(), image.height()).expect("textures have a size");
-            for (dst, src) in pixmap
-                .data_mut()
-                .as_chunks_mut::<4>()
-                .0
-                .iter_mut()
-                .zip(image.pixels())
-            {
-                dst.copy_from_slice(&[src[0], src[1], src[2], 255]);
-            }
-            pixmap
-        })
-        .clone()
-}
-
-/// Fills `path` with the frame texture stretched over `over`, darkened by
-/// `shade` (0 none, 1 black).
-fn fill_textured(canvas: &mut Canvas, path: &Path, frame: Frame, over: Box2, shade: f32) {
-    let texture = texture(frame);
-    let ts = Transform::from_scale(
-        over.w / texture.width() as f32,
-        over.h / texture.height() as f32,
-    )
-    .post_translate(over.x, over.y);
-    let paint = Paint {
-        shader: Pattern::new(
-            texture.as_ref(),
-            SpreadMode::Pad,
-            FilterQuality::Bicubic,
-            1.,
-            ts,
-        ),
-        anti_alias: true,
-        ..Paint::default()
-    };
-    canvas.fill(path, &paint);
-    if shade > 0. {
-        canvas.fill(path, &solid(rgba(0x000000, shade)));
+impl Pin {
+    fn paint(self, width: f32) -> Paint<'static> {
+        match self {
+            Pin::Solid(color) => solid(rgb(color)),
+            Pin::Split(a, b) => gradient(
+                (0., 0.),
+                (width, 0.),
+                &[(0., a), (0.4, a), (0.6, b), (1., b)],
+            ),
+        }
     }
+}
+
+fn stroke(canvas: &mut Canvas, path: &Path, paint: &Paint, width: f32) {
+    let stroke = Stroke {
+        width,
+        ..Stroke::default()
+    };
+    let ts = canvas.ts();
+    canvas.pix.stroke_path(path, paint, &stroke, ts, None);
 }
 
 /// The card's outline: the whole card with rounded corners.
@@ -101,8 +52,8 @@ pub fn card_outline(layout: &Layout) -> Path {
     rounded(card, layout.corner_radius)
 }
 
-/// The border, then the frame body inside it.
-pub fn border_and_body(canvas: &mut Canvas, layout: &Layout, frame: Frame, border: Border) {
+/// The border round the card.
+pub fn border(canvas: &mut Canvas, layout: &Layout, border: Border) {
     let outline = card_outline(layout);
     let (w, h) = (layout.width as f32, layout.height as f32);
     match border {
@@ -138,26 +89,23 @@ pub fn border_and_body(canvas: &mut Canvas, layout: &Layout, frame: Frame, borde
         ),
         Border::Borderless => {}
     }
-    let body = if border == Border::Borderless {
-        Box2 { x: 0., y: 0., w, h }
+}
+
+/// The frame body: `look`'s marble inside the border, with a thin bevel.
+pub fn body(canvas: &mut Canvas, layout: &Layout, look: &Look, borderless: bool) {
+    let (w, h) = (layout.width as f32, layout.height as f32);
+    let (b, radius) = if borderless {
+        (Box2 { x: 0., y: 0., w, h }, layout.corner_radius)
     } else {
-        layout.frame
+        (layout.frame, layout.frame_radius)
     };
-    let radius = if border == Border::Borderless {
-        layout.corner_radius
-    } else {
-        layout.frame_radius
-    };
-    let path = rounded(body, radius);
-    fill_textured(canvas, &path, frame, body, 0.);
-    if border != Border::Borderless {
-        // A thin bevel: dark outside, light just inside.
-        canvas.stroke(&path, rgba(0x000000, 0.55), 2.);
-        canvas.stroke(
-            &rounded(body.inset(2.), radius - 2.),
-            rgba(0xffffff, 0.18),
-            1.5,
-        );
+    let path = rounded(b, radius);
+    let stone = texture::stone(look);
+    canvas.fill(&path, &texture::card_paint(&stone, 1.));
+    if !borderless {
+        canvas.stroke(&path, rgba(0x000000, 0.6), 2.);
+        canvas.stroke(&rounded(b.inset(2.), radius - 2.), rgba(0xffffff, 0.22), 1.5);
+        canvas.stroke(&rounded(b.inset(4.), radius - 4.), rgba(0x000000, 0.12), 1.5);
     }
 }
 
@@ -184,9 +132,18 @@ pub fn inset_bevel(canvas: &mut Canvas, b: Box2, w: f32, depth: f32) {
     canvas.fill(&right, &solid(rgba(0xffffff, 0.3 * depth)));
 }
 
-/// The art window's edge: a sunken bevel, a thin dark line round the art
-/// and a soft shadow cast on the art's top.
-pub fn art_edge(canvas: &mut Canvas, window: Box2) {
+/// A pinline ring just outside the bevel round `b`, with a dark line on
+/// its outer side.
+fn pin_ring(canvas: &mut Canvas, b: Box2, bevel: f32, pin: Pin, width: f32) {
+    let ring = b.inset(-(bevel + 1.6));
+    stroke(canvas, &rounded(ring, 0.), &pin.paint(width), 3.2);
+    canvas.stroke(&rounded(ring.inset(-2.2), 0.), rgba(0x000000, 0.45), 1.2);
+}
+
+/// The art window's edge: the pinline, a sunken bevel, a thin dark line
+/// round the art and a soft shadow cast on the art's top.
+pub fn art_edge(canvas: &mut Canvas, window: Box2, pin: Pin, width: f32) {
+    pin_ring(canvas, window, 4., pin, width);
     inset_bevel(canvas, window, 4., 1.);
     canvas.fill(
         &rounded(Box2 { h: 10., ..window }, 0.),
@@ -199,8 +156,9 @@ pub fn art_edge(canvas: &mut Canvas, window: Box2) {
     canvas.stroke(&rounded(window.inset(-0.75), 0.), rgba(0x0a0908, 0.95), 1.5);
 }
 
-/// A bevelled plate: the title and type bars, ends gently rounded.
-pub fn plate(canvas: &mut Canvas, b: Box2, palette: &Palette) {
+/// A bevelled plate: the title and type bars, ends gently rounded, in
+/// `look`'s plate colours with the marble's grain, edged by the pinline.
+pub fn plate(canvas: &mut Canvas, b: Box2, look: &Look, pin: Pin, width: f32) {
     let radius = b.h * 0.32;
     let path = rounded(b, radius);
     // A soft shadow under the plate.
@@ -214,23 +172,27 @@ pub fn plate(canvas: &mut Canvas, b: Box2, palette: &Palette) {
             b.y,
             b.bottom(),
             &[
-                (0., palette.plate.0),
-                (0.55, mix(palette.plate.0, palette.plate.1, 0.45)),
-                (1., palette.plate.1),
+                (0., look.plate.0),
+                (0.55, mix(look.plate.0, look.plate.1, 0.45)),
+                (1., look.plate.1),
             ],
         ),
     );
+    canvas.fill(&path, &texture::plate_grain());
     canvas.stroke(
-        &rounded(b.inset(2.5), radius - 2.5),
-        rgba(0xffffff, 0.55),
+        &rounded(b.inset(4.5), radius - 4.5),
+        rgba(0xffffff, 0.5),
         1.5,
     );
-    canvas.stroke(&path, rgb(palette.edge), 2.5);
+    stroke(canvas, &rounded(b.inset(1.8), radius - 1.8), &pin.paint(width), 3.);
+    canvas.stroke(&rounded(b.inset(3.6), radius - 3.6), rgba(look.edge, 0.35), 0.8);
+    canvas.stroke(&path, rgb(look.edge), 1.6);
 }
 
-/// The text box's panel: sunk into the frame with a bevel and a thin dark
-/// edge.
-pub fn panel(canvas: &mut Canvas, b: Box2, palette: &Palette) {
+/// The text box: parchment in `look`'s panel colour, sunk into the frame
+/// with a bevel, a thin dark edge and the pinline round it.
+pub fn panel(canvas: &mut Canvas, b: Box2, look: &Look, pin: Pin, width: f32) {
+    pin_ring(canvas, b, 3., pin, width);
     inset_bevel(canvas, b, 3., 0.9);
     let path = rounded(b, 0.);
     canvas.fill(
@@ -239,26 +201,28 @@ pub fn panel(canvas: &mut Canvas, b: Box2, palette: &Palette) {
             b.y,
             b.bottom(),
             &[
-                (0., mix(palette.panel, 0xffffff, 0.35)),
-                (1., mix(palette.panel, 0x000000, 0.04)),
+                (0., mix(look.panel, 0xffffff, 0.3)),
+                (1., mix(look.panel, 0x000000, 0.05)),
             ],
         ),
     );
+    canvas.fill(&path, &texture::parchment());
     canvas.stroke(&rounded(b.inset(2.5), 0.), rgba(0x000000, 0.07), 2.);
     canvas.stroke(&rounded(b.inset(0.75), 0.), rgba(0x0a0908, 0.8), 1.5);
 }
 
-/// The P/T plate: a small bevelled box in the frame's colours.
-pub fn pt_plate(canvas: &mut Canvas, b: Box2, frame: Frame, palette: &Palette) {
+/// The P/T plate: a small marble box holding a plate.
+pub fn pt_plate(canvas: &mut Canvas, b: Box2, look: &Look, pin: Pin, width: f32) {
     let path = rounded(b, 12.);
     canvas.fill(
         &rounded(Box2 { y: b.y + 3., ..b }, 12.),
         &solid(rgba(0x000000, 0.4)),
     );
-    fill_textured(canvas, &path, frame, b, 0.1);
-    canvas.stroke(&path, rgb(palette.edge), 2.5);
-    let inner = b.inset(5.);
-    plate(canvas, inner, palette);
+    let stone = texture::stone(look);
+    canvas.fill(&path, &texture::card_paint(&stone, 1.));
+    canvas.fill(&path, &solid(rgba(0x000000, 0.08)));
+    canvas.stroke(&path, rgb(look.edge), 2.5);
+    plate(canvas, b.inset(5.), look, pin, width);
 }
 
 /// A planeswalker's loyalty: a dark shield with a silver rim filling `b`.
@@ -323,7 +287,7 @@ pub fn loyalty_badge(canvas: &mut Canvas, cx: f32, cy: f32, size: [f32; 2], cost
 
 /// The legendary crown: a band over the title plate, reaching up into
 /// the border, with a raised arch in the middle.
-pub fn crown(canvas: &mut Canvas, layout: &Layout, frame: Frame, palette: &Palette) {
+pub fn crown(canvas: &mut Canvas, layout: &Layout, look: &Look, pin: Pin) {
     let plate = layout.title.plate;
     let (x0, x1) = (plate.x + 6., plate.right() - 6.);
     let cx = (x0 + x1) / 2.;
@@ -345,26 +309,22 @@ pub fn crown(canvas: &mut Canvas, layout: &Layout, frame: Frame, palette: &Palet
         p.finish().expect("the crown is a path")
     };
     let path = outline(0.);
-    let over = Box2 {
-        x: x0,
-        y: peak,
-        w: x1 - x0,
-        h: base - peak,
-    };
     canvas.fill(&outline(-2.), &solid(rgba(0x000000, 0.5)));
-    fill_textured(canvas, &path, frame, over, 0.);
+    let stone = texture::stone(look);
+    canvas.fill(&path, &texture::card_paint(&stone, 1.));
     let sheen = vertical(
         peak,
         base,
         &[
-            (0., mix(palette.plate.0, 0xffffff, 0.3)),
-            (1., palette.plate.1),
+            (0., mix(look.plate.0, 0xffffff, 0.3)),
+            (1., look.plate.1),
         ],
     );
     canvas.fill(&path, &sheen.with_opacity(0.45));
     canvas.stroke(&outline(5.), rgba(0x000000, 0.35), 1.5);
     canvas.stroke(&outline(6.5), rgba(0xffffff, 0.35), 1.);
-    canvas.stroke(&path, rgb(palette.edge), 2.5);
+    stroke(canvas, &outline(2.), &pin.paint(layout.width as f32), 2.5);
+    canvas.stroke(&path, rgb(look.edge), 2.);
 }
 
 trait WithOpacity {

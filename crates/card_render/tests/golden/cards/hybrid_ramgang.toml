@@ -1,0 +1,13 @@
+name = "Boggart Ram-Gang"
+mana_cost = "{R/G}{R/G}{R/G}"
+border = "black"
+type_line = "Creature — Goblin Warrior"
+rarity = "uncommon"
+collector_number = "011"
+art_prompt = "A gang of goblins riding a charging ram through a thorny forest"
+artist = "Placeholder"
+rules_text = """
+Haste
+Wither (This deals damage to creatures in the form of -1/-1 counters.)"""
+power = "3"
+toughness = "3"

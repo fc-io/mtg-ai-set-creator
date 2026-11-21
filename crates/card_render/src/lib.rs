@@ -20,10 +20,12 @@ mod cache;
 mod canvas;
 mod frame;
 pub mod layout;
+mod look;
 mod render;
 mod sheet;
 mod symbols;
 mod text;
+mod texture;
 
 use std::path::Path;
 
@@ -35,7 +37,7 @@ pub use layout::Layout;
 pub use sheet::symbol_sheet;
 
 /// Part of every cache key: bump it when the output changes.
-pub const RENDERER_VERSION: u32 = 4;
+pub const RENDERER_VERSION: u32 = 5;
 
 #[derive(Clone, Debug)]
 pub struct RenderOptions {

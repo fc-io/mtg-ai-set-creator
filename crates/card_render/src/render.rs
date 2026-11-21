@@ -5,11 +5,12 @@ use std::path::Path;
 
 use card::mana::{self, Symbol};
 use card::{Border, Card, Frame, Rarity, SetMeta};
-use resvg::tiny_skia::{PathBuilder, Pixmap};
+use resvg::tiny_skia::{FillRule, Mask, MaskType, PathBuilder, Pixmap};
 
 use crate::art;
-use crate::canvas::{Canvas, rgba, solid, vertical};
-use crate::frame::{self, Palette};
+use crate::canvas::{Canvas, gradient_alpha, rgba, solid, vertical};
+use crate::frame::{self, Pin};
+use crate::look::{self, Look, Scheme};
 use crate::layout::{Box2, Layout};
 use crate::symbols;
 use crate::text::{Face, Fonts, SymbolSpot, fonts, paragraphs};
@@ -19,37 +20,105 @@ const INK: u32 = 0x111010;
 pub fn draw(card: &Card, set: &SetMeta, root: &Path, layout: &Layout, s: f32) -> Pixmap {
     let frame = card.frame();
     let border = card.border();
-    let palette = frame::palette(frame);
+    let scheme = look::scheme(card);
     let mut canvas = Canvas::new(layout.width, layout.height, s);
     let mut fonts = fonts();
 
-    frame::border_and_body(&mut canvas, layout, frame, border);
-    let window = if border == Border::Borderless {
-        layout.art.borderless
-    } else {
-        layout.art.window
-    };
-    draw_art(&mut canvas, &mut fonts, card, root, window, frame);
-    if border != Border::Borderless {
-        frame::art_edge(&mut canvas, window);
+    frame::border(&mut canvas, layout, border);
+    match scheme {
+        Scheme::One(look) => {
+            let pin = Pin::Solid(look.pinline);
+            draw_frame(&mut canvas, &mut fonts, card, root, layout, &look, pin);
+        }
+        Scheme::Gold { base, left, right } => {
+            let pin = Pin::Split(left.pinline, right.pinline);
+            draw_frame(&mut canvas, &mut fonts, card, root, layout, &base, pin);
+        }
+        Scheme::Split { left, right } => {
+            // The frame in each colour, the right one over the left
+            // through a mask that fades in across the middle.
+            let pin = Pin::Solid(left.pinline);
+            draw_frame(&mut canvas, &mut fonts, card, root, layout, &left, pin);
+            let mut over = Canvas::new(layout.width, layout.height, s);
+            frame::border(&mut over, layout, border);
+            let pin = Pin::Solid(right.pinline);
+            draw_frame(&mut over, &mut fonts, card, root, layout, &right, pin);
+            let mask = split_mask(&canvas, layout);
+            canvas.blit(&over.pix, 0, 0, Some(&mask));
+        }
     }
-    let types = card.type_line.as_deref().unwrap_or("");
-    if types.to_ascii_lowercase().contains("legendary") {
-        frame::crown(&mut canvas, layout, frame, &palette);
-    }
-    frame::plate(&mut canvas, layout.title.plate, &palette);
-    frame::plate(&mut canvas, layout.type_line.plate, &palette);
-    frame::panel(&mut canvas, layout.rules.panel, &palette);
 
+    let types = card.type_line.as_deref().unwrap_or("");
     draw_title(&mut canvas, &mut fonts, card, layout);
     draw_type_line(&mut canvas, &mut fonts, card, set, layout, types);
     draw_rules(&mut canvas, &mut fonts, card, layout);
-    draw_corner_box(&mut canvas, &mut fonts, card, layout, frame, &palette);
+    let pin = match scheme {
+        Scheme::Gold { left, right, .. } => Pin::Split(left.pinline, right.pinline),
+        _ => Pin::Solid(scheme.main().pinline),
+    };
+    draw_corner_box(&mut canvas, &mut fonts, card, layout, scheme.main(), pin);
     draw_collector(&mut canvas, &mut fonts, card, set, layout, frame, border);
 
     let mask = canvas.mask(&frame::card_outline(layout));
     canvas.pix.apply_mask(&mask);
     canvas.pix
+}
+
+/// A mask from nothing on the card's left to everything on its right,
+/// fading across the middle, as split frames blend.
+fn split_mask(canvas: &Canvas, layout: &Layout) -> Mask {
+    let w = layout.width as f32;
+    let mut pixmap = Pixmap::new(canvas.pix.width(), canvas.pix.height()).expect("a size");
+    let all = Box2 {
+        x: 0.,
+        y: 0.,
+        w,
+        h: layout.height as f32,
+    };
+    pixmap.fill_path(
+        &crate::canvas::rounded(all, 0.),
+        &gradient_alpha(
+            (w * 0.4, 0.),
+            (w * 0.6, 0.),
+            &[(0., 0x000000, 0.), (1., 0x000000, 1.)],
+        ),
+        FillRule::Winding,
+        canvas.ts(),
+        None,
+    );
+    Mask::from_pixmap(pixmap.as_ref(), MaskType::Alpha)
+}
+
+/// Everything of the frame in one look: body, art, crown, plates and the
+/// text box.
+fn draw_frame(
+    canvas: &mut Canvas,
+    fonts: &mut Fonts,
+    card: &Card,
+    root: &Path,
+    layout: &Layout,
+    look: &Look,
+    pin: Pin,
+) {
+    let borderless = card.border() == Border::Borderless;
+    let width = layout.width as f32;
+    frame::body(canvas, layout, look, borderless);
+    let window = if borderless {
+        layout.art.borderless
+    } else {
+        layout.art.window
+    };
+    draw_art(canvas, fonts, card, root, window, card.frame());
+    if !borderless {
+        frame::art_edge(canvas, window, pin, width);
+    }
+    let types = card.type_line.as_deref().unwrap_or("");
+    if types.to_ascii_lowercase().contains("legendary") {
+        frame::crown(canvas, layout, look, pin);
+    }
+    frame::plate(canvas, layout.title.plate, look, pin, width);
+    frame::plate(canvas, layout.type_line.plate, look, pin, width);
+    frame::panel(canvas, layout.rules.panel, look, pin, width);
 }
 
 /// The art cover-fitted into `window`, or a placeholder with its prompt.
@@ -327,8 +396,8 @@ fn draw_corner_box(
     fonts: &mut Fonts,
     card: &Card,
     layout: &Layout,
-    frame: Frame,
-    palette: &Palette,
+    look: &Look,
+    pin: Pin,
 ) {
     let spec = &layout.pt;
     if let Some(loyalty) = card.loyalty.as_deref() {
@@ -361,7 +430,7 @@ fn draw_corner_box(
     if !card.has_power_toughness() {
         return;
     }
-    frame::pt_plate(canvas, spec.plate, frame, palette);
+    frame::pt_plate(canvas, spec.plate, look, pin, layout.width as f32);
     let text = format!(
         "{}/{}",
         card.power.as_deref().unwrap_or("").trim(),

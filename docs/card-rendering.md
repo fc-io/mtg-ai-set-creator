@@ -187,12 +187,25 @@ without the app.
   between rows, shaded in turn), the cost badges centred on the frame's
   left edge (`[loyalty]`) and the loyalty shield at the bottom right. Four
   long abilities fit at about 29 px.
-- **Frame**: procedural (`frame.rs`): border (black, white, silver,
-  borderless), the frame body in `card::texture`'s mottled colours,
-  bevelled plates, the art window and text panel sunk into the frame (a
-  4 px / 3 px bevel, shadowed top left and lit bottom right, and a thin
-  dark line), the text panel, the P/T plate, a loyalty shield and
-  ability badges, the legendary crown, a set badge in the rarity's colours.
+- **Frame** (phase 3): our own procedural frame art, no WotC assets.
+  `look.rs` gives each frame (W U B R G, gold, artifact, colourless,
+  land) a `Look`: marble colours, pinline, plate gradient, edge and
+  parchment colour (white cream, blue pale blue, black grey, red pale
+  red, green pale green, gold pale gold, artifact grey-blue). `texture.rs`
+  computes a marble field (warped value noise, soft veins, lit from the
+  top left) once at 744 × 1039, coloured per look and stretched bicubic
+  at 2×, and shared grain overlays for the plates and the parchment.
+  `frame.rs` draws the border, the marble body, plates edged by the
+  pinline, the art window and text box sunk into the frame (bevel, thin
+  dark line, pinline ring), the P/T plate, the loyalty shield and badges,
+  the legendary crown. Lands are tinted toward the colours they make
+  (basic land types and the symbols after "Add"; "any color" is gold).
+- **Two colours** (`look::Scheme`): a two-colour card is gold with its
+  pinlines blended left → right between the colours, in wheel order (WU,
+  UB, BR, RG, GW; WB, UR, BG, RW, GU); a card whose coloured symbols
+  are all hybrid, or a land making two colours, gets the whole frame in
+  each colour, the right one over the left through a mask fading across
+  the middle fifth.
 - **Text** (`text.rs`): cosmic-text shaping with embedded fonts only, so
   output is the same on every machine. Rules text wraps and shrinks until
   it fits and keeps clear of the P/T box; short text is centred
