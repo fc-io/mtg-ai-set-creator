@@ -5,9 +5,9 @@ border = "black"
 type_line = "Legendary Planeswalker — Jace"
 rarity = "mythic"
 collector_number = "008"
-art = "art/jace_the_mind_sculptor.png"
-art_prompt = "A hooded blue-robed mind mage with glowing eyes, arcane sigils swirling around his hands"
-artist = "Placeholder"
+art = "art/jace_the_mind_sculptor-2.jpg"
+art_prompt = "A young hooded mind mage in blue and silver robes, eyes glowing pale blue, translucent arcane sigils and fractured memories swirling around his raised hands in a twilight library tower"
+artist = "Codex (AI)"
 rules_text = """
 +2: Look at the top card of target player's library. You may put that card on the bottom of that player's library.
 0: Draw three cards, then put two cards from your hand on top of your library in any order.

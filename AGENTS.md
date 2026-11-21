@@ -55,9 +55,9 @@ The crates depend one way: `card` ← `card_render` ← `app`.
   `skip_serializing_if`, document them in `docs/card-format.md`, and draw
   them in `crates/card_render`. Unknown fields must keep round-tripping
   (`#[serde(flatten)] extra`); keep that test green.
-- Sample set: `examples/sample-set`. Art there is generated
-  (`gen-placeholder-art`, plus three Codex-drawn versions); never add
-  copyrighted card art.
+- Sample set: `examples/sample-set`. Art there is generated: every card
+  shows a Codex-drawn version (JPEG), with `gen-placeholder-art`
+  placeholders kept as other versions; never add copyrighted card art.
 
 ## Files save themselves
 

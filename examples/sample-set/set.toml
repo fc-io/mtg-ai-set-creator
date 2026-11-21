@@ -1,6 +1,7 @@
 name = "Sample Set"
 code = "SMP"
 description = "Classic cards to try the editor on: one per colour, an artifact, a planeswalker and a land."
+art_style = "Painterly digital fantasy illustration in the style of classic Magic: The Gathering card art, rich detail, dramatic cinematic lighting, vivid but natural colours"
 
 # What the set aims for; see docs/set-format.md.
 [targets]

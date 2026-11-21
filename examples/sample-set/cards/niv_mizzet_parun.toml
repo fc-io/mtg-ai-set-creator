@@ -4,8 +4,9 @@ border = "black"
 type_line = "Legendary Creature — Dragon Wizard"
 rarity = "rare"
 collector_number = "010"
-art_prompt = "A crackling red-and-blue dragon genius coiled around arcane machinery"
-artist = "Placeholder"
+art = "art/Niv-Mizzet, Parun-2.jpg"
+art_prompt = "An immense crimson dragon with blue-lit wing membranes coiled around towering brass arcane machinery, crackling red and blue lightning arcing between his claws, a sprawling gothic city below"
+artist = "Codex (AI)"
 rules_text = """
 Flying
 Whenever you draw a card, Niv-Mizzet, Parun deals 1 damage to any target.
