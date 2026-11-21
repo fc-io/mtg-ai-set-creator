@@ -299,8 +299,35 @@ impl Workspace {
         window.set_window_title(&title);
         self.remember_recent(cx);
         self.restore_session(window, cx);
+        self.warm_card_images(window, cx);
         self.notice = stopped.map(Into::into);
         cx.notify();
+    }
+
+    /// Draws and loads the set's card images in the background at the
+    /// preview's size, so cards show at once when opened
+    /// ([`crate::card_image::warm`]).
+    pub(super) fn warm_card_images(&self, window: &Window, cx: &mut Context<Self>) {
+        let (root, set) = {
+            let project = self.project.read(cx);
+            (project.root.clone(), project.set.clone())
+        };
+        crate::card_image::warm(root, set, Self::preview_width(cx), window.scale_factor(), cx);
+    }
+
+    /// The width a card tab shows its card at.
+    fn preview_width(cx: &App) -> Pixels {
+        crate::card_tab::zoom::BASE_WIDTH * crate::card_tab::zoom::get(cx)
+    }
+
+    /// Starts making the image of the card at `path` at the preview's size,
+    /// so it shows in the tab's first frame if it's opened.
+    pub(super) fn prefetch_card(&self, path: &Path, window: &Window, cx: &mut Context<Self>) {
+        let (root, set) = {
+            let project = self.project.read(cx);
+            (project.root.clone(), project.set.clone())
+        };
+        crate::card_image::prefetch_file(path, &set, &root, Self::preview_width(cx), window.scale_factor(), cx);
     }
 
     /// The project folder.

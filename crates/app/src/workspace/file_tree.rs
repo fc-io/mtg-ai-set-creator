@@ -292,6 +292,14 @@ impl Workspace {
                     })
                     .hover(|el| el.bg(colors.ghost_element_hover))
                     .cursor_pointer()
+                    .when(is_card, |el| {
+                        let path = path.clone();
+                        el.on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
+                            if *hovered {
+                                this.prefetch_card(&path, window, cx);
+                            }
+                        }))
+                    })
                     .on_click(cx.listener({
                         let path = path.clone();
                         move |this, _, window, cx| {

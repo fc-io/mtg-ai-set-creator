@@ -83,6 +83,24 @@ impl SetOverview {
                         .rounded(px(10.))
                         .hover(|el| el.bg(colors.ghost_element_hover))
                         .cursor_pointer()
+                        .on_hover({
+                            // Make the card tab's image before the click.
+                            let (card, set, root) = (cached.card.clone(), set.clone(), root.clone());
+                            move |hovered, window, cx| {
+                                if *hovered {
+                                    let width = crate::card_tab::zoom::BASE_WIDTH * crate::card_tab::zoom::get(cx);
+                                    crate::card_image::prefetch(
+                                        &card,
+                                        &set,
+                                        &root,
+                                        width,
+                                        0,
+                                        window.scale_factor(),
+                                        cx,
+                                    );
+                                }
+                            }
+                        })
                         .on_click(cx.listener(move |_, _, _, cx| cx.emit(OverviewEvent::Open(path.clone()))))
                         .child(image)
                         .children(lint_badge(&cached.lints, &colors))

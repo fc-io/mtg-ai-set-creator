@@ -104,6 +104,10 @@ impl Workspace {
         if template {
             card_render::invalidate_template(&root);
         }
+        if template || paths.contains(&root.join(files::SET_FILE)) {
+            // Every card's image changes.
+            self.warm_card_images(window, cx);
+        }
         for tab in &self.tabs {
             match tab {
                 TabItem::Card(tab) => tab.update(cx, |tab, cx| {

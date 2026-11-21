@@ -500,14 +500,43 @@ puts it in a view at a given width. It is cached on two levels:
 2. a copy per exact device-pixel width, scaled down with Lanczos3
    (`fast_image_resize`) and handed to GPUI as a `RenderImage`, so it is
    drawn 1:1 and sharp, clipped to corners of 0.05 × width. Up to 256 MB
-   stay; a copy a view no longer shows is dropped from GPUI's sprite atlas
-   at once.
+   stay in memory (least recently used dropped first); a copy no view
+   shows any more is dropped from GPUI's sprite atlas at once but kept in
+   memory, so showing it again (reopening a card) is instant.
 
-Each view has a *slot* (`preview:<file>`, `overview:<file>`). Drawing
-and scaling run on the background executor, one job per slot at a time
-(zooming through sizes draws the last one); until a job is done the slot
-keeps showing its last image, and on its first draw it shows Cockatrice's
-placeholder (the card's colour, its name in white on black). An edit, an
+Each view has a *slot* (`preview:<file>:<side>`, `overview:<file>`).
+Drawing and scaling run on the background executor (at high priority),
+one job per slot at a time (zooming through sizes draws the last one).
+A job's result comes a frame after it is asked for at the earliest, so a
+view with no copy at its size shows, in the same frame, the best thing
+memory has (`card_image::State::stand_in`):
+
+1. a larger copy of the same render, which the GPU scales down;
+2. the full render, if memory has it, made into a copy at once (a
+   BGRA copy, about 0.5 ms at 1×; at most 4 ms of this per frame, the
+   rest wait), which the GPU scales down until the job's sharp copy comes;
+3. a smaller copy of the same render;
+4. what the slot showed before (an edit shows the old card until the new
+   one is drawn).
+
+With none of those the view shows nothing for 180 ms, then a neutral
+outline of the card (the theme's element background and border; no
+colour or name, so nothing flashes), and when the card comes it fades in
+over 100 ms (over the outline if it was showing). To make that rare, the
+images are made before they are asked for (`card_image/warm.rs`):
+
+- when a set opens (and when `set.toml` or the template changes),
+  `card_image::warm` goes through its cards in the background at low
+  priority, one at a time, up to 1,000 at the card tab's size: it draws
+  each card the disk cache lacks and loads renders into memory while a
+  quarter of the memory budget is still free;
+- hovering a card in the file tree or the overview grid
+  (`card_image::prefetch`) makes the card tab's copy, so it is there for
+  the click;
+- the overview grid lays out a screen's worth of rows around what is in
+  view, so their images are asked for before they scroll in.
+
+An edit, an
 art file written over (the watcher redraws the views, and the art's
 new stamp makes a new key), a new `set.toml` or a changed file in
 `template/` changes the key, so the card is drawn again. For the
@@ -520,10 +549,17 @@ disk cache keeps showing the old images (deleting
 
 The render log (Settings ▸ Rendering, or `MTG_RENDER_LOG=1`) logs, with times, every edit and every image made:
 where the full render came from (memory, disk, render) and how long it
-and the scaling took. In a release build a card takes about 60 ms at 1×
-and 180 ms at 2× to draw and 2–40 ms to scale, so a keystroke shows in
+and the scaling took, copies made from a full render in memory, how long
+a view waited for its first image, and what `warm` did. In a release
+build a card takes about 60–130 ms at 1× and 180 ms at 2× to draw, 5 ms
+to read from the disk cache and 2–40 ms to scale, so a keystroke shows in
 the preview about 230 ms later (the 150 ms pause, a frame, the render, a
-frame).
+frame). Opening a card the cache has in memory shows it in the tab's
+first frame (the copy is made in about 0.5 ms); `warm` loads the sample
+set's 31 cards from the disk cache in about 0.2 s, or draws them all in
+about 2–3 s on a set it hasn't seen. Before, opening a card always showed
+the colour-and-name placeholder for at least a frame (about 11 ms of
+work from the disk cache, 60–130 ms for a card never drawn).
 
 ### The agent
 
@@ -574,7 +610,7 @@ Steps: `wait:<ms>`, `open:<path in project>`, `key:<keystroke>`,
 asynchronously, so take a shot twice (as above) when art matters; card
 images are drawn in the background and asked for when a shot draws, so
 take a second shot a moment after a change to a card (the first shows the
-card's last image, or its placeholder).
+card's last image, or nothing or its outline, unless memory has the card).
 Clicks hit what was last drawn, and the offscreen window draws only on
 `shot`, so take a shot between a click that changes the view and the next
 click. Positions are in points of the 1440×900 window (the PNGs are 2×).

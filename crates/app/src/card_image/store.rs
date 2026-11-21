@@ -44,6 +44,16 @@ impl FullImages {
         }
     }
 
+    pub fn contains(&self, key: &blake3::Hash) -> bool {
+        self.map.contains_key(key)
+    }
+
+    /// Whether `bytes` more fit with `reserve` of the budget still free,
+    /// without dropping anything.
+    pub fn has_room(&self, bytes: usize, reserve: usize) -> bool {
+        self.bytes + bytes + reserve <= self.budget
+    }
+
     #[cfg(test)]
     pub fn len(&self) -> usize {
         self.map.len()
@@ -58,6 +68,11 @@ pub fn disk_dir() -> Option<PathBuf> {
 
 fn disk_path(dir: &Path, key: &blake3::Hash) -> PathBuf {
     dir.join(format!("{}.png", key.to_hex()))
+}
+
+/// Whether a render is saved under `key`.
+pub fn on_disk(dir: &Path, key: &blake3::Hash) -> bool {
+    disk_path(dir, key).is_file()
 }
 
 /// The render saved under `key`, if there is one of the expected size.
@@ -153,6 +168,16 @@ mod tests {
     }
 
     #[test]
+    fn room_counts_the_reserve_and_never_evicts() {
+        let mut cache = FullImages::new(1000);
+        cache.insert(blake3::hash(b"a"), image(10, 10, 1));
+        assert!(cache.has_room(400, 200));
+        assert!(!cache.has_room(400, 201));
+        assert!(cache.contains(&blake3::hash(b"a")));
+        assert!(!cache.contains(&blake3::hash(b"b")));
+    }
+
+    #[test]
     fn disk_cache_round_trips_and_prunes_the_oldest() {
         let dir = tempfile::tempdir().unwrap();
         let key = blake3::hash(b"card");
@@ -161,6 +186,8 @@ mod tests {
         assert_eq!(loaded.get_pixel(3, 3).0, [7, 7, 7, 255]);
         assert!(load_disk(dir.path(), &key, (40, 56)).is_none(), "wrong size");
         assert!(load_disk(dir.path(), &blake3::hash(b"other"), (20, 28)).is_none());
+        assert!(on_disk(dir.path(), &key));
+        assert!(!on_disk(dir.path(), &blake3::hash(b"other")));
 
         std::thread::sleep(std::time::Duration::from_millis(10));
         let newer = blake3::hash(b"newer");

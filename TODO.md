@@ -33,9 +33,13 @@ note what's left of it.
   does); the recent commands are global, not per set.
 - Overview filter follow-ups: no keys for the filter's toggles; a filter
   restored at launch shows the header first (a changed filter jumps to
-  the cards); the lint list ignores the filter; the grid's cards render in
-  the background on first sight, so a fast scroll through a large new set
-  shows placeholders for a moment.
+  the cards); the lint list ignores the filter.
+- Card image follow-ups: on a large set seen for the first time, a card
+  not yet warmed (or past the memory budget, about 120 cards at 1×) still
+  shows its outline for the 60–130 ms it takes to draw; `warm` goes in
+  file order rather than starting with the cards in view; the back faces
+  of double-faced cards and the 2× renders (zoom past 110%) aren't
+  warmed; the Go to palette doesn't prefetch its selection.
 - Set design follow-ups: per-archetype common targets (not only a count),
   a lint for colour-pie breaks, the keyword order beyond the common
   evergreen pairs, and "Fill skeleton gaps" in rounds past five cards.

@@ -7,11 +7,15 @@
 //! memory and on disk ([`store`]), keyed by [`card_render::cache_key`];
 //! and a copy per physical display width, handed to GPUI as a
 //! `RenderImage`. An edit, new art or a new `set.toml` changes the key,
-//! so the card is drawn again; until it is, a view keeps showing what it
-//! showed before (its *slot*'s last image), or on the first draw a
-//! Cockatrice-style placeholder: the card's colour with its name. Copies
-//! a slot no longer shows, and the least recently used past a budget,
-//! are dropped from GPU memory.
+//! so the card is drawn again; until it is, a view shows, without
+//! waiting, the closest thing memory has: another size of the same
+//! render, the full render itself (scaled by the GPU), or what the view
+//! showed before (its *slot*'s last image). With none of those, it shows
+//! nothing for [`HOLD`], then a neutral outline, and fades the card in when
+//! it comes. [`warm`] fills the caches when a set opens and [`prefetch`]
+//! makes a card's copy before it is clicked, so that is rare. Copies a
+//! slot no longer shows leave GPU memory at once and system memory past a
+//! budget, least recently used first.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -19,21 +23,33 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use card::{Card, Frame, SetMeta};
+use card::{Card, SetMeta};
 use card_render::RenderOptions;
 use gpui_kit::*;
 use image::RgbaImage;
 
 pub mod store;
+mod warm;
+
+pub use warm::{prefetch, prefetch_file, warm};
 
 /// Full renders kept in memory: about 30 at 2× or 120 at 1×.
 const FULL_BUDGET: usize = 384 << 20;
-/// Display copies kept on the GPU.
+/// Display copies kept in memory; only those on screen are on the GPU.
 const SIZED_BUDGET: usize = 256 << 20;
 /// Renders kept on disk between runs.
 const DISK_BUDGET: u64 = 1 << 30;
 /// A card that failed to draw is tried again after this.
 const RETRY_FAILED: Duration = Duration::from_secs(30);
+/// How long a view with nothing to show yet stays empty before showing an
+/// outline: a card that comes within a few frames just appears.
+const HOLD: Duration = Duration::from_millis(180);
+/// How long a card a view waited for takes to fade in.
+const FADE: Duration = Duration::from_millis(100);
+/// The time per frame the draw may spend making images from full renders
+/// already in memory (about 1 ms each at 1×); the rest wait for a job.
+const SYNC_BUDGET: Duration = Duration::from_millis(4);
+const FRAME: Duration = Duration::from_millis(16);
 
 /// A display copy: the full render's key and its width in pixels.
 type SizedKey = (blake3::Hash, u32);
@@ -55,14 +71,43 @@ struct State {
     /// zooming through sizes draws the last one, not every step.
     busy: HashSet<SharedString>,
     failed: HashMap<blake3::Hash, Instant>,
-    /// Views drawn without an image yet: since when, and how many times.
-    waiting: HashMap<SharedString, (Instant, u32)>,
+    /// Views drawn without an image yet.
+    waiting: HashMap<SharedString, Waiting>,
+    /// Views whose first image came after they waited: when, and the fade.
+    fading: HashMap<SharedString, (Instant, Fade)>,
+    /// The time spent this frame making images from full renders.
+    sync_frame: Option<Instant>,
+    sync_spent: Duration,
+    /// Bumped when a set opens, so the last set's [`warm`] stops.
+    warm_generation: u64,
     /// Evicted copies, to be dropped from the window's atlas at the next
     /// draw (which has the window).
     to_drop: Vec<Arc<RenderImage>>,
     tick: u64,
     disk: Option<PathBuf>,
     log: bool,
+}
+
+struct Waiting {
+    since: Instant,
+    last: Instant,
+    draws: u32,
+}
+
+/// A card fading in: the animation's id, and whether it fades in over the
+/// outline (the view waited past [`HOLD`]) rather than over nothing.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Fade {
+    id: u64,
+    over_skeleton: bool,
+}
+
+/// What a view draws.
+enum Shown {
+    /// An image, fading in if the view waited for it.
+    Image(Arc<RenderImage>, Option<Fade>),
+    /// Nothing yet, for this long.
+    Waiting(Duration),
 }
 
 #[derive(Default)]
@@ -78,6 +123,7 @@ pub fn init(cx: &mut App) {
         })
         .detach();
     }
+    std::sync::LazyLock::force(&START);
     cx.set_global(CardImages(RefCell::new(State {
         full: Some(store::FullImages::new(FULL_BUDGET)),
         disk,
@@ -194,29 +240,20 @@ fn view_opts(
     let key = card_render::cache_key(card, set, root, &opts);
     let slot = slot.into();
     let Some(images) = cx.try_global::<CardImages>() else {
-        return placeholder(card, width, height).into_any_element();
+        return skeleton(width, height, cx).into_any_element();
     };
-    let (image, to_drop, job) = {
+    let (shown, to_drop, job, first_wait) = {
         let mut state = images.0.borrow_mut();
-        state.tick += 1;
-        let tick = state.tick;
         let wanted = (key, pw);
         let mut job = None;
-        let image = if let Some(sized) = state.sized.get_mut(&wanted) {
-            sized.used = tick;
-            let image = sized.image.clone();
+        let mut image = state.touch(&wanted);
+        if image.is_some() {
             state.show(slot.clone(), wanted);
-            if let Some((since, frames)) = state.waiting.remove(&slot) {
-                if state.log {
-                    log(format_args!(
-                        "card image {slot} {pw}px: shown {} ms after its first draw ({frames} draws without it)",
-                        since.elapsed().as_millis()
-                    ));
-                }
-            }
-            Some(image)
         } else {
-            let start = !state.pending.contains(&wanted)
+            let (stand_in, exact) = state.stand_in(key, pw, &slot);
+            image = stand_in;
+            let start = !exact
+                && !state.pending.contains(&wanted)
                 && !state.busy.contains(&slot)
                 && state.failed.get(&key).is_none_or(|at| at.elapsed() > RETRY_FAILED);
             if start {
@@ -233,52 +270,174 @@ fn view_opts(
                     disk: state.disk.clone(),
                     slot: slot.clone(),
                     log: state.log,
+                    priority: Priority::High,
                 });
             }
-            // Until it's ready, what this view showed before.
-            let old = state.slots.get(&slot).and_then(|old| state.sized.get(old)).map(|sized| sized.image.clone());
-            if old.is_none() {
-                state.waiting.entry(slot.clone()).or_insert((Instant::now(), 0)).1 += 1;
+        }
+        let mut first_wait = false;
+        let shown = match image {
+            Some(image) => Shown::Image(image, state.arrived(&slot, pw)),
+            None => {
+                let (waited, first) = state.wait(&slot);
+                first_wait = first;
+                Shown::Waiting(waited)
             }
-            old
         };
-        (image, std::mem::take(&mut state.to_drop), job)
+        (shown, std::mem::take(&mut state.to_drop), job, first_wait)
     };
-    finish(image, to_drop, job, card, width, height, window, cx)
-}
-
-#[allow(clippy::too_many_arguments)]
-fn finish(
-    image: Option<Arc<RenderImage>>,
-    to_drop: Vec<Arc<RenderImage>>,
-    job: Option<Job>,
-    card: &Card,
-    width: Pixels,
-    height: Pixels,
-    window: &mut Window,
-    cx: &mut App,
-) -> AnyElement {
     for old in to_drop {
         cx.drop_image(old, Some(window));
     }
     if let Some(job) = job {
         job.spawn(cx);
     }
-    match image {
-        Some(image) => img(image).w(width).h(height).rounded(corner_radius(width)).into_any_element(),
-        None => placeholder(card, width, height).into_any_element(),
+    if first_wait {
+        // Draw again when the hold is over, to show the outline if the card
+        // still isn't there.
+        cx.spawn(async move |cx| {
+            cx.background_executor().timer(HOLD).await;
+            cx.update(|cx| cx.refresh_windows());
+        })
+        .detach();
+    }
+    match shown {
+        Shown::Image(image, fade) => {
+            let image = img(image).w(width).h(height).rounded(corner_radius(width));
+            let Some(fade) = fade else {
+                return image.into_any_element();
+            };
+            let image = image.with_animation(
+                ("card-fade", fade.id as usize),
+                Animation::new(FADE).with_easing(ease_out),
+                |image, t| image.opacity(t),
+            );
+            if !fade.over_skeleton {
+                return image.into_any_element();
+            }
+            // A cross-fade: the outline stays under the card as it comes in.
+            div()
+                .relative()
+                .w(width)
+                .h(height)
+                .flex_none()
+                .child(skeleton(width, height, cx))
+                .child(div().absolute().top_0().left_0().child(image))
+                .into_any_element()
+        }
+        Shown::Waiting(waited) if waited < HOLD => div().w(width).h(height).flex_none().into_any_element(),
+        Shown::Waiting(_) => skeleton(width, height, cx).into_any_element(),
     }
 }
 
+fn ease_out(t: f32) -> f32 {
+    1. - (1. - t) * (1. - t)
+}
+
 impl State {
-    /// Makes `slot` show `key`, evicting what it showed before unless
-    /// another view shows it too.
+    /// The copy `key`, marked as just used.
+    fn touch(&mut self, key: &SizedKey) -> Option<Arc<RenderImage>> {
+        self.tick += 1;
+        let tick = self.tick;
+        self.sized.get_mut(key).map(|sized| {
+            sized.used = tick;
+            sized.image.clone()
+        })
+    }
+
+    /// What `slot` shows while the copy of `key` at `width` is made, without
+    /// waiting: a larger copy of the same render (the GPU scales it down),
+    /// else the full render if memory has it (made into a copy now, within
+    /// [`SYNC_BUDGET`]), else a smaller copy, else what the slot showed
+    /// before. True if that is the copy wanted, so no job is needed.
+    fn stand_in(&mut self, key: blake3::Hash, width: u32, slot: &SharedString) -> (Option<Arc<RenderImage>>, bool) {
+        let widths: Vec<u32> = self.sized.keys().filter(|(k, _)| *k == key).map(|(_, w)| *w).collect();
+        let pick = match closest_larger(&widths, width) {
+            Some(w) => Some(w),
+            None => self.from_full(key, width).or_else(|| widths.iter().max().copied()),
+        };
+        if let Some(w) = pick {
+            if let Some(image) = self.touch(&(key, w)) {
+                self.show(slot.clone(), (key, w));
+                return (Some(image), w == width);
+            }
+        }
+        let old = self.slots.get(slot).and_then(|old| self.sized.get(old)).map(|sized| sized.image.clone());
+        (old, false)
+    }
+
+    /// Makes a copy of the full render of `key` if memory has it and this
+    /// frame has time left; the copy is the full render's size, or `width`
+    /// if that is larger (then it's the copy wanted: copies are never
+    /// enlarged). Returns its width.
+    fn from_full(&mut self, key: blake3::Hash, width: u32) -> Option<u32> {
+        let now = Instant::now();
+        if self.sync_frame.is_none_or(|at| now - at > FRAME) {
+            self.sync_frame = Some(now);
+            self.sync_spent = Duration::ZERO;
+        }
+        if self.sync_spent >= SYNC_BUDGET {
+            return None;
+        }
+        let full = self.full.as_mut()?.get(&key)?;
+        let image = render_image(full.as_ref().clone());
+        let took = now.elapsed();
+        self.sync_spent += took;
+        let w = width.max(full.width());
+        if self.log {
+            log(format_args!("card image {}px: from the full render in memory, {} µs", full.width(), took.as_micros()));
+        }
+        self.insert_sized((key, w), Arc::new(image));
+        Some(w)
+    }
+
+    /// Notes that `slot` drew an image; if it waited for it, the fade.
+    fn arrived(&mut self, slot: &SharedString, width: u32) -> Option<Fade> {
+        if let Some(waiting) = self.waiting.remove(slot) {
+            if self.log {
+                log(format_args!(
+                    "card image {slot} {width}px: shown {} ms after its first draw ({} draws without it)",
+                    waiting.since.elapsed().as_millis(),
+                    waiting.draws
+                ));
+            }
+            self.tick += 1;
+            let fade = Fade { id: self.tick, over_skeleton: waiting.last - waiting.since >= HOLD };
+            self.fading.insert(slot.clone(), (Instant::now(), fade));
+        }
+        let (at, fade) = *self.fading.get(slot)?;
+        // Past the fade, so a view drawn again later doesn't fade again.
+        if at.elapsed() > FADE * 2 {
+            self.fading.remove(slot);
+            return None;
+        }
+        Some(fade)
+    }
+
+    /// Notes that `slot` drew without an image: how long it has waited,
+    /// and whether this is the first draw of the wait. A view not drawn
+    /// for a while (scrolled away) starts its wait again.
+    fn wait(&mut self, slot: &SharedString) -> (Duration, bool) {
+        let now = Instant::now();
+        let waiting = self.waiting.entry(slot.clone()).or_insert(Waiting { since: now, last: now, draws: 0 });
+        if now - waiting.last > HOLD * 2 {
+            *waiting = Waiting { since: now, last: now, draws: 0 };
+        }
+        waiting.last = now;
+        waiting.draws += 1;
+        (now - waiting.since, waiting.draws == 1)
+    }
+
+    /// Makes `slot` show `key`. What it showed before leaves the GPU unless
+    /// another view shows it too; it stays in memory (within the budget),
+    /// so showing it again is instant.
     fn show(&mut self, slot: SharedString, key: SizedKey) {
         let Some(old) = self.slots.insert(slot, key) else {
             return;
         };
         if old != key && !self.slots.values().any(|shown| *shown == old) {
-            self.evict(&old);
+            if let Some(sized) = self.sized.get(&old) {
+                self.to_drop.push(sized.image.clone());
+            }
         }
     }
 
@@ -303,6 +462,19 @@ impl State {
     }
 }
 
+/// The width in `widths` closest to `width` but not below it.
+fn closest_larger(widths: &[u32], width: u32) -> Option<u32> {
+    widths.iter().copied().filter(|&w| w >= width).min()
+}
+
+/// An RGBA image as GPUI's `RenderImage`, which wants BGRA.
+fn render_image(mut image: RgbaImage) -> RenderImage {
+    for pixel in image.chunks_exact_mut(4) {
+        pixel.swap(0, 2);
+    }
+    RenderImage::new(vec![image::Frame::new(image)])
+}
+
 fn bytes(image: &RenderImage) -> usize {
     image.as_bytes(0).map_or(0, <[u8]>::len)
 }
@@ -320,6 +492,8 @@ struct Job {
     disk: Option<PathBuf>,
     slot: SharedString,
     log: bool,
+    /// High for a view waiting for it, lower for a [`prefetch`].
+    priority: Priority,
 }
 
 /// What a job made: the full render if it was new, and the display copy.
@@ -333,7 +507,7 @@ impl Job {
         let wanted = (self.key, self.size.0);
         let (key, slot, log) = (self.key, self.slot.clone(), self.log);
         let requested = Instant::now();
-        let task = cx.background_spawn(async move { self.run() });
+        let task = cx.background_executor().spawn_with_priority(self.priority, async move { self.run() });
         cx.spawn(async move |cx| {
             let made = task.await;
             cx.update(|cx| {
@@ -409,11 +583,7 @@ impl Job {
         };
         let got_full = started.elapsed();
         let (w, h) = self.size;
-        let mut sized = store::downscale(&full, w, h);
-        // GPUI wants BGRA.
-        for pixel in sized.chunks_exact_mut(4) {
-            pixel.swap(0, 2);
-        }
+        let sized = store::downscale(&full, w, h);
         if self.log {
             self::log(format_args!(
                 "card image {} {w}px: full {}× from {from} {} ms, scaled {} ms",
@@ -423,8 +593,7 @@ impl Job {
                 (started.elapsed() - got_full).as_millis()
             ));
         }
-        let frame = image::Frame::new(sized);
-        Made { full: new_full, sized: Ok(RenderImage::new(vec![frame])) }
+        Made { full: new_full, sized: Ok(render_image(sized)) }
     }
 }
 
@@ -441,26 +610,114 @@ pub fn log(message: std::fmt::Arguments) {
     eprintln!("[{:>6} ms] {message}", START.elapsed().as_millis());
 }
 
-/// Cockatrice's stand-in while a card has no image: its colour, with its
-/// name in white on black at the top left.
-pub fn placeholder(card: &Card, width: Pixels, height: Pixels) -> impl IntoElement {
-    let (r, g, b) = match card.frame() {
-        Frame::Black => (0, 0, 0),
-        Frame::Blue => (0, 140, 180),
-        Frame::White => (255, 250, 140),
-        Frame::Red => (230, 0, 0),
-        Frame::Green => (0, 160, 0),
-        Frame::Multicolor => (250, 190, 30),
-        _ => (230, 230, 230),
-    };
-    let scale = width / px(72.);
+/// What a view shows while it waits for a card past [`HOLD`]: the card's
+/// outline in the theme's quiet colours, without its colour or name, so
+/// nothing flashes when the card comes.
+pub fn skeleton(width: Pixels, height: Pixels, cx: &App) -> impl IntoElement {
+    let colors = crate::theme::colors(cx);
     div()
         .w(width)
         .h(height)
         .flex_none()
         .rounded(corner_radius(width))
-        .overflow_hidden()
-        .bg(rgb((r << 16) | (g << 8) | b))
-        .p(px(3.) * scale)
-        .child(div().bg(rgb(0x000000)).text_color(rgb(0xffffff)).text_size(px(5.) * scale).child(card.name.clone()))
+        .bg(colors.element_background.opacity(0.5))
+        .border_1()
+        .border_color(colors.border_variant)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::time::Instant;
+
+    use gpui_kit::{RenderImage, SharedString};
+    use image::RgbaImage;
+
+    use super::{FULL_BUDGET, SYNC_BUDGET, State, closest_larger, render_image, store};
+
+    fn state_with_full(key: blake3::Hash, width: u32) -> State {
+        let mut full = store::FullImages::new(FULL_BUDGET);
+        full.insert(key, Arc::new(RgbaImage::from_pixel(width, width * 4 / 3, image::Rgba([10, 20, 30, 255]))));
+        State { full: Some(full), ..Default::default() }
+    }
+
+    fn copy(width: u32) -> Arc<RenderImage> {
+        Arc::new(render_image(RgbaImage::new(width, width * 4 / 3)))
+    }
+
+    #[test]
+    fn closest_larger_prefers_the_nearest_width_at_or_above() {
+        assert_eq!(closest_larger(&[200, 720, 1000], 700), Some(720));
+        assert_eq!(closest_larger(&[200, 720], 720), Some(720));
+        assert_eq!(closest_larger(&[200, 352], 720), None);
+    }
+
+    #[test]
+    fn a_full_render_in_memory_shows_at_once_and_as_bgra() {
+        let key = blake3::hash(b"card");
+        let mut state = state_with_full(key, 40);
+        let slot: SharedString = "preview:a".into();
+        let (image, exact) = state.stand_in(key, 30, &slot);
+        let image = image.expect("made from the full render");
+        assert!(!exact, "the full render's size, not the size wanted");
+        assert_eq!(image.as_bytes(0).unwrap()[..4], [30, 20, 10, 255]);
+        assert_eq!(state.slots.get(&slot), Some(&(key, 40)));
+        // Wider than the full render: that copy is the one wanted.
+        let (_, exact) = state.stand_in(key, 60, &"preview:b".into());
+        assert!(exact);
+        assert!(state.sized.contains_key(&(key, 60)));
+    }
+
+    #[test]
+    fn the_sync_budget_stops_making_copies_within_a_frame() {
+        let key = blake3::hash(b"card");
+        let mut state = state_with_full(key, 40);
+        state.sync_frame = Some(Instant::now());
+        state.sync_spent = SYNC_BUDGET;
+        assert_eq!(state.stand_in(key, 30, &"preview:a".into()).0.map(|_| ()), None);
+    }
+
+    #[test]
+    fn stand_in_prefers_a_larger_copy_then_the_full_render_then_a_smaller_copy() {
+        let key = blake3::hash(b"card");
+        let mut state = state_with_full(key, 800);
+        state.insert_sized((key, 300), copy(300));
+        state.insert_sized((key, 1000), copy(1000));
+        state.stand_in(key, 720, &"a".into());
+        assert_eq!(state.slots[&SharedString::from("a")], (key, 1000));
+
+        state.sized.remove(&(key, 1000));
+        state.stand_in(key, 720, &"b".into());
+        assert_eq!(state.slots[&SharedString::from("b")], (key, 800), "from the full render");
+
+        let mut state = State::default();
+        state.insert_sized((key, 300), copy(300));
+        state.stand_in(key, 720, &"c".into());
+        assert_eq!(state.slots[&SharedString::from("c")], (key, 300));
+    }
+
+    #[test]
+    fn a_copy_no_view_shows_leaves_the_gpu_but_stays_in_memory() {
+        let (a, b) = (blake3::hash(b"a"), blake3::hash(b"b"));
+        let mut state = State::default();
+        state.insert_sized((a, 100), copy(100));
+        state.insert_sized((b, 100), copy(100));
+        state.to_drop.clear();
+        state.show("tab".into(), (a, 100));
+        state.show("tab".into(), (b, 100));
+        assert_eq!(state.to_drop.len(), 1, "a left the GPU");
+        assert!(state.sized.contains_key(&(a, 100)), "and is still there to show again");
+    }
+
+    #[test]
+    fn a_view_waits_then_fades_its_first_image_in_once() {
+        let mut state = State::default();
+        let slot: SharedString = "preview:a".into();
+        assert!(state.wait(&slot).1, "first draw of the wait");
+        assert!(!state.wait(&slot).1);
+        let fade = state.arrived(&slot, 100);
+        assert!(fade.is_some());
+        assert_eq!(state.arrived(&slot, 100), fade, "the same fade while it runs");
+        assert!(state.arrived(&"preview:b".into(), 100).is_none(), "no wait, no fade");
+    }
 }
