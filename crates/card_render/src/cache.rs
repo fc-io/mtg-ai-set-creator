@@ -18,7 +18,7 @@ pub fn cache_key(card: &Card, set: &SetMeta, root: &Path, opts: &RenderOptions) 
     };
     field(&RENDERER_VERSION.to_le_bytes());
     field(&opts.scale.to_le_bytes());
-    field(opts.layout.source().as_bytes());
+    field(opts.layout.for_card(card).source().as_bytes());
     field(card.to_toml().as_bytes());
     field(set.to_toml().as_bytes());
     for path in [&card.art, &card.card_image].into_iter().flatten() {

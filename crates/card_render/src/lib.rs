@@ -35,7 +35,7 @@ pub use layout::Layout;
 pub use sheet::symbol_sheet;
 
 /// Part of every cache key: bump it when the output changes.
-pub const RENDERER_VERSION: u32 = 2;
+pub const RENDERER_VERSION: u32 = 3;
 
 #[derive(Clone, Debug)]
 pub struct RenderOptions {
@@ -63,7 +63,9 @@ impl RenderOptions {
     }
 }
 
-/// Draws `card` of `set`, whose paths are relative to `root`. A card with
+/// Draws `card` of `set`, whose paths are relative to `root`, with
+/// `opts.layout` (planeswalkers asked for in M15 get the planeswalker
+/// layout, [`Layout::for_card`]). A card with
 /// a `card_image` that loads is that image, cover-fitted to the canonical
 /// size with the corners clipped; otherwise the frame is drawn. Missing art
 /// shows a placeholder with the card's `art_prompt`.
@@ -86,7 +88,7 @@ pub fn render(
         canvas.pix.apply_mask(&mask);
         return Ok(art::to_image(&canvas.pix));
     }
-    let pixmap = render::draw(card, set, root, opts.layout, s);
+    let pixmap = render::draw(card, set, root, opts.layout.for_card(card), s);
     Ok(art::to_image(&pixmap))
 }
 

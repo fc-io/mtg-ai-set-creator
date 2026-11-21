@@ -180,6 +180,13 @@ without the app.
   M15 cards (Serra Angel DOM, Lightning Bolt A25): a 28 px border, plates
   from x 40 to 704, title 36 px, type line 31 px, rules 36 px shrinking in
   0.5 px steps to 12 px, a smaller P/T box (572, 928, 130 × 58).
+- **Planeswalkers**: `layouts/planeswalker.toml`, picked by
+  `Layout::for_card` for any card whose type line says Planeswalker (when
+  M15 was asked for): a shorter art window (400 px), a text box 392 px tall
+  with one row per paragraph (`rows = true`; the space left over shared
+  between rows, shaded in turn), the cost badges centred on the frame's
+  left edge (`[loyalty]`) and the loyalty shield at the bottom right. Four
+  long abilities fit at about 29 px.
 - **Frame**: procedural (`frame.rs`): border (black, white, silver,
   borderless), the frame body in `card::texture`'s mottled colours,
   bevelled plates, the text panel, the P/T plate, a loyalty shield and

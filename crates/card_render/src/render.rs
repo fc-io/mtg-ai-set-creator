@@ -8,7 +8,7 @@ use card::{Border, Card, Frame, Rarity, SetMeta};
 use resvg::tiny_skia::{PathBuilder, Pixmap};
 
 use crate::art;
-use crate::canvas::{Canvas, rgba, vertical};
+use crate::canvas::{Canvas, rgba, solid, vertical};
 use crate::frame::{self, Palette};
 use crate::layout::{Box2, Layout};
 use crate::symbols;
@@ -263,21 +263,53 @@ fn draw_rules(canvas: &mut Canvas, fonts: &mut Fonts, card: &Card, layout: &Layo
     let area = spec.text.inset(spec.padding);
     let avoid = (card.has_power_toughness() || card.loyalty.is_some()).then_some(layout.pt.plate);
     let laid = fonts.fit_rules(&paras, area, avoid, spec);
-    for (shaped, loyalty, x, y) in &laid.paras {
-        draw_rich(canvas, fonts, shaped, *x, *y);
-        if let Some(cost) = loyalty {
-            let cy = y + shaped.height() / 2.;
-            let badge = frame::loyalty_badge(canvas, area.x + 22., cy, cost);
-            let label = fonts.fit_line(cost, Face::Title, 27., 14., badge.w - 6.);
-            draw_line(
-                canvas,
-                fonts,
-                &label,
-                badge.x + (badge.w - label.width()) / 2.,
-                badge,
-                0xffffff,
-            );
+    // Planeswalker rows: shaded in turn, running the panel's width.
+    let panel = spec.panel;
+    for (i, &(top, bottom)) in laid.rows.iter().enumerate() {
+        let top = if i == 0 { panel.y } else { top };
+        let bottom = if i + 1 == laid.rows.len() {
+            panel.bottom()
+        } else {
+            bottom
+        };
+        let row = Box2 {
+            x: panel.x,
+            y: top,
+            w: panel.w,
+            h: bottom - top,
+        };
+        if i % 2 == 1 {
+            canvas.fill(&crate::canvas::rounded(row, 0.), &solid(rgba(0x000000, 0.07)));
         }
+        if i > 0 {
+            let mut p = PathBuilder::new();
+            p.move_to(panel.x + 2., top);
+            p.line_to(panel.right() - 2., top);
+            if let Some(path) = p.finish() {
+                canvas.stroke(&path, rgba(0x000000, 0.18), 1.);
+            }
+        }
+    }
+    for (i, (shaped, loyalty, x, y)) in laid.paras.iter().enumerate() {
+        draw_rich(canvas, fonts, shaped, *x, *y);
+        let Some(cost) = loyalty else { continue };
+        let (cx, cy, size, text) = match &layout.loyalty {
+            Some(spec) => {
+                let (top, bottom) = laid.rows[i];
+                (spec.badge_x, (top + bottom) / 2., spec.badge_size, spec.badge_text)
+            }
+            None => (area.x + 22., y + shaped.height() / 2., [60., 42.], 27.),
+        };
+        let badge = frame::loyalty_badge(canvas, cx, cy, size, cost);
+        let label = fonts.fit_line(cost, Face::Title, text, 14., badge.w - 6.);
+        draw_line(
+            canvas,
+            fonts,
+            &label,
+            badge.x + (badge.w - label.width()) / 2.,
+            badge,
+            0xffffff,
+        );
     }
     if let Some(y) = laid.rule_y {
         let mut p = PathBuilder::new();
@@ -300,7 +332,15 @@ fn draw_corner_box(
 ) {
     let spec = &layout.pt;
     if let Some(loyalty) = card.loyalty.as_deref() {
-        let shield = frame::loyalty_shield(canvas, spec.plate);
+        // Without a planeswalker layout: a shield over the P/T box.
+        let over_pt = Box2 {
+            x: spec.plate.x + spec.plate.w / 2. - 42.,
+            y: spec.plate.y,
+            w: 96.,
+            h: 80.,
+        };
+        let place = layout.loyalty.as_ref().map_or(over_pt, |l| l.shield);
+        let shield = frame::loyalty_shield(canvas, place);
         let label = fonts.fit_line(
             loyalty.trim(),
             Face::Title,

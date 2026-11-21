@@ -227,9 +227,10 @@ pub fn pt_plate(canvas: &mut Canvas, b: Box2, frame: Frame, palette: &Palette) {
     plate(canvas, inner, palette);
 }
 
-/// A planeswalker's loyalty: a dark shield with a silver rim.
+/// A planeswalker's loyalty: a dark shield with a silver rim filling `b`.
+/// Returns the box its number is centred in.
 pub fn loyalty_shield(canvas: &mut Canvas, b: Box2) -> Box2 {
-    let (cx, w, h) = (b.x + b.w / 2. + 6., 96., 80.);
+    let (cx, w, h) = (b.x + b.w / 2., b.w, b.h);
     let (x0, y0) = (cx - w / 2., b.y);
     let mut p = PathBuilder::new();
     p.move_to(x0, y0);
@@ -254,8 +255,8 @@ pub fn loyalty_shield(canvas: &mut Canvas, b: Box2) -> Box2 {
 
 /// A loyalty ability's cost badge: up for `+`, down for `−`, flat for 0.
 /// Returns the box the cost's text is centred in.
-pub fn loyalty_badge(canvas: &mut Canvas, cx: f32, cy: f32, cost: &str) -> Box2 {
-    let (w, h, tip) = (60., 42., 10.);
+pub fn loyalty_badge(canvas: &mut Canvas, cx: f32, cy: f32, size: [f32; 2], cost: &str) -> Box2 {
+    let ([w, h], tip) = (size, size[1] * 0.24);
     let (x0, y0) = (cx - w / 2., cy - h / 2.);
     let mut p = PathBuilder::new();
     if cost.starts_with('+') {

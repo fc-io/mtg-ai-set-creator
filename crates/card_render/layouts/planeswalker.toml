@@ -1,0 +1,73 @@
+# The M15 planeswalker frame, in canonical pixels on a 744 × 1039 card:
+# a shorter art window and a tall text box with one row per loyalty
+# ability, the cost badges on the frame's left edge and the starting
+# loyalty in a shield at the bottom right. Picked for any card whose type
+# line says Planeswalker. Boxes are [x, y, width, height], as in m15.toml.
+
+name = "planeswalker"
+width = 744
+height = 1039
+corner_radius = 37.2
+
+frame = [28, 28, 688, 948]
+frame_radius = 12
+
+[title]
+plate = [40, 49, 664, 62]
+text = [62, 56, 620, 50]
+size = 36
+min_size = 22
+
+[cost]
+right = 692
+center_y = 80
+diameter = 35
+gap = 2
+shadow = [-1, 3]
+
+[art]
+window = [56, 115, 632, 400]
+borderless = [0, 0, 744, 546]
+
+[type_line]
+plate = [40, 518, 664, 56]
+text = [62, 522, 620, 48]
+size = 31
+min_size = 18
+
+[set_symbol]
+right = 690
+center_y = 546
+height = 43
+max_width = 89
+
+[rules]
+panel = [56, 580, 632, 392]
+# Right of the cost badges.
+text = [104, 584, 580, 384]
+padding = 6
+size = 33
+min_size = 14
+line_height = 1.06
+paragraph_gap = 0.5
+flavor_gap = 0.7
+loyalty_indent = 0
+# Each paragraph gets a row of its own, the rows sharing the box's height.
+rows = true
+
+# Only used to keep text clear of the loyalty shield.
+[pt]
+plate = [600, 924, 104, 72]
+text = [606, 930, 92, 50]
+size = 38
+
+[loyalty]
+# The centre of the cost badges, on the frame's left edge.
+badge_x = 62
+badge_size = [72, 50]
+badge_text = 30
+shield = [602, 922, 100, 82]
+
+[collector]
+box = [30, 984, 560, 34]
+size = 16

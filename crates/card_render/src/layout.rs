@@ -60,6 +60,9 @@ pub struct Layout {
     pub set_symbol: SetSymbol,
     pub rules: Rules,
     pub pt: Pt,
+    /// Planeswalkers: where the loyalty badges and shield go.
+    #[serde(default)]
+    pub loyalty: Option<Loyalty>,
     pub collector: Collector,
 }
 
@@ -113,6 +116,10 @@ pub struct Rules {
     /// middle), in ems.
     pub flavor_gap: f32,
     pub loyalty_indent: f32,
+    /// One row per paragraph, the rows sharing the box's height (and
+    /// shaded in turn), instead of the text centred as a block.
+    #[serde(default)]
+    pub rows: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -120,6 +127,17 @@ pub struct Pt {
     pub plate: Box2,
     pub text: Box2,
     pub size: f32,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct Loyalty {
+    /// The centre x of the ability cost badges.
+    pub badge_x: f32,
+    pub badge_size: [f32; 2],
+    /// The cost's text size.
+    pub badge_text: f32,
+    /// The starting loyalty's shield.
+    pub shield: Box2,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -131,9 +149,14 @@ pub struct Collector {
 
 /// The M15 layout file's text, part of the render cache key.
 pub const M15_TOML: &str = include_str!("../layouts/m15.toml");
+/// The planeswalker layout file's text.
+pub const PLANESWALKER_TOML: &str = include_str!("../layouts/planeswalker.toml");
 
 static M15: LazyLock<Layout> =
     LazyLock::new(|| toml::from_str(M15_TOML).expect("layouts/m15.toml parses"));
+static PLANESWALKER: LazyLock<Layout> = LazyLock::new(|| {
+    toml::from_str(PLANESWALKER_TOML).expect("layouts/planeswalker.toml parses")
+});
 
 impl Layout {
     /// The M15 regular frame.
@@ -141,9 +164,28 @@ impl Layout {
         &M15
     }
 
-    /// The layout file's text, for cache keys. M15 is the only one so far.
+    /// The M15 planeswalker frame.
+    pub fn planeswalker() -> &'static Layout {
+        &PLANESWALKER
+    }
+
+    /// The layout to draw `card` with when `self` was asked for: the
+    /// planeswalker frame for planeswalkers drawn with the M15 frame.
+    pub fn for_card(&'static self, card: &card::Card) -> &'static Layout {
+        let types = card.type_line.as_deref().unwrap_or("").to_ascii_lowercase();
+        if self.name == "m15" && types.contains("planeswalker") {
+            Layout::planeswalker()
+        } else {
+            self
+        }
+    }
+
+    /// The layout file's text, for cache keys.
     pub fn source(&self) -> &'static str {
-        M15_TOML
+        match self.name.as_str() {
+            "planeswalker" => PLANESWALKER_TOML,
+            _ => M15_TOML,
+        }
     }
 }
 
@@ -172,5 +214,20 @@ mod tests {
         assert!(m15.title.text.bottom() <= m15.art.window.y);
         assert!(m15.art.window.bottom() <= m15.type_line.text.y);
         assert!(m15.type_line.text.bottom() <= m15.rules.text.y);
+    }
+
+    #[test]
+    fn planeswalkers_get_their_own_layout() {
+        let pw = Layout::planeswalker();
+        assert!(pw.loyalty.is_some() && pw.rules.rows);
+        assert!(pw.art.window.bottom() <= pw.type_line.plate.y);
+        assert!(pw.type_line.plate.bottom() <= pw.rules.panel.y);
+        assert!(pw.rules.panel.h > Layout::m15().rules.panel.h + 50.);
+        let mut card = card::Card::named("Jace");
+        card.type_line = Some("Legendary Planeswalker — Jace".into());
+        assert_eq!(Layout::m15().for_card(&card).name, "planeswalker");
+        card.type_line = Some("Creature — Human".into());
+        assert_eq!(Layout::m15().for_card(&card).name, "m15");
+        assert_ne!(pw.source(), Layout::m15().source());
     }
 }

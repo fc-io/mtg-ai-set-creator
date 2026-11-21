@@ -403,6 +403,8 @@ pub struct RulesLayout {
     pub paras: Vec<(Shaped, Option<String>, f32, f32)>,
     /// Where the line between rules and flavor text goes.
     pub rule_y: Option<f32>,
+    /// With `rows`, each paragraph's row: its top and bottom.
+    pub rows: Vec<(f32, f32)>,
     /// Whether the text fit at the smallest size.
     pub fits: bool,
 }
@@ -499,28 +501,61 @@ impl Fonts {
             y += h;
         }
         let total = y;
-        let clear = |top: f32, shaped: &[(Shaped, Option<String>, f32, f32)]| {
+        let clear = |shaped: &[(Shaped, Option<String>, f32, f32)]| {
             let Some(avoid) = avoid else { return true };
             shaped.iter().all(|(text, _, indent, y)| {
                 text.lines().iter().all(|(line_top, h, w)| {
-                    let bottom = area.y + top + y + line_top + h;
+                    let bottom = area.y + y + line_top + h;
                     let right = area.x + indent + w;
                     bottom <= avoid.y + size * 0.25 || right <= avoid.x - 6.
                 })
             })
         };
-        let centred = ((area.h - total) / 2.).max(0.);
-        let top = if clear(centred, &shaped) { centred } else { 0. };
-        let fits = total <= area.h && clear(top, &shaped);
+        let mut rows = Vec::new();
+        let fits;
+        if spec.rows {
+            // Every paragraph a row; the space left over shared between
+            // them, each paragraph centred in its row.
+            let heights: Vec<f32> = shaped.iter().map(|(text, ..)| text.height()).collect();
+            let n = heights.len().max(1) as f32;
+            let sum: f32 = heights.iter().sum();
+            let extra = ((area.h - sum) / n).max(spec.paragraph_gap * size);
+            let mut top = 0.;
+            for (para, h) in shaped.iter_mut().zip(&heights) {
+                para.3 = top + extra / 2.;
+                rows.push((area.y + top, area.y + top + h + extra));
+                top += h + extra;
+            }
+            fits = top <= area.h + 0.01 && clear(&shaped);
+        } else {
+            let centred = ((area.h - total) / 2.).max(0.);
+            let shift = |shaped: &mut Vec<(Shaped, Option<String>, f32, f32)>, by: f32| {
+                for para in shaped.iter_mut() {
+                    para.3 += by;
+                }
+            };
+            shift(&mut shaped, centred);
+            if !clear(&shaped) {
+                shift(&mut shaped, -centred);
+            }
+            fits = total <= area.h && clear(&shaped);
+        }
+        let rule_y = if spec.rows {
+            // Between the rows of the rules and the flavor.
+            let first = paras.iter().position(|para| para.flavor);
+            first.and_then(|i| rows.get(i)).map(|row| row.0)
+        } else {
+            let first_y = shaped.first().map_or(0., |para| para.3);
+            rule_y.map(|y| area.y + first_y + y)
+        };
         RulesLayout {
             size,
+            rule_y,
             paras: shaped
                 .into_iter()
-                .map(|(text, loyalty, indent, y)| {
-                    (text, loyalty, area.x + indent, area.y + top + y)
-                })
+                .map(|(text, loyalty, indent, y)| (text, loyalty, area.x + indent, area.y + y))
                 .collect(),
-            rule_y: rule_y.map(|y| area.y + top + y),
+            rows,
             fits,
         }
     }
@@ -619,6 +654,27 @@ mod tests {
         let long = fonts().fit_rules(&paragraphs(&long, ""), area, pt, &m15.rules);
         assert_eq!(short.size, m15.rules.size);
         assert!(long.size < short.size);
+    }
+
+    #[test]
+    fn four_loyalty_abilities_fit_at_a_readable_size() {
+        let pw = Layout::planeswalker();
+        let area = pw.rules.text.inset(pw.rules.padding);
+        let rules = "+2: Look at the top card of target player's library. You may put that card on the bottom of that player's library.
+0: Draw three cards, then put two cards from your hand on top of your library in any order.
+−1: Return target creature to its owner's hand.
+−12: Exile all cards from target player's library, then that player shuffles their hand into their library.";
+        let laid = fonts().fit_rules(&paragraphs(rules, ""), area, Some(pw.pt.plate), &pw.rules);
+        assert!(laid.fits && laid.size >= 26., "{}", laid.size);
+        assert_eq!(laid.rows.len(), 4);
+        for pair in laid.rows.windows(2) {
+            assert!((pair[0].1 - pair[1].0).abs() < 0.01, "rows touch");
+        }
+        let last = laid.rows.last().unwrap();
+        assert!(last.1 <= area.bottom() + 0.01);
+        for line in laid.line_boxes() {
+            assert!(line.bottom() <= area.bottom() + 0.01, "{line:?}");
+        }
     }
 
     #[test]
