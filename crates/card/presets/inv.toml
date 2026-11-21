@@ -1,0 +1,21 @@
+# Invasion (INV, 2000), counted from Scryfall by
+# script/presets-from-scryfall.py: booster cards, one per Oracle card,
+# basic lands apart. Don't edit by hand; run the script again.
+id = "invasion"
+name = "Invasion"
+code = "INV"
+year = 2000
+size = 330
+basics = 20
+creature_share = 0.509   # 56 of 110 commons
+rarities = { common = 110, uncommon = 110, rare = 110, mythic = 0 }
+colors = { w = 45, u = 45, b = 45, r = 45, g = 45, multicolor = 71, colorless = 22, land = 12 }
+curve = [0, 30, 81, 87, 57, 34, 21, 8]   # nonland, mana value 0 to 7+
+types = { land = 12, creature = 156, planeswalker = 0, instant = 55, sorcery = 39, enchantment = 55, artifact = 13, other = 0 }
+
+[common_curve]   # mono-coloured nonland commons, 0 to 7+
+w = [0, 3, 6, 6, 4, 0, 0, 0]
+u = [0, 5, 7, 6, 1, 0, 0, 0]
+b = [0, 5, 4, 6, 3, 1, 0, 0]
+r = [0, 4, 7, 7, 1, 0, 0, 0]
+g = [0, 5, 5, 6, 1, 2, 0, 0]

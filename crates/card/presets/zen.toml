@@ -1,0 +1,21 @@
+# Zendikar (ZEN, 2009), counted from Scryfall by
+# script/presets-from-scryfall.py: booster cards, one per Oracle card,
+# basic lands apart. Don't edit by hand; run the script again.
+id = "zendikar"
+name = "Zendikar"
+code = "ZEN"
+year = 2009
+size = 229
+basics = 20
+creature_share = 0.545   # 55 of 101 commons
+rarities = { common = 101, uncommon = 60, rare = 53, mythic = 15 }
+colors = { w = 39, u = 39, b = 39, r = 38, g = 39, multicolor = 0, colorless = 15, land = 20 }
+curve = [1, 35, 46, 40, 34, 30, 18, 5]   # nonland, mana value 0 to 7+
+types = { land = 20, creature = 112, planeswalker = 3, instant = 36, sorcery = 19, enchantment = 26, artifact = 13, other = 0 }
+
+[common_curve]   # mono-coloured nonland commons, 0 to 7+
+w = [0, 3, 6, 6, 2, 1, 0, 0]
+u = [0, 3, 6, 4, 2, 2, 1, 0]
+b = [0, 6, 3, 3, 4, 2, 0, 0]
+r = [0, 2, 6, 5, 3, 2, 0, 0]
+g = [0, 2, 4, 4, 4, 3, 1, 0]

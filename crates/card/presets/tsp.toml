@@ -1,0 +1,21 @@
+# Time Spiral (TSP, 2006), counted from Scryfall by
+# script/presets-from-scryfall.py: booster cards, one per Oracle card,
+# basic lands apart. Don't edit by hand; run the script again.
+id = "time-spiral"
+name = "Time Spiral"
+code = "TSP"
+year = 2006
+size = 281
+basics = 20
+creature_share = 0.628   # 76 of 121 commons
+rarities = { common = 121, uncommon = 80, rare = 80, mythic = 0 }
+colors = { w = 47, u = 47, b = 47, r = 47, g = 47, multicolor = 12, colorless = 21, land = 13 }
+curve = [6, 29, 50, 62, 43, 41, 23, 14]   # nonland, mana value 0 to 7+
+types = { land = 13, creature = 165, planeswalker = 0, instant = 40, sorcery = 32, enchantment = 17, artifact = 14, other = 0 }
+
+[common_curve]   # mono-coloured nonland commons, 0 to 7+
+w = [0, 4, 5, 7, 4, 1, 1, 1]
+u = [0, 4, 6, 5, 4, 1, 1, 2]
+b = [0, 2, 4, 7, 4, 3, 3, 0]
+r = [0, 2, 7, 6, 5, 2, 1, 0]
+g = [0, 4, 6, 5, 5, 1, 1, 1]
