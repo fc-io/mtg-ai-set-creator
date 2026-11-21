@@ -22,7 +22,9 @@ note what's left of it.
 - Set design follow-ups: per-archetype common targets (not only a count),
   a lint for colour-pie breaks, the keyword order beyond the common
   evergreen pairs, and "Fill skeleton gaps" in rounds past five cards.
-- Printing follow-ups: use the pick order in a
+- Printing follow-ups: the pick order's print preview drags one item at
+  a time (no multi-select) and doesn't scroll by itself while dragging
+  near the pane's edge; use the pick order in a
   booster/draft tool if one comes; a 2-up/4-up or poker-size option; CMYK
   or an ICC profile for print shops.
 - Art follow-ups: try the OpenAI and fal.ai backends with real keys (only

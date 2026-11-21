@@ -25,8 +25,8 @@ another folder in the same window.
 | --- | --- |
 | `⌘B` | Toggle the project panel (left dock) |
 | `⌘R` | Toggle the agent panel (right dock) |
-| `⌘E` | Toggle the card tab between Preview and TOML |
-| `⌘+` (`⌘=`) / `⌘−` / `⌘0` | Zoom the card preview in / out / back to 100% (Preview only) |
+| `⌘E` | Toggle the card tab between Preview and TOML; in the Pick Order tab, go round List → Print preview → TOML |
+| `⌘+` (`⌘=`) / `⌘−` / `⌘0` | Zoom the card preview, or the Pick Order tab's print preview (its own zoom), in / out / back to 100% |
 | `⌘⇧A` | Show and focus the agent's input |
 | `⌘⇧K` | Show or hide the card tab's sidebar (Preview only) |
 | `⌘N` | New card (opens it in the TOML view) |

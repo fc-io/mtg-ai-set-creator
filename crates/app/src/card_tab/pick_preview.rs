@@ -78,7 +78,7 @@ impl CardTab {
             return div()
                 .p_6()
                 .text_color(colors.text_muted)
-                .child("pickorder.toml doesn't parse yet; switch to TOML (⌘E) to fix it.")
+                .child("pickorder.toml doesn't parse yet; switch to TOML in the toolbar to fix it.")
                 .into_any_element();
         };
         let slots = printed_slots(state);

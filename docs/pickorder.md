@@ -71,6 +71,35 @@ While the app is open it keeps the list current, editing only the
   renamed outside the app stays listed and is shown as missing, with
   **Remove missing** to drop such items.
 
+## The Pick Order tab
+
+`⌘⇧R`, the overview's "Pick order" or `pickorder.toml` in the tree. Its
+toolbar switches between three views (`⌘E` goes round them):
+
+- **List**: one row per item with a thumbnail, rarity, − / + for the count
+  and move buttons; drag a row to move it. Above it, the totals, the
+  `[print]` settings and the buttons (Reset to default, Remove missing,
+  Add unlisted, Print…).
+- **Print preview**: the cards as Print… lays them out, page by page
+  (`print::layout`: 9 a page, 3 × 3 row by row, each item `count` times,
+  items with 0 copies or no readable card left out, as in the PDF), on
+  the app's background without paper, bleed or crop marks; each page is
+  labelled "Page 1 of 4 · A4", and the gap between cards follows
+  `gap_mm`. Pages wrap side by side when the pane is wide enough.
+  - Drag a card onto another: its item, with all its copies, moves before
+    that card's item (dropped on the left half of a copy) or after it
+    (the right half); a line shows where it lands, at the start or end of
+    that item's copies. The pages reflow when it is dropped.
+  - Hover a card for its name and count, with − and + for the count.
+  - Click a card to open its tab.
+  - `⌘+` / `⌘−` / `⌘0` zoom it (its own zoom, apart from the card
+    preview's).
+- **TOML**: the file.
+
+Every change in the List or the Print preview edits the file's `cards`
+items the same way, keeping comments, and saves itself. Both views follow
+the file when it changes on disk and redraw cards when their files change.
+
 ## `[print]`
 
 | Key | Default | |

@@ -101,7 +101,10 @@ follows them as they change.
 - The Pick Order tab (`⌘⇧R`, the overview's "Pick order", or the file in
   the tree) lists the cards with thumbnails: drag to reorder (or move
   buttons), − / + for copies, paper, bleed, gap, crop marks and card
-  backs, Reset to default; `⌘E` shows the TOML.
+  backs, Reset to default. Its **Print preview** shows the pages as they
+  print (9-up, each card `count` times, without paper or bleed): drag a
+  card to move it with all its copies, hover for its name, count and
+  − / +, click to open it. `⌘E` goes List → Print preview → TOML.
 - Print… (`⌘P`) writes a print-ready PDF in exactly that order and count:
   9 cards a page on A4 or US Letter at exactly 63 × 88 mm, from 600 dpi
   renders, with optional bleed, crop marks, gaps and mirrored card backs
@@ -150,8 +153,8 @@ art versions: [docs/card-format.md](docs/card-format.md).
 
 | Keys | Action |
 | --- | --- |
-| `⌘E` | Card tab: Preview / TOML |
-| `⌘+` (`⌘=`) / `⌘−` / `⌘0` | Zoom the preview in / out / to 100% |
+| `⌘E` | Card tab: Preview / TOML; Pick Order tab: List → Print preview → TOML |
+| `⌘+` (`⌘=`) / `⌘−` / `⌘0` | Zoom the card preview or the pick order's print preview in / out / to 100% |
 | `⌘⇧K` | Show or hide the card's Commands sidebar |
 | `⌘N` | New card |
 | `⌘⇧N` | New set (a folder with set.toml, cards/, art/ and the card template) |
