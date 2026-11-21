@@ -182,10 +182,10 @@ impl Workspace {
                 tab.update(cx, |tab, cx| tab.set_text(&text, window, cx));
             }
             None => {
-                if let Ok(text) = std::fs::read_to_string(path) {
-                    if let Err(err) = files::atomic_write(path, &adopt(&text)) {
-                        self.notice = Some(format!("Couldn't use the new art: {err}").into());
-                    }
+                if let Ok(text) = std::fs::read_to_string(path)
+                    && let Err(err) = files::atomic_write(path, &adopt(&text))
+                {
+                    self.notice = Some(format!("Couldn't use the new art: {err}").into());
                 }
             }
         }

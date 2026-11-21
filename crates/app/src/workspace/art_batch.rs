@@ -157,8 +157,7 @@ impl Workspace {
 
     /// Starts items while fewer than `parallel` draw.
     fn pump_batch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        loop {
-            let Some(run) = self.batch.run.as_mut().filter(|run| !run.waiting_for_agent) else { break };
+        while let Some(run) = self.batch.run.as_mut().filter(|run| !run.waiting_for_agent) {
             let Some(ix) = run.batch.start_next() else { break };
             let (path, face) = (run.batch.items[ix].card.clone(), run.batch.items[ix].face);
             let started = self.generate_face_art(&path, face, 1, window, cx);
