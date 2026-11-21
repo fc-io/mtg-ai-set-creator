@@ -34,6 +34,8 @@ mod render;
 mod screenshot;
 mod set_overview;
 mod set_switcher;
+mod settings;
+mod settings_view;
 mod theme;
 mod workspace;
 
@@ -47,7 +49,8 @@ pub const APP_NAME: &str = "MTG AI Set Creator";
 /// The project to open: the first argument, else the set used last
 /// (still there), else the sample set.
 fn project_root() -> PathBuf {
-    let last = || recent::RecentSets::load().last_existing().map(|set| set.path.clone());
+    let reopen = settings::get_bool(settings::Key::ReopenLast);
+    let last = || reopen.then(|| recent::RecentSets::load().last_existing().map(|set| set.path.clone())).flatten();
     let root = std::env::args_os().nth(1).map(PathBuf::from).or_else(last).unwrap_or_else(|| {
         let sample = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");
         if sample.exists() { sample } else { PathBuf::from("examples/sample-set") }
@@ -150,6 +153,7 @@ fn main() {
         app_icon::set();
         theme::init(cx);
         live_image::init(cx);
+        settings::watch::init(cx);
         card_image::init(cx);
         card_tab::overlay::init(cx);
         workspace::bind_keys(cx);

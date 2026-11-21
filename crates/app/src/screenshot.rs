@@ -4,7 +4,8 @@
 //! main window. Positions are window-local points written `XxY`:
 //!
 //! - `wait:<ms>` pauses,
-//! - `key:<keystroke>` dispatches a keystroke such as `cmd-b` or `cmd-k`,
+//! - `key:<keystroke>` dispatches a keystroke such as `cmd-b` or `cmd-k`
+//!   (`comma` for `,`, which separates steps: `key:cmd-comma`),
 //! - `move:<XxY>` moves the mouse with no button pressed,
 //! - `down:<XxY>` / `up:<XxY>` press and release the left button,
 //! - `drag:<XxY>` moves to the point in steps with the left button pressed,
@@ -66,7 +67,7 @@ pub fn run_script(window: AnyWindowHandle, workspace: Entity<crate::workspace::W
                     cx.background_executor().timer(Duration::from_millis(ms)).await;
                 }
                 ("key", _) => {
-                    let Ok(keystroke) = Keystroke::parse(arg) else {
+                    let Ok(keystroke) = Keystroke::parse(&arg.replace("comma", ",")) else {
                         eprintln!("screenshot: invalid keystroke {arg:?}");
                         continue;
                     };

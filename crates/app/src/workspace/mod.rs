@@ -18,6 +18,7 @@ mod palette;
 mod pick_order;
 mod render;
 mod session;
+mod settings;
 mod switcher;
 mod timeline;
 mod tree_filter;
@@ -47,6 +48,7 @@ pub use palette::{
     RenameCard, RenumberCards, ToggleCommandPalette,
 };
 pub use pick_order::{OpenPickOrder, Print};
+pub use settings::OpenSettings;
 pub use switcher::{OpenRecentSet, SwitchSet, register_window};
 pub use timeline::OpenHistory;
 
@@ -107,6 +109,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("alt-cmd-shift-l", ToggleLayoutOverlay, None),
         KeyBinding::new("alt-]", OverlayMoreOpaque, None),
         KeyBinding::new("alt-[", OverlayLessOpaque, None),
+        KeyBinding::new("cmd-,", OpenSettings, None),
         KeyBinding::new("cmd-q", Quit, None),
         // The pickers (palette.rs): Zed's command palette, and go to a
         // file or card (⌘P is Print…).
@@ -127,6 +130,8 @@ pub enum TabItem {
     Archive(Entity<crate::archive_view::ArchiveView>),
     /// The whole set's history ([`timeline`]).
     Timeline(Entity<crate::history_timeline::HistoryTimeline>),
+    /// The app's settings ([`settings`]).
+    Settings(Entity<crate::settings_view::SettingsView>),
 }
 
 impl TabItem {
@@ -137,6 +142,7 @@ impl TabItem {
             TabItem::Overview(overview) => overview.read(cx).path(),
             TabItem::Archive(view) => view.read(cx).path(),
             TabItem::Timeline(view) => view.read(cx).path(),
+            TabItem::Settings(view) => view.read(cx).path(),
         }
     }
 }
@@ -185,6 +191,11 @@ pub struct Workspace {
     switcher: Option<Entity<crate::set_switcher::SetSwitcher>>,
     /// The command palette or the go-to picker, while one is open.
     palette: Option<palette::OpenPalette>,
+    /// What picked the backends and the overlay's default, to see when a
+    /// settings change needs them picked again ([`settings`]).
+    agent_fingerprint: String,
+    art_fingerprint: String,
+    overlay_default: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -201,9 +212,13 @@ impl Workspace {
                 async {}
             }),
             filter_subscription,
+            cx.observe_global_in::<crate::settings::watch::SettingsChanged>(window, |this, window, cx| {
+                this.settings_changed(window, cx)
+            }),
         ];
         let art_backend = crate::art::choose_backend();
         cx.set_global(crate::card_tab::ArtBackendName(art_backend.name().to_string().into()));
+        cx.set_global(crate::agent::AgentBackendName(agent.read(cx).backend_name().into()));
         let mut workspace = Self {
             project: cx.new(|_| Project::open(root.clone())),
             tabs: Vec::new(),
@@ -232,6 +247,9 @@ impl Workspace {
             restoring_session: false,
             switcher: None,
             palette: None,
+            agent_fingerprint: settings::fingerprint(crate::settings::Key::affects_agent, false),
+            art_fingerprint: settings::fingerprint(crate::settings::Key::affects_art, true),
+            overlay_default: crate::settings::get_bool(crate::settings::Key::LayoutOverlay),
             _subscriptions: subscriptions,
         };
         workspace.open_project(root, window, cx);
@@ -457,7 +475,11 @@ impl Workspace {
     fn active_card_tab(&self) -> Option<&Entity<CardTab>> {
         match self.tabs.get(self.active)? {
             TabItem::Card(tab) => Some(tab),
-            TabItem::Image(_) | TabItem::Overview(_) | TabItem::Archive(_) | TabItem::Timeline(_) => None,
+            TabItem::Image(_)
+            | TabItem::Overview(_)
+            | TabItem::Archive(_)
+            | TabItem::Timeline(_)
+            | TabItem::Settings(_) => None,
         }
     }
 

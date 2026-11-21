@@ -1,0 +1,116 @@
+# Settings
+
+The app's settings are the user's, not the set's: which agent and art
+backend to use, their models, API keys, render and debug options, and how
+recent sets are handled. Open them with `⌘,` (or the app menu's
+**Settings…**): a Settings tab with a section each for Agent, Art,
+Rendering, Recent Sets and Advanced.
+
+![The Settings tab](screenshots/settings.jpg)
+
+- Every change is written at once and applied live: switching the agent
+  backend changes the agent panel's header (the next message goes to the
+  new one; an answer under way finishes with the old), switching the art
+  backend the card sidebar's "with …" line. No restart.
+- **Reset** beside a value takes it out of the file, back to its default.
+- The Agent and Art sections show what is in use and what is installed:
+  "Codex CLI found (0.170.0), signed in with ChatGPT, image generation
+  on", "Claude CLI found (2.1.311)", "mflux not installed". **Check
+  Again** looks again (after `codex login`, say).
+- A value an environment variable overrides says so in yellow under it
+  ("Overridden by MTG_CLAUDE_MODEL=opus (environment)").
+- **Open settings.toml** opens the file in a text tab; edits to it, from
+  there or any editor, are taken in at once (the file is watched). Being
+  outside the set, it has no History.
+
+Code: `crates/app/src/settings/` (the model, keys, detection, watching)
+and `crates/app/src/settings_view/` (the tab).
+
+## The file
+
+`settings.toml` in the user's config folder:
+`~/Library/Application Support/mtg-ai-set-creator/settings.toml` on macOS
+(`dirs::config_dir()` elsewhere). It holds only what was changed from
+the default; the tab edits it in place, so comments and order are kept.
+A file that isn't valid TOML is ignored (everything at its default) with
+the error shown at the top of the tab, which then won't write over it.
+
+```toml
+[agent]
+backend = "claude"
+claude_model = "opus"
+
+[art]
+backend = "codex"
+parallel = 3
+```
+
+## Precedence
+
+**Environment > settings.toml > default.** Each setting's `MTG_*`
+variable, when set and not empty, wins; that's for development, tests and
+one-off runs (`MTG_AGENT=stub script/run`). [cli.md](cli.md#environment-variables)
+lists them as developer overrides.
+
+## Every setting
+
+| Section | Key | Default | Env override | What it does |
+| --- | --- | --- | --- | --- |
+| `agent` | `backend` | `auto` | `MTG_AGENT` | `auto`, `codex`, `claude` or `stub` ([agent.md](agent.md#backends)) |
+| `agent` | `codex_model` | (Codex's own) | `MTG_CODEX_MODEL` | The Codex CLI's model |
+| `agent` | `claude_model` | `sonnet` | `MTG_CLAUDE_MODEL` | The Claude CLI's model |
+| `art` | `backend` | `auto` | `MTG_ART` | `auto`, `codex`, `openai`, `fal`, `mflux` or `placeholder` ([art.md](art.md#backends)) |
+| `art` | `parallel` | `2` | `MTG_ART_PARALLEL` | Codex runs at once for several images (1–8) |
+| `art` | `openai_model` | `gpt-image-1` | `MTG_OPENAI_IMAGE_MODEL` | The OpenAI Images API's model |
+| `art` | `openai_quality` | `medium` | `MTG_ART_QUALITY` | `low`, `medium` or `high` |
+| `art` | `fal_model` | `fal-ai/flux/dev` | `MTG_FAL_MODEL` | The fal.ai model |
+| `art` | `codex_model` | (Codex's own) | `MTG_CODEX_ART_MODEL` | The model that calls Codex's image tool |
+| `art` | `mflux_model` | `schnell` | `MTG_MFLUX_MODEL` | mflux's model |
+| `art` | `mflux_steps` | `4` | `MTG_MFLUX_STEPS` | mflux's steps (1–50) |
+| `rendering` | `render_log` | `false` | `MTG_RENDER_LOG` | Log every card image made, with times ([development.md](development.md#card-images)) |
+| `rendering` | `layout_overlay` | `false` | `MTG_DEBUG_OVERLAY` | Start with the layout overlay on ([development.md](development.md#the-layout-overlay)) |
+| `recent` | `reopen_last` | `true` | `MTG_REOPEN_LAST` | Started without a folder, open the set used last (else the sample set) |
+| `recent` | `max` | `20` | `MTG_RECENT_MAX` | Sets the switcher and File ▸ Open Recent remember (1–100) |
+| `advanced` | `codex_bin` | (looked for) | `MTG_CODEX_BIN` | The `codex` executable |
+| `advanced` | `claude_bin` | (looked for) | `MTG_CLAUDE_BIN` | The `claude` executable |
+| `advanced` | `mflux_bin` | (looked for) | `MTG_MFLUX_BIN` | The `mflux-generate` executable |
+
+Switches also take `0`/`1` in the environment. Test-harness variables
+(`MTG_SETTINGS_FILE`, `MTG_RECENT_FILE`, `MTG_KEYS_FILE`,
+`MTG_SCREENSHOT_STEPS`) aren't settings.
+
+## API keys
+
+The OpenAI and fal.ai keys aren't in `settings.toml`: the Art section
+shows each as "set ✓" or "not set" with a field to paste a new one
+(**Save**/**Replace**, or Enter) and **Clear**. They are stored in the
+macOS Keychain (service `mtg-ai-set-creator`, account `OPENAI_API_KEY` or
+`FAL_KEY`) through the `keyring` crate, which uses the Windows credential
+store and the Linux keyring elsewhere. The app never prints or shows a
+key.
+
+A key is looked up in the environment (`OPENAI_API_KEY`, `FAL_KEY`;
+shown as "set ✓ by OPENAI_API_KEY (environment)"), then the Keychain,
+then the old `~/.config/mtg-ai-set-creator/keys.env`. At launch, keys in
+that file are moved into the Keychain: each is read back from the
+Keychain before its line is removed, and the rest of the file is left as
+it was.
+
+The Keychain ties an item to the app that wrote it; an app rebuilt with
+`script/bundle-mac` (signed ad hoc) is a new app to it, so macOS may ask
+once to allow access after a rebuild (**Always Allow**).
+
+## Per-set settings
+
+There are none: what belongs to a set (its art style, its goals, its
+template) is in the set's own files (`set.toml`,
+[set-format.md](set-format.md)), and everything here is about the
+machine and the person using it.
+
+## Tests and screenshots
+
+`MTG_SETTINGS_FILE` points the app at another settings file, so tests and
+screenshot runs never touch the user's. With it (or `MTG_KEYS_FILE`)
+set, keys are kept in a file instead of the Keychain: `MTG_KEYS_FILE`, or
+`keys.env` beside the settings file, readable only by its owner (0600).
+Unit tests read no settings file at all.

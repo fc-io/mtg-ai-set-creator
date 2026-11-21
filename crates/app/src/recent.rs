@@ -9,7 +9,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
-/// How many sets the list keeps.
+/// How many sets the list keeps by default (the "sets remembered" setting).
+#[cfg(test)]
 const MAX: usize = 20;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -76,7 +77,7 @@ impl RecentSets {
             0,
             RecentSet { path: path.to_path_buf(), name: name.to_string(), code: code.to_string(), last_opened: now() },
         );
-        self.sets.truncate(MAX);
+        self.sets.truncate(crate::settings::get_u32(crate::settings::Key::RecentMax).max(1) as usize);
     }
 
     pub fn remove(&mut self, path: &Path) {

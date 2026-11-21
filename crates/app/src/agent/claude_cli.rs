@@ -6,8 +6,9 @@
 //! [`AgentAction`](super::AgentAction)s the workspace carries out. The CLI
 //! itself never writes a file.
 //!
-//! `MTG_CLAUDE_MODEL` picks the model (default `sonnet`); `MTG_CLAUDE_BIN`
-//! the executable.
+//! The Claude model setting picks the model (default `sonnet`), the claude
+//! executable setting the executable (`MTG_CLAUDE_MODEL`,
+//! `MTG_CLAUDE_BIN`; [`crate::settings`]).
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::path::{Path, PathBuf};
@@ -21,8 +22,6 @@ use futures::future::BoxFuture;
 use serde_json::Value;
 
 use super::{AgentBackend, AgentReply, AgentRequest, actions, prompt};
-
-const DEFAULT_MODEL: &str = "sonnet";
 
 /// Where `claude` is often installed, for when the app is started from
 /// Finder with a short `PATH`.
@@ -38,16 +37,13 @@ impl ClaudeCliBackend {
     /// The backend, if a `claude` executable can be found.
     pub fn detect() -> Option<Self> {
         let bin = find_claude()?;
-        let model = std::env::var("MTG_CLAUDE_MODEL")
-            .ok()
-            .filter(|model| !model.trim().is_empty())
-            .unwrap_or_else(|| DEFAULT_MODEL.to_string());
+        let model = crate::settings::get(crate::settings::Key::ClaudeModel);
         Some(Self { name: format!("Claude CLI · {model}"), bin, model })
     }
 }
 
-fn find_claude() -> Option<PathBuf> {
-    crate::find_bin::find("MTG_CLAUDE_BIN", "claude", &KNOWN_PLACES)
+pub(crate) fn find_claude() -> Option<PathBuf> {
+    crate::find_bin::find(crate::settings::Key::ClaudeBin, "claude", &KNOWN_PLACES)
 }
 
 impl AgentBackend for ClaudeCliBackend {

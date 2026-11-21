@@ -70,14 +70,15 @@ pub fn write_image(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> 
     std::fs::rename(&partial, path)
 }
 
-/// The backend to use: `MTG_ART` (`openai`, `fal`, `codex`, `mflux` or
-/// `placeholder`) forces one; otherwise the first available of OpenAI (an
+/// The backend to use: the art backend setting (`openai`, `fal`, `codex`,
+/// `mflux` or `placeholder`; `MTG_ART` overrides it, [`crate::settings`])
+/// forces one; otherwise (`auto`) the first available of OpenAI (an
 /// `OPENAI_API_KEY`), fal.ai (a `FAL_KEY`), Codex (signed in, with image
 /// generation on), `mflux-generate`, and the placeholder. Keys come from
-/// the environment or the keys file ([`keys`]); a forced backend that
-/// can't run falls back to the placeholder, with a note on stderr.
+/// the environment or the Keychain ([`keys`]); a forced backend that can't
+/// run falls back to the placeholder, with a note on stderr.
 pub fn choose_backend() -> Arc<dyn ArtBackend> {
-    let wanted = std::env::var("MTG_ART").unwrap_or_default().trim().to_lowercase();
+    let wanted = crate::settings::get(crate::settings::Key::ArtBackend).trim().to_lowercase();
     let openai = || openai::OpenAiBackend::detect().map(|b| Arc::new(b) as Arc<dyn ArtBackend>);
     let fal = || fal::FalBackend::detect().map(|b| Arc::new(b) as Arc<dyn ArtBackend>);
     let codex = || codex::CodexArtBackend::detect().map(|b| Arc::new(b) as Arc<dyn ArtBackend>);
@@ -89,14 +90,14 @@ pub fn choose_backend() -> Arc<dyn ArtBackend> {
         "codex" => codex(),
         "mflux" => mflux(),
         other => {
-            if !other.is_empty() {
-                eprintln!("MTG_ART={other} isn't openai, fal, codex, mflux or placeholder; picking one");
+            if !other.is_empty() && other != "auto" {
+                eprintln!("art backend {other} isn't openai, fal, codex, mflux or placeholder; picking one");
             }
             openai().or_else(fal).or_else(codex).or_else(mflux)
         }
     };
     if found.is_none() && ["openai", "fal", "codex", "mflux"].contains(&wanted.as_str()) {
-        eprintln!("MTG_ART={wanted}, but it has no key or executable; using placeholder art");
+        eprintln!("art backend {wanted}, but it has no key or executable; using placeholder art");
     }
     found.unwrap_or_else(|| Arc::new(placeholder::PlaceholderBackend))
 }

@@ -113,6 +113,7 @@ impl Workspace {
                     TabItem::Overview(_) => ("Set Overview".into(), false, false),
                     TabItem::Archive(_) => ("Archive".into(), false, false),
                     TabItem::Timeline(_) => ("Set History".into(), false, false),
+                    TabItem::Settings(_) => ("Settings".into(), false, false),
                 };
                 div()
                     .id(("tab", ix))
@@ -176,6 +177,7 @@ impl Workspace {
             Some(TabItem::Overview(overview)) => overview.clone().into_any_element(),
             Some(TabItem::Archive(view)) => view.clone().into_any_element(),
             Some(TabItem::Timeline(view)) => view.clone().into_any_element(),
+            Some(TabItem::Settings(view)) => view.clone().into_any_element(),
             Some(TabItem::Image(path)) => div()
                 .size_full()
                 .p_6()
@@ -376,6 +378,7 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &OpenArchive, window, cx| this.open_archive(window, cx)))
             .on_action(cx.listener(|this, _: &GenerateMissingArt, _, cx| this.open_missing_art(cx)))
             .on_action(cx.listener(|this, _: &OpenHistory, window, cx| this.open_timeline(window, cx)))
+            .on_action(cx.listener(|this, _: &OpenSettings, window, cx| this.open_settings(window, cx)))
             .on_action(cx.listener(|this, _: &OpenSetOverview, window, cx| this.open_overview(window, cx)))
             .flex()
             .flex_col()

@@ -84,6 +84,8 @@ impl Workspace {
                 self.open_archive(window, cx);
             } else if rel == crate::history_timeline::TAB_FILE {
                 self.open_timeline(window, cx);
+            } else if rel == crate::settings_view::TAB_FILE {
+                self.open_settings(window, cx);
             } else if path.is_file() {
                 self.open_path(path, window, cx);
             }

@@ -24,6 +24,9 @@ card.workspace = true
 card_render.workspace = true
 # The card image cache's folder (src/card_image/store.rs).
 dirs = "6"
+# API keys in the macOS Keychain (src/settings/secrets.rs); the Windows
+# credential store and the Linux keyring elsewhere.
+keyring = { version = "3", features = ["apple-native", "windows-native", "linux-native"] }
 # Smooth (Lanczos3, SIMD) downscaling of card images to a display's size.
 fast_image_resize = { version = "6.2", features = ["image"] }
 futures.workspace = true
@@ -39,6 +42,8 @@ print.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true
+# settings.toml edited in place, its comments kept (src/settings).
+toml_edit.workspace = true
 # Deleting a card moves its file to the Trash.
 trash = "5"
 

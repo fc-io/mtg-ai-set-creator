@@ -15,8 +15,9 @@
 //! saves it as `$CODEX_HOME/generated_images/<thread id>/*.png` (1536 ×
 //! 1024 for a landscape prompt), where it is read, cover-cropped to the art
 //! window's shape and the folder removed. A run takes about 30 seconds;
-//! "Generate 4" runs two at a time. `MTG_CODEX_BIN` picks the executable,
-//! `MTG_CODEX_ART_MODEL` the model that calls the tool.
+//! "Generate 4" runs two at a time. The codex executable and art model
+//! settings pick the executable and the model that calls the tool
+//! (`MTG_CODEX_BIN`, `MTG_CODEX_ART_MODEL`; [`crate::settings`]).
 
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
@@ -33,8 +34,6 @@ use crate::agent::codex_cli::{configured_mcp_servers, find_codex, isolation_args
 
 /// How long one image may take before its run is stopped.
 const TIMEOUT: Duration = Duration::from_secs(300);
-/// Runs at once for several images.
-const PARALLEL: usize = 2;
 /// The saved image's least height: twice the M15 art window (468 px at 1×).
 const MIN_HEIGHT: u32 = 936;
 
@@ -58,7 +57,7 @@ impl CodexArtBackend {
     /// generation turned on.
     pub fn detect() -> Option<Self> {
         let bin = find_codex()?;
-        if !feature_enabled(&features_list(&bin), "image_generation") {
+        if !image_generation_on(&bin) {
             return None;
         }
         let login = Command::new(&bin)
@@ -69,12 +68,14 @@ impl CodexArtBackend {
             .filter(|out| out.status.success())?;
         let login = String::from_utf8_lossy(&login.stdout).to_string() + &String::from_utf8_lossy(&login.stderr);
         let account = if login.contains("ChatGPT") { "ChatGPT" } else { "API key" };
-        let model = std::env::var("MTG_CODEX_ART_MODEL")
-            .ok()
-            .map(|model| model.trim().to_string())
-            .filter(|model| !model.is_empty());
+        let model = crate::settings::get_opt(crate::settings::Key::CodexArtModel);
         Some(Self { name: format!("Codex ({account})"), bin, model })
     }
+}
+
+/// Whether `codex` has its image generation tool turned on.
+pub(crate) fn image_generation_on(bin: &Path) -> bool {
+    feature_enabled(&features_list(bin), "image_generation")
 }
 
 fn features_list(bin: &Path) -> String {
@@ -263,9 +264,11 @@ impl ArtBackend for CodexArtBackend {
 
     fn generate(&self, request: ArtRequest) -> BoxFuture<'static, anyhow::Result<Vec<GeneratedImage>>> {
         let (bin, model) = (self.bin.clone(), self.model.clone());
+        // Runs at once for several images: the "images at once" setting.
+        let parallel = super::batch::parallel_from_settings();
         futures::stream::iter(0..request.n.max(1))
             .map(move |_| generate_one(bin.clone(), model.clone(), request.clone()))
-            .buffered(PARALLEL)
+            .buffered(parallel)
             .try_collect()
             .boxed()
     }

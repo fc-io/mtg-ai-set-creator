@@ -15,17 +15,12 @@ use futures::FutureExt as _;
 use futures::StreamExt as _;
 use futures::stream::FuturesUnordered;
 
-/// How many images a batch draws at once unless told otherwise.
-pub const DEFAULT_PARALLEL: usize = 2;
 /// The most a batch draws at once.
 pub const MAX_PARALLEL: usize = 8;
 
-/// `MTG_ART_PARALLEL` (1 to 8), else [`DEFAULT_PARALLEL`].
-pub fn parallel_from_env() -> usize {
-    std::env::var("MTG_ART_PARALLEL")
-        .ok()
-        .and_then(|value| value.trim().parse().ok())
-        .map_or(DEFAULT_PARALLEL, |n: usize| n.clamp(1, MAX_PARALLEL))
+/// The "images at once" setting (`MTG_ART_PARALLEL`; 1 to 8, default 2).
+pub fn parallel_from_settings() -> usize {
+    (crate::settings::get_u32(crate::settings::Key::ArtParallel) as usize).clamp(1, MAX_PARALLEL)
 }
 
 /// Where an item is.

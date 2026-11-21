@@ -9,8 +9,9 @@
 //! Codex's JSONL events hold whole messages, not deltas, so each message
 //! streams into the panel when it is done.
 //!
-//! `MTG_CODEX_MODEL` picks the model (default: Codex's own configured
-//! default); `MTG_CODEX_BIN` the executable.
+//! The Codex model setting picks the model (default: Codex's own
+//! configured default), the codex executable setting the executable
+//! (`MTG_CODEX_MODEL`, `MTG_CODEX_BIN`; [`crate::settings`]).
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::path::{Path, PathBuf};
@@ -44,16 +45,13 @@ impl CodexCliBackend {
     /// The backend, if a `codex` executable can be found.
     pub fn detect() -> Option<Self> {
         let bin = find_codex()?;
-        let model = std::env::var("MTG_CODEX_MODEL")
-            .ok()
-            .map(|model| model.trim().to_string())
-            .filter(|model| !model.is_empty());
+        let model = crate::settings::get_opt(crate::settings::Key::CodexModel);
         Some(Self { name: format!("Codex CLI · {}", model.as_deref().unwrap_or("default")), bin, model })
     }
 }
 
 pub(crate) fn find_codex() -> Option<PathBuf> {
-    crate::find_bin::find("MTG_CODEX_BIN", "codex", &KNOWN_PLACES)
+    crate::find_bin::find(crate::settings::Key::CodexBin, "codex", &KNOWN_PLACES)
 }
 
 impl AgentBackend for CodexCliBackend {

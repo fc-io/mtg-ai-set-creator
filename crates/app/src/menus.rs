@@ -8,7 +8,7 @@ use crate::recent::RecentSets;
 use crate::workspace::{
     ActivateNextTab, ActivatePreviousTab, CloseActiveTab, EjectTemplate, ExportCardImages, ExportCockatrice,
     FocusAgent, GenerateMissingArt, NewCard, NewSet, OpenArchive, OpenFolder, OpenHistory, OpenPickOrder,
-    OpenRecentSet, Print, Quit, ResetZoom, SwitchSet, ToggleCardSidebar, ToggleCardView, ToggleLeftDock,
+    OpenRecentSet, OpenSettings, Print, Quit, ResetZoom, SwitchSet, ToggleCardSidebar, ToggleCardView, ToggleLeftDock,
     ToggleRightDock, ZoomIn, ZoomOut,
 };
 
@@ -44,7 +44,11 @@ fn menus(recent: &RecentSets) -> Vec<Menu> {
     vec![
         Menu {
             name: crate::APP_NAME.into(),
-            items: vec![MenuItem::action(format!("Quit {}", crate::APP_NAME), Quit)],
+            items: vec![
+                MenuItem::action("Settings…", OpenSettings),
+                MenuItem::separator(),
+                MenuItem::action(format!("Quit {}", crate::APP_NAME), Quit),
+            ],
             disabled: false,
         },
         Menu {

@@ -30,17 +30,14 @@ impl MfluxBackend {
     /// The backend, if `mflux-generate` is installed.
     pub fn detect() -> Option<Self> {
         let bin = find()?;
-        let model = std::env::var("MTG_MFLUX_MODEL")
-            .ok()
-            .filter(|model| !model.trim().is_empty())
-            .unwrap_or_else(|| "schnell".into());
-        let steps = std::env::var("MTG_MFLUX_STEPS").ok().and_then(|steps| steps.trim().parse().ok()).unwrap_or(4);
+        let model = crate::settings::get(crate::settings::Key::MfluxModel);
+        let steps = crate::settings::get_u32(crate::settings::Key::MfluxSteps);
         Some(Self { name: format!("mflux {model} (local)"), bin, model, steps })
     }
 }
 
-fn find() -> Option<PathBuf> {
-    crate::find_bin::find("MTG_MFLUX_BIN", "mflux-generate", &KNOWN_PLACES)
+pub(crate) fn find() -> Option<PathBuf> {
+    crate::find_bin::find(crate::settings::Key::MfluxBin, "mflux-generate", &KNOWN_PLACES)
 }
 
 /// The arguments for one image.

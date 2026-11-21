@@ -1,7 +1,7 @@
 //! The OpenAI Images API: `POST /v1/images/generations` with `gpt-image-1`
-//! (`MTG_OPENAI_IMAGE_MODEL` picks another, such as `gpt-image-1-mini`), at
+//! (the OpenAI model setting, `MTG_OPENAI_IMAGE_MODEL`, picks another, such as `gpt-image-1-mini`), at
 //! the size nearest the art window (1536 × 1024 for M15 cards), quality
-//! `MTG_ART_QUALITY` (`low`, `medium`, the default, or `high`). Needs
+//! setting (`MTG_ART_QUALITY`) (`low`, `medium`, the default, or `high`). Needs
 //! `OPENAI_API_KEY` ([`super::keys`]). The images come back as base64 PNGs.
 
 use anyhow::{Context as _, anyhow, bail};
@@ -13,7 +13,6 @@ use serde_json::{Value, json};
 use super::{ArtBackend, ArtRequest, GeneratedImage, keys, process};
 
 const URL: &str = "https://api.openai.com/v1/images/generations";
-const DEFAULT_MODEL: &str = "gpt-image-1";
 
 pub struct OpenAiBackend {
     model: String,
@@ -25,18 +24,10 @@ impl OpenAiBackend {
     /// The backend, if there is an API key.
     pub fn detect() -> Option<Self> {
         keys::get("OPENAI_API_KEY")?;
-        let model = env_or("MTG_OPENAI_IMAGE_MODEL", DEFAULT_MODEL);
-        let quality = env_or("MTG_ART_QUALITY", "medium");
+        let model = crate::settings::get(crate::settings::Key::OpenAiImageModel);
+        let quality = crate::settings::get(crate::settings::Key::ArtQuality);
         Some(Self { name: format!("OpenAI {model}"), model, quality })
     }
-}
-
-fn env_or(name: &str, default: &str) -> String {
-    std::env::var(name)
-        .ok()
-        .map(|value| value.trim().to_string())
-        .filter(|value| !value.is_empty())
-        .unwrap_or_else(|| default.to_string())
 }
 
 /// The supported size nearest `aspect`.

@@ -1,16 +1,16 @@
 //! Finding the CLIs the backends run (`codex`, `claude`, `mflux-generate`):
-//! a path in an environment variable, else the `PATH`, else the places they
-//! are often installed, for when the app is started from Finder or the Dock
-//! with a short `PATH`.
+//! a path in a setting (or its environment variable, [`crate::settings`]),
+//! else the `PATH`, else the places they are often installed, for when the
+//! app is started from Finder or the Dock with a short `PATH`.
 
 use std::path::PathBuf;
 
-/// The executable `name`: the file `env_var` names if it is set (else
+/// The executable `name`: the file the `setting` names if it is set (else
 /// nothing), or the first `name` on the `PATH` or in `known_places` (`~/`
 /// is the home folder). On Windows, `name.exe` and `name.cmd` (npm's shims)
 /// count too.
-pub fn find(env_var: &str, name: &str, known_places: &[&str]) -> Option<PathBuf> {
-    if let Some(bin) = std::env::var_os(env_var) {
+pub fn find(setting: crate::settings::Key, name: &str, known_places: &[&str]) -> Option<PathBuf> {
+    if let Some(bin) = crate::settings::get_opt(setting) {
         return Some(PathBuf::from(bin)).filter(|bin| bin.is_file());
     }
     let home = dirs::home_dir().unwrap_or_default();

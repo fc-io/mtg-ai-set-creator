@@ -123,7 +123,7 @@ impl Workspace {
                         cx.notify();
                     }
                 }),
-                TabItem::Image(_) | TabItem::Archive(_) | TabItem::Timeline(_) => {}
+                TabItem::Image(_) | TabItem::Archive(_) | TabItem::Timeline(_) | TabItem::Settings(_) => {}
             }
         }
         self.sync_pick_order(window, cx);

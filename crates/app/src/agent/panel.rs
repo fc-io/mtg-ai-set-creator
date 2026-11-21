@@ -91,6 +91,18 @@ impl AgentPanel {
         }
     }
 
+    /// The backend's name, as the header shows it.
+    pub fn backend_name(&self) -> String {
+        self.backend.name().to_string()
+    }
+
+    /// Answers from now on with `backend` (the settings changed); an
+    /// answer under way finishes with the one it started with.
+    pub fn set_backend(&mut self, backend: Arc<dyn AgentBackend>, cx: &mut Context<Self>) {
+        self.backend = backend;
+        cx.notify();
+    }
+
     pub fn focus(&self, window: &mut Window, cx: &mut Context<Self>) {
         self.composer.update(cx, |composer, cx| composer.focus(window, cx));
     }

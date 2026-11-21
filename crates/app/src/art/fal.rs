@@ -1,4 +1,5 @@
-//! fal.ai's Flux: `POST https://fal.run/<model>` (`MTG_FAL_MODEL`, default
+//! fal.ai's Flux: `POST https://fal.run/<model>` (the fal.ai model setting,
+//! `MTG_FAL_MODEL`; default
 //! `fal-ai/flux/dev`; `fal-ai/flux/schnell` is cheaper and faster) with the
 //! art window's shape as a custom `image_size`, then the images fetched
 //! from the URLs in the answer. Needs `FAL_KEY` ([`super::keys`]).
@@ -10,8 +11,6 @@ use serde_json::{Value, json};
 
 use super::{ArtBackend, ArtRequest, GeneratedImage, keys, process, size_for};
 
-const DEFAULT_MODEL: &str = "fal-ai/flux/dev";
-
 pub struct FalBackend {
     model: String,
     name: String,
@@ -21,11 +20,7 @@ impl FalBackend {
     /// The backend, if there is a key.
     pub fn detect() -> Option<Self> {
         keys::get("FAL_KEY")?;
-        let model = std::env::var("MTG_FAL_MODEL")
-            .ok()
-            .map(|model| model.trim().trim_matches('/').to_string())
-            .filter(|model| !model.is_empty())
-            .unwrap_or_else(|| DEFAULT_MODEL.to_string());
+        let model = crate::settings::get(crate::settings::Key::FalModel).trim_matches('/').to_string();
         Some(Self { name: format!("fal.ai {}", model.trim_start_matches("fal-ai/")), model })
     }
 }

@@ -20,7 +20,7 @@ pub struct LayoutOverlay {
 impl Global for LayoutOverlay {}
 
 pub fn init(cx: &mut App) {
-    let on = std::env::var("MTG_DEBUG_OVERLAY").is_ok_and(|value| value != "0" && !value.is_empty());
+    let on = crate::settings::get_bool(crate::settings::Key::LayoutOverlay);
     cx.set_global(LayoutOverlay { on, opacity: 0.5 });
 }
 

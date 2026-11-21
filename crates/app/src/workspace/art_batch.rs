@@ -82,7 +82,7 @@ impl Workspace {
             return;
         }
         let missing = art_missing::cards_without_art(&self.root(cx));
-        let parallel = self.batch.run.as_ref().map_or_else(batch::parallel_from_env, |run| run.batch.parallel);
+        let parallel = self.batch.run.as_ref().map_or_else(batch::parallel_from_settings, |run| run.batch.parallel);
         let prompts =
             if missing.iter().any(|item| !item.has_prompt) { PromptChoice::Agent } else { PromptChoice::FromCard };
         self.batch.confirm = Some(Confirm { missing, parallel, prompts });

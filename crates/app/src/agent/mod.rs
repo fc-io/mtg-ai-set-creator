@@ -125,12 +125,18 @@ pub trait AgentBackend: Send + Sync + 'static {
     fn reply(&self, request: AgentRequest) -> BoxFuture<'static, anyhow::Result<AgentReply>>;
 }
 
-/// The backend to use: `MTG_AGENT` (`codex`, `claude` or `stub`) forces
-/// one; otherwise the Codex CLI when `codex` is installed, else the Claude
-/// CLI when `claude` is, else the stub. A forced CLI that isn't installed
-/// falls back to the stub.
+/// The agent backend's name, for the Settings tab.
+pub struct AgentBackendName(pub gpui_kit::SharedString);
+
+impl gpui_kit::Global for AgentBackendName {}
+
+/// The backend to use: the agent backend setting (`codex`, `claude` or
+/// `stub`; `MTG_AGENT` overrides it, [`crate::settings`]) forces one;
+/// otherwise (`auto`) the Codex CLI when `codex` is installed, else the
+/// Claude CLI when `claude` is, else the stub. A forced CLI that isn't
+/// installed falls back to the stub.
 pub fn choose_backend() -> Arc<dyn AgentBackend> {
-    let wanted = std::env::var("MTG_AGENT").unwrap_or_default().trim().to_lowercase();
+    let wanted = crate::settings::get(crate::settings::Key::AgentBackend).trim().to_lowercase();
     let codex = || codex_cli::CodexCliBackend::detect().map(|b| Arc::new(b) as Arc<dyn AgentBackend>);
     let claude = || claude_cli::ClaudeCliBackend::detect().map(|b| Arc::new(b) as Arc<dyn AgentBackend>);
     let found = match wanted.as_str() {
@@ -138,14 +144,14 @@ pub fn choose_backend() -> Arc<dyn AgentBackend> {
         "codex" => codex(),
         "claude" => claude(),
         other => {
-            if !other.is_empty() {
-                eprintln!("MTG_AGENT={other} isn't codex, claude or stub; picking one");
+            if !other.is_empty() && other != "auto" {
+                eprintln!("agent backend {other} isn't codex, claude or stub; picking one");
             }
             codex().or_else(claude)
         }
     };
     if found.is_none() && (wanted == "codex" || wanted == "claude") {
-        eprintln!("MTG_AGENT={wanted}, but no `{wanted}` executable was found; using the stub");
+        eprintln!("agent backend {wanted}, but no `{wanted}` executable was found; using the stub");
     }
     found.unwrap_or_else(|| Arc::new(stub::StubBackend))
 }

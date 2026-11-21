@@ -100,6 +100,7 @@ pub static COMMANDS: &[Command] = &[
     command("View: Close Tab", When::Always, || Box::new(CloseActiveTab)),
     command("View: Toggle Layout Overlay", When::Card, || Box::new(ToggleLayoutOverlay)),
     // App
+    command("App: Settings", When::Always, || Box::new(OpenSettings)),
     command("App: Quit", When::Always, || Box::new(Quit)),
 ];
 

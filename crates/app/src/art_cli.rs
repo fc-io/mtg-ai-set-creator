@@ -65,7 +65,7 @@ fn try_run(args: &[String]) -> anyhow::Result<()> {
 fn run_missing(args: &[String]) -> anyhow::Result<()> {
     let mut root = None;
     let mut dry_run = false;
-    let mut parallel = batch::parallel_from_env();
+    let mut parallel = batch::parallel_from_settings();
     let mut args = args.iter();
     while let Some(arg) = args.next() {
         match arg.as_str() {

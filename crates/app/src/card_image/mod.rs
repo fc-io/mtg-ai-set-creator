@@ -369,10 +369,10 @@ impl Job {
 
 static START: std::sync::LazyLock<Instant> = std::sync::LazyLock::new(Instant::now);
 
-/// Whether `MTG_RENDER_LOG` is set: then the cache says what it draws
-/// and how long it takes, on stderr.
+/// Whether the render log setting is on (`MTG_RENDER_LOG`): then the cache
+/// says what it draws and how long it takes, on stderr.
 pub fn logging() -> bool {
-    std::env::var_os("MTG_RENDER_LOG").is_some()
+    crate::settings::get_bool(crate::settings::Key::RenderLog)
 }
 
 /// A line of the render log, stamped with the time since the first.
