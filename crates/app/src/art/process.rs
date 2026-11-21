@@ -190,7 +190,9 @@ pub async fn get(url: &str) -> anyhow::Result<Vec<u8>> {
 mod tests {
     use super::*;
 
+    // These two run `cat`, `sh` and `sleep`, which Windows lacks.
     #[test]
+    #[cfg(unix)]
     fn collects_output_and_reports_failures() {
         let out = futures::executor::block_on(run(Command::new("cat"), b"hello".to_vec())).unwrap();
         assert_eq!(out, b"hello");
@@ -201,6 +203,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
     fn kills_what_runs_too_long() {
         let mut slow = Command::new("sleep");
         slow.arg("30");
