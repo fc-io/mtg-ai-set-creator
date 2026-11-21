@@ -80,9 +80,19 @@ fn parse_action(context: &AgentContext, action: &Value) -> anyhow::Result<Option
         "update_card" => {
             let path = card_path(context, filename)?;
             let toml = toml.ok_or_else(|| anyhow!("update_card {filename} without toml"))?;
-            Card::from_toml(toml)
+            let mut card = Card::from_toml(toml)
                 .with_context(|| format!("The new text for {filename} isn't valid TOML"))?;
-            let text = format!("{}\n", toml.trim_end());
+            let mut text = format!("{}\n", toml.trim_end());
+            // Models sometimes drop the art path when rewriting a card; the
+            // picture shouldn't go with it.
+            let old_art = current_text(context, &path)
+                .ok()
+                .and_then(|old| Card::from_toml(&old).ok())
+                .and_then(|old| old.art);
+            if card.art.is_none() && old_art.is_some() {
+                card.art = old_art;
+                text = card.to_toml();
+            }
             Ok(changed(context, path, text))
         }
         "set_fields" => {
@@ -180,7 +190,7 @@ mod tests {
         std::fs::create_dir_all(&cards).unwrap();
         std::fs::write(
             cards.join("ember_hound.toml"),
-            "name = \"Ember Hound\"\nmana_cost = \"{1}{R}\"\n# a note\nwatermark = \"x\"\n",
+            "name = \"Ember Hound\"\nmana_cost = \"{1}{R}\"\nart = \"art/hound.png\"\n# a note\nwatermark = \"x\"\n",
         )
         .unwrap();
         let context = AgentContext {
@@ -222,7 +232,8 @@ mod tests {
         assert!(!text.contains("mana_cost"));
         assert!(text.contains("watermark"), "unknown fields are kept: {text}");
         let AgentAction::UpdateCard { text, .. } = &reply.actions[2] else { panic!() };
-        assert_eq!(text, "name = \"Ember Hound\"\npower = \"3\"\n");
+        assert!(text.contains("power = \"3\""));
+        assert!(text.contains("art = \"art/hound.png\""), "the art path is kept: {text}");
     }
 
     #[test]
