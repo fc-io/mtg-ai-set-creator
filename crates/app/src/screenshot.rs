@@ -12,6 +12,8 @@
 //! - `click:<XxY>`, `rclick:<XxY>`, `mclick:<XxY>` click a button,
 //! - `scroll:<dy>` scrolls by `dy` points at the mouse (negative: down),
 //! - `shot:<path.png>` renders the current frame offscreen and saves it,
+//! - `bench:<n>` scrolls 120 points down at the mouse and draws, `n` times,
+//!   and prints the draw times (mean, 95th percentile, max),
 //! - `open:<path>` opens a file of the project, relative to its folder,
 //! - `type:<text>` types text into the focused input, `_` pressing enter,
 //! - `info` prints the window's bounds and scale factor,
@@ -119,6 +121,32 @@ pub fn run_script(window: AnyWindowHandle, workspace: Entity<crate::workspace::W
                     dispatch(window, mouse_down(at, button), cx);
                     dispatch(window, mouse_up(at, button), cx);
                     cursor = at;
+                }
+                ("bench", _) => {
+                    // Scrolls 120 points at the mouse and draws, `n` times.
+                    let frames: usize = arg.parse().unwrap_or(60);
+                    let mut times = Vec::with_capacity(frames);
+                    for _ in 0..frames {
+                        let event = ScrollWheelEvent {
+                            position: cursor,
+                            delta: ScrollDelta::Pixels(point(px(0.), px(-120.))),
+                            modifiers: Modifiers::default(),
+                            touch_phase: TouchPhase::Moved,
+                        };
+                        dispatch(window, event.to_platform_input(), cx);
+                        let start = std::time::Instant::now();
+                        cx.update_window(window, |_, window, cx| {
+                            window.refresh();
+                            window.draw(cx).clear(cx);
+                        })
+                        .ok();
+                        times.push(start.elapsed().as_secs_f64() * 1000.);
+                    }
+                    times.sort_by(f64::total_cmp);
+                    let mean = times.iter().sum::<f64>() / times.len().max(1) as f64;
+                    let p95 = times.get(times.len() * 95 / 100).copied().unwrap_or_default();
+                    let max = times.last().copied().unwrap_or_default();
+                    eprintln!("screenshot: bench {frames} frames: mean {mean:.1} ms, p95 {p95:.1} ms, max {max:.1} ms");
                 }
                 ("shot", _) => {
                     let path = arg.to_string();

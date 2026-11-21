@@ -31,6 +31,8 @@ actions!(
         AgentMakeVariant,
         RenumberCards,
         FillSkeletonGaps,
+        ClearOverviewFilters,
+        FocusOverviewFilter,
     ]
 );
 
@@ -53,7 +55,18 @@ impl Workspace {
     /// What the active tab is, for which commands apply.
     fn command_scope(&self, cx: &App) -> Scope {
         let card = self.active_card_tab().map(|tab| tab.read(cx));
-        Scope { card: card.is_some_and(|tab| tab.is_card()), zoomable: card.is_some_and(|tab| tab.zooms()) }
+        Scope {
+            card: card.is_some_and(|tab| tab.is_card()),
+            zoomable: card.is_some_and(|tab| tab.zooms()),
+            overview: self.active_overview().is_some(),
+        }
+    }
+
+    fn active_overview(&self) -> Option<Entity<SetOverview>> {
+        match self.tabs.get(self.active)? {
+            TabItem::Overview(overview) => Some(overview.clone()),
+            _ => None,
+        }
     }
 
     pub(super) fn toggle_command_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -148,6 +161,19 @@ impl Workspace {
             .on_action(cx.listener(|this, _: &GoToFile, w, cx| this.toggle_go_to_file(w, cx)))
             .on_action(cx.listener(|this, _: &RenumberCards, w, cx| this.renumber_cards(w, cx)))
             .on_action(cx.listener(|this, _: &FillSkeletonGaps, w, cx| this.fill_skeleton_gaps(w, cx)))
+            .on_action(cx.listener(|this, _: &ClearOverviewFilters, w, cx| {
+                if let Some(overview) = this.active_overview() {
+                    overview.update(cx, |overview, cx| overview.clear_filter(w, cx));
+                }
+            }))
+            .on_action(cx.listener(|this, _: &FocusOverviewFilter, w, cx| {
+                if this.active_overview().is_none() {
+                    this.open_overview(w, cx);
+                }
+                if let Some(overview) = this.active_overview() {
+                    overview.update(cx, |overview, cx| overview.focus_filter(w, cx));
+                }
+            }))
             .on_action(cx.listener(|this, _: &DuplicateCard, w, cx| this.on_active_card(CardCommand::Duplicate, w, cx)))
             .on_action(cx.listener(|this, _: &RenameCard, w, cx| this.on_active_card(CardCommand::Rename, w, cx)))
             .on_action(cx.listener(|this, _: &ArchiveCard, w, cx| this.on_active_card(CardCommand::Delete, w, cx)))
@@ -183,14 +209,6 @@ impl Workspace {
                 .on_mouse_down(MouseButton::Left, cx.listener(|this, _, window, cx| this.close_palette(window, cx)))
                 .child(div().on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()).child(view)),
         )
-    }
-
-    /// Opens the picker with `query` typed (screenshots).
-    #[cfg(feature = "screenshot")]
-    pub fn type_in_palette(&mut self, query: &str, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(open) = &self.palette {
-            open.view.update(cx, |view, cx| view.set_query(query, window, cx));
-        }
     }
 }
 

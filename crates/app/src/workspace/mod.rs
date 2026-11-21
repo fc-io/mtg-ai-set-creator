@@ -44,10 +44,11 @@ pub use export::{ExportCardImages, ExportCockatrice};
 pub use new_set::{EjectTemplate, NewSet};
 pub use palette::{
     AddArtVersion, AgentArtPromptAndArt, AgentBalanceCheck, AgentFixLints, AgentMakeVariant, AgentSuggestArtPrompt,
-    AgentWriteFlavorText, ArchiveCard, DuplicateCard, ExportCardImage, FillSkeletonGaps, GenerateCardArt, GoToFile,
-    RenameCard, RenumberCards, ToggleCommandPalette,
+    AgentWriteFlavorText, ArchiveCard, ClearOverviewFilters, DuplicateCard, ExportCardImage, FillSkeletonGaps,
+    FocusOverviewFilter, GenerateCardArt, GoToFile, RenameCard, RenumberCards, ToggleCommandPalette,
 };
 pub use pick_order::{OpenPickOrder, Print};
+pub use session::{load_overview_filter, save_overview_filter};
 pub use settings::OpenSettings;
 pub use switcher::{OpenRecentSet, SwitchSet, register_window};
 pub use timeline::OpenHistory;
@@ -357,7 +358,7 @@ impl Workspace {
             self.activate(ix, window, cx);
             return;
         }
-        let overview = cx.new(|cx| SetOverview::new(self.project.clone(), cx));
+        let overview = cx.new(|cx| SetOverview::new(self.project.clone(), window, cx));
         self._subscriptions.push(cx.subscribe_in(&overview, window, |this, _, event: &OverviewEvent, window, cx| {
             match event {
                 OverviewEvent::Open(path) => this.open_path(path.clone(), window, cx),

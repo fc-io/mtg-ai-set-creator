@@ -1,8 +1,10 @@
 //! The tabs open in a set, kept in `<set>/.mtg/session.toml` so the next
-//! launch opens them again (and nothing when there were none).
+//! launch opens them again (and nothing when there were none), and the
+//! set overview's filter (`[overview]`, `card::filter`).
 
 use std::path::{Path, PathBuf};
 
+use card::filter::CardFilter;
 use serde::{Deserialize, Serialize};
 
 use super::*;
@@ -18,6 +20,21 @@ pub(super) struct Session {
     pub tabs: Vec<String>,
     #[serde(default)]
     pub active: usize,
+    /// The set overview's filter and sort.
+    #[serde(default, skip_serializing_if = "CardFilter::is_default_filter")]
+    pub overview: CardFilter,
+}
+
+/// The overview filter the set had last time.
+pub fn load_overview_filter(root: &Path) -> CardFilter {
+    Session::load(root).overview
+}
+
+/// Keeps the overview's filter, leaving the tabs as they are.
+pub fn save_overview_filter(root: &Path, filter: &CardFilter) {
+    let mut session = Session::load(root);
+    session.overview = filter.clone();
+    session.save(root);
 }
 
 fn session_path(root: &Path) -> PathBuf {
@@ -60,7 +77,8 @@ impl Workspace {
                 path.to_string_lossy().replace('\\', "/")
             })
             .collect();
-        Session { tabs, active: self.active }
+        // The overview keeps its filter itself.
+        Session { tabs, active: self.active, overview: Session::load(&root).overview }
     }
 
     /// Writes the open tabs to `session.toml`, unless they are being
@@ -101,13 +119,17 @@ impl Workspace {
 
 #[cfg(test)]
 mod tests {
-    use super::Session;
+    use super::{CardFilter, Session};
 
     #[test]
     fn round_trips_and_defaults_to_nothing_open() {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(Session::load(dir.path()), Session::default());
-        let session = Session { tabs: vec!["cards/serra_angel.toml".into(), "set.toml".into()], active: 1 };
+        let session = Session {
+            tabs: vec!["cards/serra_angel.toml".into(), "set.toml".into()],
+            active: 1,
+            overview: CardFilter { colors: "U".into(), ..Default::default() },
+        };
         session.save(dir.path());
         assert!(dir.path().join(".mtg/session.toml").is_file());
         assert_eq!(Session::load(dir.path()), session);

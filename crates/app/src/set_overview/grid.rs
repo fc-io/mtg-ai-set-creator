@@ -1,0 +1,153 @@
+//! The overview's scrolling content as a GPUI `list`: the header and
+//! panels as the first item, then one item per row of cards. Only the
+//! items in view (and a screen's worth around them) are laid out and
+//! drawn, so a set of hundreds of cards scrolls as quickly as a small one.
+//! How many cards fit in a row follows the list's width; the filter bar
+//! ([`super::filter_bar`]) stays above it.
+
+use gpui_kit::*;
+
+use super::{CARD_WIDTH, OverviewEvent, SetOverview, lint_badge};
+use crate::theme;
+
+/// The padding around a card (`p_1`) and the gap between cards (`gap_3`).
+const CARD_PADDING: Pixels = px(4.);
+const GAP: Pixels = px(12.);
+/// The grid's padding left and right (`px_6`).
+const SIDE: Pixels = px(24.);
+
+/// How many cards fit across `width`.
+fn columns_for(width: Pixels) -> usize {
+    let cell = CARD_WIDTH + CARD_PADDING * 2.;
+    let usable = width - SIDE * 2. + GAP;
+    ((usable / (cell + GAP)).floor() as usize).max(1)
+}
+
+impl SetOverview {
+    /// The list's items: the header, then the rows (or one for "no cards").
+    fn list_len(&self) -> usize {
+        1 + self.shown.len().div_ceil(self.columns.max(1)).max(1)
+    }
+
+    /// Tells the list how many items there are now; to the first row of
+    /// cards when the filter changed (the header is a screen tall), else
+    /// keeping the scroll position.
+    pub(super) fn sync_list(&mut self, to_cards: bool) {
+        let len = self.list_len();
+        if to_cards {
+            self.list.reset(len);
+            self.list.scroll_to(ListOffset { item_ix: 1, offset_in_item: px(0.) });
+        } else {
+            let old = self.list.item_count();
+            // The header stays; the rows after it are new.
+            self.list.splice(1.min(old)..old, len - 1.min(old));
+        }
+    }
+
+    fn render_item(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let colors = theme::colors(cx);
+        if ix == 0 {
+            let header = self.render_header(cx);
+            let panels = self.render_panels(cx);
+            return div().flex().flex_col().child(header).child(panels).into_any_element();
+        }
+        let columns = self.columns.max(1);
+        let start = (ix - 1) * columns;
+        let end = (start + columns).min(self.shown.len());
+        if start >= end {
+            let message = if !self.loaded {
+                "Reading cards…"
+            } else if self.cards.is_empty() {
+                "No cards yet — ⌘N makes one."
+            } else {
+                "No card matches the filter."
+            };
+            return div().px_6().py_4().text_color(colors.text_placeholder).child(message).into_any_element();
+        }
+        let (set, root) = {
+            let project = self.project.read(cx);
+            (project.set.clone(), project.root.clone())
+        };
+        let last = end == self.shown.len();
+        let cards: Vec<AnyElement> = (start..end)
+            .filter_map(|card_ix| {
+                let path = self.shown[card_ix].clone();
+                let cached = self.cards.get(&path)?;
+                let slot = format!("overview:{}", path.display());
+                let image = crate::card_image::view(&cached.card, &set, &root, CARD_WIDTH, slot, window, cx);
+                Some(
+                    div()
+                        .id(("overview-card", card_ix))
+                        .relative()
+                        .p_1()
+                        .rounded(px(10.))
+                        .hover(|el| el.bg(colors.ghost_element_hover))
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |_, _, _, cx| cx.emit(OverviewEvent::Open(path.clone()))))
+                        .child(image)
+                        .children(lint_badge(&cached.lints, &colors))
+                        .into_any_element(),
+                )
+            })
+            .collect();
+        div()
+            .flex()
+            .flex_row()
+            .items_start()
+            .gap(GAP)
+            .px(SIDE)
+            .pt(if ix == 1 { SIDE } else { px(0.) })
+            .pb(if last { SIDE } else { GAP })
+            .children(cards)
+            .into_any_element()
+    }
+}
+
+impl Render for SetOverview {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = theme::colors(cx);
+        // The width the list had last frame; before the first, a guess.
+        let mut width = self.list.viewport_bounds().size.width;
+        if width <= px(0.) {
+            width = window.viewport_size().width * 0.55;
+        }
+        let columns = columns_for(width);
+        if columns != self.columns {
+            self.columns = columns;
+            self.sync_list(false);
+            if self.list.viewport_bounds().size.width <= px(0.) {
+                // Draw again once the list knows its width.
+                cx.on_next_frame(window, |_, _, cx| cx.notify());
+            }
+        }
+        // The header changes height (goals, "Show all" lints): measure it
+        // again each frame; it's one item.
+        self.list.remeasure_items(0..1);
+        let filter_bar = self.render_filter_bar(cx);
+        div().id("set-overview").size_full().flex().flex_col().bg(colors.editor_background).child(filter_bar).child(
+            div().flex_1().min_h_0().child(
+                list(self.list.clone(), cx.processor(|this, ix, window, cx| this.render_item(ix, window, cx)))
+                    .size_full(),
+            ),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{columns_for, px};
+
+    #[test]
+    fn columns_fit_the_width() {
+        // 24 + 184 + 24: one card; each more needs 196.
+        assert_eq!(columns_for(px(100.)), 1);
+        assert_eq!(columns_for(px(232.)), 1);
+        assert_eq!(columns_for(px(428.)), 2);
+        assert_eq!(columns_for(px(427.)), 1);
+        assert_eq!(columns_for(px(1000.)), padded(1000.));
+    }
+
+    fn padded(width: f32) -> usize {
+        ((width - 48. + 12.) / 196.).floor() as usize
+    }
+}

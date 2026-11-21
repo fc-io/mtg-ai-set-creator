@@ -2,13 +2,17 @@
 //! against its targets ([`header`]), the colour × rarity skeleton, the
 //! common curves, the archetypes and every lint ([`panels`]), and every
 //! card as a small preview in collector-number order, badged with its
-//! lints. Clicking a card opens its tab.
+//! lints. Clicking a card opens its tab. A filter bar over it all
+//! ([`filter_bar`], `card::filter`) narrows and sorts the cards; the grid
+//! draws only the rows in view ([`grid`]), so large sets stay quick.
 //!
 //! The cards are cached, each with its lints: the workspace passes on the
 //! watcher's paths ([`SetOverview::files_changed`]) and only the card files
 //! named are read and linted again, off the UI thread.
 
+mod filter_bar;
 mod goals;
+mod grid;
 mod header;
 mod panels;
 
@@ -16,10 +20,11 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use card::design::Report;
+use card::filter::{CardFilter, Facts};
 use card::lint::{self, Lint};
 use card::stats::{self, SetStats};
 use card::{Card, project as files};
-use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::*;
 
 use crate::project::Project;
@@ -53,6 +58,18 @@ pub enum OverviewEvent {
 pub(super) struct Cached {
     pub card: Card,
     pub lints: Vec<Lint>,
+    /// No real art yet (`card::art_missing::needs_art`).
+    pub needs_art: bool,
+}
+
+impl Cached {
+    fn facts(&self) -> Facts {
+        Facts {
+            worst: self.lints.first().map(|lint| lint.severity),
+            warnings: self.lints.iter().any(|lint| lint.severity == lint::Severity::Warn),
+            needs_art: self.needs_art,
+        }
+    }
 }
 
 /// What to read again.
@@ -80,16 +97,45 @@ pub struct SetOverview {
     file_generation: HashMap<PathBuf, u64>,
     /// Show every lint in the lint list, not only the first few.
     pub(super) all_lints: bool,
-    _subscription: Subscription,
+    /// What the grid shows, kept in `.mtg/session.toml`, and its text box.
+    pub(super) filter: CardFilter,
+    filter_input: Entity<InputState>,
+    /// The paths the filter lets through, in its order.
+    pub(super) shown: Vec<PathBuf>,
+    /// The type words the filter bar offers (`card::filter::type_words`).
+    pub(super) type_words: Vec<&'static str>,
+    /// The scrolling list: the header and panels, then rows of cards.
+    list: ListState,
+    /// Cards per row, from the list's width.
+    columns: usize,
+    _subscriptions: Vec<Subscription>,
 }
 
 impl EventEmitter<OverviewEvent> for SetOverview {}
 
 impl SetOverview {
-    pub fn new(project: Entity<Project>, cx: &mut Context<Self>) -> Self {
-        let path = project.read(cx).root.join(TAB_FILE);
-        // `set.toml` changed: the targets may have.
-        let subscription = cx.observe(&project, |this: &mut Self, _, cx| this.rebuild(cx));
+    pub fn new(project: Entity<Project>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let root = project.read(cx).root.clone();
+        let path = root.join(TAB_FILE);
+        let filter = crate::workspace::load_overview_filter(&root);
+        let text = filter.text.clone();
+        let filter_input = cx.new(|cx| {
+            let mut input = InputState::new(window, cx).placeholder("Filter cards: name, type, rules…");
+            input.set_value(text, window, cx);
+            input
+        });
+        let subscriptions = vec![
+            // `set.toml` changed: the targets may have.
+            cx.observe(&project, |this: &mut Self, _, cx| this.rebuild(cx)),
+            cx.subscribe(&filter_input, |this: &mut Self, input, event: &InputEvent, cx| {
+                if let InputEvent::Change = event {
+                    let text = input.read(cx).value().to_string();
+                    if text != this.filter.text {
+                        this.change_filter(|filter| filter.text = text, cx);
+                    }
+                }
+            }),
+        ];
         let report = Report::of(&project.read(cx).set, std::iter::empty());
         let mut overview = Self {
             project,
@@ -103,7 +149,13 @@ impl SetOverview {
             all_generation: 0,
             file_generation: HashMap::new(),
             all_lints: false,
-            _subscription: subscription,
+            filter,
+            filter_input,
+            shown: Vec::new(),
+            type_words: card::filter::MAIN_TYPES.to_vec(),
+            list: ListState::new(1, ListAlignment::Top, px(600.)),
+            columns: 0,
+            _subscriptions: subscriptions,
         };
         overview.load(Load::All, cx);
         overview
@@ -180,7 +232,8 @@ impl SetOverview {
                         let mut lints = lint::lint(&card);
                         lints.extend(lint::art::card_art_lints(&root, &card));
                         lints.sort_by_key(|lint| lint.severity);
-                        Cached { lints, card }
+                        let needs_art = card::art_missing::needs_art(&root, &card);
+                        Cached { lints, card, needs_art }
                     });
                     (path, cached)
                 })
@@ -237,10 +290,53 @@ impl SetOverview {
         let mut order: Vec<PathBuf> = self.cards.keys().cloned().collect();
         order.sort_by_cached_key(|path| stats::collector_key(&self.cards[path].card));
         self.order = order;
-        let cards = self.order.iter().map(|path| &self.cards[path].card);
+        self.type_words = card::filter::type_words(self.cards.values().map(|cached| &cached.card));
+        self.apply_filter(false, cx);
+    }
+
+    /// Works out the cards shown, and the numbers for the whole set or, if
+    /// the filter says so, for the cards shown. `to_cards` (scrolls to the
+    /// cards) after the filter changed.
+    fn apply_filter(&mut self, to_cards: bool, cx: &mut Context<Self>) {
+        let mut shown: Vec<PathBuf> = self
+            .order
+            .iter()
+            .filter(|path| {
+                self.cards.get(*path).is_some_and(|cached| self.filter.matches(&cached.card, cached.facts()))
+            })
+            .cloned()
+            .collect();
+        shown.sort_by(|a, b| self.filter.compare(&self.cards[a].card, &self.cards[b].card));
+        self.shown = shown;
+        let counted = if self.filter.stats_filtered { &self.shown } else { &self.order };
+        let cards = counted.iter().map(|path| &self.cards[path].card);
         self.report = Report::of(&self.project.read(cx).set, cards.clone());
         self.stats = SetStats::of(cards);
+        self.sync_list(to_cards);
         cx.notify();
+    }
+
+    /// Changes the filter, shows its cards and remembers it for the set.
+    pub(super) fn change_filter(&mut self, change: impl FnOnce(&mut CardFilter), cx: &mut Context<Self>) {
+        let before = self.filter.clone();
+        change(&mut self.filter);
+        if self.filter == before {
+            return;
+        }
+        crate::workspace::save_overview_filter(&self.project.read(cx).root, &self.filter);
+        self.apply_filter(true, cx);
+    }
+
+    /// Clears the filter, keeping the sort (the palette's "Overview: Clear
+    /// Filters" and the bar's ×).
+    pub fn clear_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.filter_input.update(cx, |input, cx| input.set_value("", window, cx));
+        self.change_filter(CardFilter::clear, cx);
+    }
+
+    /// Puts the cursor in the filter's text box.
+    pub fn focus_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.filter_input.update(cx, |input, cx| input.focus(window, cx));
     }
 
     /// The cards in collector-number order, with their lints.
@@ -273,51 +369,4 @@ fn lint_badge(lints: &[Lint], colors: &theme::ThemeColors) -> Option<Div> {
             .text_color(hsla(0., 0., 0.08, 1.))
             .child(lints.len().to_string()),
     )
-}
-
-impl Render for SetOverview {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let colors = theme::colors(cx);
-        let header = self.render_header(cx);
-        let panels = self.render_panels(cx);
-        let (set, root) = {
-            let project = self.project.read(cx);
-            (project.set.clone(), project.root.clone())
-        };
-        let cards: Vec<_> = self
-            .cards_in_order()
-            .enumerate()
-            .map(|(ix, (path, cached))| {
-                let slot = format!("overview:{}", path.display());
-                let image = crate::card_image::view(&cached.card, &set, &root, CARD_WIDTH, slot, window, cx);
-                let path = path.clone();
-                div()
-                    .id(("overview-card", ix))
-                    .relative()
-                    .p_1()
-                    .rounded(px(10.))
-                    .hover(|el| el.bg(colors.ghost_element_hover))
-                    .cursor_pointer()
-                    .on_click(cx.listener(move |_, _, _, cx| cx.emit(OverviewEvent::Open(path.clone()))))
-                    .child(image)
-                    .children(lint_badge(&cached.lints, &colors))
-            })
-            .collect();
-        let empty = cards.is_empty();
-        let loaded = self.loaded;
-        div()
-            .id("set-overview")
-            .size_full()
-            .overflow_y_scroll()
-            .bg(colors.editor_background)
-            .child(header)
-            .child(panels)
-            .child(div().flex().flex_row().flex_wrap().gap_3().p_6().children(cards).when(empty, |el| {
-                el.text_color(colors.text_placeholder).child(if loaded {
-                    "No cards yet — ⌘N makes one."
-                } else {
-                    "Reading cards…"
-                })
-            }))
-    }
 }

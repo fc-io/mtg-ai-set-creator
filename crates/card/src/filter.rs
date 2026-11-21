@@ -202,6 +202,12 @@ impl CardFilter {
         plain == CardFilter::default()
     }
 
+    /// Whether it is the default in every part, the sort and stats choice
+    /// too (to leave it out of `session.toml`).
+    pub fn is_default_filter(&self) -> bool {
+        *self == CardFilter::default()
+    }
+
     /// Clears what filters, keeping the sort and stats choice.
     pub fn clear(&mut self) {
         *self = CardFilter { sort: self.sort, stats_filtered: self.stats_filtered, ..CardFilter::default() };

@@ -113,13 +113,6 @@ impl Palette {
         }
     }
 
-    /// Types `text` into the query, as if typed (screenshots, tests).
-    #[cfg_attr(not(feature = "screenshot"), allow(dead_code))]
-    pub fn set_query(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
-        self.query.update(cx, |query, cx| query.set_value(text.to_string(), window, cx));
-        self.filter(cx);
-    }
-
     fn filter(&mut self, cx: &mut Context<Self>) {
         let query = self.query.read(cx).value().to_string();
         self.rows = rank(&self.items, &query);

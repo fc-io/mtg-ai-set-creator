@@ -23,6 +23,8 @@ pub enum When {
     Card,
     /// The active tab zooms: a card's preview or the print preview.
     Zoomable,
+    /// The active tab is the set overview.
+    Overview,
 }
 
 /// What the palette knows of the window when it opens.
@@ -30,6 +32,7 @@ pub enum When {
 pub struct Scope {
     pub card: bool,
     pub zoomable: bool,
+    pub overview: bool,
 }
 
 impl When {
@@ -38,6 +41,7 @@ impl When {
             When::Always => true,
             When::Card => scope.card,
             When::Zoomable => scope.zoomable,
+            When::Overview => scope.overview,
         }
     }
 }
@@ -72,6 +76,9 @@ pub static COMMANDS: &[Command] = &[
     command("Set: Switch Set…", When::Always, || Box::new(SwitchSet)),
     command("Set: Open Set Folder…", When::Always, || Box::new(OpenFolder)),
     command("Set: New Set…", When::Always, || Box::new(NewSet)),
+    // Overview
+    command("Overview: Filter Cards…", When::Always, || Box::new(FocusOverviewFilter)),
+    command("Overview: Clear Filters", When::Overview, || Box::new(ClearOverviewFilters)),
     // Card
     command("Card: Toggle Preview / TOML", When::Card, || Box::new(ToggleCardView)),
     command("Card: Duplicate", When::Card, || Box::new(DuplicateCard)),
