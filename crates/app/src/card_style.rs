@@ -220,48 +220,92 @@ pub fn set_symbol(text: String, rarity: Rarity, w: Pixels) -> Div {
         .child(text)
 }
 
-/// The legendary crown: a raised band over the top of the frame, in the
-/// frame's colours with a bevel, behind the title bar.
-pub fn legendary_crown(frame: Frame, w: Pixels, border: Pixels) -> Div {
+/// The legendary crown: a crescent arc rising from behind the title bar
+/// into the border, in the frame's colours, with a filigree line along it
+/// and a curl at each end. `w` is the frame's width; `top` is where the
+/// title bar starts, below the frame's top.
+pub fn legendary_crown(frame: Frame, w: Pixels, top: Pixels) -> impl IntoElement {
     let (light, dark) = texture::frame_colors(frame);
-    let band = |width: f32, height: f32, top: Pixels| {
-        div()
-            .absolute()
-            .top(top)
-            .left(w * (0.5 - width / 2.))
-            .w(w * width)
-            .h(w * height)
-    };
-    div()
-        .absolute()
-        .top_0()
-        .left_0()
-        .size_full()
-        // The wide band and, over it, the crest in the middle.
-        .child(
-            band(0.84, 0.05, border - w * 0.026)
-                .rounded_t(w * 0.03)
-                .bg(linear_gradient(
-                    180.,
-                    linear_color_stop(hex(light), 0.),
-                    linear_color_stop(hex(dark), 1.),
-                ))
-                .border(w * 0.003)
-                .border_color(hexa(0x000000, 0.7))
-                .shadow(bevel(w * 0.004, 1.)),
-        )
-        .child(
-            band(0.36, 0.05, border - w * 0.04)
-                .rounded_t(w * 0.05)
-                .bg(linear_gradient(
-                    180.,
-                    linear_color_stop(hex(light), 0.),
-                    linear_color_stop(hex(dark), 1.),
-                ))
-                .border(w * 0.003)
-                .border_color(hexa(0x000000, 0.7))
-                .shadow(bevel(w * 0.004, 1.)),
-        )
+    canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            let x = |f: f32| bounds.origin.x + bounds.size.width * f;
+            let y = |dy: Pixels| bounds.origin.y + top + dy;
+            let feet = (0.16, 0.84);
+            // The crescent: its outer edge peaks in the border, its inner
+            // edge hides behind the title bar.
+            let crescent = |mut band: PathBuilder| {
+            band.move_to(point(x(feet.0), y(w * 0.012)));
+            band.cubic_bezier_to(
+                point(x(0.5), y(-w * 0.052)),
+                point(x(0.28), y(-w * 0.01)),
+                point(x(0.38), y(-w * 0.052)),
+            );
+            band.cubic_bezier_to(
+                point(x(feet.1), y(w * 0.012)),
+                point(x(0.62), y(-w * 0.052)),
+                point(x(0.72), y(-w * 0.01)),
+            );
+            band.cubic_bezier_to(
+                point(x(0.5), y(w * 0.004)),
+                point(x(0.68), y(w * 0.004)),
+                point(x(0.6), y(w * 0.004)),
+            );
+            band.cubic_bezier_to(
+                point(x(feet.0), y(w * 0.012)),
+                point(x(0.4), y(w * 0.004)),
+                point(x(0.32), y(w * 0.004)),
+            );
+            band.close();
+            band
+            };
+            if let Ok(path) = crescent(PathBuilder::fill()).build() {
+                window.paint_path(
+                    path,
+                    linear_gradient(
+                        180.,
+                        linear_color_stop(hex(light), 0.),
+                        linear_color_stop(hex(dark), 1.),
+                    ),
+                );
+            }
+            if let Ok(path) = crescent(PathBuilder::stroke(w * 0.003)).build() {
+                window.paint_path(path, hexa(0x000000, 0.75));
+            }
+            // The filigree: a fine light line inside the band, curling
+            // in at both ends.
+            let mut filigree = PathBuilder::stroke(w * 0.002);
+            filigree.move_to(point(x(0.25), y(-w * 0.004)));
+            filigree.cubic_bezier_to(
+                point(x(0.21), y(w * 0.002)),
+                point(x(0.23), y(-w * 0.012)),
+                point(x(0.2), y(-w * 0.008)),
+            );
+            filigree.move_to(point(x(0.25), y(-w * 0.004)));
+            filigree.cubic_bezier_to(
+                point(x(0.5), y(-w * 0.036)),
+                point(x(0.34), y(-w * 0.03)),
+                point(x(0.42), y(-w * 0.036)),
+            );
+            filigree.cubic_bezier_to(
+                point(x(0.75), y(-w * 0.004)),
+                point(x(0.58), y(-w * 0.036)),
+                point(x(0.66), y(-w * 0.03)),
+            );
+            filigree.cubic_bezier_to(
+                point(x(0.79), y(w * 0.002)),
+                point(x(0.77), y(-w * 0.012)),
+                point(x(0.8), y(-w * 0.008)),
+            );
+            if let Ok(path) = filigree.build() {
+                window.paint_path(path, hexa(0xffffff, 0.55));
+            }
+        },
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
 }
 
 /// What the art box shows without art: a gradient in the frame's colours

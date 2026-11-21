@@ -17,6 +17,8 @@ use crate::card_style::{self, Palette, hex, mana_symbol, palette};
 
 /// Width : height of a card, 63 mm × 88 mm.
 pub const ASPECT: f32 = 63. / 88.;
+/// The card's corner radius, as a fraction of its width.
+pub const CORNER_RADIUS: f32 = 0.048;
 /// The card text's typeface: a book face close to MPlantin, and to
 /// Beleren for the title and type line in bold. macOS has it.
 pub(crate) const CARD_FONT: &str = "Palatino";
@@ -337,18 +339,23 @@ pub fn render_card(card: &Card, set: &SetMeta, root: &Path, w: Pixels, cx: &App)
     }
 
     // Footer: artist and collector number, and the P/T or loyalty box.
-    let collector = format!(
-        "{} · {} · {}",
-        card.collector_number.clone().unwrap_or_default(),
-        set.code,
-        match card.rarity() {
-            Rarity::Common => "C",
-            Rarity::Uncommon => "U",
-            Rarity::Rare => "R",
-            Rarity::Mythic => "M",
-            Rarity::Special => "S",
-        }
-    );
+    // Empty parts (no collector number, no set code) are left out.
+    let rarity = match card.rarity() {
+        Rarity::Common => "C",
+        Rarity::Uncommon => "U",
+        Rarity::Rare => "R",
+        Rarity::Mythic => "M",
+        Rarity::Special => "S",
+    };
+    let collector = [
+        card.collector_number.as_deref().unwrap_or("").trim(),
+        set.code.trim(),
+        rarity,
+    ]
+    .into_iter()
+    .filter(|part| !part.is_empty())
+    .collect::<Vec<_>>()
+    .join(" · ");
     let footer = div()
         .h(w * 0.075)
         .px(w * 0.03)
@@ -410,7 +417,7 @@ pub fn render_card(card: &Card, set: &SetMeta, root: &Path, w: Pixels, cx: &App)
             )
     });
 
-    let inner_radius = if borderless { w * 0.048 } else { w * 0.022 };
+    let inner_radius = if borderless { w * CORNER_RADIUS } else { w * 0.022 };
     let inner = div()
         .size_full()
         .flex()
@@ -450,8 +457,8 @@ pub fn render_card(card: &Card, set: &SetMeta, root: &Path, w: Pixels, cx: &App)
         .when(is_legendary, |el| {
             el.child(card_style::legendary_crown(
                 frame,
-                w - border * 2.,
-                if borderless { w * 0.034 } else { w * 0.02 },
+                w,
+                if borderless { w * 0.04 } else { w * 0.022 },
             ))
         })
         .child(title)
@@ -466,7 +473,7 @@ pub fn render_card(card: &Card, set: &SetMeta, root: &Path, w: Pixels, cx: &App)
         .w(w)
         .h(h)
         .p(border)
-        .rounded(w * 0.048)
+        .rounded(w * CORNER_RADIUS)
         .bg(border_fill)
         .shadow(vec![BoxShadow {
             color: hsla(0., 0., 0., 0.55),
