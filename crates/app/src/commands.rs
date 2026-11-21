@@ -1,0 +1,197 @@
+//! Every command of the app in one table, [`COMMANDS`]: the command
+//! palette (`⌘⇧P`, [`crate::palette`]) lists it, each with the keys the
+//! keymap gives its action (`workspace::bind_keys`), so a command needs no
+//! shortcut written here. A new command is one line: its name as
+//! "Context: Name", when it applies ([`When`]) and the action it
+//! dispatches (any GPUI action the workspace handles).
+//!
+//! Recently run commands float to the top of the palette ([`History`],
+//! kept beside the recent sets).
+
+use std::path::PathBuf;
+
+use gpui_kit::*;
+use serde::{Deserialize, Serialize};
+
+use crate::workspace::*;
+
+/// When a command applies: the palette leaves out the others.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum When {
+    Always,
+    /// The active tab is a card file.
+    Card,
+    /// The active tab zooms: a card's preview or the print preview.
+    Zoomable,
+}
+
+/// What the palette knows of the window when it opens.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Scope {
+    pub card: bool,
+    pub zoomable: bool,
+}
+
+impl When {
+    pub fn applies(self, scope: Scope) -> bool {
+        match self {
+            When::Always => true,
+            When::Card => scope.card,
+            When::Zoomable => scope.zoomable,
+        }
+    }
+}
+
+pub struct Command {
+    /// "Card: Duplicate": the part before the colon is its context.
+    pub name: &'static str,
+    pub when: When,
+    pub action: fn() -> Box<dyn Action>,
+}
+
+const fn command(name: &'static str, when: When, action: fn() -> Box<dyn Action>) -> Command {
+    Command { name, when, action }
+}
+
+/// Every command, in the order the palette lists them before a query.
+pub static COMMANDS: &[Command] = &[
+    // Set
+    command("Set: Overview", When::Always, || Box::new(OpenSetOverview)),
+    command("Set: New Card", When::Always, || Box::new(NewCard)),
+    command("Set: Go to File or Card…", When::Always, || Box::new(GoToFile)),
+    command("Set: Pick Order", When::Always, || Box::new(OpenPickOrder)),
+    command("Set: Print…", When::Always, || Box::new(Print)),
+    command("Set: Export to Cockatrice", When::Always, || Box::new(ExportCockatrice)),
+    command("Set: Export Card Images", When::Always, || Box::new(ExportCardImages)),
+    command("Set: Renumber Cards by Colour", When::Always, || Box::new(RenumberCards)),
+    command("Set: Fill Skeleton Gaps (Agent)", When::Always, || Box::new(FillSkeletonGaps)),
+    command("Set: History…", When::Always, || Box::new(OpenHistory)),
+    command("Set: Archive…", When::Always, || Box::new(OpenArchive)),
+    command("Set: Copy Default Card Template into Set", When::Always, || Box::new(EjectTemplate)),
+    command("Set: Switch Set…", When::Always, || Box::new(SwitchSet)),
+    command("Set: Open Set Folder…", When::Always, || Box::new(OpenFolder)),
+    command("Set: New Set…", When::Always, || Box::new(NewSet)),
+    // Card
+    command("Card: Toggle Preview / TOML", When::Card, || Box::new(ToggleCardView)),
+    command("Card: Duplicate", When::Card, || Box::new(DuplicateCard)),
+    command("Card: Rename File…", When::Card, || Box::new(RenameCard)),
+    command("Card: Move to Archive", When::Card, || Box::new(ArchiveCard)),
+    command("Card: Export as PNG", When::Card, || Box::new(ExportCardImage)),
+    command("Card: Generate Art", When::Card, || Box::new(GenerateCardArt)),
+    command("Card: Add Art Version", When::Card, || Box::new(AddArtVersion)),
+    // Agent
+    command("Agent: Fix Lint Issues", When::Card, || Box::new(AgentFixLints)),
+    command("Agent: Write Flavor Text", When::Card, || Box::new(AgentWriteFlavorText)),
+    command("Agent: Suggest Art Prompt", When::Card, || Box::new(AgentSuggestArtPrompt)),
+    command("Agent: Art Prompt + Art", When::Card, || Box::new(AgentArtPromptAndArt)),
+    command("Agent: Balance Check", When::Card, || Box::new(AgentBalanceCheck)),
+    command("Agent: Make a Variant", When::Card, || Box::new(AgentMakeVariant)),
+    command("Agent: Focus Input", When::Always, || Box::new(FocusAgent)),
+    // View
+    command("View: Zoom In", When::Zoomable, || Box::new(ZoomIn)),
+    command("View: Zoom Out", When::Zoomable, || Box::new(ZoomOut)),
+    command("View: Actual Size", When::Zoomable, || Box::new(ResetZoom)),
+    command("View: Toggle Card Sidebar", When::Card, || Box::new(ToggleCardSidebar)),
+    command("View: Toggle Project Panel", When::Always, || Box::new(ToggleLeftDock)),
+    command("View: Toggle Agent Panel", When::Always, || Box::new(ToggleRightDock)),
+    command("View: Next Tab", When::Always, || Box::new(ActivateNextTab)),
+    command("View: Previous Tab", When::Always, || Box::new(ActivatePreviousTab)),
+    command("View: Close Tab", When::Always, || Box::new(CloseActiveTab)),
+    command("View: Toggle Layout Overlay", When::Card, || Box::new(ToggleLayoutOverlay)),
+    // App
+    command("App: Quit", When::Always, || Box::new(Quit)),
+];
+
+/// The keys bound to `action`, as the menus show them ("⌘⇧P"); the
+/// first binding when there are several.
+pub fn keys_for(action: &dyn Action, cx: &App) -> String {
+    let keymap = cx.key_bindings();
+    let keymap = keymap.borrow();
+    keymap
+        .bindings_for_action(action)
+        .next()
+        .map(|binding| binding.keystrokes().iter().map(|keys| keys.to_string()).collect::<Vec<_>>().join(" "))
+        .unwrap_or_default()
+}
+
+/// How many recent commands are remembered.
+const HISTORY_LEN: usize = 12;
+
+/// The commands run lately, most recent first, by name.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct History {
+    #[serde(default)]
+    pub recent: Vec<String>,
+}
+
+fn history_file() -> Option<PathBuf> {
+    if let Some(path) = std::env::var_os("MTG_COMMAND_HISTORY_FILE") {
+        return Some(PathBuf::from(path));
+    }
+    Some(crate::recent::file()?.with_file_name("commands.toml"))
+}
+
+impl History {
+    pub fn load() -> History {
+        history_file()
+            .and_then(|path| std::fs::read_to_string(path).ok())
+            .and_then(|text| toml::from_str(&text).ok())
+            .unwrap_or_default()
+    }
+
+    /// Puts `name` first.
+    pub fn touch(&mut self, name: &str) {
+        self.recent.retain(|recent| recent != name);
+        self.recent.insert(0, name.to_string());
+        self.recent.truncate(HISTORY_LEN);
+    }
+
+    /// How recently `name` ran: `HISTORY_LEN` for the last command, down
+    /// to 1; 0 if not lately.
+    pub fn recency(&self, name: &str) -> usize {
+        self.recent.iter().position(|recent| recent == name).map_or(0, |ix| HISTORY_LEN - ix)
+    }
+
+    pub fn save(&self) {
+        let Some(path) = history_file() else { return };
+        let written = toml::to_string(self).map_err(std::io::Error::other).and_then(|text| {
+            if let Some(dir) = path.parent() {
+                std::fs::create_dir_all(dir)?;
+            }
+            card::project::atomic_write(&path, &text)
+        });
+        if let Err(err) = written {
+            eprintln!("couldn't write {}: {err}", path.display());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{COMMANDS, HISTORY_LEN, History};
+
+    #[test]
+    fn names_are_unique_and_have_a_context() {
+        let mut seen = std::collections::HashSet::new();
+        for command in COMMANDS {
+            assert!(seen.insert(command.name), "{} twice", command.name);
+            let (context, name) = command.name.split_once(": ").expect(command.name);
+            assert!(!context.is_empty() && !name.is_empty());
+        }
+    }
+
+    #[test]
+    fn history_keeps_the_latest_first() {
+        let mut history = History::default();
+        for name in ["A", "B", "A", "C"] {
+            history.touch(name);
+        }
+        assert_eq!(history.recent, ["C", "A", "B"]);
+        assert!(history.recency("C") > history.recency("A"));
+        assert_eq!(history.recency("Z"), 0);
+        for ix in 0..20 {
+            history.touch(&ix.to_string());
+        }
+        assert_eq!(history.recent.len(), HISTORY_LEN);
+    }
+}

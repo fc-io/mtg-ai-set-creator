@@ -334,8 +334,8 @@ impl Workspace {
 impl Render for Workspace {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
-        div()
-            .id("workspace")
+        let root = div().id("workspace");
+        self.palette_actions(root, cx)
             .relative()
             .key_context("Workspace")
             .track_focus(&self.focus_handle)
@@ -405,5 +405,6 @@ impl Render for Workspace {
             )
             .child(self.render_status_bar(cx))
             .children(self.render_switcher(cx))
+            .children(self.render_palette(cx))
     }
 }

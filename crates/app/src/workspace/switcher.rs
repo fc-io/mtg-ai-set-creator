@@ -46,6 +46,7 @@ impl Workspace {
             cx.notify();
             return;
         }
+        self.palette = None;
         let root = self.root(cx);
         let switcher = cx.new(|cx| SetSwitcher::new(root, window, cx));
         self._subscriptions.push(cx.subscribe_in(&switcher, window, |this, _, event: &SwitcherEvent, window, cx| {

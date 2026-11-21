@@ -1,0 +1,238 @@
+//! The pickers over the window ([`crate::palette`]): the command palette
+//! (`⌘⇧P`), which runs any command of [`crate::commands::COMMANDS`] that
+//! applies to the active tab, and "Go to File or Card" (`⌘T`), which opens
+//! any card (by name, type or rules), art image or other file of the set.
+//! Also the actions only the palette (and the card sidebar) had a button
+//! for: the card's commands and the agent's quick prompts, run on the
+//! active card tab.
+
+use crate::card_tab::sidebar::AGENT_PROMPTS;
+use crate::commands::{self, COMMANDS, History, Scope};
+use crate::palette::{Palette, PaletteEvent, PaletteItem};
+
+use super::*;
+
+actions!(
+    workspace,
+    [
+        ToggleCommandPalette,
+        GoToFile,
+        DuplicateCard,
+        RenameCard,
+        ArchiveCard,
+        ExportCardImage,
+        GenerateCardArt,
+        AddArtVersion,
+        AgentFixLints,
+        AgentWriteFlavorText,
+        AgentSuggestArtPrompt,
+        AgentArtPromptAndArt,
+        AgentBalanceCheck,
+        AgentMakeVariant,
+        RenumberCards,
+        FillSkeletonGaps,
+    ]
+);
+
+/// What the open picker's rows stand for.
+pub(super) enum PaletteKind {
+    /// Indices into [`COMMANDS`].
+    Commands(Vec<usize>),
+    Files(Vec<PathBuf>),
+}
+
+pub(super) struct OpenPalette {
+    pub view: Entity<Palette>,
+    kind: PaletteKind,
+}
+
+/// How much more a recently run command weighs than a match's letters.
+const RECENT_WEIGHT: i32 = 6;
+
+impl Workspace {
+    /// What the active tab is, for which commands apply.
+    fn command_scope(&self, cx: &App) -> Scope {
+        let card = self.active_card_tab().map(|tab| tab.read(cx));
+        Scope { card: card.is_some_and(|tab| tab.is_card()), zoomable: card.is_some_and(|tab| tab.zooms()) }
+    }
+
+    pub(super) fn toggle_command_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if matches!(self.palette, Some(OpenPalette { kind: PaletteKind::Commands(_), .. })) {
+            self.close_palette(window, cx);
+            return;
+        }
+        let scope = self.command_scope(cx);
+        let history = History::load();
+        let commands: Vec<usize> = (0..COMMANDS.len()).filter(|&ix| COMMANDS[ix].when.applies(scope)).collect();
+        let items = commands
+            .iter()
+            .map(|&ix| {
+                let command = &COMMANDS[ix];
+                let (context, _) = command.name.split_once(": ").unwrap_or_default();
+                PaletteItem {
+                    label: command.name.to_string(),
+                    detail: String::new(),
+                    keys: commands::keys_for(&*(command.action)(), cx),
+                    extra: context.to_string(),
+                    boost: history.recency(command.name) as i32 * RECENT_WEIGHT,
+                }
+            })
+            .collect();
+        let view = cx.new(|cx| Palette::new("Run a command…", "No command matches", items, window, cx));
+        self.show_palette(view, PaletteKind::Commands(commands), window, cx);
+    }
+
+    pub(super) fn toggle_go_to_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if matches!(self.palette, Some(OpenPalette { kind: PaletteKind::Files(_), .. })) {
+            self.close_palette(window, cx);
+            return;
+        }
+        self.write_all(cx);
+        let root = self.root(cx);
+        let (paths, items) = go_to_items(&root);
+        let view = cx.new(|cx| Palette::new("Go to a card or file…", "No card or file matches", items, window, cx));
+        self.show_palette(view, PaletteKind::Files(paths), window, cx);
+    }
+
+    fn show_palette(&mut self, view: Entity<Palette>, kind: PaletteKind, window: &mut Window, cx: &mut Context<Self>) {
+        self.switcher = None;
+        self._subscriptions.push(cx.subscribe_in(&view, window, |this, _, event: &PaletteEvent, window, cx| {
+            let Some(open) = this.palette.take() else { return };
+            this.focus_handle.focus(window, cx);
+            if let PaletteEvent::Confirm(ix) = event {
+                match open.kind {
+                    PaletteKind::Commands(commands) => {
+                        let command = &COMMANDS[commands[*ix]];
+                        let mut history = History::load();
+                        history.touch(command.name);
+                        history.save();
+                        window.dispatch_action((command.action)(), cx);
+                    }
+                    PaletteKind::Files(paths) => this.open_path(paths[*ix].clone(), window, cx),
+                }
+            }
+            cx.notify();
+        }));
+        self.palette = Some(OpenPalette { view, kind });
+        cx.notify();
+    }
+
+    fn close_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.palette = None;
+        self.focus_handle.focus(window, cx);
+        cx.notify();
+    }
+
+    /// The active card tab, if it shows a card file, for its commands.
+    fn active_card(&self, cx: &App) -> Option<Entity<CardTab>> {
+        self.active_card_tab().filter(|tab| tab.read(cx).is_card()).cloned()
+    }
+
+    /// Runs `command` on the active card, as its sidebar would.
+    fn on_active_card(&mut self, command: CardCommand, window: &mut Window, cx: &mut Context<Self>) {
+        match self.active_card(cx) {
+            Some(tab) => self.run_card_command(tab, &command, window, cx),
+            None => {
+                self.notice = Some("Open a card first".into());
+                cx.notify();
+            }
+        }
+    }
+
+    /// Hooks this file's actions up to the workspace's element.
+    pub(super) fn palette_actions(&self, el: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
+        fn ask(ix: usize) -> CardCommand {
+            CardCommand::Ask(AGENT_PROMPTS[ix].1)
+        }
+        el.on_action(cx.listener(|this, _: &ToggleCommandPalette, w, cx| this.toggle_command_palette(w, cx)))
+            .on_action(cx.listener(|this, _: &GoToFile, w, cx| this.toggle_go_to_file(w, cx)))
+            .on_action(cx.listener(|this, _: &RenumberCards, w, cx| this.renumber_cards(w, cx)))
+            .on_action(cx.listener(|this, _: &FillSkeletonGaps, w, cx| this.fill_skeleton_gaps(w, cx)))
+            .on_action(cx.listener(|this, _: &DuplicateCard, w, cx| this.on_active_card(CardCommand::Duplicate, w, cx)))
+            .on_action(cx.listener(|this, _: &RenameCard, w, cx| this.on_active_card(CardCommand::Rename, w, cx)))
+            .on_action(cx.listener(|this, _: &ArchiveCard, w, cx| this.on_active_card(CardCommand::Delete, w, cx)))
+            .on_action(
+                cx.listener(|this, _: &ExportCardImage, w, cx| this.on_active_card(CardCommand::ExportImage, w, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &GenerateCardArt, w, cx| this.on_active_card(CardCommand::GenerateArt(1), w, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &AddArtVersion, w, cx| this.on_active_card(CardCommand::AddArtVersion, w, cx)),
+            )
+            .on_action(cx.listener(|this, _: &AgentFixLints, w, cx| this.on_active_card(ask(0), w, cx)))
+            .on_action(cx.listener(|this, _: &AgentWriteFlavorText, w, cx| this.on_active_card(ask(1), w, cx)))
+            .on_action(cx.listener(|this, _: &AgentSuggestArtPrompt, w, cx| this.on_active_card(ask(2), w, cx)))
+            .on_action(cx.listener(|this, _: &AgentArtPromptAndArt, w, cx| this.on_active_card(ask(3), w, cx)))
+            .on_action(cx.listener(|this, _: &AgentBalanceCheck, w, cx| this.on_active_card(ask(4), w, cx)))
+            .on_action(cx.listener(|this, _: &AgentMakeVariant, w, cx| this.on_active_card(ask(5), w, cx)))
+    }
+
+    pub(super) fn render_palette(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
+        let view = self.palette.as_ref()?.view.clone();
+        Some(
+            div()
+                .id("palette-backdrop")
+                .absolute()
+                .inset_0()
+                .flex()
+                .flex_col()
+                .items_center()
+                .pt(px(48.))
+                .occlude()
+                .on_mouse_down(MouseButton::Left, cx.listener(|this, _, window, cx| this.close_palette(window, cx)))
+                .child(div().on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()).child(view)),
+        )
+    }
+
+    /// Opens the picker with `query` typed (screenshots).
+    #[cfg(feature = "screenshot")]
+    pub fn type_in_palette(&mut self, query: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(open) = &self.palette {
+            open.view.update(cx, |view, cx| view.set_query(query, window, cx));
+        }
+    }
+}
+
+/// Every file of the set as the go-to picker lists it, cards first (by
+/// name, with their type), then art, then the rest.
+fn go_to_items(root: &Path) -> (Vec<PathBuf>, Vec<PaletteItem>) {
+    let art_dir = root.join(files::ART_DIR);
+    let mut rows: Vec<(PathBuf, PaletteItem)> = project::entries(root, &|_| true)
+        .into_iter()
+        .filter(|entry| !entry.is_dir)
+        .map(|entry| {
+            let path = entry.path;
+            let rel = path.strip_prefix(root).unwrap_or(&path).to_string_lossy().into_owned();
+            let name = render::file_name(&path);
+            let folder = rel.strip_suffix(&name).unwrap_or_default().trim_end_matches('/').to_string();
+            let card = files::is_card_file(&path)
+                .then(|| Card::from_toml(&std::fs::read_to_string(&path).ok()?).ok())
+                .flatten();
+            let item = match card {
+                Some(card) => PaletteItem {
+                    label: card.name.clone(),
+                    detail: card.type_line.clone().unwrap_or_default(),
+                    keys: "card".into(),
+                    extra: format!("{rel} {}", card.rules_text.as_deref().unwrap_or("")),
+                    boost: 20,
+                },
+                None => {
+                    let art = path.starts_with(&art_dir);
+                    PaletteItem {
+                        label: name,
+                        detail: if art { String::new() } else { folder },
+                        keys: if art { "art".into() } else { String::new() },
+                        extra: String::new(),
+                        boost: if art { 10 } else { 0 },
+                    }
+                }
+            };
+            (path, item)
+        })
+        .collect();
+    rows.sort_by(|a, b| {
+        b.1.boost.cmp(&a.1.boost).then_with(|| a.1.label.to_lowercase().cmp(&b.1.label.to_lowercase()))
+    });
+    rows.into_iter().unzip()
+}

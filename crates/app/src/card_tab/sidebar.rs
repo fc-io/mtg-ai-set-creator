@@ -76,7 +76,7 @@ pub enum CardCommand {
 impl EventEmitter<CardCommand> for CardTab {}
 
 /// The agent's quick actions: a label and the prompt it sends.
-const AGENT_PROMPTS: [(&str, &str); 6] = [
+pub const AGENT_PROMPTS: [(&str, &str); 6] = [
     (
         "Fix lint issues",
         "Fix this card's lint issues (listed in the prompt under the open card): rewrite its \

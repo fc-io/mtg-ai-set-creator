@@ -12,6 +12,7 @@ mod file_tree;
 mod goals;
 mod history;
 mod new_set;
+mod palette;
 mod pick_order;
 mod render;
 mod session;
@@ -37,6 +38,11 @@ use crate::set_overview::{OverviewEvent, SetOverview};
 pub use archive::OpenArchive;
 pub use export::{ExportCardImages, ExportCockatrice};
 pub use new_set::{EjectTemplate, NewSet};
+pub use palette::{
+    AddArtVersion, AgentArtPromptAndArt, AgentBalanceCheck, AgentFixLints, AgentMakeVariant, AgentSuggestArtPrompt,
+    AgentWriteFlavorText, ArchiveCard, DuplicateCard, ExportCardImage, FillSkeletonGaps, GenerateCardArt, GoToFile,
+    RenameCard, RenumberCards, ToggleCommandPalette,
+};
 pub use pick_order::{OpenPickOrder, Print};
 pub use switcher::{OpenRecentSet, SwitchSet, register_window};
 pub use timeline::OpenHistory;
@@ -99,6 +105,10 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("alt-]", OverlayMoreOpaque, None),
         KeyBinding::new("alt-[", OverlayLessOpaque, None),
         KeyBinding::new("cmd-q", Quit, None),
+        // The pickers (palette.rs): Zed's command palette, and go to a
+        // file or card (⌘P is Print…).
+        KeyBinding::new("cmd-shift-p", ToggleCommandPalette, None),
+        KeyBinding::new("cmd-t", GoToFile, None),
     ]);
 }
 
@@ -168,6 +178,8 @@ pub struct Workspace {
     restoring_session: bool,
     /// The set switcher, while it's open ([`switcher`]).
     switcher: Option<Entity<crate::set_switcher::SetSwitcher>>,
+    /// The command palette or the go-to picker, while one is open.
+    palette: Option<palette::OpenPalette>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -213,6 +225,7 @@ impl Workspace {
             known_cards: HashSet::new(),
             restoring_session: false,
             switcher: None,
+            palette: None,
             _subscriptions: subscriptions,
         };
         workspace.open_project(root, window, cx);
@@ -239,6 +252,7 @@ impl Workspace {
         self._watcher = None;
         self._watch_task = None;
         self.switcher = None;
+        self.palette = None;
         self.renaming = None;
         self.tabs.clear();
         self.active = 0;
