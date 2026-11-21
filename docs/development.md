@@ -175,16 +175,31 @@ only the visible rows drawn), opened over the window by
 
 ```rust
 command("Card: Duplicate", When::Card, || Box::new(DuplicateCard)),
+command("Set: Print…", When::Always, || Box::new(Print)).menu(File, 100),
 ```
 
 **To add a command**, add that one line: its name as `"Context: Name"`
 (Set, Overview, Card, Agent, View, App), when it applies (`When::Always`,
-`Card` for a card tab, `Zoomable`, `Overview`) and the GPUI action it
-dispatches. The action must be handled on the workspace's element (most
-are, in `workspace/render.rs` or `workspace/palette.rs`); a menu item or
-a key for it is optional. The palette shows the action's shortcut from
-the keymap (`workspace::bind_keys`), so a key binding added there shows
-up by itself. A test checks the names are unique and have a context.
+`Card` for a card tab, `Zoomable`, `Overview`; `MenuOnly` keeps it out of
+the palette) and the GPUI action it dispatches. The action must be
+handled on the workspace's element (most are, in `workspace/render.rs` or
+`workspace/palette.rs`).
+
+For a menu item, chain where it goes: `.menu(MenuBar, order)` puts it in
+that menu (App, File, Edit, View, Card, Set, Agent; a menu with no items
+isn't shown), items going in ascending `order` (numbers in tens leave
+room between); `.separated()` puts a separator before it, and
+`.label("…")` names the item when the name after the colon won't do
+(`{app}` is the app's name: "Quit {app}"). `menus.rs` builds the menu bar
+from the table (`menus::tree`); the one item that isn't a command, File ▸
+Open Recent, goes in at File's order 35. A test dumps the generated menus
+and compares them with the expected tree, so a moved item shows up
+there; another checks every menu command is in its menu once, in order.
+
+Keys come from the keymap (`workspace::bind_keys`): the palette shows the
+action's shortcut and the native menu its key equivalent, so a key
+binding added there shows up in both by itself. A test checks the names
+are unique and have a context.
 
 Fuzzy matching (`palette/fuzzy.rs`, tested on its own) finds the query's
 letters in order and keeps the best-scoring alignment of them: word
@@ -240,7 +255,7 @@ crates/
 │           and the gen-placeholder-art binary
 └── app/    the GPUI binary `mtg-ai-set-creator`
     ├── main.rs          startup, windows
-    ├── menus.rs         the menu bar, File ▸ Open Recent
+    ├── menus.rs         the menu bar, built from COMMANDS; File ▸ Open Recent
     ├── recent.rs        recent.toml, the sets opened lately (no GPUI, tested)
     ├── set_switcher.rs  the set switcher (recent sets picker)
     ├── commands.rs      every command, for the command palette (COMMANDS)

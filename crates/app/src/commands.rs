@@ -3,7 +3,9 @@
 //! keymap gives its action (`workspace::bind_keys`), so a command needs no
 //! shortcut written here. A new command is one line: its name as
 //! "Context: Name", when it applies ([`When`]) and the action it
-//! dispatches (any GPUI action the workspace handles).
+//! dispatches (any GPUI action the workspace handles), and, for a menu
+//! item, where it goes in the menu bar ([`Command::menu`]; the menus are
+//! built from this table in [`crate::menus`]).
 //!
 //! Recently run commands float to the top of the palette ([`History`],
 //! kept beside the recent sets).
@@ -14,6 +16,7 @@ use gpui_kit::*;
 use serde::{Deserialize, Serialize};
 
 use crate::workspace::*;
+use MenuBar::{App as AppMenu, File, View as ViewMenu};
 
 /// When a command applies: the palette leaves out the others.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,6 +28,8 @@ pub enum When {
     Zoomable,
     /// The active tab is the set overview.
     Overview,
+    /// Never in the palette: a menu item only (the palette itself).
+    MenuOnly,
 }
 
 /// What the palette knows of the window when it opens.
@@ -42,8 +47,52 @@ impl When {
             When::Card => scope.card,
             When::Zoomable => scope.zoomable,
             When::Overview => scope.overview,
+            When::MenuOnly => false,
         }
     }
+}
+
+/// The menus of the menu bar, in its order; one with no items isn't
+/// shown. `App` is the application menu (macOS's first).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum MenuBar {
+    App,
+    File,
+    Edit,
+    View,
+    Card,
+    Set,
+    Agent,
+}
+
+impl MenuBar {
+    pub const ALL: [MenuBar; 7] =
+        [MenuBar::App, MenuBar::File, MenuBar::Edit, MenuBar::View, MenuBar::Card, MenuBar::Set, MenuBar::Agent];
+
+    pub fn title(self) -> &'static str {
+        match self {
+            MenuBar::App => crate::APP_NAME,
+            MenuBar::File => "File",
+            MenuBar::Edit => "Edit",
+            MenuBar::View => "View",
+            MenuBar::Card => "Card",
+            MenuBar::Set => "Set",
+            MenuBar::Agent => "Agent",
+        }
+    }
+}
+
+/// Where a command shows in the menu bar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MenuSpot {
+    pub menu: MenuBar,
+    /// Its place in the menu: items go in ascending order.
+    pub order: u16,
+    /// A separator goes before it.
+    pub separated: bool,
+    /// Its label when not the name after the colon; `{app}` is the app's
+    /// name ("Quit {app}").
+    pub label: Option<&'static str>,
 }
 
 pub struct Command {
@@ -51,36 +100,74 @@ pub struct Command {
     pub name: &'static str,
     pub when: When,
     pub action: fn() -> Box<dyn Action>,
+    /// Its menu item, if it has one.
+    pub menu: Option<MenuSpot>,
 }
 
 const fn command(name: &'static str, when: When, action: fn() -> Box<dyn Action>) -> Command {
-    Command { name, when, action }
+    Command { name, when, action, menu: None }
+}
+
+impl Command {
+    /// Puts the command in `menu`, at `order`.
+    const fn menu(mut self, menu: MenuBar, order: u16) -> Command {
+        self.menu = Some(MenuSpot { menu, order, separated: false, label: None });
+        self
+    }
+
+    /// With a separator before its menu item.
+    const fn separated(mut self) -> Command {
+        if let Some(spot) = &mut self.menu {
+            spot.separated = true;
+        }
+        self
+    }
+
+    /// Its menu item reads `label`, not the name after the colon.
+    const fn label(mut self, label: &'static str) -> Command {
+        if let Some(spot) = &mut self.menu {
+            spot.label = Some(label);
+        }
+        self
+    }
+
+    /// What its menu item reads.
+    pub fn menu_label(&self) -> String {
+        match self.menu.and_then(|spot| spot.label) {
+            Some(label) => label.replace("{app}", crate::APP_NAME),
+            None => self.name.split_once(": ").map_or(self.name, |(_, name)| name).to_string(),
+        }
+    }
 }
 
 /// Every command, in the order the palette lists them before a query.
+/// `.menu(File, 30)` puts one in a menu, `.separated()` after a separator,
+/// `.label("…")` names its menu item otherwise.
 pub static COMMANDS: &[Command] = &[
     // Set
     command("Set: Overview", When::Always, || Box::new(OpenSetOverview)),
-    command("Set: New Card", When::Always, || Box::new(NewCard)),
-    command("Set: Go to File or Card…", When::Always, || Box::new(GoToFile)),
-    command("Set: Pick Order", When::Always, || Box::new(OpenPickOrder)),
-    command("Set: Print…", When::Always, || Box::new(Print)),
-    command("Set: Export to Cockatrice", When::Always, || Box::new(ExportCockatrice)),
-    command("Set: Export Card Images", When::Always, || Box::new(ExportCardImages)),
+    command("Set: New Card", When::Always, || Box::new(NewCard)).menu(File, 10),
+    command("Set: Go to File or Card…", When::Always, || Box::new(GoToFile)).menu(File, 50),
+    command("Set: Pick Order", When::Always, || Box::new(OpenPickOrder)).menu(File, 90).separated(),
+    command("Set: Print…", When::Always, || Box::new(Print)).menu(File, 100),
+    command("Set: Export to Cockatrice", When::Always, || Box::new(ExportCockatrice)).menu(File, 70).separated(),
+    command("Set: Export Card Images", When::Always, || Box::new(ExportCardImages)).menu(File, 80),
     command("Set: Renumber Cards by Colour", When::Always, || Box::new(RenumberCards)),
     command("Set: Fill Skeleton Gaps (Agent)", When::Always, || Box::new(FillSkeletonGaps)),
-    command("Set: Generate Art for Cards Without Art…", When::Always, || Box::new(GenerateMissingArt)),
-    command("Set: History…", When::Always, || Box::new(OpenHistory)),
-    command("Set: Archive…", When::Always, || Box::new(OpenArchive)),
-    command("Set: Copy Default Card Template into Set", When::Always, || Box::new(EjectTemplate)),
-    command("Set: Switch Set…", When::Always, || Box::new(SwitchSet)),
-    command("Set: Open Set Folder…", When::Always, || Box::new(OpenFolder)),
-    command("Set: New Set…", When::Always, || Box::new(NewSet)),
+    command("Set: Generate Art for Cards Without Art…", When::Always, || Box::new(GenerateMissingArt))
+        .menu(File, 110)
+        .separated(),
+    command("Set: History…", When::Always, || Box::new(OpenHistory)).menu(File, 120).separated(),
+    command("Set: Archive…", When::Always, || Box::new(OpenArchive)).menu(File, 130),
+    command("Set: Copy Default Card Template into Set", When::Always, || Box::new(EjectTemplate)).menu(File, 60),
+    command("Set: Switch Set…", When::Always, || Box::new(SwitchSet)).menu(File, 40),
+    command("Set: Open Set Folder…", When::Always, || Box::new(OpenFolder)).menu(File, 30),
+    command("Set: New Set…", When::Always, || Box::new(NewSet)).menu(File, 20),
     // Overview
     command("Overview: Filter Cards…", When::Always, || Box::new(FocusOverviewFilter)),
     command("Overview: Clear Filters", When::Overview, || Box::new(ClearOverviewFilters)),
     // Card
-    command("Card: Toggle Preview / TOML", When::Card, || Box::new(ToggleCardView)),
+    command("Card: Toggle Preview / TOML", When::Card, || Box::new(ToggleCardView)).menu(ViewMenu, 40),
     command("Card: Duplicate", When::Card, || Box::new(DuplicateCard)),
     command("Card: Rename File…", When::Card, || Box::new(RenameCard)),
     command("Card: Move to Archive", When::Card, || Box::new(ArchiveCard)),
@@ -94,22 +181,23 @@ pub static COMMANDS: &[Command] = &[
     command("Agent: Art Prompt + Art", When::Card, || Box::new(AgentArtPromptAndArt)),
     command("Agent: Balance Check", When::Card, || Box::new(AgentBalanceCheck)),
     command("Agent: Make a Variant", When::Card, || Box::new(AgentMakeVariant)),
-    command("Agent: Focus Input", When::Always, || Box::new(FocusAgent)),
+    command("Agent: Focus Input", When::Always, || Box::new(FocusAgent)).menu(ViewMenu, 120).label("Focus Agent"),
     // View
-    command("View: Zoom In", When::Zoomable, || Box::new(ZoomIn)),
-    command("View: Zoom Out", When::Zoomable, || Box::new(ZoomOut)),
-    command("View: Actual Size", When::Zoomable, || Box::new(ResetZoom)),
-    command("View: Toggle Card Sidebar", When::Card, || Box::new(ToggleCardSidebar)),
-    command("View: Flip Card (front / back)", When::Card, || Box::new(FlipCard)),
-    command("View: Toggle Project Panel", When::Always, || Box::new(ToggleLeftDock)),
-    command("View: Toggle Agent Panel", When::Always, || Box::new(ToggleRightDock)),
-    command("View: Next Tab", When::Always, || Box::new(ActivateNextTab)),
-    command("View: Previous Tab", When::Always, || Box::new(ActivatePreviousTab)),
-    command("View: Close Tab", When::Always, || Box::new(CloseActiveTab)),
+    command("View: Command Palette…", When::MenuOnly, || Box::new(ToggleCommandPalette)).menu(ViewMenu, 10),
+    command("View: Zoom In", When::Zoomable, || Box::new(ZoomIn)).menu(ViewMenu, 70),
+    command("View: Zoom Out", When::Zoomable, || Box::new(ZoomOut)).menu(ViewMenu, 80),
+    command("View: Actual Size", When::Zoomable, || Box::new(ResetZoom)).menu(ViewMenu, 90),
+    command("View: Toggle Card Sidebar", When::Card, || Box::new(ToggleCardSidebar)).menu(ViewMenu, 50),
+    command("View: Flip Card (front / back)", When::Card, || Box::new(FlipCard)).menu(ViewMenu, 60).label("Flip Card"),
+    command("View: Toggle Project Panel", When::Always, || Box::new(ToggleLeftDock)).menu(ViewMenu, 20).separated(),
+    command("View: Toggle Agent Panel", When::Always, || Box::new(ToggleRightDock)).menu(ViewMenu, 30),
+    command("View: Next Tab", When::Always, || Box::new(ActivateNextTab)).menu(ViewMenu, 100).separated(),
+    command("View: Previous Tab", When::Always, || Box::new(ActivatePreviousTab)).menu(ViewMenu, 110),
+    command("View: Close Tab", When::Always, || Box::new(CloseActiveTab)).menu(File, 140).separated(),
     command("View: Toggle Layout Overlay", When::Card, || Box::new(ToggleLayoutOverlay)),
     // App
-    command("App: Settings", When::Always, || Box::new(OpenSettings)),
-    command("App: Quit", When::Always, || Box::new(Quit)),
+    command("App: Settings", When::Always, || Box::new(OpenSettings)).menu(AppMenu, 10).label("Settings…"),
+    command("App: Quit", When::Always, || Box::new(Quit)).menu(AppMenu, 20).separated().label("Quit {app}"),
 ];
 
 /// The keys bound to `action`, as the menus show them ("⌘⇧P"); the

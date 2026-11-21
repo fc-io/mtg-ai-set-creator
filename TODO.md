@@ -27,8 +27,7 @@ note what's left of it.
 - Settings follow-ups (`docs/settings.md`): the `settings.toml` tab has no History (it is
   outside the set); a rebuilt, ad-hoc-signed app may be asked once for
   Keychain access; no theme/appearance settings yet (One Dark only).
-- Command palette follow-ups: the menus are their own list, not built
-  from `commands::COMMANDS` (a command is added to both by hand); commands
+- Command palette follow-ups: commands
   with arguments (Open Recent's sets, "Generate 4") aren't in it; Go to
   doesn't match art by the card it belongs to (the file tree's filter
   does); the recent commands are global, not per set.

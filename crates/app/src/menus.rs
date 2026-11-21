@@ -1,16 +1,57 @@
-//! The menu bar. File ▸ Open Recent lists the recent sets
-//! ([`crate::recent`]), so the menus are set again ([`refresh`]) whenever
-//! that list changes.
+//! The menu bar, built from [`crate::commands::COMMANDS`]: every command
+//! with a [`MenuSpot`] is an item of its menu, in its order
+//! ([`tree`]). File ▸ Open Recent, the one item that isn't a command,
+//! lists the recent sets ([`crate::recent`]), so the menus are set again
+//! ([`refresh`]) whenever that list changes.
 
 use gpui_kit::*;
 
+use crate::commands::{COMMANDS, Command, MenuBar, MenuSpot};
 use crate::recent::RecentSets;
-use crate::workspace::{
-    ActivateNextTab, ActivatePreviousTab, CloseActiveTab, EjectTemplate, ExportCardImages, ExportCockatrice, FlipCard,
-    FocusAgent, GenerateMissingArt, GoToFile, NewCard, NewSet, OpenArchive, OpenFolder, OpenHistory, OpenPickOrder,
-    OpenRecentSet, OpenSettings, Print, Quit, ResetZoom, SwitchSet, ToggleCardSidebar, ToggleCardView,
-    ToggleCommandPalette, ToggleLeftDock, ToggleRightDock, ZoomIn, ZoomOut,
-};
+use crate::workspace::{OpenRecentSet, SwitchSet};
+
+/// File ▸ Open Recent goes here among File's items (after Open Set
+/// Folder…, 30).
+const OPEN_RECENT: (MenuBar, u16) = (MenuBar::File, 35);
+
+/// An item of the generated menus.
+#[derive(Clone, Copy)]
+pub enum Entry {
+    Command(&'static Command),
+    /// File ▸ Open Recent.
+    OpenRecent,
+    Separator,
+}
+
+/// The menus as [`COMMANDS`] place them, in [`MenuBar::ALL`] order,
+/// leaving out menus with no items.
+pub fn tree() -> Vec<(MenuBar, Vec<Entry>)> {
+    MenuBar::ALL
+        .into_iter()
+        .filter_map(|menu| {
+            // (order, separated, entry)
+            let mut items: Vec<(u16, bool, Entry)> = COMMANDS
+                .iter()
+                .filter_map(|command| {
+                    let MenuSpot { menu: of, order, separated, .. } = command.menu?;
+                    (of == menu).then_some((order, separated, Entry::Command(command)))
+                })
+                .collect();
+            if OPEN_RECENT.0 == menu {
+                items.push((OPEN_RECENT.1, false, Entry::OpenRecent));
+            }
+            items.sort_by_key(|(order, ..)| *order);
+            let mut entries = Vec::new();
+            for (order_ix, (_, separated, entry)) in items.into_iter().enumerate() {
+                if separated && order_ix > 0 {
+                    entries.push(Entry::Separator);
+                }
+                entries.push(entry);
+            }
+            (!entries.is_empty()).then_some((menu, entries))
+        })
+        .collect()
+}
 
 /// Sets the menus again, with the recent sets as they are on disk.
 pub fn refresh(cx: &mut App) {
@@ -41,61 +82,124 @@ fn open_recent(recent: &RecentSets) -> Menu {
 }
 
 fn menus(recent: &RecentSets) -> Vec<Menu> {
-    vec![
-        Menu {
-            name: crate::APP_NAME.into(),
-            items: vec![
-                MenuItem::action("Settings…", OpenSettings),
-                MenuItem::separator(),
-                MenuItem::action(format!("Quit {}", crate::APP_NAME), Quit),
-            ],
+    tree()
+        .into_iter()
+        .map(|(menu, entries)| Menu {
+            name: menu.title().into(),
+            items: entries
+                .into_iter()
+                .map(|entry| match entry {
+                    Entry::Command(command) => MenuItem::Action {
+                        name: command.menu_label().into(),
+                        action: (command.action)(),
+                        os_action: None,
+                        checked: false,
+                        disabled: false,
+                    },
+                    Entry::OpenRecent => MenuItem::submenu(open_recent(recent)),
+                    Entry::Separator => MenuItem::separator(),
+                })
+                .collect(),
             disabled: false,
-        },
-        Menu {
-            name: "File".into(),
-            items: vec![
-                MenuItem::action("New Card", NewCard),
-                MenuItem::action("New Set…", NewSet),
-                MenuItem::action("Open Set Folder…", OpenFolder),
-                MenuItem::submenu(open_recent(recent)),
-                MenuItem::action("Switch Set…", SwitchSet),
-                MenuItem::action("Go to File or Card…", GoToFile),
-                MenuItem::action("Copy Default Card Template into Set", EjectTemplate),
-                MenuItem::separator(),
-                MenuItem::action("Export to Cockatrice", ExportCockatrice),
-                MenuItem::action("Export Card Images", ExportCardImages),
-                MenuItem::separator(),
-                MenuItem::action("Pick Order", OpenPickOrder),
-                MenuItem::action("Print…", Print),
-                MenuItem::separator(),
-                MenuItem::action("Generate Art for Cards Without Art…", GenerateMissingArt),
-                MenuItem::separator(),
-                MenuItem::action("History…", OpenHistory),
-                MenuItem::action("Archive…", OpenArchive),
-                MenuItem::separator(),
-                MenuItem::action("Close Tab", CloseActiveTab),
-            ],
-            disabled: false,
-        },
-        Menu {
-            name: "View".into(),
-            items: vec![
-                MenuItem::action("Command Palette…", ToggleCommandPalette),
-                MenuItem::separator(),
-                MenuItem::action("Toggle Project Panel", ToggleLeftDock),
-                MenuItem::action("Toggle Agent Panel", ToggleRightDock),
-                MenuItem::action("Toggle Preview / TOML", ToggleCardView),
-                MenuItem::action("Toggle Card Sidebar", ToggleCardSidebar),
-                MenuItem::action("Flip Card", FlipCard),
-                MenuItem::action("Zoom In", ZoomIn),
-                MenuItem::action("Zoom Out", ZoomOut),
-                MenuItem::action("Actual Size", ResetZoom),
-                MenuItem::separator(),
-                MenuItem::action("Next Tab", ActivateNextTab),
-                MenuItem::action("Previous Tab", ActivatePreviousTab),
-                MenuItem::action("Focus Agent", FocusAgent),
-            ],
-            disabled: false,
-        },
-    ]
+        })
+        .collect()
+}
+
+/// The menus as text, one item a line: what a test checks, since the
+/// menu bar can't be captured offscreen.
+#[cfg(test)]
+pub fn dump() -> String {
+    let mut out = String::new();
+    for (menu, entries) in tree() {
+        out.push_str(menu.title());
+        out.push('\n');
+        for entry in entries {
+            match entry {
+                Entry::Command(command) => out.push_str(&format!("  {}\n", command.menu_label())),
+                Entry::OpenRecent => out.push_str("  Open Recent ▸\n"),
+                Entry::Separator => out.push_str("  ---\n"),
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Entry, dump, tree};
+    use crate::commands::COMMANDS;
+
+    /// The menu bar as it was written by hand before it was generated.
+    const MENUS: &str = "\
+MTG AI Set Creator
+  Settings…
+  ---
+  Quit MTG AI Set Creator
+File
+  New Card
+  New Set…
+  Open Set Folder…
+  Open Recent ▸
+  Switch Set…
+  Go to File or Card…
+  Copy Default Card Template into Set
+  ---
+  Export to Cockatrice
+  Export Card Images
+  ---
+  Pick Order
+  Print…
+  ---
+  Generate Art for Cards Without Art…
+  ---
+  History…
+  Archive…
+  ---
+  Close Tab
+View
+  Command Palette…
+  ---
+  Toggle Project Panel
+  Toggle Agent Panel
+  Toggle Preview / TOML
+  Toggle Card Sidebar
+  Flip Card
+  Zoom In
+  Zoom Out
+  Actual Size
+  ---
+  Next Tab
+  Previous Tab
+  Focus Agent
+";
+
+    #[test]
+    fn menus_keep_their_items_and_order() {
+        let dump = dump();
+        println!("{dump}");
+        assert_eq!(dump, MENUS.replace("MTG AI Set Creator", crate::APP_NAME));
+    }
+
+    #[test]
+    fn every_menu_command_is_in_its_menu_once_in_order() {
+        let tree = tree();
+        for command in COMMANDS {
+            let Some(spot) = command.menu else { continue };
+            let (_, entries) = tree.iter().find(|(menu, _)| *menu == spot.menu).expect(command.name);
+            let found =
+                entries.iter().filter(|entry| matches!(entry, Entry::Command(c) if std::ptr::eq(*c, command))).count();
+            assert_eq!(found, 1, "{}", command.name);
+        }
+        for (menu, entries) in &tree {
+            let orders: Vec<u16> = entries
+                .iter()
+                .filter_map(|entry| match entry {
+                    Entry::Command(command) => command.menu.map(|spot| spot.order),
+                    _ => None,
+                })
+                .collect();
+            assert!(orders.windows(2).all(|pair| pair[0] < pair[1]), "{menu:?}: {orders:?}, orders must differ");
+            assert!(!matches!(entries.first(), Some(Entry::Separator)));
+        }
+    }
 }
