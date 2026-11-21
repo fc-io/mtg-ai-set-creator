@@ -183,6 +183,11 @@ impl CardTab {
         project::is_card_file(&self.path)
     }
 
+    /// The card as its text last parsed.
+    pub fn card(&self) -> Option<&Card> {
+        self.card.as_ref()
+    }
+
     pub fn parse_error(&self) -> Option<&str> {
         self.parse_error.as_deref()
     }

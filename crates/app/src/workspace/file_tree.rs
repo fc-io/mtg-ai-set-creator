@@ -440,6 +440,7 @@ impl Workspace {
                     }
                     menu.item(item("Duplicate", Workspace::duplicate_card))
                         .item(item("Rename…", Workspace::start_rename))
+                        .item(item("Export as PNG", Workspace::export_card_image))
                         .item(PopupMenuItem::separator())
                         .item(item("Move to Archive", Workspace::delete_card))
                 })

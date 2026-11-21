@@ -23,6 +23,7 @@ actions!(
         ExportCardImage,
         GenerateCardArt,
         AddArtVersion,
+        SuggestMissingFields,
         AgentFixLints,
         AgentWriteFlavorText,
         AgentSuggestArtPrompt,
@@ -169,6 +170,9 @@ impl Workspace {
             .on_action(
                 cx.listener(|this, _: &AddArtVersion, w, cx| this.on_active_card(CardCommand::AddArtVersion, w, cx)),
             )
+            .on_action(cx.listener(|this, _: &SuggestMissingFields, w, cx| {
+                this.on_active_card(CardCommand::SuggestMissing, w, cx)
+            }))
             .on_action(cx.listener(|this, _: &AgentFixLints, w, cx| this.on_active_card(ask(0), w, cx)))
             .on_action(cx.listener(|this, _: &AgentWriteFlavorText, w, cx| this.on_active_card(ask(1), w, cx)))
             .on_action(cx.listener(|this, _: &AgentSuggestArtPrompt, w, cx| this.on_active_card(ask(2), w, cx)))

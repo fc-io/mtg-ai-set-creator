@@ -5,12 +5,18 @@
 //! the set first ([`card::lint::apply_rename`]).
 
 use card::lint::{self, Fix, Lint, Severity};
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::CardTab;
 use super::sidebar::section_header;
 use crate::theme;
+
+/// Lints about a blank field, which "Suggest text for missing fields"
+/// fills: each gets a button for it.
+const MISSING_FIELD_LINTS: [&str; 6] =
+    ["missing-art-prompt", "empty-rules", "pt-missing", "loyalty-missing", "defense-missing", "face-name-missing"];
 
 fn severity_color(severity: Severity, colors: &theme::ThemeColors) -> Hsla {
     match severity {
@@ -47,6 +53,7 @@ impl CardTab {
         let colors = theme::colors(cx);
         let lints = self.lints();
         let clean = lints.is_empty();
+        let suggests = self.card.as_ref().is_some_and(|card| !card::missing::missing_fields(card).is_empty());
         div()
             .flex()
             .flex_col()
@@ -107,6 +114,28 @@ impl CardTab {
                                             }),
                                         )
                                         .child(label),
+                                )
+                            })
+                            .when(suggests && MISSING_FIELD_LINTS.contains(&lint.id), |el| {
+                                el.child(
+                                    div()
+                                        .id(("lint-suggest", ix))
+                                        .px_1p5()
+                                        .py_0p5()
+                                        .rounded(px(4.))
+                                        .border_1()
+                                        .border_color(colors.border)
+                                        .bg(colors.element_background)
+                                        .text_color(colors.text)
+                                        .hover(|el| el.bg(colors.ghost_element_hover))
+                                        .cursor_pointer()
+                                        .tooltip(|window, cx| {
+                                            Tooltip::new("Suggest text for missing fields").build(window, cx)
+                                        })
+                                        .on_click(
+                                            cx.listener(|_, _, _, cx| cx.emit(super::CardCommand::SuggestMissing)),
+                                        )
+                                        .child("✦ Suggest"),
                                 )
                             })
                             .child(div().text_color(colors.text_placeholder).child(lint.id)),

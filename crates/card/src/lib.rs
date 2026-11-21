@@ -28,6 +28,7 @@ pub mod history;
 pub mod image_file;
 pub mod lint;
 pub mod mana;
+pub mod missing;
 pub mod pickorder;
 pub mod presets;
 pub mod project;

@@ -22,6 +22,9 @@ note what's left of it.
   − / +; the agent's update_card and the stub rewrite a whole card with
   `Card::to_toml`, so a short `printed_art = [1, 2]` comes back as a
   multi-line array.
+- "Suggest text for missing fields" follow-ups (`docs/agent.md`): the
+  chat shows the whole request; a saga's or class's existing text isn't
+  checked for missing chapters or levels; rarity is never asked for.
 - Scryfall comparison for balance checks (similar real cards at the same
   cost and rarity).
 - Settings follow-ups (`docs/settings.md`): the `settings.toml` tab has no History (it is

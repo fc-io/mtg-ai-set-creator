@@ -69,6 +69,9 @@ pub fn answer(context: &AgentContext, message: &str) -> AgentReply {
     if lower.is_empty() || lower == "help" || has("what can you do") {
         return AgentReply::text(HELP);
     }
+    if message.starts_with(super::prompt::MISSING_FIELDS_REQUEST) {
+        return fill_missing(context);
+    }
     if (has("generate") || has("draw")) && (has(" art") || has("image") || has("picture")) {
         return generate_art(context, &lower);
     }
@@ -403,6 +406,59 @@ fn edit(context: &AgentContext, message: &str) -> Option<AgentReply> {
     })
 }
 
+/// The card tab's "Suggest text for missing fields": placeholder text
+/// for each field [`card::missing::missing_fields`] lists, as set_fields
+/// actions per face, read as an LLM's answer would be.
+fn fill_missing(context: &AgentContext) -> AgentReply {
+    let Some((path, card)) = context.active_card() else {
+        return AgentReply::text("Open a card first.");
+    };
+    let missing = card::missing::missing_fields(&card);
+    if missing.is_empty() {
+        return AgentReply::text(format!("{} has no missing fields.", card.name));
+    }
+    let filename = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+    let mut faces: Vec<usize> = missing.iter().map(|m| m.face).collect();
+    faces.dedup();
+    let actions: Vec<serde_json::Value> = faces
+        .iter()
+        .map(|&face| {
+            let name = card::face_edit::label(&card, face);
+            let fields: serde_json::Map<String, serde_json::Value> = missing
+                .iter()
+                .filter(|m| m.face == face)
+                .map(|m| (m.field.to_string(), placeholder(&card, face, m.field, &name).into()))
+                .collect();
+            serde_json::json!({"type": "set_fields", "filename": filename, "face": face + 1, "fields": fields})
+        })
+        .collect();
+    let answer = format!(
+        "Filled in {} missing field{} with placeholder text (I'm only a stub).\n```actions\n{}\n```",
+        missing.len(),
+        if missing.len() == 1 { "" } else { "s" },
+        serde_json::json!({ "actions": actions }),
+    );
+    super::actions::parse_reply(context, &answer)
+}
+
+/// The stub's text for `field` of face `face`, named `name`.
+fn placeholder(card: &Card, face: usize, field: &str, name: &str) -> String {
+    let line = card.face(face).and_then(|face| face.type_line).unwrap_or_default();
+    match field {
+        "name" => format!("{} Reborn", card.name),
+        "mana_cost" => "{2}".into(),
+        "type_line" if line.trim().is_empty() => "Creature — Spirit".into(),
+        "type_line" => format!("{} — Spirit", line.trim()),
+        "rules_text" if line.contains("Saga") => "I — Draw a card.\nII — Scry 2.\nIII — Draw a card.".into(),
+        "rules_text" if line.contains("Planeswalker") => "+1: Draw a card.\n−2: Scry 2.".into(),
+        "rules_text" => "When this enters, draw a card.".into(),
+        "power" | "toughness" | "loyalty" | "defense" => "3".into(),
+        "flavor_text" => FLAVOR[name.len() % FLAVOR.len()].into(),
+        "art_prompt" => format!("{name}, dramatic fantasy illustration in the style of Magic art"),
+        _ => String::new(),
+    }
+}
+
 /// The number or `*` after `marker` in `text`.
 fn number_after(text: &str, marker: &str) -> Option<String> {
     let start = text.find(marker)? + marker.len();
@@ -467,6 +523,29 @@ mod tests {
         };
         assert_eq!(reply.text, "Done: rewrote Aberration's flavor text.");
         assert_eq!(super::super::actions::field_changes(text, new), ["Aberration: flavor_text: — → Bzzt."]);
+    }
+
+    #[test]
+    fn fills_exactly_the_missing_fields() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("cards")).unwrap();
+        let path = dir.path().join("cards/delver.toml");
+        let text = "name = \"Delver\"\nlayout = \"transform\"\nmana_cost = \"{U}\"\ntype_line = \"Creature — Human\"\n\
+                    power = 1\ntoughness = 1\nart_prompt = \"a\"\n\n[[faces]]\nname = \"Aberration\"\n\
+                    type_line = \"Creature — Insect\"\npower = 3\ntoughness = 2\nart_prompt = \"b\"\n";
+        std::fs::write(&path, text).unwrap();
+        let mut context = context(dir.path());
+        context.active = Some((path.clone(), text.into()));
+        let card = Card::from_toml(text).unwrap();
+        let request = super::super::prompt::missing_fields_request("delver.toml", &card, &[]);
+        let reply = answer(&context, &request);
+        let [AgentAction::UpdateCard { text: new, .. }] = reply.actions.as_slice() else {
+            panic!("{reply:?}");
+        };
+        let changes = super::super::actions::field_changes(text, new);
+        assert_eq!(changes.len(), 2, "{changes:?}");
+        assert!(changes[0].starts_with("flavor_text: — →"), "{changes:?}");
+        assert!(changes[1].starts_with("Aberration: flavor_text: — →"), "{changes:?}");
     }
 
     #[test]

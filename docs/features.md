@@ -80,10 +80,13 @@ every subcommand in [cli.md](cli.md).
   [card-format.md](card-format.md).
 - A Commands sidebar (`⌘⇧K`): the card's lints (modern templating, type
   line, P/T, costs, keywords; [set-format.md](set-format.md#lints)) with
-  one-click fixes that change only the field they fix; zoom, duplicate,
-  rename, move to archive, export as PNG, and agent quick actions (fix lint
-  issues, write flavor text, suggest an art prompt, balance check, make a
-  variant) ([development.md](development.md#the-card-sidebar)).
+  one-click fixes that change only the field they fix; zoom; **Suggest
+  text for missing fields**, which asks the agent in one request for every
+  blank field the card's layout and types call for, face by face
+  ([agent.md](agent.md#suggest-text-for-missing-fields)); and agent quick
+  actions (fix lint issues, write flavor text, suggest an art prompt,
+  balance check, make a variant)
+  ([development.md](development.md#the-card-sidebar)).
 - Rendered images are cached in memory and on disk, so a set opens with
   its cards at once ([development.md](development.md#card-images)).
 

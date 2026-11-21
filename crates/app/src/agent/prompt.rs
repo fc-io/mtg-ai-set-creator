@@ -131,6 +131,42 @@ pub fn user_prompt(context: &AgentContext, history: &[(Role, String)], message: 
     out
 }
 
+/// How the card tab's "Suggest text for missing fields" asks starts; the
+/// stub knows the request by it.
+pub const MISSING_FIELDS_REQUEST: &str = "Suggest text for the missing fields of";
+
+/// The one request for values of exactly `missing` (from
+/// [`card::missing::missing_fields`]) on `card`, the open card in
+/// `filename`: a line per face listing its fields, and set_fields
+/// actions per face asked for.
+pub fn missing_fields_request(filename: &str, card: &card::Card, missing: &[card::missing::MissingField]) -> String {
+    let mut out = format!("{MISSING_FIELDS_REQUEST} {filename} ({}), exactly these and no others:\n", card.full_name());
+    let mut faces: Vec<usize> = missing.iter().map(|m| m.face).collect();
+    faces.dedup();
+    for face in &faces {
+        let fields: Vec<String> = missing
+            .iter()
+            .filter(|m| m.face == *face)
+            .map(|m| match &m.hint {
+                Some(hint) => format!("{} ({hint})", m.field),
+                None => m.field.to_string(),
+            })
+            .collect();
+        let name = card::face_edit::label(card, *face);
+        let _ = writeln!(out, "- face {} ({name}): {}", face + 1, fields.join(", "));
+    }
+    let rarity = card.rarity.as_deref().unwrap_or("common");
+    let _ = write!(
+        out,
+        "Write in modern Oracle templating and the card format, fitting the card's colours ({}), its rarity \
+         ({rarity}) under New World Order, its other faces and the set's goals and art style; keep its design \
+         and don't change any field that isn't listed. Answer with one set_fields action per face listed, with \
+         \"face\" set to its number and only its listed fields.",
+        card.frame().name(),
+    );
+    out
+}
+
 /// How many target gaps go in the prompt.
 const GAPS: usize = 8;
 
@@ -193,6 +229,35 @@ mod tests {
         assert!(prompt.ends_with("make it better\n"));
         assert!(prompt.contains("# Lints for the open card\nwarn missing-art-prompt"));
         assert!(!prompt.contains("# Biggest gaps"));
+    }
+
+    #[test]
+    fn missing_fields_request_names_exactly_the_missing_fields() {
+        let delver = Card::from_toml(
+            "name = \"Delver of Secrets\"\nlayout = \"transform\"\nmana_cost = \"{U}\"\nrarity = \"uncommon\"\n\
+             type_line = \"Creature\"\nrules_text = \"r\"\npower = 1\ntoughness = 1\nart_prompt = \"a\"\n\n\
+             [[faces]]\nname = \"Insectile Aberration\"\ntype_line = \"Creature — Human Insect\"\n\
+             rules_text = \"Flying\"\npower = 3\ntoughness = 2\nflavor_text = \"f\"\n",
+        )
+        .unwrap();
+        let missing = card::missing::missing_fields(&delver);
+        let request = missing_fields_request("delver_of_secrets.toml", &delver, &missing);
+        let lines: Vec<&str> = request.lines().filter(|line| line.starts_with("- face")).collect();
+        assert_eq!(
+            lines,
+            [
+                "- face 1 (Delver of Secrets): type_line (keep “Creature” and add its subtypes after an em dash), \
+                 flavor_text",
+                "- face 2 (Insectile Aberration): art_prompt",
+            ]
+        );
+        assert!(request.starts_with("Suggest text for the missing fields of delver_of_secrets.toml"));
+        assert!(request.contains("(blue)") && request.contains("(uncommon)"));
+        assert!(request.contains("set_fields"));
+        // No other field is named.
+        for field in ["mana_cost", "rules_text", "power", "toughness", "loyalty", "defense", "name:"] {
+            assert!(!lines.iter().any(|line| line.contains(field)), "{field} in {lines:?}");
+        }
     }
 
     #[test]

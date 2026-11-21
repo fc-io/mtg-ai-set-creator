@@ -117,11 +117,16 @@ lists what `card::lint` finds in the card, worst first
 (`docs/set-format.md`, "Lints"); a lint with a fix has a button that
 applies it to the TOML, changing only the fields it names and keeping
 comments and the rest of the file (`card_tab/lints.rs`). Then it lists
-what can be done with the card, with shortcuts: the view and zoom; Duplicate, Rename (in
-the file tree), Move to Archive, Export as PNG (`export/images/<card>.png`,
-as Export Card Images draws it) and the set overview; and agent quick
-actions (Fix lint issues, Write flavor text, Suggest art prompt, Balance
-check, Make a variant), which send a prompt about the card to the agent panel. Under
+what can be done with the card, with shortcuts: the view and zoom;
+under "Card", **Suggest text for missing fields** with their count (greyed
+out, "No missing fields", when there are none; `docs/agent.md`); and agent
+quick actions (Fix lint issues, Write flavor text, Suggest art prompt,
+Balance check, Make a variant), which send a prompt about the card to the
+agent panel. A lint about a blank field (no art prompt, no rules text, no
+P/T, loyalty or defense, a face with no name) has a "✦ Suggest" button
+that does the same. Duplicate, Rename, Move to Archive and Export as PNG
+(`export/images/<card>.png`) are in the file tree's context menu and the command
+palette (`⌘⇧P`), the set overview in the File menu (`⌘⇧O`). Under
 them, "Art versions" shows every version of the card's art (the images
 in `art/` matching its name, `card::art_versions`) as a thumbnail; a
 click shows it (only the `art` line changes), each tile's "print" box

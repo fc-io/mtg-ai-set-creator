@@ -172,6 +172,7 @@ pub static COMMANDS: &[Command] = &[
     command("Card: Rename File…", When::Card, || Box::new(RenameCard)),
     command("Card: Move to Archive", When::Card, || Box::new(ArchiveCard)),
     command("Card: Export as PNG", When::Card, || Box::new(ExportCardImage)),
+    command("Card: Suggest Text for Missing Fields", When::Card, || Box::new(SuggestMissingFields)),
     command("Card: Generate Art", When::Card, || Box::new(GenerateCardArt)),
     command("Card: Add Art Version", When::Card, || Box::new(AddArtVersion)),
     // Agent

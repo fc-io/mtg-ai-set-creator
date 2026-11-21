@@ -14,7 +14,7 @@ use gpui_kit::*;
 use super::CardTab;
 use crate::theme;
 
-pub const WIDTH: Pixels = px(232.);
+pub const WIDTH: Pixels = px(248.);
 
 /// Whether card tabs show the sidebar; open by default.
 pub struct SidebarOpen(pub bool);
@@ -38,11 +38,13 @@ pub enum CardCommand {
     ZoomOut,
     ResetZoom,
     ToggleSidebar,
+    /// Asks the agent for text for the card's missing fields
+    /// ([`card::missing::missing_fields`]), in one request.
+    SuggestMissing,
     Duplicate,
     Rename,
     Delete,
     ExportImage,
-    OpenOverview,
     /// Opens a card's file in its tab (the pick order's print preview).
     Open(std::path::PathBuf),
     /// Sends a prompt about the card to the agent.
@@ -123,14 +125,13 @@ impl CardTab {
             ("Reset zoom", "⌘0", CardCommand::ResetZoom),
             ("Hide sidebar", "⌘⇧K", CardCommand::ToggleSidebar),
         ];
-        let card = [
-            ("Duplicate card", "", CardCommand::Duplicate),
-            ("Rename file…", "", CardCommand::Rename),
-            ("Move to Archive", "", CardCommand::Delete),
-            ("Export as PNG", "", CardCommand::ExportImage),
-            ("Open set overview", "⌘⇧O", CardCommand::OpenOverview),
-        ];
-        let agent = AGENT_PROMPTS.map(|(label, prompt)| (label, "", CardCommand::Ask(prompt)));
+        let missing = self.card.as_ref().map_or(0, |card| card::missing::missing_fields(card).len());
+        let card = [match missing {
+            0 => Row::disabled("Suggest text for missing fields", "No missing fields"),
+            n => Row::new("Suggest text for missing fields", format!("({n})"), CardCommand::SuggestMissing),
+        }];
+        let view = view.map(|(label, keys, command)| Row::new(label, keys, command));
+        let agent = AGENT_PROMPTS.map(|(label, prompt)| Row::new(label, "", CardCommand::Ask(prompt)));
         div()
             .id("card-sidebar")
             .w(WIDTH)
@@ -228,35 +229,56 @@ impl CardTab {
     fn section<const N: usize>(
         &self,
         title: &'static str,
-        rows: [(&'static str, &'static str, CardCommand); N],
+        rows: [Row; N],
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<N> {
         let colors = theme::colors(cx);
-        div().flex().flex_col().px_1().child(section_header(title, cx)).children(rows.into_iter().map(
-            |(label, keys, command)| {
-                div()
-                    .id(label)
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .h(px(24.))
-                    .px_2()
-                    .gap_2()
-                    .rounded(px(4.))
-                    .text_size(theme::TEXT_UI_SIZE)
-                    .text_color(colors.text)
-                    .hover(|el| el.bg(colors.ghost_element_hover))
-                    .active(|el| el.bg(colors.ghost_element_active))
-                    .cursor_pointer()
-                    .on_click(cx.listener(move |_, _, _, cx| cx.emit(command.clone())))
-                    .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().child(label))
-                    .when(!keys.is_empty(), |el| {
-                        el.child(
-                            div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(keys),
-                        )
-                    })
-            },
-        ))
+        div().flex().flex_col().px_1().child(section_header(title, cx)).children(rows.into_iter().map(|row| {
+            let Row { label, keys, command, tooltip } = row;
+            let enabled = command.is_some();
+            div()
+                .id(label.clone())
+                .flex()
+                .flex_row()
+                .items_center()
+                .h(px(24.))
+                .px_2()
+                .gap_2()
+                .rounded(px(4.))
+                .text_size(theme::TEXT_UI_SIZE)
+                .text_color(if enabled { colors.text } else { colors.text_placeholder })
+                .when_some(command, |el, command| {
+                    el.hover(|el| el.bg(colors.ghost_element_hover))
+                        .active(|el| el.bg(colors.ghost_element_active))
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |_, _, _, cx| cx.emit(command.clone())))
+                })
+                .when_some(tooltip, |el, tooltip| el.tooltip(move |window, cx| Tooltip::new(tooltip).build(window, cx)))
+                .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().child(label))
+                .when(!keys.is_empty(), |el| {
+                    el.child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(keys))
+                })
+        }))
+    }
+}
+
+/// A row of a sidebar section: its label and keys, and the command a click
+/// emits; without one it is greyed out, with `tooltip` saying why.
+struct Row {
+    label: SharedString,
+    /// Its shortcut, or the count of what it works on.
+    keys: SharedString,
+    command: Option<CardCommand>,
+    tooltip: Option<&'static str>,
+}
+
+impl Row {
+    fn new(label: impl Into<SharedString>, keys: impl Into<SharedString>, command: CardCommand) -> Row {
+        Row { label: label.into(), keys: keys.into(), command: Some(command), tooltip: None }
+    }
+
+    fn disabled(label: impl Into<SharedString>, tooltip: &'static str) -> Row {
+        Row { label: label.into(), keys: "".into(), command: None, tooltip: Some(tooltip) }
     }
 }
 

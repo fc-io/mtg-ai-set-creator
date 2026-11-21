@@ -1,6 +1,8 @@
 //! Carrying out what a card tab's sidebar asks for ([`CardCommand`]), with
 //! the same code as the keys, the file tree and the menus.
 
+use std::path::PathBuf;
+
 use card::card_parts::{self, PartIndex};
 use card::{Card, art, art_versions};
 use gpui_kit::*;
@@ -31,8 +33,7 @@ impl Workspace {
                 self.start_rename(path, window, cx);
             }
             CardCommand::Delete => self.delete_card(path, window, cx),
-            CardCommand::ExportImage => self.export_card_image(&tab, cx),
-            CardCommand::OpenOverview => self.open_overview(window, cx),
+            CardCommand::ExportImage => self.export_card_image(path, window, cx),
             CardCommand::UseArt(art) => self.use_art(&tab, face, art, window, cx),
             CardCommand::TogglePrintedArt(number) => self.toggle_printed_art(&tab, face, *number, window, cx),
             CardCommand::AddArtVersion => self.add_art_version(&tab, face, window, cx),
@@ -54,6 +55,20 @@ impl Workspace {
             CardCommand::RestoreVersion(id) => self.restore_version(&path, id, window, cx),
             CardCommand::LoadVersion(id) => self.load_version(tab.clone(), id, cx),
             CardCommand::MoreHistory => self.sync_history(cx),
+            CardCommand::SuggestMissing => {
+                let card = tab.read(cx).card().cloned();
+                let missing = card.as_ref().map(card::missing::missing_fields).unwrap_or_default();
+                let Some(card) = card.filter(|_| !missing.is_empty()) else {
+                    self.notice = Some("No missing fields".into());
+                    cx.notify();
+                    return;
+                };
+                let filename = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+                let prompt = crate::agent::prompt::missing_fields_request(&filename, &card, &missing);
+                self.right_open = true;
+                self.agent.update(cx, |agent, cx| agent.ask(&prompt, window, cx));
+                cx.notify();
+            }
             CardCommand::Ask(prompt) => {
                 self.right_open = true;
                 // On a back face, the quick actions are about that face.
@@ -208,9 +223,12 @@ impl Workspace {
 
     /// Renders the tab's card to `export/images/<card>.png`, as Export Card
     /// Images does for the whole set.
-    fn export_card_image(&mut self, tab: &Entity<CardTab>, cx: &mut Context<Self>) {
-        tab.update(cx, |tab, cx| tab.write_now(cx));
-        let Ok(card) = Card::from_toml(&tab.read(cx).text(cx)) else {
+    /// Draws the card file at `path` to `export/images/<card>.png` (open
+    /// tabs written first), as Export Card Images does.
+    pub(super) fn export_card_image(&mut self, path: PathBuf, _: &mut Window, cx: &mut Context<Self>) {
+        self.write_all(cx);
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        let Ok(card) = Card::from_toml(&text) else {
             self.notice = Some("Fix the card's TOML before exporting it".into());
             cx.notify();
             return;

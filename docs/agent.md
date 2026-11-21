@@ -171,6 +171,9 @@ Every LLM backend shares two modules, so they behave the same:
   run while its Face switcher is on a back face, ask about that face. While the answer streams, the panel shows only the text
   before the block (`visible_text`).
 
+Several actions on one file (a `set_fields` per face, say) make one
+update: each builds on the one before, and the chip lists every change.
+
 `generate_art` asks the art backend for 1 to 4 new versions of an
 existing card's art (at most 8 images per reply, `MAX_ART_IMAGES`); see
 `docs/art.md`.
@@ -180,6 +183,37 @@ new cards are written with `card::project::create_card` (a free file name
 after the card's name), updates go through the open tab if there is one (so
 autosave, undo and the watcher behave as for typing) or straight to the
 file, and both open the card.
+
+## Suggest text for missing fields
+
+The card sidebar's "Card" section has one item, **Suggest text for
+missing fields (n)** (also the palette's "Card: Suggest Text for Missing
+Fields", and "✦ Suggest" on a lint about a blank field). It asks for all
+of them in one message (`prompt::missing_fields_request`): a line per
+face, `- face 2 (Insectile Aberration): flavor_text, art_prompt`, then
+modern Oracle templating, the card's colours and rarity, the set's goals
+and art style, and one `set_fields` action per face with only those
+fields. The answer shows as the usual chips, with "↶ Undo this reply" and
+a commit in the history. The stub fills the same fields with placeholder
+text.
+
+Which fields are missing is `card::missing::missing_fields`; a field is
+missing when it is left out or blank, per face (0 the front):
+
+| Field | Wanted on |
+| --- | --- |
+| `name` | every face |
+| `mana_cost` | every face but lands, tokens, the back of a transform, meld or battle card and a flip card's second half |
+| `type_line` | every face; a set one too when it is a creature, planeswalker or battle with no subtypes (the request says to keep it and add them) |
+| `rules_text` | instants, sorceries, enchantments, sagas (chapters `I — …`), planeswalkers (`+1: …`), battles, non-creature artifacts and non-basic lands; creatures may be vanilla |
+| `power`, `toughness` | creatures and vehicles |
+| `loyalty` | planeswalkers |
+| `defense` | battles |
+| `flavor_text` | the front and a double-faced card's back, but not planeswalkers, sagas, classes, tokens or basic lands, nor the second half of a split, flip or adventure card |
+| `art_prompt` | every face with art of its own, unless the card is a finished image (`card_image`) |
+
+Set-level fields (`collector_number`, `rarity`, `artist`, `set_symbol`)
+and the art files are never asked for.
 
 ## Adding a backend
 

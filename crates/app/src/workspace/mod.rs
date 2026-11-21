@@ -47,7 +47,7 @@ pub use new_set::{EjectTemplate, NewSet};
 pub use palette::{
     AddArtVersion, AgentArtPromptAndArt, AgentBalanceCheck, AgentFixLints, AgentMakeVariant, AgentSuggestArtPrompt,
     AgentWriteFlavorText, ArchiveCard, DuplicateCard, ExportCardImage, FillSkeletonGaps, GenerateCardArt, GoToFile,
-    RenameCard, RenumberCards, ToggleCommandPalette,
+    RenameCard, RenumberCards, SuggestMissingFields, ToggleCommandPalette,
 };
 pub use pick_order::{OpenPickOrder, Print};
 pub use session::{OverviewPrefs, load_card_filter, load_overview_prefs, save_card_filter, save_overview_prefs};
