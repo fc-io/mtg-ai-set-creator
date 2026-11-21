@@ -35,6 +35,8 @@ another folder in the same window.
 | `⌘W` | Close the tab |
 | `⌘⇧]` / `⌘⇧[`, `Ctrl-Tab` / `Ctrl-⇧-Tab` | Next / previous tab |
 | `⌘⇧E` | Export the set to Cockatrice (`<set>/export/<CODE>.xml`) |
+| `⌘⇧R` | Pick Order tab (writes the default `pickorder.toml` if there is none) |
+| `⌘P` | Print… (`<set>/export/print/<CODE>-<paper>.pdf`, opened in Preview) |
 | `⌘Q` | Quit (writes unsaved edits first) |
 
 The status bar's "☰ Project" and "✦ Agent" toggle the docks too, and the
@@ -119,9 +121,12 @@ name. It changes only the `collector_number` line of each file.
 ```
 crates/
 ├── card_render/ draws a card as one image (M15 frame, fonts, symbols), no GPUI
+├── print/  print PDFs in pick order, no GPUI: layout.rs (where cards, bleed,
+│           crop marks go, in mm), bleed.rs (the printed image), pdf.rs
 ├── card/   the model, no GPUI: Card (TOML in and out, unknown fields kept),
 │           mana symbols, the project folder, placeholder art, file stamps
-│           and the watcher's debounce, and the gen-placeholder-art binary
+│           and the watcher's debounce, pickorder.toml (pickorder.rs), and
+│           the gen-placeholder-art binary
 └── app/    the GPUI binary `mtg-ai-set-creator`
     ├── main.rs          startup, menus, window
     ├── theme.rs         One Dark colours and fonts, after Zed (and forska)
@@ -132,12 +137,14 @@ crates/
     │   ├── card_commands.rs what the card sidebar's commands do
     │   ├── art_jobs.rs  generating art in the background into art versions
     │   ├── history.rs   the set's history: automatic commits, undo, restore
+    │   ├── pick_order.rs the Pick Order tab's file kept current, Print…
     │   ├── watch.rs     the file watcher: batching events, taking them in
     │   └── render.rs    drawing it
     ├── card_tab/        a tab on a TOML file: preview/TOML views, autosave
     │   ├── mod.rs       its state, preview and toolbar
     │   ├── sidebar.rs   the commands sidebar and CardCommand
     │   ├── lints.rs     the sidebar's lints and their fix buttons
+    │   ├── pick_order.rs pickorder.toml's List view: rows, drag, counts, settings
     │   ├── zoom.rs      the preview's shared zoom
     │   ├── overlay.rs   the layout overlay over the preview
     │   └── editor.rs    the TOML view
@@ -343,7 +350,33 @@ does, at 744 × 1039 (about 300 dpi), to `<set>/export/images/<card>.png`
 (`crates/app/src/render.rs`, on all cores, no window), then rewrites the
 database with `picurl="file://…"` pointing at them. In the app, File → Export to
 Cockatrice (`⌘⇧E`) and Export Card Images do the same, as do the title
-bar's buttons.
+bar's buttons. The database lists cards by collector number; Cockatrice
+sorts them itself, so the pick order isn't used there.
+
+### Printing
+
+```bash
+mtg-ai-set-creator print <set-dir> [--paper a4|letter] [--bleed mm] [--gap mm] \
+  [--crop-marks | --no-crop-marks] [--backs] [--out file.pdf]
+```
+
+`print` (and Print…, `⌘P`, in the app) writes the set's cards in pick
+order, each `count` times, 9 to an A4 or US Letter page at 63 × 88 mm
+(`crates/print`; the order, counts and settings: `docs/pickorder.md`).
+Each card is drawn once at 1488 × 2078 (about 600 dpi), given its bleed
+(edge pixels extended, rounded corners filled with the border colour) and
+embedded as a JPEG at quality 92 that every copy draws. The sample set (36
+cards, 4 pages) is a 3.9 MB PDF, written in about 2 s in a release build.
+To look at a page without opening Preview:
+`qlmanage -t -s 1800 -o /tmp out.pdf` (page 1 as a PNG).
+
+The Pick Order tab is the `pickorder.toml` file's tab: its List view
+(`card_tab/pick_order.rs`) changes the file's text through
+`card::pickorder::edit` (so it autosaves, and comments move with their
+cards), and the TOML view is the file. The workspace keeps the file
+current (`workspace/pick_order.rs`): card files that appear are appended
+(4×) — only ones not seen before, so a card taken out of the list by hand
+stays out — renames in the file tree rename the item, deletes remove it.
 
 ## Placeholder art
 

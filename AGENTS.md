@@ -26,6 +26,10 @@ The crates depend one way: `card` ← `card_render` ← `app`.
   embedded fonts and symbols; no GPUI), its layout as data in
   `layouts/m15.toml`, golden tests in `tests/golden/`. Every card the app
   shows or exports is its image. Design: `docs/card-rendering.md`.
+- `crates/print`: print-ready PDFs of a set in pick order (`pickorder.toml`,
+  modelled in `card::pickorder`), 9-up at 63 × 88 mm with `pdf-writer`;
+  the layout maths in `layout.rs`, tested in mm. No GPUI.
+  Docs: `docs/pickorder.md`.
 - `crates/app`: the binary `mtg-ai-set-creator`.
   - Shell (docks, tabs, status bar, watcher, actions and keys):
     `workspace/` (`mod.rs` state and behaviour, `render.rs` drawing).

@@ -84,6 +84,21 @@ follows them as they change.
   corners) in `export/images/`, from the title bar, the File menu, or the
   command line.
 
+**Pick order and printing**
+
+- `pickorder.toml` at the set root lists the cards in pick order for
+  limited, with how many copies of each to print (by default every card
+  4×, by file name). The app appends new cards, follows renames and drops
+  deleted cards. Format: [docs/pickorder.md](docs/pickorder.md).
+- The Pick Order tab (`⌘⇧R`, the overview's "Pick order", or the file in
+  the tree) lists the cards with thumbnails: drag to reorder (or move
+  buttons), − / + for copies, paper, bleed, gap, crop marks and card
+  backs, Reset to default; `⌘E` shows the TOML.
+- Print… (`⌘P`) writes a print-ready PDF in exactly that order and count:
+  9 cards a page on A4 or US Letter at exactly 63 × 88 mm, from 600 dpi
+  renders, with optional bleed, crop marks, gaps and mirrored card backs
+  for duplex, and opens it in Preview to print.
+
 ## Running
 
 Needs Rust (edition 2024). macOS is the tested platform.
@@ -99,6 +114,7 @@ script/run path/to/my-set   # open another set folder (created if missing)
 ```bash
 mtg-ai-set-creator export-cockatrice <set-dir> [out.xml]
 mtg-ai-set-creator render <set-dir>     # card images, then the database
+mtg-ai-set-creator print <set-dir> [--paper a4|letter] [--bleed mm] [--crop-marks] [--backs] [--out file.pdf]
 ```
 
 ## The card format
@@ -135,6 +151,8 @@ art versions: [docs/card-format.md](docs/card-format.md).
 | `⌘R` | Toggle the agent panel |
 | `⌘⇧A` | Focus the agent's input |
 | `⌘⇧E` | Export to Cockatrice |
+| `⌘⇧R` | Pick Order tab (creates `pickorder.toml` if missing) |
+| `⌘P` | Print… (the PDF, in pick order) |
 | `⌘O` | Open a set folder |
 | `⌘W` | Close the tab |
 | `⌘⇧]` / `⌘⇧[`, `⌃Tab` / `⌃⇧Tab` | Next / previous tab |
@@ -167,6 +185,7 @@ crates/
 │                 project folder, file writes, placeholder art
 ├── card_render/  draws a card as one image (tiny-skia, cosmic-text, resvg),
 │                 no GPUI; layouts/*.toml, golden tests, the card-render CLI
+├── print/        print-ready PDFs in pick order (pdf-writer), no GPUI
 └── app/          the GPUI binary mtg-ai-set-creator: workspace, card tabs,
                   card images, set overview, agent backends and panel
 examples/sample-set/  ten classic cards with generated placeholder art
@@ -178,6 +197,7 @@ GPUI.
 ## Docs
 
 - [docs/card-format.md](docs/card-format.md): the set folder and card fields
+- [docs/pickorder.md](docs/pickorder.md): the pick order and printing
 - [docs/set-format.md](docs/set-format.md): set targets and draft archetypes
 - [docs/development.md](docs/development.md): running, architecture,
   saving and watching, the image cache, tests, offscreen screenshots

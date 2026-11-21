@@ -10,8 +10,6 @@ note what's left of it.
   agent's changes through git, hardening the agent's actions.
 - **Replaceable card parts**: a project `assets/` folder whose images
   replace the renderer's frame parts, set up when a project is created.
-- **Pick order + printing**: a `pickorder.toml` at the set root and
-  print/PDF export (in progress, separate worker).
 
 ## Later
 
@@ -27,6 +25,10 @@ note what's left of it.
 - Set design follow-ups: per-archetype common targets (not only a count),
   a lint for colour-pie breaks, the keyword order beyond the common
   evergreen pairs, and "Fill skeleton gaps" in rounds past five cards.
+- Printing follow-ups: call `card::pickorder::create` from project
+  creation ("New Set"/`init`) once that lands; use the pick order in a
+  booster/draft tool if one comes; a 2-up/4-up or poker-size option; CMYK
+  or an ICC profile for print shops.
 - Agent thread persistence across launches.
 - An agent diff preview before changes are written.
 - Replace the real sample cards with original ones before distributing.
