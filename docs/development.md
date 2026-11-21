@@ -17,7 +17,9 @@ cargo run -p app -- <folder>  # the same by hand
 
 Without an argument the binary opens `examples/sample-set` from the
 checkout it was built in. File → Open Set Folder… (`⌘O`) switches to
-another folder in the same window.
+another folder in the same window. A set opens with the tabs it had open
+last time (`<set>/.mtg/session.toml`, written as tabs open, close and
+switch; `set.toml` there stands for the overview), or none.
 
 ## Shortcuts
 
@@ -88,8 +90,19 @@ emits a `CardCommand` and the workspace carries it out
 
 ### The file tree
 
-The box at the top filters the cards by name, type line and rules text
-(every word must match). The `cards` folder's "+" makes a card from a
+The box at the top ("Filter files…") filters the whole tree: every file
+in every folder (`art/`, `cards/`, `template/` and its subfolders,
+`export/`, `set.toml`, …) by its name, card files also by the card's name,
+type line and rules text, and images in `art/` also by the name of the
+card they belong to (`card::art_match`), so "serra" shows `Serra Angel –
+2.png` and a card's name shows its art versions. Matching ignores case,
+every word must match, and a word matches as typed or as a name key (only
+ASCII letters and spaces), so "niv mizzet" finds `Niv-Mizzet, Parun.png`.
+A word `art:`, `card:` or `template:` (alone or before a word:
+`art:serra`) keeps the filter to `art/`, card files or `template/`. The
+folders of the files that match show open, the matched part of each name
+is highlighted, the count of matching files sits beside the box, and
+`Esc` clears it. The matcher is `workspace/tree_filter.rs`, with its tests. The `cards` folder's "+" makes a card from a
 template with the next collector number, as `⌘N` does. A card row shows
 Duplicate (⧉), Rename (✎) and Delete (🗑) on hover, and the same in its
 right-click menu. Rename renames the file (to lowercase with underscores),
@@ -138,6 +151,8 @@ crates/
     ├── workspace/       the shell: docks, tabs, status bar, file watcher,
     │   ├── mod.rs       state, opening files, agent actions
     │   ├── file_tree.rs the file tree: filter, new/duplicate/rename/delete cards
+    │   ├── tree_filter.rs what the filter matches (no GPUI, tested)
+    │   ├── session.rs   the open tabs, kept in <set>/.mtg/session.toml
     │   ├── card_commands.rs what the card sidebar's commands do
     │   ├── art_jobs.rs  generating art in the background into art versions
     │   ├── history.rs   the set's history: automatic commits, undo, restore
@@ -362,8 +377,7 @@ the rules text with the flavor text after a blank line, costs without braces
 does, at 744 × 1039 (about 300 dpi), to `<set>/export/images/<card>.png`
 (`crates/app/src/render.rs`, on all cores, no window), then rewrites the
 database with `picurl="file://…"` pointing at them. In the app, File → Export to
-Cockatrice (`⌘⇧E`) and Export Card Images do the same, as do the title
-bar's buttons. The database lists cards by collector number; Cockatrice
+Cockatrice (`⌘⇧E`) and Export Card Images do the same. The database lists cards by collector number; Cockatrice
 sorts them itself, so the pick order isn't used there.
 
 ### Generating art

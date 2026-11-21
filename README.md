@@ -11,9 +11,11 @@ follows them as they change.
 
 **Workspace**
 
-- A Zed-style window: the set's file tree on the left (with a filter on
-  name, type line and rules text; new, duplicate, rename and delete), one
-  tab per card, the agent panel on the right, a status bar.
+- A Zed-style window: the set's file tree on the left (with a filter over
+  every file: art, cards, template, by file name, cards also by name, type
+  line and rules text, art also by its card; new, duplicate, rename and
+  delete), one tab per card, the agent panel on the right, a status bar.
+  The tabs open last time open again.
 - Tabs save themselves (500 ms after the last edit, and on tab switch,
   close and quit). There is no save command.
 
@@ -98,8 +100,7 @@ follows them as they change.
 
 - A Cockatrice custom card database (`export/<CODE>.xml`, `⌘⇧E`) and
   print-size card images (744 × 1039 PNG, about 300 dpi, transparent
-  corners) in `export/images/`, from the title bar, the File menu, or the
-  command line.
+  corners) in `export/images/`, from the File menu or the command line.
 
 **Pick order and printing**
 

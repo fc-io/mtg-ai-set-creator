@@ -62,9 +62,6 @@ note what's left of it.
 - An agent diff preview before changes are written.
 - Replace the real sample cards with original ones before distributing.
 - UX rough edges:
-  - "saved" shown on open, before anything was edited;
-  - Counterspell always opens at startup (the first file), not the last
-    open tab;
   - the card fills only half the pane at 100%;
   - overlay labels overlap in the layout overlay;
   - small `{T}`/`{C}` symbols on Sol Ring;
