@@ -132,6 +132,8 @@ impl AgentPanel {
                 text: format!("The agent failed: {err}").into(),
             }),
         }
+        // Opening a card moves the focus to it; keep the conversation going.
+        self.focus(window, cx);
         self.scroll.scroll_to_bottom();
         cx.notify();
     }

@@ -144,6 +144,7 @@ impl Workspace {
     }
 
     /// The project folder.
+    #[cfg_attr(not(feature = "screenshot"), allow(dead_code))]
     pub fn root_path(&self, cx: &App) -> PathBuf {
         self.root(cx)
     }
