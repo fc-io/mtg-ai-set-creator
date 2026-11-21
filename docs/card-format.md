@@ -182,11 +182,12 @@ template parts: `template/cards/landsymbol-Island.png`,
 
 #### Deleting a version
 
-A version is deleted from the file tree (right-click ▸ Move to Trash, or
-the row's 🗑 on hover) or from the sidebar (a tile's × on hover, then
-"Delete v3? Move to Trash"). The file goes to the Trash, never for good,
-and every card that used it is fixed first (`card::deleted`), changing
-only these lines:
+A version is deleted from the file tree (right-click ▸ Move to Archive,
+or the row's 🗑 on hover) or from the sidebar (a tile's × on hover, then
+"Delete v3? Move to Archive"). The file goes to the set's archive
+(`<set>/.mtg/archive/`, File ▸ Archive…; [development.md](development.md#the-archive)),
+never for good, and every card that used it is fixed (`card::deleted`),
+changing only these lines:
 
 - **`art`** naming the deleted file: the card shows the next version up,
   else the nearest one down (deleting v4 of 1–4 shows v3). The line goes
@@ -203,10 +204,13 @@ only these lines:
 If another file has the deleted one's number (two files for one
 version), the version isn't gone: `art` moves to that file and
 `printed_art` stays. The deletion and the card changes are one commit in
-the set's history ("Delete art/lightning_bolt-4.png, update
-cards/lightning_bolt.toml"), so the card's History lists it and can
-restore the card as it was; the image itself is in the Trash (and in the
-history repository). Renaming an art file from the tree keeps its
+the set's history ("Archive art/lightning_bolt-4.png, update
+cards/lightning_bolt.toml"). The archive entry records the card changes,
+so Restore in the Archive tab puts the image back (as the next free
+number if a new version took its name meanwhile) and puts the `art`,
+`printed_art` or `[parts]` lines back where they still apply. Deleting a
+card file also goes to the archive and takes it out of the pick order;
+restoring it puts both back. Renaming an art file from the tree keeps its
 extension and points cards whose `art` named it at the new name.
 
 Lints (`card::lint::art`): a card with no matching image (`no-art`), an

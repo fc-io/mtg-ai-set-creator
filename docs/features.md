@@ -14,7 +14,7 @@ every subcommand in [cli.md](cli.md).
 - The file tree has a filter over every file (art, cards, template, by
   file name; cards also by name, type line and rules text; art also by its
   card; `art:`, `card:` and `template:` narrow it), and new, duplicate,
-  rename and delete for cards; delete (to the Trash) for every other file
+  rename and delete for cards; delete (to the archive) for every other file
   but `set.toml`, and rename for art and part files
   ([development.md](development.md#the-file-tree)).
 - Tabs save themselves (500 ms after the last edit, and on tab switch,
@@ -27,8 +27,19 @@ every subcommand in [cli.md](cli.md).
   back with the tabs and agent chat it had
   ([development.md](development.md#switching-sets)).
 - Every set keeps its own history (a git repository in `<set>/.mtg/`):
-  automatic commits, undo of an agent reply, restoring a card
+  a commit a few seconds after each burst of edits, undo of an agent
+  reply, and a History view on every text tab (cards, `set.toml`, the
+  pick order, template TOML, Markdown): its versions, who made them, a
+  coloured line diff against the text now and "Restore this version".
+  File ▸ History… (`⌘Y`) lists the whole set's commits and their files
   ([development.md](development.md#history)).
+- Deleting never loses anything: every delete in the app (cards, art,
+  part overrides, template files, exports) moves the file to the set's
+  archive (`<set>/.mtg/archive/`), with the card changes it caused.
+  File ▸ Archive… or the tree's "🗄 Archive" lists it with thumbnails;
+  Restore puts a file back (as `name-2` if its name was taken since) and
+  undoes the card changes; Delete for Good and Empty Archive… go to the
+  macOS Trash ([development.md](development.md#the-archive)).
 
 ## Cards, preview and rendering
 
@@ -46,7 +57,7 @@ every subcommand in [cli.md](cli.md).
 - A Commands sidebar (`⌘⇧K`): the card's lints (modern templating, type
   line, P/T, costs, keywords; [set-format.md](set-format.md#lints)) with
   one-click fixes that change only the field they fix; zoom, duplicate,
-  rename, move to Trash, export as PNG, and agent quick actions (fix lint
+  rename, move to archive, export as PNG, and agent quick actions (fix lint
   issues, write flavor text, suggest an art prompt, balance check, make a
   variant) ([development.md](development.md#the-card-sidebar)).
 - Rendered images are cached in memory and on disk, so a set opens with
@@ -87,10 +98,11 @@ every subcommand in [cli.md](cli.md).
   picks the one shown, a "print" box per version picks the ones printed
   (a card's copies cycle through them), "+ Add version" adds the next
   ([card-format.md](card-format.md#art-versions)).
-- Delete a version with its tile's × (after "Delete v3? Move to Trash")
-  or from the file tree: the file goes to the Trash, and cards that
-  showed or printed it move to the next version and drop its number,
-  committed to the set's history
+- Delete a version with its tile's × (after "Delete v3? Move to
+  Archive") or from the file tree: the file goes to the archive, and
+  cards that showed or printed it move to the next version and drop its
+  number (restoring it from the archive undoes that), committed to the
+  set's history
   ([card-format.md](card-format.md#deleting-a-version)).
 - **Generate art** and **Generate 4** draw new versions with an image
   model: OpenAI or fal.ai with an API key, the signed-in Codex CLI (no API

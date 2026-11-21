@@ -88,6 +88,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-p", Print, None),
         KeyBinding::new("cmd-shift-r", OpenPickOrder, None),
         KeyBinding::new("cmd-shift-o", OpenSetOverview, None),
+        // Set history, as Safari's History.
+        KeyBinding::new("cmd-y", OpenHistory, None),
         KeyBinding::new("cmd-=", ZoomIn, None),
         KeyBinding::new("cmd-+", ZoomIn, None),
         KeyBinding::new("cmd--", ZoomOut, None),

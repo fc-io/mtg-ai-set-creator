@@ -28,6 +28,7 @@ The status bar's "☰ Project" and "✦ Agent" toggle the docks too.
 | `⌘O` | Open a set folder |
 | `⌃R` / `⌥⌘O` | Switch set: the recent sets picker (also the set's name in the title bar) |
 | `⌘⇧O` | Set overview (also the title bar's "▦ Set", or `set.toml` in the tree) |
+| `⌘Y` | Set history (File ▸ History…): every commit and its files |
 | `⌘⇧R` | Pick Order tab (writes the default `pickorder.toml` if there is none) |
 | `⌘⇧E` | Export the set to Cockatrice (`<set>/export/<CODE>.xml`) |
 | `⌘P` | Print… (`<set>/export/print/<CODE>-<paper>.pdf`, opened in Preview) |

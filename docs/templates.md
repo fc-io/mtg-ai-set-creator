@@ -160,7 +160,7 @@ yet; a click copies the part as the card shows it now to
 `template/cards/<part>-<Card Name>.<ext>` (the next version if there is
 one) for you to edit. A frame layer is copied as the card's composite (two
 colours blended, a land's tint) at the template's image size; symbols as
-their SVG. A version's × (on hover, then "Move to Trash"), or the file
+their SVG. A version's × (on hover, then "Move to Archive"), or the file
 tree, deletes an override; a card showing it moves to the next version
 ([card-format.md](card-format.md#deleting-a-version)).
 

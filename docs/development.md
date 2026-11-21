@@ -111,7 +111,7 @@ lists what `card::lint` finds in the card, worst first
 applies it to the TOML, changing only the fields it names and keeping
 comments and the rest of the file (`card_tab/lints.rs`). Then it lists
 what can be done with the card, with shortcuts: the view and zoom; Duplicate, Rename (in
-the file tree), Move to Trash, Export as PNG (`export/images/<card>.png`,
+the file tree), Move to Archive, Export as PNG (`export/images/<card>.png`,
 as Export Card Images draws it) and the set overview; and agent quick
 actions (Fix lint issues, Write flavor text, Suggest art prompt, Balance
 check, Make a variant), which send a prompt about the card to the agent panel. Under
@@ -123,8 +123,9 @@ current art to the next number, and new files show as the watcher sees
 them.
 "Generate art" and "Generate 4" draw new versions with the art backend
 named under them (`docs/art.md`), shown as pulsing tiles until they
-arrive. "History" lists the card's last 20 versions in the set's history
-("History" below); a click puts the card back as it was then. The tab
+arrive. "History" lists the card's last 8 versions in the set's history
+("History" below); a click opens that version in the tab's History view.
+The tab
 emits a `CardCommand` and the workspace carries it out
 (`workspace/card_commands.rs`).
 
@@ -146,7 +147,8 @@ is highlighted, the count of matching files sits beside the box, and
 template with the next collector number, as `⌘N` does. A card row shows
 Duplicate (⧉), Rename (✎) and Delete (🗑) on hover, and the same in its
 right-click menu. Rename renames the file (to lowercase with underscores),
-not the card; Delete closes the tab and moves the file to the Trash.
+not the card; Delete closes the tab and moves the file to the archive
+("The archive" below).
 Every other file but `set.toml` (art, part overrides, exports, …) shows
 Delete on hover and in its right-click menu, and images in `art/` and
 `template/cards/` also Rename (the stem; the extension stays). Deleting
@@ -190,8 +192,9 @@ crates/
 │           crop marks go, in mm), bleed.rs (the printed image), pdf.rs
 ├── card/   the model, no GPUI: Card (TOML in and out, unknown fields kept),
 │           mana symbols, the project folder, placeholder art, file stamps
-│           and the watcher's debounce, pickorder.toml (pickorder.rs), and
-│           the gen-placeholder-art binary
+│           and the watcher's debounce, pickorder.toml (pickorder.rs), the
+│           set's history (history.rs), line diffs (diff.rs), the archive
+│           of deleted files (archive.rs), and the gen-placeholder-art binary
 └── app/    the GPUI binary `mtg-ai-set-creator`
     ├── main.rs          startup, windows
     ├── menus.rs         the menu bar, File ▸ Open Recent
@@ -208,6 +211,8 @@ crates/
     │   ├── card_commands.rs what the card sidebar's commands do
     │   ├── art_jobs.rs  generating art in the background into art versions
     │   ├── history.rs   the set's history: automatic commits, undo, restore
+    │   ├── timeline.rs  the whole set's History tab (File ▸ History…)
+    │   ├── archive.rs   deleting to the archive, restoring, the Archive tab
     │   ├── pick_order.rs the Pick Order tab's file kept current, Print…
     │   ├── watch.rs     the file watcher: batching events, taking them in
     │   └── render.rs    drawing it
@@ -215,6 +220,8 @@ crates/
     │   ├── mod.rs       its state, preview and toolbar
     │   ├── sidebar.rs   the commands sidebar and CardCommand
     │   ├── lints.rs     the sidebar's lints and their fix buttons
+    │   ├── history.rs   the sidebar's History section
+    │   ├── history_view.rs the History view: versions, diff, restore
     │   ├── pick_order.rs pickorder.toml's List view: rows, drag, counts, settings
     │   ├── zoom.rs      the preview's shared zoom
     │   ├── overlay.rs   the layout overlay over the preview
@@ -222,6 +229,8 @@ crates/
     ├── card_image/      cards on screen: card_render images, cached
     │   ├── mod.rs       the cache (GPUI side), view(), the placeholder
     │   └── store.rs     full renders in memory and on disk, downscaling
+    ├── archive_view.rs  the Archive tab: archived files, Restore, Delete for Good
+    ├── history_timeline.rs the set's History tab: commits and their files
     ├── live_image.rs    images of project files, reloaded when the files change
     ├── set_overview/    the set overview tab: numbers vs targets (header.rs),
     │                    skeleton, curves, archetypes, lints (panels.rs), cards
@@ -296,7 +305,9 @@ Every set keeps a history of its own: a git repository at
 sits in (`examples/sample-set` is inside this one; `.mtg/` is in
 `.gitignore`). Commits run the git CLI with the user's and the system's
 git config left out (no hooks, no signing) and record everything but
-`.mtg/` and `export/`. `workspace/history.rs` commits:
+`.mtg/` (so not the archive: a deleted file's last version is already
+in the history, and git stores a restored file's blob once) and
+`export/`. `workspace/history.rs` commits:
 
 - a snapshot when the set opens ("Snapshot on opening"), if anything
   changed since the last commit;
@@ -304,18 +315,75 @@ git config left out (no hooks, no signing) and record everything but
   cards/ember_hound.toml, updated cards/serra_angel.toml");
 - when generated art arrives ("Generate art for cards/x.toml:
   art/x-3.png");
-- 30 seconds after the last other change the watcher saw (typing,
-  generated art, files changed outside the app): "Edit cards/x.toml",
-  "Edit cards/x.toml, cards/y.toml" or "Edit 5 files";
+- after each burst of other changes the watcher saw (typing, generated
+  art, files changed outside the app), coalesced into one commit
+  (`card::history::commit_due`): 5 seconds after the last change, but no
+  more than 60 seconds after the first while changes keep coming, so
+  each pause in typing leaves a version to go back to: "Edit
+  cards/x.toml", "Edit cards/x.toml, cards/y.toml" or "Edit 5 files";
+- for each deletion ("Archive art/x-3.png, update cards/x.toml"), restore
+  from the archive ("Restore cards/x.toml from the archive") and restored
+  version;
 - when the app quits or another set is opened.
 
 An agent reply that changed cards has an "↶ Undo this reply" chip: it
 writes the updated cards' text from before the reply back and moves the
-cards it created to the Trash ("Undo Agent: …"). The card sidebar's
-"History" restores one card ("Restore cards/x.toml from <id>"). Both
-commit what changed first, so nothing they replace is lost, and are
-commits themselves, so they can be undone the same way. To look by hand:
-`GIT_DIR=<set>/.mtg/history.git git log --stat`.
+cards it created to the archive ("Undo Agent: …"). Agent replies are
+committed with the author "Agent", so History shows "agent" or "you".
+
+Every text tab (`card_tab/history_view.rs`: cards, `set.toml`,
+`pickorder.toml`, template TOML, `.md`/`.txt`) has a History view beside
+Preview and TOML: the file's versions, newest first (50 at a time, "Show
+50 more…"), each with its message, time, author and commit; the selected
+one's line diff against the text now (`card::diff`, `similar`'s Myers
+diff, three lines of context, the rest folded: red "−" lines are the
+version's, green "+" the text now's); and "Restore this version", which
+writes it through the tab ("Restore cards/x.toml from <id>"). The
+card sidebar's "History" lists the last 8 and opens them there. File ▸
+History… (`⌘Y`, `history_timeline.rs`) lists the whole set's commits
+(100 at a time) with the files each changed (`A`/`M`/`D`); a click on a
+text file opens it on its History view at that version. Restoring and
+undoing commit what changed first, so nothing they replace is lost, and
+are commits themselves, so they can be undone the same way. To look by
+hand: `GIT_DIR=<set>/.mtg/history.git git log --stat`.
+
+### The archive
+
+Every delete in the app (the tree's Delete, the sidebar's Move to
+Archive, an art or part version's ×, undoing an agent reply that created
+cards) moves the file into the set's archive instead of the macOS Trash
+(`card::archive`, `workspace/archive.rs`):
+
+```
+<set>/.mtg/archive/<UTC time>-<n>/entry.toml
+<set>/.mtg/archive/<UTC time>-<n>/files/<the file's path in the set>
+```
+
+`entry.toml` holds `original` (the path), `deleted_at` (Unix seconds),
+`kind` (`card`, `art`, `part`, `template`, `export` or `other`), `card`
+(the card's name, for a card or its art) and a `[[fixup]]` per file the
+deletion changed (`file`, `before`, `after`: the cards whose `art`,
+`printed_art` or `[parts]` named a deleted version, `pickorder.toml` for a
+card). It is hidden under `.mtg/` (already ignored by git for the sample
+set, and by the tree, the filter, the watcher, art matching, exports and
+the history) rather than a visible `archive/` folder, so archived art
+never matches a card or gets exported.
+
+File ▸ Archive…, or "🗄 Archive" at the foot of the file tree (with the
+count), opens the Archive tab (`archive_view.rs`): the entries newest
+first with a thumbnail (the image, or the card drawn), name, kind,
+original path and age. **Restore** moves the file back; if a file has
+taken its path since, it comes back as the next free `name-N` (the
+version rule of `art_match`, any dash: `serra_angel-2.png` taken returns
+as `serra_angel-4.png` if 3 exists). Its fix-ups are undone: a file still
+exactly as the deletion left it gets its `before` text; otherwise field
+by field where still valid (`art` back if the card still shows what the
+deletion set, the number back in `printed_art`, a `[parts]` entry back if
+unchanged), with the new path and number when it was renamed. A card's
+pick order item comes back the same way (or is appended, as for a new
+card). Cards also have **Restore and Open**. **Delete for Good** moves
+one entry to the macOS Trash and **Empty Archive…** all of them, after
+asking. Archiving and restoring are history commits.
 
 ### Card images
 

@@ -53,8 +53,13 @@ note what's left of it.
 - History follow-ups: generated PNGs make `.mtg/history.git` grow (a
   `git gc` now and then, or leave `art/` out); undoing an agent reply
   leaves the placeholder art of the cards it created and the art versions
-  it generated; a history view for `set.toml` and the whole set, not only
-  per card.
+  it generated; "Restore just this field" for card TOMLs; the History
+  view's diff isn't syntax-highlighted; the set history's file chips
+  open text files only (not an image as it was).
+- Archive follow-ups: one item at a time (no multi-select); the archive
+  isn't size-capped or aged out; renaming a card file doesn't update
+  archived entries' fix-ups; a restored card that was renamed `name-2`
+  keeps its pick order item appended, not at its old place.
 - Card template follow-ups (`docs/templates.md`): the agent chat's mana
   symbols come from the default template, not the set's
   (`card_render::symbol_svg`); the layout overlay outlines the default
