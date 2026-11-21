@@ -164,8 +164,8 @@ impl CardTab {
             .child(label)
     }
 
-    /// Reads the versions of the card's art from disk again, after the card
-    /// changed or files appeared in its folder.
+    /// Reads the versions of the card's art (and its part overrides) from
+    /// disk again, after the card changed or files appeared in its folders.
     pub fn refresh_art_versions(&mut self, cx: &mut Context<Self>) {
         let root = self.project.read(cx).root.clone();
         let (versions, lints) = match &self.card {
@@ -177,6 +177,7 @@ impl CardTab {
             self.art_lints = lints;
             cx.notify();
         }
+        self.refresh_parts(cx);
     }
 
     pub(super) fn render_art_versions(&self, cx: &mut Context<Self>) -> impl IntoElement {

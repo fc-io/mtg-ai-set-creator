@@ -118,7 +118,7 @@ impl Workspace {
                     // Every tab, not only those named: an event can name a
                     // folder (a whole `cards/` moved away) or come late.
                     tab.reload_from_disk(window, cx);
-                    if images {
+                    if images || template {
                         tab.refresh_art_versions(cx);
                     }
                     if images || template {

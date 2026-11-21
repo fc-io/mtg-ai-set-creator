@@ -1,7 +1,8 @@
 //! The card tab's sidebar, right of the preview, as Zed's panels look: the
 //! card's lints with their fixes ([`super::lints`]), the commands that
 //! work on the card, each with its shortcut, and the
-//! versions of its art ([`super::art_versions`]). A click emits a
+//! versions of its art ([`super::art_versions`]) and its template part
+//! overrides ([`super::card_parts`]). A click emits a
 //! [`CardCommand`], which the workspace carries out. Whether it is open is
 //! shared by every card tab ([`SidebarOpen`], `⌘⇧K`); the TOML view hides it.
 
@@ -53,6 +54,10 @@ pub enum CardCommand {
     AddArtVersion,
     /// Generates this many new versions of the card's art.
     GenerateArt(u32),
+    /// Shows this version of a part override (`[parts]`).
+    UsePart(String, u32),
+    /// Copies a part as the card shows it to `template/cards/` to edit.
+    OverridePart(String),
     /// Cancels an art job, or dismisses its error.
     DropArtJob(usize),
     /// Writes the print PDF (the Pick Order tab's Print…).
@@ -134,6 +139,7 @@ impl CardTab {
             .child(self.section("Card", card, cx))
             .child(self.section("Agent", agent, cx))
             .child(self.render_art_versions(cx))
+            .child(self.render_card_parts(cx))
             .child(self.render_history(cx))
     }
 

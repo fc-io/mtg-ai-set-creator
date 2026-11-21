@@ -1,6 +1,7 @@
 //! Carrying out what a card tab's sidebar asks for ([`CardCommand`]), with
 //! the same code as the keys, the file tree and the menus.
 
+use card::card_parts::{self, PartIndex};
 use card::{Card, art, art_versions};
 use gpui_kit::*;
 
@@ -39,6 +40,8 @@ impl Workspace {
                 }
                 cx.notify();
             }
+            CardCommand::UsePart(part, number) => self.use_part(&tab, part, *number, window, cx),
+            CardCommand::OverridePart(part) => self.override_part(&tab, part, window, cx),
             CardCommand::DropArtJob(id) => self.drop_art_job(*id, cx),
             CardCommand::Open(card) => self.open_path(card.clone(), window, cx),
             CardCommand::Print => self.print(&super::Print, window, cx),
@@ -115,6 +118,60 @@ impl Workspace {
                 self.use_art(tab, &next, window, cx);
             }
             Err(err) => self.notice = Some(format!("Couldn't add a version: {err:#}").into()),
+        }
+        cx.notify();
+    }
+
+    /// Shows version `number` of the card's override of `part`, changing
+    /// only its `[parts]` table.
+    fn use_part(&mut self, tab: &Entity<CardTab>, part: &str, number: u32, window: &mut Window, cx: &mut Context<Self>) {
+        let index = PartIndex::scan(&self.root(cx));
+        match card_parts::use_part_text(&index, &tab.read(cx).text(cx), part, number) {
+            Ok(text) => tab.update(cx, |tab, cx| tab.set_text(&text, window, cx)),
+            Err(err) => {
+                self.notice = Some(format!("Fix the card's TOML first: {err}").into());
+                cx.notify();
+            }
+        }
+    }
+
+    /// Copies `part` as the card shows it (its override, else the set's
+    /// template file, else the default's) to the card's next version of it,
+    /// `template/cards/<part>-<Card Name>[-N].<ext>`, and shows that.
+    fn override_part(&mut self, tab: &Entity<CardTab>, part: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Ok(card) = Card::from_toml(&tab.read(cx).text(cx)) else {
+            self.notice = Some("Fix the card's TOML before overriding a part".into());
+            cx.notify();
+            return;
+        };
+        let root = self.root(cx);
+        let set = self.project.read(cx).set.clone();
+        let Some((bytes, ext)) = card_render::parts::source(&card, &set, &root, part) else {
+            self.notice = Some(format!("No {part} to copy for {}", card.name).into());
+            cx.notify();
+            return;
+        };
+        let rel = card_parts::new_part_path(&PartIndex::scan(&root), &card, part, &ext);
+        let to = root.join(&rel);
+        let written = to
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|()| std::fs::write(&to, bytes));
+        match written {
+            Ok(()) => {
+                card_render::invalidate_template(&root);
+                self.notice = Some(format!("Added {rel}: edit it to change this card's {part}").into());
+                let number = PartIndex::scan(&root)
+                    .files
+                    .iter()
+                    .find(|file| file.path == rel)
+                    .map(|file| file.number);
+                if let Some(number) = number {
+                    self.use_part(tab, part, number, window, cx);
+                }
+                tab.update(cx, |tab, cx| tab.refresh_art_versions(cx));
+            }
+            Err(err) => self.notice = Some(format!("Couldn't add {rel}: {err}").into()),
         }
         cx.notify();
     }

@@ -20,6 +20,7 @@ use crate::project::Project;
 use crate::theme;
 
 mod art_versions;
+mod card_parts;
 mod editor;
 mod history;
 mod lints;
@@ -74,6 +75,8 @@ pub struct CardTab {
     art_lints: Vec<card::lint::Lint>,
     /// Art being generated for the card, shown after its versions.
     pending_art: Vec<PendingArt>,
+    /// The card's template part overrides, for the sidebar.
+    parts: card_parts::PartsState,
     /// `pickorder.toml`'s list, as last parsed ([`pick_order`]).
     pick: Option<pick_order::PickState>,
     /// The limited default awaiting "Replace list" in the Pick Order tab.
@@ -141,6 +144,7 @@ impl CardTab {
             art_versions: Vec::new(),
             art_lints: Vec::new(),
             pending_art: Vec::new(),
+            parts: Default::default(),
             pick: None,
             limited_confirm: None,
             sheet: Default::default(),
