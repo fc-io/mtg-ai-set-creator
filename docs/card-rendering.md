@@ -207,7 +207,11 @@ without the app.
   `frame.rs` draws the border, the marble body, plates edged by the
   pinline, the art window and text box sunk into the frame (bevel, thin
   dark line, pinline ring), the P/T plate, the loyalty shield and badges,
-  the legendary crown. Lands are tinted toward the colours they make
+  the legendary crown. The set symbol (`set_symbol.rs`) is the SVG
+  named by `symbol = "path.svg"` in set.toml (or a card's `set_symbol`
+  ending in `.svg`), drawn as a silhouette filled with the rarity's
+  colours (black, silver, gold, orange-red, purple) inside a dark
+  outline; without one, a cut gem in the same colours. Lands are tinted toward the colours they make
   (basic land types and the symbols after "Add"; "any color" is gold).
 - **Two colours** (`look::Scheme`): a two-colour card is gold with its
   pinlines blended left → right between the colours, in wheel order (WU,

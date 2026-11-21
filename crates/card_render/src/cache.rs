@@ -6,8 +6,8 @@ use card::{Card, SetMeta};
 
 use crate::{RENDERER_VERSION, RenderOptions};
 
-/// `blake3` of the card (as TOML), the set's metadata, the art and
-/// `card_image` files (path, size and modification time, so the files
+/// `blake3` of the card (as TOML), the set's metadata, the art,
+/// `card_image` and set symbol files (path, size and modification time, so the files
 /// aren't read), the layout file, the scale and [`RENDERER_VERSION`].
 /// Equal keys mean equal images.
 pub fn cache_key(card: &Card, set: &SetMeta, root: &Path, opts: &RenderOptions) -> blake3::Hash {
@@ -21,7 +21,8 @@ pub fn cache_key(card: &Card, set: &SetMeta, root: &Path, opts: &RenderOptions) 
     field(opts.layout.for_card(card).source().as_bytes());
     field(card.to_toml().as_bytes());
     field(set.to_toml().as_bytes());
-    for path in [&card.art, &card.card_image].into_iter().flatten() {
+    let symbol = crate::set_symbol::symbol_path(card, set);
+    for path in [&card.art, &card.card_image, &symbol].into_iter().flatten() {
         field(path.as_bytes());
         let stamp = std::fs::metadata(root.join(path)).ok().map(|meta| {
             let modified = meta

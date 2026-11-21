@@ -22,6 +22,7 @@ mod frame;
 pub mod layout;
 mod look;
 mod render;
+mod set_symbol;
 mod sheet;
 mod symbols;
 mod text;
@@ -37,7 +38,7 @@ pub use layout::Layout;
 pub use sheet::symbol_sheet;
 
 /// Part of every cache key: bump it when the output changes.
-pub const RENDERER_VERSION: u32 = 5;
+pub const RENDERER_VERSION: u32 = 6;
 
 #[derive(Clone, Debug)]
 pub struct RenderOptions {

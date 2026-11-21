@@ -337,19 +337,3 @@ impl WithOpacity for Paint<'static> {
         self
     }
 }
-
-/// The set symbol: a badge in the rarity's colours. Returns the badge's
-/// box and the colour its text should be.
-pub fn set_badge(canvas: &mut Canvas, b: Box2, rarity: card::Rarity) -> u32 {
-    let (stops, text): (&[(f32, u32)], u32) = match rarity {
-        card::Rarity::Common => (&[(0., 0x2b2b2b), (1., 0x0a0a0a)], 0xf2f2f2),
-        card::Rarity::Uncommon => (&[(0., 0x6d828c), (0.5, 0xdbe8ee), (1., 0x6d828c)], 0x101010),
-        card::Rarity::Rare => (&[(0., 0x8a6d2a), (0.5, 0xeed58e), (1., 0x8a6d2a)], 0x101010),
-        card::Rarity::Mythic => (&[(0., 0xb1270f), (0.5, 0xf6a12b), (1., 0xb1270f)], 0x101010),
-        card::Rarity::Special => (&[(0., 0x4c2260), (0.5, 0xb488cc), (1., 0x4c2260)], 0x101010),
-    };
-    let path = rounded(b, b.h * 0.3);
-    canvas.fill(&path, &gradient((b.x, b.y), (b.right(), b.bottom()), stops));
-    canvas.stroke(&path, rgb(0x000000), 2.);
-    text
-}

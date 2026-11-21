@@ -12,6 +12,7 @@ use crate::canvas::{Canvas, gradient_alpha, rgba, solid, vertical};
 use crate::frame::{self, Pin};
 use crate::look::{self, Look, Scheme};
 use crate::layout::{Box2, Layout};
+use crate::set_symbol;
 use crate::symbols;
 use crate::text::{Face, Fonts, SymbolSpot, fonts, paragraphs};
 
@@ -50,7 +51,7 @@ pub fn draw(card: &Card, set: &SetMeta, root: &Path, layout: &Layout, s: f32) ->
 
     let types = card.type_line.as_deref().unwrap_or("");
     draw_title(&mut canvas, &mut fonts, card, layout);
-    draw_type_line(&mut canvas, &mut fonts, card, set, layout, types);
+    draw_type_line(&mut canvas, &mut fonts, card, set, root, layout, types);
     draw_rules(&mut canvas, &mut fonts, card, layout);
     let pin = match scheme {
         Scheme::Gold { left, right, .. } => Pin::Split(left.pinline, right.pinline),
@@ -226,41 +227,19 @@ fn draw_line(
     fonts.draw(canvas, shaped, x, baseline - shaped.baseline(), color);
 }
 
-/// The set symbol badge at the right, then the type line.
+/// The set symbol at the right, then the type line.
 fn draw_type_line(
     canvas: &mut Canvas,
     fonts: &mut Fonts,
     card: &Card,
     set: &SetMeta,
+    root: &Path,
     layout: &Layout,
     types: &str,
 ) {
-    let spec = &layout.set_symbol;
-    let code = card.set_symbol.clone().unwrap_or_else(|| set.code.clone());
     let text = layout.type_line.text;
-    let mut room = text.w;
-    if !code.trim().is_empty() {
-        let h = spec.height * 0.8;
-        let label = fonts.fit_line(
-            code.trim(),
-            Face::SansBold,
-            h * 0.62,
-            8.,
-            spec.max_width - 14.,
-        );
-        let w = (label.width() + 16.).max(h);
-        let badge = Box2 {
-            x: spec.right - w,
-            y: spec.center_y - h / 2.,
-            w,
-            h,
-        };
-        let color = frame::set_badge(canvas, badge, card.rarity());
-        let baseline = badge.center_y() + Face::Sans.cap_height() * label.size / 2.;
-        let left = badge.x + (w - label.width()) / 2.;
-        fonts.draw(canvas, &label, left, baseline - label.baseline(), color);
-        room = badge.x - 10. - text.x;
-    }
+    let left = set_symbol::draw(canvas, &layout.set_symbol, card, set, root);
+    let room = left - 10. - text.x;
     let types = types.replace(" - ", " — ");
     let shaped = fonts.fit_line(
         &types,
@@ -466,7 +445,12 @@ fn draw_collector(
         Rarity::Mythic => "M",
         Rarity::Special => "S",
     };
-    let code = card.set_symbol.clone().unwrap_or_else(|| set.code.clone());
+    // A card's own set code; a symbol file isn't one.
+    let code = card
+        .set_symbol
+        .clone()
+        .filter(|code| !code.to_ascii_lowercase().ends_with(".svg"))
+        .unwrap_or_else(|| set.code.clone());
     let first: Vec<&str> = [
         card.collector_number.as_deref().unwrap_or(""),
         code.trim(),

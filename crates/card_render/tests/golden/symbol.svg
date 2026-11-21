@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 100" width="120" height="100">
+  <!-- A test set symbol drawn for the golden fixtures: a tower between two wings. -->
+  <path d="M60 4 L74 30 L70 30 L70 90 L50 90 L50 30 L46 30 Z"/>
+  <path d="M44 44 C30 30 14 30 2 40 C14 44 22 52 26 66 C30 58 36 54 44 56 Z"/>
+  <path d="M76 44 C90 30 106 30 118 40 C106 44 98 52 94 66 C90 58 84 54 76 56 Z"/>
+  <rect x="38" y="90" width="44" height="8"/>
+</svg>
