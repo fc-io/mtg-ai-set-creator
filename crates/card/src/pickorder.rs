@@ -26,6 +26,10 @@ use toml_edit::{Array, DocumentMut, Item, Value};
 
 use crate::project;
 
+#[path = "pickorder_limited.rs"]
+pub mod limited;
+pub use limited::LimitedCounts;
+
 pub const FILE: &str = "pickorder.toml";
 /// Copies of a card that the file doesn't say how many of.
 pub const DEFAULT_COUNT: u32 = 4;
@@ -169,6 +173,8 @@ pub enum Warning {
     Unlisted(String),
     /// A `[print]` setting that isn't valid; the default is used.
     Setting { key: String, reason: String },
+    /// A `[limited]` setting that isn't valid; the default is used.
+    Limited { key: String, reason: String },
 }
 
 impl fmt::Display for Warning {
@@ -179,6 +185,7 @@ impl fmt::Display for Warning {
             Warning::Missing(card) => write!(f, "{card}: no such file in cards/"),
             Warning::Unlisted(card) => write!(f, "{card} isn't in the pick order, so isn't printed"),
             Warning::Setting { key, reason } => write!(f, "print.{key}: {reason}"),
+            Warning::Limited { key, reason } => write!(f, "limited.{key}: {reason}"),
         }
     }
 }
@@ -187,6 +194,8 @@ impl fmt::Display for Warning {
 pub struct PickOrder {
     pub entries: Vec<Entry>,
     pub print: PrintSettings,
+    /// Copies per rarity for the limited default (`[limited]`).
+    pub limited: LimitedCounts,
 }
 
 impl PickOrder {
@@ -195,7 +204,7 @@ impl PickOrder {
     pub fn default_for(cards: &[String]) -> PickOrder {
         PickOrder {
             entries: cards.iter().map(|card| Entry::new(card.clone(), DEFAULT_COUNT)).collect(),
-            print: PrintSettings::default(),
+            ..Default::default()
         }
     }
 
@@ -236,7 +245,8 @@ impl PickOrder {
             },
         }
         let print = parse_print(doc.get("print"), &mut warnings);
-        Ok((PickOrder { entries, print }, warnings))
+        let limited = limited::parse_limited(doc.get("limited"), &mut warnings);
+        Ok((PickOrder { entries, print, limited }, warnings))
     }
 
     /// The whole file, written fresh with a comment on the format.
@@ -261,6 +271,7 @@ impl PickOrder {
             number(p.gap_mm),
             p.backs,
         ));
+        text.push_str(&limited::limited_table(&self.limited));
         text
     }
 
