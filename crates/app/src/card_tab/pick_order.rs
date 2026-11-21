@@ -1,23 +1,22 @@
 //! The Pick Order tab: `pickorder.toml` as a list (its "List" view; the
-//! "Print preview" is [`super::pick_preview`], the TOML view the file). Each row is a card, small, with its name,
-//! rarity and a count stepper; rows reorder by dragging or with the move
-//! buttons. Above the list: the total, the print settings, Reset to
-//! default, Limited default (asking first, in a bar), Remove missing / Add unlisted and Print…, and the print
-//! order (Pick order / Print sheets, with Reshuffle for a new seed). Every change edits
-//! the tab's text ([`card::pickorder::edit`], keeping comments) and so
-//! saves itself as typing does.
+//! "Print preview" is [`super::pick_preview`], the TOML view the file).
+//! Each row is a card, small, with its name, rarity and a count stepper;
+//! rows reorder by dragging or with the move buttons. Above the list, the
+//! header ([`super::pick_header`]: totals, the Defaults / Print order /
+//! Print setup dropdowns, Print…). Every change edits the tab's text
+//! ([`card::pickorder::edit`], keeping comments) and so saves itself as
+//! typing does.
 
 use std::collections::HashMap;
 use std::path::Path;
 
-use card::pickorder::limited::{self, LimitedSummary};
-use card::pickorder::{self, Entry, Paper, PickOrder, PrintOrder, PrintSettings, Warning};
+use card::pickorder::{self, Entry, PickOrder, PrintOrder, Warning};
 use card::{Card, Rarity};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{CardCommand, CardTab};
+use super::CardTab;
 use crate::theme;
 
 const THUMB_WIDTH: Pixels = px(52.);
@@ -73,11 +72,11 @@ impl PickState {
         print::places::Totals::of(&self.places(), self.duplex())
     }
 
-    fn missing(&self) -> usize {
+    pub(super) fn missing(&self) -> usize {
         self.warnings.iter().filter(|w| matches!(w, Warning::Missing(_))).count()
     }
 
-    fn unlisted(&self) -> Vec<String> {
+    pub(super) fn unlisted(&self) -> Vec<String> {
         self.warnings
             .iter()
             .filter_map(|w| match w {
@@ -165,20 +164,8 @@ impl CardTab {
         }
     }
 
-    fn set_print(&mut self, change: impl FnOnce(&mut PrintSettings), window: &mut Window, cx: &mut Context<Self>) {
-        let Some(state) = &self.pick else { return };
-        let mut print = state.order.print.clone();
-        change(&mut print);
-        let text = self.text(cx);
-        match pickorder::set_print(&text, &print) {
-            Ok(new) if new != text => self.set_text(&new, window, cx),
-            Ok(_) => {}
-            Err(err) => self.parse_error = Some(err),
-        }
-    }
-
     /// Changes the whole text at once (one save, one undo step).
-    fn change_text(
+    pub(super) fn change_text(
         &mut self,
         change: impl FnOnce(&str) -> Result<String, String>,
         window: &mut Window,
@@ -190,11 +177,6 @@ impl CardTab {
             Ok(_) => cx.notify(),
             Err(err) => self.parse_error = Some(err),
         }
-    }
-
-    /// `[print] order`, with a new seed when given (Reshuffle, Limited default).
-    fn set_print_order(&mut self, order: PrintOrder, seed: Option<u64>, window: &mut Window, cx: &mut Context<Self>) {
-        self.change_text(|text| pickorder::set_print_order(text, order, seed), window, cx);
     }
 
     fn move_entry(&mut self, from: usize, to: usize, window: &mut Window, cx: &mut Context<Self>) {
@@ -222,107 +204,6 @@ impl CardTab {
         );
     }
 
-    /// "Limited default": works out the new list and asks before
-    /// replacing the old one.
-    fn propose_limited(&mut self, cx: &mut Context<Self>) {
-        let Some(state) = &self.pick else { return };
-        let cards: Vec<(String, Option<Card>)> =
-            state.names.iter().map(|name| (name.clone(), state.cards.get(name).cloned())).collect();
-        match limited::plan(&self.text(cx), &cards) {
-            Ok(summary) => self.limited_confirm = Some(summary),
-            Err(err) => self.parse_error = Some(err),
-        }
-        cx.notify();
-    }
-
-    fn render_limited_confirm(&self, summary: LimitedSummary, cx: &mut Context<Self>) -> Div {
-        let colors = theme::colors(cx);
-        let action = |id: &'static str, label: &'static str, primary: bool| {
-            div()
-                .id(id)
-                .px_2()
-                .py_0p5()
-                .rounded(px(4.))
-                .border_1()
-                .border_color(if primary { colors.border_focused } else { colors.border })
-                .bg(colors.element_background)
-                .text_color(colors.text)
-                .hover(|el| el.bg(colors.ghost_element_hover))
-                .cursor_pointer()
-                .flex_none()
-                .child(label)
-        };
-        let counts = summary.counts;
-        // Both lists counted as the PDF prints them (the new one's order
-        // doesn't change its counts).
-        let (now, new) = self
-            .pick
-            .as_ref()
-            .map(|state| {
-                let items: Vec<(u32, Option<&Card>)> =
-                    summary.entries.iter().map(|entry| (entry.count, state.cards.get(&entry.card))).collect();
-                let sheets = PrintSettings { order: PrintOrder::Sheets, ..PrintSettings::default() };
-                let places = print::places::places(&items, &sheets, state.duplex());
-                (state.totals().line(), print::places::Totals::of(&places, state.duplex()).line())
-            })
-            .unwrap_or_default();
-        div()
-            .flex()
-            .flex_row()
-            .items_center()
-            .gap_3()
-            .px_3()
-            .py_2()
-            .rounded(px(6.))
-            .border_1()
-            .border_color(colors.border_focused)
-            .bg(colors.element_background)
-            .text_size(theme::TEXT_UI_SM_SIZE)
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .gap_0p5()
-                    .child(
-                        div()
-                            .text_color(colors.text)
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(format!("Replace the list with the limited default ({})?", counts.label())),
-                    )
-                    .child(div().text_color(colors.text).child(format!(
-                        "{} cards ({} printed) · {new} (now {now})",
-                        summary.cards, summary.printed
-                    )))
-                    .child(div().text_color(colors.text_muted).child(format!(
-                        "Copies: mythic {} · rare {} · uncommon {} · common {} · special {} · basic land {} \
-                         ([limited] in the file). Mythics first, then rares, uncommons, commons, each by \
-                         colour (WUBRG, multicolour, colourless, lands) and name. Comments on cards that stay are kept. \
-                         Printing switches to print sheets (rarity runs striped by colour) with a new seed.",
-                        counts.mythic, counts.rare, counts.uncommon, counts.common, counts.special, counts.basic_land
-                    ))),
-            )
-            .child(action("limited-apply", "Replace list", true).on_click(cx.listener(
-                move |this, _, window, cx| {
-                    this.limited_confirm = None;
-                    // The list, and print sheets from a new seed.
-                    this.change_text(
-                        |text| {
-                            let text = limited::apply(text, &summary)?;
-                            pickorder::set_print_order(&text, PrintOrder::Sheets, Some(pickorder::sheets::fresh_seed()))
-                        },
-                        window,
-                        cx,
-                    );
-                },
-            )))
-            .child(action("limited-cancel", "Cancel", false).on_click(cx.listener(|this, _, _, cx| {
-                this.limited_confirm = None;
-                cx.notify();
-            })))
-    }
-
     pub(super) fn render_pick_order(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme::colors(cx);
         let Some(state) = &self.pick else {
@@ -346,237 +227,30 @@ impl CardTab {
             .overflow_y_scroll()
             .bg(colors.editor_background)
             .child(header)
-            .child(div().flex().flex_col().px_4().pb_6().children(rows))
-            .into_any_element()
-    }
-
-    pub(super) fn render_pick_header(&self, state: &PickState, cx: &mut Context<Self>) -> Div {
-        let colors = theme::colors(cx);
-        let print = state.order.print.clone();
-        // Counted as the PDF prints: backs, back pages and all.
-        let totals = state.totals();
-        let button = |id: &'static str, label: String| {
-            div()
-                .id(id)
-                .px_2()
-                .py_0p5()
-                .rounded(px(4.))
-                .border_1()
-                .border_color(colors.border)
-                .bg(colors.element_background)
-                .text_size(theme::TEXT_UI_SM_SIZE)
-                .text_color(colors.text)
-                .hover(|el| el.bg(colors.ghost_element_hover))
-                .cursor_pointer()
-                .child(label)
-        };
-        // A row of choices, the current one selected.
-        let choice = |id: &'static str, label: String, selected: bool| {
-            div()
-                .id(id)
-                .px_2()
-                .py(px(1.))
-                .rounded(px(4.))
-                .text_size(theme::TEXT_UI_SM_SIZE)
-                .text_color(if selected { colors.text } else { colors.text_muted })
-                .when(selected, |el| el.bg(colors.ghost_element_selected))
-                .when(!selected, |el| el.hover(|el| el.bg(colors.ghost_element_hover)))
-                .cursor_pointer()
-                .child(label)
-        };
-        let group = |label: &'static str| {
-            div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap(px(2.))
-                .child(div().mr_1().text_color(colors.text_placeholder).child(label))
-        };
-        let papers = Paper::ALL.iter().fold(group("Paper"), |el, &paper| {
-            let id = if paper == Paper::A4 { "paper-a4" } else { "paper-letter" };
-            el.child(
-                choice(id, paper.label().into(), print.paper == paper)
-                    .on_click(cx.listener(move |this, _, window, cx| this.set_print(|p| p.paper = paper, window, cx))),
-            )
-        });
-        let bleeds =
-            [("bleed-0", 0.), ("bleed-1", 1.), ("bleed-3", 3.)].into_iter().fold(group("Bleed"), |el, (id, mm)| {
-                el.child(
-                    choice(id, format!("{mm} mm"), print.bleed_mm == mm).on_click(
-                        cx.listener(move |this, _, window, cx| this.set_print(|p| p.bleed_mm = mm, window, cx)),
-                    ),
-                )
-            });
-        let gaps = [("gap-0", 0.), ("gap-2", 2.), ("gap-4", 4.)].into_iter().fold(group("Gap"), |el, (id, mm)| {
-            el.child(
-                choice(id, format!("{mm} mm"), print.gap_mm == mm)
-                    .on_click(cx.listener(move |this, _, window, cx| this.set_print(|p| p.gap_mm = mm, window, cx))),
-            )
-        });
-        let orders = [("order-pick", PrintOrder::Pick), ("order-sheets", PrintOrder::Sheets)].into_iter().fold(
-            group("Print order"),
-            |el, (id, order)| {
-                let tip = match order {
-                    PrintOrder::Pick => "Print the list's order, each card's copies together",
-                    PrintOrder::Packs => "Print Play Booster packs, counts ignored",
-                    PrintOrder::Sheets => {
-                        "Print like booster print sheets: rares and mythics, uncommons, then commons, each run \
-                         striped by colour with copies spread apart, shuffled by the seed (docs/print-sheets.md)"
-                    }
-                };
-                el.child(
-                    choice(id, order.label().into(), print.order == order)
-                        .tooltip(move |window, cx| Tooltip::new(tip).build(window, cx))
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            // A first switch to sheets gets a seed of its own.
-                            let seed = this.pick.as_ref().map_or(0, |s| s.order.print.seed);
-                            let fresh = (order == PrintOrder::Sheets && seed == 0).then(pickorder::sheets::fresh_seed);
-                            this.set_print_order(order, fresh, window, cx)
-                        })),
-                )
-            },
-        );
-        let orders = orders.when(print.order == PrintOrder::Sheets, |el| {
-            el.child(
-                choice("order-reshuffle", format!("Reshuffle (seed {})", print.seed), false)
-                    .tooltip(|window, cx| {
-                        Tooltip::new("A new seed: another print-sheet order, same cards and counts").build(window, cx)
-                    })
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.set_print_order(PrintOrder::Sheets, Some(pickorder::sheets::fresh_seed()), window, cx)
-                    })),
-            )
-        });
-        let toggle = |id: &'static str, label: &'static str, on: bool| {
-            choice(id, format!("{} {label}", if on { "☑" } else { "☐" }), on)
-        };
-        let unlisted = state.unlisted();
-        let missing = state.missing();
-        let other: Vec<String> =
-            state.warnings.iter().filter(|w| !matches!(w, Warning::Unlisted(_))).map(ToString::to_string).collect();
-
-        div()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .px_4()
-            .pt_4()
-            .pb_3()
-            .mb_2()
-            .border_b_1()
-            .border_color(colors.border_variant)
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap_2()
-                    .child(div().text_size(px(18.)).font_weight(FontWeight::SEMIBOLD).child("Pick Order"))
-                    .child(
-                        div()
-                            .text_size(theme::TEXT_UI_SM_SIZE)
-                            .text_color(colors.text_muted)
-                            .child(format!(
-                                "{} cards · {} · {}{}",
-                                state.order.entries.len(),
-                                totals.line(),
-                                print.paper.label(),
-                                if print.backs && !state.duplex() { " · no back.png, so no back pages" } else { "" }
-                            )),
-                    )
-                    .child(div().flex_1())
-                    .when(!unlisted.is_empty(), |el| {
-                        el.child(button("pick-add-unlisted", format!("Add unlisted ({})", unlisted.len())).on_click(
-                            cx.listener(move |this, _, window, cx| {
-                                let new = unlisted.clone();
-                                this.edit_pick(
-                                    |entries| entries.extend(new.into_iter().map(|c| Entry::new(c, pickorder::DEFAULT_COUNT))),
-                                    window,
-                                    cx,
-                                )
-                            }),
-                        ))
-                    })
-                    .when(missing > 0, |el| {
-                        el.child(button("pick-remove-missing", format!("Remove missing ({missing})")).on_click(
-                            cx.listener(|this, _, window, cx| {
-                                let names = this.pick.as_ref().map(|s| s.names.clone()).unwrap_or_default();
-                                this.edit_pick(|entries| entries.retain(|e| names.contains(&e.card)), window, cx)
-                            }),
-                        ))
-                    })
-                    .child(
-                        button("pick-reset", "Reset to default (4× by name)".into())
-                            .tooltip(|window, cx| {
-                                Tooltip::new("Every card in the card folder, 4 copies each, by file name, printed in that order").build(window, cx)
-                            })
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                let names = this.pick.as_ref().map(|s| s.names.clone()).unwrap_or_default();
-                                this.change_text(
-                                    |text| {
-                                        let text = pickorder::edit(text, |entries| *entries = PickOrder::default_for(&names).entries)?;
-                                        pickorder::set_print_order(&text, PrintOrder::Pick, None)
-                                    },
-                                    window,
-                                    cx,
-                                )
-                            })),
-                    )
-                    .child(
-                        button("pick-limited", format!("Limited default ({})", state.order.limited.label()))
-                            .tooltip(|window, cx| {
-                                Tooltip::new(
-                                    "Rares and mythics once, uncommons and commons several times ([limited] in the file), \
-                                     mythics first, then rares, uncommons, commons; basic lands 0; printed in print sheets",
-                                )
-                                .build(window, cx)
-                            })
-                            .on_click(cx.listener(|this, _, _, cx| this.propose_limited(cx))),
-                    )
-                    .child(
-                        button("pick-print", "Print…".into())
-                            .border_color(colors.border_focused)
-                            .tooltip(|window, cx| Tooltip::new("Write the print PDF and open it (⌘P)").build(window, cx))
-                            .on_click(cx.listener(|_, _, _, cx| cx.emit(CardCommand::Print))),
-                    ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .flex_wrap()
-                    .items_center()
-                    .gap_4()
-                    .text_size(theme::TEXT_UI_SM_SIZE)
-                    .child(orders)
-                    .child(papers)
-                    .child(bleeds)
-                    .child(gaps)
-                    .child(toggle("crop-marks", "Crop marks", print.crop_marks).on_click(cx.listener(
-                        |this, _, window, cx| this.set_print(|p| p.crop_marks = !p.crop_marks, window, cx),
-                    )))
-                    .child(
-                        toggle("backs", "Card backs", print.backs)
-                            .tooltip(|window, cx| {
-                                Tooltip::new("A page of backs (back.png) after each page, mirrored for duplex")
-                                    .build(window, cx)
-                            })
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.set_print(|p| p.backs = !p.backs, window, cx)
-                            })),
-                    ),
-            )
-            .when_some(self.limited_confirm.clone(), |el, summary| el.child(self.render_limited_confirm(summary, cx)))
-            .when(!other.is_empty(), |el| {
+            // In packs the counts don't print: say so above them.
+            .when(state.order.print.order == PrintOrder::Packs, |el| {
                 el.child(
                     div()
-                        .flex()
-                        .flex_col()
+                        .mx_4()
+                        .mb_2()
+                        .px_3()
+                        .py_2()
+                        .rounded(px(6.))
+                        .border_1()
+                        .border_color(colors.border)
+                        .bg(colors.element_background)
                         .text_size(theme::TEXT_UI_SM_SIZE)
-                        .text_color(colors.error)
-                        .children(other.into_iter().take(8).map(|line| div().child(format!("⚠ {line}")))),
+                        .text_color(colors.text_muted)
+                        .child(format!(
+                            "Printing {} Play Booster packs: the counts below are ignored (and kept for Pick order \
+                             and Print sheets). Every listed card except tokens is in the pool; the pick order \
+                             doesn't change what a pack holds.",
+                            state.order.print.packs
+                        )),
                 )
             })
+            .child(div().flex().flex_col().px_4().pb_6().children(rows))
+            .into_any_element()
     }
 
     fn render_pick_row(
@@ -670,6 +344,8 @@ impl CardTab {
             .flex_row()
             .items_center()
             .gap_1()
+            // Packs ignore the counts.
+            .when(state.order.print.order == PrintOrder::Packs, |el| el.opacity(0.4))
             .child(
                 small(("pick-less", ix), "−", "One copy fewer", entry.count > 0)
                     .on_click(cx.listener(move |this, _, window, cx| this.change_count(ix, -1, window, cx))),

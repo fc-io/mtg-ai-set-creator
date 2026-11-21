@@ -26,6 +26,8 @@ mod editor;
 mod history_view;
 mod lints;
 pub mod overlay;
+mod pick_header;
+mod pick_menu;
 mod pick_order;
 mod pick_preview;
 pub mod rotation;
@@ -99,6 +101,8 @@ pub struct CardTab {
     pick: Option<pick_order::PickState>,
     /// The limited default awaiting "Replace list" in the Pick Order tab.
     limited_confirm: Option<card::pickorder::limited::LimitedSummary>,
+    /// Play Booster packs awaiting "Print as packs", and how many.
+    packs_confirm: Option<u32>,
     /// The print preview's hover and drag ([`pick_preview`]).
     sheet: pick_preview::SheetState,
     /// The print preview's zoom, 1.0 at 100%.
@@ -161,6 +165,7 @@ impl CardTab {
             confirm_delete: None,
             pick: None,
             limited_confirm: None,
+            packs_confirm: None,
             sheet: Default::default(),
             sheet_zoom: 1.,
             history: Default::default(),

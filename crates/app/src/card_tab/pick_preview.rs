@@ -109,11 +109,18 @@ impl CardTab {
                 .border_color(colors.border_variant.opacity(0.5))
                 .into_any_element()
         };
-        let page_label = |number: usize, what: &str| {
+        let packs_mode = print.order == PrintOrder::Packs;
+        let page_label = |number: usize, what: &str, page: usize| {
+            // In packs, which packs the page holds, as the PDF's footer says.
+            let packs = match print::places::packs_on_page(&places, page) {
+                Some((first, last)) if first == last => format!(" · pack {}", first + 1),
+                Some((first, last)) => format!(" · packs {}–{}", first + 1, last + 1),
+                None => String::new(),
+            };
             div()
                 .text_size(theme::TEXT_UI_SM_SIZE)
                 .text_color(colors.text_placeholder)
-                .child(format!("Page {number} of {page_count} · {paper}{what}"))
+                .child(format!("Page {number} of {page_count} · {paper}{packs}{what}"))
         };
         let page_views: Vec<AnyElement> = pages
             .iter()
@@ -128,6 +135,8 @@ impl CardTab {
                                 state,
                                 slot,
                                 places[slot],
+                                // The first card of a pack carries its label.
+                                places[slot].pack.filter(|_| slot == 0 || places[slot - 1].pack != places[slot].pack),
                                 width,
                                 height,
                                 gap,
@@ -146,7 +155,7 @@ impl CardTab {
                     .flex_col()
                     .flex_none()
                     .gap(gap)
-                    .child(page_label(number, if duplex { " · fronts" } else { "" }))
+                    .child(page_label(number, if duplex { " · fronts" } else { "" }, page))
                     .children(rows)
                     .into_any_element();
                 // The back page: each place's back mirrored left to right,
@@ -167,7 +176,7 @@ impl CardTab {
                         .flex_col()
                         .flex_none()
                         .gap(gap)
-                        .child(page_label(number + 1, " · backs, mirrored"))
+                        .child(page_label(number + 1, " · backs, mirrored", page))
                         .children(rows)
                         .into_any_element()
                 });
@@ -205,7 +214,15 @@ impl CardTab {
                 } else {
                     String::new()
                 },
-                if sheets {
+                if packs_mode {
+                    format!(
+                        "As printed, without paper or bleed: {} Play Booster packs of 14, seed {}, one after \
+                         another, each labelled where it starts (pages of 9 don't line up with packs; the PDF's \
+                         footer names the packs on each page). Counts are ignored; Reshuffle for other packs. \
+                         Click a card to open it.",
+                        print.packs, print.seed
+                    )
+                } else if sheets {
                     format!(
                         "As printed, without paper or bleed: print sheets, seed {} (rares and mythics, uncommons, \
                                  then commons, striped by colour). The order is generated, so cards don't drag; \
@@ -216,7 +233,7 @@ impl CardTab {
                     "As printed, without paper or bleed. Drag a card to move it (all its copies); click to open it."
                         .into()
                 },
-                if not_printed > 0 {
+                if not_printed > 0 && !packs_mode {
                     format!(
                         " {not_printed} listed card{} not printed (0 copies or no card).",
                         if not_printed == 1 { "" } else { "s" }
@@ -301,6 +318,7 @@ impl CardTab {
         state: &PickState,
         slot: usize,
         place: print::places::Place,
+        pack_start: Option<usize>,
         width: Pixels,
         height: Pixels,
         gap: Pixels,
@@ -341,6 +359,24 @@ impl CardTab {
                 .bg(colors.border_focused)
                 .when(right, |el| el.right(-(gap / 2.) - px(2.)))
                 .when(!right, |el| el.left(-(gap / 2.) - px(2.)))
+        };
+        // A small label astride a card's top edge, clear of its name: its
+        // pack (left), or "Foil" (right).
+        let tag = |label: String, right: bool| {
+            div()
+                .absolute()
+                .top(px(-9.))
+                .when(right, |el| el.right(px(8.)))
+                .when(!right, |el| el.left(px(8.)))
+                .px_1p5()
+                .rounded(px(4.))
+                .bg(colors.editor_background.opacity(0.85))
+                .border_1()
+                .border_color(if right { colors.border } else { colors.border_focused })
+                .text_size(theme::TEXT_UI_SM_SIZE)
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(colors.text)
+                .child(label)
         };
         let button = |id: (&'static str, usize), label: &'static str, enabled: bool| {
             div()
@@ -395,6 +431,8 @@ impl CardTab {
                 }))
             })
             .on_click(cx.listener(move |_, _, _, cx| cx.emit(CardCommand::Open(path.clone()))))
+            .when_some(pack_start, |el, pack| el.child(tag(format!("Pack {}", pack + 1), false)))
+            .when(place.foil, |el| el.child(tag("Foil".into(), true)))
             .when(line == Some((slot, false)), |el| el.child(bar(false)))
             .when(line == Some((slot, true)), |el| el.child(bar(true)))
             .when(hovered, |el| {
@@ -417,36 +455,43 @@ impl CardTab {
                                 .text_color(colors.text)
                                 .child(name.clone()),
                         )
-                        .child(
-                            div()
-                                .flex()
-                                .flex_row()
-                                .items_center()
-                                .justify_center()
-                                .gap_1()
-                                .child(button(("sheet-less", slot), "−", count > 0).on_click(cx.listener(
-                                    move |this, _, window, cx| {
-                                        cx.stop_propagation();
-                                        this.change_count(item, -1, window, cx);
-                                    },
-                                )))
-                                .child(
-                                    div()
-                                        .min_w(px(28.))
-                                        .flex()
-                                        .justify_center()
-                                        .text_size(theme::TEXT_UI_SM_SIZE)
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(colors.text)
-                                        .child(format!("×{count}")),
-                                )
-                                .child(button(("sheet-more", slot), "+", count < pickorder::MAX_COUNT).on_click(
-                                    cx.listener(move |this, _, window, cx| {
-                                        cx.stop_propagation();
-                                        this.change_count(item, 1, window, cx);
-                                    }),
-                                )),
-                        ),
+                        .when_some(place.pack, |el, pack| {
+                            el.child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_muted).child(
+                                format!("Pack {}{}", pack + 1, if place.foil { " · foil wildcard" } else { "" }),
+                            ))
+                        })
+                        .when(place.pack.is_none(), |el| {
+                            el.child(
+                                div()
+                                    .flex()
+                                    .flex_row()
+                                    .items_center()
+                                    .justify_center()
+                                    .gap_1()
+                                    .child(button(("sheet-less", slot), "−", count > 0).on_click(cx.listener(
+                                        move |this, _, window, cx| {
+                                            cx.stop_propagation();
+                                            this.change_count(item, -1, window, cx);
+                                        },
+                                    )))
+                                    .child(
+                                        div()
+                                            .min_w(px(28.))
+                                            .flex()
+                                            .justify_center()
+                                            .text_size(theme::TEXT_UI_SM_SIZE)
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(colors.text)
+                                            .child(format!("×{count}")),
+                                    )
+                                    .child(button(("sheet-more", slot), "+", count < pickorder::MAX_COUNT).on_click(
+                                        cx.listener(move |this, _, window, cx| {
+                                            cx.stop_propagation();
+                                            this.change_count(item, 1, window, cx);
+                                        }),
+                                    )),
+                            )
+                        }),
                 )
             })
             .into_any_element()
