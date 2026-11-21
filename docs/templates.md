@@ -54,7 +54,9 @@ template/
 ├── template.toml          the manifest: layers, masks, symbols, set symbol, text styles
 ├── layouts/
 │   ├── m15.toml           where everything goes on a regular card
-│   └── planeswalker.toml  the planeswalker frame (used for any Planeswalker)
+│   ├── planeswalker.toml  the planeswalker frame (used for any Planeswalker)
+│   ├── token.toml         tokens; saga.toml, adventure.toml, split.toml,
+│   └── …                  battle.toml, transform.toml, modal_dfc.toml (see Layouts)
 ├── frames/<key>/          one folder per frame key, the parts of that frame:
 │   ├── frame.png          the frame body: the whole card, 1488 × 2078
 │   ├── window.png         the art window's edge: bevel, pinline, shadow
@@ -71,6 +73,10 @@ template/
 │   └── small/             bolder versions of the line-drawn ones, for small sizes
 ├── set-symbol/            common.svg uncommon.svg rare.svg mythic.svg special.svg
 ├── loyalty/               shield.png plus.png minus.png zero.png
+├── faces/                 sun.png moon.png mdfc-front.png mdfc-back.png (marks by
+│                          a double-faced card's name), chapter.png (a saga's
+│                          badge), defense.png (a battle's shield), adventure.png
+│                          (an adventure's page), hint.png (an MDFC's strip)
 └── fonts/                 the TTFs and their licences
 ```
 
@@ -191,6 +197,13 @@ size = [1488, 2078]
 [layouts]
 regular = "layouts/m15.toml"
 planeswalker = "layouts/planeswalker.toml"
+token = "layouts/token.toml"
+saga = "layouts/saga.toml"
+adventure = "layouts/adventure.toml"
+split = "layouts/split.toml"
+battle = "layouts/battle.toml"
+transform = "layouts/transform.toml"
+modal_dfc = "layouts/modal_dfc.toml"
 
 [frames]
 split_mask = "masks/split.png"
@@ -202,16 +215,19 @@ split_mask = "masks/split.png"
 
 | name | file | box | when | what it is |
 |---|---|---|---|---|
-| frame | `frames/{frame}/frame.png` | whole card | always | the marble body |
+| frame | `frames/{frame}/frame.png` | whole card | always | the marble body (nine-sliced on a battle) |
 | border | `borders/{border}.png` | whole card | bordered | the border, with the frame's inner bevel |
 | art | (the card's art) | `art` | always | cover-fitted into the art window |
 | window | `frames/{frame}/window.png` | `art` | bordered | the art window's sunken edge and pinline |
 | crown | `frames/{frame}/crown.png` | `title` | legendary | the legendary crown |
 | title | `frames/{frame}/title.png` | `title` | always | the title plate |
 | type | `frames/{frame}/type.png` | `type` | always | the type line plate |
-| textbox | `frames/{frame}/textbox.png` | `rules` | always | the rules text box |
+| textbox | `frames/{frame}/textbox.png` | `rules` | text | the rules text box |
+| adventure | `faces/adventure.png` | `adventure` | adventure | an adventure's page |
+| hint | `faces/hint.png` | `hint` | hint | an MDFC's strip naming the other side |
 | pt | `frames/{frame}/pt.png` | `pt` | pt | the P/T plate |
 | shield | `loyalty/shield.png` | `shield` | loyalty | the starting loyalty's shield |
+| defense | `faces/defense.png` | `defense` | defense | a battle's defense shield |
 
 Text, mana symbols, the set symbol, loyalty badges and the collector line
 are drawn on top of the layers.
@@ -224,15 +240,21 @@ Each layer has these fields:
 - `box`: the layout box the image is placed on. One of `card`, `art`
   (`art.window`, or `art.borderless` on borderless cards), `title`
   (`title.plate`), `type` (`type_line.plate`), `rules` (`rules.panel`),
-  `pt` (`pt.plate`), `shield` (`loyalty.shield`, or over the P/T box). If
-  you leave it out, the image covers the whole card.
+  `pt` (`pt.plate`), `shield` (`loyalty.shield`, or over the P/T box),
+  and on the layouts that have them `face_icon`, `hint` (`hint.plate`),
+  `defense` and `adventure` (`adventure.page`). If you leave it out, the
+  image covers the whole card.
 - `margin = [left, top, right, bottom]`: how far, in canonical pixels, the
   image reaches past the box, for shadows, bevels and the crown's arch.
 - `slice = [left, top, right, bottom]`: the edges, in canonical pixels,
   that keep their size when the box isn't the image's shape (nine-slice).
   The middle stretches.
 - `when`: `always` (the default), `bordered`, `borderless`, `legendary`,
-  `pt` (the card has power and toughness and no loyalty), or `loyalty`.
+  `pt` (the card has power and toughness and no loyalty), `loyalty`,
+  `defense` (a battle's), `adventure` or `hint` (the layout has an
+  adventure page or an MDFC hint strip), or `text` (the card has rules or
+  flavor text, or its layout keeps the text box without it: every layout
+  but a token's).
 - `pinline_mask`: an image the size of this layer's images whose alpha
   marks the pinline.
 - `land_tint`: how strongly (0 to 1) a land's colour shows over the land
@@ -273,6 +295,24 @@ badge_margin = [3, 10, 3, 10]
 The badge images are placed on the layout's badge box (`badge_size`,
 centred on `badge_x` and each ability's row) plus `badge_margin`. The cost
 is drawn on the badge in the `loyalty` text style.
+
+### Faces
+
+```toml
+[faces]
+sun = "faces/sun.png"            # a transform card's front (and a battle's)
+moon = "faces/moon.png"          # its back
+mdfc_front = "faces/mdfc-front.png"
+mdfc_back = "faces/mdfc-back.png"
+chapter = "faces/chapter.png"    # a saga's chapter badge
+```
+
+The marks are placed on the layout's `face_icon` box, left of the name;
+an MDFC's hint strip shows the other side's mark too. A chapter badge is
+placed on the saga layout's badge size, centred on `badge_x` and its
+row, with the numeral in the `loyalty` text style (a `I, II —` line gets
+two badges). How cards get these layouts: [card-format.md, "Layouts and
+faces"](card-format.md#layouts-and-faces).
 
 ### Mana symbols
 
@@ -367,7 +407,22 @@ Text sizes, and how far text may shrink to fit, are in the layout files.
 ## Layouts
 
 `layouts/m15.toml` and `layouts/planeswalker.toml` hold every box, in
-canonical pixels `[x, y, width, height]` on the 744 × 1039 card:
+canonical pixels `[x, y, width, height]` on the 744 × 1039 card; the other
+layouts are the same with what their kind changes. A card's layout
+(`card::Card::card_layout`) picks the file:
+
+| file | for | what's different |
+| --- | --- | --- |
+| `token.toml` | tokens | a short centred title plate (`title.center = true`), a tall art window, a small text box; `[textless]` moves the art's bottom and the type line down for a token with no text (the text box layer, `when = "text"`, is left out) |
+| `saga.toml` | sagas | the art on the right half, the text box on the left with one row per paragraph, the type line at the bottom; `[saga]` places the chapter badges (`badge_x`, `badge_size`, `badge_text`) |
+| `adventure.toml` | adventurers | the creature's text on the right half; `[adventure]` has the `page` and the adventure's own `title`, `cost`, `type_line` and `rules` |
+| `split.toml` | each half of a split card | drawn as a whole card and shrunk 0.7× onto half of the sideways card, so its text sizes are larger |
+| `battle.toml` | a battle's front | **1039 × 744**, landscape, turned sideways on the printed card; `defense` is the shield's box |
+| `transform.toml` | transform sides | `face_icon`, the mark's box, and the title moved right of it |
+| `modal_dfc.toml` | MDFC sides | `face_icon`, and `[hint]` (`plate`, `text`, `size`): the strip at the bottom of the text box |
+
+A double-faced card's planeswalker side uses `planeswalker.toml`, and a
+battle's back `transform.toml`. Boxes in every layout:
 
 - `frame`: the frame inside the border.
 - `title`, `type_line`: each has a `plate`, a `text` box, a `size` and a
@@ -384,7 +439,8 @@ canonical pixels `[x, y, width, height]` on the 744 × 1039 card:
   the `shield` box.
 - `collector`: its `box` and `size`.
 
-Layouts must stay 744 × 1039. If you move a box, the layers placed on it
+Layouts must stay 744 × 1039 (the battle's 1039 × 744); a file of
+another size is warned about and the default used. If you move a box, the layers placed on it
 move with it. The layout overlay (⌥⌘⇧L, `docs/development.md`) outlines
 the default layout's boxes.
 

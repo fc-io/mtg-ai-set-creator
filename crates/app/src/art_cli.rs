@@ -2,8 +2,9 @@
 //! art backend the app would pick (`MTG_ART`; `docs/art.md`), without a
 //! window. The images are written as the next free `art/<card>-<n>.png`.
 //!
-//! - `generate-art <set-dir> <card.toml> [n]`: `n` images of one card,
-//!   which keeps its art;
+//! - `generate-art <set-dir> <card.toml> [n] [--face 2]`: `n` images of
+//!   one card, which keeps its art (`--face 2`: of its second face, a back
+//!   or a split card's right half, named after that face);
 //! - `generate-art <set-dir> --missing [--dry-run] [--parallel N]`: one
 //!   image for every card without art (`card::art_missing`), `N` at a time
 //!   ([`crate::art::batch`]); each new image becomes its card's art.
@@ -18,7 +19,7 @@ use crate::art::batch::{self, Batch, BatchItem, Status};
 use crate::art::{ArtBackend, write_image};
 
 pub const USAGE: &str =
-    "generate-art <set-dir> <card.toml> [n] | generate-art <set-dir> --missing [--dry-run] [--parallel N]";
+    "generate-art <set-dir> <card.toml> [n] [--face N] | generate-art <set-dir> --missing [--dry-run] [--parallel N]";
 
 /// Runs the subcommand with the arguments after `generate-art`, and exits
 /// on failure.
@@ -31,7 +32,17 @@ pub fn run(args: &[String]) {
 }
 
 fn try_run(args: &[String]) -> anyhow::Result<()> {
-    let [root, card_file, rest @ ..] = args else {
+    let mut args = args.to_vec();
+    let face = match args.iter().position(|arg| arg == "--face") {
+        Some(at) => {
+            let n = args.get(at + 1).and_then(|n| n.parse::<usize>().ok()).filter(|n| *n >= 1);
+            let n = n.ok_or_else(|| anyhow::anyhow!("--face takes a face number, 1 for the front"))?;
+            args.drain(at..at + 2);
+            n - 1
+        }
+        None => 0,
+    };
+    let [root, card_file, rest @ ..] = args.as_slice() else {
         anyhow::bail!("usage: mtg-ai-set-creator {USAGE}");
     };
     let n: u32 = match rest {
@@ -43,7 +54,8 @@ fn try_run(args: &[String]) -> anyhow::Result<()> {
     let path = Some(PathBuf::from(card_file))
         .filter(|path| path.is_file())
         .unwrap_or_else(|| root.join(project::CARDS_DIR).join(card_file));
-    let card = Card::from_toml(&std::fs::read_to_string(&path)?)?;
+    let whole = Card::from_toml(&std::fs::read_to_string(&path)?)?;
+    let card = whole.face(face).ok_or_else(|| anyhow::anyhow!("{} has {} faces", whole.name, whole.face_count()))?;
     let set = project::load_set(&root)?;
     let backend = crate::art::choose_backend();
     let request = crate::art::prompt::request(&card, &set, n);

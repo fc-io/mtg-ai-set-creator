@@ -1,5 +1,6 @@
 //! Golden tests: every card in `tests/golden/cards` is drawn and compared
-//! with `tests/golden/expected/<card>.png`. A render passes when its SSIM
+//! with `tests/golden/expected/<card>.png` (a double-faced card's back with
+//! `<card>-back.png`). A render passes when its SSIM
 //! is at least 0.995 and no more than 0.1% of its pixels differ by over
 //! 8/255 in a channel. A failure writes `tests/golden/out/<card>.actual.png`
 //! and `<card>.diff.png` (changed pixels in red). `UPDATE_GOLDEN=1 cargo
@@ -45,10 +46,18 @@ fn renders_match_the_goldens() {
     let mut failures = Vec::new();
     let files = card::project::card_files(&root);
     assert!(files.len() >= 8, "fixtures are missing");
-    for path in files {
+    // Every side: a double-faced card's back is `<card>-back.png`.
+    let sides = files.iter().flat_map(|path| {
         let stem = path.file_stem().unwrap().to_string_lossy().into_owned();
-        let card = card::Card::from_toml(&std::fs::read_to_string(&path).unwrap()).unwrap();
-        let actual = card_render::render(&card, &set, &root, &RenderOptions::default()).unwrap();
+        let card = card::Card::from_toml(&std::fs::read_to_string(path).unwrap()).unwrap();
+        (0..card.sides()).map(move |face| {
+            let stem = if face == 0 { stem.clone() } else { format!("{stem}-back") };
+            (stem, card.clone(), face)
+        })
+    });
+    for (stem, card, face) in sides {
+        let opts = RenderOptions { face, ..Default::default() };
+        let actual = card_render::render(&card, &set, &root, &opts).unwrap();
         let golden = root.join("expected").join(format!("{stem}.png"));
         if update {
             actual.save(&golden).unwrap();

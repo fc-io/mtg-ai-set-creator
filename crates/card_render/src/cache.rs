@@ -25,11 +25,14 @@ pub fn cache_key(card: &Card, set: &SetMeta, root: &Path, opts: &RenderOptions) 
     };
     field(&RENDERER_VERSION.to_le_bytes());
     field(&opts.scale.to_le_bytes());
+    field(&(crate::drawn_face(card, opts.face) as u64).to_le_bytes());
     field(Template::for_set(root).fingerprint.as_bytes());
     field(card.to_toml().as_bytes());
     field(set.to_toml().as_bytes());
     let symbol = crate::set_symbol::symbol_path(card, set);
-    for path in [&card.art, &card.card_image, &symbol].into_iter().flatten() {
+    // The other faces' art too: a split card's right half, an MDFC's hint.
+    let arts = crate::faces::arts(card, root, opts.face, opts.art_override.as_deref());
+    for path in [&card.art, &card.card_image, &symbol].into_iter().chain(arts.iter().skip(1)).flatten() {
         field(path.as_bytes());
         let stamp = std::fs::metadata(root.join(path)).ok().map(|meta| {
             let modified = meta

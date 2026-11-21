@@ -12,6 +12,7 @@ use resvg::tiny_skia::{Path as SkPath, PathBuilder, Pixmap};
 use crate::art;
 use crate::canvas::{Canvas, rgba, rounded, solid, vertical};
 use crate::compose::{self, Ctx};
+use crate::faces::Side;
 use crate::layout::{Box2, Layout};
 use crate::look;
 use crate::parts::{self, Parts};
@@ -26,7 +27,10 @@ pub fn card_outline(layout: &Layout) -> SkPath {
     rounded(card, layout.corner_radius)
 }
 
-pub fn draw(card: &Card, set: &SetMeta, root: &Path, template: &Template, s: f32) -> Pixmap {
+/// Draws one face of a card (`card` is the face, [`card::Card::face`]),
+/// on its layout's canvas (a battle's is landscape); `side` says which
+/// face it is and what the other is, for marks, hints and adventures.
+pub fn draw(card: &Card, set: &SetMeta, root: &Path, template: &Template, s: f32, side: &Side) -> Pixmap {
     let layout = template.layout_for(card);
     let mut canvas = Canvas::new(layout.width, layout.height, s);
     let mut fonts = fonts();
@@ -45,9 +49,12 @@ pub fn draw(card: &Card, set: &SetMeta, root: &Path, template: &Template, s: f32
         }
     }
     let types = card.type_line.as_deref().unwrap_or("");
+    t.face_icon(side);
     t.title(card);
     t.type_line(card, set, root, types);
     t.rules(card);
+    t.adventure(side);
+    t.hint(side);
     t.corner(card);
     t.collector(card, set);
 
@@ -79,7 +86,14 @@ fn light_under_collector(card: &Card) -> bool {
 impl Draw<'_> {
     /// Draws `shaped` in `face`'s style (its light colour if `light`),
     /// shadow first, with its top left at (`x`, `y`).
-    fn text(&mut self, face: Face, shaped: &crate::text::Shaped, x: f32, y: f32, light: bool) -> Vec<SymbolSpot> {
+    pub(crate) fn text(
+        &mut self,
+        face: Face,
+        shaped: &crate::text::Shaped,
+        x: f32,
+        y: f32,
+        light: bool,
+    ) -> Vec<SymbolSpot> {
         let style = face.style(self.template);
         let color = if light { style.on_light.unwrap_or(style.color) } else { style.color };
         if let Some(shadow) = style.shadow {
@@ -90,7 +104,7 @@ impl Draw<'_> {
     }
 
     /// Draws one shaped line with its caps centred in `b`'s height.
-    fn line(&mut self, face: Face, shaped: &crate::text::Shaped, x: f32, b: Box2) {
+    pub(crate) fn line(&mut self, face: Face, shaped: &crate::text::Shaped, x: f32, b: Box2) {
         let baseline = b.center_y() + self.fonts.cap_height(face) * shaped.size / 2.;
         self.text(face, shaped, x, baseline - shaped.baseline(), false);
     }
@@ -113,9 +127,14 @@ impl Draw<'_> {
     /// Shaped rules text with its top left at canonical (`x`, `y`) and its
     /// symbols inline, centred on the capitals.
     pub fn rich(&mut self, shaped: &crate::text::Shaped, x: f32, y: f32) {
-        let cap = self.fonts.cap_height(Face::Rules) * shaped.size;
+        self.rich_in(Face::Rules, shaped, x, y);
+    }
+
+    /// [`Draw::rich`] in `face`'s style.
+    pub(crate) fn rich_in(&mut self, face: Face, shaped: &crate::text::Shaped, x: f32, y: f32) {
+        let cap = self.fonts.cap_height(face) * shaped.size;
         let (diameter, _) = crate::text::inline_symbol(shaped.size);
-        let spots = self.text(Face::Rules, shaped, x, y, false);
+        let spots = self.text(face, shaped, x, y, false);
         for spot in spots {
             // A little below the capitals' middle, as printed.
             let cy = spot.baseline - cap * 0.44;
@@ -156,7 +175,7 @@ impl Draw<'_> {
 
     /// Mana cost symbols right-aligned in the title bar, then the name in
     /// what's left.
-    fn title(&mut self, card: &Card) {
+    pub(crate) fn title(&mut self, card: &Card) {
         let spec = self.layout.cost.clone();
         let costs = mana::symbols(card.mana_cost.as_deref().unwrap_or(""));
         let n = costs.len() as f32;
@@ -170,7 +189,8 @@ impl Draw<'_> {
         let text = title.text;
         let room = if costs.is_empty() { text.w } else { spec.right - cost_w - 12. - text.x };
         let shaped = self.fonts.fit_line(&card.name, Face::Title, title.size, title.min_size, room);
-        self.line(Face::Title, &shaped, text.x, text);
+        let x = if title.center { text.x + (room - shaped.width()).max(0.) / 2. } else { text.x };
+        self.line(Face::Title, &shaped, x, text);
     }
 
     /// The set symbol at the right, then the type line.
@@ -199,7 +219,7 @@ impl Draw<'_> {
 
     /// Rules and flavor text, fitted to the text box, with inline symbols,
     /// loyalty badges and the line before the flavor.
-    fn rules(&mut self, card: &Card) {
+    pub(crate) fn rules(&mut self, card: &Card) {
         let layout = self.layout;
         let spec = &layout.rules;
         if let Some(symbol) = basic_land_symbol(card) {
@@ -213,12 +233,16 @@ impl Draw<'_> {
             }
             return;
         }
-        let paras = paragraphs(card.rules_text.as_deref().unwrap_or(""), card.flavor_text.as_deref().unwrap_or(""));
+        let mut paras = paragraphs(card.rules_text.as_deref().unwrap_or(""), card.flavor_text.as_deref().unwrap_or(""));
+        if layout.saga.is_some() {
+            crate::faces::chapters(&mut paras, card.rules_text.as_deref().unwrap_or(""));
+        }
         if paras.is_empty() {
             return;
         }
         let area = spec.text.inset(spec.padding);
-        let avoid = (card.has_power_toughness() || card.loyalty.is_some()).then_some(layout.pt.plate);
+        let avoid =
+            (card.has_power_toughness() || card.loyalty.is_some() || card.defense.is_some()).then_some(layout.pt.plate);
         let laid = self.fonts.fit_rules(&paras, area, avoid, spec);
         // Planeswalker rows: shaded in turn, running the panel's width.
         let panel = spec.panel;
@@ -241,6 +265,11 @@ impl Draw<'_> {
         for (i, (shaped, loyalty, x, y)) in laid.paras.iter().enumerate() {
             self.rich(shaped, *x, *y);
             let Some(cost) = loyalty else { continue };
+            if let Some(saga) = &layout.saga {
+                let (top, bottom) = laid.rows.get(i).copied().unwrap_or((*y, y + shaped.height()));
+                self.chapter(saga, (top + bottom) / 2., cost);
+                continue;
+            }
             let (cx, cy, size, text) = match &layout.loyalty {
                 Some(spec) => {
                     let (top, bottom) = laid.rows[i];
@@ -289,6 +318,12 @@ impl Draw<'_> {
     /// template's layers drew.
     fn corner(&mut self, card: &Card) {
         let spec = &self.layout.pt;
+        if let (Some(defense), Some(place)) = (card.defense.as_deref(), self.layout.defense) {
+            let shield = Box2 { y: place.y + place.h * 0.08, h: place.h * 0.78, ..place };
+            let label = self.fonts.fit_line(defense.trim(), Face::Loyalty, spec.size + 4., 16., shield.w - 20.);
+            self.line(Face::Loyalty, &label, shield.x + (shield.w - label.width()) / 2., shield);
+            return;
+        }
         if let Some(loyalty) = card.loyalty.as_deref() {
             let place = self.layout.shield();
             let shield = Box2 { h: place.h * 0.8, ..place };

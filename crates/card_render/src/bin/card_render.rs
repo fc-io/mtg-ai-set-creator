@@ -1,7 +1,8 @@
 //! `card-render <set-dir> <out-dir> [--scale 2] [--sheet sheet.png]
 //! [--columns n] [--symbols symbols.png] [card-file-stem …]`: draws every
 //! card of a set (or the named ones, in that order) to
-//! `<out-dir>/<stem>.png`, so renders can be looked at without the app.
+//! `<out-dir>/<stem>.png`, and a double-faced card's back to
+//! `<stem>-back.png`, so renders can be looked at without the app.
 //! `--sheet` also lays them out side by side, at half size, in one image
 //! (`--columns` across); `--symbols` writes the symbol test sheet (with
 //! the set's template); `--repeat n` draws each card n times and reports
@@ -66,7 +67,7 @@ fn main() -> anyhow::Result<()> {
     let only = &positional[2..];
     std::fs::create_dir_all(&out)?;
     let set = card::project::load_set(&root)?;
-    let opts = RenderOptions { scale, art_override };
+    let opts = RenderOptions { scale, art_override, ..Default::default() };
     let template = card_render::Template::for_set(&root);
     if let Some(symbols) = symbols {
         card_render::symbol_sheet_with(&template, scale).save(&symbols)?;
@@ -90,21 +91,30 @@ fn main() -> anyhow::Result<()> {
                 continue;
             }
         };
-        // With --repeat, the last of n renders: the template's images are
-        // decoded and placed by then, as in the app.
-        let mut took = Default::default();
-        let mut image = None;
-        for _ in 0..repeat {
-            let start = Instant::now();
-            image = Some(card_render::render_with(&card, &set, &root, &template, &opts)?);
-            took = start.elapsed();
-        }
-        let image = image.expect("rendered at least once");
-        let file = out.join(format!("{stem}.png"));
-        image.save(&file)?;
-        println!("{} ({} ms)", file.display(), took.as_millis());
-        if sheet.is_some() {
-            images.push(image);
+        // Every side: a double-faced card's back as <stem>-back.png.
+        for face in 0..card.sides() {
+            let opts = RenderOptions { face, ..opts.clone() };
+            // With --repeat, the last of n renders: the template's images
+            // are decoded and placed by then, as in the app.
+            let mut took = Default::default();
+            let mut image = None;
+            for _ in 0..repeat {
+                let start = Instant::now();
+                image = Some(card_render::render_with(&card, &set, &root, &template, &opts)?);
+                took = start.elapsed();
+            }
+            let image = image.expect("rendered at least once");
+            let suffix = match face {
+                0 => String::new(),
+                1 => "-back".into(),
+                n => format!("-face{}", n + 1),
+            };
+            let file = out.join(format!("{stem}{suffix}.png"));
+            image.save(&file)?;
+            println!("{} ({} ms)", file.display(), took.as_millis());
+            if sheet.is_some() {
+                images.push(image);
+            }
         }
     }
     if let Some(sheet) = sheet {

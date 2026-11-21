@@ -15,10 +15,12 @@ pub const DEFAULT_STYLE: &str =
 const NO_TEXT: &str = "A single illustration filling the whole image edge to edge. No text, letters, words, numbers, \
      captions, signature or watermark; no border, no frame, no card template, no UI.";
 
-/// The art window's width over its height for `card`: the planeswalker
-/// frame's is wider than the M15 frame's (632 × 400 against 632 × 468).
+/// The art window's width over its height for `card` (one face) in the
+/// default template: the planeswalker frame's is wider than the M15
+/// frame's (632 × 400 against 632 × 468), a saga's tall, a battle's very
+/// wide.
 pub fn aspect(card: &Card) -> f32 {
-    let window = card_render::Layout::m15().for_card(card).art.window;
+    let window = card_render::Template::builtin().layout_for(card).art.window;
     window.w / window.h
 }
 

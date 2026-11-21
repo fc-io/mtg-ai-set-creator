@@ -1,0 +1,73 @@
+# A saga: the art on the right half, from the title to the type line;
+# the text on the left half, the reminder text in the first row and one
+# row per chapter, its numerals in a badge on the frame's edge (the
+# template's faces.chapter). The type line sits at the bottom. Boxes are
+# [x, y, width, height] on a 744 × 1039 card, as in m15.toml.
+
+name = "saga"
+width = 744
+height = 1039
+# 0.05 × width, as Cockatrice clips cards.
+corner_radius = 37.2
+
+# The coloured frame inside the border.
+frame = [28, 28, 688, 948]
+frame_radius = 12
+
+[title]
+plate = [40, 49, 664, 62]
+text = [62, 56, 620, 50]
+size = 36
+min_size = 22
+
+[cost]
+right = 692
+center_y = 80
+diameter = 35
+gap = 2
+shadow = [-1, 3]
+
+[art]
+window = [376, 115, 312, 745]
+# Borderless cards: the art runs to the card's sides and under the plates.
+borderless = [0, 0, 744, 614]
+
+[type_line]
+plate = [40, 866, 664, 58]
+text = [62, 871, 620, 48]
+size = 31
+min_size = 18
+
+[set_symbol]
+right = 690
+center_y = 895
+height = 43
+max_width = 89
+
+[rules]
+panel = [56, 115, 316, 745]
+# Right of the chapter badges.
+text = [100, 120, 268, 735]
+padding = 4
+size = 31
+min_size = 12
+line_height = 1.06
+paragraph_gap = 0.5
+flavor_gap = 0.7
+# Planeswalker abilities: the text starts after the loyalty cost.
+loyalty_indent = 0
+rows = true
+
+[pt]
+plate = [572, 928, 130, 58]
+text = [582, 935, 110, 44]
+size = 35
+
+[collector]
+box = [30, 984, 640, 34]
+size = 16
+
+[saga]
+badge_x = 62
+badge_size = [52, 58]
+badge_text = 24

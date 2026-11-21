@@ -15,6 +15,13 @@ size = [1488, 2078]
 [layouts]
 regular = "layouts/m15.toml"
 planeswalker = "layouts/planeswalker.toml"
+token = "layouts/token.toml"
+saga = "layouts/saga.toml"
+adventure = "layouts/adventure.toml"
+split = "layouts/split.toml"
+battle = "layouts/battle.toml"
+transform = "layouts/transform.toml"
+modal_dfc = "layouts/modal_dfc.toml"
 
 [frames]
 # The two-colour blend: transparent where the left colour shows, opaque
@@ -26,21 +33,28 @@ split_mask = "masks/split.png"
 # The layers, bottom to top. In `file`, {frame} is the card's frame key
 # (w u b r g gold colorless artifact land) and {border} its border
 # (black white silver). `box` places the image on a box of the layout
-# (card art title type rules pt shield), `margin` [left, top, right,
+# (card art title type rules pt shield, and on the layouts that have them
+# face_icon hint defense adventure), `margin` [left, top, right,
 # bottom] is how far it reaches past the box, in canonical pixels, and
 # `slice` the edges that keep their size when the box isn't the image's
 # size (nine-slice). `when`: always, bordered, borderless, legendary,
-# pt (power and toughness, no loyalty), loyalty. `pinline_mask` is where
+# pt (power and toughness, no loyalty), loyalty, defense, adventure (the
+# layout has an adventure page), hint (the layout has a modal
+# double-faced card's hint strip), text (the card has rules text, or its
+# layout keeps the text box without: all but tokens). `pinline_mask` is where
 # the pinline is in the image, for two-colour pinlines; `land_tint` how
 # strongly a land's colour shows over the land frame.
 [[layers]]
 name = "frame"
 file = "frames/{frame}/frame.png"
+# Nine-sliced only on a layout of another shape (a battle).
+slice = [60, 60, 60, 90]
 land_tint = 0.65
 
 [[layers]]
 name = "border"
 file = "borders/{border}.png"
+slice = [60, 60, 60, 90]
 when = "bordered"
 
 [[layers]]
@@ -94,6 +108,21 @@ margin = [10, 10, 10, 10]
 slice = [16, 16, 16, 16]
 pinline_mask = "masks/pinline/textbox.png"
 land_tint = 0.6
+when = "text"
+
+[[layers]]
+name = "adventure"
+file = "faces/adventure.png"
+box = "adventure"
+slice = [20, 20, 20, 20]
+when = "adventure"
+
+[[layers]]
+name = "hint"
+file = "faces/hint.png"
+box = "hint"
+slice = [22, 22, 22, 22]
+when = "hint"
 
 [[layers]]
 name = "pt"
@@ -113,6 +142,12 @@ margin = [3, 3, 3, 3]
 slice = [0, 0, 0, 0]
 when = "loyalty"
 
+[[layers]]
+name = "defense"
+file = "faces/defense.png"
+box = "defense"
+when = "defense"
+
 # A planeswalker ability's cost badge, by the cost's sign, placed on the
 # layout's badge box.
 [loyalty]
@@ -120,6 +155,17 @@ plus = "loyalty/plus.png"
 minus = "loyalty/minus.png"
 zero = "loyalty/zero.png"
 badge_margin = [3, 10, 3, 10]
+
+# Cards with more faces: the mark by a double-faced card's name (a
+# transform card's sun and moon, a modal double-faced card's triangles),
+# placed on the layout's face_icon box, and a saga's chapter badge, on
+# the saga layout's badge size.
+[faces]
+sun = "faces/sun.png"
+moon = "faces/moon.png"
+mdfc_front = "faces/mdfc-front.png"
+mdfc_back = "faces/mdfc-back.png"
+chapter = "faces/chapter.png"
 
 # Mana symbols: symbols/<code>.svg, the code in lower case without
 # slashes (w.svg, 2.svg, wu.svg, 2w.svg, wp.svg, t.svg, infinity.svg).

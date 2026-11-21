@@ -258,7 +258,8 @@ fn render_images(plan: &Plan, bleed_mm: f32) -> anyhow::Result<Vec<Jpeg>> {
                     images
                         .iter()
                         .map(|&(card, art)| {
-                            let opts = card_render::RenderOptions { scale: 2, art_override: art.map(str::to_string) };
+                            let opts =
+                                card_render::RenderOptions { scale: 2, art_override: art.map(str::to_string), face: 0 };
                             let card = &plan.cards[card].card;
                             let image = card_render::render(card, &plan.set, &plan.root, &opts)?;
                             let image = bleed::with_bleed(&image, bleed_mm);

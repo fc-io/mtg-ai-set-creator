@@ -5,6 +5,7 @@
 //! from the built-in default first. The procedural drawing lives only
 //! here.
 
+mod faces;
 mod frame;
 mod gem;
 mod look;
@@ -42,7 +43,20 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
         let Some(file) = layer.file.as_deref() else {
             continue;
         };
-        let layout = if layer.area.as_deref() == Some("shield") { pw } else { m15 };
+        let other;
+        let layout = match layer.area.as_deref() {
+            Some("shield") => pw,
+            Some(name @ ("adventure" | "hint" | "defense")) => {
+                let kind = match name {
+                    "adventure" => "adventure",
+                    "hint" => "modal_dfc",
+                    _ => "battle",
+                };
+                other = crate::layout::builtin_layout(kind).with_context(|| format!("no {kind} layout"))?;
+                &other
+            }
+            _ => m15,
+        };
         let area = layout
             .named_box(layer.area.as_deref().unwrap_or("card"))
             .with_context(|| format!("layer {}: no box {:?}", layer.name, layer.area))?;
@@ -75,6 +89,13 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
                 frame::body_edge(&mut canvas, m15);
                 out.png(&file.replace("{border}", border_key(border)), &canvas.pix)?;
             }
+        } else if layer.name == "adventure" {
+            let spec = layout.adventure.as_ref().context("the adventure layout has a page")?;
+            out.png(file, &faces::adventure_page(spec.page, spec.title.plate, spec.type_line.plate))?;
+        } else if layer.name == "hint" {
+            out.png(file, &faces::hint(area))?;
+        } else if layer.name == "defense" {
+            out.png(file, &faces::defense(area))?;
         } else if layer.name == "shield" {
             let mut canvas = Canvas::new(744, 1039, S);
             frame::loyalty_shield(&mut canvas, area);
@@ -96,6 +117,16 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
         frame::loyalty_badge(&mut canvas, cx, cy, loyalty.badge_size, cost);
         out.png(file, &crop(&canvas.pix, rect))?;
     }
+
+    // The marks of double-faced cards and a saga's chapter badge.
+    let faces_spec = &manifest.faces;
+    let icon = crate::layout::builtin_layout("transform").and_then(|l| l.face_icon).context("a face mark box")?;
+    out.png(&faces_spec.sun, &faces::sun(icon.w))?;
+    out.png(&faces_spec.moon, &faces::moon(icon.w))?;
+    out.png(&faces_spec.mdfc_front, &faces::triangle(icon.w, true))?;
+    out.png(&faces_spec.mdfc_back, &faces::triangle(icon.w, false))?;
+    let saga = crate::layout::builtin_layout("saga").and_then(|l| l.saga).context("the saga layout's badges")?;
+    out.png(&faces_spec.chapter, &faces::chapter(saga.badge_size))?;
 
     // The two-colour blend: nothing on the left, all on the right, fading
     // across the middle fifth.

@@ -52,6 +52,14 @@ impl<'a> Ctx<'a> {
             When::Legendary => types.contains("legendary"),
             When::Pt => card.has_power_toughness() && card.loyalty.is_none(),
             When::Loyalty => card.loyalty.is_some(),
+            When::Defense => card.defense.is_some() && self.layout.defense.is_some(),
+            When::Adventure => self.layout.adventure.is_some(),
+            When::Hint => self.layout.hint.is_some(),
+            When::Text => {
+                self.layout.textless.is_none()
+                    || !card.rules_text.as_deref().unwrap_or("").trim().is_empty()
+                    || !card.flavor_text.as_deref().unwrap_or("").trim().is_empty()
+            }
         }
     }
 

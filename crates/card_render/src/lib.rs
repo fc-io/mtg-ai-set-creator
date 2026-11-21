@@ -22,6 +22,7 @@ pub mod bake;
 mod cache;
 mod canvas;
 mod compose;
+mod faces;
 pub mod layout;
 mod look;
 pub mod parts;
@@ -39,13 +40,14 @@ use card::{Card, SetMeta};
 use image::RgbaImage;
 
 pub use cache::cache_key;
+pub use faces::{chapter, drawn_face};
 pub use layout::Layout;
 pub use sheet::{symbol_sheet, symbol_sheet_with};
 pub use symbols::symbol_svg;
 pub use template::{Template, invalidate as invalidate_template};
 
 /// Part of every cache key: bump it when the output changes.
-pub const RENDERER_VERSION: u32 = 8;
+pub const RENDERER_VERSION: u32 = 9;
 
 #[derive(Clone, Debug)]
 pub struct RenderOptions {
@@ -54,11 +56,14 @@ pub struct RenderOptions {
     /// Draw this art (relative to the project folder) instead of the
     /// card's own: one of its art versions, as the print cycles them.
     pub art_override: Option<String>,
+    /// The side drawn: 0 the front, 1 a double-faced card's back
+    /// ([`Card::sides`]). Other cards are always drawn whole.
+    pub face: usize,
 }
 
 impl Default for RenderOptions {
     fn default() -> Self {
-        RenderOptions { scale: 1, art_override: None }
+        RenderOptions { scale: 1, art_override: None, face: 0 }
     }
 }
 
@@ -89,7 +94,10 @@ pub fn resolved_card<'a>(card: &'a Card, root: &Path, opts: &RenderOptions) -> C
 
 /// Draws `card` of `set`, whose paths are relative to `root`, with the
 /// set's template ([`Template::for_set`]: `root/template/` over the
-/// default), and its art resolved by [`resolved_card`]. A card with a `card_image` that loads is that image,
+/// default), and its art resolved by [`resolved_card`]: the side
+/// `opts.face` of a double-faced card, both halves of a split card
+/// (turned sideways, as a battle is), the rest on their layouts
+/// (`faces.rs`; each face's art matches its own name). A card with a `card_image` that loads is that image,
 /// cover-fitted to the canonical size with the corners clipped; otherwise
 /// the frame is drawn. Missing art shows a placeholder with the card's
 /// `art_prompt`.
@@ -105,10 +113,11 @@ pub fn render_with(
     template: &Template,
     opts: &RenderOptions,
 ) -> anyhow::Result<RgbaImage> {
-    let card = &*resolved_card(card, root, opts);
     let s = opts.scale.clamp(1, 4) as f32;
-    let layout = template.layout_for(card);
-    if let Some(image) = card.card_image.as_deref().and_then(|path| art::load(&root.join(path)).ok()) {
+    let front = drawn_face(card, opts.face) == 0;
+    let scan = card.card_image.as_deref().filter(|_| front).and_then(|path| art::load(&root.join(path)).ok());
+    if let Some(image) = scan {
+        let layout = &template.regular;
         let (w, h) = opts.size();
         let mut canvas = canvas::Canvas::new(layout.width, layout.height, s);
         canvas.blit(&art::to_pixmap(&art::cover(&image, w, h)), 0, 0, None);
@@ -116,7 +125,7 @@ pub fn render_with(
         canvas.pix.apply_mask(&mask);
         return Ok(art::to_image(&canvas.pix));
     }
-    let pixmap = render::draw(card, set, root, template, s);
+    let pixmap = faces::draw_card(card, set, root, template, s, opts.face, opts.art_override.as_deref());
     Ok(art::to_image(&pixmap))
 }
 

@@ -72,7 +72,7 @@ default to `<set>/export/print/<CODE>-<paper>.pdf`. The flags override
 | `--bleed mm` | Bleed around each card, in millimetres |
 | `--gap mm` | Gap between cards, in millimetres |
 | `--crop-marks` / `--no-crop-marks` | Draw crop marks or not |
-| `--backs` | Add mirrored card-back pages for duplex printing |
+| `--backs` | Add mirrored card-back pages for duplex printing (double-faced cards show their backs there) |
 | `--order pick\|sheets` | Print in the list's order, or in print sheets: rarity runs striped by colour ([print-sheets.md](print-sheets.md)) |
 | `--seed n` | The seed print sheets are shuffled by (implies `--order sheets`) |
 | `--out file.pdf` | Where to write the PDF |
@@ -97,14 +97,18 @@ name, printed in that order); comments and the other settings are kept. `--dry-r
 ## `generate-art`
 
 ```bash
-[MTG_ART=codex] mtg-ai-set-creator generate-art <set-dir> <card.toml> [n]
+[MTG_ART=codex] mtg-ai-set-creator generate-art <set-dir> <card.toml> [n] [--face <n>]
 [MTG_ART=codex] mtg-ai-set-creator generate-art <set-dir> --missing [--dry-run] [--parallel N]
 ```
 
 Draws `n` (1 to 4, default 1) new versions of the card's art with the art
 backend the app would pick (the art backend setting, or `MTG_ART`), written as the next free
 `art/<card>-<n>.png`; the card keeps its art. `<card.toml>` is a path or a
-file name in `cards/`. Backends and their settings: [art.md](art.md).
+file name in `cards/`. `--face 2` draws a card's second face instead (a
+double-faced card's back, a split card's right half), named after that
+face ([card-format.md](card-format.md#layouts-and-faces)); the art's shape
+follows the face's layout (a saga's is tall, a battle's wide). Backends
+and their settings: [art.md](art.md).
 
 `--missing` draws one image for every card (and face) without real art
 (none, only placeholders, or a missing file; not cards with a
@@ -125,7 +129,9 @@ cargo run -p card_render --release --bin card-render -- bake-template <dir>
 ```
 
 Draws every card (or the named ones, in that order) to
-`<out-dir>/<stem>.png` with the set's `template/` over the default.
+`<out-dir>/<stem>.png` with the set's `template/` over the default, and a
+double-faced card's back to `<stem>-back.png` (on the sheet after its
+front).
 
 | Flag | Meaning |
 | --- | --- |

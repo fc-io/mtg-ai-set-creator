@@ -14,6 +14,8 @@ pub struct Manifest {
     pub frames: Frames,
     pub layers: Vec<LayerSpec>,
     pub loyalty: LoyaltySpec,
+    /// Marks and badges of cards with more faces.
+    pub faces: FacesSpec,
     pub symbols: SymbolsSpec,
     pub set_symbol: SetSymbolSpec,
     pub text: TextStyles,
@@ -23,6 +25,43 @@ pub struct Manifest {
 pub struct Layouts {
     pub regular: String,
     pub planeswalker: String,
+    pub token: String,
+    pub saga: String,
+    pub adventure: String,
+    pub split: String,
+    pub battle: String,
+    pub transform: String,
+    pub modal_dfc: String,
+}
+
+impl Layouts {
+    /// The file of the layout of kind `name`.
+    pub fn file(&self, name: &str) -> &str {
+        match name {
+            "planeswalker" => &self.planeswalker,
+            "token" => &self.token,
+            "saga" => &self.saga,
+            "adventure" => &self.adventure,
+            "split" => &self.split,
+            "battle" => &self.battle,
+            "transform" => &self.transform,
+            "modal_dfc" => &self.modal_dfc,
+            _ => &self.regular,
+        }
+    }
+}
+
+/// The images of the marks double-faced cards show by their name, and a
+/// saga's chapter badge.
+#[derive(Clone, Debug, Deserialize)]
+pub struct FacesSpec {
+    /// A transform card's front and back.
+    pub sun: String,
+    pub moon: String,
+    /// A modal double-faced card's front and back.
+    pub mdfc_front: String,
+    pub mdfc_back: String,
+    pub chapter: String,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -42,6 +81,15 @@ pub enum When {
     /// Power and toughness, and no loyalty.
     Pt,
     Loyalty,
+    /// A battle's defense.
+    Defense,
+    /// The layout has an adventure page.
+    Adventure,
+    /// The layout has a modal double-faced card's hint strip.
+    Hint,
+    /// The card has rules or flavor text, or its layout doesn't change
+    /// without (all but tokens).
+    Text,
 }
 
 #[derive(Clone, Debug, Deserialize)]

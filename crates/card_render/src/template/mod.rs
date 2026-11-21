@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
-use card::{Border, Card, Frame, Rarity};
+use card::{Border, Card, CardLayout, Frame, Rarity};
 use resvg::tiny_skia::Pixmap;
 use resvg::usvg;
 
@@ -28,6 +28,9 @@ pub(crate) use place::Placed;
 pub const DIR: &str = "template";
 /// The manifest, in the template folder.
 pub const MANIFEST: &str = "template.toml";
+
+/// The layouts besides the regular and planeswalker ones, by kind.
+pub const OTHER_LAYOUTS: [&str; 7] = ["token", "saga", "adventure", "split", "battle", "transform", "modal_dfc"];
 
 /// A frame's folder under `frames/`.
 pub fn frame_key(frame: Frame) -> &'static str {
@@ -71,6 +74,11 @@ pub struct Template {
     pub manifest: Manifest,
     pub regular: Layout,
     pub planeswalker: Layout,
+    /// The other layouts, by kind: token, saga, adventure, split, battle,
+    /// transform, modal_dfc ([`Template::layout_named`]).
+    pub layouts: HashMap<&'static str, Layout>,
+    /// The token layout for a token with no rules text.
+    pub token_textless: Option<Layout>,
     /// Hash of every file the template is made of (the user's by size and
     /// modification time), for render cache keys.
     pub fingerprint: blake3::Hash,
@@ -124,6 +132,11 @@ impl Template {
             manifest: builtin_manifest(),
             regular: Layout::m15().clone(),
             planeswalker: Layout::planeswalker().clone(),
+            layouts: OTHER_LAYOUTS
+                .iter()
+                .map(|&name| (name, crate::layout::builtin_layout(name).expect("the default has every layout")))
+                .collect(),
+            token_textless: None,
             fingerprint,
             images: Default::default(),
             svgs: Default::default(),
@@ -132,6 +145,7 @@ impl Template {
             warned: Default::default(),
         };
         if template.dir.is_none() {
+            template.finish();
             return template;
         }
         match template.merged::<Manifest>(MANIFEST) {
@@ -155,7 +169,35 @@ impl Template {
                 Err(err) => template.warn(format!("{file}: {err:#}; using {builtin_name}")),
             }
         }
+        let files: Vec<(&'static str, String)> =
+            OTHER_LAYOUTS.iter().map(|&name| (name, template.manifest.layouts.file(name).to_string())).collect();
+        for (name, file) in files {
+            let size = if name == "battle" { (1039, 744) } else { (744, 1039) };
+            match template.merged::<Layout>(&file) {
+                Ok(Some(layout)) if (layout.width, layout.height) == size => {
+                    template.layouts.insert(name, layout);
+                }
+                Ok(Some(_)) => template.warn(format!("{file}: layouts must be {} × {}; using {name}", size.0, size.1)),
+                Ok(None) => {}
+                Err(err) => template.warn(format!("{file}: {err:#}; using {name}")),
+            }
+        }
+        template.finish();
         template
+    }
+
+    /// Derives what follows from the layouts.
+    fn finish(&mut self) {
+        self.token_textless = self.layouts.get("token").and_then(Layout::without_text);
+    }
+
+    /// The layout of kind `name` (`token`, `battle`, …; `regular` and
+    /// `planeswalker` too).
+    pub fn layout_named(&self, name: &str) -> &Layout {
+        match name {
+            "planeswalker" => &self.planeswalker,
+            name => self.layouts.get(name).unwrap_or(&self.regular),
+        }
     }
 
     /// The user's TOML file `rel` merged over the default's (or over an
@@ -173,10 +215,31 @@ impl Template {
         Ok(Some(base.try_into()?))
     }
 
-    /// The layout for `card`: planeswalkers get the planeswalker layout.
+    /// The layout for `card` (one face, [`card::Card::face`]): by its
+    /// [`CardLayout`], planeswalkers getting the planeswalker layout
+    /// unless the layout is a token, saga, adventure, split or battle one,
+    /// and tokens with no rules text their textless layout.
     pub fn layout_for(&self, card: &Card) -> &Layout {
         let types = card.type_line.as_deref().unwrap_or("").to_ascii_lowercase();
-        if types.contains("planeswalker") { &self.planeswalker } else { &self.regular }
+        let planeswalker = types.contains("planeswalker");
+        match card.card_layout() {
+            CardLayout::Token => {
+                let textless = card.rules_text.as_deref().unwrap_or("").trim().is_empty()
+                    && card.flavor_text.as_deref().unwrap_or("").trim().is_empty();
+                match &self.token_textless {
+                    Some(layout) if textless => layout,
+                    _ => self.layout_named("token"),
+                }
+            }
+            CardLayout::Saga => self.layout_named("saga"),
+            CardLayout::Adventure => self.layout_named("adventure"),
+            CardLayout::Split => self.layout_named("split"),
+            CardLayout::Battle => self.layout_named("battle"),
+            _ if planeswalker => &self.planeswalker,
+            CardLayout::Transform => self.layout_named("transform"),
+            CardLayout::ModalDfc => self.layout_named("modal_dfc"),
+            CardLayout::Normal => &self.regular,
+        }
     }
 
     /// The canonical pixels per image pixel's inverse: how many image

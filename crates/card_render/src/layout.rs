@@ -59,6 +59,24 @@ pub struct Layout {
     #[serde(default)]
     pub loyalty: Option<Loyalty>,
     pub collector: Collector,
+    /// Double-faced cards: the sun, moon or triangle by the name.
+    #[serde(default)]
+    pub face_icon: Option<Box2>,
+    /// Modal double-faced cards: the strip naming the other side.
+    #[serde(default)]
+    pub hint: Option<Hint>,
+    /// Sagas: the chapter badges down the left.
+    #[serde(default)]
+    pub saga: Option<Saga>,
+    /// Adventurers: the adventure's book page in the text box.
+    #[serde(default)]
+    pub adventure: Option<Adventure>,
+    /// Battles: the defense shield.
+    #[serde(default)]
+    pub defense: Option<Box2>,
+    /// Tokens with no rules text: the art runs down to the type line.
+    #[serde(default)]
+    pub textless: Option<Textless>,
 }
 
 /// A one-line text on a plate: the title and the type line.
@@ -68,6 +86,9 @@ pub struct Line {
     pub text: Box2,
     pub size: f32,
     pub min_size: f32,
+    /// Centred in `text`, not from its left (a token's name).
+    #[serde(default)]
+    pub center: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -142,6 +163,40 @@ pub struct Collector {
     pub size: f32,
 }
 
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct Hint {
+    pub plate: Box2,
+    pub text: Box2,
+    pub size: f32,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct Saga {
+    /// The centre x of the chapter badges.
+    pub badge_x: f32,
+    pub badge_size: [f32; 2],
+    pub badge_text: f32,
+}
+
+/// The adventure's half of the text box: a page with its own title (and
+/// cost), type line and text.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct Adventure {
+    pub page: Box2,
+    pub title: Line,
+    pub cost: Cost,
+    pub type_line: Line,
+    pub rules: Rules,
+}
+
+/// What changes on a token with no rules text.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct Textless {
+    pub art: Box2,
+    pub type_line: Line,
+    pub set_symbol_center_y: f32,
+}
+
 fn builtin(rel: &str) -> Layout {
     let bytes = crate::template::builtin_file(rel).expect("the default template has its layouts");
     let text = std::str::from_utf8(bytes).expect("layouts are text");
@@ -150,6 +205,27 @@ fn builtin(rel: &str) -> Layout {
 
 static M15: LazyLock<Layout> = LazyLock::new(|| builtin("layouts/m15.toml"));
 static PLANESWALKER: LazyLock<Layout> = LazyLock::new(|| builtin("layouts/planeswalker.toml"));
+
+/// The default template's layout `name` (`m15`, `token`, `battle`, …):
+/// `layouts/<name>.toml`.
+pub fn builtin_layout(name: &str) -> Option<Layout> {
+    let bytes = crate::template::builtin_file(&format!("layouts/{name}.toml"))?;
+    toml::from_str(std::str::from_utf8(bytes).ok()?).ok()
+}
+
+impl Layout {
+    /// This layout as it is for a card with no rules text, if it changes
+    /// then (a token's).
+    pub fn without_text(&self) -> Option<Layout> {
+        let t = self.textless.as_ref()?;
+        let mut layout = self.clone();
+        layout.art.window = t.art;
+        layout.type_line = t.type_line.clone();
+        layout.set_symbol.center_y = t.set_symbol_center_y;
+        // Kept, so the text box layer (`when = "text"`) is left out.
+        Some(layout)
+    }
+}
 
 impl Layout {
     /// The default template's M15 regular frame. A set's template can
@@ -172,7 +248,8 @@ impl Layout {
     }
 
     /// The box a template layer names: `card`, `art`, `title`, `type`,
-    /// `rules`, `pt` or `shield`.
+    /// `rules`, `pt`, `shield`, and where the layout has them `face_icon`,
+    /// `hint`, `defense` and `adventure`.
     pub fn named_box(&self, name: &str) -> Option<Box2> {
         let card = Box2 { x: 0., y: 0., w: self.width as f32, h: self.height as f32 };
         Some(match name {
@@ -183,6 +260,10 @@ impl Layout {
             "rules" => self.rules.panel,
             "pt" => self.pt.plate,
             "shield" => self.shield(),
+            "face_icon" => self.face_icon?,
+            "hint" => self.hint.as_ref()?.plate,
+            "defense" => self.defense?,
+            "adventure" => self.adventure.as_ref()?.page,
             _ => return None,
         })
     }

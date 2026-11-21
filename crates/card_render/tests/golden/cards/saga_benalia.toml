@@ -1,0 +1,12 @@
+name = "History of Benalia"
+mana_cost = "{1}{W}{W}"
+type_line = "Enchantment — Saga"
+rarity = "mythic"
+collector_number = "020"
+art = "art/serra_angel.png"
+art_prompt = "Knights"
+artist = "Placeholder"
+rules_text = """
+(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)
+I, II — Create a 2/2 white Knight creature token with vigilance.
+III — Knights you control get +2/+1 until end of turn."""
