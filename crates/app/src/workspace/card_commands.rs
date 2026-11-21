@@ -5,7 +5,7 @@ use card::card_parts::{self, PartIndex};
 use card::{Card, art, art_versions};
 use gpui_kit::*;
 
-use super::{ToggleCardSidebar, ToggleCardView, Workspace};
+use super::{FlipCard, ToggleCardSidebar, ToggleCardView, Workspace};
 use crate::card_tab::{CardCommand, CardTab, sidebar, zoom};
 
 impl Workspace {
@@ -66,6 +66,13 @@ impl Workspace {
             tab.update(cx, |_, cx| cx.notify());
         }
         cx.notify();
+    }
+
+    /// Shows the other side of the active card tab's double-faced card.
+    pub(super) fn flip_card(&mut self, _: &FlipCard, _: &mut Window, cx: &mut Context<Self>) {
+        if let Some(tab) = self.active_card_tab() {
+            tab.update(cx, |tab, cx| tab.flip(cx));
+        }
     }
 
     /// Makes `art` the art the tab's card shows, changing only its `art`

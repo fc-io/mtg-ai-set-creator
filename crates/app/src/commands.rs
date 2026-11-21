@@ -100,6 +100,7 @@ pub static COMMANDS: &[Command] = &[
     command("View: Zoom Out", When::Zoomable, || Box::new(ZoomOut)),
     command("View: Actual Size", When::Zoomable, || Box::new(ResetZoom)),
     command("View: Toggle Card Sidebar", When::Card, || Box::new(ToggleCardSidebar)),
+    command("View: Flip Card (front / back)", When::Card, || Box::new(FlipCard)),
     command("View: Toggle Project Panel", When::Always, || Box::new(ToggleLeftDock)),
     command("View: Toggle Agent Panel", When::Always, || Box::new(ToggleRightDock)),
     command("View: Next Tab", When::Always, || Box::new(ActivateNextTab)),

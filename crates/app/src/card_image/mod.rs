@@ -126,6 +126,21 @@ pub fn view(
     view_with_art(card, set, root, width, None, slot, window, cx)
 }
 
+/// [`view`] of side `face` (0 the front, 1 a double-faced card's back;
+/// [`card::Card::sides`]).
+pub fn view_side(
+    card: &Card,
+    set: &SetMeta,
+    root: &Path,
+    width: Pixels,
+    face: usize,
+    slot: impl Into<SharedString>,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    view_opts(card, set, root, width, None, face, slot, window, cx)
+}
+
 /// [`view`] with `art` (relative to `root`) in place of the card's own:
 /// one of its art versions, as the print preview cycles them.
 #[allow(clippy::too_many_arguments)]
@@ -139,9 +154,24 @@ pub fn view_with_art(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
+    view_opts(card, set, root, width, art, 0, slot, window, cx)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn view_opts(
+    card: &Card,
+    set: &SetMeta,
+    root: &Path,
+    width: Pixels,
+    art: Option<String>,
+    face: usize,
+    slot: impl Into<SharedString>,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
     let (pw, ph, width) = pixel_size(width, window.scale_factor());
     let height = px(ph as f32 / window.scale_factor());
-    let opts = RenderOptions { art_override: art, ..options_for(pw) };
+    let opts = RenderOptions { art_override: art, face, ..options_for(pw) };
     let key = card_render::cache_key(card, set, root, &opts);
     let slot = slot.into();
     let Some(images) = cx.try_global::<CardImages>() else {

@@ -56,6 +56,15 @@ every subcommand in [cli.md](cli.md).
   planeswalker loyalty abilities and shield, black/white/silver/borderless
   borders. Fonts are bundled, so a card renders the same on every
   machine ([card-rendering.md](card-rendering.md)).
+- More card types, each on a layout of its own: tokens, sagas (chapter
+  badges, art on the right), adventures (the adventure on a book page),
+  transform and modal double-faced cards (two sides; **⇋ Flip** in the
+  toolbar or `⌘⇧F` shows the back, an MDFC names its other side in a
+  strip), split cards (two halves turned sideways) and battles
+  (horizontal, with a defense shield). A card's other faces are
+  `[[faces]]` tables, each with its own art by name; lints, counts,
+  printing and Cockatrice handle every face
+  ([card-format.md](card-format.md#layouts-and-faces)).
 - A card tab shows that image (Preview, zoom 40–300%) or the card's TOML
   (`⌘E`). The preview follows the TOML as you type; invalid TOML is
   reported and the last good card stays on screen. The fields:

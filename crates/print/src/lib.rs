@@ -48,10 +48,39 @@ pub struct Plan {
     pub from_file: bool,
 }
 
+/// `image`'s index in `images`, added if it isn't there.
+fn index_of<'a>(image: Image<'a>, images: &mut Vec<Image<'a>>) -> usize {
+    match images.iter().position(|seen| *seen == image) {
+        Some(ix) => ix,
+        None => {
+            images.push(image);
+            images.len() - 1
+        }
+    }
+}
+
+/// One image printed: a card (its index in [`Plan::cards`]), the art drawn
+/// (`None`: what the card shows) and its side (0 the front, 1 a
+/// double-faced card's back).
+pub type Image<'a> = (usize, Option<&'a str>, usize);
+
 impl Plan {
-    /// How many cards are printed.
+    /// How many cards are printed: every copy, and without duplex backs
+    /// each double-faced card's back as a card of its own.
     pub fn total(&self) -> usize {
-        self.cards.iter().map(|card| card.count as usize).sum()
+        self.cards.iter().map(|card| card.count as usize * self.separate_sides(&card.card)).sum()
+    }
+
+    /// Whether backs are printed on back pages (`backs`, with a card back
+    /// found): a double-faced card's back goes behind its front there.
+    pub fn duplex(&self) -> bool {
+        self.back.is_some()
+    }
+
+    /// How many fronts a copy of `card` takes: its sides when its backs
+    /// aren't printed behind it, else 1.
+    fn separate_sides(&self, card: &Card) -> usize {
+        if self.duplex() { 1 } else { card.sides() }
     }
 
     /// Pages of fronts.
@@ -86,22 +115,51 @@ impl Plan {
             .collect()
     }
 
-    /// The different images to draw, as (card, art) in the order first
-    /// printed, and each slot's image among them.
-    pub fn images(&self) -> (Vec<(usize, Option<&str>)>, Vec<usize>) {
-        let mut images: Vec<(usize, Option<&str>)> = Vec::new();
-        let slots = self
-            .slot_arts()
-            .into_iter()
-            .map(|image| match images.iter().position(|seen| *seen == image) {
-                Some(ix) => ix,
-                None => {
-                    images.push(image);
-                    images.len() - 1
+    /// What each place on the front pages shows: the slots' cards and art,
+    /// each double-faced card's back right after its front when there are
+    /// no duplex backs.
+    pub fn printed(&self) -> Vec<Image<'_>> {
+        let mut printed = Vec::new();
+        for (card, art) in self.slot_arts() {
+            printed.push((card, art, 0));
+            for side in 1..self.separate_sides(&self.cards[card].card) {
+                printed.push((card, None, side));
+            }
+        }
+        printed
+    }
+
+    /// The different images to draw in the order first printed, and each
+    /// printed place's image among them ([`Plan::printed`]); with duplex
+    /// backs, double-faced cards' backs are among the images too
+    /// ([`Plan::back_images`]).
+    pub fn images(&self) -> (Vec<Image<'_>>, Vec<usize>) {
+        let mut images: Vec<Image> = Vec::new();
+        let printed = self.printed();
+        let slots = printed.iter().map(|&image| index_of(image, &mut images)).collect();
+        if self.duplex() {
+            for &(card, _, _) in &printed {
+                if self.cards[card].card.sides() > 1 {
+                    index_of((card, None, 1), &mut images);
                 }
-            })
-            .collect();
+            }
+        }
         (images, slots)
+    }
+
+    /// With duplex backs, what goes behind each printed place: the index
+    /// of its back side among `images` for a double-faced card, else
+    /// `None` (the card back).
+    pub fn back_images(&self, images: &[Image<'_>]) -> Vec<Option<usize>> {
+        self.printed()
+            .into_iter()
+            .map(|(card, _, _)| {
+                let back = (card, None, 1);
+                (self.duplex() && self.cards[card].card.sides() > 1)
+                    .then(|| images.iter().position(|image| *image == back))
+                    .flatten()
+            })
+            .collect()
     }
 
     /// The summary shown before writing: one line of numbers, then what is
@@ -244,7 +302,7 @@ pub(crate) struct Jpeg {
 }
 
 /// Each of the plan's images ([`Plan::images`]: a card with one of its
-/// printed art versions) drawn at 1488 × 2078 with `bleed_mm` of bleed,
+/// printed art versions, or a double-faced card's back) drawn at 1488 × 2078 with `bleed_mm` of bleed,
 /// as JPEG.
 fn render_images(plan: &Plan, bleed_mm: f32) -> anyhow::Result<Vec<Jpeg>> {
     let (images, _) = plan.images();
@@ -257,9 +315,9 @@ fn render_images(plan: &Plan, bleed_mm: f32) -> anyhow::Result<Vec<Jpeg>> {
                 scope.spawn(move || {
                     images
                         .iter()
-                        .map(|&(card, art)| {
+                        .map(|&(card, art, face)| {
                             let opts =
-                                card_render::RenderOptions { scale: 2, art_override: art.map(str::to_string), face: 0 };
+                                card_render::RenderOptions { scale: 2, art_override: art.map(str::to_string), face };
                             let card = &plan.cards[card].card;
                             let image = card_render::render(card, &plan.set, &plan.root, &opts)?;
                             let image = bleed::with_bleed(&image, bleed_mm);

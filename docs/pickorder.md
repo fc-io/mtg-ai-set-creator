@@ -203,7 +203,7 @@ until 2023.
 | `gap_mm` | `0` | Space between cards, 0–10 mm. |
 | `order` | `"pick"` | The order copies print in: `"pick"`, the list's order with each card's copies together, or `"sheets"`, print runs by rarity (rares and mythics, uncommons, commons) striped by colour with copies spread apart ([print-sheets.md](print-sheets.md)). |
 | `seed` | `0` | What `"sheets"` shuffles by: any whole number; the same seed always gives the same order. Written when `order = "sheets"` (Limited default and Reshuffle write a new one). |
-| `backs` | `false` | After each page of fronts, a page of backs, mirrored left to right so they line up when printed double-sided, flipped on the long edge. The back is `back.png` (or `.jpg`) in the set's `assets/` or `template/` folder or its root. Without one, no backs are printed and the summary says so. |
+| `backs` | `false` | After each page of fronts, a page of backs, mirrored left to right so they line up when printed double-sided, flipped on the long edge. The back is `back.png` (or `.jpg`) in the set's `assets/` or `template/` folder or its root. Without one, no backs are printed and the summary says so. A double-faced card's back is printed behind its front on the backs page; without backs, it is printed as a card of its own right after each copy of the front ([card-format.md](card-format.md#layouts-and-faces)). |
 
 Unknown keys and invalid values are reported and the default is used.
 

@@ -127,3 +127,42 @@ fn print_sheets_shuffle_by_the_seed_and_keep_the_art_cycling() {
         .collect();
     assert!(seeds.len() > 1, "other seeds, other orders");
 }
+
+#[test]
+fn prints_a_double_faced_cards_back_after_it_or_behind_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fixture(root);
+    std::fs::write(
+        root.join("cards/delver.toml"),
+        "name = \"Delver\"\nlayout = \"transform\"\nmana_cost = \"{U}\"\ntype_line = \"Creature\"\npower = 1\ntoughness = 1\n\n[[faces]]\nname = \"Aberration\"\ntype_line = \"Creature\"\npower = 3\ntoughness = 2\n",
+    )
+    .unwrap();
+    std::fs::write(root.join("pickorder.toml"), "cards = [\"2 delver\", \"1 bolt\"]\n").unwrap();
+
+    // No backs: each copy's back is a card of its own, right after it.
+    let plan = print::plan(root, None).unwrap();
+    assert_eq!(plan.total(), 5);
+    let sides: Vec<_> = plan.printed().into_iter().map(|(card, _, side)| (card, side)).collect();
+    assert_eq!(sides, [(0, 0), (0, 1), (0, 0), (0, 1), (1, 0)]);
+    let (images, slots) = plan.images();
+    assert_eq!((images.len(), slots), (3, vec![0, 1, 0, 1, 2]));
+    print::write_pdf(&plan, &root.join("separate.pdf")).unwrap();
+
+    // Duplex backs: the back goes behind its front.
+    image::RgbaImage::from_pixel(63, 88, image::Rgba([20, 20, 120, 255])).save(root.join("back.png")).unwrap();
+    std::fs::write(root.join("pickorder.toml"), "cards = [\"2 delver\", \"1 bolt\"]\n\n[print]\nbacks = true\n")
+        .unwrap();
+    let plan = print::plan(root, None).unwrap();
+    assert!(plan.duplex(), "{:?}", plan.warnings);
+    assert_eq!((plan.total(), plan.pages()), (3, 2));
+    let (images, slots) = plan.images();
+    assert_eq!((images.len(), slots), (3, vec![0, 0, 1]));
+    assert_eq!(plan.back_images(&images), [Some(2), Some(2), None]);
+    let out = root.join("duplex.pdf");
+    print::write_pdf(&plan, &out).unwrap();
+    let bytes = std::fs::read(&out).unwrap();
+    assert_eq!(page_count(&bytes), 2);
+    // Front, back side and bolt, and the card back.
+    assert_eq!(bytes.windows(9).filter(|w| w == b"/DCTDecod").count(), 4);
+}

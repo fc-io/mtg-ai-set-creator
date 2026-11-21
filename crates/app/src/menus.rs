@@ -6,7 +6,7 @@ use gpui_kit::*;
 
 use crate::recent::RecentSets;
 use crate::workspace::{
-    ActivateNextTab, ActivatePreviousTab, CloseActiveTab, EjectTemplate, ExportCardImages, ExportCockatrice,
+    ActivateNextTab, ActivatePreviousTab, CloseActiveTab, EjectTemplate, ExportCardImages, ExportCockatrice, FlipCard,
     FocusAgent, GenerateMissingArt, GoToFile, NewCard, NewSet, OpenArchive, OpenFolder, OpenHistory, OpenPickOrder,
     OpenRecentSet, OpenSettings, Print, Quit, ResetZoom, SwitchSet, ToggleCardSidebar, ToggleCardView,
     ToggleCommandPalette, ToggleLeftDock, ToggleRightDock, ZoomIn, ZoomOut,
@@ -86,6 +86,7 @@ fn menus(recent: &RecentSets) -> Vec<Menu> {
                 MenuItem::action("Toggle Agent Panel", ToggleRightDock),
                 MenuItem::action("Toggle Preview / TOML", ToggleCardView),
                 MenuItem::action("Toggle Card Sidebar", ToggleCardSidebar),
+                MenuItem::action("Flip Card", FlipCard),
                 MenuItem::action("Zoom In", ZoomIn),
                 MenuItem::action("Zoom Out", ZoomOut),
                 MenuItem::action("Actual Size", ResetZoom),

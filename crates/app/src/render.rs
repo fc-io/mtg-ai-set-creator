@@ -41,8 +41,8 @@ pub fn render_cards(root: &Path, cards: &[Card]) -> anyhow::Result<Vec<PathBuf>>
                         .flat_map(|card| {
                             images_of(root, card)
                                 .into_iter()
-                                .map(|(path, art)| {
-                                    let opts = card_render::RenderOptions { art_override: art, ..opts.clone() };
+                                .map(|(path, art, face)| {
+                                    let opts = card_render::RenderOptions { art_override: art, face, ..opts.clone() };
                                     let image = card_render::render(card, set, root, &opts)?;
                                     if let Some(dir) = path.parent() {
                                         std::fs::create_dir_all(dir)?;
@@ -63,11 +63,18 @@ pub fn render_cards(root: &Path, cards: &[Card]) -> anyhow::Result<Vec<PathBuf>>
 }
 
 /// The images exported for `card`: its main image with the art it shows,
-/// then `<card>-<version>.png` for each other printed art version.
-fn images_of(root: &Path, card: &Card) -> Vec<(PathBuf, Option<String>)> {
+/// a double-faced card's back as `<back face>.png` (where the Cockatrice
+/// database's back side points), then `<card>-<version>.png` for each
+/// other printed art version; with the side each is of.
+fn images_of(root: &Path, card: &Card) -> Vec<(PathBuf, Option<String>, usize)> {
     use card::art_versions;
     let main = cockatrice::image_path(root, card);
-    let mut images = vec![(main.clone(), None)];
+    let mut images = vec![(main.clone(), None, 0)];
+    for face in 1..card.sides() {
+        if let Some(side) = card.face(face) {
+            images.push((cockatrice::image_path(root, &side), None, face));
+        }
+    }
     let primary = art_versions::primary_art(root, card);
     let versions = art_versions::card_versions(root, card);
     for art in art_versions::printed_art(root, card) {
@@ -76,7 +83,7 @@ fn images_of(root: &Path, card: &Card) -> Vec<(PathBuf, Option<String>)> {
         }
         let Some(version) = versions.iter().find(|v| v.path == art) else { continue };
         let stem = main.file_stem().unwrap_or_default().to_string_lossy();
-        images.push((main.with_file_name(format!("{stem}-{}.png", version.number)), Some(art)));
+        images.push((main.with_file_name(format!("{stem}-{}.png", version.number)), Some(art), 0));
     }
     images
 }

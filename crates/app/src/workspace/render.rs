@@ -346,6 +346,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::toggle_right_dock))
             .on_action(cx.listener(Self::toggle_card_view))
             .on_action(cx.listener(Self::toggle_card_sidebar))
+            .on_action(cx.listener(Self::flip_card))
             .on_action(cx.listener(Self::close_active_tab))
             .on_action(cx.listener(Self::next_tab))
             .on_action(cx.listener(Self::previous_tab))

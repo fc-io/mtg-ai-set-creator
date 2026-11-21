@@ -56,7 +56,9 @@ pub(crate) fn write(plan: &Plan, sheet: &Sheet, images: &[Jpeg], back: Option<&V
     let back_id = back.map(|_| ids.next());
 
     // Slots as images: a card's copies can show different art.
-    let (_, slots) = plan.images();
+    let (all, slots) = plan.images();
+    // With duplex backs, a double-faced card's back behind its front.
+    let backs = plan.back_images(&all);
     let fronts = crate::layout::pages(&slots);
     let total_pages = plan.pages();
     let (page_w, page_h) = (mm_to_pt(sheet.page_w), mm_to_pt(sheet.page_h));
@@ -65,7 +67,7 @@ pub(crate) fn write(plan: &Plan, sheet: &Sheet, images: &[Jpeg], back: Option<&V
 
     let mut page_ids = Vec::new();
     let mut page_no = 0;
-    for slots in &fronts {
+    for (page_ix, slots) in fronts.iter().enumerate() {
         // The fronts, then (with backs) the same slots mirrored.
         let sides = if back_id.is_some() { 2 } else { 1 };
         for side in 0..sides {
@@ -87,13 +89,21 @@ pub(crate) fn write(plan: &Plan, sheet: &Sheet, images: &[Jpeg], back: Option<&V
                     w: card_rect.w + 2. * sheet.bleed,
                     h: card_rect.h + 2. * sheet.bleed,
                 };
-                let name = if side == 0 {
-                    if !used.contains(&card) {
-                        used.push(card);
+                let back = backs.get(page_ix * crate::layout::PER_PAGE + slot).copied().flatten();
+                let name = match (side, back) {
+                    (0, _) => {
+                        if !used.contains(&card) {
+                            used.push(card);
+                        }
+                        image_name(card)
                     }
-                    image_name(card)
-                } else {
-                    b"Back".to_vec()
+                    (_, Some(ix)) => {
+                        if !used.contains(&ix) {
+                            used.push(ix);
+                        }
+                        image_name(ix)
+                    }
+                    _ => b"Back".to_vec(),
                 };
                 let (cx, cy, cw, ch) = to_pdf(&clip);
                 let (x, y, w, h) = to_pdf(&drawn);
@@ -130,11 +140,10 @@ pub(crate) fn write(plan: &Plan, sheet: &Sheet, images: &[Jpeg], back: Option<&V
             let mut resources = page.resources();
             resources.fonts().pair(FONT, font);
             let mut objects = resources.x_objects();
-            if side == 0 {
-                for &card in &used {
-                    objects.pair(Name(&image_name(card)), image_ids[card]);
-                }
-            } else if let Some(back_id) = back_id {
+            for &card in &used {
+                objects.pair(Name(&image_name(card)), image_ids[card]);
+            }
+            if let (1, Some(back_id)) = (side, back_id) {
                 objects.pair(Name(b"Back"), back_id);
             }
             objects.finish();

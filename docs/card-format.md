@@ -147,8 +147,9 @@ toughness = "2"
 | `battle` | 1–2 | A horizontal card, turned sideways on the printed card, with its `defense` in a shield at the bottom right; a second face is the back it transforms into, drawn as a transform card's back. Picked by a type line with "Battle". |
 
 Each face that is a side of its own (double-faced cards and battles) is
-a separate image: the card tab's preview has a **Flip** button (and `F`)
-to show the back. Flip and meld cards, classes and other layouts aren't
+a separate image: the card tab's preview has a **⇋ Flip** button (and
+`⌘⇧F`, View ▸ Flip Card) to show the back; exports write the back as
+`export/images/<back face>.png`. Flip and meld cards, classes and other layouts aren't
 drawn yet: a `layout` this app doesn't know is drawn as `normal` and
 linted (`layout-unknown`).
 

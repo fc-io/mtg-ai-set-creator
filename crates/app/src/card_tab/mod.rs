@@ -69,6 +69,9 @@ pub struct CardTab {
     /// The card the preview draws: [`Self::card`], [`PREVIEW_DELAY`]
     /// behind while typing.
     preview_card: Option<Card>,
+    /// The side the preview shows: 0 the front, 1 a double-faced card's
+    /// back ([`CardTab::flip`]).
+    side: usize,
     preview_task: Option<Task<()>>,
     /// Why the editor's text doesn't parse.
     parse_error: Option<String>,
@@ -135,6 +138,7 @@ impl CardTab {
             editor,
             card: None,
             preview_card: None,
+            side: 0,
             preview_task: None,
             parse_error: None,
             view: if is_card { CardView::Preview } else { CardView::Toml },
@@ -378,6 +382,22 @@ impl CardTab {
         cx.notify();
     }
 
+    /// How many sides the previewed card has: 2 for a double-faced card.
+    fn sides(&self) -> usize {
+        self.preview_card.as_ref().map_or(1, Card::sides)
+    }
+
+    /// Shows the other side of a double-faced card in the preview
+    /// (switching to the preview if the TOML is showing).
+    pub fn flip(&mut self, cx: &mut Context<Self>) {
+        if !self.is_card() || self.sides() < 2 {
+            return;
+        }
+        self.side = (self.side + 1) % self.sides();
+        self.view = CardView::Preview;
+        cx.notify();
+    }
+
     /// Whether the view zooms: a card's preview or the print preview.
     pub fn zooms(&self) -> bool {
         match self.view {
@@ -515,6 +535,27 @@ impl CardTab {
             .child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_muted).child(relative))
             .child(div().flex_1())
             .when(self.view == CardView::Sheet, |el| el.child(self.render_zoom_controls(cx)))
+            .when(self.view == CardView::Preview && self.is_card() && self.sides() > 1, |el| {
+                let back = self.side % self.sides() == 1;
+                el.child(
+                    div()
+                        .id("flip-card")
+                        .px_1p5()
+                        .py(px(1.))
+                        .rounded(px(4.))
+                        .text_size(theme::TEXT_UI_SM_SIZE)
+                        .text_color(if back { colors.text } else { colors.text_muted })
+                        .when(back, |el| el.bg(colors.ghost_element_selected))
+                        .hover(|el| el.bg(colors.ghost_element_hover))
+                        .cursor_pointer()
+                        .tooltip(move |window, cx| {
+                            let label = if back { "Show the front (⌘⇧F)" } else { "Show the back (⌘⇧F)" };
+                            Tooltip::new(label).build(window, cx)
+                        })
+                        .on_click(cx.listener(|this, _, _, cx| this.flip(cx)))
+                        .child(if back { "⇋ Back" } else { "⇋ Flip" }),
+                )
+            })
             .when(self.view == CardView::Preview && self.is_card(), |el| {
                 let open = sidebar::is_open(cx);
                 el.child(self.render_zoom_controls(cx)).child(
@@ -554,7 +595,9 @@ impl CardTab {
         let body = match &self.preview_card {
             Some(card) => {
                 let slot = format!("preview:{}", self.path.display());
-                let image = crate::card_image::view(card, &set, &root, width, slot, window, cx);
+                let side = self.side % card.sides();
+                let slot = format!("{slot}:{side}");
+                let image = crate::card_image::view_side(card, &set, &root, width, side, slot, window, cx);
                 overlay::wrap(image, &self.path, &root, width, window, cx)
             }
             None => div()

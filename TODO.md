@@ -10,8 +10,17 @@ note what's left of it.
 
 ## Later
 
-- More card types through a `faces` model: tokens first, then saga,
-  adventure, DFC/MDFC, split and battle.
+- Card type follow-ups (`docs/card-format.md`, "Layouts and faces"):
+  flip, meld, class, case, leveler and prototype layouts aren't drawn
+  (a `layout` we don't know draws as normal, with a lint); aftermath
+  halves aren't turned and fuse has no bar; split halves each keep a
+  border and collector line of their own; transform backs don't get the
+  darker "night" frame; the saga's reminder text takes a row of its own;
+  the art versions sidebar and "Generate art" in a card tab work on the
+  front face only (`generate-art --face 2` and the batch do backs); the
+  Pick Order tab's print preview and thumbnails show fronts only (the PDF
+  prints backs); per-face lint fixes (findings on a later face have no
+  fix button); the agent's `set_fields` edits top-level fields only.
 - Scryfall comparison for balance checks (similar real cards at the same
   cost and rarity).
 - Settings follow-ups (`docs/settings.md`): the dropdowns' menus don't
