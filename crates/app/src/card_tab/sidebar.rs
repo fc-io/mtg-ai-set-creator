@@ -12,6 +12,8 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use card::fresh::FreshField;
+
 use super::CardTab;
 use crate::theme;
 
@@ -44,6 +46,9 @@ pub enum CardCommand {
     /// Asks the agent for text for the card's missing fields
     /// ([`card::missing::missing_fields`]), in one request.
     SuggestMissing,
+    /// Asks the agent for a fresh value of one field on the sidebar's
+    /// face, from the card's other fields ([`card::fresh`]).
+    SuggestFresh(card::fresh::FreshField),
     Duplicate,
     Rename,
     Delete,
@@ -135,10 +140,23 @@ impl CardTab {
             flip,
         ];
         let missing = self.card.as_ref().map_or(0, |card| card::missing::missing_fields(card).len());
-        let card = [match missing {
-            0 => Row::disabled("Suggest text for missing fields", "No missing fields"),
-            n => Row::new("Suggest text for missing fields", format!("({n})"), CardCommand::SuggestMissing),
-        }];
+        let card = [
+            match missing {
+                0 => Row::disabled("Suggest text for missing fields", "No missing fields"),
+                n => Row::new("Suggest text for missing fields", format!("({n})"), CardCommand::SuggestMissing),
+            },
+            self.fresh_row(FreshField::Name),
+            self.fresh_row(FreshField::TypeLine),
+            self.fresh_row(FreshField::RulesText),
+            self.fresh_row(FreshField::FlavorText),
+            self.fresh_row(FreshField::Rarity),
+            self.fresh_row(FreshField::ManaCost),
+            self.fresh_row(
+                self.card
+                    .as_ref()
+                    .map_or(FreshField::PowerToughness, |card| FreshField::stats(card, self.sidebar_face())),
+            ),
+        ];
         let agent = AGENT_PROMPTS.map(|(label, prompt)| Row::new(label, "", CardCommand::Ask(prompt)));
         div()
             .id("card-sidebar")
@@ -231,6 +249,27 @@ impl CardTab {
                 )
                 .into_any_element(),
         )
+    }
+
+    /// "Suggest name" and the like: a fresh value for `field` on the
+    /// sidebar's face, greyed out where the face can't have one; a back
+    /// face's name shows on the right.
+    fn fresh_row(&self, field: FreshField) -> Row {
+        let label = format!("Suggest {}", field.label());
+        let Some(card) = &self.card else {
+            return Row::disabled(label, "The card doesn't parse");
+        };
+        let face = self.sidebar_face();
+        if let Err(why) = field.state(card, face) {
+            return Row::disabled(label, why);
+        }
+        let keys = match face {
+            0 => String::new(),
+            _ if field == FreshField::Rarity => String::new(),
+            _ if card.card_layout().double_faced() => "Back".into(),
+            face => format!("Face {}", face + 1),
+        };
+        Row::new(label, keys, CardCommand::SuggestFresh(field))
     }
 
     fn section<const N: usize>(

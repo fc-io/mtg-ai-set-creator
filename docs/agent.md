@@ -215,6 +215,61 @@ missing when it is left out or blank, per face (0 the front):
 Set-level fields (`collector_number`, `rarity`, `artist`, `set_symbol`)
 and the art files are never asked for.
 
+## Suggest a fresh value for one field
+
+Under it, the Card section has **Suggest name**, **Suggest type line**,
+**Suggest rules text**, **Suggest flavor text**, **Suggest rarity**,
+**Suggest mana cost** and **Suggest power/toughness** (**Suggest
+loyalty** on a planeswalker, **Suggest defense** on a battle), also in
+the palette ("Card: Suggest Name", …, "Card: Suggest Loyalty", "Card:
+Suggest Defense"). Each asks for a new value of one field, made up from
+the card's other fields and the set, whether or not the field is set: the
+model never sees the value it replaces. It works on the face the
+sidebar's Face switcher (and the preview's Flip) is on; "Back" shows on
+the right then. Rarity is the card's, whatever the face. A row is greyed
+out only where the face can't have the field and has none: power/toughness
+("Not a creature"), mana cost on a land, a token or a costless back ("This
+face has no mana cost"). `card::fresh` has the fields and those rules.
+
+The request (`agent/fresh.rs`) is one message, `Suggest a new <field>
+for the open card (open_card.toml, its back)…`, with what the value must
+fit (a name: the type line, rules, flavor, colours and art prompt, and no
+other card's name; a type line: name, rules, cost, stats; rules text:
+modern Oracle templating, the colour pie and New World Order at its
+rarity; flavor text: under 25 words; a rarity: complexity, power for the
+cost, legendary, the set's rarity goals; a mana cost: rules, stats and
+rarity under modern norms, in the card's colours (the frame colour is
+named, not the cost); power/toughness, loyalty, defense: cost, rarity
+and text), and asks for exactly one `set_fields` action with only that
+field (`power` and `toughness` together). Its prompt is the usual one
+(`prompt::user_prompt`, which hands it to `fresh::user_prompt` when
+`AgentContext::fresh` is set) with the field taken out everywhere:
+
+- the open card's TOML is sent without the field on that face
+  (`card::fresh::strip`); a name goes with `art` and `card_image`, which
+  are named after it;
+- the open card is called `open_card.toml` and is left out of the card
+  list and the goals (its full TOML is below);
+- no lints and no thread: they could quote the old value;
+- for a name, wherever the old name still shows (another card's text,
+  old-style rules text) it becomes `CARDNAME`, and the file's name (for
+  the front) `open_card`.
+
+The system prompt's examples are invented cards, so they never give a
+sample card's values away either.
+
+The answer must be exactly one `set_fields` of the open card (as
+`open_card.toml` or its real file name), on that face, setting exactly
+the field's keys to values that aren't blank (a rarity must be one);
+anything else is refused with an error and nothing changes
+(`fresh::check`, in `actions::parse_reply`). The change is the usual
+update chip (`name: Serra Angel → …`), with "↶ Undo this reply" and a
+commit in the history. A new name doesn't rename the file or the art:
+the card keeps showing its `art` path, but its other versions, found by
+name (`card::art_versions`), no longer belong to it (the set's lints list
+them as unmatched art). The stub answers with a made-up value
+other than the current one.
+
 ## Adding a backend
 
 A backend implements `AgentBackend` (`agent/mod.rs`):

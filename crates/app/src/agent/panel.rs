@@ -52,6 +52,8 @@ pub struct AgentPanel {
     pending: Option<Task<()>>,
     /// The answer's text so far, while it streams.
     streamed: String,
+    /// The next message asks for a fresh value of one field ([`Self::ask_fresh`]).
+    fresh: Option<card::fresh::FreshRequest>,
     dots: usize,
     _stream_task: Option<Task<()>>,
     _dots_task: Option<Task<()>>,
@@ -84,6 +86,7 @@ impl AgentPanel {
             scroll: ScrollHandle::new(),
             pending: None,
             streamed: String::new(),
+            fresh: None,
             dots: 0,
             _stream_task: None,
             _dots_task: None,
@@ -118,6 +121,23 @@ impl AgentPanel {
         cx.defer_in(window, |this, window, cx| this.send(window, cx));
     }
 
+    /// Sends `prompt`, a request for a fresh value of one field of the
+    /// active card ([`super::fresh`]): its prompt leaves out the field's
+    /// value and the thread, and its answer may set only the field.
+    pub fn ask_fresh(
+        &mut self,
+        prompt: &str,
+        request: card::fresh::FreshRequest,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.pending.is_some() {
+            return;
+        }
+        self.fresh = Some(request);
+        self.ask(prompt, window, cx);
+    }
+
     /// Switches to the thread of the project at `root`, cancelling an
     /// answer about the previous one.
     pub fn set_project(&mut self, root: PathBuf, cx: &mut Context<Self>) {
@@ -140,14 +160,21 @@ impl AgentPanel {
     /// carries out the answer's actions.
     fn send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let message = self.composer.read(cx).value().trim().to_string();
+        let fresh = self.fresh.take();
         if message.is_empty() || self.pending.is_some() {
             return;
         }
-        let Some(context) = self.workspace.read_with(cx, |workspace, cx| workspace.agent_context(cx)).ok() else {
+        let Some(mut context) = self.workspace.read_with(cx, |workspace, cx| workspace.agent_context(cx)).ok() else {
             return;
         };
+        context.fresh = fresh;
         self.composer.update(cx, |composer, cx| composer.set_value("", window, cx));
-        let history = self.messages.iter().skip(1).map(|message| (message.role, message.text.to_string())).collect();
+        // A fresh value is asked for without the thread, which may quote
+        // the field's old value.
+        let history = match context.fresh {
+            Some(_) => Vec::new(),
+            None => self.messages.iter().skip(1).map(|message| (message.role, message.text.to_string())).collect(),
+        };
         self.messages.push(Message::new(Role::User, message.clone()));
 
         let (stream, mut chunks) = futures::channel::mpsc::unbounded();

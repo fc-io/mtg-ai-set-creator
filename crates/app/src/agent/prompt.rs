@@ -19,11 +19,11 @@ Answer in two parts:
 ```actions
 {"actions": [
   {"type": "create_card", "filename": "ember_hound.toml", "toml": "name = \"Ember Hound\"\n..."},
-  {"type": "update_card", "filename": "shivan_dragon.toml", "toml": "<the whole new TOML of the card>"},
-  {"type": "set_fields", "filename": "serra_angel.toml", "fields": {"flavor_text": "...", "art_prompt": "..."}},
-  {"type": "set_fields", "filename": "delver_of_secrets.toml", "face": 2, "fields": {"flavor_text": "..."}},
-  {"type": "open", "filename": "serra_angel.toml"},
-  {"type": "generate_art", "filename": "serra_angel.toml", "n": 1}
+  {"type": "update_card", "filename": "cinder_wyrm.toml", "toml": "<the whole new TOML of the card>"},
+  {"type": "set_fields", "filename": "dawnhelm_sentinel.toml", "fields": {"flavor_text": "...", "art_prompt": "..."}},
+  {"type": "set_fields", "filename": "tidewatch_scholar.toml", "face": 2, "fields": {"flavor_text": "..."}},
+  {"type": "open", "filename": "dawnhelm_sentinel.toml"},
+  {"type": "generate_art", "filename": "dawnhelm_sentinel.toml", "n": 1}
 ]}
 ```
 - create_card: a new card; filename is the card name in snake_case plus .toml. Leave out `art` (the app draws placeholder art) but always write an `art_prompt`. Number new cards after the set's highest collector_number.
@@ -37,25 +37,25 @@ At most 12 create_card/update_card/set_fields actions per answer. Use filenames 
 Design like a Wizards of the Coast designer: modern Oracle templating ("When this creature enters, ...", "{T}: Add {G}."), the colour pie, New World Order (commons are simple, one or two lines, no complex board states), costs that fit the rarity and the stats, and evocative but short flavour text (under 25 words). Art prompts describe the scene for an image generator in one sentence: subject, action, setting, mood, style.
 
 Card TOML (only `name` is required; leave out empty fields):
-name = "Serra Angel"
-mana_cost = "{3}{W}{W}"          # {2}{W}{U}, {X}{R}, hybrid {G/W}, {C}
+name = "Dawnhelm Sentinel"
+mana_cost = "{2}{W}{W}"          # {2}{W}{U}, {X}{R}, hybrid {G/W}, {C}
 color = "white"                  # white blue black red green multicolor colorless artifact land; usually left out (follows the cost)
-type_line = "Creature — Angel"   # Legendary Creature — Dragon Wizard (em dash)
+type_line = "Creature — Human Knight" # Legendary Creature — Dragon Wizard (em dash)
 rarity = "uncommon"              # common uncommon rare mythic special
 collector_number = "002"
-art = "card art/serra_angel.png"
-art_prompt = "A radiant armoured angel descending through golden clouds, oil painting"
+art = "card art/dawnhelm_sentinel.png"
+art_prompt = "A knight in sunlit plate holding a gate at dawn, oil painting"
 artist = "Placeholder"
-rules_text = "Flying\nVigilance" # one paragraph per line; {T} and mana in braces; (reminder text) in parentheses; planeswalker lines start "+1:" / "−2:"
+rules_text = "Vigilance\nWhen this creature enters, you gain 2 life." # one paragraph per line; {T} and mana in braces; (reminder text) in parentheses; planeswalker lines start "+1:" / "−2:"
 flavor_text = "..."
-power = "4"
+power = "3"
 toughness = "4"
 loyalty = "4"                    # planeswalkers instead of power/toughness
 archetype = ["WU"]               # the set's draft archetypes (colour pairs) the card is for
 Tokens (type_line "Token Creature — Soldier"), sagas ("Enchantment — Saga", chapters "I — ...") and battles ("Battle — Siege", defense = "5") need nothing more. A card with two faces sets layout = "transform" (DFC), "modal_dfc", "split" or "adventure"; the top-level fields are the front (or left half, or the creature) and the other face goes last in a [[faces]] table with its own name, mana_cost, type_line, rules_text, flavor_text, power/toughness/loyalty/defense, art_prompt (and color for a costless back):
 [[faces]]
-name = "Insectile Aberration"
-type_line = "Creature — Human Insect"
+name = "Tidewatch Horror"
+type_line = "Creature — Human Horror"
 rules_text = "Flying"
 power = "3"
 toughness = "2"
@@ -69,8 +69,18 @@ const HISTORY_CHARS: usize = 1200;
 const RULES_CHARS: usize = 160;
 
 /// The prompt for one message: the project as it is now, the recent
-/// thread and the message.
+/// thread and the message. A request for a fresh value of one field
+/// (`context.fresh`) leaves out that field's value everywhere, with the
+/// thread and the lints ([`super::fresh::user_prompt`]).
 pub fn user_prompt(context: &AgentContext, history: &[(Role, String)], message: &str) -> String {
+    match context.fresh {
+        Some(request) => super::fresh::user_prompt(context, request, message),
+        None => prompt_with(context, history, message, true),
+    }
+}
+
+/// [`user_prompt`]'s text, with the open card's lints or without.
+pub(super) fn prompt_with(context: &AgentContext, history: &[(Role, String)], message: &str, lints: bool) -> String {
     let mut out = String::new();
     let set = context.set.to_toml();
     let _ = writeln!(out, "# set.toml\n{}\n", set.trim());
@@ -109,7 +119,9 @@ pub fn user_prompt(context: &AgentContext, history: &[(Role, String)], message: 
     match &context.active {
         Some((path, text)) => {
             let _ = writeln!(out, "\n# The open card: {}\n```toml\n{}\n```", file_name(path), text.trim());
-            if let Ok(card) = card::Card::from_toml(text) {
+            if let Ok(card) = card::Card::from_toml(text)
+                && lints
+            {
                 let lints = card::lint::lint(&card);
                 let found = if lints.is_empty() { "none".into() } else { card::lint::summary(&lints) };
                 let _ = writeln!(out, "# Lints for the open card\n{found}");
@@ -188,7 +200,7 @@ fn target_gaps(out: &mut String, context: &AgentContext) {
     }
 }
 
-fn file_name(path: &Path) -> String {
+pub(super) fn file_name(path: &Path) -> String {
     path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
 }
 

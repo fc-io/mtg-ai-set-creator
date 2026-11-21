@@ -49,7 +49,9 @@ pub use new_set::{EjectTemplate, NewSet};
 pub use palette::{
     AddArtVersion, AgentArtPromptAndArt, AgentBalanceCheck, AgentFixLints, AgentMakeVariant, AgentSuggestArtPrompt,
     AgentWriteFlavorText, ArchiveCard, DuplicateCard, ExportCardImage, FillSkeletonGaps, GenerateCardArt, GoToFile,
-    RenameCard, RenumberCards, SuggestMissingFields, ToggleCommandPalette,
+    RenameCard, RenumberCards, SuggestDefense, SuggestFlavorText, SuggestLoyalty, SuggestManaCost,
+    SuggestMissingFields, SuggestName, SuggestPowerToughness, SuggestRarity, SuggestRulesText, SuggestTypeLine,
+    ToggleCommandPalette,
 };
 pub use pick_order::{OpenPickOrder, Print};
 pub use session::{load_card_filter, save_card_filter};
@@ -576,7 +578,7 @@ impl Workspace {
             let tab = tab.read(cx);
             tab.is_card().then(|| (tab.path().to_path_buf(), tab.text(cx)))
         });
-        AgentContext { root: project.root.clone(), set: project.set.clone(), cards, active }
+        AgentContext { root: project.root.clone(), set: project.set.clone(), cards, active, fresh: None }
     }
 
     /// Carries out what the agent's reply asks for, and says what it did.

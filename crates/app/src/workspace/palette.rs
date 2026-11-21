@@ -24,6 +24,15 @@ actions!(
         GenerateCardArt,
         AddArtVersion,
         SuggestMissingFields,
+        SuggestName,
+        SuggestTypeLine,
+        SuggestRulesText,
+        SuggestFlavorText,
+        SuggestRarity,
+        SuggestManaCost,
+        SuggestPowerToughness,
+        SuggestLoyalty,
+        SuggestDefense,
         AgentFixLints,
         AgentWriteFlavorText,
         AgentSuggestArtPrompt,
@@ -158,6 +167,10 @@ impl Workspace {
         fn ask(ix: usize) -> CardCommand {
             CardCommand::Ask(AGENT_PROMPTS[ix].1)
         }
+        use card::fresh::FreshField::*;
+        fn fresh(field: card::fresh::FreshField) -> CardCommand {
+            CardCommand::SuggestFresh(field)
+        }
         el.on_action(cx.listener(|this, _: &ToggleCommandPalette, w, cx| this.toggle_command_palette(w, cx)))
             .on_action(cx.listener(|this, _: &GoToFile, w, cx| this.toggle_go_to_file(w, cx)))
             .on_action(cx.listener(|this, _: &RenumberCards, w, cx| this.renumber_cards(w, cx)))
@@ -177,6 +190,17 @@ impl Workspace {
             .on_action(cx.listener(|this, _: &SuggestMissingFields, w, cx| {
                 this.on_active_card(CardCommand::SuggestMissing, w, cx)
             }))
+            .on_action(cx.listener(|this, _: &SuggestName, w, cx| this.on_active_card(fresh(Name), w, cx)))
+            .on_action(cx.listener(|this, _: &SuggestTypeLine, w, cx| this.on_active_card(fresh(TypeLine), w, cx)))
+            .on_action(cx.listener(|this, _: &SuggestRulesText, w, cx| this.on_active_card(fresh(RulesText), w, cx)))
+            .on_action(cx.listener(|this, _: &SuggestFlavorText, w, cx| this.on_active_card(fresh(FlavorText), w, cx)))
+            .on_action(cx.listener(|this, _: &SuggestRarity, w, cx| this.on_active_card(fresh(Rarity), w, cx)))
+            .on_action(cx.listener(|this, _: &SuggestManaCost, w, cx| this.on_active_card(fresh(ManaCost), w, cx)))
+            .on_action(
+                cx.listener(|this, _: &SuggestPowerToughness, w, cx| this.on_active_card(fresh(PowerToughness), w, cx)),
+            )
+            .on_action(cx.listener(|this, _: &SuggestLoyalty, w, cx| this.on_active_card(fresh(Loyalty), w, cx)))
+            .on_action(cx.listener(|this, _: &SuggestDefense, w, cx| this.on_active_card(fresh(Defense), w, cx)))
             .on_action(cx.listener(|this, _: &AgentFixLints, w, cx| this.on_active_card(ask(0), w, cx)))
             .on_action(cx.listener(|this, _: &AgentWriteFlavorText, w, cx| this.on_active_card(ask(1), w, cx)))
             .on_action(cx.listener(|this, _: &AgentSuggestArtPrompt, w, cx| this.on_active_card(ask(2), w, cx)))

@@ -69,6 +69,9 @@ pub fn answer(context: &AgentContext, message: &str) -> AgentReply {
     if lower.is_empty() || lower == "help" || has("what can you do") {
         return AgentReply::text(HELP);
     }
+    if let Some(request) = context.fresh {
+        return fresh_value(context, request);
+    }
     if message.starts_with(super::prompt::MISSING_FIELDS_REQUEST) {
         return fill_missing(context);
     }
@@ -457,6 +460,79 @@ fn placeholder(card: &Card, face: usize, field: &str, name: &str) -> String {
         "art_prompt" => format!("{name}, dramatic fantasy illustration in the style of Magic art"),
         _ => String::new(),
     }
+}
+
+/// The sidebar's "Suggest name", …: a made-up value for the field, other
+/// than the one it has, as one set_fields action, read as an LLM's answer
+/// would be.
+fn fresh_value(context: &AgentContext, request: card::fresh::FreshRequest) -> AgentReply {
+    use card::fresh::FreshField;
+    let Some((_, card)) = context.active_card() else {
+        return AgentReply::text("Open a card first.");
+    };
+    let face = card.face(request.face).unwrap_or_else(|| card.clone());
+    let line = face.type_line.clone().unwrap_or_default();
+    let subtype = line.split('—').nth(1).and_then(|s| s.split_whitespace().last()).unwrap_or("Wanderer");
+    let place = match card.frame() {
+        Frame::White => "Dawn",
+        Frame::Blue => "Tides",
+        Frame::Black => "Night",
+        Frame::Red => "Embers",
+        Frame::Green => "Wilds",
+        _ => "Ages",
+    };
+    let cost = match card.frame() {
+        Frame::White => "{2}{W}",
+        Frame::Blue => "{2}{U}",
+        Frame::Black => "{2}{B}",
+        Frame::Red => "{2}{R}",
+        Frame::Green => "{2}{G}",
+        _ => "{3}",
+    };
+    let old = card::fresh::current_values(&card, request);
+    let pick = |options: &[&str]| -> String {
+        let fresh = options.iter().find(|option| !old.iter().any(|old| old == *option));
+        fresh.unwrap_or(&options[0]).to_string()
+    };
+    let lines = face.rules_text.as_deref().map_or(0, |text| text.lines().count());
+    let values: Vec<(&str, String)> = match request.field {
+        FreshField::Name => {
+            vec![("name", pick(&[&format!("{subtype} of the {place}"), &format!("{place} {subtype}")]))]
+        }
+        FreshField::TypeLine if line.contains("Creature") || line.is_empty() => {
+            vec![("type_line", pick(&["Creature — Spirit", "Creature — Elemental"]))]
+        }
+        FreshField::TypeLine => vec![("type_line", line.split('—').next().unwrap_or("").trim().to_string())],
+        FreshField::RulesText => {
+            vec![("rules_text", pick(&["When this enters, draw a card.", "When this enters, scry 2."]))]
+        }
+        FreshField::FlavorText => vec![("flavor_text", pick(&FLAVOR))],
+        FreshField::Rarity => {
+            let by_lines = ["common", "common", "uncommon", "rare"][lines.min(3)];
+            vec![("rarity", pick(&[by_lines, "uncommon", "rare"]))]
+        }
+        FreshField::ManaCost => vec![("mana_cost", pick(&[cost, "{1}{C}"]))],
+        FreshField::PowerToughness => {
+            let pt = pick(&["2/2", "3/3"]);
+            let (power, toughness) = pt.split_once('/').unwrap_or(("2", "2"));
+            vec![("power", power.to_string()), ("toughness", toughness.to_string())]
+        }
+        FreshField::Loyalty => vec![("loyalty", pick(&["4", "5"]))],
+        FreshField::Defense => vec![("defense", pick(&["4", "5"]))],
+    };
+    let fields: serde_json::Map<String, serde_json::Value> =
+        values.into_iter().map(|(key, value)| (key.to_string(), value.into())).collect();
+    let mut action =
+        serde_json::json!({"type": "set_fields", "filename": super::fresh::OPEN_CARD_FILE, "fields": fields});
+    if request.face > 0 {
+        action["face"] = (request.face + 1).into();
+    }
+    let answer = format!(
+        "Here's a new {} (I'm only a stub).\n```actions\n{}\n```",
+        request.field.label(),
+        serde_json::json!({ "actions": [action] }),
+    );
+    super::actions::parse_reply(context, &answer)
 }
 
 /// The number or `*` after `marker` in `text`.

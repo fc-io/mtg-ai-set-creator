@@ -89,7 +89,11 @@ every subcommand in [cli.md](cli.md).
   front side (`⌘⇧F`); **Suggest
   text for missing fields**, which asks the agent in one request for every
   blank field the card's layout and types call for, face by face
-  ([agent.md](agent.md#suggest-text-for-missing-fields)); and agent quick
+  ([agent.md](agent.md#suggest-text-for-missing-fields)); **Suggest
+  name**, type line, rules text, flavor text, rarity, mana cost and
+  power/toughness (loyalty, defense), each a fresh value for one field
+  made from the card's other fields, never from the field's current value
+  ([agent.md](agent.md#suggest-a-fresh-value-for-one-field)); and agent quick
   actions (fix lint issues, write flavor text, suggest an art prompt,
   balance check, make a variant)
   ([development.md](development.md#the-card-sidebar)).

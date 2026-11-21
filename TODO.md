@@ -25,6 +25,11 @@ note what's left of it.
 - "Suggest text for missing fields" follow-ups (`docs/agent.md`): the
   chat shows the whole request; a saga's or class's existing text isn't
   checked for missing chapters or levels; rarity is never asked for.
+- "Suggest name" and the other one-field suggestions (`docs/agent.md`):
+  an adventure's or split card's second half can't be picked (the Face
+  switcher lists faces with art of their own); a new name doesn't rename
+  the art files, so art versions matched by name stop matching (an
+  explicit `art` path keeps showing).
 - Scryfall comparison for balance checks (similar real cards at the same
   cost and rarity).
 - Settings follow-ups (`docs/settings.md`): the `settings.toml` tab has no History (it is

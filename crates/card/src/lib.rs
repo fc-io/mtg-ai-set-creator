@@ -25,6 +25,7 @@ pub mod face_edit;
 pub mod faces;
 pub mod filter;
 pub mod folders;
+pub mod fresh;
 pub mod history;
 pub mod image_file;
 pub mod lint;

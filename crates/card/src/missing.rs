@@ -62,7 +62,7 @@ pub fn missing_fields(card: &Card) -> Vec<MissingField> {
 /// The text face `ix` holds itself in `field` (the top-level field or the
 /// `[[faces]]` table's, not the front's it may fall back to), trimmed;
 /// `None` when blank.
-fn own<'a>(card: &'a Card, ix: usize, field: &str) -> Option<&'a str> {
+pub fn own<'a>(card: &'a Card, ix: usize, field: &str) -> Option<&'a str> {
     let value = if ix == 0 {
         match field {
             "name" => Some(card.name.as_str()),
@@ -96,12 +96,22 @@ fn own<'a>(card: &'a Card, ix: usize, field: &str) -> Option<&'a str> {
     value.map(str::trim).filter(|value| !value.is_empty())
 }
 
-fn face_missing(card: &Card, ix: usize) -> Vec<MissingField> {
+/// The fields face `ix` calls for, set or not, in [`FIELDS`] order but
+/// for `type_line` (always wanted, and not listed).
+pub fn wanted(card: &Card, ix: usize) -> Vec<&'static str> {
+    wants(card, ix).into_iter().map(|(field, _)| field).collect()
+}
+
+/// The words of face `ix`'s own type line, lowercased.
+fn type_words(card: &Card, ix: usize) -> Vec<String> {
+    let lower = own(card, ix, "type_line").unwrap_or("").to_lowercase();
+    lower.split(|ch: char| !ch.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_string).collect()
+}
+
+fn wants(card: &Card, ix: usize) -> Vec<(&'static str, Option<String>)> {
     let layout = card.card_layout();
-    let line = own(card, ix, "type_line").unwrap_or("");
-    let lower = line.to_lowercase();
-    let words: Vec<&str> = lower.split(|ch: char| !ch.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
-    let has = |word: &str| words.contains(&word);
+    let words = type_words(card, ix);
+    let has = |word: &str| words.iter().any(|w| w == word);
     let creature = has("creature") || has("vehicle");
     let walker = has("planeswalker");
     let battle = has("battle") || (ix == 0 && layout == CardLayout::Battle);
@@ -150,8 +160,15 @@ fn face_missing(card: &Card, ix: usize) -> Vec<MissingField> {
     if card.face_wants_art(ix) && card.card_image.is_none() {
         wants.push(("art_prompt", None));
     }
+    wants
+}
 
-    let mut missing: Vec<MissingField> = wants
+fn face_missing(card: &Card, ix: usize) -> Vec<MissingField> {
+    let line = own(card, ix, "type_line").unwrap_or("");
+    let words = type_words(card, ix);
+    let has = |word: &str| words.iter().any(|w| w == word);
+    let walker = has("planeswalker");
+    let mut missing: Vec<MissingField> = wants(card, ix)
         .into_iter()
         .filter(|(field, _)| own(card, ix, field).is_none())
         .map(|(field, hint)| MissingField { face: ix, field, hint })

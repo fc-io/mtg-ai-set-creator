@@ -40,7 +40,7 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
     let Some(json) = actions_json(answer) else {
         return reply;
     };
-    let actions = match serde_json::from_str::<Value>(json) {
+    let mut actions = match serde_json::from_str::<Value>(json) {
         Ok(value) => value
             .get("actions")
             .and_then(Value::as_array)
@@ -52,6 +52,16 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
             return reply;
         }
     };
+    // A fresh value for one field may set only that field.
+    if let Some(request) = context.fresh {
+        match super::fresh::check(context, request, &actions) {
+            Ok(action) => actions = vec![action],
+            Err(err) => {
+                reply.errors.push(err);
+                return reply;
+            }
+        }
+    }
     let (mut writes, mut images) = (0, 0);
     let mut edits = Edits::new();
     for action in &actions {

@@ -68,6 +68,23 @@ impl Workspace {
                 self.agent.update(cx, |agent, cx| agent.ask(&prompt, window, cx));
                 cx.notify();
             }
+            CardCommand::SuggestFresh(field) => {
+                let Some(card) = tab.read(cx).card().cloned() else {
+                    self.notice = Some("Fix the card's TOML first".into());
+                    cx.notify();
+                    return;
+                };
+                if let Err(why) = field.state(&card, face) {
+                    self.notice = Some(why.into());
+                    cx.notify();
+                    return;
+                }
+                let request = card::fresh::FreshRequest::new(*field, face);
+                let prompt = crate::agent::fresh::request(&card, request);
+                self.right_open = true;
+                self.agent.update(cx, |agent, cx| agent.ask_fresh(&prompt, request, window, cx));
+                cx.notify();
+            }
             CardCommand::Ask(prompt) => {
                 self.right_open = true;
                 // On a back face, the quick actions are about that face.
