@@ -15,11 +15,11 @@ Each set is a folder; every file in `cards/` is one card as TOML.
   lists what you can do with the card: zoom, duplicate, rename, trash,
   export it as a PNG, and agent quick actions (flavor text, art prompt,
   balance check, a variant).
+  Edits save themselves, the preview follows as you type, and invalid TOML
+  is reported while the last good card stays on screen.
 - **Art versions**: `art/serra_angel.png`, `art/serra_angel-2.png`, … are
   versions of one card's art; the sidebar shows them as thumbnails, and a
   click makes one the card's art.
-  Edits save themselves, the preview follows as you type, and invalid TOML
-  is reported while the last good card stays on screen.
 - **Project panel**: the set folder, with a filter (name, type line and
   rules text) and new, duplicate, rename and delete for cards.
 - **Set overview**: card count, colours, rarities, mana curve and every
