@@ -1,4 +1,4 @@
-//! The overview's goals: the preset dropdown, the target size and the
+//! The overview's goals: the preset dropdown, the size field and the
 //! −/+ steppers that change one goal. Each change is a
 //! [`GoalEdit`] the workspace writes into `set.toml`
 //! (`card::targets_edit`), changing only the lines it names.
@@ -8,6 +8,7 @@ use card::stats::CardType;
 use card::targets_edit::GoalEdit;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::Button;
+use gpui_kit::component::input::{Escape, Input};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -18,6 +19,39 @@ use crate::{dropdown, theme};
 
 /// How much a shift-click steps.
 const BIG_STEP: u32 = 10;
+
+/// A − or + button: clicking steps `goal` by one (ten with shift) and
+/// emits `edit(new)`.
+fn step_button(
+    id: &SharedString,
+    label: &'static str,
+    up: bool,
+    goal: u32,
+    edit: std::rc::Rc<dyn Fn(u32) -> GoalEdit>,
+    colors: &theme::ThemeColors,
+    cx: &mut Context<SetOverview>,
+) -> Stateful<Div> {
+    div()
+        .id(SharedString::from(format!("{id}-{label}")))
+        .w(px(14.))
+        .h(px(16.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(3.))
+        .text_size(theme::TEXT_UI_SM_SIZE)
+        .text_color(colors.text_placeholder)
+        .hover(|el| el.bg(colors.ghost_element_hover).text_color(colors.text))
+        .cursor_pointer()
+        .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
+            let step = if event.modifiers().shift { BIG_STEP } else { 1 };
+            let new = if up { goal.saturating_add(step) } else { goal.saturating_sub(step) };
+            if new != goal {
+                this.edit_goal(edit(new), cx);
+            }
+        }))
+        .child(label)
+}
 
 /// `− n +`: clicking steps the goal by one (ten with shift) and emits
 /// `edit(new)`. Explicit goals (set over the preset) show in the accent
@@ -31,35 +65,12 @@ pub(super) fn stepper(
     cx: &mut Context<SetOverview>,
 ) -> Div {
     let id: SharedString = id.into();
-    let edit = std::rc::Rc::new(edit);
-    let button = |label: &'static str, up: bool, cx: &mut Context<SetOverview>| {
-        let edit = edit.clone();
-        div()
-            .id(SharedString::from(format!("{id}-{label}")))
-            .w(px(14.))
-            .h(px(16.))
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(px(3.))
-            .text_size(theme::TEXT_UI_SM_SIZE)
-            .text_color(colors.text_placeholder)
-            .hover(|el| el.bg(colors.ghost_element_hover).text_color(colors.text))
-            .cursor_pointer()
-            .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
-                let step = if event.modifiers().shift { BIG_STEP } else { 1 };
-                let new = if up { goal.saturating_add(step) } else { goal.saturating_sub(step) };
-                if new != goal {
-                    this.edit_goal(edit(new), cx);
-                }
-            }))
-            .child(label)
-    };
+    let edit: std::rc::Rc<dyn Fn(u32) -> GoalEdit> = std::rc::Rc::new(edit);
     div()
         .flex()
         .flex_row()
         .items_center()
-        .child(button("−", false, cx))
+        .child(step_button(&id, "−", false, goal, edit.clone(), colors, cx))
         .child(
             div()
                 .min_w(px(22.))
@@ -70,7 +81,35 @@ pub(super) fn stepper(
                 .when(explicit, |el| el.font_weight(FontWeight::SEMIBOLD))
                 .child(goal.to_string()),
         )
-        .child(button("+", true, cx))
+        .child(step_button(&id, "+", true, goal, edit, colors, cx))
+}
+
+/// The sizes the size field takes.
+pub(super) const SIZES: std::ops::RangeInclusive<u32> = 1..=1000;
+
+/// What typing `text` into the size field asks for, with the set at
+/// `size`: nothing when it is the same; the preset's own size, when the
+/// set names a preset, goes back to full size (removing `size`, as "Use
+/// full size" does), any other size is written as the stepper does.
+pub(super) fn size_edit(
+    text: &str,
+    size: u32,
+    preset_size: u32,
+    names_preset: bool,
+) -> Result<Option<GoalEdit>, String> {
+    let n = text
+        .trim()
+        .parse::<u32>()
+        .ok()
+        .filter(|n| SIZES.contains(n))
+        .ok_or_else(|| format!("The size is a whole number from {} to {}", SIZES.start(), SIZES.end()))?;
+    Ok(if n == size {
+        None
+    } else if names_preset && n == preset_size {
+        Some(GoalEdit::FullSize)
+    } else {
+        Some(GoalEdit::Size(n))
+    })
 }
 
 /// A note under a panel whose goals don't add up to the set's size.
@@ -85,6 +124,65 @@ pub(super) fn sum_note(what: &str, sum: u32, size: u32) -> Option<Div> {
 }
 
 impl SetOverview {
+    /// The size field typed in: Enter or leaving it writes a valid size;
+    /// anything else puts the set's size back, with a note.
+    pub(super) fn commit_size(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let text = self.size_input.read(cx).value().to_string();
+        let names_preset = self.project.read(cx).set.targets.as_ref().is_some_and(|t| t.preset.is_some());
+        let resolved = &self.report.targets;
+        match size_edit(&text, resolved.size, resolved.preset.size, names_preset) {
+            Ok(Some(edit)) => self.edit_goal(edit, cx),
+            Ok(None) => {}
+            Err(note) => {
+                self.size_note = Some(note);
+                self.revert_size(window, cx);
+            }
+        }
+    }
+
+    /// Puts the set's size back in the size field (Esc, or a bad size).
+    pub(super) fn revert_size(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let size = self.report.targets.size.to_string();
+        self.size_input.update(cx, |input, cx| input.set_value(size, window, cx));
+        cx.notify();
+    }
+
+    /// Keeps the size field showing the set's size while it isn't being
+    /// typed in (`set.toml` changed, or a −/+ click).
+    pub(super) fn sync_size_input(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let input = self.size_input.read(cx);
+        let size = self.report.targets.size.to_string();
+        if !input.focus_handle(cx).is_focused(window) && input.value() != size.as_str() {
+            self.size_input.update(cx, |input, cx| input.set_value(size, window, cx));
+        }
+    }
+
+    /// The size: `− [n] +`, the number typed in.
+    fn size_field(&self, explicit: bool, colors: &theme::ThemeColors, cx: &mut Context<Self>) -> Div {
+        let id = SharedString::from("goal-size");
+        let size = self.report.targets.size;
+        let edit: std::rc::Rc<dyn Fn(u32) -> GoalEdit> = std::rc::Rc::new(GoalEdit::Size);
+        div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap_0p5()
+            .child(step_button(&id, "−", false, size, edit.clone(), colors, cx))
+            .child(
+                div()
+                    .w(px(56.))
+                    .when(explicit, |el| el.font_weight(FontWeight::SEMIBOLD))
+                    .on_action(cx.listener(|this, _: &Escape, window, cx| {
+                        this.size_note = None;
+                        this.revert_size(window, cx);
+                        window.blur(cx);
+                    }))
+                    .child(Input::new(&self.size_input).xsmall()),
+            )
+            .child(step_button(&id, "+", true, size, edit, colors, cx))
+            .when_some(self.size_note.clone(), |el, note| el.child(div().pl_1().text_color(hex(OVER)).child(note)))
+    }
+
     /// Asks the workspace to write `edit`, against the goals as they are.
     pub(super) fn edit_goal(&mut self, edit: GoalEdit, cx: &mut Context<Self>) {
         cx.emit(OverviewEvent::Goals(edit, Box::new(self.report.targets.clone())));
@@ -153,13 +251,13 @@ impl SetOverview {
             .child(div().text_color(colors.text_placeholder).child("GOALS"))
             .child(dropdown)
             .child(div().pl_2().text_color(colors.text_muted).child("Size"))
-            .child(stepper("goal-size", size, targets.size.is_some(), GoalEdit::Size, &colors, cx))
+            .child(self.size_field(targets.size.is_some(), &colors, cx))
             .child(div().text_color(if resolved.scaled { colors.text } else { colors.text_placeholder }).child(note))
             .children(full_size)
             .child(
                 div()
                     .text_color(colors.text_placeholder)
-                    .child("−/+ change a goal (⇧ by 10); blue goals are set over the preset"),
+                    .child("Type a size or use −/+ (⇧ by 10); blue goals are set over the preset"),
             )
     }
 
@@ -195,5 +293,26 @@ impl SetOverview {
             .collect();
         let sum = report.targets.types.iter().sum();
         stat_block("CARD TYPES", &colors).children(rows).children(sum_note("Type", sum, report.targets.size))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::size_edit;
+    use card::targets_edit::GoalEdit;
+
+    #[test]
+    fn a_typed_size_is_checked_and_written() {
+        assert_eq!(size_edit(" 60 ", 229, 229, true), Ok(Some(GoalEdit::Size(60))));
+        assert_eq!(size_edit("229", 229, 229, true), Ok(None));
+        // The preset's own size goes back to full size; with no preset
+        // named it is written out.
+        assert_eq!(size_edit("229", 60, 229, true), Ok(Some(GoalEdit::FullSize)));
+        assert_eq!(size_edit("229", 60, 229, false), Ok(Some(GoalEdit::Size(229))));
+        assert_eq!(size_edit("1", 60, 229, true), Ok(Some(GoalEdit::Size(1))));
+        assert_eq!(size_edit("1000", 60, 229, true), Ok(Some(GoalEdit::Size(1000))));
+        for bad in ["", "0", "1001", "-5", "12.5", "sixty", "6 0"] {
+            assert!(size_edit(bad, 60, 229, true).is_err(), "{bad:?}");
+        }
     }
 }

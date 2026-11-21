@@ -52,6 +52,9 @@ How the goals become counts (`card::targets::Targets::resolve`):
   lands, its curve, types and each colour's real common curve). Picking
   a preset in the overview writes `preset = "…"` and removes `size` (and
   every explicit goal), so a pick always means the full set.
+- **Typing the preset's own size** in the overview's size field goes back
+  to full size (removes `size`), as "Use full size" does; any other size
+  from 1 to 1000 is written as `size`.
 - **Scaling is opt-in**: only an explicit `size` other than the preset's
   scales its numbers to that size, rounded so the parts add up to the
   whole (largest remainders first): `preset = "zendikar"` with

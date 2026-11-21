@@ -100,6 +100,9 @@ pub struct SetOverview {
     /// What the grid shows, kept in `.mtg/session.toml`, and its text box.
     pub(super) filter: CardFilter,
     filter_input: Entity<InputState>,
+    /// The goals bar's size field, and why what was typed in it didn't take.
+    pub(super) size_input: Entity<InputState>,
+    pub(super) size_note: Option<String>,
     /// The paths the filter lets through, in its order.
     pub(super) shown: Vec<PathBuf>,
     /// The type words the filter bar offers (`card::filter::type_words`).
@@ -124,7 +127,22 @@ impl SetOverview {
             input.set_value(text, window, cx);
             input
         });
+        let size_input = cx.new(|cx| InputState::new(window, cx));
         let subscriptions = vec![
+            cx.subscribe_in(&size_input, window, |this: &mut Self, input, event: &InputEvent, window, cx| {
+                match event {
+                    InputEvent::PressEnter { .. } | InputEvent::Blur => this.commit_size(window, cx),
+                    // Typing again clears the note (putting the size back doesn't).
+                    InputEvent::Change
+                        if this.size_note.is_some()
+                            && input.read(cx).value() != this.report.targets.size.to_string().as_str() =>
+                    {
+                        this.size_note = None;
+                        cx.notify();
+                    }
+                    _ => {}
+                }
+            }),
             // `set.toml` changed: the targets may have.
             cx.observe(&project, |this: &mut Self, _, cx| this.rebuild(cx)),
             cx.subscribe(&filter_input, |this: &mut Self, input, event: &InputEvent, cx| {
@@ -151,6 +169,8 @@ impl SetOverview {
             all_lints: false,
             filter,
             filter_input,
+            size_input,
+            size_note: None,
             shown: Vec::new(),
             type_words: card::filter::MAIN_TYPES.to_vec(),
             list: ListState::new(1, ListAlignment::Top, px(600.)),

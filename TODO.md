@@ -40,8 +40,7 @@ note what's left of it.
 - Set design follow-ups: per-archetype common targets (not only a count),
   a lint for colour-pie breaks, the keyword order beyond the common
   evergreen pairs, and "Fill skeleton gaps" in rounds past five cards.
-- Goal follow-ups: the size is a −/+ stepper, not a typed field; the
-  creature share and each colour's common curve can't be changed from the
+- Goal follow-ups: the creature share and each colour's common curve can't be changed from the
   overview yet (only in `set.toml`); more presets (Dominaria, Innistrad,
   a Foundations-style core set) are one `SETS` line in
   `script/presets-from-scryfall.py`; the skeleton's land row splits lands

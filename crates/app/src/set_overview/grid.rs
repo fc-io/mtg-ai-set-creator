@@ -123,6 +123,7 @@ impl Render for SetOverview {
         // The header changes height (goals, "Show all" lints): measure it
         // again each frame; it's one item.
         self.list.remeasure_items(0..1);
+        self.sync_size_input(window, cx);
         let filter_bar = self.render_filter_bar(cx);
         div().id("set-overview").size_full().flex().flex_col().bg(colors.editor_background).child(filter_bar).child(
             div().flex_1().min_h_0().child(
