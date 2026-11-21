@@ -3,29 +3,12 @@ code = "SMP"
 description = "Classic cards to try the editor on: one per colour, an artifact, a planeswalker and a land."
 art_style = "Painterly digital fantasy illustration in the style of classic Magic: The Gathering card art, rich detail, dramatic cinematic lighting, vivid but natural colours"
 
-# What the set aims for; see docs/set-format.md.
+# What the set aims for: Zendikar's numbers scaled to 60 cards. Pick
+# another preset or change a goal in the set overview (⌘⇧O), or here;
+# see docs/set-format.md.
 [targets]
+preset = "zendikar"
 size = 60
-creature_share = 0.6
-
-[targets.rarities]
-common = 23
-uncommon = 18
-rare = 14
-mythic = 5
-
-[targets.color_share]
-white = 17
-blue = 17
-black = 17
-red = 17
-green = 17
-multicolor = 10
-colorless = 5
-
-[targets.curve]
-default = [0, 2, 5, 5, 4, 2, 1]
-red = [0, 3, 6, 4, 3, 1, 1]
 
 [[archetypes]]
 pair = "WU"
