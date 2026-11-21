@@ -1,6 +1,7 @@
 //! The menu bar, built from [`crate::commands::COMMANDS`]: every command
 //! with a [`MenuSpot`] is an item of its menu, in its order
-//! ([`tree`]). File ▸ Open Recent, the one item that isn't a command,
+//! ([`tree`]); those with a submenu ([`MenuSpot::submenu`], View ▸
+//! Editor Layout) go in it, where its first item would. File ▸ Open Recent, the one item that isn't a command,
 //! lists the recent sets ([`crate::recent`]), so the menus are set again
 //! ([`refresh`]) whenever that list changes.
 
@@ -15,12 +16,14 @@ use crate::workspace::{OpenRecentSet, SwitchSet};
 const OPEN_RECENT: (MenuBar, u16) = (MenuBar::File, 35);
 
 /// An item of the generated menus.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub enum Entry {
     Command(&'static Command),
     /// File ▸ Open Recent.
     OpenRecent,
     Separator,
+    /// A submenu of commands, such as View ▸ Editor Layout.
+    Submenu(&'static str, Vec<Entry>),
 }
 
 /// The menus as [`COMMANDS`] place them, in [`MenuBar::ALL`] order,
@@ -41,12 +44,35 @@ pub fn tree() -> Vec<(MenuBar, Vec<Entry>)> {
                 items.push((OPEN_RECENT.1, false, Entry::OpenRecent));
             }
             items.sort_by_key(|(order, ..)| *order);
-            let mut entries = Vec::new();
+            let mut entries: Vec<Entry> = Vec::new();
             for (order_ix, (_, separated, entry)) in items.into_iter().enumerate() {
-                if separated && order_ix > 0 {
-                    entries.push(Entry::Separator);
+                let submenu = match entry {
+                    Entry::Command(command) => command.menu.and_then(|spot| spot.submenu),
+                    _ => None,
+                };
+                let open = submenu.and_then(|name| {
+                    entries.iter_mut().find_map(|entry| match entry {
+                        Entry::Submenu(of, items) if *of == name => Some(items),
+                        _ => None,
+                    })
+                });
+                match (submenu, open) {
+                    (Some(_), Some(items)) => {
+                        if separated {
+                            items.push(Entry::Separator);
+                        }
+                        items.push(entry);
+                    }
+                    (submenu, _) => {
+                        if separated && order_ix > 0 {
+                            entries.push(Entry::Separator);
+                        }
+                        entries.push(match submenu {
+                            Some(name) => Entry::Submenu(name, vec![entry]),
+                            None => entry,
+                        });
+                    }
                 }
-                entries.push(entry);
             }
             (!entries.is_empty()).then_some((menu, entries))
         })
@@ -81,27 +107,30 @@ fn open_recent(recent: &RecentSets) -> Menu {
     Menu { name: "Open Recent".into(), items, disabled: false }
 }
 
+fn menu_items(entries: Vec<Entry>, recent: &RecentSets) -> Vec<MenuItem> {
+    entries
+        .into_iter()
+        .map(|entry| match entry {
+            Entry::Command(command) => MenuItem::Action {
+                name: command.menu_label().into(),
+                action: (command.action)(),
+                os_action: None,
+                checked: false,
+                disabled: false,
+            },
+            Entry::OpenRecent => MenuItem::submenu(open_recent(recent)),
+            Entry::Separator => MenuItem::separator(),
+            Entry::Submenu(name, entries) => {
+                MenuItem::submenu(Menu { name: name.into(), items: menu_items(entries, recent), disabled: false })
+            }
+        })
+        .collect()
+}
+
 fn menus(recent: &RecentSets) -> Vec<Menu> {
     tree()
         .into_iter()
-        .map(|(menu, entries)| Menu {
-            name: menu.title().into(),
-            items: entries
-                .into_iter()
-                .map(|entry| match entry {
-                    Entry::Command(command) => MenuItem::Action {
-                        name: command.menu_label().into(),
-                        action: (command.action)(),
-                        os_action: None,
-                        checked: false,
-                        disabled: false,
-                    },
-                    Entry::OpenRecent => MenuItem::submenu(open_recent(recent)),
-                    Entry::Separator => MenuItem::separator(),
-                })
-                .collect(),
-            disabled: false,
-        })
+        .map(|(menu, entries)| Menu { name: menu.title().into(), items: menu_items(entries, recent), disabled: false })
         .collect()
 }
 
@@ -113,15 +142,24 @@ pub fn dump() -> String {
     for (menu, entries) in tree() {
         out.push_str(menu.title());
         out.push('\n');
-        for entry in entries {
-            match entry {
-                Entry::Command(command) => out.push_str(&format!("  {}\n", command.menu_label())),
-                Entry::OpenRecent => out.push_str("  Open Recent ▸\n"),
-                Entry::Separator => out.push_str("  ---\n"),
+        dump_entries(&entries, "  ", &mut out);
+    }
+    out
+}
+
+#[cfg(test)]
+fn dump_entries(entries: &[Entry], indent: &str, out: &mut String) {
+    for entry in entries {
+        match entry {
+            Entry::Command(command) => out.push_str(&format!("{indent}{}\n", command.menu_label())),
+            Entry::OpenRecent => out.push_str(&format!("{indent}Open Recent ▸\n")),
+            Entry::Separator => out.push_str(&format!("{indent}---\n")),
+            Entry::Submenu(name, entries) => {
+                out.push_str(&format!("{indent}{name} ▸\n"));
+                dump_entries(entries, &format!("{indent}  "), out);
             }
         }
     }
-    out
 }
 
 #[cfg(test)]
@@ -157,6 +195,7 @@ File
   Archive…
   ---
   Close Tab
+  Close All
 View
   Command Palette…
   ---
@@ -179,6 +218,15 @@ View
   Next Tab
   Previous Tab
   Focus Agent
+  ---
+  Editor Layout ▸
+    Split Up
+    Split Down
+    Split Left
+    Split Right
+    Close Pane
+    ---
+    Move Tab to Next Pane
 ";
 
     #[test]
@@ -191,16 +239,27 @@ View
     #[test]
     fn every_menu_command_is_in_its_menu_once_in_order() {
         let tree = tree();
+        fn flat(entries: &[Entry]) -> Vec<&Entry> {
+            entries
+                .iter()
+                .flat_map(|entry| match entry {
+                    Entry::Submenu(_, items) => flat(items),
+                    entry => vec![entry],
+                })
+                .collect()
+        }
         for command in COMMANDS {
             let Some(spot) = command.menu else { continue };
             let (_, entries) = tree.iter().find(|(menu, _)| *menu == spot.menu).expect(command.name);
-            let found =
-                entries.iter().filter(|entry| matches!(entry, Entry::Command(c) if std::ptr::eq(*c, command))).count();
+            let found = flat(entries)
+                .into_iter()
+                .filter(|entry| matches!(entry, Entry::Command(c) if std::ptr::eq(*c, command)))
+                .count();
             assert_eq!(found, 1, "{}", command.name);
         }
         for (menu, entries) in &tree {
-            let orders: Vec<u16> = entries
-                .iter()
+            let orders: Vec<u16> = flat(entries)
+                .into_iter()
                 .filter_map(|entry| match entry {
                     Entry::Command(command) => command.menu.map(|spot| spot.order),
                     _ => None,

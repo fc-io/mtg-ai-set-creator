@@ -93,6 +93,8 @@ pub struct MenuSpot {
     /// Its label when not the name after the colon; `{app}` is the app's
     /// name ("Quit {app}").
     pub label: Option<&'static str>,
+    /// The submenu it is in, which goes where its first item would.
+    pub submenu: Option<&'static str>,
 }
 
 pub struct Command {
@@ -111,7 +113,7 @@ const fn command(name: &'static str, when: When, action: fn() -> Box<dyn Action>
 impl Command {
     /// Puts the command in `menu`, at `order`.
     const fn menu(mut self, menu: MenuBar, order: u16) -> Command {
-        self.menu = Some(MenuSpot { menu, order, separated: false, label: None });
+        self.menu = Some(MenuSpot { menu, order, separated: false, label: None, submenu: None });
         self
     }
 
@@ -119,6 +121,14 @@ impl Command {
     const fn separated(mut self) -> Command {
         if let Some(spot) = &mut self.menu {
             spot.separated = true;
+        }
+        self
+    }
+
+    /// In the submenu `name` of its menu.
+    const fn submenu(mut self, name: &'static str) -> Command {
+        if let Some(spot) = &mut self.menu {
+            spot.submenu = Some(name);
         }
         self
     }
@@ -214,6 +224,32 @@ pub static COMMANDS: &[Command] = &[
     command("View: Next Tab", When::Always, || Box::new(ActivateNextTab)).menu(ViewMenu, 100).separated(),
     command("View: Previous Tab", When::Always, || Box::new(ActivatePreviousTab)).menu(ViewMenu, 110),
     command("View: Close Tab", When::Always, || Box::new(CloseActiveTab)).menu(File, 140).separated(),
+    // Tabs and panes (workspace/panes.rs)
+    command("Tab: Close Others", When::Always, || Box::new(CloseOtherTabs)),
+    command("Tab: Close Left", When::Always, || Box::new(CloseTabsToTheLeft)),
+    command("Tab: Close Right", When::Always, || Box::new(CloseTabsToTheRight)),
+    command("Tab: Close Clean", When::Always, || Box::new(CloseCleanTabs)),
+    command("Tab: Close All", When::Always, || Box::new(CloseAllTabs)).menu(File, 150),
+    command("Tab: Pin / Unpin", When::Always, || Box::new(TogglePinTab)),
+    command("Tab: Toggle Read-Only", When::Card, || Box::new(ToggleReadOnlyTab)),
+    command("Tab: Move to Next Pane", When::Always, || Box::new(MoveTabToNextPane))
+        .menu(ViewMenu, 136)
+        .submenu("Editor Layout")
+        .separated()
+        .label("Move Tab to Next Pane"),
+    command("Pane: Split Up", When::Always, || Box::new(SplitUp))
+        .menu(ViewMenu, 130)
+        .separated()
+        .submenu("Editor Layout"),
+    command("Pane: Split Down", When::Always, || Box::new(SplitDown)).menu(ViewMenu, 131).submenu("Editor Layout"),
+    command("Pane: Split Left", When::Always, || Box::new(SplitLeft)).menu(ViewMenu, 132).submenu("Editor Layout"),
+    command("Pane: Split Right", When::Always, || Box::new(SplitRight)).menu(ViewMenu, 133).submenu("Editor Layout"),
+    command("Pane: Close Pane", When::Always, || Box::new(ClosePane)).menu(ViewMenu, 135).submenu("Editor Layout"),
+    command("Pane: Close All Tabs and Panes", When::Always, || Box::new(CloseAllTabsAndPanes)),
+    command("Pane: Focus Left", When::Always, || Box::new(ActivatePaneLeft)),
+    command("Pane: Focus Right", When::Always, || Box::new(ActivatePaneRight)),
+    command("Pane: Focus Up", When::Always, || Box::new(ActivatePaneUp)),
+    command("Pane: Focus Down", When::Always, || Box::new(ActivatePaneDown)),
     command("View: Toggle Layout Overlay", When::Card, || Box::new(ToggleLayoutOverlay)),
     // App
     command("App: Settings", When::Always, || Box::new(OpenSettings)).menu(AppMenu, 10).label("Settings…"),
