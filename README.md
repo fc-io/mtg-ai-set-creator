@@ -1,54 +1,125 @@
 # mtg-ai-set-creator
 
-A native Rust/GPUI app for designing Magic: The Gathering sets with AI.
-Each set is a folder; every file in `cards/` is one card as TOML.
+A native Rust app (GPUI) for designing Magic: The Gathering sets with an
+AI agent. A set is a folder: `set.toml` plus one card per TOML file in
+`cards/`. The files are the truth; the app shows them, edits them and
+follows them as they change.
 
-![The app with a card open](docs/screenshot.png)
+![A card open in Preview, with the file tree, the card's commands and art versions, and the agent panel](docs/screenshots/main.jpg)
 
 ## Features
 
-- **Card tabs**: each card is drawn as one finished image of a printed
-  card by `crates/card_render` (the same image the exports write; frame in its
-  colours, mana symbols, art, rarity-coloured set symbol, rules and flavor
-  text, P/T or loyalty, the legendary crown, black/white/silver/borderless
-  borders), cached and scaled sharply to the screen, about real size and zoomable (`⌘+` / `⌘−` / `⌘0`), or
-  shown as its TOML in an editor (`⌘E`). A Commands sidebar (`⌘⇧K`)
-  lists what you can do with the card: zoom, duplicate, rename, trash,
-  export it as a PNG, and agent quick actions (flavor text, art prompt,
-  balance check, a variant).
-  Edits save themselves, the preview follows as you type, and invalid TOML
-  is reported while the last good card stays on screen.
-- **Art versions**: `art/serra_angel.png`, `art/serra_angel-2.png`, … are
-  versions of one card's art; the sidebar shows them as thumbnails, and a
-  click makes one the card's art.
-- **Project panel**: the set folder, with a filter (name, type line and
-  rules text) and new, duplicate, rename and delete for cards.
-- **Set overview**: card count, colours, rarities, mana curve and every
-  card in collector-number order, plus renumbering.
-- **Agent panel**: a chat that designs new cards and reworks existing
-  ones through the local OpenAI Codex CLI (the default) or Claude Code
-  CLI, or a simple stub without either ([docs/agent.md](docs/agent.md)).
-- **Export**: a Cockatrice card database and print-size card images
-  (744 × 1039 PNG, transparent corners).
-- Changes made outside the app (another editor, git, the agent) show up
-  live.
+**Workspace**
+
+- A Zed-style window: the set's file tree on the left (with a filter on
+  name, type line and rules text; new, duplicate, rename and delete), one
+  tab per card, the agent panel on the right, a status bar.
+- Tabs save themselves (500 ms after the last edit, and on tab switch,
+  close and quit). There is no save command.
+
+**Cards, preview and rendering**
+
+- Every card is drawn as one finished image of a printed M15-style card by
+  `crates/card_render`: our own marble frames per colour, gold and
+  two-colour hybrid frames, tinted land frames, mana symbols, the set
+  symbol in the rarity's colours, the legendary crown, P/T box,
+  planeswalker loyalty abilities and shield, black/white/silver/borderless
+  borders. Fonts are embedded, so a card renders the same on every
+  machine.
+- A card tab shows that image (Preview, zoom 40–300%) or the card's TOML
+  (`⌘E`). The preview follows the TOML as you type; invalid TOML is
+  reported and the last good card stays on screen.
+- A Commands sidebar (`⌘⇧K`): zoom, duplicate, rename, move to Trash,
+  export as PNG, and agent quick actions (write flavor text, suggest an
+  art prompt, balance check, make a variant).
+- A layout overlay (`⌥⌘⇧L`) outlines every box of the layout and
+  onion-skins a reference scan over the card, for tuning the layout.
+- Rendered images are cached in memory and on disk, so a set opens with
+  its cards at once.
+
+**Art versions**
+
+- `art/serra_angel.png`, `art/serra_angel-2.png`, … are versions of one
+  card's art. The sidebar shows them as thumbnails; a click makes one the
+  card's art, "+ Add version" adds the next.
+
+**Live file watching**
+
+- Changes from anywhere (another editor, `git checkout`, the agent,
+  Finder) show up at once: the file tree, open tabs, the set overview,
+  art and thumbnails. A card whose file is deleted keeps its tab, marked,
+  with "Restore file".
+
+**Set overview** (`⌘⇧O`)
+
+- Card count, colours, rarities, mana curve, creatures against the rest,
+  and every card in collector-number order. "Renumber cards" numbers them
+  by colour, then type, then name.
+
+![The set overview](docs/screenshots/overview.jpg)
+
+**Agent**
+
+- A chat that designs new cards and reworks existing ones, through the
+  local **Codex CLI** (the default), the **Claude Code CLI**, or a
+  **stub** that works without either (`MTG_AGENT=codex|claude|stub`).
+  The agent answers with actions (create, update, open a card) that the
+  app applies and lists as chips under the reply. See
+  [docs/agent.md](docs/agent.md).
+
+![The agent after designing a card](docs/screenshots/agent.jpg)
+
+**Export**
+
+- A Cockatrice custom card database (`export/<CODE>.xml`, `⌘⇧E`) and
+  print-size card images (744 × 1039 PNG, about 300 dpi, transparent
+  corners) in `export/images/`, from the title bar, the File menu, or the
+  command line.
 
 ## Running
 
+Needs Rust (edition 2024). macOS is the tested platform.
+
 ```bash
-script/run                  # build and open the sample set
+script/run                  # build and open the sample set (examples/sample-set)
 script/run --release        # optimised build
 script/run path/to/my-set   # open another set folder (created if missing)
 ```
 
-Needs Rust (edition 2024); macOS is the tested platform.
+`⌘O` opens another set folder in the same window. Headless exports:
+
+```bash
+mtg-ai-set-creator export-cockatrice <set-dir> [out.xml]
+mtg-ai-set-creator render <set-dir>     # card images, then the database
+```
+
+## The card format
+
+```toml
+name = "Serra Angel"
+mana_cost = "{3}{W}{W}"
+type_line = "Creature — Angel"
+rarity = "uncommon"
+collector_number = "002"
+art = "art/serra_angel.png"
+rules_text = "Flying\nVigilance"
+flavor_text = "Born with wings of light and a sword of faith, this angel embodies the virtues of the Serra."
+power = "4"
+toughness = "4"
+```
+
+The frame colour follows the mana cost and type line unless `color` is
+set. Fields the app doesn't know are kept. All fields, `set.toml` and
+art versions: [docs/card-format.md](docs/card-format.md).
+
+![The same card as TOML](docs/screenshots/toml.jpg)
 
 ## Shortcuts
 
 | Keys | Action |
 | --- | --- |
-| `⌘E` | Toggle the card tab between Preview and TOML |
-| `⌘+` / `⌘−` / `⌘0` | Zoom the card preview in / out / back to 100% |
+| `⌘E` | Card tab: Preview / TOML |
+| `⌘+` (`⌘=`) / `⌘−` / `⌘0` | Zoom the preview in / out / to 100% |
 | `⌘⇧K` | Show or hide the card's Commands sidebar |
 | `⌘N` | New card |
 | `⌘⇧O` | Set overview |
@@ -58,15 +129,64 @@ Needs Rust (edition 2024); macOS is the tested platform.
 | `⌘⇧E` | Export to Cockatrice |
 | `⌘O` | Open a set folder |
 | `⌘W` | Close the tab |
-| `⌘⇧]` / `⌘⇧[` | Next / previous tab |
+| `⌘⇧]` / `⌘⇧[`, `⌃Tab` / `⌃⇧Tab` | Next / previous tab |
+| `⌥⌘⇧L` | Toggle the layout overlay |
+| `⌥[` / `⌥]` | Overlay's reference scan less / more opaque |
+| `⌘Q` | Quit (writes unsaved edits first) |
+
+![Jace at 150%](docs/screenshots/planeswalker.jpg)
+
+## card-render
+
+The renderer has a CLI of its own, with no window:
+
+```bash
+cargo run -p card_render --release --bin card-render -- \
+  examples/sample-set /tmp/renders --sheet /tmp/renders/sheet.png [--scale 2] [--columns 4] [card …]
+```
+
+It writes `<out-dir>/<card>.png` for every card (or the named ones) and,
+with `--sheet`, a contact sheet; `--symbols file.png` draws every mana
+symbol. Golden tests: `cargo test -p card_render`.
+
+![A contact sheet from card-render](docs/screenshots/sheet.jpg)
+
+## Project layout
+
+```
+crates/
+├── card/         the model, no GPUI: cards and sets as TOML, mana, the
+│                 project folder, file writes, placeholder art
+├── card_render/  draws a card as one image (tiny-skia, cosmic-text, resvg),
+│                 no GPUI; layouts/*.toml, golden tests, the card-render CLI
+└── app/          the GPUI binary mtg-ai-set-creator: workspace, card tabs,
+                  card images, set overview, agent backends and panel
+examples/sample-set/  ten classic cards with generated placeholder art
+```
+
+`card` ← `card_render` ← `app`: the model and renderer never depend on
+GPUI.
 
 ## Docs
 
-- Card format: [docs/card-format.md](docs/card-format.md)
-- Development: [docs/development.md](docs/development.md)
-- The agent: [docs/agent.md](docs/agent.md)
-- Agent/contributor rules: [AGENTS.md](AGENTS.md)
+- [docs/card-format.md](docs/card-format.md): the set folder and card fields
+- [docs/development.md](docs/development.md): running, architecture,
+  saving and watching, the image cache, tests, offscreen screenshots
+- [docs/card-rendering.md](docs/card-rendering.md): how cards are drawn
+- [docs/agent.md](docs/agent.md): agent backends and the action protocol
+- [AGENTS.md](AGENTS.md): rules for contributors and coding agents
+
+![The layout overlay](docs/screenshots/overlay.jpg)
+
+## Licences
+
+The code is Apache-2.0. Bundled in `crates/card_render/assets/`:
+Spectral, Crimson Pro and Source Sans 3 (SIL OFL 1.1, licences beside the
+fonts) and the Mana font by Andrew Gioia (SIL OFL 1.1; the symbol shapes
+are Wizards of the Coast's, used under the Fan Content Policy). The frame
+art is drawn in code; no WotC frame assets are used.
 
 Sample cards use their real Oracle text for illustration; all art in the
 repo is generated placeholder art. Magic: The Gathering is a trademark of
-Wizards of the Coast; this project is unofficial and not affiliated.
+Wizards of the Coast; this project is unofficial and not affiliated with
+or endorsed by Wizards of the Coast.

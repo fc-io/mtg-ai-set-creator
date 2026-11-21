@@ -8,8 +8,8 @@ every card as its image.
 Sources: Cockatrice `b5e5ba1` (2026-11-20), cockatrice.github.io (just the
 landing page plus Doxygen output, nothing on rendering), MSE
 Full-Magic-Pack (`data/magic-m15.mse-style/style`), Card Conjurer (Investigamer fork,
-`js/frames/packM15Regular-1.js`, `js/creator-23.js`), andrewgioia/mana. Our code: `crates/app/src/card_preview.rs`,
-`card_style.rs`, `render.rs` @ `eb809ef`.
+`js/frames/packM15Regular-1.js`, `js/creator-23.js`), andrewgioia/mana. Our code as it was then
+(`crates/app/src/card_preview.rs`, `card_style.rs`, `render.rs` @ `eb809ef`; the first two are gone).
 
 ## (a) What Cockatrice does
 
@@ -164,7 +164,7 @@ into a sub-pixmap at the exact size.
 
 ## Status
 
-Phases 1 and 2 are in `crates/card_render`, and the app uses it
+Phases 1 to 3 are in `crates/card_render`, and the app uses it
 everywhere, as designed in (b): the preview, its zoom and the set
 overview show the cached image (`crates/app/src/card_image/`, described
 in `docs/development.md`, "Card images"), the exports and the `render`

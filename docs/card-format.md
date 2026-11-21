@@ -21,8 +21,9 @@ starting with `.` are ignored.
 
 ```toml
 name = "Sample Set"
-code = "SMP"            # shown as the set symbol and on the collector line
+code = "SMP"            # on the collector line
 description = "Classic cards to try the editor on."
+symbol = "symbol.svg"   # the set symbol, an SVG in the folder; left out, a cut gem
 ```
 
 All fields are optional; unknown fields are kept.
@@ -54,7 +55,7 @@ toughness = "4"
 | `border` | Outer border | `black` (default), `white`, `silver`, `borderless` (the frame runs to the card's edge and the art to the frame's sides). |
 | `type_line` | Type line | Supertypes, types, an em dash, subtypes: `Legendary Creature — Dragon Wizard`. Legendary cards get a crown over the title bar. |
 | `rarity` | Set symbol colour | `common` (black), `uncommon` (silver), `rare` (gold), `mythic` (orange-red), `special` (purple). Default `common`. |
-| `set_symbol` | Set symbol text | Defaults to the set's `code`. |
+| `set_symbol` | Set symbol | A path ending in `.svg` draws that symbol on this card instead of the set's `symbol`. |
 | `collector_number` | Bottom line | A string or a number. |
 | `art` | Art box | Image path relative to the project folder (PNG, JPEG, WebP, GIF). Missing files show `art_prompt` instead. |
 | `card_image` | The whole card | A finished card image (a scan, an MSE or Card Conjurer export), relative to the project folder. When set, the renderer shows it scaled to the card's size (744 × 1039, rounded corners) instead of drawing a frame, and exports it as the card; use it for frames we don't draw (sagas, split cards, showcase frames). `art` stays the art window's picture. A missing file falls back to the drawn card. See `docs/card-rendering.md`. |
