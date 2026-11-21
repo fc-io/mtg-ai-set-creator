@@ -1,6 +1,6 @@
 //! `mtg-ai-set-creator print <set-dir> [--paper a4|letter] [--bleed mm]
-//! [--gap mm] [--crop-marks | --no-crop-marks] [--backs] [--order pick|sheets]
-//! [--seed n] [--out file.pdf]`:
+//! [--gap mm] [--crop-marks | --no-crop-marks] [--backs] [--order pick|sheets|packs]
+//! [--packs n] [--seed n] [--out file.pdf]`:
 //! the set's print PDF without a window (the `print` crate). Flags
 //! override `pickorder.toml`'s `[print]` settings.
 
@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 use card::pickorder::{self, Paper, PrintOrder};
 
-pub const USAGE: &str = "print <set-dir> [--paper a4|letter] [--bleed mm] [--gap mm] [--crop-marks | --no-crop-marks] [--backs] [--order pick|sheets] [--seed n] [--out file.pdf]";
+pub const USAGE: &str = "print <set-dir> [--paper a4|letter] [--bleed mm] [--gap mm] [--crop-marks | --no-crop-marks] [--backs] [--order pick|sheets|packs] [--packs n] [--seed n] [--out file.pdf]";
 
 /// Runs the subcommand with the arguments after `print`, and exits on
 /// failure.
@@ -26,7 +26,7 @@ fn try_run(args: &[String]) -> anyhow::Result<()> {
     let mut args = args.iter();
     while let Some(arg) = args.next() {
         match arg.as_str() {
-            "--paper" | "--bleed" | "--gap" | "--order" | "--seed" | "--out" => {
+            "--paper" | "--bleed" | "--gap" | "--order" | "--packs" | "--seed" | "--out" => {
                 let value = args
                     .next()
                     .ok_or_else(|| anyhow::anyhow!("{arg} needs a value\nusage: mtg-ai-set-creator {USAGE}"))?;
@@ -50,6 +50,9 @@ fn try_run(args: &[String]) -> anyhow::Result<()> {
             _ => anyhow::bail!("{flag} takes millimetres from 0 to {max}"),
         }
     };
+    // Whether an order was asked for: then --seed shuffles it rather than
+    // switching to print sheets.
+    let ordered = flags.iter().any(|(flag, _)| *flag == "--order" || *flag == "--packs");
     for (flag, value) in flags {
         match (flag, value) {
             ("--paper", Some(value)) => {
@@ -61,12 +64,25 @@ fn try_run(args: &[String]) -> anyhow::Result<()> {
             ("--no-crop-marks", _) => settings.crop_marks = false,
             ("--backs", _) => settings.backs = true,
             ("--order", Some(value)) => {
-                settings.order = PrintOrder::parse(value).ok_or_else(|| anyhow::anyhow!("--order is pick or sheets"))?
+                settings.order =
+                    PrintOrder::parse(value).ok_or_else(|| anyhow::anyhow!("--order is pick, sheets or packs"))?
+            }
+            ("--packs", Some(value)) => {
+                settings.packs = value
+                    .parse()
+                    .ok()
+                    .filter(|n| (1..=pickorder::packs::MAX_PACKS).contains(n))
+                    .ok_or_else(|| anyhow::anyhow!("--packs takes a number of packs from 1 to 999"))?;
+                // A number of packs only means something for packs.
+                settings.order = PrintOrder::Packs;
             }
             ("--seed", Some(value)) => {
                 settings.seed = value.parse().map_err(|_| anyhow::anyhow!("--seed takes a whole number, 0 or more"))?;
-                // A seed only means something for print sheets.
-                settings.order = PrintOrder::Sheets;
+                // A seed alone means print sheets; with --order or --packs,
+                // it shuffles that order.
+                if !ordered && !settings.order.seeded() {
+                    settings.order = PrintOrder::Sheets;
+                }
             }
             _ => {}
         }

@@ -88,7 +88,8 @@ impl CardTab {
         let slots: Vec<usize> = places.iter().map(|place| place.item).collect();
         let duplex = state.duplex();
         let print = &state.order.print;
-        let sheets = print.order == PrintOrder::Sheets;
+        // Print sheets and packs are generated: their cards don't drag.
+        let sheets = print.order != PrintOrder::Pick;
         let width = BASE_WIDTH * self.sheet_zoom;
         let height = width * (layout::CARD_H / layout::CARD_W);
         let gap = (width * (print.gap_mm / layout::CARD_W)).max(MIN_GAP);

@@ -38,7 +38,8 @@ pub struct Plan {
     pub root: PathBuf,
     pub set: SetMeta,
     pub settings: PrintSettings,
-    /// The cards to print in order, each with its count (none with 0).
+    /// The cards to print in order, each with its count (none with 0,
+    /// except with `order = "packs"`, which ignores counts).
     pub cards: Vec<PlanCard>,
     /// Listed cards that can't be printed, and why.
     pub skipped: Vec<String>,
@@ -71,7 +72,7 @@ impl Plan {
     /// the Pick Order tab's previews count them).
     pub fn places(&self) -> Vec<places::Place> {
         let items: Vec<(u32, Option<&Card>)> = self.cards.iter().map(|c| (c.count, Some(&c.card))).collect();
-        places::places(&items, self.settings.order, self.settings.seed, self.duplex())
+        places::places(&items, &self.settings, self.duplex())
     }
 
     /// How many cards are printed: every copy, and without duplex backs
@@ -101,7 +102,7 @@ impl Plan {
     /// the Print preview uses too).
     pub fn slots(&self) -> Vec<usize> {
         let items: Vec<(u32, Option<&Card>)> = self.cards.iter().map(|c| (c.count, Some(&c.card))).collect();
-        pickorder::sheets::sequence(&items, self.settings.order, self.settings.seed)
+        pickorder::sheets::sequence_for(&items, &self.settings)
     }
 
     /// The art of side `side` of copy `copy` of card `card`.
@@ -164,6 +165,12 @@ impl Plan {
             if s.gap_mm > 0. { format!(", {} mm gaps", fmt_mm(s.gap_mm)) } else { String::new() },
             if self.back.is_some() { ", with backs" } else { "" },
         );
+        if s.order == PrintOrder::Packs {
+            text.push_str(&format!(
+                "\nAs {} Play Booster packs of 14 (seed {}): 1 rare or mythic, 3 uncommons, 7 commons, a land, 2 wildcards; counts ignored.",
+                s.packs, s.seed
+            ));
+        }
         if s.order == PrintOrder::Sheets {
             text.push_str(&format!(
                 "\nIn print-sheet order (seed {}): rares and mythics, uncommons, then commons, each run striped by colour.",
@@ -217,7 +224,8 @@ pub fn plan(root: &Path, settings: Option<PrintSettings>) -> anyhow::Result<Plan
     }
     let mut cards = Vec::new();
     for entry in &effective.order.entries {
-        if entry.count == 0 {
+        // Packs take every listed card, whatever its count.
+        if entry.count == 0 && settings.order != PrintOrder::Packs {
             continue;
         }
         let path = card::folders::cards_dir(root).join(format!("{}.toml", entry.card));

@@ -41,7 +41,7 @@ fn checks_missing_and_unlisted_cards() {
 
 #[test]
 fn print_settings_read_and_fall_back() {
-    let text = "[print]\npaper = \"letter\"\nbleed_mm = 3\ncrop_marks = false\ngap_mm = 1.5\nbacks = true\norder = \"sheets\"\nseed = 7\n";
+    let text = "[print]\npaper = \"letter\"\nbleed_mm = 3\ncrop_marks = false\ngap_mm = 1.5\nbacks = true\norder = \"packs\"\nseed = 7\npacks = 16\n";
     let (order, warnings) = PickOrder::parse(text).unwrap();
     assert!(warnings.is_empty());
     assert_eq!(
@@ -52,14 +52,16 @@ fn print_settings_read_and_fall_back() {
             crop_marks: false,
             gap_mm: 1.5,
             backs: true,
-            order: PrintOrder::Sheets,
+            order: PrintOrder::Packs,
             seed: 7,
+            packs: 16,
         }
     );
     let (order, warnings) =
-        PickOrder::parse("[print]\npaper = \"a3\"\nbleed_mm = 9\nsize = 1\norder = \"random\"\nseed = -1\n").unwrap();
+        PickOrder::parse("[print]\npaper = \"a3\"\nbleed_mm = 9\nsize = 1\norder = \"random\"\nseed = -1\npacks = 0\n")
+            .unwrap();
     assert_eq!(order.print, PrintSettings::default());
-    assert_eq!(warnings.len(), 5);
+    assert_eq!(warnings.len(), 6);
 }
 
 #[test]
@@ -212,4 +214,23 @@ fn moving_an_item_before_another() {
     assert_eq!(moved(1, 2), (false, "a b c d".into()));
     assert_eq!(moved(9, 0), (false, "a b c d".into()));
     assert_eq!(moved(0, 9), (false, "a b c d".into()));
+}
+
+#[test]
+fn packs_mode_writes_its_count_and_keeps_the_rest() {
+    let text = "cards = [\"4 bolt\"]\n\n[print]\npaper = \"letter\" # mine\n";
+    let new = set_print_run(text, PrintOrder::Packs, Some(9), Some(16)).unwrap();
+    assert!(new.contains("paper = \"letter\" # mine"));
+    let (order, warnings) = PickOrder::parse(&new).unwrap();
+    assert!(warnings.is_empty());
+    assert_eq!((order.print.order, order.print.seed, order.print.packs), (PrintOrder::Packs, 9, 16));
+    // Back to the pick order: the count stays, unused.
+    let back = set_print_order(&new, PrintOrder::Pick, None).unwrap();
+    let (order, _) = PickOrder::parse(&back).unwrap();
+    assert_eq!((order.print.order, order.print.packs), (PrintOrder::Pick, 16));
+    // A fresh file in packs mode says how many.
+    let mut fresh = PickOrder::default_for(&["bolt".into()]);
+    fresh.print.order = PrintOrder::Packs;
+    assert!(fresh.to_toml().contains("packs = 24"));
+    assert_eq!(PickOrder::parse(&fresh.to_toml()).unwrap().0.print.packs, packs::DEFAULT_PACKS);
 }

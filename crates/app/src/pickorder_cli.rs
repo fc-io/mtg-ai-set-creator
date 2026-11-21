@@ -1,15 +1,16 @@
-//! `mtg-ai-set-creator pickorder <set-dir> --limited|--default [--dry-run]`:
-//! rewrites the set's `pickorder.toml` list as the Pick Order tab's
-//! "Limited default" or "Reset to default" buttons do, keeping comments
-//! and the other tables; `--limited` also sets `[print] order = "sheets"`
-//! with a new seed, `--default` sets `order = "pick"`. Without `--limited`/`--default` it prints what
-//! the file holds.
+//! `mtg-ai-set-creator pickorder <set-dir> --limited|--default|--packs n [--dry-run]`:
+//! rewrites the set's `pickorder.toml` as the Pick Order tab's Defaults
+//! menu does, keeping comments and the other tables: `--limited` writes
+//! the limited default and sets `[print] order = "sheets"` with a new
+//! seed, `--default` the 4×-by-name list with `order = "pick"`, `--packs`
+//! `order = "packs"` with `n` packs and a new seed (the list stays). With
+//! none of them it prints what the file holds.
 
 use std::path::{Path, PathBuf};
 
 use card::pickorder::{self, PickOrder, PrintOrder, PrintSettings, limited};
 
-pub const USAGE: &str = "pickorder <set-dir> [--limited | --default] [--dry-run]";
+pub const USAGE: &str = "pickorder <set-dir> [--limited | --default | --packs n] [--dry-run]";
 
 /// Runs the subcommand with the arguments after `pickorder`, and exits on
 /// failure.
@@ -25,16 +26,26 @@ enum Mode {
     Show,
     Limited,
     Default,
+    Packs(u32),
 }
 
 fn try_run(args: &[String]) -> anyhow::Result<()> {
     let usage = || anyhow::anyhow!("usage: mtg-ai-set-creator {USAGE}");
     let (mut root, mut mode, mut dry_run) = (None, Mode::Show, false);
-    for arg in args {
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
         match arg.as_str() {
             "--limited" if mode == Mode::Show => mode = Mode::Limited,
             "--default" if mode == Mode::Show => mode = Mode::Default,
-            "--limited" | "--default" => anyhow::bail!("--limited and --default don't go together"),
+            "--packs" if mode == Mode::Show => {
+                let packs =
+                    args.next().and_then(|n| n.parse().ok()).filter(|n| (1..=pickorder::packs::MAX_PACKS).contains(n));
+                mode =
+                    Mode::Packs(packs.ok_or_else(|| anyhow::anyhow!("--packs takes a number of packs from 1 to 999"))?);
+            }
+            "--limited" | "--default" | "--packs" => {
+                anyhow::bail!("--limited, --default and --packs don't go together")
+            }
             "--dry-run" => dry_run = true,
             flag if flag.starts_with("--") => return Err(usage().context(format!("unknown flag {flag}"))),
             path if root.is_none() => root = Some(PathBuf::from(path)),
@@ -59,6 +70,9 @@ fn try_run(args: &[String]) -> anyhow::Result<()> {
             match print.order {
                 PrintOrder::Pick => println!("printed in the pick order"),
                 PrintOrder::Sheets => println!("printed in print sheets, seed {}", print.seed),
+                PrintOrder::Packs => {
+                    println!("printed as {} Play Booster packs, seed {} (counts ignored)", print.packs, print.seed)
+                }
             }
             for warning in warnings {
                 println!("warning: {warning}");
@@ -88,6 +102,16 @@ fn try_run(args: &[String]) -> anyhow::Result<()> {
             let print = PrintSettings { order: PrintOrder::Pick, ..current_print(&text) };
             (new, format!("default (4× by name): {}", line(&root, &summary, &print)))
         }
+        Mode::Packs(packs) => {
+            let (order, _) = PickOrder::parse(&text).map_err(|err| anyhow::anyhow!(err))?;
+            let seed = pickorder::sheets::fresh_seed();
+            let summary = limited::LimitedSummary::new(order.limited, order.entries);
+            let print = PrintSettings { order: PrintOrder::Packs, seed, packs, ..current_print(&text) };
+            let line = format!("Play Booster packs: {}; seed {seed}", line(&root, &summary, &print));
+            let new = pickorder::set_print_run(&text, PrintOrder::Packs, Some(seed), Some(packs))
+                .map_err(|err| anyhow::anyhow!(err))?;
+            (new, line)
+        }
     };
     println!("{line}");
     if dry_run {
@@ -109,6 +133,10 @@ fn current_print(text: &str) -> PrintSettings {
 /// ([`print::places::totals`], as the Pick Order tab counts).
 fn line(root: &Path, summary: &limited::LimitedSummary, print: &PrintSettings) -> String {
     let totals = print::places::totals(root, &summary.entries, print);
+    if print.order == PrintOrder::Packs {
+        let s = if summary.cards == 1 { "" } else { "s" };
+        return format!("{} card{s} in the pool (counts ignored) · {}", summary.cards, totals.line());
+    }
     format!(
         "{} card{} ({} printed) · {}",
         summary.cards,

@@ -59,6 +59,8 @@ pub(crate) fn write(plan: &Plan, sheet: &Sheet, images: &[Jpeg], back: Option<&V
     let (all, slots) = plan.images();
     // With duplex backs, a double-faced card's back behind its front.
     let backs = plan.back_images(&all);
+    // Which packs each page holds, for the footer.
+    let places = plan.places();
     let fronts = crate::layout::pages(&slots);
     let total_pages = plan.pages();
     let (page_w, page_h) = (mm_to_pt(sheet.page_w), mm_to_pt(sheet.page_h));
@@ -123,7 +125,8 @@ pub(crate) fn write(plan: &Plan, sheet: &Sheet, images: &[Jpeg], back: Option<&V
                 content.stroke();
                 content.restore_state();
             }
-            let footer = footer(plan, page_no, total_pages, side == 1);
+            let packs = crate::places::packs_on_page(&places, page_ix);
+            let footer = footer(plan, page_no, total_pages, side == 1, packs);
             let x = (page_w - text_width(&footer) * FOOTER_PT) / 2.;
             content.begin_text();
             content.set_fill_gray(0.35);
@@ -188,8 +191,8 @@ fn display_name(plan: &Plan) -> String {
 }
 
 /// `Sample Set (SMP) · page 2 of 8 · A4`, the name cut short so it stays
-/// between the middle column's crop marks.
-fn footer(plan: &Plan, page: usize, pages: usize, back: bool) -> String {
+/// between the middle column's crop marks; in packs, `· packs 1–2` too.
+fn footer(plan: &Plan, page: usize, pages: usize, back: bool, packs: Option<(usize, usize)>) -> String {
     let mut name = display_name(plan);
     if name.chars().count() > 32 {
         name = name.chars().take(31).collect::<String>() + "…";
@@ -197,5 +200,10 @@ fn footer(plan: &Plan, page: usize, pages: usize, back: bool) -> String {
     let code = plan.set.code.trim();
     let code = if code.is_empty() { String::new() } else { format!(" ({code})") };
     let side = if back { " backs" } else { "" };
-    format!("{name}{code} · page {page} of {pages}{side} · {}", plan.settings.paper.label())
+    let packs = match packs {
+        Some((first, last)) if first == last => format!(" · pack {}", first + 1),
+        Some((first, last)) => format!(" · packs {}–{}", first + 1, last + 1),
+        None => String::new(),
+    };
+    format!("{name}{code} · page {page} of {pages}{side}{packs} · {}", plan.settings.paper.label())
 }

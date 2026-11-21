@@ -28,6 +28,9 @@ pub enum PrintOrder {
     Pick,
     /// Print runs per rarity, striped by colour, from `[print] seed`.
     Sheets,
+    /// `[print] packs` Play Booster packs, from `[print] seed`, counts
+    /// ignored ([`super::packs`]).
+    Packs,
 }
 
 impl PrintOrder {
@@ -36,6 +39,7 @@ impl PrintOrder {
         match self {
             PrintOrder::Pick => "pick",
             PrintOrder::Sheets => "sheets",
+            PrintOrder::Packs => "packs",
         }
     }
 
@@ -43,6 +47,7 @@ impl PrintOrder {
         match self {
             PrintOrder::Pick => "Pick order",
             PrintOrder::Sheets => "Print sheets",
+            PrintOrder::Packs => "Packs",
         }
     }
 
@@ -50,6 +55,7 @@ impl PrintOrder {
         match text.trim().to_ascii_lowercase().as_str() {
             "pick" => Some(PrintOrder::Pick),
             "sheets" | "sheet" => Some(PrintOrder::Sheets),
+            "packs" | "pack" => Some(PrintOrder::Packs),
             _ => None,
         }
     }
@@ -73,15 +79,34 @@ pub fn fresh_seed() -> u64 {
     hasher.finish() % (MAX_FRESH_SEED + 1)
 }
 
+impl PrintOrder {
+    /// Whether the order is shuffled by `[print] seed` (Reshuffle).
+    pub fn seeded(self) -> bool {
+        self != PrintOrder::Pick
+    }
+}
+
+/// Each printed copy in print order for `print` (its order, seed and
+/// packs), as the index of its item in `items`.
+pub fn sequence_for(items: &[(u32, Option<&Card>)], print: &super::PrintSettings) -> Vec<usize> {
+    match print.order {
+        PrintOrder::Packs => super::packs::sequence(items, print.packs, print.seed),
+        order => sequence(items, order, print.seed),
+    }
+}
+
 /// Each printed copy in print order, as the index of its item in `items`:
 /// item `i` `items[i].0` times. An item without a card (no file, or one
-/// that doesn't read) isn't printed, whatever its count.
+/// that doesn't read) isn't printed, whatever its count. Packs come
+/// [`super::packs::DEFAULT_PACKS`] at a time here; [`sequence_for`] takes
+/// the file's `packs`.
 pub fn sequence(items: &[(u32, Option<&Card>)], order: PrintOrder, seed: u64) -> Vec<usize> {
     let count = |&(count, card): &(u32, Option<&Card>)| if card.is_some() { count as usize } else { 0 };
     match order {
         PrintOrder::Pick => {
             items.iter().enumerate().flat_map(|(ix, item)| std::iter::repeat_n(ix, count(item))).collect()
         }
+        PrintOrder::Packs => super::packs::sequence(items, super::packs::DEFAULT_PACKS, seed),
         PrintOrder::Sheets => {
             let mut runs: Vec<Vec<Copies>> = vec![Vec::new(); RARITY_BUCKETS];
             for (ix, item) in items.iter().enumerate() {
@@ -350,10 +375,10 @@ fn stripe_once(mut run: Vec<Copies>, before: &[usize], rng: &mut Rng) -> Vec<usi
 
 /// SplitMix64: small, seedable and the same on every platform, which is
 /// all the order needs (no crate for it).
-struct Rng(u64);
+pub(super) struct Rng(u64);
 
 impl Rng {
-    fn new(seed: u64) -> Self {
+    pub(super) fn new(seed: u64) -> Self {
         Rng(seed ^ 0x5DEE_CE66_D1CE_4E5B)
     }
 
@@ -365,7 +390,7 @@ impl Rng {
         z ^ (z >> 31)
     }
 
-    fn below(&mut self, n: usize) -> usize {
+    pub(super) fn below(&mut self, n: usize) -> usize {
         (self.next() % n as u64) as usize
     }
 

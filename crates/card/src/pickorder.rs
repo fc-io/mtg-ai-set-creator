@@ -29,6 +29,8 @@ use crate::project;
 #[path = "pickorder_limited.rs"]
 pub mod limited;
 pub use limited::LimitedCounts;
+#[path = "pickorder_packs.rs"]
+pub mod packs;
 #[path = "pickorder_sheets.rs"]
 pub mod sheets;
 pub use sheets::PrintOrder;
@@ -146,8 +148,10 @@ pub struct PrintSettings {
     pub backs: bool,
     /// The order copies are printed in ([`sheets::sequence`]).
     pub order: PrintOrder,
-    /// What [`PrintOrder::Sheets`] shuffles by.
+    /// What [`PrintOrder::Sheets`] and [`PrintOrder::Packs`] shuffle by.
     pub seed: u64,
+    /// How many packs [`PrintOrder::Packs`] prints.
+    pub packs: u32,
 }
 
 impl Default for PrintSettings {
@@ -160,6 +164,7 @@ impl Default for PrintSettings {
             backs: false,
             order: PrintOrder::Pick,
             seed: 0,
+            packs: packs::DEFAULT_PACKS,
         }
     }
 }
@@ -267,7 +272,7 @@ impl PickOrder {
              crop_marks = {}\n\
              gap_mm = {}          # between cards\n\
              backs = {}       # a page of card backs (back.png) after each page\n\
-             order = \"{}\"     # \"pick\" (the list's order) or \"sheets\" (print runs by rarity)\n",
+             order = \"{}\"     # \"pick\" (the list's order), \"sheets\" (print runs by rarity) or \"packs\"\n",
             p.paper.key(),
             number(p.bleed_mm),
             p.crop_marks,
@@ -275,8 +280,11 @@ impl PickOrder {
             p.backs,
             p.order.key(),
         ));
-        if p.order == PrintOrder::Sheets || p.seed != 0 {
-            text.push_str(&format!("seed = {}         # shuffles \"sheets\"\n", p.seed));
+        if p.order.seeded() || p.seed != 0 {
+            text.push_str(&format!("seed = {}         # shuffles \"sheets\" and \"packs\"\n", p.seed));
+        }
+        if p.order == PrintOrder::Packs || p.packs != packs::DEFAULT_PACKS {
+            text.push_str(&format!("packs = {}          # Play Booster packs printed with \"packs\"\n", p.packs));
         }
         text.push_str(&limited::limited_table(&self.limited));
         text
@@ -340,11 +348,15 @@ fn parse_print(item: Option<&Item>, warnings: &mut Vec<Warning>) -> PrintSetting
             },
             "order" => match value.as_str().and_then(PrintOrder::parse) {
                 Some(order) => print.order = order,
-                None => bad(key, "expected \"pick\" or \"sheets\""),
+                None => bad(key, "expected \"pick\", \"sheets\" or \"packs\""),
             },
             "seed" => match value.as_integer() {
                 Some(seed) if seed >= 0 => print.seed = seed as u64,
                 _ => bad(key, "expected a whole number, 0 or more"),
+            },
+            "packs" => match value.as_integer() {
+                Some(n) if (1..=packs::MAX_PACKS as i64).contains(&n) => print.packs = n as u32,
+                _ => bad(key, "expected a number of packs from 1 to 999"),
             },
             _ => bad(key, "unknown setting"),
         }
@@ -551,7 +563,7 @@ pub fn set_print(text: &str, print: &PrintSettings) -> Result<String, String> {
     set(table, "crop_marks", Value::from(print.crop_marks));
     set(table, "gap_mm", mm(print.gap_mm));
     set(table, "backs", Value::from(print.backs));
-    set_order_keys(table, print.order, print.seed);
+    set_order_keys(table, print.order, print.seed, print.packs);
     Ok(doc.to_string())
 }
 
@@ -559,19 +571,28 @@ pub fn set_print(text: &str, print: &PrintSettings) -> Result<String, String> {
 /// the file as it was: what Limited default, Reset to default, the order
 /// toggle and Reshuffle write.
 pub fn set_print_order(text: &str, order: PrintOrder, seed: Option<u64>) -> Result<String, String> {
+    set_print_run(text, order, seed, None)
+}
+
+/// [`set_print_order`], and the number of packs when given (Play Booster
+/// packs, `pickorder --packs`).
+pub fn set_print_run(text: &str, order: PrintOrder, seed: Option<u64>, packs: Option<u32>) -> Result<String, String> {
     let (parsed, _) = PickOrder::parse(text)?;
     let mut doc: DocumentMut = text.parse().map_err(|err: toml_edit::TomlError| err.to_string())?;
     if !doc.get("print").is_some_and(Item::is_table) {
         doc.insert("print", Item::Table(toml_edit::Table::new()));
     }
     let table = doc["print"].as_table_mut().expect("just made a table");
-    set_order_keys(table, order, seed.unwrap_or(parsed.print.seed));
+    let packs = packs.unwrap_or(parsed.print.packs).clamp(1, packs::MAX_PACKS);
+    set_order_keys(table, order, seed.unwrap_or(parsed.print.seed), packs);
     Ok(doc.to_string())
 }
 
-/// `order`, and `seed` if it matters (sheets) or is there already.
-fn set_order_keys(table: &mut toml_edit::Table, order: PrintOrder, seed: u64) {
+/// `order`, and `seed` and `packs` if they matter (sheets, packs) or are
+/// there already.
+fn set_order_keys(table: &mut toml_edit::Table, order: PrintOrder, seed: u64, packs: u32) {
     let has_seed = table.contains_key("seed");
+    let has_packs = table.contains_key("packs");
     let mut set = |key: &str, value: Value| match table.get_mut(key).and_then(Item::as_value_mut) {
         Some(old) => {
             let decor = old.decor().clone();
@@ -583,8 +604,11 @@ fn set_order_keys(table: &mut toml_edit::Table, order: PrintOrder, seed: u64) {
         }
     };
     set("order", Value::from(order.key()));
-    if order == PrintOrder::Sheets || has_seed {
+    if order.seeded() || has_seed {
         set("seed", Value::from(seed.min(i64::MAX as u64) as i64));
+    }
+    if order == PrintOrder::Packs || has_packs {
+        set("packs", Value::from(packs as i64));
     }
 }
 

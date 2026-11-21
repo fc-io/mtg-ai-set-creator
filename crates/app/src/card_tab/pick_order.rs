@@ -65,7 +65,7 @@ impl PickState {
         let items: Vec<(u32, Option<&Card>)> =
             self.order.entries.iter().map(|entry| (entry.count, self.cards.get(&entry.card))).collect();
         let print = &self.order.print;
-        print::places::places(&items, print.order, print.seed, self.duplex())
+        print::places::places(&items, print, self.duplex())
     }
 
     /// What the PDF will print: copies, backs and pages.
@@ -261,7 +261,8 @@ impl CardTab {
             .map(|state| {
                 let items: Vec<(u32, Option<&Card>)> =
                     summary.entries.iter().map(|entry| (entry.count, state.cards.get(&entry.card))).collect();
-                let places = print::places::places(&items, PrintOrder::Sheets, 0, state.duplex());
+                let sheets = PrintSettings { order: PrintOrder::Sheets, ..PrintSettings::default() };
+                let places = print::places::places(&items, &sheets, state.duplex());
                 (state.totals().line(), print::places::Totals::of(&places, state.duplex()).line())
             })
             .unwrap_or_default();
@@ -417,6 +418,7 @@ impl CardTab {
             |el, (id, order)| {
                 let tip = match order {
                     PrintOrder::Pick => "Print the list's order, each card's copies together",
+                    PrintOrder::Packs => "Print Play Booster packs, counts ignored",
                     PrintOrder::Sheets => {
                         "Print like booster print sheets: rares and mythics, uncommons, then commons, each run \
                          striped by colour with copies spread apart, shuffled by the seed (docs/print-sheets.md)"
