@@ -25,8 +25,9 @@ CANVAS = 1024
 CONTENT = 824
 # The squircle's exponent: about Apple's continuous corners.
 SQUIRCLE = 5.0
-# How much of the illustration's edge to leave out (its dark margin).
-CROP = 0.02
+# How much of the illustration's edge to leave out. The art is full
+# bleed, so none: it fills the rounded square to its edges.
+CROP = 0.0
 
 
 def squircle_mask(size: int, scale: int = 4) -> Image.Image:
@@ -67,7 +68,7 @@ def master(source: Path) -> Image.Image:
 
     tile = art.convert("RGBA")
     tile.putalpha(mask)
-    # A faint light rim, so the dark tile reads on a dark Dock.
+    # A faint light rim, so the tile's dark edges read on a dark Dock.
     rim = ImageChops.subtract(mask, mask.filter(ImageFilter.MinFilter(5))).point(lambda v: v * 0.25)
     tile.alpha_composite(Image.merge("RGBA", (*[Image.new("L", (CONTENT, CONTENT), 255)] * 3, rim)))
     icon.alpha_composite(tile, (offset, offset))

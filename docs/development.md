@@ -39,13 +39,13 @@ generated art come from the keys file there, not `~/.zshrc`
 (`docs/art.md`, "API keys"). The bare binary sets the same icon in the
 Dock at launch (`src/app_icon.rs`).
 
-The icon is a Codex image (`resources/icon/source.jpg`: a round
-medallion split into five landscape wedges in the colours of Magic (sun
-and clouds, a water drop on waves, a purple swirl, flame over lava, a
-leaf in a forest) around a bright star, in the sample set's `art_style`;
-the image is padded with its dark background so the medallion sits
-clear of the corners), masked to a macOS rounded square on Apple's grid (824 px
-in 1024) by `uv run --with pillow script/make-icon.py`, which writes
+The icon is a Codex image (`resources/icon/source.jpg`: five landscape
+wedges in the colours of Magic (sun and clouds, a water drop on waves, a
+purple swirl, flame over lava, a leaf in a forest) radiating from a
+bright star at the centre out to the image's edges, in the sample set's
+`art_style`, with each symbol well inside the edges so the rounded
+corners don't cut it), masked edge to edge to a macOS rounded square on
+Apple's grid (824 px in 1024) by `uv run --with pillow script/make-icon.py`, which writes
 `icon-1024.png` and `AppIcon.icns` (16 to 1024 px, with `sips` and
 `iconutil`). Run it again after replacing `source.jpg`.
 
