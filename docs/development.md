@@ -3,8 +3,10 @@
 ## Setup
 
 Rust (edition 2024) with cargo in `~/.cargo/bin` (`export PATH="$HOME/.cargo/bin:$PATH"`
-if it isn't on your `PATH`). The app is macOS-first; GPUI also builds on
-Linux and Windows, but only macOS is tried so far.
+if it isn't on your `PATH`). The app is macOS-first; it also builds and passes its
+tests on Linux and Windows (checked by CI, "CI" under "Tests"), but only
+macOS is used so far. On Linux, `script/install-linux-deps` installs
+GPUI's headers (Ubuntu/Debian).
 
 ## Running
 
@@ -479,6 +481,30 @@ card's last image, or its placeholder).
 Clicks hit what was last drawn, and the offscreen window draws only on
 `shot`, so take a shot between a click that changes the view and the next
 click. Positions are in points of the 1440×900 window (the PNGs are 2×).
+
+### CI
+
+`.github/workflows/ci.yml` runs on every push to `main`, every pull
+request and by hand (`gh workflow run ci.yml`). `rustfmt` checks
+formatting (`cargo fmt --all --check`; the settings are in
+`rustfmt.toml`), and Linux (`ubuntu-latest`), Windows (`windows-latest`)
+and macOS (`macos-latest`, arm64) each run `cargo build --workspace
+--all-targets --locked` and `cargo test --workspace --locked`, so the
+golden images have to match on all three (`card_render` draws with
+embedded fonts and tiny-skia, without the system's fonts). Clippy runs
+too but only warns. Linux gets GPUI's headers from
+`script/install-linux-deps`. On `main`, the macOS job also runs
+`script/bundle-mac` and uploads the zipped `.app` as the
+`mtg-ai-set-creator-macos-arm64` artifact, kept 14 days
+(`gh run download <run-id>` fetches it).
+
+Before pushing, run `cargo fmt` (and `cargo test`). Code for one platform
+goes behind `#[cfg(target_os = "…")]` with a fallback for the others, as
+in `app_icon.rs`, `workspace/file_tree.rs` (the Trash) and
+`workspace/pick_order.rs` (opening the PDF); the CLIs the backends run are
+found by `find_bin.rs` (`.exe`/`.cmd` on Windows), and per-user folders come
+from the `dirs` crate. The app is only used on macOS so far; on Linux and
+Windows CI checks that it builds and its tests pass.
 
 ## Exporting
 

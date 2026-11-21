@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Installs what building the app needs on Ubuntu/Debian: a C toolchain and
+# GPUI's X11, Wayland, Vulkan and font headers. Used by CI
+# (.github/workflows/ci.yml); the list follows native-forska.ai's.
+set -euo pipefail
+
+sudo=
+if [ "$(id -u)" != 0 ]; then sudo=sudo; fi
+
+$sudo apt-get update -q
+DEBIAN_FRONTEND=noninteractive $sudo apt-get install -y -q --no-install-recommends \
+  build-essential \
+  ca-certificates \
+  clang \
+  git \
+  libfontconfig-dev \
+  libfreetype-dev \
+  libvulkan-dev \
+  libwayland-dev \
+  libx11-xcb-dev \
+  libxcb1-dev \
+  libxkbcommon-dev \
+  libxkbcommon-x11-dev \
+  pkg-config

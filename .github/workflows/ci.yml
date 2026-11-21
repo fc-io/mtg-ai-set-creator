@@ -1,0 +1,76 @@
+name: CI
+
+# Builds and tests the workspace on Linux, Windows and macOS (arm64) on every
+# push to main and every pull request. See docs/development.md, "CI".
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  # A newer push to a pull request replaces its run; every push to main gets
+  # its own, so each commit there is checked.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  # Each test binary links all of GPUI; with full debug info the target
+  # folder outgrows the runners' disks. Line tables keep backtraces readable.
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+
+jobs:
+  fmt:
+    name: rustfmt
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - run: cargo fmt --all --check
+
+  build:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux, os: ubuntu-latest }
+          - { name: Windows, os: windows-latest }
+          - { name: macOS, os: macos-latest }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Text files (templates, sample TOML) as in the repo, not with CRLF.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: script/install-linux-deps
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --workspace --all-targets --locked
+      # GPUI tests run on its headless test platform.
+      - run: cargo test --workspace --locked
+      # Advisory for now: warnings show in the log but don't fail the job.
+      - name: Clippy (advisory)
+        continue-on-error: true
+        run: cargo clippy --workspace --all-targets --locked
+      - name: Bundle the app
+        if: runner.os == 'macOS' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          script/bundle-mac
+          cd target && ditto -c -k --keepParent "MTG AI Set Creator.app" mtg-ai-set-creator-macos-arm64.zip
+      - uses: actions/upload-artifact@v7
+        if: runner.os == 'macOS' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          name: mtg-ai-set-creator-macos-arm64
+          path: target/mtg-ai-set-creator-macos-arm64.zip
+          if-no-files-found: error
+          retention-days: 14
