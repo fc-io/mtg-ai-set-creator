@@ -145,10 +145,13 @@ impl Command {
 /// `.label("…")` names its menu item otherwise.
 pub static COMMANDS: &[Command] = &[
     // Set
-    command("Set: Overview", When::Always, || Box::new(OpenSetOverview)),
+    command("Set: Overview", When::Always, || Box::new(OpenSetOverview))
+        .menu(File, 85)
+        .separated()
+        .label("Set Overview"),
     command("Set: New Card", When::Always, || Box::new(NewCard)).menu(File, 10),
     command("Set: Go to File or Card…", When::Always, || Box::new(GoToFile)).menu(File, 50),
-    command("Set: Pick Order", When::Always, || Box::new(OpenPickOrder)).menu(File, 90).separated(),
+    command("Set: Pick Order", When::Always, || Box::new(OpenPickOrder)).menu(File, 90),
     command("Set: Print…", When::Always, || Box::new(Print)).menu(File, 100),
     command("Set: Export to Cockatrice", When::Always, || Box::new(ExportCockatrice)).menu(File, 70).separated(),
     command("Set: Export Card Images", When::Always, || Box::new(ExportCardImages)).menu(File, 80),

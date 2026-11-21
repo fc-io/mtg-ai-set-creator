@@ -129,7 +129,7 @@ mod tests {
     use super::{Entry, dump, tree};
     use crate::commands::COMMANDS;
 
-    /// The menu bar as it was written by hand before it was generated.
+    /// The menu bar: as it was written by hand, plus File ▸ Set Overview.
     const MENUS: &str = "\
 MTG AI Set Creator
   Settings…
@@ -147,6 +147,7 @@ File
   Export to Cockatrice
   Export Card Images
   ---
+  Set Overview
   Pick Order
   Print…
   ---
