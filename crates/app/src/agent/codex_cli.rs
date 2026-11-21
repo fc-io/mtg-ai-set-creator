@@ -15,7 +15,7 @@
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use anyhow::{Context as _, anyhow, bail};
 use futures::FutureExt as _;
@@ -99,8 +99,90 @@ impl AgentBackend for CodexCliBackend {
     }
 }
 
+/// Codex features turned off for the app's runs: it only answers with
+/// text, so it needs no plugins, apps, hooks, browser or computer use, and
+/// no sub-agents. Codex refuses to start on a feature name it doesn't
+/// know, so only those `codex features list` names are passed.
+const DISABLED_FEATURES: [&str; 9] = [
+    "plugins",
+    "apps",
+    "hooks",
+    "computer_use",
+    "browser_use",
+    "in_app_browser",
+    "multi_agent",
+    "memories",
+    "skill_mcp_dependency_install",
+];
+
+/// The MCP servers in the user's Codex config (`$CODEX_HOME/config.toml`,
+/// else `~/.codex/config.toml`), so each can be turned off: `-c
+/// mcp_servers={}` merges with the config instead of replacing it.
+fn configured_mcp_servers() -> Vec<String> {
+    let home = std::env::var_os("CODEX_HOME").map(PathBuf::from).or_else(|| {
+        std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".codex"))
+    });
+    let Some(text) = home.and_then(|home| std::fs::read_to_string(home.join("config.toml")).ok())
+    else {
+        return Vec::new();
+    };
+    mcp_server_names(&text)
+}
+
+fn mcp_server_names(config: &str) -> Vec<String> {
+    config
+        .parse::<toml::Table>()
+        .ok()
+        .and_then(|table| table.get("mcp_servers")?.as_table().cloned())
+        .map(|servers| servers.keys().cloned().collect())
+        .unwrap_or_default()
+}
+
+/// The features this `codex` knows (`codex features list`), asked once.
+fn known_features(bin: &Path) -> &'static [String] {
+    static KNOWN: OnceLock<Vec<String>> = OnceLock::new();
+    KNOWN.get_or_init(|| {
+        Command::new(bin)
+            .args(["features", "list"])
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .output()
+            .map(|out| {
+                String::from_utf8_lossy(&out.stdout)
+                    .lines()
+                    .filter_map(|line| line.split_whitespace().next().map(String::from))
+                    .collect()
+            })
+            .unwrap_or_default()
+    })
+}
+
+/// The overrides that isolate a run from the user's Codex setup: no notify
+/// hook, no MCP servers, no plugins or other tools. The sign-in, the model
+/// and the reasoning effort still come from the user's config. A server
+/// whose name needs quoting can't be named in a `-c` path (Codex doesn't
+/// read quoted keys there), so it stays as configured.
+fn isolation_args(mcp_servers: &[String], known_features: &[String]) -> Vec<String> {
+    let mut args: Vec<String> = vec!["-c".into(), "notify=[]".into()];
+    for name in mcp_servers {
+        if !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
+            eprintln!("Codex MCP server “{name}” can't be turned off for the agent's runs");
+            continue;
+        }
+        args.push("-c".into());
+        args.push(format!("mcp_servers.{name}.enabled=false"));
+    }
+    for feature in DISABLED_FEATURES {
+        if known_features.iter().any(|known| known == feature) {
+            args.push("--disable".into());
+            args.push(feature.into());
+        }
+    }
+    args
+}
+
 /// The command line, without the prompt (which goes on stdin).
-fn args(model: Option<&str>, cwd: &Path) -> Vec<String> {
+fn args(model: Option<&str>, cwd: &Path, isolation: Vec<String>) -> Vec<String> {
     let instructions = format!("{}{NO_TOOLS}", prompt::SYSTEM_PROMPT);
     let mut args: Vec<String> = [
         "exec",
@@ -112,12 +194,10 @@ fn args(model: Option<&str>, cwd: &Path) -> Vec<String> {
         "read-only",
         "-c",
         "approval_policy=\"never\"",
-        // No desktop notification hook from the user's config.
-        "-c",
-        "notify=[]",
     ]
     .map(String::from)
     .into();
+    args.extend(isolation);
     args.push("-c".into());
     // A JSON string is a valid TOML basic string.
     args.push(format!("developer_instructions={}", Value::from(instructions)));
@@ -142,7 +222,7 @@ async fn run(
     stream: Option<UnboundedSender<String>>,
 ) -> anyhow::Result<String> {
     let mut child = Command::new(bin)
-        .args(args(model, cwd))
+        .args(args(model, cwd, isolation_args(&configured_mcp_servers(), known_features(bin))))
         .current_dir(cwd)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -268,12 +348,27 @@ mod tests {
 
     #[test]
     fn passes_the_prompt_as_toml_and_the_model_only_when_set() {
-        let args = args(None, Path::new("/tmp/set"));
+        let args = args(None, Path::new("/tmp/set"), Vec::new());
         assert!(!args.contains(&"-m".to_string()));
         assert!(args.windows(2).any(|pair| pair == ["--sandbox", "read-only"]));
         let instructions = args.iter().find_map(|arg| arg.strip_prefix("developer_instructions=")).unwrap();
         let parsed: toml::Value = toml::from_str(&format!("x = {instructions}")).unwrap();
         assert!(parsed["x"].as_str().unwrap().starts_with(prompt::SYSTEM_PROMPT));
-        assert!(super::args(Some("gpt-5"), Path::new("/tmp")).windows(2).any(|pair| pair == ["-m", "gpt-5"]));
+        assert!(super::args(Some("gpt-5"), Path::new("/tmp"), Vec::new()).windows(2).any(|pair| pair == ["-m", "gpt-5"]));
+    }
+
+    #[test]
+    fn turns_off_the_users_mcp_servers_and_plugins() {
+        let names = mcp_server_names(
+            "model = \"x\"\n[mcp_servers.node_repl]\ncommand = \"n\"\n[mcp_servers.\"odd.name\"]\ncommand = \"o\"\n",
+        );
+        assert_eq!(names, ["node_repl", "odd.name"]);
+        let args = isolation_args(&names, &["plugins".to_string(), "apps".to_string()]);
+        assert!(args.windows(2).any(|pair| pair == ["-c", "notify=[]"]));
+        assert!(args.windows(2).any(|pair| pair == ["-c", "mcp_servers.node_repl.enabled=false"]));
+        assert!(!args.iter().any(|arg| arg.contains("odd.name")));
+        assert!(args.windows(2).any(|pair| pair == ["--disable", "plugins"]));
+        assert!(!args.iter().any(|arg| arg == "hooks"), "unknown features aren't passed");
+        assert!(mcp_server_names("not toml [").is_empty());
     }
 }
