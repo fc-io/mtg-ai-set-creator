@@ -4,7 +4,7 @@
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::Input;
-use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
+use gpui_kit::component::menu::DropdownMenu as _;
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::{Disableable as _, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -93,7 +93,7 @@ impl SettingsView {
                     .dropdown_menu(move |mut menu, _, _| {
                         for choice in choices {
                             let this = this.clone();
-                            menu = menu.item(PopupMenuItem::new(choice.label).checked(choice.value == value).on_click(
+                            menu = menu.item(crate::dropdown::choice(choice.label, choice.value == value).on_click(
                                 move |_, _, cx| {
                                     this.update(cx, |this, cx| this.write(key, choice.value, cx)).ok();
                                 },

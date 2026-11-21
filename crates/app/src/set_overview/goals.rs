@@ -14,7 +14,7 @@ use gpui_kit::*;
 
 use super::header::{OVER, hex, mark, stat_block};
 use super::{OverviewEvent, SetOverview};
-use crate::theme;
+use crate::{dropdown, theme};
 
 /// How much a shift-click steps.
 const BIG_STEP: u32 = 10;
@@ -118,15 +118,12 @@ impl SetOverview {
                 for preset in presets::all() {
                     let label = format!("{} · {} cards", preset.label(), preset.size);
                     menu = menu.item(
-                        PopupMenuItem::new(label)
-                            .checked(current.as_deref() == Some(preset.id.as_str()))
+                        dropdown::choice(label, current.as_deref() == Some(preset.id.as_str()))
                             .on_click(emit(GoalEdit::Preset(preset.id.clone()))),
                     );
                 }
                 menu.item(PopupMenuItem::separator()).item(
-                    PopupMenuItem::new("Custom: keep these goals, written out")
-                        .checked(custom)
-                        .on_click(emit(GoalEdit::Freeze)),
+                    dropdown::choice("Custom: keep these goals, written out", custom).on_click(emit(GoalEdit::Freeze)),
                 )
             },
         );

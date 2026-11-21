@@ -24,8 +24,7 @@ note what's left of it.
   multi-line array.
 - Scryfall comparison for balance checks (similar real cards at the same
   cost and rarity).
-- Settings follow-ups (`docs/settings.md`): the dropdowns' menus don't
-  tick the current choice; the `settings.toml` tab has no History (it is
+- Settings follow-ups (`docs/settings.md`): the `settings.toml` tab has no History (it is
   outside the set); a rebuilt, ad-hoc-signed app may be asked once for
   Keychain access; no theme/appearance settings yet (One Dark only).
 - Command palette follow-ups: the menus are their own list, not built

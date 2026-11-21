@@ -20,6 +20,7 @@ mod art_cli;
 mod card_image;
 mod card_tab;
 mod commands;
+mod dropdown;
 mod find_bin;
 mod history_timeline;
 mod live_image;

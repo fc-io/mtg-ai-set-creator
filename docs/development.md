@@ -241,6 +241,7 @@ crates/
     ├── recent.rs        recent.toml, the sets opened lately (no GPUI, tested)
     ├── set_switcher.rs  the set switcher (recent sets picker)
     ├── commands.rs      every command, for the command palette (COMMANDS)
+    ├── dropdown.rs      dropdown items: every dropdown ticks its current choice
     ├── palette/         the fuzzy picker: command palette and go to (fuzzy.rs tested)
     ├── theme.rs         One Dark colours and fonts, after Zed (and forska)
     ├── project.rs       the open project (set.toml) and the file tree's rows
