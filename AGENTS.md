@@ -22,8 +22,9 @@ The crates depend one way: `card` ← `app`.
     `workspace/` (`mod.rs` state and behaviour, `render.rs` drawing).
   - A tab's content: `card_tab.rs`; the printed-card look: `card_preview.rs`.
   - The agent: `agent/` — backends implement `AgentBackend` (`agent/mod.rs`)
-    and return `AgentAction`s; they never touch the UI. A real LLM backend
-    goes in its own file under `agent/` and is chosen in `main.rs`.
+    and return `AgentAction`s; they never touch the UI. Each backend has its
+    own file under `agent/` and is picked in `agent::choose_backend`; LLM
+    backends share `agent/prompt.rs` and `agent/actions.rs` (`docs/agent.md`).
   - Colours and fonts: `theme.rs` (One Dark, as Zed and forska).
 - Card fields: add them to `Card` in `crates/card/src/card.rs` with
   `skip_serializing_if`, document them in `docs/card-format.md`, and draw

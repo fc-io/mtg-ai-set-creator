@@ -68,7 +68,10 @@ crates/
     ├── set_overview.rs  the set overview tab: stats, every card, renumbering
     ├── render.rs        card images at print size, offscreen
     ├── agent/
-    │   ├── mod.rs       the AgentBackend trait and its context and actions
+    │   ├── mod.rs       the AgentBackend trait, its request and actions, choose_backend
+    │   ├── claude_cli.rs the Claude Code CLI backend
+    │   ├── prompt.rs    what an LLM backend tells the model
+    │   ├── actions.rs   reading and checking the model's ```actions block
     │   ├── stub.rs      the heuristic stand-in backend
     │   └── panel.rs     the chat panel
     └── screenshot.rs    scripted offscreen screenshots (feature `screenshot`)
@@ -96,25 +99,13 @@ show at once.
 
 ### The agent
 
-`agent::AgentBackend` is the seam for a real LLM:
-
-```rust
-pub trait AgentBackend: Send + Sync + 'static {
-    fn name(&self) -> &str;
-    fn reply(&self, context: AgentContext, message: String)
-        -> BoxFuture<'static, anyhow::Result<AgentReply>>;
-}
-```
-
-`reply` runs on a background thread with the set, every card and the
-active card's text (`AgentContext`), and answers with text plus
-`AgentAction`s (`CreateCard`, `UpdateCard`, `Open`) that the workspace
-applies, so a backend never touches the UI. It may write files of its own
-(generated art) under the project folder. `main.rs` picks the backend;
-today that is `StubBackend`, which understands sentences like
-"create a red creature named Ember Hound with haste, 3/2", "make it blue",
-"set power to 5", "add flying", "rename it to …", "flavor: …",
-"list cards", "open shivan" and "review this card".
+The agent panel's backend implements `agent::AgentBackend`, answering with
+text plus `AgentAction`s (`CreateCard`, `UpdateCard`, `Open`) that the
+workspace applies, so a backend never touches the UI. `agent::choose_backend`
+uses the locally installed Claude Code CLI when there is one and the stub
+otherwise (`MTG_AGENT=claude` / `MTG_AGENT=stub` force one). How it works,
+the prompt and action protocol, and how to add a backend (such as the
+Anthropic API): `docs/agent.md`.
 
 ## Tests
 
