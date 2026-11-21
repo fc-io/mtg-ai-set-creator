@@ -171,7 +171,7 @@ impl Workspace {
     }
 
     /// Writes `text` to the card at `path`, through its tab if it is open.
-    fn write_text(&mut self, path: &Path, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn write_text(&mut self, path: &Path, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         match self.card_tab_for(path, cx) {
             Some(tab) => tab.update(cx, |tab, cx| {
                 tab.set_text(text, window, cx);

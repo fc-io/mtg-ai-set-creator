@@ -41,7 +41,7 @@ pub fn is_image(path: &Path) -> bool {
 }
 
 /// The card's own `art`, trimmed, if it has one.
-fn explicit_art(card: &Card) -> Option<&str> {
+pub(crate) fn explicit_art(card: &Card) -> Option<&str> {
     card.art.as_deref().map(str::trim).filter(|art| !art.is_empty())
 }
 

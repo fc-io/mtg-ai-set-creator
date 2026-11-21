@@ -147,6 +147,14 @@ template with the next collector number, as `⌘N` does. A card row shows
 Duplicate (⧉), Rename (✎) and Delete (🗑) on hover, and the same in its
 right-click menu. Rename renames the file (to lowercase with underscores),
 not the card; Delete closes the tab and moves the file to the Trash.
+Every other file but `set.toml` (art, part overrides, exports, …) shows
+Delete on hover and in its right-click menu, and images in `art/` and
+`template/cards/` also Rename (the stem; the extension stays). Deleting
+art or a part override fixes the cards that used it first
+(`workspace/file_delete.rs`, `card::deleted`;
+[card-format.md](card-format.md#deleting-a-version)). There is no row
+selection in the tree (the highlighted row is the active tab), so no
+Backspace/`⌘⌫` key for it.
 
 ### The set overview
 

@@ -180,6 +180,35 @@ template parts: `template/cards/landsymbol-Island.png`,
 `template/cards/frame_Serra Angel-2.png` ([templates.md,
 "Per-card overrides"](templates.md#per-card-overrides)).
 
+#### Deleting a version
+
+A version is deleted from the file tree (right-click ▸ Move to Trash, or
+the row's 🗑 on hover) or from the sidebar (a tile's × on hover, then
+"Delete v3? Move to Trash"). The file goes to the Trash, never for good,
+and every card that used it is fixed first (`card::deleted`), changing
+only these lines:
+
+- **`art`** naming the deleted file: the card shows the next version up,
+  else the nearest one down (deleting v4 of 1–4 shows v3). The line goes
+  when that version is the one shown by name anyway, or when no version
+  is left: the card falls back to name matching, so deleting its last
+  image leaves the placeholder and the `no-art` lint.
+- **`printed_art`** loses the deleted number (`[2, 4]` → `[2]`); the
+  line goes when it empties. Other versions keep their numbers: nothing
+  is renumbered, so a gap (v1, v2, v4) stays.
+- **`[parts]`**, deleting a part override: the same rule as `art` for
+  that part; the entry goes when the lowest version is left, and the
+  table when it empties.
+
+If another file has the deleted one's number (two files for one
+version), the version isn't gone: `art` moves to that file and
+`printed_art` stays. The deletion and the card changes are one commit in
+the set's history ("Delete art/lightning_bolt-4.png, update
+cards/lightning_bolt.toml"), so the card's History lists it and can
+restore the card as it was; the image itself is in the Trash (and in the
+history repository). Renaming an art file from the tree keeps its
+extension and points cards whose `art` named it at the new name.
+
 Lints (`card::lint::art`): a card with no matching image (`no-art`), an
 `art` file that is gone (`art-missing`), two files for one version
 (`art-duplicate-version`), `printed_art` numbers with no file

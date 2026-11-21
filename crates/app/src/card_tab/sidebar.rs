@@ -58,6 +58,9 @@ pub enum CardCommand {
     UsePart(String, u32),
     /// Copies a part as the card shows it to `template/cards/` to edit.
     OverridePart(String),
+    /// Moves an art version or a part override (a path in the project) to
+    /// the Trash, fixing the cards that used it.
+    DeleteFile(String),
     /// Cancels an art job, or dismisses its error.
     DropArtJob(usize),
     /// Writes the print PDF (the Pick Order tab's Print…).

@@ -4,7 +4,8 @@
 //! shows highlighted. A click on a version shows it (the card's
 //! `[parts]`); "+ Override part…" lists the parts the card draws that have
 //! no override yet, and a click on one copies the part as the card shows
-//! it into `template/cards/` to edit.
+//! it into `template/cards/` to edit. A tile's × deletes that version,
+//! after the same question as an art version's.
 
 use card::card_parts::{self, PartIndex};
 use gpui_kit::component::tooltip::Tooltip;
@@ -70,12 +71,16 @@ impl CardTab {
     fn render_part_row(&self, row: &PartRow, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme::colors(cx);
         let root = self.project.read(cx).root.clone();
+        let confirm = self.delete_confirm(row.versions.iter().map(|(_, path)| path.as_str()), cx);
         let tiles = row.versions.iter().map(|(number, path)| {
             let (number, active) = (*number, row.shown == Some(*number));
             let command = CardCommand::UsePart(row.part.clone(), number);
             let file: SharedString = path.rsplit('/').next().unwrap_or(path).to_string().into();
+            let label: SharedString = format!("{} v{number}", row.part).into();
             div()
                 .id(SharedString::from(format!("part-{path}")))
+                .group("part-tile")
+                .relative()
                 .flex()
                 .flex_col()
                 .items_center()
@@ -100,6 +105,7 @@ impl CardTab {
                         .text_color(if active { colors.text } else { colors.text_muted })
                         .child(format!("v{number}")),
                 )
+                .child(self.delete_button("part-tile", path, label, cx))
                 .tooltip(move |window, cx| Tooltip::new(file.clone()).build(window, cx))
                 .into_any_element()
         });
@@ -117,6 +123,7 @@ impl CardTab {
                     .child(row.part.clone()),
             )
             .child(div().flex().flex_row().flex_wrap().gap(px(2.)).children(tiles))
+            .children(confirm)
             .into_any_element()
     }
 

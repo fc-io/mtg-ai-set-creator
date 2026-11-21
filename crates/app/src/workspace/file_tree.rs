@@ -2,7 +2,9 @@
 //! box over every file (what it matches: [`super::tree_filter`]), "+" on
 //! the `cards` folder,
 //! and on each card (hover buttons, or a right-click menu) Duplicate,
-//! Rename (the file) and Delete (to the Trash, never for good).
+//! Rename (the file) and Delete (to the Trash, never for good). Other
+//! files get Delete too, and art and part files Rename
+//! ([`super::file_delete`]).
 
 use std::path::{Path, PathBuf};
 
@@ -111,7 +113,11 @@ impl Workspace {
 
     /// Shows an input in place of `path`'s row to rename the file.
     pub(super) fn start_rename(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        let stem = file_name(&path).trim_end_matches(".toml").to_string();
+        let stem = if files::is_card_file(&path) {
+            file_name(&path).trim_end_matches(".toml").to_string()
+        } else {
+            path.file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default()
+        };
         let input = cx.new(|cx| InputState::new(window, cx).default_value(stem));
         let subscription = cx.subscribe_in(&input, window, |this, _, event: &InputEvent, window, cx| {
             match event {
@@ -130,7 +136,9 @@ impl Workspace {
     fn finish_rename(&mut self, commit: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some((path, input, _)) = self.renaming.take() else { return };
         let new_name = input.read(cx).value().to_string();
-        if commit && !new_name.trim().is_empty() {
+        if commit && !new_name.trim().is_empty() && !files::is_card_file(&path) {
+            self.rename_project_file(&path, &new_name, window, cx);
+        } else if commit && !new_name.trim().is_empty() {
             if let Some(TabItem::Card(tab)) =
                 self.tabs.iter().find(|tab| tab.path(cx) == path.as_path())
             {
@@ -231,6 +239,8 @@ impl Workspace {
                 let is_set_file = path == set_file;
                 let is_card = !is_dir && files::is_card_file(&path);
                 let is_cards_dir = path == cards_dir;
+                let deletable = !is_dir && !is_card && file_delete::can_delete(&root, &path);
+                let renamable = deletable && file_delete::is_art_or_part(&root, &path);
                 let renaming = self
                     .renaming
                     .as_ref()
@@ -347,8 +357,40 @@ impl Workspace {
                                     }),
                                 )),
                         )
+                    })
+                    .when(deletable, |el| {
+                        let (ren, del) = (path.clone(), path.clone());
+                        el.child(
+                            div()
+                                .absolute()
+                                .top_0()
+                                .right_0()
+                                .h_full()
+                                .pl_1()
+                                .pr_1()
+                                .items_center()
+                                .bg(colors.panel_background)
+                                .flex()
+                                .flex_row()
+                                .invisible()
+                                .group_hover("tree-row", |el| el.visible())
+                                .when(renamable, |el| {
+                                    el.child(icon_button(("tree-rename", ix), "✎").on_click(cx.listener(
+                                        move |this, _, window, cx| {
+                                            cx.stop_propagation();
+                                            this.start_rename(ren.clone(), window, cx)
+                                        },
+                                    )))
+                                })
+                                .child(icon_button(("tree-delete", ix), "🗑").on_click(cx.listener(
+                                    move |this, _, window, cx| {
+                                        cx.stop_propagation();
+                                        this.delete_file(del.clone(), window, cx)
+                                    },
+                                ))),
+                        )
                     });
-                if !(is_card || is_cards_dir) {
+                if !(is_card || is_cards_dir || deletable) {
                     return row.into_any_element();
                 }
                 let workspace = workspace.clone();
@@ -362,6 +404,10 @@ impl Workspace {
                                 .ok();
                         })
                     };
+                    if deletable {
+                        let menu = if renamable { menu.item(item("Rename…", Workspace::start_rename)) } else { menu };
+                        return menu.item(item("Move to Trash", Workspace::delete_file));
+                    }
                     let menu = menu.item(item("New Card", |this, _, window, cx| this.new_card(window, cx)));
                     if !is_card {
                         return menu;

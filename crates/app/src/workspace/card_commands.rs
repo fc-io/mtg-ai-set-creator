@@ -43,6 +43,10 @@ impl Workspace {
             CardCommand::UsePart(part, number) => self.use_part(&tab, part, *number, window, cx),
             CardCommand::OverridePart(part) => self.override_part(&tab, part, window, cx),
             CardCommand::DropArtJob(id) => self.drop_art_job(*id, cx),
+            CardCommand::DeleteFile(file) => {
+                let file = self.root(cx).join(file);
+                self.delete_project_file(file, window, cx)
+            }
             CardCommand::Open(card) => self.open_path(card.clone(), window, cx),
             CardCommand::Print => self.print(&super::Print, window, cx),
             CardCommand::RestoreVersion(id) => self.restore_version(&path, id, window, cx),

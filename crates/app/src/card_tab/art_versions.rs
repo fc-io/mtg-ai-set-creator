@@ -2,7 +2,9 @@
 //! card's art (the images matching its name, `card::art_versions`), the
 //! one the card shows highlighted. A click makes a version the one shown;
 //! each tile's "print" box puts it in `printed_art` or takes it out;
-//! "+ Add version" makes a new one.
+//! "+ Add version" makes a new one. A tile's × (on hover) asks
+//! "Delete v3?" under the tiles, and "Move to Trash" deletes the file.
+//! The card parts section uses the same button and question.
 //! "Generate art" and "Generate 4" ask the art backend (named under them)
 //! for new versions, which show as pulsing tiles until they are written; a
 //! click on one cancels it, and a failure shows its message in its place.
@@ -146,6 +148,94 @@ impl CardTab {
             .child("print")
     }
 
+    /// The × over a version's tile (shown while `group` is hovered),
+    /// which asks whether to delete `path`.
+    pub(super) fn delete_button(&self, group: &'static str, path: &str, label: SharedString, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = theme::colors(cx);
+        let path = path.to_string();
+        div()
+            .id(SharedString::from(format!("delete-{path}")))
+            .absolute()
+            .top(px(4.))
+            .right(px(4.))
+            .size(px(16.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(3.))
+            .bg(colors.panel_background.opacity(0.85))
+            .text_size(px(11.))
+            .text_color(colors.text_muted)
+            .invisible()
+            .group_hover(group, |el| el.visible())
+            .hover(|el| el.bg(colors.error).text_color(colors.background))
+            .cursor_pointer()
+            .on_click(cx.listener(move |tab, _, _, cx| {
+                cx.stop_propagation();
+                tab.confirm_delete = Some((path.clone(), label.clone()));
+                cx.notify();
+            }))
+            .child("×")
+    }
+
+    /// "Delete v3? Move to Trash · Cancel", when one of `paths` awaits it.
+    pub(super) fn delete_confirm<'a>(&self, mut paths: impl Iterator<Item = &'a str>, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let (path, label) = self.confirm_delete.clone()?;
+        if !paths.any(|candidate| candidate == path) {
+            return None;
+        }
+        let colors = theme::colors(cx);
+        let button = |id: &'static str, text: &'static str| {
+            div()
+                .id(id)
+                .px(px(6.))
+                .py(px(1.))
+                .rounded(px(3.))
+                .border_1()
+                .text_size(theme::TEXT_UI_SM_SIZE)
+                .cursor_pointer()
+                .child(text)
+        };
+        Some(
+            div()
+                .flex()
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .gap(px(4.))
+                .mx_1()
+                .my_1()
+                .px_1()
+                .py(px(3.))
+                .rounded(px(4.))
+                .bg(colors.element_background)
+                .text_size(theme::TEXT_UI_SM_SIZE)
+                .text_color(colors.text)
+                .child(format!("Delete {label}?"))
+                .child(
+                    button("confirm-delete", "Move to Trash")
+                        .border_color(colors.error)
+                        .text_color(colors.error)
+                        .hover(|el| el.bg(colors.error).text_color(colors.background))
+                        .on_click(cx.listener(move |tab, _, _, cx| {
+                            tab.confirm_delete = None;
+                            cx.emit(CardCommand::DeleteFile(path.clone()));
+                        })),
+                )
+                .child(
+                    button("cancel-delete", "Cancel")
+                        .border_color(colors.border)
+                        .text_color(colors.text_muted)
+                        .hover(|el| el.bg(colors.ghost_element_hover))
+                        .on_click(cx.listener(|tab, _, _, cx| {
+                            tab.confirm_delete = None;
+                            cx.notify();
+                        })),
+                )
+                .into_any_element(),
+        )
+    }
+
     /// A row of the section that runs `command`.
     fn art_row(&self, id: &'static str, label: &'static str, command: CardCommand, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
@@ -197,6 +287,8 @@ impl CardTab {
             let file = path.rsplit('/').next().unwrap_or(path).to_string();
             div()
                 .id(SharedString::from(format!("art-version-{path}")))
+                .group("art-tile")
+                .relative()
                 .flex()
                 .flex_col()
                 .gap(px(2.))
@@ -230,10 +322,12 @@ impl CardTab {
                         }),
                 )
                 .child(self.printed_toggle(number, is_printed, cx))
+                .child(self.delete_button("art-tile", path, format!("v{number}").into(), cx))
                 .tooltip(move |window, cx| Tooltip::new(file.clone()).build(window, cx))
                 .into_any_element()
         });
         let thumbs: Vec<AnyElement> = thumbs.collect();
+        let confirm = self.delete_confirm(self.art_versions.iter().map(|version| version.path.as_str()), cx);
         let pending: Vec<_> = self
             .pending_art
             .iter()
@@ -293,6 +387,7 @@ impl CardTab {
                     .children(thumbs)
                     .children(pending),
             )
+            .children(confirm)
             .child(
                 div()
                     .id("add-art-version")

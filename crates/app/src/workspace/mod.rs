@@ -8,6 +8,7 @@ mod card_commands;
 mod export;
 mod new_set;
 mod pick_order;
+mod file_delete;
 mod file_tree;
 mod goals;
 mod history;

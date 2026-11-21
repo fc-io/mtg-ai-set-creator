@@ -77,6 +77,9 @@ pub struct CardTab {
     pending_art: Vec<PendingArt>,
     /// The card's template part overrides, for the sidebar.
     parts: card_parts::PartsState,
+    /// The art or part version (a path in the project) whose delete
+    /// button was clicked, awaiting "Move to Trash", and its label.
+    confirm_delete: Option<(String, SharedString)>,
     /// `pickorder.toml`'s list, as last parsed ([`pick_order`]).
     pick: Option<pick_order::PickState>,
     /// The limited default awaiting "Replace list" in the Pick Order tab.
@@ -145,6 +148,7 @@ impl CardTab {
             art_lints: Vec::new(),
             pending_art: Vec::new(),
             parts: Default::default(),
+            confirm_delete: None,
             pick: None,
             limited_confirm: None,
             sheet: Default::default(),

@@ -5,7 +5,8 @@
 //! ([`art`]), the pick and print order ([`pickorder`]), matching art to
 //! cards by name ([`art_match`]), versions of a card's art
 //! ([`art_versions`]), per-card template part overrides
-//! ([`card_parts`]) and following files as they change ([`watch`]).
+//! ([`card_parts`]), keeping cards right when such files go
+//! ([`deleted`]) and following files as they change ([`watch`]).
 //!
 //! The file format is documented in `docs/card-format.md`.
 
@@ -14,6 +15,7 @@ pub mod art_match;
 pub mod art_versions;
 pub mod card_parts;
 pub mod cockatrice;
+pub mod deleted;
 pub mod history;
 mod card;
 pub mod design;

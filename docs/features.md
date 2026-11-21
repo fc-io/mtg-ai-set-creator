@@ -14,7 +14,9 @@ every subcommand in [cli.md](cli.md).
 - The file tree has a filter over every file (art, cards, template, by
   file name; cards also by name, type line and rules text; art also by its
   card; `art:`, `card:` and `template:` narrow it), and new, duplicate,
-  rename and delete for cards ([development.md](development.md#the-file-tree)).
+  rename and delete for cards; delete (to the Trash) for every other file
+  but `set.toml`, and rename for art and part files
+  ([development.md](development.md#the-file-tree)).
 - Tabs save themselves (500 ms after the last edit, and on tab switch,
   close and quit). There is no save command
   ([development.md](development.md#saving)).
@@ -68,7 +70,7 @@ every subcommand in [cli.md](cli.md).
   art is (`landsymbol-Island.png`, `textbox – Island.png`,
   `frame_Serra Angel-2.png`, `mana-u-Island.svg`), with versions. The
   sidebar's "Card parts" lists them, picks the version shown, and
-  "+ Override part…" copies a part to edit
+  "+ Override part…" copies a part to edit; a version's × deletes it
   ([templates.md](templates.md#per-card-overrides)).
 - A layout overlay (`⌥⌘⇧L`) outlines every box of the layout and
   onion-skins a reference scan over the card, for tuning the layout
@@ -85,6 +87,11 @@ every subcommand in [cli.md](cli.md).
   picks the one shown, a "print" box per version picks the ones printed
   (a card's copies cycle through them), "+ Add version" adds the next
   ([card-format.md](card-format.md#art-versions)).
+- Delete a version with its tile's × (after "Delete v3? Move to Trash")
+  or from the file tree: the file goes to the Trash, and cards that
+  showed or printed it move to the next version and drop its number,
+  committed to the set's history
+  ([card-format.md](card-format.md#deleting-a-version)).
 - **Generate art** and **Generate 4** draw new versions with an image
   model: OpenAI or fal.ai with an API key, the signed-in Codex CLI (no API
   key: ChatGPT's image generation, about 25 s an image), local mflux, or
