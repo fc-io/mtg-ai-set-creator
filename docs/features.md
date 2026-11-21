@@ -92,9 +92,14 @@ every subcommand in [cli.md](cli.md).
 
 ## Set overview (`⌘⇧O`)
 
-- Card count, rarities, colours, mana curve and creatures at common
-  against the set's targets (`[targets]` in `set.toml`), each marked under,
-  on or over target ([set-format.md](set-format.md)).
+- Goals: pick a preset (Default, or the real numbers of Invasion, Time
+  Spiral, Zendikar or Bloomburrow) scaled to the set's size, and change
+  any goal with −/+ (the dropdown then reads "Custom (based on …)"); both
+  are written into `[targets]` in `set.toml`, keeping the rest of the file
+  ([set-format.md](set-format.md#presets)).
+- Card count, rarities, colours (multicolour, colourless and lands too),
+  card types, the nonland mana curve and creatures at common against the
+  goals, each marked under, on or over.
 - A colour × rarity skeleton with empty slots highlighted, each colour's
   common curve, the draft archetypes (signpost uncommon, commons tagged)
   and every card's lints.

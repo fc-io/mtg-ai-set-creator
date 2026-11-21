@@ -133,15 +133,21 @@ pub fn user_prompt(context: &AgentContext, history: &[(Role, String)], message: 
 /// How many target gaps go in the prompt.
 const GAPS: usize = 8;
 
-/// The set's biggest shortfalls against its targets, when it has any.
+/// The set's goals and its biggest shortfalls against them, when it has
+/// any targets or archetypes.
 fn target_gaps(out: &mut String, context: &AgentContext) {
     if context.set.targets.is_none() && context.set.archetypes.is_empty() {
         return;
     }
     let report = card::design::Report::of(&context.set, context.cards.iter().map(|(_, card)| card));
+    let goals = card::design::goals_summary(&report.targets);
+    let _ = writeln!(out, "\n# The set's goals\n{goals}");
     let gaps = card::design::gap_summary(&report.gaps(), GAPS);
     if !gaps.is_empty() {
-        let _ = writeln!(out, "\n# Biggest gaps against the set's targets (colour × rarity, signposts, curve)\n{gaps}");
+        let _ = writeln!(
+            out,
+            "\n# Biggest gaps against the set's goals (colour × rarity, signposts, types, curve)\n{gaps}"
+        );
     }
 }
 
@@ -196,7 +202,8 @@ mod tests {
         set.targets = Some(card::targets::Targets { size: Some(20), ..Default::default() });
         let context = AgentContext { set, ..Default::default() };
         let prompt = user_prompt(&context, &[], "fill gaps");
-        assert!(prompt.contains("# Biggest gaps against the set's targets"));
+        assert!(prompt.contains("# The set's goals\n- 20 cards (Default)"));
+        assert!(prompt.contains("# Biggest gaps against the set's goals"));
         assert!(prompt.contains("common: 0 of"));
     }
 }

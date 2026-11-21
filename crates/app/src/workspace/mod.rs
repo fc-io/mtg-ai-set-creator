@@ -387,9 +387,10 @@ impl Workspace {
         }
         let count = missing.clamp(1, 5);
         let prompt = format!(
-            "Fill skeleton gaps: propose {count} new cards for the biggest gaps between the set and its targets, \
+            "Fill skeleton gaps: propose {count} new cards for the biggest gaps between the set and its goals, \
              as create_card actions. Fit the set's archetypes (tag each card's `archetype`), the colour pie and \
-             New World Order at common. The biggest gaps:\n{}",
+             New World Order at common. The goals:\n{}\nThe biggest gaps:\n{}",
+            card::design::goals_summary(&report.targets),
             card::design::gap_summary(&gaps, 8)
         );
         self.right_open = true;

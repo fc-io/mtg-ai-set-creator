@@ -121,12 +121,14 @@ Every LLM backend shares two modules, so they behave the same:
   and the action protocol. `user_prompt` adds `set.toml`, one line per card
   (file, name, cost, type, rarity, number, P/T, rules, whether it has
   flavor text and an art prompt), when `set.toml` has targets or
-  archetypes the eight biggest gaps against them (`card::design`, e.g.
-  "Red common: 1 of 4 (need 3)"), the open card's full TOML and its lints
+  archetypes the set's goals as counts (`card::design::goals_summary`:
+  the preset, rarities, colours, types, curve) and the eight biggest gaps
+  against them (`card::design::gap_summary`, e.g. "Red common: 1 of 4
+  (need 3)", "Instants: 2 of 7"), the open card's full TOML and its lints
   (`card::lint`, one line each with its fix), the last dozen messages of
   the thread, and the new message. The card tab's "Fix lint issues" and
   the overview's "✦ Fill skeleton gaps" (up to five cards for the biggest
-  gaps) are prompts that lean on these.
+  gaps, with the goals) are prompts that lean on these.
 - `agent/actions.rs` — what the model's answer means. The answer is plain
   text, then optionally one fenced block:
 

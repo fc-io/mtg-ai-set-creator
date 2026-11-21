@@ -273,6 +273,26 @@ pub fn rarity_name(rarity: Rarity) -> &'static str {
     }
 }
 
+/// The goals in a few lines, for a prompt: where they come from, then
+/// rarities, colours, types and the curve as counts.
+pub fn goals_summary(goals: &Resolved) -> String {
+    let source = if goals.custom {
+        format!("custom, based on {}", goals.preset.label())
+    } else {
+        goals.preset.label()
+    };
+    let join = |parts: Vec<String>| parts.join(", ");
+    let rarities = join(TARGET_RARITIES.iter().zip(goals.rarities).map(|(r, n)| format!("{n} {}", rarity_name(*r))).collect());
+    let colors = join(ColorGroup::ALL.iter().zip(goals.colors).map(|(g, n)| format!("{n} {}", group_name(*g).to_lowercase())).collect());
+    let types = join(CardType::ALL.iter().zip(goals.types).filter(|(_, n)| *n > 0).map(|(t, n)| format!("{n} {}", t.key())).collect());
+    let curve = goals.curve.map(|n| n.to_string()).join(" / ");
+    format!(
+        "- {} cards ({source}), basic lands apart\n- Rarity: {rarities}\n- Colour: {colors}\n- Type: {types}\n- Nonland curve, mana value 0 to 7+: {curve}\n- Creatures at common: {:.0}%",
+        goals.size,
+        goals.creature_share * 100.
+    )
+}
+
 /// The biggest shortfalls in one line each, for a prompt: at most `max`.
 pub fn gap_summary(gaps: &[Gap], max: usize) -> String {
     gaps.iter()
@@ -356,6 +376,8 @@ mod tests {
         let gaps = report.gaps();
         assert!(gaps.windows(2).all(|w| w[0].missing() >= w[1].missing()));
         assert!(gaps.iter().any(|gap| gap.what == "RG signpost uncommon (Stompy)"));
+        let goals = goals_summary(&report.targets);
+        assert!(goals.starts_with("- 20 cards (Default), basic lands apart\n- Rarity: 8 common"), "{goals}");
         let summary = gap_summary(&gaps, 3);
         assert_eq!(summary.lines().count(), 3);
         assert!(summary.starts_with("- "));
