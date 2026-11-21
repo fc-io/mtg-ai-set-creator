@@ -31,6 +31,8 @@ pub struct Applied {
     pub path: PathBuf,
     /// For updates, the fields that changed ("power: 2 → 3").
     pub changes: Vec<String>,
+    /// For updates, the file's text before, so the reply can be undone.
+    pub before: Option<String>,
 }
 
 impl Applied {
@@ -39,6 +41,7 @@ impl Applied {
             verb,
             path,
             changes: Vec::new(),
+            before: None,
         }
     }
 }

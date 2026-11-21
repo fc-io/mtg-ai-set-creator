@@ -13,6 +13,10 @@ the card.
   (`agent/mana_text.rs`); braces that aren't a symbol stay text.
 - While the agent answers, its text streams in with animated dots; **Stop**
   cancels it (the backend's process is killed).
+- An answer that created or updated cards has "↶ Undo this reply": the
+  updated cards get their text from before the answer back and created
+  cards go to the Trash. Each answer that changed files is also a commit in
+  the set's history (`docs/development.md`, "History").
 - Each project keeps its own thread while the app runs (switching sets with
   `⌘O` and back brings it back). Threads aren't saved to disk.
 

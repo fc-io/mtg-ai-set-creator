@@ -19,7 +19,8 @@ testing.
 The crates depend one way: `card` ← `card_render` ← `app`.
 
 - `crates/card`: the model, with no GPUI. Card and set (de)serialisation,
-  mana symbols, the project folder layout, file writes, placeholder art.
+  mana symbols, the project folder layout, file writes, placeholder art,
+  the set's history (`history.rs`, its own git repo in `<set>/.mtg/`).
   Anything testable without a window goes here, with its unit tests.
 - `crates/card_render`: draws a card as one finished image (M15 frame,
   embedded fonts and symbols; no GPUI), its layout as data in

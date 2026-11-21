@@ -1,3 +1,5 @@
 target/
 .DS_Store
 examples/sample-set/export/
+# The app's history of a set (card::history).
+.mtg/

@@ -8,6 +8,7 @@ mod card_commands;
 mod export;
 mod pick_order;
 mod file_tree;
+mod history;
 mod render;
 mod watch;
 
@@ -124,6 +125,9 @@ pub struct Workspace {
     art_backend: Arc<dyn crate::art::ArtBackend>,
     art_jobs: Vec<art_jobs::ArtJob>,
     next_art_job: usize,
+    /// The set's history ([`history`]) and the pending idle commit.
+    history: Option<history::SharedHistory>,
+    history_idle: Option<Task<()>>,
     focus_handle: FocusHandle,
     /// A passing message for the status bar.
     notice: Option<SharedString>,
@@ -148,6 +152,7 @@ impl Workspace {
         let subscriptions = vec![
             cx.on_app_quit(|this, cx| {
                 this.write_all(cx);
+                this.commit_history_now(None);
                 async {}
             }),
             filter_subscription,
@@ -169,6 +174,8 @@ impl Workspace {
             art_backend,
             art_jobs: Vec::new(),
             next_art_job: 0,
+            history: None,
+            history_idle: None,
             focus_handle: cx.focus_handle(),
             notice: None,
             _watcher: None,
@@ -184,6 +191,8 @@ impl Workspace {
     /// open, and its first card; closes the tabs of the one before.
     pub fn open_project(&mut self, root: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         self.write_all(cx);
+        // The last project's edits go in its history before it closes.
+        self.commit_history_now(None);
         // Watcher events name files by their real path (`/private/tmp/…`).
         let root = root.canonicalize().unwrap_or(root);
         // Art still being drawn for the last project is dropped (cancelled).
@@ -196,6 +205,7 @@ impl Workspace {
             .map(|dir| root.join(dir))
             .collect();
         self.refresh_entries_from(cx);
+        self.open_history(&root, cx);
         self.watch(window, cx);
         self.remember_cards(cx);
         self.agent
@@ -265,6 +275,7 @@ impl Workspace {
         self.tabs.insert(at, item);
         if is_card {
             self.sync_art_jobs(cx);
+            self.sync_history(cx);
         }
         self.activate(at, window, cx);
     }
@@ -477,6 +488,7 @@ impl Workspace {
                     self.open_path(path.clone(), window, cx);
                     let mut chip = Applied::new("Updated", path);
                     chip.changes = crate::agent::actions::field_changes(&old, &text);
+                    chip.before = Some(old);
                     applied.push(chip);
                 }
                 AgentAction::Open(path) => {
@@ -495,6 +507,11 @@ impl Workspace {
                     applied.push(chip);
                 }
             }
+        }
+        // The reply is one step in the history.
+        if let Some(message) = history::describe_reply(&applied, &root) {
+            self.write_all(cx);
+            self.commit_history(Some(message), cx);
         }
         cx.notify();
         Ok(applied)

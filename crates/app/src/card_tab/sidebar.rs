@@ -52,6 +52,8 @@ pub enum CardCommand {
     DropArtJob(usize),
     /// Writes the print PDF (the Pick Order tab's Print…).
     Print,
+    /// Puts the card back as this history commit had it.
+    RestoreVersion(String),
 }
 
 impl EventEmitter<CardCommand> for CardTab {}
@@ -127,6 +129,7 @@ impl CardTab {
             .child(self.section("Card", card, cx))
             .child(self.section("Agent", agent, cx))
             .child(self.render_art_versions(cx))
+            .child(self.render_history(cx))
     }
 
     fn section<const N: usize>(

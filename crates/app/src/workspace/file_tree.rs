@@ -35,7 +35,7 @@ fn file_icon(path: &Path, is_dir: bool, open: bool) -> &'static str {
 /// Moves `path` to the Trash. On macOS through NSFileManager, which needs
 /// no permission to script Finder (the `trash` crate's default asks for
 /// one, and waits on it).
-fn move_to_trash(path: &Path) -> Result<(), trash::Error> {
+pub(super) fn move_to_trash(path: &Path) -> Result<(), trash::Error> {
     #[allow(unused_mut)]
     let mut trash = trash::TrashContext::default();
     #[cfg(target_os = "macos")]

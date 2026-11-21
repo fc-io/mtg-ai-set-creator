@@ -28,6 +28,8 @@ struct Message {
     role: Role,
     text: SharedString,
     applied: Vec<Applied>,
+    /// The reply's changes were undone.
+    undone: bool,
 }
 
 impl Message {
@@ -36,6 +38,7 @@ impl Message {
             role,
             text: text.into(),
             applied: Vec::new(),
+            undone: false,
         }
     }
 }
@@ -305,6 +308,56 @@ impl AgentPanel {
             }))
     }
 
+    /// Undoes what message `ix` (an agent reply) changed.
+    fn undo(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(message) = self.messages.get(ix).filter(|message| !message.undone) else { return };
+        let applied = message.applied.clone();
+        let undone = self
+            .workspace
+            .update(cx, |workspace, cx| workspace.undo_agent_reply(&applied, window, cx))
+            .unwrap_or(0);
+        if let Some(message) = self.messages.get_mut(ix) {
+            message.undone = true;
+        }
+        let note = format!("Undid that reply ({undone} file{}).", if undone == 1 { "" } else { "s" });
+        self.messages.push(Message::new(Role::Agent, note));
+        self.scroll.scroll_to_bottom();
+        cx.notify();
+    }
+
+    fn render_undo(&self, ix: usize, message: &Message, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let undoable = message
+            .applied
+            .iter()
+            .any(|applied| applied.verb == "Created" || applied.before.is_some());
+        if !undoable {
+            return None;
+        }
+        let colors = theme::colors(cx);
+        let el = div()
+            .id(("undo", ix))
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap_1()
+            .px_1p5()
+            .py_0p5()
+            .rounded(px(4.))
+            .text_size(theme::TEXT_UI_SM_SIZE);
+        Some(if message.undone {
+            el.text_color(colors.text_placeholder).child("↶ Undone").into_any_element()
+        } else {
+            el.border_1()
+                .border_color(colors.border)
+                .text_color(colors.text_muted)
+                .cursor_pointer()
+                .hover(|el| el.bg(colors.ghost_element_hover).text_color(colors.text))
+                .child("↶ Undo this reply")
+                .on_click(cx.listener(move |this, _, window, cx| this.undo(ix, window, cx)))
+                .into_any_element()
+        })
+    }
+
     fn render_message(&self, ix: usize, message: &Message, cx: &mut Context<Self>) -> Stateful<Div> {
         let colors = theme::colors(cx);
         let chips: Vec<_> = message
@@ -338,10 +391,12 @@ impl AgentPanel {
                     })
             })
             .collect();
+        let undo = self.render_undo(ix, message, cx);
         bubble(ix, message.role, &message.text, cx)
             .when(!chips.is_empty(), |el| {
                 el.child(div().flex().flex_row().flex_wrap().gap_1().mt_1().children(chips))
             })
+            .when_some(undo, |el, undo| el.child(div().flex().mt_1().child(undo)))
     }
 
     /// The answer while it is on its way: the text so far and the dots.

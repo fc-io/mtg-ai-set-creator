@@ -23,9 +23,11 @@ fn is_relevant(event: &notify::Event) -> bool {
     !matches!(event.kind, notify::EventKind::Access(_))
 }
 
-/// Whether the app ignores changes to `path`: anything in `.git`.
+/// Whether the app ignores changes to `path`: anything in `.git` or the
+/// app's own `.mtg` (the history).
 fn is_ignored(path: &Path) -> bool {
-    path.components().any(|part| part.as_os_str() == ".git")
+    path.components()
+        .any(|part| part.as_os_str() == ".git" || part.as_os_str() == card::history::APP_DIR)
 }
 
 /// Starts watching `root` recursively, sending each relevant event's paths.
@@ -95,6 +97,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let root = self.root(cx);
+        self.schedule_history_commit(&paths.iter().cloned().collect::<Vec<_>>(), &root, cx);
         if paths.contains(&root.join(files::SET_FILE)) {
             self.project.update(cx, |project, cx| {
                 project.reload_set();
@@ -192,6 +195,7 @@ mod tests {
     #[test]
     fn git_internals_and_reads_are_ignored() {
         assert!(is_ignored(Path::new("/set/.git/index")));
+        assert!(is_ignored(Path::new("/set/.mtg/history.git/index")));
         assert!(!is_ignored(Path::new("/set/cards/a.toml")));
         let read = notify::Event::new(notify::EventKind::Access(notify::event::AccessKind::Any));
         assert!(!is_relevant(&read));

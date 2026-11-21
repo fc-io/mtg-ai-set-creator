@@ -40,6 +40,7 @@ impl Workspace {
             }
             CardCommand::DropArtJob(id) => self.drop_art_job(*id, cx),
             CardCommand::Print => self.print(&super::Print, window, cx),
+            CardCommand::RestoreVersion(id) => self.restore_version(&path, id, window, cx),
             CardCommand::Ask(prompt) => {
                 self.right_open = true;
                 self.agent

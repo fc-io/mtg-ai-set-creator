@@ -75,7 +75,8 @@ them, "Art versions" shows every version of the card's art
 the next number, and new files show as the watcher sees them.
 "Generate art" and "Generate 4" draw new versions with the art backend
 named under them (`docs/art.md`), shown as pulsing tiles until they
-arrive. The tab
+arrive. "History" lists the card's last 20 versions in the set's history
+("History" below); a click puts the card back as it was then. The tab
 emits a `CardCommand` and the workspace carries it out
 (`workspace/card_commands.rs`).
 
@@ -130,6 +131,7 @@ crates/
     │   ├── file_tree.rs the file tree: filter, new/duplicate/rename/delete cards
     │   ├── card_commands.rs what the card sidebar's commands do
     │   ├── art_jobs.rs  generating art in the background into art versions
+    │   ├── history.rs   the set's history: automatic commits, undo, restore
     │   ├── watch.rs     the file watcher: batching events, taking them in
     │   └── render.rs    drawing it
     ├── card_tab/        a tab on a TOML file: preview/TOML views, autosave
@@ -206,6 +208,33 @@ the last event, or 500 ms after the first at the most
 When checking this with offscreen screenshots, remember the offscreen
 window draws only on `shot`, and a reloaded image loads asynchronously
 from that draw: take two shots after changing an image file.
+
+### History
+
+Every set keeps a history of its own: a git repository at
+`<set>/.mtg/history.git` (bare, used with `GIT_DIR` and `GIT_WORK_TREE`,
+`card::history`), so the app never commits to a repository the set folder
+sits in (`examples/sample-set` is inside this one; `.mtg/` is in
+`.gitignore`). Commits run the git CLI with the user's and the system's
+git config left out (no hooks, no signing) and record everything but
+`.mtg/` and `export/`. `workspace/history.rs` commits:
+
+- a snapshot when the set opens ("Snapshot on opening"), if anything
+  changed since the last commit;
+- after each agent reply that created or updated cards ("Agent: created
+  cards/ember_hound.toml, updated cards/serra_angel.toml");
+- 30 seconds after the last other change the watcher saw (typing,
+  generated art, files changed outside the app): "Edit cards/x.toml",
+  "Edit cards/x.toml, cards/y.toml" or "Edit 5 files";
+- when the app quits or another set is opened.
+
+An agent reply that changed cards has an "↶ Undo this reply" chip: it
+writes the updated cards' text from before the reply back and moves the
+cards it created to the Trash ("Undo Agent: …"). The card sidebar's
+"History" restores one card ("Restore cards/x.toml from <id>"). Both
+commit what changed first, so nothing they replace is lost, and are
+commits themselves, so they can be undone the same way. To look by hand:
+`GIT_DIR=<set>/.mtg/history.git git log --stat`.
 
 ### Card images
 

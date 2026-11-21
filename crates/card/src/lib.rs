@@ -10,6 +10,7 @@
 pub mod art;
 pub mod art_versions;
 pub mod cockatrice;
+pub mod history;
 mod card;
 pub mod design;
 pub mod lint;

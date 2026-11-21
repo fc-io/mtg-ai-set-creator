@@ -21,6 +21,7 @@ use crate::theme;
 
 mod art_versions;
 mod editor;
+mod history;
 mod lints;
 mod pick_order;
 pub mod overlay;
@@ -69,6 +70,8 @@ pub struct CardTab {
     pending_art: Vec<PendingArt>,
     /// `pickorder.toml`'s list, as last parsed ([`pick_order`]).
     pick: Option<pick_order::PickState>,
+    /// The card's versions in the set's history, newest first.
+    history: Vec<card::history::Entry>,
     /// The file's text as last read or written.
     disk_text: String,
     /// The file was deleted outside the app: the tab keeps its text but
@@ -123,6 +126,7 @@ impl CardTab {
             art_versions: Vec::new(),
             pending_art: Vec::new(),
             pick: None,
+            history: Vec::new(),
             disk_text: text.clone(),
             deleted: false,
             save: SaveState::Saved,
