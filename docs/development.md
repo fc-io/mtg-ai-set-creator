@@ -79,6 +79,7 @@ crates/
     ├── render.rs        card images at print size, offscreen
     ├── agent/
     │   ├── mod.rs       the AgentBackend trait, its request and actions, choose_backend
+    │   ├── codex_cli.rs the OpenAI Codex CLI backend (the default)
     │   ├── claude_cli.rs the Claude Code CLI backend
     │   ├── prompt.rs    what an LLM backend tells the model
     │   ├── actions.rs   reading and checking the model's ```actions block
@@ -112,8 +113,8 @@ show at once.
 The agent panel's backend implements `agent::AgentBackend`, answering with
 text plus `AgentAction`s (`CreateCard`, `UpdateCard`, `Open`) that the
 workspace applies, so a backend never touches the UI. `agent::choose_backend`
-uses the locally installed Claude Code CLI when there is one and the stub
-otherwise (`MTG_AGENT=claude` / `MTG_AGENT=stub` force one). How it works,
+uses the locally installed Codex CLI when there is one, else the Claude
+Code CLI, else the stub (`MTG_AGENT=codex|claude|stub` forces one). How it works,
 the prompt and action protocol, and how to add a backend (such as the
 Anthropic API): `docs/agent.md`.
 

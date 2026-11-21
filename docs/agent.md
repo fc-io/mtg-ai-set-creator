@@ -20,9 +20,43 @@ The header shows the backend in use. `agent::choose_backend` (in
 
 | `MTG_AGENT` | Backend |
 | --- | --- |
-| unset | The Claude CLI if a `claude` executable is found, else the stub |
-| `claude` | The Claude CLI (falls back to the stub, with a note on stderr, if there is none) |
+| unset | The Codex CLI if a `codex` executable is found, else the Claude CLI if `claude` is, else the stub |
+| `codex` | The Codex CLI (falls back to the stub, with a note on stderr, if there is none) |
+| `claude` | The Claude CLI (likewise) |
 | `stub` | The stub: no LLM, understands a few fixed phrasings ("help" lists them) |
+
+### Codex CLI (`agent/codex_cli.rs`), the default
+
+Uses the locally installed and signed-in [OpenAI Codex](https://github.com/openai/codex)
+CLI (`codex login`), so no API key is needed. `codex` is looked up on
+`PATH`, then at `~/.bun/bin/codex`, `/opt/homebrew/bin/codex` and
+`/usr/local/bin/codex` (an app started from Finder has a short `PATH`).
+For each message it runs:
+
+```
+codex exec --json --skip-git-repo-check --ephemeral --sandbox read-only \
+  -c approval_policy="never" -c notify=[] \
+  -c developer_instructions=<prompt::SYSTEM_PROMPT + "don't use tools"> \
+  -C <set folder> [-m <MTG_CODEX_MODEL>] -
+```
+
+with the user prompt on stdin. The system prompt goes in as Codex's
+developer instructions; the user's `~/.codex/config.toml` still applies
+(its model, reasoning effort, sign-in), except that the sandbox is
+read-only and approvals are never asked for, so Codex can't write or run
+anything that changes files: the app makes the changes from the answer's
+actions block. `--ephemeral` keeps the runs out of Codex's session list.
+Codex's JSONL events hold whole messages, not deltas, so the answer shows
+in the panel when Codex has written it (the dots animate until then); the
+last message is the answer.
+
+- `MTG_CODEX_MODEL` picks the model (default: none passed, so Codex's
+  configured default). The header shows it, or `default`.
+- `MTG_CODEX_BIN` points at another `codex` executable.
+
+A message took 6–11 seconds in testing (the configured default model, on
+a fast service tier); a slower model or a higher reasoning effort in
+Codex's config takes longer.
 
 ### Claude CLI (`agent/claude_cli.rs`)
 
@@ -110,7 +144,8 @@ pub struct AgentRequest {
 
 `reply` runs on a background thread. Dropping the future means the user
 pressed Stop: release whatever is running (kill the process, abort the
-request) in a `Drop` impl, as `claude_cli::KillOnDrop` does.
+request) in a `Drop` impl, as `claude_cli::KillOnDrop` does (the Codex
+backend uses it too).
 
 For example, an Anthropic API backend (`agent/anthropic_api.rs`) using
 `ANTHROPIC_API_KEY`:
@@ -125,7 +160,7 @@ For example, an Anthropic API backend (`agent/anthropic_api.rs`) using
    whole answer.
 3. Return `actions::parse_reply(&context, &answer)`.
 4. In `choose_backend`, return it when `MTG_AGENT=api` (or when
-   `ANTHROPIC_API_KEY` is set and there is no `claude`).
+   `ANTHROPIC_API_KEY` is set and there is no `codex` or `claude`).
 
 A backend may also answer without the text protocol (tool use, structured
 output); it then builds the `AgentReply` itself, but should still validate

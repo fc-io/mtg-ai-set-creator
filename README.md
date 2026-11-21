@@ -18,8 +18,8 @@ Each set is a folder; every file in `cards/` is one card as TOML.
 - **Set overview**: card count, colours, rarities, mana curve and every
   card in collector-number order, plus renumbering.
 - **Agent panel**: a chat that designs new cards and reworks existing
-  ones through the local Claude Code CLI, or a simple stub without it
-  ([docs/agent.md](docs/agent.md)).
+  ones through the local OpenAI Codex CLI (the default) or Claude Code
+  CLI, or a simple stub without either ([docs/agent.md](docs/agent.md)).
 - **Export**: a Cockatrice card database and print-size card images
   (744 × 1039 PNG, transparent corners).
 - Changes made outside the app (another editor, git, the agent) show up
