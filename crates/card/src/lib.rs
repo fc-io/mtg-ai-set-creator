@@ -4,8 +4,8 @@
 //! ([`targets`]), placeholder art
 //! ([`art`]), the pick and print order ([`pickorder`]), matching art to
 //! cards by name ([`art_match`]), versions of a card's art
-//! ([`art_versions`]) and following
-//! files as they change ([`watch`]).
+//! ([`art_versions`]), the tabs a set had open ([`session`]) and
+//! following files as they change ([`watch`]).
 //!
 //! The file format is documented in `docs/card-format.md`.
 
@@ -20,6 +20,7 @@ pub mod lint;
 pub mod mana;
 pub mod pickorder;
 pub mod project;
+pub mod session;
 pub mod stats;
 pub mod targets;
 pub mod texture;
