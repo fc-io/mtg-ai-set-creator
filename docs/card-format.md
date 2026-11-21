@@ -24,6 +24,7 @@ name = "Sample Set"
 code = "SMP"            # on the collector line
 description = "Classic cards to try the editor on."
 symbol = "symbol.svg"   # the set symbol, an SVG in the folder; left out, a cut gem
+art_style = "Oil painting, dramatic light, muted palette"  # added to every card's art_prompt for generated art
 ```
 
 All fields are optional; unknown fields are kept. A set can also have

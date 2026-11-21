@@ -22,6 +22,10 @@ pub struct SetMeta {
     pub code: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub description: String,
+    /// The look every card's generated art shares ("oil painting, muted
+    /// palette"), added to each card's `art_prompt`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub art_style: String,
     /// What the set aims for (`[targets]`); see [`crate::targets`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub targets: Option<Targets>,
@@ -289,6 +293,14 @@ mod tests {
         let text = "name = \"Alpha\"\ncode = \"LEA\"\nrelease = 1993\n";
         let set = SetMeta::from_toml(text).unwrap();
         assert_eq!(set.extra["release"].as_integer(), Some(1993));
+        assert_eq!(set.to_toml(), text);
+    }
+
+    #[test]
+    fn set_meta_reads_the_art_style() {
+        let text = "name = \"Alpha\"\ncode = \"LEA\"\nart_style = \"Watercolour\"\nrelease = 1993\n";
+        let set = SetMeta::from_toml(text).unwrap();
+        assert_eq!(set.art_style, "Watercolour");
         assert_eq!(set.to_toml(), text);
     }
 
