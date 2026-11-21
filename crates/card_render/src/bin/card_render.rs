@@ -4,7 +4,8 @@
 //! `<out-dir>/<stem>.png`, so renders can be looked at without the app.
 //! `--sheet` also lays them out side by side, at half size, in one image
 //! (`--columns` across); `--symbols` writes the symbol test sheet (with
-//! the set's template).
+//! the set's template); `--repeat n` draws each card n times and reports
+//! the last, for timing.
 //!
 //! `card-render bake-template <dir>` writes the default template into
 //! `<dir>`: the procedural frame, symbols and gems drawn to PNG and SVG at
@@ -18,7 +19,7 @@ use std::time::Instant;
 use anyhow::{Context, bail};
 use card_render::RenderOptions;
 
-const USAGE: &str = "usage: card-render <set-dir> <out-dir> [--scale 1|2] [--sheet <file.png>] [--columns <n>] [--symbols <file.png>] [card-file-stem …]\n       card-render bake-template <dir>";
+const USAGE: &str = "usage: card-render <set-dir> <out-dir> [--scale 1|2] [--sheet <file.png>] [--columns <n>] [--symbols <file.png>] [--repeat <n>] [card-file-stem …]\n       card-render bake-template <dir>";
 
 fn main() -> anyhow::Result<()> {
     if std::env::args().nth(1).as_deref() == Some("bake-template") {
@@ -39,8 +40,17 @@ fn main() -> anyhow::Result<()> {
     let mut sheet = None;
     let mut columns = None;
     let mut symbols = None;
+    let mut repeat = 1;
     while let Some(arg) = args.next() {
         match arg.as_str() {
+            "--repeat" => {
+                repeat = args
+                    .next()
+                    .context(USAGE)?
+                    .parse::<u32>()
+                    .context("--repeat takes a number")?
+                    .max(1)
+            }
             "--scale" => {
                 scale = args
                     .next()
@@ -103,9 +113,16 @@ fn main() -> anyhow::Result<()> {
                 continue;
             }
         };
-        let start = Instant::now();
-        let image = card_render::render_with(&card, &set, &root, &template, &opts)?;
-        let took = start.elapsed();
+        // With --repeat, the last of n renders: the template's images are
+        // decoded and placed by then, as in the app.
+        let mut took = Default::default();
+        let mut image = None;
+        for _ in 0..repeat {
+            let start = Instant::now();
+            image = Some(card_render::render_with(&card, &set, &root, &template, &opts)?);
+            took = start.elapsed();
+        }
+        let image = image.expect("rendered at least once");
         let file = out.join(format!("{stem}.png"));
         image.save(&file)?;
         println!("{} ({} ms)", file.display(), took.as_millis());

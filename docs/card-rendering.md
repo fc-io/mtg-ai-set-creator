@@ -175,52 +175,56 @@ names, and `<set>/reference/<card>.png` onion-skinned at an opacity set
 with `⌥[` / `⌥]` (no "difference" blend yet).
 
 ```rust
-let image = card_render::render(&card, &set, root, &RenderOptions { scale: 2, ..Default::default() })?;
+let image = card_render::render(&card, &set, root, &RenderOptions { scale: 2 })?;
 let key = card_render::cache_key(&card, &set, root, &opts); // blake3, for the cache
 ```
 
 `render` returns an `RgbaImage` of 744 × 1039 (1488 × 2078 at scale 2),
-transparent outside the 0.05 × width corners. It takes about 33 ms per
-card at 1× and 200 ms at 2× (release, M-series Mac), split two-colour
-frames about twice that; the first card of a process also builds the
-marble texture (about 80 ms). `card-render
-<set-dir> <out-dir> [--scale 2] [--sheet sheet.png] [card …]` writes PNGs
-without the app.
+transparent outside the 0.05 × width corners, drawn with the set's **card
+template** (`docs/templates.md`): `<set>/template/` over the default built
+into the binary (`template-default/`). It takes about 27 ms per card at 1×
+and 100 ms at 2× (release, M-series Mac; `card-render --repeat 3`), gold
+and two-colour frames about 1.6 × that; the first card of a frame colour
+also decodes that colour's PNGs (about 50 ms at 1×, 120 ms at 2×). Drawn
+procedurally, it took 34 ms and 200 ms. `card-render <set-dir> <out-dir>
+[--scale 2] [--sheet sheet.png] [card …]` writes PNGs without the app.
 
-- **Layout**: `layouts/m15.toml`, the table above tuned against printed
+- **Layout**: the template's `layouts/m15.toml`, the table above tuned against printed
   M15 cards (Serra Angel DOM, Lightning Bolt A25): a 28 px border, plates
   from x 40 to 704, title 36 px, type line 31 px, rules 36 px shrinking in
   0.5 px steps to 12 px, a smaller P/T box (572, 928, 130 × 58).
-- **Planeswalkers**: `layouts/planeswalker.toml`, picked by
-  `Layout::for_card` for any card whose type line says Planeswalker (when
-  M15 was asked for): a shorter art window (400 px), a text box 392 px tall
+- **Planeswalkers**: the template's `layouts/planeswalker.toml`, picked by
+  `Template::layout_for` for any card whose type line says Planeswalker: a shorter art window (400 px), a text box 392 px tall
   with one row per paragraph (`rows = true`; the space left over shared
   between rows, shaded in turn), the cost badges centred on the frame's
   left edge (`[loyalty]`) and the loyalty shield at the bottom right. Four
   long abilities fit at about 29 px.
-- **Frame** (phase 3): our own procedural frame art, no WotC assets.
-  `look.rs` gives each frame (W U B R G, gold, artifact, colourless,
-  land) a `Look`: marble colours, pinline, plate gradient, edge and
-  parchment colour (white cream, blue pale blue, black grey, red pale
-  red, green pale green, gold pale gold, artifact grey-blue). `texture.rs`
-  computes a marble field (warped value noise, soft veins, lit from the
-  top left) once at 744 × 1039, coloured per look and stretched bicubic
-  at 2×, and shared grain overlays for the plates and the parchment.
-  `frame.rs` draws the border, the marble body, plates edged by the
-  pinline, the art window and text box sunk into the frame (bevel, thin
-  dark line, pinline ring), the P/T plate, the loyalty shield and badges,
-  the legendary crown. The set symbol (`set_symbol.rs`) is the SVG
-  named by `symbol = "path.svg"` in set.toml (or a card's `set_symbol`
-  ending in `.svg`), drawn as a silhouette filled with the rarity's
-  colours (black, silver, gold, orange-red, purple) inside a dark
-  outline; without one, a cut gem in the same colours. Lands are tinted toward the colours they make
-  (basic land types and the symbols after "Add"; "any color" is gold).
+- **Template** (phase 3, `template/`, `compose.rs`): the frame is the
+  template's `[[layers]]` stacked bottom to top: the marble body
+  (`frames/<key>/frame.png`, the whole card), the border, the art, the
+  art window's edge, the crown, the title and type plates, the text box,
+  the P/T plate and the loyalty shield. Each part image is placed on its
+  layout box (nine-slice, so the planeswalker layout's taller text box
+  keeps its bevel). The images are ours: `card-render bake-template`
+  (`src/bake/`) draws the procedural frame that phase 3 drew at render
+  time (`look.rs`'s colours per frame W U B R G, gold, artifact,
+  colourless and land: marble, pinline, plate gradient, edge and
+  parchment; marble, grain and parchment computed at 2×) into 1488 × 2078
+  PNGs. The set symbol (`set_symbol.rs`) is the SVG named by
+  `symbol = "path.svg"` in set.toml (or a card's `set_symbol` ending in
+  `.svg`, or the template's `set-symbol/symbol.svg`), drawn as a
+  silhouette filled with the template's rarity colours inside an outline;
+  without one, the template's gem for the rarity (`set-symbol/<rarity>.svg`).
+  Lands are tinted toward the colours they make (basic land types and
+  the symbols after "Add"; "any color" is gold): the land frame with the
+  colour's images over it at each layer's `land_tint`.
 - **Two colours** (`look::Scheme`): a two-colour card is gold with its
-  pinlines blended left → right between the colours, in wheel order (WU,
+  pinlines blended left → right between the colours (through each part's
+  `masks/pinline/<part>.png` and `masks/split.png`), in wheel order (WU,
   UB, BR, RG, GW; WB, UR, BG, RW, GU); a card whose coloured symbols
-  are all hybrid, or a land making two colours, gets the whole frame in
-  each colour, the right one over the left through a mask fading across
-  the middle fifth.
+  are all hybrid, or a land making two colours, gets every frame layer in
+  each colour, the right one over the left through `masks/split.png`,
+  which fades across the middle fifth.
 - **Text** (`text.rs`): cosmic-text shaping with embedded fonts only, so
   output is the same on every machine. Rules text wraps and shrinks until
   it fits and keeps clear of the P/T box; short text is centred
@@ -228,27 +232,36 @@ without the app.
   break; flavor text is italic after a thin line; title and type line
   shrink to one line beside the cost and set symbol. Basic lands
   whose text is just the mana reminder show the mana symbol, large.
-- **Symbols** (`symbols.rs`): SVG built per symbol (our circles and
-  splits, the Mana font's glyph outlines) rasterised by resvg: colours,
-  generic numbers, X/Y/Z, C, S, T, Q, E, hybrid, two-hybrid, Phyrexian and
-  Phyrexian hybrid. Costs get a drop shadow; symbols in rules text are
-  0.82 em across (about 1.4 × the cap height), with a thin dark rim, and
-  their line-drawn glyphs (C, T, Q, numbers) thickened when small.
-  `card-render … --symbols symbols.png` draws every symbol in a test
-  sheet (`card_render::symbol_sheet`).
-- **Fonts**: Spectral Bold for title, type and P/T (its wedge serifs
-  are the nearest OFL match to Beleren that has lower case; Cinzel is caps
-  only), Crimson Pro regular and italic for rules and flavor (closer to
-  Plantin's weight than EB Garamond), Source Sans 3 for the collector
-  line.
+- **Symbols** (`symbols.rs`): the template's SVGs, one per symbol
+  (`symbols/w.svg`, `2.svg`, `wu.svg`, `2r.svg`, `gp.svg`, `t.svg`, …),
+  rasterised by resvg; bolder ones from `symbols/small/` when drawn under
+  42 px. The default's were baked from our circles and splits with the
+  Mana font's glyph outlines: colours, generic numbers, X/Y/Z, C, S, T, Q,
+  E, hybrid, two-hybrid, Phyrexian and Phyrexian hybrid. Costs get a
+  shadow of the symbol's shape; symbols in rules text are 0.82 em across
+  (about 1.4 × the cap height), with a thin dark rim inside their edge
+  (the template's `cost_shadow` and `text_rim`). `card-render …
+  --symbols symbols.png` draws every symbol in a test sheet
+  (`card_render::symbol_sheet`).
+- **Fonts**: the template's text styles (`[text.*]`: font file, weight,
+  colour, shadow), loaded into the font system once per file. The default:
+  Spectral Bold for title, type and P/T (its wedge serifs are the nearest
+  OFL match to Beleren that has lower case; Cinzel is caps only), Crimson
+  Pro regular and italic for rules and flavor (closer to Plantin's weight
+  than EB Garamond), Source Sans 3 for the collector line.
 - **`card_image`**: shown cover-fitted to the canonical size with the
   corners clipped; a missing file falls back to the drawn card.
 
-Bundled assets and their licences (all in `crates/card_render/assets/`):
-Spectral, Crimson Pro and Source Sans 3 are SIL OFL 1.1 (from
-google/fonts, `OFL-*.txt` beside them); `mana/mana.ttf` is the Mana font by
-Andrew Gioia, SIL OFL 1.1 (`mana/LICENSE.md`; the symbol shapes themselves
-are Wizards of the Coast's, used under the Fan Content Policy).
+Bundled assets and their licences: the default template
+(`crates/card_render/template-default/`, `LICENSE.md` there and
+`docs/templates.md`, "Licences"): the frame images, masks, badges and
+gems are our own, baked by our code; Spectral, Crimson Pro and Source
+Sans 3 are SIL OFL 1.1 (`fonts/OFL-*.txt`); the symbol SVGs use glyph
+outlines of the Mana font by Andrew Gioia, SIL OFL 1.1
+(`assets/mana/LICENSE.md`; the symbol shapes themselves are Wizards of
+the Coast's, used under the Fan Content Policy). `assets/mana/mana.ttf`
+stays in the crate: the baker reads its glyphs, and its advance holds a
+symbol's place in running text.
 
 Still to do: saga, split, adventure and other frames as layout files
 (phase 4), white/silver-border variants of the frame art, a translucent

@@ -22,10 +22,14 @@ The crates depend one way: `card` ← `card_render` ← `app`.
   mana symbols, the project folder layout, file writes, placeholder art,
   the set's history (`history.rs`, its own git repo in `<set>/.mtg/`).
   Anything testable without a window goes here, with its unit tests.
-- `crates/card_render`: draws a card as one finished image (M15 frame,
-  embedded fonts and symbols; no GPUI), its layout as data in
-  `layouts/m15.toml`, golden tests in `tests/golden/`. Every card the app
-  shows or exports is its image. Design: `docs/card-rendering.md`.
+- `crates/card_render`: draws a card as one finished image (no GPUI),
+  composed from a card template: the set's `template/` folder over the
+  built-in `template-default/` (frame PNGs, symbol SVGs, fonts, text
+  styles, `layouts/m15.toml`; `docs/templates.md`). Golden tests in
+  `tests/golden/`. Every card the app shows or exports is its image.
+  Design: `docs/card-rendering.md`. Change the look by changing template
+  files (or the baker in `src/bake/`, then `card-render bake-template`),
+  not by drawing in the renderer.
 - `crates/print`: print-ready PDFs of a set in pick order (`pickorder.toml`,
   modelled in `card::pickorder`), 9-up at 63 × 88 mm with `pdf-writer`;
   the layout maths in `layout.rs`, tested in mm. No GPUI.

@@ -51,7 +51,9 @@ below), drawn again 150 ms after the last keystroke in the TOML view.
 
 ### The layout overlay
 
-For tuning `crates/card_render/layouts/m15.toml` by eye: start with
+For tuning the layout (`template/layouts/m15.toml` in a set, or the
+default's `crates/card_render/template-default/layouts/m15.toml`; the
+overlay outlines the default's boxes) by eye: start with
 `MTG_DEBUG_OVERLAY=1`, or press `⌥⌘⇧L` ("Toggle layout overlay", in no
 menu). The preview then outlines every box of the layout with its name,
 and if `<set>/reference/<card file name>.png` exists (a scan of a real
@@ -120,7 +122,7 @@ name. It changes only the `collector_number` line of each file.
 
 ```
 crates/
-├── card_render/ draws a card as one image (M15 frame, fonts, symbols), no GPUI
+├── card_render/ draws a card as one image from a card template (template/ over template-default/), no GPUI
 ├── print/  print PDFs in pick order, no GPUI: layout.rs (where cards, bleed,
 │           crop marks go, in mm), bleed.rs (the printed image), pdf.rs
 ├── card/   the model, no GPUI: Card (TOML in and out, unknown fields kept),
@@ -253,7 +255,9 @@ puts it in a view at a given width. It is cached on two levels:
 
 1. the full render, keyed by `card_render::cache_key` (a hash of the
    card's TOML, `set.toml`'s fields, the art file's size and modification
-   time, the layout and the renderer's version): 744 × 1039, or
+   time, the set's card template (every file in `template/`, by size and
+   modification time, and the built-in default) and the renderer's
+   version): 744 × 1039, or
    1488 × 2078 once the card is shown more than 1.1 × as wide in device
    pixels (zoom past about 110% on a Retina screen). Up to 384 MB stay in
    memory (least recently used dropped first) and every render is also
@@ -271,8 +275,11 @@ and scaling run on the background executor, one job per slot at a time
 keeps showing its last image, and on its first draw it shows Cockatrice's
 placeholder (the card's colour, its name in white on black). An edit, an
 art file written over (the watcher redraws the views, and the art's
-new stamp makes a new key) or a new `set.toml` changes the key, so the
-card is drawn again; nothing else needs invalidating. A change to
+new stamp makes a new key), a new `set.toml` or a changed file in
+`template/` changes the key, so the card is drawn again. For the
+template, the watcher also calls `card_render::invalidate_template`, so
+the change shows at once rather than at the template's next check (it is
+looked at again at most every 500 ms; `docs/templates.md`). A change to
 `card_render`'s drawing must bump `card_render::RENDERER_VERSION`, or the
 disk cache keeps showing the old images (deleting
 `~/Library/Caches/mtg-ai-set-creator/cards` clears it).
@@ -339,6 +346,7 @@ click. Positions are in points of the 1440×900 window (the PNGs are 2×).
 
 ```bash
 mtg-ai-set-creator export-cockatrice <set-dir> [out.xml]   # Cockatrice card database
+mtg-ai-set-creator init <dir> [--name N] [--code C]        # a new set with the card template
 mtg-ai-set-creator render <set-dir>                        # card images, then the database
 ```
 
