@@ -43,17 +43,21 @@ pub struct Lint {
     pub fix: Option<Fix>,
 }
 
-/// A change that resolves a lint: fields set to new values or removed.
+/// A change that resolves a lint: fields of one face set to new values
+/// or removed.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Fix {
     /// What the fix does, for a button: `Use "enters"`.
     pub label: String,
+    /// The face it edits: 0 the top-level fields, `n` the `n`th
+    /// `[[faces]]` table ([`crate::face_edit::table_mut`]).
+    pub face: usize,
     pub edits: Vec<FieldEdit>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct FieldEdit {
-    /// A top-level field of the card: `rules_text`.
+    /// A field of the face: `rules_text`.
     pub field: &'static str,
     /// The new value; `None` removes the field.
     pub value: Option<String>,
@@ -61,14 +65,36 @@ pub struct FieldEdit {
 
 impl Fix {
     fn set(label: impl Into<String>, field: &'static str, value: impl Into<String>) -> Fix {
-        Fix { label: label.into(), edits: vec![FieldEdit { field, value: Some(value.into()) }] }
+        Fix { label: label.into(), face: 0, edits: vec![FieldEdit { field, value: Some(value.into()) }] }
+    }
+
+    pub(crate) fn remove(label: impl Into<String>, fields: &[&'static str]) -> Fix {
+        let edits = fields.iter().map(|&field| FieldEdit { field, value: None }).collect();
+        Fix { label: label.into(), face: 0, edits }
     }
 }
 
+/// The fields a `[[faces]]` table holds itself ([`Card::face`]); a later
+/// face's fix may only edit these, the rest being the front's.
+const FACE_FIELDS: &[&str] = &[
+    "name",
+    "mana_cost",
+    "color",
+    "type_line",
+    "art_prompt",
+    "rules_text",
+    "flavor_text",
+    "power",
+    "toughness",
+    "loyalty",
+    "defense",
+];
+
 /// Everything wrong with `card`, errors first: its layout and faces
 /// ([`faces`]), then the rules on each face ([`Card::face`]). A later
-/// face's findings name the face ("Ice: …") and have no fix, since fixes
-/// edit top-level fields.
+/// face's findings name the face ("Ice: …") and fix that face's
+/// `[[faces]]` table; a fix that would touch a field the face takes from
+/// the front is left out.
 pub fn lint(card: &Card) -> Vec<Lint> {
     let mut lints = faces::run(card);
     for (ix, face) in card.face_cards().into_iter().enumerate() {
@@ -78,10 +104,15 @@ pub fn lint(card: &Card) -> Vec<Lint> {
             continue;
         }
         let wants_art = card.face_wants_art(ix);
-        lints.extend(found.into_iter().filter(|lint| wants_art || lint.id != "missing-art-prompt").map(|lint| Lint {
-            message: format!("{}: {}", face.name.trim(), lint.message),
-            fix: None,
-            ..lint
+        lints.extend(found.into_iter().filter(|lint| wants_art || lint.id != "missing-art-prompt").map(|lint| {
+            Lint {
+                message: format!("{}: {}", face.name.trim(), lint.message),
+                fix: lint
+                    .fix
+                    .filter(|fix| fix.edits.iter().all(|edit| FACE_FIELDS.contains(&edit.field)))
+                    .map(|fix| Fix { face: ix, ..fix }),
+                ..lint
+            }
         }));
     }
     lints.sort_by_key(|lint| lint.severity);
@@ -97,17 +128,18 @@ pub fn counts(lints: &[Lint]) -> [usize; 3] {
     counts
 }
 
-/// `text` (a card file) with `fix` applied: each named field replaced in
-/// place, keeping its comments, or added at the end of the top-level
-/// fields; every other line stays as it was.
+/// `text` (a card file) with `fix` applied: each named field of its face
+/// replaced in place, keeping its comments, or added at the end of that
+/// face's table; every other line stays as it was.
 pub fn apply_fix(text: &str, fix: &Fix) -> anyhow::Result<String> {
     let mut doc: toml_edit::DocumentMut = text.parse()?;
+    let table = crate::face_edit::table_mut(&mut doc, fix.face)?;
     for edit in &fix.edits {
         match &edit.value {
             None => {
-                doc.remove(edit.field);
+                table.remove(edit.field);
             }
-            Some(value) => match doc.get_mut(edit.field) {
+            Some(value) => match table.get_mut(edit.field) {
                 Some(toml_edit::Item::Value(old)) => {
                     let decor = old.decor().clone();
                     // Keep the old style: a one-line string stays one line.
@@ -119,7 +151,7 @@ pub fn apply_fix(text: &str, fix: &Fix) -> anyhow::Result<String> {
                     *old = new;
                 }
                 _ => {
-                    doc.insert(edit.field, toml_edit::value(value.as_str()));
+                    table.insert(edit.field, toml_edit::value(value.as_str()));
                 }
             },
         }

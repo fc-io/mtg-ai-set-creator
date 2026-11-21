@@ -235,7 +235,9 @@ card's. The art versions sidebar and
 or right half.
 
 **Lints** run on every face; a later face's findings start with its
-name ("Ice: …") and have no fix button. Layout lints: `layout-unknown`,
+name ("Ice: …"), and their Fix buttons edit that face's `[[faces]]`
+table only (a fix that would change a field the face takes from the
+front, such as `rarity`, isn't offered). Layout lints: `layout-unknown`,
 `faces-missing` (a two-face layout with one face), `faces-extra`,
 `face-name-missing`, `defense-missing`, `defense-non-battle`,
 `meld-with-missing`, `melds-into-missing`.

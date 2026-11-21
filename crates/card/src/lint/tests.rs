@@ -189,7 +189,12 @@ fn faces_are_linted_by_name_and_layouts_checked() {
     );
     let pt = find(&split, "pt-non-creature");
     assert!(pt.message.starts_with("Ice: "), "{}", pt.message);
-    assert!(pt.fix.is_none());
+    // Its fix edits Ice's `[[faces]]` table only.
+    let fix = pt.fix.expect("a fix for the back face");
+    assert_eq!(fix.face, 1);
+    let text = "name = \"Fire\"\nlayout = \"split\"\nmana_cost = \"{1}{R}\"\ntype_line = \"Instant\"\nart_prompt = \"x\"\nrules_text = \"Fire deals 2 damage to any target.\"\n\n[[faces]]\nname = \"Ice\"\nmana_cost = \"{1}{U}\"\ntype_line = \"Instant\"\nart_prompt = \"y\"\npower = \"2\"\n";
+    let out = apply_fix(text, &fix).unwrap();
+    assert_eq!(out, text.replace("power = \"2\"\n", ""));
     assert!(ids(&split).contains(&"empty-rules"));
     let lone = card("name = \"Fire\"\nlayout = \"split\"\n");
     assert!(ids(&lone).contains(&"faces-missing"));
@@ -202,4 +207,20 @@ fn faces_are_linted_by_name_and_layouts_checked() {
         "name = \"Giant\"\nlayout = \"adventure\"\nart_prompt = \"a giant\"\n\n[[faces]]\nname = \"Stomp\"\ntype_line = \"Instant — Adventure\"\nrules_text = \"Stomp deals 2 damage to any target.\"\n",
     );
     assert!(!ids(&adventure).contains(&"missing-art-prompt"), "{:?}", ids(&adventure));
+}
+
+#[test]
+fn back_face_fixes_edit_that_face_only() {
+    let text = "name = \"Day\"\nlayout = \"transform\"\nmana_cost = \"{1}{W}\"\ntype_line = \"Creature — Human\"\npower = \"2\"\ntoughness = \"2\"\nart_prompt = \"x\"\nrules_text = \"When Day enters the battlefield, draw a card.\" # front\n\n[[faces]]\nname = \"Night\"\ntype_line = \"Creature — Werewolf\"\npower = \"4\"\ntoughness = \"4\"\nart_prompt = \"y\"\nrules_text = \"When Night enters the battlefield, it deals 2 damage to any target.\" # back\n";
+    let card = card(text);
+    let fixes: Vec<Fix> =
+        lint(&card).into_iter().filter(|lint| lint.id == "self-name").filter_map(|lint| lint.fix).collect();
+    let back = fixes.iter().find(|fix| fix.face == 1).expect("a fix on Night");
+    let out = apply_fix(text, back).unwrap();
+    let (front, faces) = out.split_once("[[faces]]").unwrap();
+    assert!(front.contains("When Day enters the battlefield"), "{out}");
+    assert!(faces.contains("When this creature enters the battlefield, it deals"), "{out}");
+    assert!(faces.contains("# back"), "{out}");
+    // A fix for a face the card hasn't is an error, not a write elsewhere.
+    assert!(apply_fix(text, &Fix { face: 3, ..back.clone() }).is_err());
 }

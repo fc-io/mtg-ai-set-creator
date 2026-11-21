@@ -1,7 +1,7 @@
 //! The lint rules, one function each. They read a [`Card`] and push
 //! [`Lint`]s; none reads files.
 
-use super::{FieldEdit, Fix, Lint, Severity};
+use super::{Fix, Lint, Severity};
 use crate::Card;
 use crate::Rarity;
 use crate::mana::{self, Piece, SymbolKind};
@@ -289,10 +289,7 @@ fn power_toughness(card: &Card, lints: &mut Vec<Lint>) {
             "pt-non-creature",
             Severity::Error,
             "Only creatures (and Vehicles) have power and toughness.",
-            Some(Fix {
-                label: "Remove power/toughness".into(),
-                edits: vec![FieldEdit { field: "power", value: None }, FieldEdit { field: "toughness", value: None }],
-            }),
+            Some(Fix::remove("Remove power/toughness", &["power", "toughness"])),
         ));
     } else if creature && (card.power.is_none() || card.toughness.is_none()) {
         lints.push(lint("pt-missing", Severity::Error, "A creature needs both power and toughness.", None));
@@ -308,7 +305,7 @@ fn loyalty(card: &Card, lints: &mut Vec<Lint>) {
             "loyalty-non-planeswalker",
             Severity::Warn,
             "Only planeswalkers have loyalty.",
-            Some(Fix { label: "Remove loyalty".into(), edits: vec![FieldEdit { field: "loyalty", value: None }] }),
+            Some(Fix::remove("Remove loyalty", &["loyalty"])),
         ));
     }
 }
