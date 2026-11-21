@@ -63,6 +63,13 @@ every subcommand in [cli.md](cli.md).
   card that uses it redraws live. Missing files come from the built-in
   default. New sets (`⌘⇧N`, `mtg-ai-set-creator init <dir>`) get the full
   default to edit ([templates.md](templates.md)).
+- One card can have its own version of a part: an image in
+  `template/cards/` named after the part and the card, matched by name as
+  art is (`landsymbol-Island.png`, `textbox – Island.png`,
+  `frame_Serra Angel-2.png`, `mana-u-Island.svg`), with versions. The
+  sidebar's "Card parts" lists them, picks the version shown, and
+  "+ Override part…" copies a part to edit
+  ([templates.md](templates.md#per-card-overrides)).
 - A layout overlay (`⌥⌘⇧L`) outlines every box of the layout and
   onion-skins a reference scan over the card, for tuning the layout
   ([development.md](development.md#the-layout-overlay)).

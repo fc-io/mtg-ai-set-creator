@@ -91,6 +91,7 @@ toughness = "4"
 | `flavor_text` | Text box, italic | Under a rule, after the rules text. |
 | `power`, `toughness` | P/T box, bottom right | Strings or numbers; `*` works. The box shows when either is set. |
 | `loyalty` | Loyalty box, bottom right | For planeswalkers; replaces the P/T box. |
+| `parts` | — | A table: which version of each per-card template part override to show, `[parts]` `landsymbol = 2`. Left out, a part shows its lowest version. The overrides are images in `template/cards/` named `<part>-<Card Name>[-N].<ext>`, matched to the card by name as art is ([templates.md](templates.md#per-card-overrides)). |
 | `archetype` | — | The draft archetypes the card is for, as colour pairs: `["WU"]` or `"WU"` ([set-format.md](set-format.md)). |
 
 Multi-line text can use TOML's multi-line strings:
@@ -173,6 +174,11 @@ number (`numbered_path`, `version_base`):
   name (`shivan_dragon-2.png`), else after its name with only ASCII
   letters and spaces (`NivMizzet Parun-2.png`). The first image of a
   card with no art at all is version 1, without a suffix.
+
+The same name matching, behind a part keyword, gives a card its own
+template parts: `template/cards/landsymbol-Island.png`,
+`template/cards/frame_Serra Angel-2.png` ([templates.md,
+"Per-card overrides"](templates.md#per-card-overrides)).
 
 Lints (`card::lint::art`): a card with no matching image (`no-art`), an
 `art` file that is gone (`art-missing`), two files for one version

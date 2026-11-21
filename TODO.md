@@ -64,6 +64,13 @@ note what's left of it.
   template is 14 MB (an opaque `frame.png` per colour), which could
   shrink if the parts under the art and text box were left flat; a
   template picker (several templates per set, per-card `template =`).
+- Per-card part override follow-ups (`docs/templates.md`, "Per-card
+  overrides"): layer overrides replace the whole composite, so they
+  aren't split or tinted on gold, hybrid and land cards; renamed layers
+  in a set's `template.toml` can't be overridden (the keywords are a
+  fixed list); no override for the art placeholder, the flavor rule or
+  text styles; "+ Override part…" copies a layer as a large PNG (about
+  1 MB) even when the card shows the plain frame file.
 - Agent thread persistence across launches (switching sets keeps each
   set's thread, but only in memory).
 - Set switching follow-ups: File ▸ Open Recent always opens in the same

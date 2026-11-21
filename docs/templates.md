@@ -28,7 +28,8 @@ replacing one file.
 
 For every file a card needs, the renderer looks for
 `<set>/template/<path>` first and then for `<path>` in the built-in
-default. A file that is there but doesn't load (a broken PNG, an SVG that
+default; a card's own override in `template/cards/` comes before both
+([Per-card overrides](#per-card-overrides)). A file that is there but doesn't load (a broken PNG, an SVG that
 doesn't parse, a font that isn't one) is skipped with a warning on stderr
 (`card template …: frames/r/frame.png: …; using the default`), and the
 default's is used instead. A broken template never stops a card from
@@ -79,6 +80,91 @@ frame: its `color` field if it has one, else `land` for lands, otherwise
 the colours of its mana cost (see `Card::frame`). Borders: `black`,
 `white`, `silver`. A `borderless` card has no border layer, and the frame
 reaches to the card's edge.
+
+## Per-card overrides
+
+One card can have its own version of any part of the template: an image
+in `<set>/template/cards/` named after the part and the card. The Island
+in the sample set has its own blue mana symbol this way
+(`template/cards/landsymbol-Island.png`); every other card keeps the
+template's.
+
+**Naming:** `<part>-<Card Name>[-N].<ext>`.
+
+- `<part>` is one of the keywords below, in any case, followed by a
+  separator: any dash (`-`, `–`, `—`, `−`, …, as for art versions), `_`,
+  or a run of those with spaces (`textbox – Island.png`). A space alone
+  is not a separator, so `Frame of Mind.png` is not a part file, and the
+  frame of the card "Frame of Mind" is `frame-Frame of Mind.png`. The
+  longest keyword that fits wins (`loyaltyplus-`, not `loyalty…`).
+- `<Card Name>` matches the card's name as art file names do
+  ([card-format.md](card-format.md#art-versions)): `_` is a space, only
+  ASCII letters and spaces count, case is ignored. `landsymbol-island.png`,
+  `LandSymbol_Island.png` and `landsymbol – ISLAND.png` all belong to
+  Island.
+- `-N` at the end (any dash, then digits) is the version; without it the
+  file is version 1. `frame_Serra Angel-2.png` is version 2 of Serra
+  Angel's frame.
+- `<ext>`: PNG, JPEG, WebP, GIF, or SVG.
+- `mana` takes the symbol's code (as in `symbols/<code>.svg`) and another
+  separator before the name: `mana-u-Island.svg`, `mana-2-Sol Ring.png`,
+  `mana-wu-Azorius Signet.svg`.
+
+Only files directly in `template/cards/` count; any other file there is
+left alone. The file tree's filter finds them by name (type `island`).
+
+| keyword | replaces | placed on |
+|---|---|---|
+| `frame` | the frame body (whole card) | the `frame` layer's box |
+| `border` | the border | the `border` layer's box |
+| `window` | the art window's edge | the `window` layer's box |
+| `crown` | the legendary crown | the `crown` layer's box |
+| `title` | the title plate | the `title` layer's box |
+| `type` | the type line plate | the `type` layer's box |
+| `textbox` | the rules text box | the `textbox` layer's box |
+| `pt` | the power/toughness plate | the `pt` layer's box |
+| `shield` | a planeswalker's loyalty shield | the `shield` layer's box |
+| `loyaltyplus`, `loyaltyminus`, `loyaltyzero` | the +N, −N and 0 loyalty badges | each badge |
+| `setsymbol` | the set symbol | right-aligned in the set symbol's box, drawn as it is (no rarity colours) |
+| `landsymbol` | the big mana symbol in a basic land's text box | the symbol's square, centred in the text box |
+| `mana-<code>` | one mana symbol, wherever the card shows it (cost, rules text, a basic land's big symbol) | the symbol's square |
+
+The layer keywords are the default template's layer names
+(`[[layers]]`); a set whose `template.toml` names a layer differently
+can't override that layer per card. A layer override is drawn as it is,
+nine-sliced to the layer's box like the template's images (`slice`): it
+replaces the whole composite, so on a gold, hybrid or land card it is not
+split or tinted. Symbols and set symbols keep their shape inside their
+box (a square for symbols).
+
+**Resolution**, for each part of each card: the card's override (the
+version it shows) → the set's template file → the built-in default. An
+override that doesn't load is skipped with a warning, as a broken
+template file is.
+
+**Versions:** a card shows the lowest version of each part unless its
+`[parts]` table names another:
+
+```toml
+[parts]
+landsymbol = 2
+mana-u = 3
+```
+
+A number with no file shows the lowest version. In the app, the card
+tab's sidebar lists the card's overrides under "Card parts", one row per
+part with a thumbnail of each version; a click shows that version
+(writing `[parts]`, or removing the entry for the lowest version).
+"+ Override part…" lists the parts the card draws that have no override
+yet; a click copies the part as the card shows it now to
+`template/cards/<part>-<Card Name>.<ext>` (the next version if there is
+one) for you to edit. A frame layer is copied as the card's composite (two
+colours blended, a land's tint) at the template's image size; symbols as
+their SVG.
+
+**Live:** override files are template files, so the template's
+fingerprint, and with it every card's render cache key, follows them, and
+`[parts]` is part of the card. Saving an override redraws the card.
 
 ## Resolution
 
