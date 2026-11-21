@@ -2,7 +2,8 @@
 //! "Print preview" is [`super::pick_preview`], the TOML view the file). Each row is a card, small, with its name,
 //! rarity and a count stepper; rows reorder by dragging or with the move
 //! buttons. Above the list: the total, the print settings, Reset to
-//! default, Limited default (asking first, in a bar), Remove missing / Add unlisted and Print…. Every change edits
+//! default, Limited default (asking first, in a bar), Remove missing / Add unlisted and Print…, and the print
+//! order (Pick order / Print sheets, with Reshuffle for a new seed). Every change edits
 //! the tab's text ([`card::pickorder::edit`], keeping comments) and so
 //! saves itself as typing does.
 
@@ -10,7 +11,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use card::pickorder::limited::{self, LimitedSummary};
-use card::pickorder::{self, Entry, Paper, PickOrder, PrintSettings, Warning};
+use card::pickorder::{self, Entry, Paper, PickOrder, PrintOrder, PrintSettings, Warning};
 use card::{Card, Rarity, project};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -147,6 +148,21 @@ impl CardTab {
         }
     }
 
+    /// Changes the whole text at once (one save, one undo step).
+    fn change_text(&mut self, change: impl FnOnce(&str) -> Result<String, String>, window: &mut Window, cx: &mut Context<Self>) {
+        let text = self.text(cx);
+        match change(&text) {
+            Ok(new) if new != text => self.set_text(&new, window, cx),
+            Ok(_) => cx.notify(),
+            Err(err) => self.parse_error = Some(err),
+        }
+    }
+
+    /// `[print] order`, with a new seed when given (Reshuffle, Limited default).
+    fn set_print_order(&mut self, order: PrintOrder, seed: Option<u64>, window: &mut Window, cx: &mut Context<Self>) {
+        self.change_text(|text| pickorder::set_print_order(text, order, seed), window, cx);
+    }
+
     fn move_entry(&mut self, from: usize, to: usize, window: &mut Window, cx: &mut Context<Self>) {
         self.edit_pick(
             |entries| {
@@ -240,19 +256,23 @@ impl CardTab {
                     .child(div().text_color(colors.text_muted).child(format!(
                         "Copies: mythic {} · rare {} · uncommon {} · common {} · special {} · basic land {} \
                          ([limited] in the file). Mythics first, then rares, uncommons, commons, each by \
-                         colour (WUBRG, multicolour, colourless, lands) and name. Comments on cards that stay are kept.",
+                         colour (WUBRG, multicolour, colourless, lands) and name. Comments on cards that stay are kept. \
+                         Printing switches to print sheets (rarity runs striped by colour) with a new seed.",
                         counts.mythic, counts.rare, counts.uncommon, counts.common, counts.special, counts.basic_land
                     ))),
             )
             .child(action("limited-apply", "Replace list", true).on_click(cx.listener(
                 move |this, _, window, cx| {
                     this.limited_confirm = None;
-                    let text = this.text(cx);
-                    match limited::apply(&text, &summary) {
-                        Ok(new) if new != text => this.set_text(&new, window, cx),
-                        Ok(_) => cx.notify(),
-                        Err(err) => this.parse_error = Some(err),
-                    }
+                    // The list, and print sheets from a new seed.
+                    this.change_text(
+                        |text| {
+                            let text = limited::apply(text, &summary)?;
+                            pickorder::set_print_order(&text, PrintOrder::Sheets, Some(pickorder::sheets::fresh_seed()))
+                        },
+                        window,
+                        cx,
+                    );
                 },
             )))
             .child(action("limited-cancel", "Cancel", false).on_click(cx.listener(|this, _, _, cx| {
@@ -352,6 +372,37 @@ impl CardTab {
                 )))
             },
         );
+        let orders = [("order-pick", PrintOrder::Pick), ("order-sheets", PrintOrder::Sheets)].into_iter().fold(
+            group("Print order"),
+            |el, (id, order)| {
+                let tip = match order {
+                    PrintOrder::Pick => "Print the list's order, each card's copies together",
+                    PrintOrder::Sheets => {
+                        "Print like booster print sheets: rares and mythics, uncommons, then commons, each run \
+                         striped by colour with copies spread apart, shuffled by the seed (docs/print-sheets.md)"
+                    }
+                };
+                el.child(
+                    choice(id, order.label().into(), print.order == order)
+                        .tooltip(move |window, cx| Tooltip::new(tip).build(window, cx))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            // A first switch to sheets gets a seed of its own.
+                            let seed = this.pick.as_ref().map_or(0, |s| s.order.print.seed);
+                            let fresh = (order == PrintOrder::Sheets && seed == 0).then(pickorder::sheets::fresh_seed);
+                            this.set_print_order(order, fresh, window, cx)
+                        })),
+                )
+            },
+        );
+        let orders = orders.when(print.order == PrintOrder::Sheets, |el| {
+            el.child(
+                choice("order-reshuffle", format!("⟳ Reshuffle (seed {})", print.seed), false)
+                    .tooltip(|window, cx| Tooltip::new("A new seed: another print-sheet order, same cards and counts").build(window, cx))
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.set_print_order(PrintOrder::Sheets, Some(pickorder::sheets::fresh_seed()), window, cx)
+                    })),
+            )
+        });
         let toggle = |id: &'static str, label: &'static str, on: bool| {
             choice(id, format!("{} {label}", if on { "☑" } else { "☐" }), on)
         };
@@ -417,11 +468,18 @@ impl CardTab {
                     .child(
                         button("pick-reset", "Reset to default (4× by name)".into())
                             .tooltip(|window, cx| {
-                                Tooltip::new("Every card in cards/, 4 copies each, by file name").build(window, cx)
+                                Tooltip::new("Every card in cards/, 4 copies each, by file name, printed in that order").build(window, cx)
                             })
                             .on_click(cx.listener(|this, _, window, cx| {
                                 let names = this.pick.as_ref().map(|s| s.names.clone()).unwrap_or_default();
-                                this.edit_pick(|entries| *entries = PickOrder::default_for(&names).entries, window, cx)
+                                this.change_text(
+                                    |text| {
+                                        let text = pickorder::edit(text, |entries| *entries = PickOrder::default_for(&names).entries)?;
+                                        pickorder::set_print_order(&text, PrintOrder::Pick, None)
+                                    },
+                                    window,
+                                    cx,
+                                )
                             })),
                     )
                     .child(
@@ -429,7 +487,7 @@ impl CardTab {
                             .tooltip(|window, cx| {
                                 Tooltip::new(
                                     "Rares and mythics once, uncommons and commons several times ([limited] in the file), \
-                                     mythics first, then rares, uncommons, commons; basic lands 0",
+                                     mythics first, then rares, uncommons, commons; basic lands 0; printed in print sheets",
                                 )
                                 .build(window, cx)
                             })
@@ -450,6 +508,7 @@ impl CardTab {
                     .items_center()
                     .gap_4()
                     .text_size(theme::TEXT_UI_SM_SIZE)
+                    .child(orders)
                     .child(papers)
                     .child(bleeds)
                     .child(gaps)

@@ -1,12 +1,13 @@
 //! `mtg-ai-set-creator pickorder <set-dir> --limited|--default [--dry-run]`:
 //! rewrites the set's `pickorder.toml` list as the Pick Order tab's
 //! "Limited default" or "Reset to default" buttons do, keeping comments
-//! and the other tables. Without `--limited`/`--default` it prints what
+//! and the other tables; `--limited` also sets `[print] order = "sheets"`
+//! with a new seed, `--default` sets `order = "pick"`. Without `--limited`/`--default` it prints what
 //! the file holds.
 
 use std::path::PathBuf;
 
-use card::pickorder::{self, PickOrder, limited};
+use card::pickorder::{self, PickOrder, PrintOrder, limited};
 
 pub const USAGE: &str = "pickorder <set-dir> [--limited | --default] [--dry-run]";
 
@@ -52,8 +53,13 @@ fn try_run(args: &[String]) -> anyhow::Result<()> {
     let (new, line) = match mode {
         Mode::Show => {
             let (order, warnings) = PickOrder::parse(&text).map_err(|err| anyhow::anyhow!(err))?;
+            let print = order.print.clone();
             let summary = limited::LimitedSummary::new(order.limited, order.entries);
             println!("{}: {}", path.display(), summary.line());
+            match print.order {
+                PrintOrder::Pick => println!("printed in the pick order"),
+                PrintOrder::Sheets => println!("printed in print sheets, seed {}", print.seed),
+            }
             for warning in warnings {
                 println!("warning: {warning}");
             }
@@ -61,13 +67,19 @@ fn try_run(args: &[String]) -> anyhow::Result<()> {
         }
         Mode::Limited => {
             let summary = limited::plan(&text, &limited::read_cards(&root)).map_err(|err| anyhow::anyhow!(err))?;
-            let line = format!("limited default ({}): {}", summary.counts.label(), summary.line());
-            (limited::apply(&text, &summary).map_err(|err| anyhow::anyhow!(err))?, line)
+            let seed = pickorder::sheets::fresh_seed();
+            let line = format!("limited default ({}): {}; print sheets, seed {seed}", summary.counts.label(), summary.line());
+            let new = limited::apply(&text, &summary)
+                .and_then(|text| pickorder::set_print_order(&text, PrintOrder::Sheets, Some(seed)))
+                .map_err(|err| anyhow::anyhow!(err))?;
+            (new, line)
         }
         Mode::Default => {
             let entries = PickOrder::default_for(&pickorder::card_names(&root)).entries;
             let summary = limited::LimitedSummary::new(Default::default(), entries.clone());
-            let new = pickorder::edit(&text, |list| *list = entries).map_err(|err| anyhow::anyhow!(err))?;
+            let new = pickorder::edit(&text, |list| *list = entries)
+                .and_then(|text| pickorder::set_print_order(&text, PrintOrder::Pick, None))
+                .map_err(|err| anyhow::anyhow!(err))?;
             (new, format!("default (4× by name): {}", summary.line()))
         }
     };

@@ -1,13 +1,14 @@
 //! The Pick Order tab's "Print preview": the cards as Print… lays them
 //! out (`print::layout`: nine to a page, row by row, each item `count`
-//! times, its copies cycling through its printed art versions as in the
+//! times in the print order, `card::pickorder::sheets::sequence`, its
+//! copies cycling through its printed art versions as in the
 //! PDF: `card::art_versions::art_for_copy`), page by page on the app's background, without the paper, bleed
-//! or crop marks. Dragging a card moves its item, every copy with it,
-//! before or after the item it is dropped on; a click opens the card's
+//! or crop marks. In the pick order, dragging a card moves its item, every copy with it,
+//! before or after the item it is dropped on (print sheets don't drag); a click opens the card's
 //! tab; hovering shows its name and count with − and +. Changes go
 //! through the same text edits as the List ([`CardTab::edit_pick`]).
 
-use card::pickorder::{self, Entry};
+use card::pickorder::{self, Entry, PrintOrder};
 use card::project;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -64,12 +65,14 @@ impl Render for DraggedCard {
     }
 }
 
-/// Each printed copy's item, in print order: only items with copies and a
+/// Each printed copy's item, in print order (the pick order or print
+/// sheets, by the same function as the PDF): only items with copies and a
 /// card that reads, as Print… skips the rest.
 fn printed_slots(state: &PickState) -> Vec<usize> {
-    layout::slots(state.order.entries.iter().map(|entry| {
-        if state.cards.contains_key(&entry.card) { entry.count } else { 0 }
-    }))
+    let items: Vec<(u32, Option<&card::Card>)> =
+        state.order.entries.iter().map(|entry| (entry.count, state.cards.get(&entry.card))).collect();
+    let print = &state.order.print;
+    pickorder::sheets::sequence(&items, print.order, print.seed)
 }
 
 impl CardTab {
@@ -83,7 +86,9 @@ impl CardTab {
                 .into_any_element();
         };
         let slots = printed_slots(state);
+        let copies = pickorder::sheets::copy_numbers(&slots);
         let print = &state.order.print;
+        let sheets = print.order == PrintOrder::Sheets;
         let width = BASE_WIDTH * self.sheet_zoom;
         let height = width * (layout::CARD_H / layout::CARD_W);
         let gap = (width * (print.gap_mm / layout::CARD_W)).max(MIN_GAP);
@@ -105,8 +110,8 @@ impl CardTab {
                         match page_slots.get(cell) {
                             Some(&item) => {
                                 // Which copy of its card the slot is: copies cycle through the printed art.
-                                let copy = slot - slots.iter().position(|&s| s == item).unwrap_or(slot);
-                                self.render_slot(state, slot, item, copy, width, height, gap, line, window, cx)
+                                let copy = copies[slot];
+                                self.render_slot(state, slot, item, copy, width, height, gap, line, sheets, window, cx)
                             }
                             None => div()
                                 .w(width)
@@ -156,7 +161,17 @@ impl CardTab {
                     .text_size(theme::TEXT_UI_SM_SIZE)
                     .text_color(colors.text_placeholder)
                     .child(format!(
-                        "As printed, without paper or bleed. Drag a card to move it (all its copies); click to open it.{}",
+                        "{}{}",
+                        if sheets {
+                            format!(
+                                "As printed, without paper or bleed: print sheets, seed {} (rares and mythics, uncommons, \
+                                 then commons, striped by colour). The order is generated, so cards don't drag; \
+                                 switch to Pick order to arrange them. Click a card to open it.",
+                                print.seed
+                            )
+                        } else {
+                            "As printed, without paper or bleed. Drag a card to move it (all its copies); click to open it.".into()
+                        },
                         if not_printed > 0 {
                             format!(" {not_printed} listed card{} not printed (0 copies or no card).", if not_printed == 1 { "" } else { "s" })
                         } else {
@@ -194,6 +209,7 @@ impl CardTab {
         height: Pixels,
         gap: Pixels,
         line: Option<(usize, bool)>,
+        sheets: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -256,18 +272,21 @@ impl CardTab {
                     cx.notify();
                 }
             }))
-            .on_drag(DraggedCard { item, label: format!("{name}  ×{count}").into() }, |card, _, _, cx| {
-                cx.new(|_| card.clone())
+            // Print sheets are generated from the counts and seed: nothing to drag.
+            .when(!sheets, |el| {
+                el.on_drag(DraggedCard { item, label: format!("{name}  ×{count}").into() }, |card, _, _, cx| {
+                    cx.new(|_| card.clone())
+                })
+                .on_drag_move(cx.listener(move |this, event: &DragMoveEvent<DraggedCard>, _, cx| {
+                    this.sheet.dragging = Some(event.drag(cx).item);
+                    let position = event.event.position;
+                    if !event.bounds.contains(&position) {
+                        return;
+                    }
+                    let right = position.x > event.bounds.center().x;
+                    this.set_drop(slot, right, cx);
+                }))
             })
-            .on_drag_move(cx.listener(move |this, event: &DragMoveEvent<DraggedCard>, _, cx| {
-                this.sheet.dragging = Some(event.drag(cx).item);
-                let position = event.event.position;
-                if !event.bounds.contains(&position) {
-                    return;
-                }
-                let right = position.x > event.bounds.center().x;
-                this.set_drop(slot, right, cx);
-            }))
             .on_click(cx.listener(move |_, _, _, cx| cx.emit(CardCommand::Open(path.clone()))))
             .when(line == Some((slot, false)), |el| el.child(bar(false)))
             .when(line == Some((slot, true)), |el| el.child(bar(true)))

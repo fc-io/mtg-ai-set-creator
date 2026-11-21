@@ -1,13 +1,14 @@
 //! `mtg-ai-set-creator print <set-dir> [--paper a4|letter] [--bleed mm]
-//! [--gap mm] [--crop-marks | --no-crop-marks] [--backs] [--out file.pdf]`:
+//! [--gap mm] [--crop-marks | --no-crop-marks] [--backs] [--order pick|sheets]
+//! [--seed n] [--out file.pdf]`:
 //! the set's print PDF without a window (the `print` crate). Flags
 //! override `pickorder.toml`'s `[print]` settings.
 
 use std::path::PathBuf;
 
-use card::pickorder::{self, Paper};
+use card::pickorder::{self, Paper, PrintOrder};
 
-pub const USAGE: &str = "print <set-dir> [--paper a4|letter] [--bleed mm] [--gap mm] [--crop-marks | --no-crop-marks] [--backs] [--out file.pdf]";
+pub const USAGE: &str = "print <set-dir> [--paper a4|letter] [--bleed mm] [--gap mm] [--crop-marks | --no-crop-marks] [--backs] [--order pick|sheets] [--seed n] [--out file.pdf]";
 
 /// Runs the subcommand with the arguments after `print`, and exits on
 /// failure.
@@ -25,7 +26,7 @@ fn try_run(args: &[String]) -> anyhow::Result<()> {
     let mut args = args.iter();
     while let Some(arg) = args.next() {
         match arg.as_str() {
-            "--paper" | "--bleed" | "--gap" | "--out" => {
+            "--paper" | "--bleed" | "--gap" | "--order" | "--seed" | "--out" => {
                 let value = args.next().ok_or_else(|| anyhow::anyhow!("{arg} needs a value\nusage: mtg-ai-set-creator {USAGE}"))?;
                 if arg == "--out" {
                     out = Some(PathBuf::from(value));
@@ -57,6 +58,14 @@ fn try_run(args: &[String]) -> anyhow::Result<()> {
             ("--crop-marks", _) => settings.crop_marks = true,
             ("--no-crop-marks", _) => settings.crop_marks = false,
             ("--backs", _) => settings.backs = true,
+            ("--order", Some(value)) => {
+                settings.order = PrintOrder::parse(value).ok_or_else(|| anyhow::anyhow!("--order is pick or sheets"))?
+            }
+            ("--seed", Some(value)) => {
+                settings.seed = value.parse().map_err(|_| anyhow::anyhow!("--seed takes a whole number, 0 or more"))?;
+                // A seed only means something for print sheets.
+                settings.order = PrintOrder::Sheets;
+            }
             _ => {}
         }
     }
