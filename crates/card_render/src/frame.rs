@@ -10,7 +10,7 @@ use resvg::tiny_skia::{
     FilterQuality, Paint, Path, PathBuilder, Pattern, Pixmap, SpreadMode, Transform,
 };
 
-use crate::canvas::{Canvas, gradient, mix, rgb, rgba, rounded, solid, vertical};
+use crate::canvas::{Canvas, gradient, gradient_alpha, mix, rgb, rgba, rounded, solid, vertical};
 use crate::layout::{Box2, Layout};
 
 /// The colours of one frame, beyond its texture.
@@ -161,10 +161,42 @@ pub fn border_and_body(canvas: &mut Canvas, layout: &Layout, frame: Frame, borde
     }
 }
 
-/// The dark line round the art window.
+/// A sunken bevel `w` wide round `b`, as if `b` were set into the frame:
+/// shadowed above and to the left, lit below and to the right.
+pub fn inset_bevel(canvas: &mut Canvas, b: Box2, w: f32, depth: f32) {
+    let (x0, y0, x1, y1) = (b.x, b.y, b.right(), b.bottom());
+    let band = |points: [(f32, f32); 4]| {
+        let mut p = PathBuilder::new();
+        p.move_to(points[0].0, points[0].1);
+        for (x, y) in &points[1..] {
+            p.line_to(*x, *y);
+        }
+        p.close();
+        p.finish().expect("a bevel band is a path")
+    };
+    let top = band([(x0 - w, y0 - w), (x1 + w, y0 - w), (x1, y0), (x0, y0)]);
+    let left = band([(x0 - w, y0 - w), (x0, y0), (x0, y1), (x0 - w, y1 + w)]);
+    let bottom = band([(x0 - w, y1 + w), (x0, y1), (x1, y1), (x1 + w, y1 + w)]);
+    let right = band([(x1 + w, y0 - w), (x1 + w, y1 + w), (x1, y1), (x1, y0)]);
+    canvas.fill(&top, &solid(rgba(0x000000, 0.5 * depth)));
+    canvas.fill(&left, &solid(rgba(0x000000, 0.35 * depth)));
+    canvas.fill(&bottom, &solid(rgba(0xffffff, 0.45 * depth)));
+    canvas.fill(&right, &solid(rgba(0xffffff, 0.3 * depth)));
+}
+
+/// The art window's edge: a sunken bevel, a thin dark line round the art
+/// and a soft shadow cast on the art's top.
 pub fn art_edge(canvas: &mut Canvas, window: Box2) {
-    canvas.stroke(&rounded(window.inset(-1.5), 2.), rgba(0x000000, 0.85), 3.);
-    canvas.stroke(&rounded(window.inset(-3.5), 3.), rgba(0xffffff, 0.25), 1.);
+    inset_bevel(canvas, window, 4., 1.);
+    canvas.fill(
+        &rounded(Box2 { h: 10., ..window }, 0.),
+        &gradient_alpha(
+            (0., window.y),
+            (0., window.y + 10.),
+            &[(0., 0x000000, 0.45), (1., 0x000000, 0.)],
+        ),
+    );
+    canvas.stroke(&rounded(window.inset(-0.75), 0.), rgba(0x0a0908, 0.95), 1.5);
 }
 
 /// A bevelled plate: the title and type bars, ends gently rounded.
@@ -196,9 +228,11 @@ pub fn plate(canvas: &mut Canvas, b: Box2, palette: &Palette) {
     canvas.stroke(&path, rgb(palette.edge), 2.5);
 }
 
-/// The text box's panel.
+/// The text box's panel: sunk into the frame with a bevel and a thin dark
+/// edge.
 pub fn panel(canvas: &mut Canvas, b: Box2, palette: &Palette) {
-    let path = rounded(b, 3.);
+    inset_bevel(canvas, b, 3., 0.9);
+    let path = rounded(b, 0.);
     canvas.fill(
         &path,
         &vertical(
@@ -210,8 +244,8 @@ pub fn panel(canvas: &mut Canvas, b: Box2, palette: &Palette) {
             ],
         ),
     );
-    canvas.stroke(&rounded(b.inset(3.), 2.), rgba(0x000000, 0.08), 2.);
-    canvas.stroke(&path, rgb(palette.edge), 2.5);
+    canvas.stroke(&rounded(b.inset(2.5), 0.), rgba(0x000000, 0.07), 2.);
+    canvas.stroke(&rounded(b.inset(0.75), 0.), rgba(0x0a0908, 0.8), 1.5);
 }
 
 /// The P/T plate: a small bevelled box in the frame's colours.

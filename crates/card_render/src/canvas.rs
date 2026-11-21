@@ -47,9 +47,19 @@ pub(crate) fn vertical(from: f32, to: f32, stops: &[(f32, u32)]) -> Paint<'stati
 }
 
 pub(crate) fn gradient(from: (f32, f32), to: (f32, f32), stops: &[(f32, u32)]) -> Paint<'static> {
+    let stops: Vec<_> = stops.iter().map(|&(at, color)| (at, color, 1.)).collect();
+    gradient_alpha(from, to, &stops)
+}
+
+/// A gradient through stops of colour and alpha.
+pub(crate) fn gradient_alpha(
+    from: (f32, f32),
+    to: (f32, f32),
+    stops: &[(f32, u32, f32)],
+) -> Paint<'static> {
     let stops = stops
         .iter()
-        .map(|&(at, color)| GradientStop::new(at, rgb(color)))
+        .map(|&(at, color, alpha)| GradientStop::new(at, rgba(color, alpha)))
         .collect();
     let shader = LinearGradient::new(
         Point::from_xy(from.0, from.1),

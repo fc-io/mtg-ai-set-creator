@@ -189,7 +189,9 @@ without the app.
   long abilities fit at about 29 px.
 - **Frame**: procedural (`frame.rs`): border (black, white, silver,
   borderless), the frame body in `card::texture`'s mottled colours,
-  bevelled plates, the text panel, the P/T plate, a loyalty shield and
+  bevelled plates, the art window and text panel sunk into the frame (a
+  4 px / 3 px bevel, shadowed top left and lit bottom right, and a thin
+  dark line), the text panel, the P/T plate, a loyalty shield and
   ability badges, the legendary crown, a set badge in the rarity's colours.
 - **Text** (`text.rs`): cosmic-text shaping with embedded fonts only, so
   output is the same on every machine. Rules text wraps and shrinks until
