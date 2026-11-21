@@ -31,9 +31,13 @@ note what's left of it.
   with arguments (Open Recent's sets, "Generate 4") aren't in it; Go to
   doesn't match art by the card it belongs to (the file tree's filter
   does); the recent commands are global, not per set.
-- Overview filter follow-ups: no keys for the filter's toggles; a filter
-  restored at launch shows the header first (a changed filter jumps to
-  the cards); the lint list ignores the filter.
+- Card filter follow-ups (`docs/development.md`, "Card filters"): no
+  keys for the Filters tab's choices; a filter restored at launch shows
+  the overview's header first (a changed filter jumps to the cards); the
+  lint list ignores the filter; the Pick Order list doesn't dim the cards
+  the filter hides (printing must stay whole, so it shows them all); the
+  tree's index lints every card again on each change while a lints or art
+  filter is on (fine for hundreds of cards, not thousands).
 - Card image follow-ups: on a large set seen for the first time, a card
   not yet warmed (or past the memory budget, about 120 cards at 1×) still
   shows its outline for the 60–130 ms it takes to draw; `warm` goes in

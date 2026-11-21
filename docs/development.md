@@ -138,7 +138,7 @@ emits a `CardCommand` and the workspace carries it out
 
 ### The file tree
 
-The box at the top ("Filter files…") filters the whole tree: every file
+The Search box at the top filters the whole tree: every file
 in every folder (`art/`, `cards/`, `template/` and its subfolders,
 `export/`, `set.toml`, …) by its name, card files also by the card's name,
 type line and rules text, and images in `art/` also by the name of the
@@ -149,8 +149,9 @@ ASCII letters and spaces), so "niv mizzet" finds `Niv-Mizzet, Parun.png`.
 A word `art:`, `card:` or `template:` (alone or before a word:
 `art:serra`) keeps the filter to `art/`, card files or `template/`. The
 folders of the files that match show open, the matched part of each name
-is highlighted, the count of matching files sits beside the box, and
-`Esc` clears it. The matcher is `workspace/tree_filter.rs`, with its tests. The `cards` folder's "+" makes a card from a
+is highlighted, the count of matching files sits in the box, and
+`Esc` clears it. The shared card filter ([Card filters](#card-filters))
+hides the card files it doesn't let through, searching or not. The matcher is `workspace/tree_filter.rs`, with its tests. The `cards` folder's "+" makes a card from a
 template with the next collector number, as `⌘N` does. A card row shows
 Duplicate (⧉), Rename (✎) and Delete (🗑) on hover, and the same in its
 right-click menu. Rename renames the file (to lowercase with underscores),
@@ -250,7 +251,7 @@ crates/
 │           mana symbols, the project folder, placeholder art, file stamps
 │           and the watcher's debounce, pickorder.toml (pickorder.rs), the
 │           set's history (history.rs), line diffs (diff.rs), the archive
-│           of deleted files (archive.rs), the overview's filter (filter.rs),
+│           of deleted files (archive.rs), the card filter (filter.rs),
 │           a card's faces (faces.rs) and edits to one face (face_edit.rs),
 │           and the gen-placeholder-art binary
 └── app/    the GPUI binary `mtg-ai-set-creator`
@@ -265,9 +266,10 @@ crates/
     ├── project.rs       the open project (set.toml) and the file tree's rows
     ├── workspace/       the shell: docks, tabs, status bar, file watcher,
     │   ├── mod.rs       state, opening files, agent actions
-    │   ├── file_tree.rs the file tree: filter, new/duplicate/rename/delete cards
-    │   ├── tree_filter.rs what the filter matches (no GPUI, tested)
-    │   ├── session.rs   the open tabs, kept in <set>/.mtg/session.toml
+    │   ├── file_tree.rs the file tree: search, new/duplicate/rename/delete cards
+    │   ├── tree_filter.rs what the search matches, the cards the filter hides (tested)
+    │   ├── filters.rs   the shared card filter: its state, the Filters tab, the funnel
+    │   ├── session.rs   the open tabs and the filter, kept in <set>/.mtg/session.toml
     │   ├── switcher.rs  switching sets: the picker, Open Recent, windows
     │   ├── palette.rs   the command palette and go to over the window, card actions
     │   ├── card_commands.rs what the card sidebar's commands do
@@ -298,7 +300,10 @@ crates/
     ├── live_image.rs    images of project files, reloaded when the files change
     ├── set_overview/    the set overview tab: numbers vs targets (header.rs),
     │                    skeleton, curves, archetypes, lints (panels.rs), the
-    │                    filter bar (filter_bar.rs), the virtualised grid (grid.rs)
+    │                    filter line and sort (filter_line.rs), the virtualised grid (grid.rs)
+    ├── filters/         the card filter every card view shares (FilterState) and
+    │                    the Filters tab (view.rs)
+    ├── icons.rs         the asset source: the components' Lucide icons and the funnel
     ├── render.rs        exported card images (card_render, no window)
     ├── art_cli.rs       the generate-art subcommand (one card, or --missing)
     ├── art/             generated art: the ArtBackend trait, choose_backend,
@@ -318,24 +323,37 @@ crates/
 `card` ← `card_render` ← `app`: the model and the renderer never depend on GPUI, so it can be tested and
 reused (a CLI, a server, an LLM tool) without a window.
 
-### Overview filters
+### Card filters
 
 The filter is `card::filter::CardFilter` (no GPUI, tested): colours by
 the mana cost (`including`: any of the chosen colours; `exactly`: those
 colours and no others), the multicolour, colourless (nonland) and land
 toggles OR-ed with them; rarities; type words, matched against the type
 line's words (a face's too) or the card's layout (`Card::card_layout`), so
-`token`, `saga` and `adventure` work, and the overview offers the words
+`token`, `saga` and `adventure` work, and the Filters tab offers the words
 some card has (`filter::type_words`); a mana value range; lints (the
 worst lint, or any warning); art (`card::art_missing::needs_art`, as the
-art batch decides); an archetype pair (the cards' `archetype` tags); and
-text, every word in the name, type line or rules text as typed or as a
-name key (`art_match::normalize`, as the file tree's filter). Parts are
-AND-ed, choices within a part OR-ed. The sort falls back to collector
-order. It is kept in `<set>/.mtg/session.toml` under `[overview]`
-(`workspace::save_overview_filter`; the tab list leaves it alone).
+art batch decides); and text, every word in the name, type line or rules
+text as typed or as a name key (`art_match::normalize`). Parts are AND-ed,
+choices within a part OR-ed. `CardFilter::active_groups` names the parts
+that filter, for the funnel's count and tooltip and the overview's line.
 
-The numbers above the grid count the whole set; "Numbers: cards shown"
+One `filters::FilterState` entity per set holds it, made by the workspace
+(`workspace/filters.rs`), with the Search box's words (its text is never
+kept) and what the workspace works out from the tree's index
+(`tree_filter::Index`: the type words, and how many cards pass). The file
+tree and Go to leave out `Index::hidden_cards` (lints and art are worked
+out once a filter needs them); the overview observes the state and
+filters by the parts and the search's words. The pick order's list and
+print preview, and the PDF, never filter: printing is the whole set.
+
+The filter is kept in `<set>/.mtg/session.toml` under `[filter]`
+(`workspace::save_card_filter`), the overview's sort and "Numbers" under
+`[overview]`. A file from before had the overview's filter under
+`[overview]` with an archetype pair and text: `Session::parse` takes it as
+the filter, without those.
+
+The numbers above the grid count the whole set; "Numbers: Cards shown"
 makes the header and panels count the filtered cards (the lint list
 always lists the set's).
 

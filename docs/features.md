@@ -13,9 +13,11 @@ every subcommand in [cli.md](cli.md).
   again. The title bar shows the set's name (the set switcher) and code;
   drag it to move the window, double-click it to zoom as the macOS setting
   says (Desktop & Dock ▸ "Double-click a window's title bar to").
-- The file tree has a filter over every file (art, cards, template, by
+- The file tree's Search box (🔍) searches every file (art, cards, template, by
   file name; cards also by name, type line and rules text; art also by its
-  card; `art:`, `card:` and `template:` narrow it), and new, duplicate,
+  card; `art:`, `card:` and `template:` narrow it); its words narrow the
+  set overview's cards too. The funnel at its end opens the Filters tab
+  (below). The tree has new, duplicate,
   rename and delete for cards; delete (to the archive) for every other file
   but `set.toml`, and rename for art and part files
   ([development.md](development.md#the-file-tree)).
@@ -164,15 +166,28 @@ every subcommand in [cli.md](cli.md).
   "Renumber cards" numbers them by colour, then type, then name; "✦ Fill
   skeleton gaps" asks the agent for cards for the biggest gaps
   ([development.md](development.md#the-set-overview)).
-- A filter bar over the cards: text (name, type, rules), WUBRG with
-  "including"/"exactly", multicolour, colourless, land, rarity, type
-  (tokens, sagas, adventures… once the set has them), a mana value range,
-  lints (errors, warnings, none), art (has, missing), archetype, and the
-  sort (number, name, mana value, colour, rarity, type). It shows
-  "n of N cards"; the numbers above count the whole set unless
-  "Numbers: cards shown" is on. Each set keeps its filter. The grid draws
-  only the rows in view, so sets of hundreds of cards stay quick
-  ([development.md](development.md#overview-filters)).
+- A line over the cards: "Showing n of N cards" with what filters them
+  (the search's words and each filter), Edit Filters and Clear, the sort
+  (number, name, mana value, colour, rarity, type) and whether the numbers
+  above count the whole set or the cards shown. The grid draws only the
+  rows in view, so sets of hundreds of cards stay quick
+  ([development.md](development.md#card-filters)).
+
+## Filters
+
+- One card filter per set, for every card view: the file tree hides the
+  cards it doesn't let through (other files stay; the `cards` folder shows
+  "n of N"), the set overview shows only its cards, and Go to (`⌘T`)
+  lists only its cards. The pick order and printing always use every card.
+- The Filters tab (the funnel in the Search box, or View ▸ Filters…) has a
+  section for each part: colour (WUBRG with "including"/"exactly",
+  multicolour, colourless, land), rarity, card type (tokens, sagas,
+  double-faced cards… once the set has them), a mana value range, lints
+  (errors, warnings, none) and art (has, missing), each with a Reset, and
+  Clear All Filters. While any part filters, the funnel is tinted with the
+  number of parts on it, and its tooltip lists them. View ▸ Clear Filters
+  clears the filter and the search. Each set keeps its filter
+  ([development.md](development.md#card-filters)).
 
 ![The set overview](screenshots/overview.jpg)
 

@@ -91,7 +91,8 @@ Both pickers, as the set switcher:
 
 | Keys | Action |
 | --- | --- |
-| `Esc` (in "Filter files…") | Clear the filter |
+| `Esc` (in "Search") | Clear the search |
 
-The set overview's filter has no keys of its own; the palette's
-"Overview: Filter Cards…" puts the cursor in it.
+The card filter has no keys of its own; the palette's "View: Search Files
+and Cards" puts the cursor in the Search box, "View: Filters…" opens the
+Filters tab and "View: Clear Filters" clears both.
