@@ -54,7 +54,7 @@ fn clamp(factor: f32) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{MAX, MIN, label, zoomed_in, zoomed_out};
 
     #[test]
     fn steps_are_ten_percent_and_clamped() {
