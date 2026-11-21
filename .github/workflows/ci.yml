@@ -56,8 +56,9 @@ jobs:
           components: clippy
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --workspace --all-targets --locked
-      # GPUI tests run on its headless test platform.
-      - run: cargo test --workspace --locked
+      # GPUI tests run on its headless test platform. Every crate's tests
+      # run, so one failure doesn't hide another's.
+      - run: cargo test --workspace --locked --no-fail-fast
       # Advisory for now: warnings show in the log but don't fail the job.
       - name: Clippy (advisory)
         continue-on-error: true
