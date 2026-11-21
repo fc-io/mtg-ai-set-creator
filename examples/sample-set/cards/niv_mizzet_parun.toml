@@ -1,0 +1,17 @@
+name = "Niv-Mizzet, Parun"
+mana_cost = "{U}{U}{U}{R}{R}{R}"
+border = "black"
+type_line = "Legendary Creature — Dragon Wizard"
+rarity = "rare"
+collector_number = "010"
+art = "art/niv_mizzet_parun.png"
+art_prompt = "A crackling red-and-blue dragon genius coiled around arcane machinery"
+artist = "Placeholder"
+rules_text = """
+Flying
+Whenever you draw a card, Niv-Mizzet, Parun deals 1 damage to any target.
+Whenever a player casts an instant or sorcery spell, you draw a card."""
+power = "5"
+toughness = "5"
+# Fields the app doesn't know are kept on save.
+watermark = "izzet"

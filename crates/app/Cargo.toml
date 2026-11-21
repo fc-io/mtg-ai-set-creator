@@ -1,0 +1,23 @@
+[package]
+name = "app"
+description = "The MTG AI Set Creator desktop app: a Zed-style shell around a set project"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "mtg-ai-set-creator"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+card.workspace = true
+futures.workspace = true
+# TOML highlighting in the card's TOML view.
+gpui-kit = { workspace = true, features = ["tree-sitter-toml"] }
+notify.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

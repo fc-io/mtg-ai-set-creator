@@ -1,0 +1,111 @@
+//! Placeholder art: an abstract gradient with soft circles in the card's
+//! colours, the same for the same seed, until real art is drawn.
+
+use std::path::Path;
+
+use image::{Rgb, RgbImage};
+
+use crate::Frame;
+
+/// The size of placeholder art: the art box's 1.37:1 at a size that reads
+/// well when scaled.
+pub const WIDTH: u32 = 548;
+pub const HEIGHT: u32 = 400;
+
+/// The two colours a frame's art leans to.
+fn palette(frame: Frame) -> ([u8; 3], [u8; 3]) {
+    match frame {
+        Frame::White => ([250, 240, 205], [170, 160, 120]),
+        Frame::Blue => ([60, 130, 210], [10, 30, 80]),
+        Frame::Black => ([90, 70, 110], [15, 10, 20]),
+        Frame::Red => ([240, 120, 50], [110, 20, 15]),
+        Frame::Green => ([110, 180, 80], [20, 60, 30]),
+        Frame::Multicolor => ([230, 190, 90], [120, 70, 30]),
+        Frame::Colorless => ([200, 200, 210], [80, 85, 95]),
+        Frame::Artifact => ([190, 180, 170], [70, 65, 60]),
+        Frame::Land => ([170, 140, 100], [60, 50, 40]),
+    }
+}
+
+/// A small deterministic generator, so `seed` picks the same picture.
+struct Rng(u64);
+
+impl Rng {
+    fn new(seed: &str) -> Self {
+        let mut hash = 0xcbf2_9ce4_8422_2325u64;
+        for byte in seed.bytes() {
+            hash = (hash ^ byte as u64).wrapping_mul(0x0100_0000_01b3);
+        }
+        Rng(hash | 1)
+    }
+
+    fn next(&mut self) -> f32 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 >> 40) as f32 / (1u64 << 24) as f32
+    }
+}
+
+fn mix(a: [u8; 3], b: [u8; 3], t: f32) -> [f32; 3] {
+    let t = t.clamp(0., 1.);
+    [0, 1, 2].map(|i| a[i] as f32 * (1. - t) + b[i] as f32 * t)
+}
+
+/// Draws placeholder art for a card of `frame`, picked by `seed`.
+pub fn placeholder(seed: &str, frame: Frame) -> RgbImage {
+    let (light, dark) = palette(frame);
+    let mut rng = Rng::new(seed);
+    let angle = rng.next() * std::f32::consts::TAU;
+    let (dx, dy) = (angle.cos(), angle.sin());
+    let circles: Vec<(f32, f32, f32, f32)> = (0..7)
+        .map(|_| {
+            (
+                rng.next() * WIDTH as f32,
+                rng.next() * HEIGHT as f32,
+                40. + rng.next() * 160.,
+                rng.next() * 0.5 - 0.15,
+            )
+        })
+        .collect();
+    RgbImage::from_fn(WIDTH, HEIGHT, |x, y| {
+        let (fx, fy) = (x as f32, y as f32);
+        let u = ((fx / WIDTH as f32 - 0.5) * dx + (fy / HEIGHT as f32 - 0.5) * dy) + 0.5;
+        let mut color = mix(light, dark, u);
+        for &(cx, cy, r, strength) in &circles {
+            let d = ((fx - cx).powi(2) + (fy - cy).powi(2)).sqrt() / r;
+            if d < 1. {
+                let glow = (1. - d * d) * strength;
+                for c in &mut color {
+                    *c += (255. - *c) * glow.max(0.) + *c * glow.min(0.);
+                }
+            }
+        }
+        // A soft vignette, as art boxes have.
+        let vx = fx / WIDTH as f32 - 0.5;
+        let vy = fy / HEIGHT as f32 - 0.5;
+        let vignette = 1. - (vx * vx + vy * vy) * 0.8;
+        Rgb(color.map(|c| (c * vignette).clamp(0., 255.) as u8))
+    })
+}
+
+/// Writes placeholder art for `frame`, picked by `seed`, as a PNG at `path`.
+pub fn write_placeholder(path: &Path, seed: &str, frame: Frame) -> anyhow::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    placeholder(seed, frame).save(path)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn same_seed_same_picture() {
+        let a = placeholder("Serra Angel", Frame::White);
+        assert_eq!(a, placeholder("Serra Angel", Frame::White));
+        assert_ne!(a, placeholder("Shivan Dragon", Frame::White));
+    }
+}

@@ -1,0 +1,322 @@
+//! One card: a `cards/*.toml` file. See `docs/card-format.md`.
+
+use serde::{Deserialize, Deserializer, Serialize};
+
+use crate::mana::{self, ManaColor};
+
+/// A card as its TOML file holds it. Every field but `name` may be left
+/// out. Fields this version doesn't know are kept in `extra` and written
+/// back after the known ones, so a newer file survives an older app.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Card {
+    /// The title, in the title bar.
+    pub name: String,
+    /// Mana symbols in braces: `{2}{W}{U}`, `{X}{R}`, `{G/W}`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mana_cost: Option<String>,
+    /// The frame colour: white, blue, black, red, green, multicolor,
+    /// colorless, artifact or land. Left out, it follows the mana cost and
+    /// type line ([`Card::frame`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    /// The outer border: black (default), white or borderless.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub border: Option<String>,
+    /// `Legendary Creature — Angel`: supertypes, types, an em dash (or
+    /// `-`), then subtypes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub type_line: Option<String>,
+    /// common, uncommon, rare, mythic or special: the set symbol's colour.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rarity: Option<String>,
+    /// The set symbol's text; the set's code when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub set_symbol: Option<String>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "string_or_number"
+    )]
+    pub collector_number: Option<String>,
+    /// The image, relative to the project folder: `art/serra_angel.png`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub art: Option<String>,
+    /// What an image generator should draw for `art`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub art_prompt: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artist: Option<String>,
+    /// Rules text; a blank line or newline starts a paragraph. Mana symbols
+    /// in braces (`{T}`, `{R}`) render as symbols.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rules_text: Option<String>,
+    /// Italic text under the rules text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flavor_text: Option<String>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "string_or_number"
+    )]
+    pub power: Option<String>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "string_or_number"
+    )]
+    pub toughness: Option<String>,
+    /// A planeswalker's starting loyalty, shown in place of P/T.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "string_or_number"
+    )]
+    pub loyalty: Option<String>,
+    /// Fields this version doesn't know, kept as they were.
+    #[serde(flatten)]
+    pub extra: toml::Table,
+}
+
+/// Accepts `power = 3` as well as `power = "*"`.
+fn string_or_number<'de, D: Deserializer<'de>>(de: D) -> Result<Option<String>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Value {
+        Text(String),
+        Int(i64),
+        Float(f64),
+    }
+    Ok(Some(match Value::deserialize(de)? {
+        Value::Text(text) => text,
+        Value::Int(int) => int.to_string(),
+        Value::Float(float) => float.to_string(),
+    }))
+}
+
+/// The frame colour of a card.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Frame {
+    White,
+    Blue,
+    Black,
+    Red,
+    Green,
+    Multicolor,
+    Colorless,
+    Artifact,
+    Land,
+}
+
+impl Frame {
+    pub const ALL: [Frame; 9] = [
+        Frame::White,
+        Frame::Blue,
+        Frame::Black,
+        Frame::Red,
+        Frame::Green,
+        Frame::Multicolor,
+        Frame::Colorless,
+        Frame::Artifact,
+        Frame::Land,
+    ];
+
+    pub fn parse(text: &str) -> Option<Frame> {
+        Some(match text.trim().to_ascii_lowercase().as_str() {
+            "white" | "w" => Frame::White,
+            "blue" | "u" => Frame::Blue,
+            "black" | "b" => Frame::Black,
+            "red" | "r" => Frame::Red,
+            "green" | "g" => Frame::Green,
+            "multicolor" | "multicolour" | "multi" | "gold" => Frame::Multicolor,
+            "colorless" | "colourless" | "c" => Frame::Colorless,
+            "artifact" => Frame::Artifact,
+            "land" => Frame::Land,
+            _ => return None,
+        })
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Frame::White => "white",
+            Frame::Blue => "blue",
+            Frame::Black => "black",
+            Frame::Red => "red",
+            Frame::Green => "green",
+            Frame::Multicolor => "multicolor",
+            Frame::Colorless => "colorless",
+            Frame::Artifact => "artifact",
+            Frame::Land => "land",
+        }
+    }
+
+    fn of_color(color: ManaColor) -> Frame {
+        match color {
+            ManaColor::White => Frame::White,
+            ManaColor::Blue => Frame::Blue,
+            ManaColor::Black => Frame::Black,
+            ManaColor::Red => Frame::Red,
+            ManaColor::Green => Frame::Green,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Border {
+    Black,
+    White,
+    Borderless,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Rarity {
+    Common,
+    Uncommon,
+    Rare,
+    Mythic,
+    Special,
+}
+
+impl Rarity {
+    pub fn parse(text: &str) -> Option<Rarity> {
+        Some(match text.trim().to_ascii_lowercase().as_str() {
+            "common" | "c" => Rarity::Common,
+            "uncommon" | "u" => Rarity::Uncommon,
+            "rare" | "r" => Rarity::Rare,
+            "mythic" | "mythic rare" | "m" => Rarity::Mythic,
+            "special" | "s" | "bonus" => Rarity::Special,
+            _ => return None,
+        })
+    }
+}
+
+impl Card {
+    /// A card named `name` with nothing else set.
+    pub fn named(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            ..Default::default()
+        }
+    }
+
+    /// Parses a card file's text.
+    pub fn from_toml(text: &str) -> Result<Card, toml::de::Error> {
+        toml::from_str(text)
+    }
+
+    /// The card as a file's text: known fields first, in schema order, then
+    /// the unknown ones.
+    pub fn to_toml(&self) -> String {
+        toml::to_string_pretty(self).expect("a card always serialises")
+    }
+
+    /// `color` if it names a frame; otherwise lands are land frames, cards
+    /// of two or more colours multicolor, of one colour that colour's, and
+    /// colourless ones artifact frames when they are artifacts.
+    pub fn frame(&self) -> Frame {
+        if let Some(frame) = self.color.as_deref().and_then(Frame::parse) {
+            return frame;
+        }
+        let types = self.type_line.as_deref().unwrap_or("").to_ascii_lowercase();
+        if types.contains("land") {
+            return Frame::Land;
+        }
+        let colors = mana::colors(self.mana_cost.as_deref().unwrap_or(""));
+        match colors.as_slice() {
+            [] if types.contains("artifact") => Frame::Artifact,
+            [] => Frame::Colorless,
+            [one] => Frame::of_color(*one),
+            _ => Frame::Multicolor,
+        }
+    }
+
+    pub fn border(&self) -> Border {
+        match self.border.as_deref().map(|b| b.trim().to_ascii_lowercase()) {
+            Some(b) if b == "white" => Border::White,
+            Some(b) if b == "borderless" || b == "none" => Border::Borderless,
+            _ => Border::Black,
+        }
+    }
+
+    pub fn rarity(&self) -> Rarity {
+        self.rarity
+            .as_deref()
+            .and_then(Rarity::parse)
+            .unwrap_or(Rarity::Common)
+    }
+
+    /// Whether the card shows a power/toughness box.
+    pub fn has_power_toughness(&self) -> bool {
+        self.power.is_some() || self.toughness.is_some()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const BOLT: &str = r#"name = "Lightning Bolt"
+mana_cost = "{R}"
+type_line = "Instant"
+rarity = "common"
+rules_text = "Lightning Bolt deals 3 damage to any target."
+"#;
+
+    #[test]
+    fn parses_and_round_trips() {
+        let card = Card::from_toml(BOLT).unwrap();
+        assert_eq!(card.name, "Lightning Bolt");
+        assert_eq!(card.frame(), Frame::Red);
+        assert_eq!(card.to_toml(), BOLT);
+        assert_eq!(Card::from_toml(&card.to_toml()).unwrap(), card);
+    }
+
+    #[test]
+    fn keeps_unknown_fields_on_save() {
+        let text = format!("{BOLT}watermark = \"izzet\"\n\n[ai]\nnotes = \"too strong?\"\n");
+        let card = Card::from_toml(&text).unwrap();
+        assert_eq!(card.extra["watermark"].as_str(), Some("izzet"));
+        let saved = card.to_toml();
+        let again = Card::from_toml(&saved).unwrap();
+        assert_eq!(again, card);
+        assert!(saved.contains("watermark = \"izzet\""));
+        assert!(saved.contains("[ai]"));
+    }
+
+    #[test]
+    fn accepts_numbers_for_power_toughness() {
+        let card = Card::from_toml("name = \"Bear\"\npower = 2\ntoughness = \"*\"\n").unwrap();
+        assert_eq!(card.power.as_deref(), Some("2"));
+        assert_eq!(card.toughness.as_deref(), Some("*"));
+        assert!(card.has_power_toughness());
+    }
+
+    #[test]
+    fn multiline_text_round_trips() {
+        let mut card = Card::named("Jace");
+        card.rules_text = Some("+2: Look at the top card.\n0: Draw three cards.".into());
+        assert_eq!(Card::from_toml(&card.to_toml()).unwrap(), card);
+    }
+
+    #[test]
+    fn derives_frames() {
+        let frame = |cost: &str, types: &str| {
+            let mut card = Card::named("x");
+            card.mana_cost = Some(cost.into());
+            card.type_line = Some(types.into());
+            card.frame()
+        };
+        assert_eq!(frame("{2}{W}{U}", "Creature"), Frame::Multicolor);
+        assert_eq!(frame("{1}", "Artifact"), Frame::Artifact);
+        assert_eq!(frame("", "Basic Land — Island"), Frame::Land);
+        assert_eq!(frame("{3}{G}{G}", "Creature — Elf"), Frame::Green);
+        assert_eq!(frame("{7}", "Creature — Eldrazi"), Frame::Colorless);
+        let mut card = Card::named("x");
+        card.color = Some("Gold".into());
+        assert_eq!(card.frame(), Frame::Multicolor);
+    }
+
+    #[test]
+    fn missing_name_is_an_error() {
+        assert!(Card::from_toml("mana_cost = \"{R}\"").is_err());
+    }
+}

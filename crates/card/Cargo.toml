@@ -1,0 +1,21 @@
+[package]
+name = "card"
+description = "The card and set model: TOML (de)serialisation, set projects and placeholder art. No GPUI."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+# Placeholder art for cards that have no image yet.
+image.workspace = true
+serde.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[[bin]]
+name = "gen-placeholder-art"
+path = "src/bin/gen_placeholder_art.rs"
