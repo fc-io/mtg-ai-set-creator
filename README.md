@@ -7,7 +7,7 @@ A set is a folder:
 
 ```
 my-set/
-├── set.toml          # name, code, targets, art style
+├── set.toml          # name, code, goals (presets: Invasion, Zendikar, …), art style
 ├── pickorder.toml    # pick order and print counts
 ├── cards/            # one card per file: serra_angel.toml, …
 ├── art/              # images named after the cards (versions: serra_angel-2.png)
