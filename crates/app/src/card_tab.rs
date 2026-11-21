@@ -362,7 +362,7 @@ impl CardTab {
         .size_full();
         let body = match &self.card {
             Some(card) => {
-                card_preview::render_card(card, &project.set, &project.root, width)
+                card_preview::render_card(card, &project.set, &project.root, width, cx)
                     .into_any_element()
             }
             None => div()

@@ -220,12 +220,27 @@ fn fit_text_size(rules: &str, flavor: &str, has_stat_box: bool) -> f32 {
     size
 }
 
-/// `base`, made smaller if `text` would be wider than `room` (both as
-/// fractions of the card's width) in bold.
-fn fit_line(text: &str, base: f32, room: f32) -> f32 {
-    let width = text.chars().count() as f32 * base * 0.6;
-    if width > room && width > 0. {
-        (base * room / width).max(base * 0.6)
+/// How wide `text` is in the card's bold face at `size`, measured from its
+/// glyphs' advances.
+fn bold_width(text: &str, size: Pixels, cx: &App) -> Pixels {
+    let system = cx.text_system();
+    let font_id = system.resolve_font(&font(CARD_FONT).bold());
+    text.chars().fold(px(0.), |width, ch| {
+        width
+            + system
+                .advance(font_id, size, ch)
+                .map(|advance| advance.width)
+                .unwrap_or(size * 0.6)
+    })
+}
+
+/// `base`, made smaller if `text` would be wider than `room` in bold, as
+/// the rules text shrinks to fit its box.
+fn fit_line(text: &str, base: Pixels, room: Pixels, cx: &App) -> Pixels {
+    // A little slack for kerning and rounding.
+    let width = bold_width(text, base, cx) * 1.04;
+    if width > room && width > px(0.) {
+        (base * (room / width)).max(base * 0.45)
     } else {
         base
     }
@@ -258,8 +273,8 @@ fn bar(palette: &Palette, w: Pixels) -> Div {
 
 /// The card, `w` wide and `w / ASPECT` tall. `root` is the project folder
 /// that `art` is relative to; the set gives the set symbol when the card
-/// has none.
-pub fn render_card(card: &Card, set: &SetMeta, root: &Path, w: Pixels) -> Div {
+/// has none. `cx` measures the title and type line, which shrink to fit.
+pub fn render_card(card: &Card, set: &SetMeta, root: &Path, w: Pixels, cx: &App) -> Div {
     let frame = card.frame();
     let palette = palette(frame);
     let h = w / ASPECT;
@@ -278,9 +293,13 @@ pub fn render_card(card: &Card, set: &SetMeta, root: &Path, w: Pixels) -> Div {
     } else {
         w * 0.042
     };
+    // The width inside a bar: the card less its border and the bar's
+    // margins and padding.
+    let bar_room = w - border * 2. - w * (0.004 + 0.025) * 2.;
 
     // Title bar: name and mana cost.
     let cost = mana::symbols(card.mana_cost.as_deref().unwrap_or(""));
+    let cost_width = w * 0.056 * cost.len() as f32;
     let title = bar(&palette, w)
         .child(
             div()
@@ -288,7 +307,7 @@ pub fn render_card(card: &Card, set: &SetMeta, root: &Path, w: Pixels) -> Div {
                 .min_w_0()
                 .overflow_hidden()
                 .whitespace_nowrap()
-                .text_size(w * fit_line(&card.name, 0.054, 0.86 - cost.len() as f32 * 0.056))
+                .text_size(fit_line(&card.name, w * 0.054, bar_room - cost_width - w * 0.01, cx))
                 .font_weight(FontWeight::BOLD)
                 .child(card.name.clone()),
         )
@@ -339,6 +358,7 @@ pub fn render_card(card: &Card, set: &SetMeta, root: &Path, w: Pixels) -> Div {
         .clone()
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| set.code.clone());
+    let symbol_width = bold_width(&symbol_text, w * 0.03, cx) + w * (0.024 + 0.006);
     let type_line = bar(&palette, w)
         .child(
             div()
@@ -346,10 +366,11 @@ pub fn render_card(card: &Card, set: &SetMeta, root: &Path, w: Pixels) -> Div {
                 .min_w_0()
                 .overflow_hidden()
                 .whitespace_nowrap()
-                .text_size(w * fit_line(
+                .text_size(fit_line(
                     card.type_line.as_deref().unwrap_or(""),
-                    0.046,
-                    0.86 - symbol_text.len() as f32 * 0.026,
+                    w * 0.046,
+                    bar_room - symbol_width - w * 0.015,
+                    cx,
                 ))
                 .font_weight(FontWeight::BOLD)
                 .child(card.type_line.clone().unwrap_or_default()),
