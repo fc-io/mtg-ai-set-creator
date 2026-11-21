@@ -39,6 +39,8 @@ pub enum OverviewEvent {
     Renumber,
     /// Ask the agent for cards for the biggest skeleton gaps.
     FillGaps,
+    /// Generate art for every card without any (after a confirmation).
+    MissingArt,
     /// Open the Pick Order tab (creating `pickorder.toml` if need be).
     PickOrder,
     /// Write the print PDF.

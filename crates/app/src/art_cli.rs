@@ -1,19 +1,30 @@
-//! `mtg-ai-set-creator generate-art <set-dir> <card.toml> [n]`: new
-//! versions of a card's art from the art backend the app would pick
-//! (`MTG_ART`; `docs/art.md`), without a window. The images are written as
-//! the next free `art/<card>-<n>.png`; the card keeps its art.
+//! `mtg-ai-set-creator generate-art`: new versions of cards' art from the
+//! art backend the app would pick (`MTG_ART`; `docs/art.md`), without a
+//! window. The images are written as the next free `art/<card>-<n>.png`.
+//!
+//! - `generate-art <set-dir> <card.toml> [n]`: `n` images of one card,
+//!   which keeps its art;
+//! - `generate-art <set-dir> --missing [--dry-run] [--parallel N]`: one
+//!   image for every card without art (`card::art_missing`), `N` at a time
+//!   ([`crate::art::batch`]); each new image becomes its card's art.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Instant;
 
-use card::{Card, art_versions, project};
+use card::{Card, art_missing, art_versions, project};
 
-pub const USAGE: &str = "generate-art <set-dir> <card.toml> [n]";
+use crate::art::batch::{self, Batch, BatchItem, Status};
+use crate::art::{ArtBackend, write_image};
+
+pub const USAGE: &str =
+    "generate-art <set-dir> <card.toml> [n] | generate-art <set-dir> --missing [--dry-run] [--parallel N]";
 
 /// Runs the subcommand with the arguments after `generate-art`, and exits
 /// on failure.
 pub fn run(args: &[String]) {
-    if let Err(err) = try_run(args) {
+    let result = if args.iter().any(|arg| arg == "--missing") { run_missing(args) } else { try_run(args) };
+    if let Err(err) = result {
         eprintln!("generate-art: {err:#}");
         std::process::exit(1);
     }
@@ -43,19 +54,105 @@ fn try_run(args: &[String]) -> anyhow::Result<()> {
     let first = art_versions::next_card_version(&root, &card);
     for (number, image) in (first..).zip(&images) {
         let target = art_versions::numbered_path(&base, number, "png");
-        write(&root.join(&target), &image.bytes)?;
+        write_image(&root.join(&target), &image.bytes)?;
         println!("{target}");
     }
     eprintln!("{} in {:.1} s", images.len(), started.elapsed().as_secs_f32());
     Ok(())
 }
 
-fn write(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
+/// `--missing`: art for every card without any.
+fn run_missing(args: &[String]) -> anyhow::Result<()> {
+    let mut root = None;
+    let mut dry_run = false;
+    let mut parallel = batch::parallel_from_env();
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--missing" => {}
+            "--dry-run" => dry_run = true,
+            "--parallel" => {
+                parallel = args
+                    .next()
+                    .and_then(|n| n.parse().ok())
+                    .filter(|n| (1..=batch::MAX_PARALLEL).contains(n))
+                    .ok_or_else(|| anyhow::anyhow!("--parallel is 1 to {}", batch::MAX_PARALLEL))?;
+            }
+            other if root.is_none() && !other.starts_with("--") => root = Some(PathBuf::from(other)),
+            _ => anyhow::bail!("usage: mtg-ai-set-creator {USAGE}"),
+        }
     }
-    let partial = path.with_extension("png.partial");
-    std::fs::write(&partial, bytes)?;
-    std::fs::rename(&partial, path)?;
+    let root = root.ok_or_else(|| anyhow::anyhow!("usage: mtg-ai-set-creator {USAGE}"))?;
+    let set = project::load_set(&root)?;
+    let missing = art_missing::cards_without_art(&root);
+    let backend = crate::art::choose_backend();
+    let estimate = batch::estimate(missing.len(), backend.seconds_per_image(), parallel);
+    eprintln!(
+        "{} card{} without art; {} with {}, {} at a time, {}",
+        missing.len(),
+        if missing.len() == 1 { "" } else { "s" },
+        if dry_run { "would draw one image each" } else { "drawing one image each" },
+        backend.name(),
+        parallel,
+        batch::describe_duration(estimate),
+    );
+    for item in &missing {
+        let file = item.path.strip_prefix(&root).unwrap_or(&item.path).display();
+        let note =
+            if item.has_prompt { "" } else { " (no art_prompt: drawn from its name, type line and flavor text)" };
+        println!("{file}\t{}{note}", item.name);
+    }
+    if dry_run || missing.is_empty() {
+        return Ok(());
+    }
+
+    let started = Instant::now();
+    let mut batch = Batch::new(missing, parallel);
+    let total = batch.items.len();
+    let job = |item: &BatchItem| draw(backend.clone(), root.clone(), set.clone(), item.card.clone());
+    futures::executor::block_on(batch::run_all(&mut batch, job, |batch, ix| {
+        let item = &batch.items[ix];
+        let finished = total - batch.counts().pending - batch.counts().running;
+        match &item.status {
+            Status::Done(art) => eprintln!("[{finished}/{total}] {}: {art}", item.name),
+            Status::Failed(err) => eprintln!("[{finished}/{total}] {} failed: {err}", item.name),
+            _ => {}
+        }
+    }));
+    let counts = batch.counts();
+    eprintln!("{} done, {} failed in {:.1} s", counts.done, counts.failed, started.elapsed().as_secs_f32());
+    if counts.failed > 0 {
+        anyhow::bail!("{} card{} got no art", counts.failed, if counts.failed == 1 { "" } else { "s" });
+    }
     Ok(())
+}
+
+/// Draws one image for the card at `path`, writes it as its next version
+/// and makes it the card's art (shown and printed); returns its path.
+async fn draw(
+    backend: Arc<dyn ArtBackend>,
+    root: PathBuf,
+    set: card::SetMeta,
+    path: PathBuf,
+) -> Result<String, String> {
+    let card = read_card(&path).map_err(|err| format!("{err:#}"))?;
+    let images =
+        backend.generate(crate::art::prompt::request(&card, &set, 1)).await.map_err(|err| format!("{err:#}"))?;
+    let image = images.first().ok_or("the art backend sent no images")?;
+    adopt(&root, &path, &image.bytes).map_err(|err| format!("{err:#}"))
+}
+
+fn read_card(path: &Path) -> anyhow::Result<Card> {
+    Ok(Card::from_toml(&std::fs::read_to_string(path)?)?)
+}
+
+/// Writes `bytes` as the next version of the card at `path` and points
+/// the card at it.
+fn adopt(root: &Path, path: &Path, bytes: &[u8]) -> anyhow::Result<String> {
+    let text = std::fs::read_to_string(path)?;
+    let card = Card::from_toml(&text)?;
+    let target = art_versions::card_version_path(root, &card, art_versions::next_card_version(root, &card));
+    write_image(&root.join(&target), bytes)?;
+    project::atomic_write(path, &art_versions::adopt_art_text(root, &text, &target)?)?;
+    Ok(target)
 }

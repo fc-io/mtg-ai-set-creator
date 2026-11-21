@@ -4,6 +4,8 @@
 //! folder, so files changed outside the app (or by the agent) show at once.
 
 mod archive;
+mod art_batch;
+mod art_batch_view;
 mod art_jobs;
 mod card_commands;
 mod export;
@@ -36,6 +38,7 @@ use crate::project::{self, Entry, Project};
 use crate::set_overview::{OverviewEvent, SetOverview};
 
 pub use archive::OpenArchive;
+pub use art_batch::GenerateMissingArt;
 pub use export::{ExportCardImages, ExportCockatrice};
 pub use new_set::{EjectTemplate, NewSet};
 pub use palette::{
@@ -159,6 +162,8 @@ pub struct Workspace {
     art_backend: Arc<dyn crate::art::ArtBackend>,
     art_jobs: Vec<art_jobs::ArtJob>,
     next_art_job: usize,
+    /// "Generate Art for Cards Without Art…" ([`art_batch`]).
+    batch: art_batch::BatchState,
     /// The set's history ([`history`]) and the pending idle commit.
     history: Option<history::SharedHistory>,
     history_idle: Option<Task<()>>,
@@ -214,6 +219,7 @@ impl Workspace {
             art_backend,
             art_jobs: Vec::new(),
             next_art_job: 0,
+            batch: Default::default(),
             history: None,
             history_idle: None,
             history_first_change: None,
@@ -343,6 +349,7 @@ impl Workspace {
                 }
                 OverviewEvent::Renumber => this.renumber_cards(window, cx),
                 OverviewEvent::FillGaps => this.fill_skeleton_gaps(window, cx),
+                OverviewEvent::MissingArt => this.open_missing_art(cx),
                 OverviewEvent::PickOrder => this.open_pick_order(window, cx),
                 OverviewEvent::Print => this.print(&Print, window, cx),
                 OverviewEvent::Goals(edit, resolved) => this.edit_goals(edit, resolved, window, cx),

@@ -1,0 +1,253 @@
+//! "Generate Art for Cards Without Art…": one image for every card with no
+//! real art (`card::art_missing`), after a confirmation ([`Confirm`]: how
+//! many, the backend, the time it takes, and what to do about cards with no
+//! `art_prompt`). The queue ([`crate::art::batch::Batch`]) runs as ordinary
+//! art jobs ([`super::art_jobs`]), `parallel` at a time, so each card's tab
+//! shows its pending tile and each finished image is written, made the
+//! card's art and committed to the history on its own, as a single
+//! "Generate art" is. The status bar shows the progress ("Art 3/12 ·
+//! Counterspell…"), and a click on it opens the batch's panel: every card
+//! with its result, Cancel all and Retry failed. The batch belongs to the
+//! workspace, so it keeps running across tabs; switching sets cancels it
+//! with a notice, as it does the other jobs.
+
+use std::collections::HashMap;
+
+use card::art_missing::{self, MissingArt};
+use gpui_kit::*;
+
+use super::Workspace;
+use crate::art::batch::{self, Batch};
+
+actions!(workspace, [GenerateMissingArt]);
+
+/// What to do about cards without an `art_prompt`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PromptChoice {
+    /// Ask the agent to write them all in one request first.
+    Agent,
+    /// Draw from the card's name, type line and flavor text.
+    FromCard,
+    /// Leave those cards out.
+    Skip,
+}
+
+/// The confirmation before a batch starts.
+pub struct Confirm {
+    pub missing: Vec<MissingArt>,
+    pub parallel: usize,
+    pub prompts: PromptChoice,
+}
+
+impl Confirm {
+    pub fn without_prompt(&self) -> usize {
+        self.missing.iter().filter(|item| !item.has_prompt).count()
+    }
+
+    /// How many images the batch will draw.
+    pub fn images(&self) -> usize {
+        match self.prompts {
+            PromptChoice::Skip => self.missing.len() - self.without_prompt(),
+            _ => self.missing.len(),
+        }
+    }
+}
+
+/// A batch on its way, or finished and not yet dismissed.
+pub struct Running {
+    pub batch: Batch,
+    /// Art job id → the batch item it draws.
+    jobs: HashMap<usize, usize>,
+    /// Waiting for the agent's art prompts before drawing.
+    pub waiting_for_agent: bool,
+    /// The cards left out for having no `art_prompt`.
+    pub skipped: Vec<String>,
+    pub panel_open: bool,
+    _agent_watch: Option<Subscription>,
+}
+
+#[derive(Default)]
+pub struct BatchState {
+    pub confirm: Option<Confirm>,
+    pub run: Option<Running>,
+}
+
+impl Workspace {
+    /// Opens the confirmation (or, while a batch runs, its panel).
+    pub(super) fn open_missing_art(&mut self, cx: &mut Context<Self>) {
+        self.write_all(cx);
+        if let Some(run) = self.batch.run.as_mut().filter(|run| !run.batch.is_finished() || run.waiting_for_agent) {
+            run.panel_open = true;
+            cx.notify();
+            return;
+        }
+        let missing = art_missing::cards_without_art(&self.root(cx));
+        let parallel = self.batch.run.as_ref().map_or_else(batch::parallel_from_env, |run| run.batch.parallel);
+        let prompts =
+            if missing.iter().any(|item| !item.has_prompt) { PromptChoice::Agent } else { PromptChoice::FromCard };
+        self.batch.confirm = Some(Confirm { missing, parallel, prompts });
+        cx.notify();
+    }
+
+    /// Starts the batch the confirmation describes.
+    pub(super) fn start_missing_art(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(confirm) = self.batch.confirm.take() else { return };
+        let ask_agent = confirm.prompts == PromptChoice::Agent && confirm.without_prompt() > 0;
+        if ask_agent && self.agent.read(cx).is_busy() {
+            self.notice = Some("The agent is busy; generate the art when it has answered".into());
+            self.batch.confirm = Some(confirm);
+            cx.notify();
+            return;
+        }
+        let (items, skipped): (Vec<MissingArt>, Vec<MissingArt>) =
+            confirm.missing.iter().cloned().partition(|item| item.has_prompt || confirm.prompts != PromptChoice::Skip);
+        if items.is_empty() {
+            self.notice = Some("No cards to draw".into());
+            cx.notify();
+            return;
+        }
+        let mut run = Running {
+            batch: Batch::new(items, confirm.parallel),
+            jobs: HashMap::new(),
+            waiting_for_agent: ask_agent,
+            skipped: skipped.into_iter().map(|item| item.name).collect(),
+            panel_open: false,
+            _agent_watch: None,
+        };
+        if ask_agent {
+            let root = self.root(cx);
+            let cards: Vec<String> = confirm
+                .missing
+                .iter()
+                .filter(|item| !item.has_prompt)
+                .map(|item| {
+                    format!("{} ({})", item.path.strip_prefix(&root).unwrap_or(&item.path).display(), item.name)
+                })
+                .collect();
+            let prompt = format!(
+                "Write an art_prompt for each of these cards, as update_card actions that change only the \
+                 art_prompt line: {}. One clear scene each, a sentence or two, fitting the card and the set's \
+                 art_style; nothing written in the picture. Don't generate art: the art batch starts when you're done.",
+                cards.join(", ")
+            );
+            run._agent_watch = Some(cx.observe_in(&self.agent, window, |this, agent, window, cx| {
+                if !agent.read(cx).is_busy() {
+                    this.agent_prompts_written(window, cx);
+                }
+            }));
+            self.right_open = true;
+            self.agent.update(cx, |agent, cx| agent.ask(&prompt, window, cx));
+            // After the agent has sent it: if it didn't, draw anyway.
+            cx.defer_in(window, |this, window, cx| {
+                if !this.agent.read(cx).is_busy() {
+                    this.agent_prompts_written(window, cx);
+                }
+            });
+        }
+        self.batch.run = Some(run);
+        self.pump_batch(window, cx);
+    }
+
+    fn agent_prompts_written(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(run) = self.batch.run.as_mut().filter(|run| run.waiting_for_agent) else { return };
+        run.waiting_for_agent = false;
+        run._agent_watch = None;
+        self.pump_batch(window, cx);
+    }
+
+    /// Starts items while fewer than `parallel` draw.
+    fn pump_batch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        loop {
+            let Some(run) = self.batch.run.as_mut().filter(|run| !run.waiting_for_agent) else { break };
+            let Some(ix) = run.batch.start_next() else { break };
+            let path = run.batch.items[ix].card.clone();
+            let started = self.generate_art(&path, 1, window, cx);
+            let Some(run) = self.batch.run.as_mut() else { break };
+            match started {
+                Ok(job) => {
+                    run.jobs.insert(job, ix);
+                }
+                Err(err) => run.batch.finish(ix, Err(format!("{err:#}"))),
+            }
+        }
+        if let Some(run) = &self.batch.run
+            && run.batch.is_finished()
+            && !run.waiting_for_agent
+        {
+            let mut notice = run.batch.status_line();
+            if !run.skipped.is_empty() {
+                notice.push_str(&format!(", {} skipped (no art_prompt)", run.skipped.len()));
+            }
+            self.notice = Some(notice.into());
+        }
+        cx.notify();
+    }
+
+    /// Told by [`super::art_jobs`] when a job ends: its first image, its
+    /// error, or `None` when it was cancelled. Returns whether the job
+    /// was the batch's.
+    pub(super) fn batch_job_ended(
+        &mut self,
+        job: usize,
+        result: Option<Result<String, String>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(run) = self.batch.run.as_mut() else { return false };
+        let Some(ix) = run.jobs.remove(&job) else { return false };
+        match result {
+            Some(result) => run.batch.finish(ix, result),
+            None => run.batch.cancel(ix),
+        }
+        // Defer, so the job that ended is gone before the next starts.
+        cx.defer_in(window, |this, window, cx| this.pump_batch(window, cx));
+        true
+    }
+
+    pub(super) fn cancel_batch(&mut self, cx: &mut Context<Self>) {
+        let Some(run) = self.batch.run.as_mut() else { return };
+        let running = run.batch.cancel_all();
+        run.waiting_for_agent = false;
+        run._agent_watch = None;
+        let jobs: Vec<usize> = run.jobs.iter().filter(|(_, ix)| running.contains(ix)).map(|(job, _)| *job).collect();
+        run.jobs.clear();
+        self.art_jobs.retain(|job| !jobs.contains(&job.id));
+        self.notice = Some(run.batch.status_line().into());
+        self.sync_art_jobs(cx);
+        cx.notify();
+    }
+
+    pub(super) fn retry_batch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(run) = self.batch.run.as_mut() {
+            run.batch.retry_failed();
+        }
+        self.pump_batch(window, cx);
+    }
+
+    /// Hides the panel; a finished batch is dismissed.
+    pub(super) fn close_batch_panel(&mut self, cx: &mut Context<Self>) {
+        match &mut self.batch.run {
+            Some(run) if run.batch.is_finished() && !run.waiting_for_agent => self.batch.run = None,
+            Some(run) => run.panel_open = false,
+            None => {}
+        }
+        cx.notify();
+    }
+
+    /// Stops the batch for a set switch; says how many cards weren't drawn.
+    pub(super) fn stop_batch(&mut self) -> Option<String> {
+        self.batch.confirm = None;
+        let run = self.batch.run.take()?;
+        let counts = run.batch.counts();
+        let left = counts.pending + counts.running;
+        (left > 0 || run.waiting_for_agent).then(|| {
+            let left = left.max(1);
+            format!("the art batch ({left} card{} not drawn)", if left == 1 { "" } else { "s" })
+        })
+    }
+
+    /// The art jobs the batch is running.
+    pub(super) fn batch_jobs(&self) -> usize {
+        self.batch.run.as_ref().map_or(0, |run| run.jobs.len())
+    }
+}

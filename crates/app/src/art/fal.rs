@@ -59,6 +59,10 @@ impl ArtBackend for FalBackend {
         &self.name
     }
 
+    fn seconds_per_image(&self) -> u32 {
+        10
+    }
+
     fn generate(&self, request: ArtRequest) -> BoxFuture<'static, anyhow::Result<Vec<GeneratedImage>>> {
         let url = format!("https://fal.run/{}", self.model);
         let body = body(&request);

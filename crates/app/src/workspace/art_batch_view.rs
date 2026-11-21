@@ -1,0 +1,360 @@
+//! Draws "Generate Art for Cards Without Art…" ([`super::art_batch`]): the
+//! confirmation over the window, the progress in the status bar, and the
+//! batch's panel above the status bar.
+
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::*;
+
+use super::Workspace;
+use super::art_batch::PromptChoice;
+use crate::art::batch::{self, Status};
+use crate::theme;
+
+/// The cards the confirmation names before "and N more".
+const LISTED: usize = 8;
+
+impl Workspace {
+    pub(super) fn render_batch_confirm(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
+        let confirm = self.batch.confirm.as_ref()?;
+        let colors = theme::colors(cx);
+        let button = |id: &'static str, label: String, primary: bool| {
+            div()
+                .id(id)
+                .px_3()
+                .py_1()
+                .rounded(px(4.))
+                .border_1()
+                .border_color(if primary { colors.border_focused } else { colors.border })
+                .bg(if primary { colors.ghost_element_selected } else { colors.element_background })
+                .text_color(colors.text)
+                .hover(|el| el.bg(colors.ghost_element_hover))
+                .cursor_pointer()
+                .child(label)
+        };
+        let muted = |text: String| div().text_color(colors.text_muted).child(text);
+        let count = confirm.missing.len();
+        let images = confirm.images();
+        let without_prompt = confirm.without_prompt();
+        let seconds = self.art_backend.seconds_per_image();
+        let estimate = batch::describe_duration(batch::estimate(images, seconds, confirm.parallel));
+
+        let mut names: Vec<String> = confirm
+            .missing
+            .iter()
+            .take(LISTED)
+            .map(|item| if item.has_prompt { item.name.clone() } else { format!("{} (no art_prompt)", item.name) })
+            .collect();
+        if count > LISTED {
+            names.push(format!("and {} more", count - LISTED));
+        }
+        let choice = |id: &'static str, choice: PromptChoice, label: String| {
+            let on = confirm.prompts == choice;
+            div()
+                .id(id)
+                .flex()
+                .flex_row()
+                .gap_2()
+                .px_2()
+                .py_0p5()
+                .rounded(px(4.))
+                .when(on, |el| el.bg(colors.ghost_element_selected))
+                .hover(|el| el.bg(colors.ghost_element_hover))
+                .cursor_pointer()
+                .text_color(if on { colors.text } else { colors.text_muted })
+                .child(if on { "◉" } else { "○" })
+                .child(label)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if let Some(confirm) = &mut this.batch.confirm {
+                        confirm.prompts = choice;
+                    }
+                    cx.notify();
+                }))
+        };
+        let step = |id: &'static str, label: &'static str, delta: isize| {
+            div()
+                .id(id)
+                .px_1p5()
+                .rounded(px(4.))
+                .border_1()
+                .border_color(colors.border)
+                .hover(|el| el.bg(colors.ghost_element_hover))
+                .cursor_pointer()
+                .child(label)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if let Some(confirm) = &mut this.batch.confirm {
+                        confirm.parallel = confirm.parallel.saturating_add_signed(delta).clamp(1, batch::MAX_PARALLEL);
+                    }
+                    cx.notify();
+                }))
+        };
+
+        let body = div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .p_4()
+            .child(
+                div().text_size(px(16.)).font_weight(FontWeight::SEMIBOLD).child("Generate Art for Cards Without Art"),
+            )
+            .when(count == 0, |el| {
+                el.child(muted("Every card has art: none is left with only placeholder art or none at all.".into()))
+            })
+            .when(count > 0, |el| {
+                el.child(div().child(format!(
+                    "{count} card{} without art (none, or only placeholder art):",
+                    if count == 1 { "" } else { "s" }
+                )))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .pl_3()
+                        .text_color(colors.text_muted)
+                        .children(names.into_iter().map(|name| div().child(format!("· {name}")))),
+                )
+                .child(muted(format!("One image each with {}.", self.art_backend.name())))
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_2()
+                        .text_color(colors.text_muted)
+                        .child("At once:")
+                        .child(step("batch-fewer", "−", -1))
+                        .child(div().text_color(colors.text).child(confirm.parallel.to_string()))
+                        .child(step("batch-more", "+", 1))
+                        .child(format!(
+                            "· {images} image{}, {estimate} (≈{seconds} s an image)",
+                            if images == 1 { "" } else { "s" }
+                        )),
+                )
+                .when(without_prompt > 0, |el| {
+                    el.child(div().child(format!(
+                        "{without_prompt} of them ha{} no art_prompt:",
+                        if without_prompt == 1 { "s" } else { "ve" }
+                    )))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .child(choice(
+                                "batch-prompts-agent",
+                                PromptChoice::Agent,
+                                "Ask the agent to write them first, in one request (recommended)".into(),
+                            ))
+                            .child(choice(
+                                "batch-prompts-card",
+                                PromptChoice::FromCard,
+                                "Draw from the name, type line and flavor text".into(),
+                            ))
+                            .child(choice("batch-prompts-skip", PromptChoice::Skip, "Skip them".into())),
+                    )
+                })
+                .child(muted(
+                    "Each image is a new version, the card's art (shown and printed), and one step in the history."
+                        .into(),
+                ))
+            });
+        let buttons = div()
+            .flex()
+            .flex_row()
+            .justify_end()
+            .gap_2()
+            .px_4()
+            .py_3()
+            .border_t_1()
+            .border_color(colors.border_variant)
+            .child(
+                button("batch-cancel", if count == 0 { "Close".into() } else { "Cancel".into() }, count == 0).on_click(
+                    cx.listener(|this, _, _, cx| {
+                        this.batch.confirm = None;
+                        cx.notify();
+                    }),
+                ),
+            )
+            .when(images > 0, |el| {
+                el.child(
+                    button(
+                        "batch-start",
+                        format!("Generate {images} image{}", if images == 1 { "" } else { "s" }),
+                        true,
+                    )
+                    .on_click(cx.listener(|this, _, window, cx| this.start_missing_art(window, cx))),
+                )
+            });
+        Some(
+            div()
+                .id("batch-confirm-backdrop")
+                .absolute()
+                .inset_0()
+                .flex()
+                .flex_col()
+                .items_center()
+                .pt(px(80.))
+                .bg(hsla(0., 0., 0., 0.35))
+                .occlude()
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, _, _, cx| {
+                        this.batch.confirm = None;
+                        cx.notify();
+                    }),
+                )
+                .child(
+                    div()
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .w(px(520.))
+                        .flex()
+                        .flex_col()
+                        .bg(colors.panel_background)
+                        .border_1()
+                        .border_color(colors.border)
+                        .rounded(px(8.))
+                        .shadow_lg()
+                        .text_size(theme::TEXT_UI_SIZE)
+                        .text_color(colors.text)
+                        .child(body)
+                        .child(buttons),
+                ),
+        )
+    }
+
+    /// The batch's progress for the status bar; a click opens its panel.
+    pub(super) fn render_batch_status(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
+        let run = self.batch.run.as_ref()?;
+        let colors = theme::colors(cx);
+        let label = if run.waiting_for_agent {
+            "Art: the agent is writing prompts…".to_string()
+        } else {
+            run.batch.status_line()
+        };
+        let failed = run.batch.counts().failed > 0;
+        Some(
+            div()
+                .id("batch-status")
+                .px_1p5()
+                .rounded(px(4.))
+                .whitespace_nowrap()
+                .text_color(if failed { colors.error } else { colors.text })
+                .when(run.panel_open, |el| el.bg(colors.ghost_element_selected))
+                .hover(|el| el.bg(colors.ghost_element_hover))
+                .cursor_pointer()
+                .on_click(cx.listener(|this, _, _, cx| {
+                    if let Some(run) = &mut this.batch.run {
+                        run.panel_open = !run.panel_open;
+                    }
+                    cx.notify();
+                }))
+                .child(label),
+        )
+    }
+
+    /// Every card of the batch with its result, Cancel all and Retry.
+    pub(super) fn render_batch_panel(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
+        let run = self.batch.run.as_ref().filter(|run| run.panel_open)?;
+        let colors = theme::colors(cx);
+        let counts = run.batch.counts();
+        let finished = run.batch.is_finished() && !run.waiting_for_agent;
+        let button = |id: &'static str, label: String| {
+            div()
+                .id(id)
+                .px_2()
+                .rounded(px(4.))
+                .border_1()
+                .border_color(colors.border)
+                .bg(colors.element_background)
+                .hover(|el| el.bg(colors.ghost_element_hover))
+                .cursor_pointer()
+                .child(label)
+        };
+        let rows = run.batch.items.iter().enumerate().map(|(ix, item)| {
+            let (mark, detail, color) = match &item.status {
+                Status::Pending if run.waiting_for_agent => {
+                    ("·", "waiting for its prompt".to_string(), colors.text_placeholder)
+                }
+                Status::Pending => ("·", "waiting".to_string(), colors.text_placeholder),
+                Status::Running => ("◌", "drawing…".to_string(), colors.text_accent),
+                Status::Done(art) => ("✓", art.clone(), colors.text_muted),
+                Status::Failed(err) => ("✕", err.clone(), colors.error),
+                Status::Cancelled => ("–", "cancelled".to_string(), colors.text_placeholder),
+            };
+            let path = item.card.clone();
+            div()
+                .id(("batch-item", ix))
+                .flex()
+                .flex_row()
+                .gap_2()
+                .px_3()
+                .py_0p5()
+                .hover(|el| el.bg(colors.ghost_element_hover))
+                .cursor_pointer()
+                .on_click(cx.listener(move |this, _, window, cx| this.open_path(path.clone(), window, cx)))
+                .child(div().w(px(12.)).flex_none().text_color(color).child(mark))
+                .child(div().flex_none().text_color(colors.text).child(item.name.clone()))
+                .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_color(color).child(detail))
+        });
+        Some(
+            div()
+                .absolute()
+                .right(px(8.))
+                .bottom(px(30.))
+                .w(px(420.))
+                .max_h(px(420.))
+                .flex()
+                .flex_col()
+                .bg(colors.panel_background)
+                .border_1()
+                .border_color(colors.border)
+                .rounded(px(8.))
+                .shadow_lg()
+                .occlude()
+                .text_size(theme::TEXT_UI_SM_SIZE)
+                .text_color(colors.text)
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_2()
+                        .px_3()
+                        .py_2()
+                        .border_b_1()
+                        .border_color(colors.border_variant)
+                        .child(div().flex_1().font_weight(FontWeight::SEMIBOLD).child(format!(
+                            "Art for cards without art · {} of {}",
+                            counts.done,
+                            run.batch.items.len()
+                        )))
+                        .when(!finished, |el| {
+                            el.child(
+                                button("batch-cancel-all", "Cancel all".into())
+                                    .on_click(cx.listener(|this, _, _, cx| this.cancel_batch(cx))),
+                            )
+                        })
+                        .when(counts.failed + counts.cancelled > 0 && !run.waiting_for_agent, |el| {
+                            el.child(
+                                button("batch-retry", format!("Retry {}", counts.failed + counts.cancelled))
+                                    .on_click(cx.listener(|this, _, window, cx| this.retry_batch(window, cx))),
+                            )
+                        })
+                        .child(
+                            button("batch-close", if finished { "Done".into() } else { "Hide".into() })
+                                .on_click(cx.listener(|this, _, _, cx| this.close_batch_panel(cx))),
+                        ),
+                )
+                .child(div().id("batch-items").flex().flex_col().py_1().overflow_y_scroll().children(rows))
+                .when(!run.skipped.is_empty(), |el| {
+                    el.child(
+                        div()
+                            .px_3()
+                            .py_1()
+                            .border_t_1()
+                            .border_color(colors.border_variant)
+                            .text_color(colors.text_placeholder)
+                            .child(format!("Skipped (no art_prompt): {}", run.skipped.join(", "))),
+                    )
+                }),
+        )
+    }
+}

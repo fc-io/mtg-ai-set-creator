@@ -8,7 +8,8 @@
 //! card images (and the database pointing at them), `mtg-ai-set-creator
 //! print <set-dir>` the print PDF in pick order ([`print_cli`]),
 //! `mtg-ai-set-creator generate-art <set-dir> <card.toml> [n]` new versions
-//! of a card's art ([`art_cli`]), `mtg-ai-set-creator init <dir> [--name <name>] [--code <code>]` a new
+//! of a card's art and `generate-art <set-dir> --missing` art for every card
+//! without any ([`art_cli`]), `mtg-ai-set-creator init <dir> [--name <name>] [--code <code>]` a new
 //! set project with the default card template in `<dir>/template/`.
 
 mod agent;

@@ -73,6 +73,10 @@ impl ArtBackend for MfluxBackend {
         &self.name
     }
 
+    fn seconds_per_image(&self) -> u32 {
+        60
+    }
+
     fn generate(&self, request: ArtRequest) -> BoxFuture<'static, anyhow::Result<Vec<GeneratedImage>>> {
         let (bin, model, steps) = (self.bin.clone(), self.model.clone(), self.steps);
         async move {

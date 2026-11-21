@@ -20,6 +20,10 @@ impl ArtBackend for PlaceholderBackend {
         "Placeholder (no AI)"
     }
 
+    fn seconds_per_image(&self) -> u32 {
+        1
+    }
+
     fn generate(&self, request: ArtRequest) -> BoxFuture<'static, anyhow::Result<Vec<GeneratedImage>>> {
         async move {
             // A moment's wait, so the pending tiles show as they would.

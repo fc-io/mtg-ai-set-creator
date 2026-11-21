@@ -65,6 +65,7 @@ pub static COMMANDS: &[Command] = &[
     command("Set: Export Card Images", When::Always, || Box::new(ExportCardImages)),
     command("Set: Renumber Cards by Colour", When::Always, || Box::new(RenumberCards)),
     command("Set: Fill Skeleton Gaps (Agent)", When::Always, || Box::new(FillSkeletonGaps)),
+    command("Set: Generate Art for Cards Without Art…", When::Always, || Box::new(GenerateMissingArt)),
     command("Set: History…", When::Always, || Box::new(OpenHistory)),
     command("Set: Archive…", When::Always, || Box::new(OpenArchive)),
     command("Set: Copy Default Card Template into Set", When::Always, || Box::new(EjectTemplate)),

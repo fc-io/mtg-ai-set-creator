@@ -10,6 +10,7 @@
 //! gradients ([`placeholder`]), picked by [`choose_backend`].
 //! What they are told is [`prompt::art_prompt`]. `docs/art.md` has the details.
 
+pub mod batch;
 pub mod codex;
 pub mod fal;
 pub mod keys;
@@ -51,6 +52,22 @@ pub trait ArtBackend: Send + Sync + 'static {
     /// Draws `request.n` images. Runs off the main thread; dropping the
     /// future cancels it.
     fn generate(&self, request: ArtRequest) -> BoxFuture<'static, anyhow::Result<Vec<GeneratedImage>>>;
+
+    /// About how long one image takes, for a batch's estimate.
+    fn seconds_per_image(&self) -> u32 {
+        30
+    }
+}
+
+/// Writes an image at `path`, through a temporary file so the watcher never
+/// sees half an image.
+pub fn write_image(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let partial = path.with_extension("png.partial");
+    std::fs::write(&partial, bytes)?;
+    std::fs::rename(&partial, path)
 }
 
 /// The backend to use: `MTG_ART` (`openai`, `fal`, `codex`, `mflux` or

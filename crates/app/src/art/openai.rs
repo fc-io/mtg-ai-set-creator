@@ -82,6 +82,10 @@ impl ArtBackend for OpenAiBackend {
         &self.name
     }
 
+    fn seconds_per_image(&self) -> u32 {
+        20
+    }
+
     fn generate(&self, request: ArtRequest) -> BoxFuture<'static, anyhow::Result<Vec<GeneratedImage>>> {
         let body = body(&self.model, &self.quality, &request);
         async move {

@@ -100,12 +100,14 @@ impl Workspace {
     /// What closing the set will stop, for the status bar.
     pub(super) fn stop_jobs(&mut self, cx: &mut Context<Self>) -> Option<String> {
         let agent = self.agent.read(cx).is_busy();
-        let art = self.running_art_jobs();
+        let art = self.running_art_jobs() - self.batch_jobs();
+        let batch = self.stop_batch();
         self.art_jobs.clear();
         let mut stopped = Vec::new();
         if agent {
             stopped.push("the agent's reply".to_string());
         }
+        stopped.extend(batch);
         if art > 0 {
             stopped.push(format!("{art} art job{}", if art == 1 { "" } else { "s" }));
         }

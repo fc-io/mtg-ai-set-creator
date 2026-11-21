@@ -1,0 +1,209 @@
+//! A batch of art jobs, one image per card: "Generate Art for Cards Without
+//! Art…" in the app (`workspace/art_batch.rs`) and `generate-art --missing`
+//! (`art_cli.rs`). [`Batch`] is the queue's state, with no window and no
+//! backend: each item is pending, running, done, failed or cancelled; at
+//! most `parallel` run at once ([`Batch::start_next`]). [`run_all`] drives
+//! a batch to the end with any async job, as the CLI and the tests do; the
+//! workspace drives it with its own art jobs.
+
+use std::future::Future;
+use std::path::PathBuf;
+use std::time::Duration;
+
+use card::art_missing::MissingArt;
+use futures::FutureExt as _;
+use futures::StreamExt as _;
+use futures::stream::FuturesUnordered;
+
+/// How many images a batch draws at once unless told otherwise.
+pub const DEFAULT_PARALLEL: usize = 2;
+/// The most a batch draws at once.
+pub const MAX_PARALLEL: usize = 8;
+
+/// `MTG_ART_PARALLEL` (1 to 8), else [`DEFAULT_PARALLEL`].
+pub fn parallel_from_env() -> usize {
+    std::env::var("MTG_ART_PARALLEL")
+        .ok()
+        .and_then(|value| value.trim().parse().ok())
+        .map_or(DEFAULT_PARALLEL, |n: usize| n.clamp(1, MAX_PARALLEL))
+}
+
+/// Where an item is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Status {
+    Pending,
+    Running,
+    /// Written, as this art path.
+    Done(String),
+    /// Why it failed.
+    Failed(String),
+    Cancelled,
+}
+
+/// One card (or face) of the batch.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BatchItem {
+    pub card: PathBuf,
+    pub name: String,
+    pub face: Option<usize>,
+    pub status: Status,
+}
+
+/// How many items are in each state.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Counts {
+    pub pending: usize,
+    pub running: usize,
+    pub done: usize,
+    pub failed: usize,
+    pub cancelled: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Batch {
+    pub items: Vec<BatchItem>,
+    pub parallel: usize,
+}
+
+impl Batch {
+    pub fn new(missing: impl IntoIterator<Item = MissingArt>, parallel: usize) -> Self {
+        let items = missing
+            .into_iter()
+            .map(|item| BatchItem { card: item.path, name: item.name, face: item.face, status: Status::Pending })
+            .collect();
+        Self { items, parallel: parallel.clamp(1, MAX_PARALLEL) }
+    }
+
+    pub fn counts(&self) -> Counts {
+        let mut counts = Counts::default();
+        for item in &self.items {
+            match item.status {
+                Status::Pending => counts.pending += 1,
+                Status::Running => counts.running += 1,
+                Status::Done(_) => counts.done += 1,
+                Status::Failed(_) => counts.failed += 1,
+                Status::Cancelled => counts.cancelled += 1,
+            }
+        }
+        counts
+    }
+
+    /// Marks the next pending item running and returns it, while fewer
+    /// than `parallel` run.
+    pub fn start_next(&mut self) -> Option<usize> {
+        if self.counts().running >= self.parallel {
+            return None;
+        }
+        let ix = self.items.iter().position(|item| item.status == Status::Pending)?;
+        self.items[ix].status = Status::Running;
+        Some(ix)
+    }
+
+    /// Records a running item's result: the art written, or the error.
+    /// Items not running (cancelled meanwhile) keep their state.
+    pub fn finish(&mut self, ix: usize, result: Result<String, String>) {
+        let Some(item) = self.items.get_mut(ix).filter(|item| item.status == Status::Running) else { return };
+        item.status = match result {
+            Ok(art) => Status::Done(art),
+            Err(err) => Status::Failed(err),
+        };
+    }
+
+    /// Cancels one pending or running item.
+    pub fn cancel(&mut self, ix: usize) {
+        if let Some(item) =
+            self.items.get_mut(ix).filter(|item| matches!(item.status, Status::Pending | Status::Running))
+        {
+            item.status = Status::Cancelled;
+        }
+    }
+
+    /// Cancels every pending and running item; returns the running ones,
+    /// whose jobs the caller stops.
+    pub fn cancel_all(&mut self) -> Vec<usize> {
+        let mut running = Vec::new();
+        for (ix, item) in self.items.iter_mut().enumerate() {
+            match item.status {
+                Status::Running => running.push(ix),
+                Status::Pending => {}
+                _ => continue,
+            }
+            item.status = Status::Cancelled;
+        }
+        running
+    }
+
+    /// Queues the failed (and cancelled) items again; returns how many.
+    pub fn retry_failed(&mut self) -> usize {
+        let mut retried = 0;
+        for item in &mut self.items {
+            if matches!(item.status, Status::Failed(_) | Status::Cancelled) {
+                item.status = Status::Pending;
+                retried += 1;
+            }
+        }
+        retried
+    }
+
+    /// Nothing left to run.
+    pub fn is_finished(&self) -> bool {
+        let counts = self.counts();
+        counts.pending == 0 && counts.running == 0
+    }
+
+    /// For the status bar: "Art 3/12 · Counterspell…" while running (the
+    /// number of the item drawing, the first running one's name), then
+    /// "Art: 11 done, 1 failed".
+    pub fn status_line(&self) -> String {
+        let counts = self.counts();
+        if let Some(item) = self.items.iter().find(|item| item.status == Status::Running) {
+            let at = counts.done + counts.failed + counts.cancelled + 1;
+            return format!("Art {at}/{} · {}…", self.items.len(), item.name);
+        }
+        let mut parts = vec![format!("{} done", counts.done)];
+        if counts.failed > 0 {
+            parts.push(format!("{} failed", counts.failed));
+        }
+        if counts.cancelled > 0 {
+            parts.push(format!("{} cancelled", counts.cancelled));
+        }
+        if counts.pending > 0 {
+            parts.push(format!("{} waiting", counts.pending));
+        }
+        format!("Art: {}", parts.join(", "))
+    }
+}
+
+/// About how long `images` take at `seconds_each` with `parallel` at once.
+pub fn estimate(images: usize, seconds_each: u32, parallel: usize) -> Duration {
+    let rounds = images.div_ceil(parallel.max(1)) as u64;
+    Duration::from_secs(rounds * u64::from(seconds_each))
+}
+
+/// "about 3 min", "about 40 s".
+pub fn describe_duration(duration: Duration) -> String {
+    let seconds = duration.as_secs();
+    if seconds < 90 { format!("about {seconds} s") } else { format!("about {} min", seconds.div_ceil(60)) }
+}
+
+/// Runs every pending item of `batch` with `job`, `parallel` at a time,
+/// calling `report` after each finishes.
+pub async fn run_all<F, Fut>(batch: &mut Batch, mut job: F, mut report: impl FnMut(&Batch, usize))
+where
+    F: FnMut(&BatchItem) -> Fut,
+    Fut: Future<Output = Result<String, String>>,
+{
+    let mut running = FuturesUnordered::new();
+    loop {
+        while let Some(ix) = batch.start_next() {
+            running.push(job(&batch.items[ix]).map(move |result| (ix, result)));
+        }
+        let Some((ix, result)) = running.next().await else { break };
+        batch.finish(ix, result);
+        report(batch, ix);
+    }
+}
+
+#[cfg(test)]
+#[path = "batch_tests.rs"]
+mod tests;

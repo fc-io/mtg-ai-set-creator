@@ -282,6 +282,7 @@ impl Workspace {
                     .when(message.1, |el| el.text_color(colors.error))
                     .child(message.0),
             )
+            .children(self.render_batch_status(cx))
             .child(
                 button("toggle-right", "✦ Agent", self.right_open)
                     .on_click(cx.listener(|this, _, window, cx| this.toggle_right_dock(&ToggleRightDock, window, cx))),
@@ -373,6 +374,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::print))
             .on_action(cx.listener(|this, _: &OpenPickOrder, window, cx| this.open_pick_order(window, cx)))
             .on_action(cx.listener(|this, _: &OpenArchive, window, cx| this.open_archive(window, cx)))
+            .on_action(cx.listener(|this, _: &GenerateMissingArt, _, cx| this.open_missing_art(cx)))
             .on_action(cx.listener(|this, _: &OpenHistory, window, cx| this.open_timeline(window, cx)))
             .on_action(cx.listener(|this, _: &OpenSetOverview, window, cx| this.open_overview(window, cx)))
             .flex()
@@ -405,6 +407,8 @@ impl Render for Workspace {
             )
             .child(self.render_status_bar(cx))
             .children(self.render_switcher(cx))
+            .children(self.render_batch_panel(cx))
+            .children(self.render_batch_confirm(cx))
             .children(self.render_palette(cx))
     }
 }

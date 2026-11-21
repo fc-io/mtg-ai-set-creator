@@ -104,14 +104,7 @@ impl Workspace {
             let job = &self.art_jobs[ix];
             let mut written = Vec::new();
             for (image, target) in images.iter().zip(&job.targets) {
-                let path = root.join(target);
-                if let Some(dir) = path.parent() {
-                    std::fs::create_dir_all(dir)?;
-                }
-                // Through a temporary file, so the watcher never sees half an image.
-                let partial = path.with_extension("png.partial");
-                std::fs::write(&partial, &image.bytes)?;
-                std::fs::rename(&partial, &path)?;
+                crate::art::write_image(&root.join(target), &image.bytes)?;
                 written.push(target.clone());
             }
             Ok(written)
@@ -119,6 +112,7 @@ impl Workspace {
         match written {
             Ok(written) if !written.is_empty() => {
                 let job = self.art_jobs.remove(ix);
+                self.batch_job_ended(id, Some(Ok(written[0].clone())), window, cx);
                 let name = job.card.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
                 if !has_real_art {
                     self.set_card_art(&job.card, &written[0], window, cx);
@@ -136,6 +130,12 @@ impl Workspace {
             Ok(_) => self.art_jobs[ix].error = Some("The art backend sent no images".into()),
             Err(err) => self.art_jobs[ix].error = Some(format!("{err:#}").into()),
         }
+        // A batch's failure shows in its panel, not as a tile.
+        if let Some(error) = self.art_jobs.get(ix).filter(|job| job.id == id).and_then(|job| job.error.clone())
+            && self.batch_job_ended(id, Some(Err(error.to_string())), window, cx)
+        {
+            self.art_jobs.remove(ix);
+        }
         if let Some(job) = self.art_jobs.get_mut(ix).filter(|job| job.id == id) {
             job.task = None;
         }
@@ -144,22 +144,27 @@ impl Workspace {
     }
 
     /// Cancels a pending job, or dismisses a failed one.
-    pub(super) fn drop_art_job(&mut self, id: usize, cx: &mut Context<Self>) {
+    pub(super) fn drop_art_job(&mut self, id: usize, window: &mut Window, cx: &mut Context<Self>) {
         self.art_jobs.retain(|job| job.id != id);
+        self.batch_job_ended(id, None, window, cx);
         self.sync_art_jobs(cx);
     }
 
-    /// Points the card at `path` at `art`, through its tab if it is open.
+    /// Makes `art` the art shown and printed of the card at `path`
+    /// ([`art_versions::adopt_art_text`]), through its tab if it is open.
     fn set_card_art(&mut self, path: &Path, art: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let root = self.root(cx);
+        let adopt = |text: &str| {
+            art_versions::adopt_art_text(&root, text, art).unwrap_or_else(|_| files::set_string_field(text, "art", art))
+        };
         match self.card_tab_for(path, cx) {
             Some(tab) => {
-                let text = files::set_string_field(&tab.read(cx).text(cx), "art", art);
+                let text = adopt(&tab.read(cx).text(cx));
                 tab.update(cx, |tab, cx| tab.set_text(&text, window, cx));
             }
             None => {
                 if let Ok(text) = std::fs::read_to_string(path) {
-                    let text = files::set_string_field(&text, "art", art);
-                    if let Err(err) = files::atomic_write(path, &text) {
+                    if let Err(err) = files::atomic_write(path, &adopt(&text)) {
                         self.notice = Some(format!("Couldn't use the new art: {err}").into());
                     }
                 }

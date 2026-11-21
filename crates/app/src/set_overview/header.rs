@@ -384,6 +384,10 @@ impl SetOverview {
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::FillGaps))),
                     )
                     .child(
+                        button("overview-missing-art", "✦ Art for cards without art")
+                            .on_click(cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::MissingArt))),
+                    )
+                    .child(
                         button("overview-renumber", "Renumber cards")
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::Renumber))),
                     )
