@@ -9,7 +9,11 @@ A card with no art at all gets version 1, `art/<card>.png`.
 ## In the app
 
 The card sidebar's "Art versions" section has **Generate art** (one
-image) and **Generate 4**, with the backend in use named under them. While
+image) and **Generate 4**, with the backend in use named under them. On a
+card with more faces that have art (a double-faced or split card), the
+**Face** switcher above it picks the face they work on; a double-faced
+card's follows the preview's Flip
+([card-format.md](card-format.md#layouts-and-faces)). While
 a job runs, its versions show as pulsing "Generating…" tiles after the
 existing ones; a click on one cancels its job. When the images arrive they
 are written as the next free versions (numbers are taken when the job

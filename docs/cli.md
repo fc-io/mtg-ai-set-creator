@@ -86,8 +86,9 @@ In the app: Print… (`⌘P`). The order, counts and settings:
 mtg-ai-set-creator pickorder <set-dir> [--limited | --default] [--dry-run]
 ```
 
-Without a flag, prints what `pickorder.toml` holds (cards, copies, pages,
-print order) and any warnings. `--limited` rewrites its list as the Pick Order tab's
+Without a flag, prints what `pickorder.toml` holds (cards, copies,
+double-faced cards' backs and pages counted as the PDF prints them, as
+the Pick Order tab does; print order) and any warnings. `--limited` rewrites its list as the Pick Order tab's
 **Limited default** does (rares and mythics 1×, uncommons 2×, commons 6×,
 basic lands 0, ordered by rarity, printed in print sheets with a new
 seed), `--default` as **Reset to default** does (every card 4×, by file

@@ -65,8 +65,10 @@ every subcommand in [cli.md](cli.md).
   flip cards (the second half upside down; Flip turns the card), meld
   cards (each back half of the melded card), classes (level bars) and
   battles (horizontal, with a defense shield). A card's other faces are
-  `[[faces]]` tables, each with its own art by name; lints, counts,
-  printing and Cockatrice handle every face
+  `[[faces]]` tables, each with its own art by name; the sidebar's
+  **Face** switcher (following Flip) puts its art versions, Generate art,
+  print toggles and card parts on a back face; lints, counts,
+  printing, the Pick Order tab, the agent and Cockatrice handle every face
   ([card-format.md](card-format.md#layouts-and-faces)).
 - A card tab shows that image (Preview, zoom 40–300%) or the card's TOML
   (`⌘E`). The preview follows the TOML as you type; invalid TOML is
@@ -223,7 +225,9 @@ every subcommand in [cli.md](cli.md).
 - Its **Print preview** shows the pages as they print (9-up, each card
   `count` times in the print order, without paper or bleed): in the pick
   order drag a card to move it with all its copies; hover for its name,
-  count and − / +, click to open it. `⌘E`
+  count and − / +, click to open it. Double-faced cards' backs show as
+  they print: behind their fronts on mirrored back pages, or as cards of
+  their own; the totals and page counts are the PDF's. `⌘E`
   goes List → Print preview → TOML.
 - Print… (`⌘P`) writes a print-ready PDF in exactly that order and count:
   9 cards a page on A4 or US Letter at exactly 63 × 88 mm, from 600 dpi

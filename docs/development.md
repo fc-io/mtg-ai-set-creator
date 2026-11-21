@@ -224,12 +224,15 @@ name. It changes only the `collector_number` line of each file.
 crates/
 ├── card_render/ draws a card as one image from a card template (template/ over template-default/), no GPUI
 ├── print/  print PDFs in pick order, no GPUI: layout.rs (where cards, bleed,
-│           crop marks go, in mm), bleed.rs (the printed image), pdf.rs
+│           crop marks go, in mm), places.rs (what each place shows, backs
+│           and all, shared with the Pick Order tab), bleed.rs (the
+│           printed image), pdf.rs
 ├── card/   the model, no GPUI: Card (TOML in and out, unknown fields kept),
 │           mana symbols, the project folder, placeholder art, file stamps
 │           and the watcher's debounce, pickorder.toml (pickorder.rs), the
 │           set's history (history.rs), line diffs (diff.rs), the archive
 │           of deleted files (archive.rs), the overview's filter (filter.rs),
+│           a card's faces (faces.rs) and edits to one face (face_edit.rs),
 │           and the gen-placeholder-art binary
 └── app/    the GPUI binary `mtg-ai-set-creator`
     ├── main.rs          startup, windows

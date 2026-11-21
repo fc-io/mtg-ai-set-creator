@@ -91,8 +91,12 @@ While the app is open it keeps the list current, editing only the
 `⌘⇧R`, the overview's "Pick order" or `pickorder.toml` in the tree. Its
 toolbar switches between three views (`⌘E` goes round them):
 
-- **List**: one row per item with a thumbnail, rarity, − / + for the count
-  and move buttons; drag a row to move it. Above it, the totals, the
+- **List**: one row per item with a thumbnail (a double-faced card's back
+  beside it, with where it prints), rarity, − / + for the count
+  and move buttons; drag a row to move it. Above it, the totals, counted
+  as the PDF prints them (`print::places`: copies, backs as cards of their
+  own or behind their fronts, pages with back pages, spare slots; the
+  same line as the `pickorder` CLI), the
   `[print]` settings and the buttons (Reset to default, Limited default,
   Remove missing, Add unlisted, Print…). **Print order** switches between
   Pick order and Print sheets (`[print] order`); with print sheets,
@@ -106,6 +110,12 @@ toolbar switches between three views (`⌘E` goes round them):
   the app's background without paper, bleed or crop marks; each page is
   labelled "Page 1 of 4 · A4", and the gap between cards follows
   `gap_mm`. Pages wrap side by side when the pane is wide enough.
+  Double-faced cards' backs are placed as the PDF places them: with back
+  pages (`backs` and a `back.png`), each page is followed by its back
+  page, mirrored left to right, the backs behind their fronts and the
+  card back behind the rest; without them, each copy's back follows it
+  as a card of its own. Backs cycle through their own printed art
+  versions, as fronts do.
   - In the pick order, drag a card onto another: its item, with all its copies, moves before
     that card's item (dropped on the left half of a copy) or after it
     (the right half); a line shows where it lands, at the start or end of

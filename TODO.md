@@ -17,11 +17,14 @@ note what's left of it.
   is a face of one of the two (not exported to Cockatrice for the
   other); a flip card's second half has no legendary crown of its own
   drawn whole (it is cut at the frame's edge); a class's level bars are
-  dark, not in the frame's colour; the art versions sidebar and "Generate art" in a card tab work on the
-  front face only (`generate-art --face 2` and the batch do backs); the
-  Pick Order tab's print preview and thumbnails show fronts only (the PDF
-  prints backs); per-face lint fixes (findings on a later face have no
-  fix button); the agent's `set_fields` edits top-level fields only.
+  dark, not in the frame's colour; per-face lint fixes (findings on a later face have no fix button); an
+  MDFC's hint strip draws `{T}` small and grey on its dark plate, hard to
+  read (`card_render::faces::hint`: a larger symbol scale or a light ring
+  there; the `mdfc_valakut` goldens change with it); the sidebar's Face
+  switcher has no key; the Print preview's back pages don't drag or show
+  − / +; the agent's update_card and the stub rewrite a whole card with
+  `Card::to_toml`, so a short `printed_art = [1, 2]` comes back as a
+  multi-line array.
 - Scryfall comparison for balance checks (similar real cards at the same
   cost and rarity).
 - Settings follow-ups (`docs/settings.md`): the dropdowns' menus don't

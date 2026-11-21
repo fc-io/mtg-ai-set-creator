@@ -143,6 +143,7 @@ Every LLM backend shares two modules, so they behave the same:
     {"type": "create_card", "filename": "ember_hound.toml", "toml": "name = \"Ember Hound\"\n…"},
     {"type": "update_card", "filename": "shivan_dragon.toml", "toml": "<the whole card>"},
     {"type": "set_fields",  "filename": "serra_angel.toml", "fields": {"flavor_text": "…"}},
+    {"type": "set_fields",  "filename": "delver_of_secrets.toml", "face": 2, "fields": {"flavor_text": "…"}},
     {"type": "open",        "filename": "serra_angel.toml"},
     {"type": "generate_art", "filename": "serra_angel.toml", "n": 1}
   ]}
@@ -154,13 +155,20 @@ Every LLM backend shares two modules, so they behave the same:
   answer can't write anywhere else), and every card's TOML must parse with
   the `card` crate. An action that fails is reported in the chat as an error
   and nothing is written for it; the others still apply. New cards without
-  `art` get placeholder art in `art/<name>.png`. `set_fields` edits keep
-  unknown fields. `update_card` merges: fields the model leaves out keep
+  `art` get placeholder art in `art/<name>.png`. `set_fields` changes only
+  the lines of the fields it sets (comments and the rest of the file stay).
+  `set_fields` and `update_card` take an optional `face`: 1 the front (the
+  default), 2 the first `[[faces]]` table, …, a face's name, or
+  `"front"` / `"back"`; with it, `set_fields` writes in that face's table
+  and `update_card`'s TOML is only that face's fields, merged into it. A
+  whole `update_card` with `[[faces]]` merges face by face. `update_card` merges: fields the model leaves out keep
   their values (models drop the art path, the artist or unknown fields
   when rewriting a card), and only a field set to `""` is removed. A reply
   makes at most 12 card writes (`actions::MAX_WRITES`); more are refused
   with an error. Each update's chip lists the fields it changed, as
-  `power: 2 → 3` (`actions::field_changes`). While the answer streams, the panel shows only the text
+  `power: 2 → 3` (`actions::field_changes`), a later face's prefixed with
+  its name: `Ice: rules_text: … → …`. The card sidebar's quick actions,
+  run while its Face switcher is on a back face, ask about that face. While the answer streams, the panel shows only the text
   before the block (`visible_text`).
 
 `generate_art` asks the art backend for 1 to 4 new versions of an

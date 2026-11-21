@@ -53,7 +53,9 @@ The crates depend one way: `card` ← `card_render` ← `app`.
   not by drawing in the renderer.
 - `crates/print`: print-ready PDFs of a set in pick order (`pickorder.toml`,
   modelled in `card::pickorder`), 9-up at 63 × 88 mm with `pdf-writer`;
-  the layout maths in `layout.rs`, tested in mm. No GPUI.
+  the layout maths in `layout.rs`, tested in mm; what each place prints
+  (backs included) in `places.rs`, which the Pick Order tab and the
+  `pickorder` CLI count with too. No GPUI.
   Docs: `docs/pickorder.md`.
 - `crates/app`: the binary `mtg-ai-set-creator`.
   - Shell (docks, tabs, status bar, watcher, actions and keys):

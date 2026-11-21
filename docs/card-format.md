@@ -115,9 +115,18 @@ double-faced card, the left half of a split card, the creature of an
 adventure) and the others in `[[faces]]` tables at the end of the file,
 each with its own `name`, `mana_cost`, `color`, `type_line`,
 `rules_text`, `flavor_text`, `power`/`toughness`, `loyalty`, `defense`,
-`art`, `art_prompt` and `artist`. The card's rarity, border, set symbol,
-collector number, artist and archetypes are shared. Unknown fields in a
-face are kept, as at the top level. The model is `card::faces`.
+`art`, `printed_art`, `art_prompt` and `artist`, and its own part
+override versions in a `[faces.parts]` table under it. The card's
+rarity, border, set symbol, collector number, artist and archetypes are
+shared. Unknown fields in a face are kept, as at the top level. The
+model is `card::faces`; edits to one face's lines (the sidebar's, the
+agent's `set_fields`) are `card::face_edit`.
+
+In a card tab, the sidebar's **Face** switcher (Front / Back, or the
+faces' names) picks the face its art versions, Generate art, print
+toggles, delete buttons and card parts work on; on a double-faced card
+it follows the preview's Flip. Their edits go in that face's table and
+change only their own lines.
 
 ```toml
 name = "Delver of Secrets"
