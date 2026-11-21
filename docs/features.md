@@ -108,6 +108,13 @@ every subcommand in [cli.md](cli.md).
   model: OpenAI or fal.ai with an API key, the signed-in Codex CLI (no API
   key: ChatGPT's image generation, about 25 s an image), local mflux, or
   placeholder gradients ([art.md](art.md)).
+- **Generate Art for Cards Without Art…** (File menu, set overview,
+  command palette) draws one image for every card or face with no real
+  art, after a confirmation with the count, backend, estimate and
+  parallelism; cards without an `art_prompt` can get one from the agent
+  first. Progress in the status bar, a panel with Cancel all and Retry;
+  each image becomes its card's art and one history step
+  ([art.md](art.md#art-for-every-card-without-art)).
 
 ## Live file watching
 

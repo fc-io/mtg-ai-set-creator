@@ -19,8 +19,10 @@ tiles turn into "Failed"; a click dismisses them.
 
 A new version becomes the card's art only when the card has no real art
 yet: no `art` and no image matching its name, a missing file, or placeholder art (`card::art::is_placeholder`:
-an image of exactly the placeholder's 548 × 400). Otherwise the card keeps
-its art, and a click on a thumbnail picks another.
+an image of exactly the placeholder's 548 × 400). It is then shown and
+printed (a `printed_art` line, which could only name placeholders, goes;
+`card::art_versions::adopt_art_text`). Otherwise the card keeps its art,
+and a click on a thumbnail picks another.
 
 The agent can ask for art too, with a `generate_art` action
 (`{"type": "generate_art", "filename": "serra_angel.toml", "n": 1}`, 1 to 4
@@ -31,6 +33,54 @@ sidebar's agent quick action "Art prompt + art" asks the agent to write an
 "generate art" and "generate 3 arts" for the open card. An action can only
 name an existing card, so art for a card the same reply creates has to be
 asked for in the next message.
+
+## Art for every card without art
+
+**Generate Art for Cards Without Art…** (File menu, the set overview's
+"✦ Art for cards without art", the command palette's "Set: Generate Art
+for Cards Without Art…") draws one image for every card that has no real
+art: no version at all, only placeholder versions, or an `art` naming a
+missing file. Cards with a `card_image` are left out. Each face that
+wants art of its own (both sides of a double-faced card, both halves of a
+split card; not an adventure's second face) counts on its own, matched by
+the face's name, so a Delver of Secrets with front art but none for
+Insectile Aberration gets one image, for the back, written into its
+`[[faces]]` table when it needs an `art` line. The selection is
+`card::art_missing` (`cards_without_art`), shared with the CLI.
+
+A confirmation comes first: the cards, the backend, the estimate (the
+backend's time per image, about 30 s for Codex, times the rounds at the
+chosen parallelism), how many draw at once (−/+, 1 to 8; 2 by default, or
+`MTG_ART_PARALLEL`), and, when some cards have no `art_prompt`, what to do
+about them:
+
+- **Ask the agent to write them first, in one request** (the default, and
+  the recommended one: one reply writes every prompt as `update_card`
+  actions, so each image is drawn from a scene written for it). The batch
+  waits for the reply, then draws; a card the agent skipped is drawn from
+  its name, as below.
+- **Draw from the name, type line and flavor text** (the prompt's
+  fallback, [below](#the-prompt)).
+- **Skip them**: they're listed as skipped when the batch ends.
+
+The queue (`art::batch::Batch`) runs the images as ordinary art jobs,
+`parallel` at a time, so an open card's sidebar shows its "Generating…"
+tile. Each finished image is written as the card's next version, made
+its art (shown and printed) and committed to the history on its own
+("Generate art for cards/x.toml: art/x.png"), as a single Generate art
+is: a cancelled or half-failed batch keeps what it drew, and one bad
+image is undone alone. The status bar shows the progress ("Art 3/12 ·
+Counterspell…", then "Art: 11 done, 1 failed"); a click opens the
+batch's panel, with every card's result (its new art or its error; a
+click opens the card), **Cancel all**, **Retry** (the failed and
+cancelled ones) and **Hide** / **Done**. The batch belongs to the window,
+not a tab, so it keeps running while tabs change; switching sets cancels
+it with a notice ("Stopped the art batch (5 cards not drawn) in the last
+set"), as it does the other jobs. While a batch runs, the command opens
+its panel instead of a second batch.
+
+The placeholder backend's images are placeholders too (548 × 400), so a
+card given one still counts as without art.
 
 ## The prompt
 
@@ -139,6 +189,15 @@ Without a window, `mtg-ai-set-creator generate-art <set-dir> <card.toml>
 [n]` writes `n` new versions of a card's art with the backend the app
 would pick (`MTG_ART=codex` to force Codex) and prints their paths and the
 time taken. The card keeps its art.
+
+`generate-art <set-dir> --missing [--dry-run] [--parallel N]` is the
+batch without a window: it lists the cards (and faces) without art, with
+the backend and the estimate, and unless `--dry-run` draws one image
+each, `N` at a time (`MTG_ART_PARALLEL`, else 2), printing each result
+as it comes; each image becomes its card's art, as in the app. Cards with
+no `art_prompt` are drawn from their name, type line and flavor text (the
+CLI has no agent). It exits with 1 if any card got no art. Two Codex
+images at once took 46 s in testing.
 
 ### API keys
 

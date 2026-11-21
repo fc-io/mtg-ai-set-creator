@@ -98,12 +98,20 @@ name, printed in that order); comments and the other settings are kept. `--dry-r
 
 ```bash
 [MTG_ART=codex] mtg-ai-set-creator generate-art <set-dir> <card.toml> [n]
+[MTG_ART=codex] mtg-ai-set-creator generate-art <set-dir> --missing [--dry-run] [--parallel N]
 ```
 
 Draws `n` (1 to 4, default 1) new versions of the card's art with the art
 backend the app would pick (`MTG_ART`), written as the next free
 `art/<card>-<n>.png`; the card keeps its art. `<card.toml>` is a path or a
 file name in `cards/`. Backends and their settings: [art.md](art.md).
+
+`--missing` draws one image for every card (and face) without real art
+(none, only placeholders, or a missing file; not cards with a
+`card_image`), `N` at a time (1 to 8, default `MTG_ART_PARALLEL` or 2),
+and makes each its card's art. `--dry-run` only lists them, with the
+backend and an estimate. Exits with 1 if any card got no art
+([art.md](art.md#art-for-every-card-without-art)).
 
 ## Developer binaries
 
@@ -149,6 +157,7 @@ names limit it to those cards ([development.md](development.md#placeholder-art))
 | `MTG_CODEX_BIN`, `MTG_CODEX_MODEL` | The Codex CLI and its model | [agent.md](agent.md) |
 | `MTG_CLAUDE_BIN`, `MTG_CLAUDE_MODEL` | The Claude CLI and its model | [agent.md](agent.md) |
 | `MTG_ART` | Art backend: `openai`, `fal`, `codex`, `mflux`, `placeholder` | [art.md](art.md) |
+| `MTG_ART_PARALLEL` | Images a batch draws at once (1 to 8, default 2) | [art.md](art.md#art-for-every-card-without-art) |
 | `OPENAI_API_KEY`, `FAL_KEY`, `MTG_KEYS_FILE` | API keys for art, and the file they can live in | [art.md](art.md#api-keys) |
 | `MTG_OPENAI_IMAGE_MODEL`, `MTG_ART_QUALITY`, `MTG_FAL_MODEL`, `MTG_CODEX_ART_MODEL`, `MTG_MFLUX_BIN`, `MTG_MFLUX_MODEL`, `MTG_MFLUX_STEPS` | Art backend settings | [art.md](art.md#backends) |
 | `MTG_DEBUG_OVERLAY=1` | Start with the layout overlay on | [development.md](development.md#the-layout-overlay) |

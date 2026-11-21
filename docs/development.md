@@ -212,6 +212,8 @@ crates/
     │   ├── switcher.rs  switching sets: the picker, Open Recent, windows
     │   ├── card_commands.rs what the card sidebar's commands do
     │   ├── art_jobs.rs  generating art in the background into art versions
+    │   ├── art_batch.rs art for every card without art: confirm, queue, cancel, retry
+    │   ├── art_batch_view.rs its confirmation, status-bar progress and panel
     │   ├── history.rs   the set's history: automatic commits, undo, restore
     │   ├── timeline.rs  the whole set's History tab (File ▸ History…)
     │   ├── archive.rs   deleting to the archive, restoring, the Archive tab
@@ -237,9 +239,10 @@ crates/
     ├── set_overview/    the set overview tab: numbers vs targets (header.rs),
     │                    skeleton, curves, archetypes, lints (panels.rs), cards
     ├── render.rs        exported card images (card_render, no window)
-    ├── art_cli.rs       the generate-art subcommand
+    ├── art_cli.rs       the generate-art subcommand (one card, or --missing)
     ├── art/             generated art: the ArtBackend trait, choose_backend,
     │   │                the prompt, OpenAI, fal.ai, Codex, mflux, placeholder (docs/art.md)
+    │   │                batch.rs: a batch's queue state, run_all (no GPUI, tested)
     ├── agent/
     │   ├── mod.rs       the AgentBackend trait, its request and actions, choose_backend
     │   ├── codex_cli.rs the OpenAI Codex CLI backend (the default)

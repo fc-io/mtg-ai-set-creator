@@ -45,10 +45,15 @@ note what's left of it.
 - Art follow-ups: try the OpenAI and fal.ai backends with real keys (the
   Codex and placeholder backends have been run for real; `docs/art.md`);
   Codex sends about 50k input tokens per image, which a leaner tool set
-  might cut; "Generate
-  art for every card without art" as one batch; show a version's prompt
+  might cut; show a version's prompt
   and backend (a manifest in `.mtg/`); per-backend options in the settings
   panel.
+- Art batch follow-ups (`docs/art.md`): its parallelism is set in the
+  confirmation or `MTG_ART_PARALLEL`, not yet in the settings panel; the
+  agent's prompt step opens a tab for each card it updates (as any agent
+  update does); the estimate is a fixed time per backend, not measured;
+  the placeholder backend's images still count as no art; the batch isn't
+  resumed after quitting (what it drew is kept).
 - History follow-ups: generated PNGs make `.mtg/history.git` grow (a
   `git gc` now and then, or leave `art/` out); undoing an agent reply
   leaves the placeholder art of the cards it created and the art versions

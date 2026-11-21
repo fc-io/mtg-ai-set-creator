@@ -38,7 +38,7 @@ The crates depend one way: `card` ← `card_render` ← `app`.
 - `crates/card`: the model, with no GPUI. Card and set (de)serialisation,
   mana symbols, the project folder layout, file writes, placeholder art,
   art matched to cards by name and its versions (`art_match.rs`,
-  `art_versions.rs`),
+  `art_versions.rs`) and which cards have none yet (`art_missing.rs`),
   the set's history (`history.rs`, its own git repo in `<set>/.mtg/`),
   line diffs (`diff.rs`), the archive of deleted files (`archive.rs`,
   `<set>/.mtg/archive/`).
