@@ -22,7 +22,7 @@ impl ManaColor {
         }
     }
 
-    fn of_letter(letter: char) -> Option<ManaColor> {
+    pub fn of_letter(letter: char) -> Option<ManaColor> {
         Some(match letter.to_ascii_uppercase() {
             'W' => ManaColor::White,
             'U' => ManaColor::Blue,

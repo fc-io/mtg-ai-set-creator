@@ -22,6 +22,7 @@ pub mod deleted;
 pub mod design;
 pub mod diff;
 pub mod faces;
+pub mod filter;
 pub mod history;
 pub mod lint;
 pub mod mana;

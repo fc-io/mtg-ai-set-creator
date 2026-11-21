@@ -1,0 +1,155 @@
+use super::*;
+
+fn card(name: &str, cost: &str, type_line: &str, rarity: &str) -> Card {
+    let mut card = Card::named(name);
+    if !cost.is_empty() {
+        card.mana_cost = Some(cost.into());
+    }
+    card.type_line = Some(type_line.into());
+    card.rarity = Some(rarity.into());
+    card
+}
+
+fn cards() -> Vec<Card> {
+    vec![
+        card("Serra Angel", "{3}{W}{W}", "Creature — Angel", "uncommon"),
+        card("Counterspell", "{U}{U}", "Instant", "common"),
+        card("Jace, the Mind Sculptor", "{2}{U}{U}", "Legendary Planeswalker — Jace", "mythic"),
+        card("Niv-Mizzet, Parun", "{U}{U}{U}{R}{R}{R}", "Legendary Creature — Dragon Wizard", "rare"),
+        card("Sol Ring", "{1}", "Artifact", "uncommon"),
+        card("Island", "", "Basic Land — Island", "common"),
+        card("Spirit", "", "Token Creature — Spirit", "common"),
+        card("The Eldest Reborn", "{4}{B}", "Enchantment — Saga", "uncommon"),
+    ]
+}
+
+fn names(filter: &CardFilter) -> Vec<String> {
+    cards().iter().filter(|card| filter.matches(card, Facts::default())).map(|card| card.name.clone()).collect()
+}
+
+#[test]
+fn an_empty_filter_lets_everything_through() {
+    let filter = CardFilter::default();
+    assert!(filter.is_empty());
+    assert_eq!(names(&filter).len(), cards().len());
+    let sorted = CardFilter { sort: SortKey::Name, stats_filtered: true, text: "  ".into(), ..Default::default() };
+    assert!(sorted.is_empty());
+}
+
+#[test]
+fn colours_including_or_exactly() {
+    let blue = CardFilter { colors: "U".into(), ..Default::default() };
+    assert_eq!(names(&blue), ["Counterspell", "Jace, the Mind Sculptor", "Niv-Mizzet, Parun"]);
+    let mono_blue = CardFilter { color_mode: ColorMode::Exactly, ..blue.clone() };
+    assert_eq!(names(&mono_blue), ["Counterspell", "Jace, the Mind Sculptor"]);
+    let izzet = CardFilter { colors: "UR".into(), color_mode: ColorMode::Exactly, ..Default::default() };
+    assert_eq!(names(&izzet), ["Niv-Mizzet, Parun"]);
+    let groups = CardFilter { multicolor: true, land: true, ..Default::default() };
+    assert_eq!(names(&groups), ["Niv-Mizzet, Parun", "Island"]);
+    let colorless = CardFilter { colorless: true, ..Default::default() };
+    assert_eq!(names(&colorless), ["Sol Ring", "Spirit"]);
+}
+
+#[test]
+fn rarity_and_type_words_or_within_and_across() {
+    let blue_rare =
+        CardFilter { colors: "U".into(), rarities: vec!["rare".into(), "mythic".into()], ..Default::default() };
+    assert_eq!(names(&blue_rare), ["Jace, the Mind Sculptor", "Niv-Mizzet, Parun"]);
+    let creatures = CardFilter { types: vec!["creature".into()], ..Default::default() };
+    assert_eq!(names(&creatures), ["Serra Angel", "Niv-Mizzet, Parun", "Spirit"]);
+    let tokens_sagas = CardFilter { types: vec!["token".into(), "saga".into()], ..Default::default() };
+    assert_eq!(names(&tokens_sagas), ["Spirit", "The Eldest Reborn"]);
+    // A word, not a substring: "art" isn't "artifact".
+    assert!(names(&CardFilter { types: vec!["art".into()], ..Default::default() }).is_empty());
+}
+
+#[test]
+fn layout_counts_as_a_type() {
+    let mut adventure = card("Bonecrusher Giant", "{2}{R}", "Creature — Giant", "rare");
+    adventure.layout = Some("adventure".into());
+    let filter = CardFilter { types: vec!["adventure".into()], ..Default::default() };
+    assert!(filter.matches(&adventure, Facts::default()));
+    assert_eq!(&type_words([&adventure])[MAIN_TYPES.len()..], ["adventure"]);
+    assert_eq!(&type_words(&cards())[MAIN_TYPES.len()..], ["legendary", "token", "saga"]);
+}
+
+#[test]
+fn mana_value_range() {
+    let filter = CardFilter { mana_min: Some(4), ..Default::default() };
+    assert_eq!(names(&filter), ["Serra Angel", "Jace, the Mind Sculptor", "Niv-Mizzet, Parun", "The Eldest Reborn"]);
+    let filter = CardFilter { mana_min: Some(1), mana_max: Some(2), ..Default::default() };
+    assert_eq!(names(&filter), ["Counterspell", "Sol Ring"]);
+}
+
+#[test]
+fn lints_and_art_use_the_facts() {
+    let angel = &cards()[0];
+    let error = Facts { worst: Some(Severity::Error), warnings: true, needs_art: true };
+    let info = Facts { worst: Some(Severity::Info), warnings: false, needs_art: false };
+    let errors = CardFilter { lints: LintFilter::Errors, ..Default::default() };
+    let warnings = CardFilter { lints: LintFilter::Warnings, ..Default::default() };
+    let clean = CardFilter { lints: LintFilter::Clean, ..Default::default() };
+    assert!(errors.matches(angel, error) && !errors.matches(angel, info));
+    assert!(warnings.matches(angel, error) && !warnings.matches(angel, info));
+    assert!(clean.matches(angel, info) && clean.matches(angel, Facts::default()) && !clean.matches(angel, error));
+    let missing = CardFilter { art: ArtFilter::Missing, ..Default::default() };
+    let has = CardFilter { art: ArtFilter::Has, ..Default::default() };
+    assert!(missing.matches(angel, error) && !missing.matches(angel, info));
+    assert!(has.matches(angel, info) && !has.matches(angel, error));
+}
+
+#[test]
+fn archetype_matches_tags() {
+    let mut tagged = cards()[1].clone();
+    tagged.archetype = vec!["UR".into()];
+    let filter = CardFilter { archetype: Some("ur".into()), ..Default::default() };
+    assert!(filter.matches(&tagged, Facts::default()));
+    assert!(!filter.matches(&cards()[1], Facts::default()));
+}
+
+#[test]
+fn text_matches_every_word_as_typed_or_as_a_name_key() {
+    let filter = CardFilter { text: "niv mizzet".into(), ..Default::default() };
+    assert_eq!(names(&filter), ["Niv-Mizzet, Parun"]);
+    let filter = CardFilter { text: "LEGENDARY dragon".into(), ..Default::default() };
+    assert_eq!(names(&filter), ["Niv-Mizzet, Parun"]);
+    let filter = CardFilter { text: "angel goblin".into(), ..Default::default() };
+    assert!(names(&filter).is_empty());
+}
+
+#[test]
+fn sorts_then_falls_back_to_collector_order() {
+    let mut all = cards();
+    let by = |sort: SortKey, all: &mut Vec<Card>| {
+        let filter = CardFilter { sort, ..Default::default() };
+        all.sort_by(|a, b| filter.compare(a, b));
+        all.iter().map(|card| card.name.as_str()).take(3).collect::<Vec<_>>().join(", ")
+    };
+    assert_eq!(by(SortKey::Name, &mut all), "Counterspell, Island, Jace, the Mind Sculptor");
+    assert_eq!(by(SortKey::ManaValue, &mut all), "Island, Spirit, Sol Ring");
+    by(SortKey::Rarity, &mut all);
+    assert_eq!(all[0].rarity.as_deref(), Some("common"));
+    assert_eq!(all.last().unwrap().name, "Jace, the Mind Sculptor");
+    by(SortKey::Color, &mut all);
+    assert_eq!(all[0].name, "Serra Angel");
+    assert_eq!(all.last().unwrap().name, "Island");
+}
+
+#[test]
+fn round_trips_through_toml_leaving_defaults_out() {
+    assert_eq!(toml::to_string(&CardFilter::default()).unwrap(), "");
+    let filter = CardFilter {
+        colors: "U".into(),
+        rarities: vec!["rare".into()],
+        art: ArtFilter::Missing,
+        mana_max: Some(3),
+        sort: SortKey::ManaValue,
+        ..Default::default()
+    };
+    let text = toml::to_string(&filter).unwrap();
+    assert!(text.contains("art = \"missing\"") && text.contains("sort = \"manavalue\""), "{text}");
+    assert_eq!(toml::from_str::<CardFilter>(&text).unwrap(), filter);
+    let mut cleared = filter.clone();
+    cleared.clear();
+    assert_eq!(cleared, CardFilter { sort: SortKey::ManaValue, ..Default::default() });
+}
