@@ -95,6 +95,7 @@ pub fn mana_symbol(symbol: &Symbol, size: Pixels) -> Div {
         .text_color(hex(0x111111))
         .text_size(size * 0.72)
         .font_weight(FontWeight::BOLD)
+        .not_italic()
         .line_height(size)
         .shadow(vec![BoxShadow {
             color: hsla(0., 0., 0., 0.85),
@@ -267,8 +268,9 @@ pub fn render_card(card: &Card, set: &SetMeta, root: &Path, w: Pixels) -> Div {
         Border::White => hex(0xf4f4f4),
         Border::Borderless => hex(palette.frame.0),
     };
-    let footer_color = match card.border() {
-        Border::White => hex(0x111111),
+    // The collector line sits on the frame: dark on the light frames.
+    let footer_color = match frame {
+        Frame::White | Frame::Colorless => hex(0x222222),
         _ => hex(0xf0f0f0),
     };
     let border = if card.border() == Border::Borderless {
