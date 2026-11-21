@@ -22,3 +22,16 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 tempfile = "3.27"
 toml = { version = "1.1", features = ["preserve_order"] }
+
+# card_render's rasterisers and image comparison are slow unoptimised;
+# its golden tests draw a dozen cards in debug builds.
+[profile.dev.package]
+tiny-skia = { opt-level = 3 }
+tiny-skia-path = { opt-level = 3 }
+swash = { opt-level = 3 }
+zeno = { opt-level = 3 }
+image = { opt-level = 3 }
+image-compare = { opt-level = 3 }
+png = { opt-level = 3 }
+fdeflate = { opt-level = 3 }
+miniz_oxide = { opt-level = 3 }

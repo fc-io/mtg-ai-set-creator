@@ -19,6 +19,7 @@ toml.workspace = true
 ttf-parser = "0.25"
 
 [dev-dependencies]
+image-compare = "0.5"
 tempfile.workspace = true
 
 [[bin]]
