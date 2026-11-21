@@ -50,8 +50,8 @@ Insectile Aberration gets one image, for the back, written into its
 
 A confirmation comes first: the cards, the backend, the estimate (the
 backend's time per image, about 30 s for Codex, times the rounds at the
-chosen parallelism), how many draw at once (−/+, 1 to 8; 2 by default, or
-`MTG_ART_PARALLEL`), and, when some cards have no `art_prompt`, what to do
+chosen parallelism), how many draw at once (−/+, 1 to 8; from the "images
+at once" setting, [settings.md](settings.md), 2 by default), and, when some cards have no `art_prompt`, what to do
 about them:
 
 - **Ask the agent to write them first, in one request** (the default, and
@@ -180,7 +180,7 @@ only if it is under 936 px tall (twice the 468 px window), and returns a
 PNG.
 
 An image takes 20 to 30 seconds. "Generate 4" runs two Codex processes at a
-time (the "images at once" setting) (two images took 26 s together in testing). A run is killed after 5
+time (the "images at once" setting; two images took 26 s together in testing). A run is killed after 5
 minutes, and when the job is cancelled. Each run sends about 50,000 input
 tokens (mostly cached) to the model that calls the tool, besides the image
 itself; both count against the ChatGPT plan's Codex limits.
@@ -197,7 +197,7 @@ time taken. The card keeps its art.
 `generate-art <set-dir> --missing [--dry-run] [--parallel N]` is the
 batch without a window: it lists the cards (and faces) without art, with
 the backend and the estimate, and unless `--dry-run` draws one image
-each, `N` at a time (`MTG_ART_PARALLEL`, else 2), printing each result
+each, `N` at a time (the "images at once" setting, else 2), printing each result
 as it comes; each image becomes its card's art, as in the app. Cards with
 no `art_prompt` are drawn from their name, type line and flavor text (the
 CLI has no agent). It exits with 1 if any card got no art. Two Codex
