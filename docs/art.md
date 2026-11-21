@@ -48,7 +48,7 @@ The image's shape follows the art window of the card's layout
 (`card_render::Layout::for_card`): 632 × 468 (about 4:3) for M15 cards and
 632 × 400 for planeswalkers, whose window in this renderer is wider, not
 taller. Each backend asks for the size nearest that shape; the renderer
-crops the rest.
+crops the rest (the Codex backend crops its images itself).
 
 ## Backends
 
@@ -56,8 +56,8 @@ crops the rest.
 
 | `MTG_ART` | Backend |
 | --- | --- |
-| unset | OpenAI if there is an `OPENAI_API_KEY`, else fal.ai if there is a `FAL_KEY`, else mflux if `mflux-generate` is installed, else the placeholder |
-| `openai` / `fal` / `mflux` | That one (the placeholder, with a note on stderr, if it can't run) |
+| unset | OpenAI if there is an `OPENAI_API_KEY`, else fal.ai if there is a `FAL_KEY`, else Codex if `codex` is installed, signed in and has `image_generation` on, else mflux if `mflux-generate` is installed, else the placeholder |
+| `openai` / `fal` / `codex` / `mflux` | That one (the placeholder, with a note on stderr, if it can't run) |
 | `placeholder` | The placeholder |
 
 - **OpenAI** (`art/openai.rs`): `POST https://api.openai.com/v1/images/generations`
@@ -71,6 +71,9 @@ crops the rest.
   (M15), `num_images` n, PNG, the safety checker on; the images are then
   downloaded from the URLs in the answer. Flux dev is about $0.025 per
   megapixel (about 3 cents an image), schnell a tenth of that.
+- **Codex** (`art/codex.rs`): the signed-in Codex CLI's built-in image
+  generation, so a ChatGPT sign-in is enough and no API key is needed
+  ("with Codex (ChatGPT)" in the sidebar). See [Codex](#codex) below.
 - **mflux** (`art/mflux.rs`): the local [mflux](https://github.com/filipstrand/mflux)
   on Apple silicon, `mflux-generate --model schnell --steps 4 -q 8` at
   1024 × 752, once per image (`MTG_MFLUX_MODEL`, `MTG_MFLUX_STEPS`,
@@ -85,6 +88,55 @@ The HTTP backends run `curl` (on every Mac), with the API key passed as a
 header on stdin (`-H @-`), so it never shows in the process list; the
 request body goes in a temporary file. Dropping the job (Cancel, closing
 the project) kills the process.
+
+### Codex
+
+Codex is picked when `codex` is found (`MTG_CODEX_BIN`, the `PATH`, or
+`~/.bun/bin`, `/opt/homebrew/bin`, `/usr/local/bin`), `codex features
+list` shows `image_generation` as `true` (it is stable and on by default
+in codex-cli 0.170) and `codex login status` succeeds. Each image is one
+run, with the prompt on stdin:
+
+```sh
+codex exec --json --skip-git-repo-check --ephemeral --sandbox read-only \
+  -c 'approval_policy="never"' -c 'notify=[]' \
+  -c mcp_servers.<each configured server>.enabled=false \
+  --disable plugins --disable apps --disable hooks … \
+  --enable image_generation --disable shell_tool --disable skill_search \
+  -c 'developer_instructions="… Call your image generation tool exactly once …"' \
+  -C <empty temporary folder> -
+```
+
+That is the agent's isolation (`docs/agent.md`) without the shell: the
+user's MCP servers, plugins, apps, hooks and notify hook are off, and the
+run works in an empty temporary folder in a read-only sandbox, so it can't
+see or touch the set. The prompt is the card's art prompt with "Landscape
+3:2 image." (or "Portrait 2:3", "Square") in front; Codex's image tool
+draws only those three shapes, 1536 × 1024 for landscape.
+
+`codex exec --json` sends no event for the image: it reports
+`thread.started` with the thread's id, a short message and
+`turn.completed`. Codex saves the image as
+`$CODEX_HOME/generated_images/<thread id>/exec-<id>.png` (`~/.codex`
+without `CODEX_HOME`), with `--ephemeral` too. The backend reads it from
+there, removes the folder, crops it to the art window's shape around the
+centre (cover fit: 1536 × 1024 becomes 1383 × 1024 for M15), scales it up
+only if it is under 936 px tall (twice the 468 px window), and returns a
+PNG.
+
+An image takes 20 to 30 seconds. "Generate 4" runs two Codex processes at a
+time (two images took 26 s together in testing). A run is killed after 5
+minutes, and when the job is cancelled. Each run sends about 50,000 input
+tokens (mostly cached) to the model that calls the tool, besides the image
+itself; both count against the ChatGPT plan's Codex limits.
+`MTG_CODEX_ART_MODEL` picks that model (default: Codex's configured one).
+When Codex makes no image (a refusal, a usage limit), the job fails with
+Codex's message.
+
+Without a window, `mtg-ai-set-creator generate-art <set-dir> <card.toml>
+[n]` writes `n` new versions of a card's art with the backend the app
+would pick (`MTG_ART=codex` to force Codex) and prints their paths and the
+time taken. The card keeps its art.
 
 ### API keys
 

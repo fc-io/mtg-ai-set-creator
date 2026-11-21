@@ -54,7 +54,8 @@ The crates depend one way: `card` ← `card_render` ← `app`.
   them in `crates/card_render`. Unknown fields must keep round-tripping
   (`#[serde(flatten)] extra`); keep that test green.
 - Sample set: `examples/sample-set`. Art there is generated
-  (`gen-placeholder-art`); never add copyrighted card art.
+  (`gen-placeholder-art`, plus three Codex-drawn versions); never add
+  copyrighted card art.
 
 ## Files save themselves
 

@@ -27,8 +27,10 @@ note what's left of it.
   near the pane's edge; use the pick order in a
   booster/draft tool if one comes; a 2-up/4-up or poker-size option; CMYK
   or an ICC profile for print shops.
-- Art follow-ups: try the OpenAI and fal.ai backends with real keys (only
-  the placeholder backend has been run for real; `docs/art.md`); "Generate
+- Art follow-ups: try the OpenAI and fal.ai backends with real keys (the
+  Codex and placeholder backends have been run for real; `docs/art.md`);
+  Codex sends about 50k input tokens per image, which a leaner tool set
+  might cut; "Generate
   art for every card without art" as one batch; show a version's prompt
   and backend (a manifest in `.mtg/`); per-backend options in the settings
   panel.

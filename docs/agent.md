@@ -72,6 +72,8 @@ the rest of it:
 Login is untouched: no separate `CODEX_HOME` is used, because Codex
 refreshes and rewrites `auth.json`, and a copy would leave the user's
 sign-in with a spent refresh token. `--ephemeral` keeps the runs out of Codex's session list.
+The art backend's Codex runs (`docs/art.md`, "Codex") use the same
+isolation, with image generation on and the shell off.
 Codex's JSONL events hold whole messages, not deltas, so the answer shows
 in the panel when Codex has written it (the dots animate until then); the
 last message is the answer.

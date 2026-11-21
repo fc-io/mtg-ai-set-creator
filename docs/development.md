@@ -157,8 +157,9 @@ crates/
     ├── set_overview/    the set overview tab: numbers vs targets (header.rs),
     │                    skeleton, curves, archetypes, lints (panels.rs), cards
     ├── render.rs        exported card images (card_render, no window)
+    ├── art_cli.rs       the generate-art subcommand
     ├── art/             generated art: the ArtBackend trait, choose_backend,
-    │   │                the prompt, OpenAI, fal.ai, mflux, placeholder (docs/art.md)
+    │   │                the prompt, OpenAI, fal.ai, Codex, mflux, placeholder (docs/art.md)
     ├── agent/
     │   ├── mod.rs       the AgentBackend trait, its request and actions, choose_backend
     │   ├── codex_cli.rs the OpenAI Codex CLI backend (the default)
@@ -362,6 +363,15 @@ database with `picurl="file://…"` pointing at them. In the app, File → Expor
 Cockatrice (`⌘⇧E`) and Export Card Images do the same, as do the title
 bar's buttons. The database lists cards by collector number; Cockatrice
 sorts them itself, so the pick order isn't used there.
+
+### Generating art
+
+```bash
+MTG_ART=codex mtg-ai-set-creator generate-art <set-dir> serra_angel.toml [n]
+```
+
+writes `n` (1 to 4) new versions of the card's art with the art backend
+(`crates/app/src/art_cli.rs`; backends: `docs/art.md`).
 
 ### Printing
 

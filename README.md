@@ -52,6 +52,12 @@ follows them as they change.
 - `art/serra_angel.png`, `art/serra_angel-2.png`, … are versions of one
   card's art. The sidebar shows them as thumbnails; a click makes one the
   card's art, "+ Add version" adds the next.
+- **Generate art** and **Generate 4** draw new versions with an image
+  model: OpenAI or fal.ai with an API key, the signed-in Codex CLI (no API
+  key: ChatGPT's image generation, about 25 s an image), local mflux, or
+  placeholder gradients ([docs/art.md](docs/art.md)). The sample set's
+  `serra_angel-4`, `lightning_bolt-4` and `llanowar_elves-2` were drawn by
+  Codex.
 
 **Live file watching**
 
@@ -238,6 +244,7 @@ SVGs use glyphs of the Mana font by Andrew Gioia (SIL OFL 1.1,
 Coast's, used under the Fan Content Policy).
 
 Sample cards use their real Oracle text for illustration; all art in the
-repo is generated placeholder art. Magic: The Gathering is a trademark of
+repo is generated: placeholder gradients, and three versions drawn by
+Codex's image generation. Magic: The Gathering is a trademark of
 Wizards of the Coast; this project is unofficial and not affiliated with
 or endorsed by Wizards of the Coast.
