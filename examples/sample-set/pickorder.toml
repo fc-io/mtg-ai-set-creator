@@ -6,10 +6,13 @@ cards = [
   # Bombs and removal first.
   "1 jace_the_mind_sculptor",
   "1 niv_mizzet_parun",
+  "1 tezzeret_the_seeker",
+  "1 cephalid_constable",
   "2 shivan_dragon",
   "4 lightning_bolt",
   "3 serra_angel",
   "4 counterspell",
+  "3 avalanche_riders",
   "1 sol_ring",
   "4 llanowar_elves",
   "4 dark_ritual",
