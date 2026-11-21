@@ -1,0 +1,326 @@
+//! What the file tree's filter matches: every file of the project by its
+//! name, cards also by name, type line and rules text, and art images also
+//! by the name of the card they belong to (`card::art_match`). Words are
+//! AND-ed and matched case-insensitively, either as typed or as name keys
+//! (only ASCII letters and spaces, [`card::art_match::normalize`]), so
+//! "niv mizzet" finds `Niv-Mizzet, Parun.png`. A word `art:`, `card:` or
+//! `template:` keeps the filter to art, card files or the template folder.
+//! No GPUI here, so it is tested on its own.
+
+use std::collections::HashSet;
+use std::ops::Range;
+use std::path::{Path, PathBuf};
+
+use card::art_match::{self, normalize};
+use card::{Card, project as files};
+
+use crate::project::{self, Entry};
+
+/// Which files a query looks at.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Scope {
+    #[default]
+    All,
+    Art,
+    Cards,
+    Template,
+}
+
+/// A parsed filter: its scope and its words, each lowercased as typed
+/// and as a name key.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Query {
+    pub scope: Scope,
+    words: Vec<(String, String)>,
+}
+
+impl Query {
+    /// `None` for an empty filter, which shows the tree as it is.
+    pub fn parse(text: &str) -> Option<Query> {
+        let mut query = Query::default();
+        let mut any = false;
+        for token in text.split_whitespace() {
+            any = true;
+            let lower = token.to_lowercase();
+            let word = match lower.split_once(':') {
+                Some((prefix, rest)) if scope_of(prefix).is_some() => {
+                    query.scope = scope_of(prefix).unwrap_or_default();
+                    rest.to_string()
+                }
+                _ => lower,
+            };
+            if !word.is_empty() {
+                let key = normalize(&word);
+                query.words.push((word, key));
+            }
+        }
+        any.then_some(query)
+    }
+
+    /// Whether every word is in `text` (lowercased) or, as a key, in `key`.
+    fn matches(&self, text: &str, key: &str) -> bool {
+        self.words
+            .iter()
+            .all(|(word, word_key)| text.contains(word) || (!word_key.is_empty() && key.contains(word_key)))
+    }
+}
+
+fn scope_of(prefix: &str) -> Option<Scope> {
+    match prefix {
+        "art" => Some(Scope::Art),
+        "card" | "cards" => Some(Scope::Cards),
+        "template" => Some(Scope::Template),
+        _ => None,
+    }
+}
+
+/// One file the filter can match.
+#[derive(Clone, Debug)]
+struct Item {
+    path: PathBuf,
+    scope: Scope,
+    /// The file name and what else it is matched by, lowercased.
+    text: String,
+    /// `text` as a name key.
+    key: String,
+}
+
+/// Every file and folder of a project, read for the filter.
+#[derive(Clone, Debug, Default)]
+pub struct Index {
+    /// The whole tree, every folder open.
+    entries: Vec<Entry>,
+    items: Vec<Item>,
+}
+
+impl Index {
+    /// Reads the project at `root`: its files, its cards and which card
+    /// each image in `art/` belongs to.
+    pub fn build(root: &Path) -> Index {
+        let entries = project::entries(root, &|_| true);
+        let cards: Vec<Card> = files::card_files(root)
+            .into_iter()
+            .filter_map(|path| Card::from_toml(&std::fs::read_to_string(path).ok()?).ok())
+            .collect();
+        let art_dir = root.join(files::ART_DIR);
+        let template_dir = root.join(card_render::template::DIR);
+        let items = entries
+            .iter()
+            .filter(|entry| !entry.is_dir)
+            .map(|entry| {
+                let path = &entry.path;
+                let name = file_name(path);
+                let mut text = name.clone();
+                let scope = if files::is_card_file(path) {
+                    if let Some(card) = std::fs::read_to_string(path)
+                        .ok()
+                        .and_then(|toml| Card::from_toml(&toml).ok())
+                    {
+                        for part in [Some(card.name), card.type_line, card.rules_text].into_iter().flatten() {
+                            text.push('\n');
+                            text.push_str(&part);
+                        }
+                    }
+                    Scope::Cards
+                } else if path.starts_with(&art_dir) {
+                    if path.parent() == Some(art_dir.as_path()) && art_match::has_art_extension(path) {
+                        let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+                        let (key, _) = art_match::art_key(&stem);
+                        for card in cards.iter().filter(|card| art_match::name_key(&card.name) == key) {
+                            text.push('\n');
+                            text.push_str(&card.name);
+                        }
+                    }
+                    Scope::Art
+                } else if path.starts_with(&template_dir) {
+                    Scope::Template
+                } else {
+                    Scope::All
+                };
+                // Lines kept apart, so a word never matches across two.
+                let key = text.lines().map(normalize).collect::<Vec<_>>().join("\n");
+                Item {
+                    path: path.clone(),
+                    scope,
+                    text: text.to_lowercase(),
+                    key,
+                }
+            })
+            .collect();
+        Index { entries, items }
+    }
+
+    /// The rows to show for `query`: the files that match and the folders
+    /// they are in, in tree order, and how many files match.
+    pub fn rows(&self, query: &Query) -> (Vec<Entry>, usize) {
+        let matched: HashSet<&Path> = self
+            .items
+            .iter()
+            .filter(|item| query.scope == Scope::All || item.scope == query.scope)
+            .filter(|item| query.matches(&item.text, &item.key))
+            .map(|item| item.path.as_path())
+            .collect();
+        let folders: HashSet<&Path> = matched.iter().flat_map(|path| path.ancestors().skip(1)).collect();
+        let rows = self
+            .entries
+            .iter()
+            .filter(|entry| {
+                let path = entry.path.as_path();
+                if entry.is_dir { folders.contains(path) } else { matched.contains(path) }
+            })
+            .cloned()
+            .collect();
+        (rows, matched.len())
+    }
+}
+
+/// The byte ranges of `name` that the query's words match as typed,
+/// sorted and merged, for highlighting.
+pub fn highlights(name: &str, query: &Query) -> Vec<Range<usize>> {
+    let lower = name.to_lowercase();
+    // Lowercasing changed byte offsets (rare non-ASCII letters): no highlight.
+    if lower.len() != name.len() {
+        return Vec::new();
+    }
+    let mut ranges: Vec<Range<usize>> = query
+        .words
+        .iter()
+        .flat_map(|(word, _)| lower.match_indices(word.as_str()).map(|(at, m)| at..at + m.len()))
+        .collect();
+    ranges.sort_by_key(|range| range.start);
+    let mut merged: Vec<Range<usize>> = Vec::new();
+    for range in ranges {
+        match merged.last_mut() {
+            Some(last) if range.start <= last.end => last.end = last.end.max(range.end),
+            _ => merged.push(range),
+        }
+    }
+    merged
+}
+
+fn file_name(path: &Path) -> String {
+    path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn project() -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        for sub in ["cards", "art", "template/frames/u", "export"] {
+            std::fs::create_dir_all(root.join(sub)).unwrap();
+        }
+        let card = |file: &str, name: &str, type_line: &str, rules: &str| {
+            let text = format!("name = \"{name}\"\ntype_line = \"{type_line}\"\nrules_text = \"{rules}\"\n");
+            std::fs::write(root.join("cards").join(file), text).unwrap();
+        };
+        card("serra_angel.toml", "Serra Angel", "Creature — Angel", "Flying, vigilance");
+        card("niv_mizzet_parun.toml", "Niv-Mizzet, Parun", "Legendary Creature — Dragon Wizard", "Flying");
+        card("counterspell.toml", "Counterspell", "Instant", "Counter target spell.");
+        for art in ["Serra Angel – 2.png", "serra_angel.png", "Niv-Mizzet, Parun.png", "counterspell.png"] {
+            std::fs::write(root.join("art").join(art), "").unwrap();
+        }
+        std::fs::write(root.join("template/frames/u/frame.png"), "").unwrap();
+        std::fs::write(root.join("template/template.toml"), "").unwrap();
+        std::fs::write(root.join("set.toml"), "name = \"S\"").unwrap();
+        std::fs::write(root.join("pickorder.toml"), "").unwrap();
+        dir
+    }
+
+    fn names(dir: &tempfile::TempDir, query: &str) -> Vec<String> {
+        let index = Index::build(dir.path());
+        let (rows, count) = index.rows(&Query::parse(query).unwrap());
+        let names: Vec<String> = rows
+            .iter()
+            .map(|entry| {
+                let rel = entry.path.strip_prefix(dir.path()).unwrap().to_string_lossy().into_owned();
+                if entry.is_dir { format!("{rel}/") } else { rel }
+            })
+            .collect();
+        assert_eq!(count, rows.iter().filter(|entry| !entry.is_dir).count());
+        names
+    }
+
+    #[test]
+    fn an_empty_filter_is_none() {
+        assert_eq!(Query::parse("   "), None);
+        assert!(Query::parse("art:").is_some());
+    }
+
+    #[test]
+    fn matches_art_and_cards_by_name() {
+        let dir = project();
+        assert_eq!(
+            names(&dir, "serra"),
+            ["art/", "art/Serra Angel – 2.png", "art/serra_angel.png", "cards/", "cards/serra_angel.toml"]
+        );
+        // Words are AND-ed, in any order and case.
+        assert_eq!(names(&dir, "ANGEL serra 2"), ["art/", "art/Serra Angel – 2.png"]);
+    }
+
+    #[test]
+    fn matches_names_as_keys() {
+        let dir = project();
+        assert_eq!(
+            names(&dir, "niv mizzet"),
+            ["art/", "art/Niv-Mizzet, Parun.png", "cards/", "cards/niv_mizzet_parun.toml"]
+        );
+        assert_eq!(names(&dir, "nivmizzet"), names(&dir, "niv mizzet"));
+    }
+
+    #[test]
+    fn matches_card_text_and_art_by_its_card() {
+        let dir = project();
+        // Rules text matches the card, not its art.
+        assert_eq!(names(&dir, "target spell"), ["cards/", "cards/counterspell.toml"]);
+        // The card's name matches its art, whatever the file is called.
+        std::fs::write(dir.path().join("art/counterspell-2.png"), "").unwrap();
+        std::fs::write(
+            dir.path().join("cards/counterspell.toml"),
+            "name = \"Counter Spell\"\ntype_line = \"Instant\"\n",
+        )
+        .unwrap();
+        assert_eq!(
+            names(&dir, "counter spell"),
+            ["art/", "art/counterspell-2.png", "art/counterspell.png", "cards/", "cards/counterspell.toml"]
+        );
+    }
+
+    #[test]
+    fn matches_every_folder_and_file() {
+        let dir = project();
+        assert_eq!(names(&dir, "frame"), ["template/", "template/frames/", "template/frames/u/", "template/frames/u/frame.png"]);
+        assert_eq!(
+            names(&dir, "toml"),
+            [
+                "cards/",
+                "cards/counterspell.toml",
+                "cards/niv_mizzet_parun.toml",
+                "cards/serra_angel.toml",
+                "template/",
+                "template/template.toml",
+                "pickorder.toml",
+                "set.toml"
+            ]
+        );
+        assert!(names(&dir, "nothing here").is_empty());
+    }
+
+    #[test]
+    fn prefixes_limit_the_scope() {
+        let dir = project();
+        assert_eq!(names(&dir, "art: serra"), ["art/", "art/Serra Angel – 2.png", "art/serra_angel.png"]);
+        assert_eq!(names(&dir, "card:serra"), ["cards/", "cards/serra_angel.toml"]);
+        assert_eq!(names(&dir, "template: toml"), ["template/", "template/template.toml"]);
+        assert_eq!(names(&dir, "art:").len(), 5); // `art/` and its four images
+    }
+
+    #[test]
+    fn highlights_merge_and_skip_odd_case() {
+        let query = Query::parse("serra ra angel").unwrap();
+        assert_eq!(highlights("Serra Angel – 2.png", &query), [0..5, 6..11]);
+        assert!(highlights("İstanbul", &Query::parse("i").unwrap()).is_empty());
+    }
+}

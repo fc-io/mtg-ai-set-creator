@@ -1,9 +1,9 @@
 //! The file tree in the left dock, and managing cards from it: a filter
-//! box over the cards' names, types and text, "+" on the `cards` folder,
+//! box over every file (what it matches: [`super::tree_filter`]), "+" on
+//! the `cards` folder,
 //! and on each card (hover buttons, or a right-click menu) Duplicate,
 //! Rename (the file) and Delete (to the Trash, never for good).
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use card::Card;
@@ -46,28 +46,9 @@ pub(super) fn move_to_trash(path: &Path) -> Result<(), trash::Error> {
     trash.delete(path)
 }
 
-/// What the filter matches in each card file: its name, type line and
-/// rules text, lowercased.
-pub(super) fn search_index(root: &Path) -> HashMap<PathBuf, String> {
-    files::card_files(root)
-        .into_iter()
-        .filter_map(|path| {
-            let card = Card::from_toml(&std::fs::read_to_string(&path).ok()?).ok()?;
-            let text = format!(
-                "{}\n{}\n{}",
-                card.name,
-                card.type_line.unwrap_or_default(),
-                card.rules_text.unwrap_or_default()
-            )
-            .to_lowercase();
-            Some((path, text))
-        })
-        .collect()
-}
-
 /// The filter box, which redraws the tree as it changes.
 pub(super) fn new_filter(window: &mut Window, cx: &mut Context<Workspace>) -> (Entity<InputState>, Subscription) {
-    let filter = cx.new(|cx| InputState::new(window, cx).placeholder("Filter cards…"));
+    let filter = cx.new(|cx| InputState::new(window, cx).placeholder("Filter files…").clean_on_escape());
     let subscription = cx.subscribe_in(&filter, window, |_, _, event: &InputEvent, _, cx| {
         if let InputEvent::Change = event {
             cx.notify();
@@ -193,35 +174,21 @@ impl Workspace {
         cx.notify();
     }
 
-    /// The rows to show: the tree, or while filtering the `cards` folder
-    /// and the cards that match.
-    fn visible_entries(&self, cx: &App) -> Vec<Entry> {
-        let query = self.filter.read(cx).value().trim().to_lowercase();
-        if query.is_empty() {
-            return self.entries.clone();
+    /// The filter's query, `None` while it is empty.
+    fn filter_query(&self, cx: &App) -> Option<tree_filter::Query> {
+        tree_filter::Query::parse(&self.filter.read(cx).value())
+    }
+
+    /// The rows to show and, while filtering, how many files match: the
+    /// tree, or the matching files and the folders they are in, open.
+    fn visible_entries(&self, query: Option<&tree_filter::Query>) -> (Vec<Entry>, Option<usize>) {
+        match query {
+            None => (self.entries.clone(), None),
+            Some(query) => {
+                let (rows, count) = self.search.rows(query);
+                (rows, Some(count))
+            }
         }
-        let root = self.root(cx);
-        let mut rows = vec![Entry {
-            path: root.join(files::CARDS_DIR),
-            depth: 0,
-            is_dir: true,
-        }];
-        rows.extend(
-            files::card_files(&root)
-                .into_iter()
-                .filter(|path| {
-                    let text = self.card_search.get(path).map(String::as_str).unwrap_or("");
-                    query.split_whitespace().all(|word| {
-                        text.contains(word) || file_name(path).to_lowercase().contains(word)
-                    })
-                })
-                .map(|path| Entry {
-                    path,
-                    depth: 1,
-                    is_dir: false,
-                }),
-        );
-        rows
     }
 
     pub(super) fn render_file_tree(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -234,9 +201,9 @@ impl Workspace {
             TabItem::Overview(_) => set_file.clone(),
             tab => tab.path(cx).to_path_buf(),
         });
-        let filtering = !self.filter.read(cx).value().trim().is_empty();
-        let entries = self.visible_entries(cx);
-        let matches = entries.len().saturating_sub(1);
+        let query = self.filter_query(cx);
+        let filtering = query.is_some();
+        let (entries, matches) = self.visible_entries(query.as_ref());
         let workspace = cx.entity().downgrade();
         let icon_button = |id: (&'static str, usize), glyph: &'static str| {
             div()
@@ -275,13 +242,22 @@ impl Workspace {
                         .min_w_0()
                         .child(Input::new(&input).small())
                         .into_any_element(),
-                    None => div()
-                        .flex_1()
-                        .min_w_0()
-                        .overflow_hidden()
-                        .whitespace_nowrap()
-                        .child(file_name(&entry.path))
-                        .into_any_element(),
+                    None => {
+                        let name = file_name(&entry.path);
+                        let ranges = query.as_ref().map(|q| tree_filter::highlights(&name, q)).unwrap_or_default();
+                        let highlight = HighlightStyle {
+                            color: Some(colors.text_accent),
+                            font_weight: Some(FontWeight::SEMIBOLD),
+                            ..Default::default()
+                        };
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .child(StyledText::new(name).with_highlights(ranges.into_iter().map(|r| (r, highlight))))
+                            .into_any_element()
+                    }
                 };
                 let row = div()
                     .id(("tree-row", ix))
@@ -421,11 +397,24 @@ impl Workspace {
             )
             .child(
                 div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_1p5()
                     .px_2()
                     .py_1p5()
                     .border_b_1()
                     .border_color(colors.border_variant)
-                    .child(Input::new(&self.filter).small().cleanable(true)),
+                    .child(div().flex_1().min_w_0().child(Input::new(&self.filter).small().cleanable(true)))
+                    .when_some(matches, |el, count| {
+                        el.child(
+                            div()
+                                .flex_none()
+                                .text_size(theme::TEXT_UI_SM_SIZE)
+                                .text_color(colors.text_placeholder)
+                                .child(count.to_string()),
+                        )
+                    }),
             )
             .child(
                 div()
@@ -435,14 +424,14 @@ impl Workspace {
                     .overflow_y_scroll()
                     .py_1()
                     .children(rows)
-                    .when(filtering && matches == 0, |el| {
+                    .when(matches == Some(0), |el| {
                         el.child(
                             div()
                                 .px_3()
                                 .py_2()
                                 .text_size(theme::TEXT_UI_SM_SIZE)
                                 .text_color(colors.text_placeholder)
-                                .child("No cards match"),
+                                .child("No files match"),
                         )
                     }),
             )

@@ -31,6 +31,8 @@ pub struct ThemeColors {
     pub text: Hsla,
     pub text_muted: Hsla,
     pub text_placeholder: Hsla,
+    /// Zed's accent text: the filter's matches in the file tree.
+    pub text_accent: Hsla,
     pub icon_muted: Hsla,
     pub ghost_element_hover: Hsla,
     pub ghost_element_active: Hsla,
@@ -56,6 +58,7 @@ impl ThemeColors {
             text: rgba(0xdce0e5ff).into(),
             text_muted: rgba(0xa9afbcff).into(),
             text_placeholder: rgba(0x878a98ff).into(),
+            text_accent: rgba(0x74ade8ff).into(),
             icon_muted: rgba(0xa9afbcff).into(),
             ghost_element_hover: rgba(0x363c46ff).into(),
             ghost_element_active: rgba(0x454a56ff).into(),

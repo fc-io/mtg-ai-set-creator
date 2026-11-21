@@ -11,9 +11,10 @@ mod pick_order;
 mod file_tree;
 mod history;
 mod render;
+mod tree_filter;
 mod watch;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -119,8 +120,8 @@ pub struct Workspace {
     entries: Vec<Entry>,
     /// The file tree's filter box.
     filter: Entity<InputState>,
-    /// What the filter matches in each card ([`file_tree::search_index`]).
-    card_search: HashMap<PathBuf, String>,
+    /// What the filter matches in every file ([`tree_filter`]).
+    search: tree_filter::Index,
     /// The card file being renamed in the tree, and its name input.
     renaming: Option<(PathBuf, Entity<InputState>, Subscription)>,
     agent: Entity<AgentPanel>,
@@ -171,7 +172,7 @@ impl Workspace {
             expanded: HashSet::new(),
             entries: Vec::new(),
             filter,
-            card_search: HashMap::new(),
+            search: tree_filter::Index::default(),
             renaming: None,
             agent,
             art_backend,
@@ -433,7 +434,7 @@ impl Workspace {
         let root = self.root(cx);
         let expanded = &self.expanded;
         self.entries = project::entries(&root, &|path| expanded.contains(path));
-        self.card_search = file_tree::search_index(&root);
+        self.search = tree_filter::Index::build(&root);
     }
 
     /// What the agent knows: the set, its cards and the active card.
