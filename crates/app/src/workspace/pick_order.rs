@@ -9,7 +9,7 @@ use std::collections::HashSet;
 use card::pickorder;
 use gpui_kit::*;
 
-use super::{TabItem, Workspace};
+use super::Workspace;
 
 actions!(workspace, [Print, OpenPickOrder]);
 
@@ -42,10 +42,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let path = pickorder::path(&self.root(cx));
-        let tab = self.tabs.iter().find_map(|tab| match tab {
-            TabItem::Card(tab) if tab.read(cx).path() == path => Some(tab.clone()),
-            _ => None,
-        });
+        let tab = self.card_tab_for(&path, cx);
         match tab {
             Some(tab) => {
                 let text = tab.read(cx).text(cx);

@@ -17,6 +17,7 @@ use gpui_kit::*;
 
 use crate::project::Project;
 use crate::theme;
+use crate::workspace::resize;
 use editor::render_code_editor;
 
 mod art_versions;
@@ -115,6 +116,8 @@ pub struct CardTab {
     /// not merely an open.
     wrote: bool,
     save_task: Option<Task<()>>,
+    /// The tab menu's "Make Tab Read-Only": the TOML view takes no edits.
+    read_only: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -166,6 +169,7 @@ impl CardTab {
             save: SaveState::Saved,
             wrote: false,
             save_task: None,
+            read_only: false,
             _subscriptions: subscriptions,
         };
         tab.parse(&text);
@@ -305,6 +309,7 @@ impl CardTab {
             self.parse(&text);
             self.refresh_art_versions(cx);
             self.schedule_save(cx);
+            cx.emit(CardCommand::Edited);
             cx.notify();
         }
     }
@@ -393,6 +398,26 @@ impl CardTab {
         self.parse(text);
         self.refresh_art_versions(cx);
         self.schedule_save(cx);
+        cx.emit(CardCommand::Edited);
+        cx.notify();
+    }
+
+    /// Shows the text another tab on the same file has (after a split),
+    /// without writing it: that tab does.
+    pub fn mirror_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.editor.update(cx, |editor, cx| editor.set_value(text.to_string(), window, cx));
+        self.parse(text);
+        self.refresh_art_versions(cx);
+        cx.notify();
+    }
+
+    pub fn is_read_only(&self) -> bool {
+        self.read_only
+    }
+
+    /// Makes the TOML view take edits or not; the preview is the same.
+    pub fn set_read_only(&mut self, read_only: bool, cx: &mut Context<Self>) {
+        self.read_only = read_only;
         cx.notify();
     }
 
@@ -782,7 +807,7 @@ impl Render for CardTab {
             CardView::Preview if self.is_pick_order() => self.render_pick_order(window, cx),
             CardView::Preview => self.render_preview(window, cx),
             CardView::Sheet => self.render_pick_preview(window, cx),
-            CardView::Toml => render_code_editor(&self.editor, cx).into_any_element(),
+            CardView::Toml => render_code_editor(&self.editor, self.read_only, cx).into_any_element(),
             CardView::History => self.render_history_view(cx),
         };
         let sidebar = self.view == CardView::Preview && self.is_card() && sidebar::is_open(cx);
@@ -798,8 +823,31 @@ impl Render for CardTab {
                     .flex_row()
                     .flex_1()
                     .min_h_0()
+                    .id("card-tab-body")
+                    .on_drag_move(cx.listener(|_, event: &DragMoveEvent<resize::Drag>, window, cx| {
+                        if *event.drag(cx) != resize::Drag::CardSidebar {
+                            return;
+                        }
+                        let wanted = f32::from(event.bounds.right() - event.event.position.x);
+                        let room = f32::from(event.bounds.size.width);
+                        resize::set_sidebar_width(resize::clamp_width(wanted, room, 0.), cx);
+                        window.refresh();
+                    }))
                     .child(div().flex_1().min_w_0().h_full().child(content))
-                    .when(sidebar, |el| el.child(self.render_sidebar(cx))),
+                    .when(sidebar, |el| {
+                        el.child(resize::handle(
+                            "card-sidebar-handle",
+                            Axis::Horizontal,
+                            resize::Drag::CardSidebar,
+                            |window, cx| {
+                                resize::set_sidebar_width(resize::CARD_SIDEBAR_DEFAULT, cx);
+                                window.dispatch_action(Box::new(crate::workspace::SaveWidths), cx);
+                                window.refresh();
+                            },
+                            cx,
+                        ))
+                        .child(self.render_sidebar(cx))
+                    }),
             )
     }
 }

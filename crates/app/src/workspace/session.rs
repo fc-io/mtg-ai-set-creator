@@ -1,7 +1,10 @@
 //! The tabs open in a set, kept in `<set>/.mtg/session.toml` so the next
-//! launch opens them again (and nothing when there were none), the folders
-//! open in the file tree (only the card folder at first) and the card
-//! filter every card view shares (`[filter]`, `card::filter`).
+//! launch opens them again (and nothing when there were none): each
+//! pane's tabs (`[[panes]]`, which are pinned and which read-only) and
+//! how the panes are split (`[layout]`, [`super::pane_group`]); the
+//! docks' and the card sidebar's widths (`[widths]`, [`super::resize`]);
+//! the folders open in the file tree (only the card folder at first) and
+//! the card filter every card view shares (`[filter]`, `card::filter`).
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -9,19 +12,25 @@ use std::path::{Path, PathBuf};
 use card::filter::CardFilter;
 use serde::{Deserialize, Serialize};
 
+use super::pane_group::LayoutNode;
+use super::resize::Widths;
 use super::*;
 
 /// The file, under the set's `.mtg/` (left out of git and the history).
 const SESSION_FILE: &str = "session.toml";
 
-/// What `session.toml` holds: the open tabs as paths relative to the set
-/// (`set.toml` is the overview), and which one is active.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// What `session.toml` holds: each pane's tabs as paths relative to the
+/// set (`set.toml` is the overview), and which pane and tab are active.
+/// A file from before panes had one pane's `tabs` and `active` at the top.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(super) struct Session {
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tabs: Vec<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_default")]
     pub active: usize,
+    /// The active pane, by its place in `panes`.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub active_pane: usize,
     /// The folders open in the file tree, relative to the set; left out
     /// until the set is first opened, when only the card folder is open.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -29,6 +38,31 @@ pub(super) struct Session {
     /// The card filter ([`crate::filters`]).
     #[serde(default, skip_serializing_if = "CardFilter::is_empty")]
     pub filter: CardFilter,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub panes: Vec<PaneSession>,
+    /// How the panes are split; none for one pane.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout: Option<LayoutNode>,
+    #[serde(default, skip_serializing_if = "Widths::is_default")]
+    pub widths: Widths,
+}
+
+/// A pane's tabs: the first `pinned` are pinned; `read_only` lists those
+/// whose editor doesn't take edits.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) struct PaneSession {
+    #[serde(default)]
+    pub tabs: Vec<String>,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub active: usize,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub pinned: usize,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub read_only: Vec<String>,
+}
+
+fn is_default<T: Default + PartialEq>(value: &T) -> bool {
+    *value == T::default()
 }
 
 /// The card filter the set had last time.
@@ -72,6 +106,11 @@ impl Session {
         {
             session.filter = old.clone().try_into().unwrap_or_default();
         }
+        if session.panes.is_empty() && !session.tabs.is_empty() {
+            let tabs = std::mem::take(&mut session.tabs);
+            let active = std::mem::take(&mut session.active);
+            session.panes = vec![PaneSession { tabs, active, ..Default::default() }];
+        }
         Some(session)
     }
 
@@ -96,7 +135,8 @@ impl Session {
 /// `card::folders::rename_legacy_folders` did them) at the new ones.
 pub(super) fn rename_folders(root: &Path, renames: &[(&str, &str)]) {
     let mut session = Session::load(root);
-    for rel in session.tabs.iter_mut().chain(session.expanded.iter_mut().flatten()) {
+    let panes = session.panes.iter_mut().flat_map(|pane| pane.tabs.iter_mut().chain(pane.read_only.iter_mut()));
+    for rel in panes.chain(session.expanded.iter_mut().flatten()) {
         *rel = renamed(rel, renames);
     }
     session.save(root);
@@ -116,20 +156,34 @@ fn renamed(rel: &str, renames: &[(&str, &str)]) -> String {
 }
 
 impl Workspace {
-    /// The open tabs and folders, for `session.toml`.
+    /// A tab's path as `session.toml` names it.
+    fn session_name(&self, tab: &TabItem, root: &Path, cx: &App) -> String {
+        let path = match tab {
+            TabItem::Overview(_) => Path::new(files::SET_FILE),
+            tab => tab.path(cx).strip_prefix(root).unwrap_or(tab.path(cx)),
+        };
+        path.to_string_lossy().replace('\\', "/")
+    }
+
+    /// The panes and their tabs, for `session.toml`.
     fn session(&self, cx: &App) -> Session {
         let root = self.root(cx);
-        let tabs = self
-            .tabs
+        let order = self.center.panes();
+        let panes: Vec<PaneSession> = order
             .iter()
-            .map(|tab| {
-                let path = match tab {
-                    TabItem::Overview(_) => Path::new(files::SET_FILE),
-                    tab => tab.path(cx).strip_prefix(&root).unwrap_or(tab.path(cx)),
-                };
-                path.to_string_lossy().replace('\\', "/")
+            .filter_map(|id| self.pane_by_id(*id))
+            .map(|pane| PaneSession {
+                tabs: pane.items().map(|tab| self.session_name(tab, &root, cx)).collect(),
+                active: pane.active,
+                pinned: pane.pinned_count(),
+                read_only: pane
+                    .items()
+                    .filter(|tab| matches!(tab, TabItem::Card(card) if card.read(cx).is_read_only()))
+                    .map(|tab| self.session_name(tab, &root, cx))
+                    .collect(),
             })
             .collect();
+        let only_empty = panes.len() == 1 && panes[0].tabs.is_empty();
         let mut expanded: Vec<String> = self
             .expanded
             .iter()
@@ -139,7 +193,15 @@ impl Workspace {
         expanded.sort();
         // The filter is kept as it changes.
         let Session { filter, .. } = Session::load(&root);
-        Session { tabs, active: self.active, expanded: Some(expanded), filter }
+        Session {
+            active_pane: order.iter().position(|id| *id == self.active_pane).unwrap_or(0),
+            layout: (order.len() > 1).then(|| self.center.to_layout(&order)),
+            panes: if only_empty { Vec::new() } else { panes },
+            widths: self.widths,
+            expanded: Some(expanded),
+            filter,
+            ..Default::default()
+        }
     }
 
     /// Writes the open tabs to `session.toml`, unless they are being
@@ -150,31 +212,75 @@ impl Workspace {
         }
     }
 
-    /// Opens the tabs the set had open last time, those still there.
+    /// A new tab on what `rel` names in `session.toml`, if it is there.
+    fn restore_item(&mut self, rel: &str, window: &mut Window, cx: &mut Context<Self>) -> Option<TabItem> {
+        let path = self.root(cx).join(rel);
+        Some(if rel == files::SET_FILE {
+            self.new_overview(window, cx)
+        } else if rel == crate::archive_view::TAB_FILE {
+            self.new_archive(window, cx)
+        } else if rel == crate::history_timeline::TAB_FILE {
+            self.new_timeline(window, cx)
+        } else if rel == crate::settings_view::TAB_FILE {
+            self.new_settings(window, cx)
+        } else if rel == crate::filters::TAB_FILE {
+            self.new_filters(cx)
+        } else if path.is_file() {
+            self.new_file_item(path, window, cx)?
+        } else {
+            return None;
+        })
+    }
+
+    /// Opens the panes and tabs the set had open last time, those still
+    /// there, and the docks' widths.
     pub(super) fn restore_session(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let root = self.root(cx);
         let session = Session::load(&root);
+        self.widths = session.widths.clamped();
+        super::resize::set_sidebar_width(self.widths.card_sidebar, cx);
         self.restoring_session = true;
-        for rel in &session.tabs {
-            let path = root.join(rel);
-            if rel == files::SET_FILE {
-                self.open_overview(window, cx);
-            } else if rel == crate::archive_view::TAB_FILE {
-                self.open_archive(window, cx);
-            } else if rel == crate::history_timeline::TAB_FILE {
-                self.open_timeline(window, cx);
-            } else if rel == crate::settings_view::TAB_FILE {
-                self.open_settings(window, cx);
-            } else if rel == crate::filters::TAB_FILE {
-                self.open_filters(window, cx);
-            } else if path.is_file() {
-                self.open_path(path, window, cx);
+        let first = self.active_pane;
+        let mut ids: Vec<Option<pane::PaneId>> = Vec::new();
+        for (pane_ix, saved) in session.panes.iter().enumerate() {
+            let id = if pane_ix == 0 { first } else { self.new_pane() };
+            let mut tabs = Vec::new();
+            let mut active = 0;
+            for (ix, rel) in saved.tabs.iter().enumerate() {
+                let Some(item) = self.restore_item(rel, window, cx) else { continue };
+                if let TabItem::Card(tab) = &item
+                    && saved.read_only.contains(rel)
+                {
+                    tab.update(cx, |tab, cx| tab.set_read_only(true, cx));
+                }
+                if ix <= saved.active {
+                    active = tabs.len();
+                }
+                tabs.push(pane::Tab { item, pinned: ix < saved.pinned });
             }
+            let Some(pane) = self.panes.iter_mut().find(|pane| pane.id == id) else { continue };
+            pane.tabs = tabs;
+            pane.active = active;
+            ids.push((!pane.is_empty()).then_some(id));
         }
-        // Each tab opens after the active one, so they are in order.
-        let active = session.active.min(self.tabs.len().saturating_sub(1));
+        let restored = session.layout.as_ref().and_then(|layout| pane_group::PaneGroup::from_layout(layout, &ids));
+        self.center = restored.unwrap_or_else(|| pane_group::PaneGroup::new(first));
+        let kept = self.center.panes();
+        self.panes.retain(|pane| kept.contains(&pane.id));
+        if self.panes.is_empty() {
+            self.reset_panes();
+        }
+        self.active_pane = ids
+            .get(session.active_pane)
+            .copied()
+            .flatten()
+            .filter(|id| kept.contains(id))
+            .unwrap_or_else(|| self.center.first_pane());
         self.restoring_session = false;
-        if !self.tabs.is_empty() {
+        self.sync_art_jobs(cx);
+        self.sync_history(cx);
+        if self.all_items().next().is_some() {
+            let active = self.pane().active;
             self.activate(active, window, cx);
         }
     }
@@ -184,17 +290,36 @@ impl Workspace {
 mod tests {
     use std::collections::HashSet;
 
-    use super::{CardFilter, Session, expanded_folders};
+    use super::{CardFilter, LayoutNode, PaneSession, Session, Widths, expanded_folders};
 
     #[test]
     fn round_trips_and_defaults_to_nothing_open() {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(Session::load(dir.path()), Session::default());
         let session = Session {
-            tabs: vec!["cards/serra_angel.toml".into(), "set.toml".into()],
-            active: 1,
+            panes: vec![
+                PaneSession {
+                    tabs: vec!["card/serra_angel.toml".into(), "set.toml".into()],
+                    active: 1,
+                    pinned: 1,
+                    read_only: vec!["card/serra_angel.toml".into()],
+                },
+                PaneSession { tabs: vec!["card/serra_angel.toml".into()], ..Default::default() },
+            ],
+            active_pane: 1,
+            layout: Some(LayoutNode {
+                axis: Some("row".into()),
+                flexes: vec![1.2, 0.8],
+                members: vec![
+                    LayoutNode { pane: Some(0), ..Default::default() },
+                    LayoutNode { pane: Some(1), ..Default::default() },
+                ],
+                ..Default::default()
+            }),
+            widths: Widths { left: 300., ..Default::default() },
             expanded: Some(vec!["card".into(), "template/frames".into()]),
             filter: CardFilter { colors: "U".into(), ..Default::default() },
+            ..Default::default()
         };
         session.save(dir.path());
         assert!(dir.path().join(".mtg/session.toml").is_file());
@@ -225,7 +350,8 @@ mod tests {
         };
         session.save(dir.path());
         super::rename_folders(dir.path(), &[("cards", "card"), ("art", "card art")]);
-        assert_eq!(Session::load(dir.path()).tabs, ["card/a.toml", "card art/a.png", "set.toml"]);
+        let session = Session::load(dir.path());
+        assert_eq!(session.panes[0].tabs, ["card/a.toml", "card art/a.png", "set.toml"]);
         assert_eq!(Session::load(dir.path()).expanded.unwrap(), ["card", "template"]);
         assert_eq!(super::renamed("artwork/a.png", &[("art", "card art")]), "artwork/a.png");
     }
@@ -246,6 +372,9 @@ mod tests {
         let text = std::fs::read_to_string(dir.path().join(".mtg/session.toml")).unwrap();
         assert!(text.contains("[filter]") && !text.contains("archetype") && !text.contains("angel"), "{text}");
         assert!(!text.contains("[overview]") && !text.contains("sort"), "{text}");
+        // The old one pane's tabs are the first pane's.
+        assert_eq!(session.panes, [PaneSession { tabs: vec!["set.toml".into()], ..Default::default() }]);
+        assert!(session.tabs.is_empty());
         assert_eq!(Session::load(dir.path()), session);
         // Once kept as `[filter]`, a cleared filter stays cleared.
         let mut cleared = session;

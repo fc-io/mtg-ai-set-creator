@@ -6,7 +6,7 @@ use std::borrow::Cow;
 
 use gpui_kit::*;
 
-gpui_kit::assets::icon_assets!(Extra, [Funnel]);
+gpui_kit::assets::icon_assets!(Extra, [Funnel, Pin, Lock, Columns2]);
 
 /// The app's asset source: [`Extra`], then the components' icons.
 pub struct Assets;

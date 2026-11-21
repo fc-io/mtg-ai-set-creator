@@ -17,8 +17,6 @@ use card::fresh::FreshField;
 use super::CardTab;
 use crate::theme;
 
-pub const WIDTH: Pixels = px(248.);
-
 /// Whether card tabs show the sidebar; open by default.
 pub struct SidebarOpen(pub bool);
 
@@ -83,6 +81,9 @@ pub enum CardCommand {
     LoadVersion(String),
     /// Lists more of the file's versions (the tab's limit went up).
     MoreHistory,
+    /// The tab's text changed (typed, or set): other tabs on the file show
+    /// it too.
+    Edited,
 }
 
 impl EventEmitter<CardCommand> for CardTab {}
@@ -160,7 +161,7 @@ impl CardTab {
         let agent = AGENT_PROMPTS.map(|(label, prompt)| Row::new(label, "", CardCommand::Ask(prompt)));
         div()
             .id("card-sidebar")
-            .w(WIDTH)
+            .w(crate::workspace::resize::sidebar_width(cx))
             .flex_none()
             .h_full()
             .flex()

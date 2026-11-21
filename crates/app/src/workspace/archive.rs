@@ -44,9 +44,7 @@ impl Workspace {
     ) -> anyhow::Result<card::archive::Entry> {
         let root = self.root(cx);
         let rel = relative(&root, path).ok_or_else(|| anyhow::anyhow!("{} isn't in the set", path.display()))?;
-        while let Some(ix) = self.tabs.iter().position(|tab| tab.path(cx) == path) {
-            self.close_tab(ix, window, cx);
-        }
+        self.close_path(path, window, cx);
         let entry = Archive::new(&root).archive(&rel, card, fixups)?;
         self.reload_archive_view(cx);
         Ok(entry)
@@ -54,7 +52,7 @@ impl Workspace {
 
     pub(super) fn reload_archive_view(&mut self, cx: &mut Context<Self>) {
         self.archive_count = Archive::new(&self.root(cx)).list().len();
-        for tab in &self.tabs {
+        for tab in self.all_items() {
             if let TabItem::Archive(view) = tab {
                 view.update(cx, |view, cx| view.reload(cx));
             }
@@ -63,11 +61,15 @@ impl Workspace {
 
     /// Shows the Archive tab, opening it if it isn't open.
     pub(super) fn open_archive(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(ix) = self.tabs.iter().position(|tab| matches!(tab, TabItem::Archive(_))) {
+        if self.show_existing(|tab, _| matches!(tab, TabItem::Archive(_)), window, cx) {
             self.reload_archive_view(cx);
-            self.activate(ix, window, cx);
             return;
         }
+        let item = self.new_archive(window, cx);
+        self.add_tab(item, window, cx);
+    }
+
+    pub(super) fn new_archive(&mut self, window: &mut Window, cx: &mut Context<Self>) -> TabItem {
         let view = cx.new(|cx| ArchiveView::new(self.project.clone(), cx));
         self._subscriptions.push(cx.subscribe_in(
             &view,
@@ -78,9 +80,7 @@ impl Workspace {
                 ArchiveEvent::Empty => this.empty_archive(window, cx),
             },
         ));
-        let at = if self.tabs.is_empty() { 0 } else { self.active + 1 };
-        self.tabs.insert(at, TabItem::Archive(view));
-        self.activate(at, window, cx);
+        TabItem::Archive(view)
     }
 
     /// Puts entry `id` back at its path (or the next free `name-N`), undoes
@@ -118,7 +118,7 @@ impl Workspace {
         if plan.target.starts_with(card_parts::PARTS_DIR) {
             card_render::invalidate_template(&root);
         }
-        for tab in &self.tabs {
+        for tab in self.all_items() {
             if let TabItem::Card(tab) = tab {
                 tab.update(cx, |tab, cx| tab.refresh_art_versions(cx));
             }

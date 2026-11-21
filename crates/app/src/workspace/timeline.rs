@@ -12,11 +12,16 @@ actions!(workspace, [OpenHistory]);
 impl Workspace {
     /// Shows the History tab, opening it if it isn't open.
     pub(super) fn open_timeline(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(ix) = self.tabs.iter().position(|tab| matches!(tab, TabItem::Timeline(_))) {
-            self.activate(ix, window, cx);
+        if self.show_existing(|tab, _| matches!(tab, TabItem::Timeline(_)), window, cx) {
             self.load_timeline(cx);
             return;
         }
+        let item = self.new_timeline(window, cx);
+        self.add_tab(item, window, cx);
+        self.load_timeline(cx);
+    }
+
+    pub(super) fn new_timeline(&mut self, window: &mut Window, cx: &mut Context<Self>) -> TabItem {
         let root = self.root(cx);
         let view = cx.new(|_| HistoryTimeline::new(&root));
         self._subscriptions.push(cx.subscribe_in(
@@ -38,22 +43,22 @@ impl Workspace {
                 }
             },
         ));
-        let at = if self.tabs.is_empty() { 0 } else { self.active + 1 };
-        self.tabs.insert(at, TabItem::Timeline(view));
-        self.activate(at, window, cx);
-        self.load_timeline(cx);
+        TabItem::Timeline(view)
     }
 
     /// Lists the set's commits in the History tab, if it is open.
     pub(super) fn load_timeline(&mut self, cx: &mut Context<Self>) {
         let Some(history) = self.history.clone() else { return };
-        let Some(view) = self.tabs.iter().find_map(|tab| match tab {
-            TabItem::Timeline(view) => Some(view.clone()),
-            _ => None,
-        }) else {
+        let views: Vec<_> = self
+            .all_items()
+            .filter_map(|tab| match tab {
+                TabItem::Timeline(view) => Some(view.clone()),
+                _ => None,
+            })
+            .collect();
+        let Some(limit) = views.iter().map(|view| view.read(cx).limit).max() else {
             return;
         };
-        let limit = view.read(cx).limit;
         let task = cx.background_spawn(async move {
             let history = history.lock().ok()?;
             history.log(0, limit + 1).ok()
@@ -62,7 +67,9 @@ impl Workspace {
             let Some(mut commits) = task.await else { return };
             let more = commits.len() > limit;
             commits.truncate(limit);
-            view.update(cx, |view, cx| view.set_commits(commits, more, cx));
+            for view in views {
+                view.update(cx, |view, cx| view.set_commits(commits.clone(), more, cx));
+            }
         })
         .detach();
     }

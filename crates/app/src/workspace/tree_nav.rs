@@ -187,7 +187,7 @@ impl Workspace {
         self.left_open = true;
         self.tree_focus.focus(window, cx);
         if self.selected_row(cx).is_none() {
-            let active = self.tabs.get(self.active).map(|tab| match tab {
+            let active = self.active_item().map(|tab| match tab {
                 TabItem::Overview(_) => self.root(cx).join(files::SET_FILE),
                 tab => tab.path(cx).to_path_buf(),
             });

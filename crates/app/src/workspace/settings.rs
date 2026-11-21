@@ -24,10 +24,14 @@ pub(super) fn fingerprint(affects: fn(Key) -> bool, with_keys: bool) -> String {
 impl Workspace {
     /// Shows the Settings tab, opening it if it isn't open.
     pub(super) fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(ix) = self.tabs.iter().position(|tab| matches!(tab, TabItem::Settings(_))) {
-            self.activate(ix, window, cx);
+        if self.show_existing(|tab, _| matches!(tab, TabItem::Settings(_)), window, cx) {
             return;
         }
+        let item = self.new_settings(window, cx);
+        self.add_tab(item, window, cx);
+    }
+
+    pub(super) fn new_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) -> TabItem {
         let root = self.root(cx);
         let view = cx.new(|cx| SettingsView::new(&root, window, cx));
         self._subscriptions.push(cx.subscribe_in(
@@ -43,9 +47,7 @@ impl Workspace {
                 },
             },
         ));
-        let at = if self.tabs.is_empty() { 0 } else { self.active + 1 };
-        self.tabs.insert(at, TabItem::Settings(view));
-        self.activate(at, window, cx);
+        TabItem::Settings(view)
     }
 
     /// Takes in changed settings: backends picked again if what picks them

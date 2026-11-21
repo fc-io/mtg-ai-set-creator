@@ -19,8 +19,6 @@ use super::render::file_name;
 use super::*;
 use crate::theme;
 
-const LEFT_DOCK_WIDTH: Pixels = px(240.);
-
 /// A small glyph for a file tree row.
 fn file_icon(path: &Path, is_dir: bool, open: bool) -> &'static str {
     if is_dir {
@@ -131,12 +129,12 @@ impl Workspace {
         if commit && !new_name.trim().is_empty() && !files::is_card_file(&path) {
             self.rename_project_file(&path, &new_name, window, cx);
         } else if commit && !new_name.trim().is_empty() {
-            if let Some(TabItem::Card(tab)) = self.tabs.iter().find(|tab| tab.path(cx) == path.as_path()) {
+            for tab in self.card_tabs_for(&path, cx) {
                 tab.update(cx, |tab, cx| tab.write_now(cx));
             }
             match files::rename_card_file(&path, &new_name) {
                 Ok(to) => {
-                    for tab in &self.tabs {
+                    for tab in self.all_items() {
                         if let TabItem::Card(tab) = tab
                             && tab.read(cx).path() == path
                         {
@@ -211,7 +209,7 @@ impl Workspace {
         let set_file = root.join(files::SET_FILE);
         let cards_dir = card::folders::cards_dir(&root);
         // The overview shows as `set.toml` in the tree.
-        let active_path = self.tabs.get(self.active).map(|tab| match tab {
+        let active_path = self.active_item().map(|tab| match tab {
             TabItem::Overview(_) => set_file.clone(),
             tab => tab.path(cx).to_path_buf(),
         });
@@ -466,7 +464,7 @@ impl Workspace {
         div()
             .flex()
             .flex_col()
-            .w(LEFT_DOCK_WIDTH)
+            .w(px(self.widths.left))
             .flex_none()
             .h_full()
             .bg(colors.panel_background)

@@ -41,16 +41,17 @@ impl Workspace {
 
     /// Shows the Filters tab, opening it if it isn't open.
     pub(super) fn open_filters(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(ix) = self.tabs.iter().position(|tab| matches!(tab, TabItem::Filters(_))) {
-            self.activate(ix, window, cx);
+        if self.show_existing(|tab, _| matches!(tab, TabItem::Filters(_)), window, cx) {
             return;
         }
+        let item = self.new_filters(cx);
+        self.add_tab(item, window, cx);
+    }
+
+    pub(super) fn new_filters(&mut self, cx: &mut Context<Self>) -> TabItem {
         let root = self.root(cx);
         let state = self.filters.clone();
-        let view = cx.new(|cx| FiltersView::new(&root, state, cx));
-        let at = if self.tabs.is_empty() { 0 } else { self.active + 1 };
-        self.tabs.insert(at, TabItem::Filters(view));
-        self.activate(at, window, cx);
+        TabItem::Filters(cx.new(|cx| FiltersView::new(&root, state, cx)))
     }
 
     /// Clears the card filter and the search.

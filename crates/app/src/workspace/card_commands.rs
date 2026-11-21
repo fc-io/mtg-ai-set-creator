@@ -54,6 +54,7 @@ impl Workspace {
             CardCommand::RestoreVersion(id) => self.restore_version(&path, id, window, cx),
             CardCommand::LoadVersion(id) => self.load_version(tab.clone(), id, cx),
             CardCommand::MoreHistory => self.sync_history(cx),
+            CardCommand::Edited => self.mirror_card_text(&tab, window, cx),
             CardCommand::SuggestMissing => {
                 let card = tab.read(cx).card().cloned();
                 let missing = card.as_ref().map(card::missing::missing_fields).unwrap_or_default();

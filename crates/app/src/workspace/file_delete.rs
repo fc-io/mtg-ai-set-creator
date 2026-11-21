@@ -93,7 +93,7 @@ impl Workspace {
         if rel.starts_with(card_parts::PARTS_DIR) {
             card_render::invalidate_template(&root);
         }
-        for tab in &self.tabs {
+        for tab in self.all_items() {
             if let TabItem::Card(tab) = tab {
                 tab.update(cx, |tab, cx| tab.refresh_art_versions(cx));
             }
@@ -162,9 +162,7 @@ impl Workspace {
         if to_rel.starts_with(card_parts::PARTS_DIR) {
             card_render::invalidate_template(&root);
         }
-        while let Some(ix) = self.tabs.iter().position(|tab| tab.path(cx) == path) {
-            self.close_tab(ix, window, cx);
-        }
+        self.close_path(path, window, cx);
         self.notice = Some(
             match updated {
                 0 => format!("Renamed to {}", file_name(&to)),

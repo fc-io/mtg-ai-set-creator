@@ -17,8 +17,13 @@ mod goals;
 mod history;
 mod new_set;
 mod palette;
+mod pane;
+mod pane_group;
+mod pane_render;
+mod panes;
 mod pick_order;
 mod render;
+pub(crate) mod resize;
 mod session;
 mod settings;
 mod switcher;
@@ -54,6 +59,7 @@ pub use palette::{
     SuggestMissingFields, SuggestName, SuggestPowerToughness, SuggestRarity, SuggestRulesText, SuggestTypeLine,
     ToggleCommandPalette,
 };
+pub use panes::*;
 pub use pick_order::{OpenPickOrder, Print};
 pub use session::{load_card_filter, save_card_filter};
 pub use settings::OpenSettings;
@@ -90,6 +96,7 @@ actions!(
 
 /// The app's keys; see the README's "Shortcuts".
 pub fn bind_keys(cx: &mut App) {
+    bind_pane_keys(cx);
     cx.bind_keys([
         KeyBinding::new("cmd-b", ToggleLeftDock, None),
         KeyBinding::new("cmd-r", ToggleRightDock, None),
@@ -146,6 +153,7 @@ pub fn bind_keys(cx: &mut App) {
 }
 
 /// What a tab shows.
+#[derive(Clone)]
 pub enum TabItem {
     /// A TOML file: a card, or `set.toml`.
     Card(Entity<CardTab>),
@@ -179,8 +187,14 @@ impl TabItem {
 
 pub struct Workspace {
     project: Entity<Project>,
-    tabs: Vec<TabItem>,
-    active: usize,
+    /// The panes, each a row of tabs ([`pane`]), laid out by `center`
+    /// ([`pane_group`]); one until a split.
+    panes: Vec<pane::Pane<TabItem>>,
+    center: pane_group::PaneGroup,
+    active_pane: pane::PaneId,
+    next_pane_id: usize,
+    /// The docks' and the card sidebar's widths ([`resize`]).
+    widths: resize::Widths,
     left_open: bool,
     right_open: bool,
     /// The folders open in the file tree.
@@ -263,8 +277,11 @@ impl Workspace {
         cx.set_global(crate::agent::AgentBackendName(agent.read(cx).backend_name().into()));
         let mut workspace = Self {
             project: cx.new(|_| Project::open(root.clone())),
-            tabs: Vec::new(),
-            active: 0,
+            panes: vec![pane::Pane::new(pane::PaneId(0))],
+            center: pane_group::PaneGroup::new(pane::PaneId(0)),
+            active_pane: pane::PaneId(0),
+            next_pane_id: 1,
+            widths: resize::Widths::default(),
             left_open: true,
             right_open: true,
             expanded: HashSet::new(),
@@ -311,7 +328,7 @@ impl Workspace {
     /// jobs stopped.
     pub fn open_project(&mut self, root: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         self.write_all(cx);
-        if !self.tabs.is_empty() {
+        if self.all_items().next().is_some() {
             self.save_session(cx);
         }
         // The last project's edits go in its history before it closes.
@@ -326,8 +343,7 @@ impl Workspace {
         self.switcher = None;
         self.palette = None;
         self.renaming = None;
-        self.tabs.clear();
-        self.active = 0;
+        self.reset_panes();
         self.project = cx.new(|_| Project::open(root.clone()));
         self.expanded = session::expanded_folders(&root);
         self.tree_selected = None;
@@ -343,7 +359,7 @@ impl Workspace {
         self.remember_recent(cx);
         self.restore_session(window, cx);
         // With no tab to take them, the keys go to the workspace (`⌃0`, …).
-        if self.tabs.is_empty() {
+        if self.all_items().next().is_none() {
             self.focus_handle.focus(window, cx);
         }
         self.warm_card_images(window, cx);
@@ -389,7 +405,7 @@ impl Workspace {
 
     /// Writes every tab's edits not yet written.
     fn write_all(&mut self, cx: &mut Context<Self>) {
-        for tab in &self.tabs {
+        for tab in self.all_items() {
             if let TabItem::Card(tab) = tab {
                 tab.update(cx, |tab, cx| tab.write_now(cx));
             }
@@ -399,10 +415,20 @@ impl Workspace {
     /// Shows `path`'s tab, opening one if there is none: an editor for a
     /// TOML file, a viewer for an image.
     pub fn open_path(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(ix) = self.tabs.iter().position(|tab| tab.path(cx) == path) {
-            self.activate(ix, window, cx);
+        if self.show_existing(|tab, cx| tab.path(cx) == path, window, cx) {
             return;
         }
+        let Some(item) = self.new_file_item(path.clone(), window, cx) else {
+            self.notice = Some(format!("Can't open {} here", path.display()).into());
+            cx.notify();
+            return;
+        };
+        self.add_tab(item, window, cx);
+    }
+
+    /// Opens a tab on the file at `path` as [`Self::open_path`] would, not
+    /// yet in a pane; None for a file it can't show.
+    fn new_file_item(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) -> Option<TabItem> {
         let ext = path.extension().map(|ext| ext.to_string_lossy().to_lowercase()).unwrap_or_default();
         let item = match ext.as_str() {
             "toml" | "md" | "txt" | "markdown" => {
@@ -410,34 +436,32 @@ impl Workspace {
                 TabItem::Card(cx.new(|cx| CardTab::open(path, project, window, cx)))
             }
             "png" | "jpg" | "jpeg" | "webp" | "gif" | "svg" => TabItem::Image(path),
-            _ => {
-                self.notice = Some(format!("Can't open {} here", path.display()).into());
-                cx.notify();
-                return;
-            }
+            _ => return None,
         };
         if let TabItem::Card(tab) = &item {
-            self._subscriptions.push(cx.observe(tab, |_, _, cx| cx.notify()));
-            self._subscriptions.push(cx.subscribe_in(tab, window, |this, tab, command: &CardCommand, window, cx| {
-                this.run_card_command(tab.clone(), command, window, cx)
-            }));
+            self.watch_card_tab(tab, window, cx);
         }
-        let at = if self.tabs.is_empty() { 0 } else { self.active + 1 };
-        let is_card = matches!(item, TabItem::Card(_));
-        self.tabs.insert(at, item);
-        if is_card {
-            self.sync_art_jobs(cx);
-            self.sync_history(cx);
-        }
-        self.activate(at, window, cx);
+        Some(item)
+    }
+
+    /// Follows a card tab: redraws when it changes and runs its commands.
+    fn watch_card_tab(&mut self, tab: &Entity<CardTab>, window: &mut Window, cx: &mut Context<Self>) {
+        self._subscriptions.push(cx.observe(tab, |_, _, cx| cx.notify()));
+        self._subscriptions.push(cx.subscribe_in(tab, window, |this, tab, command: &CardCommand, window, cx| {
+            this.run_card_command(tab.clone(), command, window, cx)
+        }));
     }
 
     /// Shows the set overview, opening its tab if it isn't open.
     pub fn open_overview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(ix) = self.tabs.iter().position(|tab| matches!(tab, TabItem::Overview(_))) {
-            self.activate(ix, window, cx);
+        if self.show_existing(|tab, _| matches!(tab, TabItem::Overview(_)), window, cx) {
             return;
         }
+        let item = self.new_overview(window, cx);
+        self.add_tab(item, window, cx);
+    }
+
+    fn new_overview(&mut self, window: &mut Window, cx: &mut Context<Self>) -> TabItem {
         let overview = cx.new(|cx| SetOverview::new(self.project.clone(), self.filters.clone(), window, cx));
         self._subscriptions.push(cx.subscribe_in(&overview, window, |this, _, event: &OverviewEvent, window, cx| {
             match event {
@@ -454,9 +478,7 @@ impl Workspace {
                 OverviewEvent::Goals(edit, resolved) => this.edit_goals(edit, resolved, window, cx),
             }
         }));
-        let at = if self.tabs.is_empty() { 0 } else { self.active + 1 };
-        self.tabs.insert(at, TabItem::Overview(overview));
-        self.activate(at, window, cx);
+        TabItem::Overview(overview)
     }
 
     /// Gives every card a collector number by colour (white, blue, black,
@@ -474,11 +496,7 @@ impl Workspace {
             }
             let Ok(text) = std::fs::read_to_string(path) else { continue };
             let text = files::set_string_field(&text, "collector_number", &number);
-            let open = self.tabs.iter().find_map(|tab| match tab {
-                TabItem::Card(tab) if tab.read(cx).path() == path => Some(tab.clone()),
-                _ => None,
-            });
-            match open {
+            match self.card_tab_for(path, cx) {
                 Some(tab) => tab.update(cx, |tab, cx| tab.set_text(&text, window, cx)),
                 None => {
                     if let Err(err) = files::atomic_write(path, &text) {
@@ -517,59 +535,6 @@ impl Workspace {
         self.right_open = true;
         self.agent.update(cx, |agent, cx| agent.ask(&prompt, window, cx));
         cx.notify();
-    }
-
-    fn activate(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(TabItem::Card(previous)) = self.tabs.get(self.active)
-            && self.active != ix
-        {
-            previous.update(cx, |tab, cx| tab.write_now(cx));
-        }
-        self.active = ix.min(self.tabs.len().saturating_sub(1));
-        self.focus_active_tab(window, cx);
-        self.save_session(cx);
-        cx.notify();
-    }
-
-    /// Gives the keys to the active tab: its editor in the TOML view, else
-    /// the workspace's.
-    fn focus_active_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        match self.tabs.get(self.active) {
-            Some(TabItem::Card(tab)) if tab.read(cx).view() == crate::card_tab::CardView::Toml => {
-                tab.read(cx).focus_handle(cx).focus(window, cx);
-            }
-            _ => self.focus_handle.focus(window, cx),
-        }
-        cx.notify();
-    }
-
-    fn close_tab(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
-        if ix >= self.tabs.len() {
-            return;
-        }
-        if let TabItem::Card(tab) = &self.tabs[ix] {
-            tab.update(cx, |tab, cx| tab.write_now(cx));
-        }
-        self.tabs.remove(ix);
-        let active = if ix < self.active || self.active >= self.tabs.len() {
-            self.active.saturating_sub(1)
-        } else {
-            self.active
-        };
-        self.active = active;
-        self.activate(active, window, cx);
-    }
-
-    fn active_card_tab(&self) -> Option<&Entity<CardTab>> {
-        match self.tabs.get(self.active)? {
-            TabItem::Card(tab) => Some(tab),
-            TabItem::Image(_)
-            | TabItem::Overview(_)
-            | TabItem::Archive(_)
-            | TabItem::Timeline(_)
-            | TabItem::Settings(_)
-            | TabItem::Filters(_) => None,
-        }
     }
 
     /// Zooms the active tab's card preview (every card tab's) or the
@@ -634,10 +599,7 @@ impl Workspace {
                     applied.push(Applied::new("Created", path));
                 }
                 AgentAction::UpdateCard { path, text } => {
-                    let open = self.tabs.iter().find_map(|tab| match tab {
-                        TabItem::Card(tab) if tab.read(cx).path() == path => Some(tab.clone()),
-                        _ => None,
-                    });
+                    let open = self.card_tab_for(&path, cx);
                     let old = match &open {
                         Some(tab) => tab.read(cx).text(cx),
                         None => std::fs::read_to_string(&path).unwrap_or_default(),

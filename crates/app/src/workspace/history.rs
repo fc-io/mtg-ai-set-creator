@@ -131,8 +131,7 @@ impl Workspace {
         let Some(history) = self.history.clone() else { return };
         let root = self.root(cx);
         let tabs: Vec<(Entity<crate::card_tab::CardTab>, String, usize)> = self
-            .tabs
-            .iter()
+            .all_items()
             .filter_map(|tab| match tab {
                 TabItem::Card(tab) => {
                     let tab_ref = tab.read(cx);

@@ -32,8 +32,7 @@ impl Workspace {
         self.write_all(cx);
         self.save_session(cx);
         self.commit_history_now(None);
-        self.tabs.clear();
-        self.active = 0;
+        self.reset_panes();
         let notice = match card::folders::rename_legacy_folders(&root) {
             Ok(renames) => {
                 super::session::rename_folders(&root, &renames);

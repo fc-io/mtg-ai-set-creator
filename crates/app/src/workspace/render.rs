@@ -10,9 +10,7 @@ use super::*;
 use crate::card_tab::SaveState;
 use crate::theme;
 
-const RIGHT_DOCK_WIDTH: Pixels = px(360.);
 const TITLE_BAR_HEIGHT: Pixels = px(34.);
-const TAB_BAR_HEIGHT: Pixels = px(32.);
 const STATUS_BAR_HEIGHT: Pixels = px(26.);
 
 /// What a click on empty title bar does to the window.
@@ -114,143 +112,6 @@ impl Workspace {
             })
     }
 
-    fn render_tab_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let colors = theme::colors(cx);
-        let tabs: Vec<_> = self
-            .tabs
-            .iter()
-            .enumerate()
-            .map(|(ix, tab)| {
-                let active = ix == self.active;
-                let (title, dirty, error) = match tab {
-                    TabItem::Card(tab) => {
-                        let tab = tab.read(cx);
-                        (
-                            tab.title(),
-                            *tab.save_state() == SaveState::Pending,
-                            tab.parse_error().is_some()
-                                || tab.is_deleted()
-                                || matches!(tab.save_state(), SaveState::Failed(_)),
-                        )
-                    }
-                    TabItem::Image(path) => (file_name(path).into(), false, false),
-                    TabItem::Overview(_) => ("Set Overview".into(), false, false),
-                    TabItem::Archive(_) => ("Archive".into(), false, false),
-                    TabItem::Timeline(_) => ("Set History".into(), false, false),
-                    TabItem::Settings(_) => ("Settings".into(), false, false),
-                    TabItem::Filters(_) => ("Filters".into(), false, false),
-                };
-                div()
-                    .id(("tab", ix))
-                    .group("tab")
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap_1()
-                    .h_full()
-                    .pl_3()
-                    .pr_1()
-                    .flex_none()
-                    .border_r_1()
-                    .border_color(colors.border)
-                    .text_size(theme::TEXT_UI_SIZE)
-                    .when(active, |el| el.bg(colors.tab_active_background).text_color(colors.text))
-                    .when(!active, |el| {
-                        el.bg(colors.tab_inactive_background)
-                            .text_color(colors.text_muted)
-                            .border_b_1()
-                            .hover(|el| el.bg(colors.ghost_element_hover))
-                    })
-                    .cursor_pointer()
-                    .on_click(cx.listener(move |this, _, window, cx| this.activate(ix, window, cx)))
-                    .child(div().when(error, |el| el.text_color(colors.error)).child(title))
-                    .child(
-                        div()
-                            .id(("tab-close", ix))
-                            .size(px(18.))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .rounded(px(4.))
-                            .text_size(theme::TEXT_UI_SM_SIZE)
-                            .text_color(colors.text_placeholder)
-                            .hover(|el| el.bg(colors.ghost_element_active).text_color(colors.text))
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                cx.stop_propagation();
-                                this.close_tab(ix, window, cx);
-                            }))
-                            .child(if dirty { "●" } else { "×" }),
-                    )
-            })
-            .collect();
-        div()
-            .id("tab-bar")
-            .flex()
-            .flex_row()
-            .h(TAB_BAR_HEIGHT)
-            .flex_none()
-            .bg(colors.tab_bar_background)
-            .overflow_x_scroll()
-            .children(tabs)
-            .child(div().flex_1().h_full().border_b_1().border_color(colors.border))
-    }
-
-    fn render_center(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let colors = theme::colors(cx);
-        let content = match self.tabs.get(self.active) {
-            Some(TabItem::Card(tab)) => tab.clone().into_any_element(),
-            Some(TabItem::Overview(overview)) => overview.clone().into_any_element(),
-            Some(TabItem::Archive(view)) => view.clone().into_any_element(),
-            Some(TabItem::Timeline(view)) => view.clone().into_any_element(),
-            Some(TabItem::Settings(view)) => view.clone().into_any_element(),
-            Some(TabItem::Filters(view)) => view.clone().into_any_element(),
-            Some(TabItem::Image(path)) => div()
-                .size_full()
-                .p_6()
-                .flex()
-                .items_center()
-                .justify_center()
-                .bg(colors.editor_background)
-                .child(if path.is_file() {
-                    crate::live_image::file_img(path.clone(), cx)
-                        .size_full()
-                        .object_fit(ObjectFit::Contain)
-                        .into_any_element()
-                } else {
-                    div()
-                        .text_color(colors.text_placeholder)
-                        .text_size(theme::TEXT_UI_SIZE)
-                        .child(format!(
-                            "{} was deleted; it shows again if it comes back.",
-                            path.file_name().unwrap_or_default().to_string_lossy()
-                        ))
-                        .into_any_element()
-                })
-                .into_any_element(),
-            None => div()
-                .size_full()
-                .flex()
-                .flex_col()
-                .items_center()
-                .justify_center()
-                .gap_1()
-                .bg(colors.editor_background)
-                .text_color(colors.text_placeholder)
-                .text_size(theme::TEXT_UI_SIZE)
-                .child("Open a card from the project tree")
-                .child("⌘N new card · ⌘⇧O set overview · ⌃R switch set · ⌘O open set folder · ⌘B / ⌘R toggle docks · ⌘E preview/TOML")
-                .into_any_element(),
-        };
-        div()
-            .flex()
-            .flex_col()
-            .flex_1()
-            .min_w_0()
-            .h_full()
-            .when(!self.tabs.is_empty(), |el| el.child(self.render_tab_bar(cx)))
-            .child(div().flex_1().min_h_0().child(content))
-    }
-
     fn render_status_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
         let button = |id: &'static str, label: &'static str, on: bool| {
@@ -337,20 +198,64 @@ impl Workspace {
     }
 
     fn close_active_tab(&mut self, _: &CloseActiveTab, window: &mut Window, cx: &mut Context<Self>) {
-        self.close_tab(self.active, window, cx);
+        let active = self.pane().active;
+        self.close_tab(active, window, cx);
     }
 
     fn next_tab(&mut self, _: &ActivateNextTab, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.tabs.is_empty() {
-            self.activate((self.active + 1) % self.tabs.len(), window, cx);
+        let (active, len) = (self.pane().active, self.pane().len());
+        if len > 0 {
+            self.activate((active + 1) % len, window, cx);
         }
     }
 
     fn previous_tab(&mut self, _: &ActivatePreviousTab, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.tabs.is_empty() {
-            let len = self.tabs.len();
-            self.activate((self.active + len - 1) % len, window, cx);
+        let (active, len) = (self.pane().active, self.pane().len());
+        if len > 0 {
+            self.activate((active + len - 1) % len, window, cx);
         }
+    }
+
+    /// Follows a dock's or the card sidebar's border being dragged.
+    fn drag_border(&mut self, event: &DragMoveEvent<resize::Drag>, window: &mut Window, cx: &mut Context<Self>) {
+        let window_width = f32::from(window.viewport_size().width);
+        let x = f32::from(event.event.position.x);
+        match event.drag(cx) {
+            resize::Drag::LeftDock => {
+                let others = if self.right_open { self.widths.right } else { 0. };
+                self.widths.left = resize::clamp_width(x - f32::from(event.bounds.left()), window_width, others);
+            }
+            resize::Drag::RightDock => {
+                let others = if self.left_open { self.widths.left } else { 0. };
+                self.widths.right = resize::clamp_width(f32::from(event.bounds.right()) - x, window_width, others);
+            }
+            resize::Drag::CardSidebar | resize::Drag::Pane { .. } => return,
+        }
+        cx.notify();
+    }
+
+    /// The handle on a dock's inner edge.
+    fn dock_handle(&self, drag: resize::Drag, cx: &mut Context<Self>) -> impl IntoElement {
+        let this = cx.entity().downgrade();
+        let left = drag == resize::Drag::LeftDock;
+        resize::handle(
+            if left { "left-dock-handle" } else { "right-dock-handle" },
+            Axis::Horizontal,
+            drag,
+            move |_, cx| {
+                this.update(cx, |this, cx| {
+                    if left {
+                        this.widths.left = resize::LEFT_DOCK_DEFAULT;
+                    } else {
+                        this.widths.right = resize::RIGHT_DOCK_DEFAULT;
+                    }
+                    this.save_session(cx);
+                    cx.notify();
+                })
+                .ok();
+            },
+            cx,
+        )
     }
 
     fn focus_agent(&mut self, _: &FocusAgent, window: &mut Window, cx: &mut Context<Self>) {
@@ -364,6 +269,7 @@ impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
         let root = div().id("workspace");
+        let root = self.pane_actions(root, cx);
         self.filter_actions(self.palette_actions(root, cx), cx)
             .relative()
             .key_context("Workspace")
@@ -411,6 +317,9 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &OpenHistory, window, cx| this.open_timeline(window, cx)))
             .on_action(cx.listener(|this, _: &OpenSettings, window, cx| this.open_settings(window, cx)))
             .on_action(cx.listener(|this, _: &OpenSetOverview, window, cx| this.open_overview(window, cx)))
+            .on_drag_move(cx.listener(Self::drag_border))
+            // A border let go: its width is kept.
+            .on_drop(cx.listener(|this, _: &resize::Drag, _, cx| this.save_widths(cx)))
             .flex()
             .flex_col()
             .size_full()
@@ -425,12 +334,14 @@ impl Render for Workspace {
                     .flex_row()
                     .flex_1()
                     .min_h_0()
-                    .when(self.left_open, |el| el.child(self.render_file_tree(window, cx)))
-                    .child(self.render_center(cx))
+                    .when(self.left_open, |el| {
+                        el.child(self.render_file_tree(window, cx)).child(self.dock_handle(resize::Drag::LeftDock, cx))
+                    })
+                    .child(self.render_center(window, cx))
                     .when(self.right_open, |el| {
-                        el.child(
+                        el.child(self.dock_handle(resize::Drag::RightDock, cx)).child(
                             div()
-                                .w(RIGHT_DOCK_WIDTH)
+                                .w(px(self.widths.right))
                                 .flex_none()
                                 .h_full()
                                 .border_l_1()

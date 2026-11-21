@@ -6,7 +6,7 @@ use card::targets::Resolved;
 use card::targets_edit::{self, GoalEdit};
 use gpui_kit::*;
 
-use super::{TabItem, Workspace};
+use super::Workspace;
 
 impl Workspace {
     pub(super) fn edit_goals(
@@ -33,11 +33,7 @@ impl Workspace {
             return;
         }
         // An open set.toml tab shows the change at once.
-        let open = self.tabs.iter().find_map(|tab| match tab {
-            TabItem::Card(tab) if tab.read(cx).path() == path => Some(tab.clone()),
-            _ => None,
-        });
-        if let Some(tab) = open {
+        if let Some(tab) = self.card_tab_for(&path, cx) {
             tab.update(cx, |tab, cx| tab.set_text(&text, window, cx));
         }
         self.project.update(cx, |project, cx| {

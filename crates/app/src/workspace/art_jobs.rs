@@ -190,16 +190,9 @@ impl Workspace {
         }
     }
 
-    pub(super) fn card_tab_for(&self, path: &Path, cx: &App) -> Option<Entity<crate::card_tab::CardTab>> {
-        self.tabs.iter().find_map(|tab| match tab {
-            TabItem::Card(tab) if tab.read(cx).path() == path => Some(tab.clone()),
-            _ => None,
-        })
-    }
-
     /// Shows every card tab the jobs for its card.
     pub(super) fn sync_art_jobs(&mut self, cx: &mut Context<Self>) {
-        for tab in &self.tabs {
+        for tab in self.all_items() {
             let TabItem::Card(tab) = tab else { continue };
             let path = tab.read(cx).path().to_path_buf();
             let pending: Vec<PendingArt> = self

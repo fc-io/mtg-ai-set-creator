@@ -108,7 +108,7 @@ impl Workspace {
             // Every card's image changes.
             self.warm_card_images(window, cx);
         }
-        for tab in &self.tabs {
+        for tab in self.all_items() {
             match tab {
                 TabItem::Card(tab) => tab.update(cx, |tab, cx| {
                     // Every tab, not only those named: an event can name a
