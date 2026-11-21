@@ -71,9 +71,6 @@ rules_text = """
 0: Draw three cards, then put two cards from your hand on top of your library in any order."""
 ```
 
-The preview's toolbar has a ✦ Foil toggle that shows the card with a
-foil's shimmer; it isn't saved in the file.
-
 ### Unknown fields
 
 Fields the app doesn't know (a `watermark`, an `[ai]` table of notes) are

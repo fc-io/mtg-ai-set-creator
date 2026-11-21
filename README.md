@@ -10,7 +10,7 @@ Each set is a folder; every file in `cards/` is one card as TOML.
 - **Card tabs**: each card is drawn as a printed card (frame in its
   colours, mana symbols, art, rarity-coloured set symbol, rules and flavor
   text, P/T or loyalty, the legendary crown, black/white/silver/borderless
-  borders, a foil toggle) or shown as its TOML in an editor (`⌘E`).
+  borders) or shown as its TOML in an editor (`⌘E`).
   Edits save themselves, the preview follows as you type, and invalid TOML
   is reported while the last good card stays on screen.
 - **Project panel**: the set folder, with a filter (name, type line and

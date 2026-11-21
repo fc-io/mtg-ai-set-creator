@@ -4,7 +4,6 @@
 
 use std::path::PathBuf;
 use std::sync::OnceLock;
-use std::time::Duration;
 
 use card::mana::{ManaColor, Symbol, SymbolKind};
 use card::{Frame, Rarity, texture};
@@ -356,47 +355,4 @@ pub fn art_placeholder(frame: Frame, prompt: Option<&str>, w: Pixels) -> Div {
                     .child(prompt.trim().to_string()),
             )
         })
-}
-
-/// A foil's shimmer over a card `w` wide: a rainbow tint whose hues drift
-/// and a band of light sweeping across, repeating every few seconds.
-pub fn foil_overlay(w: Pixels) -> impl IntoElement {
-    let band = w * 0.4;
-    div()
-        .absolute()
-        .top_0()
-        .left_0()
-        .size_full()
-        .rounded(w * 0.048)
-        .overflow_hidden()
-        .with_animation(
-            "foil-shimmer",
-            Animation::new(Duration::from_millis(4200)).repeat(),
-            move |el, t| {
-                let hue = |offset: f32| (t + offset).fract();
-                let half = |from: f32, to: f32| {
-                    div().h_full().w(band / 2.).bg(linear_gradient(
-                        90.,
-                        linear_color_stop(hsla(0., 0., 1., from), 0.),
-                        linear_color_stop(hsla(0., 0., 1., to), 1.),
-                    ))
-                };
-                el.bg(linear_gradient(
-                    125.,
-                    linear_color_stop(hsla(hue(0.), 0.85, 0.7, 0.11), 0.),
-                    linear_color_stop(hsla(hue(0.45), 0.85, 0.65, 0.11), 1.),
-                ))
-                .child(
-                    div()
-                        .absolute()
-                        .top_0()
-                        .h_full()
-                        .left(-band + (w + band * 2.) * t)
-                        .flex()
-                        .flex_row()
-                        .child(half(0., 0.3))
-                        .child(half(0.3, 0.)),
-                )
-            },
-        )
 }
