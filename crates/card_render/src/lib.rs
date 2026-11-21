@@ -38,7 +38,7 @@ pub use layout::Layout;
 pub use sheet::symbol_sheet;
 
 /// Part of every cache key: bump it when the output changes.
-pub const RENDERER_VERSION: u32 = 6;
+pub const RENDERER_VERSION: u32 = 7;
 
 #[derive(Clone, Debug)]
 pub struct RenderOptions {

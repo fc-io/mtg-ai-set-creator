@@ -201,8 +201,8 @@ pub fn panel(canvas: &mut Canvas, b: Box2, look: &Look, pin: Pin, width: f32) {
             b.y,
             b.bottom(),
             &[
-                (0., mix(look.panel, 0xffffff, 0.3)),
-                (1., mix(look.panel, 0x000000, 0.05)),
+                (0., mix(look.panel, 0xffffff, 0.15)),
+                (1., mix(look.panel, 0x000000, 0.06)),
             ],
         ),
     );

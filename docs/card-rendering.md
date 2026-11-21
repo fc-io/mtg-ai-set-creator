@@ -1,7 +1,7 @@
 # Card rendering
 
 The design for drawing a card as one finished image: what Cockatrice does,
-the layout we draw to, and the plan. Phases 1 and 2 live in
+the layout we draw to, and the plan. Phases 1 to 3 live in
 `crates/card_render` ("Status" at the end); the app shows and exports
 every card as its image.
 
@@ -180,8 +180,10 @@ let key = card_render::cache_key(&card, &set, root, &opts); // blake3, for the c
 ```
 
 `render` returns an `RgbaImage` of 744 × 1039 (1488 × 2078 at scale 2),
-transparent outside the 0.05 × width corners. It takes about 45 ms per
-card at 1× and 150 ms at 2× (release, M-series Mac). `card-render
+transparent outside the 0.05 × width corners. It takes about 33 ms per
+card at 1× and 200 ms at 2× (release, M-series Mac), split two-colour
+frames about twice that; the first card of a process also builds the
+marble texture (about 80 ms). `card-render
 <set-dir> <out-dir> [--scale 2] [--sheet sheet.png] [card …]` writes PNGs
 without the app.
 
@@ -224,7 +226,8 @@ without the app.
   it fits and keeps clear of the P/T box; short text is centred
   vertically; reminder text in parentheses is italic; `+1/+0` doesn't
   break; flavor text is italic after a thin line; title and type line
-  shrink to one line beside the cost and set badge.
+  shrink to one line beside the cost and set symbol. Basic lands
+  whose text is just the mana reminder show the mana symbol, large.
 - **Symbols** (`symbols.rs`): SVG built per symbol (our circles and
   splits, the Mana font's glyph outlines) rasterised by resvg: colours,
   generic numbers, X/Y/Z, C, S, T, Q, E, hybrid, two-hybrid, Phyrexian and
@@ -247,8 +250,9 @@ google/fonts, `OFL-*.txt` beside them); `mana/mana.ttf` is the Mana font by
 Andrew Gioia, SIL OFL 1.1 (`mana/LICENSE.md`; the symbol shapes themselves
 are Wizards of the Coast's, used under the Fan Content Policy).
 
-Still to do: frame art assets and gold/hybrid masks (phase 3), the
-planeswalker, saga and other frames as layout files (phase 4), the
+Still to do: saga, split, adventure and other frames as layout files
+(phase 4), white/silver-border variants of the frame art, a translucent
+planeswalker text box over the art, the
 overlay's difference blend and the planeswalker boxes in it, and a
 renderer that draws more than one card at a time (text layout holds one
 lock, so the set overview's cards are drawn one after another, about

@@ -301,6 +301,13 @@ pub(crate) fn draw_rich(
 /// loyalty badges and the line before the flavor.
 fn draw_rules(canvas: &mut Canvas, fonts: &mut Fonts, card: &Card, layout: &Layout) {
     let spec = &layout.rules;
+    if let Some(symbol) = basic_land_symbol(card) {
+        // As printed on basic lands: the mana symbol, large.
+        let d = (spec.panel.h * 0.42).min(120.);
+        let (cx, cy) = (spec.panel.x + spec.panel.w / 2., spec.panel.center_y());
+        draw_symbol(canvas, &symbol, cx - d / 2., cy - d / 2., d, false);
+        return;
+    }
     let paras = paragraphs(
         card.rules_text.as_deref().unwrap_or(""),
         card.flavor_text.as_deref().unwrap_or(""),
@@ -366,6 +373,21 @@ fn draw_rules(canvas: &mut Canvas, fonts: &mut Fonts, card: &Card, layout: &Layo
         if let Some(path) = p.finish() {
             canvas.stroke(&path, rgba(0x000000, 0.45), 1.5);
         }
+    }
+}
+
+/// A basic land whose text is only its mana ability's reminder (or
+/// nothing): the symbol of the one colour it makes.
+fn basic_land_symbol(card: &Card) -> Option<Symbol> {
+    let types = card.type_line.as_deref().unwrap_or("").to_ascii_lowercase();
+    let rules = card.rules_text.as_deref().unwrap_or("").trim();
+    let reminder = rules.is_empty() || (rules.starts_with('(') && rules.ends_with(')'));
+    if !types.contains("basic") || !types.contains("land") || !reminder {
+        return None;
+    }
+    match look::land_colors(card).as_deref() {
+        Some([one]) => Some(Symbol(one.letter().to_string())),
+        _ => None,
     }
 }
 
