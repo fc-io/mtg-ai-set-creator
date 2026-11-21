@@ -15,11 +15,41 @@ script/run --release          # optimised build
 cargo run -p app -- <folder>  # the same by hand
 ```
 
-Without an argument the binary opens `examples/sample-set` from the
-checkout it was built in. File → Open Set Folder… (`⌘O`) switches to
-another folder in the same window. A set opens with the tabs it had open
+Without an argument the binary opens the set used last (the first in
+`recent.toml` whose folder is still there), else `examples/sample-set`
+from the checkout it was built in; a path on the command line always
+wins. File → Open Set Folder… (`⌘O`) switches to another folder in the
+same window. A set opens with the tabs it had open
 last time (`<set>/.mtg/session.toml`, written as tabs open, close and
 switch; `set.toml` there stands for the overview), or none.
+
+### Switching sets
+
+The sets opened lately are kept, newest first (at most 20), in
+`~/Library/Application Support/mtg-ai-set-creator/recent.toml`
+(`crates/app/src/recent.rs`; `MTG_RECENT_FILE` points it elsewhere for
+tests and screenshots): path, name, code and when it was last opened. A
+set goes to the top whenever it opens.
+
+The set switcher (`set_switcher.rs`, after Zed's recent projects picker)
+opens from the set's name in the title bar, `⌃R` or `⌥⌘O` (Zed's keys;
+`⌘R` is taken by the agent dock, `⌘⇧O` by the overview), or File ▸
+Switch Set…. It fuzzy-matches name, code and path; rows show the card
+count and when the set was last opened, the open set is marked "open",
+and sets whose folders are gone are struck through and greyed with a ×
+to take them off the list (× shows on hover for the others). "Open
+Folder…" and "New Set…" come last. `↑`/`↓` (or `⌃N`/`⌃P`) choose, `↵`
+switches in this window, `⌘↵` (or ⌘-click) opens the set in a new
+window, `Esc` or a click outside closes it. File ▸ Open Recent lists the
+ten newest sets (the menus are set again when the list changes).
+
+Switching (`workspace/switcher.rs`, `Workspace::open_project`) closes the
+set cleanly first: every tab's edits are written, its tabs saved to
+`session.toml`, pending history committed, the watcher dropped, a running
+agent reply and art jobs cancelled (the status bar then says what was
+stopped). The agent panel keeps each set's chat in memory, so switching
+back shows it again (until quit). A set already open in another window
+is brought to the front rather than opened twice.
 
 ## Shortcuts
 
@@ -34,6 +64,7 @@ switch; `set.toml` there stands for the overview), or none.
 | `⌘N` | New card (opens it in the TOML view) |
 | `⌘⇧O` | Set overview (also the title bar's "▦ Set", or `set.toml` in the tree) |
 | `⌘O` | Open a set folder |
+| `⌃R` / `⌥⌘O` | Switch set: the recent sets picker (also the set's name in the title bar) |
 | `⌘W` | Close the tab |
 | `⌘⇧]` / `⌘⇧[`, `Ctrl-Tab` / `Ctrl-⇧-Tab` | Next / previous tab |
 | `⌘⇧E` | Export the set to Cockatrice (`<set>/export/<CODE>.xml`) |
@@ -145,7 +176,10 @@ crates/
 │           and the watcher's debounce, pickorder.toml (pickorder.rs), and
 │           the gen-placeholder-art binary
 └── app/    the GPUI binary `mtg-ai-set-creator`
-    ├── main.rs          startup, menus, window
+    ├── main.rs          startup, windows
+    ├── menus.rs         the menu bar, File ▸ Open Recent
+    ├── recent.rs        recent.toml, the sets opened lately (no GPUI, tested)
+    ├── set_switcher.rs  the set switcher (recent sets picker)
     ├── theme.rs         One Dark colours and fonts, after Zed (and forska)
     ├── project.rs       the open project (set.toml) and the file tree's rows
     ├── workspace/       the shell: docks, tabs, status bar, file watcher,
@@ -153,6 +187,7 @@ crates/
     │   ├── file_tree.rs the file tree: filter, new/duplicate/rename/delete cards
     │   ├── tree_filter.rs what the filter matches (no GPUI, tested)
     │   ├── session.rs   the open tabs, kept in <set>/.mtg/session.toml
+    │   ├── switcher.rs  switching sets: the picker, Open Recent, windows
     │   ├── card_commands.rs what the card sidebar's commands do
     │   ├── art_jobs.rs  generating art in the background into art versions
     │   ├── history.rs   the set's history: automatic commits, undo, restore

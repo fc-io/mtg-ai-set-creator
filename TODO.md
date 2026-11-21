@@ -58,7 +58,12 @@ note what's left of it.
   template is 14 MB (an opaque `frame.png` per colour), which could
   shrink if the parts under the art and text box were left flat; a
   template picker (several templates per set, per-card `template =`).
-- Agent thread persistence across launches.
+- Agent thread persistence across launches (switching sets keeps each
+  set's thread, but only in memory).
+- Set switching follow-ups: File ▸ Open Recent always opens in the same
+  window (menus can't see ⌘; the switcher's `⌘↵` opens a new one); a
+  second window's file tree and docks start as the first's defaults, not
+  remembered; no "Clear Recent" (× per row in the switcher).
 - An agent diff preview before changes are written.
 - Replace the real sample cards with original ones before distributing.
 - UX rough edges:

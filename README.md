@@ -130,12 +130,17 @@ follows them as they change.
 Needs Rust (edition 2024). macOS is the tested platform.
 
 ```bash
-script/run                  # build and open the sample set (examples/sample-set)
+script/run                  # build and open the set used last (else examples/sample-set)
 script/run --release        # optimised build
 script/run path/to/my-set   # open another set folder (created if missing)
 ```
 
-`⌘O` opens another set folder in the same window. Headless exports:
+To switch sets, click the set's name in the title bar or press `⌃R`
+(or `⌥⌘O`): a picker of recent sets (fuzzy search; name, code, card count,
+path) plus Open Folder… and New Set…; `↵` switches in this window, `⌘↵`
+opens the set in a new window. File ▸ Open Recent lists them too. Each set
+comes back with the tabs and agent chat it had. `⌘O` opens any set folder.
+Headless exports:
 
 ```bash
 mtg-ai-set-creator export-cockatrice <set-dir> [out.xml]
@@ -181,6 +186,7 @@ art versions: [docs/card-format.md](docs/card-format.md).
 | `⌘⇧R` | Pick Order tab (creates `pickorder.toml` if missing) |
 | `⌘P` | Print… (the PDF, in pick order) |
 | `⌘O` | Open a set folder |
+| `⌃R` / `⌥⌘O` | Switch set (recent sets; `⌘↵` opens one in a new window) |
 | `⌘W` | Close the tab |
 | `⌘⇧]` / `⌘⇧[`, `⌃Tab` / `⌃⇧Tab` | Next / previous tab |
 | `⌥⌘⇧L` | Toggle the layout overlay |
