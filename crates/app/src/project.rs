@@ -1,21 +1,15 @@
 //! The open set project: its folder and `set.toml`, and the files the
 //! left dock lists.
 
-use std::cell::Cell;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 
 use card::SetMeta;
-use gpui_kit::{Pixels, Size, px, size};
 
 pub struct Project {
     pub root: PathBuf,
     pub set: SetMeta,
     /// Why `set.toml` doesn't parse; the set keeps its last good metadata.
     pub set_error: Option<String>,
-    /// The card preview's area, as last painted, which every card tab
-    /// shares so that a new tab draws its card at the right size at once.
-    pub preview_size: Rc<Cell<Size<Pixels>>>,
 }
 
 impl Project {
@@ -24,7 +18,6 @@ impl Project {
             root,
             set: SetMeta::default(),
             set_error: None,
-            preview_size: Rc::new(Cell::new(size(px(0.), px(0.)))),
         };
         project.reload_set();
         project

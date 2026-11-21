@@ -8,16 +8,18 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use card::{Card, project};
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::input::{EditorState, InputEvent as EditorInputEvent, TabSize};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use crate::card_preview::{self, ASPECT};
+use crate::card_preview;
 use editor::render_code_editor;
 use crate::project::Project;
 use crate::theme;
 
 mod editor;
+pub mod zoom;
 
 /// How long after the last edit the file is written: forska's and Zed's
 /// `autosave.after_delay` default.
@@ -244,6 +246,52 @@ impl CardTab {
         cx.notify();
     }
 
+    /// Changes the preview's zoom (every card tab's) to `factor`.
+    pub fn set_zoom(&mut self, factor: f32, cx: &mut Context<Self>) {
+        zoom::set(factor, cx);
+        cx.notify();
+    }
+
+    /// The toolbar's zoom: −, the percentage (a click resets it), +.
+    fn render_zoom_controls(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = theme::colors(cx);
+        let factor = zoom::get(cx);
+        let button = |id: &'static str, label: String, tooltip: &'static str| {
+            div()
+                .id(id)
+                .px_1p5()
+                .py(px(1.))
+                .rounded(px(4.))
+                .text_size(theme::TEXT_UI_SM_SIZE)
+                .text_color(colors.text_muted)
+                .hover(|el| el.bg(colors.ghost_element_hover).text_color(colors.text))
+                .cursor_pointer()
+                .tooltip(move |window, cx| Tooltip::new(tooltip).build(window, cx))
+                .child(label)
+        };
+        div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .child(
+                button("zoom-out", "−".into(), "Zoom out (⌘−)").on_click(cx.listener(
+                    move |this, _, _, cx| this.set_zoom(zoom::zoomed_out(factor), cx),
+                )),
+            )
+            .child(
+                button("zoom-reset", zoom::label(factor), "Reset zoom (⌘0)")
+                    .min_w(px(44.))
+                    .flex()
+                    .justify_center()
+                    .on_click(cx.listener(|this, _, _, cx| this.set_zoom(1., cx))),
+            )
+            .child(
+                button("zoom-in", "+".into(), "Zoom in (⌘+)").on_click(cx.listener(
+                    move |this, _, _, cx| this.set_zoom(zoom::zoomed_in(factor), cx),
+                )),
+            )
+    }
+
     fn render_toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
         let segment = |id: &'static str, label: &'static str, view: CardView, enabled: bool| {
@@ -320,6 +368,9 @@ impl CardTab {
                     .child(relative),
             )
             .child(div().flex_1())
+            .when(self.view == CardView::Preview && self.is_card(), |el| {
+                el.child(self.render_zoom_controls(cx))
+            })
             .child(
                 div()
                     .text_size(theme::TEXT_UI_SM_SIZE)
@@ -336,37 +387,13 @@ impl CardTab {
             )
     }
 
-    fn render_preview(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+    fn render_preview(&self, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme::colors(cx);
+        let width = zoom::BASE_WIDTH * zoom::get(cx);
         let project = self.project.read(cx);
-        // The centre's size as last painted, the same for every tab; before
-        // the first paint, a guess from the window's.
-        let mut available = project.preview_size.get();
-        if available.width <= px(0.) {
-            let viewport = window.viewport_size();
-            available = size(viewport.width - px(600.), viewport.height - px(120.));
-        }
-        let pad = px(32.);
-        let width = (available.width - pad * 2.)
-            .min((available.height - pad * 2.) * ASPECT)
-            .max(px(180.));
-        let measured = project.preview_size.clone();
-        let measure = canvas(
-            move |bounds, window, _| {
-                if measured.get() != bounds.size {
-                    measured.set(bounds.size);
-                    window.refresh();
-                }
-            },
-            |_, _, _, _| {},
-        )
-        .absolute()
-        .top_0()
-        .left_0()
-        .size_full();
         let body = match &self.card {
             Some(card) => {
-card_preview::render_card(card, &project.set, &project.root, width, cx)
+                card_preview::render_card(card, &project.set, &project.root, width, cx)
                     .into_any_element()
             }
             None => div()
@@ -374,17 +401,28 @@ card_preview::render_card(card, &project.set, &project.root, width, cx)
                 .child("This card's TOML doesn't parse yet; switch to TOML (⌘E) to fix it.")
                 .into_any_element(),
         };
+        // The card at its size, centred in a box that is the pane's size or,
+        // when the card is larger, the card's, so it scrolls rather than
+        // being pushed off the top and left.
         div()
             .id("card-preview")
-            .relative()
             .size_full()
-            .overflow_hidden()
             .flex()
-            .items_center()
-            .justify_center()
+            .flex_col()
+            .items_start()
+            .overflow_scroll()
             .bg(colors.editor_background)
-            .child(measure)
-            .child(body)
+            .child(
+                div()
+                    .flex_none()
+                    .min_w_full()
+                    .min_h_full()
+                    .p_8()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(div().flex_none().child(body)),
+            )
             .into_any_element()
     }
 }
@@ -408,9 +446,9 @@ impl Focusable for CardTab {
 }
 
 impl Render for CardTab {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let content = match self.view {
-            CardView::Preview => self.render_preview(window, cx),
+            CardView::Preview => self.render_preview(cx),
             CardView::Toml => render_code_editor(&self.editor, cx).into_any_element(),
         };
         div()

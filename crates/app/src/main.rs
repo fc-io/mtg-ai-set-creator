@@ -24,7 +24,7 @@ use gpui_kit::*;
 
 use crate::workspace::{
     ActivateNextTab, ActivatePreviousTab, CloseActiveTab, ExportCardImages, ExportCockatrice,
-    FocusAgent, NewCard, OpenFolder, Quit, ToggleCardView, ToggleLeftDock, ToggleRightDock,
+    FocusAgent, NewCard, OpenFolder, Quit, ResetZoom, ZoomIn, ZoomOut, ToggleCardView, ToggleLeftDock, ToggleRightDock,
     Workspace,
 };
 
@@ -70,6 +70,9 @@ fn menus() -> Vec<Menu> {
                 MenuItem::action("Toggle Project Panel", ToggleLeftDock),
                 MenuItem::action("Toggle Agent Panel", ToggleRightDock),
                 MenuItem::action("Toggle Preview / TOML", ToggleCardView),
+                MenuItem::action("Zoom In", ZoomIn),
+                MenuItem::action("Zoom Out", ZoomOut),
+                MenuItem::action("Actual Size", ResetZoom),
                 MenuItem::separator(),
                 MenuItem::action("Next Tab", ActivateNextTab),
                 MenuItem::action("Previous Tab", ActivatePreviousTab),

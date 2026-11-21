@@ -39,6 +39,9 @@ actions!(
         NewCard,
         FocusAgent,
         OpenSetOverview,
+        ZoomIn,
+        ZoomOut,
+        ResetZoom,
         Quit,
     ]
 );
@@ -59,6 +62,10 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-shift-a", FocusAgent, None),
         KeyBinding::new("cmd-shift-e", ExportCockatrice, None),
         KeyBinding::new("cmd-shift-o", OpenSetOverview, None),
+        KeyBinding::new("cmd-=", ZoomIn, None),
+        KeyBinding::new("cmd-+", ZoomIn, None),
+        KeyBinding::new("cmd--", ZoomOut, None),
+        KeyBinding::new("cmd-0", ResetZoom, None),
         KeyBinding::new("cmd-q", Quit, None),
     ]);
 }
@@ -382,6 +389,16 @@ impl Workspace {
             TabItem::Card(tab) => Some(tab),
             TabItem::Image(_) | TabItem::Overview(_) => None,
         }
+    }
+
+    /// Zooms the preview (every card tab's), when the active tab shows one.
+    fn zoom_preview(&mut self, zoom: fn(f32) -> f32, cx: &mut Context<Self>) {
+        let Some(tab) = self.active_card_tab().cloned() else { return };
+        if !tab.read(cx).is_card() || tab.read(cx).view() != crate::card_tab::CardView::Preview {
+            return;
+        }
+        let factor = zoom(crate::card_tab::zoom::get(cx));
+        tab.update(cx, |tab, cx| tab.set_zoom(factor, cx));
     }
 
     fn toggle_expanded(&mut self, path: PathBuf, cx: &mut Context<Self>) {

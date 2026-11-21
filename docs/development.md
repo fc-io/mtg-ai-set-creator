@@ -26,6 +26,7 @@ another folder in the same window.
 | `⌘B` | Toggle the project panel (left dock) |
 | `⌘R` | Toggle the agent panel (right dock) |
 | `⌘E` | Toggle the card tab between Preview and TOML |
+| `⌘+` (`⌘=`) / `⌘−` / `⌘0` | Zoom the card preview in / out / back to 100% (Preview only) |
 | `⌘⇧A` | Show and focus the agent's input |
 | `⌘N` | New card (opens it in the TOML view) |
 | `⌘⇧O` | Set overview (also the title bar's "▦ Set", or `set.toml` in the tree) |
@@ -37,6 +38,12 @@ another folder in the same window.
 
 The status bar's "☰ Project" and "✦ Agent" toggle the docks too, and the
 Preview / TOML switch sits in each card tab's toolbar.
+
+The preview draws a card 360 points wide at 100%, about a real card's
+size on screen, centred, and scrolls when zoomed past the pane. The zoom
+(40%–300%, in 10% steps; −, the percentage and + in the toolbar) is
+shared by every card tab and changes neither the set overview nor
+exported images.
 
 ### The file tree
 

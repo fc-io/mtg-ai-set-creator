@@ -342,6 +342,13 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::focus_agent))
             .on_action(cx.listener(|this, _: &OpenFolder, window, cx| this.open_folder(window, cx)))
             .on_action(cx.listener(|this, _: &NewCard, window, cx| this.new_card(window, cx)))
+            .on_action(cx.listener(|this, _: &ZoomIn, _, cx| {
+                this.zoom_preview(crate::card_tab::zoom::zoomed_in, cx)
+            }))
+            .on_action(cx.listener(|this, _: &ZoomOut, _, cx| {
+                this.zoom_preview(crate::card_tab::zoom::zoomed_out, cx)
+            }))
+            .on_action(cx.listener(|this, _: &ResetZoom, _, cx| this.zoom_preview(|_| 1., cx)))
             .on_action(cx.listener(Self::export_cockatrice))
             .on_action(cx.listener(Self::export_card_images))
             .on_action(cx.listener(|this, _: &OpenSetOverview, window, cx| {
