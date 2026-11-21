@@ -24,6 +24,7 @@ mod canvas;
 mod compose;
 pub mod layout;
 mod look;
+pub mod parts;
 mod render;
 mod set_symbol;
 mod sheet;

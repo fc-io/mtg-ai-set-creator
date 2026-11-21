@@ -13,6 +13,7 @@ use resvg::tiny_skia::{Pixmap, PixmapPaint, Transform};
 use crate::canvas::Canvas;
 use crate::layout::{Box2, Layout};
 use crate::look::{Look, Scheme};
+use crate::parts::Parts;
 use crate::template::manifest::{LayerSpec, When};
 use crate::template::{Placed, Template, border_key};
 
@@ -23,9 +24,23 @@ pub(crate) struct Ctx<'a> {
     pub card: &'a Card,
     pub scheme: Scheme,
     pub s: f32,
+    /// The card's part overrides; a layer named after one draws it.
+    pub parts: Parts,
 }
 
-impl Ctx<'_> {
+impl<'a> Ctx<'a> {
+    /// For drawing `card` with `template` at scale `s`, without overrides.
+    pub fn new(template: &'a Template, card: &'a Card, s: f32) -> Self {
+        Ctx {
+            template,
+            layout: template.layout_for(card),
+            card,
+            scheme: crate::look::scheme(card),
+            s,
+            parts: Parts::default(),
+        }
+    }
+
     /// Whether `layer` is drawn on this card.
     pub fn wants(&self, layer: &LayerSpec) -> bool {
         let card = self.card;
@@ -41,7 +56,7 @@ impl Ctx<'_> {
     }
 
     /// The canonical rectangle `layer`'s image covers.
-    fn rect(&self, layer: &LayerSpec) -> Option<Box2> {
+    pub(crate) fn rect(&self, layer: &LayerSpec) -> Option<Box2> {
         let name = layer.area.as_deref().unwrap_or("card");
         let Some(area) = self.layout.named_box(name) else {
             self.template
@@ -87,6 +102,17 @@ impl Ctx<'_> {
 
     /// Draws one image layer.
     pub fn draw_layer(&self, canvas: &mut Canvas, layer: &LayerSpec) {
+        if let Some(rel) = self.parts.get(&layer.name) {
+            // The card's own: as it is, in no colour scheme.
+            if let Some(placed) = self
+                .rect(layer)
+                .and_then(|rect| crate::parts::place(self.template, rel, rect, layer.slice, self.s))
+            {
+                blit(canvas, &placed, 1.);
+                return;
+            }
+            self.template.warn(format!("layer {}: {rel} doesn't load", layer.name));
+        }
         let Some(file) = layer.file.as_deref() else {
             return;
         };

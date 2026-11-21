@@ -1,0 +1,104 @@
+use std::path::Path;
+
+use card::{Card, SetMeta};
+use image::{Rgba, RgbaImage};
+
+use crate::{Layout, RenderOptions, invalidate_template, render};
+
+fn island() -> Card {
+    Card::from_toml(
+        "name = \"Island\"\ntype_line = \"Basic Land — Island\"\nrules_text = \"({T}: Add {U}.)\"\n",
+    )
+    .unwrap()
+}
+
+fn solid(path: &Path, rgba: [u8; 4]) {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    // Bigger than the nine-slice edges of any layer it is placed on.
+    RgbaImage::from_pixel(256, 256, Rgba(rgba)).save(path).unwrap();
+}
+
+fn svg_disc(path: &Path, fill: &str) {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let svg = format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 32 32\"><circle cx=\"16\" cy=\"16\" r=\"16\" fill=\"{fill}\"/></svg>"
+    );
+    std::fs::write(path, svg).unwrap();
+}
+
+/// The pixel at the middle of the rules panel.
+fn middle(card: &Card, root: &Path) -> [u8; 4] {
+    invalidate_template(root);
+    let image = render(card, &SetMeta::default(), root, &RenderOptions::default()).unwrap();
+    let panel = Layout::m15().rules.panel;
+    let (x, y) = (panel.x + panel.w / 2., panel.center_y());
+    image.get_pixel(x as u32, y as u32).0
+}
+
+#[test]
+fn override_then_set_template_then_default() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut card = island();
+    let default = middle(&card, root);
+    // The set's template replaces the default's symbol...
+    svg_disc(&root.join("template/symbols/u.svg"), "#ff0000");
+    assert_eq!(middle(&card, root), [255, 0, 0, 255]);
+    // ...the card's own override replaces the set's...
+    solid(&root.join("template/cards/landsymbol-Island.png"), [0, 255, 0, 255]);
+    assert_eq!(middle(&card, root), [0, 255, 0, 255]);
+    // ...and `[parts]` picks another version of it.
+    solid(&root.join("template/cards/landsymbol – island-2.png"), [255, 255, 0, 255]);
+    assert_eq!(middle(&card, root), [0, 255, 0, 255], "the lowest version by default");
+    card.parts.insert("landsymbol".into(), 2);
+    assert_eq!(middle(&card, root), [255, 255, 0, 255]);
+    // Another card's overrides don't apply.
+    let mut plains = island();
+    plains.name = "Plains Island".into();
+    assert_eq!(middle(&plains, root), [255, 0, 0, 255]);
+    assert_ne!(default, [255, 0, 0, 255]);
+}
+
+#[test]
+fn a_mana_override_draws_wherever_the_symbol_does() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let card = island();
+    svg_disc(&root.join("template/cards/mana-u-Island.svg"), "#0000ff");
+    assert_eq!(middle(&card, root), [0, 0, 255, 255]);
+}
+
+#[test]
+fn a_layer_override_replaces_the_layer() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let card = Card::from_toml(
+        "name = \"Shock\"\nmana_cost = \"{R}\"\ntype_line = \"Instant\"\n",
+    )
+    .unwrap();
+    let before = middle(&card, root);
+    solid(&root.join("template/cards/textbox_Shock.png"), [10, 20, 30, 255]);
+    assert_eq!(middle(&card, root), [10, 20, 30, 255]);
+    assert_ne!(before, [10, 20, 30, 255]);
+}
+
+#[test]
+fn available_parts_and_their_sources() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let card = island();
+    let parts = super::available(&card, root);
+    for part in ["frame", "border", "window", "title", "type", "textbox", "setsymbol", "landsymbol", "mana-t", "mana-u"] {
+        assert!(parts.contains(&part.to_string()), "{part} in {parts:?}");
+    }
+    assert!(!parts.contains(&"pt".to_string()) && !parts.contains(&"crown".to_string()));
+    let set = SetMeta::default();
+    let (svg, ext) = super::source(&card, &set, root, "landsymbol").unwrap();
+    assert_eq!(ext, "svg");
+    assert!(String::from_utf8_lossy(&svg).contains("<svg"));
+    let (png, ext) = super::source(&card, &set, root, "textbox").unwrap();
+    assert_eq!(ext, "png");
+    let image = image::load_from_memory(&png).unwrap();
+    let panel = Layout::m15().rules.panel;
+    assert!(image.width() as f32 >= panel.w * 2. - 1., "at the template's 2× scale");
+}

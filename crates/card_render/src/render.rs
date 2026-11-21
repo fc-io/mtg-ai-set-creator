@@ -14,6 +14,7 @@ use crate::canvas::{Canvas, rgba, rounded, solid, vertical};
 use crate::compose::{self, Ctx};
 use crate::layout::{Box2, Layout};
 use crate::look;
+use crate::parts::{self, Parts};
 use crate::set_symbol;
 use crate::symbols;
 use crate::template::Template;
@@ -36,17 +37,15 @@ pub fn draw(card: &Card, set: &SetMeta, root: &Path, template: &Template, s: f32
     let mut fonts = fonts();
     fonts.use_template(template);
     let ctx = Ctx {
-        template,
-        layout,
-        card,
-        scheme: look::scheme(card),
-        s,
+        parts: Parts::for_card(root, card),
+        ..Ctx::new(template, card, s)
     };
     let mut t = Draw {
         canvas: &mut canvas,
         fonts: &mut fonts,
         template,
         layout,
+        parts: &ctx.parts,
     };
     for layer in &template.manifest.layers {
         if !ctx.wants(layer) {
@@ -81,6 +80,7 @@ pub(crate) struct Draw<'a> {
     pub fonts: &'a mut Fonts,
     pub template: &'a Template,
     pub layout: &'a Layout,
+    pub parts: &'a Parts,
 }
 
 /// Whether the background under the collector line is light.
@@ -136,6 +136,14 @@ impl Draw<'_> {
     /// A symbol whose top left is at canonical (`x`, `y`).
     pub fn symbol(&mut self, symbol: &Symbol, x: f32, y: f32, diameter: f32, shadow: bool) {
         let s = self.canvas.s;
+        let part = format!("mana-{}", symbols::file_stem(&symbol.0));
+        if let Some(rel) = self.parts.get(&part) {
+            let rect = Box2 { x, y, w: diameter, h: diameter };
+            if parts::draw_contained(self.canvas, self.template, rel, rect, false).is_some() {
+                return;
+            }
+            self.template.warn(format!("{part}: {rel} doesn't load"));
+        }
         let (pixmap, origin) = symbols::render(self.template, symbol, diameter * s, shadow);
         self.canvas.blit(
             &pixmap,
@@ -249,14 +257,20 @@ impl Draw<'_> {
     fn type_line(&mut self, card: &Card, set: &SetMeta, root: &Path, types: &str) {
         let spec = &self.layout.type_line;
         let text = spec.text;
-        let left = set_symbol::draw(
-            self.canvas,
-            self.template,
-            &self.layout.set_symbol,
-            card,
-            set,
-            root,
-        );
+        let spec_symbol = &self.layout.set_symbol;
+        let own = self.parts.get("setsymbol").and_then(|rel| {
+            let room = Box2 {
+                x: spec_symbol.right - spec_symbol.max_width,
+                y: spec_symbol.center_y - spec_symbol.height / 2.,
+                w: spec_symbol.max_width,
+                h: spec_symbol.height,
+            };
+            parts::draw_contained(self.canvas, self.template, rel, room, true)
+        });
+        let left = match own {
+            Some(b) => b.x,
+            None => set_symbol::draw(self.canvas, self.template, spec_symbol, card, set, root),
+        };
         let room = left - 10. - text.x;
         let types = types.replace(" - ", " — ");
         let shaped = self
@@ -274,7 +288,11 @@ impl Draw<'_> {
             // As printed on basic lands: the mana symbol, large.
             let d = (spec.panel.h * 0.42).min(120.);
             let (cx, cy) = (spec.panel.x + spec.panel.w / 2., spec.panel.center_y());
-            self.symbol(&symbol, cx - d / 2., cy - d / 2., d, false);
+            let rect = Box2 { x: cx - d / 2., y: cy - d / 2., w: d, h: d };
+            let own = self.parts.get("landsymbol");
+            if own.is_none_or(|rel| parts::draw_contained(self.canvas, self.template, rel, rect, false).is_none()) {
+                self.symbol(&symbol, rect.x, rect.y, d, false);
+            }
             return;
         }
         let paras = paragraphs(
@@ -357,12 +375,12 @@ impl Draw<'_> {
     /// centred in.
     fn badge(&mut self, cx: f32, cy: f32, [w, h]: [f32; 2], cost: &str) -> Box2 {
         let spec = &self.template.manifest.loyalty;
-        let file = if cost.starts_with('+') {
-            &spec.plus
+        let (file, part) = if cost.starts_with('+') {
+            (&spec.plus, "loyaltyplus")
         } else if cost.starts_with('−') {
-            &spec.minus
+            (&spec.minus, "loyaltyminus")
         } else {
-            &spec.zero
+            (&spec.zero, "loyaltyzero")
         };
         let b = Box2 {
             x: cx - w / 2.,
@@ -377,7 +395,11 @@ impl Draw<'_> {
             w: b.w + m[0] + m[2],
             h: b.h + m[1] + m[3],
         };
-        match self.template.place(file, rect, [0.; 4], self.canvas.s) {
+        let own = self
+            .parts
+            .get(part)
+            .and_then(|rel| parts::place(self.template, rel, rect, [0.; 4], self.canvas.s));
+        match own.or_else(|| self.template.place(file, rect, [0.; 4], self.canvas.s)) {
             Some(placed) => compose::blit(self.canvas, &placed, 1.),
             None => self.template.warn(format!("no loyalty badge {file}")),
         }
@@ -476,7 +498,7 @@ impl Draw<'_> {
 
 /// A basic land whose text is only its mana ability's reminder (or
 /// nothing): the symbol of the one colour it makes.
-fn basic_land_symbol(card: &Card) -> Option<Symbol> {
+pub(crate) fn basic_land_symbol(card: &Card) -> Option<Symbol> {
     let types = card.type_line.as_deref().unwrap_or("").to_ascii_lowercase();
     let rules = card.rules_text.as_deref().unwrap_or("").trim();
     let reminder = rules.is_empty() || (rules.starts_with('(') && rules.ends_with(')'));

@@ -54,6 +54,7 @@ pub fn symbol_sheet_with(template: &Template, scale: u32) -> RgbaImage {
         fonts: &mut fonts,
         template,
         layout: Layout::m15(),
+        parts: &Default::default(),
     };
     for (pass, shadow) in [true, false].into_iter().enumerate() {
         for (i, code) in SYMBOLS.iter().enumerate() {

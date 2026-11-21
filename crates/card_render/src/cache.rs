@@ -11,7 +11,9 @@ use crate::{RENDERER_VERSION, RenderOptions, Template};
 /// name, [`crate::resolved_card`]), the set's metadata, the art,
 /// `card_image` and set symbol files (path, size and modification time, so the files
 /// aren't read), the set's template (every file in `template/`, the same
-/// way, and the built-in default: [`Template::fingerprint`]), the scale
+/// way, and the built-in default: [`Template::fingerprint`]; per-card part
+/// overrides in `template/cards/` with them, and the card's `[parts]` in
+/// its TOML), the scale
 /// and [`RENDERER_VERSION`].
 /// Equal keys mean equal images.
 pub fn cache_key(card: &Card, set: &SetMeta, root: &Path, opts: &RenderOptions) -> blake3::Hash {
@@ -107,5 +109,21 @@ mod tests {
         std::fs::write(&frame, b"two!").unwrap();
         crate::invalidate_template(dir.path());
         assert_ne!(with_frame, cache_key(&card, &set, dir.path(), &opts));
+    }
+
+    #[test]
+    fn part_overrides_and_their_versions_change_the_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut card = Card::named("Island");
+        let (set, opts) = (SetMeta::default(), RenderOptions::default());
+        let plain = cache_key(&card, &set, dir.path(), &opts);
+        let part = dir.path().join("template/cards/landsymbol-Island.png");
+        std::fs::create_dir_all(part.parent().unwrap()).unwrap();
+        std::fs::write(&part, b"one").unwrap();
+        crate::invalidate_template(dir.path());
+        let with_part = cache_key(&card, &set, dir.path(), &opts);
+        assert_ne!(plain, with_part);
+        card.parts.insert("landsymbol".into(), 2);
+        assert_ne!(with_part, cache_key(&card, &set, dir.path(), &opts));
     }
 }
