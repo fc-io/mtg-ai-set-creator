@@ -1,18 +1,23 @@
 //! Procedural frame textures, our own: a marble for the frame body
 //! (mottled stone with soft veins, lit from the top left) coloured per
 //! look, and grain overlays that give the plates and the text box's
-//! parchment their texture. The noise fields are computed once, at the
-//! canonical 744 × 1039, and stretched over the card (bicubic) at 2×.
+//! parchment their texture. The noise fields are computed at the
+//! template's 2× (1488 × 2078), so baked frames have real detail there.
 
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 
 use resvg::tiny_skia::{FilterQuality, Paint, Pattern, Pixmap, SpreadMode, Transform};
 
-use crate::look::Look;
+use super::look::Look;
 
-const W: u32 = 744;
-const H: u32 = 1039;
+/// Texture pixels per canonical pixel.
+const R: f32 = 2.;
+const W: u32 = 744 * 2;
+const H: u32 = 1039 * 2;
+/// The canonical size the textures cover.
+const CW: f32 = 744.;
+const CH: f32 = 1039.;
 
 /// A hash of a lattice point to 0..1.
 fn lattice(x: i32, y: i32, seed: u32) -> f32 {
@@ -65,14 +70,14 @@ static MARBLE: LazyLock<Marble> = LazyLock::new(|| {
     for y in 0..H {
         for x in 0..W {
             // Units of about 100 canonical pixels.
-            let (u, v) = (x as f32 / 100., y as f32 / 100.);
+            let (u, v) = (x as f32 / (100. * R), y as f32 / (100. * R));
             let warp = fbm(u * 0.6, v * 0.6, 11, 3);
             let t = fbm(u * 0.9 + warp * 1.6, v * 0.9 - warp * 1.2, 23, 5);
             // Contrast round the middle.
             tone.push(((t - 0.5) * 1.9 + 0.5).clamp(0., 1.));
             // Veins: where a warped diagonal wave crosses zero.
-            let wave = (u * 0.8 + v * 0.45 + fbm(u * 0.7, v * 0.7, 37, 4) * 3.4)
-                * std::f32::consts::PI;
+            let wave =
+                (u * 0.8 + v * 0.45 + fbm(u * 0.7, v * 0.7, 37, 4) * 3.4) * std::f32::consts::PI;
             let d = (wave.sin().abs() / 0.22).min(1.);
             let soft = 1. - d * d * (3. - 2. * d);
             let fine = fbm(u * 3., v * 3., 41, 2);
@@ -114,7 +119,13 @@ fn colour_stone(look: &Look) -> Pixmap {
         channels(look.stone.2),
     );
     let mut pixmap = Pixmap::new(W, H).expect("the texture has a size");
-    for (i, px) in pixmap.data_mut().as_chunks_mut::<4>().0.iter_mut().enumerate() {
+    for (i, px) in pixmap
+        .data_mut()
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .enumerate()
+    {
         let (x, y) = ((i as u32 % W) as f32, (i as u32 / W) as f32);
         let lit = 1. - (x / W as f32 * 0.35 + y / H as f32 * 0.65);
         let t = (marble.tone[i] * 0.75 + lit * 0.25).clamp(0., 1.);
@@ -139,11 +150,14 @@ pub fn stone(look: &Look) -> Pixmap {
     if cache.len() > 24 {
         cache.clear();
     }
-    cache.entry(key).or_insert_with(|| colour_stone(look)).clone()
+    cache
+        .entry(key)
+        .or_insert_with(|| colour_stone(look))
+        .clone()
 }
 
 pub fn card_paint(pixmap: &Pixmap, opacity: f32) -> Paint<'_> {
-    pattern(pixmap, W as f32, H as f32, opacity)
+    pattern(pixmap, CW, CH, opacity)
 }
 
 /// The grain over plates: the marble's mottling as light and shade with
@@ -151,7 +165,13 @@ pub fn card_paint(pixmap: &Pixmap, opacity: f32) -> Paint<'_> {
 static PLATE_GRAIN: LazyLock<Pixmap> = LazyLock::new(|| {
     let marble = &*MARBLE;
     let mut pixmap = Pixmap::new(W, H).expect("the texture has a size");
-    for (i, px) in pixmap.data_mut().as_chunks_mut::<4>().0.iter_mut().enumerate() {
+    for (i, px) in pixmap
+        .data_mut()
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .enumerate()
+    {
         let d = marble.tone[i] - 0.5 + marble.vein[i] * 0.4;
         let a = (d.abs() * 0.5).min(1.);
         let c = if d > 0. { a } else { 0. };
@@ -162,13 +182,21 @@ static PLATE_GRAIN: LazyLock<Pixmap> = LazyLock::new(|| {
     pixmap
 });
 
-/// The parchment over text boxes: soft blotches and fibres running across,
-/// at half the canonical size.
+/// The parchment over text boxes: soft blotches and fibres running across.
 static PARCHMENT: LazyLock<Pixmap> = LazyLock::new(|| {
-    let (w, h) = (W / 2, H / 2);
+    let (w, h) = (W, H);
     let mut pixmap = Pixmap::new(w, h).expect("the texture has a size");
-    for (i, px) in pixmap.data_mut().as_chunks_mut::<4>().0.iter_mut().enumerate() {
-        let (u, v) = ((i as u32 % w) as f32 / 50., (i as u32 / w) as f32 / 50.);
+    for (i, px) in pixmap
+        .data_mut()
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .enumerate()
+    {
+        let (u, v) = (
+            (i as u32 % w) as f32 / (100. * R),
+            (i as u32 / w) as f32 / (100. * R),
+        );
         let blotch = fbm(u * 0.7, v * 0.7, 53, 5) - 0.5;
         let fibre = fbm(u * 1.5, v * 14., 59, 2) - 0.5;
         let speck = lattice(i as i32, 7, 61) - 0.5;
@@ -186,7 +214,7 @@ pub fn plate_grain() -> Paint<'static> {
 }
 
 pub fn parchment() -> Paint<'static> {
-    pattern(&PARCHMENT, W as f32, H as f32, 1.)
+    pattern(&PARCHMENT, CW, CH, 1.)
 }
 
 #[cfg(test)]
@@ -204,7 +232,9 @@ mod tests {
         };
         let (min, max) = (0..pixels.len())
             .step_by(97)
-            .fold((u32::MAX, 0), |(lo, hi), i| (lo.min(lum(i)), hi.max(lum(i))));
+            .fold((u32::MAX, 0), |(lo, hi), i| {
+                (lo.min(lum(i)), hi.max(lum(i)))
+            });
         assert!(max - min > 120, "mottled: {min}..{max}");
         let mid = pixels[pixels.len() / 2];
         assert!(mid.blue() > mid.red(), "blue: {mid:?}");

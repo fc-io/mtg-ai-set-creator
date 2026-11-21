@@ -1,6 +1,6 @@
 [package]
 name = "card_render"
-description = "Draws a card as one finished image (M15 layout, embedded fonts and symbols). No GPUI."
+description = "Draws a card as one finished image, composed from a template (images, symbols, fonts, layouts). No GPUI."
 edition.workspace = true
 version.workspace = true
 license.workspace = true
@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 anyhow.workspace = true
 blake3 = "1.8"
+include_dir = "0.7"
 card.workspace = true
 cosmic-text = { version = "0.19", default-features = false, features = ["std", "swash"] }
 # Every format a card's art may be in.

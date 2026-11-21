@@ -1,0 +1,301 @@
+//! Templates: the images, symbols, fonts and layouts a card is drawn
+//! with, Magic Set Editor style. A set's own template is the folder
+//! `<set>/template/`; any file it lacks, or that doesn't load, comes from
+//! the default template built into the binary (`template-default/`), and
+//! its `template.toml` and layout files are merged over the default's key
+//! by key. So a user can replace one frame, one symbol or one colour.
+//! Folder structure: `docs/templates.md`.
+
+mod files;
+pub mod manifest;
+mod place;
+
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, LazyLock, Mutex};
+use std::time::{Duration, Instant};
+
+use card::{Border, Card, Frame, Rarity};
+use resvg::tiny_skia::Pixmap;
+use resvg::usvg;
+
+use crate::layout::Layout;
+pub use files::{builtin as builtin_file, builtin_files, copy_default};
+use manifest::{Manifest, merge};
+pub(crate) use place::Placed;
+
+/// A set's template folder, under the set's root.
+pub const DIR: &str = "template";
+/// The manifest, in the template folder.
+pub const MANIFEST: &str = "template.toml";
+
+/// A frame's folder under `frames/`.
+pub fn frame_key(frame: Frame) -> &'static str {
+    match frame {
+        Frame::White => "w",
+        Frame::Blue => "u",
+        Frame::Black => "b",
+        Frame::Red => "r",
+        Frame::Green => "g",
+        Frame::Multicolor => "gold",
+        Frame::Colorless => "colorless",
+        Frame::Artifact => "artifact",
+        Frame::Land => "land",
+    }
+}
+
+pub fn border_key(border: Border) -> &'static str {
+    match border {
+        Border::Black => "black",
+        Border::White => "white",
+        Border::Silver => "silver",
+        Border::Borderless => "borderless",
+    }
+}
+
+pub fn rarity_key(rarity: Rarity) -> &'static str {
+    match rarity {
+        Rarity::Common => "common",
+        Rarity::Uncommon => "uncommon",
+        Rarity::Rare => "rare",
+        Rarity::Mythic => "mythic",
+        Rarity::Special => "special",
+    }
+}
+
+/// A loaded template: the merged manifest and layouts, and caches of
+/// what has been decoded from it. A changed file makes a new one.
+pub struct Template {
+    /// The set's template folder, if it has one.
+    dir: Option<PathBuf>,
+    pub manifest: Manifest,
+    pub regular: Layout,
+    pub planeswalker: Layout,
+    /// Hash of every file the template is made of (the user's by size and
+    /// modification time), for render cache keys.
+    pub fingerprint: blake3::Hash,
+    images: Mutex<HashMap<String, Option<Arc<Pixmap>>>>,
+    svgs: Mutex<HashMap<String, Option<Arc<usvg::Tree>>>>,
+    pub(crate) placed: place::Cache,
+    pub(crate) symbols: Mutex<HashMap<(String, u32, bool), Pixmap>>,
+    warned: Mutex<HashSet<String>>,
+}
+
+static BUILTIN: LazyLock<Arc<Template>> = LazyLock::new(|| Arc::new(Template::load(None)));
+
+/// Loaded templates by set root, and when each was last checked.
+static LOADED: LazyLock<Mutex<HashMap<PathBuf, (Arc<Template>, Instant)>>> =
+    LazyLock::new(Default::default);
+
+/// How long a template is trusted before its files are looked at again.
+const RECHECK: Duration = Duration::from_millis(500);
+
+impl Template {
+    /// The default template, built in.
+    pub fn builtin() -> Arc<Template> {
+        BUILTIN.clone()
+    }
+
+    /// The template of the set at `root`: its `template/` folder over the
+    /// default, or the default if it has none. Loaded templates are kept
+    /// and looked at again after half a second (or at once after
+    /// [`invalidate`]); a changed file loads the template anew.
+    pub fn for_set(root: &Path) -> Arc<Template> {
+        let dir = root.join(DIR);
+        let mut loaded = LOADED.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((template, checked)) = loaded.get_mut(root) {
+            if checked.elapsed() < RECHECK {
+                return template.clone();
+            }
+            if files::fingerprint(Some(&dir)) == template.fingerprint {
+                *checked = Instant::now();
+                return template.clone();
+            }
+        }
+        let template = if dir.is_dir() {
+            Arc::new(Template::load(Some(dir)))
+        } else {
+            Template::builtin()
+        };
+        loaded.insert(root.to_path_buf(), (template.clone(), Instant::now()));
+        template
+    }
+
+    /// Loads the template in `dir` over the default (or the default).
+    fn load(dir: Option<PathBuf>) -> Template {
+        let fingerprint = files::fingerprint(dir.as_deref());
+        let mut template = Template {
+            dir,
+            manifest: builtin_manifest(),
+            regular: Layout::m15().clone(),
+            planeswalker: Layout::planeswalker().clone(),
+            fingerprint,
+            images: Default::default(),
+            svgs: Default::default(),
+            placed: Default::default(),
+            symbols: Default::default(),
+            warned: Default::default(),
+        };
+        if template.dir.is_none() {
+            return template;
+        }
+        match template.merged::<Manifest>(MANIFEST) {
+            Ok(Some(manifest)) => template.manifest = manifest,
+            Ok(None) => {}
+            Err(err) => template.warn(format!("{MANIFEST}: {err:#}; using the default")),
+        }
+        let (regular, planeswalker) = (
+            template.manifest.layouts.regular.clone(),
+            template.manifest.layouts.planeswalker.clone(),
+        );
+        for (file, builtin_name, is_regular) in [
+            (regular, "m15", true),
+            (planeswalker, "planeswalker", false),
+        ] {
+            match template.merged::<Layout>(&file) {
+                Ok(Some(layout)) if layout.width == 744 && layout.height == 1039 => {
+                    if is_regular {
+                        template.regular = layout;
+                    } else {
+                        template.planeswalker = layout;
+                    }
+                }
+                Ok(Some(_)) => template.warn(format!(
+                    "{file}: layouts must be 744 × 1039; using {builtin_name}"
+                )),
+                Ok(None) => {}
+                Err(err) => template.warn(format!("{file}: {err:#}; using {builtin_name}")),
+            }
+        }
+        template
+    }
+
+    /// The user's TOML file `rel` merged over the default's (or over an
+    /// empty table when the default has no such file), if the user has it.
+    fn merged<T: serde::de::DeserializeOwned>(&self, rel: &str) -> anyhow::Result<Option<T>> {
+        let Some(user) = self.user_bytes(rel) else {
+            return Ok(None);
+        };
+        let user: toml::Table = toml::from_str(std::str::from_utf8(&user)?)?;
+        let mut base: toml::Table = files::builtin(rel)
+            .and_then(|bytes| std::str::from_utf8(bytes).ok())
+            .and_then(|text| toml::from_str(text).ok())
+            .unwrap_or_default();
+        merge(&mut base, user);
+        Ok(Some(base.try_into()?))
+    }
+
+    /// The layout for `card`: planeswalkers get the planeswalker layout.
+    pub fn layout_for(&self, card: &Card) -> &Layout {
+        let types = card.type_line.as_deref().unwrap_or("").to_ascii_lowercase();
+        if types.contains("planeswalker") {
+            &self.planeswalker
+        } else {
+            &self.regular
+        }
+    }
+
+    /// The canonical pixels per image pixel's inverse: how many image
+    /// pixels a canonical pixel is (2 for the default).
+    pub fn asset_scale(&self) -> f32 {
+        (self.manifest.size[0] as f32 / self.regular.width as f32).max(0.25)
+    }
+
+    fn user_bytes(&self, rel: &str) -> Option<Vec<u8>> {
+        let path = self.dir.as_ref()?.join(rel);
+        std::fs::read(path).ok()
+    }
+
+    /// Says `message` on stderr, once per template.
+    pub(crate) fn warn(&self, message: String) {
+        if self.warned.lock().unwrap().insert(message.clone()) {
+            let dir = self
+                .dir
+                .as_deref()
+                .map_or("built-in template".into(), |d| d.display().to_string());
+            eprintln!("card template {dir}: {message}");
+        }
+    }
+
+    /// Tries the user's file `rel` with `decode`, then the default's. A
+    /// user file that doesn't decode is warned about.
+    fn resolve<T>(&self, rel: &str, decode: impl Fn(&[u8]) -> anyhow::Result<T>) -> Option<T> {
+        if let Some(bytes) = self.user_bytes(rel) {
+            match decode(&bytes) {
+                Ok(value) => return Some(value),
+                Err(err) => self.warn(format!("{rel}: {err:#}; using the default")),
+            }
+        }
+        let bytes = files::builtin(rel)?;
+        match decode(bytes) {
+            Ok(value) => Some(value),
+            Err(err) => {
+                self.warn(format!("built-in {rel}: {err:#}"));
+                None
+            }
+        }
+    }
+
+    /// The image `rel` as a premultiplied pixmap at its own size.
+    pub(crate) fn image(&self, rel: &str) -> Option<Arc<Pixmap>> {
+        if let Some(hit) = self.images.lock().unwrap().get(rel) {
+            return hit.clone();
+        }
+        let image = self.resolve(rel, |bytes| {
+            let image = image::load_from_memory(bytes)?.into_rgba8();
+            Ok(Arc::new(crate::art::to_pixmap(&image)))
+        });
+        self.images
+            .lock()
+            .unwrap()
+            .insert(rel.to_string(), image.clone());
+        image
+    }
+
+    /// The SVG `rel`, parsed.
+    pub(crate) fn svg(&self, rel: &str) -> Option<Arc<usvg::Tree>> {
+        if let Some(hit) = self.svgs.lock().unwrap().get(rel) {
+            return hit.clone();
+        }
+        let tree = self.resolve(rel, |bytes| {
+            Ok(Arc::new(usvg::Tree::from_data(bytes, &Default::default())?))
+        });
+        self.svgs
+            .lock()
+            .unwrap()
+            .insert(rel.to_string(), tree.clone());
+        tree
+    }
+
+    /// Whether either the user's template or the default has `rel`.
+    pub(crate) fn has(&self, rel: &str) -> bool {
+        self.dir.as_ref().is_some_and(|dir| dir.join(rel).is_file())
+            || files::builtin(rel).is_some()
+    }
+
+    /// The font file `rel`'s bytes, if it parses as a font.
+    pub(crate) fn font(&self, rel: &str) -> Option<Vec<u8>> {
+        self.resolve(rel, |bytes| {
+            ttf_parser::Face::parse(bytes, 0)?;
+            Ok(bytes.to_vec())
+        })
+    }
+}
+
+fn builtin_manifest() -> Manifest {
+    let text = std::str::from_utf8(files::builtin(MANIFEST).expect("the default has a manifest"))
+        .expect("the default manifest is text");
+    toml::from_str(text).expect("the default manifest parses")
+}
+
+/// Forgets the loaded template of the set at `root`, so the next card
+/// drawn loads it anew (the app calls this when `template/` changes).
+pub fn invalidate(root: &Path) {
+    LOADED
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .remove(root);
+}
+
+#[cfg(test)]
+mod tests;

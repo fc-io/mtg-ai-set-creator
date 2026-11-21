@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44.18 43" width="44.18" height="43">
+<defs><linearGradient id="fill" gradientUnits="userSpaceOnUse" x1="1.50" y1="4.49" x2="42.18" y2="39.99"><stop offset="0" stop-color="#2a2a2a"/><stop offset="1" stop-color="#050505"/></linearGradient></defs>
+<polygon points="1.50,17.06 10.86,4.49 32.82,4.49 42.18,17.06 21.84,39.99" fill="url(#fill)"/>
+<polygon points="1.50,17.06 10.86,4.49 17.77,17.06" fill="#fff" fill-opacity="0.3"/>
+<polygon points="10.86,4.49 32.82,4.49 25.91,17.06 17.77,17.06" fill="#fff" fill-opacity="0.18"/>
+<polygon points="21.84,17.06 42.18,17.06 21.84,39.99" fill="#000" fill-opacity="0.25"/>
+<polygon points="17.77,17.06 25.91,17.06 21.84,39.99" fill="#000" fill-opacity="0.1"/>
+<path d="M1.50 17.06L42.18 17.06M10.86 4.49L17.77 17.06M32.82 4.49L25.91 17.06M17.77 17.06L21.84 39.99M25.91 17.06L21.84 39.99" stroke="#e8e4dc" stroke-opacity="0.55" stroke-width="1" fill="none"/>
+<polygon points="1.50,17.06 10.86,4.49 32.82,4.49 42.18,17.06 21.84,39.99" stroke="#e8e4dc" stroke-width="2.2" fill="none"/>
+</svg>

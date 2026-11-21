@@ -1,5 +1,5 @@
 //! The layout spec: where every part of a frame goes, in canonical pixels
-//! (744 × 1039). Layouts are data, `layouts/<name>.toml`.
+//! (744 × 1039). Layouts are data, `layouts/<name>.toml` in a template.
 
 use std::sync::LazyLock;
 
@@ -147,30 +147,30 @@ pub struct Collector {
     pub size: f32,
 }
 
-/// The M15 layout file's text, part of the render cache key.
-pub const M15_TOML: &str = include_str!("../layouts/m15.toml");
-/// The planeswalker layout file's text.
-pub const PLANESWALKER_TOML: &str = include_str!("../layouts/planeswalker.toml");
+fn builtin(rel: &str) -> Layout {
+    let bytes = crate::template::builtin_file(rel).expect("the default template has its layouts");
+    let text = std::str::from_utf8(bytes).expect("layouts are text");
+    toml::from_str(text).unwrap_or_else(|err| panic!("{rel} parses: {err}"))
+}
 
-static M15: LazyLock<Layout> =
-    LazyLock::new(|| toml::from_str(M15_TOML).expect("layouts/m15.toml parses"));
-static PLANESWALKER: LazyLock<Layout> = LazyLock::new(|| {
-    toml::from_str(PLANESWALKER_TOML).expect("layouts/planeswalker.toml parses")
-});
+static M15: LazyLock<Layout> = LazyLock::new(|| builtin("layouts/m15.toml"));
+static PLANESWALKER: LazyLock<Layout> = LazyLock::new(|| builtin("layouts/planeswalker.toml"));
 
 impl Layout {
-    /// The M15 regular frame.
+    /// The default template's M15 regular frame. A set's template can
+    /// change it: [`crate::Template::layout_for`].
     pub fn m15() -> &'static Layout {
         &M15
     }
 
-    /// The M15 planeswalker frame.
+    /// The default template's M15 planeswalker frame.
     pub fn planeswalker() -> &'static Layout {
         &PLANESWALKER
     }
 
-    /// The layout to draw `card` with when `self` was asked for: the
-    /// planeswalker frame for planeswalkers drawn with the M15 frame.
+    /// The default template's layout to draw `card` with when `self` was
+    /// asked for: the planeswalker frame for planeswalkers drawn with the
+    /// M15 frame. A set's own: [`crate::Template::layout_for`].
     pub fn for_card(&'static self, card: &card::Card) -> &'static Layout {
         let types = card.type_line.as_deref().unwrap_or("").to_ascii_lowercase();
         if self.name == "m15" && types.contains("planeswalker") {
@@ -180,11 +180,37 @@ impl Layout {
         }
     }
 
-    /// The layout file's text, for cache keys.
-    pub fn source(&self) -> &'static str {
-        match self.name.as_str() {
-            "planeswalker" => PLANESWALKER_TOML,
-            _ => M15_TOML,
+    /// The box a template layer names: `card`, `art`, `title`, `type`,
+    /// `rules`, `pt` or `shield`.
+    pub fn named_box(&self, name: &str) -> Option<Box2> {
+        let card = Box2 {
+            x: 0.,
+            y: 0.,
+            w: self.width as f32,
+            h: self.height as f32,
+        };
+        Some(match name {
+            "card" => card,
+            "art" => self.art.window,
+            "title" => self.title.plate,
+            "type" => self.type_line.plate,
+            "rules" => self.rules.panel,
+            "pt" => self.pt.plate,
+            "shield" => self.shield(),
+            _ => return None,
+        })
+    }
+
+    /// Where the loyalty shield goes: the layout's, or over the P/T box.
+    pub fn shield(&self) -> Box2 {
+        match &self.loyalty {
+            Some(loyalty) => loyalty.shield,
+            None => Box2 {
+                x: self.pt.plate.x + self.pt.plate.w / 2. - 42.,
+                y: self.pt.plate.y,
+                w: 96.,
+                h: 80.,
+            },
         }
     }
 }
@@ -223,11 +249,13 @@ mod tests {
         assert!(pw.art.window.bottom() <= pw.type_line.plate.y);
         assert!(pw.type_line.plate.bottom() <= pw.rules.panel.y);
         assert!(pw.rules.panel.h > Layout::m15().rules.panel.h + 50.);
-        let mut card = card::Card::named("Jace");
-        card.type_line = Some("Legendary Planeswalker — Jace".into());
-        assert_eq!(Layout::m15().for_card(&card).name, "planeswalker");
-        card.type_line = Some("Creature — Human".into());
-        assert_eq!(Layout::m15().for_card(&card).name, "m15");
-        assert_ne!(pw.source(), Layout::m15().source());
+        assert_eq!(
+            pw.named_box("shield"),
+            Some(pw.loyalty.as_ref().unwrap().shield)
+        );
+        assert_eq!(
+            Layout::m15().named_box("rules"),
+            Some(Layout::m15().rules.panel)
+        );
     }
 }

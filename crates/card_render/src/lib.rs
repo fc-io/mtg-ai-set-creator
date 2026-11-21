@@ -1,7 +1,9 @@
 //! Draws a card as one finished image, the way Cockatrice shows cards:
-//! the M15 frame at a canonical 744 × 1039 (300 dpi; 1488 × 2078 at scale
-//! 2), with embedded OFL fonts and mana symbols, so the output is the same
-//! on every machine. No GPUI. Design: `docs/card-rendering.md`.
+//! at a canonical 744 × 1039 (300 dpi; 1488 × 2078 at scale 2), composed
+//! from a template's images, symbols, fonts and layouts (the set's
+//! `template/` folder over the built-in default, [`Template`]), so the
+//! output is the same on every machine. No GPUI. Design:
+//! `docs/card-rendering.md`; templates: `docs/templates.md`.
 //!
 //! ```no_run
 //! # fn main() -> anyhow::Result<()> {
@@ -16,17 +18,18 @@
 //! ```
 
 mod art;
+pub mod bake;
 mod cache;
 mod canvas;
-mod frame;
+mod compose;
 pub mod layout;
 mod look;
 mod render;
 mod set_symbol;
 mod sheet;
 mod symbols;
+pub mod template;
 mod text;
-mod texture;
 
 use std::path::Path;
 
@@ -35,64 +38,71 @@ use image::RgbaImage;
 
 pub use cache::cache_key;
 pub use layout::Layout;
-pub use sheet::symbol_sheet;
+pub use sheet::{symbol_sheet, symbol_sheet_with};
 pub use symbols::symbol_svg;
+pub use template::{Template, invalidate as invalidate_template};
 
 /// Part of every cache key: bump it when the output changes.
-pub const RENDERER_VERSION: u32 = 7;
+pub const RENDERER_VERSION: u32 = 8;
 
 #[derive(Clone, Debug)]
 pub struct RenderOptions {
     /// 1 for 744 × 1039, 2 for 1488 × 2078.
     pub scale: u32,
-    pub layout: &'static Layout,
 }
 
 impl Default for RenderOptions {
     fn default() -> Self {
-        RenderOptions {
-            scale: 1,
-            layout: Layout::m15(),
-        }
+        RenderOptions { scale: 1 }
     }
 }
 
 impl RenderOptions {
     /// The output size in pixels.
     pub fn size(&self) -> (u32, u32) {
-        (
-            self.layout.width * self.scale,
-            self.layout.height * self.scale,
-        )
+        let layout = Layout::m15();
+        (layout.width * self.scale, layout.height * self.scale)
     }
 }
 
-/// Draws `card` of `set`, whose paths are relative to `root`, with
-/// `opts.layout` (planeswalkers asked for in M15 get the planeswalker
-/// layout, [`Layout::for_card`]). A card with
-/// a `card_image` that loads is that image, cover-fitted to the canonical
-/// size with the corners clipped; otherwise the frame is drawn. Missing art
-/// shows a placeholder with the card's `art_prompt`.
+/// Draws `card` of `set`, whose paths are relative to `root`, with the
+/// set's template ([`Template::for_set`]: `root/template/` over the
+/// default). A card with a `card_image` that loads is that image,
+/// cover-fitted to the canonical size with the corners clipped; otherwise
+/// the frame is drawn. Missing art shows a placeholder with the card's
+/// `art_prompt`.
 pub fn render(
     card: &Card,
     set: &SetMeta,
     root: &Path,
     opts: &RenderOptions,
 ) -> anyhow::Result<RgbaImage> {
+    render_with(card, set, root, &Template::for_set(root), opts)
+}
+
+/// [`render`] with `template`.
+pub fn render_with(
+    card: &Card,
+    set: &SetMeta,
+    root: &Path,
+    template: &Template,
+    opts: &RenderOptions,
+) -> anyhow::Result<RgbaImage> {
     let s = opts.scale.clamp(1, 4) as f32;
+    let layout = template.layout_for(card);
     if let Some(image) = card
         .card_image
         .as_deref()
         .and_then(|path| art::load(&root.join(path)).ok())
     {
         let (w, h) = opts.size();
-        let mut canvas = canvas::Canvas::new(opts.layout.width, opts.layout.height, s);
+        let mut canvas = canvas::Canvas::new(layout.width, layout.height, s);
         canvas.blit(&art::to_pixmap(&art::cover(&image, w, h)), 0, 0, None);
-        let mask = canvas.mask(&frame::card_outline(opts.layout));
+        let mask = canvas.mask(&render::card_outline(layout));
         canvas.pix.apply_mask(&mask);
         return Ok(art::to_image(&canvas.pix));
     }
-    let pixmap = render::draw(card, set, root, opts.layout.for_card(card), s);
+    let pixmap = render::draw(card, set, root, template, s);
     Ok(art::to_image(&pixmap))
 }
 
@@ -108,10 +118,7 @@ mod tests {
             ..Default::default()
         };
         for scale in [1, 2] {
-            let opts = RenderOptions {
-                scale,
-                ..Default::default()
-            };
+            let opts = RenderOptions { scale };
             let image = render(&card, &set, Path::new("."), &opts).unwrap();
             assert_eq!(image.dimensions(), opts.size());
             assert_eq!(image.get_pixel(0, 0)[3], 0, "corners are transparent");

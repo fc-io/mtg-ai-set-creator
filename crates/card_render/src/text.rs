@@ -2,6 +2,7 @@
 //! box, and drawing glyphs on the canvas. Layout happens in canonical
 //! pixels; glyphs are rasterised at the canvas's scale.
 
+use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex, MutexGuard};
 
 use card::mana::{self, Piece, Symbol};
@@ -12,62 +13,69 @@ use cosmic_text::{
 
 use crate::canvas::Canvas;
 use crate::layout::{Box2, Rules};
+use crate::template::Template;
+use crate::template::manifest::TextStyle;
 
-/// Title, type line and P/T: Spectral Bold (a sharp wedge serif, the
-/// nearest OFL face to Beleren that has lower case; Cinzel is caps only).
-pub const TITLE_FONT: &[u8] = include_bytes!("../assets/fonts/Spectral-Bold.ttf");
-/// Rules and flavor text: Crimson Pro (an old-style serif in the
-/// Plantin family's spirit, with a true italic).
-pub const RULES_FONT: &[u8] = include_bytes!("../assets/fonts/CrimsonPro-wght.ttf");
-pub const RULES_ITALIC_FONT: &[u8] = include_bytes!("../assets/fonts/CrimsonPro-Italic-wght.ttf");
-/// The collector line: Source Sans 3.
-pub const SANS_FONT: &[u8] = include_bytes!("../assets/fonts/SourceSans3-wght.ttf");
-/// The mana symbols' glyphs (andrewgioia/mana).
+/// The mana symbols' glyphs (andrewgioia/mana): only the advance of one
+/// stands in for a symbol in running text; the symbols themselves are the
+/// template's SVGs.
 pub const MANA_FONT: &[u8] = include_bytes!("../assets/mana/mana.ttf");
 
 /// Where a symbol in running text stands in: a mana-font glyph whose
 /// advance is sized to the symbol, then drawn over by the symbol itself.
 const PLACEHOLDER: &str = "\u{e600}";
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// A text element, each with its style in the template's `[text]`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Face {
     Title,
+    Type,
+    Pt,
+    Loyalty,
     Rules,
     RulesItalic,
-    Sans,
-    SansBold,
+    Collector,
+    Artist,
+    Prompt,
 }
 
 impl Face {
-    fn attrs(self) -> Attrs<'static> {
-        let attrs = Attrs::new();
+    const ALL: [Face; 9] = [
+        Face::Title,
+        Face::Type,
+        Face::Pt,
+        Face::Loyalty,
+        Face::Rules,
+        Face::RulesItalic,
+        Face::Collector,
+        Face::Artist,
+        Face::Prompt,
+    ];
+
+    pub fn style(self, template: &Template) -> &TextStyle {
+        let text = &template.manifest.text;
         match self {
-            Face::Title => attrs.family(Family::Name("Spectral")).weight(Weight::BOLD),
-            Face::Rules => attrs.family(Family::Name("Crimson Pro")),
-            Face::RulesItalic => attrs
-                .family(Family::Name("Crimson Pro"))
-                .style(Style::Italic),
-            Face::Sans => attrs
-                .family(Family::Name("Source Sans 3"))
-                .weight(Weight::MEDIUM),
-            Face::SansBold => attrs
-                .family(Family::Name("Source Sans 3"))
-                .weight(Weight::BOLD),
+            Face::Title => &text.title,
+            Face::Type => &text.type_line,
+            Face::Pt => &text.pt,
+            Face::Loyalty => &text.loyalty,
+            Face::Rules => &text.rules,
+            Face::RulesItalic => &text.rules_italic,
+            Face::Collector => &text.collector,
+            Face::Artist => &text.artist,
+            Face::Prompt => &text.prompt,
         }
     }
+}
 
+/// A font loaded into the font system, as text asks for it.
+#[derive(Clone, Copy, Debug)]
+struct FontRef {
+    family: &'static str,
+    weight: Weight,
+    style: Style,
     /// Cap height, in ems.
-    pub fn cap_height(self) -> f32 {
-        let font = match self {
-            Face::Title => TITLE_FONT,
-            Face::Rules => RULES_FONT,
-            Face::RulesItalic => RULES_ITALIC_FONT,
-            Face::Sans | Face::SansBold => SANS_FONT,
-        };
-        let face = ttf_parser::Face::parse(font, 0).expect("embedded fonts parse");
-        let cap = face.capital_height().unwrap_or(face.ascender() * 7 / 10);
-        cap as f32 / face.units_per_em() as f32
-    }
+    cap: f32,
 }
 
 pub struct Fonts {
@@ -75,34 +83,129 @@ pub struct Fonts {
     pub swash: SwashCache,
     /// The placeholder glyph's advance, in ems.
     placeholder_em: f32,
+    /// Fonts loaded, by their bytes' hash.
+    loaded: HashMap<blake3::Hash, FontRef>,
+    /// Each face's font, for the template in use.
+    faces: HashMap<Face, FontRef>,
+    /// The template `faces` is for.
+    template: Option<blake3::Hash>,
 }
 
 static FONTS: LazyLock<Mutex<Fonts>> = LazyLock::new(|| {
     let mut db = fontdb::Database::new();
-    for font in [
-        TITLE_FONT,
-        RULES_FONT,
-        RULES_ITALIC_FONT,
-        SANS_FONT,
-        MANA_FONT,
-    ] {
-        db.load_font_data(font.to_vec());
-    }
+    db.load_font_data(MANA_FONT.to_vec());
     let mana = ttf_parser::Face::parse(MANA_FONT, 0).expect("the mana font parses");
     let glyph = mana.glyph_index('\u{e600}').expect("the mana font has W");
     let advance = mana.glyph_hor_advance(glyph).unwrap_or(mana.units_per_em());
-    Mutex::new(Fonts {
+    let mut fonts = Fonts {
         system: FontSystem::new_with_locale_and_db("en-US".into(), db),
         swash: SwashCache::new(),
         placeholder_em: advance as f32 / mana.units_per_em() as f32,
-    })
+        loaded: HashMap::new(),
+        faces: HashMap::new(),
+        template: None,
+    };
+    fonts.use_template(&Template::builtin());
+    Mutex::new(fonts)
 });
 
-/// The fonts, locked: shaping and the glyph cache need `&mut`.
+/// The fonts, locked: shaping and the glyph cache need `&mut`. They are
+/// the default template's until [`Fonts::use_template`].
 pub fn fonts() -> MutexGuard<'static, Fonts> {
     FONTS
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+impl Fonts {
+    /// Takes the text styles' fonts from `template`, loading any not
+    /// loaded yet. A font that doesn't load keeps the default's.
+    pub fn use_template(&mut self, template: &Template) {
+        if self.template == Some(template.fingerprint) {
+            return;
+        }
+        let builtin = Template::builtin();
+        for face in Face::ALL {
+            let style = face.style(template);
+            let font = self
+                .load(template, &style.font)
+                .or_else(|| self.load(&builtin, &face.style(&builtin).font));
+            if let Some(font) = font {
+                self.faces.insert(
+                    face,
+                    FontRef {
+                        weight: Weight(style.weight),
+                        ..font
+                    },
+                );
+            }
+        }
+        self.template = Some(template.fingerprint);
+    }
+
+    /// Loads the font file `rel` of `template` (once per distinct file).
+    /// A new file with the family, weight and style of one loaded before
+    /// replaces it, so an edited font is the one used.
+    fn load(&mut self, template: &Template, rel: &str) -> Option<FontRef> {
+        let bytes = template.font(rel)?;
+        let hash = blake3::hash(&bytes);
+        if let Some(font) = self.loaded.get(&hash) {
+            return Some(*font);
+        }
+        let face = ttf_parser::Face::parse(&bytes, 0).ok()?;
+        let cap = face.capital_height().unwrap_or(face.ascender() * 7 / 10) as f32
+            / face.units_per_em() as f32;
+        let db = self.system.db_mut();
+        let ids = db.load_font_source(fontdb::Source::Binary(std::sync::Arc::new(bytes)));
+        let info = db.face(*ids.first()?)?;
+        let family = info.families.first()?.0.clone();
+        let (weight, style) = (info.weight, info.style);
+        // The same family, weight and style from other bytes goes.
+        let stale: Vec<_> = db
+            .faces()
+            .filter(|other| {
+                !ids.contains(&other.id)
+                    && other.weight == weight
+                    && other.style == style
+                    && other.families.iter().any(|(name, _)| *name == family)
+            })
+            .map(|other| other.id)
+            .collect();
+        for id in stale {
+            db.remove_face(id);
+        }
+        self.loaded
+            .retain(|_, font| font.family != family || font.style != style);
+        let font = FontRef {
+            family: Box::leak(family.into_boxed_str()),
+            weight: Weight(weight.0),
+            style,
+            cap,
+        };
+        self.loaded.insert(hash, font);
+        Some(font)
+    }
+
+    fn font(&self, face: Face) -> FontRef {
+        self.faces
+            .get(&face)
+            .or_else(|| self.faces.get(&Face::Rules))
+            .copied()
+            .expect("the default template's fonts load")
+    }
+
+    fn attrs(&self, face: Face) -> Attrs<'static> {
+        let font = self.font(face);
+        Attrs::new()
+            .family(Family::Name(font.family))
+            .weight(font.weight)
+            .style(font.style)
+    }
+
+    /// `face`'s cap height, in ems.
+    pub fn cap_height(&self, face: Face) -> f32 {
+        self.font(face).cap
+    }
 }
 
 /// A piece of rich text.
@@ -176,7 +279,10 @@ fn keep_slashes(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for (i, &ch) in chars.iter().enumerate() {
         out.push(ch);
-        let between = i > 0 && i + 1 < chars.len() && !chars[i - 1].is_whitespace() && !chars[i + 1].is_whitespace();
+        let between = i > 0
+            && i + 1 < chars.len()
+            && !chars[i - 1].is_whitespace()
+            && !chars[i + 1].is_whitespace();
         if ch == '/' && between {
             out.push('\u{2060}');
         }
@@ -277,7 +383,7 @@ impl Fonts {
         });
         buffer.set_size(width, None);
         let italic = match face {
-            Face::Rules | Face::RulesItalic => Face::RulesItalic,
+            Face::Rules | Face::RulesItalic | Face::Prompt => Face::RulesItalic,
             other => other,
         };
         let (_, advance) = inline_symbol(size);
@@ -288,15 +394,16 @@ impl Fonts {
         let rich: Vec<(&str, Attrs)> = spans
             .iter()
             .map(|span| match span {
-                Span::Text { text, italic: true } => (text.as_str(), italic.attrs()),
-                Span::Text { text, .. } => (text.as_str(), face.attrs()),
+                Span::Text { text, italic: true } => (text.as_str(), self.attrs(italic)),
+                Span::Text { text, .. } => (text.as_str(), self.attrs(face)),
                 Span::Symbol(symbol) => {
                     symbols.push(symbol.clone());
                     (PLACEHOLDER, placeholder.clone().metadata(symbols.len()))
                 }
             })
             .collect();
-        buffer.set_rich_text(rich, &face.attrs(), Shaping::Advanced, None);
+        let default = self.attrs(face);
+        buffer.set_rich_text(rich, &default, Shaping::Advanced, None);
         buffer.shape_until_scroll(&mut self.system, false);
         Shaped {
             buffer,
@@ -327,8 +434,8 @@ impl Fonts {
         }
     }
 
-    /// Draws `shaped` with its top left at canonical (`x`, `y`) and returns
-    /// where its symbols go.
+    /// Draws `shaped` with its top left at canonical (`x`, `y`) in `color`
+    /// at `alpha` opacity, and returns where its symbols go.
     pub fn draw(
         &mut self,
         canvas: &mut Canvas,
@@ -336,8 +443,10 @@ impl Fonts {
         x: f32,
         y: f32,
         color: u32,
+        alpha: f32,
     ) -> Vec<SymbolSpot> {
         let s = canvas.s;
+        let alpha = alpha.clamp(0., 1.);
         let base = Color::rgb((color >> 16) as u8, (color >> 8) as u8, color as u8);
         let mut spots = Vec::new();
         for run in shaped.buffer.layout_runs() {
@@ -354,7 +463,8 @@ impl Fonts {
                 let physical = glyph.physical((x * s, (y + run.line_y) * s), s);
                 self.swash
                     .with_pixels(&mut self.system, physical.cache_key, base, |dx, dy, c| {
-                        canvas.blend(physical.x + dx, physical.y + dy, c.r(), c.g(), c.b(), c.a());
+                        let a = (c.a() as f32 * alpha).round() as u8;
+                        canvas.blend(physical.x + dx, physical.y + dy, c.r(), c.g(), c.b(), a);
                     });
             }
         }
@@ -439,6 +549,18 @@ impl Fonts {
         avoid: Option<Box2>,
         spec: &Rules,
     ) -> RulesLayout {
+        self.fit_rules_in(paras, area, avoid, spec, Face::Rules)
+    }
+
+    /// [`Fonts::fit_rules`] in `face`.
+    pub fn fit_rules_in(
+        &mut self,
+        paras: &[Para],
+        area: Box2,
+        avoid: Option<Box2>,
+        spec: &Rules,
+        face: Face,
+    ) -> RulesLayout {
         let steps = ((spec.size - spec.min_size) / 0.5).floor() as usize;
         let size_at = |step: usize| spec.size - step as f32 * 0.5;
         // Binary search for the first step that fits: fitting only gets
@@ -447,7 +569,7 @@ impl Fonts {
         while lo < hi {
             let mid = (lo + hi) / 2;
             if self
-                .layout_rules(paras, area, avoid, spec, size_at(mid))
+                .layout_rules(paras, area, avoid, spec, size_at(mid), face)
                 .fits
             {
                 hi = mid;
@@ -455,7 +577,7 @@ impl Fonts {
                 lo = mid + 1;
             }
         }
-        self.layout_rules(paras, area, avoid, spec, size_at(lo))
+        self.layout_rules(paras, area, avoid, spec, size_at(lo), face)
     }
 
     /// The text box laid out at `size`, centred vertically (or from the
@@ -467,6 +589,7 @@ impl Fonts {
         avoid: Option<Box2>,
         spec: &Rules,
         size: f32,
+        face: Face,
     ) -> RulesLayout {
         let line_height = (size * spec.line_height).round();
         let mut shaped = Vec::new();
@@ -489,13 +612,7 @@ impl Fonts {
             } else {
                 0.
             };
-            let text = self.shape(
-                &para.spans,
-                Face::Rules,
-                size,
-                line_height,
-                Some(area.w - indent),
-            );
+            let text = self.shape(&para.spans, face, size, line_height, Some(area.w - indent));
             let h = text.height();
             shaped.push((text, para.loyalty.clone(), indent, y));
             y += h;
@@ -615,11 +732,21 @@ mod tests {
         let m15 = Layout::m15();
         let spans = rich("Pay three energy: Frostbound Engine gets +3/+0 until end of turn.");
         let shaped = fonts().shape(&spans, Face::Rules, 38., 42., Some(m15.rules.text.w - 100.));
-        let lines: Vec<String> = shaped.buffer.layout_runs().map(|run| {
-            run.glyphs.iter().map(|g| &run.text[g.start..g.end]).collect()
-        }).collect();
+        let lines: Vec<String> = shaped
+            .buffer
+            .layout_runs()
+            .map(|run| {
+                run.glyphs
+                    .iter()
+                    .map(|g| &run.text[g.start..g.end])
+                    .collect()
+            })
+            .collect();
         assert!(lines.len() > 1);
-        assert!(lines.iter().any(|line| line.contains("+3/\u{2060}+0")), "{lines:?}");
+        assert!(
+            lines.iter().any(|line| line.contains("+3/\u{2060}+0")),
+            "{lines:?}"
+        );
     }
 
     #[test]

@@ -1,34 +1,25 @@
-//! The frame, drawn with tiny-skia to the layout's boxes in a card's
-//! [`Look`]: border, marble body, plates with pinlines, the art window and
-//! text box sunk into the frame, the P/T and loyalty plates and the
-//! legendary crown. Textures come from `texture.rs`.
+//! The procedural frame the default template was baked from, drawn with
+//! tiny-skia to the layout's boxes in a frame's [`Look`]: border, plates
+//! with pinlines, the art window and text box sunk into the frame, the
+//! P/T and loyalty plates and the legendary crown. Textures come from
+//! `texture.rs`.
 
 use card::Border;
 use resvg::tiny_skia::{Paint, Path, PathBuilder, Stroke};
 
+use super::look::Look;
+use super::texture;
 use crate::canvas::{Canvas, gradient, gradient_alpha, mix, rgb, rgba, rounded, solid, vertical};
 use crate::layout::{Box2, Layout};
-use crate::look::Look;
-use crate::texture;
+use crate::render::card_outline;
 
-/// The colour of a pinline: one colour, or two blended left to right
-/// across the card (gold two-colour frames).
+/// The colour of a pinline.
 #[derive(Clone, Copy, Debug)]
-pub enum Pin {
-    Solid(u32),
-    Split(u32, u32),
-}
+pub struct Pin(pub u32);
 
 impl Pin {
-    fn paint(self, width: f32) -> Paint<'static> {
-        match self {
-            Pin::Solid(color) => solid(rgb(color)),
-            Pin::Split(a, b) => gradient(
-                (0., 0.),
-                (width, 0.),
-                &[(0., a), (0.4, a), (0.6, b), (1., b)],
-            ),
-        }
+    fn paint(self, _width: f32) -> Paint<'static> {
+        solid(rgb(self.0))
     }
 }
 
@@ -39,17 +30,6 @@ fn stroke(canvas: &mut Canvas, path: &Path, paint: &Paint, width: f32) {
     };
     let ts = canvas.ts();
     canvas.pix.stroke_path(path, paint, &stroke, ts, None);
-}
-
-/// The card's outline: the whole card with rounded corners.
-pub fn card_outline(layout: &Layout) -> Path {
-    let card = Box2 {
-        x: 0.,
-        y: 0.,
-        w: layout.width as f32,
-        h: layout.height as f32,
-    };
-    rounded(card, layout.corner_radius)
 }
 
 /// The border round the card.
@@ -91,22 +71,20 @@ pub fn border(canvas: &mut Canvas, layout: &Layout, border: Border) {
     }
 }
 
-/// The frame body: `look`'s marble inside the border, with a thin bevel.
-pub fn body(canvas: &mut Canvas, layout: &Layout, look: &Look, borderless: bool) {
-    let (w, h) = (layout.width as f32, layout.height as f32);
-    let (b, radius) = if borderless {
-        (Box2 { x: 0., y: 0., w, h }, layout.corner_radius)
-    } else {
-        (layout.frame, layout.frame_radius)
-    };
-    let path = rounded(b, radius);
-    let stone = texture::stone(look);
-    canvas.fill(&path, &texture::card_paint(&stone, 1.));
-    if !borderless {
-        canvas.stroke(&path, rgba(0x000000, 0.6), 2.);
-        canvas.stroke(&rounded(b.inset(2.), radius - 2.), rgba(0xffffff, 0.22), 1.5);
-        canvas.stroke(&rounded(b.inset(4.), radius - 4.), rgba(0x000000, 0.12), 1.5);
-    }
+/// The frame body's bevel: thin lines just inside the border.
+pub fn body_edge(canvas: &mut Canvas, layout: &Layout) {
+    let (b, radius) = (layout.frame, layout.frame_radius);
+    canvas.stroke(&rounded(b, radius), rgba(0x000000, 0.6), 2.);
+    canvas.stroke(
+        &rounded(b.inset(2.), radius - 2.),
+        rgba(0xffffff, 0.22),
+        1.5,
+    );
+    canvas.stroke(
+        &rounded(b.inset(4.), radius - 4.),
+        rgba(0x000000, 0.12),
+        1.5,
+    );
 }
 
 /// A sunken bevel `w` wide round `b`, as if `b` were set into the frame:
@@ -184,8 +162,17 @@ pub fn plate(canvas: &mut Canvas, b: Box2, look: &Look, pin: Pin, width: f32) {
         rgba(0xffffff, 0.5),
         1.5,
     );
-    stroke(canvas, &rounded(b.inset(1.8), radius - 1.8), &pin.paint(width), 3.);
-    canvas.stroke(&rounded(b.inset(3.6), radius - 3.6), rgba(look.edge, 0.35), 0.8);
+    stroke(
+        canvas,
+        &rounded(b.inset(1.8), radius - 1.8),
+        &pin.paint(width),
+        3.,
+    );
+    canvas.stroke(
+        &rounded(b.inset(3.6), radius - 3.6),
+        rgba(look.edge, 0.35),
+        0.8,
+    );
     canvas.stroke(&path, rgb(look.edge), 1.6);
 }
 
@@ -315,10 +302,7 @@ pub fn crown(canvas: &mut Canvas, layout: &Layout, look: &Look, pin: Pin) {
     let sheen = vertical(
         peak,
         base,
-        &[
-            (0., mix(look.plate.0, 0xffffff, 0.3)),
-            (1., look.plate.1),
-        ],
+        &[(0., mix(look.plate.0, 0xffffff, 0.3)), (1., look.plate.1)],
     );
     canvas.fill(&path, &sheen.with_opacity(0.45));
     canvas.stroke(&outline(5.), rgba(0x000000, 0.35), 1.5);

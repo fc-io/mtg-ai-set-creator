@@ -1,0 +1,233 @@
+//! `template.toml`: the template's manifest, as data. Documented in the
+//! default's own `template.toml` and in `docs/templates.md`.
+
+use serde::{Deserialize, Deserializer};
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct Manifest {
+    pub name: String,
+    #[serde(default)]
+    pub version: u32,
+    /// The size a whole card's images are drawn for: 2× the layouts'.
+    pub size: [u32; 2],
+    pub layouts: Layouts,
+    pub frames: Frames,
+    pub layers: Vec<LayerSpec>,
+    pub loyalty: LoyaltySpec,
+    pub symbols: SymbolsSpec,
+    pub set_symbol: SetSymbolSpec,
+    pub text: TextStyles,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct Layouts {
+    pub regular: String,
+    pub planeswalker: String,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct Frames {
+    pub split_mask: String,
+}
+
+/// When a layer is drawn.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum When {
+    #[default]
+    Always,
+    Bordered,
+    Borderless,
+    Legendary,
+    /// Power and toughness, and no loyalty.
+    Pt,
+    Loyalty,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct LayerSpec {
+    #[serde(default)]
+    pub name: String,
+    /// The image, with `{frame}` and `{border}` filled in per card.
+    #[serde(default)]
+    pub file: Option<String>,
+    /// The card's art instead of a file.
+    #[serde(default)]
+    pub art: bool,
+    /// The layout box the image is placed on; the whole card if none.
+    #[serde(default, rename = "box")]
+    pub area: Option<String>,
+    /// How far the image reaches past the box: left, top, right, bottom.
+    #[serde(default)]
+    pub margin: [f32; 4],
+    /// The image's edges that keep their size when it is stretched.
+    #[serde(default)]
+    pub slice: [f32; 4],
+    #[serde(default)]
+    pub when: When,
+    /// Where the pinline is in the image (its alpha).
+    #[serde(default)]
+    pub pinline_mask: Option<String>,
+    /// How strongly a land's colour shows over the land frame.
+    #[serde(default)]
+    pub land_tint: f32,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct LoyaltySpec {
+    pub plus: String,
+    pub minus: String,
+    pub zero: String,
+    #[serde(default)]
+    pub badge_margin: [f32; 4],
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct SymbolsSpec {
+    pub dir: String,
+    #[serde(default)]
+    pub small_below: f32,
+    pub cost_shadow: Option<Shadow>,
+    pub text_rim: Option<Rim>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+pub struct Shadow {
+    pub color: Rgba,
+    pub offset: [f32; 2],
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+pub struct Rim {
+    pub color: Rgba,
+    /// A share of the symbol's size.
+    pub width: f32,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct SetSymbolSpec {
+    pub symbol: String,
+    pub gem: String,
+    pub rarity: RarityColors,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct RarityColors {
+    pub common: RarityPaint,
+    pub uncommon: RarityPaint,
+    pub rare: RarityPaint,
+    pub mythic: RarityPaint,
+    pub special: RarityPaint,
+}
+
+/// A rarity's fill, a gradient from the symbol's top left to its bottom
+/// right, and its outline.
+#[derive(Clone, Debug, Deserialize)]
+pub struct RarityPaint {
+    pub fill: Vec<Rgba>,
+    /// Where each fill colour is, 0 to 1; evenly spread if left out.
+    #[serde(default)]
+    pub stops: Vec<f32>,
+    pub outline: Rgba,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct TextStyles {
+    pub title: TextStyle,
+    #[serde(rename = "type")]
+    pub type_line: TextStyle,
+    pub pt: TextStyle,
+    pub loyalty: TextStyle,
+    pub rules: TextStyle,
+    pub rules_italic: TextStyle,
+    pub collector: TextStyle,
+    pub artist: TextStyle,
+    pub prompt: TextStyle,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct TextStyle {
+    pub font: String,
+    #[serde(default = "normal_weight")]
+    pub weight: u16,
+    pub color: Rgba,
+    #[serde(default)]
+    pub on_light: Option<Rgba>,
+    #[serde(default)]
+    pub shadow: Option<Shadow>,
+}
+
+fn normal_weight() -> u16 {
+    400
+}
+
+/// A colour: `#rrggbb` or `#rrggbbaa`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rgba {
+    pub rgb: u32,
+    pub alpha: f32,
+}
+
+impl Rgba {
+    pub fn parse(text: &str) -> Option<Rgba> {
+        let hex = text.trim().strip_prefix('#')?;
+        let value = u32::from_str_radix(hex, 16).ok()?;
+        match hex.len() {
+            6 => Some(Rgba {
+                rgb: value,
+                alpha: 1.,
+            }),
+            8 => Some(Rgba {
+                rgb: value >> 8,
+                alpha: (value & 0xff) as f32 / 255.,
+            }),
+            _ => None,
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for Rgba {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        Rgba::parse(&text)
+            .ok_or_else(|| serde::de::Error::custom(format!("{text:?} isn't #rrggbb or #rrggbbaa")))
+    }
+}
+
+/// `over` merged into `base`: tables key by key, anything else replaced.
+pub fn merge(base: &mut toml::Table, over: toml::Table) {
+    for (key, value) in over {
+        match (base.get_mut(&key), value) {
+            (Some(toml::Value::Table(base)), toml::Value::Table(over)) => merge(base, over),
+            (_, value) => {
+                base.insert(key, value);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn colours_parse() {
+        assert_eq!(Rgba::parse("#ff8000").unwrap().rgb, 0xff8000);
+        let half = Rgba::parse("#00000080").unwrap();
+        assert_eq!(half.rgb, 0);
+        assert!((half.alpha - 0.5).abs() < 0.01);
+        assert!(Rgba::parse("red").is_none());
+    }
+
+    #[test]
+    fn merging_keeps_what_isnt_overridden() {
+        let mut base: toml::Table =
+            toml::from_str("a = 1\n[t]\nx = 1\ny = 2\n[[l]]\nn = 1\n[[l]]\nn = 2").unwrap();
+        let over: toml::Table = toml::from_str("[t]\ny = 3\n[[l]]\nn = 9").unwrap();
+        merge(&mut base, over);
+        assert_eq!(base["a"].as_integer(), Some(1));
+        assert_eq!(base["t"]["x"].as_integer(), Some(1));
+        assert_eq!(base["t"]["y"].as_integer(), Some(3));
+        assert_eq!(base["l"].as_array().unwrap().len(), 1);
+    }
+}

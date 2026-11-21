@@ -1,248 +1,235 @@
-//! Mana symbols, drawn as SVG and rasterised with resvg: our own coloured
-//! circles, with the glyphs of the Mana font (andrewgioia/mana, OFL) on
-//! top. Rasterised symbols are cached by symbol, size and shadow.
+//! Mana symbols, from the template's SVGs (`symbols/<code>.svg`, bolder
+//! ones for small sizes in `symbols/small/`), rasterised with resvg. Costs
+//! get a shadow of the symbol's shape, symbols in rules text a dark rim
+//! inside its edge (the template's `cost_shadow` and `text_rim`).
+//! Rasterised symbols are cached per template by symbol, size and kind.
 
-use std::collections::HashMap;
-use std::fmt::Write;
-use std::sync::{LazyLock, Mutex};
-
-use card::mana::{ManaColor, Symbol, SymbolKind};
-use resvg::tiny_skia::{Pixmap, Transform};
+use card::mana::Symbol;
+use resvg::tiny_skia::{FilterQuality, Mask, MaskType, Pixmap, PixmapPaint, Transform};
 use resvg::usvg;
 
-use crate::text::MANA_FONT;
+use crate::canvas::rgba;
+use crate::template::Template;
 
-/// Circle colours, as printed.
-fn circle(color: ManaColor) -> &'static str {
-    match color {
-        ManaColor::White => "#fdfbe0",
-        ManaColor::Blue => "#a9dcf5",
-        ManaColor::Black => "#c9c0bd",
-        ManaColor::Red => "#f6a68b",
-        ManaColor::Green => "#9fd2ad",
-    }
-}
-
-const GENERIC: &str = "#cbc3bf";
-const INK: &str = "#120d0a";
-
-/// The Mana font's code point for a symbol's glyph.
-fn glyph(code: &str) -> Option<char> {
-    Some(match code {
-        "W" => '\u{e600}',
-        "U" => '\u{e601}',
-        "B" => '\u{e602}',
-        "R" => '\u{e603}',
-        "G" => '\u{e604}',
-        "X" => '\u{e615}',
-        "Y" => '\u{e616}',
-        "Z" => '\u{e617}',
-        "P" => '\u{e618}',
-        "S" => '\u{e619}',
-        "T" => '\u{e61a}',
-        "Q" => '\u{e61b}',
-        "C" => '\u{e904}',
-        "E" => '\u{e907}',
-        "∞" => '\u{e903}',
-        number => match number.parse::<u32>().ok()? {
-            n @ 0..=15 => char::from_u32(0xe605 + n)?,
-            n @ 16..=20 => char::from_u32(0xe62a + n - 16)?,
-            100 => '\u{e900}',
-            _ => return None,
-        },
-    })
-}
-
-/// A glyph's outline as SVG path data in font units (y up), with its
-/// bounding box.
-struct Outline {
-    path: String,
-    bbox: ttf_parser::Rect,
-}
-
-static MANA: LazyLock<ttf_parser::Face<'static>> =
-    LazyLock::new(|| ttf_parser::Face::parse(MANA_FONT, 0).expect("the mana font parses"));
-
-struct SvgPath(String);
-
-impl ttf_parser::OutlineBuilder for SvgPath {
-    fn move_to(&mut self, x: f32, y: f32) {
-        let _ = write!(self.0, "M{x} {y}");
-    }
-    fn line_to(&mut self, x: f32, y: f32) {
-        let _ = write!(self.0, "L{x} {y}");
-    }
-    fn quad_to(&mut self, x1: f32, y1: f32, x: f32, y: f32) {
-        let _ = write!(self.0, "Q{x1} {y1} {x} {y}");
-    }
-    fn curve_to(&mut self, x1: f32, y1: f32, x2: f32, y2: f32, x: f32, y: f32) {
-        let _ = write!(self.0, "C{x1} {y1} {x2} {y2} {x} {y}");
-    }
-    fn close(&mut self) {
-        self.0.push('Z');
-    }
-}
-
-fn outline(ch: char) -> Option<Outline> {
-    let id = MANA.glyph_index(ch)?;
-    let mut path = SvgPath(String::new());
-    let bbox = MANA.outline_glyph(id, &mut path)?;
-    Some(Outline { path: path.0, bbox })
-}
-
-/// `<path>` for the glyph of `code`, centred on (`cx`, `cy`) and scaled so
-/// its larger side is `size` (in the SVG's 0..100 units), emboldened by a
-/// stroke `bold` units wide.
-fn glyph_svg(code: &str, cx: f32, cy: f32, size: f32, fill: &str, bold: f32) -> String {
-    // A symbol the font has no glyph for is a plain circle.
-    let Some(outline) = glyph(code).and_then(outline) else {
-        return String::new();
-    };
-    let b = outline.bbox;
-    let (w, h) = ((b.x_max - b.x_min) as f32, (b.y_max - b.y_min) as f32);
-    let k = size / w.max(h);
-    let (bx, by) = ((b.x_min as f32 + w / 2.), (b.y_min as f32 + h / 2.));
-    let stroke = if bold > 0. {
-        format!(
-            r#" stroke="{fill}" stroke-width="{}" stroke-linejoin="round""#,
-            bold / k
-        )
-    } else {
-        String::new()
-    };
-    format!(
-        r#"<path fill="{fill}"{stroke} d="{}" transform="translate({cx} {cy}) scale({k} {}) translate({} {})"/>"#,
-        outline.path, -k, -bx, -by
-    )
-}
-
-/// How big a glyph sits in its circle, as a share of the diameter: numbers
-/// and letters a little smaller than the colour emblems.
-fn glyph_share(code: &str) -> f32 {
+/// A symbol's file name without `.svg`: its code in lower case without
+/// slashes (`W/U` → `wu`, `2/R` → `2r`, `G/P` → `gp`, `∞` → `infinity`).
+pub fn file_stem(code: &str) -> String {
     match code {
-        "W" => 0.74,
-        "U" | "B" | "R" | "G" => 0.68,
-        "C" => 0.76,
-        "T" | "Q" => 0.70,
-        "S" => 0.72,
-        "P" => 0.66,
-        _ => 0.62,
+        "∞" => "infinity".into(),
+        "½" => "half".into(),
+        _ => code.to_lowercase().replace('/', ""),
     }
 }
 
-/// The symbol as an SVG on a 100 × 100 view box (plus room for the
-/// shadow). Costs have a drop shadow; symbols in rules text (`shadow`
-/// false) get a thin dark rim to stand out from the text box. Line-drawn
-/// glyphs (C, T, Q, numbers, letters) are emboldened by `bold` units, so
-/// they stay legible when small.
-pub fn symbol_svg(symbol: &Symbol, shadow: bool, bold: f32) -> String {
-    let mut body = String::new();
-    let glyph_svg = |code: &str, cx: f32, cy: f32, size: f32, fill: &str| {
-        let thin = !matches!(code, "W" | "U" | "B" | "R" | "G" | "S" | "E");
-        glyph_svg(code, cx, cy, size, fill, if thin { bold } else { 0. })
-    };
-    let disc = |fill: &str| format!(r#"<circle cx="50" cy="50" r="50" fill="{fill}"/>"#);
-    let half = |fill: &str, first: bool| {
-        // Split along the top-right to bottom-left diagonal.
-        let d = if first {
-            "M85.36 14.64 A50 50 0 0 0 14.64 85.36 Z"
-        } else {
-            "M85.36 14.64 A50 50 0 0 1 14.64 85.36 Z"
-        };
-        format!(r#"<path d="{d}" fill="{fill}"/>"#)
-    };
-    let letter = |color: ManaColor| color.letter().to_string();
-    match symbol.kind() {
-        SymbolKind::Color(color) => {
-            let code = letter(color);
-            body += &disc(circle(color));
-            body += &glyph_svg(&code, 50., 50., 100. * glyph_share(&code), INK);
-        }
-        SymbolKind::Hybrid(a, b) => {
-            body += &half(circle(a), true);
-            body += &half(circle(b), false);
-            body += &glyph_svg(&letter(a), 31., 31., 42., INK);
-            body += &glyph_svg(&letter(b), 69., 69., 42., INK);
-        }
-        SymbolKind::TwoHybrid(color) => {
-            body += &half(GENERIC, true);
-            body += &half(circle(color), false);
-            body += &glyph_svg("2", 31., 31., 40., INK);
-            body += &glyph_svg(&letter(color), 69., 69., 42., INK);
-        }
-        SymbolKind::Phyrexian(color) => {
-            body += &disc(circle(color));
-            body += &glyph_svg("P", 50., 50., 100. * glyph_share("P"), INK);
-        }
-        SymbolKind::PhyrexianHybrid(a, b) => {
-            body += &half(circle(a), true);
-            body += &half(circle(b), false);
-            body += &glyph_svg("P", 31., 31., 40., INK);
-            body += &glyph_svg("P", 69., 69., 40., INK);
-        }
-        SymbolKind::Untap => {
-            body += &disc("#1a1716");
-            body += &glyph_svg("Q", 50., 50., 70., "#fdfbf6");
-        }
-        SymbolKind::Energy => {
-            body += &glyph_svg("E", 50., 50., 92., INK);
-        }
-        SymbolKind::Generic(_)
-        | SymbolKind::Variable(_)
-        | SymbolKind::Colorless
-        | SymbolKind::Snow
-        | SymbolKind::Tap
-        | SymbolKind::Other => {
-            body += &disc(GENERIC);
-            body += &glyph_svg(&symbol.0, 50., 50., 100. * glyph_share(&symbol.0), INK);
-        }
+/// The default template's SVG of `symbol` as text, for drawing it outside
+/// a card (the agent chat): the bolder small version when `bold` > 0. The
+/// shadow costs have on cards is left out.
+pub fn symbol_svg(symbol: &Symbol, _shadow: bool, bold: f32) -> String {
+    let template = Template::builtin();
+    let dir = &template.manifest.symbols.dir;
+    let stem = file_stem(&symbol.0);
+    let mut files = vec![format!("{dir}/{stem}.svg"), format!("{dir}/blank.svg")];
+    if bold > 0. {
+        files.insert(0, format!("{dir}/small/{stem}.svg"));
     }
-    // The view box leaves room for the shadow below and to the left.
-    let round = symbol.kind() != SymbolKind::Energy;
-    let shadow_svg = if shadow && round {
-        r##"<circle cx="47" cy="58" r="50" fill="#000"/>"##
-    } else {
-        ""
-    };
-    if !shadow && round {
-        body += r##"<circle cx="50" cy="50" r="48.5" fill="none" stroke="#000" stroke-opacity="0.45" stroke-width="3"/>"##;
-    }
-    format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 0 108 110" width="108" height="110">{shadow_svg}{body}</svg>"#
-    )
+    files
+        .iter()
+        .find_map(|rel| crate::template::builtin_file(rel))
+        .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
+        .unwrap_or_default()
 }
 
-/// The view box's padding around the 100-unit circle: left, top, right,
-/// bottom.
-const PAD: (f32, f32, f32, f32) = (4., 0., 4., 10.);
+/// The SVG for `code`: the small version below `small_below` pixels, the
+/// two halves of a hybrid in either order, or a blank disc.
+fn tree(template: &Template, code: &str, diameter: f32) -> Option<std::sync::Arc<usvg::Tree>> {
+    let spec = &template.manifest.symbols;
+    let stem = file_stem(code);
+    let mut stems = vec![stem.clone()];
+    let parts: Vec<&str> = code.split('/').collect();
+    if parts.len() == 2 {
+        stems.push(file_stem(&format!("{}/{}", parts[1], parts[0])));
+    }
+    let small = diameter < spec.small_below;
+    for stem in &stems {
+        if small {
+            let rel = format!("{}/small/{stem}.svg", spec.dir);
+            if template.has(&rel) {
+                if let Some(tree) = template.svg(&rel) {
+                    return Some(tree);
+                }
+            }
+        }
+        let rel = format!("{}/{stem}.svg", spec.dir);
+        if template.has(&rel) {
+            if let Some(tree) = template.svg(&rel) {
+                return Some(tree);
+            }
+        }
+    }
+    template.svg(&format!("{}/blank.svg", spec.dir))
+}
 
-type Key = (String, u32, bool);
-static CACHE: LazyLock<Mutex<HashMap<Key, Pixmap>>> = LazyLock::new(Default::default);
+/// The room round the symbol for its shadow, as a share of its size:
+/// left, top, right, bottom.
+fn padding(template: &Template) -> [f32; 4] {
+    let [dx, dy] = template
+        .manifest
+        .symbols
+        .cost_shadow
+        .map_or([0., 0.], |shadow| shadow.offset);
+    [
+        (0.01 - dx).max(0.04),
+        (0.01 - dy).max(0.),
+        (dx + 0.01).max(0.04),
+        (dy + 0.02).max(0.1),
+    ]
+}
 
-/// The symbol rasterised with a circle of `diameter` physical pixels;
-/// returns the pixmap and the circle's top left within it.
-pub fn render(symbol: &Symbol, diameter: f32, shadow: bool) -> (Pixmap, (f32, f32)) {
-    let k = diameter / 100.;
-    let origin = (PAD.0 * k, PAD.1 * k);
+/// The symbol rasterised `diameter` physical pixels across; returns the
+/// pixmap and the symbol's top left within it.
+pub fn render(
+    template: &Template,
+    symbol: &Symbol,
+    diameter: f32,
+    shadow: bool,
+) -> (Pixmap, (f32, f32)) {
+    let pad = padding(template).map(|p| p * diameter);
+    let origin = (pad[0], pad[1]);
     let key = (symbol.0.clone(), (diameter * 64.).round() as u32, shadow);
-    if let Some(pixmap) = CACHE.lock().unwrap().get(&key) {
+    if let Some(pixmap) = template.symbols.lock().unwrap().get(&key) {
         return (pixmap.clone(), origin);
     }
-    // Rules text's symbols are small at 1×: thicken thin glyphs there.
-    let bold = if shadow {
-        0.
-    } else {
-        3. * ((56. - diameter) / 28.).clamp(0., 1.)
+    let w = (diameter + pad[0] + pad[2]).ceil() as u32;
+    let h = (diameter + pad[1] + pad[3]).ceil() as u32;
+    let mut shape = Pixmap::new(w.max(1), h.max(1)).expect("a symbol has a size");
+    if let Some(tree) = tree(template, &symbol.0, diameter) {
+        let size = tree.size();
+        let k = diameter / size.width().max(size.height());
+        let (ox, oy) = (
+            pad[0] + (diameter - size.width() * k) / 2.,
+            pad[1] + (diameter - size.height() * k) / 2.,
+        );
+        resvg::render(
+            &tree,
+            Transform::from_scale(k, k).post_translate(ox, oy),
+            &mut shape.as_mut(),
+        );
+    }
+    let spec = &template.manifest.symbols;
+    let out = match (shadow, spec.cost_shadow, spec.text_rim) {
+        (true, Some(cast), _) => {
+            let mut out = Pixmap::new(shape.width(), shape.height()).expect("a size");
+            out.fill(rgba(cast.color.rgb, cast.color.alpha));
+            let mut moved = Pixmap::new(shape.width(), shape.height()).expect("a size");
+            let paint = PixmapPaint {
+                quality: FilterQuality::Bilinear,
+                ..Default::default()
+            };
+            let (dx, dy) = (cast.offset[0] * diameter, cast.offset[1] * diameter);
+            moved.draw_pixmap(
+                0,
+                0,
+                shape.as_ref(),
+                &paint,
+                Transform::from_translate(dx, dy),
+                None,
+            );
+            out.apply_mask(&Mask::from_pixmap(moved.as_ref(), MaskType::Alpha));
+            out.draw_pixmap(
+                0,
+                0,
+                shape.as_ref(),
+                &PixmapPaint::default(),
+                Transform::identity(),
+                None,
+            );
+            out
+        }
+        (false, _, Some(rim)) => {
+            let mut out = shape.clone();
+            add_rim(
+                &mut out,
+                &shape,
+                rim.width * diameter,
+                rim.color.rgb,
+                rim.color.alpha,
+            );
+            out
+        }
+        _ => shape,
     };
-    let svg = symbol_svg(symbol, shadow, bold);
-    let tree = usvg::Tree::from_str(&svg, &usvg::Options::default()).expect("symbol SVGs parse");
-    let w = ((100. + PAD.0 + PAD.2) * k).ceil() as u32;
-    let h = ((100. + PAD.1 + PAD.3) * k).ceil() as u32;
-    let mut pixmap = Pixmap::new(w.max(1), h.max(1)).expect("a symbol has a size");
-    // The view box already starts at the padding's corner.
-    resvg::render(&tree, Transform::from_scale(k, k), &mut pixmap.as_mut());
-    CACHE.lock().unwrap().insert(key, pixmap.clone());
-    (pixmap, origin)
+    template.symbols.lock().unwrap().insert(key, out.clone());
+    (out, origin)
+}
+
+/// A band `width` pixels wide inside `shape`'s edge, in `color`, over
+/// `out`: the shape less the shape shrunk by `width`.
+fn add_rim(out: &mut Pixmap, shape: &Pixmap, width: f32, color: u32, alpha: f32) {
+    let (w, h) = (shape.width() as i32, shape.height() as i32);
+    let a = |x: i32, y: i32| -> u8 {
+        if x < 0 || y < 0 || x >= w || y >= h {
+            0
+        } else {
+            shape.pixels()[(y * w + x) as usize].alpha()
+        }
+    };
+    let mut offsets = Vec::new();
+    for step in [width, width / 2.] {
+        let d = step * std::f32::consts::FRAC_1_SQRT_2;
+        for (dx, dy) in [
+            (step, 0.),
+            (-step, 0.),
+            (0., step),
+            (0., -step),
+            (d, d),
+            (-d, d),
+            (d, -d),
+            (-d, -d),
+        ] {
+            offsets.push((dx.round() as i32, dy.round() as i32));
+        }
+    }
+    let (r, g, b) = (
+        ((color >> 16) & 0xff) as f32,
+        ((color >> 8) & 0xff) as f32,
+        (color & 0xff) as f32,
+    );
+    let pixels = out.pixels_mut();
+    for y in 0..h {
+        for x in 0..w {
+            let here = a(x, y);
+            if here == 0 {
+                continue;
+            }
+            let shrunk = offsets
+                .iter()
+                .map(|(dx, dy)| a(x + dx, y + dy))
+                .min()
+                .unwrap_or(0)
+                .min(here);
+            let k = (here as f32 - shrunk as f32) / 255. * alpha;
+            if k <= 0. {
+                continue;
+            }
+            let i = (y * w + x) as usize;
+            let p = pixels[i];
+            let over =
+                |src: f32, dst: u8| (src * k + dst as f32 * (1. - k)).round().clamp(0., 255.) as u8;
+            let pa = p.alpha();
+            let (nr, ng, nb) = (
+                over(r * pa as f32 / 255., p.red()),
+                over(g * pa as f32 / 255., p.green()),
+                over(b * pa as f32 / 255., p.blue()),
+            );
+            pixels[i] = resvg::tiny_skia::PremultipliedColorU8::from_rgba(
+                nr.min(pa),
+                ng.min(pa),
+                nb.min(pa),
+                pa,
+            )
+            .unwrap_or(p);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -250,23 +237,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_kind_renders() {
-        for code in [
-            "W", "U", "B", "R", "G", "C", "X", "S", "T", "Q", "E", "0", "7", "12", "20", "W/U",
-            "2/R", "G/P", "B/G/P", "H",
-        ] {
-            let (pixmap, _) = render(&Symbol(code.into()), 35., true);
-            let painted = pixmap.pixels().iter().filter(|p| p.alpha() > 0).count();
-            assert!(painted > 400, "{code}: {painted}");
-        }
+    fn stems() {
+        assert_eq!(file_stem("W/U"), "wu");
+        assert_eq!(file_stem("2/R"), "2r");
+        assert_eq!(file_stem("B/G/P"), "bgp");
+        assert_eq!(file_stem("∞"), "infinity");
+        assert_eq!(file_stem("T"), "t");
     }
 
     #[test]
-    fn glyphs_exist_for_the_common_symbols() {
+    fn every_kind_renders() {
+        let template = Template::builtin();
         for code in [
-            "W", "U", "B", "R", "G", "C", "X", "S", "T", "Q", "P", "E", "1", "10", "16",
+            "W", "U", "B", "R", "G", "C", "X", "S", "T", "Q", "E", "0", "7", "12", "20", "W/U",
+            "U/W", "2/R", "G/P", "B/G/P", "H",
         ] {
-            assert!(glyph(code).and_then(outline).is_some(), "{code}");
+            let (pixmap, _) = render(&template, &Symbol(code.into()), 35., true);
+            let painted = pixmap.pixels().iter().filter(|p| p.alpha() > 0).count();
+            assert!(painted > 400, "{code}: {painted}");
         }
     }
 }

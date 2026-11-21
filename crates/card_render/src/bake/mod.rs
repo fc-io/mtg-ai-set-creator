@@ -1,0 +1,312 @@
+//! `card-render bake-template <dir>`: draws the procedural frame, symbols
+//! and gems the renderer used to draw itself into a template's files, at
+//! the template's 2×. This is how `template-default/` was made; the
+//! hand-written files (template.toml, layouts, fonts, licences) are copied
+//! from the built-in default first. The procedural drawing lives only
+//! here.
+
+mod frame;
+mod gem;
+mod look;
+mod symbols;
+mod texture;
+
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, bail};
+use card::mana::Symbol;
+use card::{Border, Frame, Rarity};
+use image::{GrayAlphaImage, LumaA};
+use resvg::tiny_skia::{BlendMode, IntRect, Paint, Pixmap};
+
+use crate::canvas::{Canvas, gradient_alpha, rounded};
+use crate::layout::{Box2, Layout};
+use crate::template::{self, Template, border_key, frame_key, rarity_key};
+use frame::Pin;
+use look::Look;
+
+/// Template pixels per canonical pixel.
+const S: f32 = 2.;
+
+/// Writes the default template into `dir`: the hand-written files where
+/// `dir` lacks them, and every baked image and SVG (replacing what is
+/// there). Returns the files written.
+pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
+    let mut written = template::copy_default(dir)?;
+    let builtin = Template::builtin();
+    let manifest = &builtin.manifest;
+    let (m15, pw) = (Layout::m15(), Layout::planeswalker());
+    let mut out = Out {
+        dir,
+        written: &mut written,
+    };
+
+    for layer in &manifest.layers {
+        let Some(file) = layer.file.as_deref() else {
+            continue;
+        };
+        let layout = if layer.area.as_deref() == Some("shield") {
+            pw
+        } else {
+            m15
+        };
+        let area = layout
+            .named_box(layer.area.as_deref().unwrap_or("card"))
+            .with_context(|| format!("layer {}: no box {:?}", layer.name, layer.area))?;
+        let rect = Box2 {
+            x: area.x - layer.margin[0],
+            y: area.y - layer.margin[1],
+            w: area.w + layer.margin[0] + layer.margin[2],
+            h: area.h + layer.margin[1] + layer.margin[3],
+        };
+        if file.contains("{frame}") {
+            for frame in Frame::ALL {
+                let look = Look::of(frame);
+                let pix = part(&layer.name, &look, Pin(look.pinline), area)?;
+                out.png(
+                    &file.replace("{frame}", frame_key(frame)),
+                    &crop(&pix, rect),
+                )?;
+            }
+            if let Some(mask) = &layer.pinline_mask {
+                // Where the pinline is: what changes with its colour.
+                let look = Look::of(Frame::White);
+                let red = crop(&part(&layer.name, &look, Pin(0xff0000), area)?, rect);
+                let cyan = crop(&part(&layer.name, &look, Pin(0x00ffff), area)?, rect);
+                out.mask(mask, &difference(&red, &cyan))?;
+            }
+        } else if file.contains("{border}") {
+            for border in [Border::Black, Border::White, Border::Silver] {
+                let mut canvas = Canvas::new(744, 1039, S);
+                frame::border(&mut canvas, m15, border);
+                let mut clear = Paint::default();
+                clear.blend_mode = BlendMode::Clear;
+                canvas.fill(&rounded(m15.frame, m15.frame_radius), &clear);
+                frame::body_edge(&mut canvas, m15);
+                out.png(&file.replace("{border}", border_key(border)), &canvas.pix)?;
+            }
+        } else if layer.name == "shield" {
+            let mut canvas = Canvas::new(744, 1039, S);
+            frame::loyalty_shield(&mut canvas, area);
+            out.png(file, &crop(&canvas.pix, rect))?;
+        } else {
+            bail!("layer {}: don't know how to bake {file}", layer.name);
+        }
+    }
+
+    // Loyalty badges, drawn on the planeswalker layout's badge size.
+    let loyalty = pw
+        .loyalty
+        .as_ref()
+        .context("the planeswalker layout has loyalty")?;
+    let [w, h] = loyalty.badge_size;
+    let m = manifest.loyalty.badge_margin;
+    let (cx, cy) = (200., 300.);
+    let rect = Box2 {
+        x: cx - w / 2. - m[0],
+        y: cy - h / 2. - m[1],
+        w: w + m[0] + m[2],
+        h: h + m[1] + m[3],
+    };
+    for (file, cost) in [
+        (&manifest.loyalty.plus, "+1"),
+        (&manifest.loyalty.minus, "−1"),
+        (&manifest.loyalty.zero, "0"),
+    ] {
+        let mut canvas = Canvas::new(744, 1039, S);
+        frame::loyalty_badge(&mut canvas, cx, cy, loyalty.badge_size, cost);
+        out.png(file, &crop(&canvas.pix, rect))?;
+    }
+
+    // The two-colour blend: nothing on the left, all on the right, fading
+    // across the middle fifth.
+    let mut canvas = Canvas::new(744, 1039, S);
+    canvas.fill(
+        &rounded(
+            Box2 {
+                x: 0.,
+                y: 0.,
+                w: 744.,
+                h: 1039.,
+            },
+            0.,
+        ),
+        &gradient_alpha(
+            (744. * 0.4, 0.),
+            (744. * 0.6, 0.),
+            &[(0., 0xffffff, 0.), (1., 0xffffff, 1.)],
+        ),
+    );
+    out.mask(&manifest.frames.split_mask, &canvas.pix)?;
+
+    // Mana symbols, and bolder ones for small sizes.
+    let dir_symbols = &manifest.symbols.dir;
+    for code in symbol_codes() {
+        let symbol = Symbol(code.clone());
+        let stem = crate::symbols::file_stem(&code);
+        out.text(
+            &format!("{dir_symbols}/{stem}.svg"),
+            &symbols::symbol_svg(&symbol, 0.),
+        )?;
+        if symbols::has_thin_glyph(&symbol) {
+            out.text(
+                &format!("{dir_symbols}/small/{stem}.svg"),
+                &symbols::symbol_svg(&symbol, 3.),
+            )?;
+        }
+    }
+    out.text(
+        &format!("{dir_symbols}/blank.svg"),
+        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100"><circle cx="50" cy="50" r="50" fill="#cbc3bf"/></svg>"##,
+    )?;
+
+    // Rarity gems.
+    let rarities = &manifest.set_symbol.rarity;
+    for (rarity, paint) in [
+        (Rarity::Common, &rarities.common),
+        (Rarity::Uncommon, &rarities.uncommon),
+        (Rarity::Rare, &rarities.rare),
+        (Rarity::Mythic, &rarities.mythic),
+        (Rarity::Special, &rarities.special),
+    ] {
+        let file = manifest
+            .set_symbol
+            .gem
+            .replace("{rarity}", rarity_key(rarity));
+        out.text(&file, &gem::gem_svg(paint, m15.set_symbol.height))?;
+    }
+    Ok(written)
+}
+
+/// Every symbol code the default template has a file for.
+fn symbol_codes() -> Vec<String> {
+    let colors = ["W", "U", "B", "R", "G"];
+    let mut codes: Vec<String> = colors.iter().map(|c| c.to_string()).collect();
+    for code in ["C", "S", "T", "Q", "E", "X", "Y", "Z", "∞", "100"] {
+        codes.push(code.into());
+    }
+    codes.extend((0..=20).map(|n| n.to_string()));
+    // Hybrids in the order cards print them.
+    let pairs = [
+        "W/U", "U/B", "B/R", "R/G", "G/W", "W/B", "U/R", "B/G", "R/W", "G/U",
+    ];
+    codes.extend(pairs.iter().map(|p| p.to_string()));
+    codes.extend(colors.iter().map(|c| format!("2/{c}")));
+    codes.extend(colors.iter().map(|c| format!("{c}/P")));
+    codes.extend(pairs.iter().map(|p| format!("{p}/P")));
+    codes
+}
+
+/// One frame part drawn on a whole card at 2×.
+fn part(name: &str, look: &Look, pin: Pin, area: Box2) -> anyhow::Result<Pixmap> {
+    let m15 = Layout::m15();
+    let mut canvas = Canvas::new(744, 1039, S);
+    let width = 744.;
+    match name {
+        "frame" => {
+            let stone = texture::stone(look);
+            canvas.fill(
+                &rounded(
+                    Box2 {
+                        x: 0.,
+                        y: 0.,
+                        w: 744.,
+                        h: 1039.,
+                    },
+                    0.,
+                ),
+                &texture::card_paint(&stone, 1.),
+            );
+        }
+        "window" => frame::art_edge(&mut canvas, area, pin, width),
+        "crown" => frame::crown(&mut canvas, m15, look, pin),
+        "title" | "type" => frame::plate(&mut canvas, area, look, pin, width),
+        "textbox" => frame::panel(&mut canvas, area, look, pin, width),
+        "pt" => frame::pt_plate(&mut canvas, area, look, pin, width),
+        other => bail!("don't know how to bake the frame part {other:?}"),
+    }
+    Ok(canvas.pix)
+}
+
+/// `rect` (canonical) of a 2× card.
+fn crop(pix: &Pixmap, rect: Box2) -> Pixmap {
+    let (x0, y0) = ((rect.x * S).round() as i32, (rect.y * S).round() as i32);
+    let (x1, y1) = (
+        (rect.right() * S).round() as i32,
+        (rect.bottom() * S).round() as i32,
+    );
+    let rect = IntRect::from_ltrb(x0, y0, x1, y1).expect("a crop");
+    pix.clone_rect(rect).expect("the crop is on the card")
+}
+
+/// How much two images differ, per pixel, as alpha: where the pinline is.
+fn difference(a: &Pixmap, b: &Pixmap) -> Pixmap {
+    let mut out = Pixmap::new(a.width(), a.height()).expect("a size");
+    for ((dst, pa), pb) in out.pixels_mut().iter_mut().zip(a.pixels()).zip(b.pixels()) {
+        let d = [
+            pa.red().abs_diff(pb.red()),
+            pa.green().abs_diff(pb.green()),
+            pa.blue().abs_diff(pb.blue()),
+        ];
+        let alpha = d.into_iter().max().unwrap_or(0);
+        *dst = resvg::tiny_skia::PremultipliedColorU8::from_rgba(alpha, alpha, alpha, alpha)
+            .expect("valid");
+    }
+    out
+}
+
+struct Out<'a> {
+    dir: &'a Path,
+    written: &'a mut Vec<PathBuf>,
+}
+
+impl Out<'_> {
+    fn path(&mut self, rel: &str) -> anyhow::Result<PathBuf> {
+        let path = self.dir.join(rel);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        if !self.written.contains(&path) {
+            self.written.push(path.clone());
+        }
+        Ok(path)
+    }
+
+    fn png(&mut self, rel: &str, pix: &Pixmap) -> anyhow::Result<()> {
+        let path = self.path(rel)?;
+        save_png(&path, &crate::art::to_image(pix))
+    }
+
+    /// An alpha mask: white, its alpha `pix`'s.
+    fn mask(&mut self, rel: &str, pix: &Pixmap) -> anyhow::Result<()> {
+        let path = self.path(rel)?;
+        let image = GrayAlphaImage::from_fn(pix.width(), pix.height(), |x, y| {
+            LumaA([255, pix.pixel(x, y).map_or(0, |p| p.alpha())])
+        });
+        save_png(&path, &image)
+    }
+
+    fn text(&mut self, rel: &str, text: &str) -> anyhow::Result<()> {
+        let path = self.path(rel)?;
+        std::fs::write(path, text)?;
+        Ok(())
+    }
+}
+
+/// Saves `image` as a PNG, compressed as well as the encoder can.
+fn save_png<P, C>(path: &Path, image: &image::ImageBuffer<P, C>) -> anyhow::Result<()>
+where
+    P: image::Pixel<Subpixel = u8> + image::PixelWithColorType,
+    C: std::ops::Deref<Target = [u8]>,
+{
+    use image::ImageEncoder;
+    use image::codecs::png::{CompressionType, FilterType, PngEncoder};
+    let file = std::io::BufWriter::new(std::fs::File::create(path)?);
+    PngEncoder::new_with_quality(file, CompressionType::Best, FilterType::Adaptive).write_image(
+        image.as_raw(),
+        image.width(),
+        image.height(),
+        P::COLOR_TYPE.into(),
+    )?;
+    Ok(())
+}

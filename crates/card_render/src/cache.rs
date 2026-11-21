@@ -4,11 +4,13 @@ use std::path::Path;
 
 use card::{Card, SetMeta};
 
-use crate::{RENDERER_VERSION, RenderOptions};
+use crate::{RENDERER_VERSION, RenderOptions, Template};
 
 /// `blake3` of the card (as TOML), the set's metadata, the art,
 /// `card_image` and set symbol files (path, size and modification time, so the files
-/// aren't read), the layout file, the scale and [`RENDERER_VERSION`].
+/// aren't read), the set's template (every file in `template/`, the same
+/// way, and the built-in default: [`Template::fingerprint`]), the scale
+/// and [`RENDERER_VERSION`].
 /// Equal keys mean equal images.
 pub fn cache_key(card: &Card, set: &SetMeta, root: &Path, opts: &RenderOptions) -> blake3::Hash {
     let mut hasher = blake3::Hasher::new();
@@ -18,7 +20,7 @@ pub fn cache_key(card: &Card, set: &SetMeta, root: &Path, opts: &RenderOptions) 
     };
     field(&RENDERER_VERSION.to_le_bytes());
     field(&opts.scale.to_le_bytes());
-    field(opts.layout.for_card(card).source().as_bytes());
+    field(Template::for_set(root).fingerprint.as_bytes());
     field(card.to_toml().as_bytes());
     field(set.to_toml().as_bytes());
     let symbol = crate::set_symbol::symbol_path(card, set);
@@ -61,13 +63,27 @@ mod tests {
         assert_ne!(key, with_art);
         card.rules_text = Some("Deal 3.".into());
         assert_ne!(with_art, cache_key(&card, &set, dir.path(), &opts));
-        let big = RenderOptions {
-            scale: 2,
-            ..Default::default()
-        };
+        let big = RenderOptions { scale: 2 };
         assert_ne!(
             cache_key(&card, &set, dir.path(), &opts),
             cache_key(&card, &set, dir.path(), &big)
         );
+    }
+
+    #[test]
+    fn editing_a_template_file_changes_the_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let card = Card::named("Bolt");
+        let (set, opts) = (SetMeta::default(), RenderOptions::default());
+        let plain = cache_key(&card, &set, dir.path(), &opts);
+        let frame = dir.path().join("template/frames/r/frame.png");
+        std::fs::create_dir_all(frame.parent().unwrap()).unwrap();
+        std::fs::write(&frame, b"one").unwrap();
+        crate::invalidate_template(dir.path());
+        let with_frame = cache_key(&card, &set, dir.path(), &opts);
+        assert_ne!(plain, with_frame);
+        std::fs::write(&frame, b"two!").unwrap();
+        crate::invalidate_template(dir.path());
+        assert_ne!(with_frame, cache_key(&card, &set, dir.path(), &opts));
     }
 }

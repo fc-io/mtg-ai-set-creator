@@ -3,7 +3,14 @@
 //! card of a set (or the named ones, in that order) to
 //! `<out-dir>/<stem>.png`, so renders can be looked at without the app.
 //! `--sheet` also lays them out side by side, at half size, in one image
-//! (`--columns` across); `--symbols` writes the symbol test sheet.
+//! (`--columns` across); `--symbols` writes the symbol test sheet (with
+//! the set's template).
+//!
+//! `card-render bake-template <dir>` writes the default template into
+//! `<dir>`: the procedural frame, symbols and gems drawn to PNG and SVG at
+//! 2× (how `template-default/` is made), and the hand-written files where
+//! `<dir>` lacks them. Then optimise the PNGs: `oxipng -o max --strip
+//! safe -r <dir>`.
 
 use std::path::PathBuf;
 use std::time::Instant;
@@ -11,10 +18,21 @@ use std::time::Instant;
 use anyhow::{Context, bail};
 use card_render::RenderOptions;
 
-const USAGE: &str =
-    "usage: card-render <set-dir> <out-dir> [--scale 1|2] [--sheet <file.png>] [--columns <n>] [--symbols <file.png>] [card-file-stem …]";
+const USAGE: &str = "usage: card-render <set-dir> <out-dir> [--scale 1|2] [--sheet <file.png>] [--columns <n>] [--symbols <file.png>] [card-file-stem …]\n       card-render bake-template <dir>";
 
 fn main() -> anyhow::Result<()> {
+    if std::env::args().nth(1).as_deref() == Some("bake-template") {
+        let dir = PathBuf::from(std::env::args().nth(2).context(USAGE)?);
+        let start = Instant::now();
+        let written = card_render::bake::bake(&dir)?;
+        println!(
+            "{} files in {} ({} ms)",
+            written.len(),
+            dir.display(),
+            start.elapsed().as_millis()
+        );
+        return Ok(());
+    }
     let mut args = std::env::args().skip(1);
     let mut positional = Vec::new();
     let mut scale = 1;
@@ -56,12 +74,10 @@ fn main() -> anyhow::Result<()> {
     let only = &positional[2..];
     std::fs::create_dir_all(&out)?;
     let set = card::project::load_set(&root)?;
-    let opts = RenderOptions {
-        scale,
-        ..Default::default()
-    };
+    let opts = RenderOptions { scale };
+    let template = card_render::Template::for_set(&root);
     if let Some(symbols) = symbols {
-        card_render::symbol_sheet(scale).save(&symbols)?;
+        card_render::symbol_sheet_with(&template, scale).save(&symbols)?;
         println!("{}", symbols.display());
     }
     let mut files = card::project::card_files(&root);
@@ -88,7 +104,7 @@ fn main() -> anyhow::Result<()> {
             }
         };
         let start = Instant::now();
-        let image = card_render::render(&card, &set, &root, &opts)?;
+        let image = card_render::render_with(&card, &set, &root, &template, &opts)?;
         let took = start.elapsed();
         let file = out.join(format!("{stem}.png"));
         image.save(&file)?;
