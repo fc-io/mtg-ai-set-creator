@@ -108,9 +108,11 @@ TOML) are exempt.
 ## Checking changes
 
 - `cargo build` and `cargo test` must pass, with no new warnings, and
-  `cargo fmt` must leave nothing to change. CI checks all three on Linux,
-  Windows and macOS (`docs/development.md`, "CI"); keep macOS-only code
-  behind `cfg` with a fallback.
+  `cargo fmt` must leave nothing to change. CI checks formatting on every
+  push; the Linux/Windows/macOS build and tests run only by hand and on
+  version tags (`docs/development.md`, "CI"), so run them
+  (`gh workflow run ci.yml -f os=…`) after platform-specific changes. Keep
+  macOS-only code behind `cfg` with a fallback.
 - For UI changes, look at the result: run `script/run`, or take offscreen
   screenshots with the `screenshot` feature (`docs/development.md`,
   "Tests") and look at the PNGs.

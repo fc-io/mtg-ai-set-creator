@@ -1,0 +1,24 @@
+name: rustfmt
+
+# The cheap check on every push to main and every pull request (Linux, a few
+# seconds). The Linux/Windows/macOS build and tests are in ci.yml, which runs
+# only by hand and on version tags. See docs/development.md, "CI".
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: fmt-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fmt:
+    name: rustfmt
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - run: cargo fmt --all --check

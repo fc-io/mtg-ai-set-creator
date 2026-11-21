@@ -2,8 +2,6 @@
 
 # mtg-ai-set-creator
 
-[![CI](https://github.com/fc-io/mtg-ai-set-creator/actions/workflows/ci.yml/badge.svg)](https://github.com/fc-io/mtg-ai-set-creator/actions/workflows/ci.yml)
-
 A native Rust app (GPUI) for designing Magic: The Gathering sets with an
 AI agent. One card is one TOML file; the files are the truth, and the app
 shows them as finished cards, edits them and follows them as they change.

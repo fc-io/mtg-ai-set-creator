@@ -4,7 +4,8 @@
 
 Rust (edition 2024) with cargo in `~/.cargo/bin` (`export PATH="$HOME/.cargo/bin:$PATH"`
 if it isn't on your `PATH`). The app is macOS-first; it also builds and passes its
-tests on Linux and Windows (checked by CI, "CI" under "Tests"), but only
+tests on Linux and Windows (checked by CI before platform builds, "CI"
+under "Tests"), but only
 macOS is used so far. On Linux, `script/install-linux-deps` installs
 GPUI's headers (Ubuntu/Debian).
 
@@ -561,19 +562,47 @@ click. Positions are in points of the 1440×900 window (the PNGs are 2×).
 
 ### CI
 
-`.github/workflows/ci.yml` runs on every push to `main`, every pull
-request and by hand (`gh workflow run ci.yml`). `rustfmt` checks
-formatting (`cargo fmt --all --check`; the settings are in
-`rustfmt.toml`), and Linux (`ubuntu-latest`), Windows (`windows-latest`)
-and macOS (`macos-latest`, arm64) each run `cargo build --workspace
---all-targets --locked` and `cargo test --workspace --locked`, so the
-golden images have to match on all three (`card_render` draws with
-embedded fonts and tiny-skia, without the system's fonts). Clippy runs
-too but only warns. Linux gets GPUI's headers from
-`script/install-linux-deps`. On `main`, the macOS job also runs
-`script/bundle-mac` and uploads the zipped `.app` as the
-`mtg-ai-set-creator-macos-arm64` artifact, kept 14 days
-(`gh run download <run-id>` fetches it).
+`.github/workflows/fmt.yml` runs on every push to `main` and every pull
+request: `rustfmt` checks formatting (`cargo fmt --all --check`; the
+settings are in `rustfmt.toml`), on Linux, in seconds.
+
+The platform check, `.github/workflows/ci.yml`, runs before platform
+builds, not on every push: by hand, on version tags (`v*`), and when
+another workflow calls it. Linux (`ubuntu-latest`), Windows
+(`windows-latest`) and macOS (`macos-latest`, arm64) each run `cargo build
+--workspace --all-targets --locked` and `cargo test --workspace --locked`,
+so the golden images have to match on all three (`card_render` draws with
+embedded fonts and tiny-skia, without the system's fonts). Clippy runs too
+but only warns. Linux gets GPUI's headers from `script/install-linux-deps`.
+The macOS job also runs `script/bundle-mac` and uploads the zipped `.app`
+as the `mtg-ai-set-creator-macos-arm64` artifact, kept 14 days (`gh run
+download <run-id>` fetches it).
+
+To run it by hand, on all three or one platform (`os` is `all`, `linux`,
+`windows` or `macos`; the default is `all`):
+
+```bash
+gh workflow run ci.yml -R fc-io/mtg-ai-set-creator              # all three
+gh workflow run ci.yml -R fc-io/mtg-ai-set-creator -f os=windows
+gh run list -R fc-io/mtg-ai-set-creator --workflow ci.yml       # its runs
+```
+
+or on GitHub: Actions, "Platform check", "Run workflow". It checks the
+branch it runs on (`main` unless `--ref`/the branch menu says otherwise).
+
+A release workflow that builds for the platforms should run the check
+first: `ci.yml` is also a reusable workflow (`workflow_call`, with the same
+`os` input), so the release workflow calls it as a job and its build jobs
+wait for it:
+
+```yaml
+jobs:
+  check:
+    uses: ./.github/workflows/ci.yml
+  release:
+    needs: check
+    …
+```
 
 Before pushing, run `cargo fmt` (and `cargo test`). Code for one platform
 goes behind `#[cfg(target_os = "…")]` with a fallback for the others, as
@@ -581,7 +610,8 @@ in `app_icon.rs`, `workspace/file_tree.rs` (the Trash) and
 `workspace/pick_order.rs` (opening the PDF); the CLIs the backends run are
 found by `find_bin.rs` (`.exe`/`.cmd` on Windows), and per-user folders come
 from the `dirs` crate. The app is only used on macOS so far; on Linux and
-Windows CI checks that it builds and its tests pass.
+Windows the platform check makes sure it builds and its tests pass; run it
+(above) after platform-specific changes.
 
 ## Exporting
 
