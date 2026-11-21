@@ -99,12 +99,15 @@ below), drawn again 150 ms after the last keystroke in the TOML view.
 
 For tuning the layout (`template/layouts/m15.toml` in a set, or the
 default's `crates/card_render/template-default/layouts/m15.toml`; the
-overlay outlines the default's boxes) by eye: turn on "Layout overlay at
+overlay outlines the boxes of the card's layout in the set's template) by eye: turn on "Layout overlay at
 launch" in Settings (`MTG_DEBUG_OVERLAY=1`), or press `⌥⌘⇧L` ("Toggle layout overlay", in no
-menu). The preview then outlines every box of the layout with its name,
+menu). The preview then outlines every box of the layout with its name
+(at a corner of the box, inside or out, where it overlaps no other name;
+a name with no such place shows while hovering its box),
 and if `<set>/reference/<card file name>.png` exists (a scan of a real
 card, 744 × 1039 or any size of the same shape; keep scans out of git),
-lays it over the card at 50% opacity; `⌥[` and `⌥]` change that by 10%.
+lays it over the card at 50% opacity; `⌥[` and `⌥]` change that by 10%
+(the caption under the card shows the opacity only then).
 
 ### The card sidebar
 

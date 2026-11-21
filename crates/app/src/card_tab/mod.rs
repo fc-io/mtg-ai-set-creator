@@ -647,7 +647,7 @@ impl CardTab {
                 let side = self.side % card.views();
                 let slot = format!("{slot}:{side}");
                 let image = crate::card_image::view_side(card, &set, &root, width, side, slot, window, cx);
-                overlay::wrap(image, &self.path, &root, width, window, cx)
+                overlay::wrap(image, card, side, &self.path, &root, width, window, cx)
             }
             None => div()
                 .text_color(colors.text_muted)

@@ -84,8 +84,7 @@ note what's left of it.
   keeps its pick order item appended, not at its old place.
 - Card template follow-ups (`docs/templates.md`): the agent chat's mana
   symbols come from the default template, not the set's
-  (`card_render::symbol_svg`); the layout overlay outlines the default
-  layout, not the set's; a set's copied template doesn't pick up a newer
+  (`card_render::symbol_svg`); a set's copied template doesn't pick up a newer
   default (a "reset these files" command, or a template version check);
   white/silver-border frame art and a borderless frame of its own (today
   borderless cards show `frame.png` to the edge); the planeswalker row
@@ -110,7 +109,6 @@ note what's left of it.
 - Replace the real sample cards with original ones before distributing.
 - UX rough edges:
   - the card fills only half the pane at 100%;
-  - overlay labels overlap in the layout overlay;
   - small `{T}`/`{C}` symbols on Sol Ring.
 
 ## Not doing (for now)

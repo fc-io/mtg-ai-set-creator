@@ -470,7 +470,7 @@ Layouts must stay 744 × 1039 (the battle's 1039 × 744, the aftermath
 halves' 744 × 639 and 448 × 779); a file of
 another size is warned about and the default used. If you move a box, the layers placed on it
 move with it. The layout overlay (⌥⌘⇧L, `docs/development.md`) outlines
-the default layout's boxes.
+the boxes of the card's layout in the set's template.
 
 ## Making your own frame
 
