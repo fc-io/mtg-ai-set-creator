@@ -15,6 +15,7 @@ toml.workspace = true
 # Lint fixes and pickorder.toml edits change part of a file, keeping the
 # rest (comments, layout) as it was.
 toml_edit.workspace = true
+similar = "2"
 
 [dev-dependencies]
 tempfile.workspace = true

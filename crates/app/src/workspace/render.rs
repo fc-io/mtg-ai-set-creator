@@ -113,6 +113,8 @@ impl Workspace {
                     }
                     TabItem::Image(path) => (file_name(path).into(), false, false),
                     TabItem::Overview(_) => ("Set Overview".into(), false, false),
+                    TabItem::Archive(_) => ("Archive".into(), false, false),
+                    TabItem::Timeline(_) => ("Set History".into(), false, false),
                 };
                 div()
                     .id(("tab", ix))
@@ -187,6 +189,8 @@ impl Workspace {
         let content = match self.tabs.get(self.active) {
             Some(TabItem::Card(tab)) => tab.clone().into_any_element(),
             Some(TabItem::Overview(overview)) => overview.clone().into_any_element(),
+            Some(TabItem::Archive(view)) => view.clone().into_any_element(),
+            Some(TabItem::Timeline(view)) => view.clone().into_any_element(),
             Some(TabItem::Image(path)) => div()
                 .size_full()
                 .p_6()
@@ -393,6 +397,8 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::export_card_images))
             .on_action(cx.listener(Self::print))
             .on_action(cx.listener(|this, _: &OpenPickOrder, window, cx| this.open_pick_order(window, cx)))
+            .on_action(cx.listener(|this, _: &OpenArchive, window, cx| this.open_archive(window, cx)))
+            .on_action(cx.listener(|this, _: &OpenHistory, window, cx| this.open_timeline(window, cx)))
             .on_action(cx.listener(|this, _: &OpenSetOverview, window, cx| {
                 this.open_overview(window, cx)
             }))

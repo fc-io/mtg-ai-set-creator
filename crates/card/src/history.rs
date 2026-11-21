@@ -23,6 +23,48 @@ pub struct Entry {
     /// Seconds since the Unix epoch.
     pub time: i64,
     pub message: String,
+    /// Who made the change: [`Author::Agent`] for an agent reply.
+    pub author: Author,
+}
+
+/// Who made a commit: the agent, or you (edits, restores, deletions).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Author {
+    You,
+    Agent,
+}
+
+impl Author {
+    pub fn label(self) -> &'static str {
+        match self {
+            Author::You => "you",
+            Author::Agent => "agent",
+        }
+    }
+}
+
+/// The author name agent commits carry.
+const AGENT_NAME: &str = "Agent";
+
+/// A commit in the set's log, with the files it changed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Commit {
+    pub entry: Entry,
+    /// Each file's status (`A`, `M`, `D`, …) and path, relative to the set.
+    pub files: Vec<(char, String)>,
+}
+
+/// How long after the last change a burst of edits is committed.
+pub const IDLE_DELAY: std::time::Duration = std::time::Duration::from_secs(5);
+/// The longest edits wait while changes keep coming, so a long burst of
+/// typing still leaves versions behind.
+pub const MAX_WAIT: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// When the pending edits are due to be committed, coalescing a burst
+/// into one commit: [`IDLE_DELAY`] after the `last` change, but no later
+/// than [`MAX_WAIT`] after the `first` change not yet committed.
+pub fn commit_due(first: std::time::Instant, last: std::time::Instant) -> std::time::Instant {
+    (last + IDLE_DELAY).min(first + MAX_WAIT).max(last)
 }
 
 pub struct History {
@@ -121,39 +163,55 @@ impl History {
     /// Commits everything that changed with `message`; the commit's id, or
     /// `None` when nothing changed.
     pub fn commit(&self, message: &str) -> anyhow::Result<Option<String>> {
+        self.commit_by(message, Author::You)
+    }
+
+    /// [`Self::commit`] as `author`.
+    pub fn commit_by(&self, message: &str, author: Author) -> anyhow::Result<Option<String>> {
         self.git(&["add", "-A", "."])?;
         let staged = self.run(&["diff", "--cached", "--quiet"])?;
         let has_head = self.run(&["rev-parse", "-q", "--verify", "HEAD"])?.status.success();
         if staged.status.success() && has_head {
             return Ok(None);
         }
-        self.git(&["commit", "-q", "--allow-empty", "--no-verify", "-m", message])?;
+        let mut args = vec!["commit", "-q", "--allow-empty", "--no-verify", "-m", message];
+        let agent = format!("--author={AGENT_NAME} <agent@mtg-ai-set-creator.invalid>");
+        if author == Author::Agent {
+            args.push(&agent);
+        }
+        self.git(&args)?;
         Ok(Some(self.git(&["rev-parse", "HEAD"])?.trim().to_string()))
     }
 
-    /// The last `limit` commits that changed `file` (relative to the set),
-    /// newest first.
-    pub fn file_log(&self, file: &str, limit: usize) -> anyhow::Result<Vec<Entry>> {
-        let limit = format!("-n{limit}");
-        let out = match self.git(&["log", &limit, "--format=%H%x1f%ct%x1f%s", "--", file]) {
-            Ok(out) => out,
-            // No commits yet.
-            Err(_) if !self.run(&["rev-parse", "-q", "--verify", "HEAD"])?.status.success() => {
-                return Ok(Vec::new());
-            }
-            Err(err) => return Err(err),
-        };
-        Ok(out
-            .lines()
-            .filter_map(|line| {
-                let mut parts = line.splitn(3, '\u{1f}');
-                Some(Entry {
-                    id: parts.next()?.to_string(),
-                    time: parts.next()?.parse().ok()?,
-                    message: parts.next().unwrap_or_default().to_string(),
-                })
-            })
-            .collect())
+    fn has_head(&self) -> anyhow::Result<bool> {
+        Ok(self.run(&["rev-parse", "-q", "--verify", "HEAD"])?.status.success())
+    }
+
+    /// `git log` with `args`, its output, or empty when there are no
+    /// commits yet.
+    fn log_output(&self, args: &[&str]) -> anyhow::Result<String> {
+        match self.git(args) {
+            Ok(out) => Ok(out),
+            Err(_) if !self.has_head()? => Ok(String::new()),
+            Err(err) => Err(err),
+        }
+    }
+
+    /// The commits that changed `file` (relative to the set), newest
+    /// first: `limit` of them after the newest `skip`.
+    pub fn file_log(&self, file: &str, skip: usize, limit: usize) -> anyhow::Result<Vec<Entry>> {
+        let (skip, limit) = (format!("--skip={skip}"), format!("-n{limit}"));
+        let out = self.log_output(&["log", &skip, &limit, LOG_FORMAT, "--", file])?;
+        Ok(out.lines().filter_map(parse_entry).collect())
+    }
+
+    /// The set's commits, newest first (`limit` after the newest `skip`),
+    /// each with the files it changed.
+    pub fn log(&self, skip: usize, limit: usize) -> anyhow::Result<Vec<Commit>> {
+        let (skip, limit) = (format!("--skip={skip}"), format!("-n{limit}"));
+        let format = format!("--format=%x1e{}%x1f", &LOG_FORMAT["--format=".len()..]);
+        let out = self.log_output(&["log", &skip, &limit, &format, "--name-status", "--no-renames", "-z"])?;
+        Ok(parse_log(&out))
     }
 
     /// `file` (relative to the set) as commit `id` had it; `None` if it
@@ -162,6 +220,37 @@ impl History {
         let output = self.run(&["show", &format!("{id}:{file}")])?;
         Ok(output.status.success().then_some(output.stdout))
     }
+}
+
+const LOG_FORMAT: &str = "--format=%H%x1f%ct%x1f%an%x1f%s";
+
+/// One `LOG_FORMAT` line.
+fn parse_entry(line: &str) -> Option<Entry> {
+    let mut parts = line.splitn(4, '\u{1f}');
+    Some(Entry {
+        id: parts.next()?.trim().to_string(),
+        time: parts.next()?.parse().ok()?,
+        author: if parts.next()? == AGENT_NAME { Author::Agent } else { Author::You },
+        message: parts.next().unwrap_or_default().to_string(),
+    })
+}
+
+/// `git log --name-status -z` with `%x1e` + `LOG_FORMAT` + `%x1f`: each
+/// commit starts with `\x1e`, its fields end in `\x1f`, then its files
+/// follow as `status\0path\0` pairs.
+fn parse_log(out: &str) -> Vec<Commit> {
+    out.split('\u{1e}')
+        .filter_map(|chunk| {
+            let (header, files) = chunk.rsplit_once('\u{1f}')?;
+            let entry = parse_entry(header)?;
+            let mut fields = files.split('\0').map(|field| field.trim()).filter(|field| !field.is_empty());
+            let mut commit = Commit { entry, files: Vec::new() };
+            while let (Some(status), Some(path)) = (fields.next(), fields.next()) {
+                commit.files.push((status.chars().next().unwrap_or('M'), path.to_string()));
+            }
+            Some(commit)
+        })
+        .collect()
 }
 
 /// A commit message for changes to `files`: "Edit cards/x.toml", "Edit
@@ -202,7 +291,7 @@ mod tests {
         assert_eq!(describe("Edit", &changed), "Edit cards/a.toml, cards/b.toml");
         history.commit(&describe("Edit", &changed)).unwrap().unwrap();
 
-        let log = history.file_log("cards/a.toml", 20).unwrap();
+        let log = history.file_log("cards/a.toml", 0, 20).unwrap();
         assert_eq!(log.len(), 2);
         assert_eq!(log[0].message, "Edit cards/a.toml, cards/b.toml");
         assert_eq!(log[1].id, first);
@@ -212,6 +301,73 @@ mod tests {
 
         let outer_log = Command::new("git").args(["log", "--oneline"]).current_dir(outer.path()).output().unwrap();
         assert!(!outer_log.status.success() || outer_log.stdout.is_empty(), "the outer repository has no commits");
+    }
+
+    #[test]
+    fn logs_commits_with_their_files_and_authors() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::create_dir_all(root.join("cards")).unwrap();
+        std::fs::write(root.join("set.toml"), "name = \"S\"\n").unwrap();
+        let history = History::open(root).unwrap();
+        history.commit("Snapshot").unwrap();
+        std::fs::write(root.join("cards/a.toml"), "name = \"A\"\n").unwrap();
+        history.commit_by("Agent: created cards/a.toml", Author::Agent).unwrap();
+        std::fs::remove_file(root.join("set.toml")).unwrap();
+        std::fs::write(root.join("cards/a.toml"), "name = \"A2\"\n").unwrap();
+        history.commit("Edit").unwrap();
+
+        let log = history.log(0, 10).unwrap();
+        let summary: Vec<(&str, Author, Vec<(char, &str)>)> = log
+            .iter()
+            .map(|c| (c.entry.message.as_str(), c.entry.author, c.files.iter().map(|(s, f)| (*s, f.as_str())).collect()))
+            .collect();
+        assert_eq!(
+            summary,
+            [
+                ("Edit", Author::You, vec![('M', "cards/a.toml"), ('D', "set.toml")]),
+                ("Agent: created cards/a.toml", Author::Agent, vec![('A', "cards/a.toml")]),
+                ("Snapshot", Author::You, vec![('A', "set.toml")]),
+            ]
+        );
+        // Paging.
+        assert_eq!(history.log(1, 1).unwrap()[0].entry.message, "Agent: created cards/a.toml");
+        let page = history.file_log("cards/a.toml", 1, 5).unwrap();
+        assert_eq!(page.len(), 1);
+        assert_eq!(page[0].author, Author::Agent);
+    }
+
+    #[test]
+    fn restoring_a_version_is_a_new_entry() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let history = History::open(root).unwrap();
+        for rules in ["Flying", "Vigilance", "Trample"] {
+            std::fs::write(root.join("set.toml"), format!("rules = \"{rules}\"\n")).unwrap();
+            history.commit(&format!("Edit {rules}")).unwrap();
+        }
+        let log = history.file_log("set.toml", 0, 10).unwrap();
+        let oldest = &log[2];
+        let text = history.file_at(&oldest.id, "set.toml").unwrap().unwrap();
+        std::fs::write(root.join("set.toml"), &text).unwrap();
+        history.commit("Restore set.toml").unwrap().unwrap();
+        let log = history.file_log("set.toml", 0, 10).unwrap();
+        assert_eq!(log.len(), 4, "the older versions stay");
+        assert_eq!(log[0].message, "Restore set.toml");
+        assert_eq!(history.file_at(&log[0].id, "set.toml").unwrap().unwrap(), b"rules = \"Flying\"\n");
+    }
+
+    #[test]
+    fn coalesces_bursts() {
+        let start = std::time::Instant::now();
+        let s = std::time::Duration::from_secs;
+        // One change: due IDLE_DELAY later.
+        assert_eq!(commit_due(start, start), start + IDLE_DELAY);
+        // Changes keep coming: each pushes it back…
+        assert_eq!(commit_due(start, start + s(3)), start + s(3) + IDLE_DELAY);
+        // …but never past MAX_WAIT after the first.
+        assert_eq!(commit_due(start, start + s(58)), start + MAX_WAIT);
+        assert_eq!(commit_due(start, start + s(90)), start + s(90));
     }
 
     #[test]

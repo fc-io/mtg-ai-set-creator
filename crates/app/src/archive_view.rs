@@ -1,0 +1,245 @@
+//! The Archive tab (File ▸ Archive…): what the app deleted, newest first
+//! (`card::archive`, in `<set>/.mtg/archive/`), each with a thumbnail (the
+//! image, or the card drawn), its name, where it was and when it went.
+//! Restore puts it back (cards optionally reopen in a tab), Delete for
+//! good moves it to the macOS Trash, and "Empty Archive…" does that to
+//! all of them after asking. The workspace carries these out
+//! ([`ArchiveEvent`]) and calls [`ArchiveView::reload`] after each change.
+
+use std::path::PathBuf;
+
+use card::archive::{Archive, Entry, Kind};
+use card::Card;
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::*;
+
+use crate::project::Project;
+use crate::theme;
+
+const THUMB_WIDTH: Pixels = px(96.);
+/// The tab's path: no file, a name of its own in `.mtg/`.
+pub const TAB_FILE: &str = ".mtg/archive";
+
+pub enum ArchiveEvent {
+    /// Restore the entry; open its tab too (cards).
+    Restore { id: String, open: bool },
+    /// Move the entry to the macOS Trash.
+    DeleteForGood(String),
+    /// Ask, then move every entry to the Trash.
+    Empty,
+}
+
+pub struct ArchiveView {
+    project: Entity<Project>,
+    path: PathBuf,
+    entries: Vec<Entry>,
+    /// Archived cards, parsed, for their thumbnails.
+    cards: Vec<Option<Card>>,
+}
+
+impl EventEmitter<ArchiveEvent> for ArchiveView {}
+
+impl ArchiveView {
+    pub fn new(project: Entity<Project>, cx: &mut Context<Self>) -> Self {
+        let path = project.read(cx).root.join(TAB_FILE);
+        let mut view = Self { project, path, entries: Vec::new(), cards: Vec::new() };
+        view.reload(cx);
+        view
+    }
+
+    pub fn path(&self) -> &std::path::Path {
+        &self.path
+    }
+
+    /// Reads the archive again.
+    pub fn reload(&mut self, cx: &mut Context<Self>) {
+        let archive = Archive::new(&self.project.read(cx).root);
+        self.entries = archive.list();
+        self.cards = self
+            .entries
+            .iter()
+            .map(|entry| {
+                (entry.kind == Kind::Card)
+                    .then(|| std::fs::read_to_string(archive.file_path(entry)).ok())
+                    .flatten()
+                    .and_then(|text| Card::from_toml(&text).ok())
+            })
+            .collect();
+        cx.notify();
+    }
+
+    fn thumbnail(&self, ix: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let colors = theme::colors(cx);
+        let entry = &self.entries[ix];
+        let (root, set) = {
+            let project = self.project.read(cx);
+            (project.root.clone(), project.set.clone())
+        };
+        let file = Archive::new(&root).file_path(entry);
+        let frame = div().w(THUMB_WIDTH).h(THUMB_WIDTH * 1.4).flex_none().flex().items_center().justify_center();
+        if let Some(card) = &self.cards[ix] {
+            let slot = format!("archive:{}", entry.id);
+            return frame.child(crate::card_image::view(card, &set, &root, THUMB_WIDTH, slot, window, cx)).into_any_element();
+        }
+        if card::art_versions::is_image(&file) {
+            return frame
+                .child(crate::live_image::file_img(file, cx).size_full().object_fit(ObjectFit::Contain))
+                .into_any_element();
+        }
+        frame
+            .rounded(px(4.))
+            .bg(colors.element_background)
+            .text_size(theme::TEXT_UI_SM_SIZE)
+            .text_color(colors.text_placeholder)
+            .child(entry.file_name().rsplit('.').next().unwrap_or_default().to_uppercase())
+            .into_any_element()
+    }
+}
+
+fn button(id: impl Into<ElementId>, label: &'static str, cx: &App) -> Stateful<Div> {
+    let colors = theme::colors(cx);
+    div()
+        .id(id.into())
+        .flex_none()
+        .px_2()
+        .py(px(2.))
+        .rounded(px(4.))
+        .border_1()
+        .border_color(colors.border)
+        .bg(colors.element_background)
+        .text_size(theme::TEXT_UI_SM_SIZE)
+        .hover(|el| el.bg(colors.ghost_element_hover))
+        .cursor_pointer()
+        .child(label)
+}
+
+impl Render for ArchiveView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = theme::colors(cx);
+        let now = card::archive::now();
+        let rows: Vec<AnyElement> = (0..self.entries.len())
+            .map(|ix| {
+                let entry = self.entries[ix].clone();
+                let thumb = self.thumbnail(ix, window, cx);
+                let name = entry.card.clone().unwrap_or_else(|| entry.file_name().to_string());
+                let id = entry.id.clone();
+                let is_card = entry.kind == Kind::Card;
+                let fixed = match entry.fixups.len() {
+                    0 => String::new(),
+                    1 => format!(" · changed {}", entry.fixups[0].file),
+                    n => format!(" · changed {n} files"),
+                };
+                div()
+                    .id(SharedString::from(format!("archived-{}", entry.id)))
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_4()
+                    .px_4()
+                    .py_2()
+                    .border_b_1()
+                    .border_color(colors.border_variant)
+                    .hover(|el| el.bg(colors.ghost_element_hover))
+                    .child(thumb)
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_w_0()
+                            .gap_1()
+                            .child(div().text_size(theme::TEXT_UI_SIZE).text_color(colors.text).child(name))
+                            .child(
+                                div()
+                                    .text_size(theme::TEXT_UI_SM_SIZE)
+                                    .text_color(colors.text_muted)
+                                    .child(format!("{} · was {}", entry.kind.label(), entry.original)),
+                            )
+                            .child(
+                                div()
+                                    .text_size(theme::TEXT_UI_SM_SIZE)
+                                    .text_color(colors.text_placeholder)
+                                    .child(format!("deleted {}{fixed}", crate::card_tab::ago(entry.deleted_at, now))),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .gap_2()
+                            .child(button(SharedString::from(format!("restore-{id}")), "Restore", cx).on_click(
+                                cx.listener({
+                                    let id = id.clone();
+                                    move |_, _, _, cx| cx.emit(ArchiveEvent::Restore { id: id.clone(), open: false })
+                                }),
+                            ))
+                            .when(is_card, |el| {
+                                let id = id.clone();
+                                el.child(button(SharedString::from(format!("restore-open-{id}")), "Restore and Open", cx).on_click(
+                                    cx.listener(move |_, _, _, cx| cx.emit(ArchiveEvent::Restore { id: id.clone(), open: true })),
+                                ))
+                            })
+                            .child(
+                                button(SharedString::from(format!("trash-{id}")), "Delete for Good", cx)
+                                    .text_color(colors.error)
+                                    .on_click(cx.listener(move |_, _, _, cx| cx.emit(ArchiveEvent::DeleteForGood(id.clone())))),
+                            ),
+                    )
+                    .into_any_element()
+            })
+            .collect();
+        let count = rows.len();
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(colors.editor_background)
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_3()
+                    .h(px(32.))
+                    .px_3()
+                    .border_b_1()
+                    .border_color(colors.border_variant)
+                    .child(div().text_size(theme::TEXT_UI_SIZE).text_color(colors.text).child("Archive"))
+                    .child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_muted).child(match count {
+                        0 => "empty".to_string(),
+                        1 => "1 item".to_string(),
+                        n => format!("{n} items"),
+                    }))
+                    .child(div().flex_1())
+                    .child(
+                        div()
+                            .text_size(theme::TEXT_UI_SM_SIZE)
+                            .text_color(colors.text_placeholder)
+                            .child(".mtg/archive · Delete for Good goes to the macOS Trash"),
+                    )
+                    .when(count > 0, |el| {
+                        el.child(
+                            button("empty-archive", "Empty Archive…", cx)
+                                .on_click(cx.listener(|_, _, _, cx| cx.emit(ArchiveEvent::Empty))),
+                        )
+                    }),
+            )
+            .child(
+                div()
+                    .id("archive-list")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .when(count == 0, |el| {
+                        el.child(
+                            div()
+                                .p_4()
+                                .text_size(theme::TEXT_UI_SIZE)
+                                .text_color(colors.text_placeholder)
+                                .child("Nothing archived. Deleting a card, an art version or any file puts it here, ready to restore."),
+                        )
+                    })
+                    .children(rows),
+            )
+    }
+}

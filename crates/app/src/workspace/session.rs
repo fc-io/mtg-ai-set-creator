@@ -83,6 +83,10 @@ impl Workspace {
             let path = root.join(rel);
             if rel == files::SET_FILE {
                 self.open_overview(window, cx);
+            } else if rel == crate::archive_view::TAB_FILE {
+                self.open_archive(window, cx);
+            } else if rel == crate::history_timeline::TAB_FILE {
+                self.open_timeline(window, cx);
             } else if path.is_file() {
                 self.open_path(path, window, cx);
             }

@@ -23,6 +23,7 @@ mod art_versions;
 mod card_parts;
 mod editor;
 mod history;
+mod history_view;
 mod lints;
 mod pick_order;
 mod pick_preview;
@@ -31,6 +32,7 @@ pub mod sidebar;
 pub mod zoom;
 
 pub use art_versions::{ArtBackendName, PendingArt};
+pub use history_view::ago;
 pub use sidebar::CardCommand;
 
 /// How long after the last edit the file is written: forska's and Zed's
@@ -46,6 +48,8 @@ pub enum CardView {
     /// The Pick Order tab's print preview.
     Sheet,
     Toml,
+    /// The file's versions and their diffs ([`history_view`]).
+    History,
 }
 
 /// Whether the tab's file is on disk as the editor has it.
@@ -78,7 +82,7 @@ pub struct CardTab {
     /// The card's template part overrides, for the sidebar.
     parts: card_parts::PartsState,
     /// The art or part version (a path in the project) whose delete
-    /// button was clicked, awaiting "Move to Trash", and its label.
+    /// button was clicked, awaiting "Move to Archive", and its label.
     confirm_delete: Option<(String, SharedString)>,
     /// `pickorder.toml`'s list, as last parsed ([`pick_order`]).
     pick: Option<pick_order::PickState>,
@@ -88,8 +92,8 @@ pub struct CardTab {
     sheet: pick_preview::SheetState,
     /// The print preview's zoom, 1.0 at 100%.
     sheet_zoom: f32,
-    /// The card's versions in the set's history, newest first.
-    history: Vec<card::history::Entry>,
+    /// The file's versions in the set's history ([`history_view`]).
+    history: history_view::HistoryState,
     /// The file's text as last read or written.
     disk_text: String,
     /// The file was deleted outside the app: the tab keeps its text but
@@ -113,9 +117,11 @@ impl CardTab {
         cx: &mut Context<Self>,
     ) -> Self {
         let text = std::fs::read_to_string(&path).unwrap_or_default();
+        let is_toml = path.extension().is_some_and(|ext| ext == "toml");
         let editor = cx.new(|cx| {
-            EditorState::new(window, cx)
-                .language("toml")
+            let editor = EditorState::new(window, cx);
+            let editor = if is_toml { editor.language("toml") } else { editor };
+            editor
                 .tab_size(TabSize {
                     tab_size: 2,
                     hard_tabs: false,
@@ -153,7 +159,7 @@ impl CardTab {
             limited_confirm: None,
             sheet: Default::default(),
             sheet_zoom: 1.,
-            history: Vec::new(),
+            history: Default::default(),
             disk_text: text.clone(),
             deleted: false,
             save: SaveState::Saved,
@@ -228,14 +234,17 @@ impl CardTab {
         let view = match self.view {
             CardView::Preview if self.is_pick_order() => CardView::Sheet,
             CardView::Preview | CardView::Sheet => CardView::Toml,
-            CardView::Toml if self.is_card() || self.is_pick_order() => CardView::Preview,
-            CardView::Toml => CardView::Toml,
+            CardView::Toml | CardView::History if self.is_card() || self.is_pick_order() => CardView::Preview,
+            CardView::Toml | CardView::History => CardView::Toml,
         };
         self.set_view(view, window, cx);
     }
 
     pub fn set_view(&mut self, view: CardView, window: &mut Window, cx: &mut Context<Self>) {
         self.view = view;
+        if view == CardView::History && self.history.selected.is_none() {
+            self.select_default_version(cx);
+        }
         if view == CardView::Toml {
             self.editor.update(cx, |editor, cx| editor.focus(window, cx));
         }
@@ -248,9 +257,14 @@ impl CardTab {
             return;
         }
         if !self.is_card() {
-            self.parse_error = card::SetMeta::from_toml(text)
-                .err()
-                .map(|err| err.message().to_string());
+            let name = self.path.file_name().unwrap_or_default();
+            self.parse_error = if name == project::SET_FILE {
+                card::SetMeta::from_toml(text).err().map(|err| err.message().to_string())
+            } else if self.path.extension().is_some_and(|ext| ext == "toml") {
+                toml::from_str::<toml::Table>(text).err().map(|err| describe_error(text, &err))
+            } else {
+                None
+            };
             return;
         }
         match Card::from_toml(text) {
@@ -388,7 +402,7 @@ impl CardTab {
         match self.view {
             CardView::Preview => self.is_card(),
             CardView::Sheet => true,
-            CardView::Toml => false,
+            CardView::Toml | CardView::History => false,
         }
     }
 
@@ -529,7 +543,13 @@ impl CardTab {
                     .when(self.is_pick_order(), |el| {
                         el.child(segment("view-sheet", "Print preview", CardView::Sheet, true))
                     })
-                    .child(segment("view-toml", "TOML", CardView::Toml, true)),
+                    .child(segment(
+                        "view-toml",
+                        if self.path.extension().is_some_and(|ext| ext == "toml") { "TOML" } else { "Text" },
+                        CardView::Toml,
+                        true,
+                    ))
+                    .child(segment("view-history", "History", CardView::History, true)),
             )
             .child(
                 div()
@@ -686,6 +706,7 @@ impl Render for CardTab {
             CardView::Preview => self.render_preview(window, cx),
             CardView::Sheet => self.render_pick_preview(window, cx),
             CardView::Toml => render_code_editor(&self.editor, cx).into_any_element(),
+            CardView::History => self.render_history_view(cx),
         };
         let sidebar = self.view == CardView::Preview && self.is_card() && sidebar::is_open(cx);
         div()

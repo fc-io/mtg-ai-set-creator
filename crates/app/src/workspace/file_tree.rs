@@ -2,7 +2,7 @@
 //! box over every file (what it matches: [`super::tree_filter`]), "+" on
 //! the `cards` folder,
 //! and on each card (hover buttons, or a right-click menu) Duplicate,
-//! Rename (the file) and Delete (to the Trash, never for good). Other
+//! Rename (the file) and Delete (to the set's archive, [`super::archive`]). Other
 //! files get Delete too, and art and part files Rename
 //! ([`super::file_delete`]).
 
@@ -34,7 +34,7 @@ fn file_icon(path: &Path, is_dir: bool, open: bool) -> &'static str {
     }
 }
 
-/// Moves `path` to the Trash. On macOS through NSFileManager, which needs
+/// Moves `path` to the Trash (from the archive only). On macOS through NSFileManager, which needs
 /// no permission to script Finder (the `trash` crate's default asks for
 /// one, and waits on it).
 pub(super) fn move_to_trash(path: &Path) -> Result<(), trash::Error> {
@@ -165,18 +165,31 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Closes the card's tab and moves its file to the Trash.
+    /// Closes the card's tab and moves its file to the archive, taking it
+    /// out of the pick order (which restoring undoes); a history commit.
     pub(super) fn delete_card(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(ix) = self.tabs.iter().position(|tab| tab.path(cx) == path.as_path()) {
-            self.close_tab(ix, window, cx);
-        }
-        match move_to_trash(&path) {
-            Ok(()) => {
-                self.notice = Some(format!("Moved {} to the Trash", file_name(&path)).into());
-                let card = file_name(&path).trim_end_matches(".toml").to_string();
-                self.pick_order_removed(&card, window, cx);
+        self.write_all(cx);
+        self.commit_history_now(None);
+        let root = self.root(cx);
+        let stem = file_name(&path).trim_end_matches(".toml").to_string();
+        let name = self.current_text(&path, cx).and_then(|text| Card::from_toml(&text).ok()).map(|card| card.name);
+        let pick_path = card::pickorder::path(&root);
+        let fixups: Vec<card::archive::Fixup> = self
+            .current_text(&pick_path, cx)
+            .and_then(|before| {
+                let after = card::pickorder::remove(&before, &stem)?;
+                Some(card::archive::Fixup { file: card::pickorder::FILE.into(), before, after })
+            })
+            .into_iter()
+            .collect();
+        match self.archive_path(&path, name, fixups, window, cx) {
+            Ok(_) => {
+                self.notice = Some(format!("Moved {} to the archive (File ▸ Archive…)", file_name(&path)).into());
+                self.pick_order_removed(&stem, window, cx);
+                let rel = super::archive::relative(&root, &path).unwrap_or_default();
+                self.commit_history(Some(format!("Archive {rel}")), cx);
             }
-            Err(err) => self.notice = Some(format!("Couldn't delete: {err}").into()),
+            Err(err) => self.notice = Some(format!("Couldn't delete: {err:#}").into()),
         }
         self.refresh_entries_from(cx);
         cx.notify();
@@ -406,7 +419,7 @@ impl Workspace {
                     };
                     if deletable {
                         let menu = if renamable { menu.item(item("Rename…", Workspace::start_rename)) } else { menu };
-                        return menu.item(item("Move to Trash", Workspace::delete_file));
+                        return menu.item(item("Move to Archive", Workspace::delete_file));
                     }
                     let menu = menu.item(item("New Card", |this, _, window, cx| this.new_card(window, cx)));
                     if !is_card {
@@ -415,7 +428,7 @@ impl Workspace {
                     menu.item(item("Duplicate", Workspace::duplicate_card))
                         .item(item("Rename…", Workspace::start_rename))
                         .item(PopupMenuItem::separator())
-                        .item(item("Move to Trash", Workspace::delete_card))
+                        .item(item("Move to Archive", Workspace::delete_card))
                 })
                 .into_any_element()
             })
@@ -479,6 +492,28 @@ impl Workspace {
                                 .text_color(colors.text_placeholder)
                                 .child("No files match"),
                         )
+                    }),
+            )
+            .child(
+                div()
+                    .id("tree-archive")
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_2()
+                    .h(px(28.))
+                    .px_3()
+                    .border_t_1()
+                    .border_color(colors.border_variant)
+                    .text_size(theme::TEXT_UI_SM_SIZE)
+                    .text_color(colors.text_muted)
+                    .hover(|el| el.bg(colors.ghost_element_hover).text_color(colors.text))
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, window, cx| this.open_archive(window, cx)))
+                    .child("🗄 Archive")
+                    .child(div().flex_1())
+                    .when(self.archive_count > 0, |el| {
+                        el.child(div().text_color(colors.text_placeholder).child(self.archive_count.to_string()))
                     }),
             )
     }

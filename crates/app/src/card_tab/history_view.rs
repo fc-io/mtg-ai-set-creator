@@ -1,0 +1,314 @@
+//! The tab's History view (any text file: a card, `set.toml`, the pick
+//! order, template TOML, Markdown): the file's versions in the set's
+//! history, newest first, paged ("Show more"), and the selected version's
+//! line diff against the text now, with "Restore this version". The
+//! workspace lists the versions ([`CardTab::set_history`]) and loads a
+//! version's text when it is selected ([`CardCommand::LoadVersion`]).
+
+use std::collections::HashMap;
+
+use card::diff::{self, LineKind};
+use card::history::Entry;
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::*;
+
+use super::sidebar::CardCommand;
+use super::{CardTab, CardView};
+use crate::theme;
+
+/// How many versions a tab lists at first, and how many more each "Show
+/// more" adds.
+pub const PAGE: usize = 50;
+/// Unchanged lines kept around each change in the diff.
+const CONTEXT: usize = 3;
+
+const ADDED: u32 = 0xa1c181;
+const REMOVED: u32 = 0xd07277;
+
+/// The History view's state in a tab.
+pub struct HistoryState {
+    /// The file's versions, newest first.
+    pub entries: Vec<Entry>,
+    /// Whether there are older versions than those listed.
+    pub more: bool,
+    /// How many versions the workspace lists for this tab.
+    pub limit: usize,
+    /// The version the diff shows.
+    pub selected: Option<String>,
+    /// Versions' texts as loaded (`None`: not in that version).
+    pub texts: HashMap<String, Option<String>>,
+}
+
+impl Default for HistoryState {
+    fn default() -> Self {
+        Self { entries: Vec::new(), more: false, limit: PAGE, selected: None, texts: HashMap::new() }
+    }
+}
+
+/// "just now", "5 min ago", "3 h ago", "2 d ago".
+pub fn ago(time: i64, now: i64) -> String {
+    let seconds = (now - time).max(0);
+    match seconds {
+        0..60 => "just now".into(),
+        60..3600 => format!("{} min ago", seconds / 60),
+        3600..86400 => format!("{} h ago", seconds / 3600),
+        _ => format!("{} d ago", seconds / 86400),
+    }
+}
+
+pub(super) fn short(id: &str) -> &str {
+    &id[..id.len().min(7)]
+}
+
+impl CardTab {
+    /// The tab's versions: the newest `limit` and whether there are more.
+    pub fn set_history(&mut self, entries: Vec<Entry>, more: bool, cx: &mut Context<Self>) {
+        if entries != self.history.entries || more != self.history.more {
+            self.history.entries = entries;
+            self.history.more = more;
+            // A new commit may hold the text now: the diffs follow.
+            if self.view == CardView::History && self.history.selected.is_none() {
+                self.select_default_version(cx);
+            }
+            cx.notify();
+        }
+    }
+
+    /// How many versions to list.
+    pub fn history_limit(&self) -> usize {
+        self.history.limit
+    }
+
+    /// Takes in the text of version `id`, as the workspace loaded it.
+    pub fn set_version_text(&mut self, id: String, text: Option<String>, cx: &mut Context<Self>) {
+        self.history.texts.insert(id, text);
+        cx.notify();
+    }
+
+    /// Shows version `id` in the History view.
+    pub fn show_version(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.history.selected = Some(id.clone());
+        if !self.history.texts.contains_key(&id) {
+            cx.emit(CardCommand::LoadVersion(id));
+        }
+        self.set_view(CardView::History, window, cx);
+    }
+
+    /// Selects the version before the latest (the latest is usually the
+    /// text now), or the latest if there is one only.
+    pub(super) fn select_default_version(&mut self, cx: &mut Context<Self>) {
+        let entry = self.history.entries.get(1).or(self.history.entries.first());
+        if let Some(id) = entry.map(|entry| entry.id.clone()) {
+            self.history.selected = Some(id.clone());
+            if !self.history.texts.contains_key(&id) {
+                cx.emit(CardCommand::LoadVersion(id));
+            }
+        }
+    }
+
+    pub(super) fn render_history_view(&self, cx: &mut Context<Self>) -> AnyElement {
+        let colors = theme::colors(cx);
+        let now = card::archive::now();
+        let selected = self.history.selected.clone();
+        let rows: Vec<AnyElement> = self
+            .history
+            .entries
+            .iter()
+            .enumerate()
+            .map(|(ix, entry)| {
+                let is_selected = selected.as_deref() == Some(entry.id.as_str());
+                let id = entry.id.clone();
+                let detail = format!(
+                    "{}{} · {} · {}",
+                    ago(entry.time, now),
+                    if ix == 0 { " · latest" } else { "" },
+                    entry.author.label(),
+                    short(&entry.id)
+                );
+                div()
+                    .id(SharedString::from(format!("version-{}", entry.id)))
+                    .flex()
+                    .flex_col()
+                    .px_2()
+                    .py_1()
+                    .rounded(px(4.))
+                    .cursor_pointer()
+                    .when(is_selected, |el| el.bg(colors.ghost_element_selected))
+                    .when(!is_selected, |el| el.hover(|el| el.bg(colors.ghost_element_hover)))
+                    .on_click(cx.listener(move |this, _, window, cx| this.show_version(id.clone(), window, cx)))
+                    .child(
+                        div()
+                            .text_size(theme::TEXT_UI_SIZE)
+                            .text_color(if is_selected { colors.text } else { colors.text_muted })
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .text_ellipsis()
+                            .child(entry.message.clone()),
+                    )
+                    .child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(detail))
+                    .into_any_element()
+            })
+            .collect();
+        let list = div()
+            .id("history-list")
+            .w(px(300.))
+            .flex_none()
+            .h_full()
+            .flex()
+            .flex_col()
+            .gap(px(1.))
+            .p_1()
+            .overflow_y_scroll()
+            .bg(colors.panel_background)
+            .border_r_1()
+            .border_color(colors.border)
+            .when(rows.is_empty(), |el| {
+                el.child(
+                    div()
+                        .p_2()
+                        .text_size(theme::TEXT_UI_SM_SIZE)
+                        .text_color(colors.text_placeholder)
+                        .child("No versions yet: the history records this file a few seconds after it changes."),
+                )
+            })
+            .children(rows)
+            .when(self.history.more, |el| {
+                el.child(
+                    div()
+                        .id("history-more")
+                        .m_1()
+                        .px_2()
+                        .py_1()
+                        .rounded(px(4.))
+                        .text_size(theme::TEXT_UI_SM_SIZE)
+                        .text_color(colors.text_accent)
+                        .hover(|el| el.bg(colors.ghost_element_hover))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.history.limit += PAGE;
+                            cx.emit(CardCommand::MoreHistory);
+                        }))
+                        .child(format!("Show {PAGE} more…")),
+                )
+            });
+        div()
+            .size_full()
+            .flex()
+            .flex_row()
+            .bg(colors.editor_background)
+            .child(list)
+            .child(self.render_version_diff(cx))
+            .into_any_element()
+    }
+
+    fn render_version_diff(&self, cx: &mut Context<Self>) -> AnyElement {
+        let colors = theme::colors(cx);
+        let muted = |text: String| {
+            div().p_4().text_size(theme::TEXT_UI_SIZE).text_color(colors.text_placeholder).child(text).into_any_element()
+        };
+        let Some(id) = self.history.selected.clone() else {
+            return muted("Pick a version on the left to compare it with the text now.".into());
+        };
+        let Some(old) = self.history.texts.get(&id) else {
+            return muted("Loading…".into());
+        };
+        let Some(old) = old else {
+            return muted("The file wasn't there in this version.".into());
+        };
+        let current = self.text(cx);
+        let lines = diff::hunks(old, &current, CONTEXT);
+        let (added, removed) = diff::counts(&lines);
+        let entry = self.history.entries.iter().find(|entry| entry.id == id);
+        let title = entry.map(|entry| entry.message.clone()).unwrap_or_else(|| short(&id).to_string());
+        let summary = if lines.is_empty() {
+            "Same as the text now".to_string()
+        } else {
+            format!("Restoring removes {added} line{} and adds back {removed}", if added == 1 { "" } else { "s" })
+        };
+        let header = div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap_3()
+            .px_3()
+            .py_2()
+            .border_b_1()
+            .border_color(colors.border_variant)
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
+                    .child(div().text_size(theme::TEXT_UI_SIZE).text_color(colors.text).child(title))
+                    .child(
+                        div()
+                            .text_size(theme::TEXT_UI_SM_SIZE)
+                            .text_color(colors.text_placeholder)
+                            .child(format!("{} → now · {summary}", short(&id))),
+                    ),
+            )
+            .when(!lines.is_empty(), |el| {
+                let id = id.clone();
+                el.child(
+                    div()
+                        .id("restore-version")
+                        .flex_none()
+                        .px_2()
+                        .py(px(2.))
+                        .rounded(px(4.))
+                        .border_1()
+                        .border_color(colors.border)
+                        .bg(colors.element_background)
+                        .text_size(theme::TEXT_UI_SM_SIZE)
+                        .hover(|el| el.bg(colors.ghost_element_hover))
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |_, _, _, cx| cx.emit(CardCommand::RestoreVersion(id.clone()))))
+                        .child("Restore this version"),
+                )
+            });
+        let body = lines.into_iter().map(|line| {
+            // The version's lines read as "−" (now gone) and the text now's as "+".
+            let (sign, color, bg) = match line.kind {
+                LineKind::Same => (" ", colors.text_muted, None),
+                LineKind::Removed => ("−", rgb(REMOVED).into(), Some(rgba(REMOVED << 8 | 0x26))),
+                LineKind::Added => ("+", rgb(ADDED).into(), Some(rgba(ADDED << 8 | 0x26))),
+                LineKind::Gap => ("", colors.text_placeholder, None),
+            };
+            let number = line.new.or(line.old).map(|n| n.to_string()).unwrap_or_default();
+            div()
+                .flex()
+                .flex_row()
+                .gap_2()
+                .px_3()
+                .when_some(bg, |el, bg| el.bg(bg))
+                .text_color(color)
+                .child(div().w(px(36.)).flex_none().text_color(colors.text_placeholder).child(number))
+                .child(div().w(px(12.)).flex_none().child(sign))
+                .child(if line.kind == LineKind::Gap {
+                    div().italic().child(format!("… {}", line.text))
+                } else {
+                    div().flex_1().min_w_0().child(if line.text.is_empty() { " ".to_string() } else { line.text })
+                })
+        });
+        div()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .flex()
+            .flex_col()
+            .child(header)
+            .child(
+                div()
+                    .id("history-diff")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .py_2()
+                    .font_family(theme::BUFFER_FONT_FAMILY)
+                    .text_size(theme::BUFFER_FONT_SIZE)
+                    .children(body),
+            )
+            .into_any_element()
+    }
+}

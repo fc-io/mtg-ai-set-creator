@@ -14,9 +14,11 @@
 mod agent;
 mod app_icon;
 mod art;
+mod archive_view;
 mod art_cli;
 mod card_image;
 mod card_tab;
+mod history_timeline;
 mod live_image;
 mod menus;
 mod pickorder_cli;

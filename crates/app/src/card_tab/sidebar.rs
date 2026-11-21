@@ -59,14 +59,18 @@ pub enum CardCommand {
     /// Copies a part as the card shows it to `template/cards/` to edit.
     OverridePart(String),
     /// Moves an art version or a part override (a path in the project) to
-    /// the Trash, fixing the cards that used it.
+    /// the archive, fixing the cards that used it.
     DeleteFile(String),
     /// Cancels an art job, or dismisses its error.
     DropArtJob(usize),
     /// Writes the print PDF (the Pick Order tab's Print…).
     Print,
-    /// Puts the card back as this history commit had it.
+    /// Puts the file back as this history commit had it.
     RestoreVersion(String),
+    /// Loads the file's text at this history commit, for the diff.
+    LoadVersion(String),
+    /// Lists more of the file's versions (the tab's limit went up).
+    MoreHistory,
 }
 
 impl EventEmitter<CardCommand> for CardTab {}
@@ -120,7 +124,7 @@ impl CardTab {
         let card = [
             ("Duplicate card", "", CardCommand::Duplicate),
             ("Rename file…", "", CardCommand::Rename),
-            ("Move to Trash", "", CardCommand::Delete),
+            ("Move to Archive", "", CardCommand::Delete),
             ("Export as PNG", "", CardCommand::ExportImage),
             ("Open set overview", "⌘⇧O", CardCommand::OpenOverview),
         ];

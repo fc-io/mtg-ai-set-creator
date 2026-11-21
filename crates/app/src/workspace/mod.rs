@@ -3,6 +3,7 @@
 //! dock and the status bar ([`render`] draws them). It watches the project
 //! folder, so files changed outside the app (or by the agent) show at once.
 
+mod archive;
 mod art_jobs;
 mod card_commands;
 mod export;
@@ -15,6 +16,7 @@ mod history;
 mod render;
 mod session;
 mod switcher;
+mod timeline;
 mod tree_filter;
 mod watch;
 
@@ -32,6 +34,8 @@ use crate::card_tab::{CardCommand, CardTab};
 use crate::project::{self, Entry, Project};
 use crate::set_overview::{OverviewEvent, SetOverview};
 
+pub use archive::OpenArchive;
+pub use timeline::OpenHistory;
 pub use export::{ExportCardImages, ExportCockatrice};
 pub use new_set::{EjectTemplate, NewSet};
 pub use pick_order::{OpenPickOrder, Print};
@@ -104,6 +108,10 @@ pub enum TabItem {
     Image(PathBuf),
     /// The set overview: its numbers and every card.
     Overview(Entity<SetOverview>),
+    /// What the app deleted, to restore ([`archive`]).
+    Archive(Entity<crate::archive_view::ArchiveView>),
+    /// The whole set's history ([`timeline`]).
+    Timeline(Entity<crate::history_timeline::HistoryTimeline>),
 }
 
 impl TabItem {
@@ -112,6 +120,8 @@ impl TabItem {
             TabItem::Card(tab) => tab.read(cx).path(),
             TabItem::Image(path) => path,
             TabItem::Overview(overview) => overview.read(cx).path(),
+            TabItem::Archive(view) => view.read(cx).path(),
+            TabItem::Timeline(view) => view.read(cx).path(),
         }
     }
 }
@@ -140,6 +150,10 @@ pub struct Workspace {
     /// The set's history ([`history`]) and the pending idle commit.
     history: Option<history::SharedHistory>,
     history_idle: Option<Task<()>>,
+    /// When the first change not yet committed came.
+    history_first_change: Option<std::time::Instant>,
+    /// How many items the set's archive holds, for the tree's footer.
+    archive_count: usize,
     focus_handle: FocusHandle,
     /// A passing message for the status bar.
     notice: Option<SharedString>,
@@ -193,6 +207,8 @@ impl Workspace {
             next_art_job: 0,
             history: None,
             history_idle: None,
+            history_first_change: None,
+            archive_count: 0,
             focus_handle: cx.focus_handle(),
             notice: None,
             _watcher: None,
@@ -236,6 +252,7 @@ impl Workspace {
             .collect();
         self.refresh_entries_from(cx);
         self.open_history(&root, cx);
+        self.archive_count = card::archive::Archive::new(&root).list().len();
         self.watch(window, cx);
         self.remember_cards(cx);
         self.agent
@@ -279,7 +296,7 @@ impl Workspace {
             .map(|ext| ext.to_string_lossy().to_lowercase())
             .unwrap_or_default();
         let item = match ext.as_str() {
-            "toml" => {
+            "toml" | "md" | "txt" | "markdown" => {
                 let project = self.project.clone();
                 TabItem::Card(cx.new(|cx| CardTab::open(path, project, window, cx)))
             }
@@ -436,7 +453,7 @@ impl Workspace {
     fn active_card_tab(&self) -> Option<&Entity<CardTab>> {
         match self.tabs.get(self.active)? {
             TabItem::Card(tab) => Some(tab),
-            TabItem::Image(_) | TabItem::Overview(_) => None,
+            TabItem::Image(_) | TabItem::Overview(_) | TabItem::Archive(_) | TabItem::Timeline(_) => None,
         }
     }
 

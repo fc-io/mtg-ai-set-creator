@@ -1,9 +1,9 @@
 //! Deleting and renaming the set's other files: art versions, part
 //! overrides, exports and the rest (cards: [`super::file_tree`]). A file
-//! goes to the Trash, never for good, and the cards that used it are
-//! fixed first (`card::deleted`: `art`, `printed_art`, `[parts]`); the
-//! deletion is a commit of its own in the set's history, so it shows in
-//! History and the cards can be restored.
+//! goes to the set's archive ([`super::archive`]), never for good, and
+//! the cards that used it are fixed (`card::deleted`: `art`,
+//! `printed_art`, `[parts]`), recorded with it so restoring undoes them;
+//! the deletion is a commit of its own in the set's history.
 
 use std::path::{Path, PathBuf};
 
@@ -12,14 +12,9 @@ use card::card_parts::{self, PartIndex};
 use card::deleted;
 use gpui_kit::*;
 
-use super::file_tree::move_to_trash;
+use super::archive::relative;
 use super::render::file_name;
 use super::*;
-
-/// The path relative to the project, with `/`.
-fn relative(root: &Path, path: &Path) -> Option<String> {
-    Some(path.strip_prefix(root).ok()?.to_string_lossy().replace('\\', "/"))
-}
 
 /// Whether the tree can delete `path`: any file but `set.toml`.
 pub(super) fn can_delete(root: &Path, path: &Path) -> bool {
@@ -35,7 +30,7 @@ pub(super) fn is_art_or_part(root: &Path, path: &Path) -> bool {
 }
 
 impl Workspace {
-    /// Moves `path` to the Trash: a card through [`Self::delete_card`],
+    /// Moves `path` to the archive: a card through [`Self::delete_card`],
     /// any other file here.
     pub(super) fn delete_file(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         if files::is_card_file(&path) {
@@ -46,8 +41,8 @@ impl Workspace {
     }
 
     /// The card files' texts as they would be after `rel` goes: each card
-    /// that changes, with its new text.
-    fn cards_after_delete(&self, root: &Path, rel: &str, cx: &App) -> Vec<(PathBuf, String)> {
+    /// that changes, with its text now and after.
+    fn cards_after_delete(&self, root: &Path, rel: &str, cx: &App) -> Vec<(PathBuf, String, String)> {
         let is_art = rel.starts_with(&format!("{}/", files::ART_DIR));
         let is_part = rel.starts_with(&format!("{}/", card_parts::PARTS_DIR));
         if !is_art && !is_part {
@@ -57,36 +52,41 @@ impl Workspace {
         files::card_files(root)
             .into_iter()
             .filter_map(|path| {
-                let text = match self.card_tab_for(&path, cx) {
-                    Some(tab) => tab.read(cx).text(cx).to_string(),
-                    None => std::fs::read_to_string(&path).ok()?,
-                };
+                let text = self.current_text(&path, cx)?;
                 let after = match &parts {
                     Some(index) => deleted::part_deleted_text(index, &text, rel),
                     None => deleted::art_deleted_text(root, &text, rel),
                 };
-                Some((path, after.ok()??))
+                let after = after.ok()??;
+                Some((path, text, after))
             })
             .collect()
     }
 
-    /// Moves a file that isn't a card to the Trash, fixing the cards that
-    /// showed or printed it, and commits that to the history.
+    /// Moves a file that isn't a card to the archive, fixing the cards
+    /// that showed or printed it, and commits that to the history.
     pub(super) fn delete_project_file(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         let root = self.root(cx);
         let Some(rel) = relative(&root, &path).filter(|_| can_delete(&root, &path)) else { return };
         self.write_all(cx);
         self.commit_history_now(None);
         let fixes = self.cards_after_delete(&root, &rel, cx);
-        while let Some(ix) = self.tabs.iter().position(|tab| tab.path(cx) == path.as_path()) {
-            self.close_tab(ix, window, cx);
-        }
-        if let Err(err) = move_to_trash(&path) {
-            self.notice = Some(format!("Couldn't delete: {err}").into());
+        let fixups = fixes
+            .iter()
+            .map(|(card, before, after)| card::archive::Fixup {
+                file: relative(&root, card).unwrap_or_default(),
+                before: before.clone(),
+                after: after.clone(),
+            })
+            .collect();
+        // An art file's card, by the first card it changes.
+        let card_name = fixes.first().and_then(|(_, before, _)| card::Card::from_toml(before).ok()).map(|card| card.name);
+        if let Err(err) = self.archive_path(&path, card_name, fixups, window, cx) {
+            self.notice = Some(format!("Couldn't delete: {err:#}").into());
             cx.notify();
             return;
         }
-        for (card, text) in &fixes {
+        for (card, _, text) in &fixes {
             self.write_text(card, text, window, cx);
         }
         if rel.starts_with(card_parts::PARTS_DIR) {
@@ -98,15 +98,15 @@ impl Workspace {
             }
         }
         let message = match fixes.len() {
-            0 => format!("Delete {rel}"),
-            1 => format!("Delete {rel}, update {}", relative(&root, &fixes[0].0).unwrap_or_default()),
-            n => format!("Delete {rel}, update {n} cards"),
+            0 => format!("Archive {rel}"),
+            1 => format!("Archive {rel}, update {}", relative(&root, &fixes[0].0).unwrap_or_default()),
+            n => format!("Archive {rel}, update {n} cards"),
         };
         self.commit_history(Some(message), cx);
         self.notice = Some(match fixes.len() {
-            0 => format!("Moved {} to the Trash", file_name(&path)),
-            1 => format!("Moved {} to the Trash and updated 1 card", file_name(&path)),
-            n => format!("Moved {} to the Trash and updated {n} cards", file_name(&path)),
+            0 => format!("Moved {} to the archive", file_name(&path)),
+            1 => format!("Moved {} to the archive and updated 1 card", file_name(&path)),
+            n => format!("Moved {} to the archive and updated {n} cards", file_name(&path)),
         }
         .into());
         self.refresh_entries_from(cx);

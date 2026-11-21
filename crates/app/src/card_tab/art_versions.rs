@@ -3,7 +3,7 @@
 //! one the card shows highlighted. A click makes a version the one shown;
 //! each tile's "print" box puts it in `printed_art` or takes it out;
 //! "+ Add version" makes a new one. A tile's × (on hover) asks
-//! "Delete v3?" under the tiles, and "Move to Trash" deletes the file.
+//! "Delete v3?" under the tiles, and "Move to Archive" moves the file to the set's archive (File ▸ Archive…).
 //! The card parts section uses the same button and question.
 //! "Generate art" and "Generate 4" ask the art backend (named under them)
 //! for new versions, which show as pulsing tiles until they are written; a
@@ -178,7 +178,7 @@ impl CardTab {
             .child("×")
     }
 
-    /// "Delete v3? Move to Trash · Cancel", when one of `paths` awaits it.
+    /// "Delete v3? Move to Archive · Cancel", when one of `paths` awaits it.
     pub(super) fn delete_confirm<'a>(&self, mut paths: impl Iterator<Item = &'a str>, cx: &mut Context<Self>) -> Option<AnyElement> {
         let (path, label) = self.confirm_delete.clone()?;
         if !paths.any(|candidate| candidate == path) {
@@ -213,7 +213,7 @@ impl CardTab {
                 .text_color(colors.text)
                 .child(format!("Delete {label}?"))
                 .child(
-                    button("confirm-delete", "Move to Trash")
+                    button("confirm-delete", "Move to Archive")
                         .border_color(colors.error)
                         .text_color(colors.error)
                         .hover(|el| el.bg(colors.error).text_color(colors.background))

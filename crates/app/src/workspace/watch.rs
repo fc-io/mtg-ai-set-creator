@@ -131,7 +131,7 @@ impl Workspace {
                         cx.notify();
                     }
                 }),
-                TabItem::Image(_) => {}
+                TabItem::Image(_) | TabItem::Archive(_) | TabItem::Timeline(_) => {}
             }
         }
         self.sync_pick_order(window, cx);

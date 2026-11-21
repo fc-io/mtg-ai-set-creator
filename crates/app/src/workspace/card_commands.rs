@@ -50,6 +50,8 @@ impl Workspace {
             CardCommand::Open(card) => self.open_path(card.clone(), window, cx),
             CardCommand::Print => self.print(&super::Print, window, cx),
             CardCommand::RestoreVersion(id) => self.restore_version(&path, id, window, cx),
+            CardCommand::LoadVersion(id) => self.load_version(tab.clone(), id, cx),
+            CardCommand::MoreHistory => self.sync_history(cx),
             CardCommand::Ask(prompt) => {
                 self.right_open = true;
                 self.agent

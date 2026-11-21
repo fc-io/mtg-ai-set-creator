@@ -1,40 +1,41 @@
 //! The set's history (`card::history`, a git repository of the app's own
 //! in `<set>/.mtg/history.git`): a snapshot when the set opens, a commit
 //! after each agent reply that changed files ("Agent: created
-//! cards/x.toml"), one [`IDLE_COMMIT_DELAY`] after the last other change
-//! ("Edit cards/y.toml"), and one on quit. Card tabs list the versions of
-//! their card ([`Workspace::sync_history`]) and can restore one, and an
+//! cards/x.toml", by the agent), one after each burst of other changes
+//! ("Edit cards/y.toml": `history::commit_due`, 5 s after the last change,
+//! 60 s after the first at most), one for each deletion, archive restore
+//! and version restore, and one on quit. Every text tab lists the versions
+//! of its file ([`Workspace::sync_history`]) and can restore one, and an
 //! agent reply can be undone ([`Workspace::undo_agent_reply`]). Automatic
 //! commits run in the background; restoring and undoing commit first, so
 //! what they replace stays in the history.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::Instant;
 
-use card::history::{self, History};
+use card::history::{self, Author, History};
 use card::project as files;
 use gpui_kit::*;
 
 use super::{TabItem, Workspace};
 use crate::agent::Applied;
 
-/// How long after the last change edits are committed.
-pub const IDLE_COMMIT_DELAY: Duration = Duration::from_secs(30);
-/// How many versions a card tab lists.
-const HISTORY_LENGTH: usize = 20;
-
 pub type SharedHistory = Arc<Mutex<History>>;
 
 /// Commits what changed: with `message`, or described from the files.
 fn commit(history: &SharedHistory, message: Option<&str>) -> anyhow::Result<Option<String>> {
+    let author = match message {
+        Some(message) if message.starts_with("Agent:") => Author::Agent,
+        _ => Author::You,
+    };
     let history = history.lock().map_err(|_| anyhow::anyhow!("the history is poisoned"))?;
     let changed = history.changed_files()?;
     if changed.is_empty() {
         return Ok(None);
     }
     let message = message.map(String::from).unwrap_or_else(|| history::describe("Edit", &changed));
-    history.commit(&message)
+    history.commit_by(&message, author)
 }
 
 /// "Agent: created cards/x.toml, updated cards/y.toml".
@@ -58,6 +59,7 @@ impl Workspace {
     /// Opens the set's history and records the set as it is.
     pub(super) fn open_history(&mut self, root: &Path, cx: &mut Context<Self>) {
         self.history_idle = None;
+        self.history_first_change = None;
         self.history = match History::open(root) {
             Ok(history) => Some(Arc::new(Mutex::new(history))),
             Err(err) => {
@@ -73,12 +75,17 @@ impl Workspace {
     pub(super) fn commit_history(&mut self, message: Option<String>, cx: &mut Context<Self>) {
         let Some(history) = self.history.clone() else { return };
         self.history_idle = None;
+        self.history_first_change = None;
         let task = cx.background_spawn(async move { commit(&history, message.as_deref()) });
         cx.spawn(async move |this, cx| {
             if let Err(err) = task.await {
                 eprintln!("mtg-ai-set-creator: history: {err:#}");
             }
-            this.update(cx, |this, cx| this.sync_history(cx)).ok();
+            this.update(cx, |this, cx| {
+                this.sync_history(cx);
+                this.load_timeline(cx);
+            })
+            .ok();
         })
         .detach();
     }
@@ -86,6 +93,7 @@ impl Workspace {
     /// Commits now, on this thread (on quit, before restoring).
     pub(super) fn commit_history_now(&mut self, message: Option<&str>) {
         self.history_idle = None;
+        self.history_first_change = None;
         if let Some(history) = &self.history
             && let Err(err) = commit(history, message)
         {
@@ -93,7 +101,8 @@ impl Workspace {
         }
     }
 
-    /// Files changed: commit them once nothing has changed for a while.
+    /// Files changed: commit them once the burst is over
+    /// (`history::commit_due`).
     pub(super) fn schedule_history_commit(&mut self, paths: &[PathBuf], root: &Path, cx: &mut Context<Self>) {
         let recorded = paths.iter().any(|path| {
             let Ok(relative) = path.strip_prefix(root) else { return false };
@@ -103,8 +112,11 @@ impl Workspace {
         if !recorded || self.history.is_none() {
             return;
         }
+        let now = Instant::now();
+        let first = *self.history_first_change.get_or_insert(now);
+        let wait = history::commit_due(first, now).saturating_duration_since(now);
         self.history_idle = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(IDLE_COMMIT_DELAY).await;
+            cx.background_executor().timer(wait).await;
             this.update(cx, |this, cx| {
                 this.write_all(cx);
                 this.commit_history(None, cx);
@@ -113,42 +125,67 @@ impl Workspace {
         }));
     }
 
-    /// Lists each card tab's versions (in the background).
+    /// Lists each text tab's versions (in the background): as many as the
+    /// tab asks for, and whether there are more.
     pub(super) fn sync_history(&mut self, cx: &mut Context<Self>) {
         let Some(history) = self.history.clone() else { return };
         let root = self.root(cx);
-        let tabs: Vec<(Entity<crate::card_tab::CardTab>, String)> = self
+        let tabs: Vec<(Entity<crate::card_tab::CardTab>, String, usize)> = self
             .tabs
             .iter()
             .filter_map(|tab| match tab {
-                TabItem::Card(tab) if tab.read(cx).is_card() => {
-                    let path = tab.read(cx).path().strip_prefix(&root).ok()?.to_string_lossy().into_owned();
-                    Some((tab.clone(), path))
+                TabItem::Card(tab) => {
+                    let tab_ref = tab.read(cx);
+                    let path = super::archive::relative(&root, tab_ref.path())?;
+                    Some((tab.clone(), path, tab_ref.history_limit()))
                 }
                 _ => None,
             })
             .collect();
-        let files: Vec<String> = tabs.iter().map(|(_, file)| file.clone()).collect();
+        let files: Vec<(String, usize)> = tabs.iter().map(|(_, file, limit)| (file.clone(), *limit)).collect();
         let logs = cx.background_spawn(async move {
             let history = history.lock().ok()?;
             Some(
                 files
                     .iter()
-                    .map(|file| history.file_log(file, HISTORY_LENGTH).unwrap_or_default())
+                    .map(|(file, limit)| history.file_log(file, 0, limit + 1).unwrap_or_default())
                     .collect::<Vec<_>>(),
             )
         });
         cx.spawn(async move |_, cx| {
             let Some(logs) = logs.await else { return };
-            for ((tab, _), log) in tabs.into_iter().zip(logs) {
-                tab.update(cx, |tab, cx| tab.set_history(log, cx));
+            for ((tab, _, limit), mut log) in tabs.into_iter().zip(logs) {
+                let more = log.len() > limit;
+                log.truncate(limit);
+                tab.update(cx, |tab, cx| tab.set_history(log, more, cx));
             }
         })
         .detach();
     }
 
-    /// Puts the card at `path` back as commit `id` had it; the restore is a
-    /// commit of its own.
+    /// Loads the text of `tab`'s file at commit `id` into the tab, for its
+    /// History view's diff.
+    pub(super) fn load_version(&mut self, tab: Entity<crate::card_tab::CardTab>, id: &str, cx: &mut Context<Self>) {
+        let Some(history) = self.history.clone() else { return };
+        let Some(file) = super::archive::relative(&self.root(cx), tab.read(cx).path()) else { return };
+        let id = id.to_string();
+        let task = cx.background_spawn({
+            let id = id.clone();
+            async move {
+                let history = history.lock().ok()?;
+                let bytes = history.file_at(&id, &file).ok()?;
+                Some(bytes.map(|bytes| String::from_utf8_lossy(&bytes).into_owned()))
+            }
+        });
+        cx.spawn(async move |_, cx| {
+            let Some(text) = task.await else { return };
+            tab.update(cx, |tab, cx| tab.set_version_text(id, text, cx));
+        })
+        .detach();
+    }
+
+    /// Puts the file at `path` back as commit `id` had it; the restore is
+    /// a commit of its own.
     pub(super) fn restore_version(&mut self, path: &Path, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         let Some(history) = self.history.clone() else { return };
         let root = self.root(cx);
@@ -170,7 +207,7 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Writes `text` to the card at `path`, through its tab if it is open.
+    /// Writes `text` to the file at `path`, through its tab if it is open.
     pub(super) fn write_text(&mut self, path: &Path, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         match self.card_tab_for(path, cx) {
             Some(tab) => tab.update(cx, |tab, cx| {
@@ -186,7 +223,7 @@ impl Workspace {
     }
 
     /// Undoes what an agent reply changed: updated cards get their text
-    /// from before the reply back, created cards go to the Trash. Changes
+    /// from before the reply back, created cards go to the archive. Changes
     /// made since are committed first, so nothing is lost.
     pub fn undo_agent_reply(&mut self, applied: &[Applied], window: &mut Window, cx: &mut Context<Self>) -> usize {
         self.write_all(cx);
@@ -199,11 +236,12 @@ impl Workspace {
                     undone += 1;
                 }
                 ("Created", _) => {
-                    if let Some(ix) = self.tabs.iter().position(|tab| tab.path(cx) == change.path.as_path()) {
-                        self.close_tab(ix, window, cx);
-                    }
-                    match super::file_tree::move_to_trash(&change.path) {
-                        Ok(()) => undone += 1,
+                    let name = self
+                        .current_text(&change.path, cx)
+                        .and_then(|text| card::Card::from_toml(&text).ok())
+                        .map(|card| card.name);
+                    match self.archive_path(&change.path, name, Vec::new(), window, cx) {
+                        Ok(_) => undone += 1,
                         Err(err) => {
                             self.notice = Some(format!("Couldn't remove {}: {err}", change.path.display()).into())
                         }
