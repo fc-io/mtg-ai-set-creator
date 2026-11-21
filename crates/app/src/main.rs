@@ -8,8 +8,7 @@
 //! card images (and the database pointing at them).
 
 mod agent;
-mod card_preview;
-mod card_style;
+mod card_image;
 mod card_tab;
 mod live_image;
 mod project;
@@ -115,24 +114,13 @@ fn run_subcommand() -> bool {
                 eprintln!("{usage}");
                 std::process::exit(2);
             };
-            let root = PathBuf::from(root);
-            gpui_kit::application().run(move |cx| {
-                cx.spawn(async move |cx| {
-                    let task = cx.update(|cx| render::render_set(root, cx));
-                    let code = match task.await {
-                        Ok(images) => {
-                            println!("{} card images", images.len());
-                            0
-                        }
-                        Err(err) => {
-                            eprintln!("render failed: {err:#}");
-                            1
-                        }
-                    };
-                    std::process::exit(code);
-                })
-                .detach();
-            });
+            match render::render_set(&PathBuf::from(root)) {
+                Ok(images) => println!("{} card images", images.len()),
+                Err(err) => {
+                    eprintln!("render failed: {err:#}");
+                    std::process::exit(1);
+                }
+            }
             true
         }
         Some("-h" | "--help" | "help") => {
@@ -152,6 +140,8 @@ fn main() {
         gpui_kit::init(cx);
         theme::init(cx);
         live_image::init(cx);
+        card_image::init(cx);
+        card_tab::overlay::init(cx);
         workspace::bind_keys(cx);
         cx.on_action(|_: &Quit, cx| cx.quit());
         cx.set_menus(menus());

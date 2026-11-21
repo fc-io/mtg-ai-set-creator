@@ -369,6 +369,18 @@ impl Render for Workspace {
                 this.zoom_preview(crate::card_tab::zoom::zoomed_out, cx)
             }))
             .on_action(cx.listener(|this, _: &ResetZoom, _, cx| this.zoom_preview(|_| 1., cx)))
+            .on_action(cx.listener(|_, _: &ToggleLayoutOverlay, window, cx| {
+                crate::card_tab::overlay::toggle(cx);
+                window.refresh();
+            }))
+            .on_action(cx.listener(|_, _: &OverlayMoreOpaque, window, cx| {
+                crate::card_tab::overlay::change_opacity(0.1, cx);
+                window.refresh();
+            }))
+            .on_action(cx.listener(|_, _: &OverlayLessOpaque, window, cx| {
+                crate::card_tab::overlay::change_opacity(-0.1, cx);
+                window.refresh();
+            }))
             .on_action(cx.listener(Self::export_cockatrice))
             .on_action(cx.listener(Self::export_card_images))
             .on_action(cx.listener(|this, _: &OpenSetOverview, window, cx| {

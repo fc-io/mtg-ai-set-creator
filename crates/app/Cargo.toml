@@ -16,12 +16,19 @@ screenshot = []
 
 [dependencies]
 anyhow.workspace = true
+# The card image cache's key type (src/card_image).
+blake3 = "1.8"
 card.workspace = true
+card_render.workspace = true
+# The card image cache's folder (src/card_image/store.rs).
+dirs = "6"
+# Smooth (Lanczos3, SIMD) downscaling of card images to a display's size.
+fast_image_resize = { version = "6.2", features = ["image"] }
 futures.workspace = true
-# Card images (src/render.rs).
+# Card images: the cache's PNGs, scaling, exports.
 image.workspace = true
 # TOML highlighting in the card's TOML view; test-support for rendering
-# frames offscreen (card images and screenshots).
+# frames offscreen (screenshots).
 gpui-kit = { workspace = true, features = ["tree-sitter-toml", "test-support"] }
 notify.workspace = true
 serde_json.workspace = true

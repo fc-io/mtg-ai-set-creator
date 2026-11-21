@@ -42,6 +42,9 @@ actions!(
         ZoomIn,
         ZoomOut,
         ResetZoom,
+        ToggleLayoutOverlay,
+        OverlayMoreOpaque,
+        OverlayLessOpaque,
         Quit,
     ]
 );
@@ -67,6 +70,10 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-+", ZoomIn, None),
         KeyBinding::new("cmd--", ZoomOut, None),
         KeyBinding::new("cmd-0", ResetZoom, None),
+        // The layout overlay (card_tab/overlay.rs): hidden, for tuning.
+        KeyBinding::new("alt-cmd-shift-l", ToggleLayoutOverlay, None),
+        KeyBinding::new("alt-]", OverlayMoreOpaque, None),
+        KeyBinding::new("alt-[", OverlayLessOpaque, None),
         KeyBinding::new("cmd-q", Quit, None),
     ]);
 }

@@ -10,7 +10,6 @@ use card::{Card, Rarity, project as files};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use crate::card_preview;
 use crate::project::Project;
 use crate::theme;
 
@@ -334,7 +333,7 @@ impl SetOverview {
 }
 
 impl Render for SetOverview {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
         let stats = SetStats::of(self.cards.iter().map(|(_, card)| card));
         let header = self.render_header(&stats, cx);
@@ -347,6 +346,8 @@ impl Render for SetOverview {
             .iter()
             .enumerate()
             .map(|(ix, (path, card))| {
+                let slot = format!("overview:{}", path.display());
+                let image = crate::card_image::view(card, &set, &root, CARD_WIDTH, slot, window, cx);
                 let path = path.clone();
                 div()
                     .id(("overview-card", ix))
@@ -357,7 +358,7 @@ impl Render for SetOverview {
                     .on_click(cx.listener(move |_, _, _, cx| {
                         cx.emit(OverviewEvent::Open(path.clone()))
                     }))
-                    .child(card_preview::render_card(card, &set, &root, CARD_WIDTH, cx))
+                    .child(image)
             })
             .collect();
         let empty = cards.is_empty();

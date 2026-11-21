@@ -192,7 +192,11 @@ name = "app"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "blake3",
  "card",
+ "card_render",
+ "dirs 6.0.0",
+ "fast_image_resize",
  "futures",
  "gpui-kit",
  "image",
@@ -1688,6 +1692,20 @@ dependencies = [
  "rayon-core",
  "smallvec",
  "zune-inflate",
+]
+
+[[package]]
+name = "fast_image_resize"
+version = "6.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f056f6b866ac980e0ebf973c6579170fa03285cb79d448435bd4d8fa2a74b511"
+dependencies = [
+ "bytemuck",
+ "cfg-if",
+ "document-features",
+ "image",
+ "num-traits",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

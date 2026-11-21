@@ -103,7 +103,10 @@ impl Workspace {
         let root = self.root(cx);
         self.notice = Some(format!("Rendering {}…", card.name).into());
         cx.notify();
-        let task = crate::render::render_cards(root.clone(), vec![card], cx);
+        let task = cx.background_spawn({
+            let root = root.clone();
+            async move { crate::render::render_cards(&root, &[card]) }
+        });
         cx.spawn(async move |this, cx| {
             let notice: SharedString = match task.await {
                 Ok(images) => match images.first() {

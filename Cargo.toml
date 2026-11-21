@@ -8,10 +8,11 @@ version = "0.1.0"
 license = "Apache-2.0"
 publish = false
 
-# The crates depend one way: card <- app (see AGENTS.md). Versions follow
+# The crates depend one way: card <- card_render <- app (see AGENTS.md). Versions follow
 # native-forska.ai's, whose Cargo.lock this one started from.
 [workspace.dependencies]
 card = { path = "crates/card" }
+card_render = { path = "crates/card_render" }
 
 anyhow = "1.0"
 futures = "0.3"
@@ -31,6 +32,7 @@ tiny-skia-path = { opt-level = 3 }
 swash = { opt-level = 3 }
 zeno = { opt-level = 3 }
 image = { opt-level = 3 }
+fast_image_resize = { opt-level = 3 }
 image-compare = { opt-level = 3 }
 png = { opt-level = 3 }
 fdeflate = { opt-level = 3 }

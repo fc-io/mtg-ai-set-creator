@@ -12,7 +12,7 @@ testing.
 
 ## Where code goes
 
-The crates depend one way: `card` ← `card_render`, `card` ← `app`.
+The crates depend one way: `card` ← `card_render` ← `app`.
 
 - `crates/card`: the model, with no GPUI. Card and set (de)serialisation,
   mana symbols, the project folder layout, file writes, placeholder art.

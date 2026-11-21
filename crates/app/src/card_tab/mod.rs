@@ -2,7 +2,9 @@
 //! as a printed card (the preview) or as its TOML in an editor; `set.toml`
 //! only as TOML. Edits write the file by themselves, [`AUTOSAVE_DELAY`]
 //! after the last keystroke, as forska's buffers do; the preview follows
-//! the text, keeping the last card that parsed while the TOML is invalid.
+//! the text, keeping the last card that parsed while the TOML is invalid,
+//! and draws it [`PREVIEW_DELAY`] after the last keystroke (`card_image`
+//! keeps the last image until the new one is ready).
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -13,13 +15,13 @@ use gpui_kit::component::input::{EditorState, InputEvent as EditorInputEvent, Ta
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use crate::card_preview;
 use editor::render_code_editor;
 use crate::project::Project;
 use crate::theme;
 
 mod art_versions;
 mod editor;
+pub mod overlay;
 pub mod sidebar;
 pub mod zoom;
 
@@ -28,6 +30,8 @@ pub use sidebar::CardCommand;
 /// How long after the last edit the file is written: forska's and Zed's
 /// `autosave.after_delay` default.
 pub const AUTOSAVE_DELAY: Duration = Duration::from_millis(500);
+/// How long after the last keystroke the preview draws the card again.
+pub const PREVIEW_DELAY: Duration = Duration::from_millis(150);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CardView {
@@ -49,6 +53,10 @@ pub struct CardTab {
     editor: Entity<EditorState>,
     /// The last text that parsed, as a card; `None` until one does.
     card: Option<Card>,
+    /// The card the preview draws: [`Self::card`], [`PREVIEW_DELAY`]
+    /// behind while typing.
+    preview_card: Option<Card>,
+    preview_task: Option<Task<()>>,
     /// Why the editor's text doesn't parse.
     parse_error: Option<String>,
     view: CardView,
@@ -95,6 +103,8 @@ impl CardTab {
             project,
             editor,
             card: None,
+            preview_card: None,
+            preview_task: None,
             parse_error: None,
             view: if is_card {
                 CardView::Preview
@@ -109,6 +119,7 @@ impl CardTab {
             _subscriptions: subscriptions,
         };
         tab.parse(&text);
+        tab.preview_card = tab.card.clone();
         tab.refresh_art_versions(cx);
         tab
     }
@@ -188,8 +199,11 @@ impl CardTab {
         }
         match Card::from_toml(text) {
             Ok(card) => {
-                self.card = Some(card);
+                self.card = Some(card.clone());
                 self.parse_error = None;
+                if self.preview_task.is_none() {
+                    self.preview_card = Some(card);
+                }
             }
             Err(err) => self.parse_error = Some(describe_error(text, &err)),
         }
@@ -204,6 +218,19 @@ impl CardTab {
     ) {
         if let EditorInputEvent::Change = event {
             let text = editor.read(cx).text().to_string();
+            if crate::card_image::logging() {
+                crate::card_image::log(format_args!("edit in {}", self.path.display()));
+            }
+            // Typing: the preview follows once the keys stop for a moment.
+            self.preview_task = Some(cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(PREVIEW_DELAY).await;
+                this.update(cx, |this, cx| {
+                    this.preview_task = None;
+                    this.preview_card = this.card.clone();
+                    cx.notify();
+                })
+                .ok();
+            }));
             self.parse(&text);
             self.refresh_art_versions(cx);
             self.schedule_save(cx);
@@ -452,14 +479,18 @@ impl CardTab {
             )
     }
 
-    fn render_preview(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn render_preview(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme::colors(cx);
         let width = zoom::BASE_WIDTH * zoom::get(cx);
-        let project = self.project.read(cx);
-        let body = match &self.card {
+        let (set, root) = {
+            let project = self.project.read(cx);
+            (project.set.clone(), project.root.clone())
+        };
+        let body = match &self.preview_card {
             Some(card) => {
-                card_preview::render_card(card, &project.set, &project.root, width, cx)
-                    .into_any_element()
+                let slot = format!("preview:{}", self.path.display());
+                let image = crate::card_image::view(card, &set, &root, width, slot, window, cx);
+                overlay::wrap(image, &self.path, &root, width, window, cx)
             }
             None => div()
                 .text_color(colors.text_muted)
@@ -555,9 +586,9 @@ impl Focusable for CardTab {
 }
 
 impl Render for CardTab {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let content = match self.view {
-            CardView::Preview => self.render_preview(cx),
+            CardView::Preview => self.render_preview(window, cx),
             CardView::Toml => render_code_editor(&self.editor, cx).into_any_element(),
         };
         let sidebar = self.view == CardView::Preview && self.is_card() && sidebar::is_open(cx);
