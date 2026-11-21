@@ -9,7 +9,8 @@ my-set/
 │   ├── serra_angel.toml
 │   └── …
 └── art/              # images the cards point at (any path in the folder works)
-    └── serra_angel.png
+    ├── serra_angel.png
+    └── serra_angel-2.png # another version of its art (see "Art versions")
 ```
 
 Every `cards/*.toml` file is one card. File names don't matter to the app
@@ -70,6 +71,24 @@ rules_text = """
 +2: Look at the top card of target player's library.
 0: Draw three cards, then put two cards from your hand on top of your library in any order."""
 ```
+
+### Art versions
+
+A card can have several versions of its art, as files beside each other
+with the same name and a `-<number>` suffix:
+
+```
+art/serra_angel.png      # version 1 (no suffix)
+art/serra_angel-2.png    # version 2
+art/serra_angel-3.jpg    # version 3; any image format
+```
+
+The card's `art` names the version it uses. The card tab's sidebar shows
+every version ("Art versions"); a click makes it the card's art, changing
+only the `art` line of the file, and "+ Add version" copies the current
+art to the next free number (`serra_angel-4.png`) and selects it — the
+place a generated image will go. Only numbers from 2 count as versions,
+so `angel-1.png` is a picture of its own (`card::art_versions`).
 
 ### Unknown fields
 

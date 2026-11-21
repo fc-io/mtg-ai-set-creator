@@ -1,11 +1,12 @@
 //! The card and set model, with no GPUI: a card ([`Card`], one
 //! `cards/*.toml` file), its mana symbols ([`mana`]), the set project
-//! folder ([`project`]), a set's numbers ([`stats`]) and placeholder art
-//! ([`art`]).
+//! folder ([`project`]), a set's numbers ([`stats`]), placeholder art
+//! ([`art`]) and versions of a card's art ([`art_versions`]).
 //!
 //! The file format is documented in `docs/card-format.md`.
 
 pub mod art;
+pub mod art_versions;
 pub mod cockatrice;
 mod card;
 pub mod mana;
