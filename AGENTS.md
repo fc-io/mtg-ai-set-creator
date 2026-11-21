@@ -20,7 +20,7 @@ The crates depend one way: `card` ← `app`.
 - `crates/app`: the binary `mtg-ai-set-creator`.
   - Shell (docks, tabs, status bar, watcher, actions and keys):
     `workspace/` (`mod.rs` state and behaviour, `render.rs` drawing).
-  - A tab's content: `card_tab.rs`; the printed-card look: `card_preview.rs`.
+  - A tab's content: `card_tab/`; the printed-card look: `card_preview.rs`.
   - The agent: `agent/` — backends implement `AgentBackend` (`agent/mod.rs`)
     and return `AgentAction`s; they never touch the UI. Each backend has its
     own file under `agent/` and is picked in `agent::choose_backend` (the

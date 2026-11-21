@@ -72,7 +72,9 @@ crates/
     │   ├── mod.rs       state, opening files, agent actions
     │   ├── file_tree.rs the file tree: filter, new/duplicate/rename/delete cards
     │   └── render.rs    drawing it
-    ├── card_tab.rs      a tab on a TOML file: preview/TOML views, autosave
+    ├── card_tab/        a tab on a TOML file: preview/TOML views, autosave
+    │   ├── mod.rs       its state, preview and toolbar
+    │   └── editor.rs    the TOML view
     ├── card_preview.rs  draws a card as a printed card
     ├── card_style.rs    its parts' look: textures, bevels, symbols, crown
     ├── set_overview.rs  the set overview tab: stats, every card, renumbering
