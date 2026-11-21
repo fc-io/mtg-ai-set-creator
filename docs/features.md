@@ -17,6 +17,12 @@ every subcommand in [cli.md](cli.md).
   rename and delete for cards; delete (to the archive) for every other file
   but `set.toml`, and rename for art and part files
   ([development.md](development.md#the-file-tree)).
+- The command palette (`⌘⇧P`, as Zed's): every command of the app,
+  fuzzy-searched, with its shortcut, only those that apply to the active
+  tab (card commands and the agent's card prompts on a card, zoom where a
+  tab zooms); the ones run lately come first. Go to File or Card (`⌘T`)
+  finds any card by name, type or rules text, any art image or other file
+  of the set ([development.md](development.md#the-command-palette)).
 - Tabs save themselves (500 ms after the last edit, and on tab switch,
   close and quit). There is no save command
   ([development.md](development.md#saving)).
@@ -141,6 +147,15 @@ every subcommand in [cli.md](cli.md).
   "Renumber cards" numbers them by colour, then type, then name; "✦ Fill
   skeleton gaps" asks the agent for cards for the biggest gaps
   ([development.md](development.md#the-set-overview)).
+- A filter bar over the cards: text (name, type, rules), WUBRG with
+  "including"/"exactly", multicolour, colourless, land, rarity, type
+  (tokens, sagas, adventures… once the set has them), a mana value range,
+  lints (errors, warnings, none), art (has, missing), archetype, and the
+  sort (number, name, mana value, colour, rarity, type). It shows
+  "n of N cards"; the numbers above count the whole set unless
+  "Numbers: cards shown" is on. Each set keeps its filter. The grid draws
+  only the rows in view, so sets of hundreds of cards stay quick
+  ([development.md](development.md#overview-filters)).
 
 ![The set overview](screenshots/overview.jpg)
 

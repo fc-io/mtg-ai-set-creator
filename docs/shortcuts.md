@@ -15,6 +15,8 @@ keys of their own. Keep this page in step with them.
 | `⌘W` | Close the tab |
 | `⌘⇧]` / `⌘⇧[` | Next / previous tab |
 | `⌃Tab` / `⌃⇧Tab` | Next / previous tab |
+| `⌘⇧P` | Command palette: run any command ([below](#command-palette-and-go-to)) |
+| `⌘T` | Go to File or Card (`⌘P` is Print…) |
 | `⌘Q` | Quit (writes unsaved edits first) |
 
 The status bar's "☰ Project" and "✦ Agent" toggle the docks too.
@@ -66,6 +68,17 @@ overlay"); in no menu.
 | `⌘↵` (or ⌘-click) | Open the set in a new window |
 | `Esc` (or a click outside) | Close the switcher |
 
+## Command palette and go to
+
+Both pickers, as the set switcher:
+
+| Keys | Action |
+| --- | --- |
+| `↑` / `↓`, `⌃P` / `⌃N`, `⌃K` / `⌃J` | Choose the previous / next row |
+| `PgUp` / `PgDn` | Move a page |
+| `↵` (or a click) | Run the command / open the file |
+| `Esc` (a click outside, or the same keys again) | Close |
+
 ## Agent panel
 
 | Keys | Action |
@@ -78,3 +91,6 @@ overlay"); in no menu.
 | Keys | Action |
 | --- | --- |
 | `Esc` (in "Filter files…") | Clear the filter |
+
+The set overview's filter has no keys of its own; the palette's
+"Overview: Filter Cards…" puts the cursor in it.

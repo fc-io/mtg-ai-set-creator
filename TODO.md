@@ -18,9 +18,16 @@ note what's left of it.
   tick the current choice; the `settings.toml` tab has no History (it is
   outside the set); a rebuilt, ad-hoc-signed app may be asked once for
   Keychain access; no theme/appearance settings yet (One Dark only).
-- A command palette.
-- Overview filters (colour, rarity, type, lints) and a virtualised grid for
-  large sets.
+- Command palette follow-ups: the menus are their own list, not built
+  from `commands::COMMANDS` (a command is added to both by hand); commands
+  with arguments (Open Recent's sets, "Generate 4") aren't in it; Go to
+  doesn't match art by the card it belongs to (the file tree's filter
+  does); the recent commands are global, not per set.
+- Overview filter follow-ups: no keys for the filter's toggles; a filter
+  restored at launch shows the header first (a changed filter jumps to
+  the cards); the lint list ignores the filter; the grid's cards render in
+  the background on first sight, so a fast scroll through a large new set
+  shows placeholders for a moment.
 - Set design follow-ups: per-archetype common targets (not only a count),
   a lint for colour-pie breaks, the keyword order beyond the common
   evergreen pairs, and "Fill skeleton gaps" in rounds past five cards.

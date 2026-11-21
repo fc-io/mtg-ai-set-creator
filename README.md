@@ -66,6 +66,8 @@ named after the card. All fields: [docs/card-format.md](docs/card-format.md).
 
 | Keys | Action |
 | --- | --- |
+| `⌘⇧P` | Command palette: every command, fuzzy-searched |
+| `⌘T` | Go to a card or file |
 | `⌘N` | New card |
 | `⌘E` | Preview / TOML |
 | `⌘⇧K` | The card's Commands sidebar (lints, art versions, quick actions) |

@@ -161,6 +161,38 @@ art or a part override fixes the cards that used it first
 selection in the tree (the highlighted row is the active tab), so no
 Backspace/`⌘⌫` key for it.
 
+### The command palette
+
+`⌘⇧P` opens the command palette, `⌘T` "Go to File or Card"; both are the
+picker in `palette/mod.rs` (a query, rows ranked by `palette/fuzzy.rs`,
+only the visible rows drawn), opened over the window by
+`workspace/palette.rs`. Every command lives in one table,
+`COMMANDS` in `crates/app/src/commands.rs`:
+
+```rust
+command("Card: Duplicate", When::Card, || Box::new(DuplicateCard)),
+```
+
+**To add a command**, add that one line: its name as `"Context: Name"`
+(Set, Overview, Card, Agent, View, App), when it applies (`When::Always`,
+`Card` for a card tab, `Zoomable`, `Overview`) and the GPUI action it
+dispatches. The action must be handled on the workspace's element (most
+are, in `workspace/render.rs` or `workspace/palette.rs`); a menu item or
+a key for it is optional. The palette shows the action's shortcut from
+the keymap (`workspace::bind_keys`), so a key binding added there shows
+up by itself. A test checks the names are unique and have a context.
+
+Fuzzy matching (`palette/fuzzy.rs`, tested on its own) finds the query's
+letters in order and keeps the best-scoring alignment of them: word
+starts and runs of letters score up, gaps and long texts down. A row's
+label is matched first and its matched letters are shown bold; its
+detail (a card's type, a file's folder, the command's context) and extra
+text (rules, path) match too, at half the score. Each row has a boost:
+commands run lately float up (`commands::History`, the last 12 in
+`commands.toml` beside `recent.toml`; `MTG_COMMAND_HISTORY_FILE`
+overrides it), and in Go to, cards come before art, art before other
+files.
+
 ### The set overview
 
 The overview tab shows the set's name, code and description, its numbers
@@ -197,12 +229,15 @@ crates/
 │           mana symbols, the project folder, placeholder art, file stamps
 │           and the watcher's debounce, pickorder.toml (pickorder.rs), the
 │           set's history (history.rs), line diffs (diff.rs), the archive
-│           of deleted files (archive.rs), and the gen-placeholder-art binary
+│           of deleted files (archive.rs), the overview's filter (filter.rs),
+│           and the gen-placeholder-art binary
 └── app/    the GPUI binary `mtg-ai-set-creator`
     ├── main.rs          startup, windows
     ├── menus.rs         the menu bar, File ▸ Open Recent
     ├── recent.rs        recent.toml, the sets opened lately (no GPUI, tested)
     ├── set_switcher.rs  the set switcher (recent sets picker)
+    ├── commands.rs      every command, for the command palette (COMMANDS)
+    ├── palette/         the fuzzy picker: command palette and go to (fuzzy.rs tested)
     ├── theme.rs         One Dark colours and fonts, after Zed (and forska)
     ├── project.rs       the open project (set.toml) and the file tree's rows
     ├── workspace/       the shell: docks, tabs, status bar, file watcher,
@@ -211,6 +246,7 @@ crates/
     │   ├── tree_filter.rs what the filter matches (no GPUI, tested)
     │   ├── session.rs   the open tabs, kept in <set>/.mtg/session.toml
     │   ├── switcher.rs  switching sets: the picker, Open Recent, windows
+    │   ├── palette.rs   the command palette and go to over the window, card actions
     │   ├── card_commands.rs what the card sidebar's commands do
     │   ├── art_jobs.rs  generating art in the background into art versions
     │   ├── art_batch.rs art for every card without art: confirm, queue, cancel, retry
@@ -238,7 +274,8 @@ crates/
     ├── history_timeline.rs the set's History tab: commits and their files
     ├── live_image.rs    images of project files, reloaded when the files change
     ├── set_overview/    the set overview tab: numbers vs targets (header.rs),
-    │                    skeleton, curves, archetypes, lints (panels.rs), cards
+    │                    skeleton, curves, archetypes, lints (panels.rs), the
+    │                    filter bar (filter_bar.rs), the virtualised grid (grid.rs)
     ├── render.rs        exported card images (card_render, no window)
     ├── art_cli.rs       the generate-art subcommand (one card, or --missing)
     ├── art/             generated art: the ArtBackend trait, choose_backend,
@@ -257,6 +294,36 @@ crates/
 
 `card` ← `card_render` ← `app`: the model and the renderer never depend on GPUI, so it can be tested and
 reused (a CLI, a server, an LLM tool) without a window.
+
+### Overview filters
+
+The filter is `card::filter::CardFilter` (no GPUI, tested): colours by
+the mana cost (`including`: any of the chosen colours; `exactly`: those
+colours and no others), the multicolour, colourless (nonland) and land
+toggles OR-ed with them; rarities; type words, matched against the type
+line's words (a face's too) or the card's layout (`Card::card_layout`), so
+`token`, `saga` and `adventure` work, and the overview offers the words
+some card has (`filter::type_words`); a mana value range; lints (the
+worst lint, or any warning); art (`card::art_missing::needs_art`, as the
+art batch decides); an archetype pair (the cards' `archetype` tags); and
+text, every word in the name, type line or rules text as typed or as a
+name key (`art_match::normalize`, as the file tree's filter). Parts are
+AND-ed, choices within a part OR-ed. The sort falls back to collector
+order. It is kept in `<set>/.mtg/session.toml` under `[overview]`
+(`workspace::save_overview_filter`; the tab list leaves it alone).
+
+The numbers above the grid count the whole set; "Numbers: cards shown"
+makes the header and panels count the filtered cards (the lint list
+always lists the set's).
+
+The overview scrolls as a GPUI `list` (`set_overview/grid.rs`): the
+header and panels are its first item and each row of cards one more, so
+only the items in view are laid out and drawn. How many cards a row holds
+follows the list's width; when the filter changes, the list jumps to the
+first row of cards. On a generated 303-card set (debug build, scrolling
+120 points a frame for 120 frames with `bench:120`) a frame took 40 ms on
+average (p95 93 ms) against 137 ms (p95 144 ms) when the whole grid was
+laid out every frame.
 
 ### Saving
 
@@ -478,7 +545,8 @@ MTG_SCREENSHOT_STEPS="wait:1000,open:cards/shivan_dragon.toml,wait:300,shot:/tmp
 Steps: `wait:<ms>`, `open:<path in project>`, `key:<keystroke>`,
 `key:cmd-comma` for `⌘,`,
 `type:<text>` (`_` presses enter), `click:<XxY>`, `move:`, `shot:<png>`,
-`scroll:<dy>` (at the mouse; negative scrolls down), `info`, `quit` (see
+`scroll:<dy>` (at the mouse; negative scrolls down), `bench:<n>` (scroll
+120 points and draw, `n` times, and print the draw times), `info`, `quit` (see
 `crates/app/src/screenshot.rs`). Images load
 asynchronously, so take a shot twice (as above) when art matters; card
 images are drawn in the background and asked for when a shot draws, so
