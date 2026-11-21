@@ -78,16 +78,6 @@ impl Workspace {
                     .text_color(colors.text_placeholder)
                     .child(project.root.to_string_lossy().into_owned()),
             )
-            .child(title_button("export-cockatrice", "Export to Cockatrice", cx).on_click(
-                cx.listener(|this, _, window, cx| {
-                    this.export_cockatrice(&ExportCockatrice, window, cx)
-                }),
-            ))
-            .child(title_button("export-images", "Export card images", cx).on_click(
-                cx.listener(|this, _, window, cx| {
-                    this.export_card_images(&ExportCardImages, window, cx)
-                }),
-            ))
     }
 
     fn render_tab_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -420,18 +410,4 @@ impl Render for Workspace {
             )
             .child(self.render_status_bar(cx))
     }
-}
-
-/// A small text button in the title bar.
-fn title_button(id: &'static str, label: &'static str, cx: &App) -> Stateful<Div> {
-    let colors = theme::colors(cx);
-    div()
-        .id(id)
-        .px_1p5()
-        .rounded(px(4.))
-        .text_size(theme::TEXT_UI_SM_SIZE)
-        .text_color(colors.text_muted)
-        .hover(|el| el.bg(colors.ghost_element_hover))
-        .cursor_pointer()
-        .child(label)
 }
