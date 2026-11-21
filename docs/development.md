@@ -23,6 +23,29 @@ same window. A set opens with the tabs it had open
 last time (`<set>/.mtg/session.toml`, written as tabs open, close and
 switch; `set.toml` there stands for the overview), or none.
 
+### The app bundle and icon
+
+```bash
+script/bundle-mac                          # release build → target/MTG AI Set Creator.app
+open "target/MTG AI Set Creator.app"       # or double-click it in the Finder
+```
+
+`script/bundle-mac` wraps the release binary in a `.app` (identifier
+`com.fc-io.mtg-ai-set-creator`, the icon from
+`resources/icon/AppIcon.icns`), ad hoc signed, so it can be opened from
+the Finder, the Dock or Spotlight; drag it to `/Applications` to keep it.
+It opens the set used last, as the bare binary does. API keys for
+generated art come from the keys file there, not `~/.zshrc`
+(`docs/art.md`, "API keys"). The bare binary sets the same icon in the
+Dock at launch (`src/app_icon.rs`).
+
+The icon is a Codex image (`resources/icon/source.jpg`: five orbs in the
+colours of Magic around a blank card and a quill, in the sample set's
+`art_style`), masked to a macOS rounded square on Apple's grid (824 px
+in 1024) by `uv run --with pillow script/make-icon.py`, which writes
+`icon-1024.png` and `AppIcon.icns` (16 to 1024 px, with `sips` and
+`iconutil`). Run it again after replacing `source.jpg`.
+
 ### Switching sets
 
 The sets opened lately are kept, newest first (at most 20), in

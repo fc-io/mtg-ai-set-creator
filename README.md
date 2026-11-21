@@ -1,3 +1,5 @@
+<img src="resources/icon/icon-1024.png" width="96" align="right" alt="The app icon">
+
 # mtg-ai-set-creator
 
 A native Rust app (GPUI) for designing Magic: The Gathering sets with an
@@ -36,6 +38,7 @@ script/run                   # build and open examples/sample-set
 script/run --release         # optimised build
 script/run path/to/my-set    # open another set folder (created if missing)
 cargo run -p app -- init path/to/new-set --name "My Set" --code MYS   # a new set with the card template
+script/bundle-mac            # target/MTG AI Set Creator.app, with its icon, for the Finder and Dock
 ```
 
 In the app, `⌘⇧N` makes a new set and `⌃R` switches between recent sets.

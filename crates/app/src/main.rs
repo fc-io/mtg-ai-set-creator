@@ -12,6 +12,7 @@
 //! set project with the default card template in `<dir>/template/`.
 
 mod agent;
+mod app_icon;
 mod art;
 mod art_cli;
 mod card_image;
@@ -144,6 +145,7 @@ fn main() {
     let root = project_root();
     gpui_kit::application().run(move |cx| {
         gpui_kit::init(cx);
+        app_icon::set();
         theme::init(cx);
         live_image::init(cx);
         card_image::init(cx);

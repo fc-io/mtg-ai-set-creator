@@ -14,7 +14,7 @@ note what's left of it.
   adventure, DFC/MDFC, split and battle.
 - Scryfall comparison for balance checks (similar real cards at the same
   cost and rarity).
-- A `.app` bundle and macOS CI.
+- macOS CI (the `.app` bundle is `script/bundle-mac`).
 - A settings panel (agent backend, model, art generator).
 - A command palette.
 - Overview filters (colour, rarity, type, lints) and a virtualised grid for

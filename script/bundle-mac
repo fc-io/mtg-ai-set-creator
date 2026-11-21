@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Builds the app in release and wraps it in a macOS app bundle,
+# target/MTG AI Set Creator.app, with the icon (resources/icon/AppIcon.icns),
+# so it can be opened from the Finder, the Dock or Spotlight.
+#
+#   script/bundle-mac                # build and bundle
+#   open "target/MTG AI Set Creator.app"
+#
+# The bundle isn't signed for distribution (only ad hoc, as cargo's
+# binaries are), so it runs on this Mac; copy it to /Applications to keep it.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+export PATH="$HOME/.cargo/bin:$PATH"
+
+name="MTG AI Set Creator"
+bin="mtg-ai-set-creator"
+version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+
+cargo build --release -p app
+
+app="target/$name.app"
+rm -rf "$app"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+cp "target/release/$bin" "$app/Contents/MacOS/$bin"
+cp resources/icon/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
+cat > "$app/Contents/Info.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>$name</string>
+  <key>CFBundleDisplayName</key><string>$name</string>
+  <key>CFBundleIdentifier</key><string>com.fc-io.mtg-ai-set-creator</string>
+  <key>CFBundleExecutable</key><string>$bin</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleVersion</key><string>$version</string>
+  <key>CFBundleShortVersionString</key><string>$version</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>LSMinimumSystemVersion</key><string>11.0</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.graphics-design</string>
+  <key>NSHighResolutionCapable</key><true/>
+</dict>
+</plist>
+EOF
+codesign --force --sign - "$app" >/dev/null 2>&1 || true
+echo "$app"
