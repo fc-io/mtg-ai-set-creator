@@ -192,9 +192,18 @@ Delete on hover and in its right-click menu, and images in `card art/` and
 `template/cards/` also Rename (the stem; the extension stays). Deleting
 art or a part override fixes the cards that used it first
 (`workspace/file_delete.rs`, `card::deleted`;
-[card-format.md](card-format.md#deleting-a-version)). There is no row
-selection in the tree (the highlighted row is the active tab), so no
-Backspace/`⌘⌫` key for it.
+[card-format.md](card-format.md#deleting-a-version)).
+
+The tree also works from the keyboard (`workspace/tree_nav.rs`, keys in
+[shortcuts.md](shortcuts.md#file-tree)): its rows' element has the
+`ProjectPanel` key context and a focus of its own (a click, or `⌃0`), and a
+selected row (`tree_selected`, by path, an outline) that is not the active
+tab (the highlighted row). `tree_nav::step` is the state machine (`↑`/`↓`
+over the rows shown, search results included; `→`/`←` open, close or move
+in and out, only move while searching), with its tests; the selected row is
+scrolled into view. `⌘⌫` archives the selected row as its menu would
+(`delete_card` or `delete_file`, no confirmation since the archive restores
+it) and selects the next one.
 
 ### The command palette
 
@@ -628,7 +637,7 @@ cargo test -p card_render # the card renderer, with its golden images
 ```
 
 `card_render`'s golden test draws every card in
-`crates/card_render/tests/golden/cards` and compares it with
+`crates/card_render/tests/golden/card` and compares it with
 `expected/<card>.png`; a failure writes `out/<card>.actual.png` and
 `out/<card>.diff.png` (changed pixels in red) beside them. After a change
 that is meant to alter the look, look at the renders and accept them:

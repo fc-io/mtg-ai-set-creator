@@ -161,6 +161,7 @@ View
   Command Palette…
   ---
   Toggle Project Panel
+  Focus Project Panel
   Toggle Agent Panel
   ---
   Filters…

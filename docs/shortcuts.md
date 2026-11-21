@@ -10,6 +10,7 @@ keys of their own. Keep this page in step with them.
 | Keys | Action |
 | --- | --- |
 | `⌘B` | Toggle the project panel (left dock) |
+| `⌃0` | Focus the project panel: the file tree takes the keys ([below](#file-tree)) |
 | `⌘R` | Toggle the agent panel (right dock) |
 | `⌘⇧A` | Show and focus the agent's input |
 | `⌘W` | Close the tab |
@@ -90,8 +91,20 @@ Both pickers, as the set switcher:
 
 ## File tree
 
+Click in the tree or press `⌃0` (View: Focus Project Panel) and the tree
+takes these keys, as Zed's project panel. The selected row has an outline,
+apart from the active tab's highlight.
+
 | Keys | Action |
 | --- | --- |
+| `↓` / `↑` | Next / previous row, into open folders |
+| `Home` / `End` | First / last row |
+| `→` | Open the folder, or go to its first row |
+| `←` | Close the folder, or go to the folder the row is in |
+| `↵` | Open the file and give the keys to it (a folder: open / close it) |
+| `Space` | Open the file, keeping the keys in the tree |
+| `⌘⌫` | Move the file to the archive, as its right-click menu does (not folders or `set.toml`) |
+| `Esc` | Back to the active tab |
 | `Esc` (in "Search") | Clear the search |
 
 The card filter has no keys of its own; the palette's "View: Search Files

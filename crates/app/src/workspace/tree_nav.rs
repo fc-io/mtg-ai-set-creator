@@ -1,0 +1,291 @@
+//! The file tree from the keyboard, as Zed's project panel: a selected row
+//! (an outline, apart from the active tab's highlight) that `↑`/`↓` move
+//! through the rows shown, into open folders; `→` opens a folder or moves
+//! into it, `←` closes it or moves to its folder; `Enter` opens the file
+//! (or opens/closes a folder), `Space` opens it but keeps the keys in the
+//! tree, `⌘⌫` moves it to the archive as the row's menu does, and `Esc`
+//! goes back to the tab. The tree takes the keys once clicked or after
+//! `⌃0` (View: Focus Project Panel). [`step`] is the state machine.
+
+use std::path::{Path, PathBuf};
+
+use gpui_kit::*;
+
+use super::*;
+
+actions!(
+    project_panel,
+    [
+        SelectNextRow,
+        SelectPreviousRow,
+        SelectFirstRow,
+        SelectLastRow,
+        ExpandRow,
+        CollapseRow,
+        OpenRow,
+        PreviewRow,
+        ArchiveRow,
+        FocusEditor
+    ]
+);
+actions!(workspace, [FocusProjectPanel]);
+
+/// The key context of the tree's rows.
+pub(super) const CONTEXT: &str = "ProjectPanel";
+
+/// One row of the tree as moving through it sees it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct NavRow {
+    pub path: PathBuf,
+    pub is_dir: bool,
+    pub depth: usize,
+    pub open: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Move {
+    Next,
+    Previous,
+    First,
+    Last,
+    /// Open the folder, or go to its first row.
+    Right,
+    /// Close the folder, or go to the folder the row is in.
+    Left,
+}
+
+/// What a [`Move`] does.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum Step {
+    Select(PathBuf),
+    Expand(PathBuf),
+    Collapse(PathBuf),
+    Stay,
+}
+
+/// What `mv` does from `selected` among `rows` (the rows shown, in order).
+/// No selection (or one not shown) starts at the first row, or the last
+/// for `↑`. While searching, folders show open and can't close
+/// (`can_toggle` false): `→` and `←` only move.
+pub(super) fn step(rows: &[NavRow], selected: Option<&Path>, mv: Move, can_toggle: bool) -> Step {
+    let Some(last) = rows.len().checked_sub(1) else { return Step::Stay };
+    let select = |ix: usize| Step::Select(rows[ix].path.clone());
+    let Some(ix) = selected.and_then(|path| rows.iter().position(|row| row.path == path)) else {
+        return select(if matches!(mv, Move::Previous | Move::Last) { last } else { 0 });
+    };
+    let row = &rows[ix];
+    match mv {
+        Move::Next => select((ix + 1).min(last)),
+        Move::Previous => select(ix.saturating_sub(1)),
+        Move::First => select(0),
+        Move::Last => select(last),
+        Move::Right if row.is_dir && !row.open && can_toggle => Step::Expand(row.path.clone()),
+        Move::Right if row.is_dir && rows.get(ix + 1).is_some_and(|next| next.depth > row.depth) => select(ix + 1),
+        Move::Right => Step::Stay,
+        Move::Left if row.is_dir && row.open && can_toggle => Step::Collapse(row.path.clone()),
+        Move::Left => rows[..ix].iter().rposition(|parent| parent.depth < row.depth).map_or(Step::Stay, select),
+    }
+}
+
+impl Workspace {
+    /// The rows shown, as [`step`] sees them, and whether folders can
+    /// open and close (not while searching).
+    fn nav_rows(&self, cx: &App) -> (Vec<NavRow>, bool) {
+        let query = self.filter_query(cx);
+        let filtering = query.is_some();
+        let (entries, _) = self.visible_entries(query.as_ref(), cx);
+        let rows = entries
+            .into_iter()
+            .map(|entry| NavRow {
+                open: entry.is_dir && (filtering || self.expanded.contains(&entry.path)),
+                path: entry.path,
+                is_dir: entry.is_dir,
+                depth: entry.depth,
+            })
+            .collect();
+        (rows, !filtering)
+    }
+
+    /// Selects `path`'s row and scrolls it into view.
+    pub(super) fn select_tree_row(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        let (rows, _) = self.nav_rows(cx);
+        if let Some(ix) = rows.iter().position(|row| row.path == path) {
+            self.tree_scroll.scroll_to_item(ix);
+        }
+        self.tree_selected = Some(path);
+        cx.notify();
+    }
+
+    fn move_in_tree(&mut self, mv: Move, cx: &mut Context<Self>) {
+        let (rows, can_toggle) = self.nav_rows(cx);
+        match step(&rows, self.tree_selected.as_deref(), mv, can_toggle) {
+            Step::Select(path) => self.select_tree_row(path, cx),
+            Step::Expand(path) | Step::Collapse(path) => self.toggle_expanded(path, cx),
+            Step::Stay => {}
+        }
+    }
+
+    /// The selected row, if it is shown.
+    fn selected_row(&self, cx: &App) -> Option<NavRow> {
+        let selected = self.tree_selected.as_ref()?;
+        self.nav_rows(cx).0.into_iter().find(|row| row.path == *selected)
+    }
+
+    /// `Enter` (`keep_focus` false) and `Space`: opens the selected file,
+    /// or opens or closes the selected folder.
+    fn open_selected_row(&mut self, keep_focus: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(row) = self.selected_row(cx) else {
+            self.move_in_tree(Move::First, cx);
+            return;
+        };
+        if row.is_dir {
+            if self.filter_query(cx).is_none() {
+                self.toggle_expanded(row.path, cx);
+            }
+            return;
+        }
+        if row.path == self.root(cx).join(files::SET_FILE) {
+            self.open_overview(window, cx);
+        } else {
+            self.open_path(row.path, window, cx);
+        }
+        if keep_focus {
+            self.tree_focus.focus(window, cx);
+        }
+    }
+
+    /// `⌘⌫`: what the row's menu's Move to Archive does (a card, or any
+    /// other file but `set.toml`; never a folder), then selects the next
+    /// row.
+    fn archive_selected_row(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(row) = self.selected_row(cx) else { return };
+        let root = self.root(cx);
+        let is_card = !row.is_dir && files::is_card_file(&row.path);
+        if !is_card && (row.is_dir || !file_delete::can_delete(&root, &row.path)) {
+            self.notice = Some(format!("{} can't be moved to the archive", super::render::file_name(&row.path)).into());
+            cx.notify();
+            return;
+        }
+        let (rows, _) = self.nav_rows(cx);
+        let ix = rows.iter().position(|other| other.path == row.path).unwrap_or(0);
+        let neighbour = rows.get(ix + 1).or(ix.checked_sub(1).and_then(|ix| rows.get(ix))).map(|row| row.path.clone());
+        if is_card {
+            self.delete_card(row.path.clone(), window, cx);
+        } else {
+            self.delete_file(row.path.clone(), window, cx);
+        }
+        if !row.path.exists() {
+            self.tree_selected = neighbour;
+        }
+        self.tree_focus.focus(window, cx);
+        cx.notify();
+    }
+
+    /// `⌃0`: shows the tree and gives it the keys, selecting the active
+    /// tab's row if nothing is selected.
+    pub(super) fn focus_project_panel(&mut self, _: &FocusProjectPanel, window: &mut Window, cx: &mut Context<Self>) {
+        self.left_open = true;
+        self.tree_focus.focus(window, cx);
+        if self.selected_row(cx).is_none() {
+            let active = self.tabs.get(self.active).map(|tab| match tab {
+                TabItem::Overview(_) => self.root(cx).join(files::SET_FILE),
+                tab => tab.path(cx).to_path_buf(),
+            });
+            let (rows, _) = self.nav_rows(cx);
+            match active.filter(|path| rows.iter().any(|row| row.path == *path)) {
+                Some(path) => self.select_tree_row(path, cx),
+                None => self.move_in_tree(Move::First, cx),
+            }
+        }
+        cx.notify();
+    }
+
+    /// The tree's key handlers, on its rows' element.
+    pub(super) fn tree_key_handlers(&self, el: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
+        el.key_context(CONTEXT)
+            .track_focus(&self.tree_focus)
+            .on_mouse_down(MouseButton::Left, cx.listener(|this, _, window, cx| this.tree_focus.focus(window, cx)))
+            .on_action(cx.listener(|this, _: &SelectNextRow, _, cx| this.move_in_tree(Move::Next, cx)))
+            .on_action(cx.listener(|this, _: &SelectPreviousRow, _, cx| this.move_in_tree(Move::Previous, cx)))
+            .on_action(cx.listener(|this, _: &SelectFirstRow, _, cx| this.move_in_tree(Move::First, cx)))
+            .on_action(cx.listener(|this, _: &SelectLastRow, _, cx| this.move_in_tree(Move::Last, cx)))
+            .on_action(cx.listener(|this, _: &ExpandRow, _, cx| this.move_in_tree(Move::Right, cx)))
+            .on_action(cx.listener(|this, _: &CollapseRow, _, cx| this.move_in_tree(Move::Left, cx)))
+            .on_action(cx.listener(|this, _: &OpenRow, window, cx| this.open_selected_row(false, window, cx)))
+            .on_action(cx.listener(|this, _: &PreviewRow, window, cx| this.open_selected_row(true, window, cx)))
+            .on_action(cx.listener(|this, _: &ArchiveRow, window, cx| this.archive_selected_row(window, cx)))
+            .on_action(cx.listener(|this, _: &FocusEditor, window, cx| this.focus_active_tab(window, cx)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+
+    use super::{Move, NavRow, Step, step};
+
+    /// `set/`: `card/` (open, two cards), `card art/` (closed), `set.toml`.
+    fn rows() -> Vec<NavRow> {
+        let row = |path: &str, is_dir: bool, depth: usize, open: bool| NavRow {
+            path: PathBuf::from(path),
+            is_dir,
+            depth,
+            open,
+        };
+        vec![
+            row("card", true, 0, true),
+            row("card/a.toml", false, 1, false),
+            row("card/b.toml", false, 1, false),
+            row("card art", true, 0, false),
+            row("set.toml", false, 0, false),
+        ]
+    }
+
+    fn sel(path: &str) -> Step {
+        Step::Select(PathBuf::from(path))
+    }
+
+    #[test]
+    fn up_and_down_walk_the_rows_shown() {
+        let rows = rows();
+        let at = |path: &str| Some(PathBuf::from(path));
+        assert_eq!(step(&rows, None, Move::Next, true), sel("card"));
+        assert_eq!(step(&rows, None, Move::Previous, true), sel("set.toml"));
+        assert_eq!(step(&rows, at("card").as_deref(), Move::Next, true), sel("card/a.toml"), "into the open folder");
+        assert_eq!(step(&rows, at("card/b.toml").as_deref(), Move::Next, true), sel("card art"));
+        assert_eq!(step(&rows, at("set.toml").as_deref(), Move::Next, true), sel("set.toml"), "stops at the end");
+        assert_eq!(step(&rows, at("card").as_deref(), Move::Previous, true), sel("card"), "and the top");
+        assert_eq!(step(&rows, at("card art").as_deref(), Move::Previous, true), sel("card/b.toml"));
+        assert_eq!(step(&rows, at("card/a.toml").as_deref(), Move::Last, true), sel("set.toml"));
+        assert_eq!(step(&rows, at("set.toml").as_deref(), Move::First, true), sel("card"));
+        // A selection no longer shown starts again at the top.
+        assert_eq!(step(&rows, at("gone.toml").as_deref(), Move::Next, true), sel("card"));
+        assert_eq!(step(&[], None, Move::Next, true), Step::Stay);
+    }
+
+    #[test]
+    fn right_and_left_open_close_and_move() {
+        let rows = rows();
+        let at = |path: &str| Some(PathBuf::from(path));
+        assert_eq!(step(&rows, at("card art").as_deref(), Move::Right, true), Step::Expand("card art".into()));
+        assert_eq!(step(&rows, at("card").as_deref(), Move::Right, true), sel("card/a.toml"), "into the open folder");
+        assert_eq!(step(&rows, at("card/a.toml").as_deref(), Move::Right, true), Step::Stay);
+        assert_eq!(step(&rows, at("card").as_deref(), Move::Left, true), Step::Collapse("card".into()));
+        assert_eq!(step(&rows, at("card/b.toml").as_deref(), Move::Left, true), sel("card"), "to the folder");
+        assert_eq!(step(&rows, at("card art").as_deref(), Move::Left, true), Step::Stay, "a closed top folder");
+        assert_eq!(step(&rows, at("set.toml").as_deref(), Move::Left, true), Step::Stay);
+        // While searching, folders stay open: the arrows only move.
+        assert_eq!(step(&rows, at("card").as_deref(), Move::Left, false), Step::Stay);
+        assert_eq!(step(&rows, at("card art").as_deref(), Move::Right, false), Step::Stay);
+        assert_eq!(step(&rows, at("card/a.toml").as_deref(), Move::Left, false), sel("card"));
+    }
+
+    #[test]
+    fn an_empty_open_folder_has_nowhere_to_go() {
+        let rows = vec![
+            NavRow { path: "empty".into(), is_dir: true, depth: 0, open: true },
+            NavRow { path: "set.toml".into(), is_dir: false, depth: 0, open: false },
+        ];
+        assert_eq!(step(&rows, Some(Path::new("empty")), Move::Right, true), Step::Stay);
+    }
+}

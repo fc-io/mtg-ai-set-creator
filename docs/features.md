@@ -20,7 +20,11 @@ every subcommand in [cli.md](cli.md).
   (below). The tree has new, duplicate,
   rename and delete for cards; delete (to the archive) for every other file
   but `set.toml`, and rename for art and part files
-  ([development.md](development.md#the-file-tree)).
+  ([development.md](development.md#the-file-tree)). It works from the
+  keyboard too, as Zed's project panel: `⌃0` or a click, then `↑`/`↓`,
+  `→`/`←`, `↵`, `Space`, `⌘⌫` to archive and `Esc`
+  ([shortcuts.md](shortcuts.md#file-tree)). A set opens with only `card/`
+  open; each set keeps which folders are open.
 - Cards live in `card/`, their art in `card art/`. Sets made with the older
   `cards/` and `art/` keep working as they are; **Set: Rename Folders to
   card/ and card art/** (command palette) moves one over

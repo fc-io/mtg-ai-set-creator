@@ -209,6 +209,7 @@ pub static COMMANDS: &[Command] = &[
     command("View: Rotate Card Clockwise", When::Card, || Box::new(RotateClockwise)).menu(ViewMenu, 62),
     command("View: Rotate Card Counterclockwise", When::Card, || Box::new(RotateCounterclockwise)).menu(ViewMenu, 64),
     command("View: Toggle Project Panel", When::Always, || Box::new(ToggleLeftDock)).menu(ViewMenu, 20).separated(),
+    command("View: Focus Project Panel", When::Always, || Box::new(FocusProjectPanel)).menu(ViewMenu, 25),
     command("View: Toggle Agent Panel", When::Always, || Box::new(ToggleRightDock)).menu(ViewMenu, 30),
     command("View: Next Tab", When::Always, || Box::new(ActivateNextTab)).menu(ViewMenu, 100).separated(),
     command("View: Previous Tab", When::Always, || Box::new(ActivatePreviousTab)).menu(ViewMenu, 110),

@@ -361,7 +361,7 @@ impl Workspace {
 }
 
 impl Render for Workspace {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
         let root = div().id("workspace");
         self.filter_actions(self.palette_actions(root, cx), cx)
@@ -402,6 +402,7 @@ impl Render for Workspace {
             }))
             .on_action(cx.listener(Self::export_cockatrice))
             .on_action(cx.listener(Self::rename_legacy_folders))
+            .on_action(cx.listener(Self::focus_project_panel))
             .on_action(cx.listener(Self::export_card_images))
             .on_action(cx.listener(Self::print))
             .on_action(cx.listener(|this, _: &OpenPickOrder, window, cx| this.open_pick_order(window, cx)))
@@ -424,7 +425,7 @@ impl Render for Workspace {
                     .flex_row()
                     .flex_1()
                     .min_h_0()
-                    .when(self.left_open, |el| el.child(self.render_file_tree(cx)))
+                    .when(self.left_open, |el| el.child(self.render_file_tree(window, cx)))
                     .child(self.render_center(cx))
                     .when(self.right_open, |el| {
                         el.child(

@@ -193,7 +193,7 @@ impl Workspace {
     /// The rows to show and, while searching, how many files match: the
     /// tree, or the matching files and the folders they are in, open;
     /// either without the cards the card filter hides.
-    fn visible_entries(&self, query: Option<&tree_filter::Query>, cx: &App) -> (Vec<Entry>, Option<usize>) {
+    pub(super) fn visible_entries(&self, query: Option<&tree_filter::Query>, cx: &App) -> (Vec<Entry>, Option<usize>) {
         let hidden = self.search.hidden_cards(self.filters.read(cx).filter());
         match query {
             None => (self.entries.iter().filter(|entry| !hidden.contains(&entry.path)).cloned().collect(), None),
@@ -204,8 +204,9 @@ impl Workspace {
         }
     }
 
-    pub(super) fn render_file_tree(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn render_file_tree(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
+        let tree_focused = self.tree_focus.is_focused(window);
         let root = self.root(cx);
         let set_file = root.join(files::SET_FILE);
         let cards_dir = card::folders::cards_dir(&root);
@@ -243,6 +244,9 @@ impl Workspace {
             .map(|(ix, entry)| {
                 let open = filtering || self.expanded.contains(&entry.path);
                 let selected = active_path.as_deref() == Some(entry.path.as_path());
+                // The keys' row: an outline, apart from the active tab's
+                // highlight (dimmer while the tree hasn't the keys).
+                let key_selected = self.tree_selected.as_deref() == Some(entry.path.as_path());
                 let path = entry.path.clone();
                 let is_dir = entry.is_dir;
                 let is_set_file = path == set_file;
@@ -306,9 +310,21 @@ impl Workspace {
                             }
                         }))
                     })
+                    .when(key_selected, |el| {
+                        el.child(
+                            div()
+                                .absolute()
+                                .top_0()
+                                .left_0()
+                                .size_full()
+                                .border_1()
+                                .border_color(if tree_focused { colors.border_focused } else { colors.border_variant }),
+                        )
+                    })
                     .on_click(cx.listener({
                         let path = path.clone();
                         move |this, _, window, cx| {
+                            this.tree_selected = Some(path.clone());
                             if is_dir {
                                 this.toggle_expanded(path.clone(), cx);
                             } else if is_set_file {
@@ -499,19 +515,25 @@ impl Workspace {
                         ),
                     ),
             )
-            .child(div().id("file-tree").flex_1().min_h_0().overflow_y_scroll().py_1().children(rows).when(
-                matches == Some(0),
-                |el| {
-                    el.child(
-                        div()
-                            .px_3()
-                            .py_2()
-                            .text_size(theme::TEXT_UI_SM_SIZE)
-                            .text_color(colors.text_placeholder)
-                            .child("No files match"),
-                    )
-                },
-            ))
+            .child(
+                self.tree_key_handlers(div().id("file-tree"), cx)
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .track_scroll(&self.tree_scroll)
+                    .py_1()
+                    .children(rows)
+                    .when(matches == Some(0), |el| {
+                        el.child(
+                            div()
+                                .px_3()
+                                .py_2()
+                                .text_size(theme::TEXT_UI_SM_SIZE)
+                                .text_color(colors.text_placeholder)
+                                .child("No files match"),
+                        )
+                    }),
+            )
             .child(
                 div()
                     .id("tree-archive")

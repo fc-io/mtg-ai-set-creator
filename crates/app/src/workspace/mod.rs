@@ -24,6 +24,7 @@ mod settings;
 mod switcher;
 mod timeline;
 mod tree_filter;
+mod tree_nav;
 mod watch;
 
 use std::collections::HashSet;
@@ -58,6 +59,7 @@ pub use session::{load_card_filter, save_card_filter};
 pub use settings::OpenSettings;
 pub use switcher::{OpenRecentSet, SwitchSet, register_window};
 pub use timeline::OpenHistory;
+pub use tree_nav::FocusProjectPanel;
 
 actions!(
     workspace,
@@ -128,6 +130,18 @@ pub fn bind_keys(cx: &mut App) {
         // file or card (⌘P is Print…).
         KeyBinding::new("cmd-shift-p", ToggleCommandPalette, None),
         KeyBinding::new("cmd-t", GoToFile, None),
+        // The file tree (tree_nav.rs), as Zed's project panel.
+        KeyBinding::new("ctrl-0", FocusProjectPanel, None),
+        KeyBinding::new("down", tree_nav::SelectNextRow, Some(tree_nav::CONTEXT)),
+        KeyBinding::new("up", tree_nav::SelectPreviousRow, Some(tree_nav::CONTEXT)),
+        KeyBinding::new("home", tree_nav::SelectFirstRow, Some(tree_nav::CONTEXT)),
+        KeyBinding::new("end", tree_nav::SelectLastRow, Some(tree_nav::CONTEXT)),
+        KeyBinding::new("right", tree_nav::ExpandRow, Some(tree_nav::CONTEXT)),
+        KeyBinding::new("left", tree_nav::CollapseRow, Some(tree_nav::CONTEXT)),
+        KeyBinding::new("enter", tree_nav::OpenRow, Some(tree_nav::CONTEXT)),
+        KeyBinding::new("space", tree_nav::PreviewRow, Some(tree_nav::CONTEXT)),
+        KeyBinding::new("cmd-backspace", tree_nav::ArchiveRow, Some(tree_nav::CONTEXT)),
+        KeyBinding::new("escape", tree_nav::FocusEditor, Some(tree_nav::CONTEXT)),
     ]);
 }
 
@@ -173,6 +187,12 @@ pub struct Workspace {
     expanded: HashSet<PathBuf>,
     /// The file tree's rows, read again when files change.
     entries: Vec<Entry>,
+    /// The file tree's selected row ([`tree_nav`]), which the keys move;
+    /// not the active tab's.
+    tree_selected: Option<PathBuf>,
+    /// The file tree's rows' focus (they take the keys) and scroll.
+    tree_focus: FocusHandle,
+    tree_scroll: ScrollHandle,
     /// The file tree's filter box.
     filter: Entity<InputState>,
     /// What the filter matches in every file ([`tree_filter`]).
@@ -249,6 +269,9 @@ impl Workspace {
             right_open: true,
             expanded: HashSet::new(),
             entries: Vec::new(),
+            tree_selected: None,
+            tree_focus: cx.focus_handle(),
+            tree_scroll: ScrollHandle::new(),
             filter,
             search: tree_filter::Index::default(),
             filters: cx.new(|_| crate::filters::FilterState::load(&root)),
@@ -307,6 +330,7 @@ impl Workspace {
         self.active = 0;
         self.project = cx.new(|_| Project::open(root.clone()));
         self.expanded = session::expanded_folders(&root);
+        self.tree_selected = None;
         self.refresh_entries_from(cx);
         self.load_filters(&root, cx);
         self.open_history(&root, cx);
@@ -318,6 +342,10 @@ impl Workspace {
         window.set_window_title(&title);
         self.remember_recent(cx);
         self.restore_session(window, cx);
+        // With no tab to take them, the keys go to the workspace (`⌃0`, …).
+        if self.tabs.is_empty() {
+            self.focus_handle.focus(window, cx);
+        }
         self.warm_card_images(window, cx);
         self.notice = stopped.map(Into::into);
         cx.notify();
@@ -498,13 +526,20 @@ impl Workspace {
             previous.update(cx, |tab, cx| tab.write_now(cx));
         }
         self.active = ix.min(self.tabs.len().saturating_sub(1));
+        self.focus_active_tab(window, cx);
+        self.save_session(cx);
+        cx.notify();
+    }
+
+    /// Gives the keys to the active tab: its editor in the TOML view, else
+    /// the workspace's.
+    fn focus_active_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.tabs.get(self.active) {
             Some(TabItem::Card(tab)) if tab.read(cx).view() == crate::card_tab::CardView::Toml => {
                 tab.read(cx).focus_handle(cx).focus(window, cx);
             }
             _ => self.focus_handle.focus(window, cx),
         }
-        self.save_session(cx);
         cx.notify();
     }
 
