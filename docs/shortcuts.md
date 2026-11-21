@@ -45,7 +45,8 @@ The status bar's "☰ Project" and "✦ Agent" toggle the docks too.
 | `⌘−` | Zoom out |
 | `⌘0` | Zoom back to 100% |
 | `⌘⇧K` | Show or hide the card's Commands sidebar (Preview only) |
-| `⌘⇧F` | Flip a double-faced card: show its back (or front) in the preview |
+| `⌘⇧F` | Show a double-faced card's back side (or front side) in the preview; a flip card turns upside down |
+| `⌥⌘→` / `⌥⌘←` | Rotate the card preview a quarter clockwise / counterclockwise (the tab's own, not saved) |
 
 The zoom runs from 40% to 300% in 10% steps and is shared by every card
 tab; the print preview has a zoom of its own.

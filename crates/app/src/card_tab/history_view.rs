@@ -317,3 +317,16 @@ impl CardTab {
             .into_any_element()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::ago;
+
+    #[test]
+    fn says_how_long_ago() {
+        assert_eq!(ago(100, 130), "just now");
+        assert_eq!(ago(0, 300), "5 min ago");
+        assert_eq!(ago(0, 7200), "2 h ago");
+        assert_eq!(ago(0, 3 * 86400), "3 d ago");
+    }
+}

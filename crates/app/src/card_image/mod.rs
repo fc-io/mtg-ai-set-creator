@@ -29,6 +29,7 @@ use gpui_kit::*;
 use image::RgbaImage;
 
 pub mod store;
+mod turn;
 mod warm;
 
 pub use warm::{prefetch, prefetch_file, warm};
@@ -83,6 +84,8 @@ struct State {
     /// Evicted copies, to be dropped from the window's atlas at the next
     /// draw (which has the window).
     to_drop: Vec<Arc<RenderImage>>,
+    /// The turned copy each rotated view shows ([`turn`]).
+    turned: HashMap<SharedString, turn::Turned>,
     tick: u64,
     disk: Option<PathBuf>,
     log: bool,
@@ -186,7 +189,25 @@ pub fn view_side(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
-    view_opts(card, set, root, width, None, face, slot, window, cx)
+    view_opts(card, set, root, width, None, face, 0, slot, window, cx)
+}
+
+/// [`view_side`] turned `turns` quarter turns clockwise, as the preview's
+/// rotation shows it: `width` is the upright card's, so a card on its
+/// side is that tall.
+#[allow(clippy::too_many_arguments)]
+pub fn view_side_turned(
+    card: &Card,
+    set: &SetMeta,
+    root: &Path,
+    width: Pixels,
+    face: usize,
+    turns: u8,
+    slot: impl Into<SharedString>,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    view_opts(card, set, root, width, None, face, turns, slot, window, cx)
 }
 
 /// [`view`] with `art` (relative to `root`) in place of the card's own:
@@ -202,7 +223,7 @@ pub fn view_with_art(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
-    view_opts(card, set, root, width, art, 0, slot, window, cx)
+    view_opts(card, set, root, width, art, 0, 0, slot, window, cx)
 }
 
 /// [`view_side`] with `art` in place of that side's own: a copy's art
@@ -219,7 +240,7 @@ pub fn view_side_with_art(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
-    view_opts(card, set, root, width, art, face, slot, window, cx)
+    view_opts(card, set, root, width, art, face, 0, slot, window, cx)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -230,12 +251,15 @@ fn view_opts(
     width: Pixels,
     art: Option<String>,
     face: usize,
+    turns: u8,
     slot: impl Into<SharedString>,
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
     let (pw, ph, width) = pixel_size(width, window.scale_factor());
     let height = px(ph as f32 / window.scale_factor());
+    let radius = corner_radius(width);
+    let (width, height) = crate::card_tab::rotation::turned_size(width, height, turns);
     let opts = RenderOptions { art_override: art, face, ..options_for(pw) };
     let key = card_render::cache_key(card, set, root, &opts);
     let slot = slot.into();
@@ -276,6 +300,10 @@ fn view_opts(
         }
         let mut first_wait = false;
         let shown = match image {
+            Some(image) if turns % 4 != 0 => {
+                let fade = state.arrived(&slot, pw);
+                Shown::Image(turn::turned(&mut state, &slot, image, turns), fade)
+            }
             Some(image) => Shown::Image(image, state.arrived(&slot, pw)),
             None => {
                 let (waited, first) = state.wait(&slot);
@@ -302,7 +330,7 @@ fn view_opts(
     }
     match shown {
         Shown::Image(image, fade) => {
-            let image = img(image).w(width).h(height).rounded(corner_radius(width));
+            let image = img(image).w(width).h(height).rounded(radius);
             let Some(fade) = fade else {
                 return image.into_any_element();
             };

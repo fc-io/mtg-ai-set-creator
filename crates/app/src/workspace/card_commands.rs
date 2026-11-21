@@ -7,8 +7,8 @@ use card::card_parts::{self, PartIndex};
 use card::{Card, art, art_versions};
 use gpui_kit::*;
 
-use super::{FlipCard, ToggleCardSidebar, ToggleCardView, Workspace};
-use crate::card_tab::{CardCommand, CardTab, sidebar, zoom};
+use super::{FlipCard, RotateClockwise, RotateCounterclockwise, ToggleCardSidebar, Workspace};
+use crate::card_tab::{CardCommand, CardTab, sidebar};
 
 impl Workspace {
     pub(super) fn run_card_command(
@@ -22,10 +22,9 @@ impl Workspace {
         // Art and part commands work on the face the sidebar is on.
         let face = tab.read(cx).sidebar_face();
         match command {
-            CardCommand::ToggleView => self.toggle_card_view(&ToggleCardView, window, cx),
-            CardCommand::ZoomIn => self.zoom_preview(zoom::zoomed_in, cx),
-            CardCommand::ZoomOut => self.zoom_preview(zoom::zoomed_out, cx),
-            CardCommand::ResetZoom => self.zoom_preview(|_| 1., cx),
+            CardCommand::RotateClockwise => tab.update(cx, |tab, cx| tab.rotate(true, cx)),
+            CardCommand::RotateCounterclockwise => tab.update(cx, |tab, cx| tab.rotate(false, cx)),
+            CardCommand::Flip => tab.update(cx, |tab, cx| tab.flip(cx)),
             CardCommand::ToggleSidebar => self.toggle_card_sidebar(&ToggleCardSidebar, window, cx),
             CardCommand::Duplicate => self.duplicate_card(path, window, cx),
             CardCommand::Rename => {
@@ -95,6 +94,25 @@ impl Workspace {
     pub(super) fn flip_card(&mut self, _: &FlipCard, _: &mut Window, cx: &mut Context<Self>) {
         if let Some(tab) = self.active_card_tab() {
             tab.update(cx, |tab, cx| tab.flip(cx));
+        }
+    }
+
+    /// Turns the active card tab's preview a quarter clockwise.
+    pub(super) fn rotate_clockwise(&mut self, _: &RotateClockwise, _: &mut Window, cx: &mut Context<Self>) {
+        if let Some(tab) = self.active_card_tab() {
+            tab.update(cx, |tab, cx| tab.rotate(true, cx));
+        }
+    }
+
+    /// Turns the active card tab's preview a quarter counterclockwise.
+    pub(super) fn rotate_counterclockwise(
+        &mut self,
+        _: &RotateCounterclockwise,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(tab) = self.active_card_tab() {
+            tab.update(cx, |tab, cx| tab.rotate(false, cx));
         }
     }
 

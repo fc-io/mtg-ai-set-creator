@@ -80,7 +80,9 @@ every subcommand in [cli.md](cli.md).
   [card-format.md](card-format.md).
 - A Commands sidebar (`⌘⇧K`): the card's lints (modern templating, type
   line, P/T, costs, keywords; [set-format.md](set-format.md#lints)) with
-  one-click fixes that change only the field they fix; zoom; **Suggest
+  one-click fixes that change only the field they fix; rotate the preview
+  clockwise or counterclockwise (`⌥⌘→` / `⌥⌘←`) and show the back or
+  front side (`⌘⇧F`); **Suggest
   text for missing fields**, which asks the agent in one request for every
   blank field the card's layout and types call for, face by face
   ([agent.md](agent.md#suggest-text-for-missing-fields)); and agent quick

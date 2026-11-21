@@ -168,7 +168,9 @@ View
   ---
   Toggle Preview / TOML
   Toggle Card Sidebar
-  Flip Card
+  Show Back / Front Side
+  Rotate Card Clockwise
+  Rotate Card Counterclockwise
   Zoom In
   Zoom Out
   Actual Size

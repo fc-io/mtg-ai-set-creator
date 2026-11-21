@@ -189,7 +189,11 @@ pub static COMMANDS: &[Command] = &[
     command("View: Zoom Out", When::Zoomable, || Box::new(ZoomOut)).menu(ViewMenu, 80),
     command("View: Actual Size", When::Zoomable, || Box::new(ResetZoom)).menu(ViewMenu, 90),
     command("View: Toggle Card Sidebar", When::Card, || Box::new(ToggleCardSidebar)).menu(ViewMenu, 50),
-    command("View: Flip Card (front / back)", When::Card, || Box::new(FlipCard)).menu(ViewMenu, 60).label("Flip Card"),
+    command("View: Flip Card (front / back)", When::Card, || Box::new(FlipCard))
+        .menu(ViewMenu, 60)
+        .label("Show Back / Front Side"),
+    command("View: Rotate Card Clockwise", When::Card, || Box::new(RotateClockwise)).menu(ViewMenu, 62),
+    command("View: Rotate Card Counterclockwise", When::Card, || Box::new(RotateCounterclockwise)).menu(ViewMenu, 64),
     command("View: Toggle Project Panel", When::Always, || Box::new(ToggleLeftDock)).menu(ViewMenu, 20).separated(),
     command("View: Toggle Agent Panel", When::Always, || Box::new(ToggleRightDock)).menu(ViewMenu, 30),
     command("View: Next Tab", When::Always, || Box::new(ActivateNextTab)).menu(ViewMenu, 100).separated(),

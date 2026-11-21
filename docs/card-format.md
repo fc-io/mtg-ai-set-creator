@@ -162,7 +162,7 @@ toughness = "2"
 
 Each face that is a side of its own (double-faced cards and battles) is
 a separate image: the card tab's preview has a **⇋ Flip** button (and
-`⌘⇧F`, View ▸ Flip Card) to show the back; exports write the back as
+`⌘⇧F`, View ▸ Show Back / Front Side, the sidebar's Show back side) to show the back; exports write the back as
 `export/images/<back face>.png`. A flip card has one side; Flip turns
 its preview upside down. Case, leveler and prototype cards aren't drawn
 yet: a `layout` this app doesn't know is drawn as `normal` and linted

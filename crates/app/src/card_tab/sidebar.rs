@@ -1,6 +1,7 @@
 //! The card tab's sidebar, right of the preview, as Zed's panels look: the
-//! card's lints with their fixes ([`super::lints`]), the commands that
-//! work on the card, each with its shortcut, and the
+//! card's lints with their fixes ([`super::lints`]), the view's rotation
+//! and side, "Suggest text for missing fields", the agent's quick
+//! actions, and the
 //! versions of its art ([`super::art_versions`]) and its template part
 //! overrides ([`super::card_parts`]), for the face picked under "Face" on
 //! a card with more faces that have art. A click emits a
@@ -33,10 +34,12 @@ pub fn toggle(cx: &mut App) {
 /// What the sidebar asks the workspace to do with the tab's card.
 #[derive(Clone, Debug, PartialEq)]
 pub enum CardCommand {
-    ToggleView,
-    ZoomIn,
-    ZoomOut,
-    ResetZoom,
+    /// Turns the preview a quarter clockwise.
+    RotateClockwise,
+    /// Turns the preview a quarter counterclockwise.
+    RotateCounterclockwise,
+    /// Shows the other side of a double-faced card.
+    Flip,
     ToggleSidebar,
     /// Asks the agent for text for the card's missing fields
     /// ([`card::missing::missing_fields`]), in one request.
@@ -118,19 +121,24 @@ pub const AGENT_PROMPTS: [(&str, &str); 6] = [
 impl CardTab {
     pub(super) fn render_sidebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
+        let flip = match (self.has_back(), self.shows_back()) {
+            (true, false) => Row::new("Show back side", "⌘⇧F", CardCommand::Flip),
+            (true, true) => Row::new("Show front side", "⌘⇧F", CardCommand::Flip),
+            (false, _) if self.is_flip_layout() => {
+                Row::disabled("Show back side", "No back side: rotate it to read the other half")
+            }
+            (false, _) => Row::disabled("Show back side", "No back side"),
+        };
         let view = [
-            ("Show TOML", "⌘E", CardCommand::ToggleView),
-            ("Zoom in", "⌘+", CardCommand::ZoomIn),
-            ("Zoom out", "⌘−", CardCommand::ZoomOut),
-            ("Reset zoom", "⌘0", CardCommand::ResetZoom),
-            ("Hide sidebar", "⌘⇧K", CardCommand::ToggleSidebar),
+            Row::new("Rotate clockwise", "⌥⌘→", CardCommand::RotateClockwise),
+            Row::new("Rotate counterclockwise", "⌥⌘←", CardCommand::RotateCounterclockwise),
+            flip,
         ];
         let missing = self.card.as_ref().map_or(0, |card| card::missing::missing_fields(card).len());
         let card = [match missing {
             0 => Row::disabled("Suggest text for missing fields", "No missing fields"),
             n => Row::new("Suggest text for missing fields", format!("({n})"), CardCommand::SuggestMissing),
         }];
-        let view = view.map(|(label, keys, command)| Row::new(label, keys, command));
         let agent = AGENT_PROMPTS.map(|(label, prompt)| Row::new(label, "", CardCommand::Ask(prompt)));
         div()
             .id("card-sidebar")
@@ -151,7 +159,6 @@ impl CardTab {
             .children(self.render_face_switcher(cx))
             .child(self.render_art_versions(cx))
             .child(self.render_card_parts(cx))
-            .child(self.render_history(cx))
     }
 
     /// "Face": a button per face with art of its own (Front / Back for a

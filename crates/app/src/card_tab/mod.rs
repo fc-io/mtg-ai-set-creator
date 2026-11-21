@@ -22,12 +22,12 @@ use editor::render_code_editor;
 mod art_versions;
 mod card_parts;
 mod editor;
-mod history;
 mod history_view;
 mod lints;
 pub mod overlay;
 mod pick_order;
 mod pick_preview;
+pub mod rotation;
 pub mod sidebar;
 pub mod zoom;
 
@@ -72,6 +72,9 @@ pub struct CardTab {
     /// The side the preview shows: 0 the front, 1 a double-faced card's
     /// back ([`CardTab::flip`]).
     side: usize,
+    /// How far the preview is turned, in quarter turns clockwise
+    /// ([`rotation`]); the tab's own, not saved.
+    turns: u8,
     /// The face the sidebar's art versions and card parts are for, on a
     /// card whose faces aren't sides (a split card's halves); a
     /// double-faced card's follows [`Self::side`] ([`CardTab::sidebar_face`]).
@@ -143,6 +146,7 @@ impl CardTab {
             card: None,
             preview_card: None,
             side: 0,
+            turns: 0,
             art_face: 0,
             preview_task: None,
             parse_error: None,
@@ -410,6 +414,33 @@ impl CardTab {
         cx.notify();
     }
 
+    /// Whether the card has a back side to show: a double-faced card (not
+    /// a flip card, whose other half is the card upside down).
+    pub fn has_back(&self) -> bool {
+        self.is_card() && self.preview_card.as_ref().is_some_and(|card| card.sides() > 1)
+    }
+
+    /// Whether the preview shows the back side.
+    pub fn shows_back(&self) -> bool {
+        self.has_back() && self.side % self.sides() == 1
+    }
+
+    /// Whether the card is a flip card (Kamigawa's two halves).
+    pub fn is_flip_layout(&self) -> bool {
+        self.preview_card.as_ref().is_some_and(|card| card.card_layout() == card::CardLayout::Flip)
+    }
+
+    /// Turns the preview a quarter, clockwise or not (switching to the
+    /// preview if the TOML is showing).
+    pub fn rotate(&mut self, clockwise: bool, cx: &mut Context<Self>) {
+        if !self.is_card() {
+            return;
+        }
+        self.turns = if clockwise { rotation::clockwise(self.turns) } else { rotation::counterclockwise(self.turns) };
+        self.view = CardView::Preview;
+        cx.notify();
+    }
+
     /// The faces the sidebar switches between: those with art of their own
     /// ([`Card::face_wants_art`]); just the front for most cards.
     pub fn art_faces(&self) -> Vec<usize> {
@@ -533,15 +564,13 @@ impl CardTab {
                 })
                 .child(label)
         };
-        let root = self.project.read(cx).root.clone();
-        let relative = self.path.strip_prefix(&root).unwrap_or(&self.path).to_string_lossy().into_owned();
+        // Only problems show: the file saves itself, and the tab's title
+        // says which file it is.
         let status = match (&self.parse_error, &self.save) {
             _ if self.deleted => div().text_color(colors.error).child("Deleted outside the app — not saved"),
             (Some(err), _) => div().text_color(colors.error).child(format!("TOML error: {err}")),
             (None, SaveState::Failed(err)) => div().text_color(colors.error).child(format!("Couldn't save: {err}")),
-            (None, SaveState::Pending) => div().text_color(colors.text_muted).child("Saving…"),
-            (None, SaveState::Saved) if self.wrote => div().text_color(colors.text_placeholder).child("Saved"),
-            (None, SaveState::Saved) => div(),
+            (None, SaveState::Pending | SaveState::Saved) => div(),
         };
         div()
             .flex()
@@ -580,7 +609,6 @@ impl CardTab {
                     ))
                     .child(segment("view-history", "History", CardView::History, true)),
             )
-            .child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_muted).child(relative))
             .child(div().flex_1())
             .when(self.view == CardView::Sheet, |el| el.child(self.render_zoom_controls(cx)))
             .when(self.view == CardView::Preview && self.is_card() && self.sides() > 1, |el| {
@@ -636,7 +664,6 @@ impl CardTab {
                     .whitespace_nowrap()
                     .child(status),
             )
-            .child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child("⌘E"))
     }
 
     fn render_preview(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -651,8 +678,14 @@ impl CardTab {
                 let slot = format!("preview:{}", self.path.display());
                 let side = self.side % card.views();
                 let slot = format!("{slot}:{side}");
-                let image = crate::card_image::view_side(card, &set, &root, width, side, slot, window, cx);
-                overlay::wrap(image, card, side, &self.path, &root, width, window, cx)
+                if self.turns == 0 {
+                    let image = crate::card_image::view_side(card, &set, &root, width, side, slot, window, cx);
+                    overlay::wrap(image, card, side, &self.path, &root, width, window, cx)
+                } else {
+                    // The layout overlay is drawn upright only.
+                    let turns = self.turns;
+                    crate::card_image::view_side_turned(card, &set, &root, width, side, turns, slot, window, cx)
+                }
             }
             None => div()
                 .text_color(colors.text_muted)

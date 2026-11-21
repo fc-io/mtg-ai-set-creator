@@ -94,6 +94,18 @@ size on screen, centred, and scrolls when zoomed past the pane. The zoom
 shared by every card tab and changes neither the set overview nor
 exported images. The card is `card_render`'s image of it ("Card images"
 below), drawn again 150 ms after the last keystroke in the TOML view.
+Each card tab can turn its preview a quarter at a time (`⌥⌘→` / `⌥⌘←`,
+the sidebar's Rotate clockwise / counterclockwise; `card_tab/rotation.rs`):
+a card on its side is as wide as it was tall, at the same zoom, and fits
+the pane the same way. The turn is the tab's own and isn't saved; the
+image is turned in memory (`card_image/turn.rs`, GPUI draws images only
+upright), and the layout overlay is drawn upright only.
+
+The tab's toolbar has the Preview / TOML / History switch (`⌘E`), the
+side, zoom and "◨ Commands" on the right, and only problems besides: a
+TOML error, a failed write, or a file deleted outside the app (with its
+banner). The file's path and "Saved" aren't shown: the file saves itself
+("Saving" below), and the status bar says "<file> saved" after a write.
 
 ### The layout overlay
 
@@ -117,7 +129,10 @@ lists what `card::lint` finds in the card, worst first
 (`docs/set-format.md`, "Lints"); a lint with a fix has a button that
 applies it to the TOML, changing only the fields it names and keeping
 comments and the rest of the file (`card_tab/lints.rs`). Then it lists
-what can be done with the card, with shortcuts: the view and zoom;
+what can be done with the card, with shortcuts: under "View", Rotate
+clockwise (`⌥⌘→`), Rotate counterclockwise (`⌥⌘←`) and Show back side /
+Show front side (`⌘⇧F`; greyed out, "No back side", on a card with one
+side, and on a flip card, whose other half is read by rotating it);
 under "Card", **Suggest text for missing fields** with their count (greyed
 out, "No missing fields", when there are none; `docs/agent.md`); and agent
 quick actions (Fix lint issues, Write flavor text, Suggest art prompt,
@@ -126,7 +141,9 @@ agent panel. A lint about a blank field (no art prompt, no rules text, no
 P/T, loyalty or defense, a face with no name) has a "✦ Suggest" button
 that does the same. Duplicate, Rename, Move to Archive and Export as PNG
 (`export/images/<card>.png`) are in the file tree's context menu and the command
-palette (`⌘⇧P`), the set overview in the File menu (`⌘⇧O`). Under
+palette (`⌘⇧P`), the set overview in the File menu (`⌘⇧O`); Show TOML,
+zoom and hiding the sidebar are in the toolbar, the View menu and their
+keys. Under
 them, "Art versions" shows every version of the card's art (the images
 in `art/` matching its name, `card::art_versions`) as a thumbnail; a
 click shows it (only the `art` line changes), each tile's "print" box
@@ -135,9 +152,8 @@ current art to the next number, and new files show as the watcher sees
 them.
 "Generate art" and "Generate 4" draw new versions with the art backend
 named under them (`docs/art.md`), shown as pulsing tiles until they
-arrive. "History" lists the card's last 8 versions in the set's history
-("History" below); a click opens that version in the tab's History view.
-The tab
+arrive. The card's history is its tab's History view (and File ▸
+History…, `⌘Y`). The tab
 emits a `CardCommand` and the workspace carries it out
 (`workspace/card_commands.rs`).
 
@@ -291,10 +307,10 @@ crates/
     │   ├── mod.rs       its state, preview and toolbar
     │   ├── sidebar.rs   the commands sidebar and CardCommand
     │   ├── lints.rs     the sidebar's lints and their fix buttons
-    │   ├── history.rs   the sidebar's History section
     │   ├── history_view.rs the History view: versions, diff, restore
     │   ├── pick_order.rs pickorder.toml's List view: rows, drag, counts, settings
     │   ├── zoom.rs      the preview's shared zoom
+    │   ├── rotation.rs  the preview's quarter turns, per tab
     │   ├── overlay.rs   the layout overlay over the preview
     │   └── editor.rs    the TOML view
     ├── card_image/      cards on screen: card_render images, cached
@@ -457,8 +473,7 @@ Preview and TOML: the file's versions, newest first (50 at a time, "Show
 one's line diff against the text now (`card::diff`, `similar`'s Myers
 diff, three lines of context, the rest folded: red "−" lines are the
 version's, green "+" the text now's); and "Restore this version", which
-writes it through the tab ("Restore cards/x.toml from <id>"). The
-card sidebar's "History" lists the last 8 and opens them there. File ▸
+writes it through the tab ("Restore cards/x.toml from <id>"). File ▸
 History… (`⌘Y`, `history_timeline.rs`) lists the whole set's commits
 (100 at a time) with the files each changed (`A`/`M`/`D`); a click on a
 text file opens it on its History view at that version. Restoring and
