@@ -23,6 +23,14 @@ bleed_mm = 0        # printed past the cut line: 0, 1 or 3
 crop_marks = true
 gap_mm = 0          # between cards
 backs = false       # a page of card backs (back.png) after each page
+
+[limited]           # copies per rarity for "Limited default"
+mythic = 1
+rare = 1
+uncommon = 2
+common = 6
+special = 1
+basic_land = 0
 ```
 
 ## `cards`
@@ -57,7 +65,9 @@ Without `pickorder.toml` the order is every card in `cards/` by file name,
   should too), and when the Pick Order tab is opened (`⌘⇧R`, the
   overview's "Pick order", File → Pick Order) for a set without one;
 - **Reset to default (4× by name)** in the Pick Order tab writes the
-  default list again (the `[print]` settings stay).
+  default list again (the `[print]` settings stay);
+- **Limited default (1R · 2U · 6C)** writes the limited default (below),
+  after a bar in the tab has shown what it comes to.
 
 While the app is open it keeps the list current, editing only the
 `cards` items and keeping the rest of the file (comments, spacing,
@@ -78,8 +88,8 @@ toolbar switches between three views (`⌘E` goes round them):
 
 - **List**: one row per item with a thumbnail, rarity, − / + for the count
   and move buttons; drag a row to move it. Above it, the totals, the
-  `[print]` settings and the buttons (Reset to default, Remove missing,
-  Add unlisted, Print…).
+  `[print]` settings and the buttons (Reset to default, Limited default,
+  Remove missing, Add unlisted, Print…).
 - **Print preview**: the cards as Print… lays them out, page by page
   (`print::layout`: 9 a page, 3 × 3 row by row, each item `count` times,
   items with 0 copies or no readable card left out, as in the PDF), on
@@ -99,6 +109,75 @@ toolbar switches between three views (`⌘E` goes round them):
 Every change in the List or the Print preview edits the file's `cards`
 items the same way, keeping comments, and saves itself. Both views follow
 the file when it changes on disk and redraw cards when their files change.
+
+## The limited default
+
+**Limited default** (the Pick Order tab, or
+`mtg-ai-set-creator pickorder <set-dir> --limited`) makes the list a
+draft pool shaped like a real booster print run: every rare and mythic
+once, every uncommon 2×, every common 6×, basic lands 0, special cards
+once. The multipliers are the `[limited]` table's (added to the file
+with the defaults the first time, so they can be changed; each is 0–999).
+
+- **Order** (it is also the pick order): mythics, rares, uncommons,
+  commons, special, then basic lands; within each, white, blue, black,
+  red, green, multicolour, colourless, lands (by mana cost, as the
+  overview groups them), then name. Card files that don't read go last
+  with 0 copies.
+- **Mythics** count as rares (1): a pool can't hold half a copy.
+- **Basic lands** (type line `Basic … Land`) get `basic_land` copies, 0 by
+  default: limited events and cube boxes supply basics apart from the
+  pool, and printing five land types × 15 of each would dwarf a small
+  set. They stay listed (0 copies, not printed). Non-basic lands go by
+  their rarity.
+- Comments on cards that stay are kept; items of cards that no longer
+  have a file are dropped; `[print]` is untouched.
+- Before it replaces the list, the tab shows the result: cards (and how
+  many are printed), copies, pages of 9, the empty slots on the last page
+  and the counts now. Nothing is padded to fill the last page; raise a
+  card's count by hand for that.
+
+A typical play-booster set (81 C, 100 U, 60 R, 20 M, 5 basics) comes to
+80 + 200 + 486 = 766 copies, 86 pages (8 slots spare); the sample set to
+27 copies on 3 pages.
+
+### Why 1 · 2 · 6: booster collation
+
+How often one particular card of each rarity is opened, relative to one
+particular rare. Rares and mythics share one slot, printed on a sheet with
+two of each rare to one of each mythic, so a mythic shows up in
+M ÷ (2R + M) of packs (about 1 in 8 or 1 in 7) and each mythic half as
+often as each rare. Per card and pack: common = commons per pack ÷ C,
+uncommon = 3 ÷ U, rare = (1 − mythic share) ÷ R.
+
+| Era, example | Pack | Set (C / U / R / M) | Mythic | Common | Uncommon | Rare | Mythic |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Draft booster 2016, Kaladesh | 10 C, 3 U, 1 R/M, 1 land | 101 / 80 / 53 / 15 | 1 in 8.1 | 6.0× | 2.3× | 1 | 0.5× |
+| Draft booster 2022, Dominaria United | 10 C, 3 U, 1 R/M, 1 land | 101 / 80 / 60 / 20 | 1 in 7 | 6.9× | 2.6× | 1 | 0.5× |
+| Play booster 2024+, Bloomburrow (MKM, DSK alike) | ~7 C (6 + 1 common-or-List), 3 U, 1 R/M, + wildcard, foil, land, token | 81 / 100 / 60 / 20 | 1 in 7 | 6.0× | 2.1× | 1 | 0.5× |
+
+Play boosters' wildcard and foil slots (any rarity) add a little of each
+rarity on top and are left out. Counting packs instead of cards (one
+rare-or-mythic per pack, so packs = R + M): Kaladesh needs 2.6 copies of
+each uncommon and 6.7 of each common per pack's rare, Dominaria United
+3.0 and 7.9, Bloomburrow 2.4 and 6.9.
+
+So per card a common is 6–7× a rare in every era and an uncommon 2–2.6×;
+mythics would be 0.5× but can't go below 1. The default rounds to the
+nearest whole numbers that match today's play boosters exactly (2.1 → 2,
+6.0 → 6) and stay within the draft-booster range: **1 · 2 · 6**. For a pool
+to be cut into packs of the draft-booster era, `uncommon = 3`,
+`common = 7` is closer.
+
+Sources: Wizards of the Coast, "Collecting Bloomburrow" (set counts 81 /
+100 / 60 / 20, Play Booster contents: 6–7 commons, 3 uncommons, a
+wildcard, a rare or mythic, a foil, a land, a token or art card, 1.5% of
+packs a List card in place of a common); Scryfall set data (rarity counts
+of Kaladesh, Dominaria United, Murders at Karlov Manor, Duskmourn,
+Foundations, whose counts of 90–91 commons include cards beyond the
+main common sheet, so they were left out of the table); draft-booster contents (10 commons, 3 uncommons, a rare or mythic
+"in about 1 in 8 packs", a basic land) as Wizards' release notes gave them
+until 2023.
 
 ## `[print]`
 
@@ -136,3 +215,11 @@ mtg-ai-set-creator print <set-dir> [--paper a4|letter] [--bleed mm] [--gap mm] \
 
 Flags override the file's `[print]` settings. It prints the summary, then
 the PDF's path and size.
+
+```bash
+mtg-ai-set-creator pickorder <set-dir> [--limited | --default] [--dry-run]
+```
+
+`--limited` writes the limited default, `--default` the 4×-by-name list,
+as the tab's buttons do (`--dry-run` prints the file instead of writing
+it); with neither it prints the cards, copies and pages the file has.

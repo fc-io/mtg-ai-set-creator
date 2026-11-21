@@ -380,6 +380,11 @@ mtg-ai-set-creator print <set-dir> [--paper a4|letter] [--bleed mm] [--gap mm] \
   [--crop-marks | --no-crop-marks] [--backs] [--out file.pdf]
 ```
 
+`mtg-ai-set-creator pickorder <set-dir> [--limited | --default] [--dry-run]`
+rewrites `pickorder.toml`'s list as the Pick Order tab's Limited default
+or Reset to default does (`card::pickorder::limited`), or with neither flag
+prints its cards, copies and pages.
+
 `print` (and Print…, `⌘P`, in the app) writes the set's cards in pick
 order, each `count` times, 9 to an A4 or US Letter page at 63 × 88 mm
 (`crates/print`; the order, counts and settings: `docs/pickorder.md`).

@@ -24,7 +24,9 @@ note what's left of it.
   evergreen pairs, and "Fill skeleton gaps" in rounds past five cards.
 - Printing follow-ups: the pick order's print preview drags one item at
   a time (no multi-select) and doesn't scroll by itself while dragging
-  near the pane's edge; use the pick order in a
+  near the pane's edge; cards added to a set after a Limited default are
+  still appended with 4 copies (they could get their rarity's
+  `[limited]` count); use the pick order in a
   booster/draft tool if one comes; a 2-up/4-up or poker-size option; CMYK
   or an ICC profile for print shops.
 - Art follow-ups: try the OpenAI and fal.ai backends with real keys (the

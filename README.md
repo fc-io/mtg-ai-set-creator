@@ -107,7 +107,12 @@ follows them as they change.
 - The Pick Order tab (`⌘⇧R`, the overview's "Pick order", or the file in
   the tree) lists the cards with thumbnails: drag to reorder (or move
   buttons), − / + for copies, paper, bleed, gap, crop marks and card
-  backs, Reset to default. Its **Print preview** shows the pages as they
+  backs, Reset to default, and **Limited default (1R · 2U · 6C)**: every
+  rare and mythic once, uncommons 2×, commons 6×, basic lands 0, ordered
+  mythic → rare → uncommon → common (multipliers in `[limited]`, shown
+  with the copies and pages before it replaces the list; also
+  `mtg-ai-set-creator pickorder <set-dir> --limited|--default`). Its
+  **Print preview** shows the pages as they
   print (9-up, each card `count` times, without paper or bleed): drag a
   card to move it with all its copies, hover for its name, count and
   − / +, click to open it. `⌘E` goes List → Print preview → TOML.
