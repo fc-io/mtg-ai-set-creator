@@ -104,7 +104,7 @@ fn feature_enabled(list: &str, feature: &str) -> bool {
 fn codex_home() -> PathBuf {
     std::env::var_os("CODEX_HOME")
         .map(PathBuf::from)
-        .unwrap_or_else(|| std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default().join(".codex"))
+        .unwrap_or_else(|| dirs::home_dir().unwrap_or_default().join(".codex"))
 }
 
 /// The shape to ask for: the image tool draws 3:2, 2:3 or square.

@@ -61,19 +61,7 @@ impl CodexCliBackend {
 }
 
 pub(crate) fn find_codex() -> Option<PathBuf> {
-    if let Some(bin) = std::env::var_os("MTG_CODEX_BIN") {
-        return Some(PathBuf::from(bin)).filter(|bin| bin.is_file());
-    }
-    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
-    std::env::var_os("PATH")
-        .map(|path| std::env::split_paths(&path).map(|dir| dir.join("codex")).collect())
-        .unwrap_or_else(Vec::new)
-        .into_iter()
-        .chain(KNOWN_PLACES.iter().map(|place| match place.strip_prefix("~/") {
-            Some(rest) => home.join(rest),
-            None => PathBuf::from(place),
-        }))
-        .find(|bin| bin.is_file())
+    crate::find_bin::find("MTG_CODEX_BIN", "codex", &KNOWN_PLACES)
 }
 
 impl AgentBackend for CodexCliBackend {
@@ -119,9 +107,7 @@ const DISABLED_FEATURES: [&str; 9] = [
 /// else `~/.codex/config.toml`), so each can be turned off: `-c
 /// mcp_servers={}` merges with the config instead of replacing it.
 pub(crate) fn configured_mcp_servers() -> Vec<String> {
-    let home = std::env::var_os("CODEX_HOME").map(PathBuf::from).or_else(|| {
-        std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".codex"))
-    });
+    let home = std::env::var_os("CODEX_HOME").map(PathBuf::from).or_else(|| dirs::home_dir().map(|home| home.join(".codex")));
     let Some(text) = home.and_then(|home| std::fs::read_to_string(home.join("config.toml")).ok())
     else {
         return Vec::new();

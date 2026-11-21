@@ -10,8 +10,7 @@ use std::path::PathBuf;
 /// The keys file.
 pub fn keys_file() -> Option<PathBuf> {
     std::env::var_os("MTG_KEYS_FILE").map(PathBuf::from).or_else(|| {
-        std::env::var_os("HOME")
-            .map(|home| PathBuf::from(home).join(".config/mtg-ai-set-creator/keys.env"))
+        dirs::home_dir().map(|home| home.join(".config/mtg-ai-set-creator/keys.env"))
     })
 }
 

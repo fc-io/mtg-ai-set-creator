@@ -51,19 +51,7 @@ impl MfluxBackend {
 }
 
 fn find() -> Option<PathBuf> {
-    if let Some(bin) = std::env::var_os("MTG_MFLUX_BIN") {
-        return Some(PathBuf::from(bin)).filter(|bin| bin.is_file());
-    }
-    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
-    std::env::var_os("PATH")
-        .map(|path| std::env::split_paths(&path).map(|dir| dir.join("mflux-generate")).collect())
-        .unwrap_or_else(Vec::new)
-        .into_iter()
-        .chain(KNOWN_PLACES.iter().map(|place| match place.strip_prefix("~/") {
-            Some(rest) => home.join(rest),
-            None => PathBuf::from(place),
-        }))
-        .find(|bin| bin.is_file())
+    crate::find_bin::find("MTG_MFLUX_BIN", "mflux-generate", &KNOWN_PLACES)
 }
 
 /// The arguments for one image.

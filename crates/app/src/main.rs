@@ -18,6 +18,7 @@ mod archive_view;
 mod art_cli;
 mod card_image;
 mod card_tab;
+mod find_bin;
 mod history_timeline;
 mod live_image;
 mod menus;
