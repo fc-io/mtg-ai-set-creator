@@ -33,7 +33,9 @@ note what's left of it.
   near the pane's edge; cards added to a set after a Limited default are
   still appended with 4 copies (they could get their rarity's
   `[limited]` count); use the pick order in a
-  booster/draft tool if one comes; a 2-up/4-up or poker-size option; CMYK
+  booster/draft tool if one comes; print sheets could split commons into
+  two runs by colour (as C1/C2 sets do: three colours alternating in one,
+  two in the other) or deal ready-made packs; a 2-up/4-up or poker-size option; CMYK
   or an ICC profile for print shops.
 - Art matching follow-ups: names whose key is empty (all non-ASCII) or
   that share a key match nothing better than a lint; `art/` subfolders

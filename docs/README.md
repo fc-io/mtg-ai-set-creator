@@ -24,6 +24,8 @@ Installing and running: the [README](../README.md).
   and lints
 - [pickorder.md](pickorder.md): `pickorder.toml`, the Pick Order tab, the
   limited default and the print PDF
+- [print-sheets.md](print-sheets.md): how booster sets were printed and
+  collated, and the "sheets" print order modelled on it
 - [templates.md](templates.md): card templates: the folder, every file,
   making your own frame
 

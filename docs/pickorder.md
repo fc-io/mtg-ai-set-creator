@@ -4,8 +4,9 @@
 
 - the **pick order** for limited: the cards from the best pick to the
   worst, as a drafter (or a bot) should take them;
-- **what to print**: the PDF from Print… (`⌘P`) has the cards in exactly
-  this order, each as many times as its count.
+- **what to print**: the PDF from Print… (`⌘P`) has each card as many
+  times as its count, in this order or, with `[print] order = "sheets"`,
+  laid out like a booster print run ([print-sheets.md](print-sheets.md)).
 
 ```toml
 # Pick order for limited (best pick first) and the order cards are printed in.
@@ -23,6 +24,8 @@ bleed_mm = 0        # printed past the cut line: 0, 1 or 3
 crop_marks = true
 gap_mm = 0          # between cards
 backs = false       # a page of card backs (back.png) after each page
+order = "sheets"    # "pick" (this list's order) or "sheets" (print runs)
+seed = 36591        # shuffles "sheets"
 
 [limited]           # copies per rarity for "Limited default"
 mythic = 1
@@ -40,8 +43,8 @@ in `cards/` without `.toml` (`counterspell` for `cards/counterspell.toml`).
 Also read: `"4x counterspell"`, `"counterspell"` (4 copies) and
 `"4 counterspell.toml"`; the app writes `"4 counterspell"`.
 
-- Order matters: the first item is the first pick and the first card
-  printed.
+- Order matters: the first item is the first pick (and, with
+  `order = "pick"`, the first card printed).
 - `0` copies keeps a card in the pick order without printing it.
 - A card listed twice counts once (the first); the rest are reported.
 - A listed card with no file is reported as missing and skipped when
@@ -65,9 +68,11 @@ Without `pickorder.toml` the order is every card in `cards/` by file name,
   should too), and when the Pick Order tab is opened (`⌘⇧R`, the
   overview's "Pick order", File → Pick Order) for a set without one;
 - **Reset to default (4× by name)** in the Pick Order tab writes the
-  default list again (the `[print]` settings stay);
+  default list again and prints it in that order (`order = "pick"`; the
+  other `[print]` settings stay);
 - **Limited default (1R · 2U · 6C)** writes the limited default (below),
-  after a bar in the tab has shown what it comes to.
+  after a bar in the tab has shown what it comes to, and prints it in
+  print sheets with a new seed.
 
 While the app is open it keeps the list current, editing only the
 `cards` items and keeping the rest of the file (comments, spacing,
@@ -89,19 +94,23 @@ toolbar switches between three views (`⌘E` goes round them):
 - **List**: one row per item with a thumbnail, rarity, − / + for the count
   and move buttons; drag a row to move it. Above it, the totals, the
   `[print]` settings and the buttons (Reset to default, Limited default,
-  Remove missing, Add unlisted, Print…).
+  Remove missing, Add unlisted, Print…). **Print order** switches between
+  Pick order and Print sheets (`[print] order`); with print sheets,
+  **Reshuffle (seed …)** writes a new seed.
 - **Print preview**: the cards as Print… lays them out, page by page
-  (`print::layout`: 9 a page, 3 × 3 row by row, each item `count` times,
+  (`print::layout`: 9 a page, 3 × 3 row by row, each item `count` times
+  in the print order, `card::pickorder::sheets::sequence`, as the PDF,
   its copies cycling through the card's printed art versions as in the
   PDF,
   items with 0 copies or no readable card left out, as in the PDF), on
   the app's background without paper, bleed or crop marks; each page is
   labelled "Page 1 of 4 · A4", and the gap between cards follows
   `gap_mm`. Pages wrap side by side when the pane is wide enough.
-  - Drag a card onto another: its item, with all its copies, moves before
+  - In the pick order, drag a card onto another: its item, with all its copies, moves before
     that card's item (dropped on the left half of a copy) or after it
     (the right half); a line shows where it lands, at the start or end of
-    that item's copies. The pages reflow when it is dropped.
+    that item's copies. The pages reflow when it is dropped. Print sheets
+    are generated from the counts and seed, so their cards don't drag.
   - Hover a card for its name and count, with − and + for the count.
   - Click a card to open its tab.
   - `⌘+` / `⌘−` / `⌘0` zoom it (its own zoom, apart from the card
@@ -133,7 +142,10 @@ with the defaults the first time, so they can be changed; each is 0–999).
   set. They stay listed (0 copies, not printed). Non-basic lands go by
   their rarity.
 - Comments on cards that stay are kept; items of cards that no longer
-  have a file are dropped; `[print]` is untouched.
+  have a file are dropped; `[print]` keeps its settings, with
+  `order = "sheets"` and a new `seed`: the pool prints as rarity runs
+  striped by colour, ready to be cut and dealt into packs
+  ([print-sheets.md](print-sheets.md)).
 - Before it replaces the list, the tab shows the result: cards (and how
   many are printed), copies, pages of 9, the empty slots on the last page
   and the counts now. Nothing is padded to fill the last page; raise a
@@ -189,6 +201,8 @@ until 2023.
 | `bleed_mm` | `0` | How far each card's image runs past its cut line, 0–5 mm (1 or 3 are usual). The card's edge pixels are extended outward and its rounded corners filled with its border colour. Between cards, bleed is cut back to half the gap, so cards never overlap; with no gap only the sheet's outer edges get it. |
 | `crop_marks` | `true` | Thin lines in the margins on every cut line, for a guillotine or a ruler and knife. |
 | `gap_mm` | `0` | Space between cards, 0–10 mm. |
+| `order` | `"pick"` | The order copies print in: `"pick"`, the list's order with each card's copies together, or `"sheets"`, print runs by rarity (rares and mythics, uncommons, commons) striped by colour with copies spread apart ([print-sheets.md](print-sheets.md)). |
+| `seed` | `0` | What `"sheets"` shuffles by: any whole number; the same seed always gives the same order. Written when `order = "sheets"` (Limited default and Reshuffle write a new one). |
 | `backs` | `false` | After each page of fronts, a page of backs, mirrored left to right so they line up when printed double-sided, flipped on the long edge. The back is `back.png` (or `.jpg`) in the set's `assets/` or `template/` folder or its root. Without one, no backs are printed and the summary says so. |
 
 Unknown keys and invalid values are reported and the default is used.
@@ -201,7 +215,8 @@ a summary (cards, pages, what is skipped) and then writes
 prints with the system dialog — print at **100% / actual size**, not
 "scale to fit".
 
-- 9 cards a page, 3 × 3, centred, each exactly 63 × 88 mm.
+- 9 cards a page, 3 × 3, centred, each exactly 63 × 88 mm, row by row
+  in the print order (`[print] order`).
 - The cards are `card_render`'s 1488 × 2078 renders, about 600 dpi at that
   size, embedded once per card and art version (copies reuse the image)
   as JPEG at quality 92.
@@ -216,16 +231,19 @@ From the command line:
 
 ```bash
 mtg-ai-set-creator print <set-dir> [--paper a4|letter] [--bleed mm] [--gap mm] \
-  [--crop-marks | --no-crop-marks] [--backs] [--out file.pdf]
+  [--crop-marks | --no-crop-marks] [--backs] [--order pick|sheets] [--seed n] [--out file.pdf]
 ```
 
-Flags override the file's `[print]` settings. It prints the summary, then
+Flags override the file's `[print]` settings (`--seed` implies
+`--order sheets`). It prints the summary, then
 the PDF's path and size.
 
 ```bash
 mtg-ai-set-creator pickorder <set-dir> [--limited | --default] [--dry-run]
 ```
 
-`--limited` writes the limited default, `--default` the 4×-by-name list,
-as the tab's buttons do (`--dry-run` prints the file instead of writing
-it); with neither it prints the cards, copies and pages the file has.
+`--limited` writes the limited default (and print sheets with a new
+seed), `--default` the 4×-by-name list (printed in that order), as the
+tab's buttons do (`--dry-run` prints the file instead of writing
+it); with neither it prints the cards, copies and pages the file has,
+and its print order.

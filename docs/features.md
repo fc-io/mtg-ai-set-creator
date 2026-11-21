@@ -158,10 +158,15 @@ every subcommand in [cli.md](cli.md).
   buttons), − / + for copies, paper, bleed, gap, crop marks and card
   backs, Reset to default, and **Limited default (1R · 2U · 6C)**: every
   rare and mythic once, uncommons 2×, commons 6×, basic lands 0, ordered
-  mythic → rare → uncommon → common (multipliers in `[limited]`).
+  mythic → rare → uncommon → common (multipliers in `[limited]`), printed
+  in **print sheets**: rarity runs striped by colour, copies spread apart,
+  like a booster print run, from a seed (**Reshuffle** for another; the
+  **Print order** toggle switches back to the list's order;
+  [print-sheets.md](print-sheets.md)).
 - Its **Print preview** shows the pages as they print (9-up, each card
-  `count` times, without paper or bleed): drag a card to move it with all
-  its copies, hover for its name, count and − / +, click to open it. `⌘E`
+  `count` times in the print order, without paper or bleed): in the pick
+  order drag a card to move it with all its copies; hover for its name,
+  count and − / +, click to open it. `⌘E`
   goes List → Print preview → TOML.
 - Print… (`⌘P`) writes a print-ready PDF in exactly that order and count:
   9 cards a page on A4 or US Letter at exactly 63 × 88 mm, from 600 dpi
