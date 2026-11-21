@@ -174,3 +174,23 @@ fn a_new_sets_empty_list_takes_its_first_cards() {
     let text = sync(&empty, &names(&["first"])).unwrap();
     assert!(text.contains("cards = [\n  \"4 first\",\n]\n"), "{text}");
 }
+
+#[test]
+fn moving_an_item_before_another() {
+    let cards = |entries: &[Entry]| entries.iter().map(|e| e.card.as_str()).collect::<Vec<_>>().join(" ");
+    let start: Vec<Entry> = ["a", "b", "c", "d"].iter().map(|c| Entry::new(*c, 2)).collect();
+    let moved = |from, before| {
+        let mut entries = start.clone();
+        let changed = move_before(&mut entries, from, before);
+        (changed, cards(&entries))
+    };
+    assert_eq!(moved(0, 2), (true, "b a c d".into()));
+    assert_eq!(moved(0, 4), (true, "b c d a".into()));
+    assert_eq!(moved(3, 0), (true, "d a b c".into()));
+    assert_eq!(moved(2, 1), (true, "a c b d".into()));
+    // Before itself or the next item: where it is already.
+    assert_eq!(moved(1, 1), (false, "a b c d".into()));
+    assert_eq!(moved(1, 2), (false, "a b c d".into()));
+    assert_eq!(moved(9, 0), (false, "a b c d".into()));
+    assert_eq!(moved(0, 9), (false, "a b c d".into()));
+}

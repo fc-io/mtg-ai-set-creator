@@ -390,6 +390,18 @@ pub fn edit(text: &str, change: impl FnOnce(&mut Vec<Entry>)) -> Result<String, 
     edit_renaming(text, &[], change)
 }
 
+/// Moves the item at `from` so it comes just before the item now at
+/// `before` (`entries.len()` for the end), as a drop between two items
+/// does. Whether the order changed.
+pub fn move_before(entries: &mut Vec<Entry>, from: usize, before: usize) -> bool {
+    if from >= entries.len() || before > entries.len() || before == from || before == from + 1 {
+        return false;
+    }
+    let entry = entries.remove(from);
+    entries.insert(if before > from { before - 1 } else { before }, entry);
+    true
+}
+
 fn edit_renaming(
     text: &str,
     renames: &[(&str, &str)],

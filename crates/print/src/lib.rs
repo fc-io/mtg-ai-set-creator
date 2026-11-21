@@ -63,11 +63,7 @@ impl Plan {
 
     /// The cards in print order, one per copy.
     pub fn slots(&self) -> Vec<usize> {
-        self.cards
-            .iter()
-            .enumerate()
-            .flat_map(|(ix, card)| std::iter::repeat_n(ix, card.count as usize))
-            .collect()
+        layout::slots(self.cards.iter().map(|card| card.count))
     }
 
     /// The summary shown before writing: one line of numbers, then what is

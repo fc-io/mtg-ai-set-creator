@@ -56,7 +56,7 @@ pub(crate) fn write(plan: &Plan, sheet: &Sheet, images: &[Jpeg], back: Option<&V
     let back_id = back.map(|_| ids.next());
 
     let slots = plan.slots();
-    let fronts: Vec<&[usize]> = slots.chunks(crate::layout::PER_PAGE).collect();
+    let fronts = crate::layout::pages(&slots);
     let total_pages = plan.pages();
     let (page_w, page_h) = (mm_to_pt(sheet.page_w), mm_to_pt(sheet.page_h));
     // From millimetres down from the top to points up from the bottom.
