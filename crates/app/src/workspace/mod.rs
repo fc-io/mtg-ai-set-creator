@@ -261,6 +261,7 @@ impl Workspace {
                     this.open_path(path, window, cx)
                 }
                 OverviewEvent::Renumber => this.renumber_cards(window, cx),
+                OverviewEvent::FillGaps => this.fill_skeleton_gaps(window, cx),
             },
         ));
         let at = if self.tabs.is_empty() { 0 } else { self.active + 1 };
@@ -300,6 +301,31 @@ impl Workspace {
             changed += 1;
         }
         self.notice = Some(format!("Renumbered {changed} of {} cards", cards.len()).into());
+        cx.notify();
+    }
+
+    /// Asks the agent for new cards for the set's biggest skeleton gaps.
+    fn fill_skeleton_gaps(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.write_all(cx);
+        let cards = SetOverview::read_cards(&self.root(cx));
+        let set = self.project.read(cx).set.clone();
+        let report = card::design::Report::of(&set, cards.iter().map(|(_, card)| card));
+        let gaps = report.gaps();
+        let missing: i64 = gaps.iter().map(|gap| gap.missing().max(0)).sum();
+        if missing == 0 {
+            self.notice = Some("The skeleton has no gaps".into());
+            cx.notify();
+            return;
+        }
+        let count = missing.clamp(1, 5);
+        let prompt = format!(
+            "Fill skeleton gaps: propose {count} new cards for the biggest gaps between the set and its targets, \
+             as create_card actions. Fit the set's archetypes (tag each card's `archetype`), the colour pie and \
+             New World Order at common. The biggest gaps:\n{}",
+            card::design::gap_summary(&gaps, 8)
+        );
+        self.right_open = true;
+        self.agent.update(cx, |agent, cx| agent.ask(&prompt, window, cx));
         cx.notify();
     }
 

@@ -52,9 +52,15 @@ follows them as they change.
 
 **Set overview** (`⌘⇧O`)
 
-- Card count, colours, rarities, mana curve, creatures against the rest,
-  and every card in collector-number order. "Renumber cards" numbers them
-  by colour, then type, then name.
+- Card count, rarities, colours, mana curve and creatures at common
+  against the set's targets (`[targets]` in `set.toml`), each marked under,
+  on or over target.
+- A colour × rarity skeleton with empty slots highlighted, each colour's
+  common curve, the draft archetypes (signpost uncommon, commons tagged)
+  and every card's lints.
+- Every card in collector-number order, badged with its lints.
+  "Renumber cards" numbers them by colour, then type, then name; "✦ Fill
+  skeleton gaps" asks the agent for cards for the biggest gaps.
 
 ![The set overview](docs/screenshots/overview.jpg)
 

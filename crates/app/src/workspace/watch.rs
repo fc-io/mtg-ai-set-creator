@@ -114,7 +114,9 @@ impl Workspace {
                         cx.notify();
                     }
                 }),
-                TabItem::Overview(overview) => overview.update(cx, |overview, cx| overview.reload(cx)),
+                TabItem::Overview(overview) => {
+                    overview.update(cx, |overview, cx| overview.files_changed(&paths, cx))
+                }
                 TabItem::Image(_) => {}
             }
         }

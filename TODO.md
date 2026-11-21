@@ -38,9 +38,6 @@ note what's left of it.
     open tab;
   - the card fills only half the pane at 100%;
   - raw `{2}{G}` in agent replies instead of mana symbols;
-  - the overview's Types box wraps onto a row of its own;
-  - the black dot in the overview's colour legend is invisible on the
-    dark theme;
   - overlay labels overlap in the layout overlay;
   - small `{T}`/`{C}` symbols on Sol Ring;
   - flavor-text attribution (`—Name`) not right-aligned.

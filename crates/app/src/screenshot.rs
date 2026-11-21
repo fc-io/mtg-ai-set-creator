@@ -9,6 +9,7 @@
 //! - `down:<XxY>` / `up:<XxY>` press and release the left button,
 //! - `drag:<XxY>` moves to the point in steps with the left button pressed,
 //! - `click:<XxY>`, `rclick:<XxY>`, `mclick:<XxY>` click a button,
+//! - `scroll:<dy>` scrolls by `dy` points at the mouse (negative: down),
 //! - `shot:<path.png>` renders the current frame offscreen and saves it,
 //! - `open:<path>` opens a file of the project, relative to its folder,
 //! - `type:<text>` types text into the focused input, `_` pressing enter,
@@ -102,6 +103,16 @@ pub fn run_script(
                         window.dispatch_keystroke(keystroke, cx);
                     })
                     .ok();
+                }
+                ("scroll", _) => {
+                    let dy: f32 = arg.parse().unwrap_or(-300.);
+                    let event = ScrollWheelEvent {
+                        position: cursor,
+                        delta: ScrollDelta::Pixels(point(px(0.), px(dy))),
+                        modifiers: Modifiers::default(),
+                        touch_phase: TouchPhase::Moved,
+                    };
+                    dispatch(window, event.to_platform_input(), cx);
                 }
                 ("move", Some(to)) => {
                     dispatch(window, mouse_move(to, None), cx);

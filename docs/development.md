@@ -84,9 +84,24 @@ not the card; Delete closes the tab and moves the file to the Trash.
 ### The set overview
 
 The overview tab shows the set's name, code and description, its numbers
-(card count, colours, rarities, the mana curve of non-land cards, creatures
-against the rest) and every card, small, in collector-number order; a click
-opens the card. It follows the files as they change. "Edit set.toml" opens
+against the set's targets (`docs/set-format.md`): card count, rarities,
+colours, the mana curve of non-land cards and creatures at common, each
+marked ▼ under, ✓ on or ▲ over target. Under them: the **skeleton**, a
+colour × rarity grid of counts against targets (empty slots outlined in
+red), each colour's **common curve** against its target, the
+**archetypes** (a signpost uncommon? how many commons tagged?) and every
+card's **lints**; then every card, small, in collector-number order,
+badged with its lint count in the worst lint's colour; a click on a card
+or a lint opens the card. "✦ Fill skeleton gaps" asks the agent for up to
+five cards for the biggest gaps.
+
+It follows the files as they change, incrementally: the overview keeps
+every card parsed and linted (`set_overview/mod.rs`), and the watcher's
+paths go to `SetOverview::files_changed`, which reads and lints only the
+card files named, on a background thread; a change to `cards/` itself
+reads the whole set. Reads carry a generation, so a slow older read never
+overwrites a newer one. The numbers (`card::design::Report`) are worked
+out again from the cache, which is cheap. "Edit set.toml" opens
 the set's TOML, and "Renumber cards" numbers every card from 001: white,
 blue, black, red, green, multicolor, colourless, artifacts, lands, each by
 name. It changes only the `collector_number` line of each file.
@@ -119,7 +134,8 @@ crates/
     │   ├── mod.rs       the cache (GPUI side), view(), the placeholder
     │   └── store.rs     full renders in memory and on disk, downscaling
     ├── live_image.rs    images of project files, reloaded when the files change
-    ├── set_overview.rs  the set overview tab: stats, every card, renumbering
+    ├── set_overview/    the set overview tab: numbers vs targets (header.rs),
+    │                    skeleton, curves, archetypes, lints (panels.rs), cards
     ├── render.rs        exported card images (card_render, no window)
     ├── agent/
     │   ├── mod.rs       the AgentBackend trait, its request and actions, choose_backend
@@ -163,7 +179,7 @@ the last event, or 500 ms after the first at the most
   the tab in red, the status bar) and stops writing it, so autosave
   doesn't bring the file back; "Restore file" writes it again, and if the
   file comes back the tab follows it as before;
-- the set overview reads its cards again, and the art versions in the
+- the set overview reads the changed cards again, and the art versions in the
   card sidebar are listed again;
 - images follow their files (`live_image.rs`). GPUI's `img(path)` keeps
   an image loaded from a path until the app quits, so a file written over
@@ -260,7 +276,8 @@ MTG_SCREENSHOT_STEPS="wait:1000,open:cards/shivan_dragon.toml,wait:300,shot:/tmp
 
 Steps: `wait:<ms>`, `open:<path in project>`, `key:<keystroke>`,
 `type:<text>` (`_` presses enter), `click:<XxY>`, `move:`, `shot:<png>`,
-`info`, `quit` (see `crates/app/src/screenshot.rs`). Images load
+`scroll:<dy>` (at the mouse; negative scrolls down), `info`, `quit` (see
+`crates/app/src/screenshot.rs`). Images load
 asynchronously, so take a shot twice (as above) when art matters; card
 images are drawn in the background and asked for when a shot draws, so
 take a second shot a moment after a change to a card (the first shows the

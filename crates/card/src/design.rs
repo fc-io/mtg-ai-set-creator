@@ -1,0 +1,311 @@
+//! A set against its targets: actual vs target counts for rarities,
+//! colours, the colour × rarity skeleton, each colour's common curve and
+//! the creature share at common; how each archetype is doing; and the
+//! biggest gaps, for the overview and the agent's prompt.
+
+use crate::card::{Card, Rarity};
+use crate::mana;
+use crate::project::SetMeta;
+use crate::stats::{self, CURVE_MAX, ColorGroup};
+use crate::targets::{self, Resolved};
+
+/// The rarities targets count: common, uncommon, rare, mythic.
+pub const TARGET_RARITIES: [Rarity; 4] = [Rarity::Common, Rarity::Uncommon, Rarity::Rare, Rarity::Mythic];
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ArchetypeStatus {
+    pub pair: String,
+    pub name: String,
+    pub description: String,
+    /// The names of uncommons costing exactly the pair's colours.
+    pub signposts: Vec<String>,
+    /// Commons tagged `archetype = [pair]`.
+    pub commons: usize,
+    /// Cards of any rarity tagged for it.
+    pub tagged: usize,
+}
+
+/// One shortfall or excess, for a list of what to do next.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Gap {
+    /// `"Red common"`, `"WU signpost uncommon"`, `"Creatures at common"`.
+    pub what: String,
+    pub actual: i64,
+    pub target: i64,
+}
+
+impl Gap {
+    /// Positive when cards are missing, negative when there are too many.
+    pub fn missing(&self) -> i64 {
+        self.target - self.actual
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Report {
+    pub targets: Resolved,
+    /// Whether `set.toml` has a `[targets]` table; without one the
+    /// targets are defaults for the set's current size.
+    pub has_targets: bool,
+    pub cards: usize,
+    /// Per [`TARGET_RARITIES`].
+    pub rarities: [u32; 4],
+    /// Per [`ColorGroup::ALL`].
+    pub colors: [u32; 7],
+    /// `[colour][rarity]`, as [`ColorGroup::ALL`] × [`TARGET_RARITIES`].
+    pub skeleton: [[u32; 4]; 7],
+    pub skeleton_targets: [[u32; 4]; 7],
+    /// Each mono colour's commons by mana value 0 to 6+ (lands left out).
+    pub common_curve: [[u32; CURVE_MAX]; 5],
+    pub commons: u32,
+    pub common_creatures: u32,
+    pub archetypes: Vec<ArchetypeStatus>,
+}
+
+fn rarity_index(rarity: Rarity) -> Option<usize> {
+    TARGET_RARITIES.iter().position(|r| *r == rarity)
+}
+
+fn group_index(card: &Card) -> usize {
+    let group = ColorGroup::of(card);
+    ColorGroup::ALL.iter().position(|g| *g == group).unwrap_or(6)
+}
+
+/// Whether `card` is tagged for `pair` (letters in any order).
+pub fn tagged_for(card: &Card, pair: &str) -> bool {
+    let want = targets::pair_colors(pair);
+    want.is_some() && card.archetype.iter().any(|tag| targets::pair_colors(tag) == want)
+}
+
+impl Report {
+    pub fn of<'a>(set: &SetMeta, cards: impl IntoIterator<Item = &'a Card>) -> Report {
+        let cards: Vec<&Card> = cards.into_iter().collect();
+        let targets = set.targets.clone().unwrap_or_default().resolve(cards.len() as u32);
+        let mut report = Report {
+            skeleton_targets: skeleton_targets(&targets),
+            targets,
+            has_targets: set.targets.is_some(),
+            cards: cards.len(),
+            rarities: [0; 4],
+            colors: [0; 7],
+            skeleton: [[0; 4]; 7],
+            common_curve: [[0; CURVE_MAX]; 5],
+            commons: 0,
+            common_creatures: 0,
+            archetypes: Vec::new(),
+        };
+        for card in &cards {
+            let group = group_index(card);
+            report.colors[group] += 1;
+            let Some(rarity) = rarity_index(card.rarity()) else { continue };
+            report.rarities[rarity] += 1;
+            report.skeleton[group][rarity] += 1;
+            if rarity == 0 {
+                report.commons += 1;
+                if stats::is_creature(card) {
+                    report.common_creatures += 1;
+                }
+                if group < 5 && !stats::is_land(card) {
+                    let value = mana::mana_value(card.mana_cost.as_deref().unwrap_or("")) as usize;
+                    report.common_curve[group][value.min(CURVE_MAX - 1)] += 1;
+                }
+            }
+        }
+        report.archetypes = set
+            .archetypes
+            .iter()
+            .map(|archetype| {
+                let colors = archetype.colors();
+                let signposts = cards
+                    .iter()
+                    .filter(|card| {
+                        card.rarity() == Rarity::Uncommon
+                            && colors.is_some_and(|pair| {
+                                mana::colors(card.mana_cost.as_deref().unwrap_or("")) == pair
+                            })
+                    })
+                    .map(|card| card.name.clone())
+                    .collect();
+                let tagged: Vec<&&Card> = cards.iter().filter(|card| tagged_for(card, &archetype.pair)).collect();
+                ArchetypeStatus {
+                    pair: archetype.pair.trim().to_uppercase(),
+                    name: archetype.name.clone(),
+                    description: archetype.description.clone(),
+                    signposts,
+                    commons: tagged.iter().filter(|card| card.rarity() == Rarity::Common).count(),
+                    tagged: tagged.len(),
+                }
+            })
+            .collect();
+        report
+    }
+
+    /// The creature share among commons, 0 to 1.
+    pub fn creature_share(&self) -> f32 {
+        if self.commons == 0 { 0. } else { self.common_creatures as f32 / self.commons as f32 }
+    }
+
+    /// The creatures at common the target asks for, given the commons.
+    pub fn creature_target(&self) -> u32 {
+        (self.targets.rarities[0] as f32 * self.targets.creature_share).round() as u32
+    }
+
+    /// What's missing or over, biggest shortfall first: skeleton cells,
+    /// signpost uncommons, creatures at common, common curve slots, then
+    /// anything over target. Only cells off by at least one.
+    pub fn gaps(&self) -> Vec<Gap> {
+        let mut gaps = Vec::new();
+        for (g, group) in ColorGroup::ALL.iter().enumerate() {
+            for (r, rarity) in TARGET_RARITIES.iter().enumerate() {
+                let (actual, target) = (self.skeleton[g][r], self.skeleton_targets[g][r]);
+                if actual != target {
+                    gaps.push(Gap {
+                        what: format!("{} {}", group_name(*group), rarity_name(*rarity)),
+                        actual: actual as i64,
+                        target: target as i64,
+                    });
+                }
+            }
+        }
+        for archetype in &self.archetypes {
+            if archetype.signposts.is_empty() {
+                gaps.push(Gap {
+                    what: format!("{} signpost uncommon ({})", archetype.pair, archetype.name),
+                    actual: 0,
+                    target: 1,
+                });
+            }
+        }
+        let creatures = self.creature_target();
+        if self.common_creatures != creatures {
+            gaps.push(Gap {
+                what: "Creatures at common".into(),
+                actual: self.common_creatures as i64,
+                target: creatures as i64,
+            });
+        }
+        for (g, curve) in self.common_curve.iter().enumerate() {
+            for (value, &actual) in curve.iter().enumerate() {
+                let target = self.targets.common_curve[g][value];
+                if actual < target {
+                    let mv = if value == CURVE_MAX - 1 { format!("{value}+") } else { value.to_string() };
+                    gaps.push(Gap {
+                        what: format!("{} common at mana value {mv}", group_name(ColorGroup::ALL[g])),
+                        actual: actual as i64,
+                        target: target as i64,
+                    });
+                }
+            }
+        }
+        gaps.sort_by_key(|gap| std::cmp::Reverse(gap.missing()));
+        gaps
+    }
+}
+
+/// A rarity's target times each colour's share, rounded so each rarity's
+/// cells add up to its target.
+fn skeleton_targets(targets: &Resolved) -> [[u32; 4]; 7] {
+    let mut out = [[0; 4]; 7];
+    for (r, &count) in targets.rarities.iter().enumerate() {
+        let column: [u32; 7] = targets::scale(&targets.color_shares, count);
+        for (g, n) in column.into_iter().enumerate() {
+            out[g][r] = n;
+        }
+    }
+    out
+}
+
+pub fn group_name(group: ColorGroup) -> &'static str {
+    match group {
+        ColorGroup::White => "White",
+        ColorGroup::Blue => "Blue",
+        ColorGroup::Black => "Black",
+        ColorGroup::Red => "Red",
+        ColorGroup::Green => "Green",
+        ColorGroup::Multicolor => "Multicolor",
+        ColorGroup::Colorless => "Colorless",
+    }
+}
+
+pub fn rarity_name(rarity: Rarity) -> &'static str {
+    match rarity {
+        Rarity::Common => "common",
+        Rarity::Uncommon => "uncommon",
+        Rarity::Rare => "rare",
+        Rarity::Mythic => "mythic",
+        Rarity::Special => "special",
+    }
+}
+
+/// The biggest shortfalls in one line each, for a prompt: at most `max`.
+pub fn gap_summary(gaps: &[Gap], max: usize) -> String {
+    gaps.iter()
+        .filter(|gap| gap.missing() > 0)
+        .take(max)
+        .map(|gap| format!("- {}: {} of {} (need {})", gap.what, gap.actual, gap.target, gap.missing()))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::targets::{Archetype, Targets};
+
+    fn card(name: &str, cost: &str, types: &str, rarity: &str) -> Card {
+        let mut card = Card::named(name);
+        card.mana_cost = Some(cost.into());
+        card.type_line = Some(types.into());
+        card.rarity = Some(rarity.into());
+        card
+    }
+
+    fn set() -> SetMeta {
+        SetMeta {
+            targets: Some(Targets { size: Some(20), ..Default::default() }),
+            archetypes: vec![
+                Archetype { pair: "WU".into(), name: "Skies".into(), ..Default::default() },
+                Archetype { pair: "RG".into(), name: "Stompy".into(), ..Default::default() },
+            ],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn counts_against_targets() {
+        let mut flier = card("Flier", "{1}{W}", "Creature — Bird", "common");
+        flier.archetype = vec!["UW".into()];
+        let cards = [
+            flier,
+            card("Bolt", "{R}", "Instant", "common"),
+            card("Sky Signpost", "{W}{U}", "Creature — Spirit", "uncommon"),
+            card("Dragon", "{4}{R}{R}", "Creature — Dragon", "mythic"),
+        ];
+        let report = Report::of(&set(), &cards);
+        assert_eq!(report.targets.size, 20);
+        assert_eq!(report.rarities, [2, 1, 0, 1]);
+        assert_eq!(report.skeleton[0][0], 1);
+        assert_eq!(report.skeleton[5][1], 1);
+        assert_eq!(report.common_curve[0][2], 1);
+        assert_eq!((report.commons, report.common_creatures), (2, 1));
+        let skies = &report.archetypes[0];
+        assert_eq!(skies.signposts, ["Sky Signpost"]);
+        assert_eq!((skies.commons, skies.tagged), (1, 1));
+        assert!(report.archetypes[1].signposts.is_empty());
+        for r in 0..4 {
+            let column: u32 = (0..7).map(|g| report.skeleton_targets[g][r]).sum();
+            assert_eq!(column, report.targets.rarities[r]);
+        }
+    }
+
+    #[test]
+    fn gaps_put_the_biggest_first() {
+        let report = Report::of(&set(), &[card("Bolt", "{R}", "Instant", "common")]);
+        let gaps = report.gaps();
+        assert!(gaps.windows(2).all(|w| w[0].missing() >= w[1].missing()));
+        assert!(gaps.iter().any(|gap| gap.what == "RG signpost uncommon (Stompy)"));
+        let summary = gap_summary(&gaps, 3);
+        assert_eq!(summary.lines().count(), 3);
+        assert!(summary.starts_with("- "));
+    }
+}
