@@ -10,8 +10,9 @@ on:
 
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.ref }}
-  # A newer push to a pull request replaces its run; every push to main gets
-  # its own, so each commit there is checked.
+  # A newer push to a pull request cancels its run. On main a running run
+  # finishes and the newest push waits for it (GitHub keeps one pending run
+  # per group, so a burst of pushes skips the commits in between).
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -55,6 +56,9 @@ jobs:
         with:
           components: clippy
       - uses: Swatinem/rust-cache@v2
+        with:
+          # A failing test shouldn't make the next run build from scratch.
+          cache-on-failure: true
       - run: cargo build --workspace --all-targets --locked
       # GPUI tests run on its headless test platform. Every crate's tests
       # run, so one failure doesn't hide another's.
