@@ -53,25 +53,8 @@ is brought to the front rather than opened twice.
 
 ## Shortcuts
 
-| Keys | Action |
-| --- | --- |
-| `⌘B` | Toggle the project panel (left dock) |
-| `⌘R` | Toggle the agent panel (right dock) |
-| `⌘E` | Toggle the card tab between Preview and TOML; in the Pick Order tab, go round List → Print preview → TOML |
-| `⌘+` (`⌘=`) / `⌘−` / `⌘0` | Zoom the card preview, or the Pick Order tab's print preview (its own zoom), in / out / back to 100% |
-| `⌘⇧A` | Show and focus the agent's input |
-| `⌘⇧K` | Show or hide the card tab's sidebar (Preview only) |
-| `⌘N` | New card (opens it in the TOML view) |
-| `⌘⇧O` | Set overview (also the title bar's "▦ Set", or `set.toml` in the tree) |
-| `⌘O` | Open a set folder |
-| `⌃R` / `⌥⌘O` | Switch set: the recent sets picker (also the set's name in the title bar) |
-| `⌘W` | Close the tab |
-| `⌘⇧]` / `⌘⇧[`, `Ctrl-Tab` / `Ctrl-⇧-Tab` | Next / previous tab |
-| `⌘⇧E` | Export the set to Cockatrice (`<set>/export/<CODE>.xml`) |
-| `⌘⇧R` | Pick Order tab (writes the default `pickorder.toml` if there is none) |
-| `⌘P` | Print… (`<set>/export/print/<CODE>-<paper>.pdf`, opened in Preview) |
-| `⌘Q` | Quit (writes unsaved edits first) |
-
+Every key binding is in [shortcuts.md](shortcuts.md) (the keymap is
+`workspace::bind_keys` in `workspace/mod.rs`; keep that page in step).
 The status bar's "☰ Project" and "✦ Agent" toggle the docks too, and the
 Preview / TOML switch sits in each card tab's toolbar.
 
@@ -396,6 +379,8 @@ Clicks hit what was last drawn, and the offscreen window draws only on
 click. Positions are in points of the 1440×900 window (the PNGs are 2×).
 
 ## Exporting
+
+Every subcommand and flag: [cli.md](cli.md).
 
 ```bash
 mtg-ai-set-creator export-cockatrice <set-dir> [out.xml]   # Cockatrice card database

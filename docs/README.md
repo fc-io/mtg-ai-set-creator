@@ -1,0 +1,52 @@
+# Documentation
+
+MTG AI Set Creator is a native Rust app (GPUI) for designing Magic: The
+Gathering sets with an AI agent. A set is a folder: `set.toml`, one card
+per TOML file in `cards/`, art in `art/`, a card template in `template/`
+and the pick order in `pickorder.toml`. The files are the truth; the app
+shows them, edits them and follows them as they change.
+
+Installing and running: the [README](../README.md).
+
+## Using the app
+
+- [features.md](features.md): a tour of everything the app does, by area,
+  with screenshots
+- [shortcuts.md](shortcuts.md): every keyboard shortcut
+- [cli.md](cli.md): every command-line subcommand and flag, the developer
+  binaries and the environment variables
+
+## Set files
+
+- [card-format.md](card-format.md): the set folder, `set.toml`, every card
+  field, art versions
+- [set-format.md](set-format.md): set targets, presets, draft archetypes
+  and lints
+- [pickorder.md](pickorder.md): `pickorder.toml`, the Pick Order tab, the
+  limited default and the print PDF
+- [templates.md](templates.md): card templates: the folder, every file,
+  making your own frame
+
+## AI
+
+- [agent.md](agent.md): the agent panel, its backends (Codex CLI, Claude
+  CLI, stub) and the action protocol
+- [art.md](art.md): generated art: the prompt, backends (OpenAI, fal.ai,
+  Codex, mflux, placeholder) and API keys
+
+## Inside
+
+- [development.md](development.md): setup, running, the architecture and
+  project layout, saving and watching, history, the image cache, tests,
+  offscreen screenshots, exporting
+- [card-rendering.md](card-rendering.md): how cards are drawn, and why
+
+The crates depend one way, `card` ← `card_render` ← `print` ← `app`: the model, the renderer and the PDF writer never
+depend on GPUI ([development.md](development.md#architecture)).
+
+## Project
+
+- [AGENTS.md](../AGENTS.md): rules for contributors and coding agents
+- [TODO.md](../TODO.md): the roadmap (now, later, not doing)
+- [licences.md](licences.md): code, fonts, the Mana font, art, and the
+  Wizards of the Coast notice

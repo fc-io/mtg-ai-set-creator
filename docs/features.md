@@ -1,0 +1,150 @@
+# Features
+
+A tour of the app by area, with screenshots. Each section links to the
+doc with the details; every key is in [shortcuts.md](shortcuts.md) and
+every subcommand in [cli.md](cli.md).
+
+![A card open in Preview, with the file tree, the card's commands and art versions, and the agent panel](screenshots/main.jpg)
+
+## Workspace
+
+- A Zed-style window: the set's file tree on the left, one tab per card,
+  the agent panel on the right, a status bar. The tabs open last time open
+  again.
+- The file tree has a filter over every file (art, cards, template, by
+  file name; cards also by name, type line and rules text; art also by its
+  card; `art:`, `card:` and `template:` narrow it), and new, duplicate,
+  rename and delete for cards ([development.md](development.md#the-file-tree)).
+- Tabs save themselves (500 ms after the last edit, and on tab switch,
+  close and quit). There is no save command
+  ([development.md](development.md#saving)).
+- Sets: click the set's name in the title bar or press `⌃R` (`⌥⌘O`) for a
+  picker of recent sets (fuzzy search; name, code, card count, path) plus
+  Open Folder… and New Set…; `↵` switches in this window, `⌘↵` opens the
+  set in a new window. File ▸ Open Recent lists them too. Each set comes
+  back with the tabs and agent chat it had
+  ([development.md](development.md#switching-sets)).
+- Every set keeps its own history (a git repository in `<set>/.mtg/`):
+  automatic commits, undo of an agent reply, restoring a card
+  ([development.md](development.md#history)).
+
+## Cards, preview and rendering
+
+- Every card is drawn as one finished image of a printed M15-style card by
+  `crates/card_render`: our own marble frames per colour, gold and
+  two-colour hybrid frames, tinted land frames, mana symbols, the set
+  symbol in the rarity's colours, the legendary crown, P/T box,
+  planeswalker loyalty abilities and shield, black/white/silver/borderless
+  borders. Fonts are bundled, so a card renders the same on every
+  machine ([card-rendering.md](card-rendering.md)).
+- A card tab shows that image (Preview, zoom 40–300%) or the card's TOML
+  (`⌘E`). The preview follows the TOML as you type; invalid TOML is
+  reported and the last good card stays on screen. The fields:
+  [card-format.md](card-format.md).
+- A Commands sidebar (`⌘⇧K`): the card's lints (modern templating, type
+  line, P/T, costs, keywords; [set-format.md](set-format.md#lints)) with
+  one-click fixes that change only the field they fix; zoom, duplicate,
+  rename, move to Trash, export as PNG, and agent quick actions (fix lint
+  issues, write flavor text, suggest an art prompt, balance check, make a
+  variant) ([development.md](development.md#the-card-sidebar)).
+- Rendered images are cached in memory and on disk, so a set opens with
+  its cards at once ([development.md](development.md#card-images)).
+
+![The same card as TOML](screenshots/toml.jpg)
+
+![Jace at 150%](screenshots/planeswalker.jpg)
+
+## Card templates
+
+- Every part of a card is a file in the set's `template/` folder: frame
+  PNGs per colour, borders, masks, mana symbol SVGs, rarity gems, loyalty
+  badges, fonts, text styles and layouts. Replace one, for example
+  `template/frames/r/frame.png` or `template/symbols/r.svg`, and every
+  card that uses it redraws live. Missing files come from the built-in
+  default. New sets (`⌘⇧N`, `mtg-ai-set-creator init <dir>`) get the full
+  default to edit ([templates.md](templates.md)).
+- A layout overlay (`⌥⌘⇧L`) outlines every box of the layout and
+  onion-skins a reference scan over the card, for tuning the layout
+  ([development.md](development.md#the-layout-overlay)).
+
+![The layout overlay](screenshots/overlay.jpg)
+
+## Art versions
+
+- Art matches cards by name: `art/serra_angel.png`, `art/Serra Angel –
+  2.png`, `art/SERRA ANGEL—3.jpg`, … are versions 1, 2 and 3 of Serra
+  Angel's art (any dash before the number; only ASCII letters and spaces
+  of the names count). The sidebar shows them as thumbnails; a click
+  picks the one shown, a "print" box per version picks the ones printed
+  (a card's copies cycle through them), "+ Add version" adds the next
+  ([card-format.md](card-format.md#art-versions)).
+- **Generate art** and **Generate 4** draw new versions with an image
+  model: OpenAI or fal.ai with an API key, the signed-in Codex CLI (no API
+  key: ChatGPT's image generation, about 25 s an image), local mflux, or
+  placeholder gradients ([art.md](art.md)).
+
+## Live file watching
+
+- Changes from anywhere (another editor, `git checkout`, the agent,
+  Finder) show up at once: the file tree, open tabs, the set overview,
+  art and thumbnails. A card whose file is deleted keeps its tab, marked,
+  with "Restore file" ([development.md](development.md#watching-files)).
+
+## Set overview (`⌘⇧O`)
+
+- Card count, rarities, colours, mana curve and creatures at common
+  against the set's targets (`[targets]` in `set.toml`), each marked under,
+  on or over target ([set-format.md](set-format.md)).
+- A colour × rarity skeleton with empty slots highlighted, each colour's
+  common curve, the draft archetypes (signpost uncommon, commons tagged)
+  and every card's lints.
+- Every card in collector-number order, badged with its lints.
+  "Renumber cards" numbers them by colour, then type, then name; "✦ Fill
+  skeleton gaps" asks the agent for cards for the biggest gaps
+  ([development.md](development.md#the-set-overview)).
+
+![The set overview](screenshots/overview.jpg)
+
+## Agent
+
+- A chat that designs new cards and reworks existing ones, through the
+  local **Codex CLI** (the default), the **Claude Code CLI**, or a
+  **stub** that works without either (`MTG_AGENT=codex|claude|stub`).
+  The agent answers with actions (create, update, open a card, generate
+  art) that the app applies and lists as chips under the reply; a reply
+  that changed cards can be undone ([agent.md](agent.md)).
+
+![The agent after designing a card](screenshots/agent.jpg)
+
+## Export
+
+- A Cockatrice custom card database (`export/<CODE>.xml`, `⌘⇧E`) and
+  print-size card images (744 × 1039 PNG, about 300 dpi, transparent
+  corners) in `export/images/`, from the File menu or the command line
+  ([cli.md](cli.md#export-cockatrice), [development.md](development.md#exporting)).
+- `card-render`, the renderer's own CLI, draws cards and contact sheets
+  without the app ([cli.md](cli.md#card-render)).
+
+![A contact sheet from card-render](screenshots/sheet.jpg)
+
+## Pick order and printing
+
+- `pickorder.toml` at the set root lists the cards in pick order for
+  limited, with how many copies of each to print (by default every card
+  4×, by file name). The app appends new cards, follows renames and drops
+  deleted cards ([pickorder.md](pickorder.md)).
+- The Pick Order tab (`⌘⇧R`, the overview's "Pick order", or the file in
+  the tree) lists the cards with thumbnails: drag to reorder (or move
+  buttons), − / + for copies, paper, bleed, gap, crop marks and card
+  backs, Reset to default, and **Limited default (1R · 2U · 6C)**: every
+  rare and mythic once, uncommons 2×, commons 6×, basic lands 0, ordered
+  mythic → rare → uncommon → common (multipliers in `[limited]`).
+- Its **Print preview** shows the pages as they print (9-up, each card
+  `count` times, without paper or bleed): drag a card to move it with all
+  its copies, hover for its name, count and − / +, click to open it. `⌘E`
+  goes List → Print preview → TOML.
+- Print… (`⌘P`) writes a print-ready PDF in exactly that order and count:
+  9 cards a page on A4 or US Letter at exactly 63 × 88 mm, from 600 dpi
+  renders, with optional bleed, crop marks, gaps and mirrored card backs
+  for duplex, and opens it in Preview to print
+  ([pickorder.md](pickorder.md#the-pdf), [cli.md](cli.md#print)).

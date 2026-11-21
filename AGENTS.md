@@ -11,8 +11,25 @@ The roadmap is `TODO.md`: what's in progress, what's next and what we
 decided not to do. Keep it updated as you work: move an item to "Now"
 when you start it, and remove it (or note what's left) when it lands.
 
-See `docs/development.md` for running, shortcuts, the architecture and
-testing.
+See `docs/development.md` for running, the architecture and testing;
+`docs/README.md` indexes every doc.
+
+## Docs
+
+Keep `README.md` minimal: what the app is, install, build and run, a
+minimal card, a handful of shortcuts and the link to `docs/README.md`.
+Don't add feature details there. Instead:
+
+- features: a short entry in `docs/features.md` (the tour by area), with
+  the details in the specific doc (`card-format.md`, `set-format.md`,
+  `templates.md`, `pickorder.md`, `agent.md`, `art.md`,
+  `development.md`, …) and a link to it;
+- keys: `docs/shortcuts.md`, checked against `workspace::bind_keys`;
+- subcommands, flags and environment variables: `docs/cli.md`, checked
+  against `crates/app/src/main.rs` and the `*_cli.rs` files.
+
+A new doc goes in the table of contents in `docs/README.md`. Say a thing
+once and link to it elsewhere; keep relative links working.
 
 ## Where code goes
 

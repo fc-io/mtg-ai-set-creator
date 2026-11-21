@@ -1,0 +1,78 @@
+# Shortcuts
+
+Every key binding in the app. The global keymap is
+`workspace::bind_keys` (`crates/app/src/workspace/mod.rs`); the set
+switcher, the agent's composer and the file tree's filter handle a few
+keys of their own. Keep this page in step with them.
+
+## Window and tabs
+
+| Keys | Action |
+| --- | --- |
+| `⌘B` | Toggle the project panel (left dock) |
+| `⌘R` | Toggle the agent panel (right dock) |
+| `⌘⇧A` | Show and focus the agent's input |
+| `⌘W` | Close the tab |
+| `⌘⇧]` / `⌘⇧[` | Next / previous tab |
+| `⌃Tab` / `⌃⇧Tab` | Next / previous tab |
+| `⌘Q` | Quit (writes unsaved edits first) |
+
+The status bar's "☰ Project" and "✦ Agent" toggle the docks too.
+
+## Sets and cards
+
+| Keys | Action |
+| --- | --- |
+| `⌘N` | New card (opens it in the TOML view) |
+| `⌘⇧N` | New set: a folder with `set.toml`, `cards/`, `art/` and the card template |
+| `⌘O` | Open a set folder |
+| `⌃R` / `⌥⌘O` | Switch set: the recent sets picker (also the set's name in the title bar) |
+| `⌘⇧O` | Set overview (also the title bar's "▦ Set", or `set.toml` in the tree) |
+| `⌘⇧R` | Pick Order tab (writes the default `pickorder.toml` if there is none) |
+| `⌘⇧E` | Export the set to Cockatrice (`<set>/export/<CODE>.xml`) |
+| `⌘P` | Print… (`<set>/export/print/<CODE>-<paper>.pdf`, opened in Preview) |
+
+## Card tab and preview
+
+| Keys | Action |
+| --- | --- |
+| `⌘E` | Card tab: Preview ↔ TOML; Pick Order tab: List → Print preview → TOML |
+| `⌘+` (`⌘=`) | Zoom in (the card preview, or the Pick Order tab's print preview) |
+| `⌘−` | Zoom out |
+| `⌘0` | Zoom back to 100% |
+| `⌘⇧K` | Show or hide the card's Commands sidebar (Preview only) |
+
+The zoom runs from 40% to 300% in 10% steps and is shared by every card
+tab; the print preview has a zoom of its own.
+
+## Layout overlay
+
+Hidden, for tuning the layout (`docs/development.md`, "The layout
+overlay"); in no menu.
+
+| Keys | Action |
+| --- | --- |
+| `⌥⌘⇧L` | Toggle the layout overlay (or start with `MTG_DEBUG_OVERLAY=1`) |
+| `⌥[` / `⌥]` | The reference scan 10% less / more opaque |
+
+## Set switcher
+
+| Keys | Action |
+| --- | --- |
+| `↑` / `↓`, `⌃P` / `⌃N`, `⌃K` / `⌃J` | Choose the previous / next set |
+| `↵` | Switch to the set in this window |
+| `⌘↵` (or ⌘-click) | Open the set in a new window |
+| `Esc` (or a click outside) | Close the switcher |
+
+## Agent panel
+
+| Keys | Action |
+| --- | --- |
+| `↵` | Send the message |
+| `⇧↵` | New line |
+
+## File tree
+
+| Keys | Action |
+| --- | --- |
+| `Esc` (in "Filter files…") | Clear the filter |
