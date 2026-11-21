@@ -7,17 +7,15 @@ mod card_commands;
 mod export;
 mod file_tree;
 mod render;
+mod watch;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
 
 use card::{Card, project as files};
-use futures::StreamExt as _;
 use gpui_kit::component::input::InputState;
 use gpui_kit::*;
-use notify::Watcher as _;
 
 use crate::agent::panel::AgentPanel;
 use crate::agent::{AgentAction, AgentBackend, AgentContext, Applied};
@@ -161,6 +159,8 @@ impl Workspace {
     /// open, and its first card; closes the tabs of the one before.
     pub fn open_project(&mut self, root: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         self.write_all(cx);
+        // Watcher events name files by their real path (`/private/tmp/…`).
+        let root = root.canonicalize().unwrap_or(root);
         self.tabs.clear();
         self.active = 0;
         self.project = cx.new(|_| Project::open(root.clone()));
@@ -188,77 +188,6 @@ impl Workspace {
 
     fn root(&self, cx: &App) -> PathBuf {
         self.project.read(cx).root.clone()
-    }
-
-    /// Watches the project folder for changes, and takes them in a moment
-    /// after they stop.
-    fn watch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let root = self.root(cx);
-        let (tx, mut rx) = futures::channel::mpsc::unbounded::<PathBuf>();
-        let watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
-            if let Ok(event) = event {
-                for path in event.paths {
-                    tx.unbounded_send(path).ok();
-                }
-            }
-        })
-        .and_then(|mut watcher| {
-            watcher.watch(&root, notify::RecursiveMode::Recursive)?;
-            Ok(watcher)
-        });
-        match watcher {
-            Ok(watcher) => self._watcher = Some(watcher),
-            Err(err) => {
-                eprintln!("mtg-ai-set-creator: can't watch {}: {err}", root.display());
-                self._watcher = None;
-                return;
-            }
-        }
-        self._watch_task = Some(cx.spawn_in(window, async move |this, cx| {
-            while let Some(first) = rx.next().await {
-                let mut paths = vec![first];
-                cx.background_executor()
-                    .timer(Duration::from_millis(120))
-                    .await;
-                while let Ok(path) = rx.try_recv() {
-                    paths.push(path);
-                }
-                let changed = this.update_in(cx, |this, window, cx| {
-                    this.files_changed(paths, window, cx)
-                });
-                if changed.is_err() {
-                    break;
-                }
-            }
-        }));
-    }
-
-    fn files_changed(&mut self, paths: Vec<PathBuf>, window: &mut Window, cx: &mut Context<Self>) {
-        let paths: HashSet<PathBuf> = paths.into_iter().collect();
-        let root = self.root(cx);
-        if paths.contains(&root.join(files::SET_FILE)) {
-            self.project.update(cx, |project, cx| {
-                project.reload_set();
-                cx.notify();
-            });
-        }
-        let images = paths.iter().any(|path| card::art_versions::is_image(path));
-        for tab in &self.tabs {
-            match tab {
-                TabItem::Card(tab) => {
-                    if paths.contains(tab.read(cx).path()) {
-                        tab.update(cx, |tab, cx| tab.reload_from_disk(window, cx));
-                    }
-                    if images {
-                        tab.update(cx, |tab, cx| tab.refresh_art_versions(cx));
-                    }
-                }
-                TabItem::Overview(overview) => overview.update(cx, |overview, cx| overview.reload(cx)),
-                _ => {}
-            }
-        }
-        self.refresh_entries_from(cx);
-        cx.notify();
     }
 
     /// Writes every tab's edits not yet written.

@@ -253,7 +253,7 @@ pub fn render_card(card: &Card, set: &SetMeta, root: &Path, w: Pixels, cx: &App)
         .bg(hex(0x222222))
         .overflow_hidden()
         .child(match card.art.as_deref() {
-            Some(art) if root.join(art).exists() => img(root.join(art))
+            Some(art) if root.join(art).exists() => crate::live_image::file_img(root.join(art), cx)
                 .size_full()
                 .object_fit(ObjectFit::Cover)
                 .into_any_element(),

@@ -105,6 +105,7 @@ impl Workspace {
                             tab.title(),
                             *tab.save_state() == SaveState::Pending,
                             tab.parse_error().is_some()
+                                || tab.is_deleted()
                                 || matches!(tab.save_state(), SaveState::Failed(_)),
                         )
                     }
@@ -191,7 +192,21 @@ impl Workspace {
                 .items_center()
                 .justify_center()
                 .bg(colors.editor_background)
-                .child(img(path.clone()).size_full().object_fit(ObjectFit::Contain))
+                .child(if path.is_file() {
+                    crate::live_image::file_img(path.clone(), cx)
+                        .size_full()
+                        .object_fit(ObjectFit::Contain)
+                        .into_any_element()
+                } else {
+                    div()
+                        .text_color(colors.text_placeholder)
+                        .text_size(theme::TEXT_UI_SIZE)
+                        .child(format!(
+                            "{} was deleted; it shows again if it comes back.",
+                            path.file_name().unwrap_or_default().to_string_lossy()
+                        ))
+                        .into_any_element()
+                })
                 .into_any_element(),
             None => div()
                 .size_full()
@@ -232,6 +247,10 @@ impl Workspace {
         let project = self.project.read(cx);
         let cards = files::card_files(&project.root).len();
         let (message, error) = match self.active_card_tab().map(|tab| tab.read(cx)) {
+            Some(tab) if tab.is_deleted() => (
+                format!("{} was deleted outside the app", file_name(tab.path())),
+                true,
+            ),
             Some(tab) if tab.parse_error().is_some() => (
                 format!("{}: {}", file_name(tab.path()), tab.parse_error().unwrap_or_default()),
                 true,

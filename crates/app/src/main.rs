@@ -11,6 +11,7 @@ mod agent;
 mod card_preview;
 mod card_style;
 mod card_tab;
+mod live_image;
 mod project;
 mod render;
 mod set_overview;
@@ -150,6 +151,7 @@ fn main() {
     gpui_kit::application().run(move |cx| {
         gpui_kit::init(cx);
         theme::init(cx);
+        live_image::init(cx);
         workspace::bind_keys(cx);
         cx.on_action(|_: &Quit, cx| cx.quit());
         cx.set_menus(menus());

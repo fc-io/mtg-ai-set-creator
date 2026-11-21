@@ -1,7 +1,8 @@
 //! The card and set model, with no GPUI: a card ([`Card`], one
 //! `cards/*.toml` file), its mana symbols ([`mana`]), the set project
 //! folder ([`project`]), a set's numbers ([`stats`]), placeholder art
-//! ([`art`]) and versions of a card's art ([`art_versions`]).
+//! ([`art`]), versions of a card's art ([`art_versions`]) and following
+//! files as they change ([`watch`]).
 //!
 //! The file format is documented in `docs/card-format.md`.
 
@@ -13,6 +14,7 @@ pub mod mana;
 pub mod project;
 pub mod stats;
 pub mod texture;
+pub mod watch;
 
 pub use card::{Border, Card, Frame, Rarity};
 pub use project::SetMeta;

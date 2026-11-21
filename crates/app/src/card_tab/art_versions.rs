@@ -55,7 +55,7 @@ impl CardTab {
                 })
                 .on_click(cx.listener(move |_, _, _, cx| cx.emit(command.clone())))
                 .child(
-                    img(root.join(path))
+                    crate::live_image::file_img(root.join(path), cx)
                         .w(THUMB_WIDTH)
                         .h(THUMB_HEIGHT)
                         .rounded(px(3.))

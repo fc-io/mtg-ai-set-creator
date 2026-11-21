@@ -56,6 +56,10 @@ pub struct CardTab {
     art_versions: Vec<card::art_versions::ArtVersion>,
     /// The file's text as last read or written.
     disk_text: String,
+    /// The file was deleted outside the app: the tab keeps its text but
+    /// doesn't write it (which would bring the file back) until the file
+    /// comes back or [`Self::restore`] is clicked.
+    deleted: bool,
     save: SaveState,
     save_task: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
@@ -99,6 +103,7 @@ impl CardTab {
             },
             art_versions: Vec::new(),
             disk_text: text.clone(),
+            deleted: false,
             save: SaveState::Saved,
             save_task: None,
             _subscriptions: subscriptions,
@@ -127,6 +132,11 @@ impl CardTab {
 
     pub fn save_state(&self) -> &SaveState {
         &self.save
+    }
+
+    /// Whether the tab's file was deleted outside the app.
+    pub fn is_deleted(&self) -> bool {
+        self.deleted
     }
 
     pub fn view(&self) -> CardView {
@@ -214,7 +224,7 @@ impl CardTab {
     pub fn write_now(&mut self, cx: &mut Context<Self>) {
         self.save_task = None;
         let text = self.text(cx);
-        if text == self.disk_text && self.save == SaveState::Saved {
+        if self.deleted || (text == self.disk_text && self.save == SaveState::Saved) {
             return;
         }
         match project::atomic_write(&self.path, &text) {
@@ -229,11 +239,30 @@ impl CardTab {
 
     /// Takes in the file's text after it changed on disk (another editor,
     /// the agent), unless it is what the tab wrote or the tab has edits
-    /// not yet written, which win.
+    /// not yet written, which win. A file gone shows as deleted; when it
+    /// comes back, the tab follows it again.
     pub fn reload_from_disk(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Ok(text) = std::fs::read_to_string(&self.path) else {
-            return;
+        let text = match std::fs::read_to_string(&self.path) {
+            Ok(text) => text,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                if !self.deleted {
+                    self.deleted = true;
+                    self.save_task = None;
+                    cx.notify();
+                }
+                return;
+            }
+            Err(_) => return,
         };
+        if std::mem::take(&mut self.deleted) {
+            cx.notify();
+            if self.save == SaveState::Pending {
+                // Edits made while it was gone win, as any unwritten edits do.
+                self.schedule_save(cx);
+                return;
+            }
+            self.disk_text.clear();
+        }
         if text == self.disk_text || self.save == SaveState::Pending {
             return;
         }
@@ -245,6 +274,13 @@ impl CardTab {
             self.refresh_art_versions(cx);
         }
         cx.notify();
+    }
+
+    /// Writes the tab's text back to its deleted file.
+    pub fn restore(&mut self, cx: &mut Context<Self>) {
+        self.deleted = false;
+        self.save = SaveState::Pending;
+        self.write_now(cx);
     }
 
     /// Replaces the text, as the agent's edits do, and writes it soon.
@@ -340,6 +376,9 @@ impl CardTab {
             .to_string_lossy()
             .into_owned();
         let status = match (&self.parse_error, &self.save) {
+            _ if self.deleted => div()
+                .text_color(colors.error)
+                .child("Deleted outside the app — not saved"),
             (Some(err), _) => div()
                 .text_color(colors.error)
                 .child(format!("TOML error: {err}")),
@@ -453,6 +492,50 @@ impl CardTab {
     }
 }
 
+impl CardTab {
+    /// Says the file is gone, with a button to write it back.
+    fn render_deleted_banner(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = theme::colors(cx);
+        let name = self
+            .path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap_3()
+            .px_3()
+            .py_1p5()
+            .border_b_1()
+            .border_color(colors.border_variant)
+            .bg(colors.error.opacity(0.15))
+            .text_size(theme::TEXT_UI_SM_SIZE)
+            .text_color(colors.text)
+            .child(format!(
+                "{name} was deleted outside the app. This tab keeps its text but won't \
+                 write it unless you restore the file; it follows the file again if it comes back."
+            ))
+            .child(div().flex_1())
+            .child(
+                div()
+                    .id("restore-file")
+                    .flex_none()
+                    .px_2()
+                    .py(px(1.))
+                    .rounded(px(4.))
+                    .border_1()
+                    .border_color(colors.border)
+                    .bg(colors.element_background)
+                    .hover(|el| el.bg(colors.ghost_element_hover))
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, _, cx| this.restore(cx)))
+                    .child("Restore file"),
+            )
+    }
+}
+
 /// `err`'s message with its line, as `line 3: expected …`.
 fn describe_error(text: &str, err: &toml::de::Error) -> String {
     let message = err.message().trim().to_string();
@@ -483,6 +566,7 @@ impl Render for CardTab {
             .flex_col()
             .size_full()
             .child(self.render_toolbar(cx))
+            .when(self.deleted, |el| el.child(self.render_deleted_banner(cx)))
             .child(
                 div()
                     .flex()
