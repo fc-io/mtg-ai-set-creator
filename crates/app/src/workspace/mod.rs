@@ -9,6 +9,7 @@ mod export;
 mod new_set;
 mod pick_order;
 mod file_tree;
+mod goals;
 mod history;
 mod render;
 mod session;
@@ -328,6 +329,7 @@ impl Workspace {
                 OverviewEvent::FillGaps => this.fill_skeleton_gaps(window, cx),
                 OverviewEvent::PickOrder => this.open_pick_order(window, cx),
                 OverviewEvent::Print => this.print(&Print, window, cx),
+                OverviewEvent::Goals(edit, resolved) => this.edit_goals(edit, resolved, window, cx),
             },
         ));
         let at = if self.tabs.is_empty() { 0 } else { self.active + 1 };

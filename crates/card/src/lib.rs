@@ -24,6 +24,7 @@ pub mod presets;
 pub mod project;
 pub mod stats;
 pub mod targets;
+pub mod targets_edit;
 pub mod texture;
 pub mod watch;
 

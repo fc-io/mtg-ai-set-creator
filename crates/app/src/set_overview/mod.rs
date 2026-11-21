@@ -8,6 +8,7 @@
 //! watcher's paths ([`SetOverview::files_changed`]) and only the card files
 //! named are read and linted again, off the UI thread.
 
+mod goals;
 mod header;
 mod panels;
 
@@ -42,6 +43,8 @@ pub enum OverviewEvent {
     PickOrder,
     /// Write the print PDF.
     Print,
+    /// Change the set's goals in `set.toml`; the goals as they are now.
+    Goals(card::targets_edit::GoalEdit, Box<card::targets::Resolved>),
 }
 
 /// A card as the overview keeps it: parsed, with its lints.

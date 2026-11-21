@@ -1,6 +1,7 @@
 //! The overview's header: the set's name, code, description and buttons,
-//! and its numbers against its targets: cards, rarities, colours, the mana
-//! curve and creatures at common, each with an over/under mark.
+//! the goals bar ([`super::goals`]), and its numbers against its goals:
+//! cards, rarities, colours, card types, the mana curve and creatures at
+//! common, each with an over/under mark and −/+ to change the goal.
 
 use card::Rarity;
 use card::design::{self, TARGET_RARITIES};
@@ -9,7 +10,9 @@ use card::stats::{self, ColorGroup};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use super::goals::{stepper, sum_note};
 use super::{OverviewEvent, SetOverview};
+use card::targets_edit::GoalEdit;
 use crate::theme;
 
 pub(super) fn hex(rgb: u32) -> Hsla {
@@ -108,8 +111,9 @@ pub(super) fn stat_block(title: impl Into<SharedString>, colors: &theme::ThemeCo
         )
 }
 
-/// One row of a target table: a swatch, a label, actual / target, a mark.
-fn target_row(dot: Div, label: &'static str, actual: u32, target: u32, colors: &theme::ThemeColors) -> Div {
+/// One row of a goal table: a swatch, a label, actual / goal (with its
+/// stepper), a mark.
+fn target_row(dot: Div, label: &'static str, actual: u32, goal: Div, target: u32, colors: &theme::ThemeColors) -> Div {
     div()
         .flex()
         .flex_row()
@@ -118,24 +122,22 @@ fn target_row(dot: Div, label: &'static str, actual: u32, target: u32, colors: &
         .text_size(theme::TEXT_UI_SM_SIZE)
         .child(dot)
         .child(div().w(px(72.)).text_color(colors.text_muted).child(label))
-        .child(
-            div()
-                .w(px(52.))
-                .flex()
-                .flex_row()
-                .child(actual.to_string())
-                .child(div().text_color(colors.text_placeholder).child(format!(" / {target}"))),
-        )
+        .child(div().w(px(22.)).flex().justify_end().child(actual.to_string()))
+        .child(div().text_color(colors.text_placeholder).child("/"))
+        .child(goal)
         .child(mark(actual, target))
 }
 
 impl SetOverview {
     pub(super) fn render_header(&self, cx: &mut Context<Self>) -> Div {
         let colors = theme::colors(cx);
+        let goals_bar = self.render_goals_bar(cx);
+        let types = self.render_types(cx);
         let project = self.project.read(cx);
         let name = project.display_name();
         let code = project.set.code.clone();
         let description = project.set.description.clone();
+        let goals = project.set.targets.clone().unwrap_or_default();
         let report = &self.report;
         let targets = &report.targets;
         let button = |id: &'static str, label: &'static str| {
@@ -154,21 +156,31 @@ impl SetOverview {
                 .child(label)
         };
 
+        // Basic lands count toward no goal.
+        let counted = (report.cards - report.basics) as u32;
         let size = stat_block("CARDS", &colors).child(
             div()
                 .flex()
                 .flex_row()
                 .items_end()
                 .gap_1()
-                .child(div().text_size(px(28.)).font_weight(FontWeight::SEMIBOLD).child(report.cards.to_string()))
+                .child(div().text_size(px(28.)).font_weight(FontWeight::SEMIBOLD).child(counted.to_string()))
                 .child(
                     div()
                         .pb_1()
                         .text_color(colors.text_placeholder)
                         .child(format!("/ {}", targets.size)),
                 )
-                .child(div().pb_1().child(mark(report.cards as u32, targets.size))),
+                .child(div().pb_1().child(mark(counted, targets.size))),
         )
+        .when(report.basics > 0, |el| {
+            el.child(
+                div()
+                    .text_size(theme::TEXT_UI_SM_SIZE)
+                    .text_color(colors.text_placeholder)
+                    .child(format!("+ {} basic lands", report.basics)),
+            )
+        })
         .when(!report.has_targets, |el| {
             el.child(
                 div()
@@ -179,15 +191,25 @@ impl SetOverview {
             )
         });
 
-        let rarities = stat_block("RARITY", &colors).children(TARGET_RARITIES.iter().enumerate().map(|(ix, rarity)| {
-            target_row(
-                div().flex_none().size(px(9.)).rounded_full().bg(rarity_dot(*rarity)),
-                rarity_label(*rarity),
-                report.rarities[ix],
-                targets.rarities[ix],
-                &colors,
-            )
-        }));
+        let rarity_rows: Vec<Div> = TARGET_RARITIES
+            .iter()
+            .enumerate()
+            .map(|(ix, rarity)| {
+                let goal = targets.rarities[ix];
+                let edit = stepper(format!("goal-rarity-{ix}"), goal, goals.explicit_rarity(ix), move |n| GoalEdit::Rarity(ix, n), &colors, cx);
+                target_row(
+                    div().flex_none().size(px(9.)).rounded_full().bg(rarity_dot(*rarity)),
+                    rarity_label(*rarity),
+                    report.rarities[ix],
+                    edit,
+                    goal,
+                    &colors,
+                )
+            })
+            .collect();
+        let rarities = stat_block("RARITY", &colors)
+            .children(rarity_rows)
+            .children(sum_note("Rarity", targets.rarities.iter().sum(), targets.size));
 
         // Colour distribution: one bar, a segment per group, then a table.
         let total = report.cards.max(1) as f32;
@@ -202,36 +224,96 @@ impl SetOverview {
             .children(ColorGroup::ALL.iter().zip(report.colors).filter(|(_, n)| *n > 0).map(|(group, n)| {
                 div().h_full().w(relative(n as f32 / total)).bg(group_color(*group))
             }));
-        let colours = stat_block("COLOURS", &colors).child(color_bar).children(
-            ColorGroup::ALL.iter().enumerate().map(|(ix, group)| {
-                target_row(group_dot(*group), design::group_name(*group), report.colors[ix], targets.colors[ix], &colors)
-            }),
-        );
+        let color_rows: Vec<Div> = ColorGroup::ALL
+            .iter()
+            .enumerate()
+            .map(|(ix, group)| {
+                let goal = targets.colors[ix];
+                let edit = stepper(format!("goal-color-{ix}"), goal, goals.explicit_color(ix), move |n| GoalEdit::Color(ix, n), &colors, cx);
+                target_row(group_dot(*group), design::group_name(*group), report.colors[ix], edit, goal, &colors)
+            })
+            .collect();
+        let colours = stat_block("COLOURS", &colors)
+            .child(color_bar)
+            .children(color_rows)
+            .children(sum_note("Colour", targets.color_total(), targets.size));
 
-        // Mana curve of the non-land cards: a column per mana value.
-        let curve_data = self.stats.curve;
-        let tallest = curve_data.iter().copied().max().unwrap_or(0).max(1) as f32;
-        let curve = stat_block("MANA CURVE", &colors).child(div().flex().flex_row().items_end().gap_1().children(
-            curve_data.iter().enumerate().map(|(value, n)| {
+        // Mana curve of the nonland cards: a column per mana value, its
+        // goal a tick across the bar, with −/+ under each.
+        let curve_data = report.curve;
+        let tallest = curve_data.iter().zip(targets.curve).map(|(n, g)| (*n).max(g)).max().unwrap_or(0).max(1) as f32;
+        let bar_height = |n: u32| px(2. + 48. * n as f32 / tallest);
+        let explicit_curve = goals.explicit_curve();
+        let curve_columns: Vec<Div> = curve_data
+            .iter()
+            .enumerate()
+            .map(|(value, &n)| {
+                let goal = targets.curve[value];
                 let label = if value == stats::CURVE_MAX { format!("{value}+") } else { value.to_string() };
+                let tint = match n.cmp(&goal) {
+                    std::cmp::Ordering::Less => UNDER,
+                    std::cmp::Ordering::Equal => ON,
+                    std::cmp::Ordering::Greater => OVER,
+                };
+                let goal_button = |up: bool, cx: &mut Context<Self>| {
+                    div()
+                        .id(SharedString::from(format!("goal-curve-{value}-{up}")))
+                        .w(px(22.))
+                        .flex()
+                        .justify_center()
+                        .rounded(px(3.))
+                        .text_color(colors.text_placeholder)
+                        .hover(|el| el.bg(colors.ghost_element_hover).text_color(colors.text))
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
+                            let step = if event.modifiers().shift { 10 } else { 1 };
+                            let new = if up { goal + step } else { goal.saturating_sub(step) };
+                            if new != goal {
+                                this.edit_goal(GoalEdit::Curve(value, new), cx);
+                            }
+                        }))
+                        .child(if up { "+" } else { "−" })
+                };
                 div()
                     .flex()
                     .flex_col()
                     .items_center()
                     .gap_0p5()
-                    .w(px(20.))
+                    .w(px(26.))
                     .text_size(theme::TEXT_UI_SM_SIZE)
                     .child(div().text_color(colors.text_muted).child(n.to_string()))
                     .child(
                         div()
-                            .w(px(14.))
-                            .h(px(2. + 48. * *n as f32 / tallest))
-                            .rounded_t(px(2.))
-                            .bg(colors.border_focused),
+                            .relative()
+                            .w(px(16.))
+                            .h(px(50.))
+                            .flex()
+                            .flex_col()
+                            .justify_end()
+                            .child(div().w_full().h(bar_height(n)).rounded_t(px(2.)).bg(hex(tint).opacity(0.75)))
+                            .child(
+                                div()
+                                    .absolute()
+                                    .left(px(-3.))
+                                    .w(px(22.))
+                                    .h(px(2.))
+                                    .bottom(bar_height(goal) - px(1.))
+                                    .bg(colors.text),
+                            ),
                     )
                     .child(div().text_color(colors.text_placeholder).child(label))
-            }),
-        ));
+                    .child(goal_button(true, cx))
+                    .child(
+                        div()
+                            .text_color(if explicit_curve { colors.border_focused } else { colors.text_muted })
+                            .child(goal.to_string()),
+                    )
+                    .child(goal_button(false, cx))
+            })
+            .collect();
+        let curve = stat_block("MANA CURVE · NONLAND · GOAL —", &colors)
+            .child(div().flex().flex_row().items_end().gap_0p5().children(curve_columns))
+            .children(sum_note("Curve", targets.curve.iter().sum(), targets.size.saturating_sub(targets.colors[7])));
 
         // Creatures among commons, against the target share.
         let share = report.creature_share();
@@ -315,6 +397,7 @@ impl SetOverview {
             .when(!description.is_empty(), |el| {
                 el.child(div().text_size(theme::TEXT_UI_SIZE).text_color(colors.text_muted).child(description))
             })
+            .child(goals_bar)
             .child(
                 div()
                     .flex()
@@ -325,6 +408,7 @@ impl SetOverview {
                     .text_color(colors.text)
                     .child(div().flex().flex_col().gap_3().child(size).child(rarities))
                     .child(colours)
+                    .child(types)
                     .child(div().flex().flex_col().gap_3().child(curve).child(creatures)),
             )
     }
