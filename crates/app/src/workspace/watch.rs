@@ -177,6 +177,10 @@ mod tests {
 
         let nested = root.join("art/old/deeper");
         std::fs::create_dir_all(&nested).unwrap();
+        // inotify (Linux) watches a new folder only once it has seen it made,
+        // so a file written into it at once can go unseen; FSEvents has no gap.
+        #[cfg(not(target_os = "macos"))]
+        std::thread::sleep(Duration::from_millis(300));
         std::fs::write(nested.join("x.png"), b"x").unwrap();
         assert!(saw(&mut rx, &nested.join("x.png")), "in a new nested folder");
 
