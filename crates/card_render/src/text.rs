@@ -249,12 +249,12 @@ pub struct Shaped {
     pub symbols: Vec<Symbol>,
 }
 
-/// The diameter of a symbol in running text of size `size` (about 1.25×
+/// The diameter of a symbol in running text of size `size` (about 1.4×
 /// the cap height), and the advance it takes up.
 pub fn inline_symbol(size: f32) -> (f32, f32) {
-    // As printed: a little taller than the capitals.
-    let diameter = size * 0.72;
-    (diameter, diameter + size * 0.08)
+    // As printed: clearly taller than the capitals.
+    let diameter = size * 0.82;
+    (diameter, diameter + size * 0.1)
 }
 
 impl Fonts {
@@ -397,6 +397,7 @@ impl Shaped {
 
 /// The text box, laid out.
 pub struct RulesLayout {
+    #[cfg_attr(not(test), allow(dead_code))]
     pub size: f32,
     /// Each paragraph, its loyalty cost and its top left (canonical).
     pub paras: Vec<(Shaped, Option<String>, f32, f32)>,

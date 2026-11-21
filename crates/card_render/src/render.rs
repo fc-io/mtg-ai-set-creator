@@ -204,7 +204,14 @@ fn draw_type_line(
 }
 
 /// A symbol whose circle has its top left at canonical (`x`, `y`).
-fn draw_symbol(canvas: &mut Canvas, symbol: &Symbol, x: f32, y: f32, diameter: f32, shadow: bool) {
+pub(crate) fn draw_symbol(
+    canvas: &mut Canvas,
+    symbol: &Symbol,
+    x: f32,
+    y: f32,
+    diameter: f32,
+    shadow: bool,
+) {
     let s = canvas.s;
     let (pixmap, origin) = symbols::render(symbol, diameter * s, shadow);
     canvas.blit(
@@ -213,6 +220,33 @@ fn draw_symbol(canvas: &mut Canvas, symbol: &Symbol, x: f32, y: f32, diameter: f
         (y * s - origin.1).round() as i32,
         None,
     );
+}
+
+/// Draws shaped rules text with its top left at canonical (`x`, `y`) and
+/// its symbols inline, centred on the capitals.
+pub(crate) fn draw_rich(
+    canvas: &mut Canvas,
+    fonts: &mut Fonts,
+    shaped: &crate::text::Shaped,
+    x: f32,
+    y: f32,
+) {
+    let cap = Face::Rules.cap_height() * shaped.size;
+    let (diameter, _) = crate::text::inline_symbol(shaped.size);
+    let spots: Vec<SymbolSpot> = fonts.draw(canvas, shaped, x, y, INK);
+    for spot in spots {
+        // A little below the capitals' middle, as printed.
+        let cy = spot.baseline - cap * 0.44;
+        let left = spot.x + (spot.w - diameter) / 2.;
+        draw_symbol(
+            canvas,
+            &shaped.symbols[spot.index],
+            left,
+            cy - diameter / 2.,
+            diameter,
+            false,
+        );
+    }
 }
 
 /// Rules and flavor text, fitted to the text box, with inline symbols,
@@ -229,22 +263,8 @@ fn draw_rules(canvas: &mut Canvas, fonts: &mut Fonts, card: &Card, layout: &Layo
     let area = spec.text.inset(spec.padding);
     let avoid = (card.has_power_toughness() || card.loyalty.is_some()).then_some(layout.pt.plate);
     let laid = fonts.fit_rules(&paras, area, avoid, spec);
-    let cap = Face::Rules.cap_height() * laid.size;
-    let (diameter, _) = crate::text::inline_symbol(laid.size);
     for (shaped, loyalty, x, y) in &laid.paras {
-        let spots: Vec<SymbolSpot> = fonts.draw(canvas, shaped, *x, *y, INK);
-        for spot in spots {
-            let cy = spot.baseline - cap / 2.;
-            let left = spot.x + (spot.w - diameter) / 2.;
-            draw_symbol(
-                canvas,
-                &shaped.symbols[spot.index],
-                left,
-                cy - diameter / 2.,
-                diameter,
-                false,
-            );
-        }
+        draw_rich(canvas, fonts, shaped, *x, *y);
         if let Some(cost) = loyalty {
             let cy = y + shaped.height() / 2.;
             let badge = frame::loyalty_badge(canvas, area.x + 22., cy, cost);

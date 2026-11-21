@@ -91,8 +91,9 @@ fn outline(ch: char) -> Option<Outline> {
 }
 
 /// `<path>` for the glyph of `code`, centred on (`cx`, `cy`) and scaled so
-/// its larger side is `size` (in the SVG's 0..100 units).
-fn glyph_svg(code: &str, cx: f32, cy: f32, size: f32, fill: &str) -> String {
+/// its larger side is `size` (in the SVG's 0..100 units), emboldened by a
+/// stroke `bold` units wide.
+fn glyph_svg(code: &str, cx: f32, cy: f32, size: f32, fill: &str, bold: f32) -> String {
     // A symbol the font has no glyph for is a plain circle.
     let Some(outline) = glyph(code).and_then(outline) else {
         return String::new();
@@ -101,8 +102,16 @@ fn glyph_svg(code: &str, cx: f32, cy: f32, size: f32, fill: &str) -> String {
     let (w, h) = ((b.x_max - b.x_min) as f32, (b.y_max - b.y_min) as f32);
     let k = size / w.max(h);
     let (bx, by) = ((b.x_min as f32 + w / 2.), (b.y_min as f32 + h / 2.));
+    let stroke = if bold > 0. {
+        format!(
+            r#" stroke="{fill}" stroke-width="{}" stroke-linejoin="round""#,
+            bold / k
+        )
+    } else {
+        String::new()
+    };
     format!(
-        r#"<path fill="{fill}" d="{}" transform="translate({cx} {cy}) scale({k} {}) translate({} {})"/>"#,
+        r#"<path fill="{fill}"{stroke} d="{}" transform="translate({cx} {cy}) scale({k} {}) translate({} {})"/>"#,
         outline.path, -k, -bx, -by
     )
 }
@@ -113,7 +122,7 @@ fn glyph_share(code: &str) -> f32 {
     match code {
         "W" => 0.74,
         "U" | "B" | "R" | "G" => 0.68,
-        "C" => 0.62,
+        "C" => 0.76,
         "T" | "Q" => 0.70,
         "S" => 0.72,
         "P" => 0.66,
@@ -122,9 +131,16 @@ fn glyph_share(code: &str) -> f32 {
 }
 
 /// The symbol as an SVG on a 100 × 100 view box (plus room for the
-/// shadow).
-pub fn symbol_svg(symbol: &Symbol, shadow: bool) -> String {
+/// shadow). Costs have a drop shadow; symbols in rules text (`shadow`
+/// false) get a thin dark rim to stand out from the text box. Line-drawn
+/// glyphs (C, T, Q, numbers, letters) are emboldened by `bold` units, so
+/// they stay legible when small.
+pub fn symbol_svg(symbol: &Symbol, shadow: bool, bold: f32) -> String {
     let mut body = String::new();
+    let glyph_svg = |code: &str, cx: f32, cy: f32, size: f32, fill: &str| {
+        let thin = !matches!(code, "W" | "U" | "B" | "R" | "G" | "S" | "E");
+        glyph_svg(code, cx, cy, size, fill, if thin { bold } else { 0. })
+    };
     let disc = |fill: &str| format!(r#"<circle cx="50" cy="50" r="50" fill="{fill}"/>"#);
     let half = |fill: &str, first: bool| {
         // Split along the top-right to bottom-left diagonal.
@@ -145,14 +161,14 @@ pub fn symbol_svg(symbol: &Symbol, shadow: bool) -> String {
         SymbolKind::Hybrid(a, b) => {
             body += &half(circle(a), true);
             body += &half(circle(b), false);
-            body += &glyph_svg(&letter(a), 31., 31., 38., INK);
-            body += &glyph_svg(&letter(b), 69., 69., 38., INK);
+            body += &glyph_svg(&letter(a), 31., 31., 42., INK);
+            body += &glyph_svg(&letter(b), 69., 69., 42., INK);
         }
         SymbolKind::TwoHybrid(color) => {
             body += &half(GENERIC, true);
             body += &half(circle(color), false);
-            body += &glyph_svg("2", 31., 31., 36., INK);
-            body += &glyph_svg(&letter(color), 69., 69., 38., INK);
+            body += &glyph_svg("2", 31., 31., 40., INK);
+            body += &glyph_svg(&letter(color), 69., 69., 42., INK);
         }
         SymbolKind::Phyrexian(color) => {
             body += &disc(circle(color));
@@ -161,8 +177,8 @@ pub fn symbol_svg(symbol: &Symbol, shadow: bool) -> String {
         SymbolKind::PhyrexianHybrid(a, b) => {
             body += &half(circle(a), true);
             body += &half(circle(b), false);
-            body += &glyph_svg("P", 31., 31., 36., INK);
-            body += &glyph_svg("P", 69., 69., 36., INK);
+            body += &glyph_svg("P", 31., 31., 40., INK);
+            body += &glyph_svg("P", 69., 69., 40., INK);
         }
         SymbolKind::Untap => {
             body += &disc("#1a1716");
@@ -182,11 +198,15 @@ pub fn symbol_svg(symbol: &Symbol, shadow: bool) -> String {
         }
     }
     // The view box leaves room for the shadow below and to the left.
-    let shadow_svg = if shadow && symbol.kind() != SymbolKind::Energy {
+    let round = symbol.kind() != SymbolKind::Energy;
+    let shadow_svg = if shadow && round {
         r##"<circle cx="47" cy="58" r="50" fill="#000"/>"##
     } else {
         ""
     };
+    if !shadow && round {
+        body += r##"<circle cx="50" cy="50" r="48.5" fill="none" stroke="#000" stroke-opacity="0.45" stroke-width="3"/>"##;
+    }
     format!(
         r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 0 108 110" width="108" height="110">{shadow_svg}{body}</svg>"#
     )
@@ -208,7 +228,13 @@ pub fn render(symbol: &Symbol, diameter: f32, shadow: bool) -> (Pixmap, (f32, f3
     if let Some(pixmap) = CACHE.lock().unwrap().get(&key) {
         return (pixmap.clone(), origin);
     }
-    let svg = symbol_svg(symbol, shadow);
+    // Rules text's symbols are small at 1×: thicken thin glyphs there.
+    let bold = if shadow {
+        0.
+    } else {
+        3. * ((56. - diameter) / 28.).clamp(0., 1.)
+    };
+    let svg = symbol_svg(symbol, shadow, bold);
     let tree = usvg::Tree::from_str(&svg, &usvg::Options::default()).expect("symbol SVGs parse");
     let w = ((100. + PAD.0 + PAD.2) * k).ceil() as u32;
     let h = ((100. + PAD.1 + PAD.3) * k).ceil() as u32;

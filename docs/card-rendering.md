@@ -194,7 +194,10 @@ without the app.
   splits, the Mana font's glyph outlines) rasterised by resvg: colours,
   generic numbers, X/Y/Z, C, S, T, Q, E, hybrid, two-hybrid, Phyrexian and
   Phyrexian hybrid. Costs get a drop shadow; symbols in rules text are
-  1.25 × the cap height.
+  0.82 em across (about 1.4 × the cap height), with a thin dark rim, and
+  their line-drawn glyphs (C, T, Q, numbers) thickened when small.
+  `card-render … --symbols symbols.png` draws every symbol in a test
+  sheet (`card_render::symbol_sheet`).
 - **Fonts**: Spectral Bold for title, type and P/T (its wedge serifs
   are the nearest OFL match to Beleren that has lower case; Cinzel is caps
   only), Crimson Pro regular and italic for rules and flavor (closer to

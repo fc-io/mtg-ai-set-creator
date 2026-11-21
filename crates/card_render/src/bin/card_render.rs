@@ -1,7 +1,9 @@
 //! `card-render <set-dir> <out-dir> [--scale 2] [--sheet sheet.png]
-//! [card-file-stem …]`: draws every card of a set (or the named ones) to
+//! [--columns n] [--symbols symbols.png] [card-file-stem …]`: draws every
+//! card of a set (or the named ones, in that order) to
 //! `<out-dir>/<stem>.png`, so renders can be looked at without the app.
-//! `--sheet` also lays them out side by side, at half size, in one image.
+//! `--sheet` also lays them out side by side, at half size, in one image
+//! (`--columns` across); `--symbols` writes the symbol test sheet.
 
 use std::path::PathBuf;
 use std::time::Instant;
@@ -10,13 +12,15 @@ use anyhow::{Context, bail};
 use card_render::RenderOptions;
 
 const USAGE: &str =
-    "usage: card-render <set-dir> <out-dir> [--scale 1|2] [--sheet <file.png>] [card-file-stem …]";
+    "usage: card-render <set-dir> <out-dir> [--scale 1|2] [--sheet <file.png>] [--columns <n>] [--symbols <file.png>] [card-file-stem …]";
 
 fn main() -> anyhow::Result<()> {
     let mut args = std::env::args().skip(1);
     let mut positional = Vec::new();
     let mut scale = 1;
     let mut sheet = None;
+    let mut columns = None;
+    let mut symbols = None;
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--scale" => {
@@ -27,6 +31,16 @@ fn main() -> anyhow::Result<()> {
                     .context("--scale takes 1 or 2")?
             }
             "--sheet" => sheet = Some(PathBuf::from(args.next().context(USAGE)?)),
+            "--columns" => {
+                columns = Some(
+                    args.next()
+                        .context(USAGE)?
+                        .parse::<u32>()
+                        .context("--columns takes a number")?
+                        .max(1),
+                )
+            }
+            "--symbols" => symbols = Some(PathBuf::from(args.next().context(USAGE)?)),
             "-h" | "--help" => {
                 println!("{USAGE}");
                 return Ok(());
@@ -46,16 +60,25 @@ fn main() -> anyhow::Result<()> {
         scale,
         ..Default::default()
     };
-    let mut images = Vec::new();
-    for path in card::project::card_files(&root) {
-        let stem = path
-            .file_stem()
+    if let Some(symbols) = symbols {
+        card_render::symbol_sheet(scale).save(&symbols)?;
+        println!("{}", symbols.display());
+    }
+    let mut files = card::project::card_files(&root);
+    let stem_of = |path: &PathBuf| {
+        path.file_stem()
             .unwrap_or_default()
             .to_string_lossy()
-            .into_owned();
-        if !only.is_empty() && !only.contains(&stem) {
-            continue;
-        }
+            .into_owned()
+    };
+    if !only.is_empty() {
+        // In the order they were named.
+        files.retain(|path| only.contains(&stem_of(path)));
+        files.sort_by_key(|path| only.iter().position(|name| *name == stem_of(path)));
+    }
+    let mut images = Vec::new();
+    for path in files {
+        let stem = stem_of(&path);
         let text = std::fs::read_to_string(&path)?;
         let card = match card::Card::from_toml(&text) {
             Ok(card) => card,
@@ -75,21 +98,21 @@ fn main() -> anyhow::Result<()> {
         }
     }
     if let Some(sheet) = sheet {
-        contact_sheet(&images).save(&sheet)?;
+        contact_sheet(&images, columns).save(&sheet)?;
         println!("{}", sheet.display());
     }
     Ok(())
 }
 
-/// The images at half size in a grid about as wide as it is tall, on dark
-/// grey.
-fn contact_sheet(images: &[image::RgbaImage]) -> image::RgbaImage {
+/// The images at half size in a grid `columns` wide (by default about as
+/// wide as it is tall), on dark grey.
+fn contact_sheet(images: &[image::RgbaImage], columns: Option<u32>) -> image::RgbaImage {
     let Some(first) = images.first() else {
         return image::RgbaImage::new(1, 1);
     };
     let (w, h) = (first.width() / 2, first.height() / 2);
     let gap = 16;
-    let columns = (images.len() as f32).sqrt().ceil() as u32;
+    let columns = columns.unwrap_or((images.len() as f32).sqrt().ceil() as u32);
     let rows = (images.len() as u32).div_ceil(columns);
     let mut sheet = image::RgbaImage::from_pixel(
         columns * (w + gap) + gap,

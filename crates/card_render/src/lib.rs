@@ -21,6 +21,7 @@ mod canvas;
 mod frame;
 pub mod layout;
 mod render;
+mod sheet;
 mod symbols;
 mod text;
 
@@ -31,9 +32,10 @@ use image::RgbaImage;
 
 pub use cache::cache_key;
 pub use layout::Layout;
+pub use sheet::symbol_sheet;
 
 /// Part of every cache key: bump it when the output changes.
-pub const RENDERER_VERSION: u32 = 1;
+pub const RENDERER_VERSION: u32 = 2;
 
 #[derive(Clone, Debug)]
 pub struct RenderOptions {
