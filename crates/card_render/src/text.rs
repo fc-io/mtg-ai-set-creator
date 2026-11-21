@@ -169,11 +169,30 @@ pub fn paragraphs(rules: &str, flavor: &str) -> Vec<Para> {
     out
 }
 
+/// `+1/+0` and `2/2` stay on one line: a word joiner after each slash
+/// between two non-spaces.
+fn keep_slashes(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
+    for (i, &ch) in chars.iter().enumerate() {
+        out.push(ch);
+        let between = i > 0 && i + 1 < chars.len() && !chars[i - 1].is_whitespace() && !chars[i + 1].is_whitespace();
+        if ch == '/' && between {
+            out.push('\u{2060}');
+        }
+    }
+    out
+}
+
 /// Symbols in braces become symbols, text in parentheses italics.
 pub fn rich(text: &str) -> Vec<Span> {
     let mut spans = Vec::new();
     let mut depth = 0usize;
     for piece in mana::pieces(text) {
+        let piece = match piece {
+            Piece::Text(text) => Piece::Text(keep_slashes(&text)),
+            symbol => symbol,
+        };
         match piece {
             Piece::Symbol(symbol) => spans.push(Span::Symbol(symbol)),
             Piece::Text(text) => {
@@ -553,6 +572,18 @@ mod tests {
         assert!(matches!(&spans[1], Span::Text { italic: true, text } if text.starts_with('(')));
         assert_eq!(spans[2], Span::Symbol(Symbol("W".into())));
         assert!(matches!(&spans[3], Span::Text { italic: true, text } if text == ".)"));
+    }
+
+    #[test]
+    fn power_toughness_changes_dont_break() {
+        let m15 = Layout::m15();
+        let spans = rich("Pay three energy: Frostbound Engine gets +3/+0 until end of turn.");
+        let shaped = fonts().shape(&spans, Face::Rules, 38., 42., Some(m15.rules.text.w - 100.));
+        let lines: Vec<String> = shaped.buffer.layout_runs().map(|run| {
+            run.glyphs.iter().map(|g| &run.text[g.start..g.end]).collect()
+        }).collect();
+        assert!(lines.len() > 1);
+        assert!(lines.iter().any(|line| line.contains("+3/\u{2060}+0")), "{lines:?}");
     }
 
     #[test]

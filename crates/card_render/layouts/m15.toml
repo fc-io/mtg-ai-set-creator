@@ -1,7 +1,9 @@
 # The M15 regular frame, in canonical pixels on a 744 × 1039 card (300 dpi).
 # Boxes are [x, y, width, height]. Measured from Card Conjurer and MSE's
-# m15 template (docs/card-rendering.md, "Layout spec"); text sizes are the
-# em size in px before shrinking to fit.
+# m15 template (docs/card-rendering.md, "Layout spec"), then tuned against
+# printed M15 cards (Serra Angel DOM, Lightning Bolt A25); text sizes are
+# the em size in px before shrinking to fit, chosen so our fonts' capitals
+# are as tall as Beleren's and MPlantin's.
 
 name = "m15"
 width = 744
@@ -10,56 +12,56 @@ height = 1039
 corner_radius = 37.2
 
 # The coloured frame inside the border.
-frame = [35, 35, 674, 940]
-frame_radius = 14
+frame = [28, 28, 688, 948]
+frame_radius = 12
 
 [title]
-plate = [48, 50, 648, 62]
-text = [64, 56, 616, 50]
-size = 40
+plate = [40, 49, 664, 62]
+text = [62, 56, 620, 50]
+size = 36
 min_size = 22
 
 [cost]
-right = 686
-center_y = 81
+right = 692
+center_y = 80
 diameter = 35
 gap = 2
 shadow = [-1, 3]
 
 [art]
-window = [57, 117, 630, 460]
+window = [56, 115, 632, 468]
 # Borderless cards: the art runs to the card's sides and under the plates.
 borderless = [0, 0, 744, 614]
 
 [type_line]
-plate = [48, 581, 648, 62]
-text = [64, 588, 616, 48]
-size = 34
+plate = [40, 583, 664, 60]
+text = [62, 589, 620, 48]
+size = 31
 min_size = 18
 
 [set_symbol]
-right = 683
-center_y = 612
+right = 690
+center_y = 613
 height = 43
 max_width = 89
 
 [rules]
-panel = [57, 643, 630, 320]
+panel = [56, 646, 632, 318]
 text = [64, 655, 616, 299]
 padding = 8
-size = 38
+size = 36
 min_size = 12
-line_height = 1.1
+line_height = 1.08
 paragraph_gap = 0.32
 flavor_gap = 0.7
 # Planeswalker abilities: the text starts after the loyalty cost.
 loyalty_indent = 70
 
 [pt]
-plate = [563, 919, 140, 76]
-text = [590, 937, 102, 39]
-size = 39
+plate = [572, 928, 130, 58]
+text = [582, 935, 110, 44]
+size = 35
 
 [collector]
-box = [48, 984, 648, 34]
-size = 17
+box = [30, 984, 640, 34]
+size = 16
