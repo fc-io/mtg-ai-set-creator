@@ -25,7 +25,7 @@ w = 10                    # multicolor, colorless, land
 multicolor = 4
 
 # color_share = { w = 18, u = 18, b = 18, r = 18, g = 18, multicolor = 6, colorless = 2, land = 2 }
-#                         # relative weights (percentages), scaled to size
+#                         # relative weights (percentages), split over size
 
 curve = [0, 6, 13, 11, 9, 7, 4, 1]   # nonland cards by mana value 0 … 7+
 
@@ -46,40 +46,35 @@ How the goals become counts (`card::targets::Targets::resolve`):
 
 - **Preset**: `preset` names one of the presets below by id, name or code
   (`"zendikar"`, `"Time Spiral"`, `"BLB"`); left out (or unknown), the
-  default. A preset is its real set: without `size`, the size is the
-  preset's own (Zendikar's 229, its 20 basics apart) and every goal is
-  its real, unscaled number (101 C / 60 U / 53 R / 15 M, 39 white, 20
-  lands, its curve, types and each colour's real common curve). Picking
-  a preset in the overview writes `preset = "…"` and removes `size` (and
-  every explicit goal), so a pick always means the full set.
-- **Typing the preset's own size** in the overview's size field goes back
-  to full size (removes `size`), as "Use full size" does; any other size
-  from 1 to 1000 is written as `size`.
-- **Scaling is opt-in**: only an explicit `size` other than the preset's
-  scales its numbers to that size, rounded so the parts add up to the
-  whole (largest remainders first): `preset = "zendikar"` with
-  `size = 60` is Zendikar's proportions at 60 cards, 26 C / 16 U / 14 R /
-  4 M. The overview's goals bar says "Zendikar proportions scaled to 60"
-  then, with a "Use full size (229)" button that removes `size`; at full
-  size it says "Zendikar · 229 cards, +20 basics".
+  default. A preset is always its real set at its full size, never
+  scaled: Zendikar is 229 cards (its 20 basics apart) and every goal is
+  its real number (101 C / 60 U / 53 R / 15 M, 39 white, 20 lands, its
+  curve, types and each colour's real common curve); the default is 261.
+  Picking a preset in the overview writes `preset = "…"` and removes
+  `size` (and every explicit goal). The goals bar says "Zendikar · 229
+  cards, +20 basics".
+- **A custom size** (`size`, or typing one from 1 to 1000 in the
+  overview's size field) sets only the total card goal; the other goals
+  stay the preset's, so the overview notes where they no longer add up
+  to it. Typing the preset's own size removes `size`. A `set.toml` from
+  when sizes scaled the preset keeps loading: its `size` is now just the
+  total.
 - **Explicit goals override the preset**, one value at a time: with
   `rarities = { mythic = 3 }` the other three rarities stay the preset's.
   Overridden goals no longer have to add up to the size; the overview
   shows when they don't. The overview calls such targets "Custom (based
   on …)".
-- **Size**: `size`; without it, the sum of all four `rarities`, the
-  preset's own size when a preset is named, or (no preset named) the
-  set's current card count, the default's proportions scaled to it.
+- **Size**: `size`; without it, the sum of all four `rarities`, else the
+  preset's own size (the default's 261 when none is named).
 - **Rarities**: counts. Special cards count toward no goal.
 - **Colours**: counts per group. A land is in the `land` group whatever
   its colour; any other card goes by its mana cost: one colour, several
   (multicolor, hybrid too) or none (colorless). `color_share` gives
-  weights instead, scaled to the size; `colors` still wins where both
+  weights instead, split over the size; `colors` still wins where both
   give a group. (Before presets, `colors` held weights; move such a table
   to `color_share`.)
 - **Curve**: nonland cards by mana value 0 to 7+, counts; longer lists
-  fold into 7+. Left out, the preset's curve scaled to the nonland goal
-  (size minus the land goal).
+  fold into 7+. Left out, the preset's own curve.
 - **Types**: each card counts once, as the first of land, creature,
   planeswalker, instant, sorcery, enchantment and artifact it is (an
   artifact creature is a creature); anything else (a battle) is `other`.

@@ -52,7 +52,8 @@ note what's left of it.
   a lint for colour-pie breaks, the keyword order beyond the common
   evergreen pairs, and "Fill skeleton gaps" in rounds past five cards.
 - Goal follow-ups: the creature share and each colour's common curve can't be changed from the
-  overview yet (only in `set.toml`); more presets (Dominaria, Innistrad,
+  overview yet (only in `set.toml`); a custom size leaves the other
+  goals at the preset's (no way to resize them together); more presets (Dominaria, Innistrad,
   a Foundations-style core set) are one `SETS` line in
   `script/presets-from-scryfall.py`; the skeleton's land row splits lands
   by rarity like any colour, though real sets put most at common or rare.

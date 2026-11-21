@@ -1,7 +1,7 @@
 //! Goal presets: real sets' numbers, counted from Scryfall by
 //! `script/presets-from-scryfall.py` into `crates/card/presets/*.toml`
-//! and built in. `preset = "zendikar"` in `[targets]` scales one to the
-//! set's size and fills in every goal not given (`crate::targets`).
+//! and built in. `preset = "zendikar"` in `[targets]` fills in every goal
+//! not given with that set's real numbers (`crate::targets`).
 
 use std::sync::OnceLock;
 

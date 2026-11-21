@@ -2,8 +2,8 @@
 //! for rarities, colours, the mana curve, card types, the common curve
 //! of each colour and the creature share at common; and its draft
 //! archetypes (`[[archetypes]]`). A `preset` (`crate::presets`, the
-//! default when none) fills in every goal not given, at its own size
-//! unless `size` asks for another (then scaled to it);
+//! default when none) fills in every goal not given, always with its
+//! real numbers; `size` only sets the card total.
 //! [`Targets::resolve`] turns it all into counts. See
 //! `docs/set-format.md`.
 
@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::mana::{self, ManaColor};
 use crate::presets::{self, Preset};
-use crate::stats::{CURVE_MAX, ColorGroup};
+use crate::stats::CURVE_MAX;
 
 /// `[targets]` as `set.toml` holds it. Every field may be left out; fields
 /// this version doesn't know are kept.
@@ -29,7 +29,7 @@ pub struct Targets {
     /// Cards per colour group.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub colors: Option<ColorTargets>,
-    /// Relative weights (percentages, say) per colour group, scaled to
+    /// Relative weights (percentages, say) per colour group, split over
     /// the size; `colors` still wins where it gives a count.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color_share: Option<ColorTargets>,
@@ -139,7 +139,7 @@ impl RarityTargets {
 }
 
 impl ColorTargets {
-    /// Per [`ColorGroup::ALL`].
+    /// Per [`crate::stats::ColorGroup::ALL`].
     pub fn get(&self) -> [Option<f32>; 8] {
         [self.w, self.u, self.b, self.r, self.g, self.multicolor, self.colorless, self.land]
     }
@@ -217,11 +217,9 @@ pub struct Resolved {
     /// Whether any goal is given explicitly, over the preset.
     pub custom: bool,
     pub size: u32,
-    /// Whether the preset's numbers are scaled to a size other than its own.
-    pub scaled: bool,
     /// Common, uncommon, rare, mythic.
     pub rarities: [u32; 4],
-    /// Cards per [`ColorGroup::ALL`].
+    /// Cards per [`crate::stats::ColorGroup::ALL`].
     pub colors: [u32; 8],
     /// Each colour group's share of the colour goals, summing to 1.
     pub color_shares: [f32; 8],
@@ -294,38 +292,33 @@ impl Targets {
         matches!(self.curve, Some(CurveGoal::Counts(_)))
     }
 
-    /// The goals as counts: the preset's own numbers, or scaled to the
-    /// size when that's another (largest remainders, so each goal adds
-    /// up), explicit values over them. `fallback_size` (the set's card
-    /// count) is the size when neither `size`, all four rarities nor a
-    /// preset gives one.
-    pub fn resolve(&self, fallback_size: u32) -> Resolved {
+    /// The goals as counts: the preset's own numbers, explicit values over
+    /// them. The size is `size`, else the sum of all four rarities, else
+    /// the preset's; it never changes the other goals.
+    pub fn resolve(&self) -> Resolved {
         let preset = self.preset();
         let all_rarities = self.rarities.as_ref().map(|r| r.get()).filter(|r| r.iter().all(Option::is_some));
         let size = self
             .size
             .or_else(|| all_rarities.map(|r| r.iter().flatten().map(|v| count(*v)).sum()))
-            .or_else(|| self.preset.is_some().then_some(preset.size))
-            .unwrap_or(fallback_size);
-        let rarities = overlay(scale_counts(&preset.rarities(), size), self.rarities.as_ref().map(|r| r.get()));
+            .unwrap_or(preset.size);
+        let rarities = overlay(preset.rarities(), self.rarities.as_ref().map(|r| r.get()));
         let base_colors = match &self.color_share {
-            Some(share) => scale(&share.get().map(|v| v.unwrap_or(0.)), size),
-            None => scale_counts(&preset.colors(), size),
+            Some(share) => split(&share.get().map(|v| v.unwrap_or(0.)), size),
+            None => preset.colors(),
         };
         let colors = overlay(base_colors, self.colors.as_ref().map(|c| c.get()));
         let total: u32 = colors.iter().sum();
         let color_shares = if total > 0 { colors.map(|n| n as f32 / total as f32) } else { [0.; 8] };
-        let types = overlay(scale_counts(&preset.types(), size), self.types.as_ref().map(|t| t.get()));
-        let nonland = size.saturating_sub(colors[ColorGroup::Land.index()]);
+        let types = overlay(preset.types(), self.types.as_ref().map(|t| t.get()));
         let curve = match &self.curve {
             Some(CurveGoal::Counts(list)) => fold(list).map(count),
-            _ => scale_counts(&preset.curve, nonland),
+            _ => preset.curve,
         };
         let mut common_curve = [[0; CURVE_MAX]; 5];
-        // At the preset's own size with its colours and commons, its real
-        // common curves; otherwise each colour's commons split by a shape.
-        let real_commons =
-            size == preset.size && !self.explicit_rarity(0) && self.colors.is_none() && self.color_share.is_none();
+        // With the preset's colours and commons, its real common curves;
+        // otherwise each colour's commons split by a shape.
+        let real_commons = !self.explicit_rarity(0) && self.colors.is_none() && self.color_share.is_none();
         for (ix, row) in common_curve.iter_mut().enumerate() {
             let weights = self.common_curve_weights(ix, preset);
             let commons = if real_commons {
@@ -333,13 +326,12 @@ impl Targets {
             } else {
                 (rarities[0] as f32 * color_shares[ix]).round() as u32
             };
-            *row = scale(&weights, commons);
+            *row = split(&weights, commons);
         }
         Resolved {
             preset,
             custom: self.is_custom(),
             size,
-            scaled: size != preset.size,
             rarities,
             colors,
             color_shares,
@@ -386,14 +378,9 @@ fn fold(list: &[f32]) -> [f32; CURVE_MAX + 1] {
     out
 }
 
-/// A preset's counts scaled to `total`, adding up to it.
-pub fn scale_counts<const N: usize>(counts: &[u32; N], total: u32) -> [u32; N] {
-    scale(&counts.map(|n| n as f32), total)
-}
-
 /// `total` split by `weights`, rounded so the parts add up to `total`
 /// (largest remainders first).
-pub fn scale<const N: usize>(weights: &[f32], total: u32) -> [u32; N] {
+pub fn split<const N: usize>(weights: &[f32], total: u32) -> [u32; N] {
     let mut out = [0u32; N];
     let sum: f32 = weights.iter().take(N).sum();
     if sum <= 0. {

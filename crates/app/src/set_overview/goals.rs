@@ -89,8 +89,8 @@ pub(super) const SIZES: std::ops::RangeInclusive<u32> = 1..=1000;
 
 /// What typing `text` into the size field asks for, with the set at
 /// `size`: nothing when it is the same; the preset's own size, when the
-/// set names a preset, goes back to full size (removing `size`, as "Use
-/// full size" does), any other size is written as the stepper does.
+/// set names a preset, removes `size`; any other size is written as the
+/// stepper does.
 pub(super) fn size_edit(
     text: &str,
     size: u32,
@@ -225,22 +225,13 @@ impl SetOverview {
                 )
             },
         );
-        let size = resolved.size;
-        // "Zendikar · 229 cards, +20 basics", or scaled with a way back.
-        let note = if resolved.scaled {
-            format!("{} proportions scaled to {size}", preset.name)
-        } else if preset.basics > 0 {
-            format!("{} · {size} cards, +{} basics", preset.name, preset.basics)
+        // "Zendikar · 229 cards, +20 basics": the preset's own numbers,
+        // whatever the size.
+        let note = if preset.basics > 0 {
+            format!("{} · {} cards, +{} basics", preset.name, preset.size, preset.basics)
         } else {
-            format!("{} · {size} cards", preset.name)
+            format!("{} · {} cards", preset.name, preset.size)
         };
-        let full_size = resolved.scaled.then(|| {
-            Button::new("goals-full-size")
-                .label(format!("Use full size ({})", preset.size))
-                .outline()
-                .small()
-                .on_click(cx.listener(|this, _, _, cx| this.edit_goal(GoalEdit::FullSize, cx)))
-        });
         div()
             .flex()
             .flex_row()
@@ -252,8 +243,7 @@ impl SetOverview {
             .child(dropdown)
             .child(div().pl_2().text_color(colors.text_muted).child("Size"))
             .child(self.size_field(targets.size.is_some(), &colors, cx))
-            .child(div().text_color(if resolved.scaled { colors.text } else { colors.text_placeholder }).child(note))
-            .children(full_size)
+            .child(div().text_color(colors.text_placeholder).child(note))
             .child(
                 div()
                     .text_color(colors.text_placeholder)
@@ -305,8 +295,8 @@ mod tests {
     fn a_typed_size_is_checked_and_written() {
         assert_eq!(size_edit(" 60 ", 229, 229, true), Ok(Some(GoalEdit::Size(60))));
         assert_eq!(size_edit("229", 229, 229, true), Ok(None));
-        // The preset's own size goes back to full size; with no preset
-        // named it is written out.
+        // The preset's own size removes `size`; with no preset named it is
+        // written out.
         assert_eq!(size_edit("229", 60, 229, true), Ok(Some(GoalEdit::FullSize)));
         assert_eq!(size_edit("229", 60, 229, false), Ok(Some(GoalEdit::Size(229))));
         assert_eq!(size_edit("1", 60, 229, true), Ok(Some(GoalEdit::Size(1))));

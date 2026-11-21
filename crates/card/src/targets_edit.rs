@@ -14,7 +14,7 @@ pub enum GoalEdit {
     /// and every explicit goal removed.
     Preset(String),
     /// Back to the preset's own size: `size` removed (and `preset`
-    /// written, so the size is the preset's, not the card count).
+    /// written, the one the goals come from).
     FullSize,
     /// Write every goal as it stands now explicitly, keeping the preset
     /// as what it's based on ("Custom").
@@ -153,7 +153,7 @@ name = "Skies"
 "#;
 
     fn resolved(text: &str) -> Resolved {
-        SetMeta::from_toml(text).unwrap().targets.unwrap_or_default().resolve(0)
+        SetMeta::from_toml(text).unwrap().targets.unwrap_or_default().resolve()
     }
 
     fn edit(text: &str, edit: GoalEdit) -> String {
@@ -172,8 +172,8 @@ name = "Skies"
         let set = SetMeta::from_toml(&out).unwrap();
         let targets = set.targets.unwrap();
         assert!(!targets.is_custom());
-        let resolved = targets.resolve(0);
-        assert_eq!((resolved.size, resolved.scaled), (229, false));
+        let resolved = targets.resolve();
+        assert_eq!(resolved.size, 229);
         assert_eq!(resolved.rarities, [101, 60, 53, 15]);
     }
 
@@ -183,7 +183,7 @@ name = "Skies"
         let out = edit(text, GoalEdit::Preset("invasion".into()));
         let targets = SetMeta::from_toml(&out).unwrap().targets.unwrap();
         assert_eq!((targets.size, targets.preset.as_deref()), (None, Some("invasion")));
-        assert_eq!(targets.resolve(3).size, 330);
+        assert_eq!(targets.resolve().size, 330);
     }
 
     #[test]
@@ -193,8 +193,8 @@ name = "Skies"
         let targets = SetMeta::from_toml(&out).unwrap().targets.unwrap();
         assert_eq!(targets.size, None);
         assert!(out.contains("rarities = { mythic = 3 }"), "{out}");
-        let full = targets.resolve(3);
-        assert_eq!((full.size, full.scaled, full.rarities), (229, false, [101, 60, 53, 3]));
+        let full = targets.resolve();
+        assert_eq!((full.size, full.rarities), (229, [101, 60, 53, 3]));
         // Without a preset named, the one the goals came from.
         let out = apply("[targets]\nsize = 60\n", &GoalEdit::FullSize, &resolved("[targets]\nsize = 60\n")).unwrap();
         assert_eq!(resolved(&out).size, 261);
@@ -211,8 +211,8 @@ name = "Skies"
         let out = edit(&out, GoalEdit::Color(5, 3));
         assert!(out.contains("colors = { w = 12, multicolor = 3 }"), "{out}");
         let targets = SetMeta::from_toml(&out).unwrap().targets.unwrap();
-        assert_eq!(targets.resolve(0).colors[0], 12);
-        assert_eq!(targets.resolve(0).colors[5], 3);
+        assert_eq!(targets.resolve().colors[0], 12);
+        assert_eq!(targets.resolve().colors[5], 3);
         let out = edit(SET, GoalEdit::Type(5, 1));
         assert!(out.contains("types = { planeswalker = 1 }"), "{out}");
         let out = edit(SET, GoalEdit::Size(80));
