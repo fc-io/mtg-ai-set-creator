@@ -41,6 +41,11 @@ pub struct Card {
     /// The image, relative to the project folder: `art/serra_angel.png`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub art: Option<String>,
+    /// A finished card image (a scan, an MSE or Card Conjurer export),
+    /// relative to the project folder. When set, it is shown and exported
+    /// as the card instead of drawing a frame.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card_image: Option<String>,
     /// What an image generator should draw for `art`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub art_prompt: Option<String>,
@@ -283,6 +288,15 @@ rules_text = "Lightning Bolt deals 3 damage to any target."
         assert_eq!(again, card);
         assert!(saved.contains("watermark = \"izzet\""));
         assert!(saved.contains("[ai]"));
+    }
+
+    #[test]
+    fn card_image_round_trips_beside_unknown_fields() {
+        let text = format!("{BOLT}card_image = \"scans/bolt.png\"\nwatermark = \"izzet\"\n");
+        let card = Card::from_toml(&text).unwrap();
+        assert_eq!(card.card_image.as_deref(), Some("scans/bolt.png"));
+        assert_eq!(card.extra["watermark"].as_str(), Some("izzet"));
+        assert_eq!(Card::from_toml(&card.to_toml()).unwrap(), card);
     }
 
     #[test]

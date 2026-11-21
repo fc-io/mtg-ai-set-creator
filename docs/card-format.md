@@ -57,6 +57,7 @@ toughness = "4"
 | `set_symbol` | Set symbol text | Defaults to the set's `code`. |
 | `collector_number` | Bottom line | A string or a number. |
 | `art` | Art box | Image path relative to the project folder (PNG, JPEG, WebP, GIF). Missing files show `art_prompt` instead. |
+| `card_image` | The whole card | A finished card image (a scan, an MSE or Card Conjurer export), relative to the project folder. When set, the renderer shows it scaled to the card's size (744 × 1039, rounded corners) instead of drawing a frame, and exports it as the card; use it for frames we don't draw (sagas, split cards, showcase frames). `art` stays the art window's picture. A missing file falls back to the drawn card. See `docs/card-rendering.md`. |
 | `art_prompt` | — | What an image generator should draw for `art`. |
 | `artist` | Bottom line | `Illus. <artist>`. |
 | `rules_text` | Text box | One paragraph per line. Symbols in braces (`{T}: Add {G}.`) render as mana symbols. A paragraph starting with a loyalty cost (`+2:`, `−1:`, `0:`) gets a loyalty badge. A paragraph in parentheses is reminder text, in italics. |
