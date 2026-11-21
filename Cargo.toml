@@ -23,6 +23,7 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 tempfile = "3.27"
 toml = { version = "1.1", features = ["preserve_order"] }
+toml_edit = "0.25"
 
 # card_render's rasterisers and image comparison are slow unoptimised;
 # its golden tests draw a dozen cards in debug builds.

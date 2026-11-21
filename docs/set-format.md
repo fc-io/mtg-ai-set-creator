@@ -72,3 +72,33 @@ The overview's archetype panel shows, per pair:
   exactly the pair's two colours;
 - how many **commons** are tagged for it (`archetype` naming the pair, in
   any order).
+
+## Lints
+
+`card::lint` checks each card against modern Oracle templating and the
+card format. Every lint has an id, a severity (error, warn, info), a
+message and, where the fix is clear, a fix that changes only the fields it
+names (`card::lint::apply_fix`, which keeps every other line of the file,
+comments included). The card tab shows a card's lints with their fixes;
+the overview badges cards that have any; the agent sees the open card's.
+
+| Id | Severity | What | Fix |
+| --- | --- | --- | --- |
+| `mana-cost-syntax` | error | Text outside braces, unknown symbols, `{T}` in a cost | `2WW` → `{2}{W}{W}` |
+| `rules-symbol` | warn | An unknown `{…}` symbol in rules text | — |
+| `type-line-hyphen` | warn | `Creature - Angel` | em dash |
+| `type-line-dash` | error | `Creature Angel`: no em dash before subtypes | adds it |
+| `pt-non-creature` | error | Power/toughness on a non-creature (Vehicles are fine) | removes them |
+| `pt-missing` | error | A creature without power or toughness | — |
+| `loyalty-missing` | error | A planeswalker without loyalty | — |
+| `loyalty-non-planeswalker` | warn | Loyalty on anything else | removes it |
+| `self-name` | warn (info on instants/sorceries) | The card's name where modern text says "this creature", "this artifact", "this spell"; legendary cards keep their (short) name | replaces it |
+| `cardname` | error | `CARDNAME` or `~` | "this …", or a legendary card's short name |
+| `etb-wording` | warn | "enters the battlefield" | "enters" |
+| `loyalty-hyphen` | warn | `-2:` with a hyphen | `−2:` |
+| `rules-hyphen` | warn | ` - ` where an em dash goes (`Landfall — …`) | em dash |
+| `keywords-one-line` | info | Evergreen keywords on separate lines (`Flying` / `Vigilance`) | `Flying, vigilance` |
+| `keyword-order` | info | Keywords out of Oracle order (flying, menace, first strike, double strike, deathtouch, vigilance, lifelink, reach, trample, haste, hexproof, indestructible) | reorders |
+| `reminder-text` | info | A non-evergreen keyword (prowess, scry, kicker, …) at common without reminder text | — |
+| `empty-rules` | warn | No rules text on an instant, sorcery, enchantment, non-creature artifact, planeswalker, battle or non-basic land | — |
+| `missing-art-prompt` | warn | No `art_prompt` (and no `card_image`) | — |

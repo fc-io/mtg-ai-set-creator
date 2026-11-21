@@ -1,0 +1,176 @@
+use super::*;
+
+fn card(text: &str) -> Card {
+    Card::from_toml(text).unwrap()
+}
+
+fn ids(card: &Card) -> Vec<&'static str> {
+    lint(card).iter().map(|lint| lint.id).collect()
+}
+
+fn find(card: &Card, id: &str) -> Lint {
+    lint(card)
+        .into_iter()
+        .find(|lint| lint.id == id)
+        .unwrap_or_else(|| panic!("no {id} in {:?}", ids(card)))
+}
+
+fn fixed(card: &Card, id: &str, field: &str) -> Option<String> {
+    let fix = find(card, id).fix.expect("a fix");
+    fix.edits.into_iter().find(|edit| edit.field == field)?.value
+}
+
+const BEAR: &str = r#"name = "Grizzly Bears"
+mana_cost = "{1}{G}"
+type_line = "Creature — Bear"
+art_prompt = "A bear"
+power = "2"
+toughness = "2"
+"#;
+
+#[test]
+fn a_clean_vanilla_creature_has_no_lints() {
+    assert!(lint(&card(BEAR)).is_empty(), "{:?}", ids(&card(BEAR)));
+}
+
+#[test]
+fn self_name_becomes_this_creature() {
+    let mut bear = card(BEAR);
+    bear.rules_text = Some("When Grizzly Bears enters, draw a card.\n{T}: Grizzly Bears gets +1/+1.".into());
+    assert_eq!(find(&bear, "self-name").severity, Severity::Warn);
+    assert_eq!(
+        fixed(&bear, "self-name", "rules_text").unwrap(),
+        "When this creature enters, draw a card.\n{T}: This creature gets +1/+1."
+    );
+    // Legendary cards keep their name.
+    bear.type_line = Some("Legendary Creature — Bear".into());
+    assert!(!ids(&bear).contains(&"self-name"));
+}
+
+#[test]
+fn self_name_skips_named_and_suggests_this_spell() {
+    let bolt = card("name = \"Bolt\"\ntype_line = \"Instant\"\nart_prompt = \"x\"\nrules_text = \"Bolt deals 3 damage to any target. Search for a card named Bolt.\"\n");
+    let lint = find(&bolt, "self-name");
+    assert_eq!(lint.severity, Severity::Info);
+    assert_eq!(
+        fixed(&bolt, "self-name", "rules_text").unwrap(),
+        "This spell deals 3 damage to any target. Search for a card named Bolt."
+    );
+}
+
+#[test]
+fn cardname_and_etb() {
+    let mut bear = card(BEAR);
+    bear.rules_text = Some("When CARDNAME enters the battlefield, ~ fights up to one target creature.".into());
+    assert_eq!(
+        fixed(&bear, "cardname", "rules_text").unwrap(),
+        "When this creature enters the battlefield, this creature fights up to one target creature."
+    );
+    assert_eq!(
+        fixed(&bear, "etb-wording", "rules_text").unwrap(),
+        "When CARDNAME enters, ~ fights up to one target creature."
+    );
+    bear.name = "Ursa, the Old".into();
+    bear.type_line = Some("Legendary Creature — Bear".into());
+    assert!(fixed(&bear, "cardname", "rules_text").unwrap().starts_with("When Ursa enters"));
+}
+
+#[test]
+fn hyphens_and_dashes() {
+    let mut walker = card("name = \"J\"\ntype_line = \"Legendary Planeswalker - Jace\"\nloyalty = 3\nart_prompt = \"x\"\nrules_text = \"+1: Draw a card.\\n-2: Return target creature.\\nLandfall - Scry 1.\"\n");
+    assert_eq!(fixed(&walker, "type-line-hyphen", "type_line").unwrap(), "Legendary Planeswalker — Jace");
+    assert_eq!(
+        fixed(&walker, "loyalty-hyphen", "rules_text").unwrap(),
+        "+1: Draw a card.\n−2: Return target creature.\nLandfall - Scry 1."
+    );
+    assert!(fixed(&walker, "rules-hyphen", "rules_text").unwrap().ends_with("Landfall — Scry 1."));
+    walker.type_line = Some("Legendary Planeswalker Jace".into());
+    assert_eq!(find(&walker, "type-line-dash").severity, Severity::Error);
+    assert_eq!(fixed(&walker, "type-line-dash", "type_line").unwrap(), "Legendary Planeswalker — Jace");
+    walker.loyalty = None;
+    assert!(ids(&walker).contains(&"loyalty-missing"));
+}
+
+#[test]
+fn power_toughness_checks() {
+    let mut bear = card(BEAR);
+    bear.toughness = None;
+    assert!(ids(&bear).contains(&"pt-missing"));
+    let mut sorcery = card(BEAR);
+    sorcery.type_line = Some("Sorcery".into());
+    sorcery.rules_text = Some("Draw a card.".into());
+    let fix = find(&sorcery, "pt-non-creature").fix.unwrap();
+    assert_eq!(fix.edits.len(), 2);
+    assert!(fix.edits.iter().all(|edit| edit.value.is_none()));
+    let mut vehicle = sorcery.clone();
+    vehicle.type_line = Some("Artifact — Vehicle".into());
+    assert!(!ids(&vehicle).contains(&"pt-non-creature"));
+}
+
+#[test]
+fn keywords_join_and_order() {
+    let mut angel = card(BEAR);
+    angel.rules_text = Some("Flying\nVigilance".into());
+    assert_eq!(fixed(&angel, "keywords-one-line", "rules_text").unwrap(), "Flying, vigilance");
+    angel.rules_text = Some("Lifelink, flying, deathtouch\nWhen this creature enters, scry 1.".into());
+    assert_eq!(
+        fixed(&angel, "keyword-order", "rules_text").unwrap(),
+        "Flying, deathtouch, lifelink\nWhen this creature enters, scry 1."
+    );
+    angel.rules_text = Some("Flash\nFlying, vigilance".into());
+    assert!(lint(&angel).is_empty(), "{:?}", ids(&angel));
+}
+
+#[test]
+fn reminder_text_at_common_only() {
+    let mut bear = card(BEAR);
+    bear.rules_text = Some("Prowess\nWard {2}".into());
+    assert!(find(&bear, "reminder-text").message.contains("prowess"));
+    bear.rules_text = Some("Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)".into());
+    assert!(!ids(&bear).contains(&"reminder-text"));
+    bear.rules_text = Some("Prowess".into());
+    bear.rarity = Some("rare".into());
+    assert!(!ids(&bear).contains(&"reminder-text"));
+}
+
+#[test]
+fn mana_cost_syntax() {
+    let mut bear = card(BEAR);
+    bear.mana_cost = Some("1G".into());
+    assert_eq!(find(&bear, "mana-cost-syntax").severity, Severity::Error);
+    assert_eq!(fixed(&bear, "mana-cost-syntax", "mana_cost").unwrap(), "{1}{G}");
+    bear.mana_cost = Some("{1}{Q}{K}".into());
+    assert!(find(&bear, "mana-cost-syntax").fix.is_none());
+    bear.mana_cost = Some("{X}{G/W}{2/U}{B/P}".into());
+    assert!(!ids(&bear).contains(&"mana-cost-syntax"));
+}
+
+#[test]
+fn empty_rules_and_art_prompt() {
+    let enchantment = card("name = \"E\"\ntype_line = \"Enchantment\"\n");
+    assert_eq!(ids(&enchantment), ["empty-rules", "missing-art-prompt"]);
+    let island = card("name = \"Island\"\ntype_line = \"Basic Land — Island\"\nart_prompt = \"x\"\n");
+    assert!(lint(&island).is_empty());
+}
+
+#[test]
+fn fixes_change_only_their_field() {
+    let text = "# Bear\nname = \"Grizzly Bears\" # the name\ntype_line = \"Creature - Bear\" # kept comment\nrules_text = \"\"\"\nFlying\nVigilance\"\"\"\npower = 2\ntoughness = 2\n\n[ai]\nnote = \"x\"\n";
+    let bear = card(text);
+    let out = apply_fix(text, &find(&bear, "type-line-hyphen").fix.unwrap()).unwrap();
+    assert_eq!(out, text.replace("Creature - Bear", "Creature — Bear"));
+    let out = apply_fix(text, &find(&bear, "keywords-one-line").fix.unwrap()).unwrap();
+    assert_eq!(out, text.replace("\"\"\"\nFlying\nVigilance\"\"\"", "\"Flying, vigilance\""));
+    let mut sorcery = bear.clone();
+    sorcery.type_line = Some("Sorcery".into());
+    let out = apply_fix(text, &find(&sorcery, "pt-non-creature").fix.unwrap()).unwrap();
+    assert!(!out.contains("power") && !out.contains("toughness") && out.contains("[ai]"));
+}
+
+#[test]
+fn counts_and_summary() {
+    let enchantment = card("name = \"E\"\ntype_line = \"Enchantment\"\npower = 1\ntoughness = 1\n");
+    let lints = lint(&enchantment);
+    assert_eq!(counts(&lints), [1, 2, 0]);
+    assert!(summary(&lints).starts_with("error pt-non-creature:"));
+}

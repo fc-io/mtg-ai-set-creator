@@ -1,0 +1,479 @@
+//! The lint rules, one function each. They read a [`Card`] and push
+//! [`Lint`]s; none reads files.
+
+use super::{FieldEdit, Fix, Lint, Severity};
+use crate::Card;
+use crate::Rarity;
+use crate::mana::{self, Piece, SymbolKind};
+
+const SUPERTYPES: [&str; 5] = ["legendary", "basic", "snow", "world", "ongoing"];
+const CARD_TYPES: [&str; 11] = [
+    "artifact", "battle", "creature", "enchantment", "instant", "land", "planeswalker", "sorcery",
+    "kindred", "tribal", "token",
+];
+
+/// Evergreen keywords that share a line, in the order Oracle text lists
+/// them ("Flying, vigilance"; "Flying, deathtouch, lifelink").
+const KEYWORD_ORDER: [&str; 13] = [
+    "defender", "flying", "menace", "first strike", "double strike", "deathtouch", "vigilance",
+    "lifelink", "reach", "trample", "haste", "hexproof", "indestructible",
+];
+
+/// Keywords outside the evergreen set: at common they want reminder text.
+const NON_EVERGREEN: [&str; 47] = [
+    "adapt", "afflict", "afterlife", "amass", "bargain", "blitz", "bushido", "cascade", "connive",
+    "convoke", "crew", "cycling", "dash", "delve", "devour", "disguise", "embalm", "emerge",
+    "escape", "evoke", "evolve", "exalted", "exploit", "explore", "extort", "fabricate",
+    "flashback", "foretell", "investigate", "kicker", "mentor", "morph", "ninjutsu", "offspring",
+    "outlast", "persist", "plot", "proliferate", "prowess", "riot", "scavenge", "skulk",
+    "surveil", "training", "undying", "unearth", "scry",
+];
+
+pub(super) fn run(card: &Card) -> Vec<Lint> {
+    let mut lints = Vec::new();
+    let checks: [fn(&Card, &mut Vec<Lint>); 13] = [
+        mana_cost_syntax,
+        rules_symbols,
+        type_line_dash,
+        power_toughness,
+        loyalty,
+        self_name,
+        cardname,
+        etb_wording,
+        hyphens_in_rules,
+        keyword_lines,
+        reminder_text,
+        empty_rules,
+        missing_art_prompt,
+    ];
+    for check in checks {
+        check(card, &mut lints);
+    }
+    lints
+}
+
+fn lint(id: &'static str, severity: Severity, message: impl Into<String>, fix: Option<Fix>) -> Lint {
+    Lint {
+        id,
+        severity,
+        message: message.into(),
+        fix,
+    }
+}
+
+fn type_line(card: &Card) -> String {
+    card.type_line.as_deref().unwrap_or("").to_lowercase()
+}
+
+fn has_type(card: &Card, word: &str) -> bool {
+    type_line(card)
+        .split(|ch: char| !ch.is_alphanumeric())
+        .any(|part| part == word)
+}
+
+fn rules(card: &Card) -> &str {
+    card.rules_text.as_deref().unwrap_or("")
+}
+
+/// What the card calls itself in modern templating: "this creature",
+/// "this artifact", "this spell".
+fn self_noun(card: &Card) -> &'static str {
+    for (word, noun) in [
+        ("creature", "creature"),
+        ("planeswalker", "planeswalker"),
+        ("battle", "battle"),
+        ("land", "land"),
+        ("artifact", "artifact"),
+        ("enchantment", "enchantment"),
+        ("instant", "spell"),
+        ("sorcery", "spell"),
+    ] {
+        if has_type(card, word) {
+            return noun;
+        }
+    }
+    "permanent"
+}
+
+/// A legendary card's short name: `Niv-Mizzet` for `Niv-Mizzet, Parun`.
+fn short_name(card: &Card) -> &str {
+    card.name.split(',').next().unwrap_or(&card.name).trim()
+}
+
+/// Whether `text[..at]` ends where a sentence starts: the start of a
+/// paragraph, or after `. `, `: `, `"` or a bullet.
+fn starts_sentence(text: &str, at: usize) -> bool {
+    let before = text[..at].trim_end_matches(' ');
+    before.is_empty()
+        || before.ends_with(['\n', '.', ':', '"', '•', '('])
+        || before.ends_with('—')
+}
+
+/// `text` with every whole-word `word` replaced by `with(start_of_sentence)`;
+/// `None` when there was none.
+fn replace_word(text: &str, word: &str, skip_after: &[&str], with: impl Fn(bool) -> String) -> Option<String> {
+    let mut out = String::new();
+    let mut last = 0;
+    let mut found = false;
+    for (at, _) in text.match_indices(word) {
+        let end = at + word.len();
+        let before_ok = text[..at].chars().next_back().is_none_or(|ch| !ch.is_alphanumeric());
+        let after_ok = text[end..].chars().next().is_none_or(|ch| !ch.is_alphanumeric());
+        let skipped = skip_after.iter().any(|prefix| text[..at].ends_with(prefix));
+        if at < last || !before_ok || !after_ok || skipped {
+            continue;
+        }
+        out.push_str(&text[last..at]);
+        out.push_str(&with(starts_sentence(text, at)));
+        last = end;
+        found = true;
+    }
+    out.push_str(&text[last..]);
+    found.then_some(out)
+}
+
+fn this(noun: &str, capital: bool) -> String {
+    format!("{} {noun}", if capital { "This" } else { "this" })
+}
+
+fn mana_cost_syntax(card: &Card, lints: &mut Vec<Lint>) {
+    let Some(cost) = card.mana_cost.as_deref().map(str::trim).filter(|c| !c.is_empty()) else {
+        return;
+    };
+    let mut problems = Vec::new();
+    for piece in mana::pieces(cost) {
+        match piece {
+            Piece::Text(text) if !text.trim().is_empty() => problems.push(format!("\"{}\" outside braces", text.trim())),
+            Piece::Symbol(symbol) => match symbol.kind() {
+                SymbolKind::Other => problems.push(format!("{{{}}} isn't a mana symbol", symbol.0)),
+                SymbolKind::Tap | SymbolKind::Untap | SymbolKind::Energy => {
+                    problems.push(format!("{{{}}} can't be in a mana cost", symbol.0))
+                }
+                _ => {}
+            },
+            _ => {}
+        }
+    }
+    if problems.is_empty() {
+        return;
+    }
+    // `2WW` → `{2}{W}{W}`: digits as one generic symbol, then letters.
+    let fix = (!cost.contains(['{', '}'])
+        && cost.chars().all(|ch| ch.is_ascii_digit() || "WUBRGCXSwubrgcxs".contains(ch)))
+    .then(|| {
+        let digits: String = cost.chars().take_while(char::is_ascii_digit).collect();
+        let rest = &cost[digits.len()..];
+        if rest.contains(|ch: char| ch.is_ascii_digit()) {
+            return None;
+        }
+        let mut braced = if digits.is_empty() { String::new() } else { format!("{{{digits}}}") };
+        for ch in rest.chars() {
+            braced.push_str(&format!("{{{}}}", ch.to_ascii_uppercase()));
+        }
+        Some(Fix::set(format!("Use {braced}"), "mana_cost", braced))
+    })
+    .flatten();
+    lints.push(lint(
+        "mana-cost-syntax",
+        Severity::Error,
+        format!("Mana cost {cost}: {}.", problems.join("; ")),
+        fix,
+    ));
+}
+
+fn rules_symbols(card: &Card, lints: &mut Vec<Lint>) {
+    let bad: Vec<String> = mana::pieces(rules(card))
+        .into_iter()
+        .filter_map(|piece| match piece {
+            Piece::Symbol(symbol) if symbol.kind() == SymbolKind::Other => Some(format!("{{{}}}", symbol.0)),
+            _ => None,
+        })
+        .collect();
+    if !bad.is_empty() {
+        lints.push(lint(
+            "rules-symbol",
+            Severity::Warn,
+            format!("Unknown symbol in rules text: {}.", bad.join(", ")),
+            None,
+        ));
+    }
+}
+
+fn type_line_dash(card: &Card, lints: &mut Vec<Lint>) {
+    let Some(types) = card.type_line.as_deref() else { return };
+    if types.contains('—') {
+        return;
+    }
+    for hyphen in [" -- ", " – ", " - "] {
+        if types.contains(hyphen) {
+            let fixed = types.replacen(hyphen, " — ", 1);
+            lints.push(lint(
+                "type-line-hyphen",
+                Severity::Warn,
+                "The type line uses a hyphen where an em dash (—) goes before the subtypes.",
+                Some(Fix::set("Use an em dash", "type_line", fixed)),
+            ));
+            return;
+        }
+    }
+    let words: Vec<&str> = types.split_whitespace().collect();
+    let first_subtype = words.iter().position(|word| {
+        let word = word.to_lowercase();
+        !SUPERTYPES.contains(&word.as_str()) && !CARD_TYPES.contains(&word.as_str())
+    });
+    if let Some(at) = first_subtype.filter(|&at| at > 0) {
+        let fixed = format!("{} — {}", words[..at].join(" "), words[at..].join(" "));
+        lints.push(lint(
+            "type-line-dash",
+            Severity::Error,
+            format!("The type line needs an em dash before the subtypes: \"{fixed}\"."),
+            Some(Fix::set("Add the em dash", "type_line", fixed)),
+        ));
+    }
+}
+
+fn power_toughness(card: &Card, lints: &mut Vec<Lint>) {
+    let creature = has_type(card, "creature");
+    let vehicle = has_type(card, "vehicle") || has_type(card, "spacecraft");
+    if card.has_power_toughness() && !creature && !vehicle && card.type_line.is_some() {
+        lints.push(lint(
+            "pt-non-creature",
+            Severity::Error,
+            "Only creatures (and Vehicles) have power and toughness.",
+            Some(Fix {
+                label: "Remove power/toughness".into(),
+                edits: vec![
+                    FieldEdit { field: "power", value: None },
+                    FieldEdit { field: "toughness", value: None },
+                ],
+            }),
+        ));
+    } else if creature && (card.power.is_none() || card.toughness.is_none()) {
+        lints.push(lint(
+            "pt-missing",
+            Severity::Error,
+            "A creature needs both power and toughness.",
+            None,
+        ));
+    }
+}
+
+fn loyalty(card: &Card, lints: &mut Vec<Lint>) {
+    let planeswalker = has_type(card, "planeswalker");
+    if planeswalker && card.loyalty.is_none() {
+        lints.push(lint(
+            "loyalty-missing",
+            Severity::Error,
+            "A planeswalker needs a starting loyalty.",
+            None,
+        ));
+    } else if !planeswalker && card.loyalty.is_some() && card.type_line.is_some() {
+        lints.push(lint(
+            "loyalty-non-planeswalker",
+            Severity::Warn,
+            "Only planeswalkers have loyalty.",
+            Some(Fix {
+                label: "Remove loyalty".into(),
+                edits: vec![FieldEdit { field: "loyalty", value: None }],
+            }),
+        ));
+    }
+}
+
+fn self_name(card: &Card, lints: &mut Vec<Lint>) {
+    if has_type(card, "legendary") || card.name.trim().is_empty() {
+        return;
+    }
+    let noun = self_noun(card);
+    let Some(fixed) = replace_word(rules(card), card.name.trim(), &["named "], |capital| this(noun, capital)) else {
+        return;
+    };
+    // Modern Oracle text still names some instants and sorceries; only a
+    // suggestion for those.
+    let severity = if noun == "spell" { Severity::Info } else { Severity::Warn };
+    lints.push(lint(
+        "self-name",
+        severity,
+        format!("Modern templating calls the card \"this {noun}\", not \"{}\".", card.name.trim()),
+        Some(Fix::set(format!("Use \"this {noun}\""), "rules_text", fixed)),
+    ));
+}
+
+fn cardname(card: &Card, lints: &mut Vec<Lint>) {
+    let text = rules(card);
+    let legendary = has_type(card, "legendary");
+    let noun = self_noun(card);
+    let mut fixed = text.to_string();
+    for placeholder in ["CARDNAME", "~"] {
+        let with = |capital: bool| {
+            if legendary { short_name(card).to_string() } else { this(noun, capital) }
+        };
+        if let Some(next) = replace_word(&fixed, placeholder, &[], with) {
+            fixed = next;
+        }
+    }
+    if fixed != text {
+        let name = if legendary { short_name(card).to_string() } else { format!("this {noun}") };
+        lints.push(lint(
+            "cardname",
+            Severity::Error,
+            "The rules text has a CARDNAME placeholder.",
+            Some(Fix::set(format!("Use \"{name}\""), "rules_text", fixed)),
+        ));
+    }
+}
+
+fn etb_wording(card: &Card, lints: &mut Vec<Lint>) {
+    let text = rules(card);
+    if !text.contains("the battlefield") {
+        return;
+    }
+    let fixed = text
+        .replace("enters the battlefield", "enters")
+        .replace("enter the battlefield", "enter");
+    if fixed != text {
+        lints.push(lint(
+            "etb-wording",
+            Severity::Warn,
+            "Modern templating says \"enters\", not \"enters the battlefield\".",
+            Some(Fix::set("Use \"enters\"", "rules_text", fixed)),
+        ));
+    }
+}
+
+fn hyphens_in_rules(card: &Card, lints: &mut Vec<Lint>) {
+    let text = rules(card);
+    let mut loyalty = false;
+    let lines: Vec<String> = text
+        .split('\n')
+        .map(|line| {
+            let trimmed = line.trim_start();
+            let rest = trimmed.strip_prefix('-');
+            match rest {
+                Some(rest) if rest.split(':').next().is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit() || c == 'X')) && rest.contains(':') => {
+                    loyalty = true;
+                    format!("−{rest}")
+                }
+                _ => line.to_string(),
+            }
+        })
+        .collect();
+    if loyalty {
+        lints.push(lint(
+            "loyalty-hyphen",
+            Severity::Warn,
+            "A loyalty cost uses a hyphen (-); it takes a minus sign (−).",
+            Some(Fix::set("Use a minus sign", "rules_text", lines.join("\n"))),
+        ));
+    }
+    if text.contains(" - ") || text.contains(" -- ") {
+        let fixed = text.replace(" -- ", " — ").replace(" - ", " — ");
+        lints.push(lint(
+            "rules-hyphen",
+            Severity::Warn,
+            "The rules text uses a hyphen where an em dash (—) goes, as after an ability word.",
+            Some(Fix::set("Use an em dash", "rules_text", fixed)),
+        ));
+    }
+}
+
+/// The evergreen keywords of a paragraph that is only keywords.
+fn keyword_line(line: &str) -> Option<Vec<String>> {
+    let words: Vec<String> = line.split(',').map(|w| w.trim().to_lowercase()).collect();
+    words
+        .iter()
+        .all(|w| KEYWORD_ORDER.contains(&w.as_str()))
+        .then_some(words)
+}
+
+fn capitalise(text: &str) -> String {
+    let mut chars = text.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().chain(chars).collect(),
+        None => String::new(),
+    }
+}
+
+fn keyword_lines(card: &Card, lints: &mut Vec<Lint>) {
+    let text = rules(card);
+    let lines: Vec<&str> = text.split('\n').collect();
+    // Keyword paragraphs at the top, as one line in order.
+    let leading: Vec<Vec<String>> = lines.iter().map_while(|line| keyword_line(line)).collect();
+    if leading.is_empty() {
+        return;
+    }
+    let mut ordered: Vec<String> = leading.concat();
+    ordered.sort_by_key(|w| KEYWORD_ORDER.iter().position(|k| k == w));
+    ordered.dedup();
+    let joined = capitalise(&ordered.join(", "));
+    let rest = &lines[leading.len()..];
+    let fixed = std::iter::once(joined.as_str()).chain(rest.iter().copied()).collect::<Vec<_>>().join("\n");
+    if fixed == text {
+        return;
+    }
+    let (id, message) = if leading.len() > 1 {
+        ("keywords-one-line", "Evergreen keywords share one line: \"Flying, vigilance\".")
+    } else {
+        ("keyword-order", "Keywords go in Oracle order (flying, first strike, deathtouch, vigilance, lifelink, …).")
+    };
+    lints.push(lint(id, Severity::Info, message, Some(Fix::set(format!("Write \"{joined}\""), "rules_text", fixed))));
+}
+
+fn reminder_text(card: &Card, lints: &mut Vec<Lint>) {
+    if card.rarity() != Rarity::Common {
+        return;
+    }
+    let mut missing: Vec<&str> = Vec::new();
+    for line in rules(card).split('\n') {
+        if line.contains('(') {
+            continue;
+        }
+        let lower = line.trim().to_lowercase();
+        for keyword in NON_EVERGREEN {
+            let at_start = lower.starts_with(keyword)
+                && lower[keyword.len()..].chars().next().is_none_or(|c| !c.is_alphabetic());
+            if at_start && !missing.contains(&keyword) {
+                missing.push(keyword);
+            }
+        }
+    }
+    if !missing.is_empty() {
+        lints.push(lint(
+            "reminder-text",
+            Severity::Info,
+            format!("At common, give {} reminder text in parentheses.", missing.join(", ")),
+            None,
+        ));
+    }
+}
+
+fn empty_rules(card: &Card, lints: &mut Vec<Lint>) {
+    if !rules(card).trim().is_empty() || card.type_line.is_none() {
+        return;
+    }
+    let needs_text = ["instant", "sorcery", "enchantment", "planeswalker", "battle"]
+        .iter()
+        .any(|t| has_type(card, t))
+        || (has_type(card, "artifact") && !has_type(card, "creature"))
+        || (has_type(card, "land") && !has_type(card, "basic"));
+    if needs_text {
+        lints.push(lint(
+            "empty-rules",
+            Severity::Warn,
+            format!("A {} with no rules text does nothing.", self_noun(card)),
+            None,
+        ));
+    }
+}
+
+fn missing_art_prompt(card: &Card, lints: &mut Vec<Lint>) {
+    let empty = card.art_prompt.as_deref().is_none_or(|p| p.trim().is_empty());
+    if empty && card.card_image.is_none() {
+        lints.push(lint(
+            "missing-art-prompt",
+            Severity::Warn,
+            "No art_prompt: say what the art should show.",
+            None,
+        ));
+    }
+}

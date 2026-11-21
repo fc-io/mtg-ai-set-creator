@@ -11,6 +11,7 @@ pub mod art;
 pub mod art_versions;
 pub mod cockatrice;
 mod card;
+pub mod lint;
 pub mod mana;
 pub mod project;
 pub mod stats;
