@@ -21,6 +21,13 @@ fn the_default_has_every_file_its_manifest_names() {
             assert!(template.image(mask).is_some(), "{mask}");
         }
     }
+    let faces = &manifest.faces;
+    for rel in [&faces.sun, &faces.moon, &faces.mdfc_front, &faces.mdfc_back, &faces.chapter] {
+        assert!(template.image(rel).is_some(), "{rel}");
+    }
+    for name in crate::template::OTHER_LAYOUTS {
+        assert_eq!(template.layout_named(name).name, name);
+    }
     for rel in [&manifest.loyalty.plus, &manifest.loyalty.minus, &manifest.loyalty.zero, &manifest.frames.split_mask] {
         assert!(template.image(rel).is_some(), "{rel}");
     }
@@ -109,4 +116,21 @@ fn copying_the_default_keeps_what_is_there() {
     assert!(root.join("frames/r/frame.png").is_file());
     assert!(root.join("symbols/w.svg").is_file());
     assert!(copy_default(&root).unwrap().is_empty());
+}
+
+#[test]
+fn an_older_sets_manifest_gets_the_layers_of_cards_with_more_faces() {
+    let dir = set_dir();
+    let tdir = dir.path().join(DIR);
+    std::fs::create_dir_all(&tdir).unwrap();
+    // A version 1 manifest: its own layer list, without the new layers.
+    let old = "version = 1\n[[layers]]\nname = \"frame\"\nfile = \"frames/{frame}/frame.png\"\n\n[[layers]]\nname = \"textbox\"\nfile = \"frames/{frame}/textbox.png\"\nbox = \"rules\"\n\n[[layers]]\nname = \"shield\"\nfile = \"loyalty/shield.png\"\nbox = \"shield\"\nwhen = \"loyalty\"\n";
+    std::fs::write(tdir.join(MANIFEST), old).unwrap();
+    let template = Template::load(Some(tdir));
+    let names: Vec<&str> = template.manifest.layers.iter().map(|l| l.name.as_str()).collect();
+    assert_eq!(names, ["frame", "textbox", "adventure", "hint", "shield", "defense"]);
+    let textbox = &template.manifest.layers[1];
+    assert_eq!(textbox.when, manifest::When::Text);
+    assert_ne!(template.manifest.layers[0].slice, [0.; 4]);
+    assert_eq!(template.manifest.version, manifest::VERSION);
 }

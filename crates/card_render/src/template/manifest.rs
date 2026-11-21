@@ -51,6 +51,47 @@ impl Layouts {
     }
 }
 
+/// The manifest version this app writes: 2 added the layers of cards with
+/// more faces ([`Manifest::upgrade`]).
+pub const VERSION: u32 = 2;
+
+impl Manifest {
+    /// Brings a set's manifest written for an older default up to
+    /// [`VERSION`], since a set's `[[layers]]` replace the default's
+    /// whole: from version 1, the default's `adventure`, `hint` and
+    /// `defense` layers are added where the default has them (if the set
+    /// has no layer of that name), the text box is left out on textless
+    /// tokens (`when = "text"`), and the frame and border are nine-sliced
+    /// as the default's are, for battles.
+    pub fn upgrade(&mut self, default: &Manifest) {
+        if self.version >= VERSION {
+            return;
+        }
+        for name in ["adventure", "hint", "defense"] {
+            if self.layers.iter().any(|layer| layer.name == name) {
+                continue;
+            }
+            let Some(at) = default.layers.iter().position(|layer| layer.name == name) else { continue };
+            // After the layer the default has before it, else at the end.
+            let after = default.layers[..at]
+                .iter()
+                .rev()
+                .find_map(|before| self.layers.iter().position(|layer| layer.name == before.name));
+            let ix = after.map_or(self.layers.len(), |ix| ix + 1);
+            self.layers.insert(ix, default.layers[at].clone());
+        }
+        for layer in &mut self.layers {
+            let Some(theirs) = default.layers.iter().find(|d| d.name == layer.name) else { continue };
+            match layer.name.as_str() {
+                "textbox" if layer.when == When::Always => layer.when = theirs.when,
+                "frame" | "border" if layer.slice == [0.; 4] => layer.slice = theirs.slice,
+                _ => {}
+            }
+        }
+        self.version = VERSION;
+    }
+}
+
 /// The images of the marks double-faced cards show by their name, and a
 /// saga's chapter badge.
 #[derive(Clone, Debug, Deserialize)]

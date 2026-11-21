@@ -6,7 +6,10 @@
 # docs/templates.md.
 
 name = "M15 (default)"
-version = 1
+# 2: the layers of cards with more faces (adventure, hint, defense; the
+# text box `when = "text"`, frame and border slices). A set's template of
+# an older version gets them when it loads (docs/templates.md).
+version = 2
 # The size images are drawn for: a whole card at 2× the canonical
 # 744 × 1039 of the layouts. Part images are this scale too.
 size = [1488, 2078]

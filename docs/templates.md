@@ -209,6 +209,14 @@ modal_dfc = "layouts/modal_dfc.toml"
 split_mask = "masks/split.png"
 ```
 
+`version` is the manifest's format: 2 since the layouts of cards with more
+faces. A set's template of version 1 (copied from an older default) is
+brought up to date when it loads, since its `[[layers]]` replace the
+default's whole: the `adventure`, `hint` and `defense` layers are added
+where the default has them (unless it has layers of those names), its
+`textbox` gets `when = "text"` and its frame and border the default's
+slices. The files on disk aren't changed.
+
 ### Layers
 
 `[[layers]]`, bottom to top: the frame is these images stacked. The default:

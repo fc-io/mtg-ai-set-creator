@@ -149,7 +149,10 @@ impl Template {
             return template;
         }
         match template.merged::<Manifest>(MANIFEST) {
-            Ok(Some(manifest)) => template.manifest = manifest,
+            Ok(Some(mut manifest)) => {
+                manifest.upgrade(&builtin_manifest());
+                template.manifest = manifest;
+            }
             Ok(None) => {}
             Err(err) => template.warn(format!("{MANIFEST}: {err:#}; using the default")),
         }
