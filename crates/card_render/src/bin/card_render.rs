@@ -5,7 +5,9 @@
 //! `--sheet` also lays them out side by side, at half size, in one image
 //! (`--columns` across); `--symbols` writes the symbol test sheet (with
 //! the set's template); `--repeat n` draws each card n times and reports
-//! the last, for timing.
+//! the last, for timing; `--art <path>` draws that art (relative to the
+//! set) on every card instead of its own, as the print does for a card's
+//! other art versions.
 //!
 //! `card-render bake-template <dir>` writes the default template into
 //! `<dir>`: the procedural frame, symbols and gems drawn to PNG and SVG at
@@ -19,7 +21,7 @@ use std::time::Instant;
 use anyhow::{Context, bail};
 use card_render::RenderOptions;
 
-const USAGE: &str = "usage: card-render <set-dir> <out-dir> [--scale 1|2] [--sheet <file.png>] [--columns <n>] [--symbols <file.png>] [--repeat <n>] [card-file-stem …]\n       card-render bake-template <dir>";
+const USAGE: &str = "usage: card-render <set-dir> <out-dir> [--scale 1|2] [--sheet <file.png>] [--columns <n>] [--symbols <file.png>] [--repeat <n>] [--art <path>] [card-file-stem …]\n       card-render bake-template <dir>";
 
 fn main() -> anyhow::Result<()> {
     if std::env::args().nth(1).as_deref() == Some("bake-template") {
@@ -41,6 +43,7 @@ fn main() -> anyhow::Result<()> {
     let mut columns = None;
     let mut symbols = None;
     let mut repeat = 1;
+    let mut art_override = None;
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--repeat" => {
@@ -58,6 +61,7 @@ fn main() -> anyhow::Result<()> {
                     .parse()
                     .context("--scale takes 1 or 2")?
             }
+            "--art" => art_override = Some(args.next().context(USAGE)?),
             "--sheet" => sheet = Some(PathBuf::from(args.next().context(USAGE)?)),
             "--columns" => {
                 columns = Some(
@@ -84,7 +88,7 @@ fn main() -> anyhow::Result<()> {
     let only = &positional[2..];
     std::fs::create_dir_all(&out)?;
     let set = card::project::load_set(&root)?;
-    let opts = RenderOptions { scale };
+    let opts = RenderOptions { scale, art_override };
     let template = card_render::Template::for_set(&root);
     if let Some(symbols) = symbols {
         card_render::symbol_sheet_with(&template, scale).save(&symbols)?;

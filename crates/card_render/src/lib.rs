@@ -31,6 +31,7 @@ mod symbols;
 pub mod template;
 mod text;
 
+use std::borrow::Cow;
 use std::path::Path;
 
 use card::{Card, SetMeta};
@@ -49,11 +50,14 @@ pub const RENDERER_VERSION: u32 = 8;
 pub struct RenderOptions {
     /// 1 for 744 × 1039, 2 for 1488 × 2078.
     pub scale: u32,
+    /// Draw this art (relative to the project folder) instead of the
+    /// card's own: one of its art versions, as the print cycles them.
+    pub art_override: Option<String>,
 }
 
 impl Default for RenderOptions {
     fn default() -> Self {
-        RenderOptions { scale: 1 }
+        RenderOptions { scale: 1, art_override: None }
     }
 }
 
@@ -65,9 +69,26 @@ impl RenderOptions {
     }
 }
 
+/// `card` with `art` set to the art drawn: the options' `art_override`,
+/// else the card's `art`, else the image in `art/` matching its name
+/// ([`card::art_versions::primary_art`]).
+pub fn resolved_card<'a>(card: &'a Card, root: &Path, opts: &RenderOptions) -> Cow<'a, Card> {
+    let art = match &opts.art_override {
+        Some(art) => Some(art.clone()),
+        None => card::art_versions::primary_art(root, card),
+    };
+    if art == card.art {
+        Cow::Borrowed(card)
+    } else {
+        let mut card = card.clone();
+        card.art = art;
+        Cow::Owned(card)
+    }
+}
+
 /// Draws `card` of `set`, whose paths are relative to `root`, with the
 /// set's template ([`Template::for_set`]: `root/template/` over the
-/// default). A card with a `card_image` that loads is that image,
+/// default), and its art resolved by [`resolved_card`]. A card with a `card_image` that loads is that image,
 /// cover-fitted to the canonical size with the corners clipped; otherwise
 /// the frame is drawn. Missing art shows a placeholder with the card's
 /// `art_prompt`.
@@ -88,6 +109,7 @@ pub fn render_with(
     template: &Template,
     opts: &RenderOptions,
 ) -> anyhow::Result<RgbaImage> {
+    let card = &*resolved_card(card, root, opts);
     let s = opts.scale.clamp(1, 4) as f32;
     let layout = template.layout_for(card);
     if let Some(image) = card
@@ -118,7 +140,7 @@ mod tests {
             ..Default::default()
         };
         for scale in [1, 2] {
-            let opts = RenderOptions { scale };
+            let opts = RenderOptions { scale, ..Default::default() };
             let image = render(&card, &set, Path::new("."), &opts).unwrap();
             assert_eq!(image.dimensions(), opts.size());
             assert_eq!(image.get_pixel(0, 0)[3], 0, "corners are transparent");

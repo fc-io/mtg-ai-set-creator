@@ -6,13 +6,16 @@ use card::{Card, SetMeta};
 
 use crate::{RENDERER_VERSION, RenderOptions, Template};
 
-/// `blake3` of the card (as TOML), the set's metadata, the art,
+/// `blake3` of the card (as TOML, its `art` resolved as drawn: the
+/// options' `art_override`, else its own, else the image matching its
+/// name, [`crate::resolved_card`]), the set's metadata, the art,
 /// `card_image` and set symbol files (path, size and modification time, so the files
 /// aren't read), the set's template (every file in `template/`, the same
 /// way, and the built-in default: [`Template::fingerprint`]), the scale
 /// and [`RENDERER_VERSION`].
 /// Equal keys mean equal images.
 pub fn cache_key(card: &Card, set: &SetMeta, root: &Path, opts: &RenderOptions) -> blake3::Hash {
+    let card = &*crate::resolved_card(card, root, opts);
     let mut hasher = blake3::Hasher::new();
     let mut field = |bytes: &[u8]| {
         hasher.update(&(bytes.len() as u64).to_le_bytes());
@@ -63,11 +66,30 @@ mod tests {
         assert_ne!(key, with_art);
         card.rules_text = Some("Deal 3.".into());
         assert_ne!(with_art, cache_key(&card, &set, dir.path(), &opts));
-        let big = RenderOptions { scale: 2 };
+        let big = RenderOptions { scale: 2, ..Default::default() };
         assert_ne!(
             cache_key(&card, &set, dir.path(), &opts),
             cache_key(&card, &set, dir.path(), &big)
         );
+    }
+
+    #[test]
+    fn key_follows_the_art_drawn() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("art")).unwrap();
+        let card = Card::named("Lightning Bolt");
+        let (set, opts) = (SetMeta::default(), RenderOptions::default());
+        let none = cache_key(&card, &set, dir.path(), &opts);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::fs::write(dir.path().join("art/Lightning Bolt.png"), b"one").unwrap();
+        let matched = cache_key(&card, &set, dir.path(), &opts);
+        assert_ne!(none, matched, "an image named after the card is its art");
+        std::fs::write(dir.path().join("art/lightning_bolt – 2.png"), b"two").unwrap();
+        let other = RenderOptions { art_override: Some("art/lightning_bolt – 2.png".into()), ..opts.clone() };
+        assert_ne!(matched, cache_key(&card, &set, dir.path(), &other));
+        // Overriding with the art it shows anyway is the same image.
+        let same = RenderOptions { art_override: Some("art/Lightning Bolt.png".into()), ..opts.clone() };
+        assert_eq!(matched, cache_key(&card, &set, dir.path(), &same));
     }
 
     #[test]
