@@ -20,11 +20,32 @@ fn defaults_scale_the_play_booster_split() {
 }
 
 #[test]
-fn a_preset_scales_to_the_size() {
+fn a_preset_is_its_real_set_unscaled() {
+    // Without a size, Zendikar's own 229 and its real numbers.
+    let zen = parse("preset = \"zendikar\"").resolve(3);
+    assert_eq!((zen.size, zen.scaled), (229, false));
+    assert_eq!(zen.rarities, [101, 60, 53, 15]);
+    assert_eq!(zen.colors, [39, 39, 39, 38, 39, 0, 15, 20]);
+    assert_eq!(zen.curve, zen.preset.curve);
+    assert_eq!(zen.types, zen.preset.types());
+    // Each colour's common curve is the real one, 0 … 6+.
+    for color in 0..5 {
+        let real = zen.preset.common_curve(color);
+        assert_eq!(zen.common_curve[color][..CURVE_MAX - 1], real[..CURVE_MAX - 1]);
+        assert_eq!(zen.common_curve[color].iter().sum::<u32>(), real.iter().sum::<u32>());
+    }
+    // A size equal to the preset's is no scaling either.
+    assert!(!parse("preset = \"zendikar\"\nsize = 229").resolve(3).scaled);
+    assert_eq!(parse("preset = \"INV\"").resolve(3).size, 330);
+    assert_eq!(parse("preset = \"Invasion\"").resolve(3).colors[5], 71);
+}
+
+#[test]
+fn a_preset_scales_only_to_an_explicit_size() {
     // Zendikar: 229 cards, 101 / 60 / 53 / 15, no gold, 20 lands.
     let zen = parse("preset = \"zendikar\"\nsize = 60").resolve(3);
     assert_eq!(zen.preset.name, "Zendikar");
-    assert_eq!(zen.size, 60);
+    assert_eq!((zen.size, zen.scaled), (60, true));
     // 60 × 101/229 = 26.46, 15.72, 13.89, 3.93 → 26 + 16 + 14 + 4.
     assert_eq!(zen.rarities, [26, 16, 14, 4]);
     assert_eq!(zen.colors.iter().sum::<u32>(), 60);
@@ -34,9 +55,6 @@ fn a_preset_scales_to_the_size() {
     assert_eq!(zen.types.iter().sum::<u32>(), 60);
     assert_eq!(zen.curve.iter().sum::<u32>(), 54);
     assert!((zen.creature_share - 0.545).abs() < 1e-3);
-    // Without a size, the preset's own.
-    assert_eq!(parse("preset = \"INV\"").resolve(3).size, 330);
-    assert_eq!(parse("preset = \"Invasion\"").resolve(3).colors[5], 71);
 }
 
 #[test]

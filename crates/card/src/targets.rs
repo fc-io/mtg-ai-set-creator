@@ -2,7 +2,8 @@
 //! for rarities, colours, the mana curve, card types, the common curve
 //! of each colour and the creature share at common; and its draft
 //! archetypes (`[[archetypes]]`). A `preset` (`crate::presets`, the
-//! default when none) scaled to the size fills in every goal not given;
+//! default when none) fills in every goal not given, at its own size
+//! unless `size` asks for another (then scaled to it);
 //! [`Targets::resolve`] turns it all into counts. See
 //! `docs/set-format.md`.
 
@@ -216,6 +217,8 @@ pub struct Resolved {
     /// Whether any goal is given explicitly, over the preset.
     pub custom: bool,
     pub size: u32,
+    /// Whether the preset's numbers are scaled to a size other than its own.
+    pub scaled: bool,
     /// Common, uncommon, rare, mythic.
     pub rarities: [u32; 4],
     /// Cards per [`ColorGroup::ALL`].
@@ -291,10 +294,11 @@ impl Targets {
         matches!(self.curve, Some(CurveGoal::Counts(_)))
     }
 
-    /// The goals as counts: the preset scaled to the size (largest
-    /// remainders, so each goal adds up), explicit values over it.
-    /// `fallback_size` (the set's card count) is the size when neither
-    /// `size`, all four rarities nor a preset gives one.
+    /// The goals as counts: the preset's own numbers, or scaled to the
+    /// size when that's another (largest remainders, so each goal adds
+    /// up), explicit values over them. `fallback_size` (the set's card
+    /// count) is the size when neither `size`, all four rarities nor a
+    /// preset gives one.
     pub fn resolve(&self, fallback_size: u32) -> Resolved {
         let preset = self.preset();
         let all_rarities = self.rarities.as_ref().map(|r| r.get()).filter(|r| r.iter().all(Option::is_some));
@@ -318,14 +322,26 @@ impl Targets {
             _ => scale_counts(&preset.curve, nonland),
         };
         let mut common_curve = [[0; CURVE_MAX]; 5];
+        // At the preset's own size with its colours and commons, its real
+        // common curves; otherwise each colour's commons split by a shape.
+        let real_commons = size == preset.size
+            && !self.explicit_rarity(0)
+            && self.colors.is_none()
+            && self.color_share.is_none();
         for (ix, row) in common_curve.iter_mut().enumerate() {
-            let commons = (rarities[0] as f32 * color_shares[ix]).round() as u32;
-            *row = scale(&self.common_curve_weights(ix, preset), commons);
+            let weights = self.common_curve_weights(ix, preset);
+            let commons = if real_commons {
+                preset.common_curve(ix).iter().sum()
+            } else {
+                (rarities[0] as f32 * color_shares[ix]).round() as u32
+            };
+            *row = scale(&weights, commons);
         }
         Resolved {
             preset,
             custom: self.is_custom(),
             size,
+            scaled: size != preset.size,
             rarities,
             colors,
             color_shares,

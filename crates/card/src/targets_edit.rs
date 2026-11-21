@@ -10,9 +10,12 @@ use crate::targets::{COLOR_KEYS, RARITY_KEYS, Resolved};
 /// What the overview changes.
 #[derive(Clone, Debug, PartialEq)]
 pub enum GoalEdit {
-    /// Aim for this preset: `preset = <id>`, `size` if there's none yet
-    /// (the size the goals have now), and every explicit goal removed.
+    /// Aim for this preset at its own size: `preset = <id>`, and `size`
+    /// and every explicit goal removed.
     Preset(String),
+    /// Back to the preset's own size: `size` removed (and `preset`
+    /// written, so the size is the preset's, not the card count).
+    FullSize,
     /// Write every goal as it stands now explicitly, keeping the preset
     /// as what it's based on ("Custom").
     Freeze,
@@ -44,12 +47,14 @@ pub fn apply(text: &str, edit: &GoalEdit, resolved: &Resolved) -> Result<String,
     match edit {
         GoalEdit::Preset(id) => {
             set_value(targets, "preset", id.as_str().into());
-            if !targets.contains_key("size") {
-                set_value(targets, "size", (resolved.size as i64).into());
-            }
+            targets.remove("size");
             for key in OVERRIDES {
                 targets.remove(key);
             }
+        }
+        GoalEdit::FullSize => {
+            set_value(targets, "preset", resolved.preset.id.as_str().into());
+            targets.remove("size");
         }
         GoalEdit::Freeze => {
             set_value(targets, "preset", resolved.preset.id.as_str().into());
@@ -158,26 +163,43 @@ name = "Skies"
     }
 
     #[test]
-    fn picking_a_preset_drops_overrides_and_keeps_the_rest() {
+    fn picking_a_preset_drops_size_and_overrides_and_keeps_the_rest() {
         let out = edit(SET, GoalEdit::Preset("zendikar".into()));
         assert!(out.contains("# What we aim for."));
-        assert!(out.contains("size = 60                 # cards when done"));
         assert!(out.contains("preset = \"zendikar\""));
-        for gone in ["creature_share", "[targets.rarities]", "color_share", "[targets.curve]"] {
+        for gone in ["size =", "creature_share", "[targets.rarities]", "color_share", "[targets.curve]"] {
             assert!(!out.contains(gone), "{gone} left in:\n{out}");
         }
         assert!(out.contains("[[archetypes]]\npair = \"WU\""));
         let set = SetMeta::from_toml(&out).unwrap();
         let targets = set.targets.unwrap();
         assert!(!targets.is_custom());
-        assert_eq!(targets.resolve(0).rarities, [26, 16, 14, 4]);
+        let resolved = targets.resolve(0);
+        assert_eq!((resolved.size, resolved.scaled), (229, false));
+        assert_eq!(resolved.rarities, [101, 60, 53, 15]);
     }
 
     #[test]
-    fn a_preset_without_a_size_keeps_the_current_one() {
-        let out = apply("name = \"X\"\n", &GoalEdit::Preset("invasion".into()), &resolved("[targets]\nsize = 45")).unwrap();
+    fn a_preset_pick_is_full_size() {
+        let text = "name = \"X\"\n\n[targets]\npreset = \"zendikar\"\nsize = 45\n";
+        let out = edit(text, GoalEdit::Preset("invasion".into()));
         let targets = SetMeta::from_toml(&out).unwrap().targets.unwrap();
-        assert_eq!((targets.size, targets.preset.as_deref()), (Some(45), Some("invasion")));
+        assert_eq!((targets.size, targets.preset.as_deref()), (None, Some("invasion")));
+        assert_eq!(targets.resolve(3).size, 330);
+    }
+
+    #[test]
+    fn full_size_drops_the_size() {
+        let text = "[targets]\npreset = \"zendikar\"\nsize = 60\nrarities = { mythic = 3 }\n";
+        let out = edit(text, GoalEdit::FullSize);
+        let targets = SetMeta::from_toml(&out).unwrap().targets.unwrap();
+        assert_eq!(targets.size, None);
+        assert!(out.contains("rarities = { mythic = 3 }"), "{out}");
+        let full = targets.resolve(3);
+        assert_eq!((full.size, full.scaled, full.rarities), (229, false, [101, 60, 53, 3]));
+        // Without a preset named, the one the goals came from.
+        let out = apply("[targets]\nsize = 60\n", &GoalEdit::FullSize, &resolved("[targets]\nsize = 60\n")).unwrap();
+        assert_eq!(resolved(&out).size, 261);
     }
 
     #[test]

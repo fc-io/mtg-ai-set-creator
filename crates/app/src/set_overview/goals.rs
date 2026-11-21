@@ -134,11 +134,21 @@ impl SetOverview {
                 )
             });
         let size = resolved.size;
-        let scaled = if preset.size == size || resolved.custom {
-            String::new()
+        // "Zendikar · 229 cards, +20 basics", or scaled with a way back.
+        let note = if resolved.scaled {
+            format!("{} proportions scaled to {size}", preset.name)
+        } else if preset.basics > 0 {
+            format!("{} · {size} cards, +{} basics", preset.name, preset.basics)
         } else {
-            format!("{}’s {} cards scaled to {size}", preset.name, preset.size)
+            format!("{} · {size} cards", preset.name)
         };
+        let full_size = resolved.scaled.then(|| {
+            Button::new("goals-full-size")
+                .label(format!("Use full size ({})", preset.size))
+                .outline()
+                .small()
+                .on_click(cx.listener(|this, _, _, cx| this.edit_goal(GoalEdit::FullSize, cx)))
+        });
         div()
             .flex()
             .flex_row()
@@ -150,7 +160,8 @@ impl SetOverview {
             .child(dropdown)
             .child(div().pl_2().text_color(colors.text_muted).child("Size"))
             .child(stepper("goal-size", size, targets.size.is_some(), GoalEdit::Size, &colors, cx))
-            .when(!scaled.is_empty(), |el| el.child(div().text_color(colors.text_placeholder).child(scaled)))
+            .child(div().text_color(if resolved.scaled { colors.text } else { colors.text_placeholder }).child(note))
+            .children(full_size)
             .child(
                 div()
                     .text_color(colors.text_placeholder)
