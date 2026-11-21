@@ -248,7 +248,8 @@ impl Workspace {
             Some(tab) => match tab.save_state() {
                 SaveState::Failed(err) => (format!("Couldn't save: {err}"), true),
                 SaveState::Pending => ("Saving…".into(), false),
-                SaveState::Saved => (format!("{} saved", file_name(tab.path())), false),
+                SaveState::Saved if tab.has_written() => (format!("{} saved", file_name(tab.path())), false),
+                SaveState::Saved => (String::new(), false),
             },
             None => (String::new(), false),
         };

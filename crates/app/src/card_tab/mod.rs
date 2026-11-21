@@ -91,6 +91,9 @@ pub struct CardTab {
     /// comes back or [`Self::restore`] is clicked.
     deleted: bool,
     save: SaveState,
+    /// Whether the tab has written its file, so "Saved" means a write,
+    /// not merely an open.
+    wrote: bool,
     save_task: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
@@ -146,6 +149,7 @@ impl CardTab {
             disk_text: text.clone(),
             deleted: false,
             save: SaveState::Saved,
+            wrote: false,
             save_task: None,
             _subscriptions: subscriptions,
         };
@@ -174,6 +178,11 @@ impl CardTab {
 
     pub fn save_state(&self) -> &SaveState {
         &self.save
+    }
+
+    /// Whether the tab has written its file since it opened.
+    pub fn has_written(&self) -> bool {
+        self.wrote
     }
 
     /// Whether the tab's file was deleted outside the app.
@@ -297,6 +306,7 @@ impl CardTab {
             Ok(()) => {
                 self.disk_text = text;
                 self.save = SaveState::Saved;
+                self.wrote = true;
             }
             Err(err) => self.save = SaveState::Failed(err.to_string()),
         }
@@ -477,7 +487,10 @@ impl CardTab {
                 .text_color(colors.error)
                 .child(format!("Couldn't save: {err}")),
             (None, SaveState::Pending) => div().text_color(colors.text_muted).child("Saving…"),
-            (None, SaveState::Saved) => div().text_color(colors.text_placeholder).child("Saved"),
+            (None, SaveState::Saved) if self.wrote => {
+                div().text_color(colors.text_placeholder).child("Saved")
+            }
+            (None, SaveState::Saved) => div(),
         };
         div()
             .flex()
