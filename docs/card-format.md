@@ -5,6 +5,7 @@ A set project is a folder:
 ```
 my-set/
 ├── set.toml          # the set's metadata
+├── pickorder.toml    # pick order for limited, and what to print (docs/pickorder.md)
 ├── cards/            # one card per file
 │   ├── serra_angel.toml
 │   └── …
@@ -16,6 +17,28 @@ my-set/
 Every `cards/*.toml` file is one card. File names don't matter to the app
 (the agent names new files after the card, `serra_angel.toml`), and files
 starting with `.` are ignored.
+
+## `pickorder.toml`
+
+The order cards are picked in for limited (best first), which is also the
+order they are printed in, with how many copies of each to print, and the
+print settings:
+
+```toml
+cards = [
+  "2 shivan_dragon",   # <copies> <card file in cards/, without .toml>
+  "4 counterspell",
+]
+
+[print]
+paper = "a4"           # or "letter"
+bleed_mm = 0
+crop_marks = true
+```
+
+Without the file, every card is printed four times in file-name order.
+The format, the print settings and how the app keeps the file current:
+[pickorder.md](pickorder.md).
 
 ## `set.toml`
 

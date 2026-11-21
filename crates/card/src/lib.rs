@@ -2,7 +2,7 @@
 //! `cards/*.toml` file), its mana symbols ([`mana`]), the set project
 //! folder ([`project`]), a set's numbers ([`stats`]) and targets
 //! ([`targets`]), placeholder art
-//! ([`art`]), versions of a card's art ([`art_versions`]) and following
+//! ([`art`]), the pick and print order ([`pickorder`]), versions of a card's art ([`art_versions`]) and following
 //! files as they change ([`watch`]).
 //!
 //! The file format is documented in `docs/card-format.md`.
@@ -13,6 +13,7 @@ pub mod cockatrice;
 mod card;
 pub mod lint;
 pub mod mana;
+pub mod pickorder;
 pub mod project;
 pub mod stats;
 pub mod targets;

@@ -1,0 +1,24 @@
+# Pick order for limited (best pick first) and the order cards are printed in.
+# Each item is "<copies> <card file in cards/, without .toml>"; 0 copies =
+# listed but not printed. Cards added to cards/ are appended with 4 copies.
+# See docs/pickorder.md.
+cards = [
+  # Bombs and removal first.
+  "1 jace_the_mind_sculptor",
+  "1 niv_mizzet_parun",
+  "2 shivan_dragon",
+  "4 lightning_bolt",
+  "3 serra_angel",
+  "4 counterspell",
+  "1 sol_ring",
+  "4 llanowar_elves",
+  "4 dark_ritual",
+  "12 island",
+]
+
+[print]
+paper = "a4"       # "a4" or "letter"
+bleed_mm = 0        # printed past the cut line: 0, 1 or 3
+crop_marks = true
+gap_mm = 0          # between cards
+backs = false       # a page of card backs (back.png) after each page

@@ -12,7 +12,8 @@ anyhow.workspace = true
 image.workspace = true
 serde.workspace = true
 toml.workspace = true
-# Lint fixes change one field of a card file, keeping the rest as it was.
+# Lint fixes and pickorder.toml edits change part of a file, keeping the
+# rest (comments, layout) as it was.
 toml_edit.workspace = true
 
 [dev-dependencies]
