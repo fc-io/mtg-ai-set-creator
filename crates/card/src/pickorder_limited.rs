@@ -114,6 +114,24 @@ pub(super) fn parse_limited(item: Option<&Item>, warnings: &mut Vec<Warning>) ->
     counts
 }
 
+/// How many [`rarity_bucket`]s there are.
+pub const RARITY_BUCKETS: usize = 5;
+
+/// A card's print run in print-sheet order (`pickorder::sheets`): 0 rares
+/// and mythics (one sheet, as since Shards of Alara), 1 uncommons, 2
+/// commons, 3 special, 4 basic lands.
+pub fn rarity_bucket(card: &Card) -> u8 {
+    if is_basic_land(card) {
+        return 4;
+    }
+    match card.rarity() {
+        Rarity::Mythic | Rarity::Rare => 0,
+        Rarity::Uncommon => 1,
+        Rarity::Common => 2,
+        Rarity::Special => 3,
+    }
+}
+
 /// Where a card goes in the limited order: rarity (mythic, rare,
 /// uncommon, common, special, then basic lands), colour (W, U, B, R, G,
 /// multicolour, colourless, land), then name.

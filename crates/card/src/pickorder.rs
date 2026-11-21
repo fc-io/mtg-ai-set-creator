@@ -29,6 +29,9 @@ use crate::project;
 #[path = "pickorder_limited.rs"]
 pub mod limited;
 pub use limited::LimitedCounts;
+#[path = "pickorder_sheets.rs"]
+pub mod sheets;
+pub use sheets::PrintOrder;
 
 pub const FILE: &str = "pickorder.toml";
 /// Copies of a card that the file doesn't say how many of.
@@ -143,6 +146,10 @@ pub struct PrintSettings {
     pub gap_mm: f32,
     /// A page of card backs after each page of fronts (`back.png`).
     pub backs: bool,
+    /// The order copies are printed in ([`sheets::sequence`]).
+    pub order: PrintOrder,
+    /// What [`PrintOrder::Sheets`] shuffles by.
+    pub seed: u64,
 }
 
 impl Default for PrintSettings {
@@ -153,6 +160,8 @@ impl Default for PrintSettings {
             crop_marks: true,
             gap_mm: 0.,
             backs: false,
+            order: PrintOrder::Pick,
+            seed: 0,
         }
     }
 }
@@ -264,13 +273,18 @@ impl PickOrder {
              bleed_mm = {}        # printed past the cut line: 0, 1 or 3\n\
              crop_marks = {}\n\
              gap_mm = {}          # between cards\n\
-             backs = {}       # a page of card backs (back.png) after each page\n",
+             backs = {}       # a page of card backs (back.png) after each page\n\
+             order = \"{}\"     # \"pick\" (the list's order) or \"sheets\" (print runs by rarity)\n",
             p.paper.key(),
             number(p.bleed_mm),
             p.crop_marks,
             number(p.gap_mm),
             p.backs,
+            p.order.key(),
         ));
+        if p.order == PrintOrder::Sheets || p.seed != 0 {
+            text.push_str(&format!("seed = {}         # shuffles \"sheets\"\n", p.seed));
+        }
         text.push_str(&limited::limited_table(&self.limited));
         text
     }
@@ -335,6 +349,14 @@ fn parse_print(item: Option<&Item>, warnings: &mut Vec<Warning>) -> PrintSetting
             "backs" => match value.as_bool() {
                 Some(on) => print.backs = on,
                 None => bad(key, "expected true or false"),
+            },
+            "order" => match value.as_str().and_then(PrintOrder::parse) {
+                Some(order) => print.order = order,
+                None => bad(key, "expected \"pick\" or \"sheets\""),
+            },
+            "seed" => match value.as_integer() {
+                Some(seed) if seed >= 0 => print.seed = seed as u64,
+                _ => bad(key, "expected a whole number, 0 or more"),
             },
             _ => bad(key, "unknown setting"),
         }
@@ -568,7 +590,41 @@ pub fn set_print(text: &str, print: &PrintSettings) -> Result<String, String> {
     set(table, "crop_marks", Value::from(print.crop_marks));
     set(table, "gap_mm", mm(print.gap_mm));
     set(table, "backs", Value::from(print.backs));
+    set_order_keys(table, print.order, print.seed);
     Ok(doc.to_string())
+}
+
+/// `text` with `[print] order` (and `seed`, when given) set, the rest of
+/// the file as it was: what Limited default, Reset to default, the order
+/// toggle and Reshuffle write.
+pub fn set_print_order(text: &str, order: PrintOrder, seed: Option<u64>) -> Result<String, String> {
+    let (parsed, _) = PickOrder::parse(text)?;
+    let mut doc: DocumentMut = text.parse().map_err(|err: toml_edit::TomlError| err.to_string())?;
+    if !doc.get("print").is_some_and(Item::is_table) {
+        doc.insert("print", Item::Table(toml_edit::Table::new()));
+    }
+    let table = doc["print"].as_table_mut().expect("just made a table");
+    set_order_keys(table, order, seed.unwrap_or(parsed.print.seed));
+    Ok(doc.to_string())
+}
+
+/// `order`, and `seed` if it matters (sheets) or is there already.
+fn set_order_keys(table: &mut toml_edit::Table, order: PrintOrder, seed: u64) {
+    let has_seed = table.contains_key("seed");
+    let mut set = |key: &str, value: Value| match table.get_mut(key).and_then(Item::as_value_mut) {
+        Some(old) => {
+            let decor = old.decor().clone();
+            *old = value;
+            *old.decor_mut() = decor;
+        }
+        None => {
+            table.insert(key, Item::Value(value));
+        }
+    };
+    set("order", Value::from(order.key()));
+    if order == PrintOrder::Sheets || has_seed {
+        set("seed", Value::from(seed.min(i64::MAX as u64) as i64));
+    }
 }
 
 #[cfg(test)]

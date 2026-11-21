@@ -1,6 +1,6 @@
 //! Print-ready PDFs of a set, with no GPUI: the cards in the set's pick
 //! order (`pickorder.toml`, [`card::pickorder`]), each as many times as
-//! its count, nine to a page at exactly 63 × 88 mm, from `card_render`'s
+//! its count, in the pick order or in print sheets (`[print] order`), nine to a page at exactly 63 × 88 mm, from `card_render`'s
 //! 1488 × 2078 renders (about 600 dpi). Bleed, crop marks, gaps and card
 //! backs follow the file's `[print]` settings. Format and options:
 //! `docs/pickorder.md`.
@@ -15,7 +15,7 @@ mod pdf;
 
 use std::path::{Path, PathBuf};
 
-use card::pickorder::{self, PrintSettings, Warning};
+use card::pickorder::{self, PrintOrder, PrintSettings, Warning};
 use card::{Card, SetMeta, project};
 
 /// One card to print.
@@ -64,9 +64,12 @@ impl Plan {
         self.front_pages() * if self.back.is_some() { 2 } else { 1 }
     }
 
-    /// The cards in print order, one per copy.
+    /// The cards in print order, one per copy: the pick order, or print
+    /// sheets from the seed ([`card::pickorder::sheets::sequence`], which
+    /// the Print preview uses too).
     pub fn slots(&self) -> Vec<usize> {
-        layout::slots(self.cards.iter().map(|card| card.count))
+        let items: Vec<(u32, Option<&Card>)> = self.cards.iter().map(|c| (c.count, Some(&c.card))).collect();
+        pickorder::sheets::sequence(&items, self.settings.order, self.settings.seed)
     }
 
     /// Each slot's card and art: copies of a card cycle through its
@@ -117,6 +120,12 @@ impl Plan {
             if s.gap_mm > 0. { format!(", {} mm gaps", fmt_mm(s.gap_mm)) } else { String::new() },
             if self.back.is_some() { ", with backs" } else { "" },
         );
+        if s.order == PrintOrder::Sheets {
+            text.push_str(&format!(
+                "\nIn print-sheet order (seed {}): rares and mythics, uncommons, then commons, each run striped by colour.",
+                s.seed
+            ));
+        }
         if !self.from_file {
             text.push_str("\nNo pickorder.toml: every card 4 times, by file name.");
         }

@@ -47,16 +47,25 @@ fn checks_missing_and_unlisted_cards() {
 
 #[test]
 fn print_settings_read_and_fall_back() {
-    let text = "[print]\npaper = \"letter\"\nbleed_mm = 3\ncrop_marks = false\ngap_mm = 1.5\nbacks = true\n";
+    let text = "[print]\npaper = \"letter\"\nbleed_mm = 3\ncrop_marks = false\ngap_mm = 1.5\nbacks = true\norder = \"sheets\"\nseed = 7\n";
     let (order, warnings) = PickOrder::parse(text).unwrap();
     assert!(warnings.is_empty());
     assert_eq!(
         order.print,
-        PrintSettings { paper: Paper::Letter, bleed_mm: 3., crop_marks: false, gap_mm: 1.5, backs: true }
+        PrintSettings {
+            paper: Paper::Letter,
+            bleed_mm: 3.,
+            crop_marks: false,
+            gap_mm: 1.5,
+            backs: true,
+            order: PrintOrder::Sheets,
+            seed: 7,
+        }
     );
-    let (order, warnings) = PickOrder::parse("[print]\npaper = \"a3\"\nbleed_mm = 9\nsize = 1\n").unwrap();
+    let (order, warnings) =
+        PickOrder::parse("[print]\npaper = \"a3\"\nbleed_mm = 9\nsize = 1\norder = \"random\"\nseed = -1\n").unwrap();
     assert_eq!(order.print, PrintSettings::default());
-    assert_eq!(warnings.len(), 3);
+    assert_eq!(warnings.len(), 5);
 }
 
 #[test]
@@ -159,6 +168,22 @@ fn sets_print_settings_in_place() {
     assert_eq!(PickOrder::parse(&text).unwrap().0.print, print);
     let fresh = set_print("cards = []\n", &PrintSettings::default()).unwrap();
     assert_eq!(PickOrder::parse(&fresh).unwrap().0.print, PrintSettings::default());
+    assert!(!fresh.contains("seed"), "no seed while it doesn't matter: {fresh}");
+}
+
+#[test]
+fn sets_the_print_order_alone() {
+    let text = set_print_order(HAND, PrintOrder::Sheets, Some(1234)).unwrap();
+    let (order, warnings) = PickOrder::parse(&text).unwrap();
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!((order.print.order, order.print.seed), (PrintOrder::Sheets, 1234));
+    assert!(text.contains("paper = \"letter\" # US\n"), "the rest as it was: {text}");
+    // Back to the pick order: the seed stays, for switching back.
+    let back = set_print_order(&text, PrintOrder::Pick, None).unwrap();
+    let print = PickOrder::parse(&back).unwrap().0.print;
+    assert_eq!((print.order, print.seed), (PrintOrder::Pick, 1234));
+    let written = PickOrder { print: PrintSettings { order: PrintOrder::Sheets, seed: 5, ..Default::default() }, ..Default::default() };
+    assert_eq!(PickOrder::parse(&written.to_toml()).unwrap().0, written);
 }
 
 #[test]

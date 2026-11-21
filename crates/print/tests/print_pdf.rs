@@ -91,3 +91,39 @@ fn copies_cycle_through_the_printed_art_versions() {
     let bytes = std::fs::read(&out).unwrap();
     assert_eq!(bytes.windows(9).filter(|w| w == b"/DCTDecod").count(), 3, "one image per card and art");
 }
+
+#[test]
+fn print_sheets_shuffle_by_the_seed_and_keep_the_art_cycling() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fixture(root);
+    std::fs::create_dir(root.join("art")).unwrap();
+    for (file, rgb) in [("bolt.png", [200, 30, 30]), ("Bolt – 2.png", [30, 200, 30])] {
+        image::RgbImage::from_pixel(40, 30, image::Rgb(rgb)).save(root.join("art").join(file)).unwrap();
+    }
+    let bolt = root.join("cards/bolt.toml");
+    let text = std::fs::read_to_string(&bolt).unwrap();
+    std::fs::write(&bolt, format!("{text}printed_art = [1, 2]\n")).unwrap();
+    let order = |seed: u64| {
+        format!("cards = [\"4 bolt\", \"3 think\", \"2 growth\"]\n\n[print]\norder = \"sheets\"\nseed = {seed}\n")
+    };
+    std::fs::write(root.join("pickorder.toml"), order(11)).unwrap();
+    let plan = print::plan(root, None).unwrap();
+    let slots = plan.slots();
+    assert_eq!(slots, print::plan(root, None).unwrap().slots(), "same seed, same order");
+    for (card, count) in [(0, 4), (1, 3), (2, 2)] {
+        assert_eq!(slots.iter().filter(|&&s| s == card).count(), count);
+    }
+    assert!(slots.windows(2).all(|w| w[0] != w[1]), "{slots:?}");
+    assert!(plan.summary().contains("print-sheet order (seed 11)"), "{}", plan.summary());
+    // Bolt's copies still go v1, v2, v1, v2 wherever they land.
+    let bolts: Vec<_> = plan.slot_arts().into_iter().filter(|(card, _)| *card == 0).map(|(_, art)| art.unwrap().to_string()).collect();
+    assert_eq!(bolts, ["art/bolt.png", "art/Bolt – 2.png", "art/bolt.png", "art/Bolt – 2.png"]);
+    let seeds: std::collections::HashSet<Vec<usize>> = (0..20)
+        .map(|seed| {
+            std::fs::write(root.join("pickorder.toml"), order(seed)).unwrap();
+            print::plan(root, None).unwrap().slots()
+        })
+        .collect();
+    assert!(seeds.len() > 1, "other seeds, other orders");
+}
