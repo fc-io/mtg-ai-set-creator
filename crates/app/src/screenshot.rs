@@ -150,6 +150,7 @@ pub fn run_script(window: AnyWindowHandle, workspace: Entity<crate::workspace::W
                 }
                 ("shot", _) => {
                     let path = arg.to_string();
+                    let start = std::time::Instant::now();
                     let result = cx.update_window(window, |_, window, cx| {
                         // Draw any pending changes before reading the frame.
                         window.refresh();
@@ -158,7 +159,9 @@ pub fn run_script(window: AnyWindowHandle, workspace: Entity<crate::workspace::W
                     });
                     match result {
                         Ok(Ok(image)) => match image.save(&path) {
-                            Ok(()) => eprintln!("screenshot: saved {path}"),
+                            Ok(()) => {
+                                eprintln!("screenshot: saved {path} (drawn in {} ms)", start.elapsed().as_millis())
+                            }
                             Err(error) => eprintln!("screenshot: could not save {path}: {error}"),
                         },
                         Ok(Err(error)) | Err(error) => {

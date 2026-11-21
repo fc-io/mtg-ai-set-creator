@@ -55,6 +55,8 @@ struct State {
     /// zooming through sizes draws the last one, not every step.
     busy: HashSet<SharedString>,
     failed: HashMap<blake3::Hash, Instant>,
+    /// Views drawn without an image yet: since when, and how many times.
+    waiting: HashMap<SharedString, (Instant, u32)>,
     /// Evicted copies, to be dropped from the window's atlas at the next
     /// draw (which has the window).
     to_drop: Vec<Arc<RenderImage>>,
@@ -204,6 +206,14 @@ fn view_opts(
             sized.used = tick;
             let image = sized.image.clone();
             state.show(slot.clone(), wanted);
+            if let Some((since, frames)) = state.waiting.remove(&slot) {
+                if state.log {
+                    log(format_args!(
+                        "card image {slot} {pw}px: shown {} ms after its first draw ({frames} draws without it)",
+                        since.elapsed().as_millis()
+                    ));
+                }
+            }
             Some(image)
         } else {
             let start = !state.pending.contains(&wanted)
@@ -226,7 +236,11 @@ fn view_opts(
                 });
             }
             // Until it's ready, what this view showed before.
-            state.slots.get(&slot).and_then(|old| state.sized.get(old)).map(|sized| sized.image.clone())
+            let old = state.slots.get(&slot).and_then(|old| state.sized.get(old)).map(|sized| sized.image.clone());
+            if old.is_none() {
+                state.waiting.entry(slot.clone()).or_insert((Instant::now(), 0)).1 += 1;
+            }
+            old
         };
         (image, std::mem::take(&mut state.to_drop), job)
     };
