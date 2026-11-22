@@ -2,10 +2,12 @@
 //! bottom, and the composer, where enter sends and shift-enter starts a new
 //! line. While the backend answers, its text streams into the thread with
 //! animated dots, and Stop cancels it. What the answer changed shows as
-//! chips ("Created card/ember_hound.toml") that open the card. Each
-//! project keeps its own thread while the app runs.
+//! chips ("Created card/ember_hound.toml") that open the card. Each set
+//! keeps its chats on disk ([`super::threads`]); the header starts a new
+//! one and lists the past ones ([`chats`]).
 
-use std::collections::HashMap;
+mod chats;
+
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -27,6 +29,10 @@ const MAX_CHANGES_SHOWN: usize = 6;
 struct Message {
     role: Role,
     text: SharedString,
+    /// Seconds since 1970.
+    time: u64,
+    /// The backend that answered (agent messages).
+    backend: String,
     applied: Vec<Applied>,
     /// The reply's changes were undone.
     undone: bool,
@@ -34,18 +40,29 @@ struct Message {
 
 impl Message {
     fn new(role: Role, text: impl Into<SharedString>) -> Self {
-        Self { role, text: text.into(), applied: Vec::new(), undone: false }
+        Self {
+            role,
+            text: text.into(),
+            time: super::threads::now(),
+            backend: String::new(),
+            applied: Vec::new(),
+            undone: false,
+        }
     }
 }
 
 pub struct AgentPanel {
     backend: Arc<dyn AgentBackend>,
     workspace: WeakEntity<Workspace>,
-    /// The open project, whose thread `messages` is.
+    /// The open project, whose chat `messages` is.
     root: Option<PathBuf>,
+    /// The greeting, then the chat's messages.
     messages: Vec<Message>,
-    /// The threads of projects open earlier in this run.
-    threads: HashMap<PathBuf, Vec<Message>>,
+    /// The chat's file (`None` until its first message is sent).
+    chat_id: Option<String>,
+    chat_created: u64,
+    /// The set's past chats, newest first, while the list shows.
+    chats: Option<Vec<super::threads::ChatSummary>>,
     composer: Entity<TextareaState>,
     scroll: ScrollHandle,
     /// The answer being waited for; dropping it cancels the backend.
@@ -81,7 +98,9 @@ impl AgentPanel {
             workspace,
             root: None,
             messages: vec![greeting],
-            threads: HashMap::new(),
+            chat_id: None,
+            chat_created: 0,
+            chats: None,
             composer,
             scroll: ScrollHandle::new(),
             pending: None,
@@ -138,22 +157,19 @@ impl AgentPanel {
         self.ask(prompt, window, cx);
     }
 
-    /// Switches to the thread of the project at `root`, cancelling an
-    /// answer about the previous one.
+    /// Switches to the project at `root` and its latest chat, cancelling
+    /// an answer about the previous one.
     pub fn set_project(&mut self, root: PathBuf, cx: &mut Context<Self>) {
         if self.root.as_ref() == Some(&root) {
             return;
         }
         self.cancel(cx);
-        let thread = self
-            .threads
-            .remove(&root)
-            .unwrap_or_else(|| vec![Message::new(Role::Agent, self.backend.greeting().to_string())]);
-        let previous = std::mem::replace(&mut self.messages, thread);
-        if let Some(old) = self.root.replace(root) {
-            self.threads.insert(old, previous);
+        let latest = super::threads::list(&root).into_iter().next();
+        self.root = Some(root);
+        match latest {
+            Some(chat) => self.open_chat(&chat.id, cx),
+            None => self.new_chat(cx),
         }
-        cx.notify();
     }
 
     /// Sends the composer's text to the backend, streams its answer and
@@ -173,9 +189,15 @@ impl AgentPanel {
         // the field's old value.
         let history = match context.fresh {
             Some(_) => Vec::new(),
-            None => self.messages.iter().skip(1).map(|message| (message.role, message.text.to_string())).collect(),
+            None => {
+                let thread: Vec<_> =
+                    self.messages.iter().skip(1).map(|message| (message.role, message.text.to_string())).collect();
+                super::threads::capped_history(&thread)
+            }
         };
         self.messages.push(Message::new(Role::User, message.clone()));
+        self.chats = None;
+        self.save_chat();
 
         let (stream, mut chunks) = futures::channel::mpsc::unbounded();
         let reply = self.backend.reply(AgentRequest { context, message, history, stream: Some(stream) });
@@ -240,6 +262,7 @@ impl AgentPanel {
             self.messages.push(Message::new(Role::Agent, partial));
         }
         self.messages.push(Message::new(Role::Error, "Stopped."));
+        self.save_chat();
         cx.notify();
     }
 
@@ -247,6 +270,7 @@ impl AgentPanel {
         match reply {
             Ok(reply) => {
                 let mut message = Message::new(Role::Agent, reply.text);
+                message.backend = self.backend.name().to_string();
                 let result =
                     self.workspace.update(cx, |workspace, cx| workspace.apply_agent_actions(reply.actions, window, cx));
                 let failed = match result {
@@ -269,6 +293,7 @@ impl AgentPanel {
             }
             Err(err) => self.messages.push(Message::new(Role::Error, format!("The agent failed: {err:#}"))),
         }
+        self.save_chat();
         // Opening a card moves the focus to it; keep the conversation going.
         self.focus(window, cx);
         self.scroll.scroll_to_bottom();
@@ -324,6 +349,7 @@ impl AgentPanel {
         }
         let note = format!("Undid that reply ({undone} file{}).", if undone == 1 { "" } else { "s" });
         self.messages.push(Message::new(Role::Agent, note));
+        self.save_chat();
         self.scroll.scroll_to_bottom();
         cx.notify();
     }
@@ -514,7 +540,16 @@ impl Render for AgentPanel {
                     .border_b_1()
                     .border_color(colors.border_variant)
                     .text_size(theme::TEXT_UI_SM_SIZE)
-                    .child(div().text_color(colors.text).child("Agent"))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap_1()
+                            .min_w_0()
+                            .child(div().text_color(colors.text).child("Agent"))
+                            .child(self.render_chat_buttons(cx)),
+                    )
                     .child(
                         div()
                             .flex()
@@ -526,6 +561,7 @@ impl Render for AgentPanel {
                             .child(self.backend.name().to_string()),
                     ),
             )
+            .children(self.render_chat_list(cx))
             .child(
                 div()
                     .id("agent-messages")

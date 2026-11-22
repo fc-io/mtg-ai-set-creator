@@ -17,8 +17,34 @@ the card.
   updated cards get their text from before the answer back and created
   cards go to the set's archive. Each answer that changed files is also a commit in
   the set's history (`docs/development.md`, "History").
-- Each project keeps its own thread while the app runs (switching sets with
-  `⌘O` and back brings it back). Threads aren't saved to disk.
+- Chats are saved with the set and survive restarts (see "Chats" below).
+
+## Chats
+
+Each set keeps its chats in `<set>/.mtg/agent/chats/<id>.json`
+(`agent/threads.rs`), one JSON file per chat: its title (the first line of
+its first message), when it was started and last used, and each message
+with its time, the backend that answered, the chips of what it changed
+(with the text from before, so "↶ Undo this reply" still works after a
+restart), the review list's decisions and a balance check's real cards.
+Paths in it are relative to the set. A chat is saved after every message;
+an empty one isn't saved at all.
+
+- Opening a set (or switching back to it) shows its most recent chat.
+- **+ New chat** in the panel's header starts an empty one; **Chats ▾**
+  lists the set's past chats, newest first, with how many messages they
+  have and when they were last used. Click one to open it; **×** deletes
+  it (the file is removed, not archived).
+- `.mtg/` is neither in the set's history nor shared on GitHub (it is in
+  the set's `.gitignore` and the history's `info/exclude`), so chats stay
+  on this computer: a collaborator doesn't see them, and a copied or
+  downloaded set starts without them.
+
+What a message sends of its chat is capped (`threads::capped_history`):
+the last 10 messages as they are, and before them, in a long chat, one
+summary line per earlier request of the user (the last 12; the agent's
+earlier answers aren't repeated). Errors are never sent. A request for a
+fresh value of one field sends no chat at all.
 
 ## Backends
 

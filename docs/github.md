@@ -163,7 +163,7 @@ is a normal clone with the same mark. The branch is `main`, the remote
 `origin` (`https://github.com/<owner>/<name>.git`), tracking set up so
 `git pull` and `git push` work in a terminal.
 
-A `.gitignore` is added: `.mtg/` (the app's session, caches, archive and
+A `.gitignore` is added: `.mtg/` (the app's session, caches, archive, agent chats and
 merge state), `export/`, `.DS_Store` and `*.partial`.
 
 Commits carry the GitHub account's name and its private email

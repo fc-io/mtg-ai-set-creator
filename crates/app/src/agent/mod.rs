@@ -16,6 +16,7 @@ pub mod mana_text;
 pub mod panel;
 pub mod prompt;
 pub mod stub;
+pub mod threads;
 
 use std::path::PathBuf;
 use std::sync::Arc;

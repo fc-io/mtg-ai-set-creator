@@ -240,7 +240,9 @@ every subcommand in [cli.md](cli.md).
   **stub** that works without either (picked in Settings, `⌘,`).
   The agent answers with actions (create, update, open a card, generate
   art) that the app applies and lists as chips under the reply; a reply
-  that changed cards can be undone ([agent.md](agent.md)).
+  that changed cards can be undone ([agent.md](agent.md)). Each set keeps
+  its chats on disk (in `.mtg/`, not synced): **+ New chat** and a list of
+  past chats in the panel's header ([agent.md](agent.md#chats)).
 
 ![The agent after designing a card](screenshots/agent.jpg)
 
