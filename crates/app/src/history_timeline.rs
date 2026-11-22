@@ -1,4 +1,4 @@
-//! The History tab (File ▸ History…): the whole set's history, newest
+//! The History tab (Set ▸ History…): the whole set's history, newest
 //! first, each commit with when, who (you or the agent) and the files it
 //! changed. Clicking a text file opens it on its History view with that
 //! version selected, diffed against the text now and ready to restore.

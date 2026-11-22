@@ -16,7 +16,10 @@ use gpui_kit::*;
 use serde::{Deserialize, Serialize};
 
 use crate::workspace::*;
-use MenuBar::{App as AppMenu, File, View as ViewMenu};
+use MenuBar::{
+    App as AppMenu, Card as CardMenu, Edit, File, GitHub, Help, Print as PrintMenu, Set, View as ViewMenu, Window,
+};
+use gpui_kit::component::input;
 
 /// When a command applies: the palette leaves out the others.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -62,12 +65,25 @@ pub enum MenuBar {
     View,
     Card,
     Set,
-    Agent,
+    Print,
+    GitHub,
+    Window,
+    Help,
 }
 
 impl MenuBar {
-    pub const ALL: [MenuBar; 7] =
-        [MenuBar::App, MenuBar::File, MenuBar::Edit, MenuBar::View, MenuBar::Card, MenuBar::Set, MenuBar::Agent];
+    pub const ALL: [MenuBar; 10] = [
+        MenuBar::App,
+        MenuBar::File,
+        MenuBar::Edit,
+        MenuBar::View,
+        MenuBar::Card,
+        MenuBar::Set,
+        MenuBar::Print,
+        MenuBar::GitHub,
+        MenuBar::Window,
+        MenuBar::Help,
+    ];
 
     pub fn title(self) -> &'static str {
         match self {
@@ -77,13 +93,17 @@ impl MenuBar {
             MenuBar::View => "View",
             MenuBar::Card => "Card",
             MenuBar::Set => "Set",
-            MenuBar::Agent => "Agent",
+            MenuBar::Print => "Print",
+            MenuBar::GitHub => "GitHub",
+            // macOS lists the open windows in the menu named "Window".
+            MenuBar::Window => "Window",
+            MenuBar::Help => "Help",
         }
     }
 }
 
 /// Where a command shows in the menu bar.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct MenuSpot {
     pub menu: MenuBar,
     /// Its place in the menu: items go in ascending order.
@@ -95,6 +115,8 @@ pub struct MenuSpot {
     pub label: Option<&'static str>,
     /// The submenu it is in, which goes where its first item would.
     pub submenu: Option<&'static str>,
+    /// What macOS knows it as (Edit's Undo, Copy, …), so text fields get it.
+    pub os_action: Option<OsAction>,
 }
 
 pub struct Command {
@@ -113,7 +135,7 @@ const fn command(name: &'static str, when: When, action: fn() -> Box<dyn Action>
 impl Command {
     /// Puts the command in `menu`, at `order`.
     const fn menu(mut self, menu: MenuBar, order: u16) -> Command {
-        self.menu = Some(MenuSpot { menu, order, separated: false, label: None, submenu: None });
+        self.menu = Some(MenuSpot { menu, order, separated: false, label: None, submenu: None, os_action: None });
         self
     }
 
@@ -129,6 +151,14 @@ impl Command {
     const fn submenu(mut self, name: &'static str) -> Command {
         if let Some(spot) = &mut self.menu {
             spot.submenu = Some(name);
+        }
+        self
+    }
+
+    /// macOS's `os_action` (Edit ▸ Copy, …).
+    const fn os(mut self, os_action: OsAction) -> Command {
+        if let Some(spot) = &mut self.menu {
+            spot.os_action = Some(os_action);
         }
         self
     }
@@ -155,63 +185,96 @@ impl Command {
 /// `.label("…")` names its menu item otherwise.
 pub static COMMANDS: &[Command] = &[
     // Set
-    command("Set: Overview", When::Always, || Box::new(OpenSetOverview))
-        .menu(File, 85)
-        .separated()
-        .label("Set Overview"),
+    command("Set: Overview", When::Always, || Box::new(OpenSetOverview)).menu(Set, 10).label("Set Overview"),
     command("Set: New Card", When::Always, || Box::new(NewCard)).menu(File, 10),
     command("Set: Go to File or Card…", When::Always, || Box::new(GoToFile)).menu(File, 50),
-    command("Set: New Print Run…", When::Always, || Box::new(NewPrintRun)).menu(File, 90),
-    command("Set: New Boosters…", When::Always, || Box::new(NewBoosters)).menu(File, 92),
-    command("Set: Open Print Run or Boosters", When::Always, || Box::new(OpenPrintRun)).menu(File, 95),
-    command("Set: Print…", When::Always, || Box::new(Print)).menu(File, 100),
-    command("Set: Export to Cockatrice", When::Always, || Box::new(ExportCockatrice)).menu(File, 70).separated(),
-    command("Set: Export Card Images", When::Always, || Box::new(ExportCardImages)).menu(File, 80),
+    command("Set: New Print Run…", When::Always, || Box::new(NewPrintRun)).menu(PrintMenu, 10),
+    command("Set: New Boosters…", When::Always, || Box::new(NewBoosters)).menu(PrintMenu, 20),
+    command("Set: Open Print Run or Boosters", When::Always, || Box::new(OpenPrintRun)).menu(PrintMenu, 30),
+    command("Set: Print…", When::Always, || Box::new(Print)).menu(PrintMenu, 40).separated(),
+    command("Set: Export to Cockatrice", When::Always, || Box::new(ExportCockatrice)).menu(PrintMenu, 50).separated(),
+    command("Set: Export Card Images", When::Always, || Box::new(ExportCardImages)).menu(PrintMenu, 60),
     command("Set: Renumber Cards by Colour", When::Always, || Box::new(RenumberCards)),
     command("Set: Fill Skeleton Gaps (Agent)", When::Always, || Box::new(FillSkeletonGaps)),
     command("Set: Generate Art for Cards Without Art…", When::Always, || Box::new(GenerateMissingArt))
-        .menu(File, 110)
+        .menu(Set, 20)
         .separated(),
-    command("Set: History…", When::Always, || Box::new(OpenHistory)).menu(File, 120).separated(),
-    command("Set: Archive…", When::Always, || Box::new(OpenArchive)).menu(File, 130),
-    command("Set: Copy Default Card Template into Set", When::Always, || Box::new(EjectTemplate)).menu(File, 60),
+    command("Set: History…", When::Always, || Box::new(OpenHistory)).menu(Set, 50).separated(),
+    command("Set: Archive…", When::Always, || Box::new(OpenArchive)).menu(Set, 60),
+    command("Set: Copy Default Card Template into Set", When::Always, || Box::new(EjectTemplate))
+        .menu(Set, 30)
+        .separated(),
     command("Set: Switch Set…", When::Always, || Box::new(SwitchSet)).menu(File, 40),
-    command("Set: Open Set Folder…", When::Always, || Box::new(OpenFolder)).menu(File, 30),
+    command("Set: Open Set Folder…", When::Always, || Box::new(OpenFolder)).menu(File, 30).separated(),
     command("Set: New Set…", When::Always, || Box::new(NewSet)).menu(File, 20),
     // The downloadable sample set (docs/sample-set.md)
     command("Set: Open Sample Set", When::Always, || Box::new(OpenSampleSet)).menu(File, 38),
     command("Set: New Set from Sample…", When::Always, || Box::new(NewSetFromSample)).menu(File, 22),
     command("Set: Reset Sample Set…", When::Always, || Box::new(ResetSampleSet)).menu(File, 39),
-    command("Set: Rename Folders to card/ and card art/", When::LegacyFolders, || Box::new(RenameLegacyFolders)),
+    command("Set: Rename Folders to card/ and card art/", When::LegacyFolders, || Box::new(RenameLegacyFolders))
+        .menu(Set, 40),
     // GitHub (docs/github.md)
-    command("GitHub: Open from GitHub…", When::Always, || Box::new(OpenFromGitHub)).menu(File, 37),
-    command("GitHub: Share on GitHub…", When::Always, || Box::new(ShareOnGitHub)).menu(File, 132).separated(),
-    command("GitHub: Invite People…", When::Always, || Box::new(InvitePeople)).menu(File, 134),
-    command("GitHub: Sync Now", When::Always, || Box::new(SyncNow)).menu(File, 136),
-    command("GitHub: Resolve Changes…", When::Always, || Box::new(ResolveChanges)).menu(File, 138),
-    command("GitHub: Sign In…", When::Always, || Box::new(SignInToGitHub)),
+    command("GitHub: Open from GitHub…", When::Always, || Box::new(OpenFromGitHub)).menu(GitHub, 30).separated(),
+    command("GitHub: Share on GitHub…", When::Always, || Box::new(ShareOnGitHub)).menu(GitHub, 40),
+    command("GitHub: Invite People…", When::Always, || Box::new(InvitePeople)).menu(GitHub, 50),
+    command("GitHub: Sync Now", When::Always, || Box::new(SyncNow)).menu(GitHub, 60).separated(),
+    command("GitHub: Resolve Changes…", When::Always, || Box::new(ResolveChanges)).menu(GitHub, 70),
+    command("GitHub: Sign In…", When::Always, || Box::new(SignInToGitHub)).menu(GitHub, 10),
+    command("GitHub: Sign Out", When::Always, || Box::new(SignOutOfGitHub)).menu(GitHub, 20),
     // Filters
     command("View: Search Files and Cards", When::Always, || Box::new(FocusSearch)),
     command("View: Filters…", When::Always, || Box::new(OpenFilters)).menu(ViewMenu, 35).separated(),
     command("View: Clear Filters", When::Always, || Box::new(ClearFilters)).menu(ViewMenu, 36),
     // Card
     command("Card: Toggle Preview / TOML", When::Card, || Box::new(ToggleCardView)).menu(ViewMenu, 40).separated(),
-    command("Card: Duplicate", When::Card, || Box::new(DuplicateCard)),
-    command("Card: Rename File…", When::Card, || Box::new(RenameCard)),
-    command("Card: Move to Archive", When::Card, || Box::new(ArchiveCard)),
-    command("Card: Export as PNG", When::Card, || Box::new(ExportCardImage)),
-    command("Card: Suggest Text for Missing Fields", When::Card, || Box::new(SuggestMissingFields)),
-    command("Card: Suggest Name", When::Card, || Box::new(SuggestName)),
-    command("Card: Suggest Type Line", When::Card, || Box::new(SuggestTypeLine)),
-    command("Card: Suggest Rules Text", When::Card, || Box::new(SuggestRulesText)),
-    command("Card: Suggest Flavor Text", When::Card, || Box::new(SuggestFlavorText)),
-    command("Card: Suggest Rarity", When::Card, || Box::new(SuggestRarity)),
-    command("Card: Suggest Mana Cost", When::Card, || Box::new(SuggestManaCost)),
-    command("Card: Suggest Power/Toughness", When::Card, || Box::new(SuggestPowerToughness)),
-    command("Card: Suggest Loyalty", When::Card, || Box::new(SuggestLoyalty)),
-    command("Card: Suggest Defense", When::Card, || Box::new(SuggestDefense)),
-    command("Card: Generate Art", When::Card, || Box::new(GenerateCardArt)),
-    command("Card: Add Art Version", When::Card, || Box::new(AddArtVersion)),
+    command("Card: Duplicate", When::Card, || Box::new(DuplicateCard)).menu(CardMenu, 10),
+    command("Card: Rename File…", When::Card, || Box::new(RenameCard)).menu(CardMenu, 20),
+    command("Card: Move to Archive", When::Card, || Box::new(ArchiveCard)).menu(CardMenu, 30),
+    command("Card: Export as PNG", When::Card, || Box::new(ExportCardImage)).menu(CardMenu, 40),
+    command("Card: Suggest Text for Missing Fields", When::Card, || Box::new(SuggestMissingFields))
+        .menu(CardMenu, 100)
+        .separated()
+        .submenu("Suggest")
+        .label("Text for Missing Fields"),
+    command("Card: Suggest Name", When::Card, || Box::new(SuggestName))
+        .menu(CardMenu, 101)
+        .separated()
+        .submenu("Suggest")
+        .label("Name"),
+    command("Card: Suggest Type Line", When::Card, || Box::new(SuggestTypeLine))
+        .menu(CardMenu, 102)
+        .submenu("Suggest")
+        .label("Type Line"),
+    command("Card: Suggest Rules Text", When::Card, || Box::new(SuggestRulesText))
+        .menu(CardMenu, 103)
+        .submenu("Suggest")
+        .label("Rules Text"),
+    command("Card: Suggest Flavor Text", When::Card, || Box::new(SuggestFlavorText))
+        .menu(CardMenu, 104)
+        .submenu("Suggest")
+        .label("Flavor Text"),
+    command("Card: Suggest Rarity", When::Card, || Box::new(SuggestRarity))
+        .menu(CardMenu, 105)
+        .submenu("Suggest")
+        .label("Rarity"),
+    command("Card: Suggest Mana Cost", When::Card, || Box::new(SuggestManaCost))
+        .menu(CardMenu, 106)
+        .submenu("Suggest")
+        .label("Mana Cost"),
+    command("Card: Suggest Power/Toughness", When::Card, || Box::new(SuggestPowerToughness))
+        .menu(CardMenu, 107)
+        .submenu("Suggest")
+        .label("Power/Toughness"),
+    command("Card: Suggest Loyalty", When::Card, || Box::new(SuggestLoyalty))
+        .menu(CardMenu, 108)
+        .submenu("Suggest")
+        .label("Loyalty"),
+    command("Card: Suggest Defense", When::Card, || Box::new(SuggestDefense))
+        .menu(CardMenu, 109)
+        .submenu("Suggest")
+        .label("Defense"),
+    command("Card: Generate Art", When::Card, || Box::new(GenerateCardArt)).menu(CardMenu, 80).separated(),
+    command("Card: Add Art Version", When::Card, || Box::new(AddArtVersion)).menu(CardMenu, 90),
     // Agent
     command("Agent: Fix Lint Issues", When::Card, || Box::new(AgentFixLints)),
     command("Agent: Write Flavor Text", When::Card, || Box::new(AgentWriteFlavorText)),
@@ -227,10 +290,11 @@ pub static COMMANDS: &[Command] = &[
     command("View: Actual Size", When::Zoomable, || Box::new(ResetZoom)).menu(ViewMenu, 90),
     command("View: Toggle Card Sidebar", When::Card, || Box::new(ToggleCardSidebar)).menu(ViewMenu, 50),
     command("View: Flip Card (front / back)", When::Card, || Box::new(FlipCard))
-        .menu(ViewMenu, 60)
+        .menu(CardMenu, 50)
+        .separated()
         .label("Show Back / Front Side"),
-    command("View: Rotate Card Clockwise", When::Card, || Box::new(RotateClockwise)).menu(ViewMenu, 62),
-    command("View: Rotate Card Counterclockwise", When::Card, || Box::new(RotateCounterclockwise)).menu(ViewMenu, 64),
+    command("View: Rotate Card Clockwise", When::Card, || Box::new(RotateClockwise)).menu(CardMenu, 60),
+    command("View: Rotate Card Counterclockwise", When::Card, || Box::new(RotateCounterclockwise)).menu(CardMenu, 70),
     command("View: Toggle Project Panel", When::Always, || Box::new(ToggleLeftDock)).menu(ViewMenu, 20).separated(),
     command("View: Focus Project Panel", When::Always, || Box::new(FocusProjectPanel)).menu(ViewMenu, 25),
     command("View: Toggle Agent Panel", When::Always, || Box::new(ToggleRightDock)).menu(ViewMenu, 30),
@@ -267,6 +331,20 @@ pub static COMMANDS: &[Command] = &[
     // App
     command("App: Settings", When::Always, || Box::new(OpenSettings)).menu(AppMenu, 10).label("Settings…"),
     command("App: Quit", When::Always, || Box::new(Quit)).menu(AppMenu, 20).separated().label("Quit {app}"),
+    // Edit: the text fields' own actions, so menu-only.
+    command("Edit: Undo", When::MenuOnly, || Box::new(input::Undo)).menu(Edit, 10).os(OsAction::Undo),
+    command("Edit: Redo", When::MenuOnly, || Box::new(input::Redo)).menu(Edit, 20).os(OsAction::Redo),
+    command("Edit: Cut", When::MenuOnly, || Box::new(input::Cut)).menu(Edit, 30).separated().os(OsAction::Cut),
+    command("Edit: Copy", When::MenuOnly, || Box::new(input::Copy)).menu(Edit, 40).os(OsAction::Copy),
+    command("Edit: Paste", When::MenuOnly, || Box::new(input::Paste)).menu(Edit, 50).os(OsAction::Paste),
+    command("Edit: Select All", When::MenuOnly, || Box::new(input::SelectAll)).menu(Edit, 60).os(OsAction::SelectAll),
+    // Window (workspace/window_menu.rs)
+    command("Window: Minimize", When::Always, || Box::new(MinimizeWindow)).menu(Window, 10),
+    command("Window: Zoom", When::Always, || Box::new(ZoomWindow)).menu(Window, 20),
+    command("Window: Bring All to Front", When::Always, || Box::new(BringAllToFront)).menu(Window, 30).separated(),
+    // Help
+    command("Help: Documentation", When::Always, || Box::new(OpenDocs)).menu(Help, 10).label("{app} Help"),
+    command("Help: Keyboard Shortcuts", When::Always, || Box::new(OpenShortcutsDoc)).menu(Help, 20),
 ];
 
 /// The keys bound to `action`, as the menus show them ("⌘⇧P"); the

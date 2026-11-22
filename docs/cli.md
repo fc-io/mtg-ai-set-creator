@@ -43,7 +43,7 @@ mtg-ai-set-creator export-cockatrice <set-dir> [out.xml]
 
 Writes a Cockatrice custom card database, by default
 `<set>/export/<CODE>.xml`; cards that don't parse are skipped with a note
-on stderr. In the app: File ▸ Export to Cockatrice (`⌘⇧E`). The format:
+on stderr. In the app: Print ▸ Export to Cockatrice (`⌘⇧E`). The format:
 [development.md](development.md#exporting).
 
 ## `render`
@@ -54,7 +54,7 @@ mtg-ai-set-creator render <set-dir>
 
 Draws every card at 744 × 1039 (about 300 dpi) to
 `<set>/export/images/<card>.png`, then rewrites the Cockatrice database
-with `picurl`s pointing at them. In the app: File ▸ Export Card Images.
+with `picurl`s pointing at them. In the app: Print ▸ Export Card Images.
 
 ## `print`
 
@@ -119,12 +119,12 @@ stem; left out, the folder's only file.
   made free) from `--template` `rare-mythic`, `uncommon`, `common`,
   `common-a`, `common-b`, `basic-lands`, `all`, `cube` or `custom`, with
   `--sheets` (default 1) and `--seed` (default a new one), generates and
-  checks it. In the app: File ▸ New Print Run….
+  checks it. In the app: Print ▸ New Print Run….
 - `boosters new`: writes `boosters/<name>.toml` for `--kind`
   `play-booster`, `draft-booster` or `classic-booster`, with `--boosters`
   (default 24) or `--fill`, `--players` and `--per-player` (sealed
   grouping), `--seed`. No runs feed it yet: `size` makes them. In the
-  app: File ▸ New Boosters… (which feeds it from the set's runs, sizing
+  app: Print ▸ New Boosters… (which feeds it from the set's runs, sizing
   them when a slot has none).
 - `generate`: makes the generated print afresh, as Generate/Regenerate
   does (hand edits are lost): a run from its sheet, boosters collated from

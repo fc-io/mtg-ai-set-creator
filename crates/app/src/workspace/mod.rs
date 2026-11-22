@@ -34,6 +34,7 @@ mod timeline;
 mod tree_filter;
 mod tree_nav;
 mod watch;
+mod window_menu;
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -71,6 +72,9 @@ pub use settings::OpenSettings;
 pub use switcher::{OpenRecentSet, SwitchSet, register_window};
 pub use timeline::OpenHistory;
 pub use tree_nav::FocusProjectPanel;
+pub use window_menu::{
+    BringAllToFront, MinimizeWindow, OpenDocs, OpenShortcutsDoc, SignOutOfGitHub, ZoomWindow, init as init_window_menu,
+};
 
 actions!(
     workspace,
@@ -138,6 +142,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("alt-[", OverlayLessOpaque, None),
         KeyBinding::new("cmd-,", OpenSettings, None),
         KeyBinding::new("cmd-q", Quit, None),
+        KeyBinding::new("cmd-m", MinimizeWindow, None),
         // The pickers (palette.rs): Zed's command palette, and go to a
         // file or card (⌘P is Print…).
         KeyBinding::new("cmd-shift-p", ToggleCommandPalette, None),

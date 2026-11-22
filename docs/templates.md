@@ -12,7 +12,7 @@ replacing one file.
   `mtg-ai-set-creator init <dir> [--name <name>] [--code <code>]`. Both
   make `set.toml`, `card/` and `card art/` and copy the template into
   `template/`.
-- **Existing sets**: File ▸ Copy Default Card Template into Set copies the
+- **Existing sets**: Set ▸ Copy Default Card Template into Set copies the
   default into `template/`. Neither command ever overwrites a file that is
   already there, so you can also run it to get back a file you deleted.
 - **A set without `template/`** uses the default as it is.
@@ -474,7 +474,7 @@ the boxes of the card's layout in the set's template.
 
 ## Making your own frame
 
-1. Copy the default into your set (File ▸ Copy Default Card Template into
+1. Copy the default into your set (Set ▸ Copy Default Card Template into
    Set), or start from `examples/sample-set/template/`.
 2. Open `template/frames/r/frame.png` (1488 × 2078) in an image editor and
    paint over it. Keep the size. Areas under the art, the plates and the

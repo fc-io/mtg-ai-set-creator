@@ -162,7 +162,7 @@ agent panel. A lint about a blank field (no art prompt, no rules text, no
 P/T, loyalty or defense, a face with no name) has a "✦ Suggest" button
 that does the same. Duplicate, Rename, Move to Archive and Export as PNG
 (`export/images/<card>.png`) are in the file tree's context menu and the command
-palette (`⌘⇧P`), the set overview in the File menu (`⌘⇧O`); Show TOML,
+palette (`⌘⇧P`), the set overview in the Set menu (`⌘⇧O`); Show TOML,
 zoom and hiding the sidebar are in the toolbar, the View menu and their
 keys. Under
 them, "Art versions" shows every version of the card's art (the images
@@ -173,7 +173,7 @@ current art to the next number, and new files show as the watcher sees
 them.
 "Generate art" and "Generate 4" draw new versions with the art backend
 named under them (`docs/art.md`), shown as pulsing tiles until they
-arrive. The card's history is its tab's History view (and File ▸
+arrive. The card's history is its tab's History view (and Set ▸
 History…, `⌘Y`). The tab
 emits a `CardCommand` and the workspace carries it out
 (`workspace/card_commands.rs`).
@@ -235,18 +235,22 @@ command("Set: Print…", When::Always, || Box::new(Print)).menu(File, 100),
 ```
 
 **To add a command**, add that one line: its name as `"Context: Name"`
-(Set, Overview, Card, Agent, View, App), when it applies (`When::Always`,
+(Set, Card, Agent, View, Tab, Pane, GitHub, Edit, Window, Help, App), when it applies (`When::Always`,
 `Card` for a card tab, `Zoomable`, `Overview`; `MenuOnly` keeps it out of
 the palette) and the GPUI action it dispatches. The action must be
 handled on the workspace's element (most are, in `workspace/render.rs` or
 `workspace/palette.rs`).
 
 For a menu item, chain where it goes: `.menu(MenuBar, order)` puts it in
-that menu (App, File, Edit, View, Card, Set, Agent; a menu with no items
-isn't shown), items going in ascending `order` (numbers in tens leave
+that menu (App, File, Edit, View, Card, Set, Print, GitHub, Window,
+Help; a menu with no items isn't shown), items going in ascending `order` (numbers in tens leave
 room between); `.separated()` puts a separator before it, and
 `.label("…")` names the item when the name after the colon won't do
-(`{app}` is the app's name: "Quit {app}"). `menus.rs` builds the menu bar
+(`{app}` is the app's name: "Quit {app}"), `.submenu("…")` puts it in
+a submenu of its menu (View ▸ Editor Layout, Card ▸ Suggest) and
+`.os(OsAction::…)` marks Edit's items as macOS's own so text fields get
+them. Keep File short: a set's own commands go in Set, print runs and
+exports in Print, the active card's in Card, sharing in GitHub. `menus.rs` builds the menu bar
 from the table (`menus::tree`); the one item that isn't a command, File ▸
 Open Recent, goes in at File's order 35. A test dumps the generated menus
 and compares them with the expected tree, so a moved item shows up
@@ -349,7 +353,7 @@ crates/
     │   ├── art_batch.rs art for every card without art: confirm, queue, cancel, retry
     │   ├── art_batch_view.rs its confirmation, status-bar progress and panel
     │   ├── history.rs   the set's history: automatic commits, undo, restore
-    │   ├── timeline.rs  the whole set's History tab (File ▸ History…)
+    │   ├── timeline.rs  the whole set's History tab (Set ▸ History…)
     │   ├── archive.rs   deleting to the archive, restoring, the Archive tab
     │   ├── github.rs    GitHub commands, the dialog over the window, the Resolve tab
     │   ├── sync_run.rs  when a shared set syncs, taking in the outcome, the cloud
@@ -583,7 +587,7 @@ Preview and TOML: the file's versions, newest first (50 at a time, "Show
 one's line diff against the text now (`card::diff`, `similar`'s Myers
 diff, three lines of context, the rest folded: red "−" lines are the
 version's, green "+" the text now's); and "Restore this version", which
-writes it through the tab ("Restore card/x.toml from <id>"). File ▸
+writes it through the tab ("Restore card/x.toml from <id>"). Set ▸
 History… (`⌘Y`, `history_timeline.rs`) lists the whole set's commits
 (100 at a time) with the files each changed (`A`/`M`/`D`); a click on a
 text file opens it on its History view at that version. Restoring and
@@ -618,7 +622,7 @@ set, and by the tree, the filter, the watcher, art matching, exports and
 the history) rather than a visible `archive/` folder, so archived art
 never matches a card or gets exported.
 
-File ▸ Archive…, or "🗄 Archive" at the foot of the file tree (with the
+Set ▸ Archive…, or "🗄 Archive" at the foot of the file tree (with the
 count), opens the Archive tab (`archive_view.rs`): the entries newest
 first with a thumbnail (the image, or the card drawn), name, kind,
 original path and age. **Restore** moves the file back; if a file has

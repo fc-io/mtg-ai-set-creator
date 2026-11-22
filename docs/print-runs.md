@@ -133,7 +133,7 @@ What a run prints:
    order collation takes them in; `rarity` and `name` keep each card's
    copies together; `list` puts the listed cards first, in their order.
 
-Templates (File ▸ New Print Run…, `runs new --template`):
+Templates (Print ▸ New Print Run…, `runs new --template`):
 
 | Template | One sheet | Order | Use |
 | --- | --- | --- | --- |
@@ -367,10 +367,10 @@ booster file that names it; restoring it from the archive puts it back.
 ## The tabs
 
 - **Tree and menus**: `print runs/` and `boosters/` show in the file
-  tree; a file opens its tab. File ▸ New Print Run… (the templates,
-  Commons split A/B among them) and File ▸ New Boosters… (the types:
+  tree; a file opens its tab. Print ▸ New Print Run… (the templates,
+  Commons split A/B among them) and Print ▸ New Boosters… (the types:
   the new file takes the set's runs whose templates match the slots, and
-  when a slot has none, sizes runs for 24 boosters, making them). File ▸
+  when a slot has none, sizes runs for 24 boosters, making them). Print ▸
   Open Print Run or Boosters (`⌘⇧R`) opens the last-used file. Print…
   (`⌘P`) prints the active tab's file, else the only one, else asks
   which. The set overview lists the booster files and the runs (what

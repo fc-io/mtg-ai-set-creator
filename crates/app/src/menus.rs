@@ -1,8 +1,9 @@
 //! The menu bar, built from [`crate::commands::COMMANDS`]: every command
 //! with a [`MenuSpot`] is an item of its menu, in its order
 //! ([`tree`]); those with a submenu ([`MenuSpot::submenu`], View ▸
-//! Editor Layout) go in it, where its first item would. File ▸ Open Recent, the one item that isn't a command,
-//! lists the recent sets ([`crate::recent`]), so the menus are set again
+//! Editor Layout, Card ▸ Suggest) go in it, where its first item would.
+//! File ▸ Open Recent, the one item that isn't a command, lists the
+//! recent sets ([`crate::recent`]), so the menus are set again
 //! ([`refresh`]) whenever that list changes.
 
 use gpui_kit::*;
@@ -114,7 +115,7 @@ fn menu_items(entries: Vec<Entry>, recent: &RecentSets) -> Vec<MenuItem> {
             Entry::Command(command) => MenuItem::Action {
                 name: command.menu_label().into(),
                 action: (command.action)(),
-                os_action: None,
+                os_action: command.menu.and_then(|spot| spot.os_action),
                 checked: false,
                 disabled: false,
             },
@@ -167,7 +168,8 @@ mod tests {
     use super::{Entry, dump, tree};
     use crate::commands::COMMANDS;
 
-    /// The menu bar: as it was written by hand, plus File ▸ Set Overview.
+    /// The menu bar, Mac-style: File short, and Set, Print, Card and
+    /// GitHub menus of their own.
     const MENUS: &str = "\
 MTG AI Set Creator
   Settings…
@@ -177,36 +179,24 @@ File
   New Card
   New Set…
   New Set from Sample…
+  ---
   Open Set Folder…
   Open Recent ▸
-  Open from GitHub…
   Open Sample Set
   Reset Sample Set…
   Switch Set…
   Go to File or Card…
-  Copy Default Card Template into Set
-  ---
-  Export to Cockatrice
-  Export Card Images
-  ---
-  Set Overview
-  New Print Run…
-  New Boosters…
-  Open Print Run or Boosters
-  Print…
-  ---
-  Generate Art for Cards Without Art…
-  ---
-  History…
-  Archive…
-  ---
-  Share on GitHub…
-  Invite People…
-  Sync Now
-  Resolve Changes…
   ---
   Close Tab
   Close All
+Edit
+  Undo
+  Redo
+  ---
+  Cut
+  Copy
+  Paste
+  Select All
 View
   Command Palette…
   ---
@@ -219,9 +209,6 @@ View
   ---
   Toggle Preview / TOML
   Toggle Card Sidebar
-  Show Back / Front Side
-  Rotate Card Clockwise
-  Rotate Card Counterclockwise
   Zoom In
   Zoom Out
   Actual Size
@@ -238,6 +225,68 @@ View
     Close Pane
     ---
     Move Tab to Next Pane
+Card
+  Duplicate
+  Rename File…
+  Move to Archive
+  Export as PNG
+  ---
+  Show Back / Front Side
+  Rotate Card Clockwise
+  Rotate Card Counterclockwise
+  ---
+  Generate Art
+  Add Art Version
+  ---
+  Suggest ▸
+    Text for Missing Fields
+    ---
+    Name
+    Type Line
+    Rules Text
+    Flavor Text
+    Rarity
+    Mana Cost
+    Power/Toughness
+    Loyalty
+    Defense
+Set
+  Set Overview
+  ---
+  Generate Art for Cards Without Art…
+  ---
+  Copy Default Card Template into Set
+  Rename Folders to card/ and card art/
+  ---
+  History…
+  Archive…
+Print
+  New Print Run…
+  New Boosters…
+  Open Print Run or Boosters
+  ---
+  Print…
+  ---
+  Export to Cockatrice
+  Export Card Images
+GitHub
+  Sign In…
+  Sign Out
+  ---
+  Open from GitHub…
+  Share on GitHub…
+  Invite People…
+  ---
+  Sync Now
+  Resolve Changes…
+Window
+  Minimize
+  Zoom
+  ---
+  Bring All to Front
+Help
+  MTG AI Set Creator Help
+  Keyboard Shortcuts
 ";
 
     #[test]

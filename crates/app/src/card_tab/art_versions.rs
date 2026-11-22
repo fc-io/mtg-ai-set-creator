@@ -3,7 +3,7 @@
 //! one the card shows highlighted. A click makes a version the one shown;
 //! each tile's "print" box puts it in `printed_art` or takes it out;
 //! "+ Add version" makes a new one. A tile's × (on hover) asks
-//! "Delete v3?" under the tiles, and "Move to Archive" moves the file to the set's archive (File ▸ Archive…).
+//! "Delete v3?" under the tiles, and "Move to Archive" moves the file to the set's archive (Set ▸ Archive…).
 //! The card parts section uses the same button and question.
 //! "Generate art" and "Generate 4" ask the art backend (named under them)
 //! for new versions, which show as pulsing tiles until they are written; a

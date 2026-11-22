@@ -210,7 +210,7 @@ pub(super) fn menus(recipe: &Recipe, runs: &[(String, String)]) -> Vec<Menu> {
             rows.push(item(shown, on, RunAction::ToggleSource { slot: key, run: stem.clone() }));
         }
         if runs.is_empty() {
-            rows.push(label("No print runs yet: File ▸ New Print Run…, or Size runs"));
+            rows.push(label("No print runs yet: Print ▸ New Print Run…, or Size runs"));
         }
         if let Some(fallback) = fallback(slot) {
             rows.push(Row::Separator);

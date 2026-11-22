@@ -27,6 +27,7 @@ keys of their own. Keep this page in step with them.
 | `⌘K ⌘←` / `⌘K ⌘→` / `⌘K ⌘↑` / `⌘K ⌘↓` | Focus the pane to the left / right / above / below |
 | `⌘⇧P` | Command palette: run any command ([below](#command-palette-and-go-to)) |
 | `⌘T` | Go to File or Card (`⌘P` is Print…) |
+| `⌘M` | Minimize the window (Window ▸ Minimize) |
 | `⌘Q` | Quit (writes unsaved edits first) |
 
 The status bar's "☰ Project" and "✦ Agent" toggle the docks too. The
@@ -34,6 +35,13 @@ keys are Zed's; `⌘K` chords are two keystrokes (press `⌘K`, let go, then
 the next key). Make Tab Read-Only, Close Pane and Move Tab to Next Pane
 have no keys (the tab's menu, View ▸ Editor Layout and the command
 palette have them). A middle click closes a tab; a pinned tab stays.
+
+The menu bar shows each command's keys too: File (new and open sets,
+cards, tabs), Edit (Undo, Redo, Cut, Copy, Paste and Select All, for the
+text fields), View, Card (the active card: duplicate, rename, archive,
+export, flip and rotate, art, Suggest ▸), Set (overview, art for every
+card, template, history, archive), Print (print runs, boosters, printing
+and exports), GitHub, Window and Help (these docs, and this page).
 
 ## Sets and cards
 
@@ -44,7 +52,7 @@ palette have them). A middle click closes a tab; a pinned tab stays.
 | `⌘O` | Open a set folder |
 | `⌃R` / `⌥⌘O` | Switch set: the recent sets picker (also the set's name in the title bar) |
 | `⌘⇧O` | Set overview (also "Set: Overview" in the command palette, or `set.toml` in the tree) |
-| `⌘Y` | Set history (File ▸ History…): every commit and its files |
+| `⌘Y` | Set history (Set ▸ History…): every commit and its files |
 | `⌘,` | Settings (the app menu's Settings…; [settings.md](settings.md)) |
 | `⌘⇧R` | Open Print Run or Boosters: the last-used file, else the first, else New Boosters… |
 | `⌘⇧E` | Export the set to Cockatrice (`<set>/export/<CODE>.xml`) |

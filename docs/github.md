@@ -10,7 +10,7 @@ to keep.
 
 ### Sign in
 
-**File ▸ Share on GitHub…**, **File ▸ Open from GitHub…** or **Settings
+**GitHub ▸ Share on GitHub…**, **GitHub ▸ Open from GitHub…** or **Settings
 (`⌘,`) ▸ GitHub ▸ Sign In…** ask you to sign in first:
 
 - **Sign in with GitHub**: the app shows a short code and a button that
@@ -27,7 +27,7 @@ Settings removes it.
 
 ### Share a set
 
-**File ▸ Share on GitHub…** (also in the set switcher, `⌃R`, and the
+**GitHub ▸ Share on GitHub…** (also in the set switcher, `⌃R`, and the
 **☁ Share** button in the status bar):
 
 - **Create and Share** makes a new **private** repository under your
@@ -37,13 +37,13 @@ Settings removes it.
   address). An empty one is filled; one that already holds this set is
   merged with it.
 
-Then **Invite People…** (File menu, or the dialog's button): type a GitHub
+Then **Invite People…** (GitHub menu, or the dialog's button): type a GitHub
 username. GitHub emails them an invitation; the dialog lists who has
 access and who hasn't accepted yet (**Cancel** takes an invitation back).
 
 ### Open a set someone shared with you
 
-**File ▸ Open from GitHub…** lists your repositories that hold a set (a
+**GitHub ▸ Open from GitHub…** lists your repositories that hold a set (a
 `set.toml` at the top), newest first, and any invitations waiting for you
 (**Accept**). **Open…** asks where to put it, downloads it and opens it.
 "Show all repositories" lists the others too, and a box takes
@@ -57,7 +57,7 @@ A shared set syncs by itself:
 - a couple of minutes after you stop editing (Settings ▸ GitHub ▸
   *Minutes after the last edit*);
 - every five minutes, to bring in what others did;
-- when you click the cloud in the status bar (or **File ▸ Sync Now**).
+- when you click the cloud in the status bar (or **GitHub ▸ Sync Now**).
 
 The status bar says how things stand:
 

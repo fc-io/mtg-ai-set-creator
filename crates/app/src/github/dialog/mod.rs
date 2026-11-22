@@ -180,7 +180,7 @@ impl GithubDialog {
         self.busy = None;
         match result {
             Ok(url) => {
-                self.info = Some("Shared. Others can open it with File ▸ Open from GitHub… once invited.".into());
+                self.info = Some("Shared. Others can open it with GitHub ▸ Open from GitHub… once invited.".into());
                 self.set.remote = Some(url);
             }
             Err(err) => self.error = Some(err),
@@ -569,7 +569,7 @@ impl GithubDialog {
                 match invited {
                     Ok(github::Invited::Sent) => {
                         this.info = Some(format!(
-                            "Invited {username}. GitHub emails them; they accept, then use File ▸ Open from GitHub…"
+                            "Invited {username}. GitHub emails them; they accept, then use GitHub ▸ Open from GitHub…"
                         ))
                     }
                     Ok(github::Invited::AlreadyCollaborator) => {

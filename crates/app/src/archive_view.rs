@@ -1,4 +1,4 @@
-//! The Archive tab (File ▸ Archive…): what the app deleted, newest first
+//! The Archive tab (Set ▸ Archive…): what the app deleted, newest first
 //! (`card::archive`, in `<set>/.mtg/archive/`), each with a thumbnail (the
 //! image, or the card drawn), its name, where it was and when it went.
 //! Restore puts it back (cards optionally reopen in a tab), Delete for

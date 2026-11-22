@@ -271,7 +271,8 @@ impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
         let root = div().id("workspace");
-        let root = self.sample_actions(self.github_actions(self.pane_actions(root, cx), cx), cx);
+        let root =
+            self.window_actions(self.sample_actions(self.github_actions(self.pane_actions(root, cx), cx), cx), cx);
         self.take_pending_resolve(window, cx);
         self.filter_actions(self.palette_actions(root, cx), cx)
             .relative()

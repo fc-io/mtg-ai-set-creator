@@ -170,6 +170,7 @@ fn main() {
         card_tab::overlay::init(cx);
         workspace::bind_keys(cx);
         cx.on_action(|_: &Quit, cx| cx.quit());
+        workspace::init_window_menu(cx);
         menus::refresh(cx);
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {

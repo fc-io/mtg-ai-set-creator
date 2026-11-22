@@ -40,7 +40,7 @@ asked for in the next message.
 
 ## Art for every card without art
 
-**Generate Art for Cards Without Art…** (File menu, the set overview's
+**Generate Art for Cards Without Art…** (Set menu, the set overview's
 "✦ Art for cards without art", the command palette's "Set: Generate Art
 for Cards Without Art…") draws one image for every card that has no real
 art: no version at all, only placeholder versions, or an `art` naming a

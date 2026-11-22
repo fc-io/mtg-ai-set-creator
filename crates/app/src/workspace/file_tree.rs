@@ -164,7 +164,7 @@ impl Workspace {
         let fixups = self.run_fixups(&stem, cx);
         match self.archive_path(&path, name, fixups, window, cx) {
             Ok(_) => {
-                self.notice = Some(format!("Moved {} to the archive (File ▸ Archive…)", file_name(&path)).into());
+                self.notice = Some(format!("Moved {} to the archive (Set ▸ Archive…)", file_name(&path)).into());
                 self.runs_removed(&stem, window, cx);
                 let rel = super::archive::relative(&root, &path).unwrap_or_default();
                 self.commit_history(Some(format!("Archive {rel}")), cx);

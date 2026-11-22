@@ -13,6 +13,11 @@ every subcommand in [cli.md](cli.md).
   again. The title bar shows the set's name (the set switcher) and code;
   drag it to move the window, double-click it to zoom as the macOS setting
   says (Desktop & Dock ▸ "Double-click a window's title bar to").
+- The menu bar, Mac-style: File (new and open sets, cards, tabs), Edit,
+  View, Card (the active card's commands), Set, Print (print runs,
+  boosters, printing, exports), GitHub (sign in and out, share, sync),
+  Window and Help ([shortcuts.md](shortcuts.md)). Every command is also
+  in the command palette (`⌘⇧P`).
 - The file tree's Search box (🔍) searches every file (art, cards, template, by
   file name; cards also by name, type line and rules text; art also by its
   card; `art:`, `card:` and `template:` narrow it); its words narrow the
@@ -61,12 +66,12 @@ every subcommand in [cli.md](cli.md).
   reply, and a History view on every text tab (cards, `set.toml`, the
   print run, template TOML, Markdown): its versions, who made them, a
   coloured line diff against the text now and "Restore this version".
-  File ▸ History… (`⌘Y`) lists the whole set's commits and their files
+  Set ▸ History… (`⌘Y`) lists the whole set's commits and their files
   ([development.md](development.md#history)).
 - Deleting never loses anything: every delete in the app (cards, art,
   part overrides, template files, exports) moves the file to the set's
   archive (`<set>/.mtg/archive/`), with the card changes it caused.
-  File ▸ Archive… or the tree's "🗄 Archive" lists it with thumbnails;
+  Set ▸ Archive… or the tree's "🗄 Archive" lists it with thumbnails;
   Restore puts a file back (as `name-2` if its name was taken since) and
   undoes the card changes; Delete for Good and Empty Archive… go to the
   macOS Trash ([development.md](development.md#the-archive)).
@@ -162,7 +167,7 @@ every subcommand in [cli.md](cli.md).
   model: OpenAI or fal.ai with an API key, the signed-in Codex CLI (no API
   key: ChatGPT's image generation, about 25 s an image), local mflux, or
   placeholder gradients ([art.md](art.md)).
-- **Generate Art for Cards Without Art…** (File menu, set overview,
+- **Generate Art for Cards Without Art…** (Set menu, set overview,
   command palette) draws one image for every card or face with no real
   art, after a confirmation with the count, backend, estimate and
   parallelism; cards without an `art_prompt` can get one from the agent
@@ -275,7 +280,7 @@ every subcommand in [cli.md](cli.md).
 
 - A Cockatrice custom card database (`export/<CODE>.xml`, `⌘⇧E`) and
   print-size card images (744 × 1039 PNG, about 300 dpi, transparent
-  corners) in `export/images/`, from the File menu or the command line
+  corners) in `export/images/`, from the Print menu or the command line
   ([cli.md](cli.md#export-cockatrice), [development.md](development.md#exporting)).
 - `card-render`, the renderer's own CLI, draws cards and contact sheets
   without the app ([cli.md](cli.md#card-render)).
@@ -305,7 +310,7 @@ every subcommand in [cli.md](cli.md).
   boosters need 24"), leftovers ("12 commons from Common sheet A unused"),
   short boosters, copies no run printed; a run's tab lists the booster
   files that use it.
-- The **tabs** (File ▸ New Print Run… with templates, New Boosters…,
+- The **tabs** (Print ▸ New Print Run… with templates, New Boosters…,
   `⌘⇧R`, the overview's lists) have a header with the recipe as compact
   dropdowns and number fields (a booster file's slots as `Common ←
   common-sheet-a + common-sheet-b`), Print setup, Size runs, Generate and

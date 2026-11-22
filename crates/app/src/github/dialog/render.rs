@@ -428,7 +428,7 @@ impl GithubDialog {
             .gap_2()
             .child(note(
                 format!(
-                    "People you invite can open {owner}/{name} with File ▸ Open from GitHub… and edit it with you. \
+                    "People you invite can open {owner}/{name} with GitHub ▸ Open from GitHub… and edit it with you. \
                      GitHub emails them an invitation to accept first (they can also accept it in the app)."
                 ),
                 cx,

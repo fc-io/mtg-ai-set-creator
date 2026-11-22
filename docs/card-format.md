@@ -164,7 +164,7 @@ toughness = "2"
 
 Each face that is a side of its own (double-faced cards and battles) is
 a separate image: the card tab's preview has a **⇋ Flip** button (and
-`⌘⇧F`, View ▸ Show Back / Front Side, the sidebar's Show back side) to show the back; exports write the back as
+`⌘⇧F`, Card ▸ Show Back / Front Side, the sidebar's Show back side) to show the back; exports write the back as
 `export/images/<back face>.png`. A flip card has one side; Flip turns
 its preview upside down. Case, leveler and prototype cards aren't drawn
 yet: a `layout` this app doesn't know is drawn as `normal` and linted
@@ -343,7 +343,7 @@ template parts: `template/cards/landsymbol-Island.png`,
 A version is deleted from the file tree (right-click ▸ Move to Archive,
 or the row's 🗑 on hover) or from the sidebar (a tile's × on hover, then
 "Delete v3? Move to Archive"). The file goes to the set's archive
-(`<set>/.mtg/archive/`, File ▸ Archive…; [development.md](development.md#the-archive)),
+(`<set>/.mtg/archive/`, Set ▸ Archive…; [development.md](development.md#the-archive)),
 never for good, and every card that used it is fixed (`card::deleted`),
 changing only these lines:
 
