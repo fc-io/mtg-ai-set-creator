@@ -198,7 +198,7 @@ impl CardTab {
         }
         // Adding a card to a booster needs a booster to add to.
         let groups = state.run.generated.as_ref().map_or(0, |g| g.groups.len());
-        if groups > 0 && self.view == super::CardView::Preview {
+        if groups > 0 {
             lines.push(
                 line(
                     "Right-click a card to replace it, change its art or remove it; drag to move it.".into(),

@@ -30,8 +30,8 @@ pub(super) fn read_runs(root: &Path) -> Vec<RunSummary> {
             let path = print_run::path(root, &stem);
             let text = std::fs::read_to_string(&path).ok()?;
             let (run, _) = Run::parse(&text).ok()?;
-            let copies = run.generated.as_ref().map_or(0, |g| g.copies() as usize);
-            let pages = copies.div_ceil(print::layout::PER_PAGE);
+            // Pages as the PDF prints them, double-faced cards' backs and all.
+            let pages = print::plan_text(root, &stem, &text, None).map_or(0, |plan| plan.pages());
             let name = if run.recipe.name.is_empty() { stem.clone() } else { run.recipe.name.clone() };
             let what = format!("{} · {pages} page{}", print::describe(&run), if pages == 1 { "" } else { "s" });
             Some(RunSummary { path, name, what, stale: run.generated.is_none() || run.out_of_date() })

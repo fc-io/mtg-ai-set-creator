@@ -368,12 +368,29 @@ impl Workspace {
 
     /// A set from before print runs: its `pickorder.toml` becomes
     /// `print/default.toml`, generated to print the same cards, and goes to
-    /// the archive; one history commit. What to tell the user, if anything
-    /// happened.
+    /// the archive, in a history commit of its own (the history is held
+    /// meanwhile, so the opening snapshot can't take half of it). What to
+    /// tell the user, if anything happened.
     fn migrate_pick_order(&mut self, root: &std::path::Path, cx: &mut Context<Self>) -> Option<String> {
-        match card::print_run::migrate::migrate(root) {
+        if !card::print_run::migrate::needed(root) {
+            return None;
+        }
+        let history = self.history.clone();
+        let guard = history.as_ref().and_then(|history| history.lock().ok());
+        let snapshot = |message: &str| {
+            if let Some(history) = &guard
+                && history.changed_files().is_ok_and(|changed| !changed.is_empty())
+                && let Err(err) = history.commit_by(message, card::history::Author::You)
+            {
+                eprintln!("mtg-ai-set-creator: history: {err:#}");
+            }
+        };
+        snapshot("Snapshot on opening");
+        let migrated = card::print_run::migrate::migrate(root);
+        snapshot("Move the pick order to print/default.toml");
+        drop(guard);
+        match migrated {
             Ok(Some(_)) => {
-                self.commit_history_now(Some("Move the pick order to print/default.toml"));
                 self.refresh_entries_from(cx);
                 Some(
                     "Moved the pick order to print/default.toml, a print run (pickorder.toml is in the archive)".into(),
