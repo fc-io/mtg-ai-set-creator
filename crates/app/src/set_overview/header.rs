@@ -117,6 +117,7 @@ impl SetOverview {
     pub(super) fn render_header(&self, cx: &mut Context<Self>) -> Div {
         let colors = theme::colors(cx);
         let goals_bar = self.render_goals_bar(cx);
+        let goals_hint = self.render_goals_hint(cx);
         let types = self.render_types(cx);
         let project = self.project.read(cx);
         let name = project.display_name();
@@ -401,6 +402,7 @@ impl SetOverview {
             })
             .child(self.render_runs(cx))
             .child(goals_bar)
+            .child(goals_hint)
             .child(
                 div()
                     .flex()

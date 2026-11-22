@@ -283,7 +283,7 @@ mod tests {
         set.targets = Some(card::targets::Targets { size: Some(20), ..Default::default() });
         let context = AgentContext { set, ..Default::default() };
         let prompt = user_prompt(&context, &[], "fill gaps");
-        assert!(prompt.contains("# The set's goals\n- 20 cards (Default), basic lands apart"));
+        assert!(prompt.contains("# The set's goals\n- 20 cards (goals based on Default), basic lands apart"));
         assert!(prompt.contains("# Biggest gaps against the set's goals"));
         assert!(prompt.contains("common: 0 of"));
     }

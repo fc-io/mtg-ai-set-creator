@@ -185,7 +185,7 @@ Every LLM backend shares two modules, so they behave the same:
   (file, name, cost, type, rarity, number, P/T, rules, whether it has
   flavor text and an art prompt), when `set.toml` has targets or
   archetypes the set's goals as counts (`card::design::goals_summary`:
-  the preset, rarities, colours, types, curve) and the eight biggest gaps
+  which set the goals are based on, rarities, colours, types, curve) and the eight biggest gaps
   against them (`card::design::gap_summary`, e.g. "Red common: 1 of 4
   (need 3)", "Instants: 2 of 7"), the open card's full TOML and its lints
   (`card::lint`, one line each with its fix), the last dozen messages of

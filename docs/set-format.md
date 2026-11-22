@@ -3,7 +3,8 @@
 `set.toml` can say what the set aims for: goals for its size, rarities,
 colours, mana curve and card types. The set overview compares the cards
 with them (actual vs goal, the colour × rarity skeleton, the archetype
-panel) and lets you pick a preset and edit goals; the agent sees the
+panel) and lets you base the goals on another set ("Goals based on") and
+edit them; the agent sees the
 biggest gaps in its prompt. Everything here is optional; unknown fields
 are kept.
 
@@ -12,12 +13,12 @@ name = "Sample Set"
 code = "SMP"
 
 [targets]
-preset = "zendikar"       # fills in every goal not given; left out: "default"
+preset = "zendikar"       # goals based on: fills in every goal not given; left out: "default"
 # size = 60               # cards when done, basic lands left out; left out:
-#                         # the preset's own size (Zendikar's 229)
+#                         # the base set's own size (Zendikar's 229)
 creature_share = 0.6      # creatures among commons, 0 to 1
 
-[targets.rarities]        # counts; any left out come from the preset
+[targets.rarities]        # counts; any left out come from the base set
 mythic = 3
 
 [targets.colors]          # counts: w u b r g (or white, blue, …),
@@ -44,28 +45,32 @@ description = "Evasive creatures and tempo tricks."
 
 How the goals become counts (`card::targets::Targets::resolve`):
 
-- **Preset**: `preset` names one of the presets below by id, name or code
+- **Goals based on** (the `preset` key, named so for compatibility):
+  `preset` names one of the sets below by id, name or code
   (`"zendikar"`, `"Time Spiral"`, `"BLB"`); left out (or unknown), the
-  default. A preset is always its real set at its full size, never
-  scaled: Zendikar is 229 cards (its 20 basics apart) and every goal is
-  its real number (101 C / 60 U / 53 R / 15 M, 39 white, 20 lands, its
-  curve, types and each colour's real common curve); the default is 261.
-  Picking a preset in the overview writes `preset = "…"` and removes
-  `size` (and every explicit goal). The goals bar says "Zendikar · 229
-  cards, +20 basics".
+  default. Only the goals come from it: the set's own cards, name, code
+  and frames are unaffected. The base set is always at its full size,
+  never scaled: Zendikar is 229 cards (its 20 basics apart) and every
+  goal is its real number (101 C / 60 U / 53 R / 15 M, 39 white, 20
+  lands, its curve, types and each colour's real common curve); the
+  default is 261. Picking one in the overview's "Goals based on" dropdown
+  writes `preset = "…"` and removes `size` (and every explicit goal). The
+  dropdown reads "Goals based on: Zendikar (229 cards)", its items
+  "Zendikar (ZEN, 2009) — 229 cards · goals only", and the bar says
+  "Zendikar · 229 cards, +20 basics".
 - **A custom size** (`size`, or typing one from 1 to 1000 in the
   overview's size field) sets only the total card goal; the other goals
-  stay the preset's, so the overview notes where they no longer add up
-  to it. Typing the preset's own size removes `size`. A `set.toml` from
-  when sizes scaled the preset keeps loading: its `size` is now just the
+  stay the base set's, so the overview notes where they no longer add up
+  to it. Typing the base set's own size removes `size`. A `set.toml` from
+  when sizes scaled the base set keeps loading: its `size` is now just the
   total.
-- **Explicit goals override the preset**, one value at a time: with
-  `rarities = { mythic = 3 }` the other three rarities stay the preset's.
+- **Explicit goals override the base set**, one value at a time: with
+  `rarities = { mythic = 3 }` the other three rarities stay the base set's.
   Overridden goals no longer have to add up to the size; the overview
   shows when they don't. The overview calls such targets "Custom (based
   on …)".
 - **Size**: `size`; without it, the sum of all four `rarities`, else the
-  preset's own size (the default's 261 when none is named).
+  base set's own size (the default's 261 when none is named).
 - **Rarities**: counts. Special cards count toward no goal.
 - **Colours**: counts per group. A land is in the `land` group whatever
   its colour; any other card goes by its mana cost: one colour, several
@@ -74,7 +79,7 @@ How the goals become counts (`card::targets::Targets::resolve`):
   give a group. (Before presets, `colors` held weights; move such a table
   to `color_share`.)
 - **Curve**: nonland cards by mana value 0 to 7+, counts; longer lists
-  fold into 7+. Left out, the preset's own curve.
+  fold into 7+. Left out, the base set's own curve.
 - **Types**: each card counts once, as the first of land, creature,
   planeswalker, instant, sorcery, enchantment and artifact it is (an
   artifact creature is a creature); anything else (a battle) is `other`.
@@ -82,15 +87,16 @@ How the goals become counts (`card::targets::Targets::resolve`):
   share of the colour goals.
 - **Common curve**: each mono colour's commons (common count × colour
   share) split by a shape: the colour's own list, `default`, or the
-  preset's real common curve for that colour. The older form,
+  base set's real common curve for that colour. The older form,
   `[targets.curve]` as a table with `default = [...]`, is read as
   `common_curve`.
-- **Creature share**: among commons only; left out, the preset's.
-- **Basic lands** count toward no goal (the presets leave them out too).
+- **Creature share**: among commons only; left out, the base set's.
+- **Basic lands** count toward no goal (the base sets leave them out too).
 
-## Presets
+## Goals based on another set
 
-The built-in presets are real sets' numbers, counted from Scryfall by
+The sets goals can be based on (the code calls them presets) are real
+sets' numbers, counted from Scryfall by
 `script/presets-from-scryfall.py` into `crates/card/presets/*.toml` (run
 it again to refresh them; `cargo test` doesn't touch the network). It
 takes each set's booster cards, one print per Oracle card (showcase
@@ -108,7 +114,7 @@ colourless Eldrazi are among its 25. Level-up cards are plain creatures.
 The sets' official sizes include their 20 basics: Mirrodin and Ravnica
 306, Rise of the Eldrazi 248.
 
-`preset =` takes a preset's id, name or set code in any case (`"mirrodin"`,
+`preset =` takes a base set's id, name or set code in any case (`"mirrodin"`,
 `"MRD"`, `"ravnica"`, `"Ravnica: City of Guilds"`, `"RAV"`,
 `"rise-of-the-eldrazi"`, `"ROE"`, `"eldrazi"`).
 

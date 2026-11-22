@@ -29,7 +29,7 @@ Installing and running: the [README](../README.md).
 
 - [card-format.md](card-format.md): the set folder, `set.toml`, every card
   field, art versions
-- [set-format.md](set-format.md): set targets, presets, draft archetypes
+- [set-format.md](set-format.md): set targets, goals based on another set, draft archetypes
   and lints
 - [print-runs.md](print-runs.md): print runs (physical cards on sheets)
   in `print runs/`, boosters collated from them in `boosters/`, sizing,

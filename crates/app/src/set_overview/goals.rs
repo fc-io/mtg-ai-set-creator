@@ -1,4 +1,5 @@
-//! The overview's goals: the preset dropdown, the size field and the
+//! The overview's goals: the "Goals based on" dropdown (a preset: another
+//! set's card counts used as targets), the size field and the
 //! −/+ steppers that change one goal. Each change is a
 //! [`GoalEdit`] the workspace writes into `set.toml`
 //! (`card::targets_edit`), changing only the lines it names.
@@ -112,6 +113,27 @@ pub(super) fn size_edit(
     })
 }
 
+/// The hint under the goals bar.
+pub(super) const GOALS_HINT: &str =
+    "Uses another set's card counts as targets for yours. Your set's cards, name and frames are unaffected.";
+
+/// The goals dropdown's label: "Goals based on: Zendikar (229 cards)", or
+/// "Custom (based on Zendikar)" once a goal is set over it.
+pub(super) fn goals_label(unknown: Option<&str>, custom: bool, name: &str, size: u32) -> String {
+    if let Some(unknown) = unknown {
+        format!("Goals based on: unknown set “{unknown}” (using Default)")
+    } else if custom {
+        format!("Custom (based on {name})")
+    } else {
+        format!("Goals based on: {name} ({size} cards)")
+    }
+}
+
+/// A dropdown item: "Zendikar (ZEN, 2009) — 229 cards · goals only".
+pub(super) fn preset_item_label(label: &str, size: u32) -> String {
+    format!("{label} — {size} cards · goals only")
+}
+
 /// A note under a panel whose goals don't add up to the set's size.
 pub(super) fn sum_note(what: &str, sum: u32, size: u32) -> Option<Div> {
     (sum != size).then(|| {
@@ -194,13 +216,7 @@ impl SetOverview {
         let targets = self.project.read(cx).set.targets.clone().unwrap_or_default();
         let resolved = &self.report.targets;
         let preset = resolved.preset;
-        let label = if let Some(name) = targets.unknown_preset() {
-            format!("Unknown preset “{name}” (using Default)")
-        } else if resolved.custom {
-            format!("Custom (based on {})", preset.name)
-        } else {
-            preset.name.clone()
-        };
+        let label = goals_label(targets.unknown_preset(), resolved.custom, &preset.name, preset.size);
         let current = (!resolved.custom).then(|| preset.id.clone());
         let custom = resolved.custom;
         let this = cx.entity().downgrade();
@@ -214,7 +230,7 @@ impl SetOverview {
                 };
                 let mut menu = menu;
                 for preset in presets::all() {
-                    let label = format!("{} · {} cards", preset.label(), preset.size);
+                    let label = preset_item_label(&preset.label(), preset.size);
                     menu = menu.item(
                         dropdown::choice(label, current.as_deref() == Some(preset.id.as_str()))
                             .on_click(emit(GoalEdit::Preset(preset.id.clone()))),
@@ -247,8 +263,13 @@ impl SetOverview {
             .child(
                 div()
                     .text_color(colors.text_placeholder)
-                    .child("Type a size or use −/+ (⇧ by 10); blue goals are set over the preset"),
+                    .child("Type a size or use −/+ (⇧ by 10); blue goals are your own, set over the base"),
             )
+    }
+
+    /// The line under the goals bar saying what "Goals based on" does.
+    pub(super) fn render_goals_hint(&self, cx: &mut Context<Self>) -> Div {
+        div().text_size(theme::TEXT_UI_SM_SIZE).text_color(theme::colors(cx).text_placeholder).child(GOALS_HINT)
     }
 
     /// Card types against their goals.
@@ -288,8 +309,17 @@ impl SetOverview {
 
 #[cfg(test)]
 mod tests {
-    use super::size_edit;
+    use super::{goals_label, preset_item_label, size_edit};
     use card::targets_edit::GoalEdit;
+
+    #[test]
+    fn the_dropdown_says_what_the_goals_are_based_on() {
+        assert_eq!(goals_label(None, false, "Zendikar", 229), "Goals based on: Zendikar (229 cards)");
+        assert_eq!(goals_label(None, false, "Default", 261), "Goals based on: Default (261 cards)");
+        assert_eq!(goals_label(None, true, "Zendikar", 229), "Custom (based on Zendikar)");
+        assert!(goals_label(Some("alara"), false, "Default", 261).contains("“alara”"));
+        assert_eq!(preset_item_label("Zendikar", 229), "Zendikar — 229 cards · goals only");
+    }
 
     #[test]
     fn a_typed_size_is_checked_and_written() {

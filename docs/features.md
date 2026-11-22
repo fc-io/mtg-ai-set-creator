@@ -193,14 +193,16 @@ every subcommand in [cli.md](cli.md).
 
 ## Set overview (`⌘⇧O`)
 
-- Goals: pick a preset (Default, or the real numbers of Invasion,
-  Mirrodin, Ravnica, Time Spiral, Zendikar, Rise of the Eldrazi or
-  Bloomburrow), always at its full size and real numbers; type a custom
-  total size (1 to 1000, the other goals stay the preset's; Enter
-  or leaving the field writes it, Esc puts it back) and change
-  any goal with −/+ (the dropdown then reads "Custom (based on …)"); both
-  are written into `[targets]` in `set.toml`, keeping the rest of the file
-  ([set-format.md](set-format.md#presets)).
+- Goals: "Goals based on" uses another set's card counts as targets for
+  yours (your cards, name and frames are unaffected): Default, or the real
+  numbers of Invasion, Mirrodin, Ravnica, Time Spiral, Zendikar, Rise of
+  the Eldrazi or Bloomburrow, always at full size. The dropdown reads
+  "Goals based on: Zendikar (229 cards)". Type a custom total size (1 to
+  1000, the other goals stay the base set's; Enter or leaving the field
+  writes it, Esc puts it back) and change any goal with −/+ (the dropdown
+  then reads "Custom (based on Zendikar)"); both are written into
+  `[targets]` in `set.toml`, keeping the rest of the file
+  ([set-format.md](set-format.md#goals-based-on-another-set)).
 - Card count, rarities, colours (multicolour, colourless and lands too),
   card types, the nonland mana curve and creatures at common against the
   goals, each marked under, on or over.
