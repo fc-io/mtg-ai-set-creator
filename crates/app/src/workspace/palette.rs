@@ -217,8 +217,10 @@ impl Workspace {
             .on_action(cx.listener(|this, _: &AgentWriteFlavorText, w, cx| this.on_active_card(ask(1), w, cx)))
             .on_action(cx.listener(|this, _: &AgentSuggestArtPrompt, w, cx| this.on_active_card(ask(2), w, cx)))
             .on_action(cx.listener(|this, _: &AgentArtPromptAndArt, w, cx| this.on_active_card(ask(3), w, cx)))
-            .on_action(cx.listener(|this, _: &AgentBalanceCheck, w, cx| this.on_active_card(ask(4), w, cx)))
-            .on_action(cx.listener(|this, _: &AgentMakeVariant, w, cx| this.on_active_card(ask(5), w, cx)))
+            .on_action(
+                cx.listener(|this, _: &AgentBalanceCheck, w, cx| this.on_active_card(CardCommand::BalanceCheck, w, cx)),
+            )
+            .on_action(cx.listener(|this, _: &AgentMakeVariant, w, cx| this.on_active_card(ask(4), w, cx)))
     }
 
     pub(super) fn render_palette(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {

@@ -339,6 +339,8 @@ Card
     Power/Toughness
     (Loyalty)
     (Defense)
+  ---
+  Balance Check
 Set
   Set Overview
   ---

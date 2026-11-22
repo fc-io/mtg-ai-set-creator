@@ -231,6 +231,7 @@ value an environment variable overrides.
 | `MTG_AGENT` | Agent backend: `auto`, `codex`, `claude` or `stub` | [agent.md](agent.md) |
 | `MTG_CODEX_BIN`, `MTG_CODEX_MODEL` | The Codex CLI and its model | [agent.md](agent.md) |
 | `MTG_CLAUDE_BIN`, `MTG_CLAUDE_MODEL` | The Claude CLI and its model | [agent.md](agent.md) |
+| `MTG_AGENT_CHANGES` | `review` (the agent's changes wait for Accept) or `apply` | [agent.md](agent.md#reviewing-changes) |
 | `MTG_ART` | Art backend: `auto`, `openai`, `fal`, `codex`, `mflux`, `placeholder` | [art.md](art.md) |
 | `MTG_ART_PARALLEL` | Images drawn at once (a batch's cards, Codex runs) | [settings.md](settings.md#every-setting) |
 | `OPENAI_API_KEY`, `FAL_KEY` | API keys for art (else the Keychain) | [settings.md](settings.md#api-keys) |

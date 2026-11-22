@@ -52,6 +52,9 @@ pub struct StoredMessage {
     /// The review list's cards and what was decided ([`super::review`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub review: Vec<super::review::ReviewItem>,
+    /// Real cards a balance check compared with ([`super::scryfall`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub similar: Vec<super::scryfall::RealCard>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

@@ -56,6 +56,10 @@ pub enum CardCommand {
     PickCard(super::CardPick),
     /// Sends a prompt about the card to the agent.
     Ask(&'static str),
+    /// Compares the card (the sidebar's face) with similar real cards from
+    /// Scryfall and asks the agent for a verdict
+    /// ([`crate::agent::scryfall`]).
+    BalanceCheck,
     /// Makes this version of the art (a path in the project) the one the
     /// card shows.
     UseArt(String),
@@ -93,7 +97,7 @@ pub enum CardCommand {
 impl EventEmitter<CardCommand> for CardTab {}
 
 /// The agent's quick actions: a label and the prompt it sends.
-pub const AGENT_PROMPTS: [(&str, &str); 6] = [
+pub const AGENT_PROMPTS: [(&str, &str); 5] = [
     (
         "Fix lint issues",
         "Fix this card's lint issues (listed in the prompt under the open card): rewrite its \
@@ -114,12 +118,6 @@ pub const AGENT_PROMPTS: [(&str, &str); 6] = [
         "Art prompt + art",
         "Write a vivid art prompt for this card that fits the set's art style, update its \
          art_prompt, then generate one version of its art (generate_art, n = 1).",
-    ),
-    (
-        "Balance check",
-        "Check this card's balance: compare its cost, stats and abilities with similar Magic \
-         cards at its rarity, say whether it is too weak or too strong, and suggest a fix. \
-         Don't change the file.",
     ),
     (
         "Make a variant",
@@ -162,7 +160,10 @@ impl CardTab {
                     .map_or(FreshField::PowerToughness, |card| FreshField::stats(card, self.sidebar_face())),
             ),
         ];
-        let agent = AGENT_PROMPTS.map(|(label, prompt)| Row::new(label, "", CardCommand::Ask(prompt)));
+        let [fix, flavor, art_prompt, art, variant] =
+            AGENT_PROMPTS.map(|(label, prompt)| Row::new(label, "", CardCommand::Ask(prompt)));
+        let balance = Row::new("Balance check", "", CardCommand::BalanceCheck);
+        let agent = [fix, flavor, art_prompt, art, balance, variant];
         div()
             .id("card-sidebar")
             .w(crate::workspace::resize::sidebar_width(cx))

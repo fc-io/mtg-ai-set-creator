@@ -62,8 +62,13 @@ note what's left of it.
   switcher lists faces with art of their own); a new name doesn't rename
   the art files, so art versions matched by name stop matching (an
   explicit `art` path keeps showing).
-- Scryfall comparison for balance checks (similar real cards at the same
-  cost and rarity).
+- Agent follow-ups (`docs/agent.md`): Scryfall's results include
+  Universes Beyond cards (Marvel, …) and reprints' latest set names; the
+  stub's balance verdict suggests no changes; a long chat's summary is
+  the user's earlier requests only, not what the agent answered; a
+  review item's update is written over whatever the card holds at
+  Accept (no three-way check against edits made since); chats aren't
+  searchable.
 - Settings follow-ups (`docs/settings.md`): the `settings.toml` tab has no History (it is
   outside the set); a rebuilt, ad-hoc-signed app may be asked once for
   Keychain access; no theme/appearance settings yet (One Dark only).

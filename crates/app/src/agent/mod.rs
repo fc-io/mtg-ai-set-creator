@@ -16,6 +16,7 @@ pub mod mana_text;
 pub mod panel;
 pub mod prompt;
 pub mod review;
+pub mod scryfall;
 pub mod stub;
 pub mod threads;
 

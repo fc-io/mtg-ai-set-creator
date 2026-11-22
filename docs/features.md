@@ -247,6 +247,11 @@ every subcommand in [cli.md](cli.md).
   ([agent.md](agent.md#reviewing-changes)). Each set keeps
   its chats on disk (in `.mtg/`, not synced): **+ New chat** and a list of
   past chats in the panel's header ([agent.md](agent.md#chats)).
+- **Balance check** finds similar real cards on Scryfall (same colours,
+  type, mana value ±1, nearby rarity, shared keywords and stats; text
+  only, cached for a day) and asks the agent for a short verdict against
+  them, with optional changes in the review list
+  ([agent.md](agent.md#balance-check)).
 
 ![The agent after designing a card](screenshots/agent.jpg)
 

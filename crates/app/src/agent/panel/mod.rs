@@ -6,6 +6,7 @@
 //! keeps its chats on disk ([`super::threads`]); the header starts a new
 //! one and lists the past ones ([`chats`]).
 
+mod balance;
 mod chats;
 mod review;
 
@@ -39,6 +40,8 @@ struct Message {
     undone: bool,
     /// The reply's changes waiting to be accepted or rejected.
     review: Vec<super::review::ReviewItem>,
+    /// Real cards a balance check found.
+    similar: Vec<super::scryfall::RealCard>,
 }
 
 impl Message {
@@ -51,6 +54,7 @@ impl Message {
             applied: Vec::new(),
             undone: false,
             review: Vec::new(),
+            similar: Vec::new(),
         }
     }
 }
@@ -77,6 +81,10 @@ pub struct AgentPanel {
     fresh: Option<card::fresh::FreshRequest>,
     /// The answer's changes go to the review list whatever the setting.
     force_review: bool,
+    /// What the next message shows in the chat instead of the request.
+    shown: Option<String>,
+    /// The pending work is a Scryfall lookup, not an answer.
+    searching: bool,
     dots: usize,
     _stream_task: Option<Task<()>>,
     _dots_task: Option<Task<()>>,
@@ -113,6 +121,8 @@ impl AgentPanel {
             streamed: String::new(),
             fresh: None,
             force_review: false,
+            shown: None,
+            searching: false,
             dots: 0,
             _stream_task: None,
             _dots_task: None,
@@ -198,11 +208,12 @@ impl AgentPanel {
             Some(_) => Vec::new(),
             None => {
                 let thread: Vec<_> =
-                    self.messages.iter().skip(1).map(|message| (message.role, message.text.to_string())).collect();
+                    self.messages.iter().skip(1).map(|message| (message.role, balance::thread_text(message))).collect();
                 super::threads::capped_history(&thread)
             }
         };
-        self.messages.push(Message::new(Role::User, message.clone()));
+        let shown = self.shown.take().unwrap_or_else(|| message.clone());
+        self.messages.push(Message::new(Role::User, shown));
         self.chats = None;
         self.save_chat();
 
@@ -230,6 +241,13 @@ impl AgentPanel {
                 }
             }
         }));
+        self.start_dots(cx);
+        self.scroll.scroll_to_bottom();
+        cx.notify();
+    }
+
+    /// Moves the thinking dots while an answer is pending.
+    fn start_dots(&mut self, cx: &mut Context<Self>) {
         self._dots_task = Some(cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(DOTS_INTERVAL).await;
@@ -242,12 +260,11 @@ impl AgentPanel {
                 }
             }
         }));
-        self.scroll.scroll_to_bottom();
-        cx.notify();
     }
 
     fn finish_waiting(&mut self) {
         self.pending = None;
+        self.searching = false;
         self._stream_task = None;
         self._dots_task = None;
         self.streamed.clear();
@@ -265,6 +282,7 @@ impl AgentPanel {
         }
         let partial = actions::visible_text(&self.streamed).to_string();
         self.finish_waiting();
+        self.force_review = false;
         if !partial.is_empty() {
             self.messages.push(Message::new(Role::Agent, partial));
         }
@@ -434,7 +452,9 @@ impl AgentPanel {
             .collect();
         let undo = self.render_undo(ix, message, cx);
         let review = self.render_review(ix, message, cx);
+        let similar = self.render_similar(ix, message, cx);
         bubble(ix, message.role, &message.text, cx)
+            .when_some(similar, |el, similar| el.child(similar))
             .when_some(review, |el, review| el.child(review))
             .when(!chips.is_empty(), |el| el.child(div().flex().flex_row().flex_wrap().gap_1().mt_1().children(chips)))
             .when_some(undo, |el, undo| el.child(div().flex().mt_1().child(undo)))
@@ -456,7 +476,9 @@ impl AgentPanel {
             .text_size(theme::TEXT_UI_SM_SIZE)
             .text_color(colors.text_placeholder)
             .child(dots)
-            .child(if text.is_empty() && self.streamed.is_empty() {
+            .child(if self.searching {
+                "Looking for similar real cards on Scryfall"
+            } else if text.is_empty() && self.streamed.is_empty() {
                 "Thinking"
             } else if text.len() < self.streamed.trim().len() {
                 "Preparing changes"

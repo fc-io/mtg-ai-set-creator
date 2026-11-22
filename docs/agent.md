@@ -241,6 +241,52 @@ after the card's name), updates go through the open tab if there is one (so
 autosave, undo and the watcher behave as for typing) or straight to the
 file, and both open the card.
 
+## Balance check
+
+**Balance check** (the card sidebar's Agent section, Card ▸ Balance Check,
+the palette's "Card: Balance Check") compares the open card (the face the
+sidebar is on) with similar real cards (`agent/scryfall.rs`,
+`agent/panel/balance.rs`):
+
+1. It searches [Scryfall](https://scryfall.com/docs/api) for cards in the
+   same colours (`c=`), of the same main type (creature, planeswalker,
+   battle, instant, sorcery, enchantment, artifact, land, in that order of
+   preference), with a mana value within one and a rarity within one step
+   (common to uncommon for a common, common to rare for an uncommon, …), in
+   paper, not tokens or joke cards, the most played first (EDHREC rank):
+
+   ```
+   c=w t:creature mv>=4 mv<=6 r>=common r<=rare game:paper -is:funny -t:token
+     (keyword:"flying" or keyword:"vigilance")
+   ```
+
+   The keywords (flying, trample, lifelink, ward, flashback, …, read from
+   the rules text) narrow the first search; when it finds fewer than 16
+   cards a second search goes without them. Text only: no images are
+   fetched.
+2. Each card found is scored: the mana value (closer is better), the
+   rarity (same, or one step), the share of keywords in common, for
+   creatures how close power and toughness are, a shared creature type,
+   and a rules text of similar length. The top 8 (not the card itself)
+   show under a message in the chat: name (a link to its Scryfall page),
+   cost, type, P/T or loyalty, rarity, set and rules text.
+3. They go to the agent with the card (`scryfall::verdict_request`) for a
+   short verdict that starts with a line such as "Above curve for common:
+   compare Wind Drake (2/2 flier for 3)" and names the cards it compares
+   with, and at most one `set_fields` action with concrete changes. The
+   changes wait in the review list whatever the Agent changes setting.
+   Later messages in the chat include the real cards, so a follow-up ("make
+   it more like Herald of the Host") works.
+
+Scryfall is asked through `curl` with a User-Agent and at most 10 requests
+a second. Answers are kept in the app's cache folder
+(`~/Library/Caches/mtg-ai-set-creator/scryfall/` on macOS) for a day; a
+check within the day makes no request ("(cached)"). Offline, an older
+answer is used if there is one ("Scryfall unreachable: results from an
+earlier check"), else the chat says Scryfall is unreachable and nothing is
+sent to the agent. A balance check took about 0.5 s for Scryfall and
+20–60 s for Codex's verdict in testing.
+
 ## Suggest text for missing fields
 
 The card sidebar's "Card" section has one item, **Suggest text for

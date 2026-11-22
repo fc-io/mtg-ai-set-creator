@@ -87,6 +87,16 @@ impl Workspace {
                 self.agent.update(cx, |agent, cx| agent.ask_fresh(&prompt, request, window, cx));
                 cx.notify();
             }
+            CardCommand::BalanceCheck => {
+                let Some(card) = tab.read(cx).sidebar_card() else {
+                    self.notice = Some("Fix the card's TOML first".into());
+                    cx.notify();
+                    return;
+                };
+                self.right_open = true;
+                self.agent.update(cx, |agent, cx| agent.balance_check(path.clone(), card, window, cx));
+                cx.notify();
+            }
             CardCommand::Ask(prompt) => {
                 self.right_open = true;
                 // On a back face, the quick actions are about that face.

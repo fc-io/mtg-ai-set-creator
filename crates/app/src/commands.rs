@@ -437,6 +437,7 @@ pub static COMMANDS: &[Command] = &[
         .submenu("Suggest")
         .label("Defense")
         .enabled_if(|s| s.card.suggests(FreshField::Defense)),
+    command("Card: Balance Check", When::Card, || Box::new(AgentBalanceCheck)).menu(CardMenu, 120).separated(),
     command("Card: Generate Art", When::Card, || Box::new(GenerateCardArt)).menu(CardMenu, 80).separated(),
     command("Card: Add Art Version", When::Card, || Box::new(AddArtVersion)).menu(CardMenu, 90),
     // Agent
@@ -444,7 +445,6 @@ pub static COMMANDS: &[Command] = &[
     command("Agent: Write Flavor Text", When::Card, || Box::new(AgentWriteFlavorText)),
     command("Agent: Suggest Art Prompt", When::Card, || Box::new(AgentSuggestArtPrompt)),
     command("Agent: Art Prompt + Art", When::Card, || Box::new(AgentArtPromptAndArt)),
-    command("Agent: Balance Check", When::Card, || Box::new(AgentBalanceCheck)),
     command("Agent: Make a Variant", When::Card, || Box::new(AgentMakeVariant)),
     command("Agent: Focus Input", When::Always, || Box::new(FocusAgent)).menu(ViewMenu, 120).label("Focus Agent"),
     // View

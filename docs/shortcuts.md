@@ -39,7 +39,7 @@ palette have them). A middle click closes a tab; a pinned tab stays.
 The menu bar shows each command's keys too: File (new and open sets,
 cards, tabs), Edit (Undo, Redo, Cut, Copy, Paste and Select All, for the
 text fields), View, Card (the active card: duplicate, rename, archive,
-export, flip and rotate, art, Suggest ▸), Set (overview, art for every
+export, flip and rotate, art, Suggest ▸, Balance Check), Set (overview, art for every
 card, template, history, archive), Print (print runs, boosters, printing
 and exports), GitHub, Window and Help (these docs, and this page).
 

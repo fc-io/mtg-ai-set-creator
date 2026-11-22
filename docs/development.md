@@ -161,8 +161,9 @@ loyalty on a planeswalker, Suggest defense on a battle), each a fresh
 value for one field on the sidebar's face ("Back" on the right when it is
 the back; `docs/agent.md`, "Suggest a fresh value for one field"); and agent
 quick actions (Fix lint issues, Write flavor text, Suggest art prompt,
-Balance check, Make a variant), which send a prompt about the card to the
-agent panel. A lint about a blank field (no art prompt, no rules text, no
+Make a variant), which send a prompt about the card to the agent panel,
+and Balance check, which first finds similar real cards on Scryfall
+(`docs/agent.md`, "Balance check"). A lint about a blank field (no art prompt, no rules text, no
 P/T, loyalty or defense, a face with no name) has a "✦ Suggest" button
 that does the same. Duplicate, Rename, Move to Archive and Export as PNG
 (`export/images/<card>.png`) are in the file tree's context menu and the command
