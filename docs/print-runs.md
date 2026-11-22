@@ -302,10 +302,10 @@ N boosters, then collates them:
 
 24 Draft Boosters from a set of 15 rares, 5 mythics, 20 uncommons and 30
 commons: rare sheet 35 a sheet, 1 sheet stopping at 24; uncommons 72;
-commons A and B 120 each; basic lands 24. The sample set's 24 Play
-Boosters (Draft night): rare sheet 30 (24 rare slots + 6 rare
-wildcards), uncommon sheet 98, commons A and B 92 each, basic lands 48
-(24 land slots + 24 extras): no leftovers, nothing short.
+commons A and B 120 each; basic lands 24. The sample set's 24 Draft
+Boosters (Draft night): rare sheet 24 (2 sheets of 20, stopping at 24),
+uncommon sheet 72, commons A and B 120 each, basic lands 24: no
+leftovers, nothing short.
 
 Sizing changes the runs; other booster files that use the same runs
 then warn that a run changed.

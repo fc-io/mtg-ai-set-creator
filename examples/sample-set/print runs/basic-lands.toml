@@ -8,7 +8,7 @@ seed = 134326         # the sheet order
 exclude = []            # cards never printed
 
 [sheet]
-sheets = 48          # how many of this sheet are printed
+sheets = 24          # how many of this sheet are printed
 total = 0           # more than 0: stop after this many copies (a partial last sheet)
 # copies of each card on one sheet, by rarity
 mythic = 0
@@ -36,36 +36,12 @@ split_pages = 0     # a PDF per this many pages; 0: one PDF
 # four). Generate writes it; edit it by hand or in the tab. A booster file's
 # runs = {…} are the print runs' content hashes when it was collated.
 [generated]
-recipe = "c28d1993"
+recipe = "8fcdc7b9"
 edited = false
 
 [[generated.group]]
 label = "Basic lands"
 cards = [
-  "island",
-  "island",
-  "island",
-  "island",
-  "island",
-  "island",
-  "island",
-  "island",
-  "island",
-  "island",
-  "island",
-  "island",
-  "island",
-  "island",
-  "island",
-  "island",
-  "island",
-  "island",
-  "island",
-  "island",
-  "island",
-  "island",
-  "island",
-  "island",
   "island",
   "island",
   "island",
