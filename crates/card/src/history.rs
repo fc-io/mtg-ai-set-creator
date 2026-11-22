@@ -5,6 +5,11 @@
 //! work; the user's and the system's git config (hooks, signing, aliases)
 //! are left out, so a commit never runs anything else. `.mtg/` and
 //! `export/` aren't recorded.
+//!
+//! A set shared on GitHub (`crates/sync`, `docs/github.md`) keeps its
+//! history in a normal `<set>/.git` instead, marked `mtg.sync = true` in
+//! its config, so any git tool can use it; its commits carry the name and
+//! email in that config (the GitHub account's), not the app's.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -14,7 +19,7 @@ use anyhow::{Context as _, bail};
 /// The app's folder in a set.
 pub const APP_DIR: &str = ".mtg";
 /// What the history doesn't record (`info/exclude`).
-const EXCLUDE: &str = ".mtg/\nexport/\n.DS_Store\n*.partial\n";
+pub const EXCLUDE: &str = ".mtg/\nexport/\n.DS_Store\n*.partial\n";
 
 /// One commit that touched a file.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -70,13 +75,45 @@ pub fn commit_due(first: std::time::Instant, last: std::time::Instant) -> std::t
 pub struct History {
     root: PathBuf,
     git_dir: PathBuf,
+    /// The set's own `.git`, shared on GitHub ([`is_shared`]).
+    shared: bool,
 }
+
+/// Whether the set at `root` is shared: its `.git` is marked
+/// `mtg.sync = true` (written by `crates/sync` when it shares or clones).
+pub fn is_shared(root: &Path) -> bool {
+    let Ok(config) = std::fs::read_to_string(root.join(".git").join("config")) else { return false };
+    let mut in_mtg = false;
+    for line in config.lines().map(str::trim) {
+        if line.starts_with('[') {
+            in_mtg = line.trim_start_matches('[').trim_end_matches(']').trim().eq_ignore_ascii_case("mtg");
+        } else if in_mtg && let Some((key, value)) = line.split_once('=') {
+            if key.trim().eq_ignore_ascii_case("sync") && value.trim() == "true" {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// The name commits of a shared set carry when its config has none.
+pub const DEFAULT_NAME: &str = "MTG AI Set Creator";
+const DEFAULT_EMAIL: &str = "history@mtg-ai-set-creator.invalid";
 
 impl History {
     /// The history of the set at `root`, created if it doesn't exist.
     pub fn open(root: &Path) -> anyhow::Result<History> {
+        if is_shared(root) {
+            let history = History { root: root.to_path_buf(), git_dir: root.join(".git"), shared: true };
+            if history.git(&["config", "user.name"]).is_err() {
+                history.git(&["config", "user.name", DEFAULT_NAME])?;
+                history.git(&["config", "user.email", DEFAULT_EMAIL])?;
+            }
+            history.write_exclude()?;
+            return Ok(history);
+        }
         let git_dir = root.join(APP_DIR).join("history.git");
-        let history = History { root: root.to_path_buf(), git_dir };
+        let history = History { root: root.to_path_buf(), git_dir, shared: false };
         if !history.git_dir.join("HEAD").exists() {
             std::fs::create_dir_all(&history.git_dir)?;
             let output = Command::new("git")
@@ -92,12 +129,27 @@ impl History {
                 bail!("git init failed: {}", String::from_utf8_lossy(&output.stderr).trim());
             }
         }
-        let info = history.git_dir.join("info");
+        history.write_exclude()?;
+        Ok(history)
+    }
+
+    fn write_exclude(&self) -> anyhow::Result<()> {
+        let info = self.git_dir.join("info");
         std::fs::create_dir_all(&info)?;
         if std::fs::read_to_string(info.join("exclude")).ok().as_deref() != Some(EXCLUDE) {
             std::fs::write(info.join("exclude"), EXCLUDE)?;
         }
-        Ok(history)
+        Ok(())
+    }
+
+    /// Whether this is a shared set's `.git` ([`is_shared`]).
+    pub fn is_shared(&self) -> bool {
+        self.shared
+    }
+
+    /// The set's folder.
+    pub fn root(&self) -> &Path {
+        &self.root
     }
 
     fn command(&self) -> Command {
@@ -118,11 +170,12 @@ impl History {
                 "core.autocrlf=false",
                 "-c",
                 "core.quotePath=false",
-                "-c",
-                "user.name=MTG AI Set Creator",
-                "-c",
-                "user.email=history@mtg-ai-set-creator.invalid",
             ]);
+        // A shared set's commits carry its config's name (the GitHub
+        // account's); the app's own history, the app's.
+        if !self.shared {
+            command.args(["-c", &format!("user.name={DEFAULT_NAME}"), "-c", &format!("user.email={DEFAULT_EMAIL}")]);
+        }
         command
     }
 
@@ -163,6 +216,11 @@ impl History {
 
     /// [`Self::commit`] as `author`.
     pub fn commit_by(&self, message: &str, author: Author) -> anyhow::Result<Option<String>> {
+        // Someone is merging or rebasing by hand in a shared set: their
+        // half-done files aren't a version to record.
+        if self.shared && ["MERGE_HEAD", "rebase-merge", "rebase-apply"].iter().any(|f| self.git_dir.join(f).exists()) {
+            return Ok(None);
+        }
         self.git(&["add", "-A", "."])?;
         let staged = self.run(&["diff", "--cached", "--quiet"])?;
         let has_head = self.run(&["rev-parse", "-q", "--verify", "HEAD"])?.status.success();

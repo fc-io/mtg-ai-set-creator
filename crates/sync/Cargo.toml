@@ -1,0 +1,21 @@
+[package]
+name = "sync"
+description = "Sharing a set on GitHub: the set's git repository, syncing, TOML-aware merges and conflicts, the GitHub API. No GPUI."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+# The git auth header (`Basic x-access-token:<token>`).
+base64 = "0.22"
+card.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+# The 3-way field merge keeps the file's layout and comments (merge.rs).
+toml_edit.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

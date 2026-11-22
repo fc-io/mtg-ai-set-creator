@@ -1,0 +1,279 @@
+//! The changes a person settles when the same file changed on both sides
+//! ([`MergeState`], kept in `<set>/.mtg/sync/merge.json` until they are
+//! all settled, so "Resolve later" survives a restart): what kind each is
+//! ([`classify`]), how to say it ([`describe`]) and what was chosen
+//! ([`Resolution`]).
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::merge::{FieldMerge, Side, apply};
+
+/// What changed on each side.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Kind {
+    /// A TOML file both changed, with fields both changed differently.
+    Fields,
+    /// A text file (or TOML that doesn't parse) both changed.
+    Text,
+    /// An image (or other binary file) both changed.
+    Binary,
+    /// I deleted it; they changed it.
+    DeletedByMe,
+    /// They deleted it; I changed it.
+    DeletedByThem,
+}
+
+/// What was chosen for a file.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Resolution {
+    /// My version (for a file I deleted: deleted).
+    Mine,
+    /// Theirs (for a file they deleted: deleted).
+    Theirs,
+    /// An image: mine stays, theirs is saved as the next art version.
+    KeepBoth,
+    /// Keep the file (with the changes the side that kept it made).
+    Restore,
+    /// Delete the file.
+    Delete,
+    /// This text: the fields chosen, an accepted AI merge or an edit.
+    Merged(String),
+}
+
+/// One file to settle.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FileConflict {
+    /// Relative to the set, with `/`.
+    pub path: String,
+    /// The blob ids of the three versions (none: no such file there).
+    pub base: Option<String>,
+    pub mine: Option<String>,
+    pub theirs: Option<String>,
+    pub kind: Kind,
+    /// Who made their side's change ("Anna").
+    #[serde(default)]
+    pub who: String,
+    /// For [`Kind::Fields`]: the side chosen for each conflicting field,
+    /// by its path (`rules_text`, `faces[1].name`).
+    #[serde(default)]
+    pub fields: BTreeMap<String, Side>,
+    pub resolution: Option<Resolution>,
+}
+
+impl FileConflict {
+    /// Whether it is settled: a resolution, or (for fields) every
+    /// conflicting field chosen, given the fields' merge.
+    pub fn is_resolved(&self, merge: Option<&FieldMerge>) -> bool {
+        if self.resolution.is_some() {
+            return true;
+        }
+        match (self.kind, merge) {
+            (Kind::Fields, Some(merge)) => {
+                merge.conflicts().all(|change| self.fields.contains_key(&change.path.to_string()))
+            }
+            _ => false,
+        }
+    }
+
+    /// The merged text from the fields chosen (one-sided changes taken).
+    pub fn merged_fields(&self, merge: &FieldMerge, mine: &str, theirs: &str) -> anyhow::Result<String> {
+        apply(merge, mine, theirs, |change| self.fields.get(&change.path.to_string()).copied())
+    }
+
+    pub fn is_image(&self) -> bool {
+        card::art_versions::is_image(Path::new(&self.path))
+    }
+}
+
+/// The conflicts of one merge, and what it merges.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct MergeState {
+    /// My commit and theirs.
+    pub ours: String,
+    pub theirs: String,
+    /// The merge's tree as git left it (conflicted files to be replaced).
+    pub tree: String,
+    /// Who made their changes, for the descriptions ("Anna").
+    pub their_name: String,
+    pub files: Vec<FileConflict>,
+}
+
+pub const STATE_FILE: &str = ".mtg/sync/merge.json";
+
+impl MergeState {
+    pub fn path(root: &Path) -> PathBuf {
+        root.join(STATE_FILE)
+    }
+
+    /// The set's unsettled merge, if any.
+    pub fn load(root: &Path) -> Option<MergeState> {
+        serde_json::from_str(&std::fs::read_to_string(Self::path(root)).ok()?).ok()
+    }
+
+    pub fn save(&self, root: &Path) -> anyhow::Result<()> {
+        let path = Self::path(root);
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let tmp = path.with_extension("json.partial");
+        std::fs::write(&tmp, serde_json::to_string_pretty(self)?)?;
+        std::fs::rename(tmp, path)?;
+        Ok(())
+    }
+
+    pub fn clear(root: &Path) -> anyhow::Result<()> {
+        match std::fs::remove_file(Self::path(root)) {
+            Err(err) if err.kind() != std::io::ErrorKind::NotFound => Err(err.into()),
+            _ => Ok(()),
+        }
+    }
+
+    pub fn file_mut(&mut self, path: &str) -> Option<&mut FileConflict> {
+        self.files.iter_mut().find(|file| file.path == path)
+    }
+}
+
+/// How a file both sides touched merges.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Classified {
+    /// By itself: these bytes (`None`: deleted).
+    Auto(Option<Vec<u8>>),
+    /// A person decides.
+    Ask(Kind),
+}
+
+/// Whether `bytes` look like text.
+pub fn is_text(bytes: &[u8]) -> bool {
+    !bytes.contains(&0) && std::str::from_utf8(bytes).is_ok()
+}
+
+fn is_toml(path: &str) -> bool {
+    path.to_lowercase().ends_with(".toml")
+}
+
+/// Sorts a file both sides touched: the same on both, a TOML file whose
+/// fields merge by themselves, or one a person must decide.
+pub fn classify(path: &str, base: Option<&[u8]>, mine: Option<&[u8]>, theirs: Option<&[u8]>) -> Classified {
+    match (mine, theirs) {
+        (None, None) => Classified::Auto(None),
+        (None, Some(theirs)) if Some(theirs) == base => Classified::Auto(None),
+        (Some(mine), None) if Some(mine) == base => Classified::Auto(None),
+        (None, Some(_)) => Classified::Ask(Kind::DeletedByMe),
+        (Some(_), None) => Classified::Ask(Kind::DeletedByThem),
+        (Some(mine), Some(theirs)) if mine == theirs => Classified::Auto(Some(mine.to_vec())),
+        (Some(mine), Some(theirs)) => {
+            let base_text = base.filter(|base| is_text(base)).map(|base| String::from_utf8_lossy(base).into_owned());
+            if !is_text(mine) || !is_text(theirs) || base.is_some() && base_text.is_none() {
+                return Classified::Ask(Kind::Binary);
+            }
+            let (mine, theirs) = (String::from_utf8_lossy(mine), String::from_utf8_lossy(theirs));
+            if !is_toml(path) {
+                return Classified::Ask(Kind::Text);
+            }
+            match FieldMerge::new(base_text.as_deref(), &mine, &theirs) {
+                Ok(merge) if !merge.has_conflicts() => match apply(&merge, &mine, &theirs, |_| None) {
+                    Ok(merged) => Classified::Auto(Some(merged.into_bytes())),
+                    Err(_) => Classified::Ask(Kind::Text),
+                },
+                Ok(_) => Classified::Ask(Kind::Fields),
+                Err(_) => Classified::Ask(Kind::Text),
+            }
+        }
+    }
+}
+
+/// "a", "a and b", "a, b and c".
+pub fn and_list(items: &[String]) -> String {
+    match items {
+        [] => String::new(),
+        [one] => one.clone(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    }
+}
+
+/// The file's name for people: a card's or set's `name`, else its file
+/// name.
+pub fn title(path: &str, texts: &[Option<&str>]) -> String {
+    if is_toml(path) {
+        for text in texts.iter().flatten() {
+            if let Ok(table) = toml::from_str::<toml::Table>(text)
+                && let Some(name) = table.get("name").and_then(|name| name.as_str())
+                && !name.trim().is_empty()
+            {
+                return name.trim().to_string();
+            }
+        }
+    }
+    Path::new(path).file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_else(|| path.into())
+}
+
+/// A sentence on what each side did: "Serra Angel: you changed the rules
+/// text, Anna changed the flavor text and the rules text".
+pub fn describe(
+    file: &FileConflict,
+    base: Option<&str>,
+    mine: Option<&str>,
+    theirs: Option<&str>,
+    them: &str,
+) -> String {
+    let title = title(&file.path, &[mine, theirs, base]);
+    let fields = |side: Side| -> Option<Vec<String>> {
+        let merge = FieldMerge::new(base, mine?, theirs?).ok()?;
+        let mut labels: Vec<String> =
+            merge
+                .changed_by(side)
+                .map(|change| change.path.label())
+                .map(|label| {
+                    if label.starts_with("the ") || label.starts_with("face ") { label } else { format!("the {label}") }
+                })
+                .collect();
+        labels.dedup();
+        (!labels.is_empty()).then_some(labels)
+    };
+    let changed = |side: Side, who: &str| match fields(side) {
+        Some(labels) => format!("{who} changed {}", and_list(&labels)),
+        None => format!("{who} changed it"),
+    };
+    let what = match file.kind {
+        Kind::Fields => format!("{}, {}", changed(Side::Mine, "you"), changed(Side::Theirs, them)),
+        Kind::Text => format!("you and {them} both changed it"),
+        Kind::Binary if file.is_image() => format!("you and {them} both changed this image"),
+        Kind::Binary => format!("you and {them} both changed this file"),
+        Kind::DeletedByMe => format!("you deleted it, {them} changed it"),
+        Kind::DeletedByThem => format!("{them} deleted it, you changed it"),
+    };
+    format!("{title}: {what}")
+}
+
+/// Where "Keep both" saves their image, by the art-version rule: the
+/// version after the highest `path`'s base has among `existing` (paths
+/// relative to the set: both sides' files and the disk's), at least `-2`,
+/// in their file's format: `card art/serra_angel.png` with `-2` and `-3`
+/// there is `card art/serra_angel-4.png`.
+pub fn keep_both_path(path: &str, existing: &[String]) -> String {
+    let parts = |path: &str| {
+        let file = Path::new(path);
+        let folder = file.parent().map(|dir| dir.to_string_lossy().into_owned()).unwrap_or_default();
+        let stem = file.file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default();
+        let (base, number) = card::art_versions::split_version(&stem);
+        (folder, card::art_match::normalize(base), number)
+    };
+    let (folder, base, number) = parts(path);
+    let highest = existing
+        .iter()
+        .map(|other| parts(other))
+        .filter(|(other_folder, other_base, _)| *other_folder == folder && *other_base == base)
+        .map(|(_, _, number)| number)
+        .chain([number])
+        .max()
+        .unwrap_or(1);
+    let ext = Path::new(path).extension().map(|ext| ext.to_string_lossy().into_owned()).unwrap_or_else(|| "png".into());
+    card::art_versions::numbered_path(path, highest + 1, &ext)
+}
+
+#[cfg(test)]
+#[path = "conflict_tests.rs"]
+mod tests;

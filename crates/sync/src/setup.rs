@@ -1,0 +1,227 @@
+//! Making a set shareable: its history moves from the app's own
+//! `.mtg/history.git` into a normal `<set>/.git` (every version kept),
+//! with a `.gitignore` for what isn't the set's (`.mtg/`, `export/`), a
+//! remote (`origin`, the GitHub repository) and the person's name on
+//! commits; or a set cloned from GitHub. Either way the repository is
+//! marked `mtg.sync = true`, which makes the history commit there
+//! (`card::history::is_shared`).
+//!
+//! A set inside another git repository (the sample set, inside the app's)
+//! can't have a `.git` of its own without confusing that one, so sharing
+//! it is refused ([`enclosing_repo`]); the app offers to share a copy.
+
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use anyhow::{Context as _, bail};
+use card::history::{self, History};
+
+use crate::engine::{self, BRANCH};
+use crate::git::{self, Auth, Repo};
+
+/// The `.gitignore` a shared set starts with.
+pub const GITIGNORE: &str = "# MTG AI Set Creator: the app's caches, session and archive, and exports.\n\
+.mtg/\nexport/\n.DS_Store\n*.partial\n";
+
+/// Who commits: the GitHub account's name and its no-reply email.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Identity {
+    pub name: String,
+    pub email: String,
+}
+
+impl Identity {
+    /// GitHub's private email for the account (`<id>+<login>@users.noreply.github.com`).
+    pub fn github(login: &str, id: u64, name: Option<&str>) -> Self {
+        let name = name.map(str::trim).filter(|name| !name.is_empty()).unwrap_or(login);
+        Self { name: name.to_string(), email: format!("{id}+{login}@users.noreply.github.com") }
+    }
+}
+
+/// Sets the repository's name and email for commits.
+pub fn set_identity(repo: &Repo, identity: &Identity) -> anyhow::Result<()> {
+    if repo.config("user.name").as_deref() != Some(identity.name.as_str()) {
+        repo.set_config("user.name", &identity.name)?;
+    }
+    if repo.config("user.email").as_deref() != Some(identity.email.as_str()) {
+        repo.set_config("user.email", &identity.email)?;
+    }
+    Ok(())
+}
+
+/// The git repository `root` sits inside, if it isn't `root`'s own.
+pub fn enclosing_repo(root: &Path) -> Option<PathBuf> {
+    if root.join(".git").exists() {
+        return None;
+    }
+    let output = git::command(None).args(["rev-parse", "--show-toplevel"]).current_dir(root).output().ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let top = PathBuf::from(String::from_utf8_lossy(&output.stdout).trim());
+    let canonical = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    (canonical(&top) != canonical(root)).then_some(top)
+}
+
+/// The GitHub `owner/name` of a remote URL (`https://github.com/o/r.git`,
+/// `git@github.com:o/r.git`).
+pub fn github_slug(url: &str) -> Option<(String, String)> {
+    let rest = url
+        .strip_prefix("https://github.com/")
+        .or_else(|| url.strip_prefix("http://github.com/"))
+        .or_else(|| url.strip_prefix("git@github.com:"))
+        .or_else(|| url.strip_prefix("ssh://git@github.com/"))?;
+    let rest = rest.trim_end_matches('/').trim_end_matches(".git");
+    let (owner, name) = rest.split_once('/')?;
+    (!owner.is_empty() && !name.is_empty() && !name.contains('/')).then(|| (owner.to_string(), name.to_string()))
+}
+
+/// The clone URL of `owner/name`.
+pub fn github_url(owner: &str, name: &str) -> String {
+    format!("https://github.com/{owner}/{name}.git")
+}
+
+/// Makes the set at `root` shared with `url`: its history moved into
+/// `.git` (or its own `.git` adopted), a `.gitignore`, the remote and
+/// `identity`; `history` is opened again on `.git`. The old
+/// `.mtg/history.git`, if its history moved, to be put in the Trash.
+pub fn share(root: &Path, history: &Mutex<History>, url: &str, identity: &Identity) -> anyhow::Result<Option<PathBuf>> {
+    if !git::available() {
+        bail!(git::NO_GIT);
+    }
+    if let Some(outer) = enclosing_repo(root) {
+        bail!(
+            "This set is inside another Git repository ({}). Share a copy of it instead, in a folder of its own.",
+            outer.display()
+        );
+    }
+    let mut guard = history.lock().map_err(|_| anyhow::anyhow!("the history is poisoned"))?;
+    engine::commit_local(&guard)?;
+    let repo = Repo::new(root);
+    let old = root.join(history::APP_DIR).join("history.git");
+    let mut moved = None;
+    if !repo.exists() {
+        if old.join("HEAD").is_file() {
+            copy_dir(&old, repo.git_dir()).context("couldn't copy the history")?;
+            repo.set_config("core.bare", "false")?;
+            moved = Some(old);
+        } else {
+            git::output(
+                {
+                    let mut command = git::command(None);
+                    command.args(["init", "-q", &format!("--initial-branch={BRANCH}")]).arg(root);
+                    command
+                },
+                "init",
+            )?;
+        }
+    }
+    // The branch is `main`, whatever it was called.
+    if repo.rev("HEAD").is_some() && repo.git(&["symbolic-ref", "--short", "HEAD"])?.trim() != BRANCH {
+        repo.git(&["branch", "-M", BRANCH])?;
+    } else if repo.rev("HEAD").is_none() {
+        repo.git(&["symbolic-ref", "HEAD", &format!("refs/heads/{BRANCH}")])?;
+    }
+    // A bare history has no index: make one from HEAD.
+    if repo.rev("HEAD").is_some() {
+        repo.git(&["reset", "-q"])?;
+    }
+    repo.set_config("mtg.sync", "true")?;
+    set_identity(&repo, identity)?;
+    set_remote(&repo, url)?;
+    let gitignore = root.join(".gitignore");
+    if !gitignore.exists() {
+        std::fs::write(&gitignore, GITIGNORE)?;
+    }
+    *guard = History::open(root)?;
+    let changed = guard.changed_files()?;
+    if !changed.is_empty() {
+        guard.commit("Share on GitHub")?;
+    }
+    Ok(moved)
+}
+
+/// Points `origin` at `url`, with `main` tracking it (so `git pull` works
+/// in a terminal too).
+pub fn set_remote(repo: &Repo, url: &str) -> anyhow::Result<()> {
+    match repo.config("remote.origin.url") {
+        Some(current) if current == url => {}
+        Some(_) => repo.git(&["remote", "set-url", "origin", url]).map(drop)?,
+        None => repo.git(&["remote", "add", "origin", url]).map(drop)?,
+    }
+    repo.set_config(&format!("branch.{BRANCH}.remote"), "origin")?;
+    repo.set_config(&format!("branch.{BRANCH}.merge"), &format!("refs/heads/{BRANCH}"))
+}
+
+/// Clones `url` into `dest` (which must not exist or be empty), marked as
+/// a shared set with `identity`.
+pub fn clone(url: &str, dest: &Path, auth: Option<&Auth>, identity: &Identity) -> anyhow::Result<Repo> {
+    if !git::available() {
+        bail!(git::NO_GIT);
+    }
+    if dest.exists() && std::fs::read_dir(dest)?.next().is_some() {
+        bail!("{} isn't empty", dest.display());
+    }
+    let mut command = git::command(auth);
+    command.args(["clone", "--quiet", "--origin", "origin", url]).arg(dest);
+    git::output(command, "clone")?;
+    let repo = Repo::new(dest);
+    repo.set_config("mtg.sync", "true")?;
+    set_identity(&repo, identity)?;
+    if repo.rev("HEAD").is_some() && repo.git(&["symbolic-ref", "--short", "HEAD"])?.trim() != BRANCH {
+        bail!("this repository's branch isn't `main`");
+    }
+    set_remote(&repo, url)?;
+    Ok(repo)
+}
+
+/// Copies the set at `from` to `to` (a new folder), its history and
+/// session too, without any `.git`.
+pub fn copy_set(from: &Path, to: &Path) -> anyhow::Result<()> {
+    if to.exists() && std::fs::read_dir(to)?.next().is_some() {
+        bail!("{} isn't empty", to.display());
+    }
+    Ok(copy_dir(from, to)?)
+}
+
+fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        if name == ".git" {
+            continue;
+        }
+        let kind = entry.file_type()?;
+        let target = to.join(&name);
+        if kind.is_dir() {
+            copy_dir(&entry.path(), &target)?;
+        } else if kind.is_file() {
+            std::fs::copy(entry.path(), target)?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_github_urls() {
+        let slug = |url| github_slug(url).map(|(o, n)| format!("{o}/{n}"));
+        assert_eq!(slug("https://github.com/fc-io/my-set.git").as_deref(), Some("fc-io/my-set"));
+        assert_eq!(slug("https://github.com/fc-io/my-set").as_deref(), Some("fc-io/my-set"));
+        assert_eq!(slug("git@github.com:fc-io/my-set.git").as_deref(), Some("fc-io/my-set"));
+        assert_eq!(slug("https://gitlab.com/a/b"), None);
+        assert_eq!(slug("/tmp/remote.git"), None);
+        assert_eq!(github_url("a", "b"), "https://github.com/a/b.git");
+    }
+
+    #[test]
+    fn github_identity_uses_the_noreply_email() {
+        let id = Identity::github("fclawbot", 42, None);
+        assert_eq!(id, Identity { name: "fclawbot".into(), email: "42+fclawbot@users.noreply.github.com".into() });
+        assert_eq!(Identity::github("anna", 7, Some("Anna K")).name, "Anna K");
+    }
+}

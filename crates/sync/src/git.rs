@@ -1,0 +1,275 @@
+//! Running git on a shared set's repository (`<set>/.git`), as the set's
+//! history does (`card::history`): the git CLI, with the user's and the
+//! system's config, hooks and signing left out, so syncing never runs
+//! anything else and never asks for a password in a terminal. GitHub's
+//! token goes in an `Authorization` header for `https://github.com/` only,
+//! passed in the environment (`GIT_CONFIG_*`), never in the arguments or
+//! the repository's config.
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+
+use anyhow::{Context as _, bail};
+use base64::Engine as _;
+
+/// What to tell a user whose Mac has no git.
+pub const NO_GIT: &str = "Git isn't installed. Install Apple's Command Line Tools: open Terminal and run \
+     `xcode-select --install`, then try again.";
+
+/// Whether a working git is installed (macOS's `/usr/bin/git` is a stub
+/// until the Command Line Tools are).
+pub fn available() -> bool {
+    Command::new("git").arg("--version").stdin(Stdio::null()).output().is_ok_and(|output| output.status.success())
+}
+
+/// A GitHub token, for fetching, pushing and cloning over HTTPS.
+#[derive(Clone)]
+pub struct Auth {
+    token: String,
+}
+
+impl Auth {
+    pub fn new(token: impl Into<String>) -> Self {
+        Self { token: token.into() }
+    }
+
+    pub fn token(&self) -> &str {
+        &self.token
+    }
+
+    /// The header git sends to github.com (as `actions/checkout` does).
+    fn header(&self) -> String {
+        let basic = base64::engine::general_purpose::STANDARD.encode(format!("x-access-token:{}", self.token));
+        format!("Authorization: Basic {basic}")
+    }
+}
+
+impl std::fmt::Debug for Auth {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Auth(…)")
+    }
+}
+
+/// A git command with the app's settings: no system or global config, no
+/// hooks, no signing, no prompts, no credential helpers; `auth` for
+/// github.com.
+pub fn command(auth: Option<&Auth>) -> Command {
+    let mut command = Command::new("git");
+    command
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_ASKPASS", "/usr/bin/false")
+        .env("SSH_ASKPASS", "/usr/bin/false")
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_WORK_TREE")
+        .env_remove("GIT_INDEX_FILE")
+        .stdin(Stdio::null())
+        .args([
+            "-c",
+            "core.hooksPath=/dev/null",
+            "-c",
+            "commit.gpgSign=false",
+            "-c",
+            "core.autocrlf=false",
+            "-c",
+            "core.quotePath=false",
+            "-c",
+            "credential.helper=",
+            "-c",
+            "merge.renames=false",
+        ]);
+    if let Some(auth) = auth {
+        command
+            .env("GIT_CONFIG_COUNT", "1")
+            .env("GIT_CONFIG_KEY_0", "http.https://github.com/.extraheader")
+            .env("GIT_CONFIG_VALUE_0", auth.header());
+    }
+    command
+}
+
+/// Runs `command`; its stdout, or an error with its stderr.
+pub fn output(mut command: Command, what: &str) -> anyhow::Result<String> {
+    let output = command.output().with_context(|| NO_GIT.to_string())?;
+    check(output, what)
+}
+
+fn check(output: Output, what: &str) -> anyhow::Result<String> {
+    if !output.status.success() {
+        bail!("git {what} failed: {}", String::from_utf8_lossy(&output.stderr).trim());
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+/// A shared set's repository: its folder and `.git`.
+#[derive(Clone, Debug)]
+pub struct Repo {
+    pub root: PathBuf,
+    git_dir: PathBuf,
+}
+
+impl Repo {
+    /// The repository of the set at `root` (its `.git`, which needn't
+    /// exist yet).
+    pub fn new(root: &Path) -> Self {
+        Self { root: root.to_path_buf(), git_dir: root.join(".git") }
+    }
+
+    pub fn git_dir(&self) -> &Path {
+        &self.git_dir
+    }
+
+    pub fn exists(&self) -> bool {
+        self.git_dir.join("HEAD").is_file()
+    }
+
+    /// A command on this repository.
+    pub fn command(&self, auth: Option<&Auth>) -> Command {
+        let mut command = command(auth);
+        command.env("GIT_DIR", &self.git_dir).env("GIT_WORK_TREE", &self.root).current_dir(&self.root);
+        command
+    }
+
+    /// Runs git with `args`; the whole output, success or not.
+    pub fn run(&self, args: &[&str]) -> anyhow::Result<Output> {
+        self.command(None).args(args).output().with_context(|| NO_GIT.to_string())
+    }
+
+    /// Runs git with `args`; its stdout, or an error with its stderr.
+    pub fn git(&self, args: &[&str]) -> anyhow::Result<String> {
+        check(self.run(args)?, args.first().unwrap_or(&""))
+    }
+
+    /// [`Self::git`] with `auth`, for the network.
+    pub fn git_auth(&self, auth: Option<&Auth>, args: &[&str]) -> anyhow::Result<String> {
+        let output = self.command(auth).args(args).output().with_context(|| NO_GIT.to_string())?;
+        check(output, args.first().unwrap_or(&""))
+    }
+
+    /// Runs git with `input` on stdin; its stdout.
+    pub fn git_with_input(&self, args: &[&str], input: &[u8], env: &[(&str, &Path)]) -> anyhow::Result<String> {
+        use std::io::Write as _;
+        let mut command = self.command(None);
+        command.args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        for (key, value) in env {
+            command.env(key, value);
+        }
+        let mut child = command.spawn().with_context(|| NO_GIT.to_string())?;
+        let mut stdin = child.stdin.take().expect("piped stdin");
+        let input = input.to_vec();
+        let writer = std::thread::spawn(move || stdin.write_all(&input));
+        let output = child.wait_with_output()?;
+        writer.join().ok();
+        check(output, args.first().unwrap_or(&""))
+    }
+
+    /// Runs git with extra environment (a temporary index).
+    pub fn git_env(&self, args: &[&str], env: &[(&str, &Path)]) -> anyhow::Result<String> {
+        let mut command = self.command(None);
+        command.args(args);
+        for (key, value) in env {
+            command.env(key, value);
+        }
+        output(command, args.first().unwrap_or(&""))
+    }
+
+    /// The commit `rev` names, if it exists.
+    pub fn rev(&self, rev: &str) -> Option<String> {
+        let output = self.run(&["rev-parse", "-q", "--verify", &format!("{rev}^{{commit}}")]).ok()?;
+        output.status.success().then(|| String::from_utf8_lossy(&output.stdout).trim().to_string())
+    }
+
+    /// Whether commit `a` is an ancestor of (or is) `b`.
+    pub fn is_ancestor(&self, a: &str, b: &str) -> bool {
+        self.run(&["merge-base", "--is-ancestor", a, b]).is_ok_and(|output| output.status.success())
+    }
+
+    /// How many commits `a` has that `b` hasn't.
+    pub fn count(&self, a: &str, b: &str) -> usize {
+        self.git(&["rev-list", "--count", &format!("{b}..{a}")])
+            .ok()
+            .and_then(|out| out.trim().parse().ok())
+            .unwrap_or(0)
+    }
+
+    /// The bytes of blob `oid`.
+    pub fn blob(&self, oid: &str) -> anyhow::Result<Vec<u8>> {
+        let output = self.run(&["cat-file", "blob", oid])?;
+        if !output.status.success() {
+            bail!("git cat-file failed: {}", String::from_utf8_lossy(&output.stderr).trim());
+        }
+        Ok(output.stdout)
+    }
+
+    /// The blob `path` has in commit `rev`, if any.
+    pub fn blob_at(&self, rev: &str, path: &str) -> Option<String> {
+        let out = self.git(&["rev-parse", "-q", "--verify", &format!("{rev}:{path}")]).ok()?;
+        Some(out.trim().to_string()).filter(|oid| !oid.is_empty())
+    }
+
+    /// Writes `bytes` as a blob; its id.
+    pub fn write_blob(&self, bytes: &[u8]) -> anyhow::Result<String> {
+        Ok(self.git_with_input(&["hash-object", "-w", "--stdin"], bytes, &[])?.trim().to_string())
+    }
+
+    /// A config value of the repository's own.
+    pub fn config(&self, key: &str) -> Option<String> {
+        let out = self.git(&["config", "--get", key]).ok()?;
+        Some(out.trim().to_string()).filter(|value| !value.is_empty())
+    }
+
+    pub fn set_config(&self, key: &str, value: &str) -> anyhow::Result<()> {
+        self.git(&["config", key, value]).map(drop)
+    }
+}
+
+/// Whether `stderr` from a fetch or push says the network is down (rather
+/// than that GitHub refused).
+pub fn is_offline(message: &str) -> bool {
+    let message = message.to_lowercase();
+    [
+        "could not resolve host",
+        "failed to connect",
+        "couldn't connect",
+        "network is unreachable",
+        "operation timed out",
+        "connection timed out",
+        "connection refused",
+        "unable to access",
+    ]
+    .iter()
+    .any(|needle| message.contains(needle))
+        && !is_auth_error(&message)
+}
+
+/// Whether `stderr` says the token was refused.
+pub fn is_auth_error(message: &str) -> bool {
+    let message = message.to_lowercase();
+    ["authentication failed", "could not read username", "403", "401", "permission to", "denied"]
+        .iter()
+        .any(|needle| message.contains(needle))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_token_never_shows() {
+        let auth = Auth::new("ghp_secret");
+        assert_eq!(format!("{auth:?}"), "Auth(…)");
+        let command = command(Some(&auth));
+        let args: Vec<_> = command.get_args().map(|arg| arg.to_string_lossy().into_owned()).collect();
+        assert!(args.iter().all(|arg| !arg.contains("ghp_secret") && !arg.contains("Authorization")));
+        assert!(auth.header().starts_with("Authorization: Basic "));
+    }
+
+    #[test]
+    fn tells_offline_from_refused() {
+        assert!(is_offline(
+            "fatal: unable to access 'https://github.com/a/b.git/': Could not resolve host: github.com"
+        ));
+        assert!(!is_offline("remote: Permission to a/b.git denied to x. fatal: unable to access …: 403"));
+        assert!(is_auth_error("fatal: Authentication failed for 'https://github.com/a/b.git/'"));
+    }
+}
