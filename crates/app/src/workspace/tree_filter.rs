@@ -3,8 +3,9 @@
 //! by the name of the card they belong to (`card::art_match`). Words are
 //! AND-ed and matched case-insensitively, either as typed or as name keys
 //! (only ASCII letters and spaces, [`card::art_match::normalize`]), so
-//! "niv mizzet" finds `Niv-Mizzet, Parun.png`. A word `art:`, `card:` or
-//! `template:` keeps the filter to art, card files or the template folder.
+//! "niv mizzet" finds `Niv-Mizzet, Parun.png`. Lore pages are matched by
+//! their text too. A word `art:`, `card:`, `lore:` or `template:` keeps the
+//! filter to art, card files, `lore/` or the template folder.
 //! The shared card filter (`card::filter`, [`crate::filters`]) hides the
 //! card files it doesn't let through ([`Index::hidden_cards`]); other
 //! files stay. No GPUI here, so it is tested on its own.
@@ -28,6 +29,7 @@ pub enum Scope {
     Art,
     Cards,
     Template,
+    Lore,
 }
 
 /// A parsed filter: its scope and its words, each lowercased as typed
@@ -79,6 +81,7 @@ fn scope_of(prefix: &str) -> Option<Scope> {
         "art" => Some(Scope::Art),
         "card" | "cards" => Some(Scope::Cards),
         "template" => Some(Scope::Template),
+        "lore" => Some(Scope::Lore),
         _ => None,
     }
 }
@@ -121,6 +124,7 @@ impl Index {
             .collect();
         let art_dir = card::folders::art_dir(root);
         let template_dir = root.join(card_render::template::DIR);
+        let lore_dir = card::folders::lore_dir(root);
         let items = entries
             .iter()
             .filter(|entry| !entry.is_dir)
@@ -149,6 +153,12 @@ impl Index {
                     Scope::Art
                 } else if path.starts_with(&template_dir) {
                     Scope::Template
+                } else if path.starts_with(&lore_dir) {
+                    if card::lore::is_page(root, path) {
+                        text.push('\n');
+                        text.push_str(&std::fs::read_to_string(path).unwrap_or_default());
+                    }
+                    Scope::Lore
                 } else {
                     Scope::All
                 };
@@ -372,6 +382,18 @@ mod tests {
         let query = Query::parse("serra ra angel").unwrap();
         assert_eq!(highlights("Serra Angel – 2.png", &query), [0..5, 6..11]);
         assert!(highlights("İstanbul", &Query::parse("i").unwrap()).is_empty());
+    }
+
+    #[test]
+    fn matches_lore_pages_by_their_text() {
+        let dir = project();
+        std::fs::create_dir_all(dir.path().join("lore/characters")).unwrap();
+        std::fs::write(dir.path().join("lore/characters/keiga.md"), "# Keiga\n\nA moon dragon of the tides.\n")
+            .unwrap();
+        assert_eq!(names(&dir, "moon dragon"), ["lore/", "lore/characters/", "lore/characters/keiga.md"]);
+        assert_eq!(names(&dir, "lore:"), ["lore/", "lore/characters/", "lore/characters/keiga.md"]);
+        assert_eq!(names(&dir, "lore:serra"), Vec::<String>::new());
+        assert_eq!(names(&dir, "card:moon"), Vec::<String>::new());
     }
 
     #[test]

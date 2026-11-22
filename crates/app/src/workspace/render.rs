@@ -275,7 +275,7 @@ impl Render for Workspace {
             self.window_actions(self.sample_actions(self.github_actions(self.pane_actions(root, cx), cx), cx), cx);
         self.take_pending_resolve(window, cx);
         self.push_menu_state(window, cx);
-        self.filter_actions(self.palette_actions(root, cx), cx)
+        self.lore_actions(self.filter_actions(self.palette_actions(root, cx), cx), cx)
             .relative()
             .key_context("Workspace")
             .track_focus(&self.focus_handle)

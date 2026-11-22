@@ -1,0 +1,136 @@
+# Lore
+
+A set has a world: its plane, factions, characters, places and the story
+its cards tell. The `lore/` folder is where you write about it, alone or
+with the agent. It holds free-form Markdown; the app reads it to link
+pages and cards, and the agent reads it when it designs cards or writes
+flavor text.
+
+## The folder
+
+Every new set gets `lore/` with a `README.md` explaining it
+(`card::lore::README`; New Set…, `init`). A set made before has none until
+you add a page (New Lore Page… makes the folder). Nothing in it is
+required and any layout works, subfolders too. A layout that works well:
+
+```
+lore/
+├── README.md
+├── world.md          # the plane, its history, what makes it different
+├── factions/*.md     # a page per faction, guild or tribe
+├── characters/*.md   # a page per character
+├── places/*.md       # a page per place
+├── timeline.md       # what happened when
+└── story.md          # the set's storyline, beat by beat
+```
+
+A page's **id** is its path inside `lore/` without `.md`:
+`characters/keiga`. Its **title** is its first `# ` heading (else the file
+name, `keiga` → "Keiga"). A line `Also known as: The Tide Star, Keiga`
+gives it other names.
+
+## Lore tabs
+
+A `.md` file opens in a tab with **Edit**, **Preview** and **History**
+(`⌘E` switches Edit and Preview). It opens on Preview, or on Edit when the
+file is empty, and saves itself like every other file. Preview renders the
+Markdown (`card::markdown`): headings, paragraphs, bullet and numbered
+lists (nested by indent), quotes, rules, fenced code, **bold**, *italic*,
+`code`, links and images. A link to another file of the set
+(`[Keiga](characters/keiga.md)`, a page id, or a path from the set) opens
+it in a tab; a web link opens the browser. An image (`![Map](map.png)`
+alone on a line) is a file relative to the page, or to the set
+(`card art/keiga.png`), and follows the file as it changes.
+
+A lore page's Preview has a sidebar (`⌘⇧K` toggles it, as on cards):
+
+- **Cards that reference this**: every card that links the page in its
+  `lore` field (*linked*), then every card whose name, rules text or
+  flavor text, on any face, names the page by its title, its title before
+  a comma ("Keiga" for "Keiga, the Tide Star"), its file name or one of
+  its other names, as whole words (*mentions*). Click one to open it.
+- **Agent**: the page's quick actions (below).
+
+## New Lore Page…
+
+**Set ▸ New Lore Page…**, the **+** on `lore/` in the file tree (or its
+right-click menu) and the palette's "Set: New Lore Page…" ask for a
+template: **Character** (`characters/`), **Faction** (`factions/`),
+**Place** (`places/`), **Event** (`events/`) or **Blank** (`lore/`). The
+page is written as `new-character.md` (numbered past any there), opened in
+Edit, and the tree shows it; rename it with the tree's ✎. Lore pages can
+be renamed and moved to the archive from the tree like other files; a
+rename doesn't change the cards that link the old id.
+
+## Cards and lore
+
+A card links pages with an optional `lore` field
+([card-format.md](card-format.md)):
+
+```toml
+lore = ["characters/keiga", "places/kamigawa"]
+```
+
+(also `lore = "world"`; `lore/` and `.md` may be written too). The card's
+sidebar has a **Lore** section listing the pages it links (click to open)
+and two agent actions: **Write flavor text from the lore** and **Link to
+lore**.
+
+Lint (info) `lore-speaker-missing`: the card's flavor text quotes someone
+(its last line is `—Name`, or `—Name, title`, a proper name) and no lore
+page is about them (none of the page's names holds the speaker's name or
+the other way round). It shows only once the set has a `lore/` folder.
+
+## The agent and lore
+
+Every message to the agent carries a compact digest of the lore
+(`card::lore::digest`): a line per page, `id: title — first line`, at most
+4,000 characters (then "… and N more pages"), and in full (at most 12,000
+characters, 6,000 a page) the pages linked to the open card and the open
+lore page, as its editor has it. Two actions write pages
+([agent.md](agent.md#the-protocol)):
+
+```json
+{"type": "create_lore", "path": "characters/keiga.md", "markdown": "# Keiga, the Tide Star\n…"}
+{"type": "update_lore", "path": "world.md", "markdown": "<the whole new page>"}
+```
+
+The path must be a Markdown file inside `lore/` (`characters/keiga`,
+`characters/keiga.md` and `lore/characters/keiga.md` are the same;
+anything with `..`, an absolute path, a hidden part or another extension
+is refused, `card::lore::checked_path`); `create_lore` only makes a page
+that doesn't exist. A reply writes at most 12 pages. With Settings ▸ Agent
+▸ Agent changes on **Review first** (the default), each page waits in the
+review list under the answer as its own item, ¶ and its title, with its
+changed lines (`+ line` / `− line`, the first eight; a new page's first
+lines), to Accept or Reject ([agent.md](agent.md#reviewing-changes)).
+Written (accepted, or at once with **Apply directly**), each page is a chip
+(*Created* with its line count, *Updated* with `+12 −3 lines`), the first
+one written opens, and **Undo this reply** takes them back (a created page
+goes to the archive). The agent links cards with `set_fields` and a JSON
+array: `{"lore": ["characters/keiga"]}`.
+
+Quick actions:
+
+| Where | Action | What it asks |
+| --- | --- | --- |
+| A lore page's sidebar, palette "Lore: …" | Expand this page | Fill in the page, keeping what it says |
+| | Suggest related characters/places | Ideas, with pages for the best two or three, linked from this page |
+| | Check consistency with the cards | What contradicts the page or should mention it |
+| Set ▸ Draft Lore from the Cards (Agent) | Draft the set's lore | `world.md`, factions, characters, places and `story.md` from the cards' names, types, flavor and art prompts, and links on the cards |
+| A card's sidebar, palette "Agent: …" | Write flavor text from the lore | A quote or line drawn from the lore, and a link to its page |
+| | Link to lore | The card's `lore` field, with short pages for what has none |
+
+## Search
+
+The file tree's search matches lore pages by their name and their text;
+`lore:` keeps it to `lore/` (`lore: dragon`).
+
+## Code
+
+`card::lore` (pages, ids, titles and names, checked paths, references,
+the lint, the digest, templates, the README), `card::markdown` (the
+Preview's reader), `app::card_tab::lore` and `card_tab::markdown_view`
+(the tab), `app::agent::lore` (the prompt's lore, the actions, the
+quick-action prompts), `app::workspace::lore` (New Lore Page…, the
+actions, writing pages).

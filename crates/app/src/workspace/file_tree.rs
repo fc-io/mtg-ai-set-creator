@@ -1,6 +1,6 @@
 //! The file tree in the left dock, and managing cards from it: a filter
 //! box over every file (what it matches: [`super::tree_filter`]), "+" on
-//! the card folder,
+//! the card folder (and on `lore/`, New Lore Page…, [`super::lore`]),
 //! and on each card (hover buttons, or a right-click menu) Duplicate,
 //! Rename (the file) and Delete (to the set's archive, [`super::archive`]). Other
 //! files get Delete too, and art and part files Rename
@@ -27,6 +27,7 @@ fn file_icon(path: &Path, is_dir: bool, open: bool) -> &'static str {
     match path.extension().and_then(|e| e.to_str()) {
         Some("toml") if files::is_card_file(path) => "▤",
         Some("toml") => "⚙",
+        Some("md" | "markdown") => "¶",
         Some("png" | "jpg" | "jpeg" | "webp" | "gif" | "svg") => "◩",
         _ => "·",
     }
@@ -200,6 +201,7 @@ impl Workspace {
         let root = self.root(cx);
         let set_file = root.join(files::SET_FILE);
         let cards_dir = card::folders::cards_dir(&root);
+        let lore_dir = card::folders::lore_dir(&root);
         // The overview shows as `set.toml` in the tree.
         let active_path = self.active_item().map(|tab| match tab {
             TabItem::Overview(_) => set_file.clone(),
@@ -242,8 +244,10 @@ impl Workspace {
                 let is_set_file = path == set_file;
                 let is_card = !is_dir && files::is_card_file(&path);
                 let is_cards_dir = path == cards_dir;
+                let is_lore_dir = path == lore_dir;
                 let deletable = !is_dir && !is_card && file_delete::can_delete(&root, &path);
-                let renamable = deletable && file_delete::is_art_or_part(&root, &path);
+                let renamable = deletable
+                    && (file_delete::is_art_or_part(&root, &path) || card::lore::is_page(&root, &path));
                 let renaming = self
                     .renaming
                     .as_ref()
@@ -351,6 +355,16 @@ impl Workspace {
                                 })),
                         )
                     })
+                    .when(is_lore_dir, |el| {
+                        el.child(
+                            icon_button(("tree-new-lore", ix), "+")
+                                .text_color(colors.text_muted)
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    cx.stop_propagation();
+                                    this.new_lore_page(window, cx)
+                                })),
+                        )
+                    })
                     .when(is_card, |el| {
                         let (dup, ren, del) = (path.clone(), path.clone(), path.clone());
                         // Over the end of the name, shown on hover.
@@ -422,7 +436,7 @@ impl Workspace {
                                 ))),
                         )
                     });
-                if !(is_card || is_cards_dir || deletable) {
+                if !(is_card || is_cards_dir || is_lore_dir || deletable) {
                     return row.into_any_element();
                 }
                 let workspace = workspace.clone();
@@ -436,6 +450,9 @@ impl Workspace {
                                 .ok();
                         })
                     };
+                    if is_lore_dir {
+                        return menu.item(item("New Lore Page…", |this, _, window, cx| this.new_lore_page(window, cx)));
+                    }
                     if deletable {
                         let menu = if renamable { menu.item(item("Rename…", Workspace::start_rename)) } else { menu };
                         return menu.item(item("Move to Archive", Workspace::delete_file));

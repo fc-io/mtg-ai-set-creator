@@ -108,9 +108,15 @@ impl Workspace {
             // Every card's image changes.
             self.warm_card_images(window, cx);
         }
+        // Cards and lore pages refer to each other ([`card::lore`]).
+        let lore_dir = card::folders::lore_dir(&root);
+        let lore = paths.iter().any(|path| path.starts_with(&lore_dir) || files::is_card_file(path));
         for tab in self.all_items() {
             match tab {
                 TabItem::Card(tab) => tab.update(cx, |tab, cx| {
+                    if lore {
+                        tab.refresh_lore(cx);
+                    }
                     // Every tab, not only those named: an event can name a
                     // folder (a whole `card/` moved away) or come late.
                     tab.reload_from_disk(window, cx);

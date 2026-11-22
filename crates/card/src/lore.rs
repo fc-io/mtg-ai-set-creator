@@ -1,0 +1,468 @@
+//! A set's lore: free-form Markdown pages in `lore/` (`docs/lore.md`)
+//! about its world, factions, characters, places and story. A page's id
+//! is its path inside `lore/` without `.md` (`characters/keiga`); cards
+//! link to pages with `lore = ["characters/keiga"]`, and a page is also
+//! referenced by a card that mentions one of its names ([`Page::names`])
+//! in its name, rules or flavor text.
+//!
+//! Here: the pages on disk ([`pages`]), paths the agent may write
+//! ([`checked_path`]), the starter README and the New Lore Page templates
+//! ([`Template`]), references both ways ([`references`], [`linked`]), the
+//! lint about a quoted character without a page ([`lints`]) and the
+//! compact digest the agent's prompt carries ([`digest`]).
+
+use std::path::{Path, PathBuf};
+
+use anyhow::bail;
+
+use crate::Card;
+use crate::folders::{LORE_DIR, lore_dir};
+use crate::lint::{Lint, Severity};
+
+/// The starter `lore/README.md` a new set gets.
+pub const README: &str = "# Lore\n\nThis folder holds the set's lore: Markdown pages about its world, written by you \
+or with the agent. Nothing here is required and any layout works; subfolders are fine. A layout that works well:\n\n\
+- `world.md`: the plane, its history and what makes it different\n\
+- `factions/*.md`: one page per faction, guild or tribe\n\
+- `characters/*.md`: one page per character\n\
+- `places/*.md`: one page per place\n\
+- `timeline.md`: what happened when\n\
+- `story.md`: the set's storyline, beat by beat\n\n\
+A page's first `# Heading` is its title. A line `Also known as: A, B` gives it other names. Cards link to pages \
+with `lore = [\"characters/keiga\"]` (the path inside `lore/`, without `.md`); a page lists the cards that link \
+to it or mention one of its names. Use Set ▸ New Lore Page… for a page from a template.\n";
+
+/// The New Lore Page… templates.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Template {
+    Character,
+    Faction,
+    Place,
+    Event,
+    Blank,
+}
+
+impl Template {
+    pub const ALL: [Template; 5] =
+        [Template::Character, Template::Faction, Template::Place, Template::Event, Template::Blank];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Template::Character => "Character",
+            Template::Faction => "Faction",
+            Template::Place => "Place",
+            Template::Event => "Event",
+            Template::Blank => "Blank",
+        }
+    }
+
+    /// The folder in `lore/` its pages go in.
+    pub fn folder(self) -> &'static str {
+        match self {
+            Template::Character => "characters",
+            Template::Faction => "factions",
+            Template::Place => "places",
+            Template::Event => "events",
+            Template::Blank => "",
+        }
+    }
+
+    /// A new page's text, titled `title`.
+    pub fn text(self, title: &str) -> String {
+        let body = match self {
+            Template::Character => {
+                "Also known as: \n\n**Role:** \n**Faction:** \n**Home:** \n\n## Who they are\n\n\n## What they want\n\n\n## \
+                 Voice\n\nHow they speak, for flavor text quotes.\n\n## In the set\n\nThe cards they appear on or \
+                 are quoted in.\n"
+            }
+            Template::Faction => {
+                "**Colours:** \n**Leader:** \n**Seat:** \n\n## Ideals\n\n\n## Members\n\n- \n\n## Rivals and \
+                 allies\n\n\n## Mechanics\n\nWhat the faction does on the cards (its draft archetype).\n"
+            }
+            Template::Place => {
+                "**Region:** \n**Who lives here:** \n\n## What it looks like\n\nFor art prompts: light, colours, \
+                 architecture, weather.\n\n## History\n\n\n## In the set\n\n\n"
+            }
+            Template::Event => {
+                "**When:** \n**Where:** \n**Who:** \n\n## What happened\n\n\n## Why it matters\n\n\n## Cards \
+                 that show it\n\n\n"
+            }
+            Template::Blank => "\n",
+        };
+        format!("# {title}\n\n{body}")
+    }
+
+    /// Where a new page from this template goes: `lore/<folder>/new-<kind>.md`,
+    /// numbered past any file already there.
+    pub fn new_path(self, root: &Path) -> PathBuf {
+        let dir = lore_dir(root).join(self.folder());
+        let stem = match self {
+            Template::Blank => "new-page".to_string(),
+            other => format!("new-{}", other.label().to_lowercase()),
+        };
+        let mut path = dir.join(format!("{stem}.md"));
+        let mut n = 2;
+        while path.exists() {
+            path = dir.join(format!("{stem}-{n}.md"));
+            n += 1;
+        }
+        path
+    }
+
+    /// A new page's title.
+    pub fn title(self) -> String {
+        match self {
+            Template::Blank => "New Page".into(),
+            other => format!("New {}", other.label()),
+        }
+    }
+}
+
+/// Writes `lore/README.md` if the set has no `lore/` folder yet; the
+/// files written.
+pub fn init(root: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let dir = lore_dir(root);
+    if dir.exists() {
+        return Ok(Vec::new());
+    }
+    let readme = dir.join("README.md");
+    crate::project::atomic_write(&readme, README)?;
+    Ok(vec![dir, readme])
+}
+
+/// One page of lore, as read from disk.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Page {
+    pub path: PathBuf,
+    /// The path inside `lore/` without `.md`: `characters/keiga`.
+    pub id: String,
+    /// The first `# ` heading, else the file's name.
+    pub title: String,
+    pub text: String,
+}
+
+impl Page {
+    pub fn new(path: PathBuf, id: String, text: String) -> Page {
+        let title = text
+            .lines()
+            .find_map(|line| line.trim().strip_prefix("# ").map(|t| t.trim().to_string()))
+            .filter(|t| !t.is_empty())
+            .unwrap_or_else(|| humanize(id.rsplit('/').next().unwrap_or(&id)));
+        Page { path, id, title, text }
+    }
+
+    /// The names cards mention it by: its title, the title before a comma
+    /// ("Keiga, the Tide Star" → "Keiga"), its file name as words and the
+    /// names after `Also known as:`. Names under three letters are left out.
+    pub fn names(&self) -> Vec<String> {
+        let mut names = vec![self.title.clone()];
+        if let Some((first, _)) = self.title.split_once(',') {
+            names.push(first.trim().to_string());
+        }
+        names.push(humanize(self.id.rsplit('/').next().unwrap_or(&self.id)));
+        for line in self.text.lines() {
+            let line = line.trim().trim_start_matches(['*', '_']);
+            let lower = line.to_lowercase();
+            if let Some(rest) = lower.strip_prefix("also known as") {
+                let rest = &line[line.len() - rest.len()..];
+                let rest = rest.trim_start_matches(['*', '_', ':', ' ']);
+                names.extend(rest.split([',', ';']).map(|name| name.trim().trim_matches(['*', '_']).to_string()));
+            }
+        }
+        let mut out: Vec<String> = Vec::new();
+        for name in names {
+            if name.chars().count() >= 3 && !out.iter().any(|seen| seen.eq_ignore_ascii_case(&name)) {
+                out.push(name);
+            }
+        }
+        out
+    }
+
+    /// The first line of text after the title, for the digest.
+    pub fn summary(&self) -> String {
+        self.text
+            .lines()
+            .map(str::trim)
+            .find(|line| {
+                !line.is_empty() && !line.starts_with('#') && !line.to_lowercase().starts_with("also known as")
+            })
+            .unwrap_or_default()
+            .to_string()
+    }
+
+    /// Whether it is the folder's `README.md`.
+    pub fn is_readme(&self) -> bool {
+        self.id.eq_ignore_ascii_case("readme")
+    }
+}
+
+/// `keiga_tide-star` → `Keiga Tide Star`.
+fn humanize(stem: &str) -> String {
+    stem.split(['-', '_', ' '])
+        .filter(|word| !word.is_empty())
+        .map(|word| {
+            let mut chars = word.chars();
+            chars.next().map(|c| c.to_uppercase().collect::<String>() + chars.as_str()).unwrap_or_default()
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Whether `path` is a lore page: a `.md` file under the set's `lore/`.
+pub fn is_page(root: &Path, path: &Path) -> bool {
+    path.starts_with(lore_dir(root)) && has_md_extension(path)
+}
+
+fn has_md_extension(path: &Path) -> bool {
+    path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("md") || ext.eq_ignore_ascii_case("markdown"))
+}
+
+/// The page id of the file at `path`: its path inside `lore/` without the
+/// extension, `/`-separated.
+pub fn page_id(root: &Path, path: &Path) -> Option<String> {
+    let rel = path.strip_prefix(lore_dir(root)).ok()?;
+    let rel = rel.with_extension("");
+    let parts: Vec<String> = rel.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
+    (!parts.is_empty()).then(|| parts.join("/"))
+}
+
+/// Every page under `lore/` (subfolders too, hidden files left out),
+/// sorted by id.
+pub fn pages(root: &Path) -> Vec<Page> {
+    fn walk(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
+        if depth > 6 {
+            return;
+        }
+        for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if entry.file_name().to_string_lossy().starts_with('.') {
+                continue;
+            }
+            if path.is_dir() {
+                walk(&path, depth + 1, out);
+            } else if has_md_extension(&path) {
+                out.push(path);
+            }
+        }
+    }
+    let mut paths = Vec::new();
+    walk(&lore_dir(root), 0, &mut paths);
+    let mut pages: Vec<Page> = paths
+        .into_iter()
+        .filter_map(|path| {
+            let text = std::fs::read_to_string(&path).ok()?;
+            let id = page_id(root, &path)?;
+            Some(Page::new(path, id, text))
+        })
+        .collect();
+    pages.sort_by(|a, b| a.id.cmp(&b.id));
+    pages
+}
+
+/// The file a lore path names, checked: `characters/keiga`,
+/// `characters/keiga.md` and `lore/characters/keiga.md` all name
+/// `<root>/lore/characters/keiga.md`. A path that leaves `lore/` (`..`,
+/// an absolute path), has a hidden part or another extension is refused.
+pub fn checked_path(root: &Path, path: &str) -> anyhow::Result<PathBuf> {
+    let trimmed = path.trim().replace('\\', "/");
+    let rel = trimmed.strip_prefix(&format!("{LORE_DIR}/")).unwrap_or(&trimmed);
+    if rel.is_empty() || trimmed.starts_with('/') || rel.contains(':') {
+        bail!("“{path}” isn't a path inside lore/");
+    }
+    let parts: Vec<&str> = rel.split('/').collect();
+    if parts.iter().any(|part| part.is_empty() || part.starts_with('.') || *part == "..") {
+        bail!("“{path}” isn't a path inside lore/");
+    }
+    let file = Path::new(rel);
+    let rel = match file.extension().map(|ext| ext.to_string_lossy().to_lowercase()) {
+        Some(ext) if ext == "md" => rel.to_string(),
+        None => format!("{rel}.md"),
+        Some(_) => bail!("“{path}” isn't a Markdown (.md) file"),
+    };
+    Ok(lore_dir(root).join(rel))
+}
+
+/// Why a card refers to a page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Reference {
+    /// The card lists the page in its `lore` field.
+    Linked,
+    /// The card's name, rules or flavor text mentions one of the page's names.
+    Mentioned,
+}
+
+/// The page a card's `lore` entry names, if it is among `pages`:
+/// `characters/keiga`, with or without `lore/` and `.md`.
+pub fn resolve<'a>(entry: &str, pages: &'a [Page]) -> Option<&'a Page> {
+    let entry = entry.trim().replace('\\', "/");
+    let entry = entry.strip_prefix(&format!("{LORE_DIR}/")).unwrap_or(&entry);
+    let entry = entry.strip_suffix(".md").unwrap_or(entry);
+    pages.iter().find(|page| page.id.eq_ignore_ascii_case(entry))
+}
+
+/// The pages `card` links to in its `lore` field that exist, in its order.
+pub fn linked<'a>(card: &Card, pages: &'a [Page]) -> Vec<&'a Page> {
+    let mut out: Vec<&Page> = Vec::new();
+    for page in card.lore.iter().filter_map(|entry| resolve(entry, pages)) {
+        if !out.iter().any(|seen| seen.id == page.id) {
+            out.push(page);
+        }
+    }
+    out
+}
+
+/// The card's text that can mention a page: its faces' names, rules and
+/// flavor text.
+fn card_text(card: &Card) -> String {
+    let mut text = String::new();
+    for face in (0..card.face_count()).filter_map(|ix| card.face(ix)) {
+        for field in [Some(&face.name), face.rules_text.as_ref(), face.flavor_text.as_ref()].into_iter().flatten() {
+            text.push_str(field);
+            text.push('\n');
+        }
+    }
+    text
+}
+
+/// Whether `haystack` holds `needle` as whole words, ignoring case.
+pub fn mentions(haystack: &str, needle: &str) -> bool {
+    let (haystack, needle) = (haystack.to_lowercase(), needle.trim().to_lowercase());
+    if needle.is_empty() {
+        return false;
+    }
+    let mut from = 0;
+    while let Some(found) = haystack[from..].find(&needle) {
+        let start = from + found;
+        let end = start + needle.len();
+        let before = haystack[..start].chars().next_back();
+        let after = haystack[end..].chars().next();
+        if before.is_none_or(|c| !c.is_alphanumeric()) && after.is_none_or(|c| !c.is_alphanumeric()) {
+            return true;
+        }
+        from = start + needle.chars().next().map_or(1, char::len_utf8);
+    }
+    false
+}
+
+/// The cards that refer to `page`, linked ones first, then by name.
+pub fn references<'a>(
+    page: &Page,
+    pages: &[Page],
+    cards: &'a [(PathBuf, Card)],
+) -> Vec<(&'a Path, &'a Card, Reference)> {
+    let names = page.names();
+    let mut out: Vec<(&Path, &Card, Reference)> = cards
+        .iter()
+        .filter_map(|(path, card)| {
+            if card.lore.iter().any(|entry| resolve(entry, pages).is_some_and(|linked| linked.id == page.id)) {
+                return Some((path.as_path(), card, Reference::Linked));
+            }
+            let text = card_text(card);
+            names.iter().any(|name| mentions(&text, name)).then_some((path.as_path(), card, Reference::Mentioned))
+        })
+        .collect();
+    out.sort_by(|a, b| a.2.cmp(&b.2).then_with(|| a.1.name.cmp(&b.1.name)));
+    out
+}
+
+/// Who a flavor text quotes: the name on its attribution line
+/// (`—Jace Beleren` or `—Tezzeret, to Jace`), when that is a proper
+/// name (at most four words, each capitalised: not "—Ancient proverb"
+/// or "—Observations of the Kami War").
+pub fn quoted_speaker(flavor: &str) -> Option<String> {
+    let line = flavor.lines().rev().map(str::trim).find(|line| !line.is_empty())?;
+    let rest = line.strip_prefix('—').or_else(|| line.strip_prefix("--")).or_else(|| line.strip_prefix('―'))?;
+    let name = rest.split(',').next()?.trim();
+    let words: Vec<&str> = name.split_whitespace().collect();
+    let small = ["of", "the", "de", "von", "van", "al", "ul"];
+    let proper = !words.is_empty()
+        && words.len() <= 4
+        && words[0].chars().next().is_some_and(char::is_uppercase)
+        && words.iter().all(|word| small.contains(word) || word.chars().next().is_some_and(char::is_uppercase));
+    proper.then(|| name.to_string())
+}
+
+/// Whether a page is about the person called `speaker`: one of its names
+/// holds the speaker's name as words, or the other way round.
+fn about(page: &Page, speaker: &str) -> bool {
+    page.names().iter().any(|name| mentions(name, speaker) || mentions(speaker, name))
+}
+
+/// Lints about the card's lore: a flavor text quoting a character the
+/// set's lore has no page for (only once the set has a `lore/` folder).
+pub fn lints(root: &Path, card: &Card, pages: &[Page]) -> Vec<Lint> {
+    if !lore_dir(root).is_dir() {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for face in (0..card.face_count()).filter_map(|ix| card.face(ix)) {
+        let Some(speaker) = face.flavor_text.as_deref().and_then(quoted_speaker) else { continue };
+        if pages.iter().any(|page| about(page, &speaker)) {
+            continue;
+        }
+        out.push(Lint {
+            id: "lore-speaker-missing",
+            severity: Severity::Info,
+            message: format!("The flavor text quotes {speaker}, who has no lore page (lore/characters/)"),
+            fix: None,
+        });
+    }
+    out
+}
+
+/// The most characters of the digest's page list.
+pub const DIGEST_CHARS: usize = 4000;
+/// The most characters of one page's line in the list.
+const SUMMARY_CHARS: usize = 140;
+/// The most characters of the pages given in full, and of each.
+pub const FULL_CHARS: usize = 12000;
+const PAGE_CHARS: usize = 6000;
+
+/// The lore for the agent's prompt: a line per page (id, title, first
+/// line), at most [`DIGEST_CHARS`], then the whole text of the `full`
+/// pages (by id), at most [`FULL_CHARS`]. Empty when there are no pages
+/// but the README.
+pub fn digest(pages: &[Page], full: &[String]) -> String {
+    use std::fmt::Write as _;
+    let listed: Vec<&Page> = pages.iter().filter(|page| !page.is_readme()).collect();
+    if listed.is_empty() {
+        return String::new();
+    }
+    let mut out = String::new();
+    let mut left = 0;
+    for (ix, page) in listed.iter().enumerate() {
+        let line = format!("- {}: {} — {}\n", page.id, page.title, cut(&page.summary(), SUMMARY_CHARS));
+        if out.len() + line.len() > DIGEST_CHARS {
+            left = listed.len() - ix;
+            break;
+        }
+        out.push_str(&line);
+    }
+    if left > 0 {
+        let _ = writeln!(out, "- … and {left} more pages");
+    }
+    let mut budget = FULL_CHARS;
+    for id in full {
+        let Some(page) = pages.iter().find(|page| &page.id == id) else { continue };
+        if budget == 0 {
+            break;
+        }
+        let text = cut(page.text.trim(), PAGE_CHARS.min(budget));
+        budget = budget.saturating_sub(text.len());
+        let _ = write!(out, "\n## lore/{}.md (in full)\n{}\n", page.id, text);
+    }
+    out
+}
+
+fn cut(text: &str, max: usize) -> String {
+    if text.chars().count() <= max {
+        return text.to_string();
+    }
+    let mut cut: String = text.chars().take(max).collect();
+    cut.push('…');
+    cut
+}
+
+#[cfg(test)]
+#[path = "lore_tests.rs"]
+mod tests;

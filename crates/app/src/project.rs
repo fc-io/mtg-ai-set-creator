@@ -93,7 +93,8 @@ pub fn set_code(name: &str) -> String {
 }
 
 /// Makes `dir` a set project: `set.toml` (named `name`, or after the
-/// folder), `card/`, `card art/` and the default card
+/// folder), `card/`, `card art/`, `lore/` with its README
+/// ([`card::lore::README`]) and the default card
 /// template in `template/`, for the user to change. Files already there are kept.
 /// Returns the files and folders it made.
 pub fn init(dir: &Path, name: Option<&str>, code: Option<&str>) -> anyhow::Result<Vec<PathBuf>> {
@@ -116,6 +117,7 @@ pub fn init(dir: &Path, name: Option<&str>, code: Option<&str>) -> anyhow::Resul
             made.push(path);
         }
     }
+    made.extend(card::lore::init(dir)?);
     made.extend(eject_template(dir)?);
     Ok(made)
 }
@@ -159,6 +161,7 @@ mod tests {
         let set = card::project::load_set(&root).unwrap();
         assert_eq!((set.name.as_str(), set.code.as_str()), ("Glass Kingdoms", "GK"));
         assert!(root.join("card").is_dir() && root.join("card art").is_dir());
+        assert!(root.join("lore/README.md").is_file());
         assert!(!root.join("print").exists(), "no print run until Print… asks");
         assert!(root.join("template/template.toml").is_file());
         assert!(root.join("template/frames/r/frame.png").is_file());

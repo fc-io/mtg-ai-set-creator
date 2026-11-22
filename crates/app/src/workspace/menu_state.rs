@@ -46,6 +46,7 @@ impl Workspace {
             conflicts: self.sync.status.conflicts > 0,
             has_runs: self.menu_facts.has_runs,
             sample_copy: self.menu_facts.sample_copy,
+            lore_page: tab.is_some_and(|tab| card::lore::is_page(&self.root(cx), tab.path())),
         }
     }
 

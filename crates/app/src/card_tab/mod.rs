@@ -25,6 +25,8 @@ mod editor;
 mod fit;
 mod history_view;
 mod lints;
+mod lore;
+mod markdown_view;
 pub mod overlay;
 pub mod rotation;
 mod run_config;
@@ -125,6 +127,8 @@ pub struct CardTab {
     sheet_zoom: sheet_zoom::SheetZoom,
     /// The file's versions in the set's history ([`history_view`]).
     history: history_view::HistoryState,
+    /// A card's linked lore pages, a lore page's referencing cards ([`lore`]).
+    lore: lore::LoreState,
     /// The file's text as last read or written.
     disk_text: String,
     /// The file was deleted outside the app: the tab keeps its text but
@@ -166,6 +170,9 @@ impl CardTab {
         ];
         // Cards and print runs open on their own view, other TOML as TOML.
         let is_card = project::is_card_file(&path) || card::print_run::is_print_file(&path);
+        // Markdown opens on its Preview, unless there is nothing to show yet.
+        let is_markdown = path.extension().is_some_and(|ext| ext == "md" || ext == "markdown");
+        let preview = is_card || (is_markdown && !text.trim().is_empty());
         let sheet_zoom = sheet_zoom::recall(&path, cx);
         let mut tab = Self {
             path,
@@ -178,7 +185,7 @@ impl CardTab {
             art_face: 0,
             preview_task: None,
             parse_error: None,
-            view: if is_card { CardView::Preview } else { CardView::Toml },
+            view: if preview { CardView::Preview } else { CardView::Toml },
             art_versions: Vec::new(),
             art_lints: Vec::new(),
             pending_art: Vec::new(),
@@ -193,6 +200,7 @@ impl CardTab {
             sheet: Default::default(),
             sheet_zoom,
             history: Default::default(),
+            lore: Default::default(),
             disk_text: text.clone(),
             deleted: false,
             save: SaveState::Saved,
@@ -206,6 +214,7 @@ impl CardTab {
         tab.parse(&text);
         tab.preview_card = tab.card.clone();
         tab.refresh_art_versions(cx);
+        tab.refresh_lore(cx);
         tab
     }
 
@@ -273,7 +282,9 @@ impl CardTab {
         let view = match self.view {
             CardView::Preview if self.is_run() => CardView::Sheet,
             CardView::Preview | CardView::Sheet | CardView::Configure => CardView::Toml,
-            CardView::Toml | CardView::History if self.is_card() || self.is_run() => CardView::Preview,
+            CardView::Toml | CardView::History if self.is_card() || self.is_run() || self.is_markdown() => {
+                CardView::Preview
+            }
             CardView::Toml | CardView::History => CardView::Toml,
         };
         self.set_view(view, window, cx);
@@ -336,6 +347,7 @@ impl CardTab {
                 this.update(cx, |this, cx| {
                     this.preview_task = None;
                     this.preview_card = this.card.clone();
+                    this.refresh_lore(cx);
                     cx.notify();
                 })
                 .ok();
@@ -685,6 +697,7 @@ impl Render for CardTab {
         }
         let content = match self.view {
             CardView::Preview if self.is_run() => self.render_run_list(window, cx),
+            CardView::Preview if self.is_markdown() => self.render_markdown(cx),
             CardView::Preview => self.render_preview(window, cx),
             CardView::Sheet => self.render_run_preview(window, cx),
             CardView::Toml => render_code_editor(&self.editor, self.read_only, cx).into_any_element(),
@@ -729,7 +742,11 @@ impl Render for CardTab {
                             },
                             cx,
                         ))
-                        .child(self.render_sidebar(cx))
+                        .child(if self.is_card() {
+                            self.render_sidebar(cx).into_any_element()
+                        } else {
+                            self.render_lore_sidebar(cx).into_any_element()
+                        })
                     }),
             )
     }

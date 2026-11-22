@@ -128,6 +128,7 @@ impl AgentPanel {
             ReviewKind::Create => ("+", "New card"),
             ReviewKind::Update => ("✎", "Update"),
             ReviewKind::Art => ("✦", "Art"),
+            ReviewKind::Lore => ("¶", "Lore"),
         };
         let id = ix * 100 + i;
         let decided = match item.status {
@@ -222,7 +223,12 @@ fn change_line(change: &FieldChange, kind: ReviewKind, cx: &App) -> Div {
         };
         el.min_w_0().text_color(color)
     };
-    let label = div().flex_none().text_color(colors.text_placeholder).child(format!("{}:", change.field));
+    // A lore page's lines are `+ line` / `− line`.
+    let label = match kind {
+        ReviewKind::Lore => change.field.clone(),
+        _ => format!("{}:", change.field),
+    };
+    let label = div().flex_none().text_color(colors.text_placeholder).child(label);
     let row = div().flex().flex_row().items_start().gap_1().pl_2().w_full().child(label);
     if kind == ReviewKind::Create || change.before.is_none() {
         return row.child(text_line(value(&change.after), colors.text).flex_1());

@@ -33,7 +33,9 @@ actions wait in a review list under the answer (`agent/review.rs`,
   values up to about 220 characters;
 - a new card: all its fields;
 - art: "✦ Generate n art images" (on its own item, or on the card's
-  update when the answer changes it too).
+  update when the answer changes it too);
+- a lore page (¶, made or rewritten): its title and changed lines, `+ line`
+  / `− line`, the first eight ([lore.md](lore.md#the-agent-and-lore)).
 
 Each item has **Accept** and **Reject**; with more than one pending,
 **✓ Accept all** and **✕ Reject all** head the list. Accepting writes the
@@ -187,7 +189,9 @@ Every LLM backend shares two modules, so they behave the same:
   against them (`card::design::gap_summary`, e.g. "Red common: 1 of 4
   (need 3)", "Instants: 2 of 7"), the open card's full TOML and its lints
   (`card::lint`, one line each with its fix), the last dozen messages of
-  the thread, and the new message. The card tab's "Fix lint issues" and
+  the thread, a digest of the set's lore with the pages linked to the
+  open card (or the open lore page) in full ([lore.md](lore.md#the-agent-and-lore),
+  `agent/lore.rs`), and the new message. The card tab's "Fix lint issues" and
   the overview's "✦ Fill skeleton gaps" (up to five cards for the biggest
   gaps, with the goals) are prompts that lean on these.
 - `agent/actions.rs` — what the model's answer means. The answer is plain
@@ -201,7 +205,9 @@ Every LLM backend shares two modules, so they behave the same:
     {"type": "set_fields",  "filename": "serra_angel.toml", "fields": {"flavor_text": "…"}},
     {"type": "set_fields",  "filename": "delver_of_secrets.toml", "face": 2, "fields": {"flavor_text": "…"}},
     {"type": "open",        "filename": "serra_angel.toml"},
-    {"type": "generate_art", "filename": "serra_angel.toml", "n": 1}
+    {"type": "generate_art", "filename": "serra_angel.toml", "n": 1},
+    {"type": "create_lore", "path": "characters/keiga.md", "markdown": "# Keiga…"},
+    {"type": "update_lore", "path": "world.md", "markdown": "<the whole page>"}
   ]}
   ```
   ````
@@ -230,6 +236,15 @@ Every LLM backend shares two modules, so they behave the same:
 
 Several actions on one file (a `set_fields` per face, say) make one
 update: each builds on the one before, and the chip lists every change.
+
+`create_lore` and `update_lore` write a Markdown page inside `lore/`
+(checked with `card::lore::checked_path`: nothing outside `lore/`, only
+`.md`; `create_lore` only for a page that doesn't exist), at most 12 pages
+a reply (`agent::lore::MAX_LORE_WRITES`); two writes to one page make one.
+Their chips say *Created* (with the line count) or *Updated* (`+12 −3
+lines`), and Undo takes them back ([lore.md](lore.md#the-agent-and-lore)).
+`set_fields` writes a JSON array of strings as a TOML array (a card's
+`lore`, `archetype`).
 
 `generate_art` asks the art backend for 1 to 4 new versions of an
 existing card's art (at most 8 images per reply, `MAX_ART_IMAGES`); see

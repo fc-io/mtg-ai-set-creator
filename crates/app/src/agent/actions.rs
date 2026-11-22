@@ -62,7 +62,7 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
             }
         }
     }
-    let (mut writes, mut images) = (0, 0);
+    let (mut writes, mut images, mut lore_writes) = (0, 0, 0);
     let mut edits = Edits::new();
     for action in &actions {
         match parse_action(context, &edits, action) {
@@ -73,6 +73,17 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
                     edits.insert(path.clone(), text.clone());
                     let earlier = reply.actions.iter_mut().find_map(|earlier| match earlier {
                         AgentAction::UpdateCard { path: earlier, text } if earlier == path => Some(text),
+                        _ => None,
+                    });
+                    if let Some(earlier) = earlier {
+                        *earlier = text.clone();
+                        continue;
+                    }
+                }
+                // A later write to the same lore page replaces the earlier.
+                if let AgentAction::WriteLore { path, text } = &action {
+                    let earlier = reply.actions.iter_mut().find_map(|earlier| match earlier {
+                        AgentAction::WriteLore { path: earlier, text } if earlier == path => Some(text),
                         _ => None,
                     });
                     if let Some(earlier) = earlier {
@@ -100,6 +111,18 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
                             continue;
                         }
                         images += n;
+                    }
+                    AgentAction::WriteLore { .. } => {
+                        lore_writes += 1;
+                        if lore_writes > super::lore::MAX_LORE_WRITES {
+                            if lore_writes == super::lore::MAX_LORE_WRITES + 1 {
+                                reply.errors.push(format!(
+                                    "The agent asked for more than {} lore pages in one reply; the rest weren't written",
+                                    super::lore::MAX_LORE_WRITES
+                                ));
+                            }
+                            continue;
+                        }
                     }
                     AgentAction::Open(_) => {}
                 }
@@ -181,6 +204,20 @@ fn parse_action(context: &AgentContext, edits: &Edits, action: &Value) -> anyhow
                 current.parse().with_context(|| format!("{filename} doesn't parse now, so it can't be edited"))?;
             let table = card::face_edit::table_mut(&mut doc, face)?;
             for (key, value) in fields {
+                // A list of strings (`lore`, `archetype`) is a TOML array.
+                if let Value::Array(items) = value
+                    && items.iter().all(Value::is_string)
+                {
+                    let array: toml_edit::Array = items.iter().filter_map(Value::as_str).collect();
+                    match array.is_empty() {
+                        true => table.remove(key),
+                        false => {
+                            card::face_edit::set_value(table, key, array);
+                            None
+                        }
+                    };
+                    continue;
+                }
                 let value = match value {
                     Value::String(text) => text.clone(),
                     Value::Null => String::new(),
@@ -197,6 +234,7 @@ fn parse_action(context: &AgentContext, edits: &Edits, action: &Value) -> anyhow
             Ok(changed(context, edits, path, text))
         }
         "open" => Ok(Some(AgentAction::Open(card_path(context, filename)?))),
+        "create_lore" | "update_lore" => super::lore::parse_action(context, kind, action),
         "generate_art" => {
             let path = card_path(context, filename)?;
             let n = action.get("n").and_then(Value::as_u64).unwrap_or(1);

@@ -90,6 +90,10 @@ pub struct Card {
     /// A single string works too.
     #[serde(default, skip_serializing_if = "Vec::is_empty", deserialize_with = "one_or_many")]
     pub archetype: Vec<String>,
+    /// The lore pages the card is about, as paths inside `lore/` without
+    /// `.md`: `["characters/keiga"]` (`crate::lore`). A single string works too.
+    #[serde(default, skip_serializing_if = "Vec::is_empty", deserialize_with = "one_or_many")]
+    pub lore: Vec<String>,
     /// The version of each per-card template part override shown
     /// (`[parts] landsymbol = 2`); a part left out shows its lowest
     /// version (`card_parts`, `docs/templates.md`).

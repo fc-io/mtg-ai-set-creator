@@ -113,16 +113,27 @@ impl CardTab {
     pub(super) fn render_toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
         let fit = ToolbarFit::for_width(self.width(), self.is_run());
-        let views = vec![
-            (if self.is_run() { "List" } else { "Preview" }, CardView::Preview, self.is_card() || self.is_run()),
-            ("Preview", CardView::Sheet, self.is_run()),
-            (
-                if self.path.extension().is_some_and(|ext| ext == "toml") { "TOML" } else { "Text" },
-                CardView::Toml,
-                true,
-            ),
-            ("History", CardView::History, true),
-        ];
+        // Markdown: Edit, Preview, History ([`super::markdown_view`]).
+        let views = if self.is_markdown() {
+            vec![
+                ("Edit", CardView::Toml, true),
+                // Left out like a card's print preview (the second slot).
+                ("Sheet", CardView::Sheet, false),
+                ("Preview", CardView::Preview, true),
+                ("History", CardView::History, true),
+            ]
+        } else {
+            vec![
+                (if self.is_run() { "List" } else { "Preview" }, CardView::Preview, self.is_card() || self.is_run()),
+                ("Preview", CardView::Sheet, self.is_run()),
+                (
+                    if self.path.extension().is_some_and(|ext| ext == "toml") { "TOML" } else { "Text" },
+                    CardView::Toml,
+                    true,
+                ),
+                ("History", CardView::History, true),
+            ]
+        };
         let view_menu = (fit == ToolbarFit::Tiny).then(|| self.render_view_menu(views.clone(), cx));
         let segment = |id: &'static str, label: &'static str, view: CardView, enabled: bool| {
             let selected = self.view == view;
@@ -227,9 +238,10 @@ impl CardTab {
                         }),
                 )
             })
-            .when(self.view == CardView::Preview && self.is_card(), |el| {
+            .when(self.view == CardView::Preview && (self.is_card() || self.is_lore(cx)), |el| {
                 let open = self.shows_sidebar(cx);
-                el.child(self.render_zoom_controls(fit, cx)).child(
+                let el = if self.is_card() { el.child(self.render_zoom_controls(fit, cx)) } else { el };
+                el.child(
                     div()
                         .id("toggle-sidebar")
                         .flex_none()
@@ -248,7 +260,11 @@ impl CardTab {
                             // Other card tabs show it or not too.
                             window.refresh();
                         }))
-                        .child(if fit == ToolbarFit::Full { "◨ Commands" } else { "◨" }),
+                        .child(match (fit, self.is_card()) {
+                            (ToolbarFit::Full, true) => "◨ Commands",
+                            (ToolbarFit::Full, false) => "◨ References",
+                            _ => "◨",
+                        }),
                 )
             })
             .child(

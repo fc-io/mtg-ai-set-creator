@@ -90,7 +90,7 @@ impl CardTab {
     /// and fits, or in a narrow pane after the toggle asked for it there.
     pub fn shows_sidebar(&self, cx: &App) -> bool {
         self.view == CardView::Preview
-            && self.is_card()
+            && (self.is_card() || self.is_lore(cx))
             && sidebar::is_open(cx)
             && (self.sidebar_fits(cx) || self.sidebar_forced)
     }

@@ -111,6 +111,8 @@ pub struct MenuState {
     pub has_runs: bool,
     /// A downloaded copy of the sample set exists (Reset Sample Set…).
     pub sample_copy: bool,
+    /// The active tab is a page of the set's lore (`docs/lore.md`).
+    pub lore_page: bool,
 }
 
 impl MenuState {
@@ -328,6 +330,17 @@ pub static COMMANDS: &[Command] = &[
     command("Set: Print…", When::Always, || Box::new(Print)).menu(PrintMenu, 40).separated().enabled_if(|s| s.has_runs),
     command("Set: Export to Cockatrice", When::Always, || Box::new(ExportCockatrice)).menu(PrintMenu, 50).separated(),
     command("Set: Export Card Images", When::Always, || Box::new(ExportCardImages)).menu(PrintMenu, 60),
+    // Lore (docs/lore.md)
+    command("Set: New Lore Page…", When::Always, || Box::new(NewLorePage)).menu(Set, 12).separated(),
+    command("Set: Draft the Set's Lore from Its Cards (Agent)", When::Always, || Box::new(DraftLore))
+        .menu(Set, 14)
+        .label("Draft Lore from the Cards (Agent)"),
+    command("Lore: Expand This Page (Agent)", When::Always, || Box::new(AgentExpandLorePage))
+        .enabled_if(|s| s.lore_page),
+    command("Lore: Suggest Related Characters and Places (Agent)", When::Always, || Box::new(AgentSuggestRelatedLore))
+        .enabled_if(|s| s.lore_page),
+    command("Lore: Check Consistency with the Cards (Agent)", When::Always, || Box::new(AgentCheckLoreConsistency))
+        .enabled_if(|s| s.lore_page),
     command("Set: Renumber Cards by Colour", When::Always, || Box::new(RenumberCards)),
     command("Set: Fill Skeleton Gaps (Agent)", When::Always, || Box::new(FillSkeletonGaps)),
     command("Set: Generate Art for Cards Without Art…", When::Always, || Box::new(GenerateMissingArt))
@@ -446,6 +459,8 @@ pub static COMMANDS: &[Command] = &[
     command("Agent: Suggest Art Prompt", When::Card, || Box::new(AgentSuggestArtPrompt)),
     command("Agent: Art Prompt + Art", When::Card, || Box::new(AgentArtPromptAndArt)),
     command("Agent: Make a Variant", When::Card, || Box::new(AgentMakeVariant)),
+    command("Agent: Write Flavor Text from the Lore", When::Card, || Box::new(AgentLoreFlavorText)),
+    command("Agent: Link Card to Lore", When::Card, || Box::new(AgentLinkToLore)),
     command("Agent: Focus Input", When::Always, || Box::new(FocusAgent)).menu(ViewMenu, 120).label("Focus Agent"),
     // View
     command("View: Command Palette…", When::MenuOnly, || Box::new(ToggleCommandPalette)).menu(ViewMenu, 10),

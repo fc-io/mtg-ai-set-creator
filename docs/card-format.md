@@ -11,6 +11,7 @@ my-set/
 ├── card art/         # images named after the cards (see "Art versions")
 ├── print runs/       # physical cards on sheets (docs/print-runs.md)
 ├── boosters/         # boosters collated from the print runs
+├── lore/             # Markdown about the set's world (docs/lore.md)
     ├── serra_angel.png
     └── Serra Angel – 2.png # another version of its art
 ```
@@ -99,6 +100,7 @@ toughness = "4"
 | `meld_with`, `melds_into` | — | A meld card's partner and the card the two meld into ([Meld cards](#meld-cards)). |
 | `[[faces]]` | The other faces | A double-faced card's back, a split card's right half, an adventure ([Layouts and faces](#layouts-and-faces)). |
 | `parts` | — | A table: which version of each per-card template part override to show, `[parts]` `landsymbol = 2`. Left out, a part shows its lowest version. The overrides are images in `template/cards/` named `<part>-<Card Name>[-N].<ext>`, matched to the card by name as art is ([templates.md](templates.md#per-card-overrides)). |
+| `lore` | — | The lore pages the card is about, as ids (paths inside `lore/` without `.md`): `["characters/keiga"]` or `"world"` ([lore.md](lore.md)). |
 | `archetype` | — | The draft archetypes the card is for, as colour pairs: `["WU"]` or `"WU"` ([set-format.md](set-format.md)). |
 
 Multi-line text can use TOML's multi-line strings:

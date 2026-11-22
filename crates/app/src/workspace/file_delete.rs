@@ -162,7 +162,12 @@ impl Workspace {
         if to_rel.starts_with(card_parts::PARTS_DIR) {
             card_render::invalidate_template(&root);
         }
+        // A lore page's tab follows it to its new name.
+        let reopen = card::lore::is_page(&root, &to) && self.card_tab_for(path, cx).is_some();
         self.close_path(path, window, cx);
+        if reopen {
+            self.open_path(to.clone(), window, cx);
+        }
         self.notice = Some(
             match updated {
                 0 => format!("Renamed to {}", file_name(&to)),

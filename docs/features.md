@@ -255,6 +255,24 @@ every subcommand in [cli.md](cli.md).
 
 ![The agent after designing a card](screenshots/agent.jpg)
 
+## Lore
+
+- Each set has a `lore/` folder of free-form Markdown about its world
+  (world, factions, characters, places, timeline, story; any layout), with
+  a README in new sets. Pages open in a tab with **Edit**, **Preview**
+  (rendered Markdown, links, the set's images) and **History**, and save
+  themselves. **Set ▸ New Lore Page…** (or **+** on `lore/` in the tree)
+  starts a page from a Character, Faction, Place, Event or Blank template.
+- Cards link pages with `lore = ["characters/keiga"]`; a page's sidebar
+  lists the cards that link it or name it, a card's sidebar its linked
+  pages, and a lint notes flavor text quoting someone without a page.
+- The agent reads a digest of the lore with every message, writes pages
+  (`create_lore`, `update_lore`; chips with Undo) and has lore quick
+  actions: expand a page, suggest related characters and places, check a
+  page against the cards, draft the set's lore from its cards, write
+  flavor text from the lore, link a card to lore. The tree's search covers
+  lore pages' text (`lore:`). Details: [lore.md](lore.md).
+
 ## Settings (`⌘,`)
 
 - A Settings tab, Zed-style: agent backend and models, art backend,

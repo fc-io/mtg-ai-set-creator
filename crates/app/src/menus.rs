@@ -344,6 +344,9 @@ Card
 Set
   Set Overview
   ---
+  New Lore Page…
+  Draft Lore from the Cards (Agent)
+  ---
   Generate Art for Cards Without Art…
   ---
   Copy Default Card Template into Set

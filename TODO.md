@@ -6,6 +6,12 @@ note what's left of it.
 
 ## Now
 
+- Lore: built (`docs/lore.md`): `lore/` in every set, Markdown tabs
+  with Edit / Preview / History, New Lore Page… templates, cards' `lore`
+  links both ways, the agent's lore digest, `create_lore` / `update_lore`
+  and quick actions (lore writes wait in the review list too). Fredrik to try. Left: renaming a page doesn't update
+  the cards that link its old id; Preview has no tables.
+
 - GitHub sharing and sync: built (`docs/github.md`). Fredrik to register
   the OAuth App under fc-io (Settings ▸ Developer settings ▸ OAuth Apps,
   Device Flow on) and give its client ID, to build in as the default;

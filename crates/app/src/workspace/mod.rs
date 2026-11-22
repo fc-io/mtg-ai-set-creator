@@ -16,6 +16,7 @@ mod folders;
 mod github;
 mod goals;
 mod history;
+mod lore;
 mod menu_state;
 mod new_set;
 mod palette;
@@ -57,6 +58,10 @@ pub use export::{ExportCardImages, ExportCockatrice};
 pub use filters::{ClearFilters, FocusSearch, OpenFilters};
 pub use folders::RenameLegacyFolders;
 pub use github::{InvitePeople, OpenFromGitHub, OpenOnGitHub, ResolveChanges, ShareOnGitHub, SignInToGitHub, SyncNow};
+pub use lore::{
+    AgentCheckLoreConsistency, AgentExpandLorePage, AgentLinkToLore, AgentLoreFlavorText, AgentSuggestRelatedLore,
+    DraftLore, NewLorePage,
+};
 pub use new_set::{EjectTemplate, NewSet};
 pub use palette::{
     AddArtVersion, AgentArtPromptAndArt, AgentBalanceCheck, AgentFixLints, AgentMakeVariant, AgentSuggestArtPrompt,
@@ -666,7 +671,11 @@ impl Workspace {
             let tab = tab.read(cx);
             tab.is_card().then(|| (tab.path().to_path_buf(), tab.text(cx)))
         });
-        AgentContext { root: project.root.clone(), set: project.set.clone(), cards, active, fresh: None }
+        let open_lore = self.active_card_tab().and_then(|tab| {
+            let tab = tab.read(cx);
+            card::lore::is_page(&project.root, tab.path()).then(|| (tab.path().to_path_buf(), tab.text(cx)))
+        });
+        AgentContext { root: project.root.clone(), set: project.set.clone(), cards, active, fresh: None, open_lore }
     }
 
     /// The card file's text now: its tab's, else the file's.
@@ -686,6 +695,7 @@ impl Workspace {
     ) -> anyhow::Result<Vec<Applied>> {
         let root = self.root(cx);
         let mut applied = Vec::new();
+        let mut lore_opened = false;
         for action in actions {
             match action {
                 AgentAction::CreateCard(card) => {
@@ -710,6 +720,11 @@ impl Workspace {
                     chip.changes = crate::agent::actions::field_changes(&old, &text);
                     chip.before = Some(old);
                     applied.push(chip);
+                }
+                AgentAction::WriteLore { path, text } => {
+                    // The first page written opens; the rest are chips.
+                    applied.push(self.write_agent_lore(path, text, !lore_opened, window, cx)?);
+                    lore_opened = true;
                 }
                 AgentAction::Open(path) => {
                     self.open_path(path.clone(), window, cx);

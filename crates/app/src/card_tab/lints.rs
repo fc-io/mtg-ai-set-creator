@@ -32,6 +32,7 @@ impl CardTab {
     pub fn lints(&self) -> Vec<Lint> {
         let mut lints = self.card.as_ref().map(lint::lint).unwrap_or_default();
         lints.extend(self.art_lints.iter().cloned());
+        lints.extend(self.lore.lints.iter().cloned());
         lints.sort_by_key(|lint| lint.severity);
         lints
     }

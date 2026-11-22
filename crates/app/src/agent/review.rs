@@ -33,6 +33,8 @@ pub enum ReviewKind {
     Update,
     /// Only new art for an existing card.
     Art,
+    /// A lore page made or rewritten ([`super::lore`]).
+    Lore,
 }
 
 /// One field's change: `before` is `None` for a field that is added (and
@@ -51,9 +53,22 @@ pub struct FieldChange {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ReviewAction {
-    Create { toml: String },
-    Update { file: String, text: String },
-    Art { file: String, n: u32 },
+    Create {
+        toml: String,
+    },
+    Update {
+        file: String,
+        text: String,
+    },
+    Art {
+        file: String,
+        n: u32,
+    },
+    /// A lore page's whole new text.
+    Lore {
+        file: String,
+        text: String,
+    },
 }
 
 /// A card's changes in the review list.
@@ -94,6 +109,9 @@ impl ReviewItem {
                     Some(AgentAction::UpdateCard { path: root.join(file), text: text.clone() })
                 }
                 ReviewAction::Art { file, n } => Some(AgentAction::GenerateArt { path: root.join(file), n: *n }),
+                ReviewAction::Lore { file, text } => {
+                    Some(AgentAction::WriteLore { path: root.join(file), text: text.clone() })
+                }
             })
             .collect()
     }
@@ -150,6 +168,10 @@ pub fn split(
                 item.changes = field_diff(&current(&path), &text);
                 item.actions.retain(|action| !matches!(action, ReviewAction::Update { .. }));
                 item.actions.insert(0, ReviewAction::Update { file: item.file.clone(), text });
+            }
+            AgentAction::WriteLore { path, text } => {
+                let old = path.exists().then(|| current(&path));
+                items.push(super::lore::review_item(relative(&path), old.as_deref(), text));
             }
             AgentAction::GenerateArt { path, n } => {
                 let ix = item_for(&mut items, &path, ReviewKind::Art);
@@ -285,6 +307,7 @@ mod tests {
                 }
                 AgentAction::GenerateArt { n, .. } => done.push(format!("art {n}")),
                 AgentAction::Open(_) => done.push("open".into()),
+                AgentAction::WriteLore { path, .. } => done.push(format!("lore {}", path.display())),
             }
         }
         done

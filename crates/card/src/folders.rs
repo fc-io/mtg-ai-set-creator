@@ -1,5 +1,6 @@
-//! The names of a set's two content folders, in one place: `card/` (one
-//! TOML file per card) and `card art/` (illustrations). Sets made before
+//! The names of a set's content folders, in one place: `card/` (one
+//! TOML file per card), `card art/` (illustrations) and `lore/` (Markdown
+//! about the set's world, [`crate::lore`]). Sets made before
 //! the rename use `cards/` and `art/`; they keep working. A set's folder is
 //! the new name if that exists, else the legacy name if that exists, else
 //! the new name (what a new set gets).
@@ -11,6 +12,8 @@ use std::path::{Path, PathBuf};
 pub const CARDS_DIR: &str = "card";
 /// The illustrations' folder in a new set.
 pub const ART_DIR: &str = "card art";
+/// The set's lore pages (Markdown), [`crate::lore`].
+pub const LORE_DIR: &str = "lore";
 /// The card files' folder in sets made before the rename.
 pub const LEGACY_CARDS_DIR: &str = "cards";
 /// The illustrations' folder in sets made before the rename.
@@ -38,6 +41,11 @@ pub fn cards_dir(root: &Path) -> PathBuf {
 /// `<root>/card art` (or `<root>/art` in an older set).
 pub fn art_dir(root: &Path) -> PathBuf {
     root.join(art_dir_name(root))
+}
+
+/// `<root>/lore`.
+pub fn lore_dir(root: &Path) -> PathBuf {
+    root.join(LORE_DIR)
 }
 
 /// Whether a folder called `name` holds card files (`card` or `cards`).

@@ -12,6 +12,7 @@ pub mod actions;
 pub mod claude_cli;
 pub mod codex_cli;
 pub mod fresh;
+pub mod lore;
 pub mod mana_text;
 pub mod panel;
 pub mod prompt;
@@ -59,6 +60,9 @@ pub struct AgentContext {
     /// (the sidebar's "Suggest name", …): the prompt leaves the field's
     /// value out, and the answer may only set it ([`fresh`]).
     pub fresh: Option<card::fresh::FreshRequest>,
+    /// The active tab's lore page and its text as the editor has it
+    /// ([`lore`]).
+    pub open_lore: Option<(PathBuf, String)>,
 }
 
 impl AgentContext {
@@ -80,6 +84,9 @@ pub enum AgentAction {
     Open(PathBuf),
     /// Generate `n` new versions of the art of the card at `path`.
     GenerateArt { path: PathBuf, n: u32 },
+    /// Write `text` to the lore page at `path`, made or replaced; the
+    /// path is inside `lore/` ([`lore::parse_action`]).
+    WriteLore { path: PathBuf, text: String },
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

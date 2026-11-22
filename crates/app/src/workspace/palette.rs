@@ -55,6 +55,8 @@ pub(super) enum PaletteKind {
     NewRun(Vec<super::print_runs::NewRun>),
     /// New Boosters… asking which type.
     NewBoosters(Vec<card::print_run::Kind>),
+    /// New Lore Page… asking which template.
+    NewLore(Vec<card::lore::Template>),
     /// A print run or booster tab's card picker (Replace with…, Add a card…).
     Cards(WeakEntity<CardTab>, crate::card_tab::CardPick, Vec<String>),
 }
@@ -139,6 +141,7 @@ impl Workspace {
                     PaletteKind::Runs(paths) => this.print_run(paths[*ix].clone(), window, cx),
                     PaletteKind::NewRun(choices) => this.create_run(choices[*ix], window, cx),
                     PaletteKind::NewBoosters(kinds) => this.create_boosters(kinds[*ix], window, cx),
+                    PaletteKind::NewLore(templates) => this.create_lore_page(templates[*ix], window, cx),
                     PaletteKind::Cards(tab, pick, names) => {
                         if let Some(tab) = tab.upgrade() {
                             tab.update(cx, |tab, cx| tab.pick_card(pick, &names[*ix], window, cx));
@@ -164,7 +167,7 @@ impl Workspace {
     }
 
     /// Runs `command` on the active card, as its sidebar would.
-    fn on_active_card(&mut self, command: CardCommand, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn on_active_card(&mut self, command: CardCommand, window: &mut Window, cx: &mut Context<Self>) {
         match self.active_card(cx) {
             Some(tab) => self.run_card_command(tab, &command, window, cx),
             None => {

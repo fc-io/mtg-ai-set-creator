@@ -180,6 +180,7 @@ impl CardTab {
             .child(self.section("View", view, cx))
             .child(self.section("Card", card, cx))
             .child(self.section("Agent", agent, cx))
+            .child(self.render_card_lore(cx))
             .children(self.render_face_switcher(cx))
             .child(self.render_art_versions(cx))
             .child(self.render_card_parts(cx))
@@ -278,45 +279,56 @@ impl CardTab {
         Row::new(label, keys, CardCommand::SuggestFresh(field))
     }
 
-    fn section<const N: usize>(
-        &self,
-        title: &'static str,
-        rows: [Row; N],
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<N> {
+    fn section<const N: usize>(&self, title: &'static str, rows: [Row; N], cx: &mut Context<Self>) -> AnyElement {
+        self.section_rows(title, Vec::from(rows), cx)
+    }
+
+    /// A section of rows under `title` (none when it is empty).
+    pub(super) fn section_rows(&self, title: &'static str, rows: Vec<Row>, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme::colors(cx);
-        div().flex().flex_col().px_1().child(section_header(title, cx)).children(rows.into_iter().map(|row| {
-            let Row { label, keys, command, tooltip } = row;
-            let enabled = command.is_some();
-            div()
-                .id(label.clone())
-                .flex()
-                .flex_row()
-                .items_center()
-                .h(px(24.))
-                .px_2()
-                .gap_2()
-                .rounded(px(4.))
-                .text_size(theme::TEXT_UI_SIZE)
-                .text_color(if enabled { colors.text } else { colors.text_placeholder })
-                .when_some(command, |el, command| {
-                    el.hover(|el| el.bg(colors.ghost_element_hover))
-                        .active(|el| el.bg(colors.ghost_element_active))
-                        .cursor_pointer()
-                        .on_click(cx.listener(move |_, _, _, cx| cx.emit(command.clone())))
-                })
-                .when_some(tooltip, |el, tooltip| el.tooltip(move |window, cx| Tooltip::new(tooltip).build(window, cx)))
-                .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().child(label))
-                .when(!keys.is_empty(), |el| {
-                    el.child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(keys))
-                })
-        }))
+        let header = (!title.is_empty()).then(|| section_header(title, cx));
+        div()
+            .flex()
+            .flex_col()
+            .px_1()
+            .children(header)
+            .children(rows.into_iter().map(|row| {
+                let Row { label, keys, command, tooltip } = row;
+                let enabled = command.is_some();
+                div()
+                    .id(label.clone())
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .h(px(24.))
+                    .px_2()
+                    .gap_2()
+                    .rounded(px(4.))
+                    .text_size(theme::TEXT_UI_SIZE)
+                    .text_color(if enabled { colors.text } else { colors.text_placeholder })
+                    .when_some(command, |el, command| {
+                        el.hover(|el| el.bg(colors.ghost_element_hover))
+                            .active(|el| el.bg(colors.ghost_element_active))
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |_, _, _, cx| cx.emit(command.clone())))
+                    })
+                    .when_some(tooltip, |el, tooltip| {
+                        el.tooltip(move |window, cx| Tooltip::new(tooltip).build(window, cx))
+                    })
+                    .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().child(label))
+                    .when(!keys.is_empty(), |el| {
+                        el.child(
+                            div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(keys),
+                        )
+                    })
+            }))
+            .into_any_element()
     }
 }
 
 /// A row of a sidebar section: its label and keys, and the command a click
 /// emits; without one it is greyed out, with `tooltip` saying why.
-struct Row {
+pub(super) struct Row {
     label: SharedString,
     /// Its shortcut, or the count of what it works on.
     keys: SharedString,
@@ -325,11 +337,11 @@ struct Row {
 }
 
 impl Row {
-    fn new(label: impl Into<SharedString>, keys: impl Into<SharedString>, command: CardCommand) -> Row {
+    pub(super) fn new(label: impl Into<SharedString>, keys: impl Into<SharedString>, command: CardCommand) -> Row {
         Row { label: label.into(), keys: keys.into(), command: Some(command), tooltip: None }
     }
 
-    fn disabled(label: impl Into<SharedString>, tooltip: &'static str) -> Row {
+    pub(super) fn disabled(label: impl Into<SharedString>, tooltip: &'static str) -> Row {
         Row { label: label.into(), keys: "".into(), command: None, tooltip: Some(tooltip) }
     }
 }

@@ -39,6 +39,8 @@ Installing and running: the [README](../README.md).
 - [pickorder.md](pickorder.md): the pick order (superseded by print runs)
 - [templates.md](templates.md): card templates: the folder, every file,
   making your own frame
+- [lore.md](lore.md): the set's lore in `lore/`: Markdown pages, the
+  Preview, links between pages and cards, templates, and the agent's help
 
 ## AI
 
