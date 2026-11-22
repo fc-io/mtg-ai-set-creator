@@ -113,7 +113,7 @@ fn new(root: &Path, args: &[String]) -> anyhow::Result<bool> {
         None => print_run::sheets::fresh_seed(),
     };
     let mut text = edit::new_run_text(name, kind, seed, boosters, &Default::default());
-    if let Some(players) = number(args, "--players", 99)? {
+    if let Some(players) = number(args, "--players", print_run::copy_line::MAX_COUNT)? {
         if kind != Kind::Sealed {
             anyhow::bail!("--players is for --kind sealed");
         }

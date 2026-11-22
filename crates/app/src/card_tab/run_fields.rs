@@ -103,16 +103,23 @@ impl CardTab {
             let value = field.value.to_string();
             if !self.run_inputs.inputs.contains_key(id) {
                 let input = cx.new(|cx| InputState::new(window, cx).default_value(value.clone()));
-                let sub = cx.subscribe_in(&input, window, move |this: &mut Self, _, event: &InputEvent, window, cx| {
-                    match event {
-                        InputEvent::PressEnter { .. } | InputEvent::Blur => this.commit_run_field(id, window, cx),
-                        InputEvent::Change if this.run_inputs.note.as_ref().is_some_and(|(n, _)| *n == id) => {
-                            this.run_inputs.note = None;
-                            cx.notify();
+                let sub =
+                    cx.subscribe_in(&input, window, move |this: &mut Self, input, event: &InputEvent, window, cx| {
+                        match event {
+                            InputEvent::PressEnter { .. } | InputEvent::Blur => this.commit_run_field(id, window, cx),
+                            // Typing again clears the note (putting the number back doesn't).
+                            InputEvent::Change
+                                if this.run_inputs.note.as_ref().is_some_and(|(n, _)| *n == id)
+                                    && this
+                                        .run_field(id)
+                                        .is_some_and(|f| input.read(cx).value() != f.value.to_string().as_str()) =>
+                            {
+                                this.run_inputs.note = None;
+                                cx.notify();
+                            }
+                            _ => {}
                         }
-                        _ => {}
-                    }
-                });
+                    });
                 self.run_inputs.inputs.insert(id, (input, sub));
                 continue;
             }
