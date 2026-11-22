@@ -1,7 +1,8 @@
-//! The overview's header: the set's name, code, description and buttons,
-//! the goals bar ([`super::goals`]), and its numbers against its goals:
-//! cards, rarities, colours, card types, the mana curve and creatures at
-//! common, each with an over/under mark and −/+ to change the goal.
+//! The overview's header: the set's name and code with its buttons (Edit
+//! Goals opens the Goals page, [`super::goals_page`]), and its numbers
+//! against its goals: cards, rarities, colours, card types, the mana
+//! curve and creatures at common, each with an over/under mark. The goals
+//! are read-only here.
 
 use card::Rarity;
 use card::design::{self, TARGET_RARITIES};
@@ -10,10 +11,9 @@ use card::stats::{self, ColorGroup};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::goals::{stepper, sum_note};
+use super::goals::{goal_value, sum_note};
 use super::{OverviewEvent, SetOverview};
 use crate::theme;
-use card::targets_edit::GoalEdit;
 
 pub(super) fn hex(rgb: u32) -> Hsla {
     rgba(rgb << 8 | 0xff).into()
@@ -96,8 +96,7 @@ pub(super) fn stat_block(title: impl Into<SharedString>, colors: &theme::ThemeCo
         .child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(title.into()))
 }
 
-/// One row of a goal table: a swatch, a label, actual / goal (with its
-/// stepper), a mark.
+/// One row of a goal table: a swatch, a label, actual / goal, a mark.
 fn target_row(dot: Div, label: &'static str, actual: u32, goal: Div, target: u32, colors: &theme::ThemeColors) -> Div {
     div()
         .flex()
@@ -116,13 +115,10 @@ fn target_row(dot: Div, label: &'static str, actual: u32, goal: Div, target: u32
 impl SetOverview {
     pub(super) fn render_header(&self, cx: &mut Context<Self>) -> Div {
         let colors = theme::colors(cx);
-        let goals_bar = self.render_goals_bar(cx);
-        let goals_hint = self.render_goals_hint(cx);
         let types = self.render_types(cx);
         let project = self.project.read(cx);
         let name = project.display_name();
         let code = project.set.code.clone();
-        let description = project.set.description.clone();
         let goals = project.set.targets.clone().unwrap_or_default();
         let report = &self.report;
         let targets = &report.targets;
@@ -178,14 +174,7 @@ impl SetOverview {
             .enumerate()
             .map(|(ix, rarity)| {
                 let goal = targets.rarities[ix];
-                let edit = stepper(
-                    format!("goal-rarity-{ix}"),
-                    goal,
-                    goals.explicit_rarity(ix),
-                    move |n| GoalEdit::Rarity(ix, n),
-                    &colors,
-                    cx,
-                );
+                let edit = goal_value(goal, goals.explicit_rarity(ix), &colors);
                 target_row(
                     div().flex_none().size(px(9.)).rounded_full().bg(rarity_dot(*rarity)),
                     rarity_label(*rarity),
@@ -224,14 +213,7 @@ impl SetOverview {
             .enumerate()
             .map(|(ix, group)| {
                 let goal = targets.colors[ix];
-                let edit = stepper(
-                    format!("goal-color-{ix}"),
-                    goal,
-                    goals.explicit_color(ix),
-                    move |n| GoalEdit::Color(ix, n),
-                    &colors,
-                    cx,
-                );
+                let edit = goal_value(goal, goals.explicit_color(ix), &colors);
                 target_row(group_dot(*group), design::group_name(*group), report.colors[ix], edit, goal, &colors)
             })
             .collect();
@@ -242,7 +224,7 @@ impl SetOverview {
         ));
 
         // Mana curve of the nonland cards: a column per mana value, its
-        // goal a tick across the bar, with −/+ under each.
+        // goal a tick across the bar and its number under the column.
         let curve_data = report.curve;
         let tallest = curve_data.iter().zip(targets.curve).map(|(n, g)| (*n).max(g)).max().unwrap_or(0).max(1) as f32;
         let bar_height = |n: u32| px(2. + 48. * n as f32 / tallest);
@@ -257,25 +239,6 @@ impl SetOverview {
                     std::cmp::Ordering::Less => UNDER,
                     std::cmp::Ordering::Equal => ON,
                     std::cmp::Ordering::Greater => OVER,
-                };
-                let goal_button = |up: bool, cx: &mut Context<Self>| {
-                    div()
-                        .id(SharedString::from(format!("goal-curve-{value}-{up}")))
-                        .w(px(22.))
-                        .flex()
-                        .justify_center()
-                        .rounded(px(3.))
-                        .text_color(colors.text_placeholder)
-                        .hover(|el| el.bg(colors.ghost_element_hover).text_color(colors.text))
-                        .cursor_pointer()
-                        .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
-                            let step = if event.modifiers().shift { 10 } else { 1 };
-                            let new = if up { goal + step } else { goal.saturating_sub(step) };
-                            if new != goal {
-                                this.edit_goal(GoalEdit::Curve(value, new), cx);
-                            }
-                        }))
-                        .child(if up { "+" } else { "−" })
                 };
                 div()
                     .flex()
@@ -305,13 +268,7 @@ impl SetOverview {
                             ),
                     )
                     .child(div().text_color(colors.text_placeholder).child(label))
-                    .child(goal_button(true, cx))
-                    .child(
-                        div()
-                            .text_color(if explicit_curve { colors.border_focused } else { colors.text_muted })
-                            .child(goal.to_string()),
-                    )
-                    .child(goal_button(false, cx))
+                    .child(goal_value(goal, explicit_curve, &colors))
             })
             .collect();
         let curve = stat_block("MANA CURVE · NONLAND · GOAL —", &colors)
@@ -363,10 +320,16 @@ impl SetOverview {
                 div()
                     .flex()
                     .flex_row()
+                    .flex_wrap()
                     .items_center()
                     .gap_2()
                     .child(
-                        div().text_size(px(22.)).font_weight(FontWeight::SEMIBOLD).text_color(colors.text).child(name),
+                        div()
+                            .pr_2()
+                            .text_size(px(22.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(colors.text)
+                            .child(name),
                     )
                     .when(!code.is_empty(), |el| {
                         el.child(
@@ -379,7 +342,10 @@ impl SetOverview {
                                 .child(code),
                         )
                     })
-                    .child(div().flex_1())
+                    .child(
+                        button("overview-edit-goals", "◎ Edit Goals")
+                            .on_click(cx.listener(|this, _, _, cx| this.open_goals(cx))),
+                    )
                     .child(
                         button("overview-fill-gaps", "✦ Fill skeleton gaps")
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::FillGaps))),
@@ -388,17 +354,12 @@ impl SetOverview {
                         button("overview-missing-art", "✦ Art for cards without art")
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::MissingArt))),
                     )
+                    .child(div().flex_1())
                     .child(
                         button("overview-edit-set", "Edit set.toml")
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::EditSet))),
                     ),
             )
-            .when(!description.is_empty(), |el| {
-                el.child(div().text_size(theme::TEXT_UI_SIZE).text_color(colors.text_muted).child(description))
-            })
-            .child(self.render_runs(cx))
-            .child(goals_bar)
-            .child(goals_hint)
             .child(
                 div()
                     .flex()

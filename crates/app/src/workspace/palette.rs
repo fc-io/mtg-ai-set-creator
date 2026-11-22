@@ -48,8 +48,6 @@ pub(super) enum PaletteKind {
     /// Indices into [`COMMANDS`].
     Commands(Vec<usize>),
     Files(Vec<PathBuf>),
-    /// Print… asking which file.
-    Runs(Vec<PathBuf>),
     /// New Print Run… asking which template.
     NewRun(Vec<super::print_runs::NewRun>),
     /// New Boosters… asking which type.
@@ -137,7 +135,6 @@ impl Workspace {
                         window.dispatch_action((command.action)(), cx);
                     }
                     PaletteKind::Files(paths) => this.open_path(paths[*ix].clone(), window, cx),
-                    PaletteKind::Runs(paths) => this.print_run(paths[*ix].clone(), window, cx),
                     PaletteKind::NewRun(choices) => this.create_run(choices[*ix], window, cx),
                     PaletteKind::NewBoosters(kinds) => this.create_boosters(kinds[*ix], window, cx),
                     PaletteKind::NewLore(templates) => this.create_lore_page(templates[*ix], window, cx),

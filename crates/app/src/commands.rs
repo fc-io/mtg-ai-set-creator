@@ -320,6 +320,7 @@ impl Command {
 pub static COMMANDS: &[Command] = &[
     // Set
     command("Set: Overview", When::Always, || Box::new(OpenSetOverview)).menu(Set, 10).label("Set Overview"),
+    command("Set: Edit Goals", When::Always, || Box::new(EditGoals)).menu(Set, 11),
     command("Set: New Card", When::Always, || Box::new(NewCard)).menu(File, 10),
     command("Set: Go to File or Card…", When::Always, || Box::new(GoToFile)).menu(File, 50),
     command("Set: New Print Run…", When::Always, || Box::new(NewPrintRun)).menu(PrintMenu, 10),
@@ -327,7 +328,6 @@ pub static COMMANDS: &[Command] = &[
     command("Set: Open Print Run or Boosters", When::Always, || Box::new(OpenPrintRun))
         .menu(PrintMenu, 30)
         .enabled_if(|s| s.has_runs),
-    command("Set: Print…", When::Always, || Box::new(Print)).menu(PrintMenu, 40).separated().enabled_if(|s| s.has_runs),
     command("Set: Export to Cockatrice", When::Always, || Box::new(ExportCockatrice)).menu(PrintMenu, 50).separated(),
     command("Set: Export Card Images", When::Always, || Box::new(ExportCardImages)).menu(PrintMenu, 60),
     // Lore (docs/lore.md)
@@ -486,6 +486,8 @@ pub static COMMANDS: &[Command] = &[
     command("Tab: Close Right", When::Always, || Box::new(CloseTabsToTheRight)),
     command("Tab: Close Clean", When::Always, || Box::new(CloseCleanTabs)),
     command("Tab: Close All", When::Always, || Box::new(CloseAllTabs)).menu(File, 150),
+    // File ▸ Print…, as on macOS: the Print page (workspace/print_page.rs).
+    command("File: Print…", When::Always, || Box::new(Print)).menu(File, 160).separated(),
     command("Tab: Pin / Unpin", When::Always, || Box::new(TogglePinTab)),
     command("Tab: Toggle Read-Only", When::Card, || Box::new(ToggleReadOnlyTab)),
     command("Tab: Move to Next Pane", When::Always, || Box::new(MoveTabToNextPane))

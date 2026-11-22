@@ -14,15 +14,15 @@ use std::collections::HashMap;
 use card::design::{self, TARGET_RARITIES};
 use card::stats::{self, CardType, ColorGroup};
 use card::targets_edit::{Goal, GoalEdit};
-use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Escape, Input, InputEvent, InputState};
+use gpui_kit::component::{Disableable as _, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::SetOverview;
 use super::goals::{GOALS_HINT, size_edit, sum_note};
-use super::header::{OVER, group_dot, hex, rarity_dot, rarity_label};
+use super::header::{group_dot, rarity_dot, rarity_label};
 use crate::theme;
 
 /// Shift-click on − or + steps this much.
@@ -421,11 +421,9 @@ impl SetOverview {
                 "Rarity" => sum_note("Rarity", resolved.rarities.iter().sum(), resolved.size),
                 "Colours" => sum_note("Colour", resolved.color_total(), resolved.size),
                 "Card types" => sum_note("Type", resolved.types.iter().sum(), resolved.size),
-                "Mana curve" => sum_note(
-                    "Curve",
-                    resolved.curve.iter().sum(),
-                    resolved.size.saturating_sub(resolved.colors[7]),
-                ),
+                "Mana curve" => {
+                    sum_note("Curve", resolved.curve.iter().sum(), resolved.size.saturating_sub(resolved.colors[7]))
+                }
                 _ => None,
             };
             let rows: Vec<AnyElement> = section
@@ -489,12 +487,6 @@ impl SetOverview {
             )
             .into_any_element()
     }
-}
-
-/// Over and under marks' colour, for a note on the page.
-#[allow(dead_code)]
-fn over() -> Hsla {
-    hex(OVER)
 }
 
 #[cfg(test)]

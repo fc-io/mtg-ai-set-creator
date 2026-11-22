@@ -33,6 +33,7 @@ mod live_image;
 mod menus;
 mod palette;
 mod print_cli;
+mod print_page;
 mod project;
 mod recent;
 mod render;

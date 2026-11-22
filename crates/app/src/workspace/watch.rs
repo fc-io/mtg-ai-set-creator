@@ -135,6 +135,7 @@ impl Workspace {
                         cx.notify();
                     }
                 }),
+                TabItem::Print(view) => view.update(cx, |view, cx| view.files_changed(&paths, cx)),
                 TabItem::Image(_)
                 | TabItem::Archive(_)
                 | TabItem::Timeline(_)

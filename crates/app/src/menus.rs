@@ -256,8 +256,9 @@ mod tests {
         }
     }
 
-    /// The menu bar, Mac-style: File short, and Set, Print, Card and
-    /// GitHub menus of their own; for [`creature_tab`].
+    /// The menu bar, Mac-style: File short (Print… last, as on macOS),
+    /// and Set, Print, Card and GitHub menus of their own; for
+    /// [`creature_tab`].
     const MENUS: &str = "\
 MTG AI Set Creator
   About MTG AI Set Creator
@@ -278,6 +279,8 @@ File
   ---
   Close Tab
   Close All
+  ---
+  Print…
 Edit
   Undo
   Redo
@@ -343,6 +346,7 @@ Card
   Balance Check
 Set
   Set Overview
+  Edit Goals
   ---
   New Lore Page…
   Draft Lore from the Cards (Agent)
@@ -357,8 +361,6 @@ Print
   New Print Run…
   New Boosters…
   Open Print Run or Boosters
-  ---
-  Print…
   ---
   Export to Cockatrice
   Export Card Images
@@ -453,8 +455,11 @@ Help
     fn set_items_follow_the_set() {
         let none = MenuState { has_runs: false, ..creature_tab() };
         let print = menu(&dump(&none), "Print");
-        assert!(print.contains("(Open Print Run or Boosters)\n---\n(Print…)\n"), "{print}");
-        assert!(menu(&dump(&creature_tab()), "Print").contains("\nPrint…\n"));
+        assert!(print.contains("(Open Print Run or Boosters)\n---\nExport to Cockatrice\n"), "{print}");
+        // Printing is File ▸ Print… (the Print page), with or without runs:
+        // it prints every card too.
+        assert!(!print.contains("Print…"), "{print}");
+        assert!(menu(&dump(&none), "File").ends_with("Close All\n---\nPrint…\n"));
 
         let sample = MenuState { sample_copy: true, ..creature_tab() };
         assert!(menu(&dump(&sample), "File").contains("Open Sample Set\nReset Sample Set…\n"));
@@ -474,7 +479,7 @@ Help
         assert!(!applies(&state, "Card: Suggest Loyalty"));
         let other = MenuState { scope: Scope::default(), ..state };
         assert!(!applies(&other, "Card: Duplicate"));
-        assert!(applies(&other, "Set: Print…"));
+        assert!(applies(&other, "File: Print…"));
     }
 
     #[test]

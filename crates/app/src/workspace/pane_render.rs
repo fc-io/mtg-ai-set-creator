@@ -74,6 +74,7 @@ fn tab_label(item: &TabItem, cx: &App) -> TabLabel {
         TabItem::Filters(_) => plain("Filters".into()),
         TabItem::Resolve(_) => plain("Resolve Changes".into()),
         TabItem::AiPrompts(_) => plain("AI Prompts".into()),
+        TabItem::Print(_) => plain("Print".into()),
     }
 }
 
@@ -237,6 +238,7 @@ impl Workspace {
             TabItem::Filters(view) => view.clone().into_any_element(),
             TabItem::Resolve(view) => view.clone().into_any_element(),
             TabItem::AiPrompts(view) => view.clone().into_any_element(),
+            TabItem::Print(view) => view.clone().into_any_element(),
             TabItem::Image(path) => div()
                 .size_full()
                 .p_6()

@@ -50,7 +50,6 @@ impl Workspace {
             }
             CardCommand::Open(card) => self.open_path(card.clone(), window, cx),
             CardCommand::PickCard(pick) => self.pick_card_for(&tab, *pick, window, cx),
-            CardCommand::Print => self.print(&super::Print, window, cx),
             CardCommand::SizeRuns(n) => self.size_runs(&tab, *n, window, cx),
             CardCommand::RestoreVersion(id) => self.restore_version(&path, id, window, cx),
             CardCommand::LoadVersion(id) => self.load_version(tab.clone(), id, cx),

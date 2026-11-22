@@ -26,6 +26,7 @@ mod pane;
 mod pane_group;
 mod pane_render;
 mod panes;
+mod print_page;
 mod print_runs;
 mod render;
 pub(crate) mod resize;
@@ -61,6 +62,7 @@ pub use export::{ExportCardImages, ExportCockatrice};
 pub use filters::{ClearFilters, FocusSearch, OpenFilters};
 pub use folders::RenameLegacyFolders;
 pub use github::{InvitePeople, OpenFromGitHub, OpenOnGitHub, ResolveChanges, ShareOnGitHub, SignInToGitHub, SyncNow};
+pub use goals::EditGoals;
 pub use lore::{
     AgentCheckLoreConsistency, AgentExpandLorePage, AgentLinkToLore, AgentLoreFlavorText, AgentSuggestRelatedLore,
     DraftLore, NewLorePage,
@@ -73,7 +75,8 @@ pub use palette::{
     SuggestPowerToughness, SuggestRarity, SuggestRulesText, SuggestTypeLine, ToggleCommandPalette,
 };
 pub use panes::*;
-pub use print_runs::{NewBoosters, NewPrintRun, OpenPrintRun, Print};
+pub use print_page::Print;
+pub use print_runs::{NewBoosters, NewPrintRun, OpenPrintRun};
 pub use sample::{NewSetFromSample, OpenSampleSet, ResetSampleSet};
 pub use session::{load_card_filter, save_card_filter};
 pub use settings::OpenSettings;
@@ -192,6 +195,8 @@ pub enum TabItem {
     Resolve(Entity<crate::github::resolve::ResolveView>),
     /// Every prompt the app sends to an AI, read-only ([`ai_prompts`]).
     AiPrompts(Entity<crate::ai_prompts::view::AiPromptsView>),
+    /// What to print, its setup, and Print ([`print_page`]).
+    Print(Entity<crate::print_page::PrintPage>),
 }
 
 impl TabItem {
@@ -206,6 +211,7 @@ impl TabItem {
             TabItem::Filters(view) => view.read(cx).path(),
             TabItem::Resolve(view) => view.read(cx).path(),
             TabItem::AiPrompts(view) => view.read(cx).path(),
+            TabItem::Print(view) => view.read(cx).path(),
         }
     }
 }
@@ -271,8 +277,8 @@ pub struct Workspace {
     renumber_still: card::numbering::Stillness,
     /// The print run Print… and `⌘⇧R` last used ([`print_runs`]).
     last_run: Option<PathBuf>,
-    /// The PDF being written, if any ([`print_runs::PrintJob`]).
-    print_job: Option<print_runs::PrintJob>,
+    /// The PDF being written, if any ([`print_page::PrintJob`]).
+    print_job: Option<print_page::PrintJob>,
     /// Set while [`session`] opens the last session's tabs.
     restoring_session: bool,
     /// A press on empty title bar that moves the window once the mouse
@@ -575,13 +581,6 @@ impl Workspace {
                 }
                 OverviewEvent::FillGaps => this.fill_skeleton_gaps(window, cx),
                 OverviewEvent::MissingArt => this.open_missing_art(cx),
-                OverviewEvent::OpenRun(path) => {
-                    this.last_run = Some(path.clone());
-                    this.open_path(path.clone(), window, cx)
-                }
-                OverviewEvent::NewPrintRun => this.new_print_run(window, cx),
-                OverviewEvent::NewBoosters => this.new_boosters(window, cx),
-                OverviewEvent::Print => this.print(&Print, window, cx),
                 OverviewEvent::Goals(edit, resolved) => this.edit_goals(edit, resolved, window, cx),
             }
         }));

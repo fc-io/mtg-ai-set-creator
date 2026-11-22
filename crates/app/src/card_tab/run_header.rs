@@ -1,8 +1,9 @@
 //! The print run and booster tabs' header, shared by their List and
-//! Preview: the file's name and totals; the cog button that opens the
-//! configuration page ([`super::run_config_view`], where the recipe's
-//! choices are), Generate/Regenerate when the print is missing or out of
-//! date, and Print…; below them the warnings strip (out of
+//! Preview: the file's name with, beside it, the cog button that opens
+//! the configuration page ([`super::run_config_view`], where the recipe's
+//! choices are) and Generate/Regenerate when the print is missing or out
+//! of date, then its totals (printing is File ▸ Print…, the Print page);
+//! below them the warnings strip (out of
 //! date, a run changed since the boosters were collated, edited, missing
 //! cards, shortfalls, leftovers, short boosters, bad values) and, for a
 //! run, the booster files that use it.
@@ -75,20 +76,9 @@ impl CardTab {
                     .flex()
                     .flex_row()
                     .flex_wrap()
-                    .items_baseline()
-                    .gap_x_2()
-                    .child(div().text_size(px(18.)).font_weight(FontWeight::SEMIBOLD).child(name))
-                    .child(
-                        div().min_w_0().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_muted).child(totals),
-                    ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .flex_wrap()
                     .items_center()
                     .gap_2()
+                    .child(div().pr_1().text_size(px(18.)).font_weight(FontWeight::SEMIBOLD).child(name))
                     .child(
                         Button::new("run-configure")
                             .icon(IconName::Cog)
@@ -102,7 +92,6 @@ impl CardTab {
                             })
                             .on_click(cx.listener(|this, _, window, cx| this.configure(window, cx))),
                     )
-                    .child(div().flex_1())
                     .when(stale || !generated, |el| {
                         el.child(
                             Button::new("run-generate")
@@ -116,21 +105,9 @@ impl CardTab {
                                 })
                                 .on_click(cx.listener(|this, _, window, cx| this.generate(window, cx))),
                         )
-                    })
-                    .child(
-                        Button::new("run-print")
-                            .label("Print…")
-                            .when(generated && !stale, |b| b.primary())
-                            .when(!generated || stale, |b| b.outline())
-                            .small()
-                            .tooltip(if boosters {
-                                "Write the boosters' PDF, in booster order (⌘P)"
-                            } else {
-                                "Write this run's PDF, in sheet order (⌘P)"
-                            })
-                            .on_click(cx.listener(|_, _, _, cx| cx.emit(CardCommand::Print))),
-                    ),
+                    }),
             )
+            .child(div().min_w_0().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_muted).child(totals))
             .child(self.render_warnings(state, cx))
     }
 
@@ -213,7 +190,7 @@ impl CardTab {
             let root = self.run_root();
             let mut used = line(
                 if state.used_by.is_empty() {
-                    "Used by no booster file: it prints on its own (Print… in sheet order).".into()
+                    "Used by no booster file: it prints on its own (File ▸ Print…, in sheet order).".into()
                 } else {
                     "Used by:".into()
                 },

@@ -20,7 +20,7 @@ use card::print_run::{
 
 /// What a dropdown entry (or a number field) does.
 #[derive(Clone, Debug, PartialEq)]
-pub(super) enum RunAction {
+pub(crate) enum RunAction {
     // Print runs.
     Template(Template),
     Sheets(u32),
@@ -72,7 +72,7 @@ pub(super) enum RunAction {
 
 /// A line of a dropdown.
 #[derive(Clone, Debug, PartialEq)]
-pub(super) enum Row {
+pub(crate) enum Row {
     /// A section's name, greyed.
     Label(String),
     Separator,
@@ -93,7 +93,7 @@ fn label(text: impl Into<String>) -> Row {
 }
 
 /// One dropdown: its button's id and label, and its rows.
-pub(super) struct Menu {
+pub(crate) struct Menu {
     pub id: String,
     pub label: String,
     pub rows: Vec<Row>,
@@ -149,7 +149,7 @@ fn fallback(slot: Slot) -> Option<&'static str> {
 
 /// What a booster file's packs are: a type's slots, or custom slots.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum PackType {
+pub(crate) enum PackType {
     Play,
     Draft,
     Classic,
@@ -385,7 +385,7 @@ fn slot_specs(counts: &[(Slot, usize)]) -> toml_edit::Value {
 }
 
 /// `action` applied to `text`, with a source of new seeds.
-pub(super) fn apply(action: RunAction, text: &str, fresh_seed: impl FnOnce() -> u64) -> Result<String, String> {
+pub(crate) fn apply(action: RunAction, text: &str, fresh_seed: impl FnOnce() -> u64) -> Result<String, String> {
     let (run, _) = Run::parse(text)?;
     let recipe = &run.recipe;
     let print = |change: &dyn Fn(&mut PrintSettings)| {

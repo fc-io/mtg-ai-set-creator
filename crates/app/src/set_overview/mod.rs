@@ -1,5 +1,6 @@
-//! The set overview tab: the set's name and description, its numbers
-//! against its targets ([`header`]), the colour × rarity skeleton, the
+//! The set overview tab: the set's name, its numbers against its goals
+//! ([`header`]; Edit Goals opens the Goals page, [`goals_page`]), the
+//! colour × rarity skeleton, the
 //! common curves, the archetypes and every lint ([`panels`]), and every
 //! card as a small preview in collector-number order, badged with its
 //! lints. Clicking a card opens its tab. The shared card filter and the
@@ -12,10 +13,10 @@
 //! named are read and linted again, off the UI thread.
 
 mod goals;
+mod goals_page;
 mod grid;
 mod header;
 mod panels;
-mod runs;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -25,7 +26,6 @@ use card::filter::{CardFilter, Facts};
 use card::lint::{self, Lint};
 use card::stats::{self, SetStats};
 use card::{Card, project as files};
-use gpui_kit::component::input::{InputEvent, InputState};
 
 use crate::filters::FilterState;
 use gpui_kit::*;
@@ -47,13 +47,6 @@ pub enum OverviewEvent {
     FillGaps,
     /// Generate art for every card without any (after a confirmation).
     MissingArt,
-    /// Open this print run's tab.
-    OpenRun(PathBuf),
-    /// New Print Run….
-    NewPrintRun,
-    NewBoosters,
-    /// Print… (a run's PDF).
-    Print,
     /// Change the set's goals in `set.toml`; the goals as they are now.
     Goals(card::targets_edit::GoalEdit, Box<card::targets::Resolved>),
 }
@@ -89,8 +82,6 @@ pub struct SetOverview {
     cards: HashMap<PathBuf, Cached>,
     /// `cards`' paths in collector-number order.
     order: Vec<PathBuf>,
-    /// The set's print runs ([`runs`]).
-    runs: Vec<runs::RunSummary>,
     /// The set against its targets, kept in step with `cards`.
     report: Report,
     stats: SetStats,
@@ -105,9 +96,9 @@ pub struct SetOverview {
     pub(super) all_lints: bool,
     /// The shared card filter and search as last applied.
     applied: CardFilter,
-    /// The goals bar's size field, and why what was typed in it didn't take.
-    pub(super) size_input: Entity<InputState>,
-    pub(super) size_note: Option<String>,
+    /// The Goals page is showing instead of the overview.
+    goals_open: bool,
+    goal_inputs: goals_page::GoalInputs,
     /// The paths the filter lets through, in collector-number order.
     pub(super) shown: Vec<PathBuf>,
     /// The scrolling list: the header and panels, then rows of cards.
@@ -126,28 +117,13 @@ impl SetOverview {
     pub fn new(
         project: Entity<Project>,
         filters: Entity<FilterState>,
-        window: &mut Window,
+        _window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         let root = project.read(cx).root.clone();
         let path = root.join(TAB_FILE);
         let applied = filters.read(cx).with_search();
-        let size_input = cx.new(|cx| InputState::new(window, cx));
         let subscriptions = vec![
-            cx.subscribe_in(&size_input, window, |this: &mut Self, input, event: &InputEvent, window, cx| {
-                match event {
-                    InputEvent::PressEnter { .. } | InputEvent::Blur => this.commit_size(window, cx),
-                    // Typing again clears the note (putting the size back doesn't).
-                    InputEvent::Change
-                        if this.size_note.is_some()
-                            && input.read(cx).value() != this.report.targets.size.to_string().as_str() =>
-                    {
-                        this.size_note = None;
-                        cx.notify();
-                    }
-                    _ => {}
-                }
-            }),
             // `set.toml` changed: the targets may have.
             cx.observe(&project, |this: &mut Self, _, cx| this.rebuild(cx)),
             // A changed filter shows its cards.
@@ -165,7 +141,6 @@ impl SetOverview {
             path,
             cards: HashMap::new(),
             order: Vec::new(),
-            runs: runs::read_runs(&root),
             report,
             stats: SetStats::default(),
             loaded: false,
@@ -174,8 +149,8 @@ impl SetOverview {
             file_generation: HashMap::new(),
             all_lints: false,
             applied,
-            size_input,
-            size_note: None,
+            goals_open: false,
+            goal_inputs: Default::default(),
             shown: Vec::new(),
             list: ListState::new(1, ListAlignment::Top, px(600.)),
             columns: 0,
@@ -211,15 +186,6 @@ impl SetOverview {
         let cards_dir = card::folders::cards_dir(&root);
         let art_dir = card::folders::art_dir(&root);
         let mut changed = Vec::new();
-        let print_dirs = [card::print_run::Folder::Runs, card::print_run::Folder::Boosters]
-            .map(|folder| card::print_run::dir(&root, folder));
-        if paths.iter().any(|path| print_dirs.iter().any(|dir| path.starts_with(dir)) || *path == root) {
-            let runs = runs::read_runs(&root);
-            if runs != self.runs {
-                self.runs = runs;
-                cx.notify();
-            }
-        }
         for path in paths {
             // Art matches cards by name: an image added, renamed or removed
             // can change any card's art lints.
@@ -375,4 +341,45 @@ fn lint_badge(lints: &[Lint], colors: &theme::ThemeColors) -> Option<Div> {
             .text_color(hsla(0., 0., 0.08, 1.))
             .child(lints.len().to_string()),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    /// The overview's own drawing code, every file of it.
+    const SOURCES: [&str; 5] = [
+        include_str!("mod.rs"),
+        include_str!("header.rs"),
+        include_str!("panels.rs"),
+        include_str!("grid.rs"),
+        include_str!("goals.rs"),
+    ];
+
+    #[test]
+    fn the_set_page_no_longer_draws_runs_boosters_printing_or_the_goals_bar() {
+        // Built so this test doesn't find itself.
+        let gone = [
+            ["New Boosters", "…"].concat(),
+            ["New Print Run", "…"].concat(),
+            ["\"Print", "…\""].concat(),
+            ["render_", "runs"].concat(),
+            ["render_goals_", "bar"].concat(),
+            ["render_goals_", "hint"].concat(),
+            ["set.", "description"].concat(),
+            ["step", "per("].concat(),
+        ];
+        for source in &SOURCES[1..] {
+            for text in &gone {
+                assert!(!source.contains(text.as_str()), "{text} is still on the set page");
+            }
+        }
+        for text in &gone[..3] {
+            assert!(!SOURCES[0].replace("tests {", "").split("mod tests").next().unwrap().contains(text.as_str()));
+        }
+        // The heading's actions, Edit Goals first.
+        let header = SOURCES[1];
+        let at = |label: &str| header.find(label).unwrap_or_else(|| panic!("no {label}"));
+        assert!(
+            at("Edit Goals") < at("Fill skeleton gaps") && at("Fill skeleton gaps") < at("Art for cards without art")
+        );
+    }
 }

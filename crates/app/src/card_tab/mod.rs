@@ -44,6 +44,9 @@ pub mod zoom;
 
 pub use art_versions::{ArtBackendName, PendingArt};
 pub use history_view::ago;
+/// The print setup's controls, for the Print page ([`crate::print_page`]).
+pub(crate) use run_config::{Control, print_section};
+pub(crate) use run_menu::{Row, RunAction, apply as apply_run_action};
 pub use run_state::CardPick;
 pub use sidebar::CardCommand;
 

@@ -1,14 +1,29 @@
-//! Goal edits from the set overview: written into `set.toml`, changing
-//! only the `[targets]` lines they name (`card::targets_edit`).
+//! Goal edits from the Goals page: written into `set.toml`, changing
+//! only the `[targets]` lines they name (`card::targets_edit`); Set ▸
+//! Edit Goals opens the page.
 
 use card::project as files;
 use card::targets::Resolved;
 use card::targets_edit::{self, GoalEdit};
 use gpui_kit::*;
 
-use super::Workspace;
+use super::{TabItem, Workspace};
+
+actions!(workspace, [EditGoals]);
 
 impl Workspace {
+    /// Shows the set overview's Goals page.
+    pub(super) fn open_goals(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_overview(window, cx);
+        let overview = self.all_items().find_map(|tab| match tab {
+            TabItem::Overview(overview) => Some(overview.clone()),
+            _ => None,
+        });
+        if let Some(overview) = overview {
+            overview.update(cx, |overview, cx| overview.open_goals(cx));
+        }
+    }
+
     pub(super) fn edit_goals(
         &mut self,
         edit: &GoalEdit,

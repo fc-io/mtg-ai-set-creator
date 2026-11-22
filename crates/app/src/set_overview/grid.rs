@@ -143,6 +143,10 @@ impl SetOverview {
 impl Render for SetOverview {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
+        if self.goals_open {
+            self.sync_goal_inputs(window, cx);
+            return div().id("set-overview").size_full().child(self.render_goals_page(cx));
+        }
         // The width the list had last frame; before the first, a guess.
         let mut width = self.list.viewport_bounds().size.width;
         if width <= px(0.) {
@@ -166,7 +170,6 @@ impl Render for SetOverview {
         // The header changes height (goals, "Show all" lints): measure it
         // again each frame; it's one item.
         self.list.remeasure_items(0..1);
-        self.sync_size_input(window, cx);
         div().id("set-overview").size_full().bg(colors.editor_background).child(
             list(self.list.clone(), cx.processor(|this, ix, window, cx| this.render_item(ix, window, cx))).size_full(),
         )

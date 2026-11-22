@@ -15,7 +15,7 @@ use super::run_fields::SLOT_FIELDS;
 use super::run_menu::{self, Menu, PackType, RunAction};
 
 /// A setting's control.
-pub(super) enum Control {
+pub(crate) enum Control {
     Menu(Menu),
     /// A number field, by its id ([`super::run_fields::fields`]).
     Field(&'static str),
@@ -33,7 +33,7 @@ pub(super) enum Control {
 }
 
 /// One row: what it is, how it works, its control.
-pub(super) struct Setting {
+pub(crate) struct Setting {
     pub label: String,
     /// One line, or a few (`\n`).
     pub help: String,
@@ -41,7 +41,7 @@ pub(super) struct Setting {
 }
 
 /// A card on the page: a heading, what the section is for, its settings.
-pub(super) struct Section {
+pub(crate) struct Section {
     pub title: &'static str,
     pub help: &'static str,
     pub settings: Vec<Setting>,
@@ -235,7 +235,7 @@ fn seed_section(seed: u64, help: &'static str) -> Section {
     }
 }
 
-fn print_section(print: &PrintSettings, boosters: bool) -> Section {
+pub(crate) fn print_section(print: &PrintSettings, boosters: bool) -> Section {
     let helps = [
         "How sharp the cards are drawn; higher is slower and makes bigger files.",
         "The page size; 9 cards (3 × 3) to a page.",
