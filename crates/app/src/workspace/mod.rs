@@ -16,6 +16,7 @@ mod folders;
 mod github;
 mod goals;
 mod history;
+mod menu_state;
 mod new_set;
 mod palette;
 mod pane;
@@ -55,7 +56,7 @@ pub use art_batch::GenerateMissingArt;
 pub use export::{ExportCardImages, ExportCockatrice};
 pub use filters::{ClearFilters, FocusSearch, OpenFilters};
 pub use folders::RenameLegacyFolders;
-pub use github::{InvitePeople, OpenFromGitHub, ResolveChanges, ShareOnGitHub, SignInToGitHub, SyncNow};
+pub use github::{InvitePeople, OpenFromGitHub, OpenOnGitHub, ResolveChanges, ShareOnGitHub, SignInToGitHub, SyncNow};
 pub use new_set::{EjectTemplate, NewSet};
 pub use palette::{
     AddArtVersion, AgentArtPromptAndArt, AgentBalanceCheck, AgentFixLints, AgentMakeVariant, AgentSuggestArtPrompt,
@@ -247,6 +248,8 @@ pub struct Workspace {
     history_first_change: Option<std::time::Instant>,
     /// How many items the set's archive holds, for the tree's footer.
     archive_count: usize,
+    /// What the menus know of the set's folder.
+    menu_facts: menu_state::MenuFacts,
     focus_handle: FocusHandle,
     /// A passing message for the status bar.
     notice: Option<SharedString>,
@@ -324,6 +327,7 @@ impl Workspace {
             history_idle: None,
             history_first_change: None,
             archive_count: 0,
+            menu_facts: Default::default(),
             focus_handle: cx.focus_handle(),
             notice: None,
             _watcher: None,
@@ -377,6 +381,7 @@ impl Workspace {
         self.github_project_opened(cx);
         let migrated = self.migrate_pick_order(&root, cx);
         self.archive_count = card::archive::Archive::new(&root).list().len();
+        self.refresh_menu_facts(cx);
         self.watch(window, cx);
         self.agent.update(cx, |agent, cx| agent.set_project(root.clone(), cx));
         let title = format!("{} — MTG AI Set Creator", self.project.read(cx).display_name());

@@ -241,6 +241,32 @@ the palette) and the GPUI action it dispatches. The action must be
 handled on the workspace's element (most are, in `workspace/render.rs` or
 `workspace/palette.rs`).
 
+When it shows and when it's enabled, by what's open
+(`commands::MenuState`: the active tab and its card, the GitHub user, the
+set's remote, conflicts, print runs, a sample copy), are rules on the
+same line:
+
+- `.shown_if(|s| …)` hides the item (and leaves it out of the palette)
+  when an alternative shows instead or its subject isn't there: Sign In…
+  / Sign Out (`s.signed_in()`), Share on GitHub… / Open on GitHub
+  (`s.shared()`), Resolve Changes… (`s.conflicts`), Reset Sample Set…
+  (`s.sample_copy`);
+- `.enabled_if(|s| …)` greys it out (and leaves it out of the palette)
+  when it belongs here but doesn't apply to what is open: Show Back Side
+  (`s.card.has_back`), Suggest ▸ fields (`s.card.suggests(…)`, the
+  sidebar's own rules through `CardFacts::of`), Print… (`s.has_runs`);
+- a `When` that doesn't apply greys the item out too (View ▸ Toggle
+  Preview / TOML off a card tab), and the Card menu as a whole shows only
+  on a card tab (`MenuBar::context`), as Mac apps hide context menus.
+
+A label can say `{user}` (the GitHub user: "Sign Out ({user})") or
+`{side}` ("Show {side} Side"). The workspace sends its `MenuState` each
+time the active window draws (`workspace/menu_state.rs`); `menus::update`
+builds the menu bar again, 60 ms later, only if it changed. What needs
+the disk (print runs, old folders, a sample copy) is read when the set
+opens and when its files change, the remote when the sync status is.
+A new rule needs its input in `MenuState`, filled in `menu_state.rs`.
+
 For a menu item, chain where it goes: `.menu(MenuBar, order)` puts it in
 that menu (App, File, Edit, View, Card, Set, Print, GitHub, Window,
 Help; a menu with no items isn't shown), items going in ascending `order` (numbers in tens leave
@@ -253,8 +279,10 @@ them. Keep File short: a set's own commands go in Set, print runs and
 exports in Print, the active card's in Card, sharing in GitHub. `menus.rs` builds the menu bar
 from the table (`menus::tree`); the one item that isn't a command, File ▸
 Open Recent, goes in at File's order 35. A test dumps the generated menus
-and compares them with the expected tree, so a moved item shows up
-there; another checks every menu command is in its menu once, in order.
+for a card tab and compares them with the expected tree (greyed-out items
+in parentheses), so a moved item shows up there; others check the
+rules (card or not, signed in or out, shared or not) and that every menu
+command is in its menu once, in order.
 
 Keys come from the keymap (`workspace::bind_keys`): the palette shows the
 action's shortcut and the native menu its key equivalent, so a key

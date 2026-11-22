@@ -104,6 +104,8 @@ impl Workspace {
     /// Files changed: commit them once the burst is over
     /// (`history::commit_due`).
     pub(super) fn schedule_history_commit(&mut self, paths: &[PathBuf], root: &Path, cx: &mut Context<Self>) {
+        // A print run or an old folder may have come or gone.
+        self.refresh_menu_facts(cx);
         let recorded = paths.iter().any(|path| {
             let Ok(relative) = path.strip_prefix(root) else { return false };
             let first = relative.components().next().map(|part| part.as_os_str().to_string_lossy());

@@ -40,6 +40,8 @@ pub(super) struct SyncState {
     pub(super) dialog: Option<Entity<GithubDialog>>,
     /// A sync found conflicts: open the Resolve tab on the next frame.
     pending_resolve: bool,
+    /// The repository the set syncs with, when shared (for the menus).
+    pub(super) remote: Option<String>,
 }
 
 /// The token, for a remote on github.com.
@@ -116,11 +118,16 @@ impl Workspace {
     /// Looks at where the set stands (no network).
     pub(super) fn refresh_sync_status(&mut self, cx: &mut Context<Self>) {
         let root = self.root(cx);
-        let task = cx.background_spawn(async move { engine::status(&Repo::new(&root)) });
+        let task = cx.background_spawn(async move {
+            let repo = Repo::new(&root);
+            let remote = card::history::is_shared(&root).then(|| repo.config("remote.origin.url")).flatten();
+            (engine::status(&repo), remote)
+        });
         cx.spawn(async move |this, cx| {
-            let status = task.await;
+            let (status, remote) = task.await;
             this.update(cx, |this, cx| {
                 this.sync.status = status;
+                this.sync.remote = remote;
                 cx.notify();
             })
             .ok();

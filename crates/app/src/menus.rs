@@ -5,10 +5,17 @@
 //! File ▸ Open Recent, the one item that isn't a command, lists the
 //! recent sets ([`crate::recent`]), so the menus are set again
 //! ([`refresh`]) whenever that list changes.
+//!
+//! Which items show and which are greyed out follow the active window
+//! ([`MenuState`], `Command::shown_if`/`enabled_if`): its workspace sends
+//! its state each time it draws ([`update`]), and the menus are built
+//! again, a moment later, only when that state changed.
+
+use std::time::Duration;
 
 use gpui_kit::*;
 
-use crate::commands::{COMMANDS, Command, MenuBar, MenuSpot};
+use crate::commands::{COMMANDS, Command, MenuBar, MenuSpot, MenuState};
 use crate::recent::RecentSets;
 use crate::workspace::{OpenRecentSet, SwitchSet};
 
@@ -27,11 +34,14 @@ pub enum Entry {
     Submenu(&'static str, Vec<Entry>),
 }
 
-/// The menus as [`COMMANDS`] place them, in [`MenuBar::ALL`] order,
-/// leaving out menus with no items.
-pub fn tree() -> Vec<(MenuBar, Vec<Entry>)> {
+/// The menus as [`COMMANDS`] place them for `state`, in [`MenuBar::ALL`]
+/// order, leaving out hidden items, context menus that don't apply and
+/// menus with no items. A hidden item's separator goes to the next one
+/// shown.
+pub fn tree(state: &MenuState) -> Vec<(MenuBar, Vec<Entry>)> {
     MenuBar::ALL
         .into_iter()
+        .filter(|menu| menu.context(state))
         .filter_map(|menu| {
             // (order, separated, entry)
             let mut items: Vec<(u16, bool, Entry)> = COMMANDS
@@ -45,6 +55,22 @@ pub fn tree() -> Vec<(MenuBar, Vec<Entry>)> {
                 items.push((OPEN_RECENT.1, false, Entry::OpenRecent));
             }
             items.sort_by_key(|(order, ..)| *order);
+            let mut carried = false;
+            let items: Vec<(u16, bool, Entry)> = items
+                .into_iter()
+                .filter_map(|(order, separated, entry)| {
+                    let shown = match &entry {
+                        Entry::Command(command) => command.menu_item_state(state).is_some(),
+                        _ => true,
+                    };
+                    if !shown {
+                        carried |= separated;
+                        return None;
+                    }
+                    let separated = separated || std::mem::take(&mut carried);
+                    Some((order, separated, entry))
+                })
+                .collect();
             let mut entries: Vec<Entry> = Vec::new();
             for (order_ix, (_, separated, entry)) in items.into_iter().enumerate() {
                 let submenu = match entry {
@@ -80,9 +106,44 @@ pub fn tree() -> Vec<(MenuBar, Vec<Entry>)> {
         .collect()
 }
 
-/// Sets the menus again, with the recent sets as they are on disk.
+/// The state the menus were last built for, and the rebuild waiting.
+#[derive(Default)]
+struct Built {
+    state: MenuState,
+    pending: Option<Task<()>>,
+}
+
+impl Global for Built {}
+
+/// How long the menus wait for the state to settle before they're built.
+const SETTLE: Duration = Duration::from_millis(60);
+
+/// The active window's state: the menus are built again for it, once it
+/// settles, if it changed.
+pub fn update(state: MenuState, cx: &mut App) {
+    let built = cx.default_global::<Built>();
+    if built.state == state {
+        return;
+    }
+    built.state = state;
+    if built.pending.is_some() {
+        return;
+    }
+    let pending = cx.spawn(async move |cx| {
+        cx.background_executor().timer(SETTLE).await;
+        cx.update(|cx| {
+            cx.default_global::<Built>().pending = None;
+            refresh(cx);
+        });
+    });
+    cx.default_global::<Built>().pending = Some(pending);
+}
+
+/// Sets the menus again, for the last state and with the recent sets as
+/// they are on disk.
 pub fn refresh(cx: &mut App) {
-    cx.set_menus(menus(&RecentSets::load()));
+    let state = cx.default_global::<Built>().state.clone();
+    cx.set_menus(menus(&RecentSets::load(), &state));
 }
 
 fn open_recent(recent: &RecentSets) -> Menu {
@@ -108,56 +169,69 @@ fn open_recent(recent: &RecentSets) -> Menu {
     Menu { name: "Open Recent".into(), items, disabled: false }
 }
 
-fn menu_items(entries: Vec<Entry>, recent: &RecentSets) -> Vec<MenuItem> {
+fn menu_items(entries: Vec<Entry>, recent: &RecentSets, state: &MenuState) -> Vec<MenuItem> {
     entries
         .into_iter()
         .map(|entry| match entry {
             Entry::Command(command) => MenuItem::Action {
-                name: command.menu_label().into(),
+                name: command.menu_label(state).into(),
                 action: (command.action)(),
                 os_action: command.menu.and_then(|spot| spot.os_action),
                 checked: false,
-                disabled: false,
+                disabled: command.menu_item_state(state) != Some(true),
             },
             Entry::OpenRecent => MenuItem::submenu(open_recent(recent)),
             Entry::Separator => MenuItem::separator(),
-            Entry::Submenu(name, entries) => {
-                MenuItem::submenu(Menu { name: name.into(), items: menu_items(entries, recent), disabled: false })
-            }
+            Entry::Submenu(name, entries) => MenuItem::submenu(Menu {
+                name: name.into(),
+                items: menu_items(entries, recent, state),
+                disabled: false,
+            }),
         })
         .collect()
 }
 
-fn menus(recent: &RecentSets) -> Vec<Menu> {
-    tree()
+fn menus(recent: &RecentSets, state: &MenuState) -> Vec<Menu> {
+    tree(state)
         .into_iter()
-        .map(|(menu, entries)| Menu { name: menu.title().into(), items: menu_items(entries, recent), disabled: false })
+        .map(|(menu, entries)| Menu {
+            name: menu.title().into(),
+            items: menu_items(entries, recent, state),
+            disabled: false,
+        })
         .collect()
 }
 
-/// The menus as text, one item a line: what a test checks, since the
-/// menu bar can't be captured offscreen.
+/// The menus for `state` as text, one item a line, a greyed-out one in
+/// parentheses: what a test checks, since the menu bar can't be captured
+/// offscreen.
 #[cfg(test)]
-pub fn dump() -> String {
+pub fn dump(state: &MenuState) -> String {
     let mut out = String::new();
-    for (menu, entries) in tree() {
+    for (menu, entries) in tree(state) {
         out.push_str(menu.title());
         out.push('\n');
-        dump_entries(&entries, "  ", &mut out);
+        dump_entries(&entries, state, "  ", &mut out);
     }
     out
 }
 
 #[cfg(test)]
-fn dump_entries(entries: &[Entry], indent: &str, out: &mut String) {
+fn dump_entries(entries: &[Entry], state: &MenuState, indent: &str, out: &mut String) {
     for entry in entries {
         match entry {
-            Entry::Command(command) => out.push_str(&format!("{indent}{}\n", command.menu_label())),
+            Entry::Command(command) => {
+                let label = command.menu_label(state);
+                match command.menu_item_state(state) {
+                    Some(true) => out.push_str(&format!("{indent}{label}\n")),
+                    _ => out.push_str(&format!("{indent}({label})\n")),
+                }
+            }
             Entry::OpenRecent => out.push_str(&format!("{indent}Open Recent ▸\n")),
             Entry::Separator => out.push_str(&format!("{indent}---\n")),
             Entry::Submenu(name, entries) => {
                 out.push_str(&format!("{indent}{name} ▸\n"));
-                dump_entries(entries, &format!("{indent}  "), out);
+                dump_entries(entries, state, &format!("{indent}  "), out);
             }
         }
     }
@@ -166,10 +240,24 @@ fn dump_entries(entries: &[Entry], indent: &str, out: &mut String) {
 #[cfg(test)]
 mod tests {
     use super::{Entry, dump, tree};
-    use crate::commands::COMMANDS;
+    use crate::commands::{COMMANDS, CardFacts, MenuState, Scope};
+
+    /// A card tab on a single-faced creature with nothing missing, signed
+    /// out, the set not shared, with print runs.
+    fn creature_tab() -> MenuState {
+        let mut fresh = [true; 9];
+        fresh[7] = false; // loyalty
+        fresh[8] = false; // defense
+        MenuState {
+            scope: Scope { card: true, zoomable: true, legacy_folders: false },
+            card: CardFacts { has_back: false, shows_back: false, missing_fields: false, fresh },
+            has_runs: true,
+            ..MenuState::default()
+        }
+    }
 
     /// The menu bar, Mac-style: File short, and Set, Print, Card and
-    /// GitHub menus of their own.
+    /// GitHub menus of their own; for [`creature_tab`].
     const MENUS: &str = "\
 MTG AI Set Creator
   Settings…
@@ -183,7 +271,6 @@ File
   Open Set Folder…
   Open Recent ▸
   Open Sample Set
-  Reset Sample Set…
   Switch Set…
   Go to File or Card…
   ---
@@ -231,7 +318,7 @@ Card
   Move to Archive
   Export as PNG
   ---
-  Show Back / Front Side
+  (Show Back Side)
   Rotate Card Clockwise
   Rotate Card Counterclockwise
   ---
@@ -239,7 +326,7 @@ Card
   Add Art Version
   ---
   Suggest ▸
-    Text for Missing Fields
+    (Text for Missing Fields)
     ---
     Name
     Type Line
@@ -248,15 +335,14 @@ Card
     Rarity
     Mana Cost
     Power/Toughness
-    Loyalty
-    Defense
+    (Loyalty)
+    (Defense)
 Set
   Set Overview
   ---
   Generate Art for Cards Without Art…
   ---
   Copy Default Card Template into Set
-  Rename Folders to card/ and card art/
   ---
   History…
   Archive…
@@ -271,14 +357,9 @@ Print
   Export Card Images
 GitHub
   Sign In…
-  Sign Out
   ---
   Open from GitHub…
   Share on GitHub…
-  Invite People…
-  ---
-  Sync Now
-  Resolve Changes…
 Window
   Minimize
   Zoom
@@ -291,14 +372,104 @@ Help
 
     #[test]
     fn menus_keep_their_items_and_order() {
-        let dump = dump();
+        let dump = dump(&creature_tab());
         println!("{dump}");
         assert_eq!(dump, MENUS.replace("MTG AI Set Creator", crate::APP_NAME));
     }
 
+    /// The menu `title`'s lines in `dump`.
+    fn menu(dump: &str, title: &str) -> String {
+        let mut lines = dump.lines().skip_while(|line| *line != title);
+        lines.next();
+        lines.take_while(|line| line.starts_with(' ')).map(|line| format!("{}\n", line.trim())).collect()
+    }
+
+    #[test]
+    fn the_card_menu_shows_only_on_a_card_tab() {
+        let card = dump(&creature_tab());
+        assert!(card.contains("\nCard\n"));
+        let other = MenuState { scope: Scope::default(), card: CardFacts::default(), ..creature_tab() };
+        let other = dump(&other);
+        assert!(!other.contains("\nCard\n"), "{other}");
+        // The View menu's card items stay, greyed out.
+        let view = menu(&other, "View");
+        for item in ["(Toggle Preview / TOML)", "(Toggle Card Sidebar)", "(Zoom In)", "(Actual Size)"] {
+            assert!(view.contains(item), "{item} in {view}");
+        }
+        assert!(menu(&card, "View").contains("\nToggle Preview / TOML\n"));
+    }
+
+    #[test]
+    fn card_items_follow_the_card() {
+        let mut state = creature_tab();
+        state.card.has_back = true;
+        state.card.missing_fields = true;
+        state.card.fresh = [true, true, true, true, true, true, false, true, false];
+        let card = menu(&dump(&state), "Card");
+        assert!(card.contains("\nShow Back Side\n"), "{card}");
+        assert!(card.contains("\nText for Missing Fields\n"));
+        assert!(card.contains("(Power/Toughness)\nLoyalty\n(Defense)\n"), "{card}");
+        state.card.shows_back = true;
+        assert!(menu(&dump(&state), "Card").contains("\nShow Front Side\n"));
+    }
+
+    #[test]
+    fn github_shows_only_what_applies() {
+        let signed_out = menu(&dump(&creature_tab()), "GitHub");
+        assert_eq!(signed_out, "Sign In…\n---\nOpen from GitHub…\nShare on GitHub…\n");
+
+        let signed_in = MenuState { github_user: Some("fclawbot".into()), ..creature_tab() };
+        let github = menu(&dump(&signed_in), "GitHub");
+        assert_eq!(github, "Sign Out (fclawbot)\n---\nOpen from GitHub…\nShare on GitHub…\n");
+        // Before the name is looked up.
+        let unnamed = MenuState { github_user: Some(String::new()), ..creature_tab() };
+        assert!(menu(&dump(&unnamed), "GitHub").starts_with("Sign Out\n"));
+
+        let shared = MenuState { remote: Some("https://github.com/fc-io/my-set.git".into()), ..signed_in.clone() };
+        assert_eq!(shared.github_page().as_deref(), Some("https://github.com/fc-io/my-set"));
+        let github = menu(&dump(&shared), "GitHub");
+        assert_eq!(
+            github,
+            "Sign Out (fclawbot)\n---\nOpen from GitHub…\nOpen on GitHub\nInvite People…\n---\nSync Now\n"
+        );
+        let conflicts = MenuState { conflicts: true, ..shared };
+        assert!(menu(&dump(&conflicts), "GitHub").ends_with("---\nSync Now\nResolve Changes…\n"));
+
+        // Shared with a remote not on GitHub: no page, no invitations.
+        let elsewhere = MenuState { remote: Some("/tmp/remote.git".into()), ..signed_in };
+        assert_eq!(menu(&dump(&elsewhere), "GitHub"), "Sign Out (fclawbot)\n---\nOpen from GitHub…\n---\nSync Now\n");
+    }
+
+    #[test]
+    fn set_items_follow_the_set() {
+        let none = MenuState { has_runs: false, ..creature_tab() };
+        let print = menu(&dump(&none), "Print");
+        assert!(print.contains("(Open Print Run or Boosters)\n---\n(Print…)\n"), "{print}");
+        assert!(menu(&dump(&creature_tab()), "Print").contains("\nPrint…\n"));
+
+        let sample = MenuState { sample_copy: true, ..creature_tab() };
+        assert!(menu(&dump(&sample), "File").contains("Open Sample Set\nReset Sample Set…\n"));
+
+        let legacy = MenuState { scope: Scope { legacy_folders: true, ..creature_tab().scope }, ..creature_tab() };
+        assert!(menu(&dump(&legacy), "Set").contains("\nRename Folders to card/ and card art/\n"));
+    }
+
+    #[test]
+    fn the_palette_leaves_out_what_the_menus_hide_or_grey_out() {
+        let applies = |state: &MenuState, name: &str| COMMANDS.iter().find(|c| c.name == name).unwrap().applies(state);
+        let state = creature_tab();
+        assert!(applies(&state, "GitHub: Sign In…"));
+        assert!(!applies(&state, "GitHub: Sign Out"));
+        assert!(!applies(&state, "View: Flip Card (front / back)"));
+        assert!(applies(&state, "Card: Suggest Power/Toughness"));
+        assert!(!applies(&state, "Card: Suggest Loyalty"));
+        let other = MenuState { scope: Scope::default(), ..state };
+        assert!(!applies(&other, "Card: Duplicate"));
+        assert!(applies(&other, "Set: Print…"));
+    }
+
     #[test]
     fn every_menu_command_is_in_its_menu_once_in_order() {
-        let tree = tree();
         fn flat(entries: &[Entry]) -> Vec<&Entry> {
             entries
                 .iter()
@@ -308,25 +479,45 @@ Help
                 })
                 .collect()
         }
+        // Between them, these show every item.
+        let everything = MenuState {
+            github_user: Some("fclawbot".into()),
+            remote: Some("https://github.com/fc-io/my-set.git".into()),
+            conflicts: true,
+            sample_copy: true,
+            scope: Scope { legacy_folders: true, ..creature_tab().scope },
+            ..creature_tab()
+        };
+        let states = [creature_tab(), everything];
+        let trees: Vec<_> = states.iter().map(tree).collect();
         for command in COMMANDS {
             let Some(spot) = command.menu else { continue };
-            let (_, entries) = tree.iter().find(|(menu, _)| *menu == spot.menu).expect(command.name);
-            let found = flat(entries)
-                .into_iter()
-                .filter(|entry| matches!(entry, Entry::Command(c) if std::ptr::eq(*c, command)))
-                .count();
-            assert_eq!(found, 1, "{}", command.name);
-        }
-        for (menu, entries) in &tree {
-            let orders: Vec<u16> = flat(entries)
-                .into_iter()
-                .filter_map(|entry| match entry {
-                    Entry::Command(command) => command.menu.map(|spot| spot.order),
-                    _ => None,
+            let found: Vec<usize> = trees
+                .iter()
+                .map(|tree| {
+                    tree.iter().find(|(menu, _)| *menu == spot.menu).map_or(0, |(_, entries)| {
+                        flat(entries)
+                            .into_iter()
+                            .filter(|entry| matches!(entry, Entry::Command(c) if std::ptr::eq(*c, command)))
+                            .count()
+                    })
                 })
                 .collect();
+            assert!(found.iter().all(|n| *n <= 1) && found.contains(&1), "{}: {found:?}", command.name);
+        }
+        for menu in crate::commands::MenuBar::ALL {
+            let mut orders: Vec<u16> = COMMANDS
+                .iter()
+                .filter_map(|command| command.menu.filter(|spot| spot.menu == menu).map(|spot| spot.order))
+                .collect();
+            orders.sort();
             assert!(orders.windows(2).all(|pair| pair[0] < pair[1]), "{menu:?}: {orders:?}, orders must differ");
-            assert!(!matches!(entries.first(), Some(Entry::Separator)));
+        }
+        for tree in &trees {
+            for (_, entries) in tree {
+                assert!(!matches!(entries.first(), Some(Entry::Separator)));
+                assert!(!entries.windows(2).any(|pair| matches!(pair, [Entry::Separator, Entry::Separator])));
+            }
         }
     }
 }

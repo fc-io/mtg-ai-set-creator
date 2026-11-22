@@ -23,7 +23,12 @@ to keep.
 
 Either way the token is kept in the macOS Keychain (service
 `mtg-ai-set-creator`, account `MTG_GITHUB_TOKEN`). **Sign Out** in
-Settings removes it.
+Settings (or **GitHub ▸ Sign Out (*you*)**) removes it.
+
+The GitHub menu shows what applies: **Sign In…** when signed out, **Sign
+Out (*you*)** when signed in; **Share on GitHub…** for a set not shared
+yet, **Open on GitHub**, **Invite People…** and **Sync Now** for one that
+is; **Resolve Changes…** while a merge waits for you.
 
 ### Share a set
 

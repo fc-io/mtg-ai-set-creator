@@ -7,7 +7,7 @@
 //! active card tab.
 
 use crate::card_tab::sidebar::AGENT_PROMPTS;
-use crate::commands::{self, COMMANDS, History, Scope};
+use crate::commands::{self, COMMANDS, History};
 use crate::palette::{Palette, PaletteEvent, PaletteItem};
 
 use super::*;
@@ -68,24 +68,14 @@ pub(super) struct OpenPalette {
 const RECENT_WEIGHT: i32 = 6;
 
 impl Workspace {
-    /// What the active tab is, for which commands apply.
-    fn command_scope(&self, cx: &App) -> Scope {
-        let card = self.active_card_tab().map(|tab| tab.read(cx));
-        Scope {
-            card: card.is_some_and(|tab| tab.is_card()),
-            zoomable: card.is_some_and(|tab| tab.zooms()),
-            legacy_folders: self.has_legacy_folders(cx),
-        }
-    }
-
     pub(super) fn toggle_command_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if matches!(self.palette, Some(OpenPalette { kind: PaletteKind::Commands(_), .. })) {
             self.close_palette(window, cx);
             return;
         }
-        let scope = self.command_scope(cx);
+        let state = self.menu_state(cx);
         let history = History::load();
-        let commands: Vec<usize> = (0..COMMANDS.len()).filter(|&ix| COMMANDS[ix].when.applies(scope)).collect();
+        let commands: Vec<usize> = (0..COMMANDS.len()).filter(|&ix| COMMANDS[ix].applies(&state)).collect();
         let items = commands
             .iter()
             .map(|&ix| {

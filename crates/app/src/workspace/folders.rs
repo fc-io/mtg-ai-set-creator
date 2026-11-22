@@ -9,12 +9,6 @@ use super::Workspace;
 actions!(workspace, [RenameLegacyFolders]);
 
 impl Workspace {
-    /// Whether the set still has `cards/` or `art/` where the new names are
-    /// free, so the command applies.
-    pub(super) fn has_legacy_folders(&self, cx: &App) -> bool {
-        card::folders::has_legacy_folders(&self.root(cx))
-    }
-
     pub(super) fn rename_legacy_folders(
         &mut self,
         _: &RenameLegacyFolders,

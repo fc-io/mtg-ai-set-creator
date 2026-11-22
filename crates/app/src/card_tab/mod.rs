@@ -471,6 +471,11 @@ impl CardTab {
         self.is_card() && self.preview_card.as_ref().is_some_and(|card| card.sides() > 1)
     }
 
+    /// What the Card menu enables for this card, as the sidebar does.
+    pub fn menu_facts(&self) -> crate::commands::CardFacts {
+        crate::commands::CardFacts::of(self.card.as_ref(), self.sidebar_face(), self.has_back(), self.shows_back())
+    }
+
     /// Whether the preview shows the back side.
     pub fn shows_back(&self) -> bool {
         self.has_back() && self.side % self.sides() == 1

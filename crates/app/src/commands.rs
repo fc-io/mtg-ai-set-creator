@@ -7,6 +7,14 @@
 //! item, where it goes in the menu bar ([`Command::menu`]; the menus are
 //! built from this table in [`crate::menus`]).
 //!
+//! Menus follow the window ([`MenuState`]): `.shown_if(…)` hides an item
+//! whose alternative applies instead (Sign In… / Sign Out, Share on
+//! GitHub… / Open on GitHub) or whose subject isn't there (Resolve
+//! Changes… without conflicts), `.enabled_if(…)` greys out one that
+//! doesn't apply to what is open (Show Back Side on a single-faced card),
+//! and an item whose [`When`] doesn't apply is greyed out too. The Card
+//! menu only shows while a card tab is active ([`MenuBar::context`]).
+//!
 //! Recently run commands float to the top of the palette ([`History`],
 //! kept beside the recent sets).
 
@@ -14,6 +22,8 @@ use std::path::PathBuf;
 
 use gpui_kit::*;
 use serde::{Deserialize, Serialize};
+
+use card::fresh::FreshField;
 
 use crate::workspace::*;
 use MenuBar::{
@@ -35,7 +45,7 @@ pub enum When {
     MenuOnly,
 }
 
-/// What the palette knows of the window when it opens.
+/// What the palette and the menus know of the active tab.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Scope {
     pub card: bool,
@@ -54,6 +64,73 @@ impl When {
         }
     }
 }
+
+/// What the active card tab's card allows, as its sidebar decides
+/// (`card_tab::sidebar`): the Card menu greys out the rest.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CardFacts {
+    /// A double-faced card: Show Back / Front Side.
+    pub has_back: bool,
+    /// The preview shows the back.
+    pub shows_back: bool,
+    /// Suggest ▸ Text for Missing Fields has something to fill.
+    pub missing_fields: bool,
+    /// Which Suggest ▸ fields the sidebar's face can have, in
+    /// [`FreshField::ALL`] order.
+    pub fresh: [bool; FreshField::ALL.len()],
+}
+
+impl CardFacts {
+    /// What the card tab's sidebar allows for `card` on face `face`.
+    pub fn of(card: Option<&card::Card>, face: usize, has_back: bool, shows_back: bool) -> CardFacts {
+        let fresh = FreshField::ALL.map(|field| card.is_some_and(|card| field.state(card, face).is_ok()));
+        let missing_fields = card.is_some_and(|card| !card::missing::missing_fields(card).is_empty());
+        CardFacts { has_back, shows_back, missing_fields, fresh }
+    }
+
+    pub fn suggests(&self, field: FreshField) -> bool {
+        FreshField::ALL.iter().position(|of| *of == field).is_some_and(|ix| self.fresh[ix])
+    }
+}
+
+/// What the menus know of the window: which items show
+/// ([`Command::shown_if`]) and which are enabled ([`Command::enabled_if`]).
+/// The menu bar is built again when it changes ([`crate::menus::update`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MenuState {
+    pub scope: Scope,
+    /// The active card tab's card, when `scope.card`.
+    pub card: CardFacts,
+    /// Signed in to GitHub: the username ("" until it is looked up).
+    pub github_user: Option<String>,
+    /// The repository the set syncs with, when shared.
+    pub remote: Option<String>,
+    /// A merge waits for a person (Resolve Changes…).
+    pub conflicts: bool,
+    /// The set has print runs or booster files.
+    pub has_runs: bool,
+    /// A downloaded copy of the sample set exists (Reset Sample Set…).
+    pub sample_copy: bool,
+}
+
+impl MenuState {
+    pub fn signed_in(&self) -> bool {
+        self.github_user.is_some()
+    }
+
+    pub fn shared(&self) -> bool {
+        self.remote.is_some()
+    }
+
+    /// The set's page on GitHub, when it syncs with a repository there.
+    pub fn github_page(&self) -> Option<String> {
+        let (owner, name) = sync::setup::github_slug(self.remote.as_deref()?)?;
+        Some(format!("https://github.com/{owner}/{name}"))
+    }
+}
+
+/// A rule of [`Command::shown_if`] or [`Command::enabled_if`].
+pub type Rule = fn(&MenuState) -> bool;
 
 /// The menus of the menu bar, in its order; one with no items isn't
 /// shown. `App` is the application menu (macOS's first).
@@ -85,6 +162,15 @@ impl MenuBar {
         MenuBar::Help,
     ];
 
+    /// A context menu: shown only while what it acts on is active (Card,
+    /// with a card tab), as Mac apps do.
+    pub fn context(self, state: &MenuState) -> bool {
+        match self {
+            MenuBar::Card => state.scope.card,
+            _ => true,
+        }
+    }
+
     pub fn title(self) -> &'static str {
         match self {
             MenuBar::App => crate::APP_NAME,
@@ -111,7 +197,8 @@ pub struct MenuSpot {
     /// A separator goes before it.
     pub separated: bool,
     /// Its label when not the name after the colon; `{app}` is the app's
-    /// name ("Quit {app}").
+    /// name ("Quit {app}"), `{user}` the GitHub user, `{side}` the side a
+    /// flip shows ("Back" or "Front").
     pub label: Option<&'static str>,
     /// The submenu it is in, which goes where its first item would.
     pub submenu: Option<&'static str>,
@@ -126,10 +213,19 @@ pub struct Command {
     pub action: fn() -> Box<dyn Action>,
     /// Its menu item, if it has one.
     pub menu: Option<MenuSpot>,
+    /// When it is in the menus and the palette at all.
+    pub shown: Rule,
+    /// When it can run: greyed out in the menus otherwise, and left out of
+    /// the palette.
+    pub enabled: Rule,
+}
+
+fn always(_: &MenuState) -> bool {
+    true
 }
 
 const fn command(name: &'static str, when: When, action: fn() -> Box<dyn Action>) -> Command {
-    Command { name, when, action, menu: None }
+    Command { name, when, action, menu: None, shown: always, enabled: always }
 }
 
 impl Command {
@@ -171,10 +267,46 @@ impl Command {
         self
     }
 
+    /// Shown only when `rule` holds: for an item with an alternative that
+    /// shows instead, or about something the set doesn't have.
+    const fn shown_if(mut self, rule: Rule) -> Command {
+        self.shown = rule;
+        self
+    }
+
+    /// Enabled only when `rule` holds: for an item that applies here but
+    /// not to what is open now.
+    const fn enabled_if(mut self, rule: Rule) -> Command {
+        self.enabled = rule;
+        self
+    }
+
+    /// Whether the palette offers it.
+    pub fn applies(&self, state: &MenuState) -> bool {
+        self.when.applies(state.scope) && (self.shown)(state) && (self.enabled)(state)
+    }
+
+    /// Its menu item: `None` hidden, else whether it is enabled. A
+    /// menu-only item ([`When::MenuOnly`]) is always enabled.
+    pub fn menu_item_state(&self, state: &MenuState) -> Option<bool> {
+        if !(self.shown)(state) {
+            return None;
+        }
+        let applies = self.when == When::MenuOnly || self.when.applies(state.scope);
+        Some(applies && (self.enabled)(state))
+    }
+
     /// What its menu item reads.
-    pub fn menu_label(&self) -> String {
+    pub fn menu_label(&self, state: &MenuState) -> String {
         match self.menu.and_then(|spot| spot.label) {
-            Some(label) => label.replace("{app}", crate::APP_NAME),
+            Some(label) => {
+                let user = state.github_user.as_deref().unwrap_or_default();
+                let label =
+                    if user.is_empty() { label.replace(" ({user})", "") } else { label.replace("{user}", user) };
+                label
+                    .replace("{app}", crate::APP_NAME)
+                    .replace("{side}", if state.card.shows_back { "Front" } else { "Back" })
+            }
             None => self.name.split_once(": ").map_or(self.name, |(_, name)| name).to_string(),
         }
     }
@@ -190,8 +322,10 @@ pub static COMMANDS: &[Command] = &[
     command("Set: Go to File or Card…", When::Always, || Box::new(GoToFile)).menu(File, 50),
     command("Set: New Print Run…", When::Always, || Box::new(NewPrintRun)).menu(PrintMenu, 10),
     command("Set: New Boosters…", When::Always, || Box::new(NewBoosters)).menu(PrintMenu, 20),
-    command("Set: Open Print Run or Boosters", When::Always, || Box::new(OpenPrintRun)).menu(PrintMenu, 30),
-    command("Set: Print…", When::Always, || Box::new(Print)).menu(PrintMenu, 40).separated(),
+    command("Set: Open Print Run or Boosters", When::Always, || Box::new(OpenPrintRun))
+        .menu(PrintMenu, 30)
+        .enabled_if(|s| s.has_runs),
+    command("Set: Print…", When::Always, || Box::new(Print)).menu(PrintMenu, 40).separated().enabled_if(|s| s.has_runs),
     command("Set: Export to Cockatrice", When::Always, || Box::new(ExportCockatrice)).menu(PrintMenu, 50).separated(),
     command("Set: Export Card Images", When::Always, || Box::new(ExportCardImages)).menu(PrintMenu, 60),
     command("Set: Renumber Cards by Colour", When::Always, || Box::new(RenumberCards)),
@@ -210,17 +344,37 @@ pub static COMMANDS: &[Command] = &[
     // The downloadable sample set (docs/sample-set.md)
     command("Set: Open Sample Set", When::Always, || Box::new(OpenSampleSet)).menu(File, 38),
     command("Set: New Set from Sample…", When::Always, || Box::new(NewSetFromSample)).menu(File, 22),
-    command("Set: Reset Sample Set…", When::Always, || Box::new(ResetSampleSet)).menu(File, 39),
+    command("Set: Reset Sample Set…", When::Always, || Box::new(ResetSampleSet))
+        .menu(File, 39)
+        .shown_if(|s| s.sample_copy),
     command("Set: Rename Folders to card/ and card art/", When::LegacyFolders, || Box::new(RenameLegacyFolders))
-        .menu(Set, 40),
+        .menu(Set, 40)
+        .shown_if(|s| s.scope.legacy_folders),
     // GitHub (docs/github.md)
     command("GitHub: Open from GitHub…", When::Always, || Box::new(OpenFromGitHub)).menu(GitHub, 30).separated(),
-    command("GitHub: Share on GitHub…", When::Always, || Box::new(ShareOnGitHub)).menu(GitHub, 40),
-    command("GitHub: Invite People…", When::Always, || Box::new(InvitePeople)).menu(GitHub, 50),
-    command("GitHub: Sync Now", When::Always, || Box::new(SyncNow)).menu(GitHub, 60).separated(),
-    command("GitHub: Resolve Changes…", When::Always, || Box::new(ResolveChanges)).menu(GitHub, 70),
-    command("GitHub: Sign In…", When::Always, || Box::new(SignInToGitHub)).menu(GitHub, 10),
-    command("GitHub: Sign Out", When::Always, || Box::new(SignOutOfGitHub)).menu(GitHub, 20),
+    command("GitHub: Share on GitHub…", When::Always, || Box::new(ShareOnGitHub))
+        .menu(GitHub, 40)
+        .shown_if(|s| !s.shared()),
+    command("GitHub: Open on GitHub", When::Always, || Box::new(OpenOnGitHub))
+        .menu(GitHub, 41)
+        .shown_if(|s| s.github_page().is_some()),
+    command("GitHub: Invite People…", When::Always, || Box::new(InvitePeople))
+        .menu(GitHub, 50)
+        .shown_if(|s| s.github_page().is_some()),
+    command("GitHub: Sync Now", When::Always, || Box::new(SyncNow))
+        .menu(GitHub, 60)
+        .separated()
+        .shown_if(|s| s.shared()),
+    command("GitHub: Resolve Changes…", When::Always, || Box::new(ResolveChanges))
+        .menu(GitHub, 70)
+        .shown_if(|s| s.conflicts),
+    command("GitHub: Sign In…", When::Always, || Box::new(SignInToGitHub))
+        .menu(GitHub, 10)
+        .shown_if(|s| !s.signed_in()),
+    command("GitHub: Sign Out", When::Always, || Box::new(SignOutOfGitHub))
+        .menu(GitHub, 20)
+        .label("Sign Out ({user})")
+        .shown_if(|s| s.signed_in()),
     // Filters
     command("View: Search Files and Cards", When::Always, || Box::new(FocusSearch)),
     command("View: Filters…", When::Always, || Box::new(OpenFilters)).menu(ViewMenu, 35).separated(),
@@ -235,44 +389,54 @@ pub static COMMANDS: &[Command] = &[
         .menu(CardMenu, 100)
         .separated()
         .submenu("Suggest")
-        .label("Text for Missing Fields"),
+        .label("Text for Missing Fields")
+        .enabled_if(|s| s.card.missing_fields),
     command("Card: Suggest Name", When::Card, || Box::new(SuggestName))
         .menu(CardMenu, 101)
         .separated()
         .submenu("Suggest")
-        .label("Name"),
+        .label("Name")
+        .enabled_if(|s| s.card.suggests(FreshField::Name)),
     command("Card: Suggest Type Line", When::Card, || Box::new(SuggestTypeLine))
         .menu(CardMenu, 102)
         .submenu("Suggest")
-        .label("Type Line"),
+        .label("Type Line")
+        .enabled_if(|s| s.card.suggests(FreshField::TypeLine)),
     command("Card: Suggest Rules Text", When::Card, || Box::new(SuggestRulesText))
         .menu(CardMenu, 103)
         .submenu("Suggest")
-        .label("Rules Text"),
+        .label("Rules Text")
+        .enabled_if(|s| s.card.suggests(FreshField::RulesText)),
     command("Card: Suggest Flavor Text", When::Card, || Box::new(SuggestFlavorText))
         .menu(CardMenu, 104)
         .submenu("Suggest")
-        .label("Flavor Text"),
+        .label("Flavor Text")
+        .enabled_if(|s| s.card.suggests(FreshField::FlavorText)),
     command("Card: Suggest Rarity", When::Card, || Box::new(SuggestRarity))
         .menu(CardMenu, 105)
         .submenu("Suggest")
-        .label("Rarity"),
+        .label("Rarity")
+        .enabled_if(|s| s.card.suggests(FreshField::Rarity)),
     command("Card: Suggest Mana Cost", When::Card, || Box::new(SuggestManaCost))
         .menu(CardMenu, 106)
         .submenu("Suggest")
-        .label("Mana Cost"),
+        .label("Mana Cost")
+        .enabled_if(|s| s.card.suggests(FreshField::ManaCost)),
     command("Card: Suggest Power/Toughness", When::Card, || Box::new(SuggestPowerToughness))
         .menu(CardMenu, 107)
         .submenu("Suggest")
-        .label("Power/Toughness"),
+        .label("Power/Toughness")
+        .enabled_if(|s| s.card.suggests(FreshField::PowerToughness)),
     command("Card: Suggest Loyalty", When::Card, || Box::new(SuggestLoyalty))
         .menu(CardMenu, 108)
         .submenu("Suggest")
-        .label("Loyalty"),
+        .label("Loyalty")
+        .enabled_if(|s| s.card.suggests(FreshField::Loyalty)),
     command("Card: Suggest Defense", When::Card, || Box::new(SuggestDefense))
         .menu(CardMenu, 109)
         .submenu("Suggest")
-        .label("Defense"),
+        .label("Defense")
+        .enabled_if(|s| s.card.suggests(FreshField::Defense)),
     command("Card: Generate Art", When::Card, || Box::new(GenerateCardArt)).menu(CardMenu, 80).separated(),
     command("Card: Add Art Version", When::Card, || Box::new(AddArtVersion)).menu(CardMenu, 90),
     // Agent
@@ -292,7 +456,8 @@ pub static COMMANDS: &[Command] = &[
     command("View: Flip Card (front / back)", When::Card, || Box::new(FlipCard))
         .menu(CardMenu, 50)
         .separated()
-        .label("Show Back / Front Side"),
+        .label("Show {side} Side")
+        .enabled_if(|s| s.card.has_back),
     command("View: Rotate Card Clockwise", When::Card, || Box::new(RotateClockwise)).menu(CardMenu, 60),
     command("View: Rotate Card Counterclockwise", When::Card, || Box::new(RotateCounterclockwise)).menu(CardMenu, 70),
     command("View: Toggle Project Panel", When::Always, || Box::new(ToggleLeftDock)).menu(ViewMenu, 20).separated(),
@@ -413,7 +578,9 @@ impl History {
 
 #[cfg(test)]
 mod tests {
-    use super::{COMMANDS, HISTORY_LEN, History};
+    use super::{COMMANDS, CardFacts, HISTORY_LEN, History};
+    use card::Card;
+    use card::fresh::FreshField;
 
     #[test]
     fn names_are_unique_and_have_a_context() {
@@ -423,6 +590,29 @@ mod tests {
             let (context, name) = command.name.split_once(": ").expect(command.name);
             assert!(!context.is_empty() && !name.is_empty());
         }
+    }
+
+    #[test]
+    fn card_facts_follow_the_sidebar() {
+        let angel = Card::from_toml(
+            "name = \"Serra Angel\"\nmana_cost = \"{3}{W}{W}\"\ntype_line = \"Creature — Angel\"\n\
+             rules_text = \"Flying\"\nflavor_text = \"Wings.\"\nrarity = \"uncommon\"\nart_prompt = \"An angel.\"\npower = \"4\"\ntoughness = \"4\"\n",
+        )
+        .unwrap();
+        let facts = CardFacts::of(Some(&angel), 0, false, false);
+        assert!(facts.suggests(FreshField::PowerToughness));
+        assert!(!facts.suggests(FreshField::Loyalty) && !facts.suggests(FreshField::Defense));
+        assert!(!facts.missing_fields, "{:?}", card::missing::missing_fields(&angel));
+
+        let bolt = Card::from_toml("name = \"Bolt\"\nmana_cost = \"{R}\"\ntype_line = \"Instant\"\n").unwrap();
+        let facts = CardFacts::of(Some(&bolt), 0, false, false);
+        assert!(!facts.suggests(FreshField::PowerToughness));
+        assert!(facts.suggests(FreshField::Name) && facts.suggests(FreshField::ManaCost));
+        assert!(facts.missing_fields, "rules text, at least");
+
+        // A card that doesn't parse allows nothing.
+        let none = CardFacts::of(None, 0, false, false);
+        assert!(!none.suggests(FreshField::Name) && !none.missing_fields);
     }
 
     #[test]

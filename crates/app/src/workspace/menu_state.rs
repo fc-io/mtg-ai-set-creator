@@ -1,0 +1,59 @@
+//! What the menus and the palette know of this window
+//! ([`crate::commands::MenuState`]): the active tab, the card in it, the
+//! GitHub account and whether the set is shared. Drawing sends it to the
+//! menus ([`crate::menus::update`]), which are built again when it
+//! changes; what needs the disk is kept in [`MenuFacts`], read again when
+//! the set opens, its files change or a sync finishes.
+
+use card::print_run;
+
+use super::*;
+use crate::commands::{MenuState, Scope};
+
+/// What the menus know of the set from its folder.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) struct MenuFacts {
+    has_runs: bool,
+    legacy_folders: bool,
+    sample_copy: bool,
+}
+
+impl Workspace {
+    /// Reads the set's folder again for the menus (a few directory reads).
+    pub(super) fn refresh_menu_facts(&mut self, cx: &App) {
+        let root = self.root(cx);
+        self.menu_facts = MenuFacts {
+            has_runs: !print_run::all_paths(&root).is_empty(),
+            legacy_folders: card::folders::has_legacy_folders(&root),
+            sample_copy: sync::sample::local_copy(&sample::sets_dir()).is_some(),
+        };
+    }
+
+    /// The window as the menus and the palette see it.
+    pub(super) fn menu_state(&self, cx: &App) -> MenuState {
+        let tab = self.active_card_tab().map(|tab| tab.read(cx));
+        let card = tab.is_some_and(|tab| tab.is_card());
+        let account = crate::github::account::get(cx);
+        MenuState {
+            scope: Scope {
+                card,
+                zoomable: tab.is_some_and(|tab| tab.zooms()),
+                legacy_folders: self.menu_facts.legacy_folders,
+            },
+            card: tab.filter(|_| card).map(|tab| tab.menu_facts()).unwrap_or_default(),
+            github_user: account.signed_in.then(|| account.user.map(|user| user.login).unwrap_or_default()),
+            remote: self.sync.remote.clone(),
+            conflicts: self.sync.status.conflicts > 0,
+            has_runs: self.menu_facts.has_runs,
+            sample_copy: self.menu_facts.sample_copy,
+        }
+    }
+
+    /// Sends this window's state to the menus, if it is the active one.
+    pub(super) fn push_menu_state(&self, window: &Window, cx: &mut App) {
+        if window.is_window_active() {
+            let state = self.menu_state(cx);
+            crate::menus::update(state, cx);
+        }
+    }
+}

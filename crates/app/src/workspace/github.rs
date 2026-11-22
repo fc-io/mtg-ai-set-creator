@@ -14,7 +14,10 @@ use super::*;
 use crate::github::dialog::{DialogEvent, GithubDialog, Mode, SetInfo};
 use crate::github::resolve::{ResolveEvent, ResolveView};
 
-actions!(workspace, [ShareOnGitHub, OpenFromGitHub, InvitePeople, SyncNow, ResolveChanges, SignInToGitHub]);
+actions!(
+    workspace,
+    [ShareOnGitHub, OpenOnGitHub, OpenFromGitHub, InvitePeople, SyncNow, ResolveChanges, SignInToGitHub]
+);
 
 impl Workspace {
     /// What the dialog needs to know of the open set.
@@ -243,6 +246,11 @@ impl Workspace {
             cx.listener(|this, _: &ShareOnGitHub, window, cx| this.open_github_dialog(Mode::Share, window, cx)),
         )
         .on_action(cx.listener(|this, _: &OpenFromGitHub, window, cx| this.open_github_dialog(Mode::Open, window, cx)))
+        .on_action(cx.listener(|this, _: &OpenOnGitHub, _, cx| {
+            if let Some(page) = this.menu_state(cx).github_page() {
+                cx.open_url(&page);
+            }
+        }))
         .on_action(cx.listener(|this, _: &InvitePeople, window, cx| this.open_github_dialog(Mode::Invite, window, cx)))
         .on_action(
             cx.listener(|this, _: &SignInToGitHub, window, cx| this.open_github_dialog(Mode::SignIn, window, cx)),
