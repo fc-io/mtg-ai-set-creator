@@ -24,6 +24,8 @@ pub enum SettingsEvent {
     OpenToml,
     /// Open the GitHub dialog to sign in.
     GitHubSignIn,
+    /// Open the AI Prompts page.
+    OpenAiPrompts,
 }
 
 pub struct SettingsView {

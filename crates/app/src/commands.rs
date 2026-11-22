@@ -526,6 +526,7 @@ pub static COMMANDS: &[Command] = &[
     // Help
     command("Help: Documentation", When::Always, || Box::new(OpenDocs)).menu(Help, 10).label("{app} Help"),
     command("Help: Keyboard Shortcuts", When::Always, || Box::new(OpenShortcutsDoc)).menu(Help, 20),
+    command("Help: AI Prompts", When::Always, || Box::new(OpenAiPrompts)).menu(Help, 30).separated(),
 ];
 
 /// The keys bound to `action`, as the menus show them ("⌘⇧P"); the

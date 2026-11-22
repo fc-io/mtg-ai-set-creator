@@ -430,6 +430,7 @@ fn get(url: &str) -> anyhow::Result<String> {
 
 /// The request to the agent: the card and the real cards, a short
 /// verdict, and changes as `set_fields` (offered in the review list).
+/// AI prompt: balance-verdict
 pub fn verdict_request(filename: &str, card: &Card, found: &Found) -> String {
     let mut out = format!(
         "Balance check of {filename} ({}), the open card, against similar real Magic cards from Scryfall \

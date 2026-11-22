@@ -181,6 +181,16 @@ impl SettingsView {
                     div().text_size(theme::TEXT_UI_SIZE).text_color(colors.text).child(format!("In use: {name}"))
                 }))
                 .children(lines.into_iter().map(|found| Self::found_line(found, checking, cx)))
+                .child(
+                    div()
+                        .id(SharedString::from(format!("ai-prompts-link-{}", section.title())))
+                        .text_size(theme::TEXT_UI_SM_SIZE)
+                        .text_color(colors.border_focused)
+                        .cursor_pointer()
+                        .hover(|el| el.underline())
+                        .child("The prompts the app sends: Help ▸ AI Prompts")
+                        .on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::OpenAiPrompts))),
+                )
                 .into_any_element(),
         )
     }

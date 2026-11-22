@@ -95,6 +95,7 @@ async fn run(
             "--include-partial-messages",
             "--model",
             model,
+            // AI prompt: agent-system
             "--system-prompt",
             prompt::SYSTEM_PROMPT,
             // No tools at all: the app applies the answer's actions.

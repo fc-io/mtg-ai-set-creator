@@ -375,6 +375,8 @@ Window
 Help
   MTG AI Set Creator Help
   Keyboard Shortcuts
+  ---
+  AI Prompts
 ";
 
     #[test]

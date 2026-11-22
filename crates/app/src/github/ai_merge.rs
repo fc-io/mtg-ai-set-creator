@@ -27,6 +27,7 @@ pub async fn merge(input: MergeInput) -> anyhow::Result<String> {
         root: input.root.clone(),
         ..Default::default()
     };
+    // AI prompt: github-merge
     let message = sync::ai::request(&input.path, input.base.as_deref(), &input.mine, &input.theirs, &input.them);
     let reply = backend.reply(AgentRequest { context, message, history: Vec::new(), stream: None }).await?;
     sync::ai::merged_from_answer(&input.path, &reply.text)

@@ -69,7 +69,7 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Sends a lore prompt to the agent.
+    /// Sends a lore prompt to the agent. AI prompt: lore-actions
     fn ask_lore(&mut self, prompt: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.write_all(cx);
         self.right_open = true;

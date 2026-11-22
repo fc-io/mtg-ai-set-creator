@@ -33,7 +33,13 @@ const KNOWN_PLACES: [&str; 3] = ["~/.bun/bin/codex", "/opt/homebrew/bin/codex", 
 
 /// Added to the shared system prompt: Codex is an agent with a shell, which
 /// it doesn't need here.
-const NO_TOOLS: &str = "\n\nDon't run commands, read files or edit files: everything you need is in the message, and the app writes the files from your actions block. Answer in one message.";
+pub const NO_TOOLS: &str = "\n\nDon't run commands, read files or edit files: everything you need is in the message, and the app writes the files from your actions block. Answer in one message.";
+
+/// Codex's developer instructions: the shared system prompt and
+/// [`NO_TOOLS`]. AI prompt: agent-system
+pub fn developer_instructions() -> String {
+    format!("{}{NO_TOOLS}", prompt::SYSTEM_PROMPT)
+}
 
 pub struct CodexCliBackend {
     bin: PathBuf,
@@ -154,7 +160,7 @@ pub(crate) fn isolation_args(mcp_servers: &[String], known_features: &[String]) 
 
 /// The command line, without the prompt (which goes on stdin).
 fn args(model: Option<&str>, cwd: &Path, isolation: Vec<String>) -> Vec<String> {
-    let instructions = format!("{}{NO_TOOLS}", prompt::SYSTEM_PROMPT);
+    let instructions = developer_instructions();
     let mut args: Vec<String> = [
         "exec",
         "--json",

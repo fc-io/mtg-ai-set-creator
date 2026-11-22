@@ -6,6 +6,9 @@ note what's left of it.
 
 ## Now
 
+- AI Prompts page (Help ▸ AI Prompts): built, read-only (`docs/agent.md`).
+  Left: editing the prompts, which Fredrik deferred.
+
 - Lore: built (`docs/lore.md`): `lore/` in every set, Markdown tabs
   with Edit / Preview / History, New Lore Page… templates, cards' `lore`
   links both ways, the agent's lore digest, `create_lore` / `update_lore`

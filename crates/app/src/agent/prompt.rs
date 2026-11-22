@@ -11,6 +11,7 @@ use std::path::Path;
 use super::{AgentContext, Role};
 
 /// The model's instructions. Kept short: it is sent with every message.
+/// AI prompt: agent-system
 pub const SYSTEM_PROMPT: &str = r##"You are the design assistant inside "MTG AI Set Creator", a desktop app for designing Magic: The Gathering sets. A set is a folder: set.toml plus one card per TOML file in card/. You have no tools and cannot touch files; the app carries out the actions you list.
 
 Answer in two parts:
@@ -72,7 +73,7 @@ const HISTORY_CHARS: usize = 1200;
 /// Rules text in the card list is cut to this many characters.
 const RULES_CHARS: usize = 160;
 
-/// The prompt for one message: the project as it is now, the recent
+/// AI prompt: agent-request. The prompt for one message: the project as it is now, the recent
 /// thread and the message. A request for a fresh value of one field
 /// (`context.fresh`) leaves out that field's value everywhere, with the
 /// thread and the lints ([`super::fresh::user_prompt`]).
@@ -155,7 +156,7 @@ pub const MISSING_FIELDS_REQUEST: &str = "Suggest text for the missing fields of
 /// The one request for values of exactly `missing` (from
 /// [`card::missing::missing_fields`]) on `card`, the open card in
 /// `filename`: a line per face listing its fields, and set_fields
-/// actions per face asked for.
+/// actions per face asked for. AI prompt: suggest-missing
 pub fn missing_fields_request(filename: &str, card: &card::Card, missing: &[card::missing::MissingField]) -> String {
     let mut out = format!("{MISSING_FIELDS_REQUEST} {filename} ({}), exactly these and no others:\n", card.full_name());
     let mut faces: Vec<usize> = missing.iter().map(|m| m.face).collect();
@@ -184,6 +185,16 @@ pub fn missing_fields_request(filename: &str, card: &card::Card, missing: &[card
     out
 }
 
+/// The overview's "✦ Fill skeleton gaps": `count` new cards for the
+/// biggest `gaps` against the `goals`. AI prompt: fill-gaps
+pub fn fill_gaps_request(count: i64, goals: &str, gaps: &str) -> String {
+    format!(
+        "Fill skeleton gaps: propose {count} new cards for the biggest gaps between the set and its goals, as \
+         create_card actions. Fit the set's archetypes (tag each card's `archetype`), the colour pie and New World \
+         Order at common. The goals:\n{goals}\nThe biggest gaps:\n{gaps}"
+    )
+}
+
 /// How many target gaps go in the prompt.
 const GAPS: usize = 8;
 
@@ -205,7 +216,7 @@ fn target_gaps(out: &mut String, context: &AgentContext) {
     }
 }
 
-pub(super) fn file_name(path: &Path) -> String {
+pub(crate) fn file_name(path: &Path) -> String {
     path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
 }
 

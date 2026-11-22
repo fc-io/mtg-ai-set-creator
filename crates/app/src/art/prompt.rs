@@ -39,14 +39,26 @@ fn scene(card: &Card) -> String {
     scene
 }
 
-/// The whole prompt for `card` in `set`.
+/// The whole prompt for `card` in `set`. AI prompt: art-prompt
 pub fn art_prompt(card: &Card, set: &SetMeta) -> String {
     let style = set.art_style.trim();
     let style = if style.is_empty() { DEFAULT_STYLE } else { style };
-    let shape = if aspect(card) >= 1.1 { "Wide landscape composition" } else { "Tall portrait composition" };
+    let shape = if aspect(card) >= 1.1 { "Wide landscape" } else { "Tall portrait" };
+    assemble(&scene(card), style, shape)
+}
+
+/// The prompt with its parts in angle brackets, for the AI Prompts page.
+pub fn template() -> String {
+    assemble(
+        "<scene: the card's art_prompt, else its name, type line and “Mood:” its flavor text>",
+        "<style: the set's art_style, else the default style>",
+        "<Wide landscape | Tall portrait>",
+    )
+}
+
+fn assemble(scene: &str, style: &str, shape: &str) -> String {
     format!(
-        "{}. {}. {shape}, the subject clearly readable when small. {NO_TEXT}",
-        scene(card),
+        "{scene}. {}. {shape} composition, the subject clearly readable when small. {NO_TEXT}",
         style.trim_end_matches('.')
     )
 }

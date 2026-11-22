@@ -138,7 +138,8 @@ impl Workspace {
                 | TabItem::Timeline(_)
                 | TabItem::Settings(_)
                 | TabItem::Filters(_)
-                | TabItem::Resolve(_) => {}
+                | TabItem::Resolve(_)
+                | TabItem::AiPrompts(_) => {}
             }
         }
         self.refresh_entries_from(cx);

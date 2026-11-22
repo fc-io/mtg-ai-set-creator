@@ -100,6 +100,10 @@ card given one still counts as without art.
    illustration with no text, letters, border, frame or card template,
    since the renderer draws the frame.
 
+Help ▸ AI Prompts shows this prompt's fixed parts, the set's `art_style`
+and the default style, and the whole prompt for the open card, with the
+Codex backend's instructions ([agent.md](agent.md#the-ai-prompts-page)).
+
 The image's shape follows the art window of the card's layout
 (`card_render::Layout::for_card`): 632 × 468 (about 4:3) for M15 cards and
 632 × 400 for planeswalkers, whose window in this renderer is wider, not

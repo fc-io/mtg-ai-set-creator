@@ -97,6 +97,7 @@ pub enum CardCommand {
 impl EventEmitter<CardCommand> for CardTab {}
 
 /// The agent's quick actions: a label and the prompt it sends.
+/// AI prompt: card-quick-actions
 pub const AGENT_PROMPTS: [(&str, &str); 5] = [
     (
         "Fix lint issues",

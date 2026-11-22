@@ -18,7 +18,7 @@ const MINE: &str = "----- MINE -----";
 const THEIRS: &str = "----- THEIRS -----";
 const END: &str = "----- END -----";
 
-/// The message: what to merge and how to answer.
+/// The message: what to merge and how to answer. AI prompt: github-merge
 pub fn request(path: &str, base: Option<&str>, mine: &str, theirs: &str, them: &str) -> String {
     let mut out = format!(
         "{MERGE_REQUEST} {path}. Two people edited this file at the same time: me, and {them}. Merge them into \

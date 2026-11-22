@@ -218,6 +218,7 @@ impl AgentPanel {
         self.save_chat();
 
         let (stream, mut chunks) = futures::channel::mpsc::unbounded();
+        // AI prompt: agent-request (the backend adds the system prompt).
         let reply = self.backend.reply(AgentRequest { context, message, history, stream: Some(stream) });
         let reply = cx.background_spawn(reply);
         self.streamed.clear();

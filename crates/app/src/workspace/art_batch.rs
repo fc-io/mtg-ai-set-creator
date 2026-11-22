@@ -124,12 +124,8 @@ impl Workspace {
                     format!("{} ({})", item.path.strip_prefix(&root).unwrap_or(&item.path).display(), item.name)
                 })
                 .collect();
-            let prompt = format!(
-                "Write an art_prompt for each of these cards, as update_card actions that change only the \
-                 art_prompt line: {}. One clear scene each, a sentence or two, fitting the card and the set's \
-                 art_style; nothing written in the picture. Don't generate art: the art batch starts when you're done.",
-                cards.join(", ")
-            );
+            // AI prompt: art-batch
+            let prompt = crate::art::batch::prompts_request(&cards);
             run._agent_watch = Some(cx.observe_in(&self.agent, window, |this, agent, window, cx| {
                 if !agent.read(cx).is_busy() {
                     this.agent_prompts_written(window, cx);

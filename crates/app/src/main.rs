@@ -15,6 +15,7 @@
 //! set project with the default card template in `<dir>/template/`.
 
 mod agent;
+mod ai_prompts;
 mod app_icon;
 mod archive_view;
 mod art;

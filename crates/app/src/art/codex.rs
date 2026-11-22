@@ -37,8 +37,8 @@ const TIMEOUT: Duration = Duration::from_secs(300);
 /// The saved image's least height: twice the M15 art window (468 px at 1×).
 const MIN_HEIGHT: u32 = 936;
 
-/// Codex's instructions for an art run.
-const INSTRUCTIONS: &str = "You generate card art for a card-design app. Call your image generation tool exactly once, \
+/// Codex's instructions for an art run. AI prompt: codex-art
+pub const INSTRUCTIONS: &str = "You generate card art for a card-design app. Call your image generation tool exactly once, \
      with the user's message as the image prompt, at the shape it asks for. Don't run commands, read or write files, \
      or use skills. Don't ask questions. When the image is done, answer with only: done";
 
@@ -113,6 +113,11 @@ fn shape(aspect: f32) -> &'static str {
     } else {
         "Square image."
     }
+}
+
+/// What an art run is sent on stdin: the shape, then the art prompt.
+pub fn message(request: &ArtRequest) -> String {
+    format!("{} {}", shape(request.aspect), request.prompt)
 }
 
 /// The command line, without the prompt (which goes on stdin).
@@ -221,7 +226,7 @@ async fn generate_one(bin: PathBuf, model: Option<String>, request: ArtRequest) 
             known_features(&bin),
         ))
         .current_dir(&dir.0);
-    let input = format!("{} {}", shape(request.aspect), request.prompt);
+    let input = message(&request);
     let out =
         process::run_for(command, input.into_bytes(), Some(TIMEOUT)).await.map_err(|err| anyhow!("Codex: {err:#}"))?;
     let events = read_events(&out);

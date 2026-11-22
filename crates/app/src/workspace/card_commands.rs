@@ -65,6 +65,7 @@ impl Workspace {
                     return;
                 };
                 let filename = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+                // AI prompt: suggest-missing
                 let prompt = crate::agent::prompt::missing_fields_request(&filename, &card, &missing);
                 self.right_open = true;
                 self.agent.update(cx, |agent, cx| agent.ask(&prompt, window, cx));
@@ -82,6 +83,7 @@ impl Workspace {
                     return;
                 }
                 let request = card::fresh::FreshRequest::new(*field, face);
+                // AI prompt: suggest-field
                 let prompt = crate::agent::fresh::request(&card, request);
                 self.right_open = true;
                 self.agent.update(cx, |agent, cx| agent.ask_fresh(&prompt, request, window, cx));
@@ -99,7 +101,8 @@ impl Workspace {
             }
             CardCommand::Ask(prompt) => {
                 self.right_open = true;
-                // On a back face, the quick actions are about that face.
+                // AI prompt: card-quick-actions. On a back face, the quick
+                // actions are about that face.
                 let face_name = (face > 0).then(|| tab.read(cx).sidebar_card()).flatten().map(|card| card.name);
                 let prompt = match face_name {
                     Some(name) => format!("{prompt} Work on face {} of the card, {name}.", face + 1),

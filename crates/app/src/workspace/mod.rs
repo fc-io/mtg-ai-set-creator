@@ -3,6 +3,7 @@
 //! dock and the status bar ([`render`] draws them). It watches the project
 //! folder, so files changed outside the app (or by the agent) show at once.
 
+mod ai_prompts;
 mod archive;
 mod art_batch;
 mod art_batch_view;
@@ -52,6 +53,7 @@ use crate::card_tab::{CardCommand, CardTab};
 use crate::project::{self, Entry, Project};
 use crate::set_overview::{OverviewEvent, SetOverview};
 
+pub use ai_prompts::OpenAiPrompts;
 pub use archive::OpenArchive;
 pub use art_batch::GenerateMissingArt;
 pub use export::{ExportCardImages, ExportCockatrice};
@@ -188,6 +190,8 @@ pub enum TabItem {
     Filters(Entity<crate::filters::FiltersView>),
     /// Files changed on both sides of a sync ([`github`]).
     Resolve(Entity<crate::github::resolve::ResolveView>),
+    /// Every prompt the app sends to an AI, read-only ([`ai_prompts`]).
+    AiPrompts(Entity<crate::ai_prompts::view::AiPromptsView>),
 }
 
 impl TabItem {
@@ -201,6 +205,7 @@ impl TabItem {
             TabItem::Settings(view) => view.read(cx).path(),
             TabItem::Filters(view) => view.read(cx).path(),
             TabItem::Resolve(view) => view.read(cx).path(),
+            TabItem::AiPrompts(view) => view.read(cx).path(),
         }
     }
 }
@@ -619,12 +624,11 @@ impl Workspace {
             return;
         }
         let count = missing.clamp(1, 5);
-        let prompt = format!(
-            "Fill skeleton gaps: propose {count} new cards for the biggest gaps between the set and its goals, \
-             as create_card actions. Fit the set's archetypes (tag each card's `archetype`), the colour pie and \
-             New World Order at common. The goals:\n{}\nThe biggest gaps:\n{}",
-            card::design::goals_summary(&report.targets),
-            card::design::gap_summary(&gaps, 8)
+        // AI prompt: fill-gaps
+        let prompt = crate::agent::prompt::fill_gaps_request(
+            count,
+            &card::design::goals_summary(&report.targets),
+            &card::design::gap_summary(&gaps, 8),
         );
         self.right_open = true;
         self.agent.update(cx, |agent, cx| agent.ask(&prompt, window, cx));

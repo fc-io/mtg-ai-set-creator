@@ -84,6 +84,7 @@ impl AgentPanel {
                 self.force_review = true;
                 self.shown = Some(format!("How does {} compare with these?", card.name));
                 self.save_chat();
+                // AI prompt: balance-verdict
                 self.ask(&request, window, cx);
             }
             Err(err) => self.messages.push(Message::new(

@@ -1,0 +1,411 @@
+//! Every prompt the app sends to an AI, for the read-only AI Prompts page
+//! (Help ▸ AI Prompts, [`view`]): what each is for, which backend gets it,
+//! its fixed text and what is added at request time, and an example
+//! assembled for the open set and card without sending anything.
+//!
+//! The texts come from the constants and builders the app sends, never
+//! copies. A new prompt is a [`PromptDoc`] in [`all`], and its builder or
+//! call site carries an `AI prompt: <id>` comment; a test checks that each
+//! marker is registered and that every place that sends to an AI has one.
+
+pub mod view;
+
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
+
+use card::fresh::{FreshField, FreshRequest};
+use card::{Card, SetMeta};
+
+use crate::agent::{AgentContext, codex_cli, fresh, lore, prompt, scryfall};
+use crate::art;
+
+/// The open set and card, as the examples use them.
+#[derive(Clone, Debug, Default)]
+pub struct Sample {
+    pub context: AgentContext,
+    /// Whether the card in `context.active` is open, rather than picked
+    /// because no card was open.
+    pub card_open: bool,
+}
+
+impl Sample {
+    /// `root`'s set and cards, with `card` (a card file) as the open card,
+    /// else the first card in collector-number order.
+    pub fn load(root: &Path, card: Option<&Path>) -> Self {
+        let set = card::project::load_set(root).unwrap_or_default();
+        let cards = crate::set_overview::SetOverview::read_cards(root);
+        Self::of(root, set, cards, card)
+    }
+
+    pub fn of(root: &Path, set: SetMeta, cards: Vec<(PathBuf, Card)>, card: Option<&Path>) -> Self {
+        let open = card.and_then(|path| Some((path.to_path_buf(), std::fs::read_to_string(path).ok()?)));
+        let card_open = open.is_some();
+        let active = open.or_else(|| cards.first().map(|(path, card)| (path.clone(), card.to_toml())));
+        let context = AgentContext { root: root.to_path_buf(), set, cards, active, ..Default::default() };
+        Self { context, card_open }
+    }
+
+    fn card(&self) -> Option<(PathBuf, Card)> {
+        self.context.active_card()
+    }
+
+    fn filename(&self) -> String {
+        self.card().map(|(path, _)| prompt::file_name(&path)).unwrap_or_default()
+    }
+}
+
+/// One prompt on the page.
+pub struct PromptDoc {
+    /// The id its `AI prompt: <id>` markers use.
+    pub id: &'static str,
+    pub title: &'static str,
+    /// What it's for.
+    pub purpose: &'static str,
+    /// Which backend gets it, and how.
+    pub backend: &'static str,
+    /// The exact fixed text, built from what the app sends.
+    pub fixed: fn() -> String,
+    /// What is added at request time.
+    pub dynamic: &'static str,
+    /// About the open set, shown beside the fixed text (the set's
+    /// art_style).
+    pub current: Option<fn(&Sample) -> String>,
+    /// The whole prompt for the open set and card, assembled offline.
+    pub example: fn(&Sample) -> String,
+}
+
+/// The message the agent request example answers.
+pub const SAMPLE_MESSAGE: &str = "Make a red common removal spell for the set.";
+
+/// A stand-in card for the fixed text of builders that take one.
+fn stand_in() -> Card {
+    Card::from_toml("name = \"<card name>\"\nmana_cost = \"{1}{R}\"\ntype_line = \"Creature — Elemental\"\n")
+        .unwrap_or_else(|_| Card::named("<card name>"))
+}
+
+/// The agent's whole prompt for `message` about the sample, as the panel
+/// sends it.
+fn agent_prompt(sample: &Sample, message: &str) -> String {
+    prompt::user_prompt(&sample.context, &[], message)
+}
+
+/// "The open card" or "The first card (no card was open)": which card an
+/// example uses.
+fn which_card(sample: &Sample) -> String {
+    match (sample.card(), sample.card_open) {
+        (Some((path, card)), true) => {
+            format!("For the open card, {} ({}).\n\n", card.full_name(), prompt::file_name(&path))
+        }
+        (Some((path, card)), false) => {
+            format!(
+                "No card was open: for {} ({}), the set's first card.\n\n",
+                card.full_name(),
+                prompt::file_name(&path)
+            )
+        }
+        (None, _) => "The set has no cards.\n\n".into(),
+    }
+}
+
+/// `heading` then `text`, as the examples join their parts.
+fn part(out: &mut String, heading: &str, text: &str) {
+    let _ = write!(out, "──── {heading} ────\n{}\n\n", text.trim_end());
+}
+
+/// Every prompt the app sends to an AI, in the page's order.
+pub fn all() -> Vec<PromptDoc> {
+    vec![
+        PromptDoc {
+            id: "agent-system",
+            title: "Agent system prompt",
+            purpose: "Explains the card format, design guidelines and the actions block the app carries out. Sent with every agent request, from the chat, the card sidebar, lore and merges.",
+            backend: "The agent backend: the Codex CLI gets it as developer_instructions with a line telling it not to use tools (the example shows that); the Claude CLI as --system-prompt. The stub uses no prompt.",
+            fixed: || prompt::SYSTEM_PROMPT.to_string(),
+            dynamic: "Nothing: it is the same for every request and every set.",
+            current: None,
+            example: |_| codex_cli::developer_instructions(),
+        },
+        PromptDoc {
+            id: "agent-request",
+            title: "Agent request context",
+            purpose: "The user message of every agent request: the set as it is now and the message typed in the chat (or a button's request).",
+            backend: "The agent backend (Codex CLI on stdin, Claude CLI as its prompt).",
+            fixed: || prompt::user_prompt(&AgentContext::default(), &[], "<the message>"),
+            dynamic: "set.toml; one line per card (file, name, cost, type, rarity, number, P/T, rules, whether it has flavor text and an art prompt); the set's goals and the 8 biggest gaps (when set.toml has targets or archetypes); a digest of the lore with the pages linked to the open card in full; the open card's TOML and its lints; the last 12 messages of the thread; the message.",
+            current: None,
+            example: |sample| {
+                format!(
+                    "{}With the message “{SAMPLE_MESSAGE}” and no thread:\n\n{}",
+                    which_card(sample),
+                    agent_prompt(sample, SAMPLE_MESSAGE)
+                )
+            },
+        },
+        PromptDoc {
+            id: "suggest-field",
+            title: "Suggest a field",
+            purpose: "The card sidebar's Suggest ▸ Name, Mana Cost, … : a fresh value for one field. The field's current value is left out of the whole prompt, the thread and lints too, and the answer may set only that field.",
+            backend: "The agent backend, as a message with the request context (without the field's value).",
+            fixed: || {
+                let card = stand_in();
+                let mut out = String::new();
+                for field in FreshField::ALL {
+                    part(&mut out, field.label(), &fresh::request(&card, FreshRequest::new(field, 0)));
+                }
+                out
+            },
+            dynamic: "The card's colours (mana cost), which face (on a card with two), and the request context with the open card named open_card.toml, without the field's value; for a name, the old name replaced by CARDNAME everywhere.",
+            current: None,
+            example: |sample| {
+                let Some((_, card)) = sample.card() else { return which_card(sample) };
+                let request = FreshRequest::new(FreshField::RulesText, 0);
+                let message = fresh::request(&card, request);
+                let mut context = sample.context.clone();
+                context.fresh = Some(request);
+                let mut out = which_card(sample);
+                part(&mut out, "Suggest ▸ Rules Text: the message", &message);
+                part(&mut out, "The whole request", &prompt::user_prompt(&context, &[], &message));
+                out
+            },
+        },
+        PromptDoc {
+            id: "suggest-missing",
+            title: "Suggest missing fields",
+            purpose: "The card sidebar's Suggest ▸ Text for Missing Fields: values for exactly the fields the card lacks, per face.",
+            backend: "The agent backend, as a message with the request context.",
+            fixed: || {
+                let card = stand_in();
+                prompt::missing_fields_request("<card>.toml", &card, &card::missing::missing_fields(&card))
+            },
+            dynamic: "The card's file and name, a line per face listing its missing fields (with hints), its colours and rarity; then the request context.",
+            current: None,
+            example: |sample| {
+                let Some((_, card)) = sample.card() else { return which_card(sample) };
+                let missing = card::missing::missing_fields(&card);
+                let mut out = which_card(sample);
+                if missing.is_empty() {
+                    out.push_str(
+                        "It has no missing fields, so the menu item is greyed out. With the stand-in card:\n\n",
+                    );
+                    let card = stand_in();
+                    out.push_str(&prompt::missing_fields_request(
+                        "<card>.toml",
+                        &card,
+                        &card::missing::missing_fields(&card),
+                    ));
+                    return out;
+                }
+                let message = prompt::missing_fields_request(&sample.filename(), &card, &missing);
+                part(&mut out, "The message", &message);
+                part(&mut out, "The whole request", &agent_prompt(sample, &message));
+                out
+            },
+        },
+        PromptDoc {
+            id: "card-quick-actions",
+            title: "Card quick actions",
+            purpose: "The card sidebar's agent buttons (also in the palette). On a back face each adds “Work on face N of the card, <name>.”",
+            backend: "The agent backend, as a message with the request context.",
+            fixed: || {
+                let mut out = String::new();
+                for (label, text) in crate::card_tab::sidebar::AGENT_PROMPTS {
+                    part(&mut out, label, text);
+                }
+                out
+            },
+            dynamic: "The request context (with the open card's TOML and lints).",
+            current: None,
+            example: |sample| {
+                let (label, text) = crate::card_tab::sidebar::AGENT_PROMPTS[1];
+                let mut out = which_card(sample);
+                part(&mut out, &format!("“{label}”: the whole request"), &agent_prompt(sample, text));
+                out
+            },
+        },
+        PromptDoc {
+            id: "balance-verdict",
+            title: "Balance check verdict",
+            purpose: "Card ▸ Balance Check: after finding similar real cards on Scryfall, asks for a short verdict on the card's power level and changes as one set_fields action.",
+            backend: "The agent backend, as a message with the request context.",
+            fixed: || {
+                let found = scryfall::Found {
+                    cards: Vec::new(),
+                    looked_for: "<what was searched for>".into(),
+                    cached: false,
+                    stale: false,
+                };
+                scryfall::verdict_request("<card>.toml", &stand_in(), &found)
+            },
+            dynamic: "The card's file and name, what was searched for, and one line per similar real card (name, cost, type, stats, rarity, set, Oracle text) after the first line; then the request context.",
+            current: None,
+            example: |sample| {
+                let Some((_, card)) = sample.card() else { return which_card(sample) };
+                let looked_for = scryfall::Wanted::of(&card).describe();
+                let found = scryfall::Found { cards: Vec::new(), looked_for, cached: false, stale: false };
+                let message = scryfall::verdict_request(&sample.filename(), &card, &found);
+                let mut out = which_card(sample);
+                out.push_str("Scryfall isn't searched for the example: the similar real cards would be listed after the first line.\n\n");
+                part(&mut out, "The message", &message);
+                part(&mut out, "The whole request", &agent_prompt(sample, &message));
+                out
+            },
+        },
+        PromptDoc {
+            id: "fill-gaps",
+            title: "Fill skeleton gaps",
+            purpose: "The set overview's “✦ Fill skeleton gaps”: up to five new cards for the biggest gaps against the goals.",
+            backend: "The agent backend, as a message with the request context.",
+            fixed: || prompt::fill_gaps_request(5, "<the goals>", "<the 8 biggest gaps>"),
+            dynamic: "How many cards (the cards missing, 1 to 5), the goals as counts and the 8 biggest gaps; then the request context.",
+            current: None,
+            example: |sample| {
+                let report =
+                    card::design::Report::of(&sample.context.set, sample.context.cards.iter().map(|(_, card)| card));
+                let gaps = report.gaps();
+                let count = gaps.iter().map(|gap| gap.missing().max(0)).sum::<i64>().clamp(1, 5);
+                let message = prompt::fill_gaps_request(
+                    count,
+                    &card::design::goals_summary(&report.targets),
+                    &card::design::gap_summary(&gaps, 8),
+                );
+                agent_prompt(sample, &message)
+            },
+        },
+        PromptDoc {
+            id: "lore-actions",
+            title: "Lore actions",
+            purpose: "Set ▸ Draft Lore from the Cards, the lore page's quick actions and the card sidebar's lore actions.",
+            backend: "The agent backend, as a message with the request context (which has the lore digest).",
+            fixed: || {
+                let mut out = String::new();
+                part(&mut out, "Draft Lore from the Cards", lore::DRAFT_PROMPT);
+                for (label, text) in lore::PAGE_PROMPTS.iter().chain(lore::CARD_PROMPTS.iter()) {
+                    part(&mut out, label, text);
+                }
+                out
+            },
+            dynamic: "The request context: the lore digest, and the open lore page (or the pages linked to the open card) in full.",
+            current: None,
+            example: |sample| {
+                let mut out = String::new();
+                part(
+                    &mut out,
+                    "“Draft Lore from the Cards”: the whole request",
+                    &agent_prompt(sample, lore::DRAFT_PROMPT),
+                );
+                out
+            },
+        },
+        PromptDoc {
+            id: "art-prompt",
+            title: "Art prompt",
+            purpose: "What an art backend is asked to draw for a card: the scene, the set's style, the art window's shape and never any text or frame.",
+            backend: "The art backend: Codex (with the shape first, see below), OpenAI images, fal or mflux, as the image prompt.",
+            fixed: || {
+                let mut out = String::new();
+                part(&mut out, "The prompt", &art::prompt::template());
+                part(&mut out, "The default style", art::prompt::DEFAULT_STYLE);
+                out
+            },
+            dynamic: "The card's art_prompt (else its name, type line and flavor text), the set's art_style (else the default style) and whether its art window is wide or tall.",
+            current: Some(|sample| {
+                let style = sample.context.set.art_style.trim();
+                if style.is_empty() {
+                    "This set has no art_style: it uses the default style.".into()
+                } else {
+                    format!("This set's art_style: {style}")
+                }
+            }),
+            example: |sample| {
+                let Some((_, card)) = sample.card() else { return which_card(sample) };
+                format!("{}{}", which_card(sample), art::prompt::art_prompt(&card, &sample.context.set))
+            },
+        },
+        PromptDoc {
+            id: "codex-art",
+            title: "Codex art instructions",
+            purpose: "Tells Codex to call its image tool once with the message as the prompt, and nothing else.",
+            backend: "The Codex art backend, as developer_instructions; the message is the shape (“Landscape 3:2 image.”, “Portrait 2:3 image.” or “Square image.”) and the art prompt.",
+            fixed: || art::codex::INSTRUCTIONS.to_string(),
+            dynamic: "Nothing in the instructions; the message is the shape and the card's art prompt.",
+            current: None,
+            example: |sample| {
+                let Some((_, card)) = sample.card() else { return which_card(sample) };
+                let request = art::prompt::request(&card, &sample.context.set, 1);
+                let mut out = which_card(sample);
+                part(&mut out, "developer_instructions", art::codex::INSTRUCTIONS);
+                part(&mut out, "The message", &art::codex::message(&request));
+                out
+            },
+        },
+        PromptDoc {
+            id: "art-batch",
+            title: "Art batch: writing missing art prompts",
+            purpose: "Set ▸ Generate Art for Cards Without Art…, with “Write missing art prompts first”: asks the agent for art prompts before the batch draws.",
+            backend: "The agent backend, as a message with the request context.",
+            fixed: || art::batch::prompts_request(&["<card file> (<card name>)".into(), "…".into()]),
+            dynamic: "Each card without art and without an art_prompt (its file and name); then the request context.",
+            current: None,
+            example: |sample| {
+                let root = &sample.context.root;
+                let cards: Vec<String> = sample
+                    .context
+                    .cards
+                    .iter()
+                    .filter(|(_, card)| card.art_prompt.as_deref().is_none_or(|p| p.trim().is_empty()))
+                    .map(|(path, card)| {
+                        format!("{} ({})", path.strip_prefix(root).unwrap_or(path).display(), card.name)
+                    })
+                    .collect();
+                if cards.is_empty() {
+                    return "Every card in the set has an art_prompt, so this request isn't sent.".into();
+                }
+                agent_prompt(sample, &art::batch::prompts_request(&cards))
+            },
+        },
+        PromptDoc {
+            id: "github-merge",
+            title: "GitHub AI merge",
+            purpose: "“Let AI merge” on the Resolve changes page: merges two people's versions of a file, answered with the whole file in a ```toml block.",
+            backend: "The agent backend, as a message with a request context that has set.toml only (no cards, no open card).",
+            fixed: || {
+                sync::ai::request(
+                    "<file>",
+                    Some("<the base version>"),
+                    "<my version>",
+                    "<their version>",
+                    "<their name>",
+                )
+            },
+            dynamic: "The file's path, the three versions (base, mine, theirs) and who made theirs; then set.toml.",
+            current: None,
+            example: |sample| {
+                let Some((path, card)) = sample.card() else { return which_card(sample) };
+                let text = card.to_toml();
+                let file = path.strip_prefix(&sample.context.root).unwrap_or(&path).display().to_string();
+                let message = sync::ai::request(&file, Some(&text), &text, &text, "Anna");
+                let context = AgentContext {
+                    root: sample.context.root.clone(),
+                    set: sample.context.set.clone(),
+                    ..Default::default()
+                };
+                format!(
+                    "{}All three versions are the card as it is, and “Anna” stands in for the other person.\n\n{}",
+                    which_card(sample),
+                    prompt::user_prompt(&context, &[], &message)
+                )
+            },
+        },
+    ]
+}
+
+/// A section's text as Copy copies it.
+pub fn copy_text(doc: &PromptDoc, example: Option<&str>) -> String {
+    match example {
+        Some(example) => example.to_string(),
+        None => (doc.fixed)(),
+    }
+}
+
+#[cfg(test)]
+mod tests;

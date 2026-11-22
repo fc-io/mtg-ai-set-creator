@@ -420,6 +420,7 @@ crates/
     │                    dialog/ (sign in, share, open, invite), resolve/ (the
     │                    Resolve changes page), ai_merge.rs (Let AI merge)
     ├── archive_view.rs  the Archive tab: archived files, Restore, Delete for Good
+    ├── ai_prompts/      every prompt sent to an AI (all(), tested) and the AI Prompts tab (view.rs)
     ├── history_timeline.rs the set's History tab: commits and their files
     ├── live_image.rs    images of project files, reloaded when the files change
     ├── set_overview/    the set overview tab: numbers vs targets (header.rs),

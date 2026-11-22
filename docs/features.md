@@ -254,6 +254,12 @@ every subcommand in [cli.md](cli.md).
   only, cached for a day) and asks the agent for a short verdict against
   them, with optional changes in the review list
   ([agent.md](agent.md#balance-check)).
+- **AI Prompts** (Help ▸ AI Prompts, the palette, or the links in
+  Settings ▸ Agent and Art): a read-only page with every prompt the app
+  sends to an AI, each with what it's for, which backend gets it, its
+  fixed text (selectable, with Copy), what is added at request time, and
+  "Show example for the open card/set", which assembles the whole prompt
+  without sending it ([agent.md](agent.md#the-ai-prompts-page)).
 
 ![The agent after designing a card](screenshots/agent.jpg)
 

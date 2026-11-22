@@ -147,6 +147,7 @@ pub fn review_item(file: String, old: Option<&str>, text: String) -> super::revi
 }
 
 /// The lore tab's quick actions: a label and the prompt it sends.
+/// AI prompt: lore-actions
 pub const PAGE_PROMPTS: [(&str, &str); 3] = [
     (
         "Expand this page",

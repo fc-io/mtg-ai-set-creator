@@ -27,7 +27,7 @@ pub const OPEN_CARD_FILE: &str = "open_card.toml";
 pub const NAME_STAND_IN: &str = "CARDNAME";
 
 /// The message asking for a fresh value of `request`'s field on `card`.
-/// It names the face by number, not by name.
+/// It names the face by number, not by name. AI prompt: suggest-field
 pub fn request(card: &Card, request: FreshRequest) -> String {
     let field = request.field;
     let face = face_phrase(card, request);

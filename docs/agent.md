@@ -256,6 +256,29 @@ after the card's name), updates go through the open tab if there is one (so
 autosave, undo and the watcher behave as for typing) or straight to the
 file, and both open the card.
 
+## The AI Prompts page
+
+Help ▸ AI Prompts (also "Help: AI Prompts" in the palette, and a link in
+Settings ▸ Agent and Settings ▸ Art) opens a read-only tab with every
+prompt the app sends to an AI: the agent system prompt and request
+context, Suggest a field and Suggest missing fields, the card quick
+actions, the balance check verdict, Fill skeleton gaps, the lore actions,
+the art prompt ([art.md](art.md#the-prompt)) with the set's `art_style`
+and the default style, the Codex art instructions, the art batch's
+"write missing art prompts" request and the GitHub AI merge. Each section
+says what the prompt is for, which backend gets it and what is added at
+request time, shows the fixed text (selectable, with Copy), and "Show
+example for the open card/set" assembles the whole prompt for the set and
+the active card tab (else the first card) without sending anything.
+
+The page reads the same constants and builders the app sends
+(`ai_prompts::all`, `crates/app/src/ai_prompts/`), so it can't drift. A
+new prompt is a `PromptDoc` there, and its builder or call site carries
+an `AI prompt: <id>` comment: a test fails when a file that sends to an
+AI (`agent.ask(`, `backend.reply(`, `--system-prompt`,
+`developer_instructions=`, …) has no marker, or a marker isn't
+registered. Editing the prompts isn't possible yet.
+
 ## Balance check
 
 **Balance check** (the card sidebar's Agent section, Card ▸ Balance Check,
