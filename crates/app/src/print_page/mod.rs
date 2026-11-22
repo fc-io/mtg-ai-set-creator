@@ -390,19 +390,6 @@ impl PrintPage {
                     .into_iter()
                     .map(|(line, color)| div().text_size(theme::TEXT_UI_SM_SIZE).text_color(color).child(line)),
             )
-            .when(!empty, |el| el.child(self.render_strip(&plan, window, cx)))
-            .child(
-                div()
-                    .pt_3()
-                    .pb_1()
-                    .border_b_1()
-                    .border_color(colors.border)
-                    .text_size(theme::TEXT_UI_SM_SIZE)
-                    .text_color(colors.text_placeholder)
-                    .child("PRINT SETUP"),
-            )
-            .child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_muted).child(setup_note))
-            .children(rows)
             .child(
                 div()
                     .flex()
@@ -410,7 +397,7 @@ impl PrintPage {
                     .flex_wrap()
                     .items_center()
                     .gap_2()
-                    .pt_4()
+                    .pt_1()
                     .when(printing.is_none() && !empty, |el| el.child(print_button))
                     .when_some(printing, |el, line| {
                         el.child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text).child(line)).child(
@@ -436,6 +423,19 @@ impl PrintPage {
                         )
                     }),
             )
+            .when(!empty, |el| el.child(self.render_strip(&plan, window, cx)))
+            .child(
+                div()
+                    .pt_3()
+                    .pb_1()
+                    .border_b_1()
+                    .border_color(colors.border)
+                    .text_size(theme::TEXT_UI_SM_SIZE)
+                    .text_color(colors.text_placeholder)
+                    .child("PRINT SETUP"),
+            )
+            .child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_muted).child(setup_note))
+            .children(rows)
     }
 
     /// A print setup control: a dropdown or a switch.
@@ -518,12 +518,19 @@ impl PrintPage {
             })
             .collect();
         let more = pages.saturating_sub(PREVIEW_PAGES);
-        div().flex().flex_row().items_end().gap_2().pt_2().children(page_views).when(more > 0, |el| {
-            el.child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(format!(
-                "+ {} more page{}",
-                more,
-                if more == 1 { "" } else { "s" }
-            )))
-        })
+        div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .pt_2()
+            .child(div().flex().flex_row().flex_wrap().gap_2().children(page_views))
+            .when(more > 0, |el| {
+                el.child(
+                    div()
+                        .text_size(theme::TEXT_UI_SM_SIZE)
+                        .text_color(colors.text_placeholder)
+                        .child(format!("The first {PREVIEW_PAGES} pages; {} more", sources::pages_line(more))),
+                )
+            })
     }
 }

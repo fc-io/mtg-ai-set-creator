@@ -379,7 +379,7 @@ impl SetOverview {
         let based_on = self.render_goal_section(
             "Goals based on",
             GOALS_HINT,
-            vec![div().py_1p5().child(self.render_preset_dropdown(cx)).into_any_element()],
+            vec![div().flex().flex_row().py_1p5().child(self.render_preset_dropdown(cx)).into_any_element()],
             None,
             cx,
         );
