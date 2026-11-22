@@ -10,3 +10,4 @@ artist = "Codex (AI)"
 rules_text = "Flying\nWhen Keiga dies, gain control of target creature."
 power = "5"
 toughness = "5"
+lore = ["characters/keiga", "places/bellwater"]

@@ -15,3 +15,4 @@ power = "5"
 toughness = "5"
 # Fields the app doesn't know are kept on save.
 watermark = "izzet"
+lore = ["characters/niv-mizzet", "places/valakut-stoneforge"]

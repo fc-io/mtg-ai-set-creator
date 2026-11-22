@@ -13,6 +13,7 @@ At the beginning of your end step, if you both own and control Gisela and a crea
 flavor_text = "She now hears only Emrakul's murmurs."
 power = "4"
 toughness = "3"
+lore = ["characters/gisela-and-bruna", "places/bellwater"]
 
 [[faces]]
 name = "Brisela, Voice of Nightmares"

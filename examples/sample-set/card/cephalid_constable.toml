@@ -11,3 +11,4 @@ rules_text = "Whenever this creature deals combat damage to a player, return up 
 flavor_text = "Cephalids don't police people. They police loyalties."
 power = "1"
 toughness = "1"
+lore = ["places/bellwater"]

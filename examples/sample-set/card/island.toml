@@ -8,3 +8,4 @@ art = "card art/island-2.jpg"
 art_prompt = "A misty archipelago of jagged rocky islands rising from a calm teal sea under a pale blue dawn sky, seabirds and distant waterfalls, no people"
 artist = "Codex (AI)"
 rules_text = "({T}: Add {U}.)"
+lore = ["places/bellwater"]

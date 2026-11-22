@@ -15,3 +15,4 @@ Flying, vigilance
 flavor_text = "She now sees only Emrakul's visions."
 power = "5"
 toughness = "7"
+lore = ["characters/gisela-and-bruna", "places/bellwater"]

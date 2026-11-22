@@ -1,0 +1,10 @@
+# The Bellwater Breach
+
+The set's storyline, one beat per group of cards. Where it happens: [Bellwater](places/bellwater.md) and the [Valakut Stoneforge](places/valakut-stoneforge.md).
+
+1. **The muster.** **History of Benalia** brings the Ward's knights through the Stoneforge yard for a flood drill. At Bellwater, **Cephalid Constable** clears the lower quay after discovering that a remembered foundation has shifted in the spring tide.
+2. **The second channel.** With the seawall giving way, **Tezzeret the Seeker** uses **Valakut Awakening** to bring the forge up to full heat and recall a fortification from Tarkir. **Invasion of Tarkir** marks the moment the fortification arrives under siege and locks into the muster gate. **Niv-Mizzet, Parun** follows the traces of the spells around the forge to locate the relief channel before it closes.
+3. **The road out.** **Jace, the Mind Sculptor** gathers enough matching memories of the fishmarket steps to keep an evacuation route open. At the ferry landing, **Bruna, the Fading Light** calls a dead signaler back to ring the bell. **Gisela, the Broken Blade** holds the far mooring while the last ferry takes on passengers.
+4. **The siege breaks.** **Avalanche Riders** bring the feed arch down, freeing **Defiant Thundermaw** from the recalled battlefield. The dragon strikes **Keiga, the Tide Star** as he holds the crossing against the current. His dying claim binds the Thundermaw to the ferry channel, where it lifts the stranded crew to the high quay.
+5. **One body at the crossing.** As the joined current cuts through the moorings, Gisela and Bruna take the ends of one line and emerge as **Brisela, Voice of Nightmares**. She draws the ferry against the steps. The signaler rings once for every passenger who makes it ashore.
+6. **The next tide.** The Ward adopts separate channels for civic recollections and asks the Covenant to guide the retiring water into the reed beds. **Druid Class** follows the keepers as they plant a living bank along the new channel. Tezzeret leaves with the regulator, and a bright seam of basalt is still warm beneath the Stoneforge's cold hearth.
