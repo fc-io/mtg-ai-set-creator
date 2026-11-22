@@ -112,32 +112,32 @@ Settings (`⌘,`) ▸ GitHub ([settings.md](settings.md)):
 - the account: who is signed in, **Sign In…** / **Switch Account…**,
   **Sign Out**;
 - **OAuth App client ID** (`github.client_id`): what "Sign in with GitHub"
-  uses (see below); empty: paste a token instead;
+  uses; the app's own is built in, so leave it alone (see below); empty:
+  paste a token instead;
 - **Sync automatically** (`github.auto_sync`, on) and **Minutes after the
   last edit** (`github.sync_delay`, 2).
 
 ## The OAuth App ("Sign in with GitHub")
 
-The device flow needs an OAuth App registered on GitHub. The app has no
-client ID built in yet: until it has one, sign in with a pasted token. To
-set it up (once, by whoever publishes the app):
+The device flow goes through an OAuth App registered on GitHub: "MTG AI
+Set Creator", under `fc-io`, with Device Flow on and tokens that don't
+expire. Its client ID (`Ov23li1nv3q4Qf9BOCfZ`, public, not a secret) is
+built in (`sync::github::CLIENT_ID`), so there is nothing to set up.
 
-1. On GitHub, under the organisation (`fc-io`): **Settings ▸ Developer
-   settings ▸ OAuth Apps ▸ New OAuth App**. Name "MTG AI Set Creator",
-   homepage the project's page, callback URL anything (the device flow
-   doesn't use it, e.g. `https://github.com/fc-io/mtg-ai-set-creator`).
-2. Tick **Enable Device Flow** and save. No client secret is needed.
-3. Copy the **Client ID** (`Ov23li…`). Either build it in
-   (`MTG_GITHUB_CLIENT_ID=Ov23li… script/bundle-mac`; it becomes the
-   setting's default) or put it in `settings.toml`:
+The app asks for the `repo` scope (private repositories: create, push,
+invite).
+
+**A fork with its own OAuth App** (GitHub: **Settings ▸ Developer
+settings ▸ OAuth Apps ▸ New OAuth App**, callback URL anything, tick
+**Enable Device Flow**; no client secret is needed) can build its client
+ID in instead (`MTG_GITHUB_CLIENT_ID=Ov23li… script/bundle-mac`; it
+becomes the setting's default), or anyone can put one in `settings.toml`
+(or `MTG_GITHUB_CLIENT_ID` in the environment):
 
 ```toml
 [github]
 client_id = "Ov23li…"
 ```
-
-The app asks for the `repo` scope (private repositories: create, push,
-invite).
 
 ## For power users
 

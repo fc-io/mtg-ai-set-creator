@@ -10,6 +10,9 @@ use serde_json::{Value, json};
 const API: &str = "https://api.github.com";
 /// What the app asks for: private repositories (create, push, invite).
 pub const SCOPE: &str = "repo";
+/// The "MTG AI Set Creator" OAuth App's client ID (under `fc-io`, Device
+/// Flow on), the default for "Sign in with GitHub". Public, not a secret.
+pub const CLIENT_ID: &str = "Ov23li1nv3q4Qf9BOCfZ";
 
 /// A curl config line's value, quoted.
 fn quote(value: &str) -> String {

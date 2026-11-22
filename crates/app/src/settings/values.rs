@@ -222,9 +222,9 @@ impl Key {
             RenderLog | LayoutOverlay => "false",
             ReopenLast => "true",
             RecentMax => "20",
-            // The OAuth App's client ID built in (`MTG_GITHUB_CLIENT_ID` at
-            // build time), else none: paste a token, or set one.
-            GitHubClientId => option_env!("MTG_GITHUB_CLIENT_ID").unwrap_or(""),
+            // The OAuth App's client ID: `MTG_GITHUB_CLIENT_ID` at build time
+            // (a fork's own app), else the project's.
+            GitHubClientId => option_env!("MTG_GITHUB_CLIENT_ID").unwrap_or(sync::github::CLIENT_ID),
             AutoSync => "true",
             SyncDelay => "2",
             CodexBin | ClaudeBin | MfluxBin => "",

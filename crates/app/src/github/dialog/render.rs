@@ -92,8 +92,8 @@ impl GithubDialog {
             }
             (None, None) => {
                 body = body.child(note(
-                    "“Sign in with GitHub” needs the app's OAuth App client ID (Settings ▸ GitHub). \
-                     Until it has one, paste a personal access token:",
+                    "“Sign in with GitHub” is off: the OAuth App client ID is empty (Settings ▸ GitHub). \
+                     Paste a personal access token:",
                     cx,
                 ));
             }

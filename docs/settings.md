@@ -71,7 +71,7 @@ lists them as developer overrides.
 | `rendering` | `layout_overlay` | `false` | `MTG_DEBUG_OVERLAY` | Start with the layout overlay on ([development.md](development.md#the-layout-overlay)) |
 | `recent` | `reopen_last` | `true` | `MTG_REOPEN_LAST` | Started without a folder, open the set used last (else the sample set) |
 | `recent` | `max` | `20` | `MTG_RECENT_MAX` | Sets the switcher and File ▸ Open Recent remember (1–100) |
-| `github` | `client_id` | (none) | `MTG_GITHUB_CLIENT_ID` | The OAuth App "Sign in with GitHub" uses ([github.md](github.md#the-oauth-app-sign-in-with-github)); a build with `MTG_GITHUB_CLIENT_ID` set has it as the default. Empty: sign in with a pasted token |
+| `github` | `client_id` | the app's own (`Ov23li1nv3q4Qf9BOCfZ`) | `MTG_GITHUB_CLIENT_ID` | The OAuth App "Sign in with GitHub" uses; built in, nothing to set up ([github.md](github.md#the-oauth-app-sign-in-with-github)). A fork's build with `MTG_GITHUB_CLIENT_ID` set has its own as the default. Empty: sign in with a pasted token |
 | `github` | `auto_sync` | `true` | `MTG_AUTO_SYNC` | Sync shared sets by themselves: on opening and closing, after edits, every five minutes ([github.md](github.md#syncing)) |
 | `github` | `sync_delay` | `2` | `MTG_SYNC_DELAY` | Minutes after the last edit a shared set syncs (1–60) |
 | `advanced` | `codex_bin` | (looked for) | `MTG_CODEX_BIN` | The `codex` executable |
