@@ -53,6 +53,9 @@ Installing and running: the [README](../README.md).
   project layout, saving and watching, history, the image cache, tests,
   offscreen screenshots, exporting
 - [card-rendering.md](card-rendering.md): how cards are drawn, and why
+- [production-builds.md](production-builds.md): the downloadable apps
+  (macOS `.dmg`, Windows `.zip`, Linux `.tar.gz`), cutting a release from
+  a version tag, opening the unsigned apps, signing TODOs
 
 The crates depend one way, `card` ← `card_render` ← `print` ← `app` (and
 `card` ← `sync` ← `app`): the model, the renderer, the PDF writer and the

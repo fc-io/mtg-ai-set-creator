@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
-# Builds the app in release and wraps it in a macOS app bundle,
+# Builds the app and wraps it in a macOS app bundle,
 # target/MTG AI Set Creator.app, with the icon (resources/icon/AppIcon.icns),
 # so it can be opened from the Finder, the Dock or Spotlight.
 #
-#   script/bundle-mac                # build and bundle
+#   script/bundle-mac                # release build → target/MTG AI Set Creator.app
+#   script/bundle-mac --dist         # dist build (LTO, stripped), and the .app in
+#                                    # target/packages/mtg-ai-set-creator-<version>-macos-arm64.dmg
 #   open "target/MTG AI Set Creator.app"
 #
-# The bundle isn't signed for distribution (only ad hoc, as cargo's
-# binaries are), so it runs on this Mac; copy it to /Applications to keep it.
+# The bundle is only ad hoc signed, as cargo's binaries are: it runs on this
+# Mac, and elsewhere after right-click ▸ Open (Developer ID signing and
+# notarisation are a TODO; docs/production-builds.md). Copy it to
+# /Applications to keep it.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -17,12 +21,15 @@ name="MTG AI Set Creator"
 bin="mtg-ai-set-creator"
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 
-cargo build --release -p app
+profile=release
+if [ "${1:-}" = "--dist" ]; then profile=dist; fi
+
+cargo build --profile "$profile" --locked -p app
 
 app="target/$name.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp "target/release/$bin" "$app/Contents/MacOS/$bin"
+cp "target/$profile/$bin" "$app/Contents/MacOS/$bin"
 cp resources/icon/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
 cat > "$app/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -41,8 +48,22 @@ cat > "$app/Contents/Info.plist" <<EOF
   <key>LSMinimumSystemVersion</key><string>11.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.graphics-design</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSHumanReadableCopyright</key><string>Apache-2.0</string>
 </dict>
 </plist>
 EOF
 codesign --force --sign - "$app" >/dev/null 2>&1 || true
 echo "$app"
+
+[ "$profile" = dist ] || exit 0
+
+# The .dmg: the app and a link to /Applications to drag it onto.
+mkdir -p target/packages
+dmg="target/packages/$bin-$version-macos-arm64.dmg"
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
+cp -R "$app" "$stage/"
+ln -s /Applications "$stage/Applications"
+rm -f "$dmg"
+hdiutil create -volname "$name $version" -srcfolder "$stage" -fs HFS+ -format UDZO -ov "$dmg" >/dev/null
+echo "$dmg"

@@ -260,6 +260,8 @@ mod tests {
     /// GitHub menus of their own; for [`creature_tab`].
     const MENUS: &str = "\
 MTG AI Set Creator
+  About MTG AI Set Creator
+  ---
   Settings…
   ---
   Quit MTG AI Set Creator

@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Production Windows build (x86_64 MSVC): builds with the dist profile (LTO,
+# stripped; crates/app/build.rs embeds the icon and version info) and zips
+# the .exe into target/packages/mtg-ai-set-creator-<version>-windows-x86_64.zip.
+#
+#   script/bundle-windows
+#
+# Run it on Windows from Git Bash (comes with Git for Windows), with the
+# Visual Studio Build Tools (C++ workload and a Windows SDK) installed.
+# Cross-compiling from macOS or Linux isn't set up: GPUI needs the Windows
+# SDK, so CI builds on windows-latest. The .exe is unsigned, so SmartScreen
+# warns on first run (docs/production-builds.md).
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+export PATH="$HOME/.cargo/bin:$PATH"
+
+bin="mtg-ai-set-creator"
+version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+
+cargo build --profile dist --locked -p app
+
+stem="$bin-$version-windows-x86_64"
+stage="target/packager/$stem"
+rm -rf "$stage"
+mkdir -p "$stage" target/packages
+cp "target/dist/$bin.exe" "$stage/MTG AI Set Creator.exe"
+zip="target/packages/$stem.zip"
+rm -f "$zip"
+if command -v 7z >/dev/null; then
+  (cd target/packager && 7z a -tzip -bso0 "../packages/$stem.zip" "$stem")
+else
+  powershell -NoProfile -Command "Compress-Archive -Path '$(cygpath -w "$stage")' -DestinationPath '$(cygpath -w "$zip")'"
+fi
+echo "$zip"

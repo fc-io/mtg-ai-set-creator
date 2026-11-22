@@ -1,0 +1,151 @@
+name: Release
+
+# Downloadable apps from a version tag: runs the Platform check (ci.yml) and,
+# when it passes, builds macOS (arm64 .dmg), Windows (x64 .zip) and Linux
+# (x64 .tar.gz) with the dist profile, then publishes them, with SHA256SUMS
+# and generated notes, as the tag's GitHub Release. A tag with a "-"
+# (v0.2.0-rc.1) makes a pre-release; others become "latest" (sample-set-v*
+# releases never do; script/publish-sample). By hand without a tag it's a
+# dry run: the apps are only workflow artifacts. See docs/production-builds.md.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release this existing v* tag (empty for a dry run of the branch, without a release)
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref }}
+
+env:
+  CARGO_TERM_COLOR: always
+  # The tag being released, empty on a dry run.
+  TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+
+jobs:
+  check:
+    name: Platform check
+    uses: ./.github/workflows/ci.yml
+    with:
+      os: all
+      ref: ${{ github.event_name == 'push' && github.ref || inputs.tag }}
+      # The build jobs below bundle the app; the check doesn't need to.
+      bundle: false
+
+  macos:
+    name: macOS (arm64)
+    needs: check
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG || github.ref }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Check the tag matches the version
+        if: env.TAG != ''
+        run: script/check-version "$TAG"
+      # Ad hoc signed only. TODO: Developer ID signing and notarisation need
+      # an Apple Developer account (docs/production-builds.md).
+      - run: script/bundle-mac --dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos-arm64
+          path: target/packages/*.dmg
+          if-no-files-found: error
+
+  windows:
+    name: Windows (x64)
+    needs: check
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG || github.ref }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Check the tag matches the version
+        if: env.TAG != ''
+        run: script/check-version "$TAG"
+      # Unsigned. TODO: code signing (docs/production-builds.md).
+      - run: script/bundle-windows
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-x64
+          path: target/packages/*.zip
+          if-no-files-found: error
+
+  linux:
+    name: Linux (x64)
+    needs: check
+    runs-on: ubuntu-24.04
+    # Ubuntu 22.04 userland, so the binary runs on glibc 2.35 and newer.
+    container: ubuntu:22.04
+    steps:
+      - name: Install the build dependencies
+        run: |
+          apt-get update -q
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends git ca-certificates
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG || github.ref }}
+      - run: bash script/install-linux-deps
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Check the tag matches the version
+        if: env.TAG != ''
+        run: bash script/check-version "$TAG"
+      - run: bash script/bundle-linux
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-x64
+          path: target/packages/*.tar.gz
+          if-no-files-found: error
+
+  release:
+    name: GitHub Release
+    if: github.event_name == 'push' || inputs.tag != ''
+    needs: [check, macos, windows, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd artifacts
+          sha256sum -- * > SHA256SUMS
+          cat SHA256SUMS
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" -- * --clobber
+            exit 0
+          fi
+          # Notes since the last app release (v*, not sample-set-v*).
+          previous=$(gh release list --limit 100 --exclude-pre-releases --json tagName -q '.[].tagName' |
+            grep -E '^v[0-9]' | grep -vxF "$TAG" | sort -V | tail -1 || true)
+          kind=(--latest)
+          case "$TAG" in *-*) kind=(--prerelease --latest=false) ;; esac
+          cat > notes.md <<EOF
+          Downloads: macOS (Apple silicon) \`.dmg\`, Windows (x64) \`.zip\`, Linux (x64) \`.tar.gz\`; checksums in \`SHA256SUMS\`.
+
+          The apps aren't signed yet: on macOS, right-click the app ▸ Open (or System Settings ▸ Privacy & Security ▸ Open Anyway); on Windows, SmartScreen's "More info" ▸ Run anyway. See [docs/production-builds.md](https://github.com/${GH_REPO}/blob/${TAG}/docs/production-builds.md).
+          EOF
+          gh release create "$TAG" --verify-tag --title "MTG AI Set Creator $TAG" \
+            --notes-file notes.md --generate-notes ${previous:+--notes-start-tag "$previous"} "${kind[@]}" \
+            -- *.dmg *.zip *.tar.gz SHA256SUMS

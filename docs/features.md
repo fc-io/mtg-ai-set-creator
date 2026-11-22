@@ -13,7 +13,8 @@ every subcommand in [cli.md](cli.md).
   again. The title bar shows the set's name (the set switcher) and code;
   drag it to move the window, double-click it to zoom as the macOS setting
   says (Desktop & Dock ▸ "Double-click a window's title bar to").
-- The menu bar, Mac-style: File (new and open sets, cards, tabs), Edit,
+- The menu bar, Mac-style: the app menu (About, with the version;
+  Settings…), File (new and open sets, cards, tabs), Edit,
   View, Card (the active card's commands), Set, Print (print runs,
   boosters, printing, exports), GitHub (sign in and out, share, sync),
   Window and Help ([shortcuts.md](shortcuts.md)). Every command is also

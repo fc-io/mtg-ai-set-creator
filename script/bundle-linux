@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Production Linux build (x86_64): builds with the dist profile (LTO,
+# stripped) and packs the binary, a .desktop file and the icon into
+# target/packages/mtg-ai-set-creator-<version>-linux-x86_64.tar.gz.
+#
+#   script/install-linux-deps        # once: a C toolchain and GPUI's headers
+#   script/bundle-linux
+#
+# Run it on Linux. CI builds in an Ubuntu 22.04 container, so the binary
+# runs on glibc 2.35 and newer. The tarball unpacks to one folder with an
+# install.sh that copies the app to ~/.local (no root).
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+export PATH="$HOME/.cargo/bin:$PATH"
+
+bin="mtg-ai-set-creator"
+version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+
+cargo build --profile dist --locked -p app
+
+stem="$bin-$version-linux-x86_64"
+stage="target/packager/$stem"
+rm -rf "$stage"
+mkdir -p "$stage" target/packages
+cp "target/dist/$bin" "$stage/$bin"
+cp resources/icon/icon-512.png "$stage/$bin.png"
+cat > "$stage/$bin.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=MTG AI Set Creator
+Comment=Design Magic: The Gathering sets with AI
+Exec=$bin
+Icon=$bin
+Terminal=false
+Categories=Graphics;Game;
+StartupWMClass=$bin
+EOF
+cat > "$stage/install.sh" <<'EOF'
+#!/bin/sh
+# Installs MTG AI Set Creator for this user: the binary in ~/.local/bin, the
+# menu entry and icon in ~/.local/share.
+set -e
+cd "$(dirname "$0")"
+mkdir -p ~/.local/bin ~/.local/share/applications ~/.local/share/icons/hicolor/512x512/apps
+install -m 755 mtg-ai-set-creator ~/.local/bin/
+install -m 644 mtg-ai-set-creator.desktop ~/.local/share/applications/
+install -m 644 mtg-ai-set-creator.png ~/.local/share/icons/hicolor/512x512/apps/
+echo "Installed: run mtg-ai-set-creator, or find MTG AI Set Creator in your app menu."
+EOF
+chmod +x "$stage/$bin" "$stage/install.sh"
+tar -C target/packager -czf "target/packages/$stem.tar.gz" "$stem"
+echo "target/packages/$stem.tar.gz"

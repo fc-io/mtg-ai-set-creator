@@ -1,11 +1,15 @@
-//! The Window and Help menus' commands, and GitHub ▸ Sign Out: macOS's
-//! standard Minimize, Zoom and Bring All to Front, and links to the docs.
+//! The Window and Help menus' commands, App ▸ About and GitHub ▸ Sign Out:
+//! macOS's standard Minimize, Zoom and Bring All to Front, links to the
+//! docs, and the app's version.
 
 use gpui_kit::*;
 
 use super::Workspace;
 
-actions!(workspace, [MinimizeWindow, ZoomWindow, BringAllToFront, OpenDocs, OpenShortcutsDoc, SignOutOfGitHub]);
+actions!(
+    workspace,
+    [MinimizeWindow, ZoomWindow, BringAllToFront, OpenDocs, OpenShortcutsDoc, SignOutOfGitHub, ShowAbout]
+);
 
 const DOCS: &str = "https://github.com/fc-io/mtg-ai-set-creator/blob/main/docs/README.md";
 const SHORTCUTS: &str = "https://github.com/fc-io/mtg-ai-set-creator/blob/main/docs/shortcuts.md";
@@ -19,9 +23,14 @@ pub fn init(cx: &mut App) {
 }
 
 impl Workspace {
-    /// Minimize and Zoom, on the workspace's root element.
+    /// Minimize, Zoom and About, on the workspace's root element.
     pub(super) fn window_actions(&self, root: Stateful<Div>, _: &mut Context<Self>) -> Stateful<Div> {
         root.on_action(|_: &MinimizeWindow, window, _| window.minimize_window())
             .on_action(|_: &ZoomWindow, window, _| window.zoom_window())
+            .on_action(|_: &ShowAbout, window, cx| {
+                // The version is the workspace's, from Cargo.toml.
+                let detail = format!("Version {}", env!("CARGO_PKG_VERSION"));
+                drop(window.prompt(PromptLevel::Info, crate::APP_NAME, Some(&detail), &["OK"], cx));
+            })
     }
 }

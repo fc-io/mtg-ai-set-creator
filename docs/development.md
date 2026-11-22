@@ -51,7 +51,11 @@ bright star at the centre out to the image's edges, in the sample set's
 corners don't cut it), masked edge to edge to a macOS rounded square on
 Apple's grid (824 px in 1024) by `uv run --with pillow script/make-icon.py`, which writes
 `icon-1024.png` and `AppIcon.icns` (16 to 1024 px, with `sips` and
-`iconutil`). Run it again after replacing `source.jpg`.
+`iconutil`), plus `icon.ico` for the Windows `.exe` (embedded by
+`crates/app/build.rs`) and `icon-512.png` for Linux. Run it again after
+replacing `source.jpg`. The downloadable builds (`script/bundle-mac
+--dist`, `bundle-windows`, `bundle-linux`) and releases are in
+[production-builds.md](production-builds.md).
 
 ### Switching sets
 
@@ -820,8 +824,9 @@ request: `rustfmt` checks formatting (`cargo fmt --all --check`; the
 settings are in `rustfmt.toml`), on Linux, in seconds.
 
 The platform check, `.github/workflows/ci.yml`, runs before platform
-builds, not on every push: by hand, on version tags (`v*`), and when
-another workflow calls it. Linux (`ubuntu-latest`), Windows
+builds, not on every push: by hand, and when another workflow calls it:
+the release workflow runs it first on every version tag (`v*`;
+[production-builds.md](production-builds.md)), so a tag runs it once. Linux (`ubuntu-latest`), Windows
 (`windows-latest`) and macOS (`macos-latest`, arm64) each run `cargo build
 --workspace --all-targets --locked` and `cargo test --workspace --locked`,
 so the golden images have to match on all three (`card_render` draws with
@@ -843,16 +848,17 @@ gh run list -R fc-io/mtg-ai-set-creator --workflow ci.yml       # its runs
 or on GitHub: Actions, "Platform check", "Run workflow". It checks the
 branch it runs on (`main` unless `--ref`/the branch menu says otherwise).
 
-A release workflow that builds for the platforms should run the check
-first: `ci.yml` is also a reusable workflow (`workflow_call`, with the same
-`os` input), so the release workflow calls it as a job and its build jobs
-wait for it:
+`ci.yml` is also a reusable workflow (`workflow_call`, with the same `os`
+input, the `ref` to check out and `bundle: false` to skip the macOS
+`.app`), which `.github/workflows/release.yml` calls as its first job; its
+build jobs wait for it (`needs: check`):
 
 ```yaml
 jobs:
   check:
     uses: ./.github/workflows/ci.yml
-  release:
+    with: { os: all, bundle: false }
+  macos:
     needs: check
     …
 ```

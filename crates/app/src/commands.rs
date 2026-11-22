@@ -494,7 +494,8 @@ pub static COMMANDS: &[Command] = &[
     command("Pane: Focus Down", When::Always, || Box::new(ActivatePaneDown)),
     command("View: Toggle Layout Overlay", When::Card, || Box::new(ToggleLayoutOverlay)),
     // App
-    command("App: Settings", When::Always, || Box::new(OpenSettings)).menu(AppMenu, 10).label("Settings…"),
+    command("App: About", When::Always, || Box::new(ShowAbout)).menu(AppMenu, 5).label("About {app}"),
+    command("App: Settings", When::Always, || Box::new(OpenSettings)).menu(AppMenu, 10).separated().label("Settings…"),
     command("App: Quit", When::Always, || Box::new(Quit)).menu(AppMenu, 20).separated().label("Quit {app}"),
     // Edit: the text fields' own actions, so menu-only.
     command("Edit: Undo", When::MenuOnly, || Box::new(input::Undo)).menu(Edit, 10).os(OsAction::Undo),

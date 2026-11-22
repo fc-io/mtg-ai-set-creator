@@ -2,8 +2,9 @@ name: Platform check
 
 # Builds and tests the workspace on Linux, Windows and macOS (arm64), and
 # bundles the macOS .app. It runs before platform builds, not on every push:
-# by hand (gh workflow run ci.yml [-f os=windows]), on version tags (v*), and
-# from other workflows (a release workflow calls it and needs: its jobs).
+# by hand (gh workflow run ci.yml [-f os=windows]) and from other workflows:
+# release.yml calls it on version tags (v*) and builds only if it passes,
+# so a tag runs it once, as release.yml's "Platform check" job.
 # rustfmt runs on every push in fmt.yml. See docs/development.md, "CI".
 on:
   workflow_dispatch:
@@ -13,14 +14,20 @@ on:
         type: choice
         options: [all, linux, windows, macos]
         default: all
-  push:
-    tags: ['v*']
   workflow_call:
     inputs:
       os:
         description: Which platforms to build and test (all, linux, windows or macos)
         type: string
         default: all
+      ref:
+        description: The ref to check out (empty for the caller's)
+        type: string
+        default: ''
+      bundle:
+        description: Bundle the macOS .app and upload it as an artifact
+        type: boolean
+        default: true
 
 concurrency:
   # A newer run for the same ref and platforms cancels the older one.
@@ -42,7 +49,6 @@ jobs:
     steps:
       - id: pick
         env:
-          # Empty on tag pushes, which check all three.
           OS: ${{ inputs.os || 'all' }}
         run: |
           linux='{"name":"Linux","os":"ubuntu-latest"}'
@@ -71,6 +77,8 @@ jobs:
       # Text files (templates, sample TOML) as in the repo, not with CRLF.
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.ref }}
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
         run: script/install-linux-deps
@@ -89,13 +97,14 @@ jobs:
       - name: Clippy (advisory)
         continue-on-error: true
         run: cargo clippy --workspace --all-targets --locked
+      # Not when release.yml calls it: its own jobs bundle every platform.
       - name: Bundle the app
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && inputs.bundle != false
         run: |
           script/bundle-mac
           cd target && ditto -c -k --keepParent "MTG AI Set Creator.app" mtg-ai-set-creator-macos-arm64.zip
       - uses: actions/upload-artifact@v7
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && inputs.bundle != false
         with:
           name: mtg-ai-set-creator-macos-arm64
           path: target/mtg-ai-set-creator-macos-arm64.zip

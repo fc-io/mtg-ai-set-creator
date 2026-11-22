@@ -4,7 +4,9 @@
     uv run --with pillow script/make-icon.py                      # resources/icon/source.jpg
     uv run --with pillow script/make-icon.py other-source.png
 
-Writes resources/icon/icon-1024.png and resources/icon/AppIcon.icns. The
+Writes resources/icon/icon-1024.png, AppIcon.icns (macOS), icon.ico
+(Windows, embedded in the .exe by crates/app/build.rs) and icon-512.png
+(Linux, beside the .desktop file in the tarball). The
 illustration is masked to a macOS (Big Sur and later) rounded square on
 Apple's icon grid: 824 px of content centred in a 1024 px canvas, with
 squircle corners and a soft shadow below. The .icns holds every size from
@@ -93,14 +95,21 @@ def icns(icon: Image.Image, out: Path) -> None:
         subprocess.run(["iconutil", "-c", "icns", str(iconset), "-o", str(out)], check=True)
 
 
+def ico(icon: Image.Image, out: Path) -> None:
+    sizes = [(px, px) for px in (16, 24, 32, 48, 64, 128, 256)]
+    icon.save(out, format="ICO", sizes=sizes)
+
+
 def main() -> None:
     source = Path(sys.argv[1]) if len(sys.argv) > 1 else OUT / "source.jpg"
     OUT.mkdir(parents=True, exist_ok=True)
     icon = master(source)
     icon.save(OUT / "icon-1024.png", optimize=True)
     icns(icon, OUT / "AppIcon.icns")
-    print(OUT / "icon-1024.png")
-    print(OUT / "AppIcon.icns")
+    ico(icon, OUT / "icon.ico")
+    icon.resize((512, 512), Image.LANCZOS).save(OUT / "icon-512.png", optimize=True)
+    for name in ("icon-1024.png", "AppIcon.icns", "icon.ico", "icon-512.png"):
+        print(OUT / name)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Fails unless a release tag matches the workspace version in Cargo.toml:
+# v0.1.0 (or a pre-release of it, v0.1.0-rc.1) for version 0.1.0. Used by
+# .github/workflows/release.yml before it builds.
+#
+#   script/check-version v0.1.0
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+tag=${1:?usage: script/check-version <tag>}
+version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+base=${tag#v}
+base=${base%%-*}
+if [ "$base" != "$version" ]; then
+  echo "::error::Tag $tag doesn't match the version in Cargo.toml ($version): bump it, or tag v$version"
+  exit 1
+fi
+echo "$tag matches version $version"

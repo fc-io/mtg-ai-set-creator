@@ -22,6 +22,13 @@ my-set/
 **Full documentation: [docs/README.md](docs/README.md)**: features,
 shortcuts, the CLI, the card and set formats, templates, the agent and art.
 
+## Download
+
+Builds for macOS (Apple silicon), Windows and Linux are on the
+[releases page](https://github.com/fc-io/mtg-ai-set-creator/releases); they
+aren't signed yet, so macOS and Windows warn the first time
+([docs/production-builds.md](docs/production-builds.md#opening-the-unsigned-apps)).
+
 ## Requirements
 
 - macOS (the tested platform)

@@ -198,6 +198,7 @@ dependencies = [
  "card_render",
  "chrono",
  "dirs 6.0.0",
+ "embed-resource",
  "fast_image_resize",
  "futures",
  "gpui-kit",

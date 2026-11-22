@@ -30,6 +30,11 @@ note what's left of it.
   sample there with script/publish-sample and set `sample.repo` as the
   default, so anyone can download it without signing in.
 
+- Releases (`docs/production-builds.md`, "TODO"): macOS Developer ID
+  signing and notarisation need an Apple Developer account (Fredrik);
+  Windows code signing; an AppImage or `.deb`; Intel Macs; updates inside
+  the app.
+
 - Tabs and panes follow-ups (`docs/development.md`, "Tabs and panes"):
   dropping a tab on a pane's content doesn't split it (only tab bars take
   drops); a split card tab's mirror resets the other editor's cursor and
@@ -185,6 +190,7 @@ note what's left of it.
 - Real-time co-editing (live cursors, typing together): syncing through
   GitHub every few minutes, with field-level merges, covers working
   together.
-- Linux/Windows support: GPUI could, but nobody tests there yet.
+- Linux/Windows support: GPUI could, but nobody tests there yet (CI
+  builds, tests and releases them; `docs/production-builds.md`).
 - Using WotC frame assets or Scryfall images on custom cards: we draw our
   own frames so sets stay shareable without copyright trouble.

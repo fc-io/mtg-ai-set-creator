@@ -74,7 +74,8 @@ pub use switcher::{OpenRecentSet, SwitchSet, register_window};
 pub use timeline::OpenHistory;
 pub use tree_nav::FocusProjectPanel;
 pub use window_menu::{
-    BringAllToFront, MinimizeWindow, OpenDocs, OpenShortcutsDoc, SignOutOfGitHub, ZoomWindow, init as init_window_menu,
+    BringAllToFront, MinimizeWindow, OpenDocs, OpenShortcutsDoc, ShowAbout, SignOutOfGitHub, ZoomWindow,
+    init as init_window_menu,
 };
 
 actions!(
