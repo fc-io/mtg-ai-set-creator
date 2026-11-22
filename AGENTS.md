@@ -22,7 +22,7 @@ Don't add feature details there. Instead:
 
 - features: a short entry in `docs/features.md` (the tour by area), with
   the details in the specific doc (`card-format.md`, `set-format.md`,
-  `templates.md`, `pickorder.md`, `agent.md`, `art.md`,
+  `templates.md`, `print-runs.md`, `agent.md`, `art.md`,
   `development.md`, …) and a link to it;
 - keys: `docs/shortcuts.md`, checked against `workspace::bind_keys`;
 - subcommands, flags and environment variables: `docs/cli.md`, checked
@@ -51,12 +51,13 @@ The crates depend one way: `card` ← `card_render` ← `app`.
   Design: `docs/card-rendering.md`. Change the look by changing template
   files (or the baker in `src/bake/`, then `card-render bake-template`),
   not by drawing in the renderer.
-- `crates/print`: print-ready PDFs of a set in pick order (`pickorder.toml`,
-  modelled in `card::pickorder`), 9-up at 63 × 88 mm with `pdf-writer`;
-  the layout maths in `layout.rs`, tested in mm; what each place prints
-  (backs included) in `places.rs`, which the Pick Order tab and the
-  `pickorder` CLI count with too. No GPUI.
-  Docs: `docs/pickorder.md`.
+- Print runs (`print/<run>.toml`): the model, generation, edits, checks
+  and migration in `card::print_run` (tested there).
+- `crates/print`: print-ready PDFs of a run's generated print, 9-up at
+  63 × 88 mm with `pdf-writer`; the layout maths in `layout.rs`, tested in
+  mm; what each place prints (backs included) in `places.rs`, which the
+  Print Run tab (`card_tab/run_*.rs`) and the `print`/`run` CLIs count
+  with too. No GPUI. Docs: `docs/print-runs.md`.
 - `crates/app`: the binary `mtg-ai-set-creator`.
   - Shell (docks, tabs, status bar, watcher, actions and keys):
     `workspace/` (`mod.rs` state and behaviour, `render.rs` drawing).

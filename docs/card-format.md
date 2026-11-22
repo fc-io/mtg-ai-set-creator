@@ -5,11 +5,11 @@ A set project is a folder:
 ```
 my-set/
 ├── set.toml          # the set's metadata
-├── pickorder.toml    # pick order for limited, and what to print (docs/pickorder.md)
 ├── card/             # one card per file
 │   ├── serra_angel.toml
 │   └── …
-└── card art/         # images named after the cards (see "Art versions")
+├── card art/         # images named after the cards (see "Art versions")
+└── print/            # print runs: what to print (docs/print-runs.md)
     ├── serra_angel.png
     └── Serra Angel – 2.png # another version of its art
 ```
@@ -29,27 +29,14 @@ and points every card's `art` and `card_image` at `card art/`; the names
 live in one place, `card::folders`. A path with a space needs quotes in a
 shell: `card-render my-set out --art "card art/serra_angel-2.png" serra_angel`.
 
-## `pickorder.toml`
+## `print/`
 
-The order cards are picked in for limited (best first), which is also the
-order they are printed in, with how many copies of each to print, and the
-print settings:
-
-```toml
-cards = [
-  "2 shivan_dragon",   # <copies> <card file in card/, without .toml>
-  "4 counterspell",
-]
-
-[print]
-paper = "a4"           # or "letter"
-bleed_mm = 0
-crop_marks = true
-```
-
-Without the file, every card is printed four times in file-name order.
-The format, the print settings and how the app keeps the file current:
-[pickorder.md](pickorder.md).
+Print runs, one file each: what to print (24 Play Boosters, a playset, a
+cube pool, a list of proxies) and how (paper, bleed, backs), with the
+print generated from it. Sets start with none; Print… (`⌘P`) asks for
+one. Format and the Print Run tab: [print-runs.md](print-runs.md). A set
+from before print runs has its `pickorder.toml` moved to
+`print/default.toml` when it opens.
 
 ## `set.toml`
 
@@ -262,7 +249,7 @@ is its front's, or the halves' sum for a split card, as the rules say.
 **Printing**: a double-faced card's back is printed on the back of its
 front when `[print] backs = true` (each back page shows the backs at the
 mirrored places, so duplex printing lines them up), else as a card of
-its own right after each copy of the front ([pickorder.md](pickorder.md)).
+its own right after each copy of the front ([print-runs.md](print-runs.md#the-pdf)).
 
 **Cockatrice**: a double-faced card is one `<card>` per side, linked
 with `<related attach="transform">` and the back marked `<side>back</side>`;
@@ -376,7 +363,7 @@ card/lightning_bolt.toml"). The archive entry records the card changes,
 so Restore in the Archive tab puts the image back (as the next free
 number if a new version took its name meanwhile) and puts the `art`,
 `printed_art` or `[parts]` lines back where they still apply. Deleting a
-card file also goes to the archive and takes it out of the pick order;
+card file also goes to the archive and takes it out of the print runs;
 restoring it puts both back. Renaming an art file from the tree keeps its
 extension and points cards whose `art` named it at the new name.
 

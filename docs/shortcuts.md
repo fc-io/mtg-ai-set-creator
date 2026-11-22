@@ -46,16 +46,16 @@ palette have them). A middle click closes a tab; a pinned tab stays.
 | `⌘⇧O` | Set overview (also "Set: Overview" in the command palette, or `set.toml` in the tree) |
 | `⌘Y` | Set history (File ▸ History…): every commit and its files |
 | `⌘,` | Settings (the app menu's Settings…; [settings.md](settings.md)) |
-| `⌘⇧R` | Pick Order tab (writes the default `pickorder.toml` if there is none) |
+| `⌘⇧R` | Open Print Run: the last-used run, else the first, else New Print Run… |
 | `⌘⇧E` | Export the set to Cockatrice (`<set>/export/<CODE>.xml`) |
-| `⌘P` | Print… (`<set>/export/print/<CODE>-<paper>.pdf`, opened in Preview) |
+| `⌘P` | Print… the active print run, else asks which (`<set>/export/print/<CODE>-<run>-<paper>.pdf`, opened in Preview) |
 
 ## Card tab and preview
 
 | Keys | Action |
 | --- | --- |
-| `⌘E` | Card tab: Preview ↔ TOML; Pick Order tab: List → Print preview → TOML |
-| `⌘+` (`⌘=`) | Zoom in (the card preview, or the Pick Order tab's print preview) |
+| `⌘E` | Card tab: Preview ↔ TOML; Print Run tab: List → Preview → TOML |
+| `⌘+` (`⌘=`) | Zoom in (the card preview, or the Print Run tab's Preview) |
 | `⌘−` | Zoom out |
 | `⌘0` | Zoom back to 100% |
 | `⌘⇧K` | Show or hide the card's Commands sidebar (Preview only) |
@@ -63,7 +63,7 @@ palette have them). A middle click closes a tab; a pinned tab stays.
 | `⌥⌘→` / `⌥⌘←` | Rotate the card preview a quarter clockwise / counterclockwise (the tab's own, not saved) |
 
 The zoom runs from 40% to 300% in 10% steps and is shared by every card
-tab; the print preview has a zoom of its own. In a pane too narrow for the
+tab; the Print Run tab's Preview has a zoom of its own. In a pane too narrow for the
 card at the zoom (up to 100%), it shows smaller, as "Fit 74%"; `⌘−` zooms
 out from there and `⌘+` past 100%.
 

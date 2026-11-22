@@ -10,10 +10,10 @@ A set is a folder:
 ```
 my-set/
 ├── set.toml          # name, code, goals (presets: Invasion, Zendikar, …), art style
-├── pickorder.toml    # pick order and print counts
 ├── card/             # one card per file: serra_angel.toml, …
 ├── card art/         # images named after the cards (versions: serra_angel-2.png)
-└── template/         # the card template: frames, symbols, fonts, layouts
+├── template/         # the card template: frames, symbols, fonts, layouts
+└── print/            # print runs: boosters, playsets, pools to print (draft-night.toml, …)
 ```
 
 ![A card open in Preview, with the file tree, the card's commands and art versions, and the agent panel](docs/screenshots/main.jpg)
@@ -42,7 +42,7 @@ script/bundle-mac            # target/MTG AI Set Creator.app, with its icon, for
 ```
 
 In the app, `⌘⇧N` makes a new set and `⌃R` switches between recent sets.
-Every subcommand (export, render, print, pick order, art):
+Every subcommand (export, render, print, print runs, art):
 [docs/cli.md](docs/cli.md).
 
 ## A card
@@ -72,7 +72,7 @@ named after the card. All fields: [docs/card-format.md](docs/card-format.md).
 | `⌘⇧O` | Set overview |
 | `⌘⇧A` | Talk to the agent |
 | `⌃R` | Switch set |
-| `⌘P` | Print… (PDF in pick order) |
+| `⌘P` | Print… (a print run's PDF) |
 | `⌘,` | Settings: agent and art backends, models, API keys ([docs/settings.md](docs/settings.md)) |
 
 All of them: [docs/shortcuts.md](docs/shortcuts.md).

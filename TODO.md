@@ -6,9 +6,8 @@ note what's left of it.
 
 ## Now
 
-- Print runs replacing the pick order: design drafted in
-  `docs/print-runs.md` (for discussion; open questions at the end). No
-  code yet.
+- Print runs: built (`docs/print-runs.md`); Fredrik to test and give
+  feedback.
 
 ## Later
 
@@ -52,8 +51,8 @@ note what's left of it.
   keys for the Filters tab's choices; the overview doesn't say a filter
   is on (only the funnel's count does); a filter restored at launch shows
   the overview's header first (a changed filter jumps to the cards); the
-  lint list ignores the filter; the Pick Order list doesn't dim the cards
-  the filter hides (printing must stay whole, so it shows them all); the
+  lint list ignores the filter; print runs don't dim the cards
+  the filter hides (printing must stay whole); the
   tree's index lints every card again on each change while a lints or art
   filter is on (fine for hundreds of cards, not thousands).
 - Card image follow-ups: on a large set seen for the first time, a card
@@ -71,18 +70,20 @@ note what's left of it.
   a Foundations-style core set) are one `SETS` line in
   `script/presets-from-scryfall.py`; the skeleton's land row splits lands
   by rarity like any colour, though real sets put most at common or rare.
-- Printing follow-ups: the pick order's print preview drags one item at
-  a time (no multi-select) and doesn't scroll by itself while dragging
-  near the pane's edge; cards added to a set after a Limited default are
-  still appended with 4 copies (they could get their rarity's
-  `[limited]` count); use the pick order in a
-  booster/draft tool if one comes; print sheets could split commons into
-  two runs by colour (as C1/C2 sets do: three colours alternating in one,
-  two in the other); Play Booster packs don't balance colours within a
-  pack, can't start each pack on a new page, don't mark the foil
-  wildcard on the printed card (only in the Print preview), and use one
-  set of approximate wildcard odds for both wildcards; a 2-up/4-up or
-  poker-size option; CMYK or an ICC profile for print shops.
+- Print run follow-ups (`docs/print-runs.md`): the 2027 "Booster Pack"
+  shape (no foil commons or uncommons, foil not guaranteed) as a kind or
+  variant; runs drawing from other sets' cards (a cube across sets);
+  pinning hand edits so Regenerate keeps them (it discards them now);
+  New Print Run… asks for the kind only (the name is the kind's, renamed
+  in the tree or the TOML); the Preview drags one card at a time and
+  doesn't scroll by itself near the pane's edge, its back pages don't
+  drag; a run's name can't be edited in the header; Add a card… from the
+  strip adds to the first booster (the card menu's adds to that card's);
+  boosters don't balance colours; the foil mark isn't printed on the card
+  (only in the preview); one set of approximate wildcard odds for both
+  wildcards; print sheets could split commons into two runs by colour
+  (as C1/C2 sets do); a 2-up/4-up or poker-size option; CMYK or an ICC
+  profile for print shops.
 - Art matching follow-ups: names whose key is empty (all non-ASCII) or
   that share a key match nothing better than a lint; `card art/` subfolders
   aren't matched; the Cockatrice database points at the main image only
@@ -109,7 +110,7 @@ note what's left of it.
 - Archive follow-ups: one item at a time (no multi-select); the archive
   isn't size-capped or aged out; renaming a card file doesn't update
   archived entries' fix-ups; a restored card that was renamed `name-2`
-  keeps its pick order item appended, not at its old place.
+  isn't put back into the print runs it was in.
 - Card template follow-ups (`docs/templates.md`): the agent chat's mana
   symbols come from the default template, not the set's
   (`card_render::symbol_svg`); a set's copied template doesn't pick up a newer

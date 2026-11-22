@@ -59,7 +59,7 @@ every subcommand in [cli.md](cli.md).
 - Every set keeps its own history (a git repository in `<set>/.mtg/`):
   a commit a few seconds after each burst of edits, undo of an agent
   reply, and a History view on every text tab (cards, `set.toml`, the
-  pick order, template TOML, Markdown): its versions, who made them, a
+  print run, template TOML, Markdown): its versions, who made them, a
   coloured line diff against the text now and "Restore this version".
   File ▸ History… (`⌘Y`) lists the whole set's commits and their files
   ([development.md](development.md#history)).
@@ -92,7 +92,7 @@ every subcommand in [cli.md](cli.md).
   `[[faces]]` tables, each with its own art by name; the sidebar's
   **Face** switcher (following Flip) puts its art versions, Generate art,
   print toggles and card parts on a back face; lints, counts,
-  printing, the Pick Order tab, the agent and Cockatrice handle every face
+  printing, print runs, the agent and Cockatrice handle every face
   ([card-format.md](card-format.md#layouts-and-faces)).
 - A card tab shows that image (Preview, zoom 40–300%; in a narrow pane it
   fits, "Fit 74%", and the sidebar hides itself) or the card's TOML
@@ -207,7 +207,7 @@ every subcommand in [cli.md](cli.md).
 - One card filter per set, for every card view: the file tree hides the
   cards it doesn't let through (other files stay; the `cards` folder shows
   "n of N"), the set overview shows only its cards, and Go to (`⌘T`)
-  lists only its cards. The pick order and printing always use every card.
+  lists only its cards. Print runs and printing always use every card.
 - The Filters tab (the funnel in the Search box, or View ▸ Filters…) has a
   section for each part: colour (WUBRG with "including"/"exactly",
   multicolour, colourless, land), rarity, card type (tokens, sagas,
@@ -253,35 +253,33 @@ every subcommand in [cli.md](cli.md).
 
 ![A contact sheet from card-render](screenshots/sheet.jpg)
 
-## Pick order and printing
+## Print runs and printing
 
-- `pickorder.toml` at the set root lists the cards in pick order for
-  limited, with how many copies of each to print (by default every card
-  4×, by file name). The app appends new cards, follows renames and drops
-  deleted cards ([pickorder.md](pickorder.md)).
-- The Pick Order tab (`⌘⇧R`, the overview's "Pick order", or the file in
-  the tree) lists the cards with thumbnails: drag to reorder (or move
-  buttons), − / + for copies. Its header has three dropdowns and Print…:
-  **Defaults** (Reset to default; **Limited default (1R · 2U · 6C)**:
-  every rare and mythic once, uncommons 2×, commons 6×, basic lands 0,
-  ordered mythic → rare → uncommon → common, multipliers in `[limited]`,
-  printed in **print sheets**: rarity runs striped by colour, copies
-  spread apart, like a booster print run, from a seed,
-  [print-sheets.md](print-sheets.md); **Play Booster packs…**: N packs of
-  14 by the real slots, 1 rare or mythic, 3 uncommons, 7 commons, a land,
-  2 wildcards, counts ignored, [pickorder.md](pickorder.md#play-booster-packs)),
-  **Print order** (Pick order / Print sheets / Packs, Reshuffle for a new
-  seed) and **Print setup** (paper, bleed, gap, crop marks, card backs).
-- Its **Print preview** shows the pages as they print (9-up, each card
-  `count` times in the print order, without paper or bleed): in the pick
-  order drag a card to move it with all its copies; hover for its name,
-  count and − / +, click to open it. Double-faced cards' backs show as
-  they print: behind their fronts on mirrored back pages, or as cards of
-  their own; with packs, each pack's first card is labelled; the totals
-  and page counts are the PDF's. `⌘E`
-  goes List → Print preview → TOML.
-- Print… (`⌘P`) writes a print-ready PDF in exactly that order and count:
-  9 cards a page on A4 or US Letter at exactly 63 × 88 mm, from 600 dpi
-  renders, with optional bleed, crop marks, gaps and mirrored card backs
-  for duplex, and opens it in Preview to print
-  ([pickorder.md](pickorder.md#the-pdf), [cli.md](cli.md#print)).
+- A **print run** (`print/<run>.toml`) says what to print: Play Boosters,
+  Draft or Classic boosters (Time Spiral's shape too), sealed pools per
+  player, a playset, a cube pool (1 R/M · 2 U · 6 C in print sheets,
+  [print-sheets.md](print-sheets.md)) or a list of proxies, with extras
+  per booster (basic lands, proxies from a list or "rare+"), a seed and
+  its own print setup. **Generate** makes the generated print (each
+  copy, in order, with its art and foil mark) under `[generated]` in the
+  same file, the same for the same seed; hand edits are kept until
+  Regenerate ([print-runs.md](print-runs.md)).
+- The **Print Run tab** (a run in the tree's `print/` folder, File ▸ New
+  Print Run…, `⌘⇧R`, the overview's run list) has a header with the kind
+  and its numbers as dropdowns, Reshuffle, Print setup,
+  Generate/Regenerate and Print…, and a warnings strip: out of date (the
+  recipe changed after generating), edited by hand, cards missing or
+  unused, short boosters. **List** shows each booster's cards small;
+  **Preview** the pages as they print, each booster labelled where it
+  starts, alternate boosters faintly tinted, a line where one starts
+  mid-page, "Page 2 of 38 · A4 · boosters 2–3". Right-click a card to
+  replace it, add a card to its booster, change its art version or foil
+  mark, or remove it; drag it to move it. `⌘E` goes List → Preview → TOML.
+- Print… (`⌘P`) writes the run's print-ready PDF,
+  `export/print/<code>-<run>-<paper>.pdf`: boosters back to back with no
+  page breaks, the footer naming the boosters on each page; 9 cards a
+  page on A4 or US Letter at exactly 63 × 88 mm from 600 dpi renders,
+  with optional bleed, crop marks, gaps and mirrored card backs for
+  duplex; it opens in Preview ([print-runs.md](print-runs.md#the-pdf),
+  [cli.md](cli.md#print)). Sets from before print runs have their
+  `pickorder.toml` moved to `print/default.toml` on open.

@@ -297,13 +297,15 @@ name. It changes only the `collector_number` line of each file.
 ```
 crates/
 ├── card_render/ draws a card as one image from a card template (template/ over template-default/), no GPUI
-├── print/  print PDFs in pick order, no GPUI: layout.rs (where cards, bleed,
-│           crop marks go, in mm), places.rs (what each place shows, backs
-│           and all, shared with the Pick Order tab), bleed.rs (the
-│           printed image), pdf.rs
+├── print/  print run PDFs, no GPUI: lib.rs (a run's plan: its copies in
+│           order with their art), layout.rs (where cards, bleed, crop
+│           marks go, in mm), places.rs (what each place shows, backs and
+│           all, shared with the Print Run tab), bleed.rs (the printed
+│           image), pdf.rs (pages, footer naming the boosters)
 ├── card/   the model, no GPUI: Card (TOML in and out, unknown fields kept),
 │           mana symbols, the project folder, placeholder art, file stamps
-│           and the watcher's debounce, pickorder.toml (pickorder.rs), the
+│           and the watcher's debounce, print runs (print_run/: the
+│           model, generation, boosters, edits, checks, migration), the
 │           set's history (history.rs), line diffs (diff.rs), the archive
 │           of deleted files (archive.rs), the card filter (filter.rs),
 │           a card's faces (faces.rs) and edits to one face (face_edit.rs),
@@ -338,7 +340,7 @@ crates/
     │   ├── history.rs   the set's history: automatic commits, undo, restore
     │   ├── timeline.rs  the whole set's History tab (File ▸ History…)
     │   ├── archive.rs   deleting to the archive, restoring, the Archive tab
-    │   ├── pick_order.rs the Pick Order tab's file kept current, Print…
+    │   ├── print_runs.rs Print…, New Print Run…, ⌘⇧R, runs kept current
     │   ├── watch.rs     the file watcher: batching events, taking them in
     │   └── render.rs    drawing it
     ├── card_tab/        a tab on a TOML file: preview/TOML views, autosave
@@ -346,7 +348,11 @@ crates/
     │   ├── sidebar.rs   the commands sidebar and CardCommand
     │   ├── lints.rs     the sidebar's lints and their fix buttons
     │   ├── history_view.rs the History view: versions, diff, restore
-    │   ├── pick_order.rs pickorder.toml's List view: rows, drag, counts, settings
+    │   ├── run_state.rs the Print Run tab: its state, Generate, hand edits
+    │   ├── run_header.rs its header: dropdowns, Generate, Print…, warnings
+    │   ├── run_menu.rs  the header's dropdowns as data (tested)
+    │   ├── run_list.rs  the List: boosters' cards, the right-click menu
+    │   ├── run_preview.rs the Preview: pages, booster labels, tints, drag
     │   ├── zoom.rs      the preview's shared zoom, and what fits a pane
     │   ├── fit.rs       fitting a narrow pane: card size, sidebar, toolbar
     │   ├── toolbar.rs   the views, flip, zoom and sidebar toggle
@@ -405,8 +411,8 @@ kept) and what the workspace works out from the tree's index
 (`tree_filter::Index`: the type words, and how many cards pass). The file
 tree and Go to leave out `Index::hidden_cards` (lints and art are worked
 out once a filter needs them); the overview observes the state and
-filters by the parts and the search's words. The pick order's list and
-print preview, and the PDF, never filter: printing is the whole set.
+filters by the parts and the search's words. Print runs, their tab and
+the PDF never filter: printing draws from the whole set.
 
 The filter is kept in `<set>/.mtg/session.toml` under `[filter]`
 (`workspace::save_card_filter`). A file from before had the overview's
@@ -554,7 +560,7 @@ cards it created to the archive ("Undo Agent: …"). Agent replies are
 committed with the author "Agent", so History shows "agent" or "you".
 
 Every text tab (`card_tab/history_view.rs`: cards, `set.toml`,
-`pickorder.toml`, template TOML, `.md`/`.txt`) has a History view beside
+print runs, template TOML, `.md`/`.txt`) has a History view beside
 Preview and TOML: the file's versions, newest first (50 at a time, "Show
 50 more…"), each with its message, time, author and commit; the selected
 one's line diff against the text now (`card::diff`, `similar`'s Myers
@@ -584,8 +590,8 @@ cards) moves the file into the set's archive instead of the macOS Trash
 `kind` (`card`, `art`, `part`, `template`, `export` or `other`), `card`
 (the card's name, for a card or its art) and a `[[fixup]]` per file the
 deletion changed (`file`, `before`, `after`: the cards whose `art`,
-`printed_art` or `[parts]` named a deleted version, `pickorder.toml` for a
-card). It is hidden under `.mtg/` (already ignored by git for the sample
+`printed_art` or `[parts]` named a deleted version, the print runs in
+`print/` for a card). It is hidden under `.mtg/` (already ignored by git for the sample
 set, and by the tree, the filter, the watcher, art matching, exports and
 the history) rather than a visible `archive/` folder, so archived art
 never matches a card or gets exported.
@@ -601,8 +607,8 @@ exactly as the deletion left it gets its `before` text; otherwise field
 by field where still valid (`art` back if the card still shows what the
 deletion set, the number back in `printed_art`, a `[parts]` entry back if
 unchanged), with the new path and number when it was renamed. A card's
-pick order item comes back the same way (or is appended, as for a new
-card). Cards also have **Restore and Open**. **Delete for Good** moves
+copies in print runs come back the same way (not when it comes back
+renamed). Cards also have **Restore and Open**. **Delete for Good** moves
 one entry to the macOS Trash and **Empty Archive…** all of them, after
 asking. Archiving and restoring are history commits.
 
@@ -787,7 +793,7 @@ jobs:
 Before pushing, run `cargo fmt` (and `cargo test`). Code for one platform
 goes behind `#[cfg(target_os = "…")]` with a fallback for the others, as
 in `app_icon.rs`, `workspace/file_tree.rs` (the Trash) and
-`workspace/pick_order.rs` (opening the PDF); the CLIs the backends run are
+`workspace/print_runs.rs` (opening the PDF); the CLIs the backends run are
 found by `find_bin.rs` (`.exe`/`.cmd` on Windows), and per-user folders come
 from the `dirs` crate. The app is only used on macOS so far; on Linux and
 Windows the platform check makes sure it builds and its tests pass; run it
@@ -813,7 +819,7 @@ does, at 744 × 1039 (about 300 dpi), to `<set>/export/images/<card>.png`
 (`crates/app/src/render.rs`, on all cores, no window), then rewrites the
 database with `picurl="file://…"` pointing at them. In the app, File → Export to
 Cockatrice (`⌘⇧E`) and Export Card Images do the same. The database lists cards by collector number; Cockatrice
-sorts them itself, so the pick order isn't used there.
+sorts them itself.
 
 ### Generating art
 
@@ -827,32 +833,32 @@ writes `n` (1 to 4) new versions of the card's art with the art backend
 ### Printing
 
 ```bash
-mtg-ai-set-creator print <set-dir> [--paper a4|letter] [--bleed mm] [--gap mm] \
-  [--crop-marks | --no-crop-marks] [--backs] [--out file.pdf]
+mtg-ai-set-creator run <set-dir> new "Draft night" --kind play-booster   # write and generate a run
+mtg-ai-set-creator run <set-dir> check draft-night                       # totals and warnings
+mtg-ai-set-creator print <set-dir> draft-night [--paper a4|letter] [--bleed mm] [--gap mm] \
+  [--crop-marks | --no-crop-marks] [--backs] [--stale-ok] [--out file.pdf]
 ```
 
-`mtg-ai-set-creator pickorder <set-dir> [--limited | --default] [--dry-run]`
-rewrites `pickorder.toml`'s list as the Pick Order tab's Limited default
-or Reset to default does (`card::pickorder::limited`), or with neither flag
-prints its cards, copies and pages.
-
-`print` (and Print…, `⌘P`, in the app) writes the set's cards in pick
-order, each `count` times, 9 to an A4 or US Letter page at 63 × 88 mm
-(`crates/print`; the order, counts and settings: `docs/pickorder.md`).
-Each card is drawn once at 1488 × 2078 (about 600 dpi), given its bleed
+A print run (`print/<run>.toml`, `card::print_run`, `docs/print-runs.md`)
+is a recipe and the print generated from it (`print_run::generate`;
+boosters in `print_run::boosters`, print sheets in `print_run::sheets`).
+`print` (and Print…, `⌘P`, in the app) writes the generated print's
+copies in order, 9 to an A4 or US Letter page at 63 × 88 mm
+(`crates/print`), to `export/print/<code>-<run>-<paper>.pdf`. Each card
+and art is drawn once at 1488 × 2078 (about 600 dpi), given its bleed
 (edge pixels extended, rounded corners filled with the border colour) and
-embedded as a JPEG at quality 92 that every copy draws. The sample set (36
-cards, 4 pages) is a 3.9 MB PDF, written in about 2 s in a release build.
-To look at a page without opening Preview:
-`qlmanage -t -s 1800 -o /tmp out.pdf` (page 1 as a PNG).
+embedded as a JPEG at quality 92 that every copy draws. To look at a page
+without opening Preview: `qlmanage -t -s 1800 -o /tmp out.pdf` (page 1 as
+a PNG).
 
-The Pick Order tab is the `pickorder.toml` file's tab: its List view
-(`card_tab/pick_order.rs`) changes the file's text through
-`card::pickorder::edit` (so it autosaves, and comments move with their
-cards), and the TOML view is the file. The workspace keeps the file
-current (`workspace/pick_order.rs`): card files that appear are appended
-(4×) — only ones not seen before, so a card taken out of the list by hand
-stays out — renames in the file tree rename the item, deletes remove it.
+The Print Run tab is a card tab on a run file (`card_tab/run_*.rs`): its
+header's dropdowns change the recipe through `print_run::edit` (keeping
+comments, so it autosaves), Generate rewrites `[generated]`, and hand
+edits go through `print_run::hand` and mark it edited. The workspace
+(`workspace/print_runs.rs`) renames and removes cards in every run when
+cards are renamed or deleted in the app, and moves an old
+`pickorder.toml` to `print/default.toml` when a set opens
+(`print_run::migrate`).
 
 ## Placeholder art
 

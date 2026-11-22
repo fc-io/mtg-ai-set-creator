@@ -1,25 +1,21 @@
 # Print sheets: the order cards are printed in
 
-`[print] order` in `pickorder.toml` picks the order the PDF (and the Pick
-Order tab's Print preview) prints the copies in:
-
-- `order = "pick"` (the default): the pick order, each card's copies
-  together: 4 Counterspells, then 4 Lightning Bolts, and so on.
-- `order = "sheets"`: like a booster print run, from `seed`: rares and
-  mythics, then uncommons, then commons, each run striped by colour and
-  with every card's copies spread apart. **Limited default** switches to
-  it with a new seed.
+The `pool` print run (and `proxies` with `order = "sheets"`) prints its
+copies in **print sheets**, from the run's `seed`: rares and mythics,
+then uncommons, then commons, each run striped by colour and with every
+card's copies spread apart, like a booster print run
+([print-runs.md](print-runs.md)).
 
 ```toml
-[print]
-order = "sheets"   # "pick" or "sheets"
+kind = "pool"
 seed = 36591       # the same seed always gives the same order
+
+[pool]
+order = "sheets"   # "sheets" or "rarity" (each card's copies together)
 ```
 
-The pick order itself (the `cards` list: ranking and copy counts) doesn't
-change; only the order the copies come off the printer does. Below: how
-Wizards of the Coast printed the sets this was modelled on, and what the
-app does.
+Below: how Wizards of the Coast printed the sets this was modelled on,
+and what the app does.
 
 ## How booster sets were printed and collated
 
@@ -54,13 +50,13 @@ rest on the wiki's table alone.
 
 ## What the app does
 
-`card::pickorder::sheets::sequence` (one function, used by the PDF and the
-Print preview, so they always agree):
+`card::print_run::sheets::sequence`, which generation uses; the PDF and
+the Print Run tab's Preview print what it generated:
 
 1. **One run per rarity**, in this order: rares with mythics (one sheet,
    as since Shards), uncommons, commons, special cards, then basic lands
-   (which have 0 copies in the limited default, so aren't printed). Each
-   card's copies are its count in the list; nothing is added or padded.
+   (0 copies in a pool by default, so not printed). Each card's copies
+   are its count; nothing is added or padded.
 2. **Each run is striped**, card by card:
    - a card or colour with more than half the copies left goes now
      (otherwise two of it would have to sit side by side later);
@@ -79,7 +75,7 @@ Print preview, so they always agree):
    then a card again within 10, then same colour beside or above) is kept.
 
 The same counts and seed give the same order on every machine (a small
-built-in random generator, SplitMix64); **Reshuffle** writes a new seed.
+built-in random generator, SplitMix64); **Reshuffle** (the header's Seed dropdown) writes a new seed; Regenerate uses it.
 A colour with more copies than all the others plus one can't be kept
 apart; it then comes in stretches as short and even as possible. A
 typical play-booster set (80 R/M, 200 U, 486 C) takes about a
@@ -91,7 +87,7 @@ Two shapes were considered: sheets by rarity (as above) or the pages cut
 into booster-like slices (1 rare, 3 uncommons, 10 commons each). Slices
 were dropped:
 
-- The counts don't come out even: with the limited default's 1 · 2 · 6, a
+- The counts don't come out even: with the pool's default 1 · 2 · 6, a
   60-rare set makes 60 rare slices but 486 commons fill only 48 slices of
   10 (play boosters have 7), so some packs would come out short or the
   counts would have to change. Runs keep every count exactly.
@@ -108,9 +104,9 @@ play booster). Consecutive cards of a pile are different cards in
 different colours, so a pack has no duplicates and a spread of colours,
 as a real one does. For a cube or a sealed pool, just shuffle.
 
-To print packs ready-made instead, by the Play Booster's slots rather
-than from the counts, use `order = "packs"`
-([pickorder.md](pickorder.md#play-booster-packs)).
+To print boosters ready-made instead, by the real slots rather than from
+the counts, use a booster run (`play-booster`, `draft-booster`,
+`classic-booster`, [print-runs.md](print-runs.md#generation)).
 
 ## Sources
 
@@ -123,4 +119,4 @@ than from the counts, use `order = "packs"`
   "C1/C2 Common Collation", and the Invasion, Zendikar, Rise of the
   Eldrazi and Murders at Karlov Manor pages (measured from opened packs).
 - Wizards of the Coast, "Collecting Bloomburrow" (pack contents and set
-  counts, also in [pickorder.md](pickorder.md#why-1--2--6-booster-collation)).
+  counts, also in [print-runs.md](print-runs.md#background-odds-and-pool-sizes)).
