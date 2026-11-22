@@ -2,7 +2,8 @@
 //! or `boosters/` (`docs/print-runs.md`). Its views are List
 //! ([`super::run_list`]), Preview ([`super::run_preview`]), TOML and
 //! History; both List and Preview have the header ([`super::run_header`]:
-//! the recipe, Generate, Size runs, Print…, the warnings strip). The file
+//! the cog button, Generate, Print…, the warnings strip), and the cog
+//! opens the configuration page ([`super::run_config_view`]). The file
 //! as last parsed is a [`RunState`];
 //! every change edits the tab's text (recipe edits keep comments) and so
 //! saves itself as typing does.
@@ -150,9 +151,14 @@ impl CardTab {
     /// Generate / Regenerate: the generated print made afresh from the
     /// recipe; asks first when that discards hand edits.
     pub(super) fn generate(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.generate_then(false, window, cx);
+    }
+
+    /// Generate; `close`: then leave the configuration page for the print.
+    pub(super) fn generate_then(&mut self, close: bool, window: &mut Window, cx: &mut Context<Self>) {
         let edited = self.run.as_ref().and_then(|s| s.run.generated.as_ref()).is_some_and(|g| g.edited);
         if !edited {
-            self.generate_now(window, cx);
+            self.generate_now(close, window, cx);
             return;
         }
         let answer = window.prompt(
@@ -164,7 +170,7 @@ impl CardTab {
         );
         cx.spawn_in(window, async move |this, cx| {
             if answer.await.ok() == Some(0) {
-                this.update_in(cx, |this, window, cx| this.generate_now(window, cx)).ok();
+                this.update_in(cx, |this, window, cx| this.generate_now(close, window, cx)).ok();
             }
         })
         .detach();
@@ -199,7 +205,7 @@ impl CardTab {
         .detach();
     }
 
-    fn generate_now(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn generate_now(&mut self, close: bool, window: &mut Window, cx: &mut Context<Self>) {
         let root = self.run_root();
         let mut notes = Vec::new();
         self.change_text(
@@ -212,6 +218,9 @@ impl CardTab {
             cx,
         );
         self.run_notes = notes;
+        if close && self.parse_error.is_none() {
+            self.close_config(window, cx);
+        }
         cx.notify();
     }
 

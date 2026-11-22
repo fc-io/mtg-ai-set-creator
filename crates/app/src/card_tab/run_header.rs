@@ -1,22 +1,21 @@
 //! The print run and booster tabs' header, shared by their List and
-//! Preview: the file's name and totals; its choices as compact dropdowns
-//! (a run's template and order; a booster file's type, count, which runs
-//! feed each slot, extras: [`super::run_menu`]) and its numbers as fields
-//! ([`super::run_fields`]), Reshuffle, Print setup, Size runs (boosters),
-//! Generate/Regenerate and Print…; below them the warnings strip (out of
+//! Preview: the file's name and totals; the cog button that opens the
+//! configuration page ([`super::run_config_view`], where the recipe's
+//! choices are), Generate/Regenerate when the print is missing or out of
+//! date, and Print…; below them the warnings strip (out of
 //! date, a run changed since the boosters were collated, edited, missing
 //! cards, shortfalls, leftovers, short boosters, bad values) and, for a
 //! run, the booster files that use it.
 
 use card::print_run::Warning;
+use gpui_kit::assets::IconName;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::run_fields;
-use super::run_menu::{self, Row, RunAction};
+use super::run_menu::{self, Menu, Row, RunAction};
 use super::run_state::{CardPick, RunState};
 use super::{CardCommand, CardTab};
 use crate::{dropdown, theme};
@@ -27,13 +26,12 @@ impl CardTab {
         self.change_text(|text| run_menu::apply(action, text, card::print_run::sheets::fresh_seed), window, cx);
     }
 
-    pub(super) fn render_run_header(&self, state: &RunState, cx: &mut Context<Self>) -> Div {
-        let colors = theme::colors(cx);
-        let recipe = &state.run.recipe;
+    /// A dropdown button for `menu`, its entries recipe edits.
+    pub(super) fn render_run_menu(&self, menu: Menu, cx: &mut Context<Self>) -> impl IntoElement {
         let this = cx.entity().downgrade();
-        let menu = |id: SharedString, label: String, rows: Vec<Row>| {
-            let this = this.clone();
-            Button::new(id).label(label).outline().small().dropdown_caret(true).dropdown_menu(move |menu, _, _| {
+        let rows = menu.rows;
+        Button::new(SharedString::from(menu.id)).label(menu.label).outline().small().dropdown_caret(true).dropdown_menu(
+            move |menu, _, _| {
                 rows.iter().fold(menu, |menu, row| match row {
                     Row::Label(label) => menu.item(PopupMenuItem::label(label.clone())),
                     Row::Separator => menu.item(PopupMenuItem::separator()),
@@ -44,45 +42,24 @@ impl CardTab {
                         }))
                     }
                 })
-            })
-        };
+            },
+        )
+    }
+
+    pub(super) fn render_run_header(&self, state: &RunState, cx: &mut Context<Self>) -> Div {
+        let colors = theme::colors(cx);
+        let recipe = &state.run.recipe;
         let generated = state.run.generated.is_some();
         let stale = state.warnings.iter().any(Warning::stale);
-        let print = &state.run.print;
-        let mut setup = vec![format!("{} dpi", print.quality.dpi()), print.paper.label().to_string()];
-        if print.bleed_mm > 0. {
-            setup.push(format!("{} mm bleed", print.bleed_mm));
-        }
-        if print.gap_mm > 0. {
-            setup.push(format!("{} mm gap", print.gap_mm));
-        }
-        let split = if recipe.kind.boosters() { print.split_every } else { print.split_pages };
-        if split > 0 {
-            setup.push(format!("a PDF per {split} {}", if recipe.kind.boosters() { "boosters" } else { "pages" }));
-        }
-        let totals_extra = if recipe.kind.boosters() {
+        let boosters = recipe.kind.boosters();
+        let totals_extra = if boosters {
             String::new()
         } else {
             let copies = state.run.generated.as_ref().map_or(0, |g| g.copies());
             format!(" · {copies} physical cards")
         };
-        if print.backs {
-            setup.push(if state.duplex() { "backs".into() } else { "no back.png".into() });
-        }
         let name = if recipe.name.is_empty() { self.title().to_string() } else { recipe.name.clone() };
         let totals = if generated { state.totals().line() + &totals_extra } else { "not generated yet".into() };
-        // The kind, the kind's numbers as fields, then its other choices.
-        let mut dropdowns: Vec<_> = run_menu::menus(recipe, &state.runs)
-            .into_iter()
-            .map(|m| menu(m.id.into(), m.label, m.rows).into_any_element())
-            .collect();
-        let fields: Vec<_> =
-            run_fields::fields(recipe).into_iter().filter_map(|f| self.render_run_field(f, cx)).collect();
-        // A run's numbers after its template; a booster file's after its type and count.
-        let at = if recipe.kind.boosters() { 2 } else { 1 };
-        dropdowns.splice(at.min(dropdowns.len())..at.min(dropdowns.len()), fields);
-        let boosters = recipe.kind.boosters();
-        let size_for = recipe.booster_count().or(state.run.generated.as_ref().map(|g| g.groups.len() as u32));
         div()
             .flex()
             .flex_col()
@@ -112,43 +89,33 @@ impl CardTab {
                     .flex_wrap()
                     .items_center()
                     .gap_2()
-                    .text_size(theme::TEXT_UI_SM_SIZE)
-                    .children(dropdowns)
-                    .when(boosters || recipe.sheet.order == card::print_run::Order::Sheets, |el| {
-                        el.child(menu(
-                            "run-seed".into(),
-                            format!("Seed {}", recipe.seed),
-                            vec![Row::Item {
-                                label: "Reshuffle (a new seed)".into(),
-                                checked: false,
-                                action: RunAction::Reshuffle,
-                            }],
-                        ))
-                    })
-                    .child(menu("run-setup".into(), "Print setup".into(), run_menu::setup_menu(print, boosters)))
-                    .child(div().text_color(colors.text_placeholder).child(setup.join(" · ")))
-                    .child(div().flex_1())
-                    .when_some(size_for.filter(|n| *n > 0 && boosters), |el, n| {
-                        el.child(
-                            Button::new("run-size")
-                                .label(format!("Size runs for {n}"))
-                                .outline()
-                                .small()
-                                .tooltip("Make or change the print runs so they fill exactly these boosters (real sheet ratios), then collate them")
-                                .on_click(cx.listener(move |this, _, window, cx| this.ask_size_runs(n, window, cx))),
-                        )
-                    })
-                    .child({
-                        let button = Button::new("run-generate")
-                            .label(if generated { "Regenerate" } else { "Generate" })
+                    .child(
+                        Button::new("run-configure")
+                            .icon(IconName::Cog)
+                            .label(if boosters { "Generate New Booster Configuration" } else { "Print Run Settings" })
+                            .outline()
                             .small()
                             .tooltip(if boosters {
-                                "Collate the boosters afresh from the print runs"
+                                "The booster type, count, sources, extras, seed and print setup"
                             } else {
-                                "Make the run's copies afresh from its sheet and seed"
+                                "The template, copies per rarity, sheets, listed cards, seed and print setup"
                             })
-                            .on_click(cx.listener(|this, _, window, cx| this.generate(window, cx)));
-                        if stale || !generated { button.primary() } else { button.outline() }
+                            .on_click(cx.listener(|this, _, window, cx| this.configure(window, cx))),
+                    )
+                    .child(div().flex_1())
+                    .when(stale || !generated, |el| {
+                        el.child(
+                            Button::new("run-generate")
+                                .label(if generated { "Regenerate" } else { "Generate" })
+                                .primary()
+                                .small()
+                                .tooltip(if boosters {
+                                    "Collate the boosters afresh from the print runs"
+                                } else {
+                                    "Make the run's copies afresh from its sheet and seed"
+                                })
+                                .on_click(cx.listener(|this, _, window, cx| this.generate(window, cx))),
+                        )
                     })
                     .child(
                         Button::new("run-print")

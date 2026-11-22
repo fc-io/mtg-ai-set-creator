@@ -1,14 +1,16 @@
-//! The print run and booster tabs' header dropdowns as data, apart from
-//! drawing them ([`super::run_header`]): which dropdowns a file has, what
-//! each lists, which entry is ticked and what each does to the file's
-//! text ([`apply`]), so they can be tested without a window. Every change
-//! is a recipe edit ([`card::print_run::edit`], comments kept); none
-//! regenerates.
+//! The configuration page's dropdowns as data, apart from drawing them
+//! ([`super::run_config`], [`super::run_header`]'s `render_run_menu`):
+//! what each lists, which entry is ticked and what each does to the
+//! file's text ([`apply`]), so they can be tested without a window. Every
+//! change is a recipe edit ([`card::print_run::edit`], comments kept);
+//! none regenerates.
 //!
 //! - A print run: its template, its order.
-//! - Boosters: the booster type, grouping (sealed), foils and the Time
-//!   Spiral slot, which runs feed each slot (one dropdown per slot,
-//!   `common ← common-a + common-b`), and the extras.
+//! - Boosters: the type (Play, Draft, Classic, Time Spiral or custom
+//!   slots), the count (a number, fill, sealed), foils, which runs feed
+//!   each slot (one dropdown per slot, `common-a + common-b`), where the
+//!   extras come from.
+//! - Both: print setup (quality, paper, bleed, gap, files).
 
 use card::print_run::boosters::{self, Slot};
 use card::print_run::edit::{self, int};
@@ -27,7 +29,7 @@ pub(super) enum RunAction {
     Copies(&'static str, u32),
     Order(Order),
     // Boosters.
-    Kind(Kind),
+    Type(PackType),
     Boosters(u32),
     /// `count = "fill"` (on), or back to a number of boosters.
     Fill(bool),
@@ -36,7 +38,11 @@ pub(super) enum RunAction {
     Players(u32),
     PerPlayer(u32),
     FoilOneIn(u32),
-    SpecialSlot(bool),
+    /// `[booster] slots`: custom slots (on: the type's slots written out),
+    /// or back to the type's.
+    CustomSlots(bool),
+    /// How many of a slot (its key) a custom booster has; 0 takes it out.
+    SlotCount(&'static str, u32),
     /// Adds or takes out a run from a slot's `[sources]`.
     ToggleSource {
         slot: &'static str,
@@ -141,64 +147,98 @@ fn fallback(slot: Slot) -> Option<&'static str> {
     }
 }
 
-/// The header's dropdowns for `recipe`; `runs` are the set's print runs
-/// (stem, name), for the slots' dropdowns. Its numbers are fields
-/// ([`super::run_fields`]).
-pub(super) fn menus(recipe: &Recipe, runs: &[(String, String)]) -> Vec<Menu> {
-    if !recipe.kind.boosters() {
-        let template = recipe.template;
-        let rows = Template::ALL
-            .iter()
-            .map(|&t| item(format!("{} — {}", t.name(), t.detail()), t == template, RunAction::Template(t)))
-            .collect();
-        let order = recipe.sheet.order;
-        return vec![
-            Menu::new("run-template", template.name(), rows),
-            Menu::new(
-                "run-order",
-                order.label(),
-                Order::ALL.iter().map(|&o| item(o.label(), o == order, RunAction::Order(o))).collect(),
-            ),
-        ];
+/// What a booster file's packs are: a type's slots, or custom slots.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum PackType {
+    Play,
+    Draft,
+    Classic,
+    /// Classic with Time Spiral's special (timeshifted) slot.
+    TimeSpiral,
+    Custom,
+}
+
+impl PackType {
+    pub const ALL: [PackType; 5] =
+        [PackType::Play, PackType::Draft, PackType::Classic, PackType::TimeSpiral, PackType::Custom];
+
+    pub fn of(recipe: &Recipe) -> PackType {
+        match recipe.kind {
+            _ if !recipe.booster.slots.is_empty() => PackType::Custom,
+            Kind::DraftBooster => PackType::Draft,
+            Kind::ClassicBooster if recipe.booster.special_slot => PackType::TimeSpiral,
+            Kind::ClassicBooster => PackType::Classic,
+            _ => PackType::Play,
+        }
     }
-    let mut menus = vec![Menu::new(
-        "run-kind",
-        recipe.kind.label(),
-        Kind::BOOSTERS.iter().map(|&k| item(k.label(), k == recipe.kind, RunAction::Kind(k))).collect(),
-    )];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            PackType::Play => "Play Booster",
+            PackType::Draft => "Draft Booster",
+            PackType::Classic => "Classic Booster",
+            PackType::TimeSpiral => "Classic, Time Spiral slot",
+            PackType::Custom => "Custom slots",
+        }
+    }
+
+    /// What's in the pack, in a line.
+    pub fn detail(self) -> &'static str {
+        match self {
+            PackType::Play => {
+                "14 cards (2024 on): 1 rare/mythic, 3 uncommons, 6 commons, 1 common or guest, 1 land, 1 wildcard, 1 foil wildcard."
+            }
+            PackType::Draft => "15 cards (2009–2023): 1 rare/mythic, 3 uncommons, 10 commons, 1 land; foils optional.",
+            PackType::Classic => "15 cards (1993–2008): 1 rare, 3 uncommons, 11 commons.",
+            PackType::TimeSpiral => "15 cards: 1 rare, 1 special (timeshifted), 3 uncommons, 10 commons.",
+            PackType::Custom => {
+                "You set how many of each slot a pack has (Planar Chaos, Future Sight, a cube in packs)."
+            }
+        }
+    }
+}
+
+/// The booster type dropdown.
+pub(super) fn type_menu(recipe: &Recipe) -> Menu {
+    let current = PackType::of(recipe);
+    let rows = PackType::ALL.iter().map(|&t| item(t.label(), t == current, RunAction::Type(t))).collect();
+    Menu::new("run-kind", current.label(), rows)
+}
+
+/// How many boosters: a number, as many as the runs fill, or sealed.
+pub(super) fn count_menu(recipe: &Recipe) -> Menu {
     let fill = recipe.booster.count == BoosterCount::Fill;
     let sealed = recipe.sealed.is_some();
-    menus.push(Menu::new(
+    let label = match (sealed, fill) {
+        (true, _) => "Sealed: players × boosters each",
+        (false, true) => "As many as the print runs fill",
+        (false, false) => "A number of boosters",
+    };
+    Menu::new(
         "run-count",
-        if sealed {
-            "Sealed".to_string()
-        } else if fill {
-            "As many as the runs fill".to_string()
-        } else {
-            "Boosters".to_string()
-        },
+        label,
         vec![
             item("A number of boosters", !fill && !sealed, RunAction::Fill(false)),
-            item("As many as the runs fill", fill && !sealed, RunAction::Fill(true)),
+            item("As many as the print runs fill", fill && !sealed, RunAction::Fill(true)),
             item("Sealed: players × boosters each", sealed, RunAction::Sealed(!sealed)),
         ],
-    ));
-    if matches!(recipe.kind, Kind::DraftBooster | Kind::ClassicBooster) {
-        let foil = recipe.booster.foil_one_in;
-        menus.push(Menu::new(
-            "run-foils",
-            if foil == 0 { "No foils".into() } else { format!("Foil 1 in {foil}") },
-            numbers(foil, &[0, 6, 100], foil_label, RunAction::FoilOneIn),
-        ));
+    )
+}
+
+/// Foils (draft and classic boosters), else `None`.
+pub(super) fn foils_menu(recipe: &Recipe) -> Option<Menu> {
+    if !matches!(recipe.kind, Kind::DraftBooster | Kind::ClassicBooster) || !recipe.booster.slots.is_empty() {
+        return None;
     }
-    if recipe.kind == Kind::ClassicBooster {
-        let on = recipe.booster.special_slot;
-        menus.push(Menu::new(
-            "run-classic",
-            if on { "Time Spiral slot" } else { "Classic" },
-            vec![item("Time Spiral special slot (timeshifted)", on, RunAction::SpecialSlot(!on))],
-        ));
-    }
+    let foil = recipe.booster.foil_one_in;
+    Some(Menu::new("run-foils", foil_label(foil), numbers(foil, &[0, 6, 100], foil_label, RunAction::FoilOneIn)))
+}
+
+/// One dropdown per slot key ([`slot_keys`]): the set's runs to tick,
+/// and the default when the slot falls back; labelled `rare-sheet`,
+/// `default (4 runs)`, `none ⚠`.
+pub(super) fn source_menus(recipe: &Recipe, runs: &[(String, String)]) -> Vec<(Slot, Menu)> {
+    let mut menus = Vec::new();
     for slot in slot_keys(recipe) {
         let key = slot.key();
         let listed = recipe.listed_sources(key);
@@ -217,92 +257,131 @@ pub(super) fn menus(recipe: &Recipe, runs: &[(String, String)]) -> Vec<Menu> {
             rows.push(item(format!("Default: {fallback}"), listed.is_none(), RunAction::DefaultSource(key)));
         }
         let from = match (listed, feeding.len()) {
-            (_, 0) => "none".to_string(),
+            (_, 0) => "none ⚠".to_string(),
             (None, 1) => format!("{} (default)", feeding[0]),
             (None, n) => format!("default ({n} runs)"),
             (Some(_), _) => feeding.join(" + "),
         };
-        let warn = if feeding.is_empty() { " ⚠" } else { "" };
-        menus.push(Menu::new(format!("run-source-{key}"), format!("{} ← {from}{warn}", slot.label()), rows));
+        menus.push((slot, Menu::new(format!("run-source-{key}"), from, rows)));
     }
+    menus
+}
+
+/// Where the extra basic lands come from: the set's, or a run.
+pub(super) fn lands_from_menu(recipe: &Recipe, runs: &[(String, String)]) -> Menu {
     let e = &recipe.extras;
-    let filter = match &e.proxy_cards {
-        ProxyCards::Filter(f) => Some(*f),
-        ProxyCards::List(_) => None,
-    };
-    let mut rows = vec![label("Basic lands per booster")];
-    rows.extend([0, 1, 2, 5].map(|n| item(format!("{n}"), e.basic_lands == n, RunAction::ExtraLands(n))));
-    rows.push(label("Basic lands from"));
-    rows.push(item("The set's basic lands (not a run)", e.lands_run.is_none(), RunAction::LandsRun(None)));
+    let mut rows = vec![item("The set's basic lands (not a run)", e.lands_run.is_none(), RunAction::LandsRun(None))];
     for (stem, title) in runs {
         let on = e.lands_run.as_ref() == Some(stem);
         rows.push(item(format!("Print run {title}"), on, RunAction::LandsRun(Some(stem.clone()))));
     }
-    rows.push(Row::Separator);
-    rows.push(label("Proxies per booster"));
-    rows.extend([0, 1, 2].map(|n| item(format!("{n}"), e.proxies == n, RunAction::ExtraProxies(n))));
-    rows.push(label("Proxies from"));
-    let listed = match &e.proxy_cards {
-        ProxyCards::List(cards) => cards.len(),
-        ProxyCards::Filter(_) => 0,
+    let label = match &e.lands_run {
+        Some(run) => format!("Print run {}", run_title(runs, run)),
+        None => "The set's basic lands".into(),
     };
+    Menu::new("run-lands-from", label, rows)
+}
+
+/// Where the proxies come from: the `proxy_cards` list, a filter or a run.
+pub(super) fn proxies_from_menu(recipe: &Recipe, runs: &[(String, String)]) -> Menu {
+    let e = &recipe.extras;
     let from_run = e.proxy_run.is_some();
-    rows.push(item(
-        format!("The proxy_cards list ({listed})"),
-        filter.is_none() && !from_run,
-        RunAction::ProxyFilter(None),
-    ));
-    for (f, text) in [
-        (ProxyFilter::Mythic, "Mythics"),
-        (ProxyFilter::RarePlus, "Rares and mythics"),
-        (ProxyFilter::UncommonPlus, "Uncommon and up"),
-        (ProxyFilter::All, "Any card"),
-    ] {
-        rows.push(item(text, filter == Some(f) && !from_run, RunAction::ProxyFilter(Some(f))));
+    let (filter, listed) = match &e.proxy_cards {
+        ProxyCards::Filter(f) => (Some(*f), 0),
+        ProxyCards::List(cards) => (None, cards.len()),
+    };
+    let list = format!("The proxy_cards list ({listed})");
+    let mut rows = vec![item(list.clone(), filter.is_none() && !from_run, RunAction::ProxyFilter(None))];
+    let mut label = list;
+    for (f, text) in PROXY_FILTERS {
+        let on = filter == Some(f) && !from_run;
+        if on {
+            label = text.into();
+        }
+        rows.push(item(text, on, RunAction::ProxyFilter(Some(f))));
     }
     for (stem, title) in runs {
         let on = e.proxy_run.as_ref() == Some(stem);
         rows.push(item(format!("Print run {title}"), on, RunAction::ProxyRun(Some(stem.clone()))));
     }
-    let mut text = Vec::new();
-    if e.basic_lands > 0 {
-        text.push(format!("+{} land{}", e.basic_lands, if e.basic_lands == 1 { "" } else { "s" }));
+    if let Some(run) = &e.proxy_run {
+        label = format!("Print run {}", run_title(runs, run));
     }
-    if e.proxies > 0 {
-        text.push(format!("+{} prox{}", e.proxies, if e.proxies == 1 { "y" } else { "ies" }));
-    }
-    let text = if text.is_empty() { "No extras".into() } else { text.join(" ") };
-    menus.push(Menu::new("run-extras", text, rows));
-    menus
+    Menu::new("run-proxies-from", label, rows)
 }
 
-/// "Print setup": quality, paper, bleed, gap, splitting, crop marks and
-/// card backs. `boosters`: split by boosters, else by pages.
-pub(super) fn setup_menu(print: &PrintSettings, boosters: bool) -> Vec<Row> {
-    let mut rows = vec![label("Quality")];
-    rows.extend(Quality::ALL.iter().map(|&q| item(q.label(), print.quality == q, RunAction::Quality(q))));
-    rows.push(label("Paper"));
-    rows.extend(Paper::ALL.iter().map(|&paper| item(paper.label(), print.paper == paper, RunAction::Paper(paper))));
-    rows.push(label("Bleed"));
-    rows.extend([0., 1., 3.].map(|mm| item(format!("{mm} mm"), print.bleed_mm == mm, RunAction::Bleed(mm))));
-    rows.push(label("Gap"));
-    rows.extend([0., 2., 4.].map(|mm| item(format!("{mm} mm"), print.gap_mm == mm, RunAction::Gap(mm))));
+const PROXY_FILTERS: [(ProxyFilter, &str); 4] = [
+    (ProxyFilter::Mythic, "Mythics"),
+    (ProxyFilter::RarePlus, "Rares and mythics"),
+    (ProxyFilter::UncommonPlus, "Uncommon and up"),
+    (ProxyFilter::All, "Any card"),
+];
+
+/// Run `stem`'s name, as the set's runs have it.
+fn run_title<'a>(runs: &'a [(String, String)], stem: &'a str) -> &'a str {
+    runs.iter().find(|(s, _)| s == stem).map_or(stem, |(_, title)| title.as_str())
+}
+
+/// A print run's template dropdown.
+pub(super) fn template_menu(recipe: &Recipe) -> Menu {
+    let template = recipe.template;
+    let rows = Template::ALL
+        .iter()
+        .map(|&t| item(format!("{} — {}", t.name(), t.detail()), t == template, RunAction::Template(t)))
+        .collect();
+    Menu::new("run-template", template.name(), rows)
+}
+
+/// A print run's order dropdown.
+pub(super) fn order_menu(recipe: &Recipe) -> Menu {
+    let order = recipe.sheet.order;
+    let rows = Order::ALL.iter().map(|&o| item(o.label(), o == order, RunAction::Order(o))).collect();
+    Menu::new("run-order", order.label(), rows)
+}
+
+/// Print setup's dropdowns: quality, paper, bleed, gap and files
+/// (`boosters`: a PDF per N boosters, else per N pages). Crop marks and
+/// backs are switches.
+pub(super) fn setup_menus(print: &PrintSettings, boosters: bool) -> Vec<Menu> {
+    let mm = |id: &str, current: f32, choices: [f32; 3], action: fn(f32) -> RunAction| {
+        let mut choices = choices.to_vec();
+        if !choices.contains(&current) {
+            choices.push(current);
+            choices.sort_by(f32::total_cmp);
+        }
+        let rows = choices.into_iter().map(|v| item(format!("{v} mm"), v == current, action(v))).collect();
+        Menu::new(id, format!("{current} mm"), rows)
+    };
     let (split, what, choices): (u32, &str, &[u32]) = if boosters {
         (print.split_every, "boosters", &[0, 8, 12, 24, 48])
     } else {
         (print.split_pages, "pages", &[0, 10, 25, 50])
     };
-    rows.push(label(if boosters { "Files (split every N boosters)" } else { "Files (split every N pages)" }));
-    rows.extend(numbers(
-        split,
-        choices,
-        |n| if n == 0 { "One PDF".into() } else { format!("A PDF per {n} {what}") },
-        RunAction::Split,
-    ));
-    rows.push(Row::Separator);
-    rows.push(item("Crop marks", print.crop_marks, RunAction::CropMarks));
-    rows.push(item("Card backs (back.png, mirrored for duplex)", print.backs, RunAction::Backs));
-    rows
+    let split_label = |n: u32| if n == 0 { "One PDF".into() } else { format!("A PDF per {n} {what}") };
+    vec![
+        Menu::new(
+            "run-quality",
+            print.quality.label(),
+            Quality::ALL.iter().map(|&q| item(q.label(), print.quality == q, RunAction::Quality(q))).collect(),
+        ),
+        Menu::new(
+            "run-paper",
+            print.paper.label(),
+            Paper::ALL.iter().map(|&p| item(p.label(), print.paper == p, RunAction::Paper(p))).collect(),
+        ),
+        mm("run-bleed", print.bleed_mm, [0., 1., 3.], RunAction::Bleed),
+        mm("run-gap", print.gap_mm, [0., 2., 4.], RunAction::Gap),
+        Menu::new("run-split", split_label(split), numbers(split, choices, split_label, RunAction::Split)),
+    ]
+}
+
+/// `slots` entries for `counts`: `["rare", "uncommon 3", "common 10"]`.
+fn slot_specs(counts: &[(Slot, usize)]) -> toml_edit::Value {
+    let specs: Vec<String> = counts
+        .iter()
+        .map(|&(slot, n)| if n == 1 { slot.key().to_string() } else { format!("{} {n}", slot.key()) })
+        .collect();
+    edit::strings(&specs)
 }
 
 /// `action` applied to `text`, with a source of new seeds.
@@ -322,7 +401,22 @@ pub(super) fn apply(action: RunAction, text: &str, fresh_seed: impl FnOnce() -> 
         RunAction::Total(n) => set(&["sheet", "total"], int(n)),
         RunAction::Copies(key, n) => set(&["sheet", key], int(n)),
         RunAction::Order(o) => set(&["sheet", "order"], o.key().into()),
-        RunAction::Kind(kind) => set(&["kind"], kind.key().into()),
+        RunAction::Type(PackType::Custom) => apply(RunAction::CustomSlots(true), text, fresh_seed),
+        RunAction::Type(t) => {
+            let kind = match t {
+                PackType::Draft => Kind::DraftBooster,
+                PackType::Classic | PackType::TimeSpiral => Kind::ClassicBooster,
+                _ => Kind::PlayBooster,
+            };
+            let text = edit::remove_value(text, &["booster", "slots"])?;
+            let text = edit::set_value(&text, &["kind"], kind.key())?;
+            match t {
+                PackType::Classic | PackType::TimeSpiral => {
+                    edit::set_value(&text, &["booster", "special_slot"], t == PackType::TimeSpiral)
+                }
+                _ => Ok(text),
+            }
+        }
         RunAction::Boosters(n) => set(&["booster", "count"], int(n)),
         RunAction::Fill(true) => {
             let text = edit::remove_value(text, &["sealed"])?;
@@ -341,7 +435,25 @@ pub(super) fn apply(action: RunAction, text: &str, fresh_seed: impl FnOnce() -> 
         RunAction::Players(n) => set(&["sealed", "players"], int(n)),
         RunAction::PerPlayer(n) => set(&["sealed", "boosters"], int(n)),
         RunAction::FoilOneIn(n) => set(&["booster", "foil_one_in"], int(n)),
-        RunAction::SpecialSlot(on) => set(&["booster", "special_slot"], on.into()),
+        RunAction::CustomSlots(true) => {
+            let slots = boosters::slots_for(recipe.kind, &recipe.booster);
+            edit::set_value(text, &["booster", "slots"], slot_specs(&boosters::slot_counts(&slots)))
+        }
+        RunAction::CustomSlots(false) => edit::remove_value(text, &["booster", "slots"]),
+        RunAction::SlotCount(key, n) => {
+            let slot = Slot::from_key(key).ok_or_else(|| format!("no slot {key}"))?;
+            let mut counts = boosters::slot_counts(&boosters::slots_for(recipe.kind, &recipe.booster));
+            match counts.iter().position(|(s, _)| *s == slot) {
+                Some(ix) if n == 0 => _ = counts.remove(ix),
+                Some(ix) => counts[ix].1 = n as usize,
+                None if n > 0 => counts.push((slot, n as usize)),
+                None => {}
+            }
+            if counts.is_empty() {
+                return Err("A booster needs at least one slot".into());
+            }
+            edit::set_value(text, &["booster", "slots"], slot_specs(&counts))
+        }
         RunAction::ToggleSource { slot, run } => {
             let mut runs: Vec<String> = recipe.listed_sources(slot).map(<[String]>::to_vec).unwrap_or_default();
             match runs.iter().position(|r| *r == run) {
@@ -402,30 +514,40 @@ mod tests {
     }
 
     #[test]
-    fn each_file_has_its_dropdowns() {
-        let ids = |text: &str| menus(&run(text).recipe, &runs()).iter().map(|m| m.id.clone()).collect::<Vec<_>>();
-        assert_eq!(
-            ids(BOOSTERS),
-            [
-                "run-kind",
-                "run-count",
-                "run-foils",
-                "run-source-rare",
-                "run-source-uncommon",
-                "run-source-common",
-                "run-source-land",
-                "run-extras"
-            ]
-        );
-        assert_eq!(ids("kind = \"play-booster\"").len(), 10, "{:?}", ids("kind = \"play-booster\""));
-        assert_eq!(ids("kind = \"print-run\""), ["run-template", "run-order"]);
-        let menus = menus(&run(BOOSTERS).recipe, &runs());
-        assert_eq!(ticked(&menus[0]), ["Draft Booster"]);
-        assert_eq!(menus[3].label, "Rare ← rare-sheet");
-        assert_eq!(ticked(&menus[3]), ["rare-sheet"]);
-        assert_eq!(menus[5].label, "Common ← none ⚠");
-        let setup = Menu::new("run-setup", "", setup_menu(&PrintSettings::default(), true));
-        assert_eq!(ticked(&setup), ["Standard (300 dpi)", "A4", "0 mm", "0 mm", "One PDF", "Crop marks"]);
+    fn each_setting_has_its_dropdown() {
+        let recipe = run(BOOSTERS).recipe;
+        assert_eq!(ticked(&type_menu(&recipe)), ["Draft Booster"]);
+        assert_eq!(ticked(&count_menu(&recipe)), ["A number of boosters"]);
+        assert_eq!(foils_menu(&recipe).unwrap().label, "No foils");
+        assert!(foils_menu(&run("kind = \"play-booster\"").recipe).is_none());
+        let sources = source_menus(&recipe, &runs());
+        let keys: Vec<_> = sources.iter().map(|(slot, _)| slot.key()).collect();
+        assert_eq!(keys, ["rare", "uncommon", "common", "land"]);
+        assert_eq!(sources[0].1.label, "rare-sheet");
+        assert_eq!(ticked(&sources[0].1), ["rare-sheet"]);
+        assert_eq!(sources[2].1.label, "none ⚠");
+        assert_eq!(source_menus(&run("kind = \"play-booster\"").recipe, &runs()).len(), 7);
+        assert_eq!(lands_from_menu(&recipe, &runs()).label, "The set's basic lands");
+        assert_eq!(proxies_from_menu(&recipe, &runs()).label, "The proxy_cards list (0)");
+        let setup = setup_menus(&PrintSettings::default(), true);
+        let labels: Vec<_> = setup.iter().map(|m| m.label.as_str()).collect();
+        assert_eq!(labels, ["Standard (300 dpi)", "A4", "0 mm", "0 mm", "One PDF"]);
+        let sheet = run("kind = \"print-run\"").recipe;
+        assert_eq!(order_menu(&sheet).id, "run-order");
+        assert_eq!(template_menu(&sheet).id, "run-template");
+    }
+
+    #[test]
+    fn the_booster_type_sets_kind_special_slot_and_slots() {
+        let text = |t, from: &str| apply(RunAction::Type(t), from, || 0).unwrap();
+        let ts = run(&text(PackType::TimeSpiral, BOOSTERS)).recipe;
+        assert_eq!((ts.kind, ts.booster.special_slot), (Kind::ClassicBooster, true));
+        assert_eq!(PackType::of(&ts), PackType::TimeSpiral);
+        let custom = text(PackType::Custom, BOOSTERS);
+        assert_eq!(PackType::of(&run(&custom).recipe), PackType::Custom);
+        let play = run(&text(PackType::Play, &custom)).recipe;
+        assert_eq!((play.kind, play.booster.slots.len()), (Kind::PlayBooster, 0));
+        assert!(text(PackType::Play, &custom).contains("# the kind"));
     }
 
     #[test]
@@ -462,5 +584,24 @@ mod tests {
         assert_eq!(run(&three).recipe.sheet.sheets, 3);
         let more = apply(RunAction::Copies("mythic", 2), &three, || 0).unwrap();
         assert_eq!(run(&more).recipe.sheet.copies.mythic, 2);
+    }
+
+    #[test]
+    fn custom_slots_write_the_slots_key() {
+        let custom = apply(RunAction::CustomSlots(true), BOOSTERS, || 0).unwrap();
+        assert!(custom.contains("slots = [\"rare\", \"uncommon 3\", \"common 10\", \"land\"]"), "{custom}");
+        assert!(custom.contains("# the kind"));
+        let fewer = apply(RunAction::SlotCount("common", 8), &custom, || 0).unwrap();
+        let fewer = apply(RunAction::SlotCount("land", 0), &fewer, || 0).unwrap();
+        let more = apply(RunAction::SlotCount("wildcard", 2), &fewer, || 0).unwrap();
+        let slots = card::print_run::boosters::slots_for(run(&more).recipe.kind, &run(&more).recipe.booster);
+        assert_eq!(slots.len(), 1 + 3 + 8 + 2);
+        assert!(!slots.contains(&Slot::Land));
+        assert!(
+            apply(RunAction::SlotCount("rare", 0), "kind = \"draft-booster\"\n[booster]\nslots = [\"rare\"]\n", || 0)
+                .is_err()
+        );
+        let back = run(&apply(RunAction::CustomSlots(false), &more, || 0).unwrap()).recipe;
+        assert!(back.booster.slots.is_empty());
     }
 }

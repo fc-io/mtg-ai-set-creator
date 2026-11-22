@@ -1,6 +1,6 @@
-//! The print run and booster tabs' number fields: a run's sheets, total
-//! and copies per rarity on a sheet; boosters, or sealed players and
-//! boosters each; typed in
+//! The configuration page's number fields: a run's sheets, total and
+//! copies per rarity on a sheet; boosters, or sealed players and boosters
+//! each, the extras per booster and custom slots' counts; typed in
 //! (`− [n] +`, as the set overview's goal size): Enter or leaving the
 //! field applies a valid number, Esc or a bad one puts the run's back
 //! (with a note). Which fields a recipe has and the parsing are data
@@ -8,6 +8,7 @@
 
 use std::collections::HashMap;
 
+use card::print_run::boosters::{self, Slot};
 use card::print_run::{BoosterCount, MAX_BOOSTERS, MAX_SHEETS, Recipe, copy_line::MAX_COUNT};
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::{Escape, Input, InputEvent, InputState};
@@ -55,7 +56,7 @@ pub(super) fn fields(recipe: &Recipe) -> Vec<Field> {
             field("run-total", "stop at", "copies (0: whole sheets)", sheet.total, 0, MAX_TOTAL, RunAction::Total),
         ];
     }
-    match (recipe.sealed, recipe.booster.count) {
+    let mut fields = match (recipe.sealed, recipe.booster.count) {
         (Some(sealed), _) => vec![
             field("run-players", "", "players ×", sealed.players, 1, MAX_COUNT, RunAction::Players),
             field("run-per-player", "", "boosters each", sealed.boosters, 1, MAX_COUNT, RunAction::PerPlayer),
@@ -64,6 +65,48 @@ pub(super) fn fields(recipe: &Recipe) -> Vec<Field> {
             vec![field("run-boosters", "", "boosters", n, 1, MAX_BOOSTERS, RunAction::Boosters)]
         }
         (None, BoosterCount::Fill) => Vec::new(),
+    };
+    let e = &recipe.extras;
+    fields.push(field("run-extra-lands", "", "per booster", e.basic_lands, 0, MAX_COUNT, RunAction::ExtraLands));
+    fields.push(field("run-extra-proxies", "", "per booster", e.proxies, 0, MAX_COUNT, RunAction::ExtraProxies));
+    if !recipe.booster.slots.is_empty() {
+        let counts = boosters::slot_counts(&recipe.booster.slots);
+        for (ix, key) in Slot::KEYS.into_iter().enumerate() {
+            let n = counts.iter().find(|(s, _)| s.key() == key).map_or(0, |(_, n)| *n as u32);
+            fields.push(field(SLOT_FIELDS[ix], "", "per booster", n, 0, MAX_SLOT, slot_action(ix)));
+        }
+    }
+    fields
+}
+
+/// The custom slots' field ids, in [`Slot::KEYS`] order.
+pub(super) const SLOT_FIELDS: [&str; 9] = [
+    "run-slot-rare",
+    "run-slot-mythic",
+    "run-slot-uncommon",
+    "run-slot-common",
+    "run-slot-guest",
+    "run-slot-special",
+    "run-slot-land",
+    "run-slot-wildcard",
+    "run-slot-foil",
+];
+
+/// The most of one slot a custom booster takes (as `slots` reads it).
+const MAX_SLOT: u32 = 30;
+
+/// What setting the count of custom slot `ix` (of [`Slot::KEYS`]) does.
+fn slot_action(ix: usize) -> fn(u32) -> RunAction {
+    match ix {
+        0 => |n| RunAction::SlotCount("rare", n),
+        1 => |n| RunAction::SlotCount("mythic", n),
+        2 => |n| RunAction::SlotCount("uncommon", n),
+        3 => |n| RunAction::SlotCount("common", n),
+        4 => |n| RunAction::SlotCount("guest", n),
+        5 => |n| RunAction::SlotCount("special", n),
+        6 => |n| RunAction::SlotCount("land", n),
+        7 => |n| RunAction::SlotCount("wildcard", n),
+        _ => |n| RunAction::SlotCount("foil", n),
     }
 }
 
@@ -228,9 +271,20 @@ mod tests {
 
     #[test]
     fn each_file_has_its_number_fields() {
-        assert_eq!(ids("kind = \"draft-booster\""), ["run-boosters"]);
-        assert!(ids("kind = \"play-booster\"\n[booster]\ncount = \"fill\"\n").is_empty());
-        assert_eq!(ids("kind = \"play-booster\"\n[sealed]\nplayers = 4\n"), ["run-players", "run-per-player"]);
+        let extras = ["run-extra-lands", "run-extra-proxies"];
+        assert_eq!(ids("kind = \"draft-booster\""), [&["run-boosters"][..], &extras].concat());
+        assert_eq!(ids("kind = \"play-booster\"\n[booster]\ncount = \"fill\"\n"), extras);
+        assert_eq!(
+            ids("kind = \"play-booster\"\n[sealed]\nplayers = 4\n"),
+            [&["run-players", "run-per-player"][..], &extras].concat()
+        );
+        // Custom slots: a field per slot, 0 for those the booster hasn't.
+        let custom = Run::parse("kind = \"draft-booster\"\n[booster]\nslots = [\"rare\", \"common 10\"]\n").unwrap().0;
+        let f = fields(&custom.recipe);
+        assert_eq!(f.len(), 1 + 2 + 9);
+        let count = |id| f.iter().find(|f| f.id == id).unwrap().value;
+        assert_eq!((count("run-slot-rare"), count("run-slot-common"), count("run-slot-land")), (1, 10, 0));
+        assert_eq!((f[3].action)(4), RunAction::SlotCount("rare", 4));
         assert_eq!(ids("kind = \"print-run\"").len(), 8);
         let recipe = Run::parse("kind = \"play-booster\"\n[sealed]\nplayers = 32\nboosters = 6\n").unwrap().0.recipe;
         let f = fields(&recipe);

@@ -27,6 +27,8 @@ mod history_view;
 mod lints;
 pub mod overlay;
 pub mod rotation;
+mod run_config;
+mod run_config_view;
 mod run_fields;
 mod run_header;
 mod run_list;
@@ -58,6 +60,9 @@ pub enum CardView {
     Toml,
     /// The file's versions and their diffs ([`history_view`]).
     History,
+    /// A print run's or booster file's configuration page
+    /// ([`run_config_view`]), opened by the header's cog button.
+    Configure,
 }
 
 /// Whether the tab's file is on disk as the editor has it.
@@ -106,8 +111,10 @@ pub struct CardTab {
     run: Option<run_state::RunState>,
     /// What the last Generate couldn't do (no basic lands, …).
     run_notes: Vec<String>,
-    /// The header's number fields ([`run_fields`]).
+    /// The number fields ([`run_fields`]).
     run_inputs: run_fields::FieldInputs,
+    /// The configuration page's way back ([`run_config_view`]).
+    config: run_config_view::ConfigState,
     /// The List's collapsed groups.
     collapsed: std::collections::HashSet<usize>,
     /// The group "Add a card…" adds to.
@@ -180,6 +187,7 @@ impl CardTab {
             run: None,
             run_notes: Vec::new(),
             run_inputs: Default::default(),
+            config: Default::default(),
             collapsed: Default::default(),
             add_target: 0,
             sheet: Default::default(),
@@ -264,7 +272,7 @@ impl CardTab {
     pub fn toggle_view(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let view = match self.view {
             CardView::Preview if self.is_run() => CardView::Sheet,
-            CardView::Preview | CardView::Sheet => CardView::Toml,
+            CardView::Preview | CardView::Sheet | CardView::Configure => CardView::Toml,
             CardView::Toml | CardView::History if self.is_card() || self.is_run() => CardView::Preview,
             CardView::Toml | CardView::History => CardView::Toml,
         };
@@ -538,7 +546,7 @@ impl CardTab {
         match self.view {
             CardView::Preview => self.is_card(),
             CardView::Sheet => true,
-            CardView::Toml | CardView::History => false,
+            CardView::Toml | CardView::History | CardView::Configure => false,
         }
     }
 
@@ -681,6 +689,7 @@ impl Render for CardTab {
             CardView::Sheet => self.render_run_preview(window, cx),
             CardView::Toml => render_code_editor(&self.editor, self.read_only, cx).into_any_element(),
             CardView::History => self.render_history_view(cx),
+            CardView::Configure => self.render_run_config(cx),
         };
         let sidebar = self.shows_sidebar(cx);
         div()
