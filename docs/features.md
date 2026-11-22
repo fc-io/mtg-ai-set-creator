@@ -209,9 +209,11 @@ every subcommand in [cli.md](cli.md).
 - A colour × rarity skeleton with empty slots highlighted, each colour's
   common curve, the draft archetypes (signpost uncommon, commons tagged)
   and every card's lints.
-- Every card in collector-number order, badged with its lints.
-  "Renumber cards" numbers them by colour, then type, then name; "✦ Fill
-  skeleton gaps" asks the agent for cards for the biggest gaps
+- Every card in collector-number order, badged with its lints. The app
+  keeps the numbers in order by itself as cards come, go and change:
+  by colour, then name, basic lands last, tokens `T1`, `T2`, …
+  ([set-format.md](set-format.md#collector-numbers)). "✦ Fill skeleton
+  gaps" asks the agent for cards for the biggest gaps
   ([development.md](development.md#the-set-overview)).
 - The card filter and the search narrow the cards shown; the numbers
   above always count the whole set. The grid draws only the rows in view,

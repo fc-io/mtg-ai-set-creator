@@ -137,6 +137,60 @@ The sets' official sizes include their 20 basics: Mirrodin and Ravnica
 | Land | 9 | 12 | 9 | 12 | 13 | 20 | 2 | 10 |
 | Creatures at common | 60% | 51% (56/110) | 51% (56/110) | 55% (61/110) | 63% (76/121) | 54% (55/101) | 55% (55/100) | 60% (49/81) |
 
+## Collector numbers
+
+The app keeps every card's `collector_number` in order by itself; there is
+no button to press. It renumbers the set when the cards change: a card
+made (by hand, `⌘N`, the agent or a sync), duplicated, deleted, archived
+or restored, or a field the order goes by edited (name, mana cost, type
+line, `color`, layout, faces), and when a set opens with numbers out of
+order, shared or missing. It waits until the set has been still for 1.5 s
+(every edit, and every autosave while you type, starts the wait again),
+while a tab still has edits to write, and while a card file doesn't parse.
+Then it writes only the `collector_number` lines that differ (every other
+line, comments included, stays), as one **Renumber cards** commit in the
+history; open tabs follow without moving the caret or taking focus.
+(`card::numbering`, `workspace/numbering.rs`.)
+
+The order:
+
+1. **Sections**: white, blue, black, red, green, multicolour,
+   colourless (not artifacts), colourless artifacts, non-basic lands,
+   basic lands.
+   - A basic land (`Basic` and `Land` in the type line) is always last.
+   - Otherwise an explicit `color` naming a frame decides (`gold` →
+     multicolour, `artifact` → artifacts, `land` → lands, `colorless` →
+     colourless), as it does for the frame.
+   - Otherwise a land is a non-basic land, whatever its colour; any other
+     card goes by the colours of its front's mana cost: one colour is that
+     colour's section, two or more multicolour, none colourless (or
+     artifacts for an artifact). A hybrid symbol counts every colour in it
+     (`{G/W}` is multicolour, `{2/R}` red); Phyrexian `{W/P}` is white. A
+     coloured artifact goes with its colour.
+   - A split card's halves count together (Fire // Ice is multicolour);
+     an adventure, transform, modal double-faced, flip or meld card goes
+     by its front.
+2. Within a section, by **name** (the front's, ignoring case, then
+   exactly), then by **file name**, so two cards of the same name still
+   get the same numbers everywhere.
+3. Numbers run from `001` (four digits from 1,000 cards, and so on).
+4. **Tokens** (`layout = "token"`, or `Token` in the type line) are
+   numbered on their own, `T1`, `T2`, …, in the same order.
+5. **One number per file**: a card's back face, its adventure, the other
+   half of a split card and a melded card (a `[[faces]]` entry) share its
+   number.
+
+The numbers depend only on the cards, never on the order files are read
+in or who renumbered, so collaborators sharing a set on GitHub get the
+same numbers. If two people add cards at once and both renumber, the
+merge takes yours for any `collector_number` you both changed differently
+(nothing to resolve; [github.md](github.md#when-you-both-changed-the-same-thing))
+and the merged set is renumbered after it.
+
+Print runs and booster files name cards by file, so renumbering changes
+nothing in them and makes no run or booster file out of date
+([print-runs.md](print-runs.md#warnings)).
+
 ## Archetypes
 
 Each `[[archetypes]]` entry is a two-colour draft archetype. Cards say

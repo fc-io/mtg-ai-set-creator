@@ -389,10 +389,6 @@ impl SetOverview {
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::MissingArt))),
                     )
                     .child(
-                        button("overview-renumber", "Renumber cards")
-                            .on_click(cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::Renumber))),
-                    )
-                    .child(
                         button("overview-edit-set", "Edit set.toml")
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::EditSet))),
                     ),

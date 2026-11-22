@@ -1,6 +1,6 @@
 //! A set's numbers, for the set overview: colours, rarities, the mana
-//! curve, card types and creature count, and the order cards are numbered
-//! in.
+//! curve, card types and creature count, and the order of collector
+//! numbers (assigned in [`crate::numbering`]).
 
 use crate::card::{Card, Rarity};
 use crate::mana::{self, ManaColor};
@@ -224,31 +224,6 @@ pub fn collector_key(card: &Card) -> (u32, String, String) {
     (value, number.to_string(), card.name.to_lowercase())
 }
 
-/// Where a card goes when a set is numbered: white, blue, black, red,
-/// green, multicolor, colourless non-artifacts, artifacts, then lands.
-fn numbering_group(card: &Card) -> u8 {
-    if is_land(card) {
-        return 8;
-    }
-    match ColorGroup::of(card) {
-        ColorGroup::Colorless if types(card).contains("artifact") => 7,
-        group => group.index() as u8,
-    }
-}
-
-/// The new collector numbers for `cards`, in their order: numbered from
-/// 001 by colour group (as [`numbering_group`]), then by name.
-pub fn assign_collector_numbers(cards: &[Card]) -> Vec<String> {
-    let mut order: Vec<usize> = (0..cards.len()).collect();
-    order.sort_by_key(|&ix| (numbering_group(&cards[ix]), cards[ix].name.to_lowercase()));
-    let width = cards.len().to_string().len().max(3);
-    let mut numbers = vec![String::new(); cards.len()];
-    for (n, ix) in order.into_iter().enumerate() {
-        numbers[ix] = format!("{:0width$}", n + 1);
-    }
-    numbers
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -301,18 +276,5 @@ mod tests {
         cards.sort_by_key(collector_key);
         let names: Vec<_> = cards.iter().map(|c| c.name.as_str()).collect();
         assert_eq!(names, ["B", "A", "C"]);
-    }
-
-    #[test]
-    fn numbers_in_color_order() {
-        let cards = [
-            card("Island", "", "Basic Land — Island"),
-            card("Ring", "{1}", "Artifact"),
-            card("Bolt", "{R}", "Instant"),
-            card("Eldrazi", "{7}", "Creature — Eldrazi"),
-            card("Angel", "{3}{W}", "Creature — Angel"),
-            card("Charm", "{W}{U}", "Instant"),
-        ];
-        assert_eq!(assign_collector_numbers(&cards), ["006", "005", "002", "004", "001", "003"]);
     }
 }

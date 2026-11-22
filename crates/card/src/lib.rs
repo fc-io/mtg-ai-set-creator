@@ -1,7 +1,8 @@
 //! The card and set model, with no GPUI: a card ([`Card`], one
 //! `card/*.toml` file), its mana symbols ([`mana`]), the set project
 //! folder ([`project`]), a set's numbers ([`stats`]), targets
-//! ([`targets`]) and their presets ([`presets`]), placeholder art
+//! ([`targets`]) and their presets ([`presets`]), collector numbers
+//! ([`numbering`]), placeholder art
 //! ([`art`]), print runs ([`print_run`]), matching art to
 //! cards by name ([`art_match`]), versions of a card's art
 //! ([`art_versions`]), per-card template part overrides
@@ -33,6 +34,7 @@ pub mod lore;
 pub mod mana;
 pub mod markdown;
 pub mod missing;
+pub mod numbering;
 pub mod presets;
 pub mod print_run;
 pub mod project;

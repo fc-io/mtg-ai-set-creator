@@ -39,7 +39,6 @@ actions!(
         AgentArtPromptAndArt,
         AgentBalanceCheck,
         AgentMakeVariant,
-        RenumberCards,
         FillSkeletonGaps,
     ]
 );
@@ -188,7 +187,6 @@ impl Workspace {
         }
         el.on_action(cx.listener(|this, _: &ToggleCommandPalette, w, cx| this.toggle_command_palette(w, cx)))
             .on_action(cx.listener(|this, _: &GoToFile, w, cx| this.toggle_go_to_file(w, cx)))
-            .on_action(cx.listener(|this, _: &RenumberCards, w, cx| this.renumber_cards(w, cx)))
             .on_action(cx.listener(|this, _: &FillSkeletonGaps, w, cx| this.fill_skeleton_gaps(w, cx)))
             .on_action(cx.listener(|this, _: &DuplicateCard, w, cx| this.on_active_card(CardCommand::Duplicate, w, cx)))
             .on_action(cx.listener(|this, _: &RenameCard, w, cx| this.on_active_card(CardCommand::Rename, w, cx)))

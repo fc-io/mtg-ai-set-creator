@@ -326,9 +326,9 @@ card files named, on a background thread; a change to `card/` itself
 reads the whole set. Reads carry a generation, so a slow older read never
 overwrites a newer one. The numbers (`card::design::Report`) are worked
 out again from the cache, which is cheap. "Edit set.toml" opens
-the set's TOML, and "Renumber cards" numbers every card from 001: white,
-blue, black, red, green, multicolor, colourless, artifacts, lands, each by
-name. It changes only the `collector_number` line of each file.
+the set's TOML. Collector numbers keep themselves in order
+(`workspace/numbering.rs` over `card::numbering`; the rules and triggers
+are in [set-format.md](set-format.md#collector-numbers)).
 
 ## Architecture
 

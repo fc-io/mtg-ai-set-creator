@@ -33,6 +33,23 @@ fn classifies_files_both_sides_touched() {
 
     // The same field: fields to choose.
     assert_eq!(classify(path, b, Some(mine.as_bytes()), Some(theirs_rules.as_bytes())), Classified::Ask(Kind::Fields));
+    // Collector numbers both renumbered differently: mine, until the app
+    // renumbers the merged set.
+    let numbered = |n: &str| format!("{BASE}collector_number = \"{n}\"\n");
+    let (base_n, mine_n, theirs_n) = (numbered("001"), numbered("002"), numbered("003").replace("Wings.", "Light."));
+    let Classified::Auto(Some(merged)) =
+        classify(path, Some(base_n.as_bytes()), Some(mine_n.as_bytes()), Some(theirs_n.as_bytes()))
+    else {
+        panic!("collector numbers merge by themselves");
+    };
+    let merged = String::from_utf8(merged).unwrap();
+    assert!(merged.contains("\"002\"") && merged.contains("Light."));
+    let theirs_both = numbered("003").replace("vigilance", "first strike");
+    let mine_both = numbered("002").replace("vigilance", "lifelink");
+    assert_eq!(
+        classify(path, Some(base_n.as_bytes()), Some(mine_both.as_bytes()), Some(theirs_both.as_bytes())),
+        Classified::Ask(Kind::Fields)
+    );
     // The same change: nothing to ask.
     assert_eq!(
         classify(path, b, Some(mine.as_bytes()), Some(mine.as_bytes())),

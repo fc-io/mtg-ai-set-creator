@@ -84,7 +84,7 @@ toughness = "4"
 | `type_line` | Type line | Supertypes, types, an em dash, subtypes: `Legendary Creature — Dragon Wizard`. Legendary cards get a crown over the title bar. |
 | `rarity` | Set symbol colour | `common` (black), `uncommon` (silver), `rare` (gold), `mythic` (orange-red), `special` (purple). Default `common`. |
 | `set_symbol` | Set symbol | A path ending in `.svg` draws that symbol on this card instead of the set's `symbol`. |
-| `collector_number` | Bottom line | A string or a number. |
+| `collector_number` | Bottom line | A string or a number. The app keeps it in order by itself ([set-format.md](set-format.md#collector-numbers)). |
 | `art` | Art box | Image path relative to the project folder (PNG, JPEG, WebP, GIF). Usually left out: the card shows the image in `card art/` named after it (["Art versions"](#art-versions)); set it to show another version, or any image (it always wins). A missing file, or no matching image, shows `art_prompt` instead. |
 | `printed_art` | — | The art versions printed, by number: `[1, 3]`. A card's copies cycle through them in the PDF and the print preview (4 copies: v1, v3, v1, v3). Left out, only the art shown is printed. |
 | `card_image` | The whole card | A finished card image (a scan, an MSE or Card Conjurer export), relative to the project folder. When set, the renderer shows it scaled to the card's size (744 × 1039, rounded corners) instead of drawing a frame, and exports it as the card; use it for frames we don't draw (showcase frames, flip cards). `art` stays the art window's picture. A missing file falls back to the drawn card. See `docs/card-rendering.md`. |

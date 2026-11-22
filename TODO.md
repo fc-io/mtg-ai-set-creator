@@ -6,6 +6,10 @@ note what's left of it.
 
 ## Now
 
+- Automatic collector numbers: built (`docs/set-format.md`, "Collector
+  numbers"); the "Renumber cards" button is gone. Fredrik to try. There
+  is no way to lock a finished set's numbers (left out to keep it simple).
+
 - AI Prompts page (Help ▸ AI Prompts): built, read-only (`docs/agent.md`).
   Left: editing the prompts, which Fredrik deferred.
 

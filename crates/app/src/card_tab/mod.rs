@@ -424,7 +424,13 @@ impl CardTab {
         }
         self.disk_text = text.clone();
         if self.text(cx) != text {
-            self.editor.update(cx, |editor, cx| editor.set_value(text.clone(), window, cx));
+            // The caret stays where it was (a renumbered `collector_number`
+            // line doesn't move it to the top).
+            self.editor.update(cx, |editor, cx| {
+                let cursor = editor.cursor_position();
+                editor.set_value(text.clone(), window, cx);
+                editor.set_cursor_position(cursor, window, cx);
+            });
             self.parse(&text);
             self.refresh_art_versions(cx);
         }

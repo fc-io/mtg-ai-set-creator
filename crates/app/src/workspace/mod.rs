@@ -20,6 +20,7 @@ mod history;
 mod lore;
 mod menu_state;
 mod new_set;
+mod numbering;
 mod palette;
 mod pane;
 mod pane_group;
@@ -68,9 +69,8 @@ pub use new_set::{EjectTemplate, NewSet};
 pub use palette::{
     AddArtVersion, AgentArtPromptAndArt, AgentBalanceCheck, AgentFixLints, AgentMakeVariant, AgentSuggestArtPrompt,
     AgentWriteFlavorText, ArchiveCard, DuplicateCard, ExportCardImage, FillSkeletonGaps, GenerateCardArt, GoToFile,
-    RenameCard, RenumberCards, SuggestDefense, SuggestFlavorText, SuggestLoyalty, SuggestManaCost,
-    SuggestMissingFields, SuggestName, SuggestPowerToughness, SuggestRarity, SuggestRulesText, SuggestTypeLine,
-    ToggleCommandPalette,
+    RenameCard, SuggestDefense, SuggestFlavorText, SuggestLoyalty, SuggestManaCost, SuggestMissingFields, SuggestName,
+    SuggestPowerToughness, SuggestRarity, SuggestRulesText, SuggestTypeLine, ToggleCommandPalette,
 };
 pub use panes::*;
 pub use print_runs::{NewBoosters, NewPrintRun, OpenPrintRun, Print};
@@ -266,6 +266,9 @@ pub struct Workspace {
     notice: Option<SharedString>,
     _watcher: Option<notify::RecommendedWatcher>,
     _watch_task: Option<Task<()>>,
+    /// The pending renumbering of the set's cards ([`numbering`]).
+    renumber_idle: Option<Task<()>>,
+    renumber_still: card::numbering::Stillness,
     /// The print run Print… and `⌘⇧R` last used ([`print_runs`]).
     last_run: Option<PathBuf>,
     /// The PDF being written, if any ([`print_runs::PrintJob`]).
@@ -343,6 +346,8 @@ impl Workspace {
             notice: None,
             _watcher: None,
             _watch_task: None,
+            renumber_idle: None,
+            renumber_still: Default::default(),
             last_run: None,
             print_job: None,
             restoring_session: false,
@@ -379,6 +384,8 @@ impl Workspace {
         let stopped = self.stop_jobs(cx);
         self._watcher = None;
         self._watch_task = None;
+        self.renumber_idle = None;
+        self.renumber_still = Default::default();
         self.switcher = None;
         self.palette = None;
         self.renaming = None;
@@ -394,6 +401,8 @@ impl Workspace {
         self.archive_count = card::archive::Archive::new(&root).list().len();
         self.refresh_menu_facts(cx);
         self.watch(window, cx);
+        // A set whose numbers are out of order, shared or missing.
+        self.schedule_renumber(window, cx);
         self.agent.update(cx, |agent, cx| agent.set_project(root.clone(), cx));
         let title = format!("{} — MTG AI Set Creator", self.project.read(cx).display_name());
         window.set_window_title(&title);
@@ -564,7 +573,6 @@ impl Workspace {
                     let path = this.root(cx).join(files::SET_FILE);
                     this.open_path(path, window, cx)
                 }
-                OverviewEvent::Renumber => this.renumber_cards(window, cx),
                 OverviewEvent::FillGaps => this.fill_skeleton_gaps(window, cx),
                 OverviewEvent::MissingArt => this.open_missing_art(cx),
                 OverviewEvent::OpenRun(path) => {
@@ -578,36 +586,6 @@ impl Workspace {
             }
         }));
         TabItem::Overview(overview)
-    }
-
-    /// Gives every card a collector number by colour (white, blue, black,
-    /// red, green, multicolor, colourless, artifacts, lands), then name,
-    /// changing only the `collector_number` line of each file.
-    fn renumber_cards(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.write_all(cx);
-        let cards = SetOverview::read_cards(&self.root(cx));
-        let numbers =
-            card::stats::assign_collector_numbers(&cards.iter().map(|(_, card)| card.clone()).collect::<Vec<_>>());
-        let mut changed = 0;
-        for ((path, card), number) in cards.iter().zip(numbers) {
-            if card.collector_number.as_deref() == Some(number.as_str()) {
-                continue;
-            }
-            let Ok(text) = std::fs::read_to_string(path) else { continue };
-            let text = files::set_string_field(&text, "collector_number", &number);
-            match self.card_tab_for(path, cx) {
-                Some(tab) => tab.update(cx, |tab, cx| tab.set_text(&text, window, cx)),
-                None => {
-                    if let Err(err) = files::atomic_write(path, &text) {
-                        self.notice = Some(format!("Couldn't renumber {}: {err}", path.display()).into());
-                        continue;
-                    }
-                }
-            }
-            changed += 1;
-        }
-        self.notice = Some(format!("Renumbered {changed} of {} cards", cards.len()).into());
-        cx.notify();
     }
 
     /// Asks the agent for new cards for the set's biggest skeleton gaps.

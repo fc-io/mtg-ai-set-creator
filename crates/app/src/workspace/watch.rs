@@ -89,7 +89,9 @@ impl Workspace {
 
     pub(super) fn files_changed(&mut self, paths: HashSet<PathBuf>, window: &mut Window, cx: &mut Context<Self>) {
         let root = self.root(cx);
-        self.schedule_history_commit(&paths.iter().cloned().collect::<Vec<_>>(), &root, cx);
+        let list: Vec<PathBuf> = paths.iter().cloned().collect();
+        self.schedule_history_commit(&list, &root, cx);
+        self.cards_changed(&list, window, cx);
         if paths.contains(&root.join(files::SET_FILE)) {
             self.project.update(cx, |project, cx| {
                 project.reload_set();

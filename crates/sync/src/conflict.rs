@@ -154,8 +154,17 @@ fn is_toml(path: &str) -> bool {
     path.to_lowercase().ends_with(".toml")
 }
 
+/// Whether every field both sides changed differently is a card's
+/// `collector_number`: the app renumbers the set after the merge
+/// (`card::numbering`), so mine stands in until then and nobody is asked.
+fn only_numbers_differ(path: &str, merge: &FieldMerge) -> bool {
+    card::project::is_card_file(Path::new(path))
+        && merge.conflicts().all(|change| change.path.to_string() == "collector_number")
+}
+
 /// Sorts a file both sides touched: the same on both, a TOML file whose
-/// fields merge by themselves, or one a person must decide.
+/// fields merge by themselves (a card whose collector numbers alone
+/// differ counts: [`only_numbers_differ`]), or one a person must decide.
 pub fn classify(path: &str, base: Option<&[u8]>, mine: Option<&[u8]>, theirs: Option<&[u8]>) -> Classified {
     match (mine, theirs) {
         (None, None) => Classified::Auto(None),
@@ -174,10 +183,12 @@ pub fn classify(path: &str, base: Option<&[u8]>, mine: Option<&[u8]>, theirs: Op
                 return Classified::Ask(Kind::Text);
             }
             match FieldMerge::new(base_text.as_deref(), &mine, &theirs) {
-                Ok(merge) if !merge.has_conflicts() => match apply(&merge, &mine, &theirs, |_| None) {
-                    Ok(merged) => Classified::Auto(Some(merged.into_bytes())),
-                    Err(_) => Classified::Ask(Kind::Text),
-                },
+                Ok(merge) if !merge.has_conflicts() || only_numbers_differ(path, &merge) => {
+                    match apply(&merge, &mine, &theirs, |_| None) {
+                        Ok(merged) => Classified::Auto(Some(merged.into_bytes())),
+                        Err(_) => Classified::Ask(Kind::Text),
+                    }
+                }
                 Ok(_) => Classified::Ask(Kind::Fields),
                 Err(_) => Classified::Ask(Kind::Text),
             }

@@ -323,6 +323,9 @@ refuse without `--stale-ok`):
   content hash isn't what the boosters were collated from (it was
   regenerated, edited by hand, or sized), with **Regenerate** (asking
   first when the boosters were edited by hand) and **Open run**.
+  Renumbering cards changes no hash: runs and boosters name cards by
+  file, never by collector number
+  ([set-format.md](set-format.md#collector-numbers)).
 - ✗ **Missing**: generated cards with no card file, skipped when printing,
   with **Remove missing**.
 - **Print run X is missing**: a run in `[sources]` or `[extras]` has no

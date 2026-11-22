@@ -43,8 +43,6 @@ pub enum OverviewEvent {
     Open(PathBuf),
     /// Open `set.toml` in the TOML editor.
     EditSet,
-    /// Number the set's cards again, by colour.
-    Renumber,
     /// Ask the agent for cards for the biggest skeleton gaps.
     FillGaps,
     /// Generate art for every card without any (after a confirmation).

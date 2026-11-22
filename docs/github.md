@@ -93,7 +93,9 @@ open **Resolve changes**:
 - For a card, each field you both changed shows **yours** beside
   **Anna's**: **Keep Mine** or **Keep Theirs**, field by field. The
   fields only one of you changed are already merged (the page lists
-  them).
+  them). Collector numbers never ask: the app numbers cards itself, so
+  when you both renumbered differently yours stand until the merged set
+  is renumbered ([set-format.md](set-format.md#collector-numbers)).
 - Or for the whole card: **Keep All Mine**, **Keep All Theirs**, or **✦
   Let AI Merge**: the agent (Codex, Claude or the stub, as in the agent
   panel) gets the three versions and writes one card that keeps what

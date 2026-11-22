@@ -351,6 +351,8 @@ impl Workspace {
         self.history_idle = None;
         self._watcher = None;
         self._watch_task = None;
+        self.renumber_idle = None;
+        self.renumber_still = Default::default();
         self.reset_panes();
     }
 
