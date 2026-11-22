@@ -56,6 +56,7 @@ impl AgentPanel {
                 })
                 .collect(),
             undone: message.undone,
+            review: message.review.clone(),
         }
     }
 
@@ -65,6 +66,7 @@ impl AgentPanel {
         message.time = stored.time;
         message.backend = stored.backend;
         message.undone = stored.undone;
+        message.review = stored.review;
         message.applied = stored
             .applied
             .into_iter()

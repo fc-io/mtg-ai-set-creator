@@ -241,7 +241,10 @@ every subcommand in [cli.md](cli.md).
   **stub** that works without either (picked in Settings, `⌘,`).
   The agent answers with actions (create, update, open a card, generate
   art) that the app applies and lists as chips under the reply; a reply
-  that changed cards can be undone ([agent.md](agent.md)). Each set keeps
+  that changed cards can be undone ([agent.md](agent.md)). By default its
+  changes first wait in a review list, per card a field diff (before →
+  after) with Accept / Reject and Accept all / Reject all
+  ([agent.md](agent.md#reviewing-changes)). Each set keeps
   its chats on disk (in `.mtg/`, not synced): **+ New chat** and a list of
   past chats in the panel's header ([agent.md](agent.md#chats)).
 

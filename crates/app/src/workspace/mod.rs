@@ -669,6 +669,14 @@ impl Workspace {
         AgentContext { root: project.root.clone(), set: project.set.clone(), cards, active, fresh: None }
     }
 
+    /// The card file's text now: its tab's, else the file's.
+    pub fn card_text_now(&self, path: &Path, cx: &App) -> String {
+        match self.card_tab_for(path, cx) {
+            Some(tab) => tab.read(cx).text(cx),
+            None => std::fs::read_to_string(path).unwrap_or_default(),
+        }
+    }
+
     /// Carries out what the agent's reply asks for, and says what it did.
     pub fn apply_agent_actions(
         &mut self,
@@ -681,6 +689,7 @@ impl Workspace {
         for action in actions {
             match action {
                 AgentAction::CreateCard(card) => {
+                    crate::agent::actions::draw_placeholder_art(&root, &card);
                     let path = files::create_card(&root, &card)?;
                     self.refresh_entries_from(cx);
                     self.open_path(path.clone(), window, cx);

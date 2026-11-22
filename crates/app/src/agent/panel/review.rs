@@ -1,0 +1,273 @@
+//! The review list under an answer ([`crate::agent::review`]): per card its
+//! field diff (before → after; a new card's fields; art asked for), Accept
+//! and Reject, and Accept all / Reject all when there are more. Accepting
+//! writes the card's changes as an answer's always are (chips, a history
+//! commit, Undo).
+
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::*;
+
+use super::{AgentPanel, Message};
+use crate::agent::review::{self, FieldChange, ReviewItem, ReviewKind, ReviewStatus};
+use crate::agent::{AgentAction, Role};
+use crate::settings::{self, Key};
+use crate::theme;
+
+/// A value's length in the diff before it is cut.
+const VALUE_CHARS: usize = 220;
+
+impl AgentPanel {
+    /// Whether this answer's changes wait in the review list: the setting,
+    /// or a request that always asks (a balance check's suggestions).
+    pub(super) fn reviews(&self) -> bool {
+        self.force_review || settings::get(Key::AgentChanges).trim() != "apply"
+    }
+
+    /// Holds `actions` back in `message`'s review list, carrying out only
+    /// those that open a card; returns those.
+    pub(super) fn hold_for_review(
+        &self,
+        message: &mut Message,
+        actions: Vec<AgentAction>,
+        cx: &App,
+    ) -> Vec<AgentAction> {
+        let Some(root) = self.root.clone() else { return actions };
+        let workspace = self.workspace.upgrade();
+        let current = |path: &std::path::Path| match &workspace {
+            Some(workspace) => workspace.read(cx).card_text_now(path, cx),
+            None => std::fs::read_to_string(path).unwrap_or_default(),
+        };
+        let (now, items) = review::split(actions, &root, current);
+        message.review = items;
+        now
+    }
+
+    /// Accepts item `item` of message `ix`'s review list, or every pending
+    /// one (`None`).
+    pub(super) fn accept(&mut self, ix: usize, item: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(root) = self.root.clone() else { return };
+        let Some(message) = self.messages.get_mut(ix) else { return };
+        let actions = review::decide(&mut message.review, &root, |i| item.is_none_or(|item| item == i), false);
+        if actions.is_empty() {
+            cx.notify();
+            return;
+        }
+        let result = self.workspace.update(cx, |workspace, cx| workspace.apply_agent_actions(actions, window, cx));
+        match result {
+            Ok(Ok(applied)) => {
+                if let Some(message) = self.messages.get_mut(ix) {
+                    message.applied.extend(applied);
+                    message.undone = false;
+                }
+            }
+            Ok(Err(err)) => self.messages.push(Message::new(Role::Error, format!("Couldn't apply that: {err}"))),
+            Err(_) => {}
+        }
+        self.save_chat();
+        self.focus(window, cx);
+        cx.notify();
+    }
+
+    /// Rejects item `item` of message `ix`'s review list, or every pending
+    /// one (`None`).
+    pub(super) fn reject(&mut self, ix: usize, item: Option<usize>, cx: &mut Context<Self>) {
+        let Some(message) = self.messages.get_mut(ix) else { return };
+        match item {
+            Some(item) => review::reject(&mut message.review, item),
+            None => {
+                let root = self.root.clone().unwrap_or_default();
+                review::decide(&mut message.review, &root, |_| false, true);
+            }
+        }
+        self.save_chat();
+        cx.notify();
+    }
+
+    pub(super) fn render_review(&self, ix: usize, message: &Message, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if message.review.is_empty() {
+            return None;
+        }
+        let colors = theme::colors(cx);
+        let pending = message.review.iter().filter(|item| item.is_pending()).count();
+        let header = div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .gap_2()
+            .text_size(theme::TEXT_UI_SM_SIZE)
+            .text_color(colors.text_muted)
+            .child(match pending {
+                0 => "Reviewed".to_string(),
+                n => format!("{n} change{} to review", if n == 1 { "" } else { "s" }),
+            })
+            .when(pending > 1, |el| {
+                el.child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .gap_1()
+                        .child(
+                            button(("review-accept-all", ix), "✓ Accept all", true, cx)
+                                .on_click(cx.listener(move |this, _, window, cx| this.accept(ix, None, window, cx))),
+                        )
+                        .child(
+                            button(("review-reject-all", ix), "✕ Reject all", false, cx)
+                                .on_click(cx.listener(move |this, _, _, cx| this.reject(ix, None, cx))),
+                        ),
+                )
+            });
+        let items: Vec<_> =
+            message.review.iter().enumerate().map(|(i, item)| self.render_item(ix, i, item, cx)).collect();
+        Some(div().flex().flex_col().gap_1p5().mt_1().w_full().child(header).children(items).into_any_element())
+    }
+
+    fn render_item(&self, ix: usize, i: usize, item: &ReviewItem, cx: &mut Context<Self>) -> AnyElement {
+        let colors = theme::colors(cx);
+        let (icon, what) = match item.kind {
+            ReviewKind::Create => ("+", "New card"),
+            ReviewKind::Update => ("✎", "Update"),
+            ReviewKind::Art => ("✦", "Art"),
+        };
+        let id = ix * 100 + i;
+        let decided = match item.status {
+            ReviewStatus::Pending => None,
+            ReviewStatus::Accepted => Some(("✓ Accepted", colors.border_focused)),
+            ReviewStatus::Rejected => Some(("✕ Rejected", colors.text_placeholder)),
+        };
+        let actions = match decided {
+            Some((label, color)) => div().text_color(color).child(label),
+            None => div()
+                .flex()
+                .flex_row()
+                .gap_1()
+                .child(
+                    button(("review-accept", id), "Accept", true, cx)
+                        .on_click(cx.listener(move |this, _, window, cx| this.accept(ix, Some(i), window, cx))),
+                )
+                .child(
+                    button(("review-reject", id), "Reject", false, cx)
+                        .on_click(cx.listener(move |this, _, _, cx| this.reject(ix, Some(i), cx))),
+                ),
+        };
+        let rejected = item.status == ReviewStatus::Rejected;
+        let title = div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .gap_2()
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_1()
+                    .flex_1()
+                    .min_w_0()
+                    .child(div().flex_none().text_color(colors.border_focused).child(icon))
+                    .child(div().flex_none().text_color(colors.text).child(item.title.clone()))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .text_ellipsis()
+                            .text_color(colors.text_placeholder)
+                            .child(match item.file.is_empty() {
+                                true => what.to_string(),
+                                false => format!("{what} · {}", item.file.trim_start_matches("card/")),
+                            }),
+                    ),
+            )
+            .child(actions.flex_none().text_size(theme::TEXT_UI_SM_SIZE));
+        let lines: Vec<_> = item.changes.iter().map(|change| change_line(change, item.kind, cx)).collect();
+        div()
+            .id(("review-item", id))
+            .flex()
+            .flex_col()
+            .gap_0p5()
+            .p_1p5()
+            .rounded(px(4.))
+            .border_1()
+            .border_color(colors.border)
+            .bg(colors.element_background)
+            .text_size(theme::TEXT_UI_SM_SIZE)
+            .when(rejected, |el| el.opacity(0.55))
+            .child(title)
+            .children(lines)
+            .when(item.art > 0, |el| {
+                el.child(div().text_color(colors.text_muted).child(format!(
+                    "✦ Generate {} art image{}",
+                    item.art,
+                    if item.art == 1 { "" } else { "s" }
+                )))
+            })
+            .into_any_element()
+    }
+}
+
+/// One field: `field: before → after`, or a new card's `field: value`.
+fn change_line(change: &FieldChange, kind: ReviewKind, cx: &App) -> Div {
+    let colors = theme::colors(cx);
+    let value = |text: &Option<String>| match text {
+        Some(text) => cut(&text.replace('\n', " / "), VALUE_CHARS),
+        None => "—".to_string(),
+    };
+    let text_line = |text: String, color: Hsla| {
+        let el = if crate::agent::mana_text::has_symbols(&text) {
+            crate::agent::mana_text::line(&text, px(12.))
+        } else {
+            div().child(text)
+        };
+        el.min_w_0().text_color(color)
+    };
+    let label = div().flex_none().text_color(colors.text_placeholder).child(format!("{}:", change.field));
+    let row = div().flex().flex_row().items_start().gap_1().pl_2().w_full().child(label);
+    if kind == ReviewKind::Create || change.before.is_none() {
+        return row.child(text_line(value(&change.after), colors.text).flex_1());
+    }
+    let (before, after) = (value(&change.before), value(&change.after));
+    if before.chars().count() + after.chars().count() <= 40 {
+        return row
+            .child(text_line(before, colors.text_muted).line_through())
+            .child(div().text_color(colors.text_placeholder).child("→"))
+            .child(text_line(after, colors.text));
+    }
+    // Before above after, each wrapping in the space beside the label.
+    row.child(
+        div().flex().flex_col().flex_1().min_w_0().child(text_line(before, colors.text_muted).line_through()).child(
+            div()
+                .flex()
+                .flex_row()
+                .gap_1()
+                .child(div().flex_none().text_color(colors.text_placeholder).child("→"))
+                .child(text_line(after, colors.text).flex_1()),
+        ),
+    )
+}
+
+fn cut(text: &str, max: usize) -> String {
+    if text.chars().count() <= max {
+        return text.to_string();
+    }
+    let mut out: String = text.chars().take(max - 1).collect();
+    out.push('…');
+    out
+}
+
+fn button(id: impl Into<ElementId>, label: &'static str, primary: bool, cx: &App) -> Stateful<Div> {
+    let colors = theme::colors(cx);
+    div()
+        .id(id)
+        .px_1p5()
+        .py_0p5()
+        .rounded(px(4.))
+        .border_1()
+        .border_color(if primary { colors.border_focused } else { colors.border })
+        .text_size(theme::TEXT_UI_SM_SIZE)
+        .text_color(if primary { colors.text } else { colors.text_muted })
+        .cursor_pointer()
+        .hover(|el| el.bg(colors.ghost_element_hover).text_color(colors.text))
+        .child(label)
+}

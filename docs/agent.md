@@ -3,9 +3,10 @@
 The panel in the right dock (`⌘R`, focus it with `⌘⇧A`) is a chat about
 the open set. The agent can design new cards, rework the open card, write
 flavor text, fill in art prompts across the set, and so on. Its changes
-are written to real files in `card/`, which open in tabs; each change
-shows in the chat as a chip ("Created card/ember_hound.toml") that opens
-the card.
+first wait in a review list under the answer, to accept or reject per
+card ([Reviewing changes](#reviewing-changes)); accepted ones are written
+to real files in `card/`, which open in tabs, and each shows in the chat
+as a chip ("Created card/ember_hound.toml") that opens the card.
 
 - `⏎` sends, `⇧⏎` starts a new line.
 - Mana and other symbols in braces (`{2}{W}{U}`, `{T}`) are drawn as the
@@ -13,11 +14,40 @@ the card.
   (`agent/mana_text.rs`); braces that aren't a symbol stay text.
 - While the agent answers, its text streams in with animated dots; **Stop**
   cancels it (the backend's process is killed).
-- An answer that created or updated cards has "↶ Undo this reply": the
+- An answer whose accepted changes created or updated cards has "↶ Undo this reply": the
   updated cards get their text from before the answer back and created
   cards go to the set's archive. Each answer that changed files is also a commit in
   the set's history (`docs/development.md`, "History").
 - Chats are saved with the set and survive restarts (see "Chats" below).
+
+## Reviewing changes
+
+With Settings ▸ Agent ▸ **Agent changes** on **Review first** (the
+default; `changes` in `[agent]`, `MTG_AGENT_CHANGES`), an answer that
+creates or changes cards or asks for art doesn't write anything yet: its
+actions wait in a review list under the answer (`agent/review.rs`,
+`agent/panel/review.rs`), one item per card:
+
+- an update: the fields it changes, `field: before → after` (the before
+  struck through; a later face's fields prefixed with its name), whole
+  values up to about 220 characters;
+- a new card: all its fields;
+- art: "✦ Generate n art images" (on its own item, or on the card's
+  update when the answer changes it too).
+
+Each item has **Accept** and **Reject**; with more than one pending,
+**✓ Accept all** and **✕ Reject all** head the list. Accepting writes the
+card's changes as answers always were written: the chip, a commit in the
+set's history (one per accept, or one for Accept all) and "↶ Undo this
+reply", which undoes everything accepted from that answer and rejects
+what is still pending. An update is written as the answer made it, over
+what the card holds then. Decisions are saved with the chat. "Open"
+actions aren't held back. The one-field suggestions, "Suggest text for
+missing fields" and the balance check's suggestions come the same way,
+so a suggestion is one click to accept. A balance check's suggestions
+always wait for review, whatever the setting.
+
+On **Apply directly**, answers are written at once, as chips.
 
 ## Chats
 
@@ -181,7 +211,8 @@ Every LLM backend shares two modules, so they behave the same:
   answer can't write anywhere else), and every card's TOML must parse with
   the `card` crate. An action that fails is reported in the chat as an error
   and nothing is written for it; the others still apply. New cards without
-  `art` get placeholder art in `card art/<name>.png`. `set_fields` changes only
+  `art` get placeholder art in `card art/<name>.png`, drawn when the card
+  is written (so a rejected card leaves no image). `set_fields` changes only
   the lines of the fields it sets (comments and the rest of the file stay).
   `set_fields` and `update_card` take an optional `face`: 1 the front (the
   default), 2 the first `[[faces]]` table, …, a face's name, or
@@ -219,8 +250,8 @@ of them in one message (`prompt::missing_fields_request`): a line per
 face, `- face 2 (Insectile Aberration): flavor_text, art_prompt`, then
 modern Oracle templating, the card's colours and rarity, the set's goals
 and art style, and one `set_fields` action per face with only those
-fields. The answer shows as the usual chips, with "↶ Undo this reply" and
-a commit in the history. The stub fills the same fields with placeholder
+fields. The answer shows in the review list (one click to accept), then
+as the usual chips, with "↶ Undo this reply" and a commit in the history. The stub fills the same fields with placeholder
 text.
 
 Which fields are missing is `card::missing::missing_fields`; a field is
@@ -288,9 +319,9 @@ The answer must be exactly one `set_fields` of the open card (as
 `open_card.toml` or its real file name), on that face, setting exactly
 the field's keys to values that aren't blank (a rarity must be one);
 anything else is refused with an error and nothing changes
-(`fresh::check`, in `actions::parse_reply`). The change is the usual
-update chip (`name: Serra Angel → …`), with "↶ Undo this reply" and a
-commit in the history. A new name doesn't rename the file or the art:
+(`fresh::check`, in `actions::parse_reply`). The change waits in the
+review list (`name: Serra Angel → …`, one click to accept), then is the
+usual update chip, with "↶ Undo this reply" and a commit in the history. A new name doesn't rename the file or the art:
 the card keeps showing its `art` path, but its other versions, found by
 name (`card::art_versions`), no longer belong to it (the set's lints list
 them as unmatched art). The stub answers with a made-up value

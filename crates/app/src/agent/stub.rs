@@ -4,7 +4,7 @@
 //! "flavor: …", "back flavor: …" for a back face), lists and reviews cards, and otherwise says what it can
 //! do. New cards get placeholder art.
 
-use card::{Card, Frame, art, mana, project};
+use card::{Card, Frame, mana, project};
 use futures::FutureExt as _;
 use futures::future::BoxFuture;
 
@@ -33,7 +33,8 @@ const HELP: &str = "I'm a stub agent (no LLM yet). Try:\n\
 • add flying / rename it to Storm Hound / rarity mythic\n\
 • flavor: The hound never sleeps. (back flavor: … for a back face)\n\
 • list cards / open shivan / review this card\n\
-• generate art / generate 3 arts (for the open card)";
+• generate art / generate 3 arts (for the open card)\n\
+• several at once, separated by ; (set power to 5; create a …)";
 
 const KEYWORDS: [&str; 12] = [
     "flying",
@@ -78,6 +79,9 @@ pub fn answer(context: &AgentContext, message: &str) -> AgentReply {
     if message.starts_with(super::prompt::MISSING_FIELDS_REQUEST) {
         return fill_missing(context);
     }
+    if !message.contains('\n') && message.contains("; ") {
+        return several(context, message);
+    }
     if (has("generate") || has("draw")) && (has(" art") || has("image") || has("picture")) {
         return generate_art(context, &lower);
     }
@@ -107,6 +111,22 @@ pub fn answer(context: &AgentContext, message: &str) -> AgentReply {
         return reply;
     }
     AgentReply::text(format!("I didn't catch that, and I'm only a stub for now.\n\n{HELP}"))
+}
+
+/// A one-line message of requests separated by `;`, each answered in
+/// turn, as one answer.
+fn several(context: &AgentContext, message: &str) -> AgentReply {
+    let mut reply = AgentReply::default();
+    for part in message.split("; ").map(str::trim).filter(|part| !part.is_empty()) {
+        let answer = answer(context, part);
+        if !reply.text.is_empty() {
+            reply.text.push('\n');
+        }
+        reply.text.push_str(&answer.text);
+        reply.actions.extend(answer.actions);
+        reply.errors.extend(answer.errors);
+    }
+    reply
 }
 
 /// The Resolve page's "Let AI merge" (`sync::ai`): every one-sided
@@ -270,16 +290,8 @@ fn create(context: &AgentContext, message: &str) -> AgentReply {
     card.art_prompt =
         Some(format!("{name}, a {frame_word} {card_type} — epic fantasy oil painting, dramatic lighting"));
     let art_path = format!("{}/{}.png", card::folders::art_dir_name(&context.root), project::slug(&name));
-    let frame = Frame::parse(frame_word).unwrap_or(Frame::Colorless);
     let target = context.root.join(&art_path);
-    let art_note = if target.exists() {
-        String::new()
-    } else {
-        match art::write_placeholder(&target, &name, frame) {
-            Ok(()) => format!(" and placeholder art in `{art_path}`"),
-            Err(err) => format!(" (placeholder art failed: {err})"),
-        }
-    };
+    let art_note = if target.exists() { String::new() } else { format!(" with placeholder art in `{art_path}`") };
     card.art = Some(art_path);
     let summary = format!(
         "Created **{name}** ({}, {}){art_note}. It's open in a new tab; edit the TOML or ask me to change it.",
@@ -581,7 +593,7 @@ mod tests {
         assert_eq!(card.toughness.as_deref(), Some("2"));
         assert_eq!(card.rules_text.as_deref(), Some("Haste"));
         assert_eq!(card.type_line.as_deref(), Some("Creature — Hound"));
-        assert!(dir.path().join("card art/ember_hound.png").exists());
+        assert_eq!(card.art.as_deref(), Some("card art/ember_hound.png"));
     }
 
     #[test]

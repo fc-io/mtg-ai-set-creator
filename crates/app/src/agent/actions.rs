@@ -348,20 +348,25 @@ fn shorten(text: &str, max: usize) -> String {
     format!("{}…", cut.trim_end())
 }
 
-/// Points a new card without art at `card art/<name>.png`, drawing a
-/// placeholder there if there is no file yet.
+/// Points a new card without art at `card art/<name>.png`; the
+/// placeholder is drawn there when the card is written
+/// ([`draw_placeholder_art`]), so a rejected card leaves no image behind.
 fn add_placeholder_art(root: &Path, card: &mut Card) {
     if card.art.is_some() {
         return;
     }
-    let art_path = format!("{}/{}.png", folders::art_dir_name(root), project::slug(&card.name));
-    let target = root.join(&art_path);
-    if !target.exists() {
-        if art::write_placeholder(&target, &card.name, card.frame()).is_err() {
-            return;
-        }
+    card.art = Some(format!("{}/{}.png", folders::art_dir_name(root), project::slug(&card.name)));
+}
+
+/// Draws a placeholder at a new card's `art` path when there is no file
+/// there yet (the workspace, writing a created card).
+pub fn draw_placeholder_art(root: &Path, card: &Card) {
+    let Some(target) = card.art.as_ref().map(|art| root.join(art)).filter(|target| !target.exists()) else {
+        return;
+    };
+    if let Err(err) = art::write_placeholder(&target, &card.name, card.frame()) {
+        eprintln!("couldn't draw placeholder art for {}: {err:#}", card.name);
     }
-    card.art = Some(art_path);
 }
 
 #[cfg(test)]
@@ -408,6 +413,8 @@ mod tests {
         let AgentAction::CreateCard(card) = &reply.actions[0] else { panic!() };
         assert_eq!(card.name, "Sky Kite");
         assert_eq!(card.art.as_deref(), Some("card art/sky_kite.png"));
+        assert!(!dir.path().join("card art/sky_kite.png").exists(), "drawn when written");
+        draw_placeholder_art(dir.path(), card);
         assert!(dir.path().join("card art/sky_kite.png").exists());
         let AgentAction::UpdateCard { path, text } = &reply.actions[1] else { panic!() };
         assert!(path.ends_with("card/ember_hound.toml"));

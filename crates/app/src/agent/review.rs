@@ -1,0 +1,399 @@
+//! The review list: an answer's changes to cards held back for the user to
+//! accept or reject per card, instead of written at once (Settings ▸
+//! Agent ▸ Agent changes). [`split`] groups an answer's actions by card
+//! (an update and an art request on the same card are one item) and works
+//! out each item's field diff; accepting an item hands its actions to the
+//! workspace, which writes them as an answer's actions always are.
+//! "Open" actions aren't held back.
+//!
+//! Items are stored with the chat ([`super::threads`]), paths relative to
+//! the set.
+
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use super::AgentAction;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ReviewStatus {
+    #[default]
+    Pending,
+    Accepted,
+    Rejected,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ReviewKind {
+    /// A new card.
+    Create,
+    /// Changes to an existing card (and maybe art for it).
+    Update,
+    /// Only new art for an existing card.
+    Art,
+}
+
+/// One field's change: `before` is `None` for a field that is added (and
+/// every field of a new card), `after` `None` for one that is removed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FieldChange {
+    /// "power", or "Insectile Aberration: flavor_text" on a later face.
+    pub field: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<String>,
+}
+
+/// What an accepted item does, with paths relative to the set.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ReviewAction {
+    Create { toml: String },
+    Update { file: String, text: String },
+    Art { file: String, n: u32 },
+}
+
+/// A card's changes in the review list.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReviewItem {
+    pub kind: ReviewKind,
+    /// The card's name.
+    pub title: String,
+    /// The card's file, relative to the set (for a new card, none yet).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub file: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changes: Vec<FieldChange>,
+    /// Art images asked for.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub art: u32,
+    pub actions: Vec<ReviewAction>,
+    #[serde(default)]
+    pub status: ReviewStatus,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
+}
+
+impl ReviewItem {
+    pub fn is_pending(&self) -> bool {
+        self.status == ReviewStatus::Pending
+    }
+
+    /// The item's actions for the workspace, paths under `root`.
+    pub fn agent_actions(&self, root: &Path) -> Vec<AgentAction> {
+        self.actions
+            .iter()
+            .filter_map(|action| match action {
+                ReviewAction::Create { toml } => card::Card::from_toml(toml).ok().map(AgentAction::CreateCard),
+                ReviewAction::Update { file, text } => {
+                    Some(AgentAction::UpdateCard { path: root.join(file), text: text.clone() })
+                }
+                ReviewAction::Art { file, n } => Some(AgentAction::GenerateArt { path: root.join(file), n: *n }),
+            })
+            .collect()
+    }
+}
+
+/// Splits an answer's `actions` into those carried out at once (opening a
+/// card) and the review list, one item per card, in the answer's order.
+/// `current` gives a card file's text now (its tab's, else the file's),
+/// to diff updates against.
+pub fn split(
+    actions: Vec<AgentAction>,
+    root: &Path,
+    current: impl Fn(&Path) -> String,
+) -> (Vec<AgentAction>, Vec<ReviewItem>) {
+    let mut now = Vec::new();
+    let mut items: Vec<ReviewItem> = Vec::new();
+    let relative = |path: &Path| path.strip_prefix(root).unwrap_or(path).to_string_lossy().into_owned();
+    let item_for = |items: &mut Vec<ReviewItem>, path: &PathBuf, kind: ReviewKind| -> usize {
+        let file = relative(path);
+        if let Some(ix) = items.iter().position(|item| item.kind != ReviewKind::Create && item.file == file) {
+            return ix;
+        }
+        let text = current(path);
+        let title = card::Card::from_toml(&text)
+            .map(|card| card.full_name())
+            .unwrap_or_else(|_| path.file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default());
+        items.push(ReviewItem {
+            kind,
+            title,
+            file,
+            changes: Vec::new(),
+            art: 0,
+            actions: Vec::new(),
+            status: ReviewStatus::Pending,
+        });
+        items.len() - 1
+    };
+    for action in actions {
+        match action {
+            AgentAction::Open(_) => now.push(action),
+            AgentAction::CreateCard(card) => items.push(ReviewItem {
+                kind: ReviewKind::Create,
+                title: card.full_name(),
+                file: String::new(),
+                changes: card_fields(&card),
+                art: 0,
+                actions: vec![ReviewAction::Create { toml: card.to_toml() }],
+                status: ReviewStatus::Pending,
+            }),
+            AgentAction::UpdateCard { path, text } => {
+                let ix = item_for(&mut items, &path, ReviewKind::Update);
+                let item = &mut items[ix];
+                item.kind = ReviewKind::Update;
+                item.changes = field_diff(&current(&path), &text);
+                item.actions.retain(|action| !matches!(action, ReviewAction::Update { .. }));
+                item.actions.insert(0, ReviewAction::Update { file: item.file.clone(), text });
+            }
+            AgentAction::GenerateArt { path, n } => {
+                let ix = item_for(&mut items, &path, ReviewKind::Art);
+                let item = &mut items[ix];
+                item.art += n;
+                item.actions.push(ReviewAction::Art { file: item.file.clone(), n });
+            }
+        }
+    }
+    (now, items)
+}
+
+/// Marks the pending items `chosen` picks as accepted, the others it
+/// rejects as rejected (when `reject_rest`), and returns the accepted
+/// items' actions, paths under `root`, in the list's order.
+pub fn decide(
+    items: &mut [ReviewItem],
+    root: &Path,
+    chosen: impl Fn(usize) -> bool,
+    reject_rest: bool,
+) -> Vec<AgentAction> {
+    let mut actions = Vec::new();
+    for (ix, item) in items.iter_mut().enumerate().filter(|(_, item)| item.is_pending()) {
+        if chosen(ix) {
+            item.status = ReviewStatus::Accepted;
+            actions.extend(item.agent_actions(root));
+        } else if reject_rest {
+            item.status = ReviewStatus::Rejected;
+        }
+    }
+    actions
+}
+
+/// Marks the pending item `ix` rejected.
+pub fn reject(items: &mut [ReviewItem], ix: usize) {
+    if let Some(item) = items.get_mut(ix).filter(|item| item.is_pending()) {
+        item.status = ReviewStatus::Rejected;
+    }
+}
+
+/// A new card's fields, in the card format's order, faces after.
+fn card_fields(card: &card::Card) -> Vec<FieldChange> {
+    let text = card.to_toml();
+    let table = text.parse::<toml::Table>().unwrap_or_default();
+    let mut out = ordered(&toml::Table::new(), &table, "");
+    for face in table.get("faces").and_then(toml::Value::as_array).into_iter().flatten() {
+        if let Some(face) = face.as_table() {
+            let name = face.get("name").and_then(toml::Value::as_str).unwrap_or("Face").to_string();
+            out.extend(ordered(&toml::Table::new(), face, &format!("{name}: ")));
+        }
+    }
+    out
+}
+
+/// The fields that differ between two card texts, whole values (a later
+/// face's fields prefixed with its name).
+pub fn field_diff(old: &str, new: &str) -> Vec<FieldChange> {
+    let parse = |text: &str| text.parse::<toml::Table>().unwrap_or_default();
+    let (old, new) = (parse(old), parse(new));
+    let mut out = ordered(&old, &new, "");
+    let faces = |table: &toml::Table| -> Vec<toml::Table> {
+        let faces = table.get("faces").and_then(toml::Value::as_array);
+        faces.into_iter().flatten().filter_map(|face| face.as_table().cloned()).collect()
+    };
+    let (old_faces, new_faces) = (faces(&old), faces(&new));
+    for ix in 0..old_faces.len().max(new_faces.len()) {
+        let (old_face, new_face) = (old_faces.get(ix).cloned(), new_faces.get(ix).cloned());
+        let name = [&new_face, &old_face]
+            .into_iter()
+            .flatten()
+            .find_map(|face| face.get("name").and_then(toml::Value::as_str).map(str::to_string))
+            .unwrap_or_else(|| format!("Face {}", ix + 2));
+        out.extend(ordered(&old_face.unwrap_or_default(), &new_face.unwrap_or_default(), &format!("{name}: ")));
+    }
+    out
+}
+
+/// The order fields are listed in; the rest follow alphabetically.
+const ORDER: &[&str] = &[
+    "name",
+    "mana_cost",
+    "color",
+    "type_line",
+    "rarity",
+    "power",
+    "toughness",
+    "loyalty",
+    "defense",
+    "rules_text",
+    "flavor_text",
+    "art_prompt",
+];
+
+fn ordered(old: &toml::Table, new: &toml::Table, prefix: &str) -> Vec<FieldChange> {
+    let show = |value: Option<&toml::Value>| -> Option<String> {
+        match value? {
+            toml::Value::String(text) => Some(text.clone()),
+            other => Some(other.to_string()),
+        }
+    };
+    let mut keys: Vec<&String> = old.keys().chain(new.keys()).filter(|key| *key != "faces").collect();
+    keys.sort_by_key(|key| (ORDER.iter().position(|k| k == key).unwrap_or(ORDER.len()), key.to_string()));
+    keys.dedup();
+    keys.into_iter()
+        .filter(|key| old.get(*key) != new.get(*key))
+        .map(|key| FieldChange {
+            field: format!("{prefix}{key}"),
+            before: show(old.get(key)),
+            after: show(new.get(key)),
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ANGEL: &str = "name = \"Serra Angel\"\nmana_cost = \"{3}{W}{W}\"\ntype_line = \"Creature — Angel\"\nrules_text = \"Flying, vigilance\"\npower = \"4\"\ntoughness = \"4\"\n";
+    const DRAKE: &str = "name = \"Wind Drake\"\nmana_cost = \"{2}{U}\"\ntype_line = \"Creature — Drake\"\npower = \"2\"\ntoughness = \"2\"\n";
+
+    /// Writes actions as the workspace does, without a window.
+    fn apply(root: &Path, actions: Vec<AgentAction>) -> Vec<String> {
+        let mut done = Vec::new();
+        for action in actions {
+            match action {
+                AgentAction::UpdateCard { path, text } => {
+                    std::fs::write(&path, text).unwrap();
+                    done.push(format!("updated {}", path.file_name().unwrap().to_string_lossy()));
+                }
+                AgentAction::CreateCard(card) => {
+                    card::project::create_card(root, &card).unwrap();
+                    done.push(format!("created {}", card.name));
+                }
+                AgentAction::GenerateArt { n, .. } => done.push(format!("art {n}")),
+                AgentAction::Open(_) => done.push("open".into()),
+            }
+        }
+        done
+    }
+
+    fn set() -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("card")).unwrap();
+        std::fs::write(dir.path().join("card/serra_angel.toml"), ANGEL).unwrap();
+        std::fs::write(dir.path().join("card/wind_drake.toml"), DRAKE).unwrap();
+        dir
+    }
+
+    #[test]
+    fn groups_by_card_and_diffs_fields() {
+        let dir = set();
+        let root = dir.path();
+        let angel = root.join("card/serra_angel.toml");
+        let new_card =
+            card::Card::from_toml("name = \"Ember Hound\"\nmana_cost = \"{1}{R}\"\npower = \"2\"\ntoughness = \"1\"\n")
+                .unwrap();
+        let actions = vec![
+            AgentAction::UpdateCard { path: angel.clone(), text: ANGEL.replace("power = \"4\"", "power = \"5\"") },
+            AgentAction::GenerateArt { path: angel.clone(), n: 2 },
+            AgentAction::Open(angel.clone()),
+            AgentAction::CreateCard(new_card),
+        ];
+        let (now, items) = split(actions, root, |path| std::fs::read_to_string(path).unwrap_or_default());
+        assert_eq!(now, vec![AgentAction::Open(angel)]);
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].kind, ReviewKind::Update);
+        assert_eq!(items[0].title, "Serra Angel");
+        assert_eq!(items[0].file, "card/serra_angel.toml");
+        assert_eq!(items[0].art, 2);
+        assert_eq!(
+            items[0].changes,
+            vec![FieldChange { field: "power".into(), before: Some("4".into()), after: Some("5".into()) }]
+        );
+        assert_eq!(items[1].kind, ReviewKind::Create);
+        let fields: Vec<_> = items[1].changes.iter().map(|change| change.field.as_str()).collect();
+        assert_eq!(fields, ["name", "mana_cost", "power", "toughness"]);
+        assert!(items[1].changes.iter().all(|change| change.before.is_none()));
+    }
+
+    #[test]
+    fn only_accepted_cards_are_written() {
+        let dir = set();
+        let root = dir.path();
+        let actions = vec![
+            AgentAction::UpdateCard {
+                path: root.join("card/serra_angel.toml"),
+                text: ANGEL.replace("{3}{W}{W}", "{2}{W}{W}"),
+            },
+            AgentAction::UpdateCard {
+                path: root.join("card/wind_drake.toml"),
+                text: DRAKE.replace("\"2\"\n", "\"3\"\n"),
+            },
+        ];
+        let (_, mut items) = split(actions, root, |path| std::fs::read_to_string(path).unwrap_or_default());
+        assert_eq!(items.len(), 2);
+        reject(&mut items, 1);
+        let accepted = decide(&mut items, root, |ix| ix == 0, false);
+        assert_eq!(apply(root, accepted), ["updated serra_angel.toml"]);
+        assert_eq!(items[0].status, ReviewStatus::Accepted);
+        assert_eq!(items[1].status, ReviewStatus::Rejected);
+        assert!(std::fs::read_to_string(root.join("card/serra_angel.toml")).unwrap().contains("{2}{W}{W}"));
+        assert_eq!(std::fs::read_to_string(root.join("card/wind_drake.toml")).unwrap(), DRAKE);
+        // Decided items stay decided: "Accept all" now does nothing.
+        assert!(decide(&mut items, root, |_| true, true).is_empty());
+    }
+
+    #[test]
+    fn accept_all_and_reject_all() {
+        let dir = set();
+        let root = dir.path();
+        let actions = || {
+            vec![
+                AgentAction::GenerateArt { path: root.join("card/serra_angel.toml"), n: 1 },
+                AgentAction::GenerateArt { path: root.join("card/wind_drake.toml"), n: 1 },
+            ]
+        };
+        let (_, mut items) = split(actions(), root, |path| std::fs::read_to_string(path).unwrap_or_default());
+        assert_eq!(items[0].kind, ReviewKind::Art);
+        assert_eq!(decide(&mut items, root, |_| true, true).len(), 2);
+        let (_, mut items) = split(actions(), root, |path| std::fs::read_to_string(path).unwrap_or_default());
+        assert!(decide(&mut items, root, |_| false, true).is_empty());
+        assert!(items.iter().all(|item| item.status == ReviewStatus::Rejected));
+    }
+
+    #[test]
+    fn items_round_trip_through_json() {
+        let dir = set();
+        let root = dir.path();
+        let (_, items) = split(
+            vec![AgentAction::UpdateCard {
+                path: root.join("card/wind_drake.toml"),
+                text: DRAKE.replace("Drake\"", "Drake Spirit\""),
+            }],
+            root,
+            |path| std::fs::read_to_string(path).unwrap_or_default(),
+        );
+        let json = serde_json::to_string(&items).unwrap();
+        assert_eq!(serde_json::from_str::<Vec<ReviewItem>>(&json).unwrap(), items);
+        assert_eq!(
+            items[0].agent_actions(root),
+            vec![AgentAction::UpdateCard {
+                path: root.join("card/wind_drake.toml"),
+                text: DRAKE.replace("Drake\"", "Drake Spirit\"")
+            }]
+        );
+    }
+}

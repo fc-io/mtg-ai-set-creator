@@ -49,6 +49,9 @@ pub struct StoredMessage {
     pub applied: Vec<StoredApplied>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub undone: bool,
+    /// The review list's cards and what was decided ([`super::review`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub review: Vec<super::review::ReviewItem>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

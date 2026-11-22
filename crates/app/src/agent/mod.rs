@@ -15,6 +15,7 @@ pub mod fresh;
 pub mod mana_text;
 pub mod panel;
 pub mod prompt;
+pub mod review;
 pub mod stub;
 pub mod threads;
 

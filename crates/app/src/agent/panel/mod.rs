@@ -7,6 +7,7 @@
 //! one and lists the past ones ([`chats`]).
 
 mod chats;
+mod review;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -36,6 +37,8 @@ struct Message {
     applied: Vec<Applied>,
     /// The reply's changes were undone.
     undone: bool,
+    /// The reply's changes waiting to be accepted or rejected.
+    review: Vec<super::review::ReviewItem>,
 }
 
 impl Message {
@@ -47,6 +50,7 @@ impl Message {
             backend: String::new(),
             applied: Vec::new(),
             undone: false,
+            review: Vec::new(),
         }
     }
 }
@@ -71,6 +75,8 @@ pub struct AgentPanel {
     streamed: String,
     /// The next message asks for a fresh value of one field ([`Self::ask_fresh`]).
     fresh: Option<card::fresh::FreshRequest>,
+    /// The answer's changes go to the review list whatever the setting.
+    force_review: bool,
     dots: usize,
     _stream_task: Option<Task<()>>,
     _dots_task: Option<Task<()>>,
@@ -106,6 +112,7 @@ impl AgentPanel {
             pending: None,
             streamed: String::new(),
             fresh: None,
+            force_review: false,
             dots: 0,
             _stream_task: None,
             _dots_task: None,
@@ -271,8 +278,13 @@ impl AgentPanel {
             Ok(reply) => {
                 let mut message = Message::new(Role::Agent, reply.text);
                 message.backend = self.backend.name().to_string();
+                let held = reply.actions.iter().any(|action| !matches!(action, super::AgentAction::Open(_)));
+                let actions = match held && self.reviews() {
+                    true => self.hold_for_review(&mut message, reply.actions, cx),
+                    false => reply.actions,
+                };
                 let result =
-                    self.workspace.update(cx, |workspace, cx| workspace.apply_agent_actions(reply.actions, window, cx));
+                    self.workspace.update(cx, |workspace, cx| workspace.apply_agent_actions(actions, window, cx));
                 let failed = match result {
                     Ok(Ok(applied)) => {
                         message.applied = applied;
@@ -281,7 +293,7 @@ impl AgentPanel {
                     Ok(Err(err)) => Some(err),
                     Err(_) => None,
                 };
-                if !message.text.is_empty() || !message.applied.is_empty() {
+                if !message.text.is_empty() || !message.applied.is_empty() || !message.review.is_empty() {
                     self.messages.push(message);
                 }
                 for error in reply.errors {
@@ -293,6 +305,7 @@ impl AgentPanel {
             }
             Err(err) => self.messages.push(Message::new(Role::Error, format!("The agent failed: {err:#}"))),
         }
+        self.force_review = false;
         self.save_chat();
         // Opening a card moves the focus to it; keep the conversation going.
         self.focus(window, cx);
@@ -346,6 +359,8 @@ impl AgentPanel {
             self.workspace.update(cx, |workspace, cx| workspace.undo_agent_reply(&applied, window, cx)).unwrap_or(0);
         if let Some(message) = self.messages.get_mut(ix) {
             message.undone = true;
+            let root = self.root.clone().unwrap_or_default();
+            super::review::decide(&mut message.review, &root, |_| false, true);
         }
         let note = format!("Undid that reply ({undone} file{}).", if undone == 1 { "" } else { "s" });
         self.messages.push(Message::new(Role::Agent, note));
@@ -418,7 +433,9 @@ impl AgentPanel {
             })
             .collect();
         let undo = self.render_undo(ix, message, cx);
+        let review = self.render_review(ix, message, cx);
         bubble(ix, message.role, &message.text, cx)
+            .when_some(review, |el, review| el.child(review))
             .when(!chips.is_empty(), |el| el.child(div().flex().flex_row().flex_wrap().gap_1().mt_1().children(chips)))
             .when_some(undo, |el, undo| el.child(div().flex().mt_1().child(undo)))
     }

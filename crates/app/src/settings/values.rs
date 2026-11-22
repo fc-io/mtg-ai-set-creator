@@ -79,6 +79,7 @@ pub enum Key {
     AgentBackend,
     CodexModel,
     ClaudeModel,
+    AgentChanges,
     ArtBackend,
     ArtParallel,
     OpenAiImageModel,
@@ -107,6 +108,8 @@ const AGENTS: &[Choice] = &[
     choice("stub", "Stub (offline, canned answers)"),
 ];
 
+const CHANGES: &[Choice] = &[choice("review", "Review first"), choice("apply", "Apply directly")];
+
 const ARTISTS: &[Choice] = &[
     choice("auto", "Automatic (OpenAI, fal.ai, Codex, mflux, placeholder)"),
     choice("codex", "Codex (ChatGPT sign-in)"),
@@ -119,10 +122,11 @@ const ARTISTS: &[Choice] = &[
 const QUALITIES: &[Choice] = &[choice("low", "Low"), choice("medium", "Medium"), choice("high", "High")];
 
 impl Key {
-    pub const ALL: [Key; 22] = [
+    pub const ALL: [Key; 23] = [
         Key::AgentBackend,
         Key::CodexModel,
         Key::ClaudeModel,
+        Key::AgentChanges,
         Key::ArtBackend,
         Key::ArtParallel,
         Key::OpenAiImageModel,
@@ -147,7 +151,7 @@ impl Key {
     pub fn section(self) -> Section {
         use Key::*;
         match self {
-            AgentBackend | CodexModel | ClaudeModel => Section::Agent,
+            AgentBackend | CodexModel | ClaudeModel | AgentChanges => Section::Agent,
             ArtBackend | ArtParallel | OpenAiImageModel | ArtQuality | FalModel | CodexArtModel | MfluxModel
             | MfluxSteps => Section::Art,
             RenderLog | LayoutOverlay => Section::Rendering,
@@ -165,6 +169,7 @@ impl Key {
             AgentBackend | ArtBackend => "backend",
             CodexModel => "codex_model",
             ClaudeModel => "claude_model",
+            AgentChanges => "changes",
             ArtParallel => "parallel",
             OpenAiImageModel => "openai_model",
             ArtQuality => "openai_quality",
@@ -198,6 +203,7 @@ impl Key {
             AgentBackend => "MTG_AGENT",
             CodexModel => "MTG_CODEX_MODEL",
             ClaudeModel => "MTG_CLAUDE_MODEL",
+            AgentChanges => "MTG_AGENT_CHANGES",
             ArtBackend => "MTG_ART",
             ArtParallel => "MTG_ART_PARALLEL",
             OpenAiImageModel => "MTG_OPENAI_IMAGE_MODEL",
@@ -228,6 +234,7 @@ impl Key {
             AgentBackend | ArtBackend => "auto",
             CodexModel | CodexArtModel => "",
             ClaudeModel => "sonnet",
+            AgentChanges => "review",
             ArtParallel => "2",
             OpenAiImageModel => "gpt-image-1",
             ArtQuality => "medium",
@@ -251,6 +258,7 @@ impl Key {
         use Key::*;
         match self {
             AgentBackend => Kind::Choice(AGENTS),
+            AgentChanges => Kind::Choice(CHANGES),
             ArtBackend => Kind::Choice(ARTISTS),
             ArtQuality => Kind::Choice(QUALITIES),
             ArtParallel => Kind::Number { min: 1, max: 8 },
@@ -270,6 +278,7 @@ impl Key {
             AgentBackend => "Backend",
             CodexModel => "Codex model",
             ClaudeModel => "Claude model",
+            AgentChanges => "Agent changes",
             ArtBackend => "Backend",
             ArtParallel => "Images at once",
             OpenAiImageModel => "OpenAI model",
@@ -298,6 +307,7 @@ impl Key {
             AgentBackend => "Who answers in the agent panel. Automatic picks the first one installed.",
             CodexModel => "Empty: Codex's own default (from ~/.codex/config.toml).",
             ClaudeModel => "An alias (sonnet, opus, haiku) or a full model id.",
+            AgentChanges => "Review first: the agent's changes wait in a list to accept or reject per card.",
             ArtBackend => "Who draws “Generate art”. Automatic picks the first that can run.",
             ArtParallel => "How many images draw at once: a batch’s cards, and Codex runs for several images.",
             OpenAiImageModel => "gpt-image-1, or gpt-image-1-mini (cheaper).",
