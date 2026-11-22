@@ -1,0 +1,256 @@
+//! The "Resolve changes" page: a tab listing each file both you and a
+//! collaborator changed (`sync::conflict::MergeState`), said in words
+//! ("Serra Angel: you changed the rules text, Anna changed the flavor text
+//! and the rules text"). A card's fields that only one side changed are
+//! already merged; each field both changed shows mine beside theirs, to
+//! keep one, or the whole file to keep mine, keep theirs or let the AI
+//! merge (a preview to accept, edit or reject). Images keep mine, theirs
+//! or both (theirs as the next art version); a file deleted on one side is
+//! restored or deleted. Every choice is saved at once; **Finish and Sync**
+//! makes the merge once all are settled, **Resolve later** leaves the set
+//! as it is (nothing is pushed meanwhile). [`render`] draws it.
+
+mod render;
+
+use std::path::PathBuf;
+
+use gpui_kit::component::input::TextareaState;
+use gpui_kit::*;
+use sync::conflict::{self, Kind, MergeState, Resolution};
+use sync::engine::{field_merge, text_of};
+use sync::git::Repo;
+use sync::merge::{FieldMerge, Side};
+
+/// The tab's path: no file, a name of its own in `.mtg/`.
+pub const TAB_FILE: &str = ".mtg/resolve";
+
+pub enum ResolveEvent {
+    /// Every file is settled: make the merge and sync.
+    Finish,
+    /// Close the page; the set stays as it is.
+    Later,
+}
+
+/// The AI's merge of one file.
+enum Ai {
+    Idle,
+    Running(#[allow(dead_code)] Task<()>),
+    /// Its merge, editable before accepting.
+    Preview(Entity<TextareaState>),
+    Failed(String),
+}
+
+/// One file to settle, as the page shows it.
+struct FileView {
+    path: String,
+    description: String,
+    kind: Kind,
+    who: String,
+    base: Option<String>,
+    mine: Option<String>,
+    theirs: Option<String>,
+    merge: Option<FieldMerge>,
+    /// Images written out to show: mine and theirs.
+    images: (Option<PathBuf>, Option<PathBuf>),
+    ai: Ai,
+}
+
+pub struct ResolveView {
+    root: PathBuf,
+    path: PathBuf,
+    repo: Repo,
+    state: Option<MergeState>,
+    files: Vec<FileView>,
+    /// Finish and Sync is under way.
+    finishing: bool,
+    error: Option<String>,
+    scroll: ScrollHandle,
+}
+
+impl EventEmitter<ResolveEvent> for ResolveView {}
+
+impl ResolveView {
+    pub fn new(root: PathBuf, cx: &mut Context<Self>) -> Self {
+        let mut view = Self {
+            path: root.join(TAB_FILE),
+            repo: Repo::new(&root),
+            root,
+            state: None,
+            files: Vec::new(),
+            finishing: false,
+            error: None,
+            scroll: ScrollHandle::new(),
+        };
+        view.load(cx);
+        view
+    }
+
+    pub fn path(&self) -> &std::path::Path {
+        &self.path
+    }
+
+    /// Reads the merge state again (after a sync, or Finish).
+    pub fn load(&mut self, cx: &mut Context<Self>) {
+        self.state = MergeState::load(&self.root);
+        let state = self.state.clone().unwrap_or_default();
+        let preview_dir = self.root.join(".mtg/sync/preview");
+        self.files = state
+            .files
+            .iter()
+            .map(|file| {
+                let text = |oid: &Option<String>| text_of(&self.repo, oid.as_ref());
+                let (base, mine, theirs) = match file.kind {
+                    Kind::Binary => (None, None, None),
+                    _ => (text(&file.base), text(&file.mine), text(&file.theirs)),
+                };
+                let who = if file.who.is_empty() { state.their_name.clone() } else { file.who.clone() };
+                let description = conflict::describe(file, base.as_deref(), mine.as_deref(), theirs.as_deref(), &who);
+                let merge = (file.kind == Kind::Fields).then(|| field_merge(&self.repo, file)).flatten();
+                let image = |oid: &Option<String>| -> Option<PathBuf> {
+                    let oid = oid.as_ref()?;
+                    let ext = std::path::Path::new(&file.path).extension()?.to_string_lossy().into_owned();
+                    let out = preview_dir.join(format!("{oid}.{ext}"));
+                    if !out.is_file() {
+                        std::fs::create_dir_all(&preview_dir).ok()?;
+                        std::fs::write(&out, self.repo.blob(oid).ok()?).ok()?;
+                    }
+                    Some(out)
+                };
+                let images = if file.kind == Kind::Binary && file.is_image() {
+                    (image(&file.mine), image(&file.theirs))
+                } else {
+                    (None, None)
+                };
+                FileView {
+                    path: file.path.clone(),
+                    description,
+                    kind: file.kind,
+                    who,
+                    base,
+                    mine,
+                    theirs,
+                    merge,
+                    images,
+                    ai: Ai::Idle,
+                }
+            })
+            .collect();
+        cx.notify();
+    }
+
+    fn file_state(&self, ix: usize) -> Option<&conflict::FileConflict> {
+        self.state.as_ref()?.files.get(ix)
+    }
+
+    fn is_resolved(&self, ix: usize) -> bool {
+        let merge = self.files.get(ix).and_then(|file| file.merge.as_ref());
+        self.file_state(ix).is_some_and(|file| file.is_resolved(merge))
+    }
+
+    fn settled(&self) -> usize {
+        (0..self.files.len()).filter(|ix| self.is_resolved(*ix)).count()
+    }
+
+    /// Changes file `ix`'s state and saves it.
+    fn update_file(&mut self, ix: usize, cx: &mut Context<Self>, change: impl FnOnce(&mut conflict::FileConflict)) {
+        let Some(state) = self.state.as_mut() else { return };
+        let Some(file) = state.files.get_mut(ix) else { return };
+        change(file);
+        if let Err(err) = state.save(&self.root) {
+            self.error = Some(format!("Couldn't save the choice: {err:#}"));
+        }
+        cx.notify();
+    }
+
+    fn choose_field(&mut self, ix: usize, field: String, side: Side, cx: &mut Context<Self>) {
+        self.update_file(ix, cx, |file| {
+            file.fields.insert(field, side);
+        });
+    }
+
+    fn choose(&mut self, ix: usize, resolution: Resolution, cx: &mut Context<Self>) {
+        if let Some(file) = self.files.get_mut(ix) {
+            file.ai = Ai::Idle;
+        }
+        self.update_file(ix, cx, |file| file.resolution = Some(resolution));
+    }
+
+    /// Undoes file `ix`'s choices.
+    fn reopen(&mut self, ix: usize, cx: &mut Context<Self>) {
+        self.update_file(ix, cx, |file| {
+            file.resolution = None;
+            file.fields.clear();
+        });
+    }
+
+    fn ask_ai(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(file) = self.files.get(ix) else { return };
+        let (Some(mine), Some(theirs)) = (file.mine.clone(), file.theirs.clone()) else { return };
+        let input = super::ai_merge::MergeInput {
+            root: self.root.clone(),
+            path: file.path.clone(),
+            base: file.base.clone(),
+            mine,
+            theirs,
+            them: file.who.clone(),
+        };
+        let task = cx.background_spawn(super::ai_merge::merge(input));
+        let running = cx.spawn_in(window, async move |this, cx| {
+            let merged = task.await;
+            this.update_in(cx, |this, window, cx| {
+                let Some(file) = this.files.get_mut(ix) else { return };
+                file.ai = match merged {
+                    Ok(text) => Ai::Preview(cx.new(|cx| {
+                        let mut state = TextareaState::new(window, cx).auto_grow(6, 22);
+                        state.set_value(text, window, cx);
+                        state
+                    })),
+                    Err(err) => Ai::Failed(format!("{err:#}")),
+                };
+                cx.notify();
+            })
+            .ok();
+        });
+        if let Some(file) = self.files.get_mut(ix) {
+            file.ai = Ai::Running(running);
+        }
+        cx.notify();
+    }
+
+    /// Accepts the AI's merge as it is in the editor (checked again: it may
+    /// have been edited).
+    fn accept_ai(&mut self, ix: usize, cx: &mut Context<Self>) {
+        let Some(file) = self.files.get(ix) else { return };
+        let Ai::Preview(editor) = &file.ai else { return };
+        let text = editor.read(cx).value().to_string();
+        match sync::ai::validate(&file.path, &text) {
+            Ok(text) => self.choose(ix, Resolution::Merged(text), cx),
+            Err(err) => {
+                self.error = Some(format!("{}: {err:#}", file.path));
+                cx.notify();
+            }
+        }
+    }
+
+    fn reject_ai(&mut self, ix: usize, cx: &mut Context<Self>) {
+        if let Some(file) = self.files.get_mut(ix) {
+            file.ai = Ai::Idle;
+        }
+        cx.notify();
+    }
+
+    /// The workspace is making the merge (or failed to).
+    pub fn set_finishing(&mut self, finishing: bool, error: Option<String>, cx: &mut Context<Self>) {
+        self.finishing = finishing;
+        self.error = error;
+        cx.notify();
+    }
+
+    /// Opens a Terminal in the set's folder (for merging by hand).
+    fn open_terminal(&self) {
+        #[cfg(target_os = "macos")]
+        {
+            std::process::Command::new("open").args(["-a", "Terminal"]).arg(&self.root).spawn().ok();
+        }
+    }
+}

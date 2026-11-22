@@ -72,6 +72,7 @@ fn tab_label(item: &TabItem, cx: &App) -> TabLabel {
         TabItem::Timeline(_) => plain("Set History".into()),
         TabItem::Settings(_) => plain("Settings".into()),
         TabItem::Filters(_) => plain("Filters".into()),
+        TabItem::Resolve(_) => plain("Resolve Changes".into()),
     }
 }
 
@@ -233,6 +234,7 @@ impl Workspace {
             TabItem::Timeline(view) => view.clone().into_any_element(),
             TabItem::Settings(view) => view.clone().into_any_element(),
             TabItem::Filters(view) => view.clone().into_any_element(),
+            TabItem::Resolve(view) => view.clone().into_any_element(),
             TabItem::Image(path) => div()
                 .size_full()
                 .p_6()

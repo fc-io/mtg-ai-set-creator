@@ -225,6 +225,8 @@ impl Workspace {
             self.new_settings(window, cx)
         } else if rel == crate::filters::TAB_FILE {
             self.new_filters(cx)
+        } else if rel == crate::github::resolve::TAB_FILE {
+            self.restore_resolve(window, cx)?
         } else if path.is_file() {
             self.new_file_item(path, window, cx)?
         } else {

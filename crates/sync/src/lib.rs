@@ -3,7 +3,7 @@
 //! by field ([`merge`]), the conflicts a person settles ([`conflict`]),
 //! asking the AI to merge a file ([`ai`]) and the GitHub API ([`github`]).
 //! The app's side (sign-in, dialogs, the Resolve page, the status bar) is
-//! `crates/app/src/sync`. Design and use: `docs/github.md`.
+//! `crates/app/src/github`. Design and use: `docs/github.md`.
 
 pub mod ai;
 pub mod conflict;

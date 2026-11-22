@@ -8,12 +8,13 @@ pub enum Section {
     Art,
     Rendering,
     Recent,
+    GitHub,
     Advanced,
 }
 
 impl Section {
-    pub const ALL: [Section; 5] =
-        [Section::Agent, Section::Art, Section::Rendering, Section::Recent, Section::Advanced];
+    pub const ALL: [Section; 6] =
+        [Section::Agent, Section::Art, Section::Rendering, Section::Recent, Section::GitHub, Section::Advanced];
 
     pub fn title(self) -> &'static str {
         match self {
@@ -21,6 +22,7 @@ impl Section {
             Section::Art => "Art",
             Section::Rendering => "Rendering",
             Section::Recent => "Recent Sets",
+            Section::GitHub => "GitHub",
             Section::Advanced => "Advanced",
         }
     }
@@ -31,6 +33,7 @@ impl Section {
             Section::Art => "art",
             Section::Rendering => "rendering",
             Section::Recent => "recent",
+            Section::GitHub => "github",
             Section::Advanced => "advanced",
         }
     }
@@ -78,6 +81,9 @@ pub enum Key {
     LayoutOverlay,
     ReopenLast,
     RecentMax,
+    GitHubClientId,
+    AutoSync,
+    SyncDelay,
     CodexBin,
     ClaudeBin,
     MfluxBin,
@@ -102,7 +108,7 @@ const ARTISTS: &[Choice] = &[
 const QUALITIES: &[Choice] = &[choice("low", "Low"), choice("medium", "Medium"), choice("high", "High")];
 
 impl Key {
-    pub const ALL: [Key; 18] = [
+    pub const ALL: [Key; 21] = [
         Key::AgentBackend,
         Key::CodexModel,
         Key::ClaudeModel,
@@ -118,6 +124,9 @@ impl Key {
         Key::LayoutOverlay,
         Key::ReopenLast,
         Key::RecentMax,
+        Key::GitHubClientId,
+        Key::AutoSync,
+        Key::SyncDelay,
         Key::CodexBin,
         Key::ClaudeBin,
         Key::MfluxBin,
@@ -131,6 +140,7 @@ impl Key {
             | MfluxSteps => Section::Art,
             RenderLog | LayoutOverlay => Section::Rendering,
             ReopenLast | RecentMax => Section::Recent,
+            GitHubClientId | AutoSync | SyncDelay => Section::GitHub,
             CodexBin | ClaudeBin | MfluxBin => Section::Advanced,
         }
     }
@@ -153,6 +163,9 @@ impl Key {
             LayoutOverlay => "layout_overlay",
             ReopenLast => "reopen_last",
             RecentMax => "max",
+            GitHubClientId => "client_id",
+            AutoSync => "auto_sync",
+            SyncDelay => "sync_delay",
             CodexBin => "codex_bin",
             ClaudeBin => "claude_bin",
             MfluxBin => "mflux_bin",
@@ -183,6 +196,9 @@ impl Key {
             LayoutOverlay => "MTG_DEBUG_OVERLAY",
             ReopenLast => "MTG_REOPEN_LAST",
             RecentMax => "MTG_RECENT_MAX",
+            GitHubClientId => "MTG_GITHUB_CLIENT_ID",
+            AutoSync => "MTG_AUTO_SYNC",
+            SyncDelay => "MTG_SYNC_DELAY",
             CodexBin => "MTG_CODEX_BIN",
             ClaudeBin => "MTG_CLAUDE_BIN",
             MfluxBin => "MTG_MFLUX_BIN",
@@ -206,6 +222,11 @@ impl Key {
             RenderLog | LayoutOverlay => "false",
             ReopenLast => "true",
             RecentMax => "20",
+            // The OAuth App's client ID built in (`MTG_GITHUB_CLIENT_ID` at
+            // build time), else none: paste a token, or set one.
+            GitHubClientId => option_env!("MTG_GITHUB_CLIENT_ID").unwrap_or(""),
+            AutoSync => "true",
+            SyncDelay => "2",
             CodexBin | ClaudeBin | MfluxBin => "",
         }
     }
@@ -219,9 +240,12 @@ impl Key {
             ArtParallel => Kind::Number { min: 1, max: 8 },
             MfluxSteps => Kind::Number { min: 1, max: 50 },
             RecentMax => Kind::Number { min: 1, max: 100 },
-            RenderLog | LayoutOverlay | ReopenLast => Kind::Bool,
+            SyncDelay => Kind::Number { min: 1, max: 60 },
+            RenderLog | LayoutOverlay | ReopenLast | AutoSync => Kind::Bool,
             CodexBin | ClaudeBin | MfluxBin => Kind::Path,
-            CodexModel | ClaudeModel | OpenAiImageModel | FalModel | CodexArtModel | MfluxModel => Kind::Text,
+            CodexModel | ClaudeModel | OpenAiImageModel | FalModel | CodexArtModel | MfluxModel | GitHubClientId => {
+                Kind::Text
+            }
         }
     }
 
@@ -243,6 +267,9 @@ impl Key {
             LayoutOverlay => "Layout overlay at launch",
             ReopenLast => "Reopen the last set",
             RecentMax => "Sets remembered",
+            GitHubClientId => "OAuth App client ID",
+            AutoSync => "Sync automatically",
+            SyncDelay => "Minutes after the last edit",
             CodexBin => "codex executable",
             ClaudeBin => "claude executable",
             MfluxBin => "mflux-generate executable",
@@ -267,6 +294,11 @@ impl Key {
             LayoutOverlay => "Start with the layout overlay on (⌥⌘⇧L toggles it).",
             ReopenLast => "Open the set used last when started without a folder; else the sample set.",
             RecentMax => "How many sets the switcher and File ▸ Open Recent remember.",
+            GitHubClientId => {
+                "The GitHub OAuth App “Sign in with GitHub” uses (Device Flow on). Empty: paste a token instead."
+            }
+            AutoSync => "Sync shared sets on opening and closing, a while after edits stop, and every few minutes.",
+            SyncDelay => "How long after the last edit a shared set syncs by itself.",
             CodexBin => "Empty: looked for on PATH and in the usual places.",
             ClaudeBin => "Empty: looked for on PATH and in the usual places.",
             MfluxBin => "Empty: looked for on PATH and in the usual places.",

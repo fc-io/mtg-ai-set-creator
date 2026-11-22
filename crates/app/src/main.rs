@@ -25,6 +25,7 @@ mod commands;
 mod dropdown;
 mod filters;
 mod find_bin;
+mod github;
 mod history_timeline;
 mod icons;
 mod live_image;
@@ -160,6 +161,7 @@ fn main() {
         theme::init(cx);
         live_image::init(cx);
         settings::watch::init(cx);
+        github::account::refresh(cx);
         card_image::init(cx);
         card_tab::overlay::init(cx);
         workspace::bind_keys(cx);

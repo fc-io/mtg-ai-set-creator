@@ -64,6 +64,9 @@ const FLAVOR: [&str; 5] = [
 
 /// The stub's answer to `message`.
 pub fn answer(context: &AgentContext, message: &str) -> AgentReply {
+    if message.starts_with(sync::ai::MERGE_REQUEST) {
+        return merge(message);
+    }
     let lower = message.trim().to_lowercase();
     let has = |word: &str| lower.contains(word);
     if lower.is_empty() || lower == "help" || has("what can you do") {
@@ -104,6 +107,21 @@ pub fn answer(context: &AgentContext, message: &str) -> AgentReply {
         return reply;
     }
     AgentReply::text(format!("I didn't catch that, and I'm only a stub for now.\n\n{HELP}"))
+}
+
+/// The Resolve page's "Let AI merge" (`sync::ai`): every one-sided
+/// change, and the longer text where both changed a field.
+fn merge(message: &str) -> AgentReply {
+    let merged = sync::ai::parse_request(message)
+        .ok_or_else(|| anyhow::anyhow!("no versions in the request"))
+        .and_then(|(base, mine, theirs)| sync::ai::stub_merge(base.as_deref(), &mine, &theirs));
+    match merged {
+        Ok(merged) => AgentReply::text(format!(
+            "I kept every change only one of you made, and the longer text where you both changed a field \
+             (I'm the stub agent).\n\n```toml\n{merged}```"
+        )),
+        Err(err) => AgentReply::text(format!("I couldn't merge these: {err:#}")),
+    }
 }
 
 /// Asks for new versions of the open card's art: one, or the number in

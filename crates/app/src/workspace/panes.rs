@@ -393,6 +393,7 @@ impl Workspace {
             }
             TabItem::Settings(_) => self.new_settings(window, cx),
             TabItem::Filters(_) => self.new_filters(cx),
+            TabItem::Resolve(_) => self.new_resolve(window, cx),
         })
     }
 

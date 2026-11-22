@@ -131,7 +131,8 @@ impl Workspace {
                 | TabItem::Archive(_)
                 | TabItem::Timeline(_)
                 | TabItem::Settings(_)
-                | TabItem::Filters(_) => {}
+                | TabItem::Filters(_)
+                | TabItem::Resolve(_) => {}
             }
         }
         self.refresh_entries_from(cx);

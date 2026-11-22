@@ -167,6 +167,7 @@ impl SettingsView {
                 cx.try_global::<crate::card_tab::ArtBackendName>().map(|name| name.0.clone()),
                 vec![self.report.codex.as_ref(), self.report.mflux.as_ref()],
             ),
+            Section::GitHub => return Some(self.github_status(cx)),
             _ => return None,
         };
         let checking = self.checking;
@@ -182,6 +183,41 @@ impl SettingsView {
                 .children(lines.into_iter().map(|found| Self::found_line(found, checking, cx)))
                 .into_any_element(),
         )
+    }
+
+    /// Who is signed in to GitHub, and the buttons to sign in or out.
+    fn github_status(&self, cx: &mut Context<Self>) -> AnyElement {
+        let colors = theme::colors(cx);
+        let account = crate::github::account::get(cx);
+        let (line, color): (String, Hsla) = match (&account.error, account.signed_in) {
+            (Some(err), true) => (format!("Signed in, but GitHub didn't answer: {err}"), rgb(WARN).into()),
+            (_, true) => (format!("Signed in as {}", account.label()), rgb(OK).into()),
+            (_, false) => ("Not signed in".into(), colors.text_muted),
+        };
+        div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap_2()
+            .py_2()
+            .child(div().flex_1().text_size(theme::TEXT_UI_SIZE).text_color(color).child(line))
+            .child(
+                Button::new("github-sign-in")
+                    .label(if account.signed_in { "Switch Account…" } else { "Sign In…" })
+                    .outline()
+                    .small()
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::GitHubSignIn))),
+            )
+            .when(account.signed_in, |el| {
+                el.child(
+                    Button::new("github-sign-out")
+                        .label("Sign Out")
+                        .ghost()
+                        .small()
+                        .on_click(cx.listener(|_, _, _, cx| crate::github::account::sign_out(cx))),
+                )
+            })
+            .into_any_element()
     }
 
     fn secret_row(&self, secret: Secret, cx: &mut Context<Self>) -> AnyElement {

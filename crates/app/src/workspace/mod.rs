@@ -13,6 +13,7 @@ mod file_delete;
 mod file_tree;
 mod filters;
 mod folders;
+mod github;
 mod goals;
 mod history;
 mod new_set;
@@ -27,6 +28,7 @@ pub(crate) mod resize;
 mod session;
 mod settings;
 mod switcher;
+mod sync_run;
 mod timeline;
 mod tree_filter;
 mod tree_nav;
@@ -51,6 +53,7 @@ pub use art_batch::GenerateMissingArt;
 pub use export::{ExportCardImages, ExportCockatrice};
 pub use filters::{ClearFilters, FocusSearch, OpenFilters};
 pub use folders::RenameLegacyFolders;
+pub use github::{InvitePeople, OpenFromGitHub, ResolveChanges, ShareOnGitHub, SignInToGitHub, SyncNow};
 pub use new_set::{EjectTemplate, NewSet};
 pub use palette::{
     AddArtVersion, AgentArtPromptAndArt, AgentBalanceCheck, AgentFixLints, AgentMakeVariant, AgentSuggestArtPrompt,
@@ -169,6 +172,8 @@ pub enum TabItem {
     Settings(Entity<crate::settings_view::SettingsView>),
     /// The card filter ([`filters`]).
     Filters(Entity<crate::filters::FiltersView>),
+    /// Files changed on both sides of a sync ([`github`]).
+    Resolve(Entity<crate::github::resolve::ResolveView>),
 }
 
 impl TabItem {
@@ -181,6 +186,7 @@ impl TabItem {
             TabItem::Timeline(view) => view.read(cx).path(),
             TabItem::Settings(view) => view.read(cx).path(),
             TabItem::Filters(view) => view.read(cx).path(),
+            TabItem::Resolve(view) => view.read(cx).path(),
         }
     }
 }
@@ -223,6 +229,8 @@ pub struct Workspace {
     next_art_job: usize,
     /// "Generate Art for Cards Without Art…" ([`art_batch`]).
     batch: art_batch::BatchState,
+    /// Syncing with GitHub and its dialog ([`sync_run`], [`github`]).
+    sync: sync_run::SyncState,
     /// The set's history ([`history`]) and the pending idle commit.
     history: Option<history::SharedHistory>,
     history_idle: Option<Task<()>>,
@@ -266,6 +274,7 @@ impl Workspace {
                 this.write_all(cx);
                 this.save_session(cx);
                 this.commit_history_now(None);
+                this.github_quit(cx);
                 async {}
             }),
             filter_subscription,
@@ -300,6 +309,7 @@ impl Workspace {
             art_jobs: Vec::new(),
             next_art_job: 0,
             batch: Default::default(),
+            sync: Default::default(),
             history: None,
             history_idle: None,
             history_first_change: None,
@@ -333,8 +343,10 @@ impl Workspace {
         if self.all_items().next().is_some() {
             self.save_session(cx);
         }
-        // The last project's edits go in its history before it closes.
+        // The last project's edits go in its history before it closes,
+        // and to GitHub if it's shared.
         self.commit_history_now(None);
+        self.github_project_closing(cx);
         self.history_idle = None;
         // Watcher events name files by their real path (`/private/tmp/…`).
         let root = root.canonicalize().unwrap_or(root);
@@ -352,6 +364,7 @@ impl Workspace {
         self.refresh_entries_from(cx);
         self.load_filters(&root, cx);
         self.open_history(&root, cx);
+        self.github_project_opened(cx);
         let migrated = self.migrate_pick_order(&root, cx);
         self.archive_count = card::archive::Archive::new(&root).list().len();
         self.watch(window, cx);

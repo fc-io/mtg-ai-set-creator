@@ -1,6 +1,6 @@
 //! The set switcher, after Zed's recent projects picker: a fuzzy filter
-//! over the sets opened lately ([`crate::recent`]), then "Open Folder…"
-//! and "New Set…". ↑/↓ choose, Enter opens (⌘Enter in a new window),
+//! over the sets opened lately ([`crate::recent`]), then "Open Folder…",
+//! "New Set…", "Open from GitHub…" and "Share on GitHub…". ↑/↓ choose, Enter opens (⌘Enter in a new window),
 //! Escape closes. The workspace shows it over the window and carries out
 //! what it emits ([`SwitcherEvent`]).
 
@@ -17,6 +17,8 @@ pub enum SwitcherEvent {
     Open { path: PathBuf, new_window: bool },
     OpenFolder,
     NewSet,
+    OpenFromGitHub,
+    ShareOnGitHub,
     Dismiss,
 }
 
@@ -26,6 +28,8 @@ enum Row {
     Set(usize),
     OpenFolder,
     NewSet,
+    OpenFromGitHub,
+    ShareOnGitHub,
 }
 
 struct Item {
@@ -104,7 +108,12 @@ impl SetSwitcher {
             sets.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
         }
         self.rows = sets.into_iter().map(|(_, ix)| Row::Set(ix)).collect();
-        for (row, label) in [(Row::OpenFolder, "open folder"), (Row::NewSet, "new set")] {
+        for (row, label) in [
+            (Row::OpenFolder, "open folder"),
+            (Row::NewSet, "new set"),
+            (Row::OpenFromGitHub, "open from github"),
+            (Row::ShareOnGitHub, "share on github"),
+        ] {
             if recent::fuzzy_score(&query, label).is_some() {
                 self.rows.push(row);
             }
@@ -138,6 +147,8 @@ impl SetSwitcher {
             }
             Row::OpenFolder => cx.emit(SwitcherEvent::OpenFolder),
             Row::NewSet => cx.emit(SwitcherEvent::NewSet),
+            Row::OpenFromGitHub => cx.emit(SwitcherEvent::OpenFromGitHub),
+            Row::ShareOnGitHub => cx.emit(SwitcherEvent::ShareOnGitHub),
         }
     }
 
@@ -326,6 +337,8 @@ impl Render for SetSwitcher {
                 Row::Set(ix) => self.render_set(row_ix, ix, cx),
                 Row::OpenFolder => self.render_command(row_ix, "Open Folder…", "⌘O", cx),
                 Row::NewSet => self.render_command(row_ix, "New Set…", "⌘⇧N", cx),
+                Row::OpenFromGitHub => self.render_command(row_ix, "Open from GitHub…", "", cx),
+                Row::ShareOnGitHub => self.render_command(row_ix, "Share This Set on GitHub…", "", cx),
             })
             .collect();
         let sets = self.rows.iter().filter(|row| matches!(row, Row::Set(_))).count();

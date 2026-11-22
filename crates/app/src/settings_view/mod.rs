@@ -22,6 +22,8 @@ pub const TAB_FILE: &str = ".mtg/settings";
 pub enum SettingsEvent {
     /// Open `settings.toml` in a text tab.
     OpenToml,
+    /// Open the GitHub dialog to sign in.
+    GitHubSignIn,
 }
 
 pub struct SettingsView {
@@ -49,6 +51,7 @@ impl SettingsView {
             .filter(|key| matches!(key.kind(), Kind::Text | Kind::Path))
             .map(|key| {
                 let placeholder = match key.default() {
+                    "" if key == Key::GitHubClientId => "Not set: sign in with a pasted token".to_string(),
                     "" if key.kind() == Kind::Path => "Look for it".to_string(),
                     "" => "The CLI's default".to_string(),
                     default => default.to_string(),

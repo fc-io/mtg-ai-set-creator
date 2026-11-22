@@ -38,6 +38,7 @@ impl Workspace {
             &view,
             window,
             |this, _, event: &SettingsEvent, window, cx| match event {
+                SettingsEvent::GitHubSignIn => this.open_github_dialog(crate::github::dialog::Mode::SignIn, window, cx),
                 SettingsEvent::OpenToml => match settings::ensure_file() {
                     Ok(path) => this.open_path(path, window, cx),
                     Err(err) => {

@@ -112,6 +112,7 @@ impl Workspace {
         if !recorded || self.history.is_none() {
             return;
         }
+        self.github_edited(cx);
         let now = Instant::now();
         let first = *self.history_first_change.get_or_insert(now);
         let wait = history::commit_due(first, now).saturating_duration_since(now);

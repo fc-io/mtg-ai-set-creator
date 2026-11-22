@@ -179,6 +179,13 @@ pub static COMMANDS: &[Command] = &[
     command("Set: Open Set Folder…", When::Always, || Box::new(OpenFolder)).menu(File, 30),
     command("Set: New Set…", When::Always, || Box::new(NewSet)).menu(File, 20),
     command("Set: Rename Folders to card/ and card art/", When::LegacyFolders, || Box::new(RenameLegacyFolders)),
+    // GitHub (docs/github.md)
+    command("GitHub: Open from GitHub…", When::Always, || Box::new(OpenFromGitHub)).menu(File, 37),
+    command("GitHub: Share on GitHub…", When::Always, || Box::new(ShareOnGitHub)).menu(File, 132).separated(),
+    command("GitHub: Invite People…", When::Always, || Box::new(InvitePeople)).menu(File, 134),
+    command("GitHub: Sync Now", When::Always, || Box::new(SyncNow)).menu(File, 136),
+    command("GitHub: Resolve Changes…", When::Always, || Box::new(ResolveChanges)).menu(File, 138),
+    command("GitHub: Sign In…", When::Always, || Box::new(SignInToGitHub)),
     // Filters
     command("View: Search Files and Cards", When::Always, || Box::new(FocusSearch)),
     command("View: Filters…", When::Always, || Box::new(OpenFilters)).menu(ViewMenu, 35).separated(),

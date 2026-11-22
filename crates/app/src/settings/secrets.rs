@@ -18,9 +18,14 @@ use std::sync::{LazyLock, Mutex};
 pub enum Secret {
     OpenAi,
     Fal,
+    /// The GitHub sign-in (an OAuth token or a pasted personal access
+    /// token; `crate::sync`). Not in [`Secret::ALL`]: the Settings tab's
+    /// GitHub section has it.
+    GitHub,
 }
 
 impl Secret {
+    /// The API keys the Art section lists (and the old keys file held).
     pub const ALL: [Secret; 2] = [Secret::OpenAi, Secret::Fal];
 
     /// The environment variable, and the name it is stored under.
@@ -28,6 +33,7 @@ impl Secret {
         match self {
             Secret::OpenAi => "OPENAI_API_KEY",
             Secret::Fal => "FAL_KEY",
+            Secret::GitHub => "MTG_GITHUB_TOKEN",
         }
     }
 
@@ -35,6 +41,7 @@ impl Secret {
         match self {
             Secret::OpenAi => "OpenAI API key",
             Secret::Fal => "fal.ai key",
+            Secret::GitHub => "GitHub token",
         }
     }
 

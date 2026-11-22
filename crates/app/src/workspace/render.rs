@@ -173,6 +173,7 @@ impl Workspace {
             )
             .children(self.render_print_status(cx))
             .children(self.render_batch_status(cx))
+            .children(self.render_sync_status(cx))
             .child(
                 button("toggle-right", "✦ Agent", self.right_open)
                     .on_click(cx.listener(|this, _, window, cx| this.toggle_right_dock(&ToggleRightDock, window, cx))),
@@ -270,7 +271,8 @@ impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
         let root = div().id("workspace");
-        let root = self.pane_actions(root, cx);
+        let root = self.github_actions(self.pane_actions(root, cx), cx);
+        self.take_pending_resolve(window, cx);
         self.filter_actions(self.palette_actions(root, cx), cx)
             .relative()
             .key_context("Workspace")
@@ -360,6 +362,7 @@ impl Render for Workspace {
             .children(self.render_batch_panel(cx))
             .children(self.render_batch_confirm(cx))
             .children(self.render_palette(cx))
+            .children(self.render_github_dialog(cx))
     }
 }
 
