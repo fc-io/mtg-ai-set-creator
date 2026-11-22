@@ -4,7 +4,7 @@
 //! between cards so neighbours never overlap); crop marks in the margins
 //! on every cut line; the footer.
 
-use card::pickorder::PrintSettings;
+use card::print_run::PrintSettings;
 
 pub const CARD_W: f32 = 63.;
 pub const CARD_H: f32 = 88.;
@@ -176,14 +176,14 @@ pub fn mm_to_pt(mm: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use card::pickorder::Paper;
+    use card::print_run::Paper;
 
     fn close(a: f32, b: f32) -> bool {
         (a - b).abs() < 0.001
     }
 
     fn settings(paper: Paper, bleed: f32, gap: f32, crop_marks: bool) -> PrintSettings {
-        PrintSettings { paper, bleed_mm: bleed, gap_mm: gap, crop_marks, backs: false, ..Default::default() }
+        PrintSettings { paper, bleed_mm: bleed, gap_mm: gap, crop_marks, backs: false }
     }
 
     #[test]
@@ -308,8 +308,8 @@ mod tests {
 
     #[test]
     fn print_sheets_stripe_the_same_grid() {
-        // `card::pickorder::sheets` keeps neighbours apart on this page grid.
-        assert_eq!((card::pickorder::sheets::COLUMNS, card::pickorder::sheets::PER_PAGE), (COLUMNS, PER_PAGE));
+        // `card::print_run::sheets` keeps neighbours apart on this page grid.
+        assert_eq!((card::print_run::sheets::COLUMNS, card::print_run::sheets::PER_PAGE), (COLUMNS, PER_PAGE));
     }
 
     #[test]

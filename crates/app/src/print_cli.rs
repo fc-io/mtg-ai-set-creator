@@ -87,12 +87,12 @@ fn try_run(args: &[String]) -> anyhow::Result<()> {
             _ => {}
         }
     }
-    let plan = print::plan(&root, Some(settings))?;
+    let plan = print::plan_pick_order(&root, Some(settings))?;
     eprintln!("{}", plan.summary());
     if plan.total() == 0 {
         anyhow::bail!("nothing to print");
     }
-    let out = out.unwrap_or_else(|| print::default_out(&root, &plan.set, &plan.settings));
+    let out = out.unwrap_or_else(|| plan.default_out());
     let started = std::time::Instant::now();
     let written = print::write_pdf(&plan, &out)?;
     eprintln!(

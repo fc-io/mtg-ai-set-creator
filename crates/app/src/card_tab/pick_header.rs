@@ -202,7 +202,7 @@ impl CardTab {
                 let items: Vec<(u32, Option<&Card>)> =
                     summary.entries.iter().map(|entry| (entry.count, state.cards.get(&entry.card))).collect();
                 let sheets = PrintSettings { order: PrintOrder::Sheets, ..PrintSettings::default() };
-                let places = print::places::places(&items, &sheets, state.duplex());
+                let places = print::places::legacy_places(&items, &sheets, state.duplex());
                 (state.totals().line(), print::places::Totals::of(&places, state.duplex()).line())
             })
             .unwrap_or_default();
@@ -271,7 +271,7 @@ impl CardTab {
         let preview = PrintSettings { order: PrintOrder::Packs, packs, seed: current.seed.max(1), ..current.clone() };
         let items: Vec<(u32, Option<&Card>)> =
             state.order.entries.iter().map(|entry| (entry.count, state.cards.get(&entry.card))).collect();
-        let places = print::places::places(&items, &preview, state.duplex());
+        let places = print::places::legacy_places(&items, &preview, state.duplex());
         let new = print::places::Totals::of(&places, state.duplex()).line();
         let keep_seed = current.order == PrintOrder::Packs && current.seed != 0;
         let presets: Vec<_> = PACK_PRESETS

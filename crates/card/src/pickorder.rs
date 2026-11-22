@@ -93,47 +93,7 @@ impl Entry {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Paper {
-    #[default]
-    A4,
-    Letter,
-}
-
-impl Paper {
-    pub const ALL: [Paper; 2] = [Paper::A4, Paper::Letter];
-
-    /// Width and height in millimetres, portrait.
-    pub fn size_mm(self) -> (f32, f32) {
-        match self {
-            Paper::A4 => (210., 297.),
-            Paper::Letter => (215.9, 279.4),
-        }
-    }
-
-    /// As written in the file and in file names: `a4`, `letter`.
-    pub fn key(self) -> &'static str {
-        match self {
-            Paper::A4 => "a4",
-            Paper::Letter => "letter",
-        }
-    }
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Paper::A4 => "A4",
-            Paper::Letter => "US Letter",
-        }
-    }
-
-    pub fn parse(text: &str) -> Option<Paper> {
-        match text.trim().to_ascii_lowercase().as_str() {
-            "a4" => Some(Paper::A4),
-            "letter" | "us-letter" | "us letter" | "usletter" => Some(Paper::Letter),
-            _ => None,
-        }
-    }
-}
+pub use crate::print_run::Paper;
 
 /// The `[print]` table.
 #[derive(Clone, Debug, PartialEq)]
@@ -169,9 +129,20 @@ impl Default for PrintSettings {
     }
 }
 
-/// The most bleed or gap the settings take, in millimetres.
-pub const MAX_BLEED_MM: f32 = 5.;
-pub const MAX_GAP_MM: f32 = 10.;
+pub use crate::print_run::{MAX_BLEED_MM, MAX_GAP_MM};
+
+impl PrintSettings {
+    /// The settings a print run's `[print]` has: how, not what.
+    pub fn sheet(&self) -> crate::print_run::PrintSettings {
+        crate::print_run::PrintSettings {
+            paper: self.paper,
+            bleed_mm: self.bleed_mm,
+            crop_marks: self.crop_marks,
+            gap_mm: self.gap_mm,
+            backs: self.backs,
+        }
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Warning {

@@ -125,7 +125,7 @@ impl CardTab {
         let packs_mode = print.order == PrintOrder::Packs;
         let page_label = |number: usize, what: &str, page: usize| {
             // In packs, which packs the page holds, as the PDF's footer says.
-            let packs = match print::places::packs_on_page(&places, page) {
+            let packs = match print::places::groups_on_page(&places, page) {
                 Some((first, last)) if first == last => format!(" · pack {}", first + 1),
                 Some((first, last)) => format!(" · packs {}–{}", first + 1, last + 1),
                 None => String::new(),
@@ -149,7 +149,9 @@ impl CardTab {
                                 slot,
                                 places[slot],
                                 // The first card of a pack carries its label.
-                                places[slot].pack.filter(|_| slot == 0 || places[slot - 1].pack != places[slot].pack),
+                                places[slot]
+                                    .group
+                                    .filter(|_| slot == 0 || places[slot - 1].group != places[slot].group),
                                 width,
                                 height,
                                 gap,
@@ -468,12 +470,12 @@ impl CardTab {
                                 .text_color(colors.text)
                                 .child(name.clone()),
                         )
-                        .when_some(place.pack, |el, pack| {
+                        .when_some(place.group, |el, pack| {
                             el.child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_muted).child(
                                 format!("Pack {}{}", pack + 1, if place.foil { " · foil wildcard" } else { "" }),
                             ))
                         })
-                        .when(place.pack.is_none(), |el| {
+                        .when(place.group.is_none(), |el| {
                             el.child(
                                 div()
                                     .flex()

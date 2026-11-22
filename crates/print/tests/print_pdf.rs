@@ -1,8 +1,8 @@
-//! Writes PDFs for a three-card set and checks their pages.
+//! Writes PDFs of print runs for a three-card set and checks their pages.
 
 use std::path::Path;
 
-use card::pickorder::{Paper, PrintSettings};
+use card::print_run::{self, Paper, PrintSettings};
 
 /// `/Type /Page` objects (not `/Pages`) in the PDF.
 fn page_count(pdf: &[u8]) -> usize {
@@ -29,18 +29,38 @@ fn fixture_in(root: &Path, cards: &str) {
     }
 }
 
+/// Writes `print/<stem>.toml` and generates it.
+fn run(root: &Path, stem: &str, text: &str) {
+    std::fs::create_dir_all(root.join("print")).unwrap();
+    let path = print_run::path(root, stem);
+    std::fs::write(&path, text).unwrap();
+    print_run::generate::generate_file(root, &path).unwrap();
+}
+
+/// Writes `print/<stem>.toml` with a generated print of `lines` as is.
+fn run_as(root: &Path, stem: &str, recipe: &str, lines: &[&str]) {
+    std::fs::create_dir_all(root.join("print")).unwrap();
+    let hash = print_run::recipe_hash(recipe).unwrap();
+    let cards: Vec<String> = lines.iter().map(|l| format!("  \"{l}\",\n")).collect();
+    let text = format!(
+        "{recipe}\n[generated]\nrecipe = \"{hash}\"\nedited = false\n\n[[generated.group]]\nlabel = \"All\"\ncards = [\n{}]\n",
+        cards.concat()
+    );
+    std::fs::write(print_run::path(root, stem), text).unwrap();
+}
+
 #[test]
-fn prints_the_default_order_and_the_file_order() {
+fn prints_a_run_in_its_generated_order() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     fixture(root);
 
-    // No pickorder.toml: 3 cards × 4 = 12, two A4 pages.
-    let plan = print::plan(root, None).unwrap();
-    assert!(!plan.from_file);
+    // A playset: 3 cards × 4 = 12, two A4 pages.
+    run(root, "playset", "kind = \"playset\"\n");
+    let plan = print::plan(root, "playset", None).unwrap();
     assert_eq!((plan.total(), plan.pages()), (12, 2));
-    let out = print::default_out(root, &plan.set, &plan.settings);
-    assert!(out.ends_with("export/print/FIX-a4.pdf"));
+    let out = plan.default_out();
+    assert!(out.ends_with("export/print/FIX-playset-a4.pdf"), "{out:?}");
     let written = print::write_pdf(&plan, &out).unwrap();
     let bytes = std::fs::read(&out).unwrap();
     assert!(bytes.starts_with(b"%PDF-"));
@@ -49,15 +69,13 @@ fn prints_the_default_order_and_the_file_order() {
     // One image per card, however many copies.
     assert_eq!(bytes.windows(9).filter(|w| w == b"/DCTDecod").count(), 3);
 
-    // The file's order and counts, with a missing card skipped and backs.
-    std::fs::write(
-        root.join("pickorder.toml"),
-        "cards = [\"9 think\", \"1 gone\", \"0 growth\", \"1 bolt\"]\n\n[print]\npaper = \"letter\"\nbleed_mm = 3\nbacks = true\n",
-    )
-    .unwrap();
+    // The generated lines as written, a missing card skipped, with backs.
+    let recipe = "kind = \"proxies\"\n\n[print]\npaper = \"letter\"\nbleed_mm = 3\nbacks = true\n";
+    run_as(root, "list", recipe, &["9 think", "gone", "bolt"]);
     image::RgbImage::from_pixel(60, 84, image::Rgb([90, 60, 30])).save(root.join("back.png")).unwrap();
-    let plan = print::plan(root, None).unwrap();
-    assert_eq!(plan.slots(), [0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
+    let plan = print::plan(root, "list", None).unwrap();
+    let cards: Vec<usize> = plan.copies.iter().map(|c| c.card).collect();
+    assert_eq!(cards, [0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
     assert_eq!(plan.skipped.len(), 1, "{:?}", plan.skipped);
     assert!(plan.summary().contains("10 cards (2 different) on 4 US Letter pages"), "{}", plan.summary());
     let out = dir.path().join("letter.pdf");
@@ -66,8 +84,51 @@ fn prints_the_default_order_and_the_file_order() {
 
     // Settings passed in win over the file's.
     let settings = PrintSettings { paper: Paper::A4, backs: false, ..Default::default() };
-    let plan = print::plan(root, Some(settings)).unwrap();
+    let plan = print::plan(root, "list", Some(settings)).unwrap();
     assert_eq!((plan.pages(), plan.back.is_none()), (2, true));
+    // Not generated: nothing to print, and a warning saying so.
+    std::fs::write(print_run::path(root, "new"), "kind = \"playset\"\n").unwrap();
+    let plan = print::plan(root, "new", None).unwrap();
+    assert_eq!(plan.total(), 0);
+    assert!(plan.warnings[0].contains("Not generated"));
+}
+
+#[test]
+fn boosters_print_one_after_another_named_in_the_footer() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fixture_in(root, "card");
+    for i in 0..20 {
+        let rarity = ["common", "common", "uncommon", "rare"][i % 4];
+        std::fs::write(
+            root.join(format!("card/c{i:02}.toml")),
+            format!("name = \"C{i}\"\ntype_line = \"Instant\"\nrarity = \"{rarity}\"\n"),
+        )
+        .unwrap();
+    }
+    run(root, "night", "name = \"Night\"\nkind = \"play-booster\"\nseed = 3\n[booster]\ncount = 3\n");
+    let plan = print::plan(root, "night", None).unwrap();
+    assert!(plan.boosters);
+    assert_eq!(plan.groups, ["Booster 1", "Booster 2", "Booster 3"]);
+    assert_eq!(plan.total(), 42);
+    let places = plan.places();
+    assert_eq!(print::places::group_starts(&places), vec![vec![(0, 0)], vec![(1, 5)], vec![], vec![(2, 1)], vec![]]);
+    assert!(plan.default_out().ends_with("export/print/FIX-night-a4.pdf"));
+    let out = root.join("night.pdf");
+    print::write_pdf(&plan, &out).unwrap();
+    let bytes = std::fs::read(&out).unwrap();
+    assert_eq!(page_count(&bytes), 5);
+    // The footers, as the hex strings Helvetica's text is written in.
+    let hex: String = "Night \u{b7} page 2 of 5 \u{b7} boosters 1\u{2013}2 (2 from card 6)"
+        .chars()
+        .map(|ch| match ch {
+            '\u{2013}' => 0x96,
+            ch => ch as u32 as u8,
+        })
+        .map(|b| format!("{b:02X}"))
+        .collect();
+    let text = String::from_utf8_lossy(&bytes).to_uppercase();
+    assert!(text.contains(&hex), "no footer");
 }
 
 #[test]
@@ -84,56 +145,25 @@ fn copies_cycle_through_the_printed_art_versions() {
     let bolt = root.join("card/bolt.toml");
     let text = std::fs::read_to_string(&bolt).unwrap();
     std::fs::write(&bolt, format!("{text}printed_art = [1, 3]\n")).unwrap();
-    std::fs::write(root.join("pickorder.toml"), "cards = [\"4 bolt\", \"1 think\"]\n").unwrap();
+    run(root, "bolts", "kind = \"proxies\"\n[proxies]\ncards = [\"4 bolt\", \"think\"]\n");
 
-    let plan = print::plan(root, None).unwrap();
+    let plan = print::plan(root, "bolts", None).unwrap();
     assert_eq!(plan.cards[0].arts, [["card art/bolt.png", "card art/Bolt—3.png"]]);
-    let arts: Vec<_> = plan.slot_arts().into_iter().map(|(card, art)| (card, art.map(str::to_string))).collect();
+    let arts: Vec<_> = plan.copies.iter().map(|c| (c.card, c.arts[0].clone())).collect();
     let (v1, v3) = (Some("card art/bolt.png".to_string()), Some("card art/Bolt—3.png".to_string()));
-    assert_eq!(arts, [(0, v1.clone()), (0, v3.clone()), (0, v1), (0, v3), (1, None)]);
+    assert_eq!(arts, [(0, v1.clone()), (0, v3.clone()), (0, v1.clone()), (0, v3.clone()), (1, None)]);
     let (images, slots) = plan.images();
     assert_eq!((images.len(), slots), (3, vec![0, 1, 0, 1, 2]));
     let out = root.join("bolts.pdf");
     print::write_pdf(&plan, &out).unwrap();
     let bytes = std::fs::read(&out).unwrap();
     assert_eq!(bytes.windows(9).filter(|w| w == b"/DCTDecod").count(), 3, "one image per card and art");
-}
 
-#[test]
-fn print_sheets_shuffle_by_the_seed_and_keep_the_art_cycling() {
-    let dir = tempfile::tempdir().unwrap();
-    let root = dir.path();
-    fixture(root);
-    std::fs::create_dir(root.join("art")).unwrap();
-    for (file, rgb) in [("bolt.png", [200, 30, 30]), ("Bolt – 2.png", [30, 200, 30])] {
-        image::RgbImage::from_pixel(40, 30, image::Rgb(rgb)).save(root.join("art").join(file)).unwrap();
-    }
-    let bolt = root.join("cards/bolt.toml");
-    let text = std::fs::read_to_string(&bolt).unwrap();
-    std::fs::write(&bolt, format!("{text}printed_art = [1, 2]\n")).unwrap();
-    let order = |seed: u64| {
-        format!("cards = [\"4 bolt\", \"3 think\", \"2 growth\"]\n\n[print]\norder = \"sheets\"\nseed = {seed}\n")
-    };
-    std::fs::write(root.join("pickorder.toml"), order(11)).unwrap();
-    let plan = print::plan(root, None).unwrap();
-    let slots = plan.slots();
-    assert_eq!(slots, print::plan(root, None).unwrap().slots(), "same seed, same order");
-    for (card, count) in [(0, 4), (1, 3), (2, 2)] {
-        assert_eq!(slots.iter().filter(|&&s| s == card).count(), count);
-    }
-    assert!(slots.windows(2).all(|w| w[0] != w[1]), "{slots:?}");
-    assert!(plan.summary().contains("print-sheet order (seed 11)"), "{}", plan.summary());
-    // Bolt's copies still go v1, v2, v1, v2 wherever they land.
-    let bolts: Vec<_> =
-        plan.slot_arts().into_iter().filter(|(card, _)| *card == 0).map(|(_, art)| art.unwrap().to_string()).collect();
-    assert_eq!(bolts, ["art/bolt.png", "art/Bolt – 2.png", "art/bolt.png", "art/Bolt – 2.png"]);
-    let seeds: std::collections::HashSet<Vec<usize>> = (0..20)
-        .map(|seed| {
-            std::fs::write(root.join("pickorder.toml"), order(seed)).unwrap();
-            print::plan(root, None).unwrap().slots()
-        })
-        .collect();
-    assert!(seeds.len() > 1, "other seeds, other orders");
+    // A version named per copy prints that version, any version on disk.
+    run_as(root, "pick", "kind = \"proxies\"\n", &["bolt v2", "bolt v3", "bolt"]);
+    let plan = print::plan(root, "pick", None).unwrap();
+    let arts: Vec<_> = plan.copies.iter().map(|c| c.arts[0].clone().unwrap()).collect();
+    assert_eq!(arts, ["card art/Bolt – 2.png", "card art/Bolt—3.png", "card art/bolt.png"]);
 }
 
 #[test]
@@ -146,10 +176,10 @@ fn prints_a_double_faced_cards_back_after_it_or_behind_it() {
         "name = \"Delver\"\nlayout = \"transform\"\nmana_cost = \"{U}\"\ntype_line = \"Creature\"\npower = 1\ntoughness = 1\n\n[[faces]]\nname = \"Aberration\"\ntype_line = \"Creature\"\npower = 3\ntoughness = 2\n",
     )
     .unwrap();
-    std::fs::write(root.join("pickorder.toml"), "cards = [\"2 delver\", \"1 bolt\"]\n").unwrap();
+    run_as(root, "dfc", "kind = \"proxies\"\n", &["2 delver", "bolt"]);
 
     // No backs: each copy's back is a card of its own, right after it.
-    let plan = print::plan(root, None).unwrap();
+    let plan = print::plan(root, "dfc", None).unwrap();
     assert_eq!(plan.total(), 5);
     let sides: Vec<_> = plan.printed().into_iter().map(|(card, _, side)| (card, side)).collect();
     assert_eq!(sides, [(0, 0), (0, 1), (0, 0), (0, 1), (1, 0)]);
@@ -159,9 +189,8 @@ fn prints_a_double_faced_cards_back_after_it_or_behind_it() {
 
     // Duplex backs: the back goes behind its front.
     image::RgbaImage::from_pixel(63, 88, image::Rgba([20, 20, 120, 255])).save(root.join("back.png")).unwrap();
-    std::fs::write(root.join("pickorder.toml"), "cards = [\"2 delver\", \"1 bolt\"]\n\n[print]\nbacks = true\n")
-        .unwrap();
-    let plan = print::plan(root, None).unwrap();
+    run_as(root, "dfc", "kind = \"proxies\"\n[print]\nbacks = true\n", &["2 delver", "bolt"]);
+    let plan = print::plan(root, "dfc", None).unwrap();
     assert!(plan.duplex(), "{:?}", plan.warnings);
     assert_eq!((plan.total(), plan.pages()), (3, 2));
     let (images, slots) = plan.images();
@@ -189,16 +218,17 @@ fn a_back_faces_copies_cycle_through_its_own_printed_art() {
         "name = \"Delver\"\nlayout = \"transform\"\n\n[[faces]]\nname = \"Aberration\"\nprinted_art = [1, 2]\n",
     )
     .unwrap();
-    std::fs::write(root.join("pickorder.toml"), "cards = [\"2 delver\"]\n").unwrap();
-    let plan = print::plan(root, None).unwrap();
+    run_as(root, "dfc", "kind = \"proxies\"\n", &["2 delver"]);
+    let plan = print::plan(root, "dfc", None).unwrap();
     let backs: Vec<_> = plan.printed().into_iter().filter(|image| image.2 == 1).map(|image| image.1).collect();
     assert_eq!(backs, [Some("art/aberration.png"), Some("art/aberration-2.png")]);
 
-    // Behind their fronts with duplex backs, still cycling.
+    // Behind their fronts with duplex backs, still cycling; a back version
+    // named per copy (`v/2`) wins.
     image::RgbaImage::from_pixel(63, 88, image::Rgba([20, 20, 120, 255])).save(root.join("back.png")).unwrap();
-    std::fs::write(root.join("pickorder.toml"), "cards = [\"2 delver\"]\n\n[print]\nbacks = true\n").unwrap();
-    let plan = print::plan(root, None).unwrap();
+    run_as(root, "dfc", "kind = \"proxies\"\n[print]\nbacks = true\n", &["2 delver", "delver v/2"]);
+    let plan = print::plan(root, "dfc", None).unwrap();
     let (images, _) = plan.images();
     let behind: Vec<_> = plan.back_images(&images).into_iter().map(|ix| images[ix.unwrap()].1).collect();
-    assert_eq!(behind, [Some("art/aberration.png"), Some("art/aberration-2.png")]);
+    assert_eq!(behind, [Some("art/aberration.png"), Some("art/aberration-2.png"), Some("art/aberration-2.png")]);
 }

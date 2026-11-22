@@ -97,7 +97,7 @@ impl Workspace {
     pub(super) fn print(&mut self, _: &Print, window: &mut Window, cx: &mut Context<Self>) {
         self.write_all(cx);
         let root = self.root(cx);
-        let plan = match print::plan(&root, None) {
+        let plan = match print::plan_pick_order(&root, None) {
             Ok(plan) => plan,
             Err(err) => {
                 self.notice = Some(format!("Can't print: {err:#}").into());
@@ -110,7 +110,7 @@ impl Workspace {
             cx.notify();
             return;
         }
-        let out = print::default_out(&root, &plan.set, &plan.settings);
+        let out = plan.default_out();
         let shown = out.strip_prefix(&root).unwrap_or(&out).display().to_string();
         let detail =
             format!("{}\n\nWrites {shown} and opens it in Preview; print it at 100% (actual size).", plan.summary());

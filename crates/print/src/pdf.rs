@@ -59,8 +59,9 @@ pub(crate) fn write(plan: &Plan, sheet: &Sheet, images: &[Jpeg], back: Option<&V
     let (all, slots) = plan.images();
     // With duplex backs, a double-faced card's back behind its front.
     let backs = plan.back_images(&all);
-    // Which packs each page holds, for the footer.
+    // Which boosters each page holds, for the footer.
     let places = plan.places();
+    let starts = crate::places::group_starts(&places);
     let fronts = crate::layout::pages(&slots);
     let total_pages = plan.pages();
     let (page_w, page_h) = (mm_to_pt(sheet.page_w), mm_to_pt(sheet.page_h));
@@ -125,8 +126,8 @@ pub(crate) fn write(plan: &Plan, sheet: &Sheet, images: &[Jpeg], back: Option<&V
                 content.stroke();
                 content.restore_state();
             }
-            let packs = crate::places::packs_on_page(&places, page_ix);
-            let footer = footer(plan, page_no, total_pages, side == 1, packs);
+            let groups = crate::places::groups_on_page(&places, page_ix);
+            let footer = footer(plan, page_no, total_pages, side == 1, groups, &starts[page_ix]);
             let x = (page_w - text_width(&footer) * FOOTER_PT) / 2.;
             content.begin_text();
             content.set_fill_gray(0.35);
@@ -166,7 +167,8 @@ pub(crate) fn write(plan: &Plan, sheet: &Sheet, images: &[Jpeg], back: Option<&V
         write_jpeg(&mut pdf, id, data, image.width(), image.height());
     }
     let mut info = pdf.document_info(ids.next());
-    info.title(pdf_writer::TextStr(&format!("{} — print sheets", display_name(plan))));
+    let title = if plan.title.is_empty() { "print".to_string() } else { plan.title.clone() };
+    info.title(pdf_writer::TextStr(&format!("{} — {title}", display_name(plan))));
     info.creator(pdf_writer::TextStr("MTG AI Set Creator"));
     info.finish();
     Ok(pdf.finish())
@@ -190,20 +192,41 @@ fn display_name(plan: &Plan) -> String {
     }
 }
 
-/// `Sample Set (SMP) · page 2 of 8 · A4`, the name cut short so it stays
-/// between the middle column's crop marks; in packs, `· packs 1–2` too.
-fn footer(plan: &Plan, page: usize, pages: usize, back: bool, packs: Option<(usize, usize)>) -> String {
-    let mut name = display_name(plan);
-    if name.chars().count() > 32 {
-        name = name.chars().take(31).collect::<String>() + "…";
-    }
+/// `Sample Set (SMP) · Draft night · page 2 of 8 · A4`, the names cut
+/// short so it stays between the middle column's crop marks; in a booster
+/// run the boosters on the page and where those starting mid-page start:
+/// `· boosters 2–3 (3 from card 6)`.
+fn footer(
+    plan: &Plan,
+    page: usize,
+    pages: usize,
+    back: bool,
+    groups: Option<(usize, usize)>,
+    starts: &[(usize, usize)],
+) -> String {
+    let cut = |name: String, max: usize| {
+        if name.chars().count() > max { name.chars().take(max - 1).collect::<String>() + "…" } else { name }
+    };
+    let name = cut(display_name(plan), 28);
     let code = plan.set.code.trim();
     let code = if code.is_empty() { String::new() } else { format!(" ({code})") };
+    let run = if plan.title.is_empty() { String::new() } else { format!(" · {}", cut(plan.title.clone(), 24)) };
     let side = if back { " backs" } else { "" };
-    let packs = match packs {
-        Some((first, last)) if first == last => format!(" · pack {}", first + 1),
-        Some((first, last)) => format!(" · packs {}–{}", first + 1, last + 1),
+    let boosters = match groups {
+        Some((first, last)) => {
+            let range = if first == last {
+                format!(" · booster {}", first + 1)
+            } else {
+                format!(" · boosters {}–{}", first + 1, last + 1)
+            };
+            let mid: Vec<String> = starts
+                .iter()
+                .filter(|(_, slot)| *slot > 0)
+                .map(|(g, slot)| format!("{} from card {}", g + 1, slot + 1))
+                .collect();
+            if mid.is_empty() { range } else { format!("{range} ({})", mid.join(", ")) }
+        }
         None => String::new(),
     };
-    format!("{name}{code} · page {page} of {pages}{side}{packs} · {}", plan.settings.paper.label())
+    format!("{name}{code}{run} · page {page} of {pages}{side}{boosters} · {}", plan.settings.paper.label())
 }

@@ -64,7 +64,7 @@ impl PickState {
         let items: Vec<(u32, Option<&Card>)> =
             self.order.entries.iter().map(|entry| (entry.count, self.cards.get(&entry.card))).collect();
         let print = &self.order.print;
-        print::places::places(&items, print, self.duplex())
+        print::places::legacy_places(&items, print, self.duplex())
     }
 
     /// What the PDF will print: copies, backs and pages.
