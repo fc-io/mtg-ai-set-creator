@@ -15,6 +15,7 @@ mod goals;
 mod grid;
 mod header;
 mod panels;
+mod runs;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -48,9 +49,11 @@ pub enum OverviewEvent {
     FillGaps,
     /// Generate art for every card without any (after a confirmation).
     MissingArt,
-    /// Open the Pick Order tab (creating `pickorder.toml` if need be).
-    PickOrder,
-    /// Write the print PDF.
+    /// Open this print run's tab.
+    OpenRun(PathBuf),
+    /// New Print Run….
+    NewPrintRun,
+    /// Print… (a run's PDF).
     Print,
     /// Change the set's goals in `set.toml`; the goals as they are now.
     Goals(card::targets_edit::GoalEdit, Box<card::targets::Resolved>),
@@ -87,6 +90,8 @@ pub struct SetOverview {
     cards: HashMap<PathBuf, Cached>,
     /// `cards`' paths in collector-number order.
     order: Vec<PathBuf>,
+    /// The set's print runs ([`runs`]).
+    runs: Vec<runs::RunSummary>,
     /// The set against its targets, kept in step with `cards`.
     report: Report,
     stats: SetStats,
@@ -161,6 +166,7 @@ impl SetOverview {
             path,
             cards: HashMap::new(),
             order: Vec::new(),
+            runs: runs::read_runs(&root),
             report,
             stats: SetStats::default(),
             loaded: false,
@@ -206,6 +212,14 @@ impl SetOverview {
         let cards_dir = card::folders::cards_dir(&root);
         let art_dir = card::folders::art_dir(&root);
         let mut changed = Vec::new();
+        let runs_dir = card::print_run::dir(&root);
+        if paths.iter().any(|path| path.starts_with(&runs_dir) || *path == root) {
+            let runs = runs::read_runs(&root);
+            if runs != self.runs {
+                self.runs = runs;
+                cx.notify();
+            }
+        }
         for path in paths {
             // Art matches cards by name: an image added, renamed or removed
             // can change any card's art lints.

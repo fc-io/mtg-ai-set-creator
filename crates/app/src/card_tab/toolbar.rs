@@ -1,5 +1,5 @@
 //! The card tab's toolbar: the view switcher (Preview, TOML, History; the
-//! Pick Order tab's List and Print preview), the flip, zoom and sidebar
+//! Print Run tab's List and Preview), the flip, zoom and sidebar
 //! buttons, and the file's problems.
 
 use gpui_kit::component::tooltip::Tooltip;
@@ -104,14 +104,10 @@ impl CardTab {
 
     pub(super) fn render_toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
-        let fit = ToolbarFit::for_width(self.width(), self.is_pick_order());
+        let fit = ToolbarFit::for_width(self.width(), self.is_run());
         let views = vec![
-            (
-                if self.is_pick_order() { "List" } else { "Preview" },
-                CardView::Preview,
-                self.is_card() || self.is_pick_order(),
-            ),
-            ("Print preview", CardView::Sheet, self.is_pick_order()),
+            (if self.is_run() { "List" } else { "Preview" }, CardView::Preview, self.is_card() || self.is_run()),
+            ("Preview", CardView::Sheet, self.is_run()),
             (
                 if self.path.extension().is_some_and(|ext| ext == "toml") { "TOML" } else { "Text" },
                 CardView::Toml,
@@ -176,7 +172,7 @@ impl CardTab {
                         .bg(colors.element_background)
                         .border_1()
                         .border_color(colors.border_variant)
-                        .children(views.iter().enumerate().filter(|(ix, _)| *ix != 1 || self.is_pick_order()).map(
+                        .children(views.iter().enumerate().filter(|(ix, _)| *ix != 1 || self.is_run()).map(
                             |(ix, &(label, view, enabled))| {
                                 segment(
                                     ["view-preview", "view-sheet", "view-toml", "view-history"][ix],

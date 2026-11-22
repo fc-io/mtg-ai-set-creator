@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use gpui_kit::*;
 
-use super::{CardTab, CardView, pick_preview, sidebar, zoom};
+use super::{CardTab, CardView, run_preview, sidebar, zoom};
 use crate::workspace::resize;
 
 /// The least room the preview keeps beside the sidebar: a 248 pt sidebar
@@ -31,11 +31,11 @@ pub enum ToolbarFit {
 }
 
 impl ToolbarFit {
-    /// The fit for a tab `width` wide; the Pick Order tab's views
-    /// (List, Print preview) take more room.
-    pub fn for_width(width: Pixels, pick_order: bool) -> Self {
-        let full = if pick_order { px(560.) } else { px(500.) };
-        let compact = if pick_order { px(400.) } else { px(330.) };
+    /// The fit for a tab `width` wide; the Print Run tab's views (List,
+    /// Preview) take more room.
+    pub fn for_width(width: Pixels, run: bool) -> Self {
+        let full = if run { px(560.) } else { px(500.) };
+        let compact = if run { px(400.) } else { px(330.) };
         if width <= px(0.) || width >= full {
             Self::Full
         } else if width >= compact {
@@ -125,16 +125,16 @@ impl CardTab {
     /// A card's width in the print preview, and whether the fit made it
     /// smaller than the zoom.
     pub(super) fn sheet_width(&self) -> (Pixels, bool) {
-        let gap_mm = self.pick.as_ref().map_or(0., |state| state.order.print.gap_mm);
-        let room = self.body().map(|room| pick_preview::fit_width(room.width, gap_mm));
-        zoom::shown(pick_preview::BASE_WIDTH, self.sheet_zoom, room)
+        let gap_mm = self.run.as_ref().map_or(0., |state| state.run.print.gap_mm);
+        let room = self.body().map(|room| run_preview::fit_width(room.width, gap_mm));
+        zoom::shown(run_preview::BASE_WIDTH, self.sheet_zoom, room)
     }
 
     /// What the view shows, as a fraction of 100%, and whether it is fitted.
     pub(super) fn shown_zoom(&self, cx: &App) -> (f32, bool) {
         if self.view == CardView::Sheet {
             let (width, fitted) = self.sheet_width();
-            (width / pick_preview::BASE_WIDTH, fitted)
+            (width / run_preview::BASE_WIDTH, fitted)
         } else {
             let (width, fitted) = self.preview_width(cx);
             (width / zoom::BASE_WIDTH, fitted)

@@ -160,8 +160,8 @@ mod tests {
             ["View: Zoom In", "Set: Print Sizing"]
         );
         assert_eq!(
-            ranked("print", &["Set: Pick Order (Print Preview)", "Set: Print…", "Card: Export as PNG"]),
-            ["Set: Print…", "Set: Pick Order (Print Preview)"]
+            ranked("print", &["Set: Open Print Run (Preview)", "Set: Print…", "Card: Export as PNG"]),
+            ["Set: Print…", "Set: Open Print Run (Preview)"]
         );
         assert!(score("sa", "Serra Angel") > score("sa", "Sol Ring Sacrifice"));
         assert!(score("sam", "Sample Set") > score("sam", "Some Arcane Magic"));

@@ -159,16 +159,6 @@ pub fn place(slot: usize) -> (usize, usize, usize) {
     (slot / PER_PAGE, on_page / COLUMNS, on_page % COLUMNS)
 }
 
-/// Where a card dropped on `slot` goes, as the item it lands before
-/// (for [`card::pickorder::move_before`]): on the left half of a copy,
-/// before that copy's item; on the right half, after it. Every copy of an
-/// item moves with it, so a drop anywhere on an item's copies means the
-/// item's start or end. `None` past the last slot.
-pub fn drop_before(slots: &[usize], slot: usize, right_half: bool) -> Option<usize> {
-    let item = *slots.get(slot)?;
-    Some(if right_half { item + 1 } else { item })
-}
-
 pub fn mm_to_pt(mm: f32) -> f32 {
     mm * 72. / 25.4
 }
@@ -286,24 +276,6 @@ mod tests {
             sheet.cards[5],
             Rect { x: sheet.cards[column].x, y: sheet.cards[row * COLUMNS].y, w: CARD_W, h: CARD_H }
         );
-    }
-
-    #[test]
-    fn a_drop_on_a_copy_lands_before_or_after_its_item() {
-        // Items 0 (2 copies), 2 (4) and 3 (3); item 1 isn't printed.
-        let slots = slots([2, 0, 4, 3]);
-        assert_eq!(drop_before(&slots, 0, false), Some(0));
-        assert_eq!(drop_before(&slots, 1, true), Some(1));
-        // Any copy of item 2: before it (2) or after it (3).
-        assert_eq!(drop_before(&slots, 3, false), Some(2));
-        assert_eq!(drop_before(&slots, 5, true), Some(3));
-        assert_eq!(drop_before(&slots, 8, true), Some(4));
-        assert_eq!(drop_before(&slots, 9, false), None);
-        // Dragging item 3 onto the left of item 0's second copy puts it first.
-        let mut entries: Vec<card::pickorder::Entry> =
-            ["a", "b", "c", "d"].iter().map(|c| card::pickorder::Entry::new(*c, 1)).collect();
-        assert!(card::pickorder::move_before(&mut entries, 3, drop_before(&slots, 1, false).unwrap()));
-        assert_eq!(entries[0].card, "d");
     }
 
     #[test]

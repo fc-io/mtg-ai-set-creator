@@ -392,14 +392,6 @@ impl SetOverview {
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::Renumber))),
                     )
                     .child(
-                        button("overview-pick-order", "Pick order")
-                            .on_click(cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::PickOrder))),
-                    )
-                    .child(
-                        button("overview-print", "Print…")
-                            .on_click(cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::Print))),
-                    )
-                    .child(
                         button("overview-edit-set", "Edit set.toml")
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::EditSet))),
                     ),
@@ -407,6 +399,7 @@ impl SetOverview {
             .when(!description.is_empty(), |el| {
                 el.child(div().text_size(theme::TEXT_UI_SIZE).text_color(colors.text_muted).child(description))
             })
+            .child(self.render_runs(cx))
             .child(goals_bar)
             .child(
                 div()

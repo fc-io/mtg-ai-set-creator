@@ -26,17 +26,19 @@ mod fit;
 mod history_view;
 mod lints;
 pub mod overlay;
-mod pick_header;
-mod pick_menu;
-mod pick_order;
-mod pick_preview;
 pub mod rotation;
+mod run_header;
+mod run_list;
+mod run_menu;
+mod run_preview;
+mod run_state;
 pub mod sidebar;
 mod toolbar;
 pub mod zoom;
 
 pub use art_versions::{ArtBackendName, PendingArt};
 pub use history_view::ago;
+pub use run_state::CardPick;
 pub use sidebar::CardCommand;
 
 /// How long after the last edit the file is written: forska's and Zed's
@@ -47,9 +49,9 @@ pub const PREVIEW_DELAY: Duration = Duration::from_millis(150);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CardView {
-    /// A card's preview; the Pick Order tab's List.
+    /// A card's preview; the Print Run tab's List.
     Preview,
-    /// The Pick Order tab's print preview.
+    /// The Print Run tab's Preview: the pages as they print.
     Sheet,
     Toml,
     /// The file's versions and their diffs ([`history_view`]).
@@ -98,14 +100,18 @@ pub struct CardTab {
     /// The art or part version (a path in the project) whose delete
     /// button was clicked, awaiting "Move to Archive", and its label.
     confirm_delete: Option<(String, SharedString)>,
-    /// `pickorder.toml`'s list, as last parsed ([`pick_order`]).
-    pick: Option<pick_order::PickState>,
-    /// The limited default awaiting "Replace list" in the Pick Order tab.
-    limited_confirm: Option<card::pickorder::limited::LimitedSummary>,
-    /// Play Booster packs awaiting "Print as packs", and how many.
-    packs_confirm: Option<u32>,
-    /// The print preview's hover and drag ([`pick_preview`]).
-    sheet: pick_preview::SheetState,
+    /// A print run as last parsed ([`run_state`]).
+    run: Option<run_state::RunState>,
+    /// What the last Generate couldn't do (no basic lands, …).
+    run_notes: Vec<String>,
+    /// The warnings strip shows a booster run's unused cards.
+    unused_open: bool,
+    /// The List's collapsed groups.
+    collapsed: std::collections::HashSet<usize>,
+    /// The group "Add a card…" adds to.
+    add_target: usize,
+    /// The Print Run tab's Preview: hover and drag ([`run_preview`]).
+    sheet: run_preview::SheetState,
     /// The print preview's zoom, 1.0 at 100%.
     sheet_zoom: f32,
     /// The file's versions in the set's history ([`history_view`]).
@@ -149,9 +155,8 @@ impl CardTab {
             cx.subscribe_in(&editor, window, Self::handle_editor_event),
             cx.observe(&project, |_, _, cx| cx.notify()),
         ];
-        // Cards and the pick order open on their own view, other TOML as TOML.
-        let is_card =
-            project::is_card_file(&path) || path.file_name().is_some_and(|name| name == card::pickorder::FILE);
+        // Cards and print runs open on their own view, other TOML as TOML.
+        let is_card = project::is_card_file(&path) || card::print_run::is_run_file(&path);
         let mut tab = Self {
             path,
             project,
@@ -169,9 +174,11 @@ impl CardTab {
             pending_art: Vec::new(),
             parts: Default::default(),
             confirm_delete: None,
-            pick: None,
-            limited_confirm: None,
-            packs_confirm: None,
+            run: None,
+            run_notes: Vec::new(),
+            unused_open: false,
+            collapsed: Default::default(),
+            add_target: 0,
             sheet: Default::default(),
             sheet_zoom: 1.,
             history: Default::default(),
@@ -237,8 +244,11 @@ impl CardTab {
 
     /// The tab's title: the card's name, or the file's name.
     pub fn title(&self) -> SharedString {
-        if self.is_pick_order() {
-            return "Pick Order".into();
+        if self.is_run() {
+            return match self.run.as_ref().map(|s| s.run.recipe.name.clone()).filter(|n| !n.is_empty()) {
+                Some(name) => name.into(),
+                None => self.path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default().into(),
+            };
         }
         match &self.card {
             Some(card) if !card.name.is_empty() => card.name.clone().into(),
@@ -247,12 +257,12 @@ impl CardTab {
     }
 
     /// Switches between the preview and the TOML (`set.toml` has no
-    /// preview); the Pick Order tab goes round List, Print preview, TOML.
+    /// preview); the Print Run tab goes round List, Preview, TOML.
     pub fn toggle_view(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let view = match self.view {
-            CardView::Preview if self.is_pick_order() => CardView::Sheet,
+            CardView::Preview if self.is_run() => CardView::Sheet,
             CardView::Preview | CardView::Sheet => CardView::Toml,
-            CardView::Toml | CardView::History if self.is_card() || self.is_pick_order() => CardView::Preview,
+            CardView::Toml | CardView::History if self.is_card() || self.is_run() => CardView::Preview,
             CardView::Toml | CardView::History => CardView::Toml,
         };
         self.set_view(view, window, cx);
@@ -270,8 +280,8 @@ impl CardTab {
     }
 
     fn parse(&mut self, text: &str) {
-        if self.is_pick_order() {
-            self.parse_pick_order(text);
+        if self.is_run() {
+            self.parse_run(text);
             return;
         }
         if !self.is_card() {
@@ -359,10 +369,10 @@ impl CardTab {
     /// not yet written, which win. A file gone shows as deleted; when it
     /// comes back, the tab follows it again.
     pub fn reload_from_disk(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.is_pick_order() {
-            // The cards it lists may have changed.
+        if self.is_run() {
+            // The cards it prints may have changed.
             let text = self.text(cx);
-            self.parse_pick_order(&text);
+            self.parse_run(&text);
             cx.notify();
         }
         let text = match std::fs::read_to_string(&self.path) {
@@ -653,9 +663,9 @@ impl Focusable for CardTab {
 impl Render for CardTab {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let content = match self.view {
-            CardView::Preview if self.is_pick_order() => self.render_pick_order(window, cx),
+            CardView::Preview if self.is_run() => self.render_run_list(window, cx),
             CardView::Preview => self.render_preview(window, cx),
-            CardView::Sheet => self.render_pick_preview(window, cx),
+            CardView::Sheet => self.render_run_preview(window, cx),
             CardView::Toml => render_code_editor(&self.editor, self.read_only, cx).into_any_element(),
             CardView::History => self.render_history_view(cx),
         };

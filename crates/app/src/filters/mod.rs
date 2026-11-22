@@ -3,8 +3,8 @@
 //! made by the workspace and kept in `.mtg/session.toml` (`[filter]`), with
 //! the search box's text beside it (never kept). The Filters tab
 //! ([`FiltersView`], opened from the funnel in the search box) changes it;
-//! [`view`] draws it. The pick order and printing never filter: they are
-//! the whole set.
+//! [`view`] draws it. Print runs and printing never filter: they draw
+//! from the whole set.
 
 mod view;
 

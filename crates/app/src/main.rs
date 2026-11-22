@@ -6,7 +6,9 @@
 //! `mtg-ai-set-creator export-cockatrice <set-dir> [out.xml]` writes a
 //! Cockatrice card database, `mtg-ai-set-creator render <set-dir>` the
 //! card images (and the database pointing at them), `mtg-ai-set-creator
-//! print <set-dir>` the print PDF in pick order ([`print_cli`]),
+//! print <set-dir> [<run>]` a print run's PDF ([`print_cli`]),
+//! `mtg-ai-set-creator run <set-dir> list | new | generate | check` print
+//! runs ([`run_cli`]),
 //! `mtg-ai-set-creator generate-art <set-dir> <card.toml> [n]` new versions
 //! of a card's art and `generate-art <set-dir> --missing` art for every card
 //! without any ([`art_cli`]), `mtg-ai-set-creator init <dir> [--name <name>] [--code <code>]` a new
@@ -28,11 +30,11 @@ mod icons;
 mod live_image;
 mod menus;
 mod palette;
-mod pickorder_cli;
 mod print_cli;
 mod project;
 mod recent;
 mod render;
+mod run_cli;
 #[cfg(feature = "screenshot")]
 mod screenshot;
 mod set_overview;
@@ -58,13 +60,9 @@ fn project_root() -> PathBuf {
         let sample = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");
         if sample.exists() { sample } else { PathBuf::from("examples/sample-set") }
     });
-    // A new set (no card folder yet) starts with its pick order.
-    let cards_dir = card::folders::cards_dir(&root);
-    let new_set = !cards_dir.exists();
-    std::fs::create_dir_all(&cards_dir).ok();
-    if new_set {
-        card::pickorder::create(&root).ok();
-    }
+    // A new set starts with its card folder (and no print run until
+    // Print… asks for one).
+    std::fs::create_dir_all(card::folders::cards_dir(&root)).ok();
     root.canonicalize().unwrap_or(root)
 }
 
@@ -75,7 +73,7 @@ fn run_subcommand() -> bool {
         "usage: mtg-ai-set-creator [{} | {}",
         "<set-dir> | init <dir> [--name <name>] [--code <code>] | export-cockatrice <set-dir> [out.xml] | render <set-dir>",
         print_cli::USAGE
-    ) + &format!(" | {} | {}]", pickorder_cli::USAGE, art_cli::USAGE);
+    ) + &format!(" | {} | {}]", run_cli::USAGE, art_cli::USAGE);
     match args.first().map(String::as_str) {
         Some("init") => {
             let Some(dir) = args.get(1) else {
@@ -131,8 +129,8 @@ fn run_subcommand() -> bool {
             print_cli::run(&args[1..]);
             true
         }
-        Some("pickorder") => {
-            pickorder_cli::run(&args[1..]);
+        Some("run") => {
+            run_cli::run(&args[1..]);
             true
         }
         Some("generate-art") => {

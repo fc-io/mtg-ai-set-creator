@@ -70,7 +70,7 @@ impl Kind {
 }
 
 /// A file the deletion changed (a card whose `art`, `printed_art` or
-/// `[parts]` named the deleted file, or `pickorder.toml`), as it was
+/// `[parts]` named the deleted file, or a print run in `print/`), as it was
 /// before and after.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Fixup {
@@ -259,7 +259,7 @@ impl Archive {
             .fixups
             .iter()
             .filter_map(|fixup| {
-                // A renamed card's pick order item is appended as for a new card.
+                // A card restored under another name isn't put back into print runs.
                 if rename.is_some() && entry.kind == Kind::Card {
                     return None;
                 }

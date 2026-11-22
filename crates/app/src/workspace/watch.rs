@@ -134,7 +134,6 @@ impl Workspace {
                 | TabItem::Filters(_) => {}
             }
         }
-        self.sync_pick_order(window, cx);
         self.refresh_entries_from(cx);
         self.sync_filter_facts(cx);
         cx.notify();

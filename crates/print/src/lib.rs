@@ -11,7 +11,6 @@
 
 pub mod bleed;
 pub mod layout;
-mod legacy;
 mod pdf;
 pub mod places;
 
@@ -21,8 +20,6 @@ use std::path::{Path, PathBuf};
 use card::art_versions::ArtVersion;
 use card::print_run::{self, Extra, PrintSettings, Run};
 use card::{Card, SetMeta, project};
-
-pub use legacy::plan_pick_order;
 
 /// One different card printed.
 #[derive(Clone, Debug)]

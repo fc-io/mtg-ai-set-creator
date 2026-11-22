@@ -49,6 +49,12 @@ pub(super) enum PaletteKind {
     /// Indices into [`COMMANDS`].
     Commands(Vec<usize>),
     Files(Vec<PathBuf>),
+    /// Print… asking which run.
+    Runs(Vec<PathBuf>),
+    /// New Print Run… asking which kind.
+    NewRun(Vec<card::print_run::Kind>),
+    /// A Print Run tab's card picker (Replace with…, Add a card…).
+    Cards(WeakEntity<CardTab>, crate::card_tab::CardPick, Vec<String>),
 }
 
 pub(super) struct OpenPalette {
@@ -117,7 +123,13 @@ impl Workspace {
         self.show_palette(view, PaletteKind::Files(paths), window, cx);
     }
 
-    fn show_palette(&mut self, view: Entity<Palette>, kind: PaletteKind, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn show_palette(
+        &mut self,
+        view: Entity<Palette>,
+        kind: PaletteKind,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.switcher = None;
         self._subscriptions.push(cx.subscribe_in(&view, window, |this, _, event: &PaletteEvent, window, cx| {
             let Some(open) = this.palette.take() else { return };
@@ -132,6 +144,13 @@ impl Workspace {
                         window.dispatch_action((command.action)(), cx);
                     }
                     PaletteKind::Files(paths) => this.open_path(paths[*ix].clone(), window, cx),
+                    PaletteKind::Runs(paths) => this.print_run(paths[*ix].clone(), window, cx),
+                    PaletteKind::NewRun(kinds) => this.create_run(kinds[*ix], window, cx),
+                    PaletteKind::Cards(tab, pick, names) => {
+                        if let Some(tab) = tab.upgrade() {
+                            tab.update(cx, |tab, cx| tab.pick_card(pick, &names[*ix], window, cx));
+                        }
+                    }
                 }
             }
             cx.notify();

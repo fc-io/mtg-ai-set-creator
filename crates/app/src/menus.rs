@@ -186,7 +186,8 @@ File
   Export Card Images
   ---
   Set Overview
-  Pick Order
+  New Print Run…
+  Open Print Run
   Print…
   ---
   Generate Art for Cards Without Art…

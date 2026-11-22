@@ -271,7 +271,7 @@ mod tests {
         std::fs::write(root.join("template/frames/u/frame.png"), "").unwrap();
         std::fs::write(root.join("template/template.toml"), "").unwrap();
         std::fs::write(root.join("set.toml"), "name = \"S\"").unwrap();
-        std::fs::write(root.join("pickorder.toml"), "").unwrap();
+        std::fs::write(root.join("notes.toml"), "").unwrap();
         dir
     }
 
@@ -351,7 +351,7 @@ mod tests {
                 "cards/serra_angel.toml",
                 "template/",
                 "template/template.toml",
-                "pickorder.toml",
+                "notes.toml",
                 "set.toml"
             ]
         );

@@ -143,7 +143,7 @@ impl Workspace {
                     }
                     self.notice = Some(format!("Renamed to {}", file_name(&to)).into());
                     let stem = |path: &Path| file_name(path).trim_end_matches(".toml").to_string();
-                    self.pick_order_renamed(&stem(&path), &stem(&to), window, cx);
+                    self.runs_renamed(&stem(&path), &stem(&to), window, cx);
                 }
                 Err(err) => self.notice = Some(format!("Couldn't rename: {err}").into()),
             }
@@ -154,26 +154,18 @@ impl Workspace {
     }
 
     /// Closes the card's tab and moves its file to the archive, taking it
-    /// out of the pick order (which restoring undoes); a history commit.
+    /// out of every print run (which restoring undoes); a history commit.
     pub(super) fn delete_card(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         self.write_all(cx);
         self.commit_history_now(None);
         let root = self.root(cx);
         let stem = file_name(&path).trim_end_matches(".toml").to_string();
         let name = self.current_text(&path, cx).and_then(|text| Card::from_toml(&text).ok()).map(|card| card.name);
-        let pick_path = card::pickorder::path(&root);
-        let fixups: Vec<card::archive::Fixup> = self
-            .current_text(&pick_path, cx)
-            .and_then(|before| {
-                let after = card::pickorder::remove(&before, &stem)?;
-                Some(card::archive::Fixup { file: card::pickorder::FILE.into(), before, after })
-            })
-            .into_iter()
-            .collect();
+        let fixups = self.run_fixups(&stem, cx);
         match self.archive_path(&path, name, fixups, window, cx) {
             Ok(_) => {
                 self.notice = Some(format!("Moved {} to the archive (File ▸ Archive…)", file_name(&path)).into());
-                self.pick_order_removed(&stem, window, cx);
+                self.runs_removed(&stem, window, cx);
                 let rel = super::archive::relative(&root, &path).unwrap_or_default();
                 self.commit_history(Some(format!("Archive {rel}")), cx);
             }

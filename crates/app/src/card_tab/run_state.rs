@@ -1,0 +1,266 @@
+//! The Print Run tab: a card tab on a run file in `print/` (`docs/print-runs.md`).
+//! Its views are List ([`super::run_list`]), Preview
+//! ([`super::run_preview`]), TOML and History; both List and Preview have
+//! the header ([`super::run_header`]: kind and parameters, Generate,
+//! Print…, the warnings strip). The run as last parsed is a [`RunState`];
+//! every change edits the tab's text (recipe edits keep comments) and so
+//! saves itself as typing does.
+
+use std::path::Path;
+
+use card::print_run::hand::{self, CopyRef};
+use card::print_run::{self, Generated, Run, Warning};
+use gpui_kit::*;
+
+use super::{CardCommand, CardTab};
+
+/// The run as last parsed, with what the PDF would print.
+pub(super) struct RunState {
+    pub run: Run,
+    pub warnings: Vec<Warning>,
+    /// What Print… prints now ([`print::plan_text`]): its cards, copies in
+    /// order with their art, and places.
+    pub plan: print::Plan,
+    /// The set's cards that read, by file name.
+    pub names: Vec<String>,
+}
+
+impl RunState {
+    /// `text`, the run file at `path`, read against its set.
+    pub fn read(path: &Path, text: &str) -> Result<RunState, String> {
+        let root = path.parent().and_then(Path::parent).unwrap_or(Path::new("."));
+        let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        let (run, problems) = Run::parse(text)?;
+        let cards = print_run::generate::set_cards(root);
+        let warnings = print_run::check(&run, &problems, &cards);
+        let plan = print::plan_text(root, &stem, text, None).map_err(|err| format!("{err:#}"))?;
+        Ok(RunState { run, warnings, plan, names: cards.into_iter().map(|c| c.name).collect() })
+    }
+
+    pub fn duplex(&self) -> bool {
+        self.plan.duplex()
+    }
+
+    pub fn places(&self) -> Vec<print::places::Place> {
+        self.plan.places()
+    }
+
+    pub fn totals(&self) -> print::places::Totals {
+        print::places::Totals::of(&self.places(), self.duplex())
+    }
+
+    /// Where copy `copy` (an index into the plan's copies) is in the file.
+    pub fn copy_ref(&self, copy: usize) -> Option<CopyRef> {
+        let (group, line, copy) = self.plan.copies.get(copy)?.line;
+        Some(CopyRef { group, line, copy })
+    }
+
+    /// The art versions (front, back) each copy of a line prints, by number.
+    pub fn line_arts(&self, group: usize, line: usize) -> Vec<(Option<u32>, Option<u32>)> {
+        let number = |card: usize, side: usize, art: &Option<String>| {
+            let versions = self.plan.cards[card].versions.get(side)?;
+            versions.iter().find(|v| Some(&v.path) == art.as_ref()).map(|v| v.number)
+        };
+        let mut arts: Vec<(usize, (Option<u32>, Option<u32>))> = self
+            .plan
+            .copies
+            .iter()
+            .filter(|c| c.line.0 == group && c.line.1 == line)
+            .map(|c| {
+                let front = c.arts.first().and_then(|art| number(c.card, 0, art));
+                let back = c.arts.get(1).and_then(|art| number(c.card, 1, art));
+                (c.line.2, (front, back))
+            })
+            .collect();
+        arts.sort_by_key(|(k, _)| *k);
+        arts.into_iter().map(|(_, arts)| arts).collect()
+    }
+}
+
+/// What the card picker is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CardPick {
+    /// Put the chosen card in this copy's place.
+    Replace(CopyRef),
+    /// Add the chosen card to this group.
+    Add(usize),
+}
+
+impl CardTab {
+    pub fn is_run(&self) -> bool {
+        print_run::is_run_file(&self.path)
+    }
+
+    /// The set the run belongs to.
+    fn run_root(&self) -> std::path::PathBuf {
+        self.path.parent().and_then(Path::parent).unwrap_or(Path::new(".")).to_path_buf()
+    }
+
+    /// Reads the run again from `text` and the card files; a text that
+    /// isn't TOML keeps the last state.
+    pub(super) fn parse_run(&mut self, text: &str) {
+        match RunState::read(&self.path, text) {
+            Ok(state) => {
+                self.run = Some(state);
+                self.parse_error = None;
+            }
+            Err(err) => self.parse_error = Some(err),
+        }
+    }
+
+    /// Changes the whole text at once (one save, one undo step).
+    pub(super) fn change_text(
+        &mut self,
+        change: impl FnOnce(&str) -> Result<String, String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let text = self.text(cx);
+        match change(&text) {
+            Ok(new) if new != text => self.set_text(&new, window, cx),
+            Ok(_) => cx.notify(),
+            Err(err) => {
+                self.parse_error = Some(err);
+                cx.notify();
+            }
+        }
+    }
+
+    /// Generate / Regenerate: the generated print made afresh from the
+    /// recipe; asks first when that discards hand edits.
+    pub(super) fn generate(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let edited = self.run.as_ref().and_then(|s| s.run.generated.as_ref()).is_some_and(|g| g.edited);
+        if !edited {
+            self.generate_now(window, cx);
+            return;
+        }
+        let answer = window.prompt(
+            PromptLevel::Warning,
+            "Regenerate and discard your edits?",
+            Some("The generated print was changed by hand (cards replaced, moved or removed). Regenerating makes it afresh from the recipe and loses those changes; the file's history keeps the old version."),
+            &["Regenerate", "Cancel"],
+            cx,
+        );
+        cx.spawn_in(window, async move |this, cx| {
+            if answer.await.ok() == Some(0) {
+                this.update_in(cx, |this, window, cx| this.generate_now(window, cx)).ok();
+            }
+        })
+        .detach();
+    }
+
+    fn generate_now(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let root = self.run_root();
+        let mut notes = Vec::new();
+        self.change_text(
+            |text| {
+                let (text, n) = print_run::generate::generate_text(&root, text)?;
+                notes = n;
+                Ok(text)
+            },
+            window,
+            cx,
+        );
+        self.run_notes = notes;
+        cx.notify();
+    }
+
+    /// Changes the generated print by hand (marking it edited).
+    pub(super) fn edit_generated(
+        &mut self,
+        change: impl FnOnce(&mut Generated),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.change_text(|text| print_run::edit::edit_generated(text, change), window, cx);
+    }
+
+    /// Changes copy `copy` (an index into the plan's copies), split out of
+    /// its line first: `change` gets the single line.
+    pub(super) fn edit_copy(
+        &mut self,
+        copy: usize,
+        change: impl FnOnce(&mut print_run::CopyLine),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(state) = &self.run else { return };
+        let Some(at) = state.copy_ref(copy) else { return };
+        let arts = state.line_arts(at.group, at.line);
+        self.edit_generated(
+            |g| {
+                if let Some(line) = hand::single(g, at, &arts) {
+                    change(&mut g.groups[at.group].cards[line]);
+                }
+            },
+            window,
+            cx,
+        );
+    }
+
+    pub(super) fn remove_copy(&mut self, copy: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(at) = self.run.as_ref().and_then(|s| s.copy_ref(copy)) else { return };
+        self.edit_generated(|g| hand::remove(g, at), window, cx);
+    }
+
+    /// Moves copy `from` before (or `after`) copy `to`, between groups too.
+    pub(super) fn move_copy(
+        &mut self,
+        from: usize,
+        to: usize,
+        after: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(state) = &self.run else { return };
+        let (Some(from), Some(to)) = (state.copy_ref(from), state.copy_ref(to)) else { return };
+        let (from_arts, to_arts) = (state.line_arts(from.group, from.line), state.line_arts(to.group, to.line));
+        self.edit_generated(|g| _ = hand::move_copy(g, from, &from_arts, to, &to_arts, after), window, cx);
+    }
+
+    /// The card picker's choice: replace a copy, or add one to a group.
+    pub fn pick_card(&mut self, pick: CardPick, card: &str, window: &mut Window, cx: &mut Context<Self>) {
+        match pick {
+            CardPick::Replace(at) => {
+                let Some(state) = &self.run else { return };
+                let arts = state.line_arts(at.group, at.line);
+                let card = card.to_string();
+                self.edit_generated(
+                    |g| {
+                        if let Some(line) = hand::single(g, at, &arts) {
+                            let line = &mut g.groups[at.group].cards[line];
+                            line.card = card;
+                            line.art = None;
+                            line.back_art = None;
+                        }
+                    },
+                    window,
+                    cx,
+                );
+            }
+            CardPick::Add(group) => self.edit_generated(|g| hand::add(g, group, card), window, cx),
+        }
+    }
+
+    /// Asks the workspace for a card to replace copy `copy` with.
+    pub(super) fn ask_replacement(&mut self, copy: usize, cx: &mut Context<Self>) {
+        if let Some(at) = self.run.as_ref().and_then(|s| s.copy_ref(copy)) {
+            cx.emit(CardCommand::PickCard(CardPick::Replace(at)));
+        }
+    }
+
+    /// Takes cards with no file out of the generated print.
+    pub(super) fn remove_missing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(state) = &self.run else { return };
+        let names = state.names.clone();
+        self.edit_generated(
+            |g| {
+                for group in &mut g.groups {
+                    group.cards.retain(|line| names.contains(&line.card));
+                }
+            },
+            window,
+            cx,
+        );
+    }
+}

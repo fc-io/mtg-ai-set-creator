@@ -7,12 +7,11 @@
 
 use std::path::{Path, PathBuf};
 
-use card::archive::{Archive, Fixup, Kind};
+use card::archive::{Archive, Fixup};
 use card::card_parts;
 use gpui_kit::*;
 
 use super::file_tree::move_to_trash;
-use super::render::file_name;
 use super::*;
 use crate::archive_view::{ArchiveEvent, ArchiveView};
 
@@ -107,13 +106,6 @@ impl Workspace {
         };
         for (file, text) in &plan.fixes {
             self.write_text(&root.join(file), text, window, cx);
-        }
-        if entry.kind == Kind::Card {
-            // Its pick order item came back with the fix-ups, or it is
-            // appended as a new card's would be.
-            if plan.fixes.iter().any(|(file, _)| file == card::pickorder::FILE) {
-                self.known_cards.insert(file_name(&path).trim_end_matches(".toml").to_string());
-            }
         }
         if plan.target.starts_with(card_parts::PARTS_DIR) {
             card_render::invalidate_template(&root);

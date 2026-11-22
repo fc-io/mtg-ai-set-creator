@@ -22,6 +22,7 @@ pub mod check;
 pub mod copy_line;
 pub mod edit;
 pub mod generate;
+pub mod hand;
 pub mod migrate;
 mod parse;
 pub mod rarity;

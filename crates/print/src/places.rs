@@ -10,8 +10,6 @@
 use std::path::Path;
 
 use card::Card;
-use card::pickorder::packs::Slot;
-use card::pickorder::{PrintOrder, PrintSettings, packs, sheets};
 
 use crate::layout::PER_PAGE;
 
@@ -48,36 +46,6 @@ pub fn places(plan: &crate::Plan, duplex: bool) -> Vec<Place> {
         places.push(place);
         if !duplex {
             places.extend((1..sides).map(|side| Place { side, back: None, ..place }));
-        }
-    }
-    places
-}
-
-/// The pick order's places, until the Pick Order tab goes: for `items` (each a count and its card,
-/// `None` for one that can't be printed) as `print` orders them: the print
-/// order ([`sheets::sequence`], or with `order = "packs"` the packs one
-/// after another, [`packs::packs`]), each copy followed by its other sides
-/// unless `duplex`.
-pub fn legacy_places(items: &[(u32, Option<&Card>)], print: &PrintSettings, duplex: bool) -> Vec<Place> {
-    // Each printed card, with its pack and whether it is a foil wildcard.
-    let slots: Vec<(usize, Option<usize>, bool)> = match print.order {
-        PrintOrder::Packs => packs::packs(items, print.packs, print.seed)
-            .into_iter()
-            .enumerate()
-            .flat_map(|(pack, picks)| {
-                picks.into_iter().map(move |pick| (pick.item, Some(pack), pick.slot == Slot::FoilWildcard))
-            })
-            .collect(),
-        order => sheets::sequence(items, order, print.seed).into_iter().map(|item| (item, None, false)).collect(),
-    };
-    let items_only: Vec<usize> = slots.iter().map(|slot| slot.0).collect();
-    let copies = sheets::copy_numbers(&items_only);
-    let mut places = Vec::with_capacity(slots.len());
-    for (&(item, pack, foil), copy) in slots.iter().zip(copies) {
-        let sides = items[item].1.map_or(1, Card::sides);
-        places.push(Place { item, copy, side: 0, back: (duplex && sides > 1).then_some(1), group: pack, foil });
-        if !duplex {
-            places.extend((1..sides).map(|side| Place { item, copy, side, back: None, group: pack, foil }));
         }
     }
     places
@@ -200,83 +168,43 @@ impl Totals {
     }
 }
 
-/// The [`Totals`] of printing `entries` of the set at `root` with
-/// `settings`, reading the cards from `card/` (one that doesn't read
-/// isn't printed, as in the PDF).
-pub fn totals(root: &Path, entries: &[card::pickorder::Entry], settings: &PrintSettings) -> Totals {
-    let cards: Vec<Option<Card>> = entries
-        .iter()
-        .map(|entry| {
-            let path = card::folders::cards_dir(root).join(format!("{}.toml", entry.card));
-            Card::from_toml(&std::fs::read_to_string(path).ok()?).ok()
-        })
-        .collect();
-    let items: Vec<(u32, Option<&Card>)> = entries.iter().zip(&cards).map(|(e, c)| (e.count, c.as_ref())).collect();
-    let duplex = settings.backs && crate::find_back(root).is_some();
-    Totals::of(&legacy_places(&items, settings, duplex), duplex)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn dfc() -> Card {
-        Card::from_toml("name = \"Delver\"\nlayout = \"transform\"\n\n[[faces]]\nname = \"Aberration\"\n").unwrap()
-    }
-
-    fn order(order: PrintOrder) -> PrintSettings {
-        PrintSettings { order, ..PrintSettings::default() }
+    fn place(item: usize, side: usize, group: Option<usize>) -> Place {
+        Place { item, copy: 0, side, back: None, group, foil: false }
     }
 
     #[test]
-    fn backs_follow_their_fronts_or_go_behind_them() {
-        let (delver, bolt) = (dfc(), Card::named("Bolt"));
-        let items = [(2, Some(&delver)), (1, None), (1, Some(&bolt))];
-        let separate = legacy_places(&items, &order(PrintOrder::Pick), false);
-        let shown: Vec<_> = separate.iter().map(|p| (p.item, p.copy, p.side, p.back)).collect();
-        assert_eq!(shown, [(0, 0, 0, None), (0, 0, 1, None), (0, 1, 0, None), (0, 1, 1, None), (2, 0, 0, None)]);
+    fn totals_count_copies_backs_and_pages() {
+        let separate = [place(0, 0, None), place(0, 1, None), place(0, 0, None), place(0, 1, None), place(2, 0, None)];
         assert_eq!(page_count(separate.len(), false), 1);
-        let duplex = legacy_places(&items, &order(PrintOrder::Pick), true);
-        let shown: Vec<_> = duplex.iter().map(|p| (p.item, p.copy, p.side, p.back)).collect();
-        assert_eq!(shown, [(0, 0, 0, Some(1)), (0, 1, 0, Some(1)), (2, 0, 0, None)]);
-        assert_eq!(page_count(duplex.len(), true), 2);
         assert_eq!((front_pages(9), front_pages(10), page_count(10, true)), (1, 2, 4));
         assert_eq!(
             Totals::of(&separate, false).line(),
             "3 copies + 2 backs = 5 cards · 1 page (4 slots spare on the last)"
         );
+        let duplex = [
+            Place { back: Some(1), ..place(0, 0, None) },
+            Place { back: Some(1), ..place(0, 0, None) },
+            place(2, 0, None),
+        ];
         assert_eq!(
             Totals::of(&duplex, true).line(),
             "3 copies (2 with their back behind) · 2 pages (1 front, 1 back; 6 slots spare on the last)"
         );
-        let plain = legacy_places(&[(9, Some(&bolt))], &order(PrintOrder::Pick), false);
-        assert_eq!(Totals::of(&plain, false).line(), "9 copies · 1 page");
+        assert_eq!(Totals::of(&vec![place(0, 0, None); 9], false).line(), "9 copies · 1 page");
     }
 
     #[test]
-    fn packs_print_one_after_another_with_their_starts_marked() {
-        let cards: Vec<Card> = (0..30)
-            .map(|n| {
-                let rarity = ["common", "common", "uncommon", "rare"][n % 4];
-                Card::from_toml(&format!("name = \"C{n}\"\ntype_line = \"Instant\"\nrarity = \"{rarity}\"\n")).unwrap()
-            })
-            .collect();
-        // Counts are ignored in packs mode.
-        let items: Vec<(u32, Option<&Card>)> = cards.iter().map(|c| (0, Some(c))).collect();
-        let print = PrintSettings { order: PrintOrder::Packs, packs: 3, seed: 5, ..PrintSettings::default() };
-        let placed = legacy_places(&items, &print, false);
-        assert_eq!(placed.len(), 3 * packs::PACK_SIZE);
-        let packs_of: Vec<usize> = placed.iter().map(|p| p.group.unwrap()).collect();
-        assert!(packs_of.windows(2).all(|w| w[0] <= w[1]));
-        assert_eq!(placed.iter().filter(|p| p.foil).count(), 3);
-        assert!(placed[13].foil);
-        // 42 cards on 5 pages: pack 1 from page 1's first slot, pack 2 from
-        // page 2's sixth (14 = 9 + 5), pack 3 from page 4's second (28).
+    fn boosters_are_named_where_they_start() {
+        // Three boosters of 14: 42 cards on 5 pages.
+        let placed: Vec<Place> = (0..42).map(|ix| place(ix, 0, Some(ix / 14))).collect();
         assert_eq!(group_starts(&placed), vec![vec![(0, 0)], vec![(1, 5)], vec![], vec![(2, 1)], vec![]]);
         assert_eq!(groups_on_page(&placed, 1), Some((0, 1)));
         assert_eq!(groups_on_page(&placed, 4), Some((2, 2)));
         assert_eq!(Totals::of(&placed, false).line(), "3 boosters · 42 copies · 5 pages (3 slots spare on the last)");
-        // Outside packs, no packs.
-        assert_eq!(groups_on_page(&legacy_places(&items, &order(PrintOrder::Pick), false), 0), None);
+        assert_eq!(groups_on_page(&[place(0, 0, None)], 0), None);
     }
 }

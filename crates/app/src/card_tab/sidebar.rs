@@ -50,8 +50,10 @@ pub enum CardCommand {
     Rename,
     Delete,
     ExportImage,
-    /// Opens a card's file in its tab (the pick order's print preview).
+    /// Opens a card's file in its tab (from a print run).
     Open(std::path::PathBuf),
+    /// Asks for a card to replace a copy of a print run with, or to add.
+    PickCard(super::CardPick),
     /// Sends a prompt about the card to the agent.
     Ask(&'static str),
     /// Makes this version of the art (a path in the project) the one the
@@ -72,7 +74,7 @@ pub enum CardCommand {
     DeleteFile(String),
     /// Cancels an art job, or dismisses its error.
     DropArtJob(usize),
-    /// Writes the print PDF (the Pick Order tab's Print…).
+    /// Writes the run's PDF (the Print Run tab's Print…).
     Print,
     /// Puts the file back as this history commit had it.
     RestoreVersion(String),

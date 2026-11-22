@@ -1,6 +1,6 @@
 [package]
 name = "print"
-description = "Print-ready PDFs of a set: its cards in pick order, 9-up at 63 × 88 mm, with bleed, crop marks and backs. No GPUI."
+description = "Print-ready PDFs of a set: a print run's generated print, 9-up at 63 × 88 mm, with bleed, crop marks and backs. No GPUI."
 edition.workspace = true
 version.workspace = true
 license.workspace = true

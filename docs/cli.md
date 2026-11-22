@@ -16,8 +16,9 @@ From a checkout, run it with `cargo run -p app -- <args>` (or
 mtg-ai-set-creator [<set-dir>]
 ```
 
-Opens the set folder in a window, creating `card/` (and a default
-`pickorder.toml`) if it has none. Without an argument it opens the set used
+Opens the set folder in a window, creating `card/` if it has none. A set
+from before print runs has its `pickorder.toml` moved to
+`print/default.toml` ([print-runs.md](print-runs.md#migration)). Without an argument it opens the set used
 last (the first in `recent.toml` whose folder is still there), else
 `examples/sample-set` from the checkout it was built in. More on running
 and switching sets: [development.md](development.md#running).
@@ -29,7 +30,7 @@ mtg-ai-set-creator init <dir> [--name <name>] [--code <code>]
 ```
 
 Makes a new set project in `<dir>`: `set.toml` (with the name and code
-given), `card/`, `card art/`, `pickorder.toml` and the full default card
+given), `card/`, `card art/` and the full default card
 template in `<dir>/template/` to edit ([templates.md](templates.md)). In
 the app: File ▸ New Set… (`⌘⇧N`).
 
@@ -57,15 +58,17 @@ with `picurl`s pointing at them. In the app: File ▸ Export Card Images.
 ## `print`
 
 ```bash
-mtg-ai-set-creator print <set-dir> [--paper a4|letter] [--bleed mm] [--gap mm] \
-  [--crop-marks | --no-crop-marks] [--backs] [--order pick|sheets|packs] [--packs n] [--seed n] \
-  [--out file.pdf]
+mtg-ai-set-creator print <set-dir> [<run>] [--paper a4|letter] [--bleed mm] [--gap mm] \
+  [--crop-marks | --no-crop-marks] [--backs] [--stale-ok] [--out file.pdf]
 ```
 
-Writes the print-ready PDF in the file's print order (the pick order,
-print sheets or Play Booster packs), 9 cards a page at 63 × 88 mm, by
-default to `<set>/export/print/<CODE>-<paper>.pdf`. The flags override
-`pickorder.toml`'s `[print]` table:
+Writes a print run's PDF: its generated print as saved, in order, groups
+(boosters) one after another with no page breaks, 9 cards a page at 63 ×
+88 mm, by default to `<set>/export/print/<CODE>-<run>-<paper>.pdf`.
+`<run>` is a file stem in `print/` (`draft-night`); without it, the set's
+only run (with several, it lists them and fails). A run not generated yet
+is refused; one whose recipe changed after it was generated (out of date)
+too, unless `--stale-ok`. The flags override the run's `[print]` table:
 
 | Flag | Meaning |
 | --- | --- |
@@ -74,30 +77,41 @@ default to `<set>/export/print/<CODE>-<paper>.pdf`. The flags override
 | `--gap mm` | Gap between cards, in millimetres |
 | `--crop-marks` / `--no-crop-marks` | Draw crop marks or not |
 | `--backs` | Add mirrored card-back pages for duplex printing (double-faced cards show their backs there) |
-| `--order pick\|sheets\|packs` | Print in the list's order, in print sheets (rarity runs striped by colour, [print-sheets.md](print-sheets.md)), or as Play Booster packs (counts ignored, [pickorder.md](pickorder.md#play-booster-packs)) |
-| `--packs n` | How many packs, 1–999 (implies `--order packs`) |
-| `--seed n` | The seed print sheets or packs are shuffled by (alone, implies `--order sheets` unless the file already prints sheets or packs) |
+| `--stale-ok` | Print an out-of-date run as it is |
 | `--out file.pdf` | Where to write the PDF |
 
-In the app: Print… (`⌘P`). The order, counts and settings:
-[pickorder.md](pickorder.md).
+In the app: Print… (`⌘P`). Runs, kinds and the PDF:
+[print-runs.md](print-runs.md).
 
-## `pickorder`
+## `run`
 
 ```bash
-mtg-ai-set-creator pickorder <set-dir> [--limited | --default | --packs n] [--dry-run]
+mtg-ai-set-creator run <set-dir> list
+mtg-ai-set-creator run <set-dir> new <name> --kind <kind> [--boosters n] [--players n] [--seed n]
+mtg-ai-set-creator run <set-dir> generate [<run>] [--reshuffle] [--dry-run]
+mtg-ai-set-creator run <set-dir> check [<run>]
+mtg-ai-set-creator run <set-dir> migrate
 ```
 
-Without a flag, prints what `pickorder.toml` holds (cards, copies,
-double-faced cards' backs and pages counted as the PDF prints them, as
-the Pick Order tab does; print order) and any warnings. `--limited` rewrites its list as the Pick Order tab's
-**Limited default** does (rares and mythics 1×, uncommons 2×, commons 6×,
-basic lands 0, ordered by rarity, printed in print sheets with a new
-seed), `--default` as **Reset to default** does (every card 4×, by file
-name, printed in that order), `--packs n` as **Play Booster packs…** does
-(`[print] order = "packs"`, `packs = n`, a new seed; the list stays);
-comments and the other settings are kept. `--dry-run` shows the result without writing it.
-[pickorder.md](pickorder.md#the-limited-default)
+Print runs without a window ([print-runs.md](print-runs.md)):
+
+- `list`: each run with its kind, boosters or copies, pages, and whether
+  it is not generated, out of date or edited by hand.
+- `new`: writes `print/<name>.toml` (the name as a file name, made free)
+  for `--kind` `play-booster`, `draft-booster`, `classic-booster`,
+  `sealed`, `playset`, `pool` or `proxies`, with `--boosters` (default
+  24), `--players` (sealed) and `--seed` (default a new one), generates
+  it and checks it. In the app: File ▸ New Print Run….
+- `generate`: makes the generated print afresh from the recipe, as
+  Generate/Regenerate does (hand edits are lost); `--reshuffle` writes a
+  new seed first, `--dry-run` prints the file instead of writing it.
+- `check`: the totals and warnings (out of date, edited, unused,
+  missing, short boosters, bad values); exits 1 when the run is not
+  generated, out of date or has missing cards.
+- `migrate`: moves `pickorder.toml` to `print/default.toml`, as opening
+  the set in the app does.
+
+The `pickorder` subcommand of earlier versions is gone.
 
 ## `generate-art`
 

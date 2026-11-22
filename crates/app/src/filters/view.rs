@@ -473,7 +473,7 @@ impl Render for FiltersView {
                 )
                 .child(div().pb_2().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(
                     "For every card view: the file tree's cards (other files stay), the set overview and Go to (⌘T). \
-                         The pick order and printing always use every card.",
+                         Print runs and printing always use every card.",
                 ))
                 .children(sections),
         )

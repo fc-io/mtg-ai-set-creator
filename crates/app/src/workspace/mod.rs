@@ -21,7 +21,7 @@ mod pane;
 mod pane_group;
 mod pane_render;
 mod panes;
-mod pick_order;
+mod print_runs;
 mod render;
 pub(crate) mod resize;
 mod session;
@@ -60,7 +60,7 @@ pub use palette::{
     ToggleCommandPalette,
 };
 pub use panes::*;
-pub use pick_order::{OpenPickOrder, Print};
+pub use print_runs::{NewPrintRun, OpenPrintRun, Print};
 pub use session::{load_card_filter, save_card_filter};
 pub use settings::OpenSettings;
 pub use switcher::{OpenRecentSet, SwitchSet, register_window};
@@ -119,7 +119,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-shift-a", FocusAgent, None),
         KeyBinding::new("cmd-shift-e", ExportCockatrice, None),
         KeyBinding::new("cmd-p", Print, None),
-        KeyBinding::new("cmd-shift-r", OpenPickOrder, None),
+        KeyBinding::new("cmd-shift-r", OpenPrintRun, None),
         KeyBinding::new("cmd-shift-o", OpenSetOverview, None),
         // Set history, as Safari's History.
         KeyBinding::new("cmd-y", OpenHistory, None),
@@ -235,9 +235,8 @@ pub struct Workspace {
     notice: Option<SharedString>,
     _watcher: Option<notify::RecommendedWatcher>,
     _watch_task: Option<Task<()>>,
-    /// The card files (names without `.toml`) seen so far, so new ones
-    /// can be added to the pick order ([`pick_order`]).
-    known_cards: HashSet<String>,
+    /// The print run Print… and `⌘⇧R` last used ([`print_runs`]).
+    last_run: Option<PathBuf>,
     /// Set while [`session`] opens the last session's tabs.
     restoring_session: bool,
     /// A press on empty title bar that moves the window once the mouse
@@ -307,7 +306,7 @@ impl Workspace {
             notice: None,
             _watcher: None,
             _watch_task: None,
-            known_cards: HashSet::new(),
+            last_run: None,
             restoring_session: false,
             title_bar_should_move: false,
             switcher: None,
@@ -353,7 +352,6 @@ impl Workspace {
         let migrated = self.migrate_pick_order(&root, cx);
         self.archive_count = card::archive::Archive::new(&root).list().len();
         self.watch(window, cx);
-        self.remember_cards(cx);
         self.agent.update(cx, |agent, cx| agent.set_project(root.clone(), cx));
         let title = format!("{} — MTG AI Set Creator", self.project.read(cx).display_name());
         window.set_window_title(&title);
@@ -492,7 +490,11 @@ impl Workspace {
                 OverviewEvent::Renumber => this.renumber_cards(window, cx),
                 OverviewEvent::FillGaps => this.fill_skeleton_gaps(window, cx),
                 OverviewEvent::MissingArt => this.open_missing_art(cx),
-                OverviewEvent::PickOrder => this.open_pick_order(window, cx),
+                OverviewEvent::OpenRun(path) => {
+                    this.last_run = Some(path.clone());
+                    this.open_path(path.clone(), window, cx)
+                }
+                OverviewEvent::NewPrintRun => this.new_print_run(window, cx),
                 OverviewEvent::Print => this.print(&Print, window, cx),
                 OverviewEvent::Goals(edit, resolved) => this.edit_goals(edit, resolved, window, cx),
             }
@@ -556,8 +558,8 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Zooms the active tab's card preview (every card tab's) or the
-    /// pick order's print preview.
+    /// Zooms the active tab's card preview (every card tab's) or a print
+    /// run's Preview.
     fn zoom_preview(&mut self, step: crate::card_tab::zoom::Step, cx: &mut Context<Self>) {
         let Some(tab) = self.active_card_tab().cloned() else { return };
         if !tab.read(cx).zooms() {
