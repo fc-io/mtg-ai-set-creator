@@ -59,6 +59,9 @@ pub fn command(auth: Option<&Auth>) -> Command {
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
         .env("GIT_TERMINAL_PROMPT", "0")
+        // `git status` from the status bar mustn't take the index's lock
+        // from under the history's commits.
+        .env("GIT_OPTIONAL_LOCKS", "0")
         .env("GIT_ASKPASS", "/usr/bin/false")
         .env("SSH_ASKPASS", "/usr/bin/false")
         .env_remove("GIT_DIR")

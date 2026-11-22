@@ -119,6 +119,9 @@ fn parse_device_code(code: u16, value: &Value) -> anyhow::Result<DeviceCode> {
         };
         bail!("GitHub: {}{hint}", value["error_description"].as_str().unwrap_or(error));
     }
+    if code == 404 {
+        bail!("GitHub doesn't know that OAuth App client ID: check it in Settings ▸ GitHub, or paste a token instead");
+    }
     if code != 200 {
         bail!("GitHub said {code} when asked for a sign-in code");
     }
@@ -404,6 +407,7 @@ mod tests {
         assert_eq!((code.user_code.as_str(), code.interval), ("ABCD-1234", 5));
         let disabled = json!({"error": "device_flow_disabled", "error_description": "Device Flow must be explicitly enabled for this App"});
         assert!(parse_device_code(400, &disabled).unwrap_err().to_string().contains("turn on Device Flow"));
+        assert!(parse_device_code(404, &json!({})).unwrap_err().to_string().contains("client ID"));
         assert_eq!(parse_poll(&json!({"error": "authorization_pending"})).unwrap(), Poll::Pending);
         assert_eq!(parse_poll(&json!({"error": "slow_down"})).unwrap(), Poll::SlowDown);
         assert_eq!(

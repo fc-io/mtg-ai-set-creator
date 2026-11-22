@@ -172,7 +172,7 @@ impl Workspace {
         let view = cx.new(|cx| ResolveView::new(root, cx));
         self._subscriptions.push(cx.subscribe_in(&view, window, |this, view, event: &ResolveEvent, window, cx| {
             match event {
-                ResolveEvent::Finish => this.finish_merge(view.clone(), cx),
+                ResolveEvent::Finish => this.finish_merge(view.clone(), window, cx),
                 ResolveEvent::Later => {
                     let path = view.read(cx).path().to_path_buf();
                     this.close_path(&path, window, cx);
@@ -198,7 +198,7 @@ impl Workspace {
     }
 
     /// Makes the merge from the choices on the Resolve page, then syncs.
-    fn finish_merge(&mut self, view: Entity<ResolveView>, cx: &mut Context<Self>) {
+    fn finish_merge(&mut self, view: Entity<ResolveView>, window: &mut Window, cx: &mut Context<Self>) {
         let (Some(history), Some(state)) = (self.history.clone(), MergeState::load(&self.root(cx))) else { return };
         self.write_all(cx);
         let root = self.root(cx);
@@ -211,14 +211,19 @@ impl Workspace {
         });
         self.sync.running = true;
         cx.notify();
-        cx.spawn(async move |this, cx| {
+        cx.spawn_in(window, async move |this, cx| {
             let result = task.await;
-            this.update(cx, |this, cx| {
+            this.update_in(cx, |this, window, cx| {
                 this.sync.running = false;
                 match result {
                     Ok(outcome) => {
                         view.update(cx, |view, cx| view.set_finishing(false, None, cx));
                         this.sync_finished(outcome, cx);
+                        // All settled: the page has done its job.
+                        if MergeState::load(&this.root(cx)).is_none() {
+                            let path = view.read(cx).path().to_path_buf();
+                            this.close_path(&path, window, cx);
+                        }
                     }
                     Err(err) => view.update(cx, |view, cx| view.set_finishing(false, Some(format!("{err:#}")), cx)),
                 }

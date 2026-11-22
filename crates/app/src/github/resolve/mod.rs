@@ -201,7 +201,7 @@ impl ResolveView {
                 let Some(file) = this.files.get_mut(ix) else { return };
                 file.ai = match merged {
                     Ok(text) => Ai::Preview(cx.new(|cx| {
-                        let mut state = TextareaState::new(window, cx).auto_grow(6, 22);
+                        let mut state = TextareaState::new(window, cx).auto_grow(6, 14);
                         state.set_value(text, window, cx);
                         state
                     })),
