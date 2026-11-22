@@ -80,6 +80,23 @@ pub fn move_copy(
     if from == to {
         return false;
     }
+    // A move that changes nothing leaves the lines unsplit too.
+    let before = generated.clone();
+    let moved = move_split(generated, from, from_arts, to, to_arts, after);
+    if !moved {
+        *generated = before;
+    }
+    moved
+}
+
+fn move_split(
+    generated: &mut Generated,
+    from: CopyRef,
+    from_arts: &[(Option<u32>, Option<u32>)],
+    to: CopyRef,
+    to_arts: &[(Option<u32>, Option<u32>)],
+    after: bool,
+) -> bool {
     let count = |g: &Generated, at: CopyRef| {
         g.groups.get(at.group).and_then(|g| g.cards.get(at.line)).map(|l| l.count as usize)
     };
@@ -99,6 +116,35 @@ pub fn move_copy(
         (fi, if from.group == to.group { ti + from_count - 1 } else { ti })
     };
     move_line(generated, (from.group, fi), (to.group, if after { ti + 1 } else { ti }))
+}
+
+/// Moves the copy `from` (split out of its line first) to the end of group
+/// `group`, after its cards and before its extras (an extra goes last), as
+/// a drop on a booster's heading does. Whether anything moved.
+pub fn move_copy_to_end(
+    generated: &mut Generated,
+    from: CopyRef,
+    from_arts: &[(Option<u32>, Option<u32>)],
+    group: usize,
+) -> bool {
+    if group >= generated.groups.len() {
+        return false;
+    }
+    let before = generated.clone();
+    let Some(fi) = single(generated, from, from_arts) else { return false };
+    let extra = generated.groups[from.group].cards[fi].extra.is_some();
+    let cards = &generated.groups[group].cards;
+    let end = if extra {
+        cards.len()
+    } else {
+        let is_extra = |(ix, line): &(usize, &CopyLine)| line.extra.is_some() && (group, *ix) != (from.group, fi);
+        cards.iter().enumerate().find(is_extra).map_or(cards.len(), |(ix, _)| ix)
+    };
+    let moved = move_line(generated, (from.group, fi), (group, end));
+    if !moved {
+        *generated = before;
+    }
+    moved
 }
 
 /// Adds a copy of `card` to group `group`, after its cards and before its
@@ -173,8 +219,36 @@ mod tests {
         let arts = [(Some(1), None), (Some(2), None), (Some(3), None)];
         assert!(move_copy(&mut g, at(0, 0, 0), &arts, at(0, 0, 2), &arts, true));
         assert_eq!(lines(&g, 0), ["x v2", "x v3", "x v1", "y"]);
+        // Dropping a copy where it is changes nothing, not even the line.
+        let mut g = generated(&[&["2 a", "b"]]);
+        assert!(!move_copy(&mut g, at(0, 0, 0), &[], at(0, 0, 1), &[], false));
+        assert_eq!(lines(&g, 0), ["2 a", "b"]);
         let mut compact = generated(&[&["2 bolt"]]);
         remove(&mut compact, CopyRef { group: 0, line: 0, copy: 1 });
         assert_eq!(lines(&compact, 0), ["bolt"]);
+    }
+
+    #[test]
+    fn a_copy_dropped_on_a_booster_goes_to_its_end() {
+        let at = |group, line, copy| CopyRef { group, line, copy };
+        let mut g = generated(&[&["a", "2 b"], &["c", "island +land"]]);
+        // Before the other booster's extras.
+        assert!(move_copy_to_end(&mut g, at(0, 1, 1), &[(Some(1), None), (Some(2), None)], 1));
+        assert_eq!(
+            (lines(&g, 0), lines(&g, 1)),
+            (vec!["a".into(), "b v1".into()], vec!["c".into(), "b v2".into(), "island +land".into()])
+        );
+        // Within its own booster.
+        assert!(move_copy_to_end(&mut g, at(0, 0, 0), &[], 0));
+        assert_eq!(lines(&g, 0), ["b v1", "a"]);
+        // Already last: nothing moves, nothing splits.
+        let mut g = generated(&[&["a", "2 b"]]);
+        assert!(!move_copy_to_end(&mut g, at(0, 1, 1), &[], 0));
+        assert_eq!(lines(&g, 0), ["a", "2 b"]);
+        // An extra goes last; a group that isn't there moves nothing.
+        let mut g = generated(&[&["island +land", "a"], &["b"]]);
+        assert!(move_copy_to_end(&mut g, at(0, 0, 0), &[], 1));
+        assert_eq!(lines(&g, 1), ["b", "island +land"]);
+        assert!(!move_copy_to_end(&mut g, at(0, 0, 0), &[], 5));
     }
 }

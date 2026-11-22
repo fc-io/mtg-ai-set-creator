@@ -14,7 +14,9 @@
 //! A click opens the card; a right-click offers Replace with…, art
 //! versions, Foil and Remove ([`super::run_list::copy_menu`]); dragging a
 //! card onto another moves it before or after that one, between boosters
-//! too. Every change is a hand edit of the generated print.
+//! too, and onto a "Booster 3" label to that booster's end
+//! ([`super::run_drag`]). Every change is a hand edit of the generated
+//! print.
 
 use crate::zoom::pt;
 use gpui_kit::component::menu::ContextMenuExt as _;
@@ -22,6 +24,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use print::layout::{self, COLUMNS, PER_PAGE};
 
+use super::run_drag::{DraggedCopy, DropAt, Rank};
 use super::run_list::{copy_menu, marks, tag};
 use super::run_state::RunState;
 use super::{CardCommand, CardTab};
@@ -50,33 +53,6 @@ pub fn fit_width(room: Pixels, gap_mm: f32) -> Pixels {
 pub(super) struct SheetState {
     /// The place under the pointer.
     pub hover: Option<usize>,
-    /// Where a dragged card would land: the place and which side.
-    pub drop: Option<(usize, bool)>,
-    /// The copy being dragged, dimmed.
-    pub dragging: Option<usize>,
-}
-
-/// A card being dragged: its copy, and what follows the pointer.
-#[derive(Clone)]
-struct DraggedCopy {
-    copy: usize,
-    label: SharedString,
-}
-
-impl Render for DraggedCopy {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let colors = theme::colors(cx);
-        div()
-            .px_2()
-            .py_1()
-            .rounded(pt(4.))
-            .bg(colors.element_background)
-            .border_1()
-            .border_color(colors.border_focused)
-            .text_size(theme::TEXT_UI_SIZE)
-            .text_color(colors.text)
-            .child(self.label.clone())
-    }
 }
 
 /// `Page 2 of 38 · A4 · boosters 2–3`.
@@ -108,7 +84,12 @@ impl CardTab {
         let gap = (width * (print.gap_mm / layout::CARD_W)).max(MIN_GAP * zoom);
         let page_count = print::places::page_count(places.len(), duplex);
         let paper = print.paper.label();
-        let drop = if cx.has_active_drag() { self.sheet.drop } else { None };
+        let drop = self.drag.drop_at(cx);
+        // A drop on a booster's label: marked where the copy would go.
+        let end = match drop {
+            Some(DropAt::End(group)) => state.end_marker(group),
+            _ => None,
+        };
         let empty = || div().w(width).h(height).flex_none().into_any_element();
         let label = |number: usize, what: &str, page: usize| {
             div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(page_label(
@@ -126,9 +107,16 @@ impl CardTab {
                     div().flex().flex_row().children((0..COLUMNS).map(|column| {
                         let slot = page * PER_PAGE + row * COLUMNS + column;
                         let cell = match places.get(slot) {
-                            Some(&place) => {
-                                self.render_slot(state, &places, slot, place, width, height, gap, drop, window, cx)
-                            }
+                            Some(&place) => self.render_slot(
+                                state,
+                                &places,
+                                slot,
+                                place,
+                                (width, height, gap),
+                                (drop, end),
+                                window,
+                                cx,
+                            ),
                             None => empty(),
                         };
                         // The cell's tint runs into the gaps, so a booster
@@ -185,8 +173,19 @@ impl CardTab {
             let row: Vec<AnyElement> = page_views.by_ref().take(across).collect();
             rows.push(div().flex().flex_row().flex_none().gap(PAGE_GAP * zoom).children(row).into_any_element());
         }
-        let pages =
-            div().id("run-preview-pages").flex_1().min_h_0().flex().flex_col().items_start().overflow_scroll().child(
+        let pages = div()
+            .id("run-preview-pages")
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .items_start()
+            .overflow_scroll()
+            .track_scroll(&self.drag.preview_scroll)
+            .on_drag_move(cx.listener(|this, event: &DragMoveEvent<DraggedCopy>, window, cx| {
+                this.drag_in_view(event, this.drag.preview_scroll.clone(), window, cx)
+            }))
+            .child(
                 div()
                     .flex_none()
                     .min_w_full()
@@ -212,15 +211,7 @@ impl CardTab {
             .flex()
             .flex_col()
             .bg(colors.editor_background)
-            .on_drop(cx.listener(|this, dragged: &DraggedCopy, window, cx| {
-                this.sheet.dragging = None;
-                if let Some((slot, right)) = this.sheet.drop.take()
-                    && let Some(to) = this.run.as_ref().and_then(|s| s.places().get(slot).map(|p| p.copy))
-                {
-                    this.move_copy(dragged.copy, to, right, window, cx);
-                }
-                cx.notify();
-            }))
+            .on_drop(cx.listener(|this, dragged: &DraggedCopy, window, cx| this.drop_copy(dragged, window, cx)))
             .child(div().id("run-preview-header").flex_none().max_h(pt(320.)).overflow_y_scroll().child(header))
             .child(pages)
             .into_any_element()
@@ -277,10 +268,8 @@ impl CardTab {
         places: &[print::places::Place],
         slot: usize,
         place: print::places::Place,
-        width: Pixels,
-        height: Pixels,
-        gap: Pixels,
-        drop: Option<(usize, bool)>,
+        (width, height, gap): (Pixels, Pixels, Pixels),
+        (drop, end): (Option<DropAt>, Option<(usize, bool)>),
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -326,7 +315,7 @@ impl CardTab {
             .w(width)
             .h(height)
             .cursor_pointer()
-            .when(dragging && self.sheet.dragging == Some(copy_ix), |el| el.opacity(0.35))
+            .when(dragging && self.drag.dragging == Some(copy_ix), |el| el.opacity(0.35))
             .child(image)
             .when(divider_left, |el| {
                 el.child(
@@ -363,18 +352,9 @@ impl CardTab {
                     cx.notify();
                 }
             }))
-            .on_drag(DraggedCopy { copy: copy_ix, label: name.clone() }, |card, _, _, cx| cx.new(|_| card.clone()))
+            .on_drag(DraggedCopy::new(copy_ix, cx), |dragged, offset, _, cx| dragged.ghost(offset, cx))
             .on_drag_move(cx.listener(move |this, event: &DragMoveEvent<DraggedCopy>, _, cx| {
-                this.sheet.dragging = Some(event.drag(cx).copy);
-                let position = event.event.position;
-                if !event.bounds.contains(&position) {
-                    return;
-                }
-                let drop = Some((slot, position.x > event.bounds.center().x));
-                if this.sheet.drop != drop {
-                    this.sheet.drop = drop;
-                    cx.notify();
-                }
+                this.drag_over(event, |bounds, at| DropAt::on_card(copy_ix, bounds, at), Rank::Card, cx)
             }))
             .on_click(cx.listener(move |_, _, _, cx| cx.emit(CardCommand::Open(path.clone()))))
             .context_menu(move |menu, _, cx| {
@@ -384,10 +364,20 @@ impl CardTab {
                     None => menu,
                 }
             })
-            .when_some(label, |el, label| el.child(tag(label, false, cx)))
+            .when_some(label.zip(place.group), |el, (label, group)| {
+                let target = drop == Some(DropAt::End(group));
+                el.child(
+                    tag(label, false, cx)
+                        .id(("run-slot-booster", slot))
+                        .when(target, |el| el.bg(colors.border_focused).text_color(colors.editor_background))
+                        .on_drag_move(cx.listener(move |this, event: &DragMoveEvent<DraggedCopy>, _, cx| {
+                            this.drag_over(event, |_, _| DropAt::End(group), Rank::Heading, cx)
+                        })),
+                )
+            })
             .when_some(marks(copy.foil, copy.extra), |el, marks| el.child(tag(marks, true, cx)))
-            .when(drop == Some((slot, false)), |el| el.child(bar(false)))
-            .when(drop == Some((slot, true)), |el| el.child(bar(true)))
+            .when(drop == Some(DropAt::Before(copy_ix)) || end == Some((copy_ix, false)), |el| el.child(bar(false)))
+            .when(drop == Some(DropAt::After(copy_ix)) || end == Some((copy_ix, true)), |el| el.child(bar(true)))
             .when(hovered, |el| {
                 el.child(
                     div()

@@ -138,8 +138,8 @@ note what's left of it.
   aren't a print run of their own (a foil wildcard takes any copy of its
   runs and marks it); wildcard odds are approximate and the same for both
   wildcards; the leftover and shortfall warnings count per run and slot,
-  not per card; the Preview drags one card at a time and doesn't scroll by
-  itself near the pane's edge, its back pages don't drag; a file's name
+  not per card; List and Preview drag one card at a time, and the
+  Preview's back pages don't drag; a file's name
   can't be edited in the header; Add a card… from the strip adds to the
   first booster; the foil mark isn't printed on the card (only in the
   preview); a 2-up/4-up or poker-size option; CMYK or an ICC profile for

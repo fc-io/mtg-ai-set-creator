@@ -389,7 +389,8 @@ every subcommand in [cli.md](cli.md).
   **Preview** the pages as they print, each booster labelled where it
   starts, a page across the pane at 100% (cards at least 240 pt), sharp
   at any zoom. Right-click a card to replace it, add one, change its art or foil
-  mark, or remove it; drag it to move it.
+  mark, or remove it; drag it to move it, in List or Preview, within a
+  booster or into another ([print-runs.md](print-runs.md#editing)).
 - File ▸ Print… (`⌘P`) opens the **Print page**: choose a booster file,
   a print run or All cards (one of each); see what it prints (cards,
   pages, ⚠ out of date, skipped cards, short boosters) with a strip of its

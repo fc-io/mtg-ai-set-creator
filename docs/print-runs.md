@@ -363,9 +363,13 @@ Both layers are editable, in the tab or the TOML:
   typed in, − / + beside them (shift: ±10), Enter or leaving the field
   applies, Esc puts it back. Changing the recipe doesn't regenerate.
 - **Generated print**: right-click a card for Replace with…, Add a Card
-  to Booster N…, its art versions, Foil and Remove; drag a card onto
-  another to move it (between boosters too). Any edit sets `edited =
-  true`. A booster file edited by hand is then checked against its runs
+  to Booster N…, its art versions, Foil and Remove. Drag a card, in the
+  List or the Preview, onto another to move it before it (the left half)
+  or after it (the right half), between boosters too, or onto a
+  booster's heading (the List's row heading, the Preview's "Booster 3"
+  label) to put it at that booster's end, before its extras; a bar shows
+  where it goes, and the view scrolls when you hold it near an edge. Any
+  edit sets `edited = true`, and History keeps the version before it. A booster file edited by hand is then checked against its runs
   ("not from any run", leftovers).
 
 Renaming or deleting a card in the app rewrites every print run and

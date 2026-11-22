@@ -32,6 +32,7 @@ pub mod overlay;
 pub mod rotation;
 mod run_config;
 mod run_config_view;
+mod run_drag;
 mod run_fields;
 mod run_header;
 mod run_list;
@@ -125,8 +126,10 @@ pub struct CardTab {
     collapsed: std::collections::HashSet<usize>,
     /// The group "Add a card…" adds to.
     add_target: usize,
-    /// The Print Run tab's Preview: hover and drag ([`run_preview`]).
+    /// The Print Run tab's Preview: hover ([`run_preview`]).
     sheet: run_preview::SheetState,
+    /// A copy being dragged in the List or Preview ([`run_drag`]).
+    drag: run_drag::DragState,
     /// The file's versions in the set's history ([`history_view`]).
     history: history_view::HistoryState,
     /// A card's linked lore pages, a lore page's referencing cards ([`lore`]).
@@ -199,6 +202,7 @@ impl CardTab {
             collapsed: Default::default(),
             add_target: 0,
             sheet: Default::default(),
+            drag: Default::default(),
             history: Default::default(),
             lore: Default::default(),
             disk_text: text.clone(),

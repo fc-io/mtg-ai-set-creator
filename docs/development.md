@@ -407,7 +407,8 @@ crates/
     │   ├── run_menu.rs  the page's dropdowns as data, recipe edits (tested)
     │   ├── run_fields.rs the page's number fields
     │   ├── run_list.rs  the List: boosters' cards, the right-click menu
-    │   ├── run_preview.rs the Preview: pages, booster labels, tints, drag
+    │   ├── run_preview.rs the Preview: pages, booster labels, tints
+    │   ├── run_drag.rs  dragging a card to move it in List and Preview: drop targets, bar, ghost, edge scrolling (tested)
     │   ├── sheet_zoom.rs the Preview's size: a page across the pane × the zoom
     │   ├── zoom.rs      the preview's size: what fits a pane × the zoom
     │   ├── fit.rs       fitting a narrow pane: card size, sidebar, toolbar

@@ -3,7 +3,9 @@
 //! group by group (a booster a row): each copy a small card in print
 //! order, with foil and extra marks. Groups collapse; a right-click on a
 //! card offers Replace with…, its art versions, Foil and Remove
-//! ([`copy_menu`], the Preview's too); a click opens the card.
+//! ([`copy_menu`], the Preview's too); a click opens the card. Dragging a
+//! card moves it before or after another, or onto a group's heading or
+//! row to that group's end ([`super::run_drag`]).
 
 use crate::zoom::pt;
 use card::print_run::{Extra, ProxyCards};
@@ -11,6 +13,7 @@ use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use super::run_drag::{DraggedCopy, DropAt, Rank};
 use super::run_state::RunState;
 use super::{CardCommand, CardTab};
 use crate::{dropdown, theme};
@@ -146,6 +149,11 @@ impl CardTab {
             .id("run-list")
             .size_full()
             .overflow_y_scroll()
+            .track_scroll(&self.drag.list_scroll)
+            .on_drag_move(cx.listener(|this, event: &DragMoveEvent<DraggedCopy>, window, cx| {
+                this.drag_in_view(event, this.drag.list_scroll.clone(), window, cx)
+            }))
+            .on_drop(cx.listener(|this, dragged: &DraggedCopy, window, cx| this.drop_copy(dragged, window, cx)))
             .bg(colors.editor_background)
             .child(header)
             .when(!notes.is_empty(), |el| {
@@ -185,6 +193,22 @@ impl CardTab {
             if extras > 0 { format!(" + {extras} extra") } else { String::new() }
         );
         let this = cx.entity().downgrade();
+        let drop = self.drag.drop_at(cx);
+        let dragging = cx.has_active_drag();
+        let end_target = drop == Some(DropAt::End(g));
+        let end = if end_target { state.end_marker(g) } else { None };
+        // Where a copy would go: a bar on the line between two cards.
+        let bar = |right: bool| {
+            div()
+                .absolute()
+                .top(pt(-1.))
+                .bottom(pt(-1.))
+                .w(pt(3.))
+                .rounded(pt(1.5))
+                .bg(colors.border_focused)
+                .when(right, |el| el.right(pt(-1.5)))
+                .when(!right, |el| el.left(pt(-1.5)))
+        };
         let thumbs: Vec<AnyElement> = if open {
             copies
                 .iter()
@@ -208,18 +232,22 @@ impl CardTab {
                     let name: SharedString = plan_card.card.name.clone().into();
                     let this = this.clone();
                     let menu_state = (ix, this.clone());
+                    // Padded rather than spaced, so a drag between two
+                    // cards is always over one of them.
                     div()
                         .id(("run-thumb", ix))
                         .relative()
                         .flex_none()
+                        .p(pt(2.))
                         .cursor_pointer()
+                        .when(dragging && self.drag.dragging == Some(ix), |el| el.opacity(0.35))
                         .child(image)
                         .when_some(marks(c.foil, c.extra), |el, marks| {
                             el.child(
                                 div()
                                     .absolute()
-                                    .bottom(pt(2.))
-                                    .left(pt(2.))
+                                    .bottom(pt(4.))
+                                    .left(pt(4.))
                                     .px_1()
                                     .rounded(pt(3.))
                                     .bg(colors.editor_background.opacity(0.85))
@@ -231,6 +259,12 @@ impl CardTab {
                         .tooltip(move |window, cx| {
                             gpui_kit::component::tooltip::Tooltip::new(name.clone()).build(window, cx)
                         })
+                        .on_drag(DraggedCopy::new(ix, cx), |dragged, offset, _, cx| dragged.ghost(offset, cx))
+                        .on_drag_move(cx.listener(move |this, event: &DragMoveEvent<DraggedCopy>, _, cx| {
+                            this.drag_over(event, |bounds, at| DropAt::on_card(ix, bounds, at), Rank::Card, cx)
+                        }))
+                        .when(drop == Some(DropAt::Before(ix)) || end == Some((ix, false)), |el| el.child(bar(false)))
+                        .when(drop == Some(DropAt::After(ix)) || end == Some((ix, true)), |el| el.child(bar(true)))
                         .on_click(cx.listener(move |_, _, _, cx| cx.emit(CardCommand::Open(path.clone()))))
                         .context_menu(move |menu, _, cx| {
                             let (ix, this) = (menu_state.0, menu_state.1.clone());
@@ -247,13 +281,19 @@ impl CardTab {
         } else {
             Vec::new()
         };
+        // The whole group takes a drop at its end; its heading and cards
+        // take theirs first.
         div()
+            .id(("run-group-row", g))
             .flex()
             .flex_col()
             .gap_1()
             .py_1()
             .border_b_1()
             .border_color(colors.border_variant)
+            .on_drag_move(cx.listener(move |this, event: &DragMoveEvent<DraggedCopy>, _, cx| {
+                this.drag_over(event, |_, _| DropAt::End(g), Rank::Row, cx)
+            }))
             .child(
                 div()
                     .id(("run-group", g))
@@ -261,7 +301,12 @@ impl CardTab {
                     .flex_row()
                     .items_baseline()
                     .gap_2()
+                    .rounded(pt(4.))
                     .cursor_pointer()
+                    .when(end_target, |el| el.bg(colors.ghost_element_selected))
+                    .on_drag_move(cx.listener(move |this, event: &DragMoveEvent<DraggedCopy>, _, cx| {
+                        this.drag_over(event, |_, _| DropAt::End(g), Rank::Heading, cx)
+                    }))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if !this.collapsed.remove(&g) {
                             this.collapsed.insert(g);
@@ -274,7 +319,7 @@ impl CardTab {
                     )
                     .child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_muted).child(count)),
             )
-            .when(open, |el| el.child(div().flex().flex_row().flex_wrap().gap_1().pl(pt(20.)).children(thumbs)))
+            .when(open, |el| el.child(div().flex().flex_row().flex_wrap().pl(pt(18.)).children(thumbs)))
             .into_any_element()
     }
 }

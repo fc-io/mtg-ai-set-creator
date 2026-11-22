@@ -76,6 +76,15 @@ impl RunState {
         Some(CopyRef { group, line, copy })
     }
 
+    /// Where a copy dropped on group `group`'s heading would go, to mark
+    /// it: after its last card, or before its first extra when it has
+    /// only extras (a copy and whether after it); `None` when it's empty.
+    pub fn end_marker(&self, group: usize) -> Option<(usize, bool)> {
+        let copies = self.plan.copies.iter().enumerate().filter(|(_, c)| c.group == group);
+        let last = copies.clone().filter(|(_, c)| c.extra.is_none()).last().map(|(ix, _)| (ix, true));
+        last.or_else(|| copies.clone().next().map(|(ix, _)| (ix, false)))
+    }
+
     /// The art versions (front, back) each copy of a line prints, by number.
     pub fn line_arts(&self, group: usize, line: usize) -> Vec<(Option<u32>, Option<u32>)> {
         let number = |card: usize, side: usize, art: &Option<String>| {
@@ -275,6 +284,14 @@ impl CardTab {
         let (Some(from), Some(to)) = (state.copy_ref(from), state.copy_ref(to)) else { return };
         let (from_arts, to_arts) = (state.line_arts(from.group, from.line), state.line_arts(to.group, to.line));
         self.edit_generated(|g| _ = hand::move_copy(g, from, &from_arts, to, &to_arts, after), window, cx);
+    }
+
+    /// Moves copy `from` to the end of group `group`, before its extras.
+    pub(super) fn move_copy_to_end(&mut self, from: usize, group: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(state) = &self.run else { return };
+        let Some(from) = state.copy_ref(from) else { return };
+        let arts = state.line_arts(from.group, from.line);
+        self.edit_generated(|g| _ = hand::move_copy_to_end(g, from, &arts, group), window, cx);
     }
 
     /// The card picker's choice: replace a copy, or add one to a group.
