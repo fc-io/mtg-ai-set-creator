@@ -1,35 +1,28 @@
-//! Boosters: each booster kind's slots ([`slots_for`]) and filling them
-//! from the set's cards ([`booster`]). Why these slots and odds:
-//! `docs/print-runs.md`, "Generation".
-//!
-//! No card twice in a booster; a slot whose rarity has nothing left
-//! takes the nearest rarity that has. Slots are filled land first (so a
-//! set without basics keeps a common land for the land slot), then in
-//! order, and print in order: rare first, land and wildcards last.
+//! Boosters: each booster type's slots ([`slots_for`]), what each slot
+//! takes ([`Slot::takes`]) and the odds of the slots whose rarity varies
+//! ([`odds`]). Filling them from print runs is collation
+//! ([`super::collate`]). Why these slots and odds: `docs/print-runs.md`.
 
 use crate::card::{Card, Rarity};
-use crate::faces::CardLayout;
-use crate::stats;
 
 use super::rarity::is_basic_land;
-use super::sheets::Rng;
-use super::{BoosterParams, Kind, Mythics};
+use super::{BoosterParams, Kind};
 
 /// What a slot of a booster holds.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Slot {
-    /// A rare, or a mythic M ÷ (2R + M) of the time (classic boosters
-    /// draw mythics as rares, or not at all: [`Mythics`]).
+    /// A rare or mythic: whichever comes next on the rare sheet (two of
+    /// each rare to one of each mythic make a mythic M ÷ (2R + M) of the time).
     RareOrMythic,
     Mythic,
     Uncommon,
     Common,
     /// A common, or in 1.5% of boosters a special-rarity card (a special
-    /// guest) when the set has any.
+    /// guest) when its runs have any.
     CommonOrGuest,
     /// A special-rarity card (Time Spiral's timeshifted slot).
     Special,
-    /// A basic land; without basics a common land, else a common.
+    /// A basic land.
     Land,
     /// Any rarity: common 8/24, uncommon 13/24, rare or mythic 3/24.
     Wildcard,
@@ -38,7 +31,11 @@ pub enum Slot {
 }
 
 impl Slot {
-    /// As written in `slots`: `rare`, `uncommon`, `common`, …
+    /// The slots' keys, as in `slots` and `[sources]`.
+    pub const KEYS: [&'static str; 9] =
+        ["rare", "mythic", "uncommon", "common", "guest", "special", "land", "wildcard", "foil"];
+
+    /// As written in `slots` and `[sources]`: `rare`, `uncommon`, `common`, …
     pub fn key(self) -> &'static str {
         match self {
             Slot::RareOrMythic => "rare",
@@ -50,6 +47,46 @@ impl Slot {
             Slot::Land => "land",
             Slot::Wildcard => "wildcard",
             Slot::FoilWildcard => "foil",
+        }
+    }
+
+    /// `Rare`, `Common or guest`, … as the booster tab shows a slot.
+    pub fn label(self) -> &'static str {
+        match self {
+            Slot::RareOrMythic => "Rare",
+            Slot::Mythic => "Mythic",
+            Slot::Uncommon => "Uncommon",
+            Slot::Common => "Common",
+            Slot::CommonOrGuest => "Guest",
+            Slot::Special => "Special",
+            Slot::Land => "Land",
+            Slot::Wildcard => "Wildcard",
+            Slot::FoilWildcard => "Foil",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Slot> {
+        Slot::parse_spec(key).ok().and_then(|slots| slots.first().copied())
+    }
+
+    /// Whether a slot's rarity varies from booster to booster: decided for
+    /// the whole job by [`odds`], so the copies it takes are known ahead.
+    pub fn varies(self) -> bool {
+        matches!(self, Slot::CommonOrGuest | Slot::Wildcard | Slot::FoilWildcard)
+    }
+
+    /// The classes of card a slot of fixed rarity takes (for one that
+    /// varies, each class it can be: [`odds`]).
+    pub fn takes(self) -> &'static [Class] {
+        match self {
+            Slot::RareOrMythic => &[Class::Rare, Class::Mythic],
+            Slot::Mythic => &[Class::Mythic],
+            Slot::Uncommon => &[Class::Uncommon],
+            Slot::Common => &[Class::Common],
+            Slot::Special => &[Class::Special],
+            Slot::Land => &[Class::Basic],
+            Slot::CommonOrGuest => &[Class::Common, Class::Special],
+            Slot::Wildcard | Slot::FoilWildcard => &[Class::Common, Class::Uncommon, Class::Rare, Class::Mythic],
         }
     }
 
@@ -118,7 +155,8 @@ pub fn classic_booster(special_slot: bool) -> Vec<Slot> {
 }
 
 /// The slots of a booster of `kind` with `params` (its `slots` override
-/// when given).
+/// when given). With `foil_one_in`, the boosters that get a foil have
+/// their last common slot replaced by [`Slot::FoilWildcard`] ([`super::collate`]).
 pub fn slots_for(kind: Kind, params: &BoosterParams) -> Vec<Slot> {
     if !params.slots.is_empty() {
         return params.slots.clone();
@@ -130,191 +168,100 @@ pub fn slots_for(kind: Kind, params: &BoosterParams) -> Vec<Slot> {
     }
 }
 
-/// In 1,000 boosters, how many have a special guest (1.5%, since Bloomburrow).
-const GUEST_PER_MILLE: usize = 15;
-/// A wildcard's rarity, out of 24: common 8, uncommon 13, rare or mythic 3.
-const WILDCARD_COMMON: usize = 8;
-const WILDCARD_UNCOMMON: usize = 13;
-const WILDCARD_OUT_OF: usize = 24;
+/// The distinct slots of `slots`, in first-seen order, with how many of
+/// each a booster has.
+pub fn slot_counts(slots: &[Slot]) -> Vec<(Slot, usize)> {
+    let mut counts: Vec<(Slot, usize)> = Vec::new();
+    for &slot in slots {
+        match counts.iter_mut().find(|(s, _)| *s == slot) {
+            Some((_, n)) => *n += 1,
+            None => counts.push((slot, 1)),
+        }
+    }
+    counts
+}
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Pool {
+/// What a card is to collation: a rarity, or a basic land.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Class {
     Mythic,
     Rare,
     Uncommon,
     Common,
     Special,
+    Basic,
 }
 
-/// The order a slot falls back through when its own rarity has nothing
-/// left: commons first (the most of), then up.
-const FALLBACK: [Pool; 5] = [Pool::Common, Pool::Uncommon, Pool::Rare, Pool::Mythic, Pool::Special];
-
-/// The cards a booster draws from, by rarity, as indices into the set's
-/// cards.
-pub struct Pools {
-    mythic: Vec<usize>,
-    rare: Vec<usize>,
-    uncommon: Vec<usize>,
-    common: Vec<usize>,
-    special: Vec<usize>,
-    basic: Vec<usize>,
-    /// Non-basic common lands, for the land slot of a set without basics.
-    common_land: Vec<usize>,
-}
-
-impl Pools {
-    /// `cards` sorted into rarities; `None` entries (excluded) and tokens
-    /// left out; classic boosters' mythics as rares or out.
-    pub fn of(cards: &[Option<&Card>], kind: Kind, mythics: Mythics) -> Pools {
-        let mut pools = Pools {
-            mythic: Vec::new(),
-            rare: Vec::new(),
-            uncommon: Vec::new(),
-            common: Vec::new(),
-            special: Vec::new(),
-            basic: Vec::new(),
-            common_land: Vec::new(),
-        };
-        let classic = kind == Kind::ClassicBooster;
-        for (ix, card) in cards.iter().enumerate() {
-            let Some(card) = card else { continue };
-            if card.card_layout() == CardLayout::Token {
-                continue;
-            }
-            if is_basic_land(card) {
-                pools.basic.push(ix);
-                continue;
-            }
-            match card.rarity() {
-                Rarity::Mythic if classic && mythics == Mythics::Exclude => {}
-                Rarity::Mythic if classic => pools.rare.push(ix),
-                Rarity::Mythic => pools.mythic.push(ix),
-                Rarity::Rare => pools.rare.push(ix),
-                Rarity::Uncommon => pools.uncommon.push(ix),
-                Rarity::Common => {
-                    pools.common.push(ix);
-                    if stats::is_land(card) {
-                        pools.common_land.push(ix);
-                    }
-                }
-                Rarity::Special => pools.special.push(ix),
-            }
+impl Class {
+    pub fn of(card: &Card) -> Class {
+        if is_basic_land(card) {
+            return Class::Basic;
         }
-        pools
-    }
-
-    fn get(&self, pool: Pool) -> &[usize] {
-        match pool {
-            Pool::Mythic => &self.mythic,
-            Pool::Rare => &self.rare,
-            Pool::Uncommon => &self.uncommon,
-            Pool::Common => &self.common,
-            Pool::Special => &self.special,
+        match card.rarity() {
+            Rarity::Mythic => Class::Mythic,
+            Rarity::Rare => Class::Rare,
+            Rarity::Uncommon => Class::Uncommon,
+            Rarity::Common => Class::Common,
+            Rarity::Special => Class::Special,
         }
     }
 
-    pub fn is_empty(&self) -> bool {
-        FALLBACK.iter().all(|&pool| self.get(pool).is_empty()) && self.basic.is_empty()
-    }
-
-    /// The basic lands, for the extras.
-    pub fn basics(&self) -> &[usize] {
-        &self.basic
-    }
-}
-
-/// One card of a booster: the card (an index into the set's cards) and
-/// whether it is foil.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Pick {
-    pub card: usize,
-    pub slot: Slot,
-    pub foil: bool,
-}
-
-/// One booster with `slots`, in slot order. With `foil_one_in`, 1 booster
-/// in that many has its last common replaced by a foil of any rarity.
-pub fn booster(pools: &Pools, slots: &[Slot], foil_one_in: u32, rng: &mut Rng) -> Vec<Pick> {
-    let mut slots = slots.to_vec();
-    if foil_one_in > 0
-        && rng.below(foil_one_in as usize) == 0
-        && let Some(ix) = slots.iter().rposition(|s| *s == Slot::Common)
-    {
-        slots[ix] = Slot::FoilWildcard;
-    }
-    let mut order: Vec<usize> = (0..slots.len()).collect();
-    order.sort_by_key(|&ix| slots[ix] != Slot::Land);
-    let mut used: Vec<usize> = Vec::with_capacity(slots.len());
-    let mut filled: Vec<Option<usize>> = vec![None; slots.len()];
-    for ix in order {
-        let card = match slots[ix] {
-            Slot::RareOrMythic => {
-                let first = rare_or_mythic(pools, rng);
-                take(pools, first, &used, rng)
-            }
-            Slot::Mythic => take(pools, Pool::Mythic, &used, rng),
-            Slot::Uncommon => take(pools, Pool::Uncommon, &used, rng),
-            Slot::Common => take(pools, Pool::Common, &used, rng),
-            Slot::Special => take(pools, Pool::Special, &used, rng),
-            Slot::CommonOrGuest => {
-                let guest = !pools.special.is_empty() && rng.below(1000) < GUEST_PER_MILLE;
-                take(pools, if guest { Pool::Special } else { Pool::Common }, &used, rng)
-            }
-            Slot::Land => pick_from(&pools.basic, &used, rng)
-                .or_else(|| pick_from(&pools.common_land, &used, rng))
-                .or_else(|| take(pools, Pool::Common, &used, rng)),
-            Slot::Wildcard | Slot::FoilWildcard => {
-                let roll = rng.below(WILDCARD_OUT_OF);
-                let first = if roll < WILDCARD_COMMON {
-                    Pool::Common
-                } else if roll < WILDCARD_COMMON + WILDCARD_UNCOMMON {
-                    Pool::Uncommon
-                } else {
-                    rare_or_mythic(pools, rng)
-                };
-                take(pools, first, &used, rng)
-            }
-        };
-        if let Some(card) = card {
-            used.push(card);
-            filled[ix] = Some(card);
+    /// `rares`, `commons`, … for "12 commons unused".
+    pub fn plural(self) -> &'static str {
+        match self {
+            Class::Mythic => "mythics",
+            Class::Rare => "rares",
+            Class::Uncommon => "uncommons",
+            Class::Common => "commons",
+            Class::Special => "special cards",
+            Class::Basic => "basic lands",
         }
     }
-    filled
-        .iter()
-        .zip(&slots)
-        .filter_map(|(card, &slot)| Some(Pick { card: (*card)?, slot, foil: slot == Slot::FoilWildcard }))
-        .collect()
 }
 
-/// Rare or mythic for one rare slot: as on a rare sheet with two of each
-/// rare to one of each mythic, a mythic M ÷ (2R + M) of the time.
-fn rare_or_mythic(pools: &Pools, rng: &mut Rng) -> Pool {
-    let (rares, mythics) = (pools.rare.len(), pools.mythic.len());
-    if mythics == 0 {
-        return Pool::Rare;
+/// What a varying slot can be: the classes, and the share of boosters each
+/// gets, out of [`ODDS_OUT_OF`]. `Rare` stands for rare or mythic.
+pub fn odds(slot: Slot) -> &'static [(Class, u32)] {
+    match slot {
+        Slot::CommonOrGuest => &[(Class::Special, GUEST_PER_MILLE), (Class::Common, 1000 - GUEST_PER_MILLE)],
+        Slot::Wildcard | Slot::FoilWildcard => &[
+            (Class::Common, WILDCARD_COMMON * 1000 / WILDCARD_OUT_OF),
+            (Class::Uncommon, WILDCARD_UNCOMMON * 1000 / WILDCARD_OUT_OF),
+            (Class::Rare, 1000 - (WILDCARD_COMMON + WILDCARD_UNCOMMON) * 1000 / WILDCARD_OUT_OF),
+        ],
+        _ => &[],
     }
-    if rares == 0 {
-        return Pool::Mythic;
+}
+
+/// [`odds`] are out of this.
+pub const ODDS_OUT_OF: u32 = 1000;
+/// In 1,000 boosters, how many have a special guest (1.5%, since Bloomburrow).
+const GUEST_PER_MILLE: u32 = 15;
+/// A wildcard's rarity, out of 24: common 8, uncommon 13, rare or mythic 3.
+const WILDCARD_COMMON: u32 = 8;
+const WILDCARD_UNCOMMON: u32 = 13;
+const WILDCARD_OUT_OF: u32 = 24;
+
+/// How many of `n` go to each share of `shares` (out of `out_of`),
+/// rounded so they add up to `n` (largest remainder; ties to the first).
+pub fn apportion(n: u32, shares: &[u32]) -> Vec<u32> {
+    let total: u64 = shares.iter().map(|&s| s as u64).sum();
+    if total == 0 {
+        return vec![0; shares.len()];
     }
-    if rng.below(2 * rares + mythics) < mythics { Pool::Mythic } else { Pool::Rare }
-}
-
-/// A card from `first`, or from the nearest pool with one not yet in the
-/// booster: a rare slot falls back to mythics (and back), then all
-/// through [`FALLBACK`].
-fn take(pools: &Pools, first: Pool, used: &[usize], rng: &mut Rng) -> Option<usize> {
-    let partner = match first {
-        Pool::Rare => Some(Pool::Mythic),
-        Pool::Mythic => Some(Pool::Rare),
-        _ => None,
-    };
-    std::iter::once(first).chain(partner).chain(FALLBACK).find_map(|pool| pick_from(pools.get(pool), used, rng))
-}
-
-/// One of `pool` not in `used`, chosen by the seed.
-pub(super) fn pick_from(pool: &[usize], used: &[usize], rng: &mut Rng) -> Option<usize> {
-    let left: Vec<usize> = pool.iter().copied().filter(|item| !used.contains(item)).collect();
-    if left.is_empty() { None } else { Some(left[rng.below(left.len())]) }
+    let exact: Vec<u64> = shares.iter().map(|&s| n as u64 * s as u64).collect();
+    let mut out: Vec<u32> = exact.iter().map(|e| (e / total) as u32).collect();
+    let mut left = n - out.iter().sum::<u32>();
+    let mut order: Vec<usize> = (0..shares.len()).collect();
+    order.sort_by_key(|&i| std::cmp::Reverse(exact[i] % total));
+    for i in order {
+        if left == 0 {
+            break;
+        }
+        if shares[i] > 0 {
+            out[i] += 1;
+            left -= 1;
+        }
+    }
+    out
 }

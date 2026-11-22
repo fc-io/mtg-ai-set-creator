@@ -1,104 +1,106 @@
-//! Print runs: what to print and how, one file each in the set's `print/`
-//! folder (`print/draft-night.toml`). Format and rules: `docs/print-runs.md`.
+//! Print runs and boosters, as a factory makes them
+//! (`docs/print-runs.md`): first **print runs**, finite physical cards
+//! printed on sheets, one file each in the set's `print runs/` folder;
+//! then **boosters** collated from those runs without replacement, one
+//! file per booster job in `boosters/`.
 //!
-//! A run file has two layers:
+//! Both kinds of file have two layers:
 //!
-//! - the **recipe** ([`Recipe`]): kind, parameters, seed, extras, small
-//!   and hand-editable, with its print settings ([`PrintSettings`],
-//!   `[print]`);
-//! - the **generated print** ([`Generated`], `[generated]`): the copies,
-//!   in groups (boosters, or one group), as [`generate`] made them from
-//!   the recipe and maybe changed by hand since. The PDF prints this.
+//! - the **recipe** ([`Recipe`]): small and hand-editable, with its print
+//!   settings ([`PrintSettings`], `[print]`). A print run's says which
+//!   cards are on its sheet and how often, and how many sheets
+//!   ([`SheetParams`]); a booster file's says the booster type, which
+//!   runs feed which slots ([`Recipe::sources`]), how many boosters and
+//!   the extras ([`BoosterParams`], [`Extras`]);
+//! - the **generated print** ([`Generated`], `[generated]`): a run's
+//!   copies in sheet order (one group), or the boosters (a group each),
+//!   as [`generate`] made them and maybe changed by hand since. The PDF
+//!   prints this. A booster file's also keeps each run's content hash
+//!   when generated, so it can tell when a run changed since
+//!   ([`check`]).
 //!
-//! Generation is on request only and deterministic ([`generate`]); the
-//! recipe's [`recipe_hash`] tells whether the generated print is out of
-//! date ([`check`]). Edits ([`edit`]) keep the file's comments.
+//! Generation is on request only and deterministic; the recipe's
+//! [`recipe_hash`] tells whether the generated print is out of date.
+//! Edits ([`edit`]) keep the file's comments.
 
 use std::fmt;
 use std::path::{Path, PathBuf};
 
 pub mod boosters;
 pub mod check;
+pub mod collate;
+pub mod content;
 pub mod copy_line;
 pub mod edit;
 pub mod generate;
 pub mod hand;
+pub mod layout_migrate;
+mod legacy;
 pub mod migrate;
 mod parse;
 pub mod rarity;
+pub mod runs;
+mod settings;
 pub mod sheets;
+pub mod sizing;
+pub mod templates;
 
 pub use check::{Warning, check};
 pub use copy_line::{CopyLine, Extra};
 pub use generate::{SetCard, generate};
-pub use parse::recipe_hash;
+pub use parse::{content_hash, recipe_hash};
 pub use rarity::PoolCounts;
+pub use settings::{Paper, PrintSettings, Quality};
+pub use templates::Template;
 
-/// The folder of a set's runs.
-pub const DIR: &str = "print";
-/// The run a migrated pick order becomes.
-pub const DEFAULT_RUN: &str = "default";
-/// Boosters a new booster run prints: 8 players × 3.
+/// The folder of a set's print runs.
+pub const RUNS_DIR: &str = "print runs";
+/// The folder of a set's booster files.
+pub const BOOSTERS_DIR: &str = "boosters";
+/// Boosters a new booster file collates: 8 players × 3.
 pub const DEFAULT_BOOSTERS: u32 = 24;
 pub const MAX_BOOSTERS: u32 = 999;
+/// The most sheets a run prints.
+pub const MAX_SHEETS: u32 = 999;
 /// The most bleed or gap the settings take, in millimetres.
 pub const MAX_BLEED_MM: f32 = 5.;
 pub const MAX_GAP_MM: f32 = 10.;
 
+/// What a file is: a print run, or boosters of one type.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Kind {
-    /// 2024 on: 14 cards (1 R/M, 3 U, 6 C, 1 C or guest, land, 2 wildcards).
+    /// Physical cards on sheets (`print runs/`).
     #[default]
+    PrintRun,
+    /// 2024 on: 14 cards (1 R/M, 3 U, 6 C, 1 C or guest, land, 2 wildcards).
     PlayBooster,
     /// 2009–2023: 10 C, 3 U, 1 R/M, 1 basic land.
     DraftBooster,
-    /// 1993–2008: 11 C, 3 U, 1 R.
+    /// 1993–2008: 11 C, 3 U, 1 R (Time Spiral: a special slot).
     ClassicBooster,
-    /// Boosters per player.
-    Sealed,
-    /// N of each card.
-    Playset,
-    /// Copies per rarity: a cube or sealed pool.
-    Pool,
-    /// N of each card, or a list.
-    Proxies,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 7] = [
-        Kind::PlayBooster,
-        Kind::DraftBooster,
-        Kind::ClassicBooster,
-        Kind::Sealed,
-        Kind::Playset,
-        Kind::Pool,
-        Kind::Proxies,
-    ];
-    /// The kinds a sealed run's boosters can be.
+    pub const ALL: [Kind; 4] = [Kind::PrintRun, Kind::PlayBooster, Kind::DraftBooster, Kind::ClassicBooster];
+    /// The booster types.
     pub const BOOSTERS: [Kind; 3] = [Kind::PlayBooster, Kind::DraftBooster, Kind::ClassicBooster];
 
     /// As written in the file: `play-booster`.
     pub fn key(self) -> &'static str {
         match self {
+            Kind::PrintRun => "print-run",
             Kind::PlayBooster => "play-booster",
             Kind::DraftBooster => "draft-booster",
             Kind::ClassicBooster => "classic-booster",
-            Kind::Sealed => "sealed",
-            Kind::Playset => "playset",
-            Kind::Pool => "pool",
-            Kind::Proxies => "proxies",
         }
     }
 
     pub fn label(self) -> &'static str {
         match self {
+            Kind::PrintRun => "Print run",
             Kind::PlayBooster => "Play Booster",
             Kind::DraftBooster => "Draft Booster",
             Kind::ClassicBooster => "Classic Booster",
-            Kind::Sealed => "Sealed",
-            Kind::Playset => "Playset",
-            Kind::Pool => "Pool",
-            Kind::Proxies => "Proxies",
         }
     }
 
@@ -107,226 +109,71 @@ impl Kind {
         Kind::ALL.into_iter().find(|kind| kind.key() == text)
     }
 
-    /// Whether the run prints boosters (sealed too).
+    /// Whether the file is boosters (else a print run).
     pub fn boosters(self) -> bool {
-        !matches!(self, Kind::Playset | Kind::Pool | Kind::Proxies)
+        self != Kind::PrintRun
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Paper {
-    #[default]
-    A4,
-    Letter,
+/// `[booster] count`: a number, or as many as the runs fill.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BoosterCount {
+    Count(u32),
+    /// As many complete boosters as the runs' copies fill.
+    Fill,
 }
 
-impl Paper {
-    pub const ALL: [Paper; 2] = [Paper::A4, Paper::Letter];
-
-    /// Width and height in millimetres, portrait.
-    pub fn size_mm(self) -> (f32, f32) {
-        match self {
-            Paper::A4 => (210., 297.),
-            Paper::Letter => (215.9, 279.4),
-        }
-    }
-
-    /// As written in the file and in file names: `a4`, `letter`.
-    pub fn key(self) -> &'static str {
-        match self {
-            Paper::A4 => "a4",
-            Paper::Letter => "letter",
-        }
-    }
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Paper::A4 => "A4",
-            Paper::Letter => "US Letter",
-        }
-    }
-
-    pub fn parse(text: &str) -> Option<Paper> {
-        match text.trim().to_ascii_lowercase().as_str() {
-            "a4" => Some(Paper::A4),
-            "letter" | "us-letter" | "us letter" | "usletter" => Some(Paper::Letter),
-            _ => None,
-        }
-    }
-}
-
-/// How finely the cards are drawn into the PDF: their pixels per card.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Quality {
-    /// 600 dpi, 1488 × 2078: `card_render` at scale 2.
-    High,
-    /// 300 dpi, 744 × 1039: `card_render` at scale 1.
-    #[default]
-    Standard,
-    /// 200 dpi, 496 × 693: scale 1, scaled down.
-    Draft,
-}
-
-impl Quality {
-    pub const ALL: [Quality; 3] = [Quality::High, Quality::Standard, Quality::Draft];
-
-    /// As written in the file and on the command line: `standard`.
-    pub fn key(self) -> &'static str {
-        match self {
-            Quality::High => "high",
-            Quality::Standard => "standard",
-            Quality::Draft => "draft",
-        }
-    }
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Quality::High => "High (600 dpi)",
-            Quality::Standard => "Standard (300 dpi)",
-            Quality::Draft => "Draft (200 dpi)",
-        }
-    }
-
-    pub fn parse(text: &str) -> Option<Quality> {
-        let text = text.trim().to_ascii_lowercase();
-        Quality::ALL.into_iter().find(|q| q.key() == text)
-    }
-
-    pub fn dpi(self) -> u32 {
-        match self {
-            Quality::High => 600,
-            Quality::Standard => 300,
-            Quality::Draft => 200,
-        }
-    }
-
-    /// A card's size in pixels without bleed.
-    pub fn card_px(self) -> (u32, u32) {
-        match self {
-            Quality::High => (1488, 2078),
-            Quality::Standard => (744, 1039),
-            Quality::Draft => (496, 693),
-        }
-    }
-
-    /// The JPEG quality used when `[print] jpeg_quality` isn't set.
-    pub fn default_jpeg(self) -> u8 {
-        match self {
-            Quality::High => 92,
-            Quality::Standard => 85,
-            Quality::Draft => 80,
-        }
-    }
-}
-
-/// The `[print]` table: how the generated print goes on paper.
-#[derive(Clone, Debug, PartialEq)]
-pub struct PrintSettings {
-    pub paper: Paper,
-    /// Printed past each card's cut line, in millimetres (0, 1 or 3 are usual).
-    pub bleed_mm: f32,
-    pub crop_marks: bool,
-    /// Between cards, in millimetres.
-    pub gap_mm: f32,
-    /// A page of card backs after each page of fronts (`back.png`).
-    pub backs: bool,
-    pub quality: Quality,
-    /// 1–100; `None`: the quality's default ([`Quality::default_jpeg`]).
-    pub jpeg_quality: Option<u8>,
-    /// Booster runs: a PDF per this many boosters; 0: one PDF.
-    pub split_every: u32,
-    /// Other runs: a PDF per this many pages of fronts; 0: one PDF.
-    pub split_pages: u32,
-}
-
-impl Default for PrintSettings {
+impl Default for BoosterCount {
     fn default() -> Self {
-        PrintSettings {
-            paper: Paper::A4,
-            bleed_mm: 0.,
-            crop_marks: true,
-            gap_mm: 0.,
-            backs: false,
-            quality: Quality::Standard,
-            jpeg_quality: None,
-            split_every: 0,
-            split_pages: 0,
-        }
+        BoosterCount::Count(DEFAULT_BOOSTERS)
     }
 }
 
-impl PrintSettings {
-    /// The JPEG quality the cards are written at.
-    pub fn jpeg(&self) -> u8 {
-        self.jpeg_quality.unwrap_or(self.quality.default_jpeg())
-    }
-}
-
-/// Mythics in a classic booster, from before they existed.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Mythics {
-    /// Drawn as rares, as often as each rare.
-    #[default]
-    AsRare,
-    /// Never drawn.
-    Exclude,
-}
-
-/// `[booster]`: the booster kinds' (and sealed's boosters') numbers.
-#[derive(Clone, Debug, PartialEq)]
+/// `[booster]`: the booster type's numbers.
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct BoosterParams {
-    pub count: u32,
-    /// A foil of any rarity replaces a common in 1 booster in this many
-    /// (draft and classic boosters); 0: none.
+    pub count: BoosterCount,
+    /// A foil of any rarity replaces the last common in 1 booster in this
+    /// many (draft and classic boosters); 0: none.
     pub foil_one_in: u32,
-    pub mythics: Mythics,
     /// Time Spiral's shape: 10 C, 3 U, 1 R, 1 special (timeshifted).
     pub special_slot: bool,
-    /// Overrides the kind's slots when not empty.
+    /// Overrides the type's slots when not empty: custom boosters.
     pub slots: Vec<boosters::Slot>,
 }
 
-impl Default for BoosterParams {
-    fn default() -> Self {
-        BoosterParams {
-            count: DEFAULT_BOOSTERS,
-            foil_one_in: 0,
-            mythics: Mythics::AsRare,
-            special_slot: false,
-            slots: Vec::new(),
-        }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq)]
+/// `[sealed]`: the boosters grouped per player ("Player 3 · Booster 2");
+/// the count is players × boosters.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SealedParams {
     pub players: u32,
     pub boosters: u32,
-    /// Any booster kind.
-    pub booster: Kind,
 }
 
 impl Default for SealedParams {
     fn default() -> Self {
-        SealedParams { players: 8, boosters: 6, booster: Kind::PlayBooster }
+        SealedParams { players: 8, boosters: 6 }
     }
 }
 
-/// The order of a non-booster run's copies.
+/// The order a print run's copies print in.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Order {
-    /// By card name (playset, proxies with `all`).
+    /// Print sheets: rarity runs striped by colour, from the seed
+    /// ([`sheets`]), as boosters are collated from.
     #[default]
-    Name,
-    /// Rarity, colour, name, as the overview groups.
-    Rarity,
-    /// Print sheets: rarity runs striped by colour, from the seed ([`sheets`]).
     Sheets,
-    /// The order of `[proxies] cards`.
+    /// Rarity, colour, name, as the overview groups; each card's copies together.
+    Rarity,
+    /// By card name.
+    Name,
+    /// `[sheet] cards` in their order, then the rest by name.
     List,
 }
 
 impl Order {
+    pub const ALL: [Order; 4] = [Order::Sheets, Order::Rarity, Order::Name, Order::List];
+
     pub fn key(self) -> &'static str {
         match self {
             Order::Name => "name",
@@ -336,44 +183,54 @@ impl Order {
         }
     }
 
+    pub fn label(self) -> &'static str {
+        match self {
+            Order::Sheets => "Print sheets (striped)",
+            Order::Rarity => "By rarity",
+            Order::Name => "By name",
+            Order::List => "As listed",
+        }
+    }
+
     pub fn parse(text: &str) -> Option<Order> {
-        [Order::Name, Order::Rarity, Order::Sheets, Order::List].into_iter().find(|o| o.key() == text.trim())
+        Order::ALL.into_iter().find(|o| o.key() == text.trim())
     }
 }
 
+/// A print run's `[sheet]`: what one sheet holds, and how many are printed.
 #[derive(Clone, Debug, PartialEq)]
-pub struct PlaysetParams {
-    pub copies: u32,
-    /// Copies of each basic land.
-    pub basic_lands: u32,
+pub struct SheetParams {
+    /// How many of the sheet are printed.
+    pub sheets: u32,
+    /// When more than 0 and fewer than the sheets hold: the run stops
+    /// after this many copies (a partial last sheet), shared out over the
+    /// cards in proportion to their copies.
+    pub total: u32,
+    /// Copies of each card on one sheet, by rarity.
+    pub copies: PoolCounts,
+    /// With `parts` > 1: this run takes the `part`th of the cards its
+    /// rarities select, dealt round-robin in rarity and colour order
+    /// (commons split over sheets A and B).
+    pub part: u32,
+    pub parts: u32,
     pub order: Order,
-}
-
-impl Default for PlaysetParams {
-    fn default() -> Self {
-        PlaysetParams { copies: 4, basic_lands: 0, order: Order::Name }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct PoolParams {
-    pub counts: PoolCounts,
-    pub order: Order,
-}
-
-impl Default for PoolParams {
-    fn default() -> Self {
-        PoolParams { counts: PoolCounts::default(), order: Order::Sheets }
-    }
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct ProxiesParams {
-    /// N of every card; 0 uses `cards`.
-    pub all: u32,
+    /// Listed cards, each line's count its copies on one sheet; any card,
+    /// tokens too.
     pub cards: Vec<CopyLine>,
-    /// `list` (default) or `sheets` (a migrated pick order printed in print sheets).
-    pub order: Order,
+}
+
+impl Default for SheetParams {
+    fn default() -> Self {
+        SheetParams {
+            sheets: 1,
+            total: 0,
+            copies: PoolCounts::NONE,
+            part: 1,
+            parts: 1,
+            order: Order::Sheets,
+            cards: Vec::new(),
+        }
+    }
 }
 
 /// What a booster's proxies are drawn from.
@@ -420,8 +277,13 @@ impl ProxyFilter {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Extras {
     pub basic_lands: u32,
+    /// The run the basic lands come from (used up like any slot's); `None`:
+    /// the set's basics, as many as needed, not from a run.
+    pub lands_run: Option<String>,
     pub proxies: u32,
     pub proxy_cards: ProxyCards,
+    /// The run the proxies come from, in its order; overrides `proxy_cards`.
+    pub proxy_run: Option<String>,
 }
 
 /// Everything but `[print]` and `[generated]`.
@@ -429,41 +291,74 @@ pub struct Extras {
 pub struct Recipe {
     pub name: String,
     pub kind: Kind,
+    /// A print run's template: where it started (shown in the tab).
+    pub template: Template,
     pub seed: u64,
-    /// Cards never drawn.
+    /// Cards never printed (print runs).
     pub exclude: Vec<String>,
-    pub booster: BoosterParams,
-    pub sealed: SealedParams,
-    pub playset: PlaysetParams,
-    pub pool: PoolParams,
-    pub proxies: ProxiesParams,
-    /// Per-card copies for the non-booster kinds, in the file's order.
+    /// A print run's sheet.
+    pub sheet: SheetParams,
+    /// A print run's per-card copies on one sheet, in the file's order.
     pub counts: Vec<(String, u32)>,
+    pub booster: BoosterParams,
+    /// Booster files: which print runs feed which slot (`common` →
+    /// `["common-a", "common-b"]`), by slot key, in the file's order.
+    pub sources: Vec<(String, Vec<String>)>,
+    pub sealed: Option<SealedParams>,
     pub extras: Extras,
 }
 
 impl Recipe {
-    /// Boosters the run prints (0 for the other kinds).
-    pub fn booster_count(&self) -> u32 {
-        match self.kind {
-            Kind::Sealed => self.sealed.players * self.sealed.boosters,
-            kind if kind.boosters() => self.booster.count,
-            _ => 0,
+    /// The boosters asked for: players × boosters when sealed, the count,
+    /// or `None` for as many as the runs fill (and for print runs).
+    pub fn booster_count(&self) -> Option<u32> {
+        if !self.kind.boosters() {
+            return None;
+        }
+        match (self.sealed, self.booster.count) {
+            (Some(sealed), _) => Some(sealed.players * sealed.boosters),
+            (None, BoosterCount::Count(n)) => Some(n),
+            (None, BoosterCount::Fill) => None,
         }
     }
 
-    /// The kind a booster is: the run's, or sealed's `booster`.
-    pub fn booster_kind(&self) -> Kind {
-        if self.kind == Kind::Sealed { self.sealed.booster } else { self.kind }
-    }
-
-    /// The per-card override for `card`, if `[counts]` has one.
+    /// A print run's per-card override for `card`, if `[counts]` has one.
     pub fn count_of(&self, card: &str) -> Option<u32> {
         self.counts.iter().find(|(name, _)| name == card).map(|(_, n)| *n)
     }
+
+    /// The runs a slot key lists in `[sources]`, if it has the key.
+    pub fn listed_sources(&self, key: &str) -> Option<&[String]> {
+        self.sources.iter().find(|(k, _)| k == key).map(|(_, runs)| runs.as_slice())
+    }
+
+    /// Every run a booster file uses: its sources and extras, each once,
+    /// in order.
+    pub fn runs_used(&self) -> Vec<String> {
+        let mut runs: Vec<String> = Vec::new();
+        let extra = [self.extras.lands_run.as_ref(), self.extras.proxy_run.as_ref()];
+        for run in self.sources.iter().flat_map(|(_, runs)| runs.iter()).chain(extra.into_iter().flatten()) {
+            if !runs.contains(run) {
+                runs.push(run.clone());
+            }
+        }
+        runs
+    }
+
+    /// The label of booster `ix` (0-based): `Booster 3`, or sealed's
+    /// `Player 2 · Booster 1`.
+    pub fn booster_label(&self, ix: usize) -> String {
+        match self.sealed {
+            Some(sealed) if sealed.boosters > 0 => {
+                let per = sealed.boosters as usize;
+                format!("Player {} · Booster {}", ix / per + 1, ix % per + 1)
+            }
+            _ => format!("Booster {}", ix + 1),
+        }
+    }
 }
 
-/// One group of the generated print: a booster, or all the copies.
+/// One group of the generated print: a booster, or a run's copies.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Group {
     pub label: String,
@@ -484,6 +379,8 @@ pub struct Generated {
     pub recipe: String,
     /// Changed by hand since.
     pub edited: bool,
+    /// Booster files: each run collated from and its [`content_hash`] then.
+    pub runs: Vec<(String, String)>,
     pub groups: Vec<Group>,
 }
 
@@ -493,7 +390,7 @@ impl Generated {
     }
 }
 
-/// A run file read.
+/// A print run or booster file read.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Run {
     pub recipe: Recipe,
@@ -504,7 +401,7 @@ pub struct Run {
 }
 
 impl Run {
-    /// Reads a run file's text. Bad values are reported and their defaults
+    /// Reads a file's text. Bad values are reported and their defaults
     /// used; only TOML that doesn't parse at all is an error.
     pub fn parse(text: &str) -> Result<(Run, Vec<Problem>), String> {
         parse::parse(text)
@@ -513,6 +410,11 @@ impl Run {
     /// Whether the generated print was made from another recipe.
     pub fn out_of_date(&self) -> bool {
         self.generated.as_ref().is_some_and(|generated| generated.recipe != self.hash)
+    }
+
+    /// The name as shown: the recipe's, else `stem`.
+    pub fn title(&self, stem: &str) -> String {
+        if self.recipe.name.is_empty() { stem.to_string() } else { self.recipe.name.clone() }
     }
 }
 
@@ -530,39 +432,102 @@ impl fmt::Display for Problem {
     }
 }
 
-/// `<root>/print`.
-pub fn dir(root: &Path) -> PathBuf {
-    root.join(DIR)
+/// Which of the two folders a file is in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Folder {
+    /// `print runs/`.
+    Runs,
+    /// `boosters/`.
+    Boosters,
 }
 
-/// `<root>/print/<run>.toml`.
-pub fn path(root: &Path, run: &str) -> PathBuf {
-    dir(root).join(format!("{run}.toml"))
+impl Folder {
+    pub fn name(self) -> &'static str {
+        match self {
+            Folder::Runs => RUNS_DIR,
+            Folder::Boosters => BOOSTERS_DIR,
+        }
+    }
+
+    /// The folder a file of `kind` belongs in.
+    pub fn of(kind: Kind) -> Folder {
+        if kind.boosters() { Folder::Boosters } else { Folder::Runs }
+    }
 }
 
-/// Whether `path` is a run file: a `.toml` directly in a set's `print/`.
-pub fn is_run_file(path: &Path) -> bool {
-    path.extension().is_some_and(|ext| ext == "toml")
-        && path.parent().and_then(Path::file_name).is_some_and(|name| name == DIR)
-        && path.parent().and_then(Path::parent).is_some_and(|root| root.join(crate::project::SET_FILE).is_file())
+/// `<root>/print runs` or `<root>/boosters`.
+pub fn dir(root: &Path, folder: Folder) -> PathBuf {
+    root.join(folder.name())
 }
 
-/// The set's runs, as file stems, by name.
-pub fn runs(root: &Path) -> Vec<String> {
-    let Ok(entries) = std::fs::read_dir(dir(root)) else { return Vec::new() };
-    let mut runs: Vec<String> = entries
+/// `<root>/<folder>/<stem>.toml`.
+pub fn path(root: &Path, folder: Folder, stem: &str) -> PathBuf {
+    dir(root, folder).join(format!("{stem}.toml"))
+}
+
+/// `<root>/print runs/<run>.toml`.
+pub fn run_path(root: &Path, run: &str) -> PathBuf {
+    path(root, Folder::Runs, run)
+}
+
+/// The folder a print file is in — a `.toml` directly in a set's
+/// `print runs/` or `boosters/` — or `None` for any other file.
+pub fn folder_of(path: &Path) -> Option<Folder> {
+    if path.extension().is_none_or(|ext| ext != "toml") {
+        return None;
+    }
+    let parent = path.parent()?;
+    let folder = match parent.file_name()?.to_str()? {
+        RUNS_DIR => Folder::Runs,
+        BOOSTERS_DIR => Folder::Boosters,
+        _ => return None,
+    };
+    parent.parent().is_some_and(|root| root.join(crate::project::SET_FILE).is_file()).then_some(folder)
+}
+
+/// Whether `path` is a print run or booster file.
+pub fn is_print_file(path: &Path) -> bool {
+    folder_of(path).is_some()
+}
+
+/// The set a print file belongs to.
+pub fn root_of(path: &Path) -> PathBuf {
+    path.parent().and_then(Path::parent).unwrap_or(Path::new(".")).to_path_buf()
+}
+
+/// The file stems in one of the set's folders, by name.
+pub fn stems(root: &Path, folder: Folder) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(dir(root, folder)) else { return Vec::new() };
+    let mut stems: Vec<String> = entries
         .filter_map(|entry| {
             let path = entry.ok()?.path();
             if path.extension()? == "toml" { Some(path.file_stem()?.to_string_lossy().into_owned()) } else { None }
         })
         .collect();
-    runs.sort();
-    runs
+    stems.sort();
+    stems
 }
 
-/// A file stem for a run named `name`: `Draft night` → `draft-night`,
-/// not one already in `print/`.
-pub fn free_stem(root: &Path, name: &str) -> String {
+/// The set's print runs, as file stems.
+pub fn runs(root: &Path) -> Vec<String> {
+    stems(root, Folder::Runs)
+}
+
+/// The set's booster files, as file stems.
+pub fn booster_files(root: &Path) -> Vec<String> {
+    stems(root, Folder::Boosters)
+}
+
+/// Every print file of the set: runs, then booster files.
+pub fn all_paths(root: &Path) -> Vec<PathBuf> {
+    [Folder::Runs, Folder::Boosters]
+        .into_iter()
+        .flat_map(|folder| stems(root, folder).into_iter().map(move |stem| path(root, folder, &stem)))
+        .collect()
+}
+
+/// `Draft night` as a file stem: `draft-night`.
+pub fn slug(name: &str) -> String {
     let base: String = name
         .trim()
         .to_lowercase()
@@ -573,10 +538,15 @@ pub fn free_stem(root: &Path, name: &str) -> String {
         .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()
         .join("-");
-    let base = if base.is_empty() { "run".to_string() } else { base };
+    if base.is_empty() { "run".to_string() } else { base }
+}
+
+/// A file stem for `name` not already in `folder`: `draft-night`, `draft-night-2`.
+pub fn free_stem(root: &Path, folder: Folder, name: &str) -> String {
+    let base = slug(name);
     (1..)
         .map(|n| if n == 1 { base.clone() } else { format!("{base}-{n}") })
-        .find(|stem| !path(root, stem).exists())
+        .find(|stem| !path(root, folder, stem).exists())
         .expect("a free name")
 }
 
@@ -590,3 +560,5 @@ pub fn card_names(root: &Path) -> Vec<String> {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_collate;

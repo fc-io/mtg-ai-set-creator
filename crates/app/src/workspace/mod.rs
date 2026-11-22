@@ -60,7 +60,7 @@ pub use palette::{
     ToggleCommandPalette,
 };
 pub use panes::*;
-pub use print_runs::{NewPrintRun, OpenPrintRun, Print};
+pub use print_runs::{NewBoosters, NewPrintRun, OpenPrintRun, Print};
 pub use session::{load_card_filter, save_card_filter};
 pub use settings::OpenSettings;
 pub use switcher::{OpenRecentSet, SwitchSet, register_window};
@@ -369,13 +369,16 @@ impl Workspace {
         cx.notify();
     }
 
-    /// A set from before print runs: its `pickorder.toml` becomes
-    /// `print/default.toml`, generated to print the same cards, and goes to
-    /// the archive, in a history commit of its own (the history is held
-    /// meanwhile, so the opening snapshot can't take half of it). What to
-    /// tell the user, if anything happened.
+    /// A set from before print runs: its `pickorder.toml` becomes a print
+    /// run (or boosters with their runs); a set from before boosters were
+    /// collated from print runs: its `print/*.toml` become print runs and
+    /// booster files (`card::print_run::layout_migrate`). The old files go
+    /// to the archive, in a history commit of their own (the history is
+    /// held meanwhile, so the opening snapshot can't take half of it).
+    /// What to tell the user, if anything happened.
     fn migrate_pick_order(&mut self, root: &std::path::Path, cx: &mut Context<Self>) -> Option<String> {
-        if !card::print_run::migrate::needed(root) {
+        use card::print_run::{layout_migrate, migrate};
+        if !migrate::needed(root) && !layout_migrate::needed(root) {
             return None;
         }
         let history = self.history.clone();
@@ -389,19 +392,34 @@ impl Workspace {
             }
         };
         snapshot("Snapshot on opening");
-        let migrated = card::print_run::migrate::migrate(root);
-        snapshot("Move the pick order to print/default.toml");
-        drop(guard);
-        match migrated {
-            Ok(Some(_)) => {
-                self.refresh_entries_from(cx);
-                Some(
-                    "Moved the pick order to print/default.toml, a print run (pickorder.toml is in the archive)".into(),
-                )
-            }
-            Ok(None) => None,
-            Err(err) => Some(format!("Couldn't move the pick order to a print run: {err:#}")),
+        let mut told = Vec::new();
+        match migrate::migrate(root) {
+            Ok(Some(migrated)) => told.push(format!(
+                "Moved the pick order to {} (pickorder.toml is in the archive)",
+                migrated.run.strip_prefix(root).unwrap_or(&migrated.run).display()
+            )),
+            Ok(None) => {}
+            Err(err) => told.push(format!("Couldn't move the pick order: {err:#}")),
         }
+        match layout_migrate::migrate(root) {
+            Ok(Some(migrated)) => {
+                let mut line = format!(
+                    "Moved {} old print run{} to print runs/ and boosters/ (the old files are in the archive)",
+                    migrated.archived.len(),
+                    if migrated.archived.len() == 1 { "" } else { "s" }
+                );
+                if let Some(note) = migrated.notes.first() {
+                    line.push_str(&format!("; {note}"));
+                }
+                told.push(line);
+            }
+            Ok(None) => {}
+            Err(err) => told.push(format!("Couldn't move the old print runs: {err:#}")),
+        }
+        snapshot("Move print runs to print runs/ and boosters/");
+        drop(guard);
+        self.refresh_entries_from(cx);
+        (!told.is_empty()).then(|| told.join(". "))
     }
 
     /// Draws and loads the set's card images in the background at the
@@ -515,6 +533,7 @@ impl Workspace {
                     this.open_path(path.clone(), window, cx)
                 }
                 OverviewEvent::NewPrintRun => this.new_print_run(window, cx),
+                OverviewEvent::NewBoosters => this.new_boosters(window, cx),
                 OverviewEvent::Print => this.print(&Print, window, cx),
                 OverviewEvent::Goals(edit, resolved) => this.edit_goals(edit, resolved, window, cx),
             }

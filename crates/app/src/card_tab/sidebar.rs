@@ -74,8 +74,11 @@ pub enum CardCommand {
     DeleteFile(String),
     /// Cancels an art job, or dismisses its error.
     DropArtJob(usize),
-    /// Writes the run's PDF (the Print Run tab's Print…).
+    /// Writes the file's PDF (the print run and booster tabs' Print…).
     Print,
+    /// Sizes the booster file's print runs for this many boosters and
+    /// collates the boosters from them (the booster tab's Size runs).
+    SizeRuns(u32),
     /// Puts the file back as this history commit had it.
     RestoreVersion(String),
     /// Loads the file's text at this history commit, for the diff.

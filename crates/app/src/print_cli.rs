@@ -1,18 +1,20 @@
-//! `mtg-ai-set-creator print <set-dir> [<run>] [--paper a4|letter]
+//! `mtg-ai-set-creator print <set-dir> [<file>] [--paper a4|letter]
 //! [--bleed mm] [--gap mm] [--crop-marks | --no-crop-marks] [--backs]
 //! [--quality high|standard|draft] [--split-every n] [--stale-ok]
-//! [--out file.pdf]`: a print run's PDFs without a window (the `print`
-//! crate). Without `<run>` the set's only run; flags override the run's
-//! `[print]` settings (`--split-every` splits booster runs by boosters,
-//! others by pages). An out-of-date run (the recipe changed after
-//! it was generated) is refused unless `--stale-ok`; an ungenerated one
-//! always.
+//! [--out file.pdf]`: a booster file's boosters (booster order) or a print
+//! run's cards (sheet order) as PDFs without a window (the `print`
+//! crate). `<file>` is `boosters/<name>`, `print runs/<name>` or a name
+//! (a booster file first); without it, the set's only file. Flags
+//! override the file's `[print]` settings (`--split-every` splits
+//! boosters by boosters, runs by pages). A file out of date (its recipe,
+//! or a run its boosters came from, changed since) is refused unless
+//! `--stale-ok`; an ungenerated one always.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use card::print_run::{self, Paper, Quality, Run};
+use card::print_run::{self, Folder, Paper, Quality, Run};
 
-pub const USAGE: &str = "print <set-dir> [<run>] [--paper a4|letter] [--bleed mm] [--gap mm] [--crop-marks | --no-crop-marks] [--backs] [--quality high|standard|draft] [--split-every n] [--stale-ok] [--out file.pdf]";
+pub const USAGE: &str = "print <set-dir> [<file>] [--paper a4|letter] [--bleed mm] [--gap mm] [--crop-marks | --no-crop-marks] [--backs] [--quality high|standard|draft] [--split-every n] [--stale-ok] [--out file.pdf]";
 
 /// Runs the subcommand with the arguments after `print`, and exits on
 /// failure.
@@ -23,28 +25,35 @@ pub fn run(args: &[String]) {
     }
 }
 
-/// The run named `run` in the set at `root`, or the only one: its stem.
-pub fn pick_run(root: &std::path::Path, run: Option<&str>) -> anyhow::Result<String> {
-    let runs = print_run::runs(root);
-    match run {
-        Some(run) => {
-            let stem = run.trim_end_matches(".toml").rsplit('/').next().unwrap_or(run).to_string();
-            if !runs.contains(&stem) {
-                anyhow::bail!(
-                    "no run print/{stem}.toml (runs: {})",
-                    if runs.is_empty() { "none".into() } else { runs.join(", ") }
-                );
-            }
-            Ok(stem)
-        }
-        None => match runs.as_slice() {
+/// The print file `name` names in the set at `root` (`boosters/<n>`,
+/// `print runs/<n>` or `<n>`, a booster file first), or the only one.
+pub fn pick_file(root: &Path, name: Option<&str>) -> anyhow::Result<PathBuf> {
+    let Some(name) = name else {
+        let all = print_run::all_paths(root);
+        return match all.as_slice() {
             [only] => Ok(only.clone()),
             [] => anyhow::bail!(
-                "the set has no print runs; make one with `mtg-ai-set-creator run <set-dir> new <name> --kind <kind>`"
+                "the set has no print runs or boosters; make some with `mtg-ai-set-creator boosters <set-dir> new <name> --kind <kind>`"
             ),
-            runs => anyhow::bail!("the set has {} runs; say which: {}", runs.len(), runs.join(", ")),
-        },
-    }
+            all => {
+                let names: Vec<String> =
+                    all.iter().map(|p| p.strip_prefix(root).unwrap_or(p).display().to_string()).collect();
+                anyhow::bail!("the set has {} print files; say which: {}", all.len(), names.join(", "))
+            }
+        };
+    };
+    let name = name.trim_end_matches(".toml");
+    let (folders, stem): (&[Folder], &str) = match name.rsplit_once('/') {
+        Some((dir, stem)) if dir.ends_with(print_run::BOOSTERS_DIR) => (&[Folder::Boosters], stem),
+        Some((dir, stem)) if dir.ends_with(print_run::RUNS_DIR) => (&[Folder::Runs], stem),
+        Some((_, stem)) => (&[Folder::Boosters, Folder::Runs], stem),
+        None => (&[Folder::Boosters, Folder::Runs], name),
+    };
+    folders
+        .iter()
+        .map(|&folder| print_run::path(root, folder, stem))
+        .find(|path| path.is_file())
+        .ok_or_else(|| anyhow::anyhow!("no booster file or print run named {stem}"))
 }
 
 fn try_run(args: &[String]) -> anyhow::Result<()> {
@@ -73,19 +82,26 @@ fn try_run(args: &[String]) -> anyhow::Result<()> {
         }
     }
     let root = PathBuf::from(positional.first().ok_or_else(|| anyhow::anyhow!("usage: mtg-ai-set-creator {USAGE}"))?);
-    let stem = pick_run(&root, positional.get(1).map(String::as_str))?;
-    let text = std::fs::read_to_string(print_run::path(&root, &stem))?;
-    let (run, _) = Run::parse(&text).map_err(|err| anyhow::anyhow!("print/{stem}.toml: {err}"))?;
+    let file = pick_file(&root, positional.get(1).map(String::as_str))?;
+    let shown = file.strip_prefix(&root).unwrap_or(&file).display().to_string();
+    let stem = file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let text = std::fs::read_to_string(&file)?;
+    let (run, problems) = Run::parse(&text).map_err(|err| anyhow::anyhow!("{shown}: {err}"))?;
+    let command = if run.recipe.kind.boosters() { "boosters" } else { "runs" };
     if run.generated.is_none() {
-        anyhow::bail!(
-            "print/{stem}.toml isn't generated yet: `mtg-ai-set-creator run {} generate {stem}`",
-            root.display()
-        );
+        anyhow::bail!("{shown} isn't generated yet: `mtg-ai-set-creator {command} {} generate {stem}`", root.display());
     }
-    if run.out_of_date() && !stale_ok {
+    let cards = print_run::generate::set_cards(&root);
+    let stale: Vec<String> = print_run::check(&run, &problems, &cards, &print::runs_of(&root, &run, &cards))
+        .into_iter()
+        .filter(print_run::Warning::stale)
+        .map(|w| w.to_string())
+        .collect();
+    if !stale.is_empty() && !stale_ok {
         anyhow::bail!(
-            "print/{stem}.toml is out of date (its recipe changed after it was generated): regenerate it with \
-             `mtg-ai-set-creator run {} generate {stem}`, or print it as it is with --stale-ok",
+            "{shown} is out of date ({}): regenerate it with `mtg-ai-set-creator {command} {} generate {stem}`, \
+             or print it as it is with --stale-ok",
+            stale.join(" "),
             root.display()
         );
     }
@@ -125,7 +141,7 @@ fn try_run(args: &[String]) -> anyhow::Result<()> {
             _ => unreachable!("flags are checked above"),
         }
     }
-    let plan = print::plan_text(&root, &stem, &text, Some(settings))?;
+    let plan = print::plan_text(&root, &file, &text, Some(settings))?;
     println!("{}", plan.summary());
     if plan.total() == 0 {
         anyhow::bail!("nothing to print");

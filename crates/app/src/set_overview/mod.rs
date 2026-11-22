@@ -53,6 +53,7 @@ pub enum OverviewEvent {
     OpenRun(PathBuf),
     /// New Print Run….
     NewPrintRun,
+    NewBoosters,
     /// Print… (a run's PDF).
     Print,
     /// Change the set's goals in `set.toml`; the goals as they are now.
@@ -212,8 +213,9 @@ impl SetOverview {
         let cards_dir = card::folders::cards_dir(&root);
         let art_dir = card::folders::art_dir(&root);
         let mut changed = Vec::new();
-        let runs_dir = card::print_run::dir(&root);
-        if paths.iter().any(|path| path.starts_with(&runs_dir) || *path == root) {
+        let print_dirs = [card::print_run::Folder::Runs, card::print_run::Folder::Boosters]
+            .map(|folder| card::print_run::dir(&root, folder));
+        if paths.iter().any(|path| print_dirs.iter().any(|dir| path.starts_with(dir)) || *path == root) {
             let runs = runs::read_runs(&root);
             if runs != self.runs {
                 self.runs = runs;

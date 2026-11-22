@@ -21,11 +21,31 @@ fn fixture(root: &Path) {
     }
 }
 
-fn run(root: &Path, stem: &str, text: &str) {
-    std::fs::create_dir_all(root.join("print")).unwrap();
-    let path = print_run::path(root, stem);
-    std::fs::write(&path, text).unwrap();
-    print_run::generate::generate_file(root, &path).unwrap();
+fn run(root: &Path, stem: &str, text: &str) -> std::path::PathBuf {
+    let (file, _) = print_run::Run::parse(text).unwrap();
+    let folder = print_run::Folder::of(file.recipe.kind);
+    std::fs::create_dir_all(print_run::dir(root, folder)).unwrap();
+    let path = print_run::path(root, folder, stem);
+    if folder == print_run::Folder::Boosters {
+        let cards = print_run::generate::set_cards(root);
+        let n = file.recipe.booster_count().unwrap();
+        let sized = print_run::sizing::size(root, text, n, &cards).unwrap();
+        std::fs::create_dir_all(print_run::dir(root, print_run::Folder::Runs)).unwrap();
+        for (run, text) in &sized.runs {
+            std::fs::write(run, text).unwrap();
+        }
+        std::fs::write(&path, &sized.boosters).unwrap();
+    } else {
+        std::fs::write(&path, text).unwrap();
+        print_run::generate::generate_file(root, &path).unwrap();
+    }
+    path
+}
+
+/// The print file `stem`: a booster file, else a print run.
+fn file(root: &Path, stem: &str) -> std::path::PathBuf {
+    let boosters = print_run::path(root, print_run::Folder::Boosters, stem);
+    if boosters.exists() { boosters } else { print_run::run_path(root, stem) }
 }
 
 fn count(bytes: &[u8], needle: &[u8]) -> usize {
@@ -37,13 +57,13 @@ fn quality_sets_the_pixels_of_each_card() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     fixture(root);
-    run(root, "set", "kind = \"proxies\"\n[proxies]\ncards = [\"c00\"]\n");
+    run(root, "set", "kind = \"print-run\"\n[sheet]\norder = \"list\"\ncards = [\"c00\"]\n");
     for (quality, width, height) in
         [(Quality::High, 1488, 2078), (Quality::Standard, 744, 1039), (Quality::Draft, 496, 693)]
     {
         assert_eq!(quality.card_px(), (width, height));
         let settings = PrintSettings { quality, ..Default::default() };
-        let plan = print::plan(root, "set", Some(settings.clone())).unwrap();
+        let plan = print::plan(root, &file(root, "set"), Some(settings.clone())).unwrap();
         let image = print::render::render_card(&plan, &plan.images().0[0]).unwrap();
         assert_eq!(image.dimensions(), (width, height), "{quality:?}");
         let out = root.join(format!("{}.pdf", quality.key()));
@@ -53,7 +73,7 @@ fn quality_sets_the_pixels_of_each_card() {
         // Bleed adds pixels at the same density: 3 mm at 300 dpi is 35 px a side.
         if quality == Quality::Standard {
             let bled = PrintSettings { bleed_mm: 3., ..settings };
-            let plan = print::plan(root, "set", Some(bled)).unwrap();
+            let plan = print::plan(root, &file(root, "set"), Some(bled)).unwrap();
             print::write_pdf(&plan, &out).unwrap();
             assert_eq!(count(&std::fs::read(&out).unwrap(), b"/Width 814"), 1);
         }
@@ -74,7 +94,7 @@ fn boosters_split_into_files_each_embedding_its_cards_once() {
     let recipe = "name = \"Night\"\nkind = \"play-booster\"\nseed = 3\n[booster]\ncount = 7\n\
                   [print]\nquality = \"draft\"\nsplit_every = 3\n";
     run(root, "night", recipe);
-    let plan = print::plan(root, "night", None).unwrap();
+    let plan = print::plan(root, &file(root, "night"), None).unwrap();
     let out = plan.default_out();
     let parts = print::parts(&plan, &out);
     let names: Vec<String> = parts.iter().map(|p| p.path.file_name().unwrap().to_string_lossy().into_owned()).collect();
@@ -121,10 +141,10 @@ fn boosters_split_into_files_each_embedding_its_cards_once() {
     assert!(second.contains(&hex("Night \u{b7} page 1 of 5 \u{b7} booster 4")), "page 1, booster 4");
     // split_every = 0 or a run that fits: one file, with the usual name.
     let one = PrintSettings { split_every: 0, ..plan.settings.clone() };
-    let plan = print::plan(root, "night", Some(one)).unwrap();
+    let plan = print::plan(root, &file(root, "night"), Some(one)).unwrap();
     assert_eq!(print::parts(&plan, &out).len(), 1);
     let big = PrintSettings { split_every: 24, ..plan.settings.clone() };
-    let plan = print::plan(root, "night", Some(big)).unwrap();
+    let plan = print::plan(root, &file(root, "night"), Some(big)).unwrap();
     assert_eq!(print::parts(&plan, &out)[0].path, out);
 }
 
@@ -134,11 +154,18 @@ fn other_runs_split_by_pages_and_a_job_cancels() {
     let root = dir.path();
     fixture(root);
     // 20 cards × 4 = 80 copies: 9 pages; split every 4 pages: 4, 4, 1.
-    run(root, "playset", "kind = \"playset\"\n[print]\nquality = \"draft\"\nsplit_pages = 4\n");
-    let plan = print::plan(root, "playset", None).unwrap();
+    run(
+        root,
+        "playset",
+        "kind = \"print-run\"\n[sheet]\nmythic = 4\nrare = 4\nuncommon = 4\ncommon = 4\nspecial = 4\norder = \"name\"\n[print]\nquality = \"draft\"\nsplit_pages = 4\n",
+    );
+    let plan = print::plan(root, &file(root, "playset"), None).unwrap();
     let parts = print::parts(&plan, &plan.default_out());
     let names: Vec<String> = parts.iter().map(|p| p.path.file_name().unwrap().to_string_lossy().into_owned()).collect();
-    assert_eq!(names, ["FIX-playset-a4-pages-1-4.pdf", "FIX-playset-a4-pages-5-8.pdf", "FIX-playset-a4-pages-9-9.pdf"]);
+    assert_eq!(
+        names,
+        ["FIX-run-playset-a4-pages-1-4.pdf", "FIX-run-playset-a4-pages-5-8.pdf", "FIX-run-playset-a4-pages-9-9.pdf"]
+    );
     assert_eq!(parts.iter().map(|p| p.plan.copies.len()).collect::<Vec<_>>(), [36, 36, 8]);
 
     // Cancelled before it starts: an error saying so, and no file left.

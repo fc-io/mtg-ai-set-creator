@@ -1,5 +1,6 @@
-//! Changing a run file's text: the recipe's values ([`set_value`],
-//! [`set_kind`], [`set_print`]), the generated print ([`set_generated`],
+//! Changing a print run or booster file's text: the recipe's values
+//! ([`set_value`], [`set_template`], [`set_sources`], [`set_print`]), the
+//! generated print ([`set_generated`],
 //! [`edit_generated`]) and cards renamed or deleted ([`rename_card`],
 //! [`remove_card`]). The recipe keeps its comments and layout
 //! (`toml_edit`); `[generated]` is machine-written and written afresh,
@@ -7,12 +8,13 @@
 
 use toml_edit::{Array, DocumentMut, Item, Table, Value};
 
-use super::{CopyLine, Generated, Kind, PrintSettings, Run};
+use super::{CopyLine, Generated, PrintSettings, Run, Template};
 
 const GENERATED_HEADER: &str = "\
 # The generated print: what the PDF prints, in order, one line per copy
 # (\"<card>[ v<art>[/<back art>]][ foil][ +proxy | +land]\", \"4 <card>\" for
-# four). Generate writes it; edit it by hand or in the Print Run tab.
+# four). Generate writes it; edit it by hand or in the tab. A booster file's
+# runs = {…} are the print runs' content hashes when it was collated.
 ";
 
 /// `[generated]` as written fresh.
@@ -23,6 +25,13 @@ pub fn generated_text(generated: &Generated) -> String {
         Value::from(generated.recipe.as_str()),
         generated.edited
     ));
+    if !generated.runs.is_empty() {
+        let mut runs = toml_edit::InlineTable::new();
+        for (run, hash) in &generated.runs {
+            runs.insert(run, Value::from(hash.as_str()));
+        }
+        text.push_str(&format!("runs = {runs}\n"));
+    }
     for group in &generated.groups {
         text.push_str(&format!("\n[[generated.group]]\nlabel = {}\ncards = [\n", Value::from(group.label.as_str())));
         for line in &group.cards {
@@ -68,6 +77,19 @@ fn edit_recipe(text: &str, change: impl FnOnce(&mut DocumentMut)) -> Result<Stri
 /// beside it; makes the table if need be.
 fn put(doc: &mut DocumentMut, path: &[&str], value: Value) {
     let (key, tables) = path.split_last().expect("a key");
+    if let Some(first) = tables.first()
+        && !doc.get(first).is_some_and(Item::is_table)
+    {
+        // A new table goes before [print], so the recipe stays together.
+        let mut new = Table::new();
+        if let Some(print) = doc.get_mut("print").and_then(Item::as_table_mut)
+            && let Some(at) = print.position()
+        {
+            new.set_position(Some(at));
+            print.set_position(Some(at + 1));
+        }
+        doc.insert(first, Item::Table(new));
+    }
     let mut table: &mut Table = doc.as_table_mut();
     for name in tables {
         if !table.get(name).is_some_and(Item::is_table) {
@@ -117,92 +139,50 @@ fn mm(n: f32) -> Value {
     if n.fract() == 0. { Value::from(n as i64) } else { Value::from(n as f64) }
 }
 
-/// The kind's own table as written fresh (with `booster_count` boosters).
-pub fn kind_table(kind: Kind, booster_count: u32) -> String {
-    match kind {
-        Kind::PlayBooster => format!("[booster]\ncount = {booster_count}\n"),
-        Kind::DraftBooster => format!(
-            "[booster]\ncount = {booster_count}\nfoil_one_in = 0     # 6: a foil of any rarity replaces a common in 1 booster in 6\n"
-        ),
-        Kind::ClassicBooster => format!(
-            "[booster]\ncount = {booster_count}\nfoil_one_in = 0     # 100: a foil replaces a common in 1 booster in 100\n\
-             mythics = \"as-rare\"  # or \"exclude\"\n\
-             special_slot = false # Time Spiral: 10 C, 3 U, 1 R, 1 special\n"
-        ),
-        Kind::Sealed => "[sealed]\nplayers = 8\nboosters = 6\nbooster = \"play-booster\"\n".into(),
-        Kind::Playset => "[playset]\ncopies = 4\nbasic_lands = 0     # copies of each basic land\norder = \"name\"      # or \"rarity\"\n".into(),
-        Kind::Pool => "[pool]\nmythic = 1\nrare = 1\nuncommon = 2\ncommon = 6\nspecial = 1\nbasic_land = 0\n\
-                       order = \"sheets\"    # \"sheets\" (striped by colour) or \"rarity\"\n"
-            .into(),
-        Kind::Proxies => "[proxies]\nall = 0             # N of every card; 0 uses cards\ncards = []          # \"4 counterspell\"\n".into(),
-    }
+/// A list of strings as a TOML value.
+pub fn strings(items: &[String]) -> Value {
+    Value::Array(items.iter().map(String::as_str).collect())
 }
 
-const EXTRAS: &str = "[extras]            # per booster, after its cards\nbasic_lands = 0\nproxies = 0\n\
-                      proxy_cards = []     # cards, or \"all\", \"uncommon+\", \"rare+\", \"mythic\"\n";
-
-fn print_table(print: &PrintSettings, boosters: bool) -> String {
-    let split = if boosters {
-        format!("split_every = {}     # a PDF per this many boosters; 0: one PDF\n", print.split_every)
-    } else {
-        format!("split_pages = {}     # a PDF per this many pages; 0: one PDF\n", print.split_pages)
-    };
-    format!(
-        "[print]\npaper = \"{}\"       # \"a4\" or \"letter\"\nbleed_mm = {}        # printed past the cut line: 0, 1 or 3\n\
-         crop_marks = {}\ngap_mm = {}          # between cards\nbacks = {}       # a page of card backs (back.png) after each page\n\
-         quality = \"{}\"  # \"high\" (600 dpi), \"standard\" (300 dpi) or \"draft\" (200 dpi)\n{split}",
-        print.paper.key(),
-        mm(print.bleed_mm),
-        print.crop_marks,
-        mm(print.gap_mm),
-        print.backs,
-        print.quality.key(),
-    )
-}
-
-/// A new run's file: the recipe for `kind` with its defaults, `[print]`,
-/// no generated print yet.
-pub fn new_run_text(name: &str, kind: Kind, seed: u64, booster_count: u32, print: &PrintSettings) -> String {
-    let mut text = format!(
-        "# A print run (docs/print-runs.md): the recipe, then the generated print\n\
-         # under [generated], which Generate writes and the PDF prints.\n\
-         name = {}\nkind = \"{}\"   # play-booster | draft-booster | classic-booster | sealed | playset | pool | proxies\n\
-         seed = {seed}\nexclude = []            # cards never drawn\n\n",
-        Value::from(name),
-        kind.key()
-    );
-    text.push_str(&kind_table(kind, booster_count));
-    if kind.boosters() {
-        text.push('\n');
-        text.push_str(EXTRAS);
-    }
-    text.push('\n');
-    text.push_str(&print_table(print, kind.boosters()));
-    text
-}
-
-fn table_from(text: &str) -> Vec<(String, Item)> {
-    let doc: DocumentMut = text.parse().expect("a table written here");
-    doc.iter().map(|(key, item)| (key.to_string(), item.clone())).collect()
-}
-
-/// `text` with `kind` set, and the kind's table (and for boosters,
-/// `[extras]`) added with its defaults if the file has none.
-pub fn set_kind(text: &str, kind: Kind) -> Result<String, String> {
+/// `text` (a print run) with `template` set: its sheet's copies per
+/// rarity, part and order; sheets, total, counts and cards kept.
+pub fn set_template(text: &str, template: Template) -> Result<String, String> {
     edit_recipe(text, |doc| {
-        put(doc, &["kind"], Value::from(kind.key()));
-        let mut add = kind_table(kind, super::DEFAULT_BOOSTERS);
-        if kind.boosters() {
-            add.push_str(EXTRAS);
+        put(doc, &["template"], Value::from(template.key()));
+        let c = template.copies();
+        for key in super::PoolCounts::KEYS {
+            put(doc, &["sheet", key], int(c.get(key)));
         }
-        // Before [print], so the recipe stays together.
-        let print = doc.remove("print");
-        for (key, item) in table_from(&add) {
-            if !doc.contains_key(&key) {
-                doc.insert(&key, item);
+        match template.part() {
+            Some((part, parts)) => {
+                put(doc, &["sheet", "part"], int(part));
+                put(doc, &["sheet", "parts"], int(parts));
+            }
+            None => {
+                if let Some(sheet) = doc.get_mut("sheet").and_then(Item::as_table_mut) {
+                    sheet.remove("part");
+                    sheet.remove("parts");
+                }
             }
         }
-        if let Some(print) = print {
+        put(doc, &["sheet", "order"], Value::from(template.order().key()));
+        // Before [print], so the recipe stays together.
+        if let Some(print) = doc.remove("print") {
+            doc.insert("print", print);
+        }
+    })
+}
+
+/// `text` (a booster file) with `[sources] <slot> = runs`; no runs takes
+/// the key out (the slot then falls back: `docs/print-runs.md`).
+pub fn set_sources(text: &str, slot: &str, runs: &[String]) -> Result<String, String> {
+    if runs.is_empty() {
+        return remove_value(text, &["sources", slot]);
+    }
+    let value = strings(runs);
+    edit_recipe(text, |doc| {
+        put(doc, &["sources", slot], value);
+        if let Some(print) = doc.remove("print") {
             doc.insert("print", print);
         }
     })
@@ -250,7 +230,7 @@ pub fn edit_generated(text: &str, change: impl FnOnce(&mut Generated)) -> Result
 }
 
 /// Every card-naming string in the recipe, changed by `change` (`None`
-/// drops it): `exclude`, `[extras] proxy_cards`, `[proxies] cards` and
+/// drops it): `exclude`, `[extras] proxy_cards`, `[sheet] cards` and
 /// `[counts]`' keys. Whether anything changed.
 fn recipe_cards(doc: &mut DocumentMut, change: &dyn Fn(&str) -> Option<Option<String>>) -> bool {
     let mut changed = false;
@@ -298,7 +278,7 @@ fn recipe_cards(doc: &mut DocumentMut, change: &dyn Fn(&str) -> Option<Option<St
     if let Some(array) = doc.get_mut("extras").and_then(|t| t.get_mut("proxy_cards")).and_then(Item::as_array_mut) {
         fix_array(array, false);
     }
-    if let Some(array) = doc.get_mut("proxies").and_then(|t| t.get_mut("cards")).and_then(Item::as_array_mut) {
+    if let Some(array) = doc.get_mut("sheet").and_then(|t| t.get_mut("cards")).and_then(Item::as_array_mut) {
         fix_array(array, true);
     }
     if let Some(counts) = doc.get_mut("counts").and_then(Item::as_table_mut) {

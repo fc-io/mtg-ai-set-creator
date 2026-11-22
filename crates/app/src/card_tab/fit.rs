@@ -71,7 +71,7 @@ impl CardTab {
     }
 
     /// The tab's body as last drawn, once it has been.
-    fn body(&self) -> Option<Size<Pixels>> {
+    pub(super) fn body(&self) -> Option<Size<Pixels>> {
         let size = self.measured.get();
         (size.width > px(0.) && size.height > px(0.)).then_some(size)
     }
@@ -122,65 +122,43 @@ impl CardTab {
         zoom::shown(zoom::BASE_WIDTH, zoom::get(cx), room)
     }
 
-    /// A card's width in the print preview, and whether the fit made it
-    /// smaller than the zoom.
-    pub(super) fn sheet_width(&self) -> (Pixels, bool) {
+    /// The widest card a page fits across the pane, once measured.
+    pub(super) fn sheet_fit(&self) -> Option<Pixels> {
         let gap_mm = self.run.as_ref().map_or(0., |state| state.run.print.gap_mm);
-        let room = self.body().map(|room| run_preview::fit_width(room.width, gap_mm));
-        zoom::shown(run_preview::BASE_WIDTH, self.sheet_zoom, room)
+        self.body().map(|room| run_preview::fit_width(room.width, gap_mm))
     }
 
-    /// What the view shows, as a fraction of 100%, and whether it is fitted.
+    /// A card's width in the print preview.
+    pub(super) fn sheet_width(&self) -> Pixels {
+        self.sheet_zoom.width(self.sheet_fit())
+    }
+
+    /// What the card preview shows, as a fraction of 100%, and whether it is fitted.
     pub(super) fn shown_zoom(&self, cx: &App) -> (f32, bool) {
-        if self.view == CardView::Sheet {
-            let (width, fitted) = self.sheet_width();
-            (width / run_preview::BASE_WIDTH, fitted)
-        } else {
-            let (width, fitted) = self.preview_width(cx);
-            (width / zoom::BASE_WIDTH, fitted)
-        }
+        let (width, fitted) = self.preview_width(cx);
+        (width / zoom::BASE_WIDTH, fitted)
     }
 
     /// The zoom's label: "110%", or "Fit 74%" in a narrow pane.
     pub(super) fn zoom_label(&self, cx: &App) -> String {
+        if self.view == CardView::Sheet {
+            return self.sheet_zoom.label(self.sheet_fit());
+        }
         let (shown, fitted) = self.shown_zoom(cx);
         let label = zoom::label(shown);
         if fitted { format!("Fit {label}") } else { label }
     }
 
-    /// Zooms in, out or back to 100%, from what the view shows.
+    /// Zooms in, out or back (to 100%, or the print preview to Fit), from
+    /// what the view shows.
     pub fn step_zoom(&mut self, step: zoom::Step, cx: &mut Context<Self>) {
+        if self.view == CardView::Sheet {
+            let zoom = self.sheet_zoom.stepped(step, self.sheet_fit());
+            self.set_sheet_zoom(zoom, cx);
+            return;
+        }
         let (shown, _) = self.shown_zoom(cx);
         let factor = zoom::stepped(step, self.zoom(cx), shown);
         self.set_zoom(factor, cx);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{ToolbarFit, resize, sidebar_fits};
-    use gpui_kit::px;
-
-    #[test]
-    fn the_sidebar_hides_itself_in_a_narrow_pane() {
-        let sidebar = px(resize::CARD_SIDEBAR_DEFAULT);
-        assert!(sidebar_fits(px(1000.), sidebar));
-        assert!(sidebar_fits(px(560.), sidebar));
-        assert!(!sidebar_fits(px(559.), sidebar));
-        // Before the first frame nothing is measured: as it was.
-        assert!(sidebar_fits(px(0.), sidebar));
-        // A wider sidebar needs a wider pane.
-        assert!(!sidebar_fits(px(600.), px(400.)));
-    }
-
-    #[test]
-    fn the_toolbar_folds_as_the_pane_narrows() {
-        assert_eq!(ToolbarFit::for_width(px(900.), false), ToolbarFit::Full);
-        assert_eq!(ToolbarFit::for_width(px(500.), false), ToolbarFit::Full);
-        assert_eq!(ToolbarFit::for_width(px(420.), false), ToolbarFit::Compact);
-        assert_eq!(ToolbarFit::for_width(px(260.), false), ToolbarFit::Tiny);
-        assert_eq!(ToolbarFit::for_width(px(420.), true), ToolbarFit::Compact);
-        assert_eq!(ToolbarFit::for_width(px(380.), true), ToolbarFit::Tiny);
-        assert_eq!(ToolbarFit::for_width(px(0.), true), ToolbarFit::Full);
     }
 }

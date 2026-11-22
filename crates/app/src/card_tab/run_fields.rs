@@ -1,5 +1,6 @@
-//! The Print Run tab header's number fields: boosters, sealed players and
-//! boosters each, playset and proxies copies, pool counts, typed in
+//! The print run and booster tabs' number fields: a run's sheets, total
+//! and copies per rarity on a sheet; boosters, or sealed players and
+//! boosters each; typed in
 //! (`− [n] +`, as the set overview's goal size): Enter or leaving the
 //! field applies a valid number, Esc or a bad one puts the run's back
 //! (with a note). Which fields a recipe has and the parsing are data
@@ -7,7 +8,7 @@
 
 use std::collections::HashMap;
 
-use card::print_run::{Kind, MAX_BOOSTERS, Recipe, copy_line::MAX_COUNT};
+use card::print_run::{BoosterCount, MAX_BOOSTERS, MAX_SHEETS, Recipe, copy_line::MAX_COUNT};
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::{Escape, Input, InputEvent, InputState};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -34,40 +35,35 @@ pub(super) struct Field {
     pub action: fn(u32) -> RunAction,
 }
 
-/// The number fields for `recipe`'s kind.
+/// The largest `total` a run's field takes.
+const MAX_TOTAL: u32 = 99_999;
+
+/// The number fields for `recipe`.
 pub(super) fn fields(recipe: &Recipe) -> Vec<Field> {
     let field = |id, before, after, value, min, max, action| Field { id, before, after, value, min, max, action };
-    match recipe.kind {
-        Kind::Sealed => vec![
-            field("run-players", "", "players ×", recipe.sealed.players, 1, MAX_COUNT, RunAction::Players),
-            field("run-per-player", "", "boosters each", recipe.sealed.boosters, 1, MAX_COUNT, RunAction::PerPlayer),
+    if !recipe.kind.boosters() {
+        let sheet = &recipe.sheet;
+        let c = &sheet.copies;
+        return vec![
+            field("run-sheets", "", "sheets ×", sheet.sheets, 1, MAX_SHEETS, RunAction::Sheets),
+            field("run-copies-mythic", "M", "", c.mythic, 0, MAX_COUNT, |n| RunAction::Copies("mythic", n)),
+            field("run-copies-rare", "R", "", c.rare, 0, MAX_COUNT, |n| RunAction::Copies("rare", n)),
+            field("run-copies-uncommon", "U", "", c.uncommon, 0, MAX_COUNT, |n| RunAction::Copies("uncommon", n)),
+            field("run-copies-common", "C", "", c.common, 0, MAX_COUNT, |n| RunAction::Copies("common", n)),
+            field("run-copies-special", "S", "", c.special, 0, MAX_COUNT, |n| RunAction::Copies("special", n)),
+            field("run-copies-lands", "Lands", "", c.basic_land, 0, MAX_COUNT, |n| RunAction::Copies("basic_land", n)),
+            field("run-total", "stop at", "copies (0: whole sheets)", sheet.total, 0, MAX_TOTAL, RunAction::Total),
+        ];
+    }
+    match (recipe.sealed, recipe.booster.count) {
+        (Some(sealed), _) => vec![
+            field("run-players", "", "players ×", sealed.players, 1, MAX_COUNT, RunAction::Players),
+            field("run-per-player", "", "boosters each", sealed.boosters, 1, MAX_COUNT, RunAction::PerPlayer),
         ],
-        kind if kind.boosters() => {
-            vec![field("run-boosters", "", "boosters", recipe.booster.count, 1, MAX_BOOSTERS, RunAction::Boosters)]
+        (None, BoosterCount::Count(n)) => {
+            vec![field("run-boosters", "", "boosters", n, 1, MAX_BOOSTERS, RunAction::Boosters)]
         }
-        Kind::Playset => vec![
-            field("run-copies", "", "× each", recipe.playset.copies, 1, MAX_COUNT, RunAction::Copies),
-            field("run-playset-lands", "", "× basic lands", recipe.playset.basic_lands, 0, MAX_COUNT, |n| {
-                RunAction::PlaysetLands(n)
-            }),
-        ],
-        Kind::Pool => {
-            let c = &recipe.pool.counts;
-            vec![
-                field("run-pool-mythic", "M", "", c.mythic, 0, MAX_COUNT, |n| RunAction::PoolCount("mythic", n)),
-                field("run-pool-rare", "R", "", c.rare, 0, MAX_COUNT, |n| RunAction::PoolCount("rare", n)),
-                field("run-pool-uncommon", "U", "", c.uncommon, 0, MAX_COUNT, |n| RunAction::PoolCount("uncommon", n)),
-                field("run-pool-common", "C", "", c.common, 0, MAX_COUNT, |n| RunAction::PoolCount("common", n)),
-                field("run-pool-special", "S", "", c.special, 0, MAX_COUNT, |n| RunAction::PoolCount("special", n)),
-                field("run-pool-lands", "Lands", "", c.basic_land, 0, MAX_COUNT, |n| {
-                    RunAction::PoolCount("basic_land", n)
-                }),
-            ]
-        }
-        _ if recipe.proxies.all > 0 => {
-            vec![field("run-proxies-all", "", "of every card", recipe.proxies.all, 1, MAX_COUNT, RunAction::ProxiesAll)]
-        }
-        _ => Vec::new(),
+        (None, BoosterCount::Fill) => Vec::new(),
     }
 }
 
@@ -196,7 +192,13 @@ impl CardTab {
                 .child(step("−", false))
                 .child(
                     div()
-                        .w(px(if field.max > 99 { 44. } else { 36. }))
+                        .w(px(if field.max > 999 {
+                            56.
+                        } else if field.max > 99 {
+                            44.
+                        } else {
+                            36.
+                        }))
                         .on_action(cx.listener(move |this, _: &Escape, window, cx| {
                             this.run_inputs.note = None;
                             this.revert_run_field(id, window, cx);
@@ -225,14 +227,12 @@ mod tests {
     }
 
     #[test]
-    fn each_kind_has_its_number_fields() {
-        assert_eq!(ids("kind = \"play-booster\""), ["run-boosters"]);
-        assert_eq!(ids("kind = \"sealed\""), ["run-players", "run-per-player"]);
-        assert_eq!(ids("kind = \"playset\""), ["run-copies", "run-playset-lands"]);
-        assert_eq!(ids("kind = \"pool\"").len(), 6);
-        assert!(ids("kind = \"proxies\"").is_empty(), "the list has no count");
-        assert_eq!(ids("kind = \"proxies\"\n[proxies]\nall = 2\n"), ["run-proxies-all"]);
-        let recipe = Run::parse("kind = \"sealed\"\n[sealed]\nplayers = 32\nboosters = 6\n").unwrap().0.recipe;
+    fn each_file_has_its_number_fields() {
+        assert_eq!(ids("kind = \"draft-booster\""), ["run-boosters"]);
+        assert!(ids("kind = \"play-booster\"\n[booster]\ncount = \"fill\"\n").is_empty());
+        assert_eq!(ids("kind = \"play-booster\"\n[sealed]\nplayers = 4\n"), ["run-players", "run-per-player"]);
+        assert_eq!(ids("kind = \"print-run\"").len(), 8);
+        let recipe = Run::parse("kind = \"play-booster\"\n[sealed]\nplayers = 32\nboosters = 6\n").unwrap().0.recipe;
         let f = fields(&recipe);
         assert_eq!((f[0].value, f[1].value), (32, 6));
         assert_eq!((f[0].action)(40), RunAction::Players(40));

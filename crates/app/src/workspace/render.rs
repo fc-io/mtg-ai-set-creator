@@ -316,6 +316,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::print))
             .on_action(cx.listener(|this, _: &OpenPrintRun, window, cx| this.open_print_run(window, cx)))
             .on_action(cx.listener(|this, _: &NewPrintRun, window, cx| this.new_print_run(window, cx)))
+            .on_action(cx.listener(|this, _: &NewBoosters, window, cx| this.new_boosters(window, cx)))
             .on_action(cx.listener(|this, _: &OpenArchive, window, cx| this.open_archive(window, cx)))
             .on_action(cx.listener(|this, _: &GenerateMissingArt, _, cx| this.open_missing_art(cx)))
             .on_action(cx.listener(|this, _: &OpenHistory, window, cx| this.open_timeline(window, cx)))

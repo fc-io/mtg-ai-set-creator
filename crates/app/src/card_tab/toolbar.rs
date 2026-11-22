@@ -21,6 +21,8 @@ impl CardTab {
     fn render_zoom_controls(&self, fit: ToolbarFit, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme::colors(cx);
         let label = self.zoom_label(cx);
+        let sheet = self.view == CardView::Sheet;
+        let reset: &'static str = if sheet { "Fit   ⌘0" } else { "Actual Size   ⌘0" };
         if fit > ToolbarFit::Full {
             let this = cx.entity().downgrade();
             return Button::new("zoom-menu")
@@ -38,7 +40,7 @@ impl CardTab {
                     };
                     menu.item(item("Zoom In   ⌘+", zoom::Step::In))
                         .item(item("Zoom Out   ⌘−", zoom::Step::Out))
-                        .item(item("Actual Size   ⌘0", zoom::Step::Reset))
+                        .item(item(reset, zoom::Step::Reset))
                 })
                 .into_any_element();
         }
@@ -67,7 +69,7 @@ impl CardTab {
                     .on_click(cx.listener(|this, _, _, cx| this.step_zoom(zoom::Step::Out, cx))),
             )
             .child(
-                button("zoom-reset", label, "Reset zoom (⌘0)")
+                button("zoom-reset", label, if sheet { "Fit a page to the pane (⌘0)" } else { "Reset zoom (⌘0)" })
                     .min_w(px(44.))
                     .flex()
                     .justify_center()
@@ -77,6 +79,12 @@ impl CardTab {
                 button("zoom-in", "+".into(), "Zoom in (⌘+)")
                     .on_click(cx.listener(|this, _, _, cx| this.step_zoom(zoom::Step::In, cx))),
             )
+            .when(sheet, |el| {
+                el.child(
+                    button("zoom-fit", "Fit".into(), "A page across the pane, cards at least 240 pt (⌘0)")
+                        .on_click(cx.listener(|this, _, _, cx| this.step_zoom(zoom::Step::Reset, cx))),
+                )
+            })
             .into_any_element()
     }
 

@@ -1,14 +1,19 @@
-//! Print runs and printing (`docs/print-runs.md`): Print… (`⌘P`) writes
-//! the active run's PDF, `export/print/<code>-<run>-<paper>.pdf` (or one
-//! per `split_every` boosters), with the `print` crate in the background
-//! and opens it in Preview (a split job: its folder in Finder) (with several runs and none
-//! active it asks which; with none, New Print Run…); New Print Run…
-//! writes and generates a run; `⌘⇧R` opens the last-used run. Renaming
-//! or deleting a card in the app rewrites every run that names it.
+//! Print runs, boosters and printing (`docs/print-runs.md`): Print…
+//! (`⌘P`) writes the active tab's PDF — a booster file's boosters in
+//! booster order, a print run's cards in sheet order —
+//! `export/print/<code>-<file>-<paper>.pdf` (or one per `split_every`
+//! boosters), with the `print` crate in the background and opens it in
+//! Preview (a split job: its folder in Finder); with several files and
+//! none active it asks which; with none, New Boosters…. New Print Run…
+//! writes a run from a template; New Boosters… a booster file fed by the
+//! set's runs (sized for 24 boosters when a slot has none); Size runs
+//! (the booster tab) makes the runs fill exactly N boosters. `⌘⇧R` opens
+//! the last-used file. Renaming or deleting a card in the app rewrites
+//! every file that names it.
 
 use std::path::PathBuf;
 
-use card::print_run::{self, Kind};
+use card::print_run::{self, Folder, Kind, Template};
 use gpui_kit::*;
 
 use super::palette::PaletteKind;
@@ -16,7 +21,14 @@ use super::*;
 use crate::card_tab::CardPick;
 use crate::palette::{Palette, PaletteItem};
 
-actions!(workspace, [Print, NewPrintRun, OpenPrintRun]);
+actions!(workspace, [Print, NewPrintRun, NewBoosters, OpenPrintRun]);
+
+/// A choice in New Print Run…: a template, or commons split over sheets A and B.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NewRun {
+    Template(Template),
+    CommonsSplit,
+}
 
 /// A PDF being written in the background: Cancel sets `cancel`; the
 /// job's latest progress, for the status bar.
@@ -45,41 +57,49 @@ fn files_line(parts: &[print::Part], shown: &dyn Fn(&std::path::Path) -> String)
     lines.join("\n")
 }
 
-/// A kind's line in New Print Run…: what it makes.
+/// A booster type's line in New Boosters…: what it makes.
 fn kind_detail(kind: Kind) -> &'static str {
     match kind {
-        Kind::PlayBooster => "24 boosters (8 players × 3) of 14: R/M, 3 U, 7 C, land, 2 wildcards",
+        Kind::PlayBooster => "24 boosters of 14: R/M, 3 U, 7 C, land, 2 wildcards (2024 on)",
         Kind::DraftBooster => "24 boosters of 15: R/M, 3 U, 10 C, land (2009–2023)",
-        Kind::ClassicBooster => "24 boosters of 15: R, 3 U, 11 C (1993–2008)",
-        Kind::Sealed => "8 players × 6 Play Boosters",
-        Kind::Playset => "4 of every card",
-        Kind::Pool => "1 R/M, 2 U, 6 C of each, in print sheets: a cube",
-        Kind::Proxies => "a list of cards, or N of every card",
+        Kind::ClassicBooster => "24 boosters of 15: R, 3 U, 11 C (1993–2008; Time Spiral slot in the header)",
+        Kind::PrintRun => "",
+    }
+}
+
+/// The slot a run made from `template` feeds, for a new booster file.
+fn slot_of(template: Template) -> Option<&'static str> {
+    match template {
+        Template::RareMythic => Some("rare"),
+        Template::Uncommon => Some("uncommon"),
+        Template::Common | Template::CommonA | Template::CommonB => Some("common"),
+        Template::BasicLands => Some("land"),
+        _ => None,
     }
 }
 
 impl Workspace {
-    /// The set's run files, by name.
+    /// The set's print files: runs, then booster files.
     fn run_paths(&self, cx: &App) -> Vec<PathBuf> {
-        let root = self.root(cx);
-        print_run::runs(&root).into_iter().map(|stem| print_run::path(&root, &stem)).collect()
+        print_run::all_paths(&self.root(cx))
     }
 
-    /// The active tab's run file, if it is a Print Run tab.
+    /// The active tab's file, if it is a print run or booster tab.
     fn active_run(&self, cx: &App) -> Option<PathBuf> {
         self.active_card_tab().map(|tab| tab.read(cx)).filter(|tab| tab.is_run()).map(|tab| tab.path().to_path_buf())
     }
 
-    /// Print…: the active run; else the only one; else asks which (or,
-    /// with none, makes one).
+    /// Print…: the active file; else the only one; else asks which (or,
+    /// with none, makes boosters).
     pub(super) fn print(&mut self, _: &Print, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(path) = self.active_run(cx) {
             self.print_run(path, window, cx);
             return;
         }
         let runs = self.run_paths(cx);
+        let root = self.root(cx);
         match runs.len() {
-            0 => self.new_print_run(window, cx),
+            0 => self.new_boosters(window, cx),
             1 => self.print_run(runs[0].clone(), window, cx),
             _ => {
                 let items = runs
@@ -95,13 +115,13 @@ impl Workspace {
                                 .filter(|n| !n.is_empty())
                                 .unwrap_or(stem.clone()),
                             detail: run.as_ref().map(print::describe).unwrap_or_default(),
-                            keys: format!("print/{stem}.toml"),
+                            keys: path.strip_prefix(&root).unwrap_or(path).display().to_string(),
                             boost: i32::from(self.last_run.as_ref() == Some(path)) * 100,
                             ..Default::default()
                         }
                     })
                     .collect();
-                let view = cx.new(|cx| Palette::new("Print which run?", "No run matches", items, window, cx));
+                let view = cx.new(|cx| Palette::new("Print which file?", "No file matches", items, window, cx));
                 self.show_palette(view, PaletteKind::Runs(runs), window, cx);
             }
         }
@@ -120,8 +140,7 @@ impl Workspace {
         self.write_all(cx);
         self.last_run = Some(path.clone());
         let root = self.root(cx);
-        let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-        let plan = match print::plan(&root, &stem, None) {
+        let plan = match print::plan(&root, &path, None) {
             Ok(plan) => plan,
             Err(err) => {
                 self.notice = Some(format!("Can't print: {err:#}").into());
@@ -243,10 +262,81 @@ impl Workspace {
         )
     }
 
-    /// New Print Run…: picks a kind (Play Booster first), then writes,
-    /// generates and opens the run.
+    /// New Print Run…: picks a template (the rare sheet first), then
+    /// writes, generates and opens the run.
     pub(super) fn new_print_run(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let kinds = Kind::ALL.to_vec();
+        let mut choices: Vec<NewRun> = Template::ALL.iter().map(|&t| NewRun::Template(t)).collect();
+        choices.insert(3, NewRun::CommonsSplit);
+        let items = choices
+            .iter()
+            .map(|choice| match choice {
+                NewRun::Template(t) => {
+                    PaletteItem { label: t.name().to_string(), detail: t.detail().to_string(), ..Default::default() }
+                }
+                NewRun::CommonsSplit => PaletteItem {
+                    label: "Commons split A/B".into(),
+                    detail: "two runs, each half the commons in mixed colours, as C1/C2 sheets".into(),
+                    ..Default::default()
+                },
+            })
+            .collect();
+        let view = cx.new(|cx| Palette::new("New print run: which sheet?", "No template matches", items, window, cx));
+        self.show_palette(view, PaletteKind::NewRun(choices), window, cx);
+    }
+
+    /// Writes `print runs/<name>.toml` (a free name) for `choice` (two
+    /// files for the commons split), generates and opens it.
+    pub(super) fn create_run(&mut self, choice: NewRun, window: &mut Window, cx: &mut Context<Self>) {
+        let root = self.root(cx);
+        let templates = match choice {
+            NewRun::Template(t) => vec![t],
+            NewRun::CommonsSplit => vec![Template::CommonA, Template::CommonB],
+        };
+        let mut made = Vec::new();
+        for template in templates {
+            let stem = print_run::free_stem(&root, Folder::Runs, template.name());
+            let path = print_run::run_path(&root, &stem);
+            let text = print_run::templates::run_text(
+                template.name(),
+                template,
+                print_run::sheets::fresh_seed(),
+                1,
+                &Default::default(),
+            );
+            let written = std::fs::create_dir_all(print_run::dir(&root, Folder::Runs))
+                .map_err(anyhow::Error::from)
+                .and_then(|_| card::project::atomic_write(&path, &text).map_err(anyhow::Error::from))
+                .and_then(|_| print_run::generate::generate_file(&root, &path));
+            match written {
+                Ok(_) => made.push((stem, path)),
+                Err(err) => {
+                    self.notice = Some(format!("Couldn't make a print run: {err:#}").into());
+                    cx.notify();
+                    return;
+                }
+            }
+        }
+        let names: Vec<String> = made.iter().map(|(stem, _)| format!("{}/{stem}.toml", print_run::RUNS_DIR)).collect();
+        self.notice = Some(
+            format!(
+                "Made {}: set its sheets in the header, or let a booster file's Size runs do it",
+                names.join(" and ")
+            )
+            .into(),
+        );
+        self.expanded.insert(print_run::dir(&root, Folder::Runs));
+        self.refresh_entries_from(cx);
+        for (_, path) in made {
+            self.last_run = Some(path.clone());
+            self.open_path(path, window, cx);
+        }
+        cx.notify();
+    }
+
+    /// New Boosters…: picks a booster type (Play Booster first), then
+    /// writes the booster file, collates it and opens it.
+    pub(super) fn new_boosters(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let kinds = Kind::BOOSTERS.to_vec();
         let items = kinds
             .iter()
             .map(|&kind| PaletteItem {
@@ -255,47 +345,133 @@ impl Workspace {
                 ..Default::default()
             })
             .collect();
-        let view = cx.new(|cx| Palette::new("New print run: which kind?", "No kind matches", items, window, cx));
-        self.show_palette(view, PaletteKind::NewRun(kinds), window, cx);
+        let view = cx.new(|cx| Palette::new("New boosters: which type?", "No type matches", items, window, cx));
+        self.show_palette(view, PaletteKind::NewBoosters(kinds), window, cx);
     }
 
-    /// Writes `print/<kind>.toml` (a free name) for `kind`, generates it
-    /// and opens its tab.
-    pub(super) fn create_run(&mut self, kind: Kind, window: &mut Window, cx: &mut Context<Self>) {
+    /// Writes `boosters/<kind>.toml` for 24 boosters of `kind`, fed by the
+    /// set's runs whose templates match the slots; when a slot has none,
+    /// the runs are sized for the 24 (made where missing). Then collates
+    /// and opens it.
+    pub(super) fn create_boosters(&mut self, kind: Kind, window: &mut Window, cx: &mut Context<Self>) {
         let root = self.root(cx);
-        let stem = print_run::free_stem(&root, kind.label());
-        let path = print_run::path(&root, &stem);
-        let text = print_run::edit::new_run_text(
+        let mut sources: Vec<(String, Vec<String>)> = Vec::new();
+        for stem in print_run::runs(&root) {
+            let text = std::fs::read_to_string(print_run::run_path(&root, &stem)).unwrap_or_default();
+            let Ok((run, _)) = print_run::Run::parse(&text) else { continue };
+            let Some(slot) = slot_of(run.recipe.template) else { continue };
+            match sources.iter_mut().find(|(k, _)| k == slot) {
+                Some((_, runs)) => runs.push(stem),
+                None => sources.push((slot.to_string(), vec![stem])),
+            }
+        }
+        let stem = print_run::free_stem(&root, Folder::Boosters, kind.label());
+        let path = print_run::path(&root, Folder::Boosters, &stem);
+        let n = print_run::DEFAULT_BOOSTERS;
+        let text = print_run::templates::booster_text(
             kind.label(),
             kind,
             print_run::sheets::fresh_seed(),
-            print_run::DEFAULT_BOOSTERS,
+            Some(n),
+            &sources,
             &Default::default(),
         );
-        let written = std::fs::create_dir_all(print_run::dir(&root))
-            .map_err(anyhow::Error::from)
-            .and_then(|_| card::project::atomic_write(&path, &text).map_err(anyhow::Error::from))
-            .and_then(|_| print_run::generate::generate_file(&root, &path));
-        match written {
-            Ok(notes) => {
-                self.notice = Some(
-                    match notes.first() {
-                        Some(note) => format!("Made print/{stem}.toml: {note}"),
-                        None => format!("Made print/{stem}.toml: change it in the header, then Print…"),
-                    }
-                    .into(),
-                );
-                self.expanded.insert(print_run::dir(&root));
+        let cards = print_run::generate::set_cards(&root);
+        let (recipe, _) = match print_run::Run::parse(&text) {
+            Ok(parsed) => parsed,
+            Err(err) => {
+                self.notice = Some(format!("Couldn't make boosters: {err}").into());
+                cx.notify();
+                return;
+            }
+        };
+        let slots = print_run::boosters::slots_for(kind, &recipe.recipe.booster);
+        let fed = slots
+            .iter()
+            .all(|&slot| slot.varies() || !print_run::collate::sources_for(&recipe.recipe, slot).is_empty());
+        let result: anyhow::Result<(String, Vec<String>, usize)> = (|| {
+            std::fs::create_dir_all(print_run::dir(&root, Folder::Boosters))?;
+            if fed {
+                let (text, notes) = print_run::generate::generate_text(&root, &text).map_err(anyhow::Error::msg)?;
+                Ok((text, notes, 0))
+            } else {
+                let sized = print_run::sizing::size(&root, &text, n, &cards).map_err(anyhow::Error::msg)?;
+                std::fs::create_dir_all(print_run::dir(&root, Folder::Runs))?;
+                for (run, run_text) in &sized.runs {
+                    card::project::atomic_write(run, run_text)?;
+                }
+                Ok((sized.boosters, sized.notes, sized.runs.len()))
+            }
+        })();
+        match result.and_then(|(text, notes, runs)| {
+            card::project::atomic_write(&path, &text)?;
+            Ok((notes, runs))
+        }) {
+            Ok((notes, runs)) => {
+                let made =
+                    if runs > 0 { format!(" and sized {runs} print runs for {n} boosters") } else { String::new() };
+                let note = notes.first().map(|n| format!(" ({n})")).unwrap_or_default();
+                self.notice = Some(format!("Made boosters/{stem}.toml{made}{note}").into());
+                self.expanded.insert(print_run::dir(&root, Folder::Boosters));
+                self.expanded.insert(print_run::dir(&root, Folder::Runs));
                 self.refresh_entries_from(cx);
                 self.last_run = Some(path.clone());
                 self.open_path(path, window, cx);
             }
-            Err(err) => self.notice = Some(format!("Couldn't make a print run: {err:#}").into()),
+            Err(err) => self.notice = Some(format!("Couldn't make boosters: {err:#}").into()),
         }
         cx.notify();
     }
 
-    /// `⌘⇧R`: the last-used run, else the first, else New Print Run….
+    /// The booster tab's Size runs for `n`: every run it uses made or
+    /// changed and generated (written, and taken in by their open tabs),
+    /// then the boosters collated from them into the tab.
+    pub(super) fn size_runs(&mut self, tab: &Entity<CardTab>, n: u32, window: &mut Window, cx: &mut Context<Self>) {
+        self.write_all(cx);
+        let root = self.root(cx);
+        let text = tab.read(cx).text(cx);
+        let cards = print_run::generate::set_cards(&root);
+        let sized = match print_run::sizing::size(&root, &text, n, &cards) {
+            Ok(sized) => sized,
+            Err(err) => {
+                self.notice = Some(format!("Couldn't size the runs: {err}").into());
+                cx.notify();
+                return;
+            }
+        };
+        if let Err(err) = std::fs::create_dir_all(print_run::dir(&root, Folder::Runs)) {
+            self.notice = Some(format!("Couldn't size the runs: {err}").into());
+            cx.notify();
+            return;
+        }
+        for (path, run_text) in &sized.runs {
+            if let Err(err) = card::project::atomic_write(path, run_text) {
+                self.notice = Some(format!("Couldn't write {}: {err}", path.display()).into());
+                cx.notify();
+                return;
+            }
+            if let Some(open) = self.card_tab_for(path, cx) {
+                open.update(cx, |open, cx| open.set_text(run_text, window, cx));
+            }
+        }
+        tab.update(cx, |tab, cx| tab.set_text(&sized.boosters, window, cx));
+        let lines: Vec<String> = sized
+            .sizing
+            .runs
+            .iter()
+            .map(|r| {
+                let cut = if r.total > 0 { format!(", cut at {}", r.total) } else { String::new() };
+                format!("{} {}× {}{cut}", r.stem, r.sheets, r.per_sheet)
+            })
+            .collect();
+        let note = sized.notes.first().map(|n| format!(" — {n}")).unwrap_or_default();
+        self.notice = Some(format!("Sized for {n} boosters: {}{note}", lines.join(" · ")).into());
+        self.expanded.insert(print_run::dir(&root, Folder::Runs));
+        self.refresh_entries_from(cx);
+        cx.notify();
+    }
+
+    /// `⌘⇧R`: the last-used file, else the first, else New Boosters….
     pub(super) fn open_print_run(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let runs = self.run_paths(cx);
         let last = self.last_run.clone().filter(|path| runs.contains(path));
@@ -304,11 +480,11 @@ impl Workspace {
                 self.last_run = Some(path.clone());
                 self.open_path(path, window, cx);
             }
-            None => self.new_print_run(window, cx),
+            None => self.new_boosters(window, cx),
         }
     }
 
-    /// The card picker for a Print Run tab: Replace with… (the copy's
+    /// The card picker for a print run or booster tab: Replace with… (the copy's
     /// rarity first) or Add a card….
     pub(super) fn pick_card_for(
         &mut self,
@@ -348,7 +524,7 @@ impl Workspace {
         self.show_palette(view, PaletteKind::Cards(tab.downgrade(), pick, names), window, cx);
     }
 
-    /// Changes every run file's text with `change` (`None`: no change):
+    /// Changes every print file's text with `change` (`None`: no change):
     /// through its tab when it is open, else on disk.
     fn edit_runs(&mut self, change: impl Fn(&str) -> Option<String>, window: &mut Window, cx: &mut Context<Self>) {
         for path in self.run_paths(cx) {

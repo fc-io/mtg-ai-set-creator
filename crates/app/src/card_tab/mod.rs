@@ -33,6 +33,7 @@ mod run_list;
 mod run_menu;
 mod run_preview;
 mod run_state;
+pub mod sheet_zoom;
 pub mod sidebar;
 mod toolbar;
 pub mod zoom;
@@ -107,16 +108,14 @@ pub struct CardTab {
     run_notes: Vec<String>,
     /// The header's number fields ([`run_fields`]).
     run_inputs: run_fields::FieldInputs,
-    /// The warnings strip shows a booster run's unused cards.
-    unused_open: bool,
     /// The List's collapsed groups.
     collapsed: std::collections::HashSet<usize>,
     /// The group "Add a card…" adds to.
     add_target: usize,
     /// The Print Run tab's Preview: hover and drag ([`run_preview`]).
     sheet: run_preview::SheetState,
-    /// The print preview's zoom, 1.0 at 100%.
-    sheet_zoom: f32,
+    /// The print preview's zoom ([`sheet_zoom`]).
+    sheet_zoom: sheet_zoom::SheetZoom,
     /// The file's versions in the set's history ([`history_view`]).
     history: history_view::HistoryState,
     /// The file's text as last read or written.
@@ -159,7 +158,8 @@ impl CardTab {
             cx.observe(&project, |_, _, cx| cx.notify()),
         ];
         // Cards and print runs open on their own view, other TOML as TOML.
-        let is_card = project::is_card_file(&path) || card::print_run::is_run_file(&path);
+        let is_card = project::is_card_file(&path) || card::print_run::is_print_file(&path);
+        let sheet_zoom = sheet_zoom::recall(&path, cx);
         let mut tab = Self {
             path,
             project,
@@ -180,11 +180,10 @@ impl CardTab {
             run: None,
             run_notes: Vec::new(),
             run_inputs: Default::default(),
-            unused_open: false,
             collapsed: Default::default(),
             add_target: 0,
             sheet: Default::default(),
-            sheet_zoom: 1.,
+            sheet_zoom,
             history: Default::default(),
             disk_text: text.clone(),
             deleted: false,
@@ -538,19 +537,21 @@ impl CardTab {
         }
     }
 
-    /// The zoom of what the tab shows: the print preview's, or the card
-    /// preview's (shared by every card tab).
+    /// The card preview's zoom (shared by every card tab).
     pub fn zoom(&self, cx: &App) -> f32 {
-        if self.view == CardView::Sheet { self.sheet_zoom } else { zoom::get(cx) }
+        zoom::get(cx)
     }
 
-    /// Changes the zoom of what the tab shows to `factor`.
+    /// Changes the card preview's zoom to `factor`.
     pub fn set_zoom(&mut self, factor: f32, cx: &mut Context<Self>) {
-        if self.view == CardView::Sheet {
-            self.sheet_zoom = zoom::clamp(factor);
-        } else {
-            zoom::set(factor, cx);
-        }
+        zoom::set(factor, cx);
+        cx.notify();
+    }
+
+    /// Changes the print preview's zoom, remembered for the file.
+    pub fn set_sheet_zoom(&mut self, zoom: sheet_zoom::SheetZoom, cx: &mut Context<Self>) {
+        self.sheet_zoom = zoom;
+        sheet_zoom::remember(&self.path, zoom, cx);
         cx.notify();
     }
 

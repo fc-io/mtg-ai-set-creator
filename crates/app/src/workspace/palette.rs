@@ -49,11 +49,13 @@ pub(super) enum PaletteKind {
     /// Indices into [`COMMANDS`].
     Commands(Vec<usize>),
     Files(Vec<PathBuf>),
-    /// Print… asking which run.
+    /// Print… asking which file.
     Runs(Vec<PathBuf>),
-    /// New Print Run… asking which kind.
-    NewRun(Vec<card::print_run::Kind>),
-    /// A Print Run tab's card picker (Replace with…, Add a card…).
+    /// New Print Run… asking which template.
+    NewRun(Vec<super::print_runs::NewRun>),
+    /// New Boosters… asking which type.
+    NewBoosters(Vec<card::print_run::Kind>),
+    /// A print run or booster tab's card picker (Replace with…, Add a card…).
     Cards(WeakEntity<CardTab>, crate::card_tab::CardPick, Vec<String>),
 }
 
@@ -145,7 +147,8 @@ impl Workspace {
                     }
                     PaletteKind::Files(paths) => this.open_path(paths[*ix].clone(), window, cx),
                     PaletteKind::Runs(paths) => this.print_run(paths[*ix].clone(), window, cx),
-                    PaletteKind::NewRun(kinds) => this.create_run(kinds[*ix], window, cx),
+                    PaletteKind::NewRun(choices) => this.create_run(choices[*ix], window, cx),
+                    PaletteKind::NewBoosters(kinds) => this.create_boosters(kinds[*ix], window, cx),
                     PaletteKind::Cards(tab, pick, names) => {
                         if let Some(tab) = tab.upgrade() {
                             tab.update(cx, |tab, cx| tab.pick_card(pick, &names[*ix], window, cx));

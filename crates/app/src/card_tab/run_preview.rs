@@ -1,4 +1,4 @@
-//! The Print Run tab's Preview: the generated print as Print… lays it out
+//! The print run and booster tabs' Preview: the generated print as Print… lays it out
 //! (`print::layout`: nine to a page, row by row, in order, each copy with
 //! the art it prints; `print::places` for double-faced cards' backs),
 //! page by page without the paper, bleed or crop marks. Boosters run on
@@ -6,7 +6,10 @@
 //! "Booster 3" label, consecutive boosters alternate a faint tint, and a
 //! line marks where one ends mid-page; the page label names the boosters
 //! on it. With back pages (`backs` and a `back.png`) each page is followed
-//! by its back page, mirrored as it prints.
+//! by its back page, mirrored as it prints. Zoom: [`super::sheet_zoom`]
+//! (a page across the pane by default, cards at least 240 pt); pages sit
+//! as many to a row as fit, and the pages scroll both ways under the
+//! header.
 //!
 //! A click opens the card; a right-click offers Replace with…, art
 //! versions, Foil and Remove ([`super::run_list::copy_menu`]); dragging a
@@ -23,12 +26,12 @@ use super::run_state::RunState;
 use super::{CardCommand, CardTab};
 use crate::theme;
 
-/// A card's width at 100%.
-pub const BASE_WIDTH: Pixels = px(150.);
 /// The least space between cards (more when `[print] gap_mm` is wider).
 const MIN_GAP: Pixels = px(8.);
 /// The space left and right of the pages (`px_6`).
 const SIDE: Pixels = px(24.);
+/// Between pages side by side.
+const PAGE_GAP: Pixels = px(48.);
 
 /// The widest card a page of [`COLUMNS`] fits in `room` across, with
 /// gaps `gap_mm` wide on a 63 mm card (at least [`MIN_GAP`]).
@@ -98,7 +101,7 @@ impl CardTab {
         let places = state.places();
         let duplex = state.duplex();
         let print = &state.run.print;
-        let (width, _) = self.sheet_width();
+        let width = self.sheet_width();
         let height = width * (layout::CARD_H / layout::CARD_W);
         let gap = (width * (print.gap_mm / layout::CARD_W)).max(MIN_GAP);
         let page_count = print::places::page_count(places.len(), duplex);
@@ -170,10 +173,42 @@ impl CardTab {
             .collect();
         let header = self.render_run_header(state, cx);
         let generated = state.run.generated.is_some();
+        // As many pages to a row as fit across; a page wider than the pane scrolls sideways.
+        let page_width = width * COLUMNS as f32 + gap * COLUMNS as f32;
+        let room = self.body().map_or(page_width, |room| room.width - SIDE * 2.);
+        let across = super::sheet_zoom::pages_across(room, page_width, PAGE_GAP);
+        let mut page_views = page_views.into_iter().peekable();
+        let mut rows: Vec<AnyElement> = Vec::new();
+        while page_views.peek().is_some() {
+            let row: Vec<AnyElement> = page_views.by_ref().take(across).collect();
+            rows.push(div().flex().flex_row().flex_none().gap(PAGE_GAP).children(row).into_any_element());
+        }
+        let pages =
+            div().id("run-preview-pages").flex_1().min_h_0().flex().flex_col().items_start().overflow_scroll().child(
+                div()
+                    .flex_none()
+                    .min_w_full()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .gap_y_8()
+                    .px(SIDE)
+                    .pt_2()
+                    .pb_8()
+                    .when(rows.is_empty(), |el| {
+                        el.child(div().text_color(colors.text_muted).child(if generated {
+                            "Nothing to print: the generated print has no cards."
+                        } else {
+                            "Nothing generated yet: Generate makes the print from the recipe."
+                        }))
+                    })
+                    .children(rows),
+            );
         div()
             .id("run-preview")
             .size_full()
-            .overflow_y_scroll()
+            .flex()
+            .flex_col()
             .bg(colors.editor_background)
             .on_drop(cx.listener(|this, dragged: &DraggedCopy, window, cx| {
                 this.sheet.dragging = None;
@@ -184,27 +219,8 @@ impl CardTab {
                 }
                 cx.notify();
             }))
-            .child(header)
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .flex_wrap()
-                    .justify_center()
-                    .gap_x_12()
-                    .gap_y_8()
-                    .px_6()
-                    .pt_2()
-                    .pb_8()
-                    .when(page_views.is_empty(), |el| {
-                        el.child(div().text_color(colors.text_muted).child(if generated {
-                            "Nothing to print: the generated print has no cards."
-                        } else {
-                            "Nothing generated yet: Generate makes the print from the recipe."
-                        }))
-                    })
-                    .children(page_views),
-            )
+            .child(div().id("run-preview-header").flex_none().max_h(px(320.)).overflow_y_scroll().child(header))
+            .child(pages)
             .into_any_element()
     }
 
@@ -395,7 +411,8 @@ impl CardTab {
 
 #[cfg(test)]
 mod tests {
-    use super::{BASE_WIDTH, fit_width, page_label};
+    use super::super::sheet_zoom::BASE_WIDTH;
+    use super::{fit_width, page_label};
     use gpui_kit::px;
 
     #[test]
@@ -403,7 +420,7 @@ mod tests {
         // No gap: 8 pt between cards; 400 − 48 − 16 = 336 for three.
         let width = fit_width(px(400.), 0.);
         assert!((f32::from(width) - 336. / 3.).abs() < 0.01);
-        // A wide pane fits more than 100% (which the zoom caps).
+        // A wide pane fits more than 100%.
         assert!(fit_width(px(1200.), 0.) > BASE_WIDTH);
     }
 

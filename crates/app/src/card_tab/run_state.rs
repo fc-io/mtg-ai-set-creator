@@ -1,8 +1,9 @@
-//! The Print Run tab: a card tab on a run file in `print/` (`docs/print-runs.md`).
-//! Its views are List ([`super::run_list`]), Preview
-//! ([`super::run_preview`]), TOML and History; both List and Preview have
-//! the header ([`super::run_header`]: kind and parameters, Generate,
-//! Print…, the warnings strip). The run as last parsed is a [`RunState`];
+//! The print run and booster tabs: a card tab on a file in `print runs/`
+//! or `boosters/` (`docs/print-runs.md`). Its views are List
+//! ([`super::run_list`]), Preview ([`super::run_preview`]), TOML and
+//! History; both List and Preview have the header ([`super::run_header`]:
+//! the recipe, Generate, Size runs, Print…, the warnings strip). The file
+//! as last parsed is a [`RunState`];
 //! every change edits the tab's text (recipe edits keep comments) and so
 //! saves itself as typing does.
 
@@ -14,10 +15,14 @@ use gpui_kit::*;
 
 use super::{CardCommand, CardTab};
 
-/// The run as last parsed, with what the PDF would print.
+/// The file as last parsed, with what the PDF would print.
 pub(super) struct RunState {
     pub run: Run,
     pub warnings: Vec<Warning>,
+    /// The set's print runs: stem and name (for the booster tab's slots).
+    pub runs: Vec<(String, String)>,
+    /// A print run's: the booster files that use it, stem and name.
+    pub used_by: Vec<(String, String)>,
     /// What Print… prints now ([`print::plan_text`]): its cards, copies in
     /// order with their art, and places.
     pub plan: print::Plan,
@@ -28,13 +33,28 @@ pub(super) struct RunState {
 impl RunState {
     /// `text`, the run file at `path`, read against its set.
     pub fn read(path: &Path, text: &str) -> Result<RunState, String> {
-        let root = path.parent().and_then(Path::parent).unwrap_or(Path::new("."));
+        let root = print_run::root_of(path);
         let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
         let (run, problems) = Run::parse(text)?;
-        let cards = print_run::generate::set_cards(root);
-        let warnings = print_run::check(&run, &problems, &cards);
-        let plan = print::plan_text(root, &stem, text, None).map_err(|err| format!("{err:#}"))?;
-        Ok(RunState { run, warnings, plan, names: cards.into_iter().map(|c| c.name).collect() })
+        let cards = print_run::generate::set_cards(&root);
+        let read = print::runs_of(&root, &run, &cards);
+        let warnings = print_run::check(&run, &problems, &cards, &read);
+        let plan = print::plan_text(&root, path, text, None).map_err(|err| format!("{err:#}"))?;
+        let boosters = run.recipe.kind.boosters();
+        let runs = if boosters {
+            print_run::runs(&root)
+                .into_iter()
+                .map(|stem| {
+                    let text = std::fs::read_to_string(print_run::run_path(&root, &stem)).unwrap_or_default();
+                    let title = Run::parse(&text).map(|(r, _)| r.title(&stem)).unwrap_or(stem.clone());
+                    (stem, title)
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let used_by = if boosters { Vec::new() } else { print_run::content::used_by(&root, &stem) };
+        Ok(RunState { run, warnings, runs, used_by, plan, names: cards.into_iter().map(|c| c.name).collect() })
     }
 
     pub fn duplex(&self) -> bool {
@@ -87,13 +107,14 @@ pub enum CardPick {
 }
 
 impl CardTab {
+    /// Whether the tab is on a print run or booster file.
     pub fn is_run(&self) -> bool {
-        print_run::is_run_file(&self.path)
+        print_run::is_print_file(&self.path)
     }
 
-    /// The set the run belongs to.
-    fn run_root(&self) -> std::path::PathBuf {
-        self.path.parent().and_then(Path::parent).unwrap_or(Path::new(".")).to_path_buf()
+    /// The set the file belongs to.
+    pub(super) fn run_root(&self) -> std::path::PathBuf {
+        print_run::root_of(&self.path)
     }
 
     /// Reads the run again from `text` and the card files; a text that
@@ -137,13 +158,42 @@ impl CardTab {
         let answer = window.prompt(
             PromptLevel::Warning,
             "Regenerate and discard your edits?",
-            Some("The generated print was changed by hand (cards replaced, moved or removed). Regenerating makes it afresh from the recipe and loses those changes; the file's history keeps the old version."),
+            Some("The generated print was changed by hand (cards replaced, moved or removed). Regenerating makes it afresh from the recipe (and, for boosters, the print runs as they are now) and loses those changes; the file's history keeps the old version."),
             &["Regenerate", "Cancel"],
             cx,
         );
         cx.spawn_in(window, async move |this, cx| {
             if answer.await.ok() == Some(0) {
                 this.update_in(cx, |this, window, cx| this.generate_now(window, cx)).ok();
+            }
+        })
+        .detach();
+    }
+
+    /// Size runs for `n`: says what it changes (the runs, and the boosters
+    /// collated afresh, hand edits lost), then asks the workspace to do it.
+    pub(super) fn ask_size_runs(&mut self, n: u32, window: &mut Window, cx: &mut Context<Self>) {
+        let edited = self.run.as_ref().and_then(|s| s.run.generated.as_ref()).is_some_and(|g| g.edited);
+        let detail = format!(
+            "Makes or changes this file's print runs so they fill exactly {n} boosters, with real sheet ratios \
+             (a rare sheet's rares twice as often as its mythics; commons A and B alike), adds runs for slots \
+             that have none, then collates the boosters from them.{}",
+            if edited {
+                "\n\nThe boosters were changed by hand: collating them afresh loses those changes."
+            } else {
+                ""
+            }
+        );
+        let answer = window.prompt(
+            PromptLevel::Info,
+            &format!("Size the print runs for {n} boosters?"),
+            Some(&detail),
+            &["Size Runs", "Cancel"],
+            cx,
+        );
+        cx.spawn_in(window, async move |this, cx| {
+            if answer.await.ok() == Some(0) {
+                this.update(cx, |_, cx| cx.emit(CardCommand::SizeRuns(n))).ok();
             }
         })
         .detach();

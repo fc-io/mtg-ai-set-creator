@@ -1,6 +1,7 @@
-//! Print-ready PDFs of a set, with no GPUI: a print run's generated print
-//! (`print/<run>.toml`, [`card::print_run`]) in its order, groups one
-//! after another with no page breaks, nine to a page at exactly 63 × 88
+//! Print-ready PDFs of a set, with no GPUI: a booster file's boosters
+//! (`boosters/<file>.toml`) or a print run's cards in sheet order (`print
+//! runs/<run>.toml`, [`card::print_run`]), groups one after another with
+//! no page breaks, nine to a page at exactly 63 × 88
 //! mm, from `card_render`'s renders at the run's quality (600, 300 or 200
 //! dpi). Bleed, crop marks, gaps, card backs and splitting into several
 //! files follow the run's `[print]` settings.
@@ -84,7 +85,8 @@ pub struct Plan {
     pub root: PathBuf,
     pub set: SetMeta,
     pub settings: PrintSettings,
-    /// The run's name as shown, and its file stem (for the PDF's name).
+    /// The file's name as shown, and the PDF's base name: the booster
+    /// file's stem, or `run-<stem>` for a print run.
     pub title: String,
     pub stem: String,
     pub cards: Vec<PlanCard>,
@@ -239,41 +241,75 @@ pub fn find_back(root: &Path) -> Option<PathBuf> {
         .find(|path| path.is_file())
 }
 
-/// What a run is in a few words: `24 Play Boosters (seed 36591)`.
+/// What a file is in a few words: `24 Draft Boosters (seed 36591)`,
+/// `Rare sheet: 2R · 1M × 2 sheets`.
 pub fn describe(run: &Run) -> String {
     let recipe = &run.recipe;
     let s = |n: u32| if n == 1 { "" } else { "s" };
-    match recipe.kind {
-        print_run::Kind::Sealed => format!(
-            "Sealed: {} player{} × {} {}{} (seed {})",
-            recipe.sealed.players,
-            s(recipe.sealed.players),
-            recipe.sealed.boosters,
-            recipe.sealed.booster.label(),
-            s(recipe.sealed.boosters),
-            recipe.seed
-        ),
-        kind if kind.boosters() => {
-            format!("{} {}{} (seed {})", recipe.booster.count, kind.label(), s(recipe.booster.count), recipe.seed)
+    if !recipe.kind.boosters() {
+        let sheet = &recipe.sheet;
+        let mut on_sheet = Vec::new();
+        if sheet.copies != print_run::PoolCounts::NONE {
+            on_sheet.push(sheet.copies.label());
         }
-        print_run::Kind::Playset => format!("Playset: {} of each card", recipe.playset.copies),
-        print_run::Kind::Pool => format!("Pool: {} per card by rarity", recipe.pool.counts.label()),
-        _ if recipe.proxies.all > 0 => format!("Proxies: {} of each card", recipe.proxies.all),
-        _ => format!("Proxies: {} cards listed", recipe.proxies.cards.len()),
+        if !recipe.counts.is_empty() {
+            let n = recipe.counts.len() as u32;
+            on_sheet.push(format!("{n} card{} counted", s(n)));
+        }
+        if !sheet.cards.is_empty() {
+            on_sheet.push(format!("{} listed", sheet.cards.len()));
+        }
+        let on_sheet = if on_sheet.is_empty() { "nothing".to_string() } else { on_sheet.join(" + ") };
+        let mut what = format!("{on_sheet} per sheet × {} sheet{}", sheet.sheets, s(sheet.sheets));
+        if sheet.total > 0 {
+            what.push_str(&format!(", {} copies", sheet.total));
+        }
+        if sheet.parts > 1 {
+            what.push_str(&format!(", part {} of {}", sheet.part, sheet.parts));
+        }
+        return what;
+    }
+    let made = run.generated.as_ref().map(|g| g.groups.len() as u32);
+    let count = match (recipe.booster_count(), made) {
+        (Some(n), _) => format!("{n}"),
+        (None, Some(n)) => format!("{n} (fill)"),
+        (None, None) => "As many as fit:".into(),
+    };
+    let n = recipe.booster_count().or(made).unwrap_or(2);
+    let mut what = format!("{count} {}{} (seed {})", recipe.kind.label(), s(n), recipe.seed);
+    if let Some(sealed) = recipe.sealed {
+        what.push_str(&format!(", sealed {} × {}", sealed.players, sealed.boosters));
+    }
+    what
+}
+
+/// The runs a booster file uses, read for its warnings.
+pub fn runs_of(
+    root: &Path,
+    run: &Run,
+    cards: &[print_run::SetCard],
+) -> Vec<Result<print_run::content::RunContent, String>> {
+    if run.recipe.kind.boosters() {
+        print_run::content::read_runs(root, &run.recipe.runs_used(), cards)
+    } else {
+        Vec::new()
     }
 }
 
-/// The plan for `run`'s generated print (the file's text `text`) in the
-/// set at `root`, with its `[print]` settings or `settings` instead. Fails
-/// if the text doesn't parse; an ungenerated run plans nothing.
-pub fn plan_text(root: &Path, stem: &str, text: &str, settings: Option<PrintSettings>) -> anyhow::Result<Plan> {
-    let (run, problems) = Run::parse(text).map_err(|err| anyhow::anyhow!("print/{stem}.toml: {err}"))?;
+/// The plan for the print file at `file` (its text `text`) in the set at
+/// `root`, with its `[print]` settings or `settings` instead. Fails if the
+/// text doesn't parse; an ungenerated file plans nothing.
+pub fn plan_text(root: &Path, file: &Path, text: &str, settings: Option<PrintSettings>) -> anyhow::Result<Plan> {
+    let stem = file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let shown = file.strip_prefix(root).unwrap_or(file).display().to_string();
+    let (run, problems) = Run::parse(text).map_err(|err| anyhow::anyhow!("{shown}: {err}"))?;
     let set = project::load_set(root)?;
     let settings = settings.unwrap_or(run.print.clone());
     let set_cards = print_run::generate::set_cards(root);
-    let mut warnings: Vec<String> = print_run::check(&run, &problems, &set_cards)
+    let runs = runs_of(root, &run, &set_cards);
+    let mut warnings: Vec<String> = print_run::check(&run, &problems, &set_cards, &runs)
         .into_iter()
-        .filter(|w| !matches!(w, print_run::Warning::Missing(_) | print_run::Warning::Unused { note: true, .. }))
+        .filter(|w| !matches!(w, print_run::Warning::Missing(_)))
         .map(|w| w.to_string())
         .collect();
     let mut skipped = Vec::new();
@@ -330,17 +366,17 @@ pub fn plan_text(root: &Path, stem: &str, text: &str, settings: Option<PrintSett
     if let Err(err) = layout::Sheet::new(&settings) {
         anyhow::bail!(err);
     }
-    let title = if run.recipe.name.is_empty() { stem.to_string() } else { run.recipe.name.clone() };
+    let boosters = run.recipe.kind.boosters();
     Ok(Plan {
         root: root.to_path_buf(),
         set,
         settings,
-        title,
-        stem: stem.to_string(),
+        title: run.title(&stem),
+        stem: if boosters { stem.clone() } else { format!("run-{stem}") },
         cards,
         copies,
         groups,
-        boosters: run.recipe.kind.boosters(),
+        boosters,
         what: describe(&run),
         skipped,
         warnings,
@@ -348,14 +384,13 @@ pub fn plan_text(root: &Path, stem: &str, text: &str, settings: Option<PrintSett
     })
 }
 
-/// [`plan_text`] for the run file `print/<stem>.toml`.
-pub fn plan(root: &Path, stem: &str, settings: Option<PrintSettings>) -> anyhow::Result<Plan> {
-    let path = print_run::path(root, stem);
-    let text = std::fs::read_to_string(&path).map_err(|err| anyhow::anyhow!("{}: {err}", path.display()))?;
-    plan_text(root, stem, &text, settings)
+/// [`plan_text`] for the print file at `file` (a print run or booster file).
+pub fn plan(root: &Path, file: &Path, settings: Option<PrintSettings>) -> anyhow::Result<Plan> {
+    let text = std::fs::read_to_string(file).map_err(|err| anyhow::anyhow!("{}: {err}", file.display()))?;
+    plan_text(root, file, &text, settings)
 }
 
-/// Where a run's PDF goes: `export/print/<code>-<run>-<paper>.pdf`.
+/// Where a PDF goes: `export/print/<code>-<stem>-<paper>.pdf`.
 pub fn default_out(root: &Path, set: &SetMeta, stem: &str, settings: &PrintSettings) -> PathBuf {
     let code = if set.code.trim().is_empty() { project::slug(&set.name) } else { set.code.trim().to_string() };
     let name = if stem.is_empty() { code } else { format!("{code}-{stem}") };

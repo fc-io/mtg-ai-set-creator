@@ -68,6 +68,9 @@ impl Default for PoolCounts {
 }
 
 impl PoolCounts {
+    /// No copies of anything: a sheet of listed cards only.
+    pub const NONE: PoolCounts = PoolCounts { mythic: 0, rare: 0, uncommon: 0, common: 0, special: 0, basic_land: 0 };
+
     pub const KEYS: [&'static str; 6] = ["mythic", "rare", "uncommon", "common", "special", "basic_land"];
 
     /// Copies of `card`.
@@ -100,13 +103,26 @@ impl PoolCounts {
         self.get_mut(key).map_or(0, |n| *n)
     }
 
-    /// `1R · 2U · 6C` (mythics shown only when they differ from rares).
+    /// `2R · 1M`, `6C`: the rarities with copies (all of them `1R · 2U · 6C` style).
     pub fn label(&self) -> String {
-        let mut label = String::new();
-        if self.mythic != self.rare {
-            label.push_str(&format!("{}M · ", self.mythic));
-        }
-        label.push_str(&format!("{}R · {}U · {}C", self.rare, self.uncommon, self.common));
-        label
+        let parts: Vec<String> = [
+            (self.mythic, "M"),
+            (self.rare, "R"),
+            (self.uncommon, "U"),
+            (self.common, "C"),
+            (self.special, "S"),
+            (self.basic_land, "× basic lands"),
+        ]
+        .iter()
+        .filter(|(n, _)| *n > 0)
+        .map(|(n, key)| format!("{n}{key}"))
+        .collect();
+        if parts.is_empty() { "listed cards".into() } else { parts.join(" · ") }
+    }
+
+    /// Whether every rarity has the same copies (basic lands aside): `Some(n)`.
+    pub fn uniform(&self) -> Option<u32> {
+        let n = self.common;
+        [self.mythic, self.rare, self.uncommon, self.special].iter().all(|m| *m == n).then_some(n)
     }
 }

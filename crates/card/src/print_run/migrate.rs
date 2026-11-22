@@ -1,11 +1,13 @@
 //! Moving a set from the pick order (`pickorder.toml`, before print runs)
-//! to `print/default.toml`, generated so it prints what the old PDF did:
+//! to a print run or booster file:
 //!
-//! - `order = "packs"` → `play-booster`, `count = packs`, the same seed;
-//! - otherwise → `proxies` with the list (copies and order kept, 0-copy
-//!   items dropped), `order = "sheets"` and the seed when it printed in
-//!   print sheets, else in list order;
-//! - `[print]` minus `order`/`seed`/`packs` → the run's `[print]`.
+//! - `order = "packs"` → `boosters/default.toml`, Play Boosters, `count =
+//!   packs`, the same seed, collated from print runs sized for them;
+//! - otherwise → `print runs/default.toml` listing the cards (copies and
+//!   order kept, 0-copy items dropped), `order = "sheets"` and the seed
+//!   when it printed in print sheets, else in list order: the same cards
+//!   in the same order;
+//! - `[print]` minus `order`/`seed`/`packs` → the file's `[print]`.
 //!
 //! `pickorder.toml` then goes to the archive (`.mtg/archive/`), where
 //! it can be restored from. The pick ranking itself is dropped.
@@ -14,7 +16,10 @@ use std::path::{Path, PathBuf};
 
 use toml_edit::{DocumentMut, Item, Value};
 
-use super::{DEFAULT_RUN, Kind, PrintSettings, edit};
+use super::{Folder, Kind, PrintSettings, Template, edit, templates};
+
+/// The file a migrated pick order becomes.
+pub const DEFAULT_RUN: &str = "default";
 
 /// The old pick order's file.
 pub const LEGACY_FILE: &str = "pickorder.toml";
@@ -83,32 +88,29 @@ pub fn parse_legacy(text: &str) -> Result<Legacy, String> {
     Ok(legacy)
 }
 
-/// The run file a pick order becomes (not generated yet).
-pub fn run_text(legacy: &Legacy) -> String {
+/// The file a pick order becomes (not generated yet), and its folder.
+pub fn run_text(legacy: &Legacy) -> (Folder, String) {
     if legacy.order.starts_with("pack") {
-        // The old packs drew from the listed cards only: [`migrate`]
-        // excludes the rest.
-        return edit::new_run_text("Default", Kind::PlayBooster, legacy.seed, legacy.packs, &legacy.print);
+        let text =
+            templates::booster_text("Default", Kind::PlayBooster, legacy.seed, Some(legacy.packs), &[], &legacy.print);
+        return (Folder::Boosters, text);
     }
     let sheets = legacy.order.starts_with("sheet");
-    let mut text = edit::new_run_text("Default", Kind::Proxies, legacy.seed, 0, &legacy.print);
+    let mut text = templates::run_text("Default", Template::Custom, legacy.seed, 1, &legacy.print);
     let lines: Vec<String> = legacy
         .cards
         .iter()
         .filter(|(count, _)| *count > 0)
         .map(|(count, card)| format!("  {},\n", Value::from(format!("{count} {card}"))))
         .collect();
-    let order = if sheets { "sheets" } else { "list" };
     text = text.replacen(
-        "cards = []          # \"4 counterspell\"\n",
-        &format!(
-            "cards = [           # from the old pickorder.toml, copies and order kept\n{}]\n\
-             order = \"{order}\"      # \"list\" (as listed) or \"sheets\" (striped by rarity and colour, from the seed)\n",
-            lines.concat()
-        ),
+        "cards = []          # listed cards, copies per sheet: \"4 counterspell\"\n",
+        &format!("cards = [           # from the old pickorder.toml, copies and order kept\n{}]\n", lines.concat()),
         1,
     );
-    text
+    let order = if sheets { "sheets" } else { "list" };
+    text = edit::set_value(&text, &["sheet", "order"], Value::from(order)).expect("a run parses");
+    (Folder::Runs, text)
 }
 
 /// What [`migrate`] did.
@@ -119,33 +121,41 @@ pub struct Migrated {
 }
 
 /// Whether the set at `root` has a pick order to migrate: `pickorder.toml`
-/// and no `print/` folder.
+/// and no print runs or boosters (nor the old `print/` folder).
 pub fn needed(root: &Path) -> bool {
-    root.join(LEGACY_FILE).is_file() && !super::dir(root).exists()
+    root.join(LEGACY_FILE).is_file()
+        && !root.join(super::layout_migrate::LEGACY_DIR).exists()
+        && !super::dir(root, Folder::Runs).exists()
+        && !super::dir(root, Folder::Boosters).exists()
 }
 
 /// Migrates the set at `root` if [`needed`]: writes and generates
-/// `print/default.toml` and archives `pickorder.toml`. `None` if there
-/// was nothing to do.
+/// `print runs/default.toml` (or `boosters/default.toml` and the runs
+/// sized for it) and archives `pickorder.toml`. `None` if there was
+/// nothing to do.
 pub fn migrate(root: &Path) -> anyhow::Result<Option<Migrated>> {
     if !needed(root) {
         return Ok(None);
     }
     let legacy = parse_legacy(&std::fs::read_to_string(root.join(LEGACY_FILE))?).map_err(anyhow::Error::msg)?;
-    let mut text = run_text(&legacy);
-    if legacy.order.starts_with("pack") {
-        let listed: std::collections::HashSet<&str> = legacy.cards.iter().map(|(_, c)| c.as_str()).collect();
-        let unlisted: Vec<String> =
-            super::card_names(root).into_iter().filter(|c| !listed.contains(c.as_str())).collect();
-        if !unlisted.is_empty() {
-            let array: toml_edit::Array = unlisted.iter().map(String::as_str).collect();
-            text = edit::set_value(&text, &["exclude"], Value::Array(array)).map_err(anyhow::Error::msg)?;
+    let (folder, text) = run_text(&legacy);
+    let run = super::path(root, folder, DEFAULT_RUN);
+    let notes;
+    std::fs::create_dir_all(super::dir(root, folder))?;
+    if folder == Folder::Boosters {
+        let cards = super::generate::set_cards(root);
+        let sized = super::sizing::size(root, &text, legacy.packs, &cards).map_err(anyhow::Error::msg)?;
+        std::fs::create_dir_all(super::dir(root, Folder::Runs))?;
+        for (path, text) in &sized.runs {
+            crate::project::atomic_write(path, text)?;
         }
+        crate::project::atomic_write(&run, &sized.boosters)?;
+        notes = sized.notes;
+    } else {
+        let (text, n) = super::generate::generate_text(root, &text).map_err(anyhow::Error::msg)?;
+        crate::project::atomic_write(&run, &text)?;
+        notes = n;
     }
-    let run = super::path(root, DEFAULT_RUN);
-    std::fs::create_dir_all(super::dir(root))?;
-    let (text, notes) = super::generate::generate_text(root, &text).map_err(anyhow::Error::msg)?;
-    crate::project::atomic_write(&run, &text)?;
     crate::archive::Archive::new(root).archive(LEGACY_FILE, None, Vec::new())?;
     Ok(Some(Migrated { run, notes }))
 }

@@ -118,6 +118,7 @@ mod tests {
         Generated {
             recipe: "x".into(),
             edited: false,
+            runs: Vec::new(),
             groups: groups
                 .iter()
                 .enumerate()

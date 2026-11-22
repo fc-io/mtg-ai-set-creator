@@ -1,10 +1,12 @@
-//! The overview's print runs: one line under the header listing the set's
-//! runs (kind, boosters or copies, pages, a mark when out of date or not
-//! generated), each opening its tab, with New Print Run… and Print….
+//! The overview's print runs and boosters: two lines under the header,
+//! the set's booster files (type, boosters, pages, a mark when out of
+//! date, a run changed since, or not generated) and print runs (copies
+//! per sheet × sheets, pages), each opening its tab, with New Boosters…,
+//! New Print Run… and Print….
 
 use std::path::{Path, PathBuf};
 
-use card::print_run::{self, Run};
+use card::print_run::{self, Folder, Run};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -18,23 +20,28 @@ pub(super) struct RunSummary {
     pub name: String,
     /// `24 Play Boosters (seed 36591) · 40 pages`.
     pub what: String,
-    /// Out of date or not generated.
+    /// Out of date, collated from a run changed since, or not generated.
     pub stale: bool,
+    pub boosters: bool,
 }
 
-/// The set's runs, by file name.
+/// The set's booster files, then its runs, by file name.
 pub(super) fn read_runs(root: &Path) -> Vec<RunSummary> {
-    print_run::runs(root)
+    let cards = print_run::generate::set_cards(root);
+    print_run::all_paths(root)
         .into_iter()
-        .filter_map(|stem| {
-            let path = print_run::path(root, &stem);
+        .filter_map(|path| {
+            let stem = path.file_stem()?.to_string_lossy().into_owned();
             let text = std::fs::read_to_string(&path).ok()?;
-            let (run, _) = Run::parse(&text).ok()?;
+            let (run, problems) = Run::parse(&text).ok()?;
             // Pages as the PDF prints them, double-faced cards' backs and all.
-            let pages = print::plan_text(root, &stem, &text, None).map_or(0, |plan| plan.pages());
-            let name = if run.recipe.name.is_empty() { stem.clone() } else { run.recipe.name.clone() };
+            let pages = print::plan_text(root, &path, &text, None).map_or(0, |plan| plan.pages());
             let what = format!("{} · {pages} page{}", print::describe(&run), if pages == 1 { "" } else { "s" });
-            Some(RunSummary { path, name, what, stale: run.generated.is_none() || run.out_of_date() })
+            let runs = print::runs_of(root, &run, &cards);
+            let stale = run.generated.is_none()
+                || print_run::check(&run, &problems, &cards, &runs).iter().any(print_run::Warning::stale);
+            let boosters = print_run::folder_of(&path) == Some(Folder::Boosters);
+            Some(RunSummary { path, name: run.title(&stem), what, stale, boosters })
         })
         .collect()
 }
@@ -61,40 +68,68 @@ impl SetOverview {
                 .hover(|el| el.bg(colors.ghost_element_hover))
                 .cursor_pointer()
         };
-        let runs: Vec<AnyElement> = self
-            .runs
-            .iter()
-            .enumerate()
-            .map(|(ix, run)| {
-                let path = run.path.clone();
-                chip(("overview-run", ix).into(), cx)
-                    .child(div().font_weight(FontWeight::SEMIBOLD).child(run.name.clone()))
-                    .child(div().text_color(colors.text_muted).child(run.what.clone()))
-                    .when(run.stale, |el| el.child(div().text_color(rgb(0xdec184)).child("⚠")))
-                    .on_click(cx.listener(move |_, _, _, cx| cx.emit(OverviewEvent::OpenRun(path.clone()))))
-                    .into_any_element()
-            })
-            .collect();
+        let line = |boosters: bool, cx: &mut Context<Self>| -> Vec<AnyElement> {
+            self.runs
+                .iter()
+                .enumerate()
+                .filter(|(_, run)| run.boosters == boosters)
+                .map(|(ix, run)| {
+                    let path = run.path.clone();
+                    chip(("overview-run", ix).into(), cx)
+                        .child(div().font_weight(FontWeight::SEMIBOLD).child(run.name.clone()))
+                        .child(div().text_color(colors.text_muted).child(run.what.clone()))
+                        .when(run.stale, |el| el.child(div().text_color(rgb(0xdec184)).child("⚠")))
+                        .on_click(cx.listener(move |_, _, _, cx| cx.emit(OverviewEvent::OpenRun(path.clone()))))
+                        .into_any_element()
+                })
+                .collect()
+        };
+        let boosters = line(true, cx);
+        let runs = line(false, cx);
+        let label = |text: &'static str| {
+            div().w(px(84.)).flex_none().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_muted).child(text)
+        };
+        let none = || div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child("none yet");
         div()
             .flex()
-            .flex_row()
-            .flex_wrap()
-            .items_center()
-            .gap_2()
-            .child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_muted).child("Print runs"))
-            .when(runs.is_empty(), |el| {
-                el.child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child("none yet"))
-            })
-            .children(runs)
+            .flex_col()
+            .gap_1p5()
             .child(
-                chip("overview-new-run".into(), cx)
-                    .child("New Print Run…")
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::NewPrintRun))),
+                div()
+                    .flex()
+                    .flex_row()
+                    .flex_wrap()
+                    .items_center()
+                    .gap_2()
+                    .child(label("Boosters"))
+                    .when(boosters.is_empty(), |el| el.child(none()))
+                    .children(boosters)
+                    .child(
+                        chip("overview-new-boosters".into(), cx)
+                            .child("New Boosters…")
+                            .on_click(cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::NewBoosters))),
+                    )
+                    .child(
+                        chip("overview-print".into(), cx)
+                            .child("Print…")
+                            .on_click(cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::Print))),
+                    ),
             )
             .child(
-                chip("overview-print".into(), cx)
-                    .child("Print…")
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::Print))),
+                div()
+                    .flex()
+                    .flex_row()
+                    .flex_wrap()
+                    .items_center()
+                    .gap_2()
+                    .child(label("Print runs"))
+                    .when(runs.is_empty(), |el| el.child(none()))
+                    .children(runs)
+                    .child(
+                        chip("overview-new-run".into(), cx)
+                            .child("New Print Run…")
+                            .on_click(cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::NewPrintRun))),
+                    ),
             )
     }
 }

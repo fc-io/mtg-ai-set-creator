@@ -1,21 +1,24 @@
-//! Reading a run file ([`parse`]) and the recipe's hash ([`recipe_hash`]).
+//! Reading a print run or booster file ([`parse`]), the recipe's hash
+//! ([`recipe_hash`]) and a run's content hash ([`content_hash`]).
 
 use toml_edit::{DocumentMut, Item, TableLike, Value};
 
 use super::boosters::Slot;
 use super::{
-    CopyLine, Generated, Group, Kind, MAX_BLEED_MM, MAX_BOOSTERS, MAX_GAP_MM, Mythics, Order, Paper, PrintSettings,
-    Problem, ProxyCards, ProxyFilter, Quality, Recipe, Run, copy_line::MAX_COUNT,
+    BoosterCount, CopyLine, Generated, Group, Kind, MAX_BLEED_MM, MAX_BOOSTERS, MAX_GAP_MM, MAX_SHEETS, Order, Paper,
+    PrintSettings, Problem, ProxyCards, ProxyFilter, Quality, Recipe, Run, SealedParams, Template,
+    copy_line::MAX_COUNT,
 };
 
-/// The keys every run file may have at the top.
-const TOP_KEYS: [&str; 12] =
-    ["name", "kind", "seed", "exclude", "booster", "sealed", "playset", "pool", "proxies", "counts", "extras", "print"];
+/// The tables a print file may have.
+const TOP_KEYS: [&str; 7] = ["sheet", "counts", "booster", "sources", "sealed", "extras", "print"];
+/// Kinds from before boosters were collated from print runs (`print/`).
+pub(super) const LEGACY_KINDS: [&str; 4] = ["sealed", "playset", "pool", "proxies"];
 
-struct Problems(Vec<Problem>);
+pub(super) struct Problems(pub Vec<Problem>);
 
 impl Problems {
-    fn add(&mut self, key: impl Into<String>, reason: impl Into<String>) {
+    pub(super) fn add(&mut self, key: impl Into<String>, reason: impl Into<String>) {
         self.0.push(Problem { key: key.into(), reason: reason.into() });
     }
 }
@@ -66,7 +69,7 @@ fn table<'a>(doc: &'a DocumentMut, key: &str, problems: &mut Problems) -> Option
     table
 }
 
-/// Reads a run file's text.
+/// Reads a print run or booster file's text.
 pub(super) fn parse(text: &str) -> Result<(Run, Vec<Problem>), String> {
     let doc: DocumentMut = text.parse().map_err(|err: toml_edit::TomlError| err.message().trim().to_string())?;
     let mut problems = Problems(Vec::new());
@@ -85,10 +88,13 @@ pub(super) fn parse(text: &str) -> Result<(Run, Vec<Problem>), String> {
             },
             "kind" => match value.as_str().and_then(Kind::parse) {
                 Some(kind) => recipe.kind = kind,
-                None => problems.add(
-                    key,
-                    "expected play-booster, draft-booster, classic-booster, sealed, playset, pool or proxies",
-                ),
+                None if value.as_str().is_some_and(|k| LEGACY_KINDS.contains(&k.trim())) => problems
+                    .add(key, "a kind from before boosters were collated from print runs: open the set to migrate it"),
+                None => problems.add(key, "expected print-run, play-booster, draft-booster or classic-booster"),
+            },
+            "template" => match value.as_str().and_then(Template::parse) {
+                Some(template) => recipe.template = template,
+                None => problems.add(key, format!("expected one of {}", Template::keys())),
             },
             "seed" => match value.as_integer() {
                 Some(seed) if seed >= 0 => recipe.seed = seed as u64,
@@ -98,27 +104,103 @@ pub(super) fn parse(text: &str) -> Result<(Run, Vec<Problem>), String> {
             _ => problems.add(key, "unknown setting"),
         }
     }
-    if let Some(t) = table(&doc, "booster", &mut problems) {
+    parse_sheet(&doc, &mut recipe, &mut problems);
+    parse_booster(&doc, &mut recipe, &mut problems);
+    if let Some(t) = table(&doc, "counts", &mut problems) {
+        for (key, item) in t.iter() {
+            let full = format!("counts.{key}");
+            if let Some(n) = item.as_value().and_then(|v| number(v, &mut problems, &full, MAX_COUNT)) {
+                recipe.counts.push((key.to_string(), n));
+            }
+        }
+    }
+    let print = parse_print(&doc, &mut problems);
+    let generated = parse_generated(&doc, &mut problems);
+    let hash = hash_doc(&doc);
+    Ok((Run { recipe, print, generated, hash }, problems.0))
+}
+
+/// A print run's `[sheet]`.
+fn parse_sheet(doc: &DocumentMut, recipe: &mut Recipe, problems: &mut Problems) {
+    let Some(t) = table(doc, "sheet", problems) else { return };
+    let sheet = &mut recipe.sheet;
+    for (key, item) in t.iter() {
+        let Some(value) = item.as_value() else { continue };
+        let full = format!("sheet.{key}");
+        match key {
+            "sheets" => match number(value, problems, &full, MAX_SHEETS) {
+                Some(n) if n > 0 => sheet.sheets = n,
+                Some(_) => problems.add(full, "expected at least 1 sheet"),
+                None => {}
+            },
+            "total" => {
+                if let Some(n) = number(value, problems, &full, 999_999) {
+                    sheet.total = n;
+                }
+            }
+            "part" | "parts" => match number(value, problems, &full, 26) {
+                Some(n) if n > 0 => {
+                    if key == "part" {
+                        sheet.part = n
+                    } else {
+                        sheet.parts = n
+                    }
+                }
+                Some(_) => problems.add(full, "expected 1 or more"),
+                None => {}
+            },
+            "order" => match value.as_str().and_then(Order::parse) {
+                Some(order) => sheet.order = order,
+                None => problems.add(full, "expected \"sheets\", \"rarity\", \"name\" or \"list\""),
+            },
+            "cards" => match value.as_array() {
+                Some(array) => {
+                    for line in array.iter() {
+                        match line.as_str().map(CopyLine::parse) {
+                            Some(Ok(copy)) => sheet.cards.push(copy),
+                            Some(Err(reason)) => problems.add(&full, reason),
+                            None => problems.add(&full, "expected strings such as \"4 counterspell\""),
+                        }
+                    }
+                }
+                None => problems.add(full, "expected a list such as [\"4 counterspell\"]"),
+            },
+            key if sheet.copies.get_mut(key).is_some() => {
+                if let Some(n) = number(value, problems, &full, MAX_COUNT) {
+                    *sheet.copies.get_mut(key).expect("a known key") = n;
+                }
+            }
+            _ => problems.add(full, "unknown setting"),
+        }
+    }
+    if sheet.part > sheet.parts {
+        problems
+            .add("sheet.part", format!("part {} of {}: there are only {} parts", sheet.part, sheet.parts, sheet.parts));
+        sheet.part = 1;
+    }
+}
+
+/// A booster file's `[booster]`, `[sources]`, `[sealed]` and `[extras]`.
+fn parse_booster(doc: &DocumentMut, recipe: &mut Recipe, problems: &mut Problems) {
+    if let Some(t) = table(doc, "booster", problems) {
         for (key, item) in t.iter() {
             let Some(value) = item.as_value() else { continue };
             let full = format!("booster.{key}");
             match key {
-                "count" => match value.as_integer() {
-                    Some(n) if (1..=MAX_BOOSTERS as i64).contains(&n) => recipe.booster.count = n as u32,
-                    _ => problems.add(full, "expected a number of boosters from 1 to 999"),
+                "count" => match (value.as_integer(), value.as_str()) {
+                    (Some(n), _) if (1..=MAX_BOOSTERS as i64).contains(&n) => {
+                        recipe.booster.count = BoosterCount::Count(n as u32)
+                    }
+                    (_, Some("fill")) => recipe.booster.count = BoosterCount::Fill,
+                    _ => problems.add(full, "expected a number of boosters from 1 to 999, or \"fill\""),
                 },
                 "foil_one_in" => {
-                    if let Some(n) = number(value, &mut problems, &full, 10_000) {
+                    if let Some(n) = number(value, problems, &full, 10_000) {
                         recipe.booster.foil_one_in = n;
                     }
                 }
-                "mythics" => match value.as_str() {
-                    Some("as-rare") => recipe.booster.mythics = Mythics::AsRare,
-                    Some("exclude") => recipe.booster.mythics = Mythics::Exclude,
-                    _ => problems.add(full, "expected \"as-rare\" or \"exclude\""),
-                },
                 "special_slot" => {
-                    if let Some(on) = boolean(value, &mut problems, &full) {
+                    if let Some(on) = boolean(value, problems, &full) {
                         recipe.booster.special_slot = on;
                     }
                 }
@@ -138,152 +220,91 @@ pub(super) fn parse(text: &str) -> Result<(Run, Vec<Problem>), String> {
             }
         }
     }
-    if let Some(t) = table(&doc, "sealed", &mut problems) {
+    if let Some(t) = table(doc, "sources", problems) {
+        for (key, item) in t.iter() {
+            let full = format!("sources.{key}");
+            if !Slot::KEYS.contains(&key) {
+                problems.add(full, format!("not a slot: expected one of {}", Slot::KEYS.join(", ")));
+                continue;
+            }
+            let runs = match item.as_value() {
+                Some(Value::String(run)) => vec![run.value().trim().to_string()],
+                Some(value @ Value::Array(_)) => strings(value, problems, &full),
+                _ => {
+                    problems.add(full, "expected print run names, such as [\"common-a\", \"common-b\"]");
+                    continue;
+                }
+            };
+            recipe.sources.push((key.to_string(), runs.into_iter().filter(|r| !r.is_empty()).collect()));
+        }
+    }
+    if let Some(t) = table(doc, "sealed", problems) {
+        let mut sealed = SealedParams::default();
         for (key, item) in t.iter() {
             let Some(value) = item.as_value() else { continue };
             let full = format!("sealed.{key}");
             match key {
-                "players" => match number(value, &mut problems, &full, MAX_COUNT) {
-                    Some(n) if n > 0 => recipe.sealed.players = n,
-                    Some(_) => problems.add(full, "expected at least 1 player"),
-                    None => {}
-                },
-                "boosters" => match number(value, &mut problems, &full, MAX_COUNT) {
-                    Some(n) if n > 0 => recipe.sealed.boosters = n,
-                    Some(_) => problems.add(full, "expected at least 1 booster"),
-                    None => {}
-                },
-                "booster" => match value.as_str().and_then(Kind::parse).filter(|k| Kind::BOOSTERS.contains(k)) {
-                    Some(kind) => recipe.sealed.booster = kind,
-                    None => problems.add(full, "expected play-booster, draft-booster or classic-booster"),
-                },
-                _ => problems.add(full, "unknown setting"),
-            }
-        }
-    }
-    let order = |value: &Value, problems: &mut Problems, full: &str, allowed: &[Order]| {
-        let order = value.as_str().and_then(Order::parse).filter(|o| allowed.contains(o));
-        if order.is_none() {
-            let keys: Vec<String> = allowed.iter().map(|o| format!("\"{}\"", o.key())).collect();
-            problems.add(full, format!("expected {}", keys.join(" or ")));
-        }
-        order
-    };
-    if let Some(t) = table(&doc, "playset", &mut problems) {
-        for (key, item) in t.iter() {
-            let Some(value) = item.as_value() else { continue };
-            let full = format!("playset.{key}");
-            match key {
-                "copies" => {
-                    if let Some(n) = number(value, &mut problems, &full, MAX_COUNT) {
-                        recipe.playset.copies = n;
-                    }
-                }
-                "basic_lands" => {
-                    if let Some(n) = number(value, &mut problems, &full, MAX_COUNT) {
-                        recipe.playset.basic_lands = n;
-                    }
-                }
-                "order" => {
-                    if let Some(o) = order(value, &mut problems, &full, &[Order::Name, Order::Rarity]) {
-                        recipe.playset.order = o;
-                    }
-                }
-                _ => problems.add(full, "unknown setting"),
-            }
-        }
-    }
-    if let Some(t) = table(&doc, "pool", &mut problems) {
-        for (key, item) in t.iter() {
-            let Some(value) = item.as_value() else { continue };
-            let full = format!("pool.{key}");
-            if key == "order" {
-                if let Some(o) = order(value, &mut problems, &full, &[Order::Sheets, Order::Rarity]) {
-                    recipe.pool.order = o;
-                }
-            } else if recipe.pool.counts.get_mut(key).is_some() {
-                if let Some(n) = number(value, &mut problems, &full, MAX_COUNT) {
-                    *recipe.pool.counts.get_mut(key).expect("a known key") = n;
-                }
-            } else {
-                problems.add(full, "unknown setting");
-            }
-        }
-    }
-    recipe.proxies.order = Order::List;
-    if let Some(t) = table(&doc, "proxies", &mut problems) {
-        for (key, item) in t.iter() {
-            let Some(value) = item.as_value() else { continue };
-            let full = format!("proxies.{key}");
-            match key {
-                "all" => {
-                    if let Some(n) = number(value, &mut problems, &full, MAX_COUNT) {
-                        recipe.proxies.all = n;
-                    }
-                }
-                "cards" => match value.as_array() {
-                    Some(array) => {
-                        for line in array.iter() {
-                            match line.as_str().map(CopyLine::parse) {
-                                Some(Ok(copy)) => recipe.proxies.cards.push(copy),
-                                Some(Err(reason)) => problems.add(&full, reason),
-                                None => problems.add(&full, "expected strings such as \"4 counterspell\""),
-                            }
+                "players" | "boosters" => match number(value, problems, &full, MAX_COUNT) {
+                    Some(n) if n > 0 => {
+                        if key == "players" {
+                            sealed.players = n
+                        } else {
+                            sealed.boosters = n
                         }
                     }
-                    None => problems.add(full, "expected a list such as [\"4 counterspell\"]"),
+                    Some(_) => problems.add(full, "expected at least 1"),
+                    None => {}
                 },
-                "order" => {
-                    if let Some(o) = order(value, &mut problems, &full, &[Order::List, Order::Sheets]) {
-                        recipe.proxies.order = o;
-                    }
-                }
                 _ => problems.add(full, "unknown setting"),
             }
         }
-    }
-    if let Some(t) = table(&doc, "counts", &mut problems) {
-        for (key, item) in t.iter() {
-            let full = format!("counts.{key}");
-            if let Some(n) = item.as_value().and_then(|v| number(v, &mut problems, &full, MAX_COUNT)) {
-                recipe.counts.push((key.to_string(), n));
-            }
+        if sealed.players * sealed.boosters > MAX_BOOSTERS {
+            problems
+                .add("sealed", format!("{} boosters is more than {MAX_BOOSTERS}", sealed.players * sealed.boosters));
+        } else {
+            recipe.sealed = Some(sealed);
         }
     }
-    if let Some(t) = table(&doc, "extras", &mut problems) {
+    if let Some(t) = table(doc, "extras", problems) {
         for (key, item) in t.iter() {
             let Some(value) = item.as_value() else { continue };
             let full = format!("extras.{key}");
+            let run_name = |value: &Value, problems: &mut Problems| match value.as_str() {
+                Some(run) if run.trim().is_empty() => None,
+                Some(run) => Some(run.trim().trim_end_matches(".toml").to_string()),
+                None => {
+                    problems.add(&full, "expected a print run's name, or \"\" for none");
+                    None
+                }
+            };
             match key {
                 "basic_lands" => {
-                    if let Some(n) = number(value, &mut problems, &full, 20) {
+                    if let Some(n) = number(value, problems, &full, 20) {
                         recipe.extras.basic_lands = n;
                     }
                 }
+                "lands_run" => recipe.extras.lands_run = run_name(value, problems),
                 "proxies" => {
-                    if let Some(n) = number(value, &mut problems, &full, 20) {
+                    if let Some(n) = number(value, problems, &full, 20) {
                         recipe.extras.proxies = n;
                     }
                 }
+                "proxy_run" => recipe.extras.proxy_run = run_name(value, problems),
                 "proxy_cards" => match value.as_str() {
                     Some(filter) => match ProxyFilter::parse(filter) {
                         Some(filter) => recipe.extras.proxy_cards = ProxyCards::Filter(filter),
                         None => problems
                             .add(full, "expected a list of cards, \"all\", \"uncommon+\", \"rare+\" or \"mythic\""),
                     },
-                    None => recipe.extras.proxy_cards = ProxyCards::List(strings(value, &mut problems, &full)),
+                    None => recipe.extras.proxy_cards = ProxyCards::List(strings(value, problems, &full)),
                 },
                 _ => problems.add(full, "unknown setting"),
             }
         }
     }
-    let print = parse_print(&doc, &mut problems);
-    let generated = parse_generated(&doc, &mut problems);
-    let hash = hash_doc(&doc);
-    Ok((Run { recipe, print, generated, hash }, problems.0))
 }
 
-fn parse_print(doc: &DocumentMut, problems: &mut Problems) -> PrintSettings {
+pub(super) fn parse_print(doc: &DocumentMut, problems: &mut Problems) -> PrintSettings {
     let mut print = PrintSettings::default();
     let Some(t) = table(doc, "print", problems) else { return print };
     for (key, item) in t.iter() {
@@ -337,7 +358,7 @@ fn parse_print(doc: &DocumentMut, problems: &mut Problems) -> PrintSettings {
     print
 }
 
-fn parse_generated(doc: &DocumentMut, problems: &mut Problems) -> Option<Generated> {
+pub(super) fn parse_generated(doc: &DocumentMut, problems: &mut Problems) -> Option<Generated> {
     let t = table(doc, "generated", problems)?;
     let mut generated = Generated::default();
     for (key, item) in t.iter() {
@@ -350,6 +371,17 @@ fn parse_generated(doc: &DocumentMut, problems: &mut Problems) -> Option<Generat
             "edited" => match item.as_bool() {
                 Some(on) => generated.edited = on,
                 None => problems.add(full, "expected true or false"),
+            },
+            "runs" => match item.as_table_like() {
+                Some(runs) => {
+                    for (run, hash) in runs.iter() {
+                        match hash.as_str() {
+                            Some(hash) => generated.runs.push((run.to_string(), hash.to_string())),
+                            None => problems.add(format!("generated.runs.{run}"), "expected the run's content hash"),
+                        }
+                    }
+                }
+                None => problems.add(full, "expected a table of run names and hashes"),
             },
             "group" => {
                 let groups: Vec<&dyn TableLike> = match item {
@@ -392,7 +424,7 @@ pub fn recipe_hash(text: &str) -> Option<String> {
     text.parse::<DocumentMut>().ok().map(|doc| hash_doc(&doc))
 }
 
-fn hash_doc(doc: &DocumentMut) -> String {
+pub(super) fn hash_doc(doc: &DocumentMut) -> String {
     let mut canon = String::new();
     let mut keys: Vec<&str> = doc.iter().map(|(key, _)| key).filter(|k| *k != "print" && *k != "generated").collect();
     keys.sort();
@@ -402,13 +434,33 @@ fn hash_doc(doc: &DocumentMut) -> String {
         canon_item(&doc[key], &mut canon);
         canon.push(';');
     }
-    // FNV-1a, 32 bits: stable everywhere and plenty for "did it change".
+    fnv(&canon)
+}
+
+/// FNV-1a, 32 bits, as 8 hex digits: stable everywhere and plenty for
+/// "did it change".
+fn fnv(text: &str) -> String {
     let mut hash: u32 = 0x811c_9dc5;
-    for byte in canon.bytes() {
+    for byte in text.bytes() {
         hash ^= byte as u32;
         hash = hash.wrapping_mul(0x0100_0193);
     }
     format!("{hash:08x}")
+}
+
+/// The hash of a print run's physical cards: its generated copies in
+/// order (labels, comments and `edited` don't count). What a booster
+/// file keeps per run, to tell when a run changed since it was collated.
+pub fn content_hash(generated: &Generated) -> String {
+    let mut canon = String::new();
+    for group in &generated.groups {
+        for line in &group.cards {
+            canon.push_str(&line.to_string());
+            canon.push('\n');
+        }
+        canon.push(';');
+    }
+    fnv(&canon)
 }
 
 fn canon_item(item: &Item, out: &mut String) {

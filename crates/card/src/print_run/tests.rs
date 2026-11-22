@@ -1,10 +1,11 @@
-use std::collections::{HashMap, HashSet};
+//! Print runs: sheets, files, edits, checks and the pick order migration.
+//! Collation, sizing and the `print/` migration: `tests_collate.rs`.
 
 use super::boosters::{self, Slot};
 use super::*;
 use crate::card::Card;
 
-fn card(name: &str, rarity: &str, types: &str) -> Card {
+pub(super) fn card(name: &str, rarity: &str, types: &str) -> Card {
     Card::from_toml(&format!(
         "name = \"{name}\"\ntype_line = \"{types}\"\nrarity = \"{rarity}\"\nmana_cost = \"{{R}}\"\n"
     ))
@@ -13,7 +14,7 @@ fn card(name: &str, rarity: &str, types: &str) -> Card {
 
 /// A set: `m` mythics, `r` rares, `u` uncommons, `c` commons, and the
 /// five basic lands when `basics`; file names `m0`, `r3`, … by name.
-fn set(m: usize, r: usize, u: usize, c: usize, basics: bool) -> Vec<SetCard> {
+pub(super) fn set(m: usize, r: usize, u: usize, c: usize, basics: bool) -> Vec<SetCard> {
     let mut cards = Vec::new();
     for (prefix, rarity, n) in [("m", "mythic", m), ("r", "rare", r), ("u", "uncommon", u), ("c", "common", c)] {
         for i in 0..n {
@@ -30,218 +31,111 @@ fn set(m: usize, r: usize, u: usize, c: usize, basics: bool) -> Vec<SetCard> {
     cards
 }
 
-fn recipe(text: &str) -> Recipe {
+pub(super) fn recipe(text: &str) -> Recipe {
     let (run, problems) = Run::parse(text).unwrap();
     assert_eq!(problems, [], "{text}");
     run.recipe
 }
 
-fn rarity_of<'a>(cards: &'a [SetCard], name: &str) -> &'a str {
-    let card = &cards.iter().find(|c| c.name == name).unwrap().card;
-    if super::rarity::is_basic_land(card) { "land" } else { crate::filter::rarity_key(card.rarity()) }
+/// A template's run text with `sheets` sheets.
+pub(super) fn template(template: Template, sheets: u32) -> String {
+    templates::run_text(template.name(), template, 7, sheets, &PrintSettings::default())
 }
 
-fn rarities(cards: &[SetCard], group: &Group) -> Vec<String> {
-    group.cards.iter().map(|line| rarity_of(cards, &line.card).to_string()).collect()
+pub(super) fn lines(group: &Group) -> Vec<String> {
+    group.cards.iter().map(ToString::to_string).collect()
+}
+
+fn copies_of(generation: &generate::Generation) -> u32 {
+    generation.groups.iter().map(Group::copies).sum()
 }
 
 #[test]
-fn every_booster_kind_has_its_slots() {
-    let cards = set(10, 30, 40, 80, true);
-    let play = generate(&recipe("kind = \"play-booster\"\nseed = 3\n[booster]\ncount = 5\n"), &cards);
-    assert_eq!(play.groups.len(), 5);
-    for group in &play.groups {
-        assert_eq!(group.cards.len(), 14);
-        let r = rarities(&cards, group);
-        assert!(r[0] == "rare" || r[0] == "mythic");
-        assert_eq!(&r[1..4], ["uncommon"; 3]);
-        assert_eq!(&r[4..10], ["common"; 6]);
-        assert_eq!(r[11], "land");
-        assert!(group.cards[13].foil && group.cards.iter().filter(|l| l.foil).count() == 1);
-    }
-    let draft = generate(&recipe("kind = \"draft-booster\"\n[booster]\ncount = 4\n"), &cards);
-    for group in &draft.groups {
-        let r = rarities(&cards, group);
-        assert_eq!(r.len(), 15);
-        assert_eq!(&r[1..4], ["uncommon"; 3]);
-        assert_eq!(&r[4..14], ["common"; 10]);
-        assert_eq!(r[14], "land");
-        // Foils are off by default.
-        assert!(group.cards.iter().all(|l| !l.foil));
-    }
-    let classic =
-        generate(&recipe("kind = \"classic-booster\"\n[booster]\ncount = 4\nmythics = \"exclude\"\n"), &cards);
-    for group in &classic.groups {
-        let r = rarities(&cards, group);
-        assert_eq!(r.len(), 15);
-        assert_eq!(r[0], "rare");
-        assert_eq!(&r[4..], ["common"; 11]);
-    }
-    // Time Spiral: a special slot after the rare.
-    let mut ts = set(0, 10, 20, 40, false);
-    for i in 0..10 {
-        ts.push(SetCard::new(format!("t{i}"), card(&format!("T{i}"), "special", "Instant")));
-    }
-    let spiral = generate(&recipe("kind = \"classic-booster\"\n[booster]\ncount = 3\nspecial_slot = true\n"), &ts);
-    for group in &spiral.groups {
-        let r = rarities(&ts, group);
-        assert_eq!(r.len(), 15);
-        assert_eq!(&r[..2], ["rare", "special"]);
-        assert_eq!(&r[5..], ["common"; 10]);
-    }
-    // A slots override for any kind.
-    let custom =
-        recipe("kind = \"draft-booster\"\n[booster]\ncount = 2\nslots = [\"rare\", \"uncommon 2\", \"common 3\"]\n");
-    assert_eq!(
-        custom.booster.slots,
-        [Slot::RareOrMythic, Slot::Uncommon, Slot::Uncommon, Slot::Common, Slot::Common, Slot::Common]
+fn templates_put_their_cards_on_the_sheet() {
+    let cards = set(2, 4, 6, 10, true);
+    let made = |text: &str| generate(&recipe(text), &cards, &[]);
+    // Rare sheet: each rare ×2, each mythic ×1, per sheet.
+    let rare = made(&template(Template::RareMythic, 3));
+    assert_eq!(copies_of(&rare), 3 * (4 * 2 + 2));
+    assert!(rare.groups[0].cards.iter().all(|l| l.card.starts_with('r') || l.card.starts_with('m')));
+    // Striped: no card twice in a row.
+    let flat: Vec<&str> = rare.groups[0].cards.iter().map(|l| l.card.as_str()).collect();
+    assert!(flat.windows(2).all(|w| w[0] != w[1]), "{flat:?}");
+    assert_eq!(copies_of(&made(&template(Template::Uncommon, 2))), 12);
+    assert_eq!(copies_of(&made(&template(Template::BasicLands, 4))), 20);
+    // Commons A and B split the commons between them, all of them once.
+    let a = made(&template(Template::CommonA, 1));
+    let b = made(&template(Template::CommonB, 1));
+    let mut both: Vec<String> = a.groups[0].cards.iter().chain(&b.groups[0].cards).map(|l| l.card.clone()).collect();
+    assert_eq!((a.groups[0].copies(), b.groups[0].copies()), (5, 5));
+    both.sort();
+    assert_eq!(both, (0..10).map(|i| format!("c{i:02}")).collect::<Vec<_>>());
+    // All cards 4×, by name, compact; basics not on it.
+    let all = made(&template(Template::All, 1));
+    assert_eq!(all.groups[0].copies(), 4 * 22);
+    assert!(lines(&all.groups[0]).iter().all(|l| l.starts_with("4 ")));
+    // A cube: 1 · 1 · 2 · 6.
+    assert_eq!(copies_of(&made(&template(Template::Cube, 1))), 2 + 4 + 12 + 60);
+}
+
+#[test]
+fn sheets_counts_and_a_partial_last_sheet() {
+    let cards = set(2, 4, 0, 0, false);
+    // 10 a sheet; 3 sheets cut short at 25: shared out 2 : 1.
+    let text = template(Template::RareMythic, 3);
+    let cut = edit::set_value(&text, &["sheet", "total"], edit::int(25)).unwrap();
+    let made = generate(&recipe(&cut), &cards, &[]);
+    assert_eq!(copies_of(&made), 25);
+    let count = |name: &str| made.groups[0].cards.iter().filter(|l| l.card == name).map(|l| l.count).sum::<u32>();
+    assert!(
+        (count("r00") as i32 - 5).abs() <= 1 && (count("m00") as i32 - 2).abs() <= 1,
+        "{:?}",
+        lines(&made.groups[0])
     );
-    for group in &generate(&custom, &cards).groups {
-        assert_eq!(rarities(&cards, group).len(), 6);
-    }
-}
-
-#[test]
-fn no_card_twice_in_a_booster() {
-    let cards = set(3, 6, 8, 12, true);
-    let run = recipe(
-        "kind = \"play-booster\"\nseed = 9\n[booster]\ncount = 50\n[extras]\nproxies = 2\nproxy_cards = \"rare+\"\n",
-    );
-    for group in generate(&run, &cards).groups {
-        let names: Vec<&str> = group.cards.iter().map(|l| l.card.as_str()).collect();
-        let distinct: HashSet<&&str> = names.iter().collect();
-        assert_eq!(distinct.len(), names.len(), "{names:?}");
-    }
-}
-
-#[test]
-fn mythics_come_as_on_a_rare_sheet() {
-    // 60 rares and 20 mythics: a mythic 20 / (120 + 20) = 1 in 7.
-    let cards = set(20, 60, 10, 20, true);
-    let mut run = recipe("kind = \"draft-booster\"\nseed = 1\n");
-    run.booster.count = 4000;
-    let mythics =
-        generate(&run, &cards).groups.iter().filter(|g| rarity_of(&cards, &g.cards[0].card) == "mythic").count();
-    let rate = mythics as f64 / 4000.;
-    assert!((rate - 1. / 7.).abs() < 0.015, "{rate}");
-    // Classic boosters draw mythics as rares: 20 / 80.
-    let mut classic = recipe("kind = \"classic-booster\"\nseed = 1\n");
-    classic.booster.count = 4000;
-    let mythics =
-        generate(&classic, &cards).groups.iter().filter(|g| rarity_of(&cards, &g.cards[0].card) == "mythic").count();
-    assert!((mythics as f64 / 4000. - 0.25).abs() < 0.02);
-}
-
-#[test]
-fn generation_is_deterministic_per_seed() {
-    let cards = set(4, 10, 15, 30, true);
-    for text in [
-        "kind = \"play-booster\"\nseed = 77\n",
-        "kind = \"sealed\"\nseed = 77\n[sealed]\nplayers = 2\nboosters = 3\nbooster = \"draft-booster\"\n",
-        "kind = \"pool\"\nseed = 77\n",
-    ] {
-        let run = recipe(text);
-        assert_eq!(generate(&run, &cards), generate(&run, &cards));
-        let other = Recipe { seed: 78, ..run.clone() };
-        assert_ne!(generate(&run, &cards), generate(&other, &cards), "{text}");
-    }
-}
-
-#[test]
-fn sealed_groups_boosters_by_player() {
-    let cards = set(4, 10, 15, 30, true);
-    let run = recipe("kind = \"sealed\"\n[sealed]\nplayers = 3\nboosters = 2\nbooster = \"draft-booster\"\n");
-    let groups = generate(&run, &cards).groups;
-    assert_eq!(groups.len(), 6);
-    assert_eq!(groups[3].label, "Player 2 · Booster 2");
-    assert!(groups.iter().all(|g| g.cards.len() == 15));
-}
-
-#[test]
-fn extras_spread_evenly() {
-    let cards = set(4, 10, 15, 30, true);
-    let run = recipe(
-        "kind = \"play-booster\"\n[booster]\ncount = 10\n[extras]\nbasic_lands = 1\nproxies = 1\nproxy_cards = [\"m00\", \"m01\"]\n",
-    );
-    let groups = generate(&run, &cards).groups;
-    let mut lands: HashMap<String, usize> = HashMap::new();
-    let mut proxies: HashMap<String, usize> = HashMap::new();
-    for group in &groups {
-        assert_eq!(group.cards.len(), 16);
-        let land = &group.cards[14];
-        assert_eq!(land.extra, Some(Extra::Land));
-        *lands.entry(land.card.clone()).or_default() += 1;
-        let proxy = &group.cards[15];
-        assert_eq!(proxy.extra, Some(Extra::Proxy));
-        *proxies.entry(proxy.card.clone()).or_default() += 1;
-    }
-    assert_eq!(lands.len(), 5);
-    assert!(lands.values().all(|&n| n == 2));
-    assert_eq!(proxies, HashMap::from([("m00".into(), 5), ("m01".into(), 5)]));
-    // A filter draws from the rarities it names.
-    let rare =
-        recipe("kind = \"play-booster\"\n[booster]\ncount = 20\n[extras]\nproxies = 2\nproxy_cards = \"mythic\"\n");
-    for group in generate(&rare, &cards).groups {
-        let extras: Vec<&CopyLine> = group.cards.iter().filter(|l| l.extra.is_some()).collect();
-        assert_eq!(extras.len(), 2);
-        assert!(extras.iter().all(|l| rarity_of(&cards, &l.card) == "mythic"));
-    }
-    // No basics: a note, and none added.
-    let none = set(4, 10, 15, 30, false);
-    let generation =
-        generate(&recipe("kind = \"play-booster\"\n[booster]\ncount = 2\n[extras]\nbasic_lands = 2\n"), &none);
-    assert!(generation.groups.iter().all(|g| g.cards.iter().all(|l| l.extra.is_none())));
-    assert!(generation.notes[0].contains("no"));
-}
-
-#[test]
-fn playset_pool_and_proxies_print_their_copies() {
-    let cards = set(1, 2, 2, 3, true);
-    let playset = generate(&recipe("kind = \"playset\"\n[counts]\nm00 = 1\n"), &cards);
-    assert_eq!(playset.groups.len(), 1);
-    let lines: Vec<String> = playset.groups[0].cards.iter().map(|l| l.to_string()).collect();
-    assert_eq!(lines, ["4 c00", "4 c01", "4 c02", "m00", "4 r00", "4 r01", "4 u00", "4 u01"]);
-    let with_lands = generate(&recipe("kind = \"playset\"\n[playset]\nbasic_lands = 2\norder = \"rarity\"\n"), &cards);
-    let lines: Vec<String> = with_lands.groups[0].cards.iter().map(|l| l.to_string()).collect();
-    assert_eq!(&lines[..3], ["4 m00", "4 r00", "4 r01"]);
-    assert_eq!(lines.len(), 13);
-    let pool = generate(&recipe("kind = \"pool\"\nseed = 4\n"), &cards);
-    assert_eq!(pool.groups[0].copies(), 1 + 2 + 2 * 2 + 3 * 6);
-    let proxies = generate(&recipe("kind = \"proxies\"\n[proxies]\ncards = [\"2 u00\", \"r01\"]\n"), &cards);
-    let lines: Vec<String> = proxies.groups[0].cards.iter().map(|l| l.to_string()).collect();
-    assert_eq!(lines, ["2 u00", "r01"]);
-    let all = generate(&recipe("kind = \"proxies\"\n[proxies]\nall = 1\n"), &cards);
-    assert_eq!(all.groups[0].copies(), 13);
+    // A per-card override: copies on one sheet.
+    let more = edit::set_value(&text, &["counts", "m01"], edit::int(4)).unwrap();
+    let made = generate(&recipe(&more), &cards, &[]);
+    assert_eq!(made.groups[0].cards.iter().filter(|l| l.card == "m01").count(), 12);
+    // A listed card, any rarity, in list order.
+    let custom = template(Template::Custom, 2);
+    let listed = edit::set_value(&custom, &["sheet", "cards"], edit::strings(&["2 r01".into(), "m00".into()])).unwrap();
+    let made = generate(&recipe(&listed), &cards, &[]);
+    assert_eq!(lines(&made.groups[0]), ["4 r01", "2 m00"]);
 }
 
 #[test]
 fn art_versions_cycle_and_are_written_out() {
     let mut cards = set(0, 0, 0, 2, false);
     cards[0].arts = vec![vec![1, 3]];
-    let playset = generate(&recipe("kind = \"playset\"\n[playset]\ncopies = 3\n"), &cards);
-    let lines: Vec<String> = playset.groups[0].cards.iter().map(|l| l.to_string()).collect();
+    let all = edit::set_value(&template(Template::All, 1), &["sheet", "common"], edit::int(3)).unwrap();
+    let made = generate(&recipe(&all), &cards, &[]);
     // A run of copies from the first: one compact line, cycling.
-    assert_eq!(lines, ["3 c00", "3 c01"]);
-    let striped = generate(&recipe("kind = \"pool\"\n[pool]\ncommon = 3\n"), &cards);
-    let c00: Vec<String> = striped.groups[0].cards.iter().filter(|l| l.card == "c00").map(|l| l.to_string()).collect();
+    assert_eq!(lines(&made.groups[0]), ["3 c00", "3 c01"]);
+    let striped = edit::set_value(&template(Template::Common, 3), &["sheet", "order"], "sheets").unwrap();
+    let made = generate(&recipe(&striped), &cards, &[]);
+    let c00: Vec<String> = made.groups[0].cards.iter().filter(|l| l.card == "c00").map(|l| l.to_string()).collect();
     assert_eq!(c00, ["c00 v1", "c00 v3", "c00 v1"]);
-    let boosters = generate(&recipe("kind = \"play-booster\"\n[booster]\ncount = 1\n"), &cards);
-    assert!(boosters.groups[0].cards.iter().any(|l| l.card == "c00" && l.art == Some(1)));
 }
 
-const RUN: &str = "# Draft night\nname = \"Draft night\"\nkind = \"play-booster\" # comment\nseed = 5\n\n[booster]\ncount = 2\n\n[print]\npaper = \"letter\"\n";
+const BOOSTERS: &str = "# Draft night\nname = \"Draft night\"\nkind = \"draft-booster\" # comment\nseed = 5\n\n[booster]\ncount = 2\n\n[sources]\nrare = [\"rare-sheet\"]\n\n[print]\npaper = \"letter\"\n";
 
 #[test]
 fn files_round_trip_and_keep_comments() {
-    let cards = set(2, 4, 6, 12, true);
-    let (run, problems) = Run::parse(RUN).unwrap();
-    assert!(problems.is_empty());
-    assert_eq!((run.recipe.kind, run.recipe.booster.count, run.print.paper), (Kind::PlayBooster, 2, Paper::Letter));
-    assert!(run.generated.is_none());
-    let generation = generate(&run.recipe, &cards);
-    let generated = Generated { recipe: run.hash.clone(), edited: false, groups: generation.groups };
-    let text = edit::set_generated(RUN, &generated).unwrap();
-    assert!(text.starts_with(RUN.trim_end()));
+    let (run, problems) = Run::parse(BOOSTERS).unwrap();
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(
+        (run.recipe.kind, run.recipe.booster.count, run.print.paper),
+        (Kind::DraftBooster, BoosterCount::Count(2), Paper::Letter)
+    );
+    assert_eq!(run.recipe.listed_sources("rare"), Some(&["rare-sheet".to_string()][..]));
+    let generated = Generated {
+        recipe: run.hash.clone(),
+        edited: false,
+        runs: vec![("rare-sheet".into(), "0badcafe".into())],
+        groups: vec![Group { label: "Booster 1".into(), cards: vec![CopyLine::new("r00")] }],
+    };
+    let text = edit::set_generated(BOOSTERS, &generated).unwrap();
+    assert!(text.starts_with(BOOSTERS.trim_end()));
     let (again, problems) = Run::parse(&text).unwrap();
     assert!(problems.is_empty(), "{problems:?}");
     assert_eq!(again.generated.as_ref(), Some(&generated));
@@ -250,45 +144,77 @@ fn files_round_trip_and_keep_comments() {
     let paper = edit::set_print(&text, &PrintSettings::default()).unwrap();
     assert!(!Run::parse(&paper).unwrap().0.out_of_date());
     assert!(paper.contains("# comment"));
-    let more = edit::set_value(&text, &["booster", "count"], edit::int(3)).unwrap();
+    let more = edit::set_sources(&text, "common", &["common-a".into(), "common-b".into()]).unwrap();
     let (more, _) = Run::parse(&more).unwrap();
     assert!(more.out_of_date());
-    assert_eq!(more.generated, Some(generated.clone()));
+    assert_eq!(more.recipe.runs_used(), ["rare-sheet", "common-a", "common-b"]);
+    assert!(Run::parse(&edit::set_sources(&text, "rare", &[]).unwrap()).unwrap().0.recipe.sources.is_empty());
     // Comments and key order don't change the hash.
-    let reordered = "seed = 5\nkind = \"play-booster\"\nname = \"Draft night\"\n[booster]\ncount = 2 # two\n";
+    let reordered = "seed = 5\nkind = \"draft-booster\"\nname = \"Draft night\"\n[booster]\ncount = 2 # two\n[sources]\nrare = [\"rare-sheet\"]\n";
     assert_eq!(recipe_hash(reordered), Some(run.hash.clone()));
     // A hand edit marks the print edited.
     let edited = edit::edit_generated(&text, |g| _ = g.groups[0].cards.remove(0)).unwrap();
-    let (edited, _) = Run::parse(&edited).unwrap();
-    assert!(edited.generated.unwrap().edited);
+    assert!(Run::parse(&edited).unwrap().0.generated.unwrap().edited);
+    // Fill, sealed and extras from runs read.
+    let (run, problems) = Run::parse(
+        "kind = \"play-booster\"\n[booster]\ncount = \"fill\"\n[sealed]\nplayers = 4\nboosters = 3\n\
+         [extras]\nbasic_lands = 1\nlands_run = \"basic-lands\"\nproxy_run = \"\"\n",
+    )
+    .unwrap();
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(run.recipe.booster.count, BoosterCount::Fill);
+    assert_eq!(run.recipe.booster_count(), Some(12), "sealed sets the count");
+    assert_eq!(run.recipe.booster_label(4), "Player 2 · Booster 2");
+    assert_eq!(
+        (run.recipe.extras.lands_run.as_deref(), run.recipe.extras.proxy_run.as_deref()),
+        (Some("basic-lands"), None)
+    );
 }
 
 #[test]
-fn kinds_switch_and_new_runs_parse() {
-    for kind in Kind::ALL {
-        let text = edit::new_run_text("Test", kind, 1, 24, &PrintSettings::default());
-        let (run, problems) = Run::parse(&text).unwrap();
-        assert!(problems.is_empty(), "{kind:?}: {problems:?}");
-        assert_eq!(run.recipe.kind, kind);
-        let switched = edit::set_kind(RUN, kind).unwrap();
+fn new_files_parse_and_templates_switch() {
+    for t in Template::ALL {
+        let (run, problems) = Run::parse(&template(t, 2)).unwrap();
+        assert!(problems.is_empty(), "{t:?}: {problems:?}");
+        assert_eq!((run.recipe.kind, run.recipe.template, run.recipe.sheet.sheets), (Kind::PrintRun, t, 2));
+        assert_eq!(run.recipe.sheet.copies, t.copies());
+        let switched = edit::set_template(&template(Template::Custom, 1), t).unwrap();
         let (run, problems) = Run::parse(&switched).unwrap();
-        assert!(problems.is_empty(), "{kind:?}: {problems:?}");
-        assert_eq!(run.recipe.kind, kind);
+        assert!(problems.is_empty(), "{t:?}: {problems:?}");
+        assert_eq!((run.recipe.template, run.recipe.sheet.copies), (t, t.copies()));
+        assert_eq!(run.recipe.sheet.part, t.part().map_or(1, |p| p.0));
         // [print] stays last of the recipe.
-        assert!(switched.trim_end().ends_with("paper = \"letter\""), "{switched}");
+        assert!(switched.trim_end().ends_with("split_pages = 0     # a PDF per this many pages; 0: one PDF"));
     }
+    for kind in Kind::BOOSTERS {
+        let sources = vec![("rare".to_string(), vec!["rare-sheet".to_string()])];
+        for count in [Some(24), None] {
+            let text = templates::booster_text("T", kind, 1, count, &sources, &PrintSettings::default());
+            let (run, problems) = Run::parse(&text).unwrap();
+            assert!(problems.is_empty(), "{kind:?}: {problems:?}\n{text}");
+            assert_eq!((run.recipe.kind, run.recipe.booster_count()), (kind, count));
+            assert!(text.contains("quality = \"standard\"") && text.contains("split_every = 0"), "{text}");
+        }
+    }
+    // Old kinds say how to move on; bad values are reported.
+    let (_, problems) = Run::parse("kind = \"pool\"\n[booster]\ncount = 0\n").unwrap();
+    assert_eq!(problems.len(), 2, "{problems:?}");
+    assert!(problems[0].reason.contains("migrate"));
+    let (_, problems) = Run::parse("[sources]\nbonus = [\"x\"]\n[sheet]\npart = 3\nparts = 2\n").unwrap();
+    assert_eq!(problems.len(), 2, "{problems:?}");
 }
 
 #[test]
 fn renames_and_deletions_reach_every_list() {
-    let text = "kind = \"proxies\"\nexclude = [\"bolt\"]\n[proxies]\ncards = [\"2 bolt\", # good\n \"elf\"]\n\
-                [counts]\nbolt = 1\n[extras]\nproxy_cards = [\"bolt\"]\n";
+    let text = "kind = \"print-run\"\nexclude = [\"bolt\"]\n[sheet]\ncards = [\"2 bolt\", # good\n \"elf\"]\n\
+                [counts]\nbolt = 1\n";
     let cards = vec![
         SetCard::new("bolt", card("Bolt", "common", "Instant")),
         SetCard::new("elf", card("Elf", "common", "Creature")),
     ];
     let (run, _) = Run::parse(text).unwrap();
-    let generated = Generated { recipe: run.hash, edited: false, groups: generate(&run.recipe, &cards).groups };
+    let generated =
+        Generated { recipe: run.hash, groups: generate(&run.recipe, &cards, &[]).groups, ..Default::default() };
     let text = edit::set_generated(text, &generated).unwrap();
     let renamed = edit::rename_card(&text, "bolt", "shock").unwrap();
     assert!(!renamed.contains("bolt"), "{renamed}");
@@ -300,37 +226,27 @@ fn renames_and_deletions_reach_every_list() {
 }
 
 #[test]
-fn checks_say_what_is_wrong() {
+fn a_run_says_what_is_wrong() {
     let cards = set(1, 2, 2, 3, true);
-    let text = "kind = \"playset\"\n";
-    let (run, problems) = Run::parse(text).unwrap();
-    assert_eq!(check(&run, &problems, &cards), [Warning::NotGenerated]);
-    let generated = Generated { recipe: run.hash.clone(), edited: false, groups: generate(&run.recipe, &cards).groups };
-    let text = edit::set_generated(text, &generated).unwrap();
+    let text = template(Template::All, 1);
     let (run, problems) = Run::parse(&text).unwrap();
-    assert_eq!(check(&run, &problems, &cards), []);
+    assert_eq!(check(&run, &problems, &cards, &[]), [Warning::NotGenerated]);
+    let generated =
+        Generated { recipe: run.hash.clone(), groups: generate(&run.recipe, &cards, &[]).groups, ..Default::default() };
+    let text = edit::set_generated(&text, &generated).unwrap();
+    let (run, problems) = Run::parse(&text).unwrap();
+    assert_eq!(check(&run, &problems, &cards, &[]), []);
     // A card gone, one added, the recipe changed.
     let mut changed = cards.clone();
     changed.retain(|c| c.name != "u00");
     changed.push(SetCard::new("u09", card("New", "uncommon", "Instant")));
-    let text = edit::set_value(&text, &["playset", "copies"], edit::int(2)).unwrap();
+    let text = edit::set_value(&text, &["sheet", "sheets"], edit::int(2)).unwrap();
     let (run, problems) = Run::parse(&text).unwrap();
-    let warnings = check(&run, &problems, &changed);
+    let warnings = check(&run, &problems, &changed, &[]);
     assert_eq!(warnings[0], Warning::OutOfDate);
     assert_eq!(warnings[1], Warning::Missing(vec!["u00".into()]));
-    assert_eq!(warnings[2], Warning::Unused { cards: vec!["u09".into()], note: false });
+    assert_eq!(warnings[2], Warning::Unprinted(vec!["u09".into()]));
     assert!(warnings.iter().all(|w| w.to_string().len() > 5));
-    // Short boosters, and boosters' unused cards as a note.
-    let tiny = set(0, 1, 1, 3, false);
-    let text = "kind = \"play-booster\"\n[booster]\ncount = 1\n";
-    let (run, _) = Run::parse(text).unwrap();
-    let generated = Generated { recipe: run.hash.clone(), edited: false, groups: generate(&run.recipe, &tiny).groups };
-    let (run, problems) = Run::parse(&edit::set_generated(text, &generated).unwrap()).unwrap();
-    let warnings = check(&run, &problems, &tiny);
-    assert_eq!(warnings, [Warning::Short(vec![("Booster 1".into(), 5, 14)])]);
-    // Bad values are reported.
-    let (_, problems) = Run::parse("kind = \"cube\"\n[booster]\ncount = 0\n").unwrap();
-    assert_eq!(problems.len(), 2);
 }
 
 #[test]
@@ -340,6 +256,9 @@ fn slot_specs_read() {
     assert_eq!(boosters::play_booster().len(), 14);
     assert_eq!(boosters::draft_booster().len(), 15);
     assert_eq!(boosters::classic_booster(false).len(), 15);
+    assert_eq!(boosters::classic_booster(true)[1], Slot::Special);
+    assert_eq!(boosters::apportion(24, &[333, 541, 126]), [8, 13, 3]);
+    assert_eq!(boosters::apportion(7, &[1, 1, 1]).iter().sum::<u32>(), 7);
 }
 
 #[test]
@@ -360,12 +279,13 @@ fn a_pick_order_migrates_to_the_same_cards() {
     assert!(migrate::needed(root));
     let migrated = migrate::migrate(root).unwrap().unwrap();
     assert!(!root.join("pickorder.toml").exists());
+    assert_eq!(migrated.run, run_path(root, "default"));
     assert_eq!(crate::archive::Archive::new(root).list().len(), 1);
     let (run, problems) = Run::parse(&std::fs::read_to_string(&migrated.run).unwrap()).unwrap();
     assert!(problems.is_empty(), "{problems:?}");
     assert_eq!(
-        (run.recipe.kind, run.recipe.proxies.order, run.print.paper),
-        (Kind::Proxies, Order::Sheets, Paper::Letter)
+        (run.recipe.kind, run.recipe.sheet.order, run.print.paper),
+        (Kind::PrintRun, Order::Sheets, Paper::Letter)
     );
     let generated = run.generated.unwrap();
     // The same copies the old print sheets printed, in the same order.
@@ -396,9 +316,4 @@ fn print_settings_read_quality_and_splitting() {
     let text = edit::set_print("[print]\npaper = \"a4\"\njpeg_quality = 70\n", &print).unwrap();
     assert!(text.contains("quality = \"draft\"") && text.contains("split_every = 12"), "{text}");
     assert!(!text.contains("jpeg_quality") && !text.contains("split_pages"), "{text}");
-    // A new run says its quality and how it splits.
-    let text = edit::new_run_text("T", super::Kind::Sealed, 1, 24, &PrintSettings::default());
-    assert!(text.contains("quality = \"standard\"") && text.contains("split_every = 0"), "{text}");
-    let text = edit::new_run_text("T", super::Kind::Pool, 1, 24, &PrintSettings::default());
-    assert!(text.contains("split_pages = 0"), "{text}");
 }
