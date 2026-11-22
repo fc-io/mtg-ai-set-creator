@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Publishes examples/sample-set as the downloadable sample set
+# (docs/sample-set.md): packages it (script/package-sample) and uploads the
+# zip and its manifest as the assets of a GitHub release tagged
+# sample-set-v<N> in fc-io/mtg-ai-set-creator (or $MTG_SAMPLE_REPO), which
+# File ▸ Open Sample Set downloads. Run it after pushing a change to the
+# sample set.
+#
+#   script/publish-sample      # the next version, unless nothing changed
+#   script/publish-sample 3    # (re)upload version 3's assets
+#
+# Safe to run again: with no version it publishes nothing when the files
+# are the same as the newest release's (by the manifest's content_sha256);
+# with a version it replaces that release's assets, or makes the release.
+# Needs gh, signed in with push access to the repository.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+export PATH="$HOME/.cargo/bin:$PATH"
+
+repo="${MTG_SAMPLE_REPO:-fc-io/mtg-ai-set-creator}"
+asked="${1:-}"
+
+if [[ -n "$(git status --porcelain -- examples/sample-set)" ]]; then
+  echo "examples/sample-set has changes not committed: commit and push them first" >&2
+  exit 1
+fi
+
+latest=$(gh release list --repo "$repo" --limit 100 --json tagName -q '.[].tagName' |
+  sed -n 's/^sample-set-v\([0-9][0-9]*\)$/\1/p' | sort -n | tail -1 || true)
+version="${asked:-$(( ${latest:-0} + 1 ))}"
+tag="sample-set-v$version"
+out=$(mktemp -d)
+trap 'rm -rf "$out"' EXIT
+
+script/package-sample "$version" "$out"
+zip="$out/mtg-sample-set-$version.zip"
+manifest="$out/mtg-sample-set-$version.json"
+field() { ./target/debug/mtg-sample field "$1" "$2"; }
+
+if [[ -z "$asked" && -n "$latest" ]]; then
+  gh release download "sample-set-v$latest" --repo "$repo" --pattern "mtg-sample-set-$latest.json" --dir "$out/latest"
+  if [[ "$(field "$out/latest/mtg-sample-set-$latest.json" content_sha256)" == "$(field "$manifest" content_sha256)" ]]; then
+    echo "Nothing to publish: sample-set-v$latest has the same files (https://github.com/$repo/releases/tag/sample-set-v$latest)"
+    exit 0
+  fi
+fi
+
+if gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
+  gh release upload "$tag" "$zip" "$manifest" --repo "$repo" --clobber
+else
+  target=()
+  # The tag marks the commit the sample came from, when it is on GitHub.
+  origin=$(git remote get-url origin 2>/dev/null || true)
+  if [[ "$origin" == *"$repo"* || "$origin" == *"$repo.git" ]] && git branch -r --contains HEAD 2>/dev/null | grep -q 'origin/main'; then
+    target=(--target "$(git rev-parse HEAD)")
+  fi
+  notes="The sample set for File ▸ Open Sample Set in MTG AI Set Creator: $(field "$manifest" set_name) ($(field "$manifest" set_code)), $(field "$manifest" files) files, sha256 $(field "$manifest" sha256). See docs/sample-set.md."
+  gh release create "$tag" "$zip" "$manifest" --repo "$repo" ${target[@]+"${target[@]}"} \
+    --title "Sample set v$version" --notes "$notes" --latest=false
+fi
+echo "https://github.com/$repo/releases/tag/$tag"

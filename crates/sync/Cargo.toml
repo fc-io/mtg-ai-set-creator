@@ -13,9 +13,13 @@ base64 = "0.22"
 card.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+# The sample set's checksums (sample/).
+sha2 = "0.10"
 toml.workspace = true
 # The 3-way field merge keeps the file's layout and comments (merge.rs).
 toml_edit.workspace = true
+# The downloadable sample set's zip (sample/pack.rs).
+zip = { version = "9.8.1", default-features = false, features = ["deflate-flate2"] }
 
 [dev-dependencies]
 tempfile.workspace = true

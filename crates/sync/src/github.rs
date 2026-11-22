@@ -15,7 +15,7 @@ pub const SCOPE: &str = "repo";
 pub const CLIENT_ID: &str = "Ov23li1nv3q4Qf9BOCfZ";
 
 /// A curl config line's value, quoted.
-fn quote(value: &str) -> String {
+pub(crate) fn quote(value: &str) -> String {
     let mut out = String::from("\"");
     for ch in value.chars() {
         match ch {

@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Zips examples/sample-set for download (docs/sample-set.md): every file
+# but .mtg/, export/, .git, .DS_Store and *.partial, into
+# target/sample-set/mtg-sample-set-<version>.zip, with its manifest
+# mtg-sample-set-<version>.json beside it (set code and name, version,
+# file count, size, SHA-256).
+#
+#   script/package-sample             # the next version after the newest published
+#   script/package-sample 3           # version 3
+#   script/package-sample 3 /tmp/out  # into another folder
+#
+# The same files always make the same zip, byte for byte.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+export PATH="$HOME/.cargo/bin:$PATH"
+
+repo="${MTG_SAMPLE_REPO:-fc-io/mtg-ai-set-creator}"
+version="${1:-}"
+out="${2:-target/sample-set}"
+
+if [[ -z "$version" ]]; then
+  latest=$(gh release list --repo "$repo" --limit 100 --json tagName -q '.[].tagName' 2>/dev/null |
+    sed -n 's/^sample-set-v\([0-9][0-9]*\)$/\1/p' | sort -n | tail -1 || true)
+  version=$(( ${latest:-0} + 1 ))
+fi
+
+cargo build -q -p sync --bin mtg-sample
+./target/debug/mtg-sample package examples/sample-set "$out" "$version"
