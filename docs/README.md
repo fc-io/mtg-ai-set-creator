@@ -28,6 +28,8 @@ Installing and running: the [README](../README.md).
   limited default and the print PDF
 - [print-sheets.md](print-sheets.md): how booster sets were printed and
   collated, and the "sheets" print order modelled on it
+- [print-runs.md](print-runs.md): draft design for print runs (boosters,
+  playsets, pools, proxies, sealed), which will replace the pick order
 - [templates.md](templates.md): card templates: the folder, every file,
   making your own frame
 

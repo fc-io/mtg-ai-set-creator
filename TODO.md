@@ -6,7 +6,9 @@ note what's left of it.
 
 ## Now
 
-(Nothing in progress.)
+- Print runs replacing the pick order: design drafted in
+  `docs/print-runs.md` (for discussion; open questions at the end). No
+  code yet.
 
 ## Later
 
