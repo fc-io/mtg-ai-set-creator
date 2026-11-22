@@ -36,6 +36,11 @@ note what's left of it.
   runs in `print runs/`, booster files in `boosters/` collated from them
   without replacement, Size runs for N, stale-run warnings, zoomable
   previews; Fredrik to test and give feedback.
+- One zoom for every tab (`⌘+`, `⌘−`, `⌘0`, `[ui] zoom`;
+  `docs/development.md`, "Zoom"): built; Fredrik to try it. Left: popup
+  menus, tooltips and the docks don't zoom (a separate UI scale could),
+  and a few fixed widths (the settings' label column, the overview's
+  header buttons) crowd at 200% and up.
 
 - The downloadable sample set: built (`docs/sample-set.md`). It is
   published in this private repository, so only collaborators (signed in)
@@ -141,8 +146,7 @@ note what's left of it.
   print shops; split files repeat the images they share; an earlier
   split's files with other ranges stay in `export/print/`; Print… with
   progress isn't covered by the offscreen screenshots (its confirmation
-  is a native dialog); the Preview's zoom is remembered per file while the
-  app runs, not across restarts.
+  is a native dialog).
 - Art matching follow-ups: names whose key is empty (all non-ASCII) or
   that share a key match nothing better than a lint; `card art/` subfolders
   aren't matched; the Cockatrice database points at the main image only

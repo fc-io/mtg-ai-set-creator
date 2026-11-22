@@ -56,6 +56,7 @@ lists them as developer overrides.
 
 | Section | Key | Default | Env override | What it does |
 | --- | --- | --- | --- | --- |
+| `ui` | `zoom` | `100` | `MTG_ZOOM` | Every tab's zoom in percent (50–300): text, spacing, thumbnails and card images; `⌘+`, `⌘−` and `⌘0` change it and write it here ([shortcuts.md](shortcuts.md#zoom)) |
 | `agent` | `backend` | `auto` | `MTG_AGENT` | `auto`, `codex`, `claude` or `stub` ([agent.md](agent.md#backends)) |
 | `agent` | `codex_model` | (Codex's own) | `MTG_CODEX_MODEL` | The Codex CLI's model |
 | `agent` | `claude_model` | `sonnet` | `MTG_CLAUDE_MODEL` | The Claude CLI's model |

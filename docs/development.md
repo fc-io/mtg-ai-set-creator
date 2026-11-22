@@ -94,23 +94,22 @@ The status bar's "☰ Project" and "✦ Agent" toggle the docks too, and the
 Preview / TOML switch sits in each card tab's toolbar.
 
 The preview draws a card 360 points wide at 100%, about a real card's
-size on screen, centred, and scrolls when zoomed past the pane. The zoom
-(40%–300%, in 10% steps; −, the percentage and + in the toolbar) is
-shared by every card tab and changes neither the set overview nor
-exported images. The card is `card_render`'s image of it ("Card images"
-below), drawn again 150 ms after the last keystroke in the TOML view.
+size on screen, centred, times the window's zoom ([Zoom](#zoom)), and
+scrolls when zoomed past the pane. The card is `card_render`'s image of
+it ("Card images" below), drawn again 150 ms after the last keystroke in
+the TOML view.
 
-In a narrow pane (a split, `card_tab/fit.rs`) the card is no larger than
-fits beside the sidebar with 32 points round it, keeping its shape
-(`zoom::fit_width`, turned or not): at or below 100% it shows smaller and
-the toolbar says "Fit 74%"; past 100% it is as large as the zoom says and
-scrolls. `⌘−` from a fit zooms out from what shows; `⌘+` goes past 100%.
-The tab measures its body as it draws and draws again when that changed.
+In a narrow pane (a split, `card_tab/fit.rs`) the card at 100% is no
+larger than fits beside the sidebar with 32 points round it, keeping its
+shape (`zoom::fit_width`, turned or not); the zoom multiplies that
+(`zoom::shown`), so zoomed in it can be larger than the pane, which
+scrolls. The tab measures its body as it draws and draws again when that
+changed.
 The sidebar hides itself in a pane narrower than its width plus 312
 points (560 by default); its toggle (`⌘⇧K`) still shows it there, in that
 tab only, without changing whether it is open in wide panes. The toolbar
-folds as the tab narrows (`fit::ToolbarFit`): first the zoom becomes a
-"74% ▾" menu and "◨ Commands" an icon, then the views a "Preview ▾" menu.
+folds as the tab narrows (`fit::ToolbarFit`): first "◨ Commands" becomes
+an icon, then the views a "Preview ▾" menu.
 The print preview's pages fit the pane's width the same way, and the set
 overview shows one column of smaller cards in a pane too narrow for one,
 its header and panels scrolling sideways below 440 points.
@@ -122,7 +121,7 @@ image is turned in memory (`card_image/turn.rs`, GPUI draws images only
 upright), and the layout overlay is drawn upright only.
 
 The tab's toolbar (`card_tab/toolbar.rs`) has the Preview / TOML /
-History switch (`⌘E`), the side, zoom and "◨ Commands" on the right, and only problems besides: a
+History switch (`⌘E`), the side and "◨ Commands" on the right, and only problems besides: a
 TOML error, a failed write, or a file deleted outside the app (with its
 banner). The file's path and "Saved" aren't shown: the file saves itself
 ("Saving" below), and the status bar says "<file> saved" after a write.
@@ -168,8 +167,8 @@ P/T, loyalty or defense, a face with no name) has a "✦ Suggest" button
 that does the same. Duplicate, Rename, Move to Archive and Export as PNG
 (`export/images/<card>.png`) are in the file tree's context menu and the command
 palette (`⌘⇧P`), the set overview in the Set menu (`⌘⇧O`); Show TOML,
-zoom and hiding the sidebar are in the toolbar, the View menu and their
-keys. Under
+hiding the sidebar is in the toolbar, the View menu and its keys; the
+zoom in the View menu and the status bar. Under
 them, "Art versions" shows every version of the card's art (the images
 in `card art/` matching its name, `card::art_versions`) as a thumbnail; a
 click shows it (only the `art` line changes), each tile's "print" box
@@ -241,7 +240,7 @@ command("File: Print…", When::Always, || Box::new(Print)).menu(File, 160).sepa
 
 **To add a command**, add that one line: its name as `"Context: Name"`
 (Set, Card, Agent, View, Tab, Pane, GitHub, Edit, Window, Help, App), when it applies (`When::Always`,
-`Card` for a card tab, `Zoomable`, `Overview`; `MenuOnly` keeps it out of
+`Card` for a card tab, `Overview`; `MenuOnly` keeps it out of
 the palette) and the GPUI action it dispatches. The action must be
 handled on the workspace's element (most are, in `workspace/render.rs` or
 `workspace/palette.rs`).
@@ -368,6 +367,7 @@ crates/
     ├── dropdown.rs      dropdown items: every dropdown ticks its current choice
     ├── palette/         the fuzzy picker: command palette and go to (fuzzy.rs tested)
     ├── theme.rs         One Dark colours and fonts, after Zed (and forska)
+    ├── zoom.rs          the window-wide zoom: levels, settings, the rem-scaling element (tested)
     ├── project.rs       the open project (set.toml) and the file tree's rows
     ├── workspace/       the shell: docks, tabs, status bar, file watcher,
     │   ├── mod.rs       state, opening files, agent actions
@@ -408,10 +408,10 @@ crates/
     │   ├── run_fields.rs the page's number fields
     │   ├── run_list.rs  the List: boosters' cards, the right-click menu
     │   ├── run_preview.rs the Preview: pages, booster labels, tints, drag
-    │   ├── sheet_zoom.rs the Preview's zoom: Fit (readable), steps, per file
-    │   ├── zoom.rs      the preview's shared zoom, and what fits a pane
+    │   ├── sheet_zoom.rs the Preview's size: a page across the pane × the zoom
+    │   ├── zoom.rs      the preview's size: what fits a pane × the zoom
     │   ├── fit.rs       fitting a narrow pane: card size, sidebar, toolbar
-    │   ├── toolbar.rs   the views, flip, zoom and sidebar toggle
+    │   ├── toolbar.rs   the views, flip and sidebar toggle
     │   ├── rotation.rs  the preview's quarter turns, per tab
     │   ├── overlay.rs   the layout overlay over the preview
     │   └── editor.rs    the TOML view
@@ -548,7 +548,39 @@ hover; a double-click resets it (docks 240 / 360, the sidebar 248, panes
 equal). Docks and the sidebar keep between 160 and 600 points and leave
 the centre 240; panes keep 160 wide, 120 high. The widths are the set's
 (in `session.toml`, as Zed keeps dock sizes per workspace); the card
-sidebar's is shared by every card tab.
+sidebar's is shared by every card tab, kept at 100% and shown times the
+zoom.
+
+### Zoom
+
+One zoom level (`crate::zoom`, a percentage in a GPUI global) scales
+every tab's content in every window; `⌘+`, `⌘−`, `⌘0`, View ▸ Zoom In /
+Zoom Out / Actual Size and the status bar's − 100% + step it through
+the browser levels (50–300%). It is written to `settings.toml` as
+`[ui] zoom` (left out at 100%) and read back when the file changes
+(`settings::watch`), so the Settings tab's Zoom row and a hand edit zoom
+every window too.
+
+How: a pane draws its active tab inside `zoom::zoomed`, an element that
+lays out, prepaints and paints its child with the window's rem size set
+to 16 × zoom (`Window::with_rem_size`). Everything sized in rems scales
+with no further work: GPUI's `text_sm`, `p_2`, `gap_3`, the theme's
+`TEXT_UI_SIZE` and `BUFFER_FONT_SIZE` (the TOML and lore editors, the
+History diffs), gpui-component's buttons and inputs. Text with no size
+of its own is `1rem`. The docks, the tab bars, the title and status bars
+are outside it and keep their size, as Zed's UI font size does while its
+buffer font zooms.
+
+So inside a tab, give sizes in rems: `zoom::pt(12.)` is 12 points at
+100% (`rems(12 / 16)`). A size that has to be pixels (a card image's
+width, which `card_image` draws at exactly that size so it stays sharp;
+the overview grid's column maths; the print preview's gaps) is the size
+at 100% times `zoom::get(cx)` (`zoom::scaled`). The card preview is the
+fit to its pane (up to 360 pt) times the zoom (`card_tab::zoom::shown`),
+a print run's Preview a page across the pane times the zoom
+(`sheet_zoom::card_width`), the overview lays out its grid in a pane
+`zoom` times narrower and zooms the cards. Popup menus and tooltips are
+drawn outside the tab and don't zoom.
 
 ### Watching files
 

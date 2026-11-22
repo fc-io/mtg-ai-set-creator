@@ -46,13 +46,18 @@ every subcommand in [cli.md](cli.md).
   ([card-format.md](card-format.md#older-folder-names)).
 - The command palette (`⌘⇧P`, as Zed's): every command of the app,
   fuzzy-searched, with its shortcut, only those that apply to the active
-  tab (card commands and the agent's card prompts on a card, zoom where a
-  tab zooms); the ones run lately come first. Go to File or Card (`⌘T`)
+  tab (card commands and the agent's card prompts on a card); the ones
+  run lately come first. Go to File or Card (`⌘T`)
   finds any card by name, type or rules text, any art image or other file
   of the set ([development.md](development.md#the-command-palette)).
 - Tabs save themselves (500 ms after the last edit, and on tab switch,
   close and quit). There is no save command
   ([development.md](development.md#saving)).
+- One zoom for every tab (`⌘+`, `⌘−`, `⌘0`; the status bar's − 100% +;
+  50–300%): text, spacing, thumbnails, card images, the TOML editors and
+  History's diffs all scale, in every tab and window, while the docks
+  stay as they are; it is kept in `settings.toml`
+  ([shortcuts.md](shortcuts.md#zoom), [development.md](development.md#zoom)).
 - Tabs as Chrome's: a fixed width (narrower to fit, then the bar
   scrolls), and after closing one with the mouse the next one's × comes
   under it; a middle click closes a tab. A tab's right-click menu has
@@ -109,8 +114,8 @@ every subcommand in [cli.md](cli.md).
   print toggles and card parts on a back face; lints, counts,
   printing, print runs, the agent and Cockatrice handle every face
   ([card-format.md](card-format.md#layouts-and-faces)).
-- A card tab shows that image (Preview, zoom 40–300%; in a narrow pane it
-  fits, "Fit 74%", and the sidebar hides itself) or the card's TOML
+- A card tab shows that image (Preview: 360 pt wide at 100%, smaller in a
+  narrow pane, where the sidebar hides itself) or the card's TOML
   (`⌘E`). The preview follows the TOML as you type; invalid TOML is
   reported and the last good card stays on screen. The fields:
   [card-format.md](card-format.md).
@@ -382,9 +387,8 @@ every subcommand in [cli.md](cli.md).
   Generate, Back and Discard Changes ([print-runs.md](print-runs.md#the-tabs));
   **List** shows each booster's (or the run's) cards small;
   **Preview** the pages as they print, each booster labelled where it
-  starts, readable by default (a page across the pane, cards at least 240
-  pt) and **zoomable** (`⌘+`, `⌘−`, `⌘0`, − / % / + / Fit), sharp at any
-  zoom. Right-click a card to replace it, add one, change its art or foil
+  starts, a page across the pane at 100% (cards at least 240 pt), sharp
+  at any zoom. Right-click a card to replace it, add one, change its art or foil
   mark, or remove it; drag it to move it.
 - File ▸ Print… (`⌘P`) opens the **Print page**: choose a booster file,
   a print run or All cards (one of each); see what it prints (cards,

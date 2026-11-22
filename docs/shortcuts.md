@@ -27,6 +27,9 @@ keys of their own. Keep this page in step with them.
 | `⌘K ⌘←` / `⌘K ⌘→` / `⌘K ⌘↑` / `⌘K ⌘↓` | Focus the pane to the left / right / above / below |
 | `⌘⇧P` | Command palette: run any command ([below](#command-palette-and-go-to)) |
 | `⌘T` | Go to File or Card (`⌘P` is File ▸ Print…) |
+| `⌘+` (`⌘=`) | Zoom in: every tab, in every window ([below](#zoom)) |
+| `⌘−` | Zoom out |
+| `⌘0` | Actual size: back to 100% |
 | `⌘M` | Minimize the window (Window ▸ Minimize) |
 | `⌘Q` | Quit (writes unsaved edits first) |
 
@@ -58,24 +61,25 @@ exports; printing itself is File ▸ Print…), GitHub, Window and Help (these d
 | `⌘⇧E` | Export the set to Cockatrice (`<set>/export/<CODE>.xml`) |
 | `⌘P` | File ▸ Print…: the Print page, the active booster file or print run chosen; its Print writes `<set>/export/print/<CODE>-<file>-<paper>.pdf` and opens it in Preview |
 
+## Zoom
+
+One zoom for every tab of every window (View ▸ Zoom In, Zoom Out, Actual
+Size; the status bar's − 100% +, where a click on the percentage goes
+back to 100%). It runs from 50% to 300% in a browser's steps (50, 67,
+75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300) and scales what the
+tabs show: text, spacing, thumbnails and card images, the TOML and lore
+editors, History's diffs. The docks, the tab bars and the status bar
+stay as they are. It is kept in `settings.toml` (`[ui] zoom`,
+[settings.md](settings.md)), so the next launch starts with it.
+
 ## Card tab and preview
 
 | Keys | Action |
 | --- | --- |
 | `⌘E` | Card tab: Preview ↔ TOML; print run and booster tabs: List → Preview → TOML |
-| `⌘+` (`⌘=`) | Zoom in (the card preview, or a print run or booster tab's Preview) |
-| `⌘−` | Zoom out |
-| `⌘0` | Zoom back to 100% (a print run or booster tab's Preview: back to Fit) |
 | `⌘⇧K` | Show or hide the card's Commands sidebar (Preview only) |
 | `⌘⇧F` | Show a double-faced card's back side (or front side) in the preview; a flip card turns upside down |
 | `⌥⌘→` / `⌥⌘←` | Rotate the card preview a quarter clockwise / counterclockwise (the tab's own, not saved) |
-
-The zoom runs from 40% to 300% in 10% steps and is shared by every card
-tab. A print run or booster tab's Preview has a zoom of its own per tab:
-Fit by default (a page across the pane, cards at least 240 pt), 25% to
-300% of 240 pt ([print-runs.md](print-runs.md#the-tabs)). In a pane too narrow for the
-card at the zoom (up to 100%), it shows smaller, as "Fit 74%"; `⌘−` zooms
-out from there and `⌘+` past 100%.
 
 ## Layout overlay
 

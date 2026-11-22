@@ -40,7 +40,7 @@ Code: `card::print_run` (the model: `runs.rs` sheets, `collate.rs`
 collation, `sizing.rs` sizing, `check.rs` warnings, `content.rs` runs as
 boosters read them, `templates.rs` new files, `layout_migrate.rs` the
 migration), `crates/print` (the PDF), the tabs in
-`crates/app/src/card_tab/run_*.rs` (zoom: `sheet_zoom.rs`), New Print
+`crates/app/src/card_tab/run_*.rs` (the Preview's size: `sheet_zoom.rs`), New Print
 Run…, New Boosters… and Size runs in
 `crates/app/src/workspace/print_runs.rs`, the Print page in
 `crates/app/src/print_page/` and `workspace/print_page.rs`, the CLI in `runs_cli.rs` and
@@ -381,8 +381,7 @@ booster file that names it; restoring it from the archive puts it back.
   Open Print Run or Boosters (`⌘⇧R`) opens the last-used file. File ▸
   Print… (`⌘P`) opens the Print page ([Printing](#printing)), the active
   tab's file chosen.
-- **Toolbar**: List · Preview · TOML · History (`⌘E` goes round them);
-  in Preview the zoom (−, the percentage, +, Fit).
+- **Toolbar**: List · Preview · TOML · History (`⌘E` goes round them).
 - **Header**: the name with, beside it, the cog button (**Generate New
   Booster Configuration**, or **Print Run Settings** for a run) and
   Generate when not generated or Regenerate when out of date; then the
@@ -414,14 +413,13 @@ booster file that names it; restoring it from the archive puts it back.
   card carries a "Booster 3" label, consecutive boosters alternate a
   faint tint, a line marks where one starts mid-page, and the page label
   names the boosters on it ("Page 2 of 44 · A4 · boosters 2–3").
-- **Zoom** (`card_tab/sheet_zoom.rs`): **Fit** by default, a page as wide
-  as the pane but cards never narrower than 240 pt (readable text; a
-  narrower pane scrolls sideways). `⌘+` / `⌘−` and the toolbar's − / +
-  step by 10% from what shows (25%–300% of 240 pt); `⌘0`, the percentage
-  and Fit go back to Fit. Pages sit as many to a row as fit, and scroll
-  both ways under the header. Card images are drawn for the size shown,
-  so they stay sharp zoomed in. Each tab has its own zoom, remembered
-  for the file while the app runs.
+- **Size and zoom** (`card_tab/sheet_zoom.rs`): at 100% a page is as
+  wide as the pane but cards never narrower than 240 pt (readable text;
+  a narrower pane scrolls sideways); the window's zoom (`⌘+`, `⌘−`,
+  `⌘0`, [shortcuts.md](shortcuts.md#zoom)) multiplies that, as it scales
+  the List's thumbnails and every other tab. Zoomed out, pages sit
+  several to a row; they scroll both ways under the header. Card images
+  are drawn for the size shown, so they stay sharp zoomed in.
 - **History**: the file's versions from the set's history.
 
 ## The PDF
