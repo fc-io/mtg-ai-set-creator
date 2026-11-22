@@ -95,6 +95,23 @@ pub fn local_copy(parent: &Path) -> Option<PathBuf> {
     found.into_iter().next()
 }
 
+/// Where Reset Sample Set… keeps the old copy: beside it, as
+/// `Sample Set (before reset 2026-11-22)` (`date`), or ` 2`, ` 3`, … when
+/// that is taken.
+pub fn before_reset_folder(copy: &Path, date: &str) -> PathBuf {
+    let parent = copy.parent().unwrap_or(Path::new("."));
+    free_folder(parent, &format!("{FOLDER_NAME} (before reset {date})"))
+}
+
+/// Makes `dir` a set of the person's own, no longer the app's copy (the
+/// old copy, kept by Reset Sample Set…).
+pub fn unmark(dir: &Path) -> std::io::Result<()> {
+    match std::fs::remove_file(dir.join(MARKER)) {
+        Err(err) if err.kind() != std::io::ErrorKind::NotFound => Err(err),
+        _ => Ok(()),
+    }
+}
+
 /// `parent/name` if nothing is there, else `parent/name 2`, `name 3`, …
 pub fn free_folder(parent: &Path, name: &str) -> PathBuf {
     let first = parent.join(name);

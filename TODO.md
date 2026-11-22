@@ -25,6 +25,11 @@ note what's left of it.
 
 ## Later
 
+- Public sample set: create a public repo under fc-io (e.g.
+  fc-io/mtg-sample-set; the bot can't create repos there), publish the
+  sample there with script/publish-sample and set `sample.repo` as the
+  default, so anyone can download it without signing in.
+
 - Tabs and panes follow-ups (`docs/development.md`, "Tabs and panes"):
   dropping a tab on a pane's content doesn't split it (only tab bars take
   drops); a split card tab's mirror resets the other editor's cursor and

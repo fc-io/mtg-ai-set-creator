@@ -1,7 +1,8 @@
 //! The downloadable sample set (`docs/sample-set.md`): File ▸ Open Sample
 //! Set (the copy in `~/Documents/MTG Sets/Sample Set`, downloaded from the
 //! newest `sample-set-v<N>` release the first time), File ▸ Reset Sample
-//! Set… (the copy to the Trash, a fresh one in its place) and File ▸ New
+//! Set… (the copy kept beside it as `Sample Set (before reset <date>)`, a
+//! fresh one in its place) and File ▸ New
 //! Set from Sample… (a fresh copy under a name picked). The download,
 //! checks and unpacking are `sync::sample`; the dialog over the window is
 //! [`crate::sample_dialog`].
@@ -32,6 +33,11 @@ fn source() -> Source {
 /// The newest version the person said "Not Now" to, kept in the copy.
 const DECLINED: &str = ".mtg/sample-declined";
 
+/// Where Reset Sample Set… keeps `copy`: `Sample Set (before reset <today>)`.
+fn kept_folder(copy: &Path) -> PathBuf {
+    sync::sample::before_reset_folder(copy, &chrono::Local::now().format("%Y-%m-%d").to_string())
+}
+
 fn declined(copy: &Path) -> u32 {
     std::fs::read_to_string(copy.join(DECLINED)).ok().and_then(|text| text.trim().parse().ok()).unwrap_or(0)
 }
@@ -51,10 +57,11 @@ enum Job {
 /// What a finished download left to do here.
 enum Done {
     Open(PathBuf),
-    /// Swap the old copy (to the Trash) for the new one, unpacked beside it.
+    /// Swap the old copy (kept as `kept`) for the new one, unpacked beside it.
     Swap {
         copy: PathBuf,
         fresh: PathBuf,
+        kept: PathBuf,
     },
 }
 
@@ -150,7 +157,8 @@ impl Workspace {
         match sync::sample::local_copy(&sets_dir()) {
             Some(copy) => {
                 let version = sync::sample::marked(&copy).map(|manifest| manifest.version);
-                self.show_sample_dialog(Stage::ConfirmReset { version }, window, cx);
+                let kept = folder_name(&kept_folder(&copy)).into();
+                self.show_sample_dialog(Stage::ConfirmReset { version, kept }, window, cx);
             }
             None => self.run_sample_job(Job::Open, window, cx),
         }
@@ -181,7 +189,8 @@ impl Workspace {
             let Ok(release) = task.await else { return };
             this.update_in(cx, |this, window, cx| {
                 if release.version > have && release.version > declined(&copy) && !this.sample.running {
-                    this.show_sample_dialog(Stage::Newer { have, latest: release.version }, window, cx);
+                    let kept = folder_name(&kept_folder(&copy)).into();
+                    this.show_sample_dialog(Stage::Newer { have, latest: release.version, kept }, window, cx);
                 }
             })
             .ok();
@@ -270,17 +279,19 @@ impl Workspace {
                 self.switch_to(path, window, cx);
                 self.notice = Some(format!("Opened the sample set (v{version}){offline}").into());
             }
-            Done::Swap { copy, fresh } => self.swap_sample(copy, fresh, version, offline, window, cx),
+            Done::Swap { copy, fresh, kept } => self.swap_sample(copy, fresh, kept, version, offline, window, cx),
         }
         cx.notify();
     }
 
-    /// Puts the fresh copy in place of the old one (to the Trash), in the
-    /// background, and opens it.
+    /// Puts the fresh copy in place of the old one (kept beside it, and in
+    /// the recent sets), in the background, and opens it.
+    #[allow(clippy::too_many_arguments)]
     fn swap_sample(
         &mut self,
         copy: PathBuf,
         fresh: PathBuf,
+        kept: PathBuf,
         version: u32,
         offline: &'static str,
         window: &mut Window,
@@ -291,18 +302,20 @@ impl Workspace {
             self.let_go_of_project(cx);
         }
         self.sample.running = true;
-        let what = "Moving your copy to the Trash…".into();
+        let name = folder_name(&kept);
+        let what = format!("Keeping your copy as “{name}”…").into();
         self.show_sample_dialog(Stage::Working { what, done: 0, total: 0 }, window, cx);
         let task = cx.background_spawn({
-            let copy = copy.clone();
-            async move { swap(&copy, &fresh) }
+            let (copy, kept, name) = (copy.clone(), kept.clone(), name.clone());
+            async move { swap(&copy, &fresh, &kept, &name) }
         });
         cx.spawn_in(window, async move |this, cx| {
             let result = task.await;
             this.update_in(cx, |this, window, cx| {
                 this.sample.running = false;
                 match result {
-                    Ok(()) => {
+                    Ok(code) => {
+                        crate::recent::touch(&kept, &name, &code);
                         this.close_sample_dialog(window, cx);
                         if open {
                             this.open_project(copy, window, cx);
@@ -310,8 +323,7 @@ impl Workspace {
                             this.switch_to(copy, window, cx);
                         }
                         this.notice = Some(
-                            format!("Reset the sample set to v{version}{offline}; your old copy is in the Trash")
-                                .into(),
+                            format!("Reset the sample set to v{version}{offline}; your old copy is “{name}”").into(),
                         );
                     }
                     Err(err) => {
@@ -383,7 +395,7 @@ fn unpack(job: &Job, fetched: &Fetched) -> anyhow::Result<Done> {
                 std::fs::remove_dir_all(&fresh)?;
             }
             fetch::install(fetched, &fresh, true)?;
-            Ok(Done::Swap { copy: copy.clone(), fresh })
+            Ok(Done::Swap { copy: copy.clone(), fresh, kept: kept_folder(copy) })
         }
         Job::NewFrom(dir) => {
             fetch::install(fetched, dir, false)?;
@@ -395,45 +407,69 @@ fn unpack(job: &Job, fetched: &Fetched) -> anyhow::Result<Done> {
     }
 }
 
-/// The old copy to the Trash, the fresh one (unpacked beside it) in its
-/// place. On macOS through NSFileManager: the default, asking Finder, can
-/// wait on a permission prompt.
-fn swap(copy: &Path, fresh: &Path) -> anyhow::Result<()> {
-    #[cfg(target_os = "macos")]
-    let trashed = {
-        use trash::macos::{DeleteMethod, TrashContextExtMacos as _};
-        let mut context = trash::TrashContext::default();
-        context.set_delete_method(DeleteMethod::NsFileManager);
-        context.delete(copy)
-    };
-    #[cfg(not(target_os = "macos"))]
-    let trashed = trash::delete(copy);
-    if let Err(err) = trashed {
+/// The old copy kept at `kept` as a set of the person's own named `name`
+/// (its history with it), the fresh one (unpacked beside it) in its place.
+/// The set's code, for the recent sets.
+fn swap(copy: &Path, fresh: &Path, kept: &Path, name: &str) -> anyhow::Result<String> {
+    if let Err(err) = std::fs::rename(copy, kept) {
         std::fs::remove_dir_all(fresh).ok();
-        anyhow::bail!("Couldn't move your copy to the Trash: {err}");
+        anyhow::bail!("Couldn't keep your copy as “{name}”: {err}");
     }
-    std::fs::rename(fresh, copy).map_err(|err| anyhow::anyhow!("Couldn't put the fresh copy in place: {err}"))
+    if let Err(err) = std::fs::rename(fresh, copy) {
+        std::fs::rename(kept, copy).ok();
+        std::fs::remove_dir_all(fresh).ok();
+        anyhow::bail!("Couldn't put the fresh copy in place: {err}");
+    }
+    // The swap is done; a kept copy still marked or named "Sample Set" is
+    // only confusing, so these don't fail it.
+    sync::sample::unmark(kept).ok();
+    Ok(rename_set(kept, name).unwrap_or_default())
 }
 
-/// Names the set in its `set.toml` (a copy from New Set from Sample…).
-fn rename_set(dir: &Path, name: &str) -> anyhow::Result<()> {
+fn folder_name(dir: &Path) -> String {
+    dir.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
+/// Names the set in its `set.toml` (a copy from New Set from Sample…, the
+/// copy kept by Reset Sample Set…); its code.
+fn rename_set(dir: &Path, name: &str) -> anyhow::Result<String> {
     let path = dir.join(files::SET_FILE);
     let mut doc: toml_edit::DocumentMut = std::fs::read_to_string(&path)?.parse()?;
     doc["name"] = toml_edit::value(name);
     std::fs::write(&path, doc.to_string())?;
-    Ok(())
+    Ok(doc.get("code").and_then(|code| code.as_str()).unwrap_or_default().to_string())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::rename_set;
+    use super::{rename_set, swap};
 
     #[test]
     fn a_new_set_from_the_sample_takes_its_folders_name() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("set.toml"), "# The set\nname = \"Sample Set\"\ncode = \"SMP\"\n").unwrap();
-        rename_set(dir.path(), "Draft Night").unwrap();
+        assert_eq!(rename_set(dir.path(), "Draft Night").unwrap(), "SMP");
         let text = std::fs::read_to_string(dir.path().join("set.toml")).unwrap();
         assert_eq!(text, "# The set\nname = \"Draft Night\"\ncode = \"SMP\"\n");
+    }
+
+    #[test]
+    fn reset_keeps_the_old_copy_beside_the_fresh_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let (copy, fresh) = (dir.path().join("Sample Set"), dir.path().join(".Sample Set (fresh)"));
+        let kept = dir.path().join("Sample Set (before reset 2026-11-22)");
+        for (path, name) in [(&copy, "edited"), (&fresh, "fresh")] {
+            std::fs::create_dir_all(path.join(".mtg")).unwrap();
+            std::fs::write(path.join(".mtg/sample.json"), "{}").unwrap();
+            std::fs::write(path.join("set.toml"), format!("name = \"Sample Set\"\ncode = \"SMP\"\n# {name}\n"))
+                .unwrap();
+        }
+        assert_eq!(swap(&copy, &fresh, &kept, "Sample Set (before reset 2026-11-22)").unwrap(), "SMP");
+        assert!(!fresh.exists());
+        assert!(std::fs::read_to_string(copy.join("set.toml")).unwrap().ends_with("# fresh\n"));
+        assert!(copy.join(".mtg/sample.json").exists(), "the fresh copy is the app's copy");
+        let text = std::fs::read_to_string(kept.join("set.toml")).unwrap();
+        assert_eq!(text, "name = \"Sample Set (before reset 2026-11-22)\"\ncode = \"SMP\"\n# edited\n");
+        assert!(!kept.join(".mtg/sample.json").exists(), "the kept copy is a set of the person's own");
     }
 }

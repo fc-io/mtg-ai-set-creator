@@ -15,12 +15,16 @@ go back to.
   and so on. When your copy is older than the newest published one, the
   app offers **Get the New Sample Set** (in the background; nothing waits
   for it); **Not Now** doesn't offer that version again.
-- **File ▸ Reset Sample Set…**: asks first, then downloads (or takes from
-  the cache) a fresh copy, moves your copy, with any changes, **to the
-  macOS Trash**, and puts the fresh one in its place. Nothing is lost:
-  the old copy, history and all, can be put back from the Trash. (Moving
-  the folder to the Trash was simpler and safer than archiving the whole
-  copy inside the new one: the archive is per set and per file.)
+- **File ▸ Reset Sample Set…**: asks first (saying where your copy will
+  go), then downloads (or takes from the cache) a fresh copy, renames
+  your copy, with any changes and its history, to **`Sample Set (before
+  reset YYYY-MM-DD)`** beside it (today's date; ` 2`, ` 3`, … when that
+  is taken), and puts the fresh one at the usual path and opens it.
+  Nothing is lost: the old copy stays in Open Recent and the set switcher
+  under that name (its `set.toml` is renamed to match), and it becomes a
+  set of your own (no longer the app's copy), so Open Sample Set and the
+  next Reset leave it alone; delete it when you no longer want it.
+  **Get the New Sample Set** does the same.
 - **File ▸ New Set from Sample…**: a fresh copy under a name and folder
   you pick (its `set.toml` takes the folder's name); it's a set of your
   own, not the app's copy, so Reset leaves it alone.
@@ -47,6 +51,7 @@ folder and no recent set) still open `examples/sample-set` itself.
 | What | Where |
 | --- | --- |
 | Your copy | `~/Documents/MTG Sets/Sample Set` (its `.mtg/sample.json` marks it as the app's copy and says which version it is) |
+| Copies kept by Reset | `~/Documents/MTG Sets/Sample Set (before reset YYYY-MM-DD)` |
 | Downloaded zips | `~/Library/Caches/mtg-ai-set-creator/sample/mtg-sample-set-<N>.zip` and `.json` |
 | The source | the `sample-set-v<N>` releases of the `sample.repo` setting's repository |
 
@@ -125,8 +130,8 @@ to build on every sample change.
   `release.rs` (picking the newest sample release), `fetch.rs` (listing,
   downloading with progress through `curl`, the cache, offline fallback,
   installing), `mod.rs` (the manifest, the copy's marker, "Sample Set 2"
-  naming). Tested in `tests.rs`, the download against a local HTTP stub
+  and "Sample Set (before reset …)" naming). Tested in `tests.rs`, the download against a local HTTP stub
   standing in for the GitHub API (private and public).
 - `crates/app/src/workspace/sample.rs`: the commands, the background
-  download and swapping the copy; `crates/app/src/sample_dialog.rs`: the
+  download and swapping the copy (the old one kept beside it); `crates/app/src/sample_dialog.rs`: the
   dialog.

@@ -128,6 +128,42 @@ fn names_folders_around_ones_already_there() {
     assert_eq!(marked(&dir.path().join("Sample Set 2")).unwrap().version, 1);
 }
 
+#[test]
+fn keeps_the_old_copy_beside_the_fresh_one_on_reset() {
+    let dir = tempfile::tempdir().unwrap();
+    let copy = dir.path().join("Sample Set");
+    let kept = |name: &str| dir.path().join(name);
+    assert_eq!(before_reset_folder(&copy, "2026-11-22"), kept("Sample Set (before reset 2026-11-22)"));
+    std::fs::create_dir(kept("Sample Set (before reset 2026-11-22)")).unwrap();
+    assert_eq!(before_reset_folder(&copy, "2026-11-22"), kept("Sample Set (before reset 2026-11-22) 2"));
+    std::fs::create_dir(kept("Sample Set (before reset 2026-11-22) 2")).unwrap();
+    assert_eq!(before_reset_folder(&copy, "2026-11-22"), kept("Sample Set (before reset 2026-11-22) 3"));
+    assert_eq!(before_reset_folder(&copy, "2026-11-23"), kept("Sample Set (before reset 2026-11-23)"));
+    // "Sample Set 2" (when "Sample Set" was taken) keeps its old copy as the same name.
+    let second = dir.path().join("Sample Set 2");
+    assert_eq!(before_reset_folder(&second, "2026-11-23"), kept("Sample Set (before reset 2026-11-23)"));
+}
+
+#[test]
+fn the_kept_copy_is_no_longer_the_apps_copy() {
+    let dir = tempfile::tempdir().unwrap();
+    let manifest = Manifest {
+        set_code: "SMP".into(),
+        set_name: "Sample Set".into(),
+        version: 1,
+        files: 1,
+        size: 1,
+        sha256: "x".into(),
+        content_sha256: "y".into(),
+    };
+    let kept = dir.path().join("Sample Set (before reset 2026-11-22)");
+    mark(&kept, &manifest).unwrap();
+    assert_eq!(local_copy(dir.path()), Some(kept.clone()));
+    unmark(&kept).unwrap();
+    assert_eq!(local_copy(dir.path()), None);
+    unmark(&kept).unwrap();
+}
+
 /// A stand-in for api.github.com: answers `GET <path>` from `routes`,
 /// with 404 for anything else, and when `token` is set only to requests
 /// that carry it (as GitHub hides a private repository).

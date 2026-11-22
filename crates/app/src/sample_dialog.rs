@@ -25,10 +25,25 @@ pub enum SampleEvent {
 /// What the dialog shows.
 #[derive(Clone)]
 pub enum Stage {
-    ConfirmReset { version: Option<u32> },
-    Working { what: SharedString, done: u64, total: u64 },
-    Failed { message: SharedString, sign_in: bool },
-    Newer { have: u32, latest: u32 },
+    /// `kept`: the name the old copy is kept under, beside the fresh one.
+    ConfirmReset {
+        version: Option<u32>,
+        kept: SharedString,
+    },
+    Working {
+        what: SharedString,
+        done: u64,
+        total: u64,
+    },
+    Failed {
+        message: SharedString,
+        sign_in: bool,
+    },
+    Newer {
+        have: u32,
+        latest: u32,
+        kept: SharedString,
+    },
 }
 
 pub struct SampleDialog {
@@ -99,12 +114,12 @@ impl SampleDialog {
             div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_muted).child(text).into_any_element()
         };
         match self.stage.clone() {
-            Stage::ConfirmReset { version } => (
+            Stage::ConfirmReset { version, kept } => (
                 vec![
                     text("Reset the sample set to the original?".into()),
                     note(format!(
-                        "Your copy, with any changes you made, goes to the Trash, and a fresh copy of the newest \
-                         sample set{} takes its place.",
+                        "Your copy, with any changes you made, is kept beside it as “{kept}” (in Open Recent too), \
+                         and a fresh copy of the newest sample set{} takes its place.",
                         version.map(|v| format!(" (you have v{v})")).unwrap_or_default()
                     )),
                 ],
@@ -151,10 +166,10 @@ impl SampleDialog {
                 }
                 (lines, buttons)
             }
-            Stage::Newer { have, latest } => (
+            Stage::Newer { have, latest, kept } => (
                 vec![
                     text(format!("A newer sample set is available (v{latest}; you have v{have})")),
-                    note("Getting it resets your copy: your copy, with any changes, goes to the Trash.".into()),
+                    note(format!("Getting it resets your copy: your copy, with any changes, is kept as “{kept}”.")),
                 ],
                 vec![
                     self.button("sample-not-now", "Not Now", || SampleEvent::Decline, cx).ghost(),

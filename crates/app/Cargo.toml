@@ -48,6 +48,8 @@ toml.workspace = true
 toml_edit.workspace = true
 # Deleting a card moves its file to the Trash.
 trash = "5"
+# Today's date in the old sample copy's name (src/workspace/sample.rs).
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 
 # The Dock icon at launch (src/app_icon.rs); already in the tree via GPUI.
 [target.'cfg(target_os = "macos")'.dependencies]

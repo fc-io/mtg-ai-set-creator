@@ -284,7 +284,8 @@ every subcommand in [cli.md](cli.md).
 - **File ▸ Open Sample Set** downloads the sample set (every preview card,
   their art, print runs and boosters) the first time into
   `~/Documents/MTG Sets/Sample Set` and opens it; **Reset Sample Set…**
-  puts your copy in the Trash and a fresh one in its place (offline too,
+  keeps your copy beside it as `Sample Set (before reset <date>)` and
+  puts a fresh one in its place (offline too,
   from the cached download); **New Set from Sample…** makes a copy of
   your own. It isn't stored in the app: it is a GitHub release of this
   repository, so signing in with GitHub is needed while the repository is
