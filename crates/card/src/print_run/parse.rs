@@ -5,7 +5,7 @@ use toml_edit::{DocumentMut, Item, TableLike, Value};
 use super::boosters::Slot;
 use super::{
     CopyLine, Generated, Group, Kind, MAX_BLEED_MM, MAX_BOOSTERS, MAX_GAP_MM, Mythics, Order, Paper, PrintSettings,
-    Problem, ProxyCards, ProxyFilter, Recipe, Run, copy_line::MAX_COUNT,
+    Problem, ProxyCards, ProxyFilter, Quality, Recipe, Run, copy_line::MAX_COUNT,
 };
 
 /// The keys every run file may have at the top.
@@ -143,12 +143,12 @@ pub(super) fn parse(text: &str) -> Result<(Run, Vec<Problem>), String> {
             let Some(value) = item.as_value() else { continue };
             let full = format!("sealed.{key}");
             match key {
-                "players" => match number(value, &mut problems, &full, 99) {
+                "players" => match number(value, &mut problems, &full, MAX_COUNT) {
                     Some(n) if n > 0 => recipe.sealed.players = n,
                     Some(_) => problems.add(full, "expected at least 1 player"),
                     None => {}
                 },
-                "boosters" => match number(value, &mut problems, &full, 99) {
+                "boosters" => match number(value, &mut problems, &full, MAX_COUNT) {
                     Some(n) if n > 0 => recipe.sealed.boosters = n,
                     Some(_) => problems.add(full, "expected at least 1 booster"),
                     None => {}
@@ -313,6 +313,24 @@ fn parse_print(doc: &DocumentMut, problems: &mut Problems) -> PrintSettings {
                     print.backs = on;
                 }
             }
+            "quality" => match value.as_str().and_then(Quality::parse) {
+                Some(quality) => print.quality = quality,
+                None => problems.add(full, "expected \"high\", \"standard\" or \"draft\""),
+            },
+            "jpeg_quality" => match value.as_integer() {
+                Some(n) if (1..=100).contains(&n) => print.jpeg_quality = Some(n as u8),
+                _ => problems.add(full, "expected a whole number from 1 to 100"),
+            },
+            "split_every" | "split_pages" => match value.as_integer() {
+                Some(n) if (0..=MAX_BOOSTERS as i64).contains(&n) => {
+                    if key == "split_every" {
+                        print.split_every = n as u32;
+                    } else {
+                        print.split_pages = n as u32;
+                    }
+                }
+                _ => problems.add(full, "expected a whole number from 0 (one file) to 999"),
+            },
             _ => problems.add(full, "unknown setting"),
         }
     }

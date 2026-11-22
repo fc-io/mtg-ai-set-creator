@@ -46,7 +46,16 @@ fn text_width(text: &str) -> f32 {
     text.chars().count() as f32 * 0.55
 }
 
-pub(crate) fn write(plan: &Plan, sheet: &Sheet, images: &[Jpeg], back: Option<&Vec<u8>>) -> anyhow::Result<Vec<u8>> {
+/// The PDF of `plan`, with `images` its different images in
+/// [`Plan::images`] order (each embedded once, however often printed);
+/// `on_page` is called after each page and stops the PDF when it fails.
+pub(crate) fn write(
+    plan: &Plan,
+    sheet: &Sheet,
+    images: &[&Jpeg],
+    back: Option<&Vec<u8>>,
+    on_page: &mut dyn FnMut() -> anyhow::Result<()>,
+) -> anyhow::Result<Vec<u8>> {
     let mut ids = Ids(0);
     let mut pdf = Pdf::new();
     let catalog = ids.next();
@@ -153,6 +162,7 @@ pub(crate) fn write(plan: &Plan, sheet: &Sheet, images: &[Jpeg], back: Option<&V
             objects.finish();
             resources.finish();
             page.finish();
+            on_page()?;
         }
     }
 

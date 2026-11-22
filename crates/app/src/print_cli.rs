@@ -1,16 +1,18 @@
 //! `mtg-ai-set-creator print <set-dir> [<run>] [--paper a4|letter]
 //! [--bleed mm] [--gap mm] [--crop-marks | --no-crop-marks] [--backs]
-//! [--stale-ok] [--out file.pdf]`: a print run's PDF without a window (the
-//! `print` crate). Without `<run>` the set's only run; flags override the
-//! run's `[print]` settings. An out-of-date run (the recipe changed after
+//! [--quality high|standard|draft] [--split-every n] [--stale-ok]
+//! [--out file.pdf]`: a print run's PDFs without a window (the `print`
+//! crate). Without `<run>` the set's only run; flags override the run's
+//! `[print]` settings (`--split-every` splits booster runs by boosters,
+//! others by pages). An out-of-date run (the recipe changed after
 //! it was generated) is refused unless `--stale-ok`; an ungenerated one
 //! always.
 
 use std::path::PathBuf;
 
-use card::print_run::{self, Paper, Run};
+use card::print_run::{self, Paper, Quality, Run};
 
-pub const USAGE: &str = "print <set-dir> [<run>] [--paper a4|letter] [--bleed mm] [--gap mm] [--crop-marks | --no-crop-marks] [--backs] [--stale-ok] [--out file.pdf]";
+pub const USAGE: &str = "print <set-dir> [<run>] [--paper a4|letter] [--bleed mm] [--gap mm] [--crop-marks | --no-crop-marks] [--backs] [--quality high|standard|draft] [--split-every n] [--stale-ok] [--out file.pdf]";
 
 /// Runs the subcommand with the arguments after `print`, and exits on
 /// failure.
@@ -53,7 +55,7 @@ fn try_run(args: &[String]) -> anyhow::Result<()> {
     let mut args = args.iter();
     while let Some(arg) = args.next() {
         match arg.as_str() {
-            "--paper" | "--bleed" | "--gap" | "--out" => {
+            "--paper" | "--bleed" | "--gap" | "--quality" | "--split-every" | "--out" => {
                 let value = args
                     .next()
                     .ok_or_else(|| anyhow::anyhow!("{arg} needs a value\nusage: mtg-ai-set-creator {USAGE}"))?;
@@ -104,6 +106,22 @@ fn try_run(args: &[String]) -> anyhow::Result<()> {
             ("--crop-marks", _) => settings.crop_marks = true,
             ("--no-crop-marks", _) => settings.crop_marks = false,
             ("--backs", _) => settings.backs = true,
+            ("--quality", Some(value)) => {
+                settings.quality =
+                    Quality::parse(value).ok_or_else(|| anyhow::anyhow!("--quality is high, standard or draft"))?
+            }
+            ("--split-every", Some(value)) => {
+                let n = value
+                    .parse::<u32>()
+                    .ok()
+                    .filter(|n| *n <= print_run::MAX_BOOSTERS)
+                    .ok_or_else(|| anyhow::anyhow!("--split-every takes a number from 0 (one file) to 999"))?;
+                if run.recipe.kind.boosters() {
+                    settings.split_every = n;
+                } else {
+                    settings.split_pages = n;
+                }
+            }
             _ => unreachable!("flags are checked above"),
         }
     }
@@ -113,8 +131,19 @@ fn try_run(args: &[String]) -> anyhow::Result<()> {
         anyhow::bail!("nothing to print");
     }
     let out = out.unwrap_or_else(|| plan.default_out());
-    eprintln!("Drawing {} cards…", plan.cards.len());
-    let written = print::write_pdf(&plan, &out)?;
-    println!("Wrote {}: {} pages, {:.1} MB", written.path.display(), written.pages, written.bytes as f64 / 1_000_000.);
+    let parts = print::parts(&plan, &out);
+    eprintln!("Drawing {} cards at {} dpi…", plan.cards.len(), plan.settings.quality.dpi());
+    let started = std::time::Instant::now();
+    let written = print::write_parts(&plan, &parts, &print::Job::default())?;
+    let seconds = started.elapsed().as_secs_f64();
+    for w in &written {
+        println!("Wrote {}: {} pages, {:.1} MB", w.path.display(), w.pages, w.bytes as f64 / 1_000_000.);
+    }
+    if written.len() > 1 {
+        let pages: usize = written.iter().map(|w| w.pages).sum();
+        let bytes: u64 = written.iter().map(|w| w.bytes).sum();
+        println!("{} files, {pages} pages, {:.1} MB", written.len(), bytes as f64 / 1_000_000.);
+    }
+    println!("in {seconds:.1} s");
     Ok(())
 }

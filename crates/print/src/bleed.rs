@@ -6,9 +6,6 @@ use image::{Rgb, RgbImage, RgbaImage};
 
 use crate::layout::CARD_W;
 
-/// JPEG quality of the cards in the PDF.
-pub const JPEG_QUALITY: u8 = 92;
-
 /// The colour of `card`'s border: a pixel half a millimetre in from the
 /// middle of its left edge; black if that is transparent.
 pub fn border_color(card: &RgbaImage) -> Rgb<u8> {
@@ -43,9 +40,10 @@ pub fn cover(image: &image::DynamicImage, w: u32, h: u32) -> RgbaImage {
     image.resize_to_fill(w, h, image::imageops::FilterType::Lanczos3).to_rgba8()
 }
 
-pub fn jpeg(image: &RgbImage) -> anyhow::Result<Vec<u8>> {
+/// `image` as JPEG at `quality` (1–100; [`card::print_run::PrintSettings::jpeg`]).
+pub fn jpeg(image: &RgbImage, quality: u8) -> anyhow::Result<Vec<u8>> {
     let mut out = Vec::new();
-    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, JPEG_QUALITY).encode_image(image)?;
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, quality).encode_image(image)?;
     Ok(out)
 }
 
@@ -57,7 +55,7 @@ pub fn size_with_bleed(card_w: u32, card_h: u32, bleed_mm: f32) -> (u32, u32) {
 }
 
 /// How many pixels a millimetre is in a card image `card_w` wide: 23.6
-/// for card_render's 1488-pixel renders, that is 600 dpi.
+/// for 1488-pixel renders (600 dpi), 11.8 for 744 (300 dpi).
 pub fn px_per_mm(card_w: u32) -> f32 {
     card_w as f32 / CARD_W
 }
@@ -102,6 +100,6 @@ mod tests {
         assert_eq!(*out.get_pixel(0, 94), Rgb([0, 0, 200]));
         assert_eq!(*out.get_pixel(69, 94), Rgb([200, 0, 0]));
         assert_eq!(px_per_mm(1488), 1488. / 63.);
-        assert!(jpeg(&out).unwrap().starts_with(&[0xff, 0xd8]));
+        assert!(jpeg(&out, 85).unwrap().starts_with(&[0xff, 0xd8]));
     }
 }

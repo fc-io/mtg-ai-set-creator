@@ -1,18 +1,22 @@
 //! Print-ready PDFs of a set, with no GPUI: a print run's generated print
 //! (`print/<run>.toml`, [`card::print_run`]) in its order, groups one
 //! after another with no page breaks, nine to a page at exactly 63 × 88
-//! mm, from `card_render`'s 1488 × 2078 renders (about 600 dpi). Bleed,
-//! crop marks, gaps and card backs follow the run's `[print]` settings.
+//! mm, from `card_render`'s renders at the run's quality (600, 300 or 200
+//! dpi). Bleed, crop marks, gaps, card backs and splitting into several
+//! files follow the run's `[print]` settings.
 //! Format and options: `docs/print-runs.md`.
 //!
 //! [`plan`] reads the run and says what will be printed (and what is
-//! skipped) without drawing anything; [`write_pdf`] draws the cards and
-//! writes the PDF.
+//! skipped) without drawing anything; [`parts`] says which files it
+//! prints as and [`write_parts`] draws each different card once and
+//! writes them ([`write_pdf`]: one file).
 
 pub mod bleed;
 pub mod layout;
 mod pdf;
 pub mod places;
+pub mod render;
+pub mod split;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -20,6 +24,8 @@ use std::path::{Path, PathBuf};
 use card::art_versions::ArtVersion;
 use card::print_run::{self, Extra, PrintSettings, Run};
 use card::{Card, SetMeta, project};
+pub use render::{Cancelled, Job, Progress, Stage};
+pub use split::{Part, parts, write_parts};
 
 /// One different card printed.
 #[derive(Clone, Debug)]
@@ -365,26 +371,11 @@ pub struct Written {
 }
 
 /// Draws the plan's cards (on as many threads as there are cores) and
-/// writes the PDF to `out`.
+/// writes one PDF to `out`, whatever the run's split settings.
 pub fn write_pdf(plan: &Plan, out: &Path) -> anyhow::Result<Written> {
-    let sheet = layout::Sheet::new(&plan.settings).map_err(anyhow::Error::msg)?;
-    let images = render_images(plan, sheet.bleed)?;
-    let back = match &plan.back {
-        Some(path) => {
-            let image = card::image_file::open(path).map_err(|err| anyhow::anyhow!("{}: {err}", path.display()))?;
-            let (w, h) = card_render::RenderOptions { scale: 2, ..Default::default() }.size();
-            Some(bleed::jpeg(&bleed::with_bleed(&bleed::cover(&image, w, h), sheet.bleed))?)
-        }
-        None => None,
-    };
-    let bytes = pdf::write(plan, &sheet, &images, back.as_ref())?;
-    if let Some(dir) = out.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    let tmp = out.with_extension("pdf.tmp");
-    std::fs::write(&tmp, &bytes)?;
-    std::fs::rename(&tmp, out)?;
-    Ok(Written { path: out.to_path_buf(), bytes: bytes.len() as u64, pages: plan.pages() })
+    let part = Part { plan: plan.clone(), path: out.to_path_buf(), label: String::new() };
+    let mut written = write_parts(plan, &[part], &Job::default())?;
+    Ok(written.remove(0))
 }
 
 /// An embedded image: JPEG bytes and size in pixels.
@@ -392,36 +383,4 @@ pub(crate) struct Jpeg {
     pub data: Vec<u8>,
     pub width: u32,
     pub height: u32,
-}
-
-/// Each of the plan's images ([`Plan::images`]: a card with one of its
-/// printed art versions, or a double-faced card's back) drawn at 1488 ×
-/// 2078 with `bleed_mm` of bleed, as JPEG.
-fn render_images(plan: &Plan, bleed_mm: f32) -> anyhow::Result<Vec<Jpeg>> {
-    let (images, _) = plan.images();
-    let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
-    let chunk = images.len().div_ceil(threads).max(1);
-    let results: Vec<anyhow::Result<Jpeg>> = std::thread::scope(|scope| {
-        let handles: Vec<_> = images
-            .chunks(chunk)
-            .map(|images| {
-                scope.spawn(move || {
-                    images
-                        .iter()
-                        .map(|&(card, art, face)| {
-                            let opts =
-                                card_render::RenderOptions { scale: 2, art_override: art.map(str::to_string), face };
-                            let card = &plan.cards[card].card;
-                            let image = card_render::render(card, &plan.set, &plan.root, &opts)?;
-                            let image = bleed::with_bleed(&image, bleed_mm);
-                            let (width, height) = image.dimensions();
-                            Ok(Jpeg { data: bleed::jpeg(&image)?, width, height })
-                        })
-                        .collect::<Vec<_>>()
-                })
-            })
-            .collect();
-        handles.into_iter().flat_map(|handle| handle.join().expect("render thread panicked")).collect()
-    });
-    results.into_iter().collect()
 }

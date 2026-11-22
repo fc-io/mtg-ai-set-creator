@@ -141,15 +141,22 @@ pub fn kind_table(kind: Kind, booster_count: u32) -> String {
 const EXTRAS: &str = "[extras]            # per booster, after its cards\nbasic_lands = 0\nproxies = 0\n\
                       proxy_cards = []     # cards, or \"all\", \"uncommon+\", \"rare+\", \"mythic\"\n";
 
-fn print_table(print: &PrintSettings) -> String {
+fn print_table(print: &PrintSettings, boosters: bool) -> String {
+    let split = if boosters {
+        format!("split_every = {}     # a PDF per this many boosters; 0: one PDF\n", print.split_every)
+    } else {
+        format!("split_pages = {}     # a PDF per this many pages; 0: one PDF\n", print.split_pages)
+    };
     format!(
         "[print]\npaper = \"{}\"       # \"a4\" or \"letter\"\nbleed_mm = {}        # printed past the cut line: 0, 1 or 3\n\
-         crop_marks = {}\ngap_mm = {}          # between cards\nbacks = {}       # a page of card backs (back.png) after each page\n",
+         crop_marks = {}\ngap_mm = {}          # between cards\nbacks = {}       # a page of card backs (back.png) after each page\n\
+         quality = \"{}\"  # \"high\" (600 dpi), \"standard\" (300 dpi) or \"draft\" (200 dpi)\n{split}",
         print.paper.key(),
         mm(print.bleed_mm),
         print.crop_marks,
         mm(print.gap_mm),
-        print.backs
+        print.backs,
+        print.quality.key(),
     )
 }
 
@@ -170,7 +177,7 @@ pub fn new_run_text(name: &str, kind: Kind, seed: u64, booster_count: u32, print
         text.push_str(EXTRAS);
     }
     text.push('\n');
-    text.push_str(&print_table(print));
+    text.push_str(&print_table(print, kind.boosters()));
     text
 }
 
@@ -210,6 +217,21 @@ pub fn set_print(text: &str, print: &PrintSettings) -> Result<String, String> {
         put(doc, &["print", "crop_marks"], Value::from(print.crop_marks));
         put(doc, &["print", "gap_mm"], mm(print.gap_mm));
         put(doc, &["print", "backs"], Value::from(print.backs));
+        put(doc, &["print", "quality"], Value::from(print.quality.key()));
+        let print_table = doc.get_mut("print").and_then(Item::as_table_mut).expect("just written");
+        match print.jpeg_quality {
+            Some(q) => put(doc, &["print", "jpeg_quality"], Value::from(q as i64)),
+            None => {
+                print_table.remove("jpeg_quality");
+            }
+        }
+        // The split keys only once they're used.
+        for (key, n) in [("split_every", print.split_every), ("split_pages", print.split_pages)] {
+            let present = doc.get("print").and_then(Item::as_table).is_some_and(|t| t.contains_key(key));
+            if n > 0 || present {
+                put(doc, &["print", key], int(n));
+            }
+        }
     })
 }
 

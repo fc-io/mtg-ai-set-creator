@@ -378,3 +378,27 @@ fn a_pick_order_migrates_to_the_same_cards() {
     assert!(!migrate::needed(root));
     assert!(migrate::migrate(root).unwrap().is_none());
 }
+
+#[test]
+fn print_settings_read_quality_and_splitting() {
+    let (run, problems) =
+        Run::parse("[print]\nquality = \"high\"\njpeg_quality = 90\nsplit_every = 24\nsplit_pages = 30\n").unwrap();
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(run.print.quality, super::Quality::High);
+    assert_eq!((run.print.jpeg(), run.print.split_every, run.print.split_pages), (90, 24, 30));
+    // Missing: standard, its JPEG default, one file.
+    let (run, _) = Run::parse("").unwrap();
+    assert_eq!((run.print.quality, run.print.jpeg(), run.print.split_every), (super::Quality::Standard, 85, 0));
+    let (_, problems) = Run::parse("[print]\nquality = \"ultra\"\njpeg_quality = 0\nsplit_every = -1\n").unwrap();
+    assert_eq!(problems.len(), 3, "{problems:?}");
+    // Written by set_print; the split key only once used, jpeg_quality only when set.
+    let print = PrintSettings { quality: super::Quality::Draft, split_every: 12, ..Default::default() };
+    let text = edit::set_print("[print]\npaper = \"a4\"\njpeg_quality = 70\n", &print).unwrap();
+    assert!(text.contains("quality = \"draft\"") && text.contains("split_every = 12"), "{text}");
+    assert!(!text.contains("jpeg_quality") && !text.contains("split_pages"), "{text}");
+    // A new run says its quality and how it splits.
+    let text = edit::new_run_text("T", super::Kind::Sealed, 1, 24, &PrintSettings::default());
+    assert!(text.contains("quality = \"standard\"") && text.contains("split_every = 0"), "{text}");
+    let text = edit::new_run_text("T", super::Kind::Pool, 1, 24, &PrintSettings::default());
+    assert!(text.contains("split_pages = 0"), "{text}");
+}

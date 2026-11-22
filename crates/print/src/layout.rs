@@ -173,7 +173,7 @@ mod tests {
     }
 
     fn settings(paper: Paper, bleed: f32, gap: f32, crop_marks: bool) -> PrintSettings {
-        PrintSettings { paper, bleed_mm: bleed, gap_mm: gap, crop_marks, backs: false }
+        PrintSettings { paper, bleed_mm: bleed, gap_mm: gap, crop_marks, ..Default::default() }
     }
 
     #[test]
