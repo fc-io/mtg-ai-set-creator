@@ -132,7 +132,7 @@ impl GithubDialog {
 
     fn render_share(&self, cx: &mut Context<Self>) -> AnyElement {
         let busy = self.busy.is_some();
-        if let Some(outer) = &self.set.enclosing {
+        if let Some(outer) = self.set.enclosing.as_ref().filter(|_| self.copy_to.is_none()) {
             return div()
                 .flex()
                 .flex_col()
@@ -140,7 +140,8 @@ impl GithubDialog {
                 .child(note(
                     format!(
                         "This set is inside another Git repository ({}), so it can't have one of its own. \
-                         Share a copy instead: it goes in a folder you choose, with its history, and opens.",
+                         Share a copy instead: it goes in a folder you choose, with its history, and this \
+                         window goes on in the copy. The original stays as it is.",
                         outer.display()
                     ),
                     cx,
@@ -195,6 +196,16 @@ impl GithubDialog {
             .flex()
             .flex_col()
             .gap_2()
+            .when_some(self.copy_to.as_ref(), |el, to| {
+                el.child(note(
+                    format!(
+                        "A copy goes to {}, with its history; this window then works in the copy. \
+                         The original stays as it is.",
+                        to.display()
+                    ),
+                    cx,
+                ))
+            })
             .child(note(
                 format!("“{}” goes to a repository under {owner}, with its whole history. Only people you invite can see it.", self.set.name),
                 cx,

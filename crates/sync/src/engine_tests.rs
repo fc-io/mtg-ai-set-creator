@@ -246,6 +246,67 @@ fn refuses_a_set_inside_another_repository() {
 }
 
 #[test]
+fn shares_a_copy_of_a_set_inside_another_repository() {
+    let dir = tempfile::tempdir().unwrap();
+    let outer = dir.path().join("app");
+    git::output(
+        {
+            let mut command = git::command(None);
+            command.args(["init", "-q"]).arg(&outer);
+            command
+        },
+        "init",
+    )
+    .unwrap();
+    let root = outer.join("examples/sample-set");
+    std::fs::create_dir_all(root.join("card")).unwrap();
+    std::fs::write(root.join("set.toml"), "name = \"Sample\"\ncode = \"SMP\"\n").unwrap();
+    std::fs::write(root.join("card/serra_angel.toml"), ANGEL).unwrap();
+    History::open(&root).unwrap().commit("Snapshot on opening").unwrap();
+    let remote = dir.path().join("remote.git");
+    git::output(
+        {
+            let mut command = git::command(None);
+            command.args(["init", "-q", "--bare", "--initial-branch=main"]).arg(&remote);
+            command
+        },
+        "init",
+    )
+    .unwrap();
+    let url = remote.to_string_lossy().into_owned();
+    let id = Identity { name: "Fredrik".into(), email: "f@example.com".into() };
+
+    let to = dir.path().join("Shared/sample-set");
+    assert!(setup::copy_target_free(&to));
+    let history = setup::share_copy(&root, &to, &url, &id).unwrap();
+    assert!(history.lock().unwrap().is_shared());
+    assert!(card::history::is_shared(&to));
+    assert_eq!(Repo::new(&to).config("remote.origin.url").as_deref(), Some(url.as_str()));
+    assert!(!to.join(card::history::APP_DIR).join("history.git").exists(), "the copy's history moved into .git");
+    let log = history.lock().unwrap().log(0, 10).unwrap();
+    assert!(log.iter().any(|commit| commit.entry.message == "Snapshot on opening"), "{log:?}");
+    assert_eq!(sync(&Repo::new(&to), &history, None), Outcome::Synced { pulled: vec![], pushed: true });
+
+    // The original is as it was: in the outer repository, not shared,
+    // with its own history.
+    assert!(!root.join(".git").exists());
+    assert!(!card::history::is_shared(&root));
+    assert!(root.join(card::history::APP_DIR).join("history.git").join("HEAD").is_file());
+    assert_eq!(std::fs::read_to_string(root.join("card/serra_angel.toml")).unwrap(), ANGEL);
+    let outer_status = Repo::new(&outer).git(&["status", "--porcelain", "--", "examples"]).unwrap();
+    assert!(!outer_status.contains(".git/"), "{outer_status}");
+
+    // Someone invited opens it from the remote.
+    let anna = dir.path().join("anna");
+    setup::clone(&url, &anna, None, &Identity { name: "Anna".into(), email: "a@example.com".into() }).unwrap();
+    assert_eq!(std::fs::read_to_string(anna.join("card/serra_angel.toml")).unwrap(), ANGEL);
+
+    // A second copy into the same folder is refused before anything happens.
+    assert!(!setup::copy_target_free(&to));
+    assert!(setup::share_copy(&root, &to, &url, &id).is_err());
+}
+
+#[test]
 fn a_merge_finished_by_hand_clears_the_conflicts() {
     let dir = tempfile::tempdir().unwrap();
     let (fredrik, anna) = two_people(dir.path());

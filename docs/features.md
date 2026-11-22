@@ -262,6 +262,10 @@ every subcommand in [cli.md](cli.md).
   **Open from GitHub…** lists the sets shared with you and downloads one.
   Signing in is GitHub's device flow (a code to type on github.com) or a
   pasted token, kept in the Keychain.
+- A set inside another Git repository (the sample set in a clone of this
+  app) is shared as a copy: **Share a Copy…** asks for a folder, copies
+  the set there with its history, shares the copy and goes on in it; the
+  original stays as it was, and both are in the recent sets.
 - Shared sets sync by themselves (on opening and closing, a couple of
   minutes after edits stop, every five minutes) and on a click on the
   status bar's cloud, which says how things stand: ✓ Synced, ↑ changes,

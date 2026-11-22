@@ -39,8 +39,11 @@ impl Workspace {
                     this.sync.dialog = None;
                     this.focus_handle.focus(window, cx);
                 }
-                DialogEvent::ShareTo { url } => this.share_to(url.clone(), dialog.clone(), cx),
-                DialogEvent::ShareCopy => this.share_copy(window, cx),
+                DialogEvent::ShareTo { url } => match dialog.read(cx).copy_target() {
+                    Some(to) => this.share_copy_to(url.clone(), to, dialog.clone(), window, cx),
+                    None => this.share_to(url.clone(), dialog.clone(), cx),
+                },
+                DialogEvent::ShareCopy => this.pick_copy_folder(dialog.clone(), window, cx),
                 DialogEvent::Open(path) => {
                     this.sync.dialog = None;
                     this.switch_to(path.clone(), window, cx);
@@ -99,35 +102,81 @@ impl Workspace {
         .detach();
     }
 
-    /// A set inside another repository: copies it to a folder chosen, opens
-    /// the copy and shares that.
-    fn share_copy(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.write_all(cx);
-        self.commit_history_now(None);
-        let from = self.root(cx);
+    /// A set inside another repository: asks where its copy goes, for
+    /// the dialog to share it there ([`Self::share_copy_to`]).
+    fn pick_copy_folder(&mut self, dialog: Entity<GithubDialog>, window: &mut Window, cx: &mut Context<Self>) {
+        let name = self.root(cx).file_name().map(|name| name.to_os_string()).unwrap_or_else(|| "set".into());
         let picked = cx.prompt_for_paths(PathPromptOptions {
             files: false,
             directories: true,
             multiple: false,
             prompt: Some("Put the Copy Here".into()),
         });
-        cx.spawn_in(window, async move |this, cx| {
+        cx.spawn_in(window, async move |_, cx| {
             let Some(folder) =
                 picked.await.ok().and_then(Result::ok).flatten().and_then(|paths| paths.into_iter().next())
             else {
                 return;
             };
-            let name = from.file_name().map(|name| name.to_os_string()).unwrap_or_else(|| "set".into());
             let to: PathBuf = folder.join(name);
-            let copied = sync::setup::copy_set(&from, &to);
-            this.update_in(cx, |this, window, cx| {
-                match copied {
-                    Ok(()) => {
-                        this.sync.dialog = None;
-                        this.switch_to(to, window, cx);
-                        this.open_github_dialog(Mode::Share, window, cx);
+            dialog
+                .update_in(cx, |dialog, window, cx| {
+                    if sync::setup::copy_target_free(&to) {
+                        dialog.copy_to(to, window, cx);
+                    } else {
+                        dialog.failed(format!("{} is there already: pick another folder", to.display()), cx);
                     }
-                    Err(err) => this.notice = Some(format!("Couldn't copy the set: {err:#}").into()),
+                })
+                .ok();
+        })
+        .detach();
+    }
+
+    /// Shares a copy of the open set (one inside another repository) with
+    /// `url`: copies it to `to` with its history, shares and syncs the
+    /// copy, then opens it in this window (and the recent sets). The
+    /// original is left as it was, and stays in the recent sets.
+    fn share_copy_to(
+        &mut self,
+        url: String,
+        to: PathBuf,
+        dialog: Entity<GithubDialog>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.write_all(cx);
+        self.commit_history_now(None);
+        let from = self.root(cx);
+        let identity = crate::github::account::get(cx).identity();
+        let token = crate::github::account::token();
+        let task = cx.background_spawn(async move {
+            let identity = match identity {
+                Some(identity) => identity,
+                None => {
+                    let user = sync::github::user(token.as_deref().unwrap_or_default())?;
+                    sync::setup::Identity::github(&user.login, user.id, user.name.as_deref())
+                }
+            };
+            let history = sync::setup::share_copy(&from, &to, &url, &identity)?;
+            let auth = token.map(sync::git::Auth::new);
+            let outcome = sync::engine::sync(&Repo::new(&to), &history, auth.as_ref());
+            Ok::<_, anyhow::Error>((to, outcome))
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let result = task.await;
+            this.update_in(cx, |this, window, cx| {
+                match result {
+                    Ok((to, outcome)) => {
+                        this.sync.dialog = None;
+                        this.switch_to(to.clone(), window, cx);
+                        this.sync_finished(outcome, cx);
+                        this.notice = Some(
+                            format!("Now working in the shared copy at {} (the original is unchanged)", to.display())
+                                .into(),
+                        );
+                        this.focus_handle.focus(window, cx);
+                    }
+                    Err(err) => dialog.update(cx, |dialog, cx| dialog.shared(Err(format!("{err:#}")), cx)),
                 }
                 cx.notify();
             })

@@ -173,9 +173,19 @@ author "Agent".
 
 **A set inside another Git repository** (like `examples/sample-set`,
 inside the app's own) can't get a `.git` of its own without confusing the
-outer one, so sharing it is refused; the dialog offers **Share a Copy…**,
-which copies the set (with its history) to a folder you pick, opens the
-copy and shares that.
+outer one, so sharing it is refused; the dialog offers **Share a Copy…**:
+
+1. you pick a folder (the copy is `<folder>/<set folder's name>`, which
+   must not be there yet);
+2. **Create and Share** or **Link** as for any set; the set is copied
+   there with its history, the copy is shared and synced
+   (`sync::setup::share_copy`);
+3. the window switches to the copy, which goes first in the recent sets
+   (File ▸ Open Recent), and the status bar says "Now working in the
+   shared copy at … (the original is unchanged)".
+
+The original is left as it was, still in the recent sets; its later edits
+don't reach the copy.
 
 ### Git
 

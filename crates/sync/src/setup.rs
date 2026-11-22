@@ -8,7 +8,8 @@
 //!
 //! A set inside another git repository (the sample set, inside the app's)
 //! can't have a `.git` of its own without confusing that one, so sharing
-//! it is refused ([`enclosing_repo`]); the app offers to share a copy.
+//! it is refused ([`enclosing_repo`]); the app offers to share a copy
+//! ([`share_copy`]), and goes on in the copy.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -182,6 +183,26 @@ pub fn copy_set(from: &Path, to: &Path) -> anyhow::Result<()> {
         bail!("{} isn't empty", to.display());
     }
     Ok(copy_dir(from, to)?)
+}
+
+/// Whether `to` can take a copy of a set: missing or empty.
+pub fn copy_target_free(to: &Path) -> bool {
+    std::fs::read_dir(to).map_or(!to.exists(), |mut entries| entries.next().is_none())
+}
+
+/// Shares a copy of the set at `from` (one inside another repository,
+/// which can't be shared itself) with `url`: copied to `to` with its
+/// history ([`copy_set`]), then shared as [`share`] does. `from` is left
+/// as it was. The copy's history, open on its `.git`.
+pub fn share_copy(from: &Path, to: &Path, url: &str, identity: &Identity) -> anyhow::Result<Mutex<History>> {
+    copy_set(from, to)?;
+    let history = Mutex::new(History::open(to).context("couldn't open the copy's history")?);
+    if let Some(old) = share(to, &history, url, identity)? {
+        // The copy's own copy of the history: it lives in .git now, and
+        // the original still has its own.
+        std::fs::remove_dir_all(old).ok();
+    }
+    Ok(history)
 }
 
 fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {

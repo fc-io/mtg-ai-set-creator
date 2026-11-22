@@ -34,7 +34,8 @@ pub enum DialogEvent {
     ShareTo {
         url: String,
     },
-    /// The set is inside another repository: share a copy of it.
+    /// The set is inside another repository: ask where its copy goes
+    /// ([`GithubDialog::copy_to`]); `ShareTo` then shares the copy.
     ShareCopy,
     /// A set was cloned here: open it.
     Open(PathBuf),
@@ -65,6 +66,9 @@ pub struct GithubDialog {
     polling: Option<Task<()>>,
     token_input: Entity<InputState>,
     // Sharing.
+    /// A set inside another repository: where the copy that is shared
+    /// goes, once chosen.
+    copy_to: Option<PathBuf>,
     name_input: Entity<InputState>,
     private: bool,
     link_input: Entity<InputState>,
@@ -126,6 +130,7 @@ impl GithubDialog {
             device: None,
             polling: None,
             token_input,
+            copy_to: None,
             name_input,
             private: true,
             link_input,
@@ -149,7 +154,9 @@ impl GithubDialog {
         self.info = None;
         let needs_account = match mode {
             Mode::SignIn => false,
-            Mode::Share => self.set.remote.is_none() && self.set.enclosing.is_none(),
+            // A set inside another repository needs none until its copy
+            // is to be shared.
+            Mode::Share => self.set.remote.is_none() && (self.set.enclosing.is_none() || self.copy_to.is_some()),
             Mode::Open | Mode::Invite => true,
         };
         if needs_account && account::token().is_none() {
@@ -172,6 +179,24 @@ impl GithubDialog {
                 self.load_people(cx);
             }
         }
+        cx.notify();
+    }
+
+    /// The copy of a set inside another repository goes to `to`: what is
+    /// shared next (Create and Share, Link) is that copy.
+    pub fn copy_to(&mut self, to: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        self.copy_to = Some(to);
+        self.enter(Mode::Share, window, cx);
+    }
+
+    /// Where the copy to share goes, once chosen.
+    pub fn copy_target(&self) -> Option<PathBuf> {
+        self.copy_to.clone()
+    }
+
+    pub fn failed(&mut self, error: String, cx: &mut Context<Self>) {
+        self.busy = None;
+        self.error = Some(error);
         cx.notify();
     }
 
