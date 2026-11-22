@@ -26,7 +26,7 @@ keys of their own. Keep this page in step with them.
 | `⌘K ←` / `⌘K ↑` / `⌘K ↓` | Split left / up / down |
 | `⌘K ⌘←` / `⌘K ⌘→` / `⌘K ⌘↑` / `⌘K ⌘↓` | Focus the pane to the left / right / above / below |
 | `⌘⇧P` | Command palette: run any command ([below](#command-palette-and-go-to)) |
-| `⌘T` | Go to File or Card (`⌘P` is Print…) |
+| `⌘T` | Go to File or Card (`⌘P` is File ▸ Print…) |
 | `⌘M` | Minimize the window (Window ▸ Minimize) |
 | `⌘Q` | Quit (writes unsaved edits first) |
 
@@ -40,8 +40,8 @@ The menu bar shows each command's keys too: File (new and open sets,
 cards, tabs), Edit (Undo, Redo, Cut, Copy, Paste and Select All, for the
 text fields), View, Card (the active card: duplicate, rename, archive,
 export, flip and rotate, art, Suggest ▸, Balance Check), Set (overview, art for every
-card, template, history, archive), Print (print runs, boosters, printing
-and exports), GitHub, Window and Help (these docs, and this page).
+card, template, history, archive), Print (print runs, boosters and
+exports; printing itself is File ▸ Print…), GitHub, Window and Help (these docs, and this page).
 
 ## Sets and cards
 
@@ -56,7 +56,7 @@ and exports), GitHub, Window and Help (these docs, and this page).
 | `⌘,` | Settings (the app menu's Settings…; [settings.md](settings.md)) |
 | `⌘⇧R` | Open Print Run or Boosters: the last-used file, else the first, else New Boosters… |
 | `⌘⇧E` | Export the set to Cockatrice (`<set>/export/<CODE>.xml`) |
-| `⌘P` | Print… the active booster file or print run, else asks which (`<set>/export/print/<CODE>-<file>-<paper>.pdf`, opened in Preview) |
+| `⌘P` | File ▸ Print…: the Print page, the active booster file or print run chosen; its Print writes `<set>/export/print/<CODE>-<file>-<paper>.pdf` and opens it in Preview |
 
 ## Card tab and preview
 

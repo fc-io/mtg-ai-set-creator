@@ -41,8 +41,9 @@ collation, `sizing.rs` sizing, `check.rs` warnings, `content.rs` runs as
 boosters read them, `templates.rs` new files, `layout_migrate.rs` the
 migration), `crates/print` (the PDF), the tabs in
 `crates/app/src/card_tab/run_*.rs` (zoom: `sheet_zoom.rs`), New Print
-Run…, New Boosters…, Size runs and Print… in
-`crates/app/src/workspace/print_runs.rs`, the CLI in `runs_cli.rs` and
+Run…, New Boosters… and Size runs in
+`crates/app/src/workspace/print_runs.rs`, the Print page in
+`crates/app/src/print_page/` and `workspace/print_page.rs`, the CLI in `runs_cli.rs` and
 `print_cli.rs`.
 
 ## Terms
@@ -377,17 +378,16 @@ booster file that names it; restoring it from the archive puts it back.
   Commons split A/B among them) and Print ▸ New Boosters… (the types:
   the new file takes the set's runs whose templates match the slots, and
   when a slot has none, sizes runs for 24 boosters, making them). Print ▸
-  Open Print Run or Boosters (`⌘⇧R`) opens the last-used file. Print…
-  (`⌘P`) prints the active tab's file, else the only one, else asks
-  which. The set overview lists the booster files and the runs (what
-  each is, pages, ⚠ when stale), with New Boosters…, New Print Run… and
-  Print….
+  Open Print Run or Boosters (`⌘⇧R`) opens the last-used file. File ▸
+  Print… (`⌘P`) opens the Print page ([Printing](#printing)), the active
+  tab's file chosen.
 - **Toolbar**: List · Preview · TOML · History (`⌘E` goes round them);
   in Preview the zoom (−, the percentage, +, Fit).
-- **Header**: the name and totals (boosters, copies, backs, pages, spare
-  slots; a run's physical cards), the cog button (**Generate New Booster
-  Configuration**, or **Print Run Settings** for a run), Generate when
-  not generated or Regenerate when out of date, Print…, the warnings.
+- **Header**: the name with, beside it, the cog button (**Generate New
+  Booster Configuration**, or **Print Run Settings** for a run) and
+  Generate when not generated or Regenerate when out of date; then the
+  totals (boosters, copies, backs, pages, spare slots; a run's physical
+  cards) and the warnings. No Print… here: printing is File ▸ Print….
 - **Configuration page** (`card_tab/run_config.rs`, drawn by
   `run_config_view.rs`): the recipe as the Settings tab lays out
   settings, a section per part, each setting a line of instructions
@@ -466,8 +466,26 @@ the booster numbers stay the job's.
 
 ### Printing
 
-Print… says what will print, then which files it writes, and draws and
-writes in the background: the status bar shows "Drawing 12/30 cards…"
+File ▸ Print… (`⌘P`, also "File: Print…" in the palette) opens the
+**Print page**, a tab where you choose what to print:
+
+- **Sources**: the set's booster files, then its print runs (each with
+  what it makes, its pages and ⚠ when out of date), then **All cards (one
+  of each)**, every card once by name (a print run made on the fly; its
+  setup is kept for the window). The active booster or run tab's file
+  comes chosen, else the last one used.
+- **Summary**: cards (and how many different), pages and how many PDFs,
+  where they go, and warnings: out of date, skipped cards, short
+  boosters, no `back.png`. A file not generated yet has Open to Generate
+  instead of Print.
+- **Preview strip**: the first four pages as they print, 3 × 3 small
+  cards each.
+- **Print setup**: quality, paper, bleed, gap, files (split), crop marks
+  and card backs, the same controls as the configuration page, written
+  to the file's `[print]` as you change them.
+- **Print** writes the PDFs.
+
+They are drawn and written in the background: the page and the status bar show "Drawing 12/30 cards…"
 then "Printing 120/329 pages…" with **✕ Cancel print**. Files are written
 as `.pdf.tmp` and renamed at the end, so a cancelled or failed job leaves
 nothing behind. One PDF opens in Preview; a split job opens its folder.

@@ -3,8 +3,9 @@
 `set.toml` can say what the set aims for: goals for its size, rarities,
 colours, mana curve and card types. The set overview compares the cards
 with them (actual vs goal, the colour × rarity skeleton, the archetype
-panel) and lets you base the goals on another set ("Goals based on") and
-edit them; the agent sees the
+panel); its Edit Goals button opens the **Goals page**, where you base
+the goals on another set ("Goals based on") and edit each one; the agent
+sees the
 biggest gaps in its prompt. Everything here is optional; unknown fields
 are kept.
 
@@ -53,13 +54,13 @@ How the goals become counts (`card::targets::Targets::resolve`):
   never scaled: Zendikar is 229 cards (its 20 basics apart) and every
   goal is its real number (101 C / 60 U / 53 R / 15 M, 39 white, 20
   lands, its curve, types and each colour's real common curve); the
-  default is 261. Picking one in the overview's "Goals based on" dropdown
+  default is 261. Picking one in the Goals page's "Goals based on" dropdown
   writes `preset = "…"` and removes `size` (and every explicit goal). The
   dropdown reads "Goals based on: Zendikar (229 cards)", its items
-  "Zendikar (ZEN, 2009) — 229 cards · goals only", and the bar says
+  "Zendikar (ZEN, 2009) — 229 cards · goals only", and the size says
   "Zendikar · 229 cards, +20 basics".
-- **A custom size** (`size`, or typing one from 1 to 1000 in the
-  overview's size field) sets only the total card goal; the other goals
+- **A custom size** (`size`, or typing one from 1 to 1000 in the Goals
+  page's size field) sets only the total card goal; the other goals
   stay the base set's, so the overview notes where they no longer add up
   to it. Typing the base set's own size removes `size`. A `set.toml` from
   when sizes scaled the base set keeps loading: its `size` is now just the
@@ -69,6 +70,14 @@ How the goals become counts (`card::targets::Targets::resolve`):
   Overridden goals no longer have to add up to the size; the overview
   shows when they don't. The overview calls such targets "Custom (based
   on …)".
+- **The Goals page** writes the same keys: a rarity, colour or type into
+  `rarities`, `colors` or `types` (`{ mythic = 3 }`), the curve as one
+  `curve = [...]` list, creatures at common as `creature_share` (55% is
+  `0.55`), a colour's common curve as its own row in `common_curve`
+  (`r = [0, 2, 5, 5, 4, 2, 1]`; an older `[targets.curve]` table moves
+  there first). Its ↺ takes that one key out again (the whole curve, or
+  the colour's row), and Reset All to Base writes `preset` and takes out
+  `size` and every explicit goal.
 - **Size**: `size`; without it, the sum of all four `rarities`, else the
   base set's own size (the default's 261 when none is named).
 - **Rarities**: counts. Special cards count toward no goal.

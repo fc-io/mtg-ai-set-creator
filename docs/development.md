@@ -236,7 +236,7 @@ only the visible rows drawn), opened over the window by
 
 ```rust
 command("Card: Duplicate", When::Card, || Box::new(DuplicateCard)),
-command("Set: Print…", When::Always, || Box::new(Print)).menu(File, 100),
+command("File: Print…", When::Always, || Box::new(Print)).menu(File, 160).separated(),
 ```
 
 **To add a command**, add that one line: its name as `"Context: Name"`
@@ -259,7 +259,8 @@ same line:
 - `.enabled_if(|s| …)` greys it out (and leaves it out of the palette)
   when it belongs here but doesn't apply to what is open: Show Back Side
   (`s.card.has_back`), Suggest ▸ fields (`s.card.suggests(…)`, the
-  sidebar's own rules through `CardFacts::of`), Print… (`s.has_runs`);
+  sidebar's own rules through `CardFacts::of`), Open Print Run or
+  Boosters (`s.has_runs`);
 - a `When` that doesn't apply greys the item out too (View ▸ Toggle
   Preview / TOML off a card tab), and the Card menu as a whole shows only
   on a card tab (`MenuBar::context`), as Mac apps hide context menus.
@@ -390,7 +391,8 @@ crates/
     │   ├── archive.rs   deleting to the archive, restoring, the Archive tab
     │   ├── github.rs    GitHub commands, the dialog over the window, the Resolve tab
     │   ├── sync_run.rs  when a shared set syncs, taking in the outcome, the cloud
-    │   ├── print_runs.rs Print…, New Print Run…, New Boosters…, Size runs, ⌘⇧R, files kept current
+    │   ├── print_runs.rs New Print Run…, New Boosters…, Size runs, ⌘⇧R, files kept current
+    │   ├── print_page.rs the Print page's tab: ⌘P, printing in the background, Cancel
     │   ├── watch.rs     the file watcher: batching events, taking them in
     │   └── render.rs    drawing it
     ├── card_tab/        a tab on a TOML file: preview/TOML views, autosave
@@ -399,7 +401,7 @@ crates/
     │   ├── lints.rs     the sidebar's lints and their fix buttons
     │   ├── history_view.rs the History view: versions, diff, restore
     │   ├── run_state.rs the print run and booster tabs: state, Generate, Size runs, hand edits
-    │   ├── run_header.rs their header: the cog button, Generate, Print…, warnings
+    │   ├── run_header.rs their header: the cog button and Generate beside the name, warnings
     │   ├── run_config.rs the configuration page as data: sections, instructions (tested)
     │   ├── run_config_view.rs drawing it: rows, footer (Generate, Back, Discard Changes)
     │   ├── run_menu.rs  the page's dropdowns as data, recipe edits (tested)
@@ -425,7 +427,9 @@ crates/
     ├── live_image.rs    images of project files, reloaded when the files change
     ├── set_overview/    the set overview tab: numbers vs targets (header.rs),
     │                    skeleton, curves, archetypes, lints (panels.rs), the
-    │                    virtualised grid (grid.rs)
+    │                    virtualised grid (grid.rs), the Goals page (goals_page.rs)
+    ├── print_page/      the Print page: what can print (sources.rs, tested), its
+    │                    summary, setup and preview strip
     ├── filters/         the card filter every card view shares (FilterState) and
     │                    the Filters tab (view.rs)
     ├── icons.rs         the asset source: the components' Lucide icons and the funnel
@@ -868,7 +872,7 @@ jobs:
 Before pushing, run `cargo fmt` (and `cargo test`). Code for one platform
 goes behind `#[cfg(target_os = "…")]` with a fallback for the others, as
 in `app_icon.rs`, `workspace/file_tree.rs` (the Trash) and
-`workspace/print_runs.rs` (opening the PDF); the CLIs the backends run are
+`workspace/print_page.rs` (opening the PDF); the CLIs the backends run are
 found by `find_bin.rs` (`.exe`/`.cmd` on Windows), and per-user folders come
 from the `dirs` crate. The app is only used on macOS so far; on Linux and
 Windows the platform check makes sure it builds and its tests pass; run it

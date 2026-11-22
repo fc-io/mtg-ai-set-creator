@@ -81,7 +81,7 @@ named after the card. All fields: [docs/card-format.md](docs/card-format.md).
 | `⌘⇧O` | Set overview |
 | `⌘⇧A` | Talk to the agent |
 | `⌃R` | Switch set |
-| `⌘P` | Print… (boosters' or a print run's PDF) |
+| `⌘P` | File ▸ Print…: choose boosters, a print run or all cards, and print a PDF |
 | `⌘,` | Settings: agent and art backends, models, API keys ([docs/settings.md](docs/settings.md)) |
 
 All of them: [docs/shortcuts.md](docs/shortcuts.md).

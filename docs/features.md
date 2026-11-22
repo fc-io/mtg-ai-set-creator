@@ -24,8 +24,9 @@ every subcommand in [cli.md](cli.md).
   (Show Back Side on a single-faced card, Suggest ▸ Power/Toughness on a
   non-creature), as in the card's sidebar. GitHub shows Sign In… or
   Sign Out (*you*), Share on GitHub… or Open on GitHub, and Sync Now,
-  Invite People… and Resolve Changes… only when they apply; Print… waits
-  for a print run, and Reset Sample Set… for a sample copy. The palette
+  Invite People… and Resolve Changes… only when they apply, and Reset
+  Sample Set… only for a sample copy. Printing is File ▸ Print… (`⌘P`), as
+  on macOS. The palette
   leaves out the same commands ([development.md](development.md#the-command-palette)).
 - The file tree's Search box (🔍) searches every file (art, cards, template, by
   file name; cards also by name, type line and rules text; art also by its
@@ -193,19 +194,27 @@ every subcommand in [cli.md](cli.md).
 
 ## Set overview (`⌘⇧O`)
 
-- Goals: "Goals based on" uses another set's card counts as targets for
-  yours (your cards, name and frames are unaffected): Default, or the real
-  numbers of Invasion, Mirrodin, Ravnica, Time Spiral, Zendikar, Rise of
-  the Eldrazi or Bloomburrow, always at full size. The dropdown reads
-  "Goals based on: Zendikar (229 cards)". Type a custom total size (1 to
-  1000, the other goals stay the base set's; Enter or leaving the field
-  writes it, Esc puts it back) and change any goal with −/+ (the dropdown
-  then reads "Custom (based on Zendikar)"); both are written into
-  `[targets]` in `set.toml`, keeping the rest of the file
-  ([set-format.md](set-format.md#goals-based-on-another-set)).
+- The heading's buttons: **◎ Edit Goals**, **✦ Fill skeleton gaps**, **✦
+  Art for cards without art** (and Edit set.toml at the right). Booster
+  files and print runs are in the file tree, the Print menu and the
+  palette; printing is File ▸ Print….
 - Card count, rarities, colours (multicolour, colourless and lands too),
   card types, the nonland mana curve and creatures at common against the
-  goals, each marked under, on or over.
+  goals, each marked under, on or over; the goals are read-only here, your
+  own in blue.
+- **Goals page** (Edit Goals, or Set ▸ Edit Goals): Settings-like, a
+  section per goal group with a line of instructions. "Goals based on"
+  uses another set's card counts as targets for yours (your cards, name
+  and frames are unaffected): Default, or the real numbers of Invasion,
+  Mirrodin, Ravnica, Time Spiral, Zendikar, Rise of the Eldrazi or
+  Bloomburrow, always at full size. Then the size ("Default · 261
+  cards"), rarities, colours, card types, the mana curve, creatures at
+  common (%) and each colour's common curve, every goal a number field
+  (type it, or − / +, ⇧ by 10; Enter or leaving the field writes it, Esc
+  puts it back). Your own goals show in blue with a ↺ that puts the base
+  back; Reset All to Base takes them all out. Everything is written into
+  `[targets]` in `set.toml`, keeping the rest of the file
+  ([set-format.md](set-format.md#goals-based-on-another-set)).
 - A colour × rarity skeleton with empty slots highlighted, each colour's
   common curve, the draft archetypes (signpost uncommon, commons tagged)
   and every card's lints.
@@ -363,10 +372,10 @@ every subcommand in [cli.md](cli.md).
   short boosters, copies no run printed; a run's tab lists the booster
   files that use it.
 - The **tabs** (Print ▸ New Print Run… with templates, New Boosters…,
-  `⌘⇧R`, the overview's lists) have a compact header: the totals, a cog
-  button (**Generate New Booster Configuration**, or **Print Run
-  Settings**) that opens the file's **configuration page**, Regenerate
-  when out of date, and Print…. The page has a section per part of the
+  `⌘⇧R`, the file tree) have a compact header: the name with, beside it,
+  a cog button (**Generate New Booster Configuration**, or **Print Run
+  Settings**) that opens the file's **configuration page** and
+  Regenerate when out of date, then the totals. The page has a section per part of the
   recipe (a booster file's type, count, sources per slot with Size runs,
   extras, seed, print setup; a run's template, copies per sheet, listed
   cards, order, seed, print setup), each setting explained in a line, and
@@ -377,7 +386,13 @@ every subcommand in [cli.md](cli.md).
   pt) and **zoomable** (`⌘+`, `⌘−`, `⌘0`, − / % / + / Fit), sharp at any
   zoom. Right-click a card to replace it, add one, change its art or foil
   mark, or remove it; drag it to move it.
-- Print… (`⌘P`) writes the print-ready PDF,
+- File ▸ Print… (`⌘P`) opens the **Print page**: choose a booster file,
+  a print run or All cards (one of each); see what it prints (cards,
+  pages, ⚠ out of date, skipped cards, short boosters) with a strip of its
+  first pages; set up the print (quality, paper, bleed, gap, files, crop
+  marks, backs, saved to the file); and **Print**. The active booster or
+  run tab's file comes chosen ([print-runs.md](print-runs.md#printing)).
+  Print writes the print-ready PDF,
   `export/print/<code>-<file>-<paper>.pdf`: boosters back to back with no
   page breaks, the footer naming the boosters on each page (a run in sheet
   order); 9 cards a page on A4 or US Letter at exactly 63 × 88 mm at 300
