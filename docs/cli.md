@@ -59,10 +59,11 @@ with `picurl`s pointing at them. In the app: File ▸ Export Card Images.
 
 ```bash
 mtg-ai-set-creator print <set-dir> [<run>] [--paper a4|letter] [--bleed mm] [--gap mm] \
-  [--crop-marks | --no-crop-marks] [--backs] [--stale-ok] [--out file.pdf]
+  [--crop-marks | --no-crop-marks] [--backs] [--quality high|standard|draft] \
+  [--split-every n] [--stale-ok] [--out file.pdf]
 ```
 
-Writes a print run's PDF: its generated print as saved, in order, groups
+Writes a print run's PDF (or PDFs, split): its generated print as saved, in order, groups
 (boosters) one after another with no page breaks, 9 cards a page at 63 ×
 88 mm, by default to `<set>/export/print/<CODE>-<run>-<paper>.pdf`.
 `<run>` is a file stem in `print/` (`draft-night`); without it, the set's
@@ -77,10 +78,13 @@ too, unless `--stale-ok`. The flags override the run's `[print]` table:
 | `--gap mm` | Gap between cards, in millimetres |
 | `--crop-marks` / `--no-crop-marks` | Draw crop marks or not |
 | `--backs` | Add mirrored card-back pages for duplex printing (double-faced cards show their backs there) |
+| `--quality high\|standard\|draft` | 600, 300 or 200 dpi ([print-runs.md](print-runs.md#quality)); the run's `jpeg_quality`, if set, still applies |
+| `--split-every n` | A PDF per `n` boosters (`split_every`), or for runs without boosters per `n` pages (`split_pages`); 0: one PDF. Files get `-boosters-1-24` / `-pages-1-40` added to their names ([print-runs.md](print-runs.md#splitting)) |
 | `--stale-ok` | Print an out-of-date run as it is |
-| `--out file.pdf` | Where to write the PDF |
+| `--out file.pdf` | Where to write the PDF (split files: their ranges added to this name) |
 
-In the app: Print… (`⌘P`). Runs, kinds and the PDF:
+It prints each file written (pages, size), the total for a split job,
+and the time taken. In the app: Print… (`⌘P`). Runs, kinds and the PDF:
 [print-runs.md](print-runs.md).
 
 ## `run`
@@ -100,7 +104,7 @@ Print runs without a window ([print-runs.md](print-runs.md)):
 - `new`: writes `print/<name>.toml` (the name as a file name, made free)
   for `--kind` `play-booster`, `draft-booster`, `classic-booster`,
   `sealed`, `playset`, `pool` or `proxies`, with `--boosters` (default
-  24), `--players` (sealed) and `--seed` (default a new one), generates
+  24), `--players` (sealed, 1–999) and `--seed` (default a new one), generates
   it and checks it. In the app: File ▸ New Print Run….
 - `generate`: makes the generated print afresh from the recipe, as
   Generate/Regenerate does (hand edits are lost); `--reshuffle` writes a

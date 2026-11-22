@@ -83,7 +83,11 @@ note what's left of it.
   (only in the preview); one set of approximate wildcard odds for both
   wildcards; print sheets could split commons into two runs by colour
   (as C1/C2 sets do); a 2-up/4-up or poker-size option; CMYK or an ICC
-  profile for print shops.
+  profile for print shops; split files repeat the images they share (a
+  shared-resource format or one PDF with bookmarks per 24 boosters would
+  be smaller); an earlier split's files with other ranges stay in
+  `export/print/`; Print… with progress isn't covered by the offscreen
+  screenshots (its confirmation is a native dialog).
 - Art matching follow-ups: names whose key is empty (all non-ASCII) or
   that share a key match nothing better than a lint; `card art/` subfolders
   aren't matched; the Cockatrice database points at the main image only

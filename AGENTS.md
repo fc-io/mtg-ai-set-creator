@@ -57,7 +57,9 @@ The crates depend one way: `card` ← `card_render` ← `app`.
   63 × 88 mm with `pdf-writer`; the layout maths in `layout.rs`, tested in
   mm; what each place prints (backs included) in `places.rs`, which the
   Print Run tab (`card_tab/run_*.rs`) and the `print`/`run` CLIs count
-  with too. No GPUI. Docs: `docs/print-runs.md`.
+  with too; drawing each different card once per job at the run's
+  quality, with progress and cancel, in `render.rs`; splitting into
+  several PDFs in `split.rs`. No GPUI. Docs: `docs/print-runs.md`.
 - `crates/app`: the binary `mtg-ai-set-creator`.
   - Shell (docks, tabs, status bar, watcher, actions and keys):
     `workspace/` (`mod.rs` state and behaviour, `render.rs` drawing).

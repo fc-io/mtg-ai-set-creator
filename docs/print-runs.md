@@ -84,6 +84,10 @@ bleed_mm = 0               # 0–5
 crop_marks = true
 gap_mm = 0                 # 0–10
 backs = false              # a page of card backs (back.png) after each page
+quality = "standard"       # "high" (600 dpi), "standard" (300 dpi) or "draft" (200 dpi)
+jpeg_quality = 85          # 1–100; left out: 92 high, 85 standard, 80 draft
+split_every = 24           # booster runs: a PDF per 24 boosters; 0: one PDF
+split_pages = 0            # other runs: a PDF per this many pages; 0: one PDF
 
 [generated]
 recipe = "9f3c2a17"        # the recipe's hash when generated
@@ -207,10 +211,15 @@ At the end of every booster, marked `+land` / `+proxy`:
 
 Both layers are editable, in the tab or the TOML:
 
-- **Recipe**: the header's dropdowns (kind, boosters or copies, players,
-  foils, mythics, extras, order, seed with Reshuffle, print setup), or
-  `exclude`, `[counts]` and lists in the TOML. Changing it doesn't
-  regenerate.
+- **Recipe**: the header: the kind; its numbers as fields (boosters,
+  players and boosters each, playset copies and basic lands, proxies of
+  every card, pool counts M · R · U · C · S · lands), typed in with
+  − / + beside them (shift: ±10), Enter or leaving the field applies,
+  Esc puts the number back, and a number outside 1–999 (0–999 for pool
+  counts and basic lands) is refused with a note; the rest as dropdowns
+  (foils, mythics, extras, order, pool presets, seed with Reshuffle,
+  print setup); or `exclude`, `[counts]` and lists in the TOML. Changing
+  it doesn't regenerate.
 - **Generated print**: right-click a card for **Replace with…** (a picker,
   the same rarity first), **Add a Card to Booster N…**, its art versions,
   **Foil** and **Remove**; drag a card onto another to move it before or
@@ -248,8 +257,10 @@ Warnings, in the strip under the header (and from `run check`):
   Run… and Print….
 - **Toolbar**: List · Preview · TOML · History (`⌘E` goes List → Preview
   → TOML). The header: the run's name and totals (boosters, copies,
-  backs, pages, spare slots); the dropdowns; **Generate**/**Regenerate**;
-  **Print…**; the warnings strip.
+  backs, pages, spare slots); the number fields and dropdowns;
+  **Print setup** (quality, paper, bleed, gap, files, crop marks, backs)
+  with a summary beside it ("300 dpi · A4 · a PDF per 24 boosters");
+  **Generate**/**Regenerate**; **Print…**; the warnings strip.
 - **List**: what the recipe leaves out or changes, then the groups: one
   row per booster with its cards small, in order, Foil/Land/Proxy marks;
   click a row's label to collapse it.
@@ -269,15 +280,63 @@ keep the stack, and deal it into boosters by the footer. Footer per page:
 set, run, page n of m, the boosters on it and where those starting
 mid-page start ("boosters 2–3 (3 from card 6)"), paper. Layout (9-up,
 63 × 88 mm, centred), bleed, crop marks, backs pages (mirrored for duplex
-printing on the long edge), double-faced cards' backs (behind their
-fronts with back pages, else a card of their own after each copy) and
-image embedding (each card and art drawn once, ~600 dpi JPEG) are as
+printing on the long edge) and double-faced cards' backs (behind their
+fronts with back pages, else a card of their own after each copy) are as
 before.
+
+**Each different image is drawn once per print job and embedded once
+per file**: a card printed 40 times is one JPEG in the PDF, drawn 40
+times. So a PDF's size is about its different images (cards × art
+versions) times the size of one, plus a few kilobytes a page.
+
+### Quality
+
+`quality` sets the cards' pixels; their size on paper doesn't change
+(bleed and crop marks are laid out in millimetres, so they stay exact):
+
+| Quality | dpi | Card (no bleed) | JPEG | One card image | Draft night (24 boosters, 44 pages, 29 images) | 192-booster sealed (329 pages, 30 images) |
+| --- | --- | --- | --- | --- | --- | --- |
+| `high` | 600 | 1488 × 2078 | 92 | ~1.05 MB | 30.7 MB (0.70 MB/page), 5.9 s | 32.2 MB (0.10 MB/page), 6.1 s |
+| `standard` (default) | 300 | 744 × 1039 | 85 | ~0.26 MB | 7.5 MB (0.17 MB/page), 2.6 s | 8.4 MB (0.026 MB/page), 2.6 s |
+| `draft` | 200 | 496 × 693 | 80 | ~0.11 MB | 3.3 MB (0.08 MB/page), 2.6 s | 4.1 MB (0.012 MB/page), 2.6 s |
+
+Measured on the sample set (31 cards, Codex art), release build, Apple
+silicon, 2026-11-22. Per page depends on how often cards repeat; per
+image is what grows with a bigger set. 300 dpi is what most print shops
+and home printers ask for; `high` is for a shop that wants 600.
+`jpeg_quality` overrides the quality's JPEG setting. Runs without
+`quality` print at `standard`; before November 2026 every PDF was
+`high`.
+
+### Splitting
+
+`split_every = 24` (booster runs) writes one PDF per 24 boosters,
+`<code>-<run>-<paper>-boosters-1-24.pdf`, `…-boosters-25-48.pdf` and so
+on; `split_pages = 40` (other runs) one per 40 pages of fronts,
+`…-pages-1-40.pdf`. Each file starts on a fresh page (its last page may
+have spare slots), its footer's page numbers start again at 1, and the
+booster numbers stay the run's ("page 1 of 41 · booster 25"). A run that
+fits in one file, or 0, writes the usual single file. Each file embeds
+the images its own pages use; the job draws each image once for all of
+them. The 192-booster sealed run split every 24 is 8 files, 333 pages
+(4 more than unsplit, one part-page per file), 58.4 MB in 2.6 s at
+`standard` (each file embeds most of the set's 30 images: 6.9–7.7 MB).
+
+### Printing
+
+Print… says what will print, then which files it writes (a split job
+lists them), and draws and writes in the background: the status bar
+shows "Drawing 12/30 cards…" then "Printing 120/329 pages…" with
+**✕ Cancel print**, and the app stays usable. Files are written as
+`.pdf.tmp` and renamed at the end, so a cancelled or failed job leaves
+nothing behind. One PDF opens in Preview; a split job opens its folder
+(`export/print/`) in Finder. Files from an earlier split with other
+ranges stay in the folder until removed.
 
 ## CLI
 
 ```bash
-mtg-ai-set-creator print <set-dir> [<run>] [--paper …] [--bleed mm] [--gap mm] [--crop-marks|--no-crop-marks] [--backs] [--stale-ok] [--out file.pdf]
+mtg-ai-set-creator print <set-dir> [<run>] [--paper …] [--bleed mm] [--gap mm] [--crop-marks|--no-crop-marks] [--backs] [--quality high|standard|draft] [--split-every n] [--stale-ok] [--out file.pdf]
 mtg-ai-set-creator run <set-dir> list
 mtg-ai-set-creator run <set-dir> new <name> --kind <kind> [--boosters n] [--players n] [--seed n]
 mtg-ai-set-creator run <set-dir> generate [<run>] [--reshuffle] [--dry-run]
@@ -287,7 +346,8 @@ mtg-ai-set-creator run <set-dir> migrate
 
 `print` without `<run>` uses the only run, or lists them and fails; it
 prints the generated print as saved and refuses an out-of-date run unless
-`--stale-ok`. Details: [cli.md](cli.md#run).
+`--stale-ok`; `--split-every` splits by boosters (or pages, for other
+runs) and it says how long the job took. Details: [cli.md](cli.md#run).
 
 ## Migration
 

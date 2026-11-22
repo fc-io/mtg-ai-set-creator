@@ -844,15 +844,19 @@ is a recipe and the print generated from it (`print_run::generate`;
 boosters in `print_run::boosters`, print sheets in `print_run::sheets`).
 `print` (and Print…, `⌘P`, in the app) writes the generated print's
 copies in order, 9 to an A4 or US Letter page at 63 × 88 mm
-(`crates/print`), to `export/print/<code>-<run>-<paper>.pdf`. Each card
-and art is drawn once at 1488 × 2078 (about 600 dpi), given its bleed
+(`crates/print`), to `export/print/<code>-<run>-<paper>.pdf` (or one per
+`split_every` boosters, `split.rs`). Each card and art is drawn once per
+job at the run's quality (`render.rs`: 1488 × 2078 for `high`, 744 × 1039
+for `standard`, 496 × 693 for `draft`), on every core, given its bleed
 (edge pixels extended, rounded corners filled with the border colour) and
-embedded as a JPEG at quality 92 that every copy draws. To look at a page
+embedded once per file as a JPEG (quality 92, 85 or 80, or
+`jpeg_quality`) that every copy draws. `print::Job` carries the
+progress callback and cancel flag the app's status bar uses. To look at a page
 without opening Preview: `qlmanage -t -s 1800 -o /tmp out.pdf` (page 1 as
 a PNG).
 
 The Print Run tab is a card tab on a run file (`card_tab/run_*.rs`): its
-header's dropdowns change the recipe through `print_run::edit` (keeping
+header's number fields (`run_fields.rs`) and dropdowns change the recipe through `print_run::edit` (keeping
 comments, so it autosaves), Generate rewrites `[generated]`, and hand
 edits go through `print_run::hand` and mark it edited. The workspace
 (`workspace/print_runs.rs`) renames and removes cards in every run when

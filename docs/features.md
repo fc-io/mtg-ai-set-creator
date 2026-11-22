@@ -265,8 +265,10 @@ every subcommand in [cli.md](cli.md).
   same file, the same for the same seed; hand edits are kept until
   Regenerate ([print-runs.md](print-runs.md)).
 - The **Print Run tab** (a run in the tree's `print/` folder, File ▸ New
-  Print Run…, `⌘⇧R`, the overview's run list) has a header with the kind
-  and its numbers as dropdowns, Reshuffle, Print setup,
+  Print Run…, `⌘⇧R`, the overview's run list) has a header with the kind,
+  its numbers as fields to type in (boosters, players, copies, pool
+  counts; − / + beside them), its other choices as dropdowns, Reshuffle,
+  Print setup (quality, paper, bleed, gap, files, crop marks, backs),
   Generate/Regenerate and Print…, and a warnings strip: out of date (the
   recipe changed after generating), edited by hand, cards missing or
   unused, short boosters. **List** shows each booster's cards small;
@@ -278,8 +280,12 @@ every subcommand in [cli.md](cli.md).
 - Print… (`⌘P`) writes the run's print-ready PDF,
   `export/print/<code>-<run>-<paper>.pdf`: boosters back to back with no
   page breaks, the footer naming the boosters on each page; 9 cards a
-  page on A4 or US Letter at exactly 63 × 88 mm from 600 dpi renders,
-  with optional bleed, crop marks, gaps and mirrored card backs for
-  duplex; it opens in Preview ([print-runs.md](print-runs.md#the-pdf),
+  page on A4 or US Letter at exactly 63 × 88 mm at 300 dpi (600 or 200
+  with `quality`), each different card drawn and embedded once, with
+  optional bleed, crop marks, gaps and mirrored card backs for duplex.
+  Tournament-sized runs split into a PDF per N boosters
+  (`…-boosters-1-24.pdf`; 192 boosters, 333 pages: 2.6 s) and print in
+  the background with progress and Cancel in the status bar. One PDF
+  opens in Preview, a split job's folder in Finder ([print-runs.md](print-runs.md#the-pdf),
   [cli.md](cli.md#print)). Sets from before print runs have their
   `pickorder.toml` moved to `print/default.toml` on open.
