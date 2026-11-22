@@ -558,7 +558,7 @@ impl Workspace {
 
     /// Keeps the docks' and the card sidebar's widths in `session.toml`.
     pub(super) fn save_widths(&mut self, cx: &mut Context<Self>) {
-        self.widths.card_sidebar = f32::from(super::resize::sidebar_width(cx));
+        self.widths.card_sidebar = f32::from(super::resize::stored_sidebar_width(cx));
         self.save_session(cx);
     }
 }

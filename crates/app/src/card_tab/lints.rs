@@ -4,6 +4,7 @@
 //! file as it is, and is written like any edit; one may rename a file of
 //! the set first ([`card::lint::apply_rename`]).
 
+use crate::zoom::pt;
 use card::lint::{self, Fix, Lint, Severity};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -83,7 +84,7 @@ impl CardTab {
                             .flex()
                             .flex_row()
                             .gap_1p5()
-                            .child(div().flex_none().mt(px(4.)).size(px(7.)).rounded_full().bg(dot))
+                            .child(div().flex_none().mt(pt(4.)).size(pt(7.)).rounded_full().bg(dot))
                             .child(div().flex_1().min_w_0().text_color(colors.text).child(lint.message.clone())),
                     )
                     .child(
@@ -94,7 +95,7 @@ impl CardTab {
                             .items_center()
                             .gap_x_2()
                             .gap_y_0p5()
-                            .ml(px(13.))
+                            .ml(pt(13.))
                             .when_some(lint.fix.clone(), |el, fix| {
                                 let label = format!("Fix: {}", fix.label);
                                 el.child(
@@ -102,7 +103,7 @@ impl CardTab {
                                         .id(("lint-fix", ix))
                                         .px_1p5()
                                         .py_0p5()
-                                        .rounded(px(4.))
+                                        .rounded(pt(4.))
                                         .border_1()
                                         .border_color(colors.border)
                                         .bg(colors.element_background)
@@ -123,7 +124,7 @@ impl CardTab {
                                         .id(("lint-suggest", ix))
                                         .px_1p5()
                                         .py_0p5()
-                                        .rounded(px(4.))
+                                        .rounded(pt(4.))
                                         .border_1()
                                         .border_color(colors.border)
                                         .bg(colors.element_background)

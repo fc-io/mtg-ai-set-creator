@@ -18,7 +18,8 @@ pub const TEXT_UI_SIZE: Rems = rems(0.875);
 pub const TEXT_UI_SM_SIZE: Rems = rems(0.75);
 pub const UI_FONT_FAMILY: &str = "IBM Plex Sans";
 pub const BUFFER_FONT_FAMILY: &str = "Lilex";
-pub const BUFFER_FONT_SIZE: Pixels = px(14.);
+/// 14 pt at 100%; in rems, so it follows the zoom (`crate::zoom`).
+pub const BUFFER_FONT_SIZE: Rems = rems(0.875);
 pub const BUFFER_LINE_HEIGHT: f32 = 1.618;
 
 /// The One Dark colours the shell uses, named after Zed's theme keys.

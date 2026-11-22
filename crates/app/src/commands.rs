@@ -37,8 +37,6 @@ pub enum When {
     Always,
     /// The active tab is a card file.
     Card,
-    /// The active tab zooms: a card's preview or the print preview.
-    Zoomable,
     /// The set still has the older `cards/` or `art/` folder.
     LegacyFolders,
     /// Never in the palette: a menu item only (the palette itself).
@@ -49,7 +47,6 @@ pub enum When {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Scope {
     pub card: bool,
-    pub zoomable: bool,
     pub legacy_folders: bool,
 }
 
@@ -58,7 +55,6 @@ impl When {
         match self {
             When::Always => true,
             When::Card => scope.card,
-            When::Zoomable => scope.zoomable,
             When::LegacyFolders => scope.legacy_folders,
             When::MenuOnly => false,
         }
@@ -113,6 +109,8 @@ pub struct MenuState {
     pub sample_copy: bool,
     /// The active tab is a page of the set's lore (`docs/lore.md`).
     pub lore_page: bool,
+    /// The window's zoom in percent (`crate::zoom`; 0 before it is known).
+    pub zoom: u32,
 }
 
 impl MenuState {
@@ -305,7 +303,12 @@ impl Command {
                 let user = state.github_user.as_deref().unwrap_or_default();
                 let label =
                     if user.is_empty() { label.replace(" ({user})", "") } else { label.replace("{user}", user) };
+                let zoom = match state.zoom {
+                    0 | 100 => String::new(),
+                    zoom => format!(" ({zoom}%)"),
+                };
                 label
+                    .replace(" ({zoom})", &zoom)
                     .replace("{app}", crate::APP_NAME)
                     .replace("{side}", if state.card.shows_back { "Front" } else { "Back" })
             }
@@ -463,9 +466,9 @@ pub static COMMANDS: &[Command] = &[
     command("Agent: Focus Input", When::Always, || Box::new(FocusAgent)).menu(ViewMenu, 120).label("Focus Agent"),
     // View
     command("View: Command Palette…", When::MenuOnly, || Box::new(ToggleCommandPalette)).menu(ViewMenu, 10),
-    command("View: Zoom In", When::Zoomable, || Box::new(ZoomIn)).menu(ViewMenu, 70),
-    command("View: Zoom Out", When::Zoomable, || Box::new(ZoomOut)).menu(ViewMenu, 80),
-    command("View: Actual Size", When::Zoomable, || Box::new(ResetZoom)).menu(ViewMenu, 90),
+    command("View: Zoom In", When::Always, || Box::new(ZoomIn)).menu(ViewMenu, 70),
+    command("View: Zoom Out", When::Always, || Box::new(ZoomOut)).menu(ViewMenu, 80),
+    command("View: Actual Size", When::Always, || Box::new(ResetZoom)).menu(ViewMenu, 90).label("Actual Size ({zoom})"),
     command("View: Toggle Card Sidebar", When::Card, || Box::new(ToggleCardSidebar)).menu(ViewMenu, 50),
     command("View: Flip Card (front / back)", When::Card, || Box::new(FlipCard))
         .menu(CardMenu, 50)

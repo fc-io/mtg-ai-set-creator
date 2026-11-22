@@ -5,6 +5,7 @@
 //! card offers Replace with…, its art versions, Foil and Remove
 //! ([`copy_menu`], the Preview's too); a click opens the card.
 
+use crate::zoom::pt;
 use card::print_run::{Extra, ProxyCards};
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -76,11 +77,11 @@ pub(super) fn tag(label: impl Into<SharedString>, right: bool, cx: &App) -> Div 
     let colors = theme::colors(cx);
     div()
         .absolute()
-        .top(px(-9.))
-        .when(right, |el| el.right(px(6.)))
-        .when(!right, |el| el.left(px(6.)))
+        .top(pt(-9.))
+        .when(right, |el| el.right(pt(6.)))
+        .when(!right, |el| el.left(pt(6.)))
         .px_1p5()
-        .rounded(px(4.))
+        .rounded(pt(4.))
         .bg(colors.editor_background.opacity(0.85))
         .border_1()
         .border_color(if right { colors.border } else { colors.border_focused })
@@ -196,7 +197,7 @@ impl CardTab {
                         &plan_card.card,
                         &set,
                         &root,
-                        THUMB_WIDTH,
+                        crate::zoom::scaled(THUMB_WIDTH, cx),
                         art,
                         0,
                         slot,
@@ -217,12 +218,12 @@ impl CardTab {
                             el.child(
                                 div()
                                     .absolute()
-                                    .bottom(px(2.))
-                                    .left(px(2.))
+                                    .bottom(pt(2.))
+                                    .left(pt(2.))
                                     .px_1()
-                                    .rounded(px(3.))
+                                    .rounded(pt(3.))
                                     .bg(colors.editor_background.opacity(0.85))
-                                    .text_size(px(9.))
+                                    .text_size(pt(9.))
                                     .text_color(colors.text)
                                     .child(marks),
                             )
@@ -267,13 +268,13 @@ impl CardTab {
                         }
                         cx.notify();
                     }))
-                    .child(div().w(px(12.)).text_color(colors.text_placeholder).child(if open { "▾" } else { "▸" }))
+                    .child(div().w(pt(12.)).text_color(colors.text_placeholder).child(if open { "▾" } else { "▸" }))
                     .child(
                         div().text_size(theme::TEXT_UI_SIZE).font_weight(FontWeight::SEMIBOLD).child(label.to_string()),
                     )
                     .child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_muted).child(count)),
             )
-            .when(open, |el| el.child(div().flex().flex_row().flex_wrap().gap_1().pl(px(20.)).children(thumbs)))
+            .when(open, |el| el.child(div().flex().flex_row().flex_wrap().gap_1().pl(pt(20.)).children(thumbs)))
             .into_any_element()
     }
 }

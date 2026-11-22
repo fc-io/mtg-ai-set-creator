@@ -5,6 +5,7 @@
 //! the set, drawn with [`crate::live_image::file_img`] so they follow the
 //! file.
 
+use crate::zoom::pt;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
@@ -46,7 +47,7 @@ impl CardTab {
             .bg(colors.editor_background)
             .child(
                 div()
-                    .max_w(px(MAX_WIDTH))
+                    .max_w(pt(MAX_WIDTH))
                     .px_8()
                     .py_6()
                     .flex()
@@ -84,8 +85,8 @@ impl CardTab {
                 .flex()
                 .flex_row()
                 .gap_2()
-                .pl(px(4. + *depth as f32 * 20.))
-                .child(div().flex_none().min_w(px(14.)).text_color(colors.text_muted).child(match number {
+                .pl(pt(4. + *depth as f32 * 20.))
+                .child(div().flex_none().min_w(pt(14.)).text_color(colors.text_muted).child(match number {
                     Some(n) => format!("{n}."),
                     None if *depth == 0 => "•".into(),
                     None => "◦".into(),
@@ -103,7 +104,7 @@ impl CardTab {
             Block::Rule => div().h(px(1.)).my_2().bg(colors.border_variant).into_any_element(),
             Block::Code(code) => div()
                 .p_3()
-                .rounded(px(6.))
+                .rounded(pt(6.))
                 .bg(colors.element_background)
                 .font_family(theme::BUFFER_FONT_FAMILY)
                 .text_size(rems(0.8125))
@@ -117,7 +118,7 @@ impl CardTab {
                     .gap_1()
                     .child({
                         let (width, height) = image_size(&path);
-                        crate::live_image::file_img(path, cx).w(px(width)).h(px(height))
+                        crate::live_image::file_img(path, cx).w(pt(width)).h(pt(height))
                     })
                     .when(!alt.is_empty(), |el| {
                         el.child(

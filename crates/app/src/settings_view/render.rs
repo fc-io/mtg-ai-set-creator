@@ -2,6 +2,7 @@
 //! its help on the left and its control on the right, and a note under
 //! any value an environment variable overrides.
 
+use crate::zoom::pt;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::Input;
 use gpui_kit::component::menu::DropdownMenu as _;
@@ -65,7 +66,7 @@ impl SettingsView {
                     .items_center()
                     .justify_end()
                     .gap_2()
-                    .w(px(340.))
+                    .w(pt(340.))
                     .flex_none()
                     .children(reset)
                     .child(control),
@@ -126,12 +127,12 @@ impl SettingsView {
                     .items_center()
                     .gap_2()
                     .child(step("−", n.saturating_sub(1).max(min), cx))
-                    .child(div().w(px(32.)).text_center().text_size(theme::TEXT_UI_SIZE).child(n.to_string()))
+                    .child(div().w(pt(32.)).text_center().text_size(theme::TEXT_UI_SIZE).child(n.to_string()))
                     .child(step("+", (n + 1).min(max), cx))
                     .into_any_element()
             }
             Kind::Text | Kind::Path => match self.input(key) {
-                Some(input) => div().w(px(260.)).child(Input::new(input).small()).into_any_element(),
+                Some(input) => div().w(pt(260.)).child(Input::new(input).small()).into_any_element(),
                 None => div().into_any_element(),
             },
         }
@@ -265,9 +266,9 @@ impl SettingsView {
                     .items_center()
                     .justify_end()
                     .gap_2()
-                    .w(px(340.))
+                    .w(pt(340.))
                     .flex_none()
-                    .children(input.map(|input| div().w(px(170.)).child(Input::new(&input).small())))
+                    .children(input.map(|input| div().w(pt(170.)).child(Input::new(&input).small())))
                     .child(
                         Button::new(SharedString::from(format!("save-{}", secret.env())))
                             .label(if stored { "Replace" } else { "Save" })
@@ -332,7 +333,7 @@ impl Render for SettingsView {
             div()
                 .flex()
                 .flex_col()
-                .max_w(px(820.))
+                .max_w(pt(820.))
                 .mx_auto()
                 .px_8()
                 .py_6()

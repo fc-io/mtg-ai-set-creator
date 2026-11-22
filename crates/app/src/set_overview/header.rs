@@ -4,6 +4,7 @@
 //! curve and creatures at common, each with an over/under mark. The goals
 //! are read-only here.
 
+use crate::zoom::pt;
 use card::Rarity;
 use card::design::{self, TARGET_RARITIES};
 use card::lint::Severity;
@@ -36,7 +37,7 @@ pub(super) fn group_color(group: ColorGroup) -> Hsla {
 
 /// A colour group's dot, rimmed so dark ones show on dark panels.
 pub(super) fn group_dot(group: ColorGroup) -> Div {
-    div().flex_none().size(px(9.)).rounded_full().bg(group_color(group)).border_1().border_color(hsla(0., 0., 1., 0.35))
+    div().flex_none().size(pt(9.)).rounded_full().bg(group_color(group)).border_1().border_color(hsla(0., 0., 1., 0.35))
 }
 
 pub(super) fn rarity_label(rarity: Rarity) -> &'static str {
@@ -79,7 +80,7 @@ pub(super) fn mark(actual: u32, target: u32) -> Div {
         std::cmp::Ordering::Equal => ("✓".to_string(), ON),
         std::cmp::Ordering::Greater => (format!("▲{}", actual - target), OVER),
     };
-    div().w(px(34.)).text_size(theme::TEXT_UI_SM_SIZE).text_color(hex(color)).child(text)
+    div().w(pt(34.)).text_size(theme::TEXT_UI_SM_SIZE).text_color(hex(color)).child(text)
 }
 
 /// A labelled block of the stats row.
@@ -89,7 +90,7 @@ pub(super) fn stat_block(title: impl Into<SharedString>, colors: &theme::ThemeCo
         .flex_col()
         .gap_1p5()
         .p_3()
-        .rounded(px(6.))
+        .rounded(pt(6.))
         .bg(colors.panel_background)
         .border_1()
         .border_color(colors.border_variant)
@@ -105,8 +106,8 @@ fn target_row(dot: Div, label: &'static str, actual: u32, goal: Div, target: u32
         .gap_1p5()
         .text_size(theme::TEXT_UI_SM_SIZE)
         .child(dot)
-        .child(div().w(px(72.)).text_color(colors.text_muted).child(label))
-        .child(div().w(px(22.)).flex().justify_end().child(actual.to_string()))
+        .child(div().w(pt(72.)).text_color(colors.text_muted).child(label))
+        .child(div().w(pt(22.)).flex().justify_end().child(actual.to_string()))
         .child(div().text_color(colors.text_placeholder).child("/"))
         .child(goal)
         .child(mark(actual, target))
@@ -127,7 +128,7 @@ impl SetOverview {
                 .id(id)
                 .px_2()
                 .py_0p5()
-                .rounded(px(4.))
+                .rounded(pt(4.))
                 .border_1()
                 .border_color(colors.border)
                 .bg(colors.element_background)
@@ -147,7 +148,7 @@ impl SetOverview {
                     .flex_row()
                     .items_end()
                     .gap_1()
-                    .child(div().text_size(px(28.)).font_weight(FontWeight::SEMIBOLD).child(counted.to_string()))
+                    .child(div().text_size(pt(28.)).font_weight(FontWeight::SEMIBOLD).child(counted.to_string()))
                     .child(div().pb_1().text_color(colors.text_placeholder).child(format!("/ {}", targets.size)))
                     .child(div().pb_1().child(mark(counted, targets.size))),
             )
@@ -162,7 +163,7 @@ impl SetOverview {
             .when(!report.has_targets, |el| {
                 el.child(
                     div()
-                        .max_w(px(120.))
+                        .max_w(pt(120.))
                         .text_size(theme::TEXT_UI_SM_SIZE)
                         .text_color(colors.text_placeholder)
                         .child("No [targets] in set.toml: defaults"),
@@ -176,7 +177,7 @@ impl SetOverview {
                 let goal = targets.rarities[ix];
                 let edit = goal_value(goal, goals.explicit_rarity(ix), &colors);
                 target_row(
-                    div().flex_none().size(px(9.)).rounded_full().bg(rarity_dot(*rarity)),
+                    div().flex_none().size(pt(9.)).rounded_full().bg(rarity_dot(*rarity)),
                     rarity_label(*rarity),
                     report.rarities[ix],
                     edit,
@@ -196,9 +197,9 @@ impl SetOverview {
         let color_bar = div()
             .flex()
             .flex_row()
-            .w(px(200.))
-            .h(px(10.))
-            .rounded(px(3.))
+            .w(pt(200.))
+            .h(pt(10.))
+            .rounded(pt(3.))
             .overflow_hidden()
             .bg(colors.element_background)
             .children(
@@ -227,7 +228,7 @@ impl SetOverview {
         // goal a tick across the bar and its number under the column.
         let curve_data = report.curve;
         let tallest = curve_data.iter().zip(targets.curve).map(|(n, g)| (*n).max(g)).max().unwrap_or(0).max(1) as f32;
-        let bar_height = |n: u32| px(2. + 48. * n as f32 / tallest);
+        let bar_height = |n: u32| pt(2. + 48. * n as f32 / tallest);
         let explicit_curve = goals.explicit_curve();
         let curve_columns: Vec<Div> = curve_data
             .iter()
@@ -245,25 +246,25 @@ impl SetOverview {
                     .flex_col()
                     .items_center()
                     .gap_0p5()
-                    .w(px(26.))
+                    .w(pt(26.))
                     .text_size(theme::TEXT_UI_SM_SIZE)
                     .child(div().text_color(colors.text_muted).child(n.to_string()))
                     .child(
                         div()
                             .relative()
-                            .w(px(16.))
-                            .h(px(50.))
+                            .w(pt(16.))
+                            .h(pt(50.))
                             .flex()
                             .flex_col()
                             .justify_end()
-                            .child(div().w_full().h(bar_height(n)).rounded_t(px(2.)).bg(hex(tint).opacity(0.75)))
+                            .child(div().w_full().h(bar_height(n)).rounded_t(pt(2.)).bg(hex(tint).opacity(0.75)))
                             .child(
                                 div()
                                     .absolute()
-                                    .left(px(-3.))
-                                    .w(px(22.))
-                                    .h(px(2.))
-                                    .bottom(bar_height(goal) - px(1.))
+                                    .left(pt(-3.))
+                                    .w(pt(22.))
+                                    .h(pt(2.))
+                                    .bottom(pt(1. + 48. * goal as f32 / tallest))
                                     .bg(colors.text),
                             ),
                     )
@@ -282,13 +283,13 @@ impl SetOverview {
             .child(
                 div()
                     .relative()
-                    .w(px(150.))
-                    .h(px(10.))
-                    .rounded(px(3.))
+                    .w(pt(150.))
+                    .h(pt(10.))
+                    .rounded(pt(3.))
                     .overflow_hidden()
                     .bg(colors.element_background)
                     .child(div().h_full().w(relative(share)).bg(hex(0x3f9a57)))
-                    .child(div().absolute().top_0().bottom_0().left(relative(target_share)).w(px(2.)).bg(colors.text)),
+                    .child(div().absolute().top_0().bottom_0().left(relative(target_share)).w(pt(2.)).bg(colors.text)),
             )
             .child(
                 div()
@@ -326,7 +327,7 @@ impl SetOverview {
                     .child(
                         div()
                             .pr_2()
-                            .text_size(px(22.))
+                            .text_size(pt(22.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(colors.text)
                             .child(name),
@@ -335,7 +336,7 @@ impl SetOverview {
                         el.child(
                             div()
                                 .px_1p5()
-                                .rounded(px(4.))
+                                .rounded(pt(4.))
                                 .bg(colors.element_background)
                                 .text_size(theme::TEXT_UI_SM_SIZE)
                                 .text_color(colors.text_muted)

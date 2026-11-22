@@ -6,6 +6,7 @@
 //! and draws it [`PREVIEW_DELAY`] after the last keystroke (`card_image`
 //! keeps the last image until the new one is ready).
 
+use crate::zoom::pt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -126,8 +127,6 @@ pub struct CardTab {
     add_target: usize,
     /// The Print Run tab's Preview: hover and drag ([`run_preview`]).
     sheet: run_preview::SheetState,
-    /// The print preview's zoom ([`sheet_zoom`]).
-    sheet_zoom: sheet_zoom::SheetZoom,
     /// The file's versions in the set's history ([`history_view`]).
     history: history_view::HistoryState,
     /// A card's linked lore pages, a lore page's referencing cards ([`lore`]).
@@ -176,7 +175,6 @@ impl CardTab {
         // Markdown opens on its Preview, unless there is nothing to show yet.
         let is_markdown = path.extension().is_some_and(|ext| ext == "md" || ext == "markdown");
         let preview = is_card || (is_markdown && !text.trim().is_empty());
-        let sheet_zoom = sheet_zoom::recall(&path, cx);
         let mut tab = Self {
             path,
             project,
@@ -201,7 +199,6 @@ impl CardTab {
             collapsed: Default::default(),
             add_target: 0,
             sheet: Default::default(),
-            sheet_zoom,
             history: Default::default(),
             lore: Default::default(),
             disk_text: text.clone(),
@@ -562,36 +559,9 @@ impl CardTab {
         self.card.as_ref()?.face(self.sidebar_face())
     }
 
-    /// Whether the view zooms: a card's preview or the print preview.
-    pub fn zooms(&self) -> bool {
-        match self.view {
-            CardView::Preview => self.is_card(),
-            CardView::Sheet => true,
-            CardView::Toml | CardView::History | CardView::Configure => false,
-        }
-    }
-
-    /// The card preview's zoom (shared by every card tab).
-    pub fn zoom(&self, cx: &App) -> f32 {
-        zoom::get(cx)
-    }
-
-    /// Changes the card preview's zoom to `factor`.
-    pub fn set_zoom(&mut self, factor: f32, cx: &mut Context<Self>) {
-        zoom::set(factor, cx);
-        cx.notify();
-    }
-
-    /// Changes the print preview's zoom, remembered for the file.
-    pub fn set_sheet_zoom(&mut self, zoom: sheet_zoom::SheetZoom, cx: &mut Context<Self>) {
-        self.sheet_zoom = zoom;
-        sheet_zoom::remember(&self.path, zoom, cx);
-        cx.notify();
-    }
-
     fn render_preview(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme::colors(cx);
-        let (width, _) = self.preview_width(cx);
+        let width = self.preview_width(cx);
         let (set, root) = {
             let project = self.project.read(cx);
             (project.set.clone(), project.root.clone())
@@ -669,7 +639,7 @@ impl CardTab {
                     .flex_none()
                     .px_2()
                     .py(px(1.))
-                    .rounded(px(4.))
+                    .rounded(pt(4.))
                     .border_1()
                     .border_color(colors.border)
                     .bg(colors.element_background)
@@ -735,7 +705,7 @@ impl Render for CardTab {
                         }
                         let wanted = f32::from(event.bounds.right() - event.event.position.x);
                         let room = f32::from(event.bounds.size.width);
-                        resize::set_sidebar_width(resize::clamp_width(wanted, room, 0.), cx);
+                        resize::set_shown_sidebar_width(resize::clamp_width(wanted, room, 0.), cx);
                         window.refresh();
                     }))
                     .child(div().flex_1().min_w_0().h_full().child(content))

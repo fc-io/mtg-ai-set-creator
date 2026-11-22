@@ -2,6 +2,7 @@
 //! two ways out, a card per file (its sentence, its choices), and a note
 //! for people who'd rather merge with their own tools.
 
+use crate::zoom::pt;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::Textarea;
 use gpui_kit::component::{Disableable as _, Sizable as _};
@@ -41,7 +42,7 @@ fn value_box(text: String, color: u32, cx: &App) -> Div {
         .min_w_0()
         .px_2()
         .py_1()
-        .rounded(px(4.))
+        .rounded(pt(4.))
         .border_l_2()
         .border_color(rgb(color))
         .bg(colors.element_background)
@@ -83,7 +84,7 @@ impl ResolveView {
                     .child(
                         row().child(div().flex_1().text_color(colors.text).child(change.path.label())).child(
                             small(format!("was: {}", show(change.base.as_ref())), colors.text_placeholder)
-                                .max_w(px(320.))
+                                .max_w(pt(320.))
                                 .overflow_hidden()
                                 .whitespace_nowrap()
                                 .text_ellipsis(),
@@ -153,11 +154,11 @@ impl ResolveView {
         let picture = |path: &Option<std::path::PathBuf>, label: String, color: u32, cx: &App| {
             div().flex().flex_col().gap_1().child(small(label, rgb(color).into())).child(match path {
                 Some(path) => crate::live_image::file_img(path.clone(), cx)
-                    .w(px(220.))
-                    .h(px(160.))
+                    .w(pt(220.))
+                    .h(pt(160.))
                     .object_fit(ObjectFit::Contain)
                     .into_any_element(),
-                None => div().w(px(220.)).h(px(160.)).bg(colors.element_background).into_any_element(),
+                None => div().w(pt(220.)).h(pt(160.)).bg(colors.element_background).into_any_element(),
             })
         };
         row().items_start().gap_4().child(picture(&file.images.0, "Yours".into(), MINE, cx)).child(picture(
@@ -230,7 +231,7 @@ impl ResolveView {
                     .flex_col()
                     .gap_1()
                     .p_2()
-                    .rounded(px(6.))
+                    .rounded(pt(6.))
                     .border_1()
                     .border_color(colors.text_accent)
                     .child(small("✦ The AI's merge: check it, edit it if you like, then accept", colors.text_accent))
@@ -278,7 +279,7 @@ impl ResolveView {
             .flex_col()
             .gap_2()
             .p_3()
-            .rounded(px(8.))
+            .rounded(pt(8.))
             .border_1()
             .border_color(if resolved { colors.border_variant } else { rgb(WARN).into() })
             .bg(colors.panel_background)
@@ -329,7 +330,7 @@ impl Render for ResolveView {
                 .flex()
                 .flex_col()
                 .gap_3()
-                .max_w(px(900.))
+                .max_w(pt(900.))
                 .mx_auto()
                 .px_8()
                 .py_6()

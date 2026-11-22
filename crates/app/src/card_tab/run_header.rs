@@ -8,6 +8,7 @@
 //! cards, shortfalls, leftovers, short boosters, bad values) and, for a
 //! run, the booster files that use it.
 
+use crate::zoom::pt;
 use card::print_run::Warning;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::Sizable as _;
@@ -78,7 +79,7 @@ impl CardTab {
                     .flex_wrap()
                     .items_center()
                     .gap_2()
-                    .child(div().pr_1().text_size(px(18.)).font_weight(FontWeight::SEMIBOLD).child(name))
+                    .child(div().pr_1().text_size(pt(18.)).font_weight(FontWeight::SEMIBOLD).child(name))
                     .child(
                         Button::new("run-configure")
                             .icon(IconName::Cog)

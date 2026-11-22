@@ -5,6 +5,7 @@
 //! The workspace loads the commits ([`HistoryTimeline::set_commits`]),
 //! more on "Show more" ([`TimelineEvent::More`]).
 
+use crate::zoom::pt;
 use std::path::PathBuf;
 
 use card::history::Commit;
@@ -78,7 +79,7 @@ impl Render for HistoryTimeline {
                     div()
                         .id(SharedString::from(format!("{}-{file}", entry.id)))
                         .px_1p5()
-                        .rounded(px(4.))
+                        .rounded(pt(4.))
                         .bg(colors.element_background)
                         .text_size(theme::TEXT_UI_SM_SIZE)
                         .text_color(color)
@@ -142,7 +143,7 @@ impl Render for HistoryTimeline {
                     .flex_row()
                     .items_center()
                     .gap_3()
-                    .h(px(32.))
+                    .h(pt(32.))
                     .px_3()
                     .border_b_1()
                     .border_color(colors.border_variant)

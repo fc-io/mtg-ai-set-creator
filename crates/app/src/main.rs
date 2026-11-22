@@ -47,6 +47,7 @@ mod settings;
 mod settings_view;
 mod theme;
 mod workspace;
+mod zoom;
 
 use gpui_kit::*;
 use std::path::PathBuf;
@@ -167,6 +168,7 @@ fn main() {
         theme::init(cx);
         live_image::init(cx);
         settings::watch::init(cx);
+        zoom::init(cx);
         github::account::refresh(cx);
         card_image::init(cx);
         card_tab::overlay::init(cx);

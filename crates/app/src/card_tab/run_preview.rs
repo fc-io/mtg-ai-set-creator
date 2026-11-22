@@ -6,7 +6,7 @@
 //! "Booster 3" label, consecutive boosters alternate a faint tint, and a
 //! line marks where one ends mid-page; the page label names the boosters
 //! on it. With back pages (`backs` and a `back.png`) each page is followed
-//! by its back page, mirrored as it prints. Zoom: [`super::sheet_zoom`]
+//! by its back page, mirrored as it prints. Size: [`super::sheet_zoom`]
 //! (a page across the pane by default, cards at least 240 pt); pages sit
 //! as many to a row as fit, and the pages scroll both ways under the
 //! header.
@@ -16,6 +16,7 @@
 //! card onto another moves it before or after that one, between boosters
 //! too. Every change is a hand edit of the generated print.
 
+use crate::zoom::pt;
 use gpui_kit::component::menu::ContextMenuExt as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -68,7 +69,7 @@ impl Render for DraggedCopy {
         div()
             .px_2()
             .py_1()
-            .rounded(px(4.))
+            .rounded(pt(4.))
             .bg(colors.element_background)
             .border_1()
             .border_color(colors.border_focused)
@@ -101,9 +102,10 @@ impl CardTab {
         let places = state.places();
         let duplex = state.duplex();
         let print = &state.run.print;
-        let width = self.sheet_width();
+        let width = self.sheet_width(cx);
         let height = width * (layout::CARD_H / layout::CARD_W);
-        let gap = (width * (print.gap_mm / layout::CARD_W)).max(MIN_GAP);
+        let zoom = crate::zoom::get(cx);
+        let gap = (width * (print.gap_mm / layout::CARD_W)).max(MIN_GAP * zoom);
         let page_count = print::places::page_count(places.len(), duplex);
         let paper = print.paper.label();
         let drop = if cx.has_active_drag() { self.sheet.drop } else { None };
@@ -175,13 +177,13 @@ impl CardTab {
         let generated = state.run.generated.is_some();
         // As many pages to a row as fit across; a page wider than the pane scrolls sideways.
         let page_width = width * COLUMNS as f32 + gap * COLUMNS as f32;
-        let room = self.body().map_or(page_width, |room| room.width - SIDE * 2.);
-        let across = super::sheet_zoom::pages_across(room, page_width, PAGE_GAP);
+        let room = self.body().map_or(page_width, |room| room.width - SIDE * zoom * 2.);
+        let across = super::sheet_zoom::pages_across(room, page_width, PAGE_GAP * zoom);
         let mut page_views = page_views.into_iter().peekable();
         let mut rows: Vec<AnyElement> = Vec::new();
         while page_views.peek().is_some() {
             let row: Vec<AnyElement> = page_views.by_ref().take(across).collect();
-            rows.push(div().flex().flex_row().flex_none().gap(PAGE_GAP).children(row).into_any_element());
+            rows.push(div().flex().flex_row().flex_none().gap(PAGE_GAP * zoom).children(row).into_any_element());
         }
         let pages =
             div().id("run-preview-pages").flex_1().min_h_0().flex().flex_col().items_start().overflow_scroll().child(
@@ -192,7 +194,7 @@ impl CardTab {
                     .flex_col()
                     .items_center()
                     .gap_y_8()
-                    .px(SIDE)
+                    .px(SIDE * zoom)
                     .pt_2()
                     .pb_8()
                     .when(rows.is_empty(), |el| {
@@ -219,7 +221,7 @@ impl CardTab {
                 }
                 cx.notify();
             }))
-            .child(div().id("run-preview-header").flex_none().max_h(px(320.)).overflow_y_scroll().child(header))
+            .child(div().id("run-preview-header").flex_none().max_h(pt(320.)).overflow_y_scroll().child(header))
             .child(pages)
             .into_any_element()
     }
@@ -307,10 +309,10 @@ impl CardTab {
         let bar = |right: bool| {
             div()
                 .absolute()
-                .top(px(-4.))
-                .bottom(px(-4.))
-                .w(px(4.))
-                .rounded(px(2.))
+                .top(pt(-4.))
+                .bottom(pt(-4.))
+                .w(pt(4.))
+                .rounded(pt(2.))
                 .bg(colors.border_focused)
                 .when(right, |el| el.right(-(gap / 2.) - px(2.)))
                 .when(!right, |el| el.left(-(gap / 2.) - px(2.)))
@@ -333,7 +335,7 @@ impl CardTab {
                         .top(-(gap / 2.))
                         .bottom(-(gap / 2.))
                         .left(-(gap / 2.) - px(1.))
-                        .w(px(2.))
+                        .w(pt(2.))
                         .bg(colors.text_muted.opacity(0.7)),
                 )
             })
@@ -344,7 +346,7 @@ impl CardTab {
                         .left(-(gap / 2.))
                         .right(-(gap / 2.))
                         .top(-(gap / 2.) - px(1.))
-                        .h(px(2.))
+                        .h(pt(2.))
                         .bg(colors.text_muted.opacity(0.7)),
                 )
             })

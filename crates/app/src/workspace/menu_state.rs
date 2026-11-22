@@ -35,11 +35,7 @@ impl Workspace {
         let card = tab.is_some_and(|tab| tab.is_card());
         let account = crate::github::account::get(cx);
         MenuState {
-            scope: Scope {
-                card,
-                zoomable: tab.is_some_and(|tab| tab.zooms()),
-                legacy_folders: self.menu_facts.legacy_folders,
-            },
+            scope: Scope { card, legacy_folders: self.menu_facts.legacy_folders },
             card: tab.filter(|_| card).map(|tab| tab.menu_facts()).unwrap_or_default(),
             github_user: account.signed_in.then(|| account.user.map(|user| user.login).unwrap_or_default()),
             remote: self.sync.remote.clone(),
@@ -47,6 +43,7 @@ impl Workspace {
             has_runs: self.menu_facts.has_runs,
             sample_copy: self.menu_facts.sample_copy,
             lore_page: tab.is_some_and(|tab| card::lore::is_page(&self.root(cx), tab.path())),
+            zoom: crate::zoom::percent(cx),
         }
     }
 

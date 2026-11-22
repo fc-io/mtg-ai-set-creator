@@ -18,6 +18,7 @@ mod grid;
 mod header;
 mod panels;
 
+use crate::zoom::pt;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -324,10 +325,10 @@ fn lint_badge(lints: &[Lint], colors: &theme::ThemeColors) -> Option<Div> {
     Some(
         div()
             .absolute()
-            .top(px(-2.))
-            .right(px(-2.))
-            .min_w(px(20.))
-            .h(px(20.))
+            .top(pt(-2.))
+            .right(pt(-2.))
+            .min_w(pt(20.))
+            .h(pt(20.))
             .px_1()
             .flex()
             .items_center()

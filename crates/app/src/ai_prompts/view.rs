@@ -4,6 +4,7 @@
 //! fixed text (selectable, with Copy) and, on request, the whole prompt
 //! assembled for the open set and card, without sending anything.
 
+use crate::zoom::pt;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -98,8 +99,8 @@ fn button(id: impl Into<ElementId>, label: impl Into<SharedString>, cx: &App) ->
         .id(id.into())
         .flex_none()
         .px_2()
-        .py(px(2.))
-        .rounded(px(4.))
+        .py(pt(2.))
+        .rounded(pt(4.))
         .border_1()
         .border_color(colors.border)
         .bg(colors.element_background)
@@ -118,7 +119,7 @@ fn text_block(id: impl Into<ElementId>, text: &str, cx: &App) -> Div {
     div()
         .w_full()
         .p_2()
-        .rounded(px(4.))
+        .rounded(pt(4.))
         .border_1()
         .border_color(colors.border_variant)
         .bg(colors.element_background)
@@ -271,7 +272,7 @@ impl Render for AiPromptsView {
                     .flex_row()
                     .items_center()
                     .gap_3()
-                    .h(px(32.))
+                    .h(pt(32.))
                     .px_3()
                     .border_b_1()
                     .border_color(colors.border_variant)

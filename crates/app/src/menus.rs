@@ -249,7 +249,7 @@ mod tests {
         fresh[7] = false; // loyalty
         fresh[8] = false; // defense
         MenuState {
-            scope: Scope { card: true, zoomable: true, legacy_folders: false },
+            scope: Scope { card: true, legacy_folders: false },
             card: CardFacts { has_back: false, shows_back: false, missing_fields: false, fresh },
             has_runs: true,
             ..MenuState::default()
@@ -404,9 +404,11 @@ Help
         assert!(!other.contains("\nCard\n"), "{other}");
         // The View menu's card items stay, greyed out.
         let view = menu(&other, "View");
-        for item in ["(Toggle Preview / TOML)", "(Toggle Card Sidebar)", "(Zoom In)", "(Actual Size)"] {
+        for item in ["(Toggle Preview / TOML)", "(Toggle Card Sidebar)"] {
             assert!(view.contains(item), "{item} in {view}");
         }
+        // The zoom is the window's: on every tab.
+        assert!(view.contains("\nZoom In\n"), "{view}");
         assert!(menu(&card, "View").contains("\nToggle Preview / TOML\n"));
     }
 

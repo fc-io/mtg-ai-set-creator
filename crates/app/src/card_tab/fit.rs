@@ -1,6 +1,6 @@
 //! Fitting the card tab to its pane: the tab measures its body each frame
 //! ([`CardTab::measure`]), and in a narrow pane the preview's card and the
-//! print preview's pages shrink to fit ([`zoom::shown`]), the sidebar hides
+//! print preview's pages fit the pane ([`zoom::shown`]), the sidebar hides
 //! itself ([`CardTab::shows_sidebar`]) and the toolbar folds up
 //! ([`ToolbarFit`]).
 
@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use gpui_kit::*;
 
-use super::{CardTab, CardView, run_preview, sidebar, zoom};
+use super::{CardTab, CardView, run_preview, sheet_zoom, sidebar, zoom};
 use crate::workspace::resize;
 
 /// The least room the preview keeps beside the sidebar: a 248 pt sidebar
@@ -24,7 +24,7 @@ pub(super) type Measured = Rc<Cell<Size<Pixels>>>;
 pub enum ToolbarFit {
     /// Everything, with labels.
     Full,
-    /// The zoom folds into a "74% ▾" menu and the sidebar toggle is an icon.
+    /// The sidebar toggle is an icon.
     Compact,
     /// The views fold into a menu too.
     Tiny,
@@ -110,16 +110,15 @@ impl CardTab {
         cx.notify();
     }
 
-    /// The card's width in the preview, and whether the fit made it
-    /// smaller than the zoom.
-    pub(super) fn preview_width(&self, cx: &App) -> (Pixels, bool) {
+    /// The card's width in the preview: the fit up to 360 pt, times the zoom.
+    pub(super) fn preview_width(&self, cx: &App) -> Pixels {
         let room = self.body().map(|mut room| {
             if self.shows_sidebar(cx) {
                 room.width -= resize::sidebar_width(cx);
             }
             zoom::fit_width(room, self.turns)
         });
-        zoom::shown(zoom::BASE_WIDTH, zoom::get(cx), room)
+        zoom::shown(zoom::BASE_WIDTH, crate::zoom::get(cx), room)
     }
 
     /// The widest card a page fits across the pane, once measured.
@@ -129,36 +128,7 @@ impl CardTab {
     }
 
     /// A card's width in the print preview.
-    pub(super) fn sheet_width(&self) -> Pixels {
-        self.sheet_zoom.width(self.sheet_fit())
-    }
-
-    /// What the card preview shows, as a fraction of 100%, and whether it is fitted.
-    pub(super) fn shown_zoom(&self, cx: &App) -> (f32, bool) {
-        let (width, fitted) = self.preview_width(cx);
-        (width / zoom::BASE_WIDTH, fitted)
-    }
-
-    /// The zoom's label: "110%", or "Fit 74%" in a narrow pane.
-    pub(super) fn zoom_label(&self, cx: &App) -> String {
-        if self.view == CardView::Sheet {
-            return self.sheet_zoom.label(self.sheet_fit());
-        }
-        let (shown, fitted) = self.shown_zoom(cx);
-        let label = zoom::label(shown);
-        if fitted { format!("Fit {label}") } else { label }
-    }
-
-    /// Zooms in, out or back (to 100%, or the print preview to Fit), from
-    /// what the view shows.
-    pub fn step_zoom(&mut self, step: zoom::Step, cx: &mut Context<Self>) {
-        if self.view == CardView::Sheet {
-            let zoom = self.sheet_zoom.stepped(step, self.sheet_fit());
-            self.set_sheet_zoom(zoom, cx);
-            return;
-        }
-        let (shown, _) = self.shown_zoom(cx);
-        let factor = zoom::stepped(step, self.zoom(cx), shown);
-        self.set_zoom(factor, cx);
+    pub(super) fn sheet_width(&self, cx: &App) -> Pixels {
+        sheet_zoom::card_width(self.sheet_fit(), crate::zoom::get(cx))
     }
 }

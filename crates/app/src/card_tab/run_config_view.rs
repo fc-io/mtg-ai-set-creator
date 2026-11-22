@@ -5,6 +5,7 @@
 //! Generate, Back and Discard Changes. Every control writes the recipe
 //! as it changes; Discard Changes puts back the text the page opened with.
 
+use crate::zoom::pt;
 use card::print_run::Warning;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -88,9 +89,9 @@ impl CardTab {
                 div()
                     .flex()
                     .flex_col()
-                    .max_w(px(760.))
+                    .max_w(pt(760.))
                     .mx_auto()
-                    .px(px(if stack { 16. } else { 32. }))
+                    .px(pt(if stack { 16. } else { 32. }))
                     .py_6()
                     .child(div().text_xl().text_color(colors.text).child(if boosters {
                         format!("Booster configuration · {name}")
@@ -158,7 +159,7 @@ impl CardTab {
                 .items_start()
                 .gap_6()
                 .child(text)
-                .child(controls.justify_end().w(px(300.)).flex_none())
+                .child(controls.justify_end().w(pt(300.)).flex_none())
                 .into_any_element()
         }
     }

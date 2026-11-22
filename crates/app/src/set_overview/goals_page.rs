@@ -9,6 +9,7 @@
 //! a ↺ that puts the base back; Reset All to Base takes them all out.
 //! Which fields the page has is data ([`fields`]), tested without a window.
 
+use crate::zoom::pt;
 use std::collections::HashMap;
 
 use card::design::{self, TARGET_RARITIES};
@@ -224,12 +225,12 @@ impl SetOverview {
         let step = |label: &'static str, up: bool| {
             div()
                 .id(SharedString::from(format!("goal-{id}-{label}")))
-                .w(px(14.))
-                .h(px(16.))
+                .w(pt(14.))
+                .h(pt(16.))
                 .flex()
                 .items_center()
                 .justify_center()
-                .rounded(px(3.))
+                .rounded(pt(3.))
                 .text_color(colors.text_placeholder)
                 .hover(|el| el.bg(colors.ghost_element_hover).text_color(colors.text))
                 .cursor_pointer()
@@ -253,7 +254,7 @@ impl SetOverview {
             .child(step("−", false))
             .child(
                 div()
-                    .w(px(if goal == Goal::Size { 52. } else { 40. }))
+                    .w(pt(if goal == Goal::Size { 52. } else { 40. }))
                     .when(explicit, |el| el.text_color(colors.border_focused).font_weight(FontWeight::SEMIBOLD))
                     .on_action(cx.listener(move |this, _: &Escape, window, cx| {
                         this.goal_inputs.note = None;
@@ -268,7 +269,7 @@ impl SetOverview {
 
     /// ↺: the goals back to the base, shown when any of them is your own.
     fn reset_button(&self, id: String, reset: Option<Goal>, cx: &mut Context<Self>) -> AnyElement {
-        let Some(goal) = reset else { return div().w(px(22.)).into_any_element() };
+        let Some(goal) = reset else { return div().w(pt(22.)).into_any_element() };
         Button::new(SharedString::from(id))
             .label("↺")
             .ghost()
@@ -284,7 +285,7 @@ impl SetOverview {
         let several = row.goals.len() > 1;
         let reset = row.goals.iter().map(|(_, g)| *g).find(|g| g.is_explicit(&targets));
         let dot = row.dot.map(|dot| match dot {
-            Dot::Rarity(ix) => div().flex_none().size(px(9.)).rounded_full().bg(rarity_dot(TARGET_RARITIES[ix])),
+            Dot::Rarity(ix) => div().flex_none().size(pt(9.)).rounded_full().bg(rarity_dot(TARGET_RARITIES[ix])),
             Dot::Color(ix) => group_dot(ColorGroup::ALL[ix]),
         });
         let fields: Vec<AnyElement> = row
@@ -325,7 +326,7 @@ impl SetOverview {
             .text_size(theme::TEXT_UI_SM_SIZE)
             .child(
                 div()
-                    .w(px(120.))
+                    .w(pt(120.))
                     .flex()
                     .flex_row()
                     .items_center()
@@ -401,7 +402,7 @@ impl SetOverview {
             .border_b_1()
             .border_color(colors.border_variant)
             .text_size(theme::TEXT_UI_SM_SIZE)
-            .child(div().w(px(120.)).text_color(colors.text).child("Cards"))
+            .child(div().w(pt(120.)).text_color(colors.text).child("Cards"))
             .child(self.goal_field(Goal::Size, targets.size.is_some(), cx))
             .child(div().text_color(colors.text_placeholder).child(size_note))
             .child(self.reset_button("goal-reset-size".into(), size_reset, cx))
@@ -445,7 +446,7 @@ impl SetOverview {
                 div()
                     .flex()
                     .flex_col()
-                    .max_w(px(760.))
+                    .max_w(pt(760.))
                     .mx_auto()
                     .px_8()
                     .py_6()
@@ -483,7 +484,7 @@ impl SetOverview {
                          Type a number or use − / + (⇧ by 10).",
                     ))
                     .children(sections)
-                    .child(div().h(px(40.))),
+                    .child(div().h(pt(40.))),
             )
             .into_any_element()
     }

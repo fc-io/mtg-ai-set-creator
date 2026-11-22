@@ -3,6 +3,7 @@
 
 use std::path::Path;
 
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -174,10 +175,46 @@ impl Workspace {
             .children(self.render_print_status(cx))
             .children(self.render_batch_status(cx))
             .children(self.render_sync_status(cx))
+            .child(self.render_zoom_status(cx))
             .child(
                 button("toggle-right", "✦ Agent", self.right_open)
                     .on_click(cx.listener(|this, _, window, cx| this.toggle_right_dock(&ToggleRightDock, window, cx))),
             )
+    }
+
+    /// The window's zoom ([`crate::zoom`]): −, the percentage (a click goes
+    /// back to 100%), +.
+    fn render_zoom_status(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = theme::colors(cx);
+        let percent = crate::zoom::percent(cx);
+        let button = |id: &'static str, label: String, tooltip: &'static str, step: crate::zoom::Step| {
+            div()
+                .id(id)
+                .px_1()
+                .rounded(px(4.))
+                .whitespace_nowrap()
+                .hover(|el| el.bg(colors.ghost_element_hover).text_color(colors.text))
+                .cursor_pointer()
+                .tooltip(move |window, cx| Tooltip::new(tooltip).build(window, cx))
+                .on_click(move |_, _, cx| crate::zoom::step(step, cx))
+                .child(label)
+        };
+        div()
+            .flex()
+            .flex_row()
+            .flex_none()
+            .items_center()
+            .child(button("zoom-out", "−".into(), "Zoom out (⌘−)", crate::zoom::Step::Out))
+            .child(
+                button(
+                    "zoom-reset",
+                    crate::zoom::label(percent),
+                    "Every tab's zoom; click for 100% (⌘0)",
+                    crate::zoom::Step::Reset,
+                )
+                .when(percent != 100, |el| el.text_color(colors.text)),
+            )
+            .child(button("zoom-in", "+".into(), "Zoom in (⌘+)", crate::zoom::Step::In))
     }
 
     fn toggle_left_dock(&mut self, _: &ToggleLeftDock, _: &mut Window, cx: &mut Context<Self>) {
@@ -296,11 +333,9 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &SwitchSet, window, cx| this.toggle_switcher(window, cx)))
             .on_action(cx.listener(Self::open_recent))
             .on_action(cx.listener(Self::eject_template))
-            .on_action(cx.listener(|this, _: &ZoomIn, _, cx| this.zoom_preview(crate::card_tab::zoom::Step::In, cx)))
-            .on_action(cx.listener(|this, _: &ZoomOut, _, cx| this.zoom_preview(crate::card_tab::zoom::Step::Out, cx)))
-            .on_action(
-                cx.listener(|this, _: &ResetZoom, _, cx| this.zoom_preview(crate::card_tab::zoom::Step::Reset, cx)),
-            )
+            .on_action(|_: &ZoomIn, _, cx| crate::zoom::step(crate::zoom::Step::In, cx))
+            .on_action(|_: &ZoomOut, _, cx| crate::zoom::step(crate::zoom::Step::Out, cx))
+            .on_action(|_: &ResetZoom, _, cx| crate::zoom::step(crate::zoom::Step::Reset, cx))
             .on_action(cx.listener(|_, _: &ToggleLayoutOverlay, window, cx| {
                 crate::card_tab::overlay::toggle(cx);
                 window.refresh();

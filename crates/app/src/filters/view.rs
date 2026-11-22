@@ -4,6 +4,7 @@
 //! and "Clear All Filters" at the top. Every click changes the shared
 //! [`FilterState`] at once.
 
+use crate::zoom::pt;
 use std::path::PathBuf;
 
 use card::filter::{ArtFilter, CardFilter, ColorMode, LintFilter};
@@ -84,10 +85,10 @@ fn chip(
     div()
         .id(id.into())
         .px_2p5()
-        .h(px(26.))
+        .h(pt(26.))
         .flex()
         .items_center()
-        .rounded(px(5.))
+        .rounded(pt(5.))
         .border_1()
         .text_size(theme::TEXT_UI_SIZE)
         .cursor_pointer()
@@ -135,7 +136,7 @@ impl FiltersView {
             .flex_col()
             .gap_2()
             .p_4()
-            .rounded(px(8.))
+            .rounded(pt(8.))
             .border_1()
             .border_color(if active { accent_tint(&colors, 0.45) } else { colors.border_variant })
             .bg(colors.panel_background)
@@ -145,7 +146,7 @@ impl FiltersView {
                     .flex_row()
                     .items_center()
                     .gap_2()
-                    .h(px(22.))
+                    .h(pt(22.))
                     .child(
                         div()
                             .text_size(theme::TEXT_UI_SIZE)
@@ -153,7 +154,7 @@ impl FiltersView {
                             .text_color(colors.text)
                             .child(title),
                     )
-                    .when(active, |el| el.child(div().size(px(6.)).rounded_full().bg(colors.text_accent)))
+                    .when(active, |el| el.child(div().size(pt(6.)).rounded_full().bg(colors.text_accent)))
                     .child(div().flex_1())
                     .when(active, |el| {
                         el.child(
@@ -178,7 +179,7 @@ impl FiltersView {
             dots = dots.child(
                 div()
                     .id(("filters-color", letter as usize))
-                    .size(px(28.))
+                    .size(pt(28.))
                     .flex()
                     .items_center()
                     .justify_center()
@@ -211,7 +212,7 @@ impl FiltersView {
             );
         }
         let dots = dots
-            .child(div().w(px(8.)))
+            .child(div().w(pt(8.)))
             .child(self.chip("filters-multi", "Multicolour", filter.multicolor, |f| f.multicolor = !f.multicolor, cx))
             .child(self.chip("filters-colorless", "Colourless", filter.colorless, |f| f.colorless = !f.colorless, cx))
             .child(self.chip("filters-land", "Land", filter.land, |f| f.land = !f.land, cx));
@@ -314,7 +315,7 @@ impl FiltersView {
                 .on_click(cx.listener(move |this, _, _, cx| this.change(change, cx)))
         };
         let value = |text: String| {
-            div().w(px(36.)).flex().justify_center().text_size(theme::TEXT_UI_SIZE).text_color(colors.text).child(text)
+            div().w(pt(36.)).flex().justify_center().text_size(theme::TEXT_UI_SIZE).text_color(colors.text).child(text)
         };
         let label = |text: &'static str| {
             div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(text)
@@ -340,7 +341,7 @@ impl FiltersView {
                 |f| f.mana_min = Some(f.mana_min.unwrap_or(0) + 1),
                 cx,
             ))
-            .child(div().w(px(12.)))
+            .child(div().w(pt(12.)))
             .child(label("to"))
             .child(step(
                 "filters-mv-max-down",
@@ -443,7 +444,7 @@ impl Render for FiltersView {
                 .flex()
                 .flex_col()
                 .gap_3()
-                .max_w(px(820.))
+                .max_w(pt(820.))
                 .mx_auto()
                 .px_8()
                 .py_6()

@@ -5,6 +5,7 @@
 //! workspace lists the versions ([`CardTab::set_history`]) and loads a
 //! version's text when it is selected ([`CardCommand::LoadVersion`]).
 
+use crate::zoom::pt;
 use std::collections::HashMap;
 
 use card::diff::{self, LineKind};
@@ -131,7 +132,7 @@ impl CardTab {
                     .flex_col()
                     .px_2()
                     .py_1()
-                    .rounded(px(4.))
+                    .rounded(pt(4.))
                     .cursor_pointer()
                     .when(is_selected, |el| el.bg(colors.ghost_element_selected))
                     .when(!is_selected, |el| el.hover(|el| el.bg(colors.ghost_element_hover)))
@@ -151,7 +152,9 @@ impl CardTab {
             .collect();
         let list = div()
             .id("history-list")
-            .w(px(300.))
+            .w(pt(300.))
+            // Zoomed in, the diff keeps most of the tab.
+            .max_w(relative(0.4))
             .flex_none()
             .h_full()
             .flex()
@@ -179,7 +182,7 @@ impl CardTab {
                         .m_1()
                         .px_2()
                         .py_1()
-                        .rounded(px(4.))
+                        .rounded(pt(4.))
                         .text_size(theme::TEXT_UI_SM_SIZE)
                         .text_color(colors.text_accent)
                         .hover(|el| el.bg(colors.ghost_element_hover))
@@ -260,8 +263,8 @@ impl CardTab {
                         .id("restore-version")
                         .flex_none()
                         .px_2()
-                        .py(px(2.))
-                        .rounded(px(4.))
+                        .py(pt(2.))
+                        .rounded(pt(4.))
                         .border_1()
                         .border_color(colors.border)
                         .bg(colors.element_background)
@@ -288,8 +291,8 @@ impl CardTab {
                 .px_3()
                 .when_some(bg, |el, bg| el.bg(bg))
                 .text_color(color)
-                .child(div().w(px(36.)).flex_none().text_color(colors.text_placeholder).child(number))
-                .child(div().w(px(12.)).flex_none().child(sign))
+                .child(div().w(pt(36.)).flex_none().text_color(colors.text_placeholder).child(number))
+                .child(div().w(pt(12.)).flex_none().child(sign))
                 .child(if line.kind == LineKind::Gap {
                     div().italic().child(format!("… {}", line.text))
                 } else {

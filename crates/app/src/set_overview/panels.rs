@@ -3,6 +3,7 @@
 //! its target, the archetypes (signpost uncommon? commons tagged?) and
 //! every card's lints.
 
+use crate::zoom::pt;
 use card::design::{self, TARGET_RARITIES};
 use card::lint::Severity;
 use card::stats::ColorGroup;
@@ -26,12 +27,12 @@ fn cell(actual: u32, target: u32, colors: &theme::ThemeColors) -> Div {
     };
     let empty = actual == 0 && target > 0;
     div()
-        .w(px(64.))
-        .h(px(22.))
+        .w(pt(64.))
+        .h(pt(22.))
         .flex()
         .items_center()
         .justify_center()
-        .rounded(px(3.))
+        .rounded(pt(3.))
         .text_size(theme::TEXT_UI_SM_SIZE)
         .when(target > 0 || actual > 0, |el| el.bg(hex(tint).opacity(if empty { 0.08 } else { 0.22 })))
         .border_1()
@@ -41,7 +42,7 @@ fn cell(actual: u32, target: u32, colors: &theme::ThemeColors) -> Div {
         .child(div().text_color(colors.text_placeholder).child(format!("/{target}")))
 }
 
-fn head(text: impl Into<SharedString>, width: Pixels, colors: &theme::ThemeColors) -> Div {
+fn head(text: impl Into<SharedString>, width: Rems, colors: &theme::ThemeColors) -> Div {
     div()
         .w(width)
         .flex()
@@ -53,7 +54,7 @@ fn head(text: impl Into<SharedString>, width: Pixels, colors: &theme::ThemeColor
 
 fn row_label(group: ColorGroup, colors: &theme::ThemeColors) -> Div {
     div()
-        .w(px(92.))
+        .w(pt(92.))
         .flex()
         .flex_row()
         .items_center()
@@ -96,8 +97,8 @@ impl SetOverview {
             .flex()
             .flex_row()
             .gap_1()
-            .child(div().w(px(92.)))
-            .children(TARGET_RARITIES.iter().map(|r| head(header::rarity_label(*r), px(64.), colors)));
+            .child(div().w(pt(92.)))
+            .children(TARGET_RARITIES.iter().map(|r| head(header::rarity_label(*r), pt(64.), colors)));
         let rows = ColorGroup::ALL.iter().enumerate().map(|(g, group)| {
             div()
                 .flex()
@@ -117,15 +118,15 @@ impl SetOverview {
     fn render_common_curves(&self, colors: &theme::ThemeColors) -> Div {
         let report = &self.report;
         let header_row =
-            div().flex().flex_row().gap_1().child(div().w(px(92.))).children((0..card::stats::CURVE_MAX).map(|v| {
+            div().flex().flex_row().gap_1().child(div().w(pt(92.))).children((0..card::stats::CURVE_MAX).map(|v| {
                 let label = if v == card::stats::CURVE_MAX - 1 { format!("{v}+") } else { v.to_string() };
-                head(label, px(34.), colors)
+                head(label, pt(34.), colors)
             }));
         let rows = ColorGroup::ALL[..5].iter().enumerate().map(|(g, group)| {
             div().flex().flex_row().items_center().gap_1().child(row_label(*group, colors)).children(
                 (0..card::stats::CURVE_MAX).map(|v| {
                     let (actual, target) = (report.common_curve[g][v], report.targets.common_curve[g][v]);
-                    cell(actual, target, colors).w(px(34.))
+                    cell(actual, target, colors).w(pt(34.))
                 }),
             )
         });
@@ -138,7 +139,7 @@ impl SetOverview {
         if archetypes.is_empty() {
             return block.child(
                 div()
-                    .max_w(px(260.))
+                    .max_w(pt(260.))
                     .text_size(theme::TEXT_UI_SM_SIZE)
                     .text_color(colors.text_placeholder)
                     .child("No [[archetypes]] in set.toml yet (docs/set-format.md)."),
@@ -156,11 +157,11 @@ impl SetOverview {
                 .gap_1p5()
                 .text_size(theme::TEXT_UI_SM_SIZE)
                 .children(dots)
-                .child(div().w(px(22.)).text_color(colors.text).child(archetype.pair.clone()))
-                .child(div().w(px(110.)).overflow_hidden().text_color(colors.text_muted).child(archetype.name.clone()))
+                .child(div().w(pt(22.)).text_color(colors.text).child(archetype.pair.clone()))
+                .child(div().w(pt(110.)).overflow_hidden().text_color(colors.text_muted).child(archetype.name.clone()))
                 .child(match signpost {
-                    Some(name) => div().w(px(140.)).overflow_hidden().text_color(hex(ON)).child(format!("✓ {name}")),
-                    None => div().w(px(140.)).text_color(hex(UNDER)).child("✗ no signpost"),
+                    Some(name) => div().w(pt(140.)).overflow_hidden().text_color(hex(ON)).child(format!("✓ {name}")),
+                    None => div().w(pt(140.)).text_color(hex(UNDER)).child("✗ no signpost"),
                 })
                 .child(
                     div()
@@ -212,18 +213,18 @@ impl SetOverview {
                     .items_center()
                     .gap_2()
                     .px_1()
-                    .rounded(px(3.))
+                    .rounded(pt(3.))
                     .text_size(theme::TEXT_UI_SM_SIZE)
                     .hover(|el| el.bg(colors.ghost_element_hover))
                     .cursor_pointer()
                     .on_click(cx.listener(move |_, _, _, cx| cx.emit(OverviewEvent::Open(path.clone()))))
                     .child(
-                        div().flex_none().size(px(8.)).rounded_full().bg(header::severity_color(lint.severity, colors)),
+                        div().flex_none().size(pt(8.)).rounded_full().bg(header::severity_color(lint.severity, colors)),
                     )
                     .child(
-                        div().w(px(150.)).flex_none().overflow_hidden().text_color(colors.text).child(name.to_string()),
+                        div().w(pt(150.)).flex_none().overflow_hidden().text_color(colors.text).child(name.to_string()),
                     )
-                    .child(div().w(px(150.)).flex_none().text_color(colors.text_placeholder).child(lint.id))
+                    .child(div().w(pt(150.)).flex_none().text_color(colors.text_placeholder).child(lint.id))
                     .child(div().flex_1().text_color(colors.text_muted).child(lint.message.clone()))
             }))
             .when(total > LINTS_SHOWN, |el| {

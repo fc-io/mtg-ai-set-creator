@@ -6,6 +6,7 @@
 //! all of them after asking. The workspace carries these out
 //! ([`ArchiveEvent`]) and calls [`ArchiveView::reload`] after each change.
 
+use crate::zoom::pt;
 use std::path::PathBuf;
 
 use card::Card;
@@ -76,12 +77,11 @@ impl ArchiveView {
             (project.root.clone(), project.set.clone())
         };
         let file = Archive::new(&root).file_path(entry);
-        let frame = div().w(THUMB_WIDTH).h(THUMB_WIDTH * 1.4).flex_none().flex().items_center().justify_center();
+        let thumb = crate::zoom::scaled(THUMB_WIDTH, cx);
+        let frame = div().w(thumb).h(thumb * 1.4).flex_none().flex().items_center().justify_center();
         if let Some(card) = &self.cards[ix] {
             let slot = format!("archive:{}", entry.id);
-            return frame
-                .child(crate::card_image::view(card, &set, &root, THUMB_WIDTH, slot, window, cx))
-                .into_any_element();
+            return frame.child(crate::card_image::view(card, &set, &root, thumb, slot, window, cx)).into_any_element();
         }
         if card::art_versions::is_image(&file) {
             return frame
@@ -89,7 +89,7 @@ impl ArchiveView {
                 .into_any_element();
         }
         frame
-            .rounded(px(4.))
+            .rounded(pt(4.))
             .bg(colors.element_background)
             .text_size(theme::TEXT_UI_SM_SIZE)
             .text_color(colors.text_placeholder)
@@ -104,8 +104,8 @@ fn button(id: impl Into<ElementId>, label: &'static str, cx: &App) -> Stateful<D
         .id(id.into())
         .flex_none()
         .px_2()
-        .py(px(2.))
-        .rounded(px(4.))
+        .py(pt(2.))
+        .rounded(pt(4.))
         .border_1()
         .border_color(colors.border)
         .bg(colors.element_background)
@@ -210,7 +210,7 @@ impl Render for ArchiveView {
                     .flex_row()
                     .items_center()
                     .gap_3()
-                    .h(px(32.))
+                    .h(pt(32.))
                     .px_3()
                     .border_b_1()
                     .border_color(colors.border_variant)

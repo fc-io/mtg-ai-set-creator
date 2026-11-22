@@ -7,6 +7,7 @@
 //! it into `template/cards/` to edit. A tile's × deletes that version,
 //! after the same question as an art version's.
 
+use crate::zoom::pt;
 use card::card_parts::{self, PartIndex};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -16,7 +17,7 @@ use super::CardTab;
 use super::sidebar::{CardCommand, section_header};
 use crate::theme;
 
-const THUMB: Pixels = px(44.);
+const THUMB: Rems = pt(44.);
 
 /// One overridden part of the card, for the sidebar.
 #[derive(Clone, Debug, PartialEq)]
@@ -85,8 +86,8 @@ impl CardTab {
                 .flex_col()
                 .items_center()
                 .gap(px(1.))
-                .p(px(2.))
-                .rounded(px(4.))
+                .p(pt(2.))
+                .rounded(pt(4.))
                 .border_1()
                 .border_color(if active { colors.border_focused } else { transparent_black() })
                 .when(active, |el| el.bg(colors.ghost_element_selected))
@@ -95,7 +96,7 @@ impl CardTab {
                 .child(
                     crate::live_image::file_img(root.join(path), cx)
                         .size(THUMB)
-                        .rounded(px(3.))
+                        .rounded(pt(3.))
                         .bg(colors.element_background)
                         .object_fit(ObjectFit::Contain),
                 )
@@ -122,7 +123,7 @@ impl CardTab {
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(row.part.clone()),
             )
-            .child(div().flex().flex_row().flex_wrap().gap(px(2.)).children(tiles))
+            .child(div().flex().flex_row().flex_wrap().gap(pt(2.)).children(tiles))
             .children(confirm)
             .into_any_element()
     }
@@ -132,15 +133,15 @@ impl CardTab {
         let rows: Vec<AnyElement> = self.parts.rows.iter().map(|row| self.render_part_row(row, cx)).collect();
         let open = self.parts.menu_open;
         let menu = open.then(|| {
-            div().flex().flex_row().flex_wrap().gap(px(2.)).px_2().pb_1().children(self.parts.available.iter().map(
+            div().flex().flex_row().flex_wrap().gap(pt(2.)).px_2().pb_1().children(self.parts.available.iter().map(
                 |part| {
                     let command = CardCommand::OverridePart(part.clone());
                     let hint = part_hint(part);
                     div()
                         .id(SharedString::from(format!("override-{part}")))
-                        .px(px(6.))
+                        .px(pt(6.))
                         .py(px(1.))
-                        .rounded(px(3.))
+                        .rounded(pt(3.))
                         .border_1()
                         .border_color(colors.border)
                         .text_size(theme::TEXT_UI_SM_SIZE)
@@ -177,9 +178,9 @@ impl CardTab {
                     .id("override-part")
                     .flex()
                     .items_center()
-                    .h(px(24.))
+                    .h(pt(24.))
                     .px_2()
-                    .rounded(px(4.))
+                    .rounded(pt(4.))
                     .text_size(theme::TEXT_UI_SIZE)
                     .text_color(colors.text_muted)
                     .hover(|el| el.bg(colors.ghost_element_hover).text_color(colors.text))

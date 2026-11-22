@@ -4,6 +4,7 @@
 //! change is a [`GoalEdit`] the workspace writes into `set.toml`
 //! (`card::targets_edit`), changing only the lines it names.
 
+use crate::zoom::pt;
 use card::presets;
 use card::stats::CardType;
 use card::targets_edit::GoalEdit;
@@ -21,7 +22,7 @@ use crate::{dropdown, theme};
 /// own goals, set over the base, in blue.
 pub(super) fn goal_value(goal: u32, explicit: bool, colors: &theme::ThemeColors) -> Div {
     div()
-        .min_w(px(22.))
+        .min_w(pt(22.))
         .text_size(theme::TEXT_UI_SM_SIZE)
         .text_color(if explicit { colors.border_focused } else { colors.text_muted })
         .when(explicit, |el| el.font_weight(FontWeight::SEMIBOLD))
@@ -80,7 +81,7 @@ pub(super) fn preset_item_label(label: &str, size: u32) -> String {
 pub(super) fn sum_note(what: &str, sum: u32, size: u32) -> Option<Div> {
     (sum != size).then(|| {
         div()
-            .max_w(px(220.))
+            .max_w(pt(220.))
             .text_size(theme::TEXT_UI_SM_SIZE)
             .text_color(hex(OVER))
             .child(format!("{what} goals add up to {sum}, not {size}"))
@@ -142,8 +143,8 @@ impl SetOverview {
                     .items_center()
                     .gap_1p5()
                     .text_size(theme::TEXT_UI_SM_SIZE)
-                    .child(div().w(px(80.)).text_color(colors.text_muted).child(kind.label()))
-                    .child(div().w(px(22.)).flex().justify_end().child(actual.to_string()))
+                    .child(div().w(pt(80.)).text_color(colors.text_muted).child(kind.label()))
+                    .child(div().w(pt(22.)).flex().justify_end().child(actual.to_string()))
                     .child(div().text_color(colors.text_placeholder).child("/"))
                     .child(goal_value(goal, targets.explicit_type(ix), &colors))
                     .child(mark(actual, goal))

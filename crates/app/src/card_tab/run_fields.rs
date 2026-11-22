@@ -6,6 +6,7 @@
 //! (with a note). Which fields a recipe has and the parsing are data
 //! ([`fields`], [`parse_count`]), tested without a window.
 
+use crate::zoom::pt;
 use std::collections::HashMap;
 
 use card::print_run::boosters::{self, Slot};
@@ -201,12 +202,12 @@ impl CardTab {
         let step = |label: &'static str, up: bool| {
             div()
                 .id(SharedString::from(format!("{id}-{label}")))
-                .w(px(14.))
-                .h(px(16.))
+                .w(pt(14.))
+                .h(pt(16.))
                 .flex()
                 .items_center()
                 .justify_center()
-                .rounded(px(3.))
+                .rounded(pt(3.))
                 .text_color(colors.text_placeholder)
                 .hover(|el| el.bg(colors.ghost_element_hover).text_color(colors.text))
                 .cursor_pointer()
@@ -235,7 +236,7 @@ impl CardTab {
                 .child(step("−", false))
                 .child(
                     div()
-                        .w(px(if field.max > 999 {
+                        .w(pt(if field.max > 999 {
                             56.
                         } else if field.max > 99 {
                             44.

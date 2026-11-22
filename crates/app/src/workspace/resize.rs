@@ -86,17 +86,29 @@ pub fn clamp_width(wanted: f32, window: f32, others: f32) -> f32 {
     wanted.clamp(MIN_WIDTH, max)
 }
 
-/// The card sidebar's width, shared by every card tab.
+/// The card sidebar's width at 100%, shared by every card tab.
 pub struct SidebarWidth(pub Pixels);
 
 impl Global for SidebarWidth {}
 
-pub fn sidebar_width(cx: &App) -> Pixels {
+/// The card sidebar's width at 100%, as `session.toml` keeps it.
+pub fn stored_sidebar_width(cx: &App) -> Pixels {
     cx.try_global::<SidebarWidth>().map_or(px(CARD_SIDEBAR_DEFAULT), |width| width.0)
 }
 
+/// The card sidebar's width as it shows: it zooms with what is in it.
+pub fn sidebar_width(cx: &App) -> Pixels {
+    crate::zoom::scaled(stored_sidebar_width(cx), cx)
+}
+
+/// Sets the card sidebar's width at 100%.
 pub fn set_sidebar_width(width: f32, cx: &mut App) {
     cx.set_global(SidebarWidth(px(width)));
+}
+
+/// Sets the card sidebar's width from the width it shows (a drag).
+pub fn set_shown_sidebar_width(width: f32, cx: &mut App) {
+    set_sidebar_width(width / crate::zoom::get(cx), cx);
 }
 
 /// A border's drag handle: put it in a `relative` parent at the edge it

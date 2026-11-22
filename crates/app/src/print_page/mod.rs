@@ -10,6 +10,7 @@
 
 pub mod sources;
 
+use crate::zoom::pt;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -213,7 +214,7 @@ impl Render for PrintPage {
             div()
                 .flex()
                 .flex_col()
-                .max_w(px(960.))
+                .max_w(pt(960.))
                 .mx_auto()
                 .px_8()
                 .py_6()
@@ -259,7 +260,7 @@ impl PrintPage {
                     .flex_col()
                     .px_2()
                     .py_1()
-                    .rounded(px(4.))
+                    .rounded(pt(4.))
                     .cursor_pointer()
                     .when(chosen, |el| el.bg(colors.ghost_element_selected))
                     .hover(|el| el.bg(colors.ghost_element_hover))
@@ -283,14 +284,14 @@ impl PrintPage {
                     .into_any_element(),
             );
         }
-        div().flex().flex_col().w(px(280.)).flex_none().children(items)
+        div().flex().flex_col().w(pt(280.)).flex_none().children(items)
     }
 
     fn render_detail(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let colors = theme::colors(cx);
-        let column = div().flex().flex_col().flex_1().min_w(px(360.)).gap_2();
+        let column = div().flex().flex_col().flex_1().min_w(pt(360.)).gap_2();
         let name = self.summary().map(|s| s.name.clone()).unwrap_or_default();
-        let column = column.child(div().text_size(px(18.)).font_weight(FontWeight::SEMIBOLD).child(name));
+        let column = column.child(div().text_size(pt(18.)).font_weight(FontWeight::SEMIBOLD).child(name));
         let plan = match &self.plan {
             None => return column.child(div().text_color(colors.text_placeholder).child("Reading…")),
             Some(Err(err)) => {
@@ -480,11 +481,12 @@ impl PrintPage {
             (project.set.clone(), project.root.clone())
         };
         let pages = places.len().div_ceil(9);
-        let height = crate::card_image::height_for(THUMB);
+        let thumb = crate::zoom::scaled(THUMB, cx);
+        let height = crate::card_image::height_for(thumb);
         let page_views: Vec<AnyElement> = (0..pages.min(PREVIEW_PAGES))
             .map(|page| {
                 let rows = (0..3).map(|row| {
-                    div().flex().flex_row().gap(px(2.)).children((0..3).map(|column| {
+                    div().flex().flex_row().gap(pt(2.)).children((0..3).map(|column| {
                         let slot = page * 9 + row * 3 + column;
                         match places.get(slot) {
                             Some(place) => {
@@ -494,7 +496,7 @@ impl PrintPage {
                                     &card.card,
                                     &set,
                                     &root,
-                                    THUMB,
+                                    thumb,
                                     art,
                                     place.side,
                                     format!("print-page:{slot}"),
@@ -502,16 +504,16 @@ impl PrintPage {
                                     cx,
                                 )
                             }
-                            None => div().w(THUMB).h(height).into_any_element(),
+                            None => div().w(thumb).h(height).into_any_element(),
                         }
                     }))
                 });
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(2.))
+                    .gap(pt(2.))
                     .p_1p5()
-                    .rounded(px(3.))
+                    .rounded(pt(3.))
                     .bg(hsla(0., 0., 1., 0.92))
                     .children(rows)
                     .into_any_element()

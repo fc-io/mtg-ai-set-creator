@@ -4,6 +4,7 @@
 //! drawn, so a set of hundreds of cards scrolls as quickly as a small one.
 //! How many cards fit in a row follows the list's width.
 
+use crate::zoom::pt;
 use gpui_kit::*;
 
 use super::{CARD_WIDTH, OverviewEvent, SetOverview, lint_badge};
@@ -66,7 +67,9 @@ impl SetOverview {
                 .id("overview-top")
                 .overflow_x_scroll()
                 .restrict_scroll_to_axis()
-                .child(div().flex().flex_col().min_w(TOP_MIN_WIDTH).child(header).child(panels))
+                .child(
+                    div().flex().flex_col().min_w(crate::zoom::scaled(TOP_MIN_WIDTH, cx)).child(header).child(panels),
+                )
                 .into_any_element();
         }
         let columns = self.columns.max(1);
@@ -99,7 +102,7 @@ impl SetOverview {
                         .id(("overview-card", card_ix))
                         .relative()
                         .p_1()
-                        .rounded(px(10.))
+                        .rounded(pt(10.))
                         .hover(|el| el.bg(colors.ghost_element_hover))
                         .cursor_pointer()
                         .on_hover({
@@ -107,7 +110,7 @@ impl SetOverview {
                             let (card, set, root) = (cached.card.clone(), set.clone(), root.clone());
                             move |hovered, window, cx| {
                                 if *hovered {
-                                    let width = crate::card_tab::zoom::BASE_WIDTH * crate::card_tab::zoom::get(cx);
+                                    let width = crate::zoom::scaled(crate::card_tab::zoom::BASE_WIDTH, cx);
                                     crate::card_image::prefetch(
                                         &card,
                                         &set,
@@ -127,14 +130,15 @@ impl SetOverview {
                 )
             })
             .collect();
+        let (gap, side) = (crate::zoom::scaled(GAP, cx), crate::zoom::scaled(SIDE, cx));
         div()
             .flex()
             .flex_row()
             .items_start()
-            .gap(GAP)
-            .px(SIDE)
-            .pt(if ix == 1 { SIDE } else { px(0.) })
-            .pb(if last { SIDE } else { GAP })
+            .gap(gap)
+            .px(side)
+            .pt(if ix == 1 { side } else { px(0.) })
+            .pb(if last { side } else { gap })
             .children(cards)
             .into_any_element()
     }
@@ -152,9 +156,12 @@ impl Render for SetOverview {
         if width <= px(0.) {
             width = window.viewport_size().width * 0.55;
         }
-        let columns = columns_for(width);
+        // The grid's sizes are at 100%: lay it out in a pane as many
+        // times narrower as it is zoomed, then zoom the card.
+        let zoom = crate::zoom::get(cx);
+        let columns = columns_for(width / zoom);
         // Measured, not a guess: a card shrinks only in a pane known to be narrow.
-        let card_width = card_width_for(self.list.viewport_bounds().size.width);
+        let card_width = card_width_for(self.list.viewport_bounds().size.width / zoom) * zoom;
         if card_width != self.card_width {
             self.card_width = card_width;
             self.list.remeasure();

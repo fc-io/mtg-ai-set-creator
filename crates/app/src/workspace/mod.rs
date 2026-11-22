@@ -487,9 +487,9 @@ impl Workspace {
         crate::card_image::warm(root, set, Self::preview_width(cx), window.scale_factor(), cx);
     }
 
-    /// The width a card tab shows its card at.
+    /// The width a card tab shows its card at (in a pane with room for it).
     fn preview_width(cx: &App) -> Pixels {
-        crate::card_tab::zoom::BASE_WIDTH * crate::card_tab::zoom::get(cx)
+        crate::zoom::scaled(crate::card_tab::zoom::BASE_WIDTH, cx)
     }
 
     /// Starts making the image of the card at `path` at the preview's size,
@@ -610,16 +610,6 @@ impl Workspace {
         self.right_open = true;
         self.agent.update(cx, |agent, cx| agent.ask(&prompt, window, cx));
         cx.notify();
-    }
-
-    /// Zooms the active tab's card preview (every card tab's) or a print
-    /// run's Preview.
-    fn zoom_preview(&mut self, step: crate::card_tab::zoom::Step, cx: &mut Context<Self>) {
-        let Some(tab) = self.active_card_tab().cloned() else { return };
-        if !tab.read(cx).zooms() {
-            return;
-        }
-        tab.update(cx, |tab, cx| tab.step_zoom(step, cx));
     }
 
     fn toggle_expanded(&mut self, path: PathBuf, cx: &mut Context<Self>) {

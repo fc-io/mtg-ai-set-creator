@@ -4,6 +4,7 @@
 /// A group in the Settings tab and a table in `settings.toml`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Section {
+    Appearance,
     Agent,
     Art,
     Rendering,
@@ -14,7 +15,8 @@ pub enum Section {
 }
 
 impl Section {
-    pub const ALL: [Section; 7] = [
+    pub const ALL: [Section; 8] = [
+        Section::Appearance,
         Section::Agent,
         Section::Art,
         Section::Rendering,
@@ -26,6 +28,7 @@ impl Section {
 
     pub fn title(self) -> &'static str {
         match self {
+            Section::Appearance => "Appearance",
             Section::Agent => "Agent",
             Section::Art => "Art",
             Section::Rendering => "Rendering",
@@ -38,6 +41,7 @@ impl Section {
 
     pub fn table(self) -> &'static str {
         match self {
+            Section::Appearance => "ui",
             Section::Agent => "agent",
             Section::Art => "art",
             Section::Rendering => "rendering",
@@ -76,6 +80,7 @@ pub enum Kind {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Key {
+    Zoom,
     AgentBackend,
     CodexModel,
     ClaudeModel,
@@ -122,7 +127,8 @@ const ARTISTS: &[Choice] = &[
 const QUALITIES: &[Choice] = &[choice("low", "Low"), choice("medium", "Medium"), choice("high", "High")];
 
 impl Key {
-    pub const ALL: [Key; 23] = [
+    pub const ALL: [Key; 24] = [
+        Key::Zoom,
         Key::AgentBackend,
         Key::CodexModel,
         Key::ClaudeModel,
@@ -151,6 +157,7 @@ impl Key {
     pub fn section(self) -> Section {
         use Key::*;
         match self {
+            Zoom => Section::Appearance,
             AgentBackend | CodexModel | ClaudeModel | AgentChanges => Section::Agent,
             ArtBackend | ArtParallel | OpenAiImageModel | ArtQuality | FalModel | CodexArtModel | MfluxModel
             | MfluxSteps => Section::Art,
@@ -166,6 +173,7 @@ impl Key {
     pub fn name(self) -> &'static str {
         use Key::*;
         match self {
+            Zoom => "zoom",
             AgentBackend | ArtBackend => "backend",
             CodexModel => "codex_model",
             ClaudeModel => "claude_model",
@@ -200,6 +208,7 @@ impl Key {
     pub fn env(self) -> &'static str {
         use Key::*;
         match self {
+            Zoom => "MTG_ZOOM",
             AgentBackend => "MTG_AGENT",
             CodexModel => "MTG_CODEX_MODEL",
             ClaudeModel => "MTG_CLAUDE_MODEL",
@@ -231,6 +240,7 @@ impl Key {
     pub fn default(self) -> &'static str {
         use Key::*;
         match self {
+            Zoom => "100",
             AgentBackend | ArtBackend => "auto",
             CodexModel | CodexArtModel => "",
             ClaudeModel => "sonnet",
@@ -261,6 +271,7 @@ impl Key {
             AgentChanges => Kind::Choice(CHANGES),
             ArtBackend => Kind::Choice(ARTISTS),
             ArtQuality => Kind::Choice(QUALITIES),
+            Zoom => Kind::Number { min: crate::zoom::MIN, max: crate::zoom::MAX },
             ArtParallel => Kind::Number { min: 1, max: 8 },
             MfluxSteps => Kind::Number { min: 1, max: 50 },
             RecentMax => Kind::Number { min: 1, max: 100 },
@@ -275,6 +286,7 @@ impl Key {
     pub fn label(self) -> &'static str {
         use Key::*;
         match self {
+            Zoom => "Zoom (%)",
             AgentBackend => "Backend",
             CodexModel => "Codex model",
             ClaudeModel => "Claude model",
@@ -304,6 +316,7 @@ impl Key {
     pub fn help(self) -> &'static str {
         use Key::*;
         match self {
+            Zoom => "Every tab's text, cards and spacing; ⌘+, ⌘− and ⌘0 change it (50–300%).",
             AgentBackend => "Who answers in the agent panel. Automatic picks the first one installed.",
             CodexModel => "Empty: Codex's own default (from ~/.codex/config.toml).",
             ClaudeModel => "An alias (sonnet, opus, haiku) or a full model id.",

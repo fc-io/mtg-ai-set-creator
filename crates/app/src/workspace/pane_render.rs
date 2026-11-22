@@ -222,7 +222,7 @@ impl Workspace {
             .size_full()
             .capture_any_mouse_down(cx.listener(move |this, _, _, cx| this.focus_pane(id, cx)))
             .child(self.render_tab_bar(id, window, cx))
-            .child(div().flex_1().min_h_0().child(content))
+            .child(div().flex_1().min_h_0().child(crate::zoom::zoomed(content, crate::zoom::get(cx))))
             .into_any_element()
     }
 

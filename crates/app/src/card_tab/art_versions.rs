@@ -9,6 +9,7 @@
 //! for new versions, which show as pulsing tiles until they are written; a
 //! click on one cancels it, and a failure shows its message in its place.
 
+use crate::zoom::pt;
 use std::time::Duration;
 
 use card::art_versions::{self, ArtVersion};
@@ -20,9 +21,9 @@ use super::CardTab;
 use super::sidebar::{CardCommand, section_header};
 use crate::theme;
 
-const THUMB_WIDTH: Pixels = px(96.);
+const THUMB_WIDTH: Rems = pt(96.);
 /// The art box's proportions.
-const THUMB_HEIGHT: Pixels = px(70.);
+const THUMB_HEIGHT: Rems = pt(70.);
 
 /// The art backend's name, for the sidebar.
 pub struct ArtBackendName(pub SharedString);
@@ -64,7 +65,7 @@ impl CardTab {
         let tile = div()
             .w(THUMB_WIDTH)
             .h(THUMB_HEIGHT)
-            .rounded(px(3.))
+            .rounded(pt(3.))
             .flex()
             .items_center()
             .justify_center()
@@ -89,9 +90,9 @@ impl CardTab {
             .id(SharedString::from(format!("pending-art-tile-{}", pending.target)))
             .flex()
             .flex_col()
-            .gap(px(2.))
-            .p(px(3.))
-            .rounded(px(5.))
+            .gap(pt(2.))
+            .p(pt(3.))
+            .rounded(pt(5.))
             .border_1()
             .border_color(transparent_black())
             .hover(|el| el.bg(colors.ghost_element_hover))
@@ -122,10 +123,10 @@ impl CardTab {
             .flex()
             .flex_row()
             .items_center()
-            .gap(px(4.))
+            .gap(pt(4.))
             .w(THUMB_WIDTH)
             .px(px(1.))
-            .rounded(px(3.))
+            .rounded(pt(3.))
             .text_size(theme::TEXT_UI_SM_SIZE)
             .text_color(if printed { colors.text } else { colors.text_placeholder })
             .hover(|el| el.bg(colors.ghost_element_hover))
@@ -136,15 +137,15 @@ impl CardTab {
             }))
             .child(
                 div()
-                    .size(px(10.))
+                    .size(pt(10.))
                     .flex()
                     .items_center()
                     .justify_center()
-                    .rounded(px(2.))
+                    .rounded(pt(2.))
                     .border_1()
                     .border_color(if printed { colors.border_focused } else { colors.border })
                     .when(printed, |el| {
-                        el.bg(colors.border_focused).text_color(colors.background).text_size(px(8.)).child("✓")
+                        el.bg(colors.border_focused).text_color(colors.background).text_size(pt(8.)).child("✓")
                     }),
             )
             .child("print")
@@ -164,15 +165,15 @@ impl CardTab {
         div()
             .id(SharedString::from(format!("delete-{path}")))
             .absolute()
-            .top(px(4.))
-            .right(px(4.))
-            .size(px(16.))
+            .top(pt(4.))
+            .right(pt(4.))
+            .size(pt(16.))
             .flex()
             .items_center()
             .justify_center()
-            .rounded(px(3.))
+            .rounded(pt(3.))
             .bg(colors.panel_background.opacity(0.85))
-            .text_size(px(11.))
+            .text_size(pt(11.))
             .text_color(colors.text_muted)
             .invisible()
             .group_hover(group, |el| el.visible())
@@ -200,9 +201,9 @@ impl CardTab {
         let button = |id: &'static str, text: &'static str| {
             div()
                 .id(id)
-                .px(px(6.))
+                .px(pt(6.))
                 .py(px(1.))
-                .rounded(px(3.))
+                .rounded(pt(3.))
                 .border_1()
                 .text_size(theme::TEXT_UI_SM_SIZE)
                 .cursor_pointer()
@@ -214,12 +215,12 @@ impl CardTab {
                 .flex_row()
                 .flex_wrap()
                 .items_center()
-                .gap(px(4.))
+                .gap(pt(4.))
                 .mx_1()
                 .my_1()
                 .px_1()
-                .py(px(3.))
-                .rounded(px(4.))
+                .py(pt(3.))
+                .rounded(pt(4.))
                 .bg(colors.element_background)
                 .text_size(theme::TEXT_UI_SM_SIZE)
                 .text_color(colors.text)
@@ -261,9 +262,9 @@ impl CardTab {
             .id(id)
             .flex()
             .items_center()
-            .h(px(24.))
+            .h(pt(24.))
             .px_2()
-            .rounded(px(4.))
+            .rounded(pt(4.))
             .text_size(theme::TEXT_UI_SIZE)
             .text_color(colors.text)
             .hover(|el| el.bg(colors.ghost_element_hover))
@@ -313,9 +314,9 @@ impl CardTab {
                 .relative()
                 .flex()
                 .flex_col()
-                .gap(px(2.))
-                .p(px(3.))
-                .rounded(px(5.))
+                .gap(pt(2.))
+                .p(pt(3.))
+                .rounded(pt(5.))
                 .border_1()
                 .border_color(if active { colors.border_focused } else { transparent_black() })
                 .when(active, |el| el.bg(colors.ghost_element_selected))
@@ -325,7 +326,7 @@ impl CardTab {
                     crate::live_image::file_img(root.join(path), cx)
                         .w(THUMB_WIDTH)
                         .h(THUMB_HEIGHT)
-                        .rounded(px(3.))
+                        .rounded(pt(3.))
                         .object_fit(ObjectFit::Cover),
                 )
                 .child(
@@ -380,17 +381,17 @@ impl CardTab {
                         .child("No art yet"),
                 )
             })
-            .child(div().flex().flex_row().flex_wrap().gap(px(2.)).px_1().children(thumbs).children(pending))
+            .child(div().flex().flex_row().flex_wrap().gap(pt(2.)).px_1().children(thumbs).children(pending))
             .children(confirm)
             .child(
                 div()
                     .id("add-art-version")
                     .flex()
                     .items_center()
-                    .h(px(24.))
+                    .h(pt(24.))
                     .mt_1()
                     .px_2()
-                    .rounded(px(4.))
+                    .rounded(pt(4.))
                     .text_size(theme::TEXT_UI_SIZE)
                     .text_color(colors.text_muted)
                     .hover(|el| el.bg(colors.ghost_element_hover).text_color(colors.text))

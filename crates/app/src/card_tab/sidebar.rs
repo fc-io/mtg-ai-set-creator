@@ -8,6 +8,7 @@
 //! [`CardCommand`], which the workspace carries out. Whether it is open is
 //! shared by every card tab ([`SidebarOpen`], `⌘⇧K`); the TOML view hides it.
 
+use crate::zoom::pt;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -211,8 +212,8 @@ impl CardTab {
                 .flex_1()
                 .min_w_0()
                 .px_1()
-                .py(px(2.))
-                .rounded(px(4.))
+                .py(pt(2.))
+                .rounded(pt(4.))
                 .overflow_hidden()
                 .whitespace_nowrap()
                 .text_ellipsis()
@@ -236,10 +237,10 @@ impl CardTab {
                     div()
                         .flex()
                         .flex_row()
-                        .gap(px(2.))
+                        .gap(pt(2.))
                         .mx_1()
-                        .p(px(2.))
-                        .rounded(px(6.))
+                        .p(pt(2.))
+                        .rounded(pt(6.))
                         .bg(colors.element_background)
                         .border_1()
                         .border_color(colors.border_variant)
@@ -299,10 +300,10 @@ impl CardTab {
                     .flex()
                     .flex_row()
                     .items_center()
-                    .h(px(24.))
+                    .h(pt(24.))
                     .px_2()
                     .gap_2()
-                    .rounded(px(4.))
+                    .rounded(pt(4.))
                     .text_size(theme::TEXT_UI_SIZE)
                     .text_color(if enabled { colors.text } else { colors.text_placeholder })
                     .when_some(command, |el, command| {
