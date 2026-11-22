@@ -31,7 +31,7 @@ building. The run:
 3. **GitHub Release**: the three files and `SHA256SUMS`, titled "MTG AI
    Set Creator v0.2.0", with the install notes below and notes generated
    from the pull requests and commits since the last `v*` release (not
-   the `sample-set-v*` ones). A tag with a `-` (`v0.2.0-rc.1`) makes a
+   the `sample-set-v*` ones or pre-releases; the first release has none). A tag with a `-` (`v0.2.0-rc.1`) makes a
    pre-release; any other becomes the repository's "latest" release
    (`script/publish-sample` never marks a sample set as latest). Running
    it again for a tag that has a release replaces its files.
