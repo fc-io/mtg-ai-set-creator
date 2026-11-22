@@ -57,6 +57,7 @@ impl Workspace {
                 SwitcherEvent::Open { path, new_window: true } => this.open_in_new_window(path.clone(), cx),
                 SwitcherEvent::OpenFolder => this.open_folder(window, cx),
                 SwitcherEvent::NewSet => this.new_set(window, cx),
+                SwitcherEvent::OpenSample => this.open_sample_set(window, cx),
                 SwitcherEvent::OpenFromGitHub => this.open_github_dialog(crate::github::dialog::Mode::Open, window, cx),
                 SwitcherEvent::ShareOnGitHub => this.open_github_dialog(crate::github::dialog::Mode::Share, window, cx),
                 SwitcherEvent::Dismiss => {}

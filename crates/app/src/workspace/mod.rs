@@ -25,6 +25,7 @@ mod panes;
 mod print_runs;
 mod render;
 pub(crate) mod resize;
+pub(crate) mod sample;
 mod session;
 mod settings;
 mod switcher;
@@ -64,6 +65,7 @@ pub use palette::{
 };
 pub use panes::*;
 pub use print_runs::{NewBoosters, NewPrintRun, OpenPrintRun, Print};
+pub use sample::{NewSetFromSample, OpenSampleSet, ResetSampleSet};
 pub use session::{load_card_filter, save_card_filter};
 pub use settings::OpenSettings;
 pub use switcher::{OpenRecentSet, SwitchSet, register_window};
@@ -231,6 +233,8 @@ pub struct Workspace {
     batch: art_batch::BatchState,
     /// Syncing with GitHub and its dialog ([`sync_run`], [`github`]).
     sync: sync_run::SyncState,
+    /// The downloadable sample set and its dialog ([`sample`]).
+    sample: sample::SampleState,
     /// The set's history ([`history`]) and the pending idle commit.
     history: Option<history::SharedHistory>,
     history_idle: Option<Task<()>>,
@@ -310,6 +314,7 @@ impl Workspace {
             next_art_job: 0,
             batch: Default::default(),
             sync: Default::default(),
+            sample: Default::default(),
             history: None,
             history_idle: None,
             history_first_change: None,

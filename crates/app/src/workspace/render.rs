@@ -271,7 +271,7 @@ impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
         let root = div().id("workspace");
-        let root = self.github_actions(self.pane_actions(root, cx), cx);
+        let root = self.sample_actions(self.github_actions(self.pane_actions(root, cx), cx), cx);
         self.take_pending_resolve(window, cx);
         self.filter_actions(self.palette_actions(root, cx), cx)
             .relative()
@@ -363,6 +363,7 @@ impl Render for Workspace {
             .children(self.render_batch_confirm(cx))
             .children(self.render_palette(cx))
             .children(self.render_github_dialog(cx))
+            .children(self.render_sample_dialog(cx))
     }
 }
 

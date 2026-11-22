@@ -178,6 +178,10 @@ pub static COMMANDS: &[Command] = &[
     command("Set: Switch Set…", When::Always, || Box::new(SwitchSet)).menu(File, 40),
     command("Set: Open Set Folder…", When::Always, || Box::new(OpenFolder)).menu(File, 30),
     command("Set: New Set…", When::Always, || Box::new(NewSet)).menu(File, 20),
+    // The downloadable sample set (docs/sample-set.md)
+    command("Set: Open Sample Set", When::Always, || Box::new(OpenSampleSet)).menu(File, 38),
+    command("Set: New Set from Sample…", When::Always, || Box::new(NewSetFromSample)).menu(File, 22),
+    command("Set: Reset Sample Set…", When::Always, || Box::new(ResetSampleSet)).menu(File, 39),
     command("Set: Rename Folders to card/ and card art/", When::LegacyFolders, || Box::new(RenameLegacyFolders)),
     // GitHub (docs/github.md)
     command("GitHub: Open from GitHub…", When::Always, || Box::new(OpenFromGitHub)).menu(File, 37),

@@ -1,6 +1,6 @@
 //! The set switcher, after Zed's recent projects picker: a fuzzy filter
 //! over the sets opened lately ([`crate::recent`]), then "Open Folder…",
-//! "New Set…", "Open from GitHub…" and "Share on GitHub…". ↑/↓ choose, Enter opens (⌘Enter in a new window),
+//! "New Set…", "Open Sample Set", "Open from GitHub…" and "Share on GitHub…". ↑/↓ choose, Enter opens (⌘Enter in a new window),
 //! Escape closes. The workspace shows it over the window and carries out
 //! what it emits ([`SwitcherEvent`]).
 
@@ -17,6 +17,7 @@ pub enum SwitcherEvent {
     Open { path: PathBuf, new_window: bool },
     OpenFolder,
     NewSet,
+    OpenSample,
     OpenFromGitHub,
     ShareOnGitHub,
     Dismiss,
@@ -28,6 +29,7 @@ enum Row {
     Set(usize),
     OpenFolder,
     NewSet,
+    OpenSample,
     OpenFromGitHub,
     ShareOnGitHub,
 }
@@ -111,6 +113,7 @@ impl SetSwitcher {
         for (row, label) in [
             (Row::OpenFolder, "open folder"),
             (Row::NewSet, "new set"),
+            (Row::OpenSample, "open sample set"),
             (Row::OpenFromGitHub, "open from github"),
             (Row::ShareOnGitHub, "share on github"),
         ] {
@@ -147,6 +150,7 @@ impl SetSwitcher {
             }
             Row::OpenFolder => cx.emit(SwitcherEvent::OpenFolder),
             Row::NewSet => cx.emit(SwitcherEvent::NewSet),
+            Row::OpenSample => cx.emit(SwitcherEvent::OpenSample),
             Row::OpenFromGitHub => cx.emit(SwitcherEvent::OpenFromGitHub),
             Row::ShareOnGitHub => cx.emit(SwitcherEvent::ShareOnGitHub),
         }
@@ -337,6 +341,7 @@ impl Render for SetSwitcher {
                 Row::Set(ix) => self.render_set(row_ix, ix, cx),
                 Row::OpenFolder => self.render_command(row_ix, "Open Folder…", "⌘O", cx),
                 Row::NewSet => self.render_command(row_ix, "New Set…", "⌘⇧N", cx),
+                Row::OpenSample => self.render_command(row_ix, "Open Sample Set", "", cx),
                 Row::OpenFromGitHub => self.render_command(row_ix, "Open from GitHub…", "", cx),
                 Row::ShareOnGitHub => self.render_command(row_ix, "Share This Set on GitHub…", "", cx),
             })

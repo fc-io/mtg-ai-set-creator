@@ -1,6 +1,6 @@
 //! MTG AI Set Creator: opens the set project given as the first argument,
 //! else the set used last ([`recent`]), else the sample set in
-//! `examples/sample-set`, in a Zed-style window (see [`workspace`]).
+//! `examples/sample-set` (or the downloaded copy), in a Zed-style window (see [`workspace`]).
 //!
 //! Subcommands work without the window:
 //! `mtg-ai-set-creator export-cockatrice <set-dir> [out.xml]` writes a
@@ -36,6 +36,7 @@ mod project;
 mod recent;
 mod render;
 mod runs_cli;
+mod sample_dialog;
 #[cfg(feature = "screenshot")]
 mod screenshot;
 mod set_overview;
@@ -53,13 +54,16 @@ use crate::workspace::{Quit, Workspace};
 pub const APP_NAME: &str = "MTG AI Set Creator";
 
 /// The project to open: the first argument, else the set used last
-/// (still there), else the sample set.
+/// (still there), else the sample set: `examples/sample-set` in a
+/// checkout, else the downloaded copy (`docs/sample-set.md`).
 fn project_root() -> PathBuf {
     let reopen = settings::get_bool(settings::Key::ReopenLast);
     let last = || reopen.then(|| recent::RecentSets::load().last_existing().map(|set| set.path.clone())).flatten();
     let root = std::env::args_os().nth(1).map(PathBuf::from).or_else(last).unwrap_or_else(|| {
+        // A developer's checkout; else the downloaded copy (File ▸ Open Sample Set).
         let sample = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");
-        if sample.exists() { sample } else { PathBuf::from("examples/sample-set") }
+        let downloaded = || sync::sample::local_copy(&workspace::sample::sets_dir());
+        if sample.exists() { sample } else { downloaded().unwrap_or_else(|| PathBuf::from("examples/sample-set")) }
     });
     // A new set starts with its card folder (and no print run until
     // Print… asks for one).
