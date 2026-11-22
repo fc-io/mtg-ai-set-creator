@@ -15,7 +15,9 @@
 //! it comes. [`warm`] fills the caches when a set opens and [`prefetch`]
 //! makes a card's copy before it is clicked, so that is rare. Copies a
 //! slot no longer shows leave GPU memory at once and system memory past a
-//! budget, least recently used first.
+//! budget, least recently used first. A card that fails to draw (an error
+//! or a panic in `card_render`) shows the error in its place, never a
+//! silent blank, and is tried again after [`RETRY_FAILED`].
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -71,7 +73,8 @@ struct State {
     /// Views with a job running: each starts at most one at a time, so
     /// zooming through sizes draws the last one, not every step.
     busy: HashSet<SharedString>,
-    failed: HashMap<blake3::Hash, Instant>,
+    /// Renders that failed: when, and why.
+    failed: HashMap<blake3::Hash, Failed>,
     /// Views drawn without an image yet.
     waiting: HashMap<SharedString, Waiting>,
     /// Views whose first image came after they waited: when, and the fade.
@@ -89,6 +92,11 @@ struct State {
     tick: u64,
     disk: Option<PathBuf>,
     log: bool,
+}
+
+struct Failed {
+    at: Instant,
+    message: SharedString,
 }
 
 struct Waiting {
@@ -111,6 +119,8 @@ enum Shown {
     Image(Arc<RenderImage>, Option<Fade>),
     /// Nothing yet, for this long.
     Waiting(Duration),
+    /// The card failed to draw: why.
+    Failed(SharedString),
 }
 
 #[derive(Default)]
@@ -279,7 +289,7 @@ fn view_opts(
             let start = !exact
                 && !state.pending.contains(&wanted)
                 && !state.busy.contains(&slot)
-                && state.failed.get(&key).is_none_or(|at| at.elapsed() > RETRY_FAILED);
+                && state.failed.get(&key).is_none_or(|failed| failed.at.elapsed() > RETRY_FAILED);
             if start {
                 state.pending.insert(wanted);
                 state.busy.insert(slot.clone());
@@ -305,11 +315,14 @@ fn view_opts(
                 Shown::Image(turn::turned(&mut state, &slot, image, turns), fade)
             }
             Some(image) => Shown::Image(image, state.arrived(&slot, pw)),
-            None => {
-                let (waited, first) = state.wait(&slot);
-                first_wait = first;
-                Shown::Waiting(waited)
-            }
+            None => match state.failed.get(&key) {
+                Some(failed) => Shown::Failed(failed.message.clone()),
+                None => {
+                    let (waited, first) = state.wait(&slot);
+                    first_wait = first;
+                    Shown::Waiting(waited)
+                }
+            },
         };
         (shown, std::mem::take(&mut state.to_drop), job, first_wait)
     };
@@ -354,6 +367,7 @@ fn view_opts(
         }
         Shown::Waiting(waited) if waited < HOLD => div().w(width).h(height).flex_none().into_any_element(),
         Shown::Waiting(_) => skeleton(width, height, cx).into_any_element(),
+        Shown::Failed(message) => failed_card(width, height, message, cx).into_any_element(),
     }
 }
 
@@ -542,6 +556,7 @@ impl Job {
                 let Some(images) = cx.try_global::<CardImages>() else {
                     return;
                 };
+                let mut failed = false;
                 {
                     let mut state = images.0.borrow_mut();
                     state.pending.remove(&wanted);
@@ -555,10 +570,20 @@ impl Job {
                             state.failed.remove(&key);
                         }
                         Err(err) => {
-                            eprintln!("card image {slot}: {err:#}");
-                            state.failed.insert(key, Instant::now());
+                            eprintln!("card image {slot}: could not draw the card: {err:#}");
+                            let message = format!("{err:#}").into();
+                            state.failed.insert(key, Failed { at: Instant::now(), message });
+                            failed = true;
                         }
                     }
+                }
+                if failed {
+                    // Draw again once it may be retried.
+                    cx.spawn(async move |cx| {
+                        cx.background_executor().timer(RETRY_FAILED).await;
+                        cx.update(|cx| cx.refresh_windows());
+                    })
+                    .detach();
                 }
                 if log {
                     self::log(format_args!(
@@ -589,7 +614,7 @@ impl Job {
                     }
                     None => {
                         from = "render";
-                        match card_render::render(&self.card, &self.set, &self.root, &self.opts) {
+                        match draw(&self.card, &self.set, &self.root, &self.opts) {
                             Ok(image) => {
                                 if let Some(dir) = &self.disk {
                                     if let Err(err) = store::save_disk(dir, &self.key, &image) {
@@ -625,6 +650,24 @@ impl Job {
     }
 }
 
+/// [`card_render::render`], with a panic in it as an error, so a card that
+/// can't be drawn says why instead of never arriving.
+fn draw(card: &Card, set: &SetMeta, root: &Path, opts: &RenderOptions) -> anyhow::Result<RgbaImage> {
+    catching(|| card_render::render(card, set, root, opts))
+}
+
+/// `f`'s result, or its panic as an error.
+fn catching<T>(f: impl FnOnce() -> anyhow::Result<T>) -> anyhow::Result<T> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|panic| {
+        let message = panic
+            .downcast_ref::<&str>()
+            .map(|s| s.to_string())
+            .or_else(|| panic.downcast_ref::<String>().cloned())
+            .unwrap_or_else(|| "unknown panic".into());
+        Err(anyhow::anyhow!("the renderer panicked: {message}"))
+    })
+}
+
 static START: std::sync::LazyLock<Instant> = std::sync::LazyLock::new(Instant::now);
 
 /// Whether the render log setting is on (`MTG_RENDER_LOG`): then the cache
@@ -653,6 +696,29 @@ pub fn skeleton(width: Pixels, height: Pixels, cx: &App) -> impl IntoElement {
         .border_color(colors.border_variant)
 }
 
+/// What a view shows for a card that failed to draw: the card's outline
+/// with the error in it.
+fn failed_card(width: Pixels, height: Pixels, message: SharedString, cx: &App) -> impl IntoElement {
+    let colors = crate::theme::colors(cx);
+    div()
+        .w(width)
+        .h(height)
+        .flex_none()
+        .flex()
+        .flex_col()
+        .justify_center()
+        .gap_1()
+        .p(width * 0.06)
+        .overflow_hidden()
+        .rounded(corner_radius(width))
+        .bg(colors.element_background.opacity(0.5))
+        .border_1()
+        .border_color(colors.error)
+        .text_xs()
+        .child(div().text_color(colors.error).child("Couldn't draw this card"))
+        .child(div().text_color(colors.text_muted).child(message))
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
@@ -661,7 +727,7 @@ mod tests {
     use gpui_kit::{RenderImage, SharedString};
     use image::RgbaImage;
 
-    use super::{FULL_BUDGET, SYNC_BUDGET, State, closest_larger, render_image, store};
+    use super::{FULL_BUDGET, SYNC_BUDGET, State, catching, closest_larger, render_image, store};
 
     fn state_with_full(key: blake3::Hash, width: u32) -> State {
         let mut full = store::FullImages::new(FULL_BUDGET);
@@ -671,6 +737,15 @@ mod tests {
 
     fn copy(width: u32) -> Arc<RenderImage> {
         Arc::new(render_image(RgbaImage::new(width, width * 4 / 3)))
+    }
+
+    #[test]
+    fn a_panic_while_drawing_is_an_error_with_its_message() {
+        let err = catching::<()>(|| panic!("no halves")).unwrap_err();
+        assert_eq!(err.to_string(), "the renderer panicked: no halves");
+        let err = catching::<()>(|| panic!("{} halves", 2)).unwrap_err();
+        assert_eq!(err.to_string(), "the renderer panicked: 2 halves");
+        assert_eq!(catching(|| Ok(3)).unwrap(), 3);
     }
 
     #[test]

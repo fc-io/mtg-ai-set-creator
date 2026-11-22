@@ -8,7 +8,8 @@
 //! the set's template); `--repeat n` draws each card n times and reports
 //! the last, for timing; `--art <path>` draws that art (relative to the
 //! set) on every card instead of its own, as the print does for a card's
-//! other art versions.
+//! other art versions. A card that can't be read or drawn is reported and
+//! the rest are still drawn; then the command fails, naming them.
 //!
 //! `card-render bake-template <dir>` writes the default template into
 //! `<dir>`: the procedural frame, symbols and gems drawn to PNG and SVG at
@@ -81,6 +82,7 @@ fn main() -> anyhow::Result<()> {
         files.sort_by_key(|path| only.iter().position(|name| *name == stem_of(path)));
     }
     let mut images = Vec::new();
+    let mut failed = Vec::new();
     for path in files {
         let stem = stem_of(&path);
         let text = std::fs::read_to_string(&path)?;
@@ -88,6 +90,7 @@ fn main() -> anyhow::Result<()> {
             Ok(card) => card,
             Err(err) => {
                 eprintln!("{}: {err}", path.display());
+                failed.push(stem);
                 continue;
             }
         };
@@ -98,16 +101,27 @@ fn main() -> anyhow::Result<()> {
             // are decoded and placed by then, as in the app.
             let mut took = Default::default();
             let mut image = None;
-            for _ in 0..repeat {
-                let start = Instant::now();
-                image = Some(card_render::render_with(&card, &set, &root, &template, &opts)?);
-                took = start.elapsed();
-            }
-            let image = image.expect("rendered at least once");
             let suffix = match face {
                 0 => String::new(),
                 1 => "-back".into(),
                 n => format!("-face{}", n + 1),
+            };
+            for _ in 0..repeat {
+                let start = Instant::now();
+                let drawn = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    card_render::render_with(&card, &set, &root, &template, &opts)
+                }));
+                match drawn {
+                    Ok(Ok(drawn)) => image = Some(drawn),
+                    Ok(Err(err)) => eprintln!("{stem}{suffix}: {err:#}"),
+                    // The panic's message is already on stderr.
+                    Err(_) => eprintln!("{stem}{suffix}: the renderer panicked"),
+                }
+                took = start.elapsed();
+            }
+            let Some(image) = image else {
+                failed.push(format!("{stem}{suffix}"));
+                continue;
             };
             let file = out.join(format!("{stem}{suffix}.png"));
             image.save(&file)?;
@@ -120,6 +134,9 @@ fn main() -> anyhow::Result<()> {
     if let Some(sheet) = sheet {
         contact_sheet(&images, columns).save(&sheet)?;
         println!("{}", sheet.display());
+    }
+    if !failed.is_empty() {
+        bail!("could not draw {}", failed.join(", "));
     }
     Ok(())
 }

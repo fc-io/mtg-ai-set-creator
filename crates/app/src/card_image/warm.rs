@@ -11,7 +11,7 @@ use card::{Card, SetMeta};
 use card_render::RenderOptions;
 use gpui_kit::*;
 
-use super::{CardImages, FULL_BUDGET, Job, log, options_for, pixel_size, store};
+use super::{CardImages, FULL_BUDGET, Job, draw, log, options_for, pixel_size, store};
 
 /// At most this many cards are warmed, in file order.
 pub(super) const WARM_CAP: usize = 1000;
@@ -163,8 +163,12 @@ fn warm_one(
         let full = if load { disk.and_then(|dir| store::load_disk(dir, &key, opts.size())) } else { None };
         return Warmed { drawn: false, full };
     }
-    let Ok(image) = card_render::render(card, set, root, opts) else {
-        return Warmed { drawn: false, full: None };
+    let image = match draw(card, set, root, opts) {
+        Ok(image) => image,
+        Err(err) => {
+            eprintln!("card image {}: could not draw the card: {err:#}", card.name);
+            return Warmed { drawn: false, full: None };
+        }
     };
     if let Some(dir) = disk {
         if let Err(err) = store::save_disk(dir, &key, &image) {

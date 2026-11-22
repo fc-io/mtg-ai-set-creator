@@ -655,7 +655,12 @@ memory has (`card_image::State::stand_in`):
 With none of those the view shows nothing for 180 ms, then a neutral
 outline of the card (the theme's element background and border; no
 colour or name, so nothing flashes), and when the card comes it fades in
-over 100 ms (over the outline if it was showing). To make that rare, the
+over 100 ms (over the outline if it was showing). A card that fails to
+draw (an error, or a panic in `card_render`, caught) never shows as a
+blank: its views show the outline in the theme's error colour with
+"Couldn't draw this card" and the message, the message goes to stderr
+(`card image <slot>: could not draw the card: …`), and it is tried again
+after 30 s. To make waiting rare, the
 images are made before they are asked for (`card_image/warm.rs`):
 
 - when a set opens (and when `set.toml` or the template changes),
@@ -712,6 +717,11 @@ cargo test                # all crates
 cargo test -p card        # the model: round-trips, unknown fields, frames, mana
 cargo test -p card_render # the card renderer, with its golden images
 ```
+
+`card_render`'s `sample_set` test runs `card-render` over
+`examples/sample-set` and fails unless every side of every card (split
+and aftermath halves, meld and other backs included) is drawn and isn't
+blank (see-through or one flat colour).
 
 `card_render`'s golden test draws every card in
 `crates/card_render/tests/golden/card` and compares it with

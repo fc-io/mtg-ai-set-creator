@@ -181,7 +181,9 @@ cargo run -p card_render --release --bin card-render -- bake-template <dir>
 Draws every card (or the named ones, in that order) to
 `<out-dir>/<stem>.png` with the set's `template/` over the default, and a
 double-faced card's back to `<stem>-back.png` (on the sheet after its
-front).
+front). A card that can't be read or drawn is reported on stderr and the
+others are still drawn; then the command exits with an error naming
+them.
 
 | Flag | Meaning |
 | --- | --- |
