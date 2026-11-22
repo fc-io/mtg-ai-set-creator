@@ -67,7 +67,8 @@ The crates depend one way: `card` ← `card_render` ← `app` (and `card` ←
   set's `.git` and syncing it by merge (`engine.rs`, `setup.rs`), the
   TOML field-level 3-way merge (`merge.rs`), the conflicts a person
   settles (`conflict.rs`), the AI merge request (`ai.rs`) and the GitHub
-  API through `curl` (`github.rs`). Tested with a local bare repository
+  API through `curl` (`github.rs`); the downloadable sample set
+  (`sample/`, `docs/sample-set.md`). Tested with a local bare repository
   standing in for GitHub; never the network in tests.
 - `crates/app`: the binary `mtg-ai-set-creator`.
   - Shell (docks, tabs, status bar, watcher, actions and keys):
@@ -100,6 +101,10 @@ The crates depend one way: `card` ← `card_render` ← `app` (and `card` ←
 - Sample set: `examples/sample-set`. Art there is generated: every card
   shows a Codex-drawn version (JPEG), with `gen-placeholder-art`
   placeholders kept as other versions; never add copyrighted card art.
+  The app doesn't ship it: it downloads it from a GitHub release
+  (`docs/sample-set.md`). **When you change `examples/sample-set`, run
+  `script/publish-sample` after pushing so the downloadable sample stays
+  current** (it publishes nothing if the files are unchanged).
 
 ## Files save themselves
 

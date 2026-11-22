@@ -207,6 +207,17 @@ Draws gradient placeholder art for every card without art; `--force`
 redraws all, `--versions N` also draws versions 2 to N, and card file
 names limit it to those cards ([development.md](development.md#placeholder-art)).
 
+### `mtg-sample`
+
+```bash
+cargo run -p sync --bin mtg-sample -- package <set-dir> <out-dir> <version>
+cargo run -p sync --bin mtg-sample -- field <manifest.json> <key>
+```
+
+Zips a set for download as `mtg-sample-set-<version>.zip` with its
+manifest, and reads a manifest's field: what `script/package-sample` and
+`script/publish-sample` run ([sample-set.md](sample-set.md#publishing)).
+
 ## Environment variables
 
 Developer overrides. Everything a user changes is in the Settings tab
@@ -228,6 +239,7 @@ value an environment variable overrides.
 | `MTG_RENDER_LOG=1` | Log every card image made, with times | [development.md](development.md#card-images) |
 | `MTG_GITHUB_TOKEN` | The GitHub sign-in (else the Keychain) | [github.md](github.md#sign-in) |
 | `MTG_GITHUB_CLIENT_ID`, `MTG_AUTO_SYNC=0`, `MTG_SYNC_DELAY` | The OAuth App's client ID (built in; also read at build time, as the default, for a fork's own), syncing by itself, minutes after the last edit | [github.md](github.md#settings) |
+| `MTG_SAMPLE_REPO` | Where File ▸ Open Sample Set downloads from, and where `script/publish-sample` publishes (`owner/name`) | [sample-set.md](sample-set.md#the-source-repository) |
 | `MTG_REOPEN_LAST=0`, `MTG_RECENT_MAX` | Reopening the last set; how many recent sets are kept | [settings.md](settings.md#every-setting) |
 
 For tests and screenshots only (not settings):

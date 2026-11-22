@@ -105,6 +105,12 @@ Each choice is saved at once. **Finish and Sync** (once every file says
 page: you can keep working, and nothing is uploaded until you finish
 (the status bar keeps saying ⚠ Needs attention; click it to come back).
 
+## The sample set
+
+File ▸ Open Sample Set downloads the sample set from a GitHub release of
+this repository, with your sign-in while the repository is private
+([sample-set.md](sample-set.md)).
+
 ## Settings
 
 Settings (`⌘,`) ▸ GitHub ([settings.md](settings.md)):

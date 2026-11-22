@@ -16,6 +16,13 @@ note what's left of it.
   without replacement, Size runs for N, stale-run warnings, zoomable
   previews; Fredrik to test and give feedback.
 
+- The downloadable sample set: built (`docs/sample-set.md`). It is
+  published in this private repository, so only collaborators (signed in)
+  can download it; making it public for everyone needs a public repository
+  created by fc-io (e.g. `fc-io/mtg-sample-set`; fclawbot can't create
+  repositories under fc-io): then `MTG_SAMPLE_REPO=fc-io/mtg-sample-set
+  script/publish-sample` and change `sync::sample::DEFAULT_REPO`.
+
 ## Later
 
 - Tabs and panes follow-ups (`docs/development.md`, "Tabs and panes"):

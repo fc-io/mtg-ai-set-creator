@@ -69,11 +69,12 @@ lists them as developer overrides.
 | `art` | `mflux_steps` | `4` | `MTG_MFLUX_STEPS` | mflux's steps (1–50) |
 | `rendering` | `render_log` | `false` | `MTG_RENDER_LOG` | Log every card image made, with times ([development.md](development.md#card-images)) |
 | `rendering` | `layout_overlay` | `false` | `MTG_DEBUG_OVERLAY` | Start with the layout overlay on ([development.md](development.md#the-layout-overlay)) |
-| `recent` | `reopen_last` | `true` | `MTG_REOPEN_LAST` | Started without a folder, open the set used last (else the sample set) |
+| `recent` | `reopen_last` | `true` | `MTG_REOPEN_LAST` | Started without a folder, open the set used last (else the sample set: `examples/sample-set` in a checkout, else the downloaded copy) |
 | `recent` | `max` | `20` | `MTG_RECENT_MAX` | Sets the switcher and File ▸ Open Recent remember (1–100) |
 | `github` | `client_id` | the app's own (`Ov23li1nv3q4Qf9BOCfZ`) | `MTG_GITHUB_CLIENT_ID` | The OAuth App "Sign in with GitHub" uses; built in, nothing to set up ([github.md](github.md#the-oauth-app-sign-in-with-github)). A fork's build with `MTG_GITHUB_CLIENT_ID` set has its own as the default. Empty: sign in with a pasted token |
 | `github` | `auto_sync` | `true` | `MTG_AUTO_SYNC` | Sync shared sets by themselves: on opening and closing, after edits, every five minutes ([github.md](github.md#syncing)) |
 | `github` | `sync_delay` | `2` | `MTG_SYNC_DELAY` | Minutes after the last edit a shared set syncs (1–60) |
+| `sample` | `repo` | `fc-io/mtg-ai-set-creator` | `MTG_SAMPLE_REPO` | The GitHub repository (`owner/name`) whose `sample-set-v<N>` releases File ▸ Open Sample Set downloads ([sample-set.md](sample-set.md#the-source-repository)) |
 | `advanced` | `codex_bin` | (looked for) | `MTG_CODEX_BIN` | The `codex` executable |
 | `advanced` | `claude_bin` | (looked for) | `MTG_CLAUDE_BIN` | The `claude` executable |
 | `advanced` | `mflux_bin` | (looked for) | `MTG_MFLUX_BIN` | The `mflux-generate` executable |

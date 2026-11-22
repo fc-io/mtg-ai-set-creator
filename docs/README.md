@@ -17,6 +17,9 @@ Installing and running: the [README](../README.md).
 - [github.md](github.md): sharing a set on GitHub and working on it
   together: signing in, sharing, opening, inviting, syncing, resolving
   changes both sides made (and how it works, for power users)
+- [sample-set.md](sample-set.md): the downloadable sample set: Open
+  Sample Set, Reset Sample Set…, New Set from Sample…, where it comes
+  from, and publishing a new version
 - [settings.md](settings.md): the Settings tab (`⌘,`): every setting,
   `settings.toml`, API keys in the Keychain, environment overrides
 - [cli.md](cli.md): every command-line subcommand and flag, the developer

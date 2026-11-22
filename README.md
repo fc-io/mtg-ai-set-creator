@@ -42,7 +42,8 @@ cargo run -p app -- init path/to/new-set --name "My Set" --code MYS   # a new se
 script/bundle-mac            # target/MTG AI Set Creator.app, with its icon, for the Finder and Dock
 ```
 
-In the app, `⌘⇧N` makes a new set and `⌃R` switches between recent sets.
+In the app, `⌘⇧N` makes a new set, `⌃R` switches between recent sets and
+File ▸ Open Sample Set downloads the sample set ([docs/sample-set.md](docs/sample-set.md)).
 Every subcommand (export, render, print, print runs, art):
 [docs/cli.md](docs/cli.md).
 

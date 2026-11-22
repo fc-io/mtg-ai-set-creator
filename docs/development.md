@@ -20,7 +20,8 @@ cargo run -p app -- <folder>  # the same by hand
 
 Without an argument the binary opens the set used last (the first in
 `recent.toml` whose folder is still there), else `examples/sample-set`
-from the checkout it was built in; a path on the command line always
+from the checkout it was built in (else the downloaded sample,
+[sample-set.md](sample-set.md)); a path on the command line always
 wins. File → Open Set Folder… (`⌘O`) switches to another folder in the
 same window. A set opens with the tabs it had open
 last time (`<set>/.mtg/session.toml`, written as tabs open, close and
@@ -316,7 +317,9 @@ crates/
 │           cloning), engine.rs (sync by merge, merge-tree in memory,
 │           finishing a merge), merge.rs (TOML 3-way field merge),
 │           conflict.rs (what to ask, in words), ai.rs (the AI merge
-│           request), github.rs (the API through curl); tested with a
+│           request), github.rs (the API through curl), sample/ (the
+│           downloadable sample set: zip, releases, download, cache;
+│           docs/sample-set.md; the mtg-sample binary); tested with a
 │           local bare repository as the remote
 └── app/    the GPUI binary `mtg-ai-set-creator`
     ├── main.rs          startup, windows
