@@ -216,7 +216,12 @@ pub(super) fn menus(recipe: &Recipe, runs: &[(String, String)]) -> Vec<Menu> {
             rows.push(Row::Separator);
             rows.push(item(format!("Default: {fallback}"), listed.is_none(), RunAction::DefaultSource(key)));
         }
-        let from = if feeding.is_empty() { "none".to_string() } else { feeding.join(" + ") };
+        let from = match (listed, feeding.len()) {
+            (_, 0) => "none".to_string(),
+            (None, 1) => format!("{} (default)", feeding[0]),
+            (None, n) => format!("default ({n} runs)"),
+            (Some(_), _) => feeding.join(" + "),
+        };
         let warn = if feeding.is_empty() { " ⚠" } else { "" };
         menus.push(Menu::new(format!("run-source-{key}"), format!("{} ← {from}{warn}", slot.label()), rows));
     }
