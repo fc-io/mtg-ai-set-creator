@@ -69,10 +69,17 @@ impl SampleDialog {
     }
 
     fn on_key(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
-        if event.keystroke.key == "escape" {
-            cx.stop_propagation();
-            cx.emit(SampleEvent::Dismiss);
-        }
+        // Enter is the stage's main button.
+        let event = match (event.keystroke.key.as_str(), &self.stage) {
+            ("escape", _) => SampleEvent::Dismiss,
+            ("enter", Stage::ConfirmReset { .. }) => SampleEvent::Reset,
+            ("enter", Stage::Newer { .. }) => SampleEvent::GetNewer,
+            ("enter", Stage::Failed { sign_in: true, .. }) => SampleEvent::SignIn,
+            ("enter", Stage::Failed { .. }) => SampleEvent::Retry,
+            _ => return,
+        };
+        cx.stop_propagation();
+        cx.emit(event);
     }
 
     fn button(

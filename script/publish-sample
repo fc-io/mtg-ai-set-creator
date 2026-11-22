@@ -48,6 +48,7 @@ fi
 
 if gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
   gh release upload "$tag" "$zip" "$manifest" --repo "$repo" --clobber
+  echo "https://github.com/$repo/releases/tag/$tag"
 else
   target=()
   # The tag marks the commit the sample came from, when it is on GitHub.
@@ -59,4 +60,3 @@ else
   gh release create "$tag" "$zip" "$manifest" --repo "$repo" ${target[@]+"${target[@]}"} \
     --title "Sample set v$version" --notes "$notes" --latest=false
 fi
-echo "https://github.com/$repo/releases/tag/$tag"

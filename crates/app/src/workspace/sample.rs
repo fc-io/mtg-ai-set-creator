@@ -267,40 +267,66 @@ impl Workspace {
         match done {
             Done::Open(path) => {
                 self.close_sample_dialog(window, cx);
-                self.switch_to(path.clone(), window, cx);
-                let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
-                self.notice = Some(format!("Opened {name}: the sample set v{version}{offline}").into());
+                self.switch_to(path, window, cx);
+                self.notice = Some(format!("Opened the sample set (v{version}){offline}").into());
             }
-            Done::Swap { copy, fresh } => {
-                let open = self.root(cx) == copy.canonicalize().unwrap_or(copy.clone());
-                if open {
-                    self.let_go_of_project(cx);
-                }
-                if let Err(err) = trash::delete(&copy) {
-                    std::fs::remove_dir_all(&fresh).ok();
-                    let message = format!("Couldn't move your copy to the Trash: {err}");
-                    if open {
-                        self.open_project(copy, window, cx);
-                    }
-                    self.show_sample_dialog(Stage::Failed { message: message.into(), sign_in: false }, window, cx);
-                    return;
-                }
-                if let Err(err) = std::fs::rename(&fresh, &copy) {
-                    let message = format!("Couldn't put the fresh copy in place: {err}");
-                    self.show_sample_dialog(Stage::Failed { message: message.into(), sign_in: false }, window, cx);
-                    return;
-                }
-                self.close_sample_dialog(window, cx);
-                if open {
-                    self.open_project(copy, window, cx);
-                } else {
-                    self.switch_to(copy, window, cx);
-                }
-                self.notice =
-                    Some(format!("Reset the sample set to v{version}{offline}; your old copy is in the Trash").into());
-            }
+            Done::Swap { copy, fresh } => self.swap_sample(copy, fresh, version, offline, window, cx),
         }
         cx.notify();
+    }
+
+    /// Puts the fresh copy in place of the old one (to the Trash), in the
+    /// background, and opens it.
+    fn swap_sample(
+        &mut self,
+        copy: PathBuf,
+        fresh: PathBuf,
+        version: u32,
+        offline: &'static str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let open = self.root(cx) == copy.canonicalize().unwrap_or(copy.clone());
+        if open {
+            self.let_go_of_project(cx);
+        }
+        self.sample.running = true;
+        let what = "Moving your copy to the Trash…".into();
+        self.show_sample_dialog(Stage::Working { what, done: 0, total: 0 }, window, cx);
+        let task = cx.background_spawn({
+            let copy = copy.clone();
+            async move { swap(&copy, &fresh) }
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let result = task.await;
+            this.update_in(cx, |this, window, cx| {
+                this.sample.running = false;
+                match result {
+                    Ok(()) => {
+                        this.close_sample_dialog(window, cx);
+                        if open {
+                            this.open_project(copy, window, cx);
+                        } else {
+                            this.switch_to(copy, window, cx);
+                        }
+                        this.notice = Some(
+                            format!("Reset the sample set to v{version}{offline}; your old copy is in the Trash")
+                                .into(),
+                        );
+                    }
+                    Err(err) => {
+                        if open {
+                            this.open_project(copy, window, cx);
+                        }
+                        let message = format!("{err:#}").into();
+                        this.show_sample_dialog(Stage::Failed { message, sign_in: false }, window, cx);
+                    }
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// Lets go of the open set before its folder goes: its edits written
@@ -367,6 +393,26 @@ fn unpack(job: &Job, fetched: &Fetched) -> anyhow::Result<Done> {
             Ok(Done::Open(dir.clone()))
         }
     }
+}
+
+/// The old copy to the Trash, the fresh one (unpacked beside it) in its
+/// place. On macOS through NSFileManager: the default, asking Finder, can
+/// wait on a permission prompt.
+fn swap(copy: &Path, fresh: &Path) -> anyhow::Result<()> {
+    #[cfg(target_os = "macos")]
+    let trashed = {
+        use trash::macos::{DeleteMethod, TrashContextExtMacos as _};
+        let mut context = trash::TrashContext::default();
+        context.set_delete_method(DeleteMethod::NsFileManager);
+        context.delete(copy)
+    };
+    #[cfg(not(target_os = "macos"))]
+    let trashed = trash::delete(copy);
+    if let Err(err) = trashed {
+        std::fs::remove_dir_all(fresh).ok();
+        anyhow::bail!("Couldn't move your copy to the Trash: {err}");
+    }
+    std::fs::rename(fresh, copy).map_err(|err| anyhow::anyhow!("Couldn't put the fresh copy in place: {err}"))
 }
 
 /// Names the set in its `set.toml` (a copy from New Set from Sample…).
