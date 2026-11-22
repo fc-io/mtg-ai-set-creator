@@ -1,13 +1,13 @@
-//! Goal edits from the set overview, written into `set.toml` text with
+//! Goal edits from the Goals page, written into `set.toml` text with
 //! `toml_edit`: only the lines of `[targets]` an edit names change; the
 //! rest of the file, comments included, stays as it was.
 
 use toml_edit::{Array, DocumentMut, InlineTable, Item, TableLike, Value};
 
 use crate::stats::{CURVE_MAX, CardType};
-use crate::targets::{COLOR_KEYS, RARITY_KEYS, Resolved};
+use crate::targets::{COLOR_KEYS, CurveGoal, RARITY_KEYS, Resolved, Targets};
 
-/// What the overview changes.
+/// What the Goals page changes.
 #[derive(Clone, Debug, PartialEq)]
 pub enum GoalEdit {
     /// Aim for this preset at its own size: `preset = <id>`, and `size`
@@ -28,6 +28,95 @@ pub enum GoalEdit {
     Type(usize, u32),
     /// Nonland cards at mana value 0 to 7+; writes the whole curve.
     Curve(usize, u32),
+    /// The share of commons that are creatures, in percent.
+    CreatureShare(u32),
+    /// A mono colour's (WUBRG) commons at mana value 0 to 6+; writes the
+    /// colour's whole row of `common_curve`.
+    CommonCurve(usize, usize, u32),
+    /// The goal back to the base: its explicit value taken out.
+    Reset(Goal),
+}
+
+/// One goal the Goals page shows as a number field of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Goal {
+    Size,
+    /// By index in [`RARITY_KEYS`].
+    Rarity(usize),
+    /// By index in `ColorGroup::ALL`.
+    Color(usize),
+    /// By index in [`CardType::ALL`].
+    Type(usize),
+    /// Nonland cards at a mana value (0 to 7+); resetting it resets the
+    /// whole curve, which is written as one list.
+    Curve(usize),
+    /// Creatures among commons, in percent.
+    CreatureShare,
+    /// A mono colour's commons at a mana value (0 to 6+); resetting it
+    /// resets the colour's row.
+    CommonCurve(usize, usize),
+}
+
+impl Goal {
+    /// The goal as it stands.
+    pub fn value(self, resolved: &Resolved) -> u32 {
+        match self {
+            Goal::Size => resolved.size,
+            Goal::Rarity(ix) => resolved.rarities[ix],
+            Goal::Color(ix) => resolved.colors[ix],
+            Goal::Type(ix) => resolved.types[ix],
+            Goal::Curve(ix) => resolved.curve[ix],
+            Goal::CreatureShare => (resolved.creature_share * 100.).round() as u32,
+            Goal::CommonCurve(color, value) => resolved.common_curve[color][value],
+        }
+    }
+
+    /// The numbers the goal takes.
+    pub fn range(self) -> std::ops::RangeInclusive<u32> {
+        match self {
+            Goal::Size => 1..=1000,
+            Goal::CreatureShare => 0..=100,
+            _ => 0..=1000,
+        }
+    }
+
+    /// The edit that sets it to `n`.
+    pub fn set(self, n: u32) -> GoalEdit {
+        match self {
+            Goal::Size => GoalEdit::Size(n),
+            Goal::Rarity(ix) => GoalEdit::Rarity(ix, n),
+            Goal::Color(ix) => GoalEdit::Color(ix, n),
+            Goal::Type(ix) => GoalEdit::Type(ix, n),
+            Goal::Curve(ix) => GoalEdit::Curve(ix, n),
+            Goal::CreatureShare => GoalEdit::CreatureShare(n),
+            Goal::CommonCurve(color, value) => GoalEdit::CommonCurve(color, value, n),
+        }
+    }
+
+    /// Whether `set.toml` gives it explicitly, over the base.
+    pub fn is_explicit(self, targets: &Targets) -> bool {
+        match self {
+            Goal::Size => targets.size.is_some(),
+            Goal::Rarity(ix) => targets.explicit_rarity(ix),
+            Goal::Color(ix) => targets.explicit_color(ix),
+            Goal::Type(ix) => targets.explicit_type(ix),
+            Goal::Curve(_) => targets.explicit_curve(),
+            Goal::CreatureShare => targets.creature_share.is_some(),
+            Goal::CommonCurve(color, _) => {
+                let tables = [
+                    targets.common_curve.as_ref(),
+                    match &targets.curve {
+                        Some(CurveGoal::Common(table)) => Some(table),
+                        _ => None,
+                    },
+                ];
+                tables
+                    .into_iter()
+                    .flatten()
+                    .any(|table| COLOR_KEYS[color].iter().any(|key| table.colors.contains_key(*key)))
+            }
+        }
+    }
 }
 
 /// The goals [`GoalEdit::Preset`] removes.
@@ -81,8 +170,70 @@ pub fn apply(text: &str, edit: &GoalEdit, resolved: &Resolved) -> Result<String,
             curve[(*ix).min(CURVE_MAX)] = *n;
             set_curve(targets, &curve);
         }
+        GoalEdit::CreatureShare(n) => {
+            set_value(targets, "creature_share", ((*n).min(100) as f64 / 100.).into());
+        }
+        GoalEdit::CommonCurve(color, value, n) => {
+            move_common_table(targets);
+            let mut row = resolved.common_curve[*color];
+            row[(*value).min(CURVE_MAX - 1)] = *n;
+            let array: Array = row.iter().map(|n| *n as i64).collect();
+            set_in_value(targets, "common_curve", &COLOR_KEYS[*color], Value::Array(array))?;
+        }
+        GoalEdit::Reset(goal) => reset(targets, *goal),
     }
     Ok(doc.to_string())
+}
+
+/// Takes `goal`'s explicit value out of `[targets]`.
+fn reset(targets: &mut dyn TableLike, goal: Goal) {
+    match goal {
+        Goal::Size => {
+            targets.remove("size");
+        }
+        Goal::Rarity(ix) => remove_in(targets, "rarities", &[RARITY_KEYS[ix]]),
+        Goal::Color(ix) => remove_in(targets, "colors", &COLOR_KEYS[ix]),
+        Goal::Type(ix) => remove_in(targets, "types", &[CardType::ALL[ix].key()]),
+        Goal::Curve(_) => {
+            // The older per-colour table under `curve` is the common curve.
+            if targets.get("curve").is_some_and(|item| !item.is_table_like()) {
+                targets.remove("curve");
+            }
+        }
+        Goal::CreatureShare => {
+            targets.remove("creature_share");
+        }
+        Goal::CommonCurve(color, _) => {
+            remove_in(targets, "common_curve", &COLOR_KEYS[color]);
+            if targets.get("curve").is_some_and(|item| item.is_table_like()) {
+                remove_in(targets, "curve", &COLOR_KEYS[color]);
+            }
+        }
+    }
+}
+
+/// `table.key.<each of names>` taken out, and `key` too once it's empty.
+fn remove_in(table: &mut dyn TableLike, key: &str, names: &[&str]) {
+    let Some(sub) = table.get_mut(key).and_then(Item::as_table_like_mut) else { return };
+    for name in names {
+        sub.remove(name);
+    }
+    if sub.is_empty() {
+        table.remove(key);
+    } else if let Some(Item::Value(Value::InlineTable(inline))) = table.get_mut(key) {
+        inline.fmt();
+    }
+}
+
+/// An older `[targets.curve]` table (the common curve) moved to
+/// `common_curve`, unless there is one already.
+fn move_common_table(table: &mut dyn TableLike) {
+    if table.get("curve").is_some_and(|item| item.is_table_like())
+        && !table.contains_key("common_curve")
+        && let Some(old) = table.remove("curve")
+    {
+        table.insert("common_curve", old);
+    }
 }
 
 /// `key = value`, keeping the old value's comment and spacing.
@@ -96,13 +247,18 @@ fn set_value(table: &mut dyn TableLike, key: &str, mut value: Value) {
 /// `table.key.<first of names present, else names[0]> = n`, adding
 /// `key = { … }` inline when there's no such table yet.
 fn set_in(table: &mut dyn TableLike, key: &str, names: &[&str], n: u32) -> Result<(), String> {
+    set_in_value(table, key, names, (n as i64).into())
+}
+
+/// [`set_in`] with any value.
+fn set_in_value(table: &mut dyn TableLike, key: &str, names: &[&str], value: Value) -> Result<(), String> {
     if !table.contains_key(key) {
         table.insert(key, Item::Value(Value::InlineTable(InlineTable::new())));
     }
     let sub =
         table.get_mut(key).and_then(Item::as_table_like_mut).ok_or_else(|| format!("targets.{key} isn't a table"))?;
     let name = names.iter().find(|name| sub.contains_key(name)).unwrap_or(&names[0]);
-    set_value(sub, name, (n as i64).into());
+    set_value(sub, name, value);
     // `{ w = 11, multicolor = 2 }`, not `{ w = 11 , multicolor = 2 }`.
     if let Some(Item::Value(Value::InlineTable(inline))) = table.get_mut(key) {
         inline.fmt();
@@ -249,5 +405,63 @@ name = "Skies"
         let out = apply("name = \"X\"\n\n[[archetypes]]\npair = \"WU\"\n", &GoalEdit::Size(40), &resolved("")).unwrap();
         assert!(out.find("[targets]").unwrap() < out.find("[[archetypes]]").unwrap(), "{out}");
         assert_eq!(SetMeta::from_toml(&out).unwrap().targets.unwrap().size, Some(40));
+    }
+
+    #[test]
+    fn creature_share_and_common_curve_edits() {
+        let out = edit(SET, GoalEdit::CreatureShare(55));
+        assert!(out.contains("creature_share = 0.55"), "{out}");
+        assert_eq!(Goal::CreatureShare.value(&resolved(&out)), 55);
+        let before = resolved(SET);
+        let out = edit(SET, GoalEdit::CommonCurve(3, 2, 9));
+        // The older table moves to common_curve; red gets a row of its own.
+        assert!(out.contains("[targets.common_curve]"), "{out}");
+        let mut row = before.common_curve[3];
+        row[2] = 9;
+        let written = format!("r = [{}]", row.map(|n| n.to_string()).join(", "));
+        assert!(out.contains(&written), "{written} not in:\n{out}");
+        let targets = SetMeta::from_toml(&out).unwrap().targets.unwrap();
+        assert!(Goal::CommonCurve(3, 0).is_explicit(&targets));
+        assert!(!Goal::CommonCurve(0, 0).is_explicit(&targets));
+    }
+
+    #[test]
+    fn a_reset_takes_out_one_goal() {
+        let out = edit(SET, GoalEdit::Reset(Goal::Rarity(3)));
+        assert!(!out.contains("mythic"), "{out}");
+        assert!(out.contains("rare = 14"));
+        let targets = SetMeta::from_toml(&out).unwrap().targets.unwrap();
+        assert!(!Goal::Rarity(3).is_explicit(&targets));
+        assert!(Goal::Rarity(2).is_explicit(&targets));
+        // The last colour taken out takes `colors` with it.
+        let out = edit(&edit(SET, GoalEdit::Color(1, 9)), GoalEdit::Reset(Goal::Color(1)));
+        assert!(!out.contains("colors ="), "{out}");
+        let out = edit(SET, GoalEdit::Reset(Goal::CreatureShare));
+        assert!(!out.contains("creature_share"));
+        let out = edit(SET, GoalEdit::Reset(Goal::Size));
+        assert!(!out.contains("size ="));
+        assert!(out.contains("# What we aim for."));
+        // The curve as a list goes; the older common table stays.
+        assert!(edit(SET, GoalEdit::Reset(Goal::Curve(0))).contains("[targets.curve]"));
+        let listed = edit(SET, GoalEdit::Curve(1, 4));
+        assert!(!edit(&listed, GoalEdit::Reset(Goal::Curve(1))).contains("curve = ["));
+        let red = edit(SET, GoalEdit::CommonCurve(3, 1, 2));
+        let out = edit(&red, GoalEdit::Reset(Goal::CommonCurve(3, 1)));
+        assert!(!out.contains("r = ["), "{out}");
+        assert!(out.contains("default = [0, 2, 5, 5, 4, 2, 1]"), "{out}");
+    }
+
+    #[test]
+    fn goals_set_what_the_old_steppers_did() {
+        assert_eq!(Goal::Rarity(1).set(7), GoalEdit::Rarity(1, 7));
+        assert_eq!(Goal::Color(5).set(3), GoalEdit::Color(5, 3));
+        assert_eq!(Goal::Type(0).set(40), GoalEdit::Type(0, 40));
+        assert_eq!(Goal::Curve(7).set(2), GoalEdit::Curve(7, 2));
+        assert_eq!(Goal::Size.set(60), GoalEdit::Size(60));
+        let r = resolved(SET);
+        assert_eq!(Goal::Size.value(&r), 60);
+        assert_eq!(Goal::Rarity(0).value(&r), 23);
+        assert_eq!(Goal::CreatureShare.value(&r), 60);
+        assert_eq!(Goal::CreatureShare.range(), 0..=100);
     }
 }
