@@ -3,7 +3,8 @@
 MTG AI Set Creator is a native Rust app (GPUI) for designing Magic: The
 Gathering sets with an AI agent. A set is a folder: `set.toml`, one card
 per TOML file in `card/`, art in `card art/`, a card template in `template/`
-and print runs in `print/`. The files are the truth; the app
+print runs in `print runs/` and boosters collated from them in
+`boosters/`. The files are the truth; the app
 shows them, edits them and follows them as they change.
 
 Installing and running: the [README](../README.md).
@@ -24,10 +25,11 @@ Installing and running: the [README](../README.md).
   field, art versions
 - [set-format.md](set-format.md): set targets, presets, draft archetypes
   and lints
-- [print-runs.md](print-runs.md): print runs (boosters, sealed, playsets,
-  pools, proxies) in `print/`, the Print Run tab and the print PDF
+- [print-runs.md](print-runs.md): print runs (physical cards on sheets)
+  in `print runs/`, boosters collated from them in `boosters/`, sizing,
+  warnings, the tabs and the print PDF
 - [print-sheets.md](print-sheets.md): how booster sets were printed and
-  collated, and the "sheets" order the pool kind prints in
+  collated, and the "sheets" order print runs print (and are collated) in
 - [pickorder.md](pickorder.md): the pick order (superseded by print runs)
 - [templates.md](templates.md): card templates: the folder, every file,
   making your own frame

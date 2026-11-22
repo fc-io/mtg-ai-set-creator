@@ -1,17 +1,19 @@
 # Print sheets: the order cards are printed in
 
-The `pool` print run (and `proxies` with `order = "sheets"`) prints its
-copies in **print sheets**, from the run's `seed`: rares and mythics,
-then uncommons, then commons, each run striped by colour and with every
-card's copies spread apart, like a booster print run
-([print-runs.md](print-runs.md)).
+A print run (`print runs/<run>.toml`) with `order = "sheets"` (the
+default for every template but "all cards") prints its copies in **print
+sheets**, from the run's `seed`: rares and mythics, then uncommons, then
+commons, each run striped by colour and with every card's copies spread
+apart. Boosters are collated from runs in this order, so consecutive
+copies a booster takes differ in card and colour
+([print-runs.md](print-runs.md#collation)).
 
 ```toml
-kind = "pool"
+kind = "print-run"
 seed = 36591       # the same seed always gives the same order
 
-[pool]
-order = "sheets"   # "sheets" or "rarity" (each card's copies together)
+[sheet]
+order = "sheets"   # "sheets", "rarity" or "name" (each card's copies together), "list"
 ```
 
 Below: how Wizards of the Coast printed the sets this was modelled on,
@@ -50,12 +52,13 @@ rest on the wiki's table alone.
 
 ## What the app does
 
-`card::print_run::sheets::sequence`, which generation uses; the PDF and
-the Print Run tab's Preview print what it generated:
+`card::print_run::sheets::sequence`, which a print run's generation uses;
+the PDF and the tab's Preview print what it generated, and collation
+takes the copies in this order:
 
 1. **One run per rarity**, in this order: rares with mythics (one sheet,
    as since Shards), uncommons, commons, special cards, then basic lands
-   (0 copies in a pool by default, so not printed). Each card's copies
+   (0 copies on most sheets, so not printed). Each card's copies
    are its count; nothing is added or padded.
 2. **Each run is striped**, card by card:
    - a card or colour with more than half the copies left goes now
@@ -87,7 +90,7 @@ Two shapes were considered: sheets by rarity (as above) or the pages cut
 into booster-like slices (1 rare, 3 uncommons, 10 commons each). Slices
 were dropped:
 
-- The counts don't come out even: with the pool's default 1 · 2 · 6, a
+- The counts don't come out even: with the cube template's 1 · 2 · 6, a
   60-rare set makes 60 rare slices but 486 commons fill only 48 slices of
   10 (play boosters have 7), so some packs would come out short or the
   counts would have to change. Runs keep every count exactly.
@@ -104,9 +107,9 @@ play booster). Consecutive cards of a pile are different cards in
 different colours, so a pack has no duplicates and a spread of colours,
 as a real one does. For a cube or a sealed pool, just shuffle.
 
-To print boosters ready-made instead, by the real slots rather than from
-the counts, use a booster run (`play-booster`, `draft-booster`,
-`classic-booster`, [print-runs.md](print-runs.md#generation)).
+To print boosters ready-made instead, let the app do this dealing: a
+booster file (`boosters/`) collates its boosters from the runs by the real
+slots, each copy used once ([print-runs.md](print-runs.md#collation)).
 
 ## Sources
 

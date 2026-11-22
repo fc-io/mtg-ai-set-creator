@@ -297,15 +297,16 @@ name. It changes only the `collector_number` line of each file.
 ```
 crates/
 ├── card_render/ draws a card as one image from a card template (template/ over template-default/), no GPUI
-├── print/  print run PDFs, no GPUI: lib.rs (a run's plan: its copies in
-│           order with their art), layout.rs (where cards, bleed, crop
-│           marks go, in mm), places.rs (what each place shows, backs and
-│           all, shared with the Print Run tab), bleed.rs (the printed
+├── print/  PDFs of print runs and boosters, no GPUI: lib.rs (a file's
+│           plan: its copies in order with their art), layout.rs (where
+│           cards, bleed, crop marks go, in mm), places.rs (what each place
+│           shows, backs and all, shared with the tabs), bleed.rs (the printed
 │           image), pdf.rs (pages, footer naming the boosters)
 ├── card/   the model, no GPUI: Card (TOML in and out, unknown fields kept),
 │           mana symbols, the project folder, placeholder art, file stamps
-│           and the watcher's debounce, print runs (print_run/: the
-│           model, generation, boosters, edits, checks, migration), the
+│           and the watcher's debounce, print runs and boosters
+│           (print_run/: the model, sheets, collation, sizing, edits,
+│           checks, migration), the
 │           set's history (history.rs), line diffs (diff.rs), the archive
 │           of deleted files (archive.rs), the card filter (filter.rs),
 │           a card's faces (faces.rs) and edits to one face (face_edit.rs),
@@ -340,7 +341,7 @@ crates/
     │   ├── history.rs   the set's history: automatic commits, undo, restore
     │   ├── timeline.rs  the whole set's History tab (File ▸ History…)
     │   ├── archive.rs   deleting to the archive, restoring, the Archive tab
-    │   ├── print_runs.rs Print…, New Print Run…, ⌘⇧R, runs kept current
+    │   ├── print_runs.rs Print…, New Print Run…, New Boosters…, Size runs, ⌘⇧R, files kept current
     │   ├── watch.rs     the file watcher: batching events, taking them in
     │   └── render.rs    drawing it
     ├── card_tab/        a tab on a TOML file: preview/TOML views, autosave
@@ -348,11 +349,12 @@ crates/
     │   ├── sidebar.rs   the commands sidebar and CardCommand
     │   ├── lints.rs     the sidebar's lints and their fix buttons
     │   ├── history_view.rs the History view: versions, diff, restore
-    │   ├── run_state.rs the Print Run tab: its state, Generate, hand edits
-    │   ├── run_header.rs its header: dropdowns, Generate, Print…, warnings
+    │   ├── run_state.rs the print run and booster tabs: state, Generate, Size runs, hand edits
+    │   ├── run_header.rs their header: dropdowns, fields, Size runs, Generate, Print…, warnings
     │   ├── run_menu.rs  the header's dropdowns as data (tested)
     │   ├── run_list.rs  the List: boosters' cards, the right-click menu
     │   ├── run_preview.rs the Preview: pages, booster labels, tints, drag
+    │   ├── sheet_zoom.rs the Preview's zoom: Fit (readable), steps, per file
     │   ├── zoom.rs      the preview's shared zoom, and what fits a pane
     │   ├── fit.rs       fitting a narrow pane: card size, sidebar, toolbar
     │   ├── toolbar.rs   the views, flip, zoom and sidebar toggle
@@ -590,8 +592,8 @@ cards) moves the file into the set's archive instead of the macOS Trash
 `kind` (`card`, `art`, `part`, `template`, `export` or `other`), `card`
 (the card's name, for a card or its art) and a `[[fixup]]` per file the
 deletion changed (`file`, `before`, `after`: the cards whose `art`,
-`printed_art` or `[parts]` named a deleted version, the print runs in
-`print/` for a card). It is hidden under `.mtg/` (already ignored by git for the sample
+`printed_art` or `[parts]` named a deleted version, the print runs and
+booster files for a card). It is hidden under `.mtg/` (already ignored by git for the sample
 set, and by the tree, the filter, the watcher, art matching, exports and
 the history) rather than a visible `archive/` folder, so archived art
 never matches a card or gets exported.
@@ -833,18 +835,22 @@ writes `n` (1 to 4) new versions of the card's art with the art backend
 ### Printing
 
 ```bash
-mtg-ai-set-creator run <set-dir> new "Draft night" --kind play-booster   # write and generate a run
-mtg-ai-set-creator run <set-dir> check draft-night                       # totals and warnings
-mtg-ai-set-creator print <set-dir> draft-night [--paper a4|letter] [--bleed mm] [--gap mm] \
+mtg-ai-set-creator boosters <set-dir> new "Draft night" --kind draft-booster  # a booster file
+mtg-ai-set-creator boosters <set-dir> size draft-night 24                      # runs sized for 24, collated
+mtg-ai-set-creator boosters <set-dir> check draft-night                        # totals and warnings
+mtg-ai-set-creator print <set-dir> boosters/draft-night [--paper a4|letter] [--bleed mm] [--gap mm] \
   [--crop-marks | --no-crop-marks] [--backs] [--stale-ok] [--out file.pdf]
 ```
 
-A print run (`print/<run>.toml`, `card::print_run`, `docs/print-runs.md`)
-is a recipe and the print generated from it (`print_run::generate`;
-boosters in `print_run::boosters`, print sheets in `print_run::sheets`).
+A print run (`print runs/<run>.toml`) and a booster file
+(`boosters/<file>.toml`) are each a recipe and the print generated from
+it (`card::print_run`, `docs/print-runs.md`): a run's copies from its
+sheet (`print_run::runs`, striped by `print_run::sheets`), boosters
+collated from the runs' copies (`print_run::collate`, slots in
+`print_run::boosters`), runs sized for N boosters by `print_run::sizing`.
 `print` (and Print…, `⌘P`, in the app) writes the generated print's
 copies in order, 9 to an A4 or US Letter page at 63 × 88 mm
-(`crates/print`), to `export/print/<code>-<run>-<paper>.pdf` (or one per
+(`crates/print`), to `export/print/<code>-<file>-<paper>.pdf` (or one per
 `split_every` boosters, `split.rs`). Each card and art is drawn once per
 job at the run's quality (`render.rs`: 1488 × 2078 for `high`, 744 × 1039
 for `standard`, 496 × 693 for `draft`), on every core, given its bleed
@@ -855,14 +861,19 @@ progress callback and cancel flag the app's status bar uses. To look at a page
 without opening Preview: `qlmanage -t -s 1800 -o /tmp out.pdf` (page 1 as
 a PNG).
 
-The Print Run tab is a card tab on a run file (`card_tab/run_*.rs`): its
-header's number fields (`run_fields.rs`) and dropdowns change the recipe through `print_run::edit` (keeping
-comments, so it autosaves), Generate rewrites `[generated]`, and hand
-edits go through `print_run::hand` and mark it edited. The workspace
-(`workspace/print_runs.rs`) renames and removes cards in every run when
-cards are renamed or deleted in the app, and moves an old
-`pickorder.toml` to `print/default.toml` when a set opens
-(`print_run::migrate`).
+The print run and booster tabs are card tabs on those files
+(`card_tab/run_*.rs`): their header's number fields (`run_fields.rs`) and
+dropdowns (`run_menu.rs`, a booster file's slot → run mapping among them)
+change the recipe through `print_run::edit` (keeping comments, so it
+autosaves), Generate rewrites `[generated]`, and hand edits go through
+`print_run::hand` and mark it edited. A booster tab reads its runs from
+disk (`print_run::content`) for its warnings, so a run changed in its own
+tab shows as "changed" here once it's saved. The workspace
+(`workspace/print_runs.rs`) sizes runs (written, and taken in by open
+tabs), renames and removes cards in every file when cards are renamed or
+deleted in the app, and moves an old `print/` folder and `pickorder.toml`
+to the new folders when a set opens (`print_run::layout_migrate`,
+`print_run::migrate`).
 
 ## Placeholder art
 

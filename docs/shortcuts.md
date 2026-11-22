@@ -46,24 +46,26 @@ palette have them). A middle click closes a tab; a pinned tab stays.
 | `⌘⇧O` | Set overview (also "Set: Overview" in the command palette, or `set.toml` in the tree) |
 | `⌘Y` | Set history (File ▸ History…): every commit and its files |
 | `⌘,` | Settings (the app menu's Settings…; [settings.md](settings.md)) |
-| `⌘⇧R` | Open Print Run: the last-used run, else the first, else New Print Run… |
+| `⌘⇧R` | Open Print Run or Boosters: the last-used file, else the first, else New Boosters… |
 | `⌘⇧E` | Export the set to Cockatrice (`<set>/export/<CODE>.xml`) |
-| `⌘P` | Print… the active print run, else asks which (`<set>/export/print/<CODE>-<run>-<paper>.pdf`, opened in Preview) |
+| `⌘P` | Print… the active booster file or print run, else asks which (`<set>/export/print/<CODE>-<file>-<paper>.pdf`, opened in Preview) |
 
 ## Card tab and preview
 
 | Keys | Action |
 | --- | --- |
-| `⌘E` | Card tab: Preview ↔ TOML; Print Run tab: List → Preview → TOML |
-| `⌘+` (`⌘=`) | Zoom in (the card preview, or the Print Run tab's Preview) |
+| `⌘E` | Card tab: Preview ↔ TOML; print run and booster tabs: List → Preview → TOML |
+| `⌘+` (`⌘=`) | Zoom in (the card preview, or a print run or booster tab's Preview) |
 | `⌘−` | Zoom out |
-| `⌘0` | Zoom back to 100% |
+| `⌘0` | Zoom back to 100% (a print run or booster tab's Preview: back to Fit) |
 | `⌘⇧K` | Show or hide the card's Commands sidebar (Preview only) |
 | `⌘⇧F` | Show a double-faced card's back side (or front side) in the preview; a flip card turns upside down |
 | `⌥⌘→` / `⌥⌘←` | Rotate the card preview a quarter clockwise / counterclockwise (the tab's own, not saved) |
 
 The zoom runs from 40% to 300% in 10% steps and is shared by every card
-tab; the Print Run tab's Preview has a zoom of its own. In a pane too narrow for the
+tab. A print run or booster tab's Preview has a zoom of its own per tab:
+Fit by default (a page across the pane, cards at least 240 pt), 25% to
+300% of 240 pt ([print-runs.md](print-runs.md#the-tabs)). In a pane too narrow for the
 card at the zoom (up to 100%), it shows smaller, as "Fit 74%"; `⌘−` zooms
 out from there and `⌘+` past 100%.
 

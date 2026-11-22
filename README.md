@@ -13,7 +13,8 @@ my-set/
 ├── card/             # one card per file: serra_angel.toml, …
 ├── card art/         # images named after the cards (versions: serra_angel-2.png)
 ├── template/         # the card template: frames, symbols, fonts, layouts
-└── print/            # print runs: boosters, playsets, pools to print (draft-night.toml, …)
+├── print runs/       # physical cards on sheets: rare-sheet.toml, proxies-4x.toml, …
+└── boosters/         # boosters collated from the runs: draft-night.toml, …
 ```
 
 ![A card open in Preview, with the file tree, the card's commands and art versions, and the agent panel](docs/screenshots/main.jpg)
@@ -72,7 +73,7 @@ named after the card. All fields: [docs/card-format.md](docs/card-format.md).
 | `⌘⇧O` | Set overview |
 | `⌘⇧A` | Talk to the agent |
 | `⌃R` | Switch set |
-| `⌘P` | Print… (a print run's PDF) |
+| `⌘P` | Print… (boosters' or a print run's PDF) |
 | `⌘,` | Settings: agent and art backends, models, API keys ([docs/settings.md](docs/settings.md)) |
 
 All of them: [docs/shortcuts.md](docs/shortcuts.md).

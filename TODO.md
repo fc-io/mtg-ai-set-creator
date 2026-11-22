@@ -6,8 +6,10 @@ note what's left of it.
 
 ## Now
 
-- Print runs: built (`docs/print-runs.md`); Fredrik to test and give
-  feedback.
+- Print runs and collated boosters: built (`docs/print-runs.md`): print
+  runs in `print runs/`, booster files in `boosters/` collated from them
+  without replacement, Size runs for N, stale-run warnings, zoomable
+  previews; Fredrik to test and give feedback.
 
 ## Later
 
@@ -70,24 +72,29 @@ note what's left of it.
   a Foundations-style core set) are one `SETS` line in
   `script/presets-from-scryfall.py`; the skeleton's land row splits lands
   by rarity like any colour, though real sets put most at common or rare.
-- Print run follow-ups (`docs/print-runs.md`): the 2027 "Booster Pack"
-  shape (no foil commons or uncommons, foil not guaranteed) as a kind or
-  variant; runs drawing from other sets' cards (a cube across sets);
-  pinning hand edits so Regenerate keeps them (it discards them now);
-  New Print Run… asks for the kind only (the name is the kind's, renamed
-  in the tree or the TOML); the Preview drags one card at a time and
-  doesn't scroll by itself near the pane's edge, its back pages don't
-  drag; a run's name can't be edited in the header; Add a card… from the
-  strip adds to the first booster (the card menu's adds to that card's);
-  boosters don't balance colours; the foil mark isn't printed on the card
-  (only in the preview); one set of approximate wildcard odds for both
-  wildcards; print sheets could split commons into two runs by colour
-  (as C1/C2 sets do); a 2-up/4-up or poker-size option; CMYK or an ICC
-  profile for print shops; split files repeat the images they share (a
-  shared-resource format or one PDF with bookmarks per 24 boosters would
-  be smaller); an earlier split's files with other ranges stay in
-  `export/print/`; Print… with progress isn't covered by the offscreen
-  screenshots (its confirmation is a native dialog).
+- Print run and booster follow-ups (`docs/print-runs.md`): the 2027
+  "Booster Pack" shape (no foil commons or uncommons, foil not
+  guaranteed) as a type; runs of other sets' cards (a cube across sets);
+  pinning hand edits so Regenerate keeps them; renaming or deleting a run
+  file doesn't rewrite the booster files that name it (they warn "Print
+  run X is missing"); sizing a run shared by several booster files makes
+  the others stale (it sizes for the one asking); collation's commons
+  come out in the same order booster after booster when a set has few
+  commons (the striped sheet repeats), and a booster's commons aren't
+  balanced by colour beyond what the sheets' striping gives; foil copies
+  aren't a print run of their own (a foil wildcard takes any copy of its
+  runs and marks it); wildcard odds are approximate and the same for both
+  wildcards; the leftover and shortfall warnings count per run and slot,
+  not per card; the Preview drags one card at a time and doesn't scroll by
+  itself near the pane's edge, its back pages don't drag; a file's name
+  can't be edited in the header; Add a card… from the strip adds to the
+  first booster; the foil mark isn't printed on the card (only in the
+  preview); a 2-up/4-up or poker-size option; CMYK or an ICC profile for
+  print shops; split files repeat the images they share; an earlier
+  split's files with other ranges stay in `export/print/`; Print… with
+  progress isn't covered by the offscreen screenshots (its confirmation
+  is a native dialog); the Preview's zoom is remembered per file while the
+  app runs, not across restarts.
 - Art matching follow-ups: names whose key is empty (all non-ASCII) or
   that share a key match nothing better than a lint; `card art/` subfolders
   aren't matched; the Cockatrice database points at the main image only
@@ -114,7 +121,7 @@ note what's left of it.
 - Archive follow-ups: one item at a time (no multi-select); the archive
   isn't size-capped or aged out; renaming a card file doesn't update
   archived entries' fix-ups; a restored card that was renamed `name-2`
-  isn't put back into the print runs it was in.
+  isn't put back into the print runs and booster files it was in.
 - Card template follow-ups (`docs/templates.md`): the agent chat's mana
   symbols come from the default template, not the set's
   (`card_render::symbol_svg`); a set's copied template doesn't pick up a newer

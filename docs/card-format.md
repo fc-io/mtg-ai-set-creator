@@ -9,7 +9,8 @@ my-set/
 │   ├── serra_angel.toml
 │   └── …
 ├── card art/         # images named after the cards (see "Art versions")
-└── print/            # print runs: what to print (docs/print-runs.md)
+├── print runs/       # physical cards on sheets (docs/print-runs.md)
+├── boosters/         # boosters collated from the print runs
     ├── serra_angel.png
     └── Serra Angel – 2.png # another version of its art
 ```
@@ -29,14 +30,17 @@ and points every card's `art` and `card_image` at `card art/`; the names
 live in one place, `card::folders`. A path with a space needs quotes in a
 shell: `card-render my-set out --art "card art/serra_angel-2.png" serra_angel`.
 
-## `print/`
+## `print runs/` and `boosters/`
 
-Print runs, one file each: what to print (24 Play Boosters, a playset, a
-cube pool, a list of proxies) and how (paper, bleed, backs), with the
+Print runs, one file each in `print runs/`: physical cards on sheets (a
+rare sheet, commons A and B, basic lands, 4 of every card, a cube pool)
+times a number of sheets; and booster files in `boosters/`: boosters
+collated from those runs (24 Play Boosters, sealed per player), each copy
+used once. Each file has its print settings (paper, bleed, backs) and the
 print generated from it. Sets start with none; Print… (`⌘P`) asks for
-one. Format and the Print Run tab: [print-runs.md](print-runs.md). A set
-from before print runs has its `pickorder.toml` moved to
-`print/default.toml` when it opens.
+boosters. Format, collation and the tabs: [print-runs.md](print-runs.md).
+A set from before has its `print/` files (and `pickorder.toml`) moved to
+the two folders when it opens.
 
 ## `set.toml`
 
@@ -363,7 +367,8 @@ card/lightning_bolt.toml"). The archive entry records the card changes,
 so Restore in the Archive tab puts the image back (as the next free
 number if a new version took its name meanwhile) and puts the `art`,
 `printed_art` or `[parts]` lines back where they still apply. Deleting a
-card file also goes to the archive and takes it out of the print runs;
+card file also goes to the archive and takes it out of the print runs
+and booster files;
 restoring it puts both back. Renaming an art file from the tree keeps its
 extension and points cards whose `art` named it at the new name.
 

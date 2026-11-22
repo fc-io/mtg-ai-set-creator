@@ -17,8 +17,9 @@ mtg-ai-set-creator [<set-dir>]
 ```
 
 Opens the set folder in a window, creating `card/` if it has none. A set
-from before print runs has its `pickorder.toml` moved to
-`print/default.toml` ([print-runs.md](print-runs.md#migration)). Without an argument it opens the set used
+from before boosters were collated from print runs has its `print/*.toml`
+(and an older `pickorder.toml`) moved to `print runs/` and `boosters/`
+([print-runs.md](print-runs.md#migration)). Without an argument it opens the set used
 last (the first in `recent.toml` whose folder is still there), else
 `examples/sample-set` from the checkout it was built in. More on running
 and switching sets: [development.md](development.md#running).
@@ -58,18 +59,22 @@ with `picurl`s pointing at them. In the app: File ▸ Export Card Images.
 ## `print`
 
 ```bash
-mtg-ai-set-creator print <set-dir> [<run>] [--paper a4|letter] [--bleed mm] [--gap mm] \
+mtg-ai-set-creator print <set-dir> [<file>] [--paper a4|letter] [--bleed mm] [--gap mm] \
   [--crop-marks | --no-crop-marks] [--backs] [--quality high|standard|draft] \
   [--split-every n] [--stale-ok] [--out file.pdf]
 ```
 
-Writes a print run's PDF (or PDFs, split): its generated print as saved, in order, groups
-(boosters) one after another with no page breaks, 9 cards a page at 63 ×
-88 mm, by default to `<set>/export/print/<CODE>-<run>-<paper>.pdf`.
-`<run>` is a file stem in `print/` (`draft-night`); without it, the set's
-only run (with several, it lists them and fails). A run not generated yet
-is refused; one whose recipe changed after it was generated (out of date)
-too, unless `--stale-ok`. The flags override the run's `[print]` table:
+Writes a booster file's or print run's PDF (or PDFs, split): its
+generated print as saved, in order (boosters one after another with no
+page breaks; a run's cards in sheet order), 9 cards a page at 63 × 88 mm,
+by default to `<set>/export/print/<CODE>-<file>-<paper>.pdf` (a run:
+`<CODE>-run-<run>-<paper>.pdf`). `<file>` is `boosters/<name>`, `"print
+runs/<name>"` or just a name (a booster file first, then a run);
+without it, the set's only print file (with several, it lists them and
+fails). A file not generated yet is refused; one that is stale (its
+recipe changed, or a print run its boosters were collated from changed
+since) too, unless `--stale-ok`. The flags override the file's `[print]`
+table:
 
 | Flag | Meaning |
 | --- | --- |
@@ -78,44 +83,65 @@ too, unless `--stale-ok`. The flags override the run's `[print]` table:
 | `--gap mm` | Gap between cards, in millimetres |
 | `--crop-marks` / `--no-crop-marks` | Draw crop marks or not |
 | `--backs` | Add mirrored card-back pages for duplex printing (double-faced cards show their backs there) |
-| `--quality high\|standard\|draft` | 600, 300 or 200 dpi ([print-runs.md](print-runs.md#quality)); the run's `jpeg_quality`, if set, still applies |
-| `--split-every n` | A PDF per `n` boosters (`split_every`), or for runs without boosters per `n` pages (`split_pages`); 0: one PDF. Files get `-boosters-1-24` / `-pages-1-40` added to their names ([print-runs.md](print-runs.md#splitting)) |
-| `--stale-ok` | Print an out-of-date run as it is |
+| `--quality high\|standard\|draft` | 600, 300 or 200 dpi ([print-runs.md](print-runs.md#quality)); the file's `jpeg_quality`, if set, still applies |
+| `--split-every n` | A PDF per `n` boosters (`split_every`), or for a print run per `n` pages (`split_pages`); 0: one PDF. Files get `-boosters-1-24` / `-pages-1-40` added to their names ([print-runs.md](print-runs.md#splitting)) |
+| `--stale-ok` | Print a stale file as it is |
 | `--out file.pdf` | Where to write the PDF (split files: their ranges added to this name) |
 
 It prints each file written (pages, size), the total for a split job,
-and the time taken. In the app: Print… (`⌘P`). Runs, kinds and the PDF:
-[print-runs.md](print-runs.md).
+and the time taken. In the app: Print… (`⌘P`).
 
-## `run`
+## `runs` and `boosters`
 
 ```bash
-mtg-ai-set-creator run <set-dir> list
-mtg-ai-set-creator run <set-dir> new <name> --kind <kind> [--boosters n] [--players n] [--seed n]
-mtg-ai-set-creator run <set-dir> generate [<run>] [--reshuffle] [--dry-run]
-mtg-ai-set-creator run <set-dir> check [<run>]
-mtg-ai-set-creator run <set-dir> migrate
+mtg-ai-set-creator runs <set-dir> list
+mtg-ai-set-creator runs <set-dir> new <name> --template <template> [--sheets n] [--seed n]
+mtg-ai-set-creator runs <set-dir> generate [<run>] [--reshuffle] [--dry-run]
+mtg-ai-set-creator runs <set-dir> check [<run>]
+mtg-ai-set-creator runs <set-dir> migrate
+
+mtg-ai-set-creator boosters <set-dir> list
+mtg-ai-set-creator boosters <set-dir> new <name> --kind <kind> [--boosters n | --fill] [--players n --per-player n] [--seed n]
+mtg-ai-set-creator boosters <set-dir> generate [<file>] [--reshuffle] [--dry-run]
+mtg-ai-set-creator boosters <set-dir> check [<file>]
+mtg-ai-set-creator boosters <set-dir> size [<file>] <n>
 ```
 
-Print runs without a window ([print-runs.md](print-runs.md)):
+Print runs (`print runs/`) and booster files (`boosters/`) without a
+window ([print-runs.md](print-runs.md)). A `<run>` or `<file>` is a file
+stem; left out, the folder's only file.
 
-- `list`: each run with its kind, boosters or copies, pages, and whether
-  it is not generated, out of date or edited by hand.
-- `new`: writes `print/<name>.toml` (the name as a file name, made free)
-  for `--kind` `play-booster`, `draft-booster`, `classic-booster`,
-  `sealed`, `playset`, `pool` or `proxies`, with `--boosters` (default
-  24), `--players` (sealed, 1–999) and `--seed` (default a new one), generates
-  it and checks it. In the app: File ▸ New Print Run….
-- `generate`: makes the generated print afresh from the recipe, as
-  Generate/Regenerate does (hand edits are lost); `--reshuffle` writes a
-  new seed first, `--dry-run` prints the file instead of writing it.
-- `check`: the totals and warnings (out of date, edited, unused,
-  missing, short boosters, bad values); exits 1 when the run is not
-  generated, out of date or has missing cards.
-- `migrate`: moves `pickorder.toml` to `print/default.toml`, as opening
-  the set in the app does.
+- `list`: each file with what it is (a run's copies per sheet × sheets; a
+  booster file's type and count), its cards and pages, and whether it is
+  not generated, out of date, collated from a run changed since, or
+  edited by hand.
+- `runs new`: writes `print runs/<name>.toml` (the name as a file name,
+  made free) from `--template` `rare-mythic`, `uncommon`, `common`,
+  `common-a`, `common-b`, `basic-lands`, `all`, `cube` or `custom`, with
+  `--sheets` (default 1) and `--seed` (default a new one), generates and
+  checks it. In the app: File ▸ New Print Run….
+- `boosters new`: writes `boosters/<name>.toml` for `--kind`
+  `play-booster`, `draft-booster` or `classic-booster`, with `--boosters`
+  (default 24) or `--fill`, `--players` and `--per-player` (sealed
+  grouping), `--seed`. No runs feed it yet: `size` makes them. In the
+  app: File ▸ New Boosters… (which feeds it from the set's runs, sizing
+  them when a slot has none).
+- `generate`: makes the generated print afresh, as Generate/Regenerate
+  does (hand edits are lost): a run from its sheet, boosters collated from
+  the runs as they are on disk; `--reshuffle` writes a new seed first,
+  `--dry-run` prints the file instead of writing it.
+- `check`: the totals and warnings (not generated, out of date, a run
+  changed since, missing cards, shortfalls, short boosters, leftovers,
+  copies not from any run, bad values; a run's booster files using it);
+  exits 1 when the file is not generated, stale or has missing cards.
+- `boosters size`: makes or changes the runs so they fill exactly `<n>`
+  boosters (missing ones from templates, added to `[sources]`), generates
+  them, sets the count and collates the boosters; prints each run's
+  copies, sheets and where it stops ([print-runs.md](print-runs.md#sizing-size-runs-for-n-boosters)).
+- `runs migrate`: moves `pickorder.toml` and an old `print/` folder to
+  `print runs/` and `boosters/`, as opening the set in the app does.
 
-The `pickorder` subcommand of earlier versions is gone.
+The `run` and `pickorder` subcommands of earlier versions are gone.
 
 ## `generate-art`
 

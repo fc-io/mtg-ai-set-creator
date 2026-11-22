@@ -253,39 +253,47 @@ every subcommand in [cli.md](cli.md).
 
 ![A contact sheet from card-render](screenshots/sheet.jpg)
 
-## Print runs and printing
+## Print runs, boosters and printing
 
-- A **print run** (`print/<run>.toml`) says what to print: Play Boosters,
-  Draft or Classic boosters (Time Spiral's shape too), sealed pools per
-  player, a playset, a cube pool (1 R/M · 2 U · 6 C in print sheets,
-  [print-sheets.md](print-sheets.md)) or a list of proxies, with extras
-  per booster (basic lands, proxies from a list or "rare+"), a seed and
-  its own print setup. **Generate** makes the generated print (each
-  copy, in order, with its art and foil mark) under `[generated]` in the
-  same file, the same for the same seed; hand edits are kept until
-  Regenerate ([print-runs.md](print-runs.md)).
-- The **Print Run tab** (a run in the tree's `print/` folder, File ▸ New
-  Print Run…, `⌘⇧R`, the overview's run list) has a header with the kind,
-  its numbers as fields to type in (boosters, players, copies, pool
-  counts; − / + beside them), its other choices as dropdowns, Reshuffle,
-  Print setup (quality, paper, bleed, gap, files, crop marks, backs),
-  Generate/Regenerate and Print…, and a warnings strip: out of date (the
-  recipe changed after generating), edited by hand, cards missing or
-  unused, short boosters. **List** shows each booster's cards small;
+- Made as a factory makes them: first **print runs** (`print runs/<run>.toml`),
+  finite physical cards on sheets (a rare sheet with each rare ×2 and each
+  mythic ×1, an uncommon sheet, commons split over sheets A and B, basic
+  lands, all cards 4×, a cube pool, or a custom list), times a number of
+  sheets, cut short at a total; then **boosters** (`boosters/<file>.toml`):
+  Play, Draft or Classic Boosters (Time Spiral's slot, custom slots),
+  **collated** from the runs without replacement, each slot taking the next
+  copy of its rarity from the runs feeding it, no card twice in a booster
+  where avoidable, a number of boosters or as many as the runs fill, extras
+  (basic lands from a run or the set, proxies), sealed grouping per player
+  ([print-runs.md](print-runs.md)). A run prints on its own too, in sheet
+  order: playsets, proxies, cubes.
+- **Size runs for N** makes the runs fill exactly N boosters with real
+  sheet ratios (24 Draft Boosters: rare sheet for 24 rare slots, 72
+  uncommons, 240 commons, 24 lands), making missing runs from templates.
+- **Warnings**: a run changed since the boosters were collated ("Print run
+  Rare sheet changed: regenerate the boosters to use it", with
+  Regenerate), shortfalls ("Rare sheet has 20 copies for the rare slot; 24
+  boosters need 24"), leftovers ("12 commons from Common sheet A unused"),
+  short boosters, copies no run printed; a run's tab lists the booster
+  files that use it.
+- The **tabs** (File ▸ New Print Run… with templates, New Boosters…,
+  `⌘⇧R`, the overview's lists) have a header with the recipe as compact
+  dropdowns and number fields (a booster file's slots as `Common ←
+  common-sheet-a + common-sheet-b`), Print setup, Size runs, Generate and
+  Print…; **List** shows each booster's (or the run's) cards small;
   **Preview** the pages as they print, each booster labelled where it
-  starts, alternate boosters faintly tinted, a line where one starts
-  mid-page, "Page 2 of 38 · A4 · boosters 2–3". Right-click a card to
-  replace it, add a card to its booster, change its art version or foil
-  mark, or remove it; drag it to move it. `⌘E` goes List → Preview → TOML.
-- Print… (`⌘P`) writes the run's print-ready PDF,
-  `export/print/<code>-<run>-<paper>.pdf`: boosters back to back with no
-  page breaks, the footer naming the boosters on each page; 9 cards a
-  page on A4 or US Letter at exactly 63 × 88 mm at 300 dpi (600 or 200
-  with `quality`), each different card drawn and embedded once, with
-  optional bleed, crop marks, gaps and mirrored card backs for duplex.
-  Tournament-sized runs split into a PDF per N boosters
-  (`…-boosters-1-24.pdf`; 192 boosters, 333 pages: 2.6 s) and print in
-  the background with progress and Cancel in the status bar. One PDF
-  opens in Preview, a split job's folder in Finder ([print-runs.md](print-runs.md#the-pdf),
-  [cli.md](cli.md#print)). Sets from before print runs have their
-  `pickorder.toml` moved to `print/default.toml` on open.
+  starts, readable by default (a page across the pane, cards at least 240
+  pt) and **zoomable** (`⌘+`, `⌘−`, `⌘0`, − / % / + / Fit), sharp at any
+  zoom. Right-click a card to replace it, add one, change its art or foil
+  mark, or remove it; drag it to move it.
+- Print… (`⌘P`) writes the print-ready PDF,
+  `export/print/<code>-<file>-<paper>.pdf`: boosters back to back with no
+  page breaks, the footer naming the boosters on each page (a run in sheet
+  order); 9 cards a page on A4 or US Letter at exactly 63 × 88 mm at 300
+  dpi (600 or 200 with `quality`), each different card drawn and embedded
+  once, with optional bleed, crop marks, gaps and mirrored card backs.
+  Big jobs split into a PDF per N boosters and print in the background
+  with progress and Cancel ([print-runs.md](print-runs.md#the-pdf),
+  [cli.md](cli.md#print)). Sets from before move their `print/` files
+  (and an older `pickorder.toml`) to the new folders on open, keeping
+  their boosters.

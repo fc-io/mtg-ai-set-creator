@@ -51,12 +51,14 @@ The crates depend one way: `card` ← `card_render` ← `app`.
   Design: `docs/card-rendering.md`. Change the look by changing template
   files (or the baker in `src/bake/`, then `card-render bake-template`),
   not by drawing in the renderer.
-- Print runs (`print/<run>.toml`): the model, generation, edits, checks
-  and migration in `card::print_run` (tested there).
+- Print runs (`print runs/<run>.toml`, physical cards on sheets) and
+  booster files (`boosters/<file>.toml`, collated from the runs): the
+  model, sheets, collation, sizing, edits, checks and migration in
+  `card::print_run` (tested there; `docs/print-runs.md`).
 - `crates/print`: print-ready PDFs of a run's generated print, 9-up at
   63 × 88 mm with `pdf-writer`; the layout maths in `layout.rs`, tested in
   mm; what each place prints (backs included) in `places.rs`, which the
-  Print Run tab (`card_tab/run_*.rs`) and the `print`/`run` CLIs count
+  print run and booster tabs (`card_tab/run_*.rs`) and the `print`/`runs`/`boosters` CLIs count
   with too; drawing each different card once per job at the run's
   quality, with progress and cancel, in `render.rs`; splitting into
   several PDFs in `split.rs`. No GPUI. Docs: `docs/print-runs.md`.
