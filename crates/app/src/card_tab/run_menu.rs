@@ -6,7 +6,9 @@
 //! regenerates.
 
 use card::print_run::edit::{self, int};
-use card::print_run::{Kind, Mythics, Order, Paper, PoolCounts, PrintSettings, ProxyCards, ProxyFilter, Recipe, Run};
+use card::print_run::{
+    Kind, Mythics, Order, Paper, PoolCounts, PrintSettings, ProxyCards, ProxyFilter, Quality, Recipe, Run,
+};
 
 /// What a dropdown entry does.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -23,6 +25,8 @@ pub(super) enum RunAction {
     PlaysetLands(u32),
     PlaysetOrder(Order),
     Pool(PoolCounts),
+    /// One rarity's copies in a pool: its `[pool]` key and the number.
+    PoolCount(&'static str, u32),
     PoolOrder(Order),
     ProxiesAll(u32),
     ProxiesOrder(Order),
@@ -37,6 +41,9 @@ pub(super) enum RunAction {
     Gap(f32),
     CropMarks,
     Backs,
+    Quality(Quality),
+    /// `split_every` (booster runs) or `split_pages`; 0: one file.
+    Split(u32),
 }
 
 /// A line of a dropdown.
@@ -92,7 +99,8 @@ fn foil_label(n: u32) -> String {
 }
 
 /// The header's dropdowns for `recipe`: the kind, then the kind's own
-/// numbers, then extras for boosters.
+/// choices, then extras for boosters. Its numbers are fields
+/// ([`super::run_fields`]).
 pub(super) fn menus(recipe: &Recipe) -> Vec<Menu> {
     let mut menus = vec![Menu {
         id: "run-kind",
@@ -105,16 +113,6 @@ pub(super) fn menus(recipe: &Recipe) -> Vec<Menu> {
         Kind::Sealed => {
             let sealed = &recipe.sealed;
             menus.push(Menu {
-                id: "run-players",
-                label: format!("{} player{}", sealed.players, s(sealed.players)),
-                rows: numbers(sealed.players, &[1, 2, 4, 6, 8], |n| format!("{n} player{}", s(n)), RunAction::Players),
-            });
-            menus.push(Menu {
-                id: "run-per-player",
-                label: format!("{} booster{} each", sealed.boosters, s(sealed.boosters)),
-                rows: numbers(sealed.boosters, &[3, 4, 6], |n| format!("{n} each"), RunAction::PerPlayer),
-            });
-            menus.push(Menu {
                 id: "run-sealed-booster",
                 label: sealed.booster.label().to_string(),
                 rows: Kind::BOOSTERS
@@ -123,48 +121,21 @@ pub(super) fn menus(recipe: &Recipe) -> Vec<Menu> {
                     .collect(),
             });
         }
-        kind if kind.boosters() => {
-            let count = recipe.booster.count;
-            menus.push(Menu {
-                id: "run-boosters",
-                label: format!("{count} booster{}", s(count)),
-                rows: numbers(
-                    count,
-                    &[1, 6, 12, 18, 24, 36, 48],
-                    |n| format!("{n} booster{}", s(n)),
-                    RunAction::Boosters,
-                ),
-            });
-        }
+        // The count is a field.
+        kind if kind.boosters() => {}
         Kind::Playset => {
             let p = &recipe.playset;
-            menus.push(Menu {
-                id: "run-copies",
-                label: format!("{}× each", p.copies),
-                rows: numbers(p.copies, &[1, 2, 3, 4], |n| format!("{n}× each"), RunAction::Copies),
-            });
-            menus.push(Menu {
-                id: "run-playset-lands",
-                label: format!("{}× basic lands", p.basic_lands),
-                rows: numbers(
-                    p.basic_lands,
-                    &[0, 4, 10, 20],
-                    |n| format!("{n}× each basic land"),
-                    RunAction::PlaysetLands,
-                ),
-            });
             menus.push(order_menu(p.order, &[Order::Name, Order::Rarity], RunAction::PlaysetOrder));
         }
         Kind::Pool => {
             let counts = recipe.pool.counts;
-            let mut rows: Vec<Row> = POOL_PRESETS
+            let rows: Vec<Row> = POOL_PRESETS
                 .iter()
                 .map(|(name, preset)| {
                     item(format!("{name} ({})", preset.label()), *preset == counts, RunAction::Pool(*preset))
                 })
                 .collect();
-            rows.push(Row::Label("Other counts: [pool] in the TOML"));
-            menus.push(Menu { id: "run-pool", label: counts.label(), rows });
+            menus.push(Menu { id: "run-pool", label: "Presets".into(), rows });
             menus.push(order_menu(recipe.pool.order, &[Order::Sheets, Order::Rarity], RunAction::PoolOrder));
         }
         _ => {
@@ -255,14 +226,29 @@ fn order_menu(current: Order, choices: &[Order], action: fn(Order) -> RunAction)
     }
 }
 
-/// "Print setup": paper, bleed, gap, crop marks and card backs.
-pub(super) fn setup_menu(print: &PrintSettings) -> Vec<Row> {
-    let mut rows = vec![Row::Label("Paper")];
+/// "Print setup": quality, paper, bleed, gap, splitting, crop marks and
+/// card backs. `boosters`: split by boosters, else by pages.
+pub(super) fn setup_menu(print: &PrintSettings, boosters: bool) -> Vec<Row> {
+    let mut rows = vec![Row::Label("Quality")];
+    rows.extend(Quality::ALL.iter().map(|&q| item(q.label(), print.quality == q, RunAction::Quality(q))));
+    rows.push(Row::Label("Paper"));
     rows.extend(Paper::ALL.iter().map(|&paper| item(paper.label(), print.paper == paper, RunAction::Paper(paper))));
     rows.push(Row::Label("Bleed"));
     rows.extend([0., 1., 3.].map(|mm| item(format!("{mm} mm"), print.bleed_mm == mm, RunAction::Bleed(mm))));
     rows.push(Row::Label("Gap"));
     rows.extend([0., 2., 4.].map(|mm| item(format!("{mm} mm"), print.gap_mm == mm, RunAction::Gap(mm))));
+    let (split, what, choices): (u32, &str, &[u32]) = if boosters {
+        (print.split_every, "boosters", &[0, 8, 12, 24, 48])
+    } else {
+        (print.split_pages, "pages", &[0, 10, 25, 50])
+    };
+    rows.push(Row::Label(if boosters { "Files (split every N boosters)" } else { "Files (split every N pages)" }));
+    rows.extend(numbers(
+        split,
+        choices,
+        |n| if n == 0 { "One PDF".into() } else { format!("A PDF per {n} {what}") },
+        RunAction::Split,
+    ));
     rows.push(Row::Separator);
     rows.push(item("Crop marks", print.crop_marks, RunAction::CropMarks));
     rows.push(item("Card backs (back.png, mirrored for duplex)", print.backs, RunAction::Backs));
@@ -299,6 +285,7 @@ pub(super) fn apply(action: RunAction, text: &str, fresh_seed: impl FnOnce() -> 
             }
             Ok(text)
         }
+        RunAction::PoolCount(key, n) => set(&["pool", key], int(n)),
         RunAction::PoolOrder(o) => set(&["pool", "order"], o.key().into()),
         RunAction::ProxiesAll(n) => set(&["proxies", "all"], int(n)),
         RunAction::ProxiesOrder(o) => set(&["proxies", "order"], o.key().into()),
@@ -315,6 +302,9 @@ pub(super) fn apply(action: RunAction, text: &str, fresh_seed: impl FnOnce() -> 
         RunAction::Gap(mm) => print(&|p| p.gap_mm = mm),
         RunAction::CropMarks => print(&|p| p.crop_marks = !p.crop_marks),
         RunAction::Backs => print(&|p| p.backs = !p.backs),
+        RunAction::Quality(q) => print(&|p| p.quality = q),
+        RunAction::Split(n) if run.recipe.kind.boosters() => print(&|p| p.split_every = n),
+        RunAction::Split(n) => print(&|p| p.split_pages = n),
     }
 }
 
@@ -341,25 +331,18 @@ mod tests {
     #[test]
     fn each_kind_has_its_dropdowns() {
         let ids = |text: &str| menus(&run(text).recipe).iter().map(|m| m.id).collect::<Vec<_>>();
-        assert_eq!(ids(TEXT), ["run-kind", "run-boosters", "run-extras"]);
-        assert_eq!(ids("kind = \"draft-booster\""), ["run-kind", "run-boosters", "run-foils", "run-extras"]);
-        assert_eq!(
-            ids("kind = \"classic-booster\""),
-            ["run-kind", "run-boosters", "run-foils", "run-classic", "run-extras"]
-        );
-        assert_eq!(
-            ids("kind = \"sealed\""),
-            ["run-kind", "run-players", "run-per-player", "run-sealed-booster", "run-extras"]
-        );
-        assert_eq!(ids("kind = \"playset\""), ["run-kind", "run-copies", "run-playset-lands", "run-order"]);
+        assert_eq!(ids(TEXT), ["run-kind", "run-extras"]);
+        assert_eq!(ids("kind = \"draft-booster\""), ["run-kind", "run-foils", "run-extras"]);
+        assert_eq!(ids("kind = \"classic-booster\""), ["run-kind", "run-foils", "run-classic", "run-extras"]);
+        assert_eq!(ids("kind = \"sealed\""), ["run-kind", "run-sealed-booster", "run-extras"]);
+        assert_eq!(ids("kind = \"playset\""), ["run-kind", "run-order"]);
         assert_eq!(ids("kind = \"pool\""), ["run-kind", "run-pool", "run-order"]);
         assert_eq!(ids("kind = \"proxies\""), ["run-kind", "run-proxies", "run-order"]);
         let menus = menus(&run(TEXT).recipe);
         assert_eq!(ticked(&menus[0]), ["Play Booster"]);
-        assert_eq!(ticked(&menus[1]), ["24 boosters"]);
-        assert_eq!(menus[2].label, "No extras");
-        let setup = Menu { id: "run-setup", label: String::new(), rows: setup_menu(&PrintSettings::default()) };
-        assert_eq!(ticked(&setup), ["A4", "0 mm", "0 mm", "Crop marks"]);
+        assert_eq!(menus[1].label, "No extras");
+        let setup = Menu { id: "run-setup", label: String::new(), rows: setup_menu(&PrintSettings::default(), true) };
+        assert_eq!(ticked(&setup), ["Standard (300 dpi)", "A4", "0 mm", "0 mm", "One PDF", "Crop marks"]);
     }
 
     #[test]
@@ -378,8 +361,14 @@ mod tests {
         assert_eq!(run(&listed).recipe.extras.proxy_cards, ProxyCards::List(Vec::new()));
         let pool = apply(RunAction::Pool(POOL_PRESETS[2].1), &text(RunAction::Kind(Kind::Pool)), || 0).unwrap();
         assert_eq!(run(&pool).recipe.pool.counts, POOL_PRESETS[2].1);
+        let common = apply(RunAction::PoolCount("common", 9), &pool, || 0).unwrap();
+        assert_eq!(run(&common).recipe.pool.counts.common, 9);
         let letter = text(RunAction::Paper(Paper::Letter));
         assert_eq!(run(&letter).print.paper, Paper::Letter);
+        let high = text(RunAction::Quality(Quality::High));
+        assert_eq!(run(&high).print.quality, Quality::High);
+        let split = run(&text(RunAction::Split(24))).print;
+        assert_eq!((split.split_every, split.split_pages), (24, 0));
         // Print settings don't make the print out of date; the rest does.
         assert_eq!(run(&letter).hash, run(TEXT).hash);
         assert_ne!(run(&boosters).hash, run(TEXT).hash);

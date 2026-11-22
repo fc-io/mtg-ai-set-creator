@@ -27,6 +27,7 @@ mod history_view;
 mod lints;
 pub mod overlay;
 pub mod rotation;
+mod run_fields;
 mod run_header;
 mod run_list;
 mod run_menu;
@@ -104,6 +105,8 @@ pub struct CardTab {
     run: Option<run_state::RunState>,
     /// What the last Generate couldn't do (no basic lands, …).
     run_notes: Vec<String>,
+    /// The header's number fields ([`run_fields`]).
+    run_inputs: run_fields::FieldInputs,
     /// The warnings strip shows a booster run's unused cards.
     unused_open: bool,
     /// The List's collapsed groups.
@@ -176,6 +179,7 @@ impl CardTab {
             confirm_delete: None,
             run: None,
             run_notes: Vec::new(),
+            run_inputs: Default::default(),
             unused_open: false,
             collapsed: Default::default(),
             add_target: 0,
@@ -662,6 +666,9 @@ impl Focusable for CardTab {
 
 impl Render for CardTab {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.is_run() {
+            self.sync_run_fields(window, cx);
+        }
         let content = match self.view {
             CardView::Preview if self.is_run() => self.render_run_list(window, cx),
             CardView::Preview => self.render_preview(window, cx),

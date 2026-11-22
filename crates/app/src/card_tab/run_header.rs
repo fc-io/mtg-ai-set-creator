@@ -1,5 +1,6 @@
 //! The Print Run tab's header, shared by its List and Preview: the run's
-//! name and totals; the kind and its numbers as compact dropdowns
+//! name and totals; the kind as a compact dropdown, its numbers as fields
+//! ([`super::run_fields`]) and its other choices as dropdowns
 //! ([`super::run_menu`]), Reshuffle, Print setup, Generate/Regenerate and
 //! Print…; below them the warnings strip (out of date, edited, missing
 //! cards, short boosters, unused cards collapsed, bad values).
@@ -11,6 +12,7 @@ use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use super::run_fields;
 use super::run_menu::{self, Row, RunAction};
 use super::run_state::{CardPick, RunState};
 use super::{CardCommand, CardTab};
@@ -44,20 +46,28 @@ impl CardTab {
         let generated = state.run.generated.is_some();
         let stale = state.run.out_of_date();
         let print = &state.run.print;
-        let mut setup = vec![print.paper.label().to_string()];
+        let mut setup = vec![format!("{} dpi", print.quality.dpi()), print.paper.label().to_string()];
         if print.bleed_mm > 0. {
             setup.push(format!("{} mm bleed", print.bleed_mm));
         }
         if print.gap_mm > 0. {
             setup.push(format!("{} mm gap", print.gap_mm));
         }
+        let split = if recipe.kind.boosters() { print.split_every } else { print.split_pages };
+        if split > 0 {
+            setup.push(format!("a PDF per {split} {}", if recipe.kind.boosters() { "boosters" } else { "pages" }));
+        }
         if print.backs {
             setup.push(if state.duplex() { "backs".into() } else { "no back.png".into() });
         }
         let name = if recipe.name.is_empty() { self.title().to_string() } else { recipe.name.clone() };
         let totals = if generated { state.totals().line() } else { "not generated yet".into() };
-        let dropdowns: Vec<_> =
+        // The kind, the kind's numbers as fields, then its other choices.
+        let mut dropdowns: Vec<_> =
             run_menu::menus(recipe).into_iter().map(|m| menu(m.id, m.label, m.rows).into_any_element()).collect();
+        let fields: Vec<_> =
+            run_fields::fields(recipe).into_iter().filter_map(|f| self.render_run_field(f, cx)).collect();
+        dropdowns.splice(1..1, fields);
         div()
             .flex()
             .flex_col()
@@ -100,7 +110,7 @@ impl CardTab {
                             }],
                         ))
                     })
-                    .child(menu("run-setup", "Print setup".into(), run_menu::setup_menu(print)))
+                    .child(menu("run-setup", "Print setup".into(), run_menu::setup_menu(print, recipe.kind.boosters())))
                     .child(div().text_color(colors.text_placeholder).child(setup.join(" · ")))
                     .child(div().flex_1())
                     .child({

@@ -237,6 +237,8 @@ pub struct Workspace {
     _watch_task: Option<Task<()>>,
     /// The print run Print… and `⌘⇧R` last used ([`print_runs`]).
     last_run: Option<PathBuf>,
+    /// The PDF being written, if any ([`print_runs::PrintJob`]).
+    print_job: Option<print_runs::PrintJob>,
     /// Set while [`session`] opens the last session's tabs.
     restoring_session: bool,
     /// A press on empty title bar that moves the window once the mouse
@@ -307,6 +309,7 @@ impl Workspace {
             _watcher: None,
             _watch_task: None,
             last_run: None,
+            print_job: None,
             restoring_session: false,
             title_bar_should_move: false,
             switcher: None,

@@ -171,6 +171,7 @@ impl Workspace {
                     .when(message.1, |el| el.text_color(colors.error))
                     .child(message.0),
             )
+            .children(self.render_print_status(cx))
             .children(self.render_batch_status(cx))
             .child(
                 button("toggle-right", "✦ Agent", self.right_open)
