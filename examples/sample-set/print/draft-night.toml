@@ -1,0 +1,508 @@
+# A print run (docs/print-runs.md): the recipe, then the generated print
+# under [generated], which Generate writes and the PDF prints.
+name = "Draft night"
+kind = "play-booster"   # play-booster | draft-booster | classic-booster | sealed | playset | pool | proxies
+seed = 36591
+exclude = []            # cards never drawn
+
+[booster]
+count = 24
+
+[extras]            # per booster, after its cards
+basic_lands = 1
+proxies = 0
+proxy_cards = []     # cards, or "all", "uncommon+", "rare+", "mythic"
+
+[print]
+paper = "a4"       # "a4" or "letter"
+bleed_mm = 0        # printed past the cut line: 0, 1 or 3
+crop_marks = true
+gap_mm = 0          # between cards
+backs = false       # a page of card backs (back.png) after each page
+
+# The generated print: what the PDF prints, in order, one line per copy
+# ("<card>[ v<art>[/<back art>]][ foil][ +proxy | +land]", "4 <card>" for
+# four). Generate writes it; edit it by hand or in the Print Run tab.
+[generated]
+recipe = "8d49061b"
+edited = false
+
+[[generated.group]]
+label = "Booster 1"
+cards = [
+  "valakut_awakening",
+  "fire_ice",
+  "druid_class",
+  "sol_ring",
+  "dark_ritual",
+  "bonesplitter",
+  "llanowar_elves",
+  "divination",
+  "pacifism",
+  "ornithopter",
+  "lightning_bolt",
+  "island",
+  "delver_of_secrets",
+  "destined_lead foil",
+  "island +land",
+]
+
+[[generated.group]]
+label = "Booster 2"
+cards = [
+  "bruna_the_fading_light",
+  "counterspell",
+  "destined_lead",
+  "serra_angel",
+  "llanowar_elves",
+  "dark_ritual",
+  "pacifism",
+  "delver_of_secrets",
+  "lightning_bolt",
+  "bonesplitter",
+  "divination",
+  "island",
+  "valakut_awakening",
+  "druid_class foil",
+  "island +land",
+]
+
+[[generated.group]]
+label = "Booster 3"
+cards = [
+  "jace_the_mind_sculptor",
+  "destined_lead",
+  "counterspell",
+  "sol_ring",
+  "delver_of_secrets",
+  "divination",
+  "llanowar_elves",
+  "dark_ritual",
+  "ornithopter",
+  "lightning_bolt",
+  "pacifism",
+  "island",
+  "bonesplitter",
+  "fire_ice foil",
+  "island +land",
+]
+
+[[generated.group]]
+label = "Booster 4"
+cards = [
+  "bonecrusher_giant",
+  "fire_ice",
+  "serra_angel",
+  "counterspell",
+  "ornithopter",
+  "dark_ritual",
+  "lightning_bolt",
+  "pacifism",
+  "divination",
+  "bonesplitter",
+  "delver_of_secrets",
+  "island",
+  "turn_burn",
+  "llanowar_elves foil",
+  "island +land",
+]
+
+[[generated.group]]
+label = "Booster 5"
+cards = [
+  "cephalid_constable",
+  "avalanche_riders",
+  "serra_angel",
+  "destined_lead",
+  "lightning_bolt",
+  "delver_of_secrets",
+  "bonesplitter",
+  "ornithopter",
+  "pacifism",
+  "divination",
+  "dark_ritual",
+  "island",
+  "druid_class",
+  "sol_ring foil",
+  "island +land",
+]
+
+[[generated.group]]
+label = "Booster 6"
+cards = [
+  "invasion_of_tarkir",
+  "sol_ring",
+  "destined_lead",
+  "fire_ice",
+  "pacifism",
+  "delver_of_secrets",
+  "bonesplitter",
+  "lightning_bolt",
+  "dark_ritual",
+  "divination",
+  "llanowar_elves",
+  "island",
+  "ornithopter",
+  "serra_angel foil",
+  "island +land",
+]
+
+[[generated.group]]
+label = "Booster 7"
+cards = [
+  "cephalid_constable",
+  "fire_ice",
+  "druid_class",
+  "turn_burn",
+  "bonesplitter",
+  "ornithopter",
+  "lightning_bolt",
+  "divination",
+  "delver_of_secrets",
+  "llanowar_elves",
+  "dark_ritual",
+  "island",
+  "counterspell",
+  "pacifism foil",
+  "island +land",
+]
+
+[[generated.group]]
+label = "Booster 8"
+cards = [
+  "bruna_the_fading_light",
+  "avalanche_riders",
+  "bushi_tenderfoot",
+  "sol_ring",
+  "lightning_bolt",
+  "llanowar_elves",
+  "pacifism",
+  "delver_of_secrets",
+  "bonesplitter",
+  "ornithopter",
+  "dark_ritual",
+  "island",
+  "turn_burn",
+  "destined_lead foil",
+  "island +land",
+]
+
+[[generated.group]]
+label = "Booster 9"
+cards = [
+  "bruna_the_fading_light",
+  "counterspell",
+  "druid_class",
+  "destined_lead",
+  "delver_of_secrets",
+  "pacifism",
+  "divination",
+  "ornithopter",
+  "lightning_bolt",
+  "bonesplitter",
+  "dark_ritual",
+  "island",
+  "avalanche_riders",
+  "serra_angel foil",
+  "island +land",
+]
+
+[[generated.group]]
+label = "Booster 10"
+cards = [
+  "history_of_benalia",
+  "sol_ring",
+  "destined_lead",
+  "avalanche_riders",
+  "llanowar_elves",
+  "bonesplitter",
+  "ornithopter",
+  "divination",
+  "lightning_bolt",
+  "delver_of_secrets",
+  "dark_ritual",
+  "island",
+  "jace_the_mind_sculptor",
+  "fire_ice foil",
+  "island +land",
+]
+
+[[generated.group]]
+label = "Booster 11"
+cards = [
+  "tezzeret_the_seeker",
+  "druid_class",
+  "fire_ice",
+  "bushi_tenderfoot",
+  "lightning_bolt",
+  "ornithopter",
+  "divination",
+  "delver_of_secrets",
+  "dark_ritual",
+  "bonesplitter",
+  "llanowar_elves",
+  "island",
+  "pacifism",
+  "bonecrusher_giant foil",
+  "island +land",
+]
+
+[[generated.group]]
+label = "Booster 12"
+cards = [
+  "gisela_the_broken_blade",
+  "serra_angel",
+  "fire_ice",
+  "bushi_tenderfoot",
+  "divination",
+  "delver_of_secrets",
+  "llanowar_elves",
+  "pacifism",
+  "lightning_bolt",
+  "bonesplitter",
+  "dark_ritual",
+  "island",
+  "counterspell",
+  "druid_class foil",
+  "island +land",
+]
+
+[[generated.group]]
+label = "Booster 13"
+cards = [
+  "valakut_awakening",
+  "serra_angel",
+  "druid_class",
+  "sol_ring",
+  "ornithopter",
+  "lightning_bolt",
+  "bonesplitter",
+  "llanowar_elves",
+  "divination",
+  "delver_of_secrets",
+  "dark_ritual",
+  "island",
+  "pacifism",
+  "bushi_tenderfoot foil",
+  "island +land",
+]
+
+[[generated.group]]
+label = "Booster 14"
+cards = [
+  "valakut_awakening",
+  "serra_angel",
+  "counterspell",
+  "bushi_tenderfoot",
+  "divination",
+  "delver_of_secrets",
+  "bonesplitter",
+  "dark_ritual",
+  "ornithopter",
+  "lightning_bolt",
+  "pacifism",
+  "island",
+  "avalanche_riders",
+  "sol_ring foil",
+  "island +land",
+]
+
+[[generated.group]]
+label = "Booster 15"
+cards = [
+  "jace_the_mind_sculptor",
+  "serra_angel",
+  "bushi_tenderfoot",
+  "sol_ring",
+  "bonesplitter",
+  "ornithopter",
+  "dark_ritual",
+  "pacifism",
+  "divination",
+  "delver_of_secrets",
+  "llanowar_elves",
+  "island",
+  "avalanche_riders",
+  "destined_lead foil",
+  "island +land",
+]
+
+[[generated.group]]
+label = "Booster 16"
+cards = [
+  "valakut_awakening",
+  "sol_ring",
+  "turn_burn",
+  "counterspell",
+  "lightning_bolt",
+  "bonesplitter",
+  "delver_of_secrets",
+  "divination",
+  "llanowar_elves",
+  "pacifism",
+  "ornithopter",
+  "island",
+  "bushi_tenderfoot",
+  "fire_ice foil",
+  "island +land",
+]
+
+[[generated.group]]
+label = "Booster 17"
+cards = [
+  "niv_mizzet_parun",
+  "sol_ring",
+  "bushi_tenderfoot",
+  "fire_ice",
+  "bonesplitter",
+  "divination",
+  "ornithopter",
+  "llanowar_elves",
+  "dark_ritual",
+  "lightning_bolt",
+  "pacifism",
+  "island",
+  "serra_angel",
+  "avalanche_riders foil",
+  "island +land",
+]
+
+[[generated.group]]
+label = "Booster 18"
+cards = [
+  "bonecrusher_giant",
+  "bushi_tenderfoot",
+  "destined_lead",
+  "fire_ice",
+  "lightning_bolt",
+  "pacifism",
+  "dark_ritual",
+  "delver_of_secrets",
+  "bonesplitter",
+  "divination",
+  "llanowar_elves",
+  "island",
+  "ornithopter",
+  "serra_angel foil",
+  "island +land",
+]
+
+[[generated.group]]
+label = "Booster 19"
+cards = [
+  "valakut_awakening",
+  "destined_lead",
+  "sol_ring",
+  "serra_angel",
+  "llanowar_elves",
+  "pacifism",
+  "delver_of_secrets",
+  "dark_ritual",
+  "lightning_bolt",
+  "bonesplitter",
+  "ornithopter",
+  "island",
+  "divination",
+  "fire_ice foil",
+  "island +land",
+]
+
+[[generated.group]]
+label = "Booster 20"
+cards = [
+  "gisela_the_broken_blade",
+  "serra_angel",
+  "sol_ring",
+  "avalanche_riders",
+  "pacifism",
+  "llanowar_elves",
+  "bonesplitter",
+  "delver_of_secrets",
+  "ornithopter",
+  "lightning_bolt",
+  "dark_ritual",
+  "island",
+  "divination",
+  "fire_ice foil",
+  "island +land",
+]
+
+[[generated.group]]
+label = "Booster 21"
+cards = [
+  "shivan_dragon",
+  "bushi_tenderfoot",
+  "turn_burn",
+  "avalanche_riders",
+  "ornithopter",
+  "bonesplitter",
+  "llanowar_elves",
+  "dark_ritual",
+  "lightning_bolt",
+  "delver_of_secrets",
+  "pacifism",
+  "island",
+  "divination",
+  "serra_angel foil",
+  "island +land",
+]
+
+[[generated.group]]
+label = "Booster 22"
+cards = [
+  "jace_the_mind_sculptor",
+  "sol_ring",
+  "bushi_tenderfoot",
+  "serra_angel",
+  "lightning_bolt",
+  "delver_of_secrets",
+  "dark_ritual",
+  "bonesplitter",
+  "pacifism",
+  "divination",
+  "llanowar_elves",
+  "island",
+  "fire_ice",
+  "destined_lead foil",
+  "island +land",
+]
+
+[[generated.group]]
+label = "Booster 23"
+cards = [
+  "niv_mizzet_parun",
+  "serra_angel",
+  "sol_ring",
+  "druid_class",
+  "lightning_bolt",
+  "delver_of_secrets",
+  "divination",
+  "ornithopter",
+  "bonesplitter",
+  "dark_ritual",
+  "pacifism",
+  "island",
+  "destined_lead",
+  "turn_burn foil",
+  "island +land",
+]
+
+[[generated.group]]
+label = "Booster 24"
+cards = [
+  "niv_mizzet_parun",
+  "sol_ring",
+  "serra_angel",
+  "avalanche_riders",
+  "lightning_bolt",
+  "llanowar_elves",
+  "divination",
+  "dark_ritual",
+  "ornithopter",
+  "pacifism",
+  "delver_of_secrets",
+  "island",
+  "turn_burn",
+  "destined_lead foil",
+  "island +land",
+]

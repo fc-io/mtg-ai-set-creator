@@ -350,6 +350,7 @@ impl Workspace {
         self.refresh_entries_from(cx);
         self.load_filters(&root, cx);
         self.open_history(&root, cx);
+        let migrated = self.migrate_pick_order(&root, cx);
         self.archive_count = card::archive::Archive::new(&root).list().len();
         self.watch(window, cx);
         self.remember_cards(cx);
@@ -363,8 +364,26 @@ impl Workspace {
             self.focus_handle.focus(window, cx);
         }
         self.warm_card_images(window, cx);
-        self.notice = stopped.map(Into::into);
+        self.notice = migrated.or(stopped).map(Into::into);
         cx.notify();
+    }
+
+    /// A set from before print runs: its `pickorder.toml` becomes
+    /// `print/default.toml`, generated to print the same cards, and goes to
+    /// the archive; one history commit. What to tell the user, if anything
+    /// happened.
+    fn migrate_pick_order(&mut self, root: &std::path::Path, cx: &mut Context<Self>) -> Option<String> {
+        match card::print_run::migrate::migrate(root) {
+            Ok(Some(_)) => {
+                self.commit_history_now(Some("Move the pick order to print/default.toml"));
+                self.refresh_entries_from(cx);
+                Some(
+                    "Moved the pick order to print/default.toml, a print run (pickorder.toml is in the archive)".into(),
+                )
+            }
+            Ok(None) => None,
+            Err(err) => Some(format!("Couldn't move the pick order to a print run: {err:#}")),
+        }
     }
 
     /// Draws and loads the set's card images in the background at the
