@@ -9,9 +9,8 @@
 //! keys are kept in a file instead (`MTG_KEYS_FILE`, else `keys.env` beside
 //! the settings file, mode 0600), so a test never touches the Keychain.
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{LazyLock, Mutex};
+use std::sync::Mutex;
 
 /// The keys the app knows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -88,21 +87,37 @@ fn legacy_file() -> Option<PathBuf> {
     }
 }
 
-/// Keychain reads, kept so the Keychain is asked once per key.
-static CACHE: LazyLock<Mutex<HashMap<Secret, Option<String>>>> = LazyLock::new(Default::default);
+/// A key's Keychain read, once made (`Some(None)`: not there).
+type Slot = Mutex<Option<Option<String>>>;
+
+/// Keychain reads, kept so the Keychain is asked once per key: each read
+/// can be a password dialog. A key's lock is held while it is read, so
+/// threads wanting it at once (the account lookup and a sync at launch)
+/// wait for one read instead of each asking.
+fn slot(secret: Secret) -> &'static Slot {
+    static OPENAI: Slot = Mutex::new(None);
+    static FAL: Slot = Mutex::new(None);
+    static GITHUB: Slot = Mutex::new(None);
+    match secret {
+        Secret::OpenAi => &OPENAI,
+        Secret::Fal => &FAL,
+        Secret::GitHub => &GITHUB,
+    }
+}
 
 fn stored(secret: Secret) -> Option<String> {
     match store() {
         Store::File(path) => parse(&std::fs::read_to_string(path).ok()?, secret.env()),
         Store::Keychain => {
-            if let Some(value) = CACHE.lock().ok()?.get(&secret) {
+            let mut cached = slot(secret).lock().ok()?;
+            if let Some(value) = &*cached {
                 return value.clone();
             }
             let value = keyring::Entry::new(SERVICE, secret.env())
                 .and_then(|entry| entry.get_password())
                 .ok()
                 .filter(|value| !value.trim().is_empty());
-            CACHE.lock().ok()?.insert(secret, value.clone());
+            *cached = Some(value.clone());
             value
         }
     }
@@ -140,6 +155,7 @@ pub fn set(secret: Secret, value: Option<&str>) -> anyhow::Result<()> {
             write_private(&path, &set_line(&text, secret.env(), value))?;
         }
         Store::Keychain => {
+            let mut cached = slot(secret).lock().ok();
             let entry = keyring::Entry::new(SERVICE, secret.env())?;
             match value {
                 Some(value) => entry.set_password(value)?,
@@ -148,8 +164,8 @@ pub fn set(secret: Secret, value: Option<&str>) -> anyhow::Result<()> {
                     Err(err) => return Err(err.into()),
                 },
             }
-            if let Ok(mut cache) = CACHE.lock() {
-                cache.insert(secret, value.map(String::from));
+            if let Some(cached) = cached.as_mut() {
+                **cached = Some(value.map(String::from));
             }
             if let Some(legacy) = legacy_file().filter(|path| path.is_file()) {
                 let text = std::fs::read_to_string(&legacy)?;
@@ -173,8 +189,8 @@ pub fn migrate() -> Vec<&'static str> {
         if let Err(err) = entry {
             eprintln!("mtg-ai-set-creator: can't move {} into the Keychain: {err}", secret.env());
         }
-        if let Ok(mut cache) = CACHE.lock() {
-            cache.remove(&secret);
+        if let Ok(mut cached) = slot(secret).lock() {
+            *cached = None;
         }
     });
     if !moved.is_empty()

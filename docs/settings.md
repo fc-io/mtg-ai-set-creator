@@ -102,9 +102,11 @@ that file are moved into the Keychain: each is read back from the
 Keychain before its line is removed, and the rest of the file is left as
 it was.
 
-The Keychain ties an item to the app that wrote it; an app rebuilt with
-`script/bundle-mac` (signed ad hoc) is a new app to it, so macOS may ask
-once to allow access after a rebuild (**Always Allow**).
+The app reads each key from the Keychain at most once a launch, however
+many parts of it want the key at once. The Keychain ties an item to the
+app allowed to read it; a binary rebuilt with `cargo build` or
+`script/bundle-mac` (both signed ad hoc) is a new app to it, so macOS
+asks once to allow access after each rebuild (**Always Allow**).
 
 ## The GitHub account
 
