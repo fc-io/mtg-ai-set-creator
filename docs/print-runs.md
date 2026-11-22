@@ -218,9 +218,9 @@ a key falls back:
 
 So the usual file lists rare, uncommon, common and land, and the
 flexible slots draw from all of them. A fixed slot with no runs collates
-nothing and is noted. The booster tab shows each slot as a dropdown,
-`Common ← common-sheet-a + common-sheet-b`, `Wildcard ← default (4
-runs)`, with every run of the set to tick.
+nothing and is noted. The booster configuration page shows each slot as
+a dropdown, `common-sheet-a + common-sheet-b`, `default (4 runs)`, with
+every run of the set to tick.
 
 ## Collation
 
@@ -275,7 +275,7 @@ file knows when a run changed since.
 
 ## Sizing: Size runs for N boosters
 
-The booster tab's **Size runs for N** (N: the count, or the boosters
+The booster configuration page's **Size runs for N** (Sources; N: the count, or the boosters
 made with fill; `boosters size <file> <n>`) makes the runs fill exactly
 N boosters, then collates them:
 
@@ -347,12 +347,15 @@ refuse without `--stale-ok`):
 
 Both layers are editable, in the tab or the TOML:
 
-- **Recipe**: the header. A run: its template (filling in the sheet),
-  the numbers as fields (sheets, M · R · U · C · S · lands per sheet,
-  stop at), the order, the seed with Reshuffle. A booster file: the type,
-  count (a number, fill, or sealed with players × boosters each), foils,
-  the Time Spiral slot, one dropdown per slot with the runs it takes from,
-  the extras (and where they come from), the seed. Fields take a number
+- **Recipe**: the configuration page (below). A run: its template
+  (filling in the sheet), the numbers as fields (sheets, mythic, rare,
+  uncommon, common, special and basic land copies per sheet, stop at),
+  the order, the seed with Reshuffle. A booster file: the type (Play,
+  Draft, Classic, Classic with the Time Spiral slot, or custom slots with
+  a count per slot, written as `[booster] slots`), the count (a number,
+  fill, or sealed with players × boosters each), foils, one dropdown per
+  slot with the runs it takes from, the extras (and where they come
+  from), the seed. Fields take a number
   typed in, − / + beside them (shift: ±10), Enter or leaving the field
   applies, Esc puts it back. Changing the recipe doesn't regenerate.
 - **Generated print**: right-click a card for Replace with…, Add a Card
@@ -379,9 +382,27 @@ booster file that names it; restoring it from the archive puts it back.
 - **Toolbar**: List · Preview · TOML · History (`⌘E` goes round them);
   in Preview the zoom (−, the percentage, +, Fit).
 - **Header**: the name and totals (boosters, copies, backs, pages, spare
-  slots; a run's physical cards), the dropdowns and fields, Print setup
-  (quality, paper, bleed, gap, files, crop marks, backs) with its summary,
-  Size runs for N (boosters), Generate/Regenerate, Print…, the warnings.
+  slots; a run's physical cards), the cog button (**Generate New Booster
+  Configuration**, or **Print Run Settings** for a run), Generate when
+  not generated or Regenerate when out of date, Print…, the warnings.
+- **Configuration page** (`card_tab/run_config.rs`, drawn by
+  `run_config_view.rs`): the recipe as the Settings tab lays out
+  settings, a section per part, each setting a line of instructions
+  beside its dropdown, field, switch or button (stacked in a narrow pane;
+  Tab moves between them). Boosters: Booster type (with what each type's
+  pack holds; foils; custom slots' counts), Number of boosters (a number,
+  fill, sealed players × boosters each), Sources (a dropdown per slot,
+  Size runs for N), Extras per booster (basic lands and proxies, and
+  where they come from), Seed (Reshuffle), Print setup (quality, paper,
+  bleed, gap, files, crop marks, card backs). A run: Template, Copies on
+  a sheet, Listed cards and overrides (counted, with Edit in TOML), Order,
+  Seed (shuffled order only), Print setup. Each change is written to the
+  recipe straight away (comments kept), so the print shows as out of date
+  until it is generated; print setup never makes it out of date. The
+  footer: **Generate Boosters** / **Generate Print Run** (asks first when
+  that would discard hand edits, then shows the print), **Back** (keeps
+  the changes) and **Discard Changes** (puts back the file as it was when
+  the page opened).
 - **List**: a booster a row (a run: one row of all its copies), each
   copy a small card with Foil/Land/Proxy marks; click a row's label to
   collapse it.

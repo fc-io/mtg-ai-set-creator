@@ -394,8 +394,11 @@ crates/
     │   ├── lints.rs     the sidebar's lints and their fix buttons
     │   ├── history_view.rs the History view: versions, diff, restore
     │   ├── run_state.rs the print run and booster tabs: state, Generate, Size runs, hand edits
-    │   ├── run_header.rs their header: dropdowns, fields, Size runs, Generate, Print…, warnings
-    │   ├── run_menu.rs  the header's dropdowns as data (tested)
+    │   ├── run_header.rs their header: the cog button, Generate, Print…, warnings
+    │   ├── run_config.rs the configuration page as data: sections, instructions (tested)
+    │   ├── run_config_view.rs drawing it: rows, footer (Generate, Back, Discard Changes)
+    │   ├── run_menu.rs  the page's dropdowns as data, recipe edits (tested)
+    │   ├── run_fields.rs the page's number fields
     │   ├── run_list.rs  the List: boosters' cards, the right-click menu
     │   ├── run_preview.rs the Preview: pages, booster labels, tints, drag
     │   ├── sheet_zoom.rs the Preview's zoom: Fit (readable), steps, per file
@@ -924,8 +927,9 @@ without opening Preview: `qlmanage -t -s 1800 -o /tmp out.pdf` (page 1 as
 a PNG).
 
 The print run and booster tabs are card tabs on those files
-(`card_tab/run_*.rs`): their header's number fields (`run_fields.rs`) and
-dropdowns (`run_menu.rs`, a booster file's slot → run mapping among them)
+(`card_tab/run_*.rs`): their configuration page's (`run_config.rs`) number
+fields (`run_fields.rs`) and dropdowns (`run_menu.rs`, a booster file's
+slot → run mapping among them)
 change the recipe through `print_run::edit` (keeping comments, so it
 autosaves), Generate rewrites `[generated]`, and hand edits go through
 `print_run::hand` and mark it edited. A booster tab reads its runs from

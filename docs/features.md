@@ -323,10 +323,15 @@ every subcommand in [cli.md](cli.md).
   short boosters, copies no run printed; a run's tab lists the booster
   files that use it.
 - The **tabs** (Print ▸ New Print Run… with templates, New Boosters…,
-  `⌘⇧R`, the overview's lists) have a header with the recipe as compact
-  dropdowns and number fields (a booster file's slots as `Common ←
-  common-sheet-a + common-sheet-b`), Print setup, Size runs, Generate and
-  Print…; **List** shows each booster's (or the run's) cards small;
+  `⌘⇧R`, the overview's lists) have a compact header: the totals, a cog
+  button (**Generate New Booster Configuration**, or **Print Run
+  Settings**) that opens the file's **configuration page**, Regenerate
+  when out of date, and Print…. The page has a section per part of the
+  recipe (a booster file's type, count, sources per slot with Size runs,
+  extras, seed, print setup; a run's template, copies per sheet, listed
+  cards, order, seed, print setup), each setting explained in a line, and
+  Generate, Back and Discard Changes ([print-runs.md](print-runs.md#the-tabs));
+  **List** shows each booster's (or the run's) cards small;
   **Preview** the pages as they print, each booster labelled where it
   starts, readable by default (a page across the pane, cards at least 240
   pt) and **zoomable** (`⌘+`, `⌘−`, `⌘0`, − / % / + / Fit), sharp at any
