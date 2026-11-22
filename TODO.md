@@ -6,6 +6,11 @@ note what's left of it.
 
 ## Now
 
+- GitHub sharing and sync: built (`docs/github.md`). Fredrik to register
+  the OAuth App under fc-io (Settings ▸ Developer settings ▸ OAuth Apps,
+  Device Flow on) and give its client ID, to build in as the default;
+  until then sign in with a pasted token.
+
 - Print runs and collated boosters: built (`docs/print-runs.md`): print
   runs in `print runs/`, booster files in `boosters/` collated from them
   without replacement, Size runs for N, stale-run warnings, zoomable
@@ -145,6 +150,16 @@ note what's left of it.
   window (menus can't see ⌘; the switcher's `⌘↵` opens a new one); a
   second window's file tree and docks start as the first's defaults, not
   remembered; no "Clear Recent" (× per row in the switcher).
+- GitHub follow-ups (`docs/github.md`): Open from GitHub lists the
+  first 100 repositories only; no organisation picker when creating a
+  repository (it goes under the account; Link takes an organisation's);
+  syncing on quit waits 5 s at most and doesn't merge conflicts; the AI
+  merge is offered for TOML files only (other text keeps mine or
+  theirs); the Resolve page's text view shows the first 14 lines of each
+  side; renames on one side and edits on the other show as a delete and
+  an add; a set shared with a branch other than `main` is refused; no
+  "Unshare" (remove `.git` by hand); Keep Both doesn't add the new
+  version to the card's `printed_art`.
 - An agent diff preview before changes are written.
 - Replace the real sample cards with original ones before distributing.
 - UX rough edges:
@@ -155,7 +170,9 @@ note what's left of it.
 
 - Playtesting (booster/sealed generator, draft simulator, bot drafting):
   a game engine's worth of work; export to Cockatrice covers playing.
-- Real-time collaboration/sync: a set is plain files, so git is enough.
+- Real-time co-editing (live cursors, typing together): syncing through
+  GitHub every few minutes, with field-level merges, covers working
+  together.
 - Linux/Windows support: GPUI could, but nobody tests there yet.
 - Using WotC frame assets or Scryfall images on custom cards: we draw our
   own frames so sets stay shareable without copyright trouble.

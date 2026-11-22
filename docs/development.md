@@ -311,6 +311,13 @@ crates/
 │           of deleted files (archive.rs), the card filter (filter.rs),
 │           a card's faces (faces.rs) and edits to one face (face_edit.rs),
 │           and the gen-placeholder-art binary
+├── sync/   sharing on GitHub, no GPUI (docs/github.md): git.rs (git with
+│           the token in the environment), setup.rs (history into .git,
+│           cloning), engine.rs (sync by merge, merge-tree in memory,
+│           finishing a merge), merge.rs (TOML 3-way field merge),
+│           conflict.rs (what to ask, in words), ai.rs (the AI merge
+│           request), github.rs (the API through curl); tested with a
+│           local bare repository as the remote
 └── app/    the GPUI binary `mtg-ai-set-creator`
     ├── main.rs          startup, windows
     ├── menus.rs         the menu bar, built from COMMANDS; File ▸ Open Recent
@@ -341,6 +348,8 @@ crates/
     │   ├── history.rs   the set's history: automatic commits, undo, restore
     │   ├── timeline.rs  the whole set's History tab (File ▸ History…)
     │   ├── archive.rs   deleting to the archive, restoring, the Archive tab
+    │   ├── github.rs    GitHub commands, the dialog over the window, the Resolve tab
+    │   ├── sync_run.rs  when a shared set syncs, taking in the outcome, the cloud
     │   ├── print_runs.rs Print…, New Print Run…, New Boosters…, Size runs, ⌘⇧R, files kept current
     │   ├── watch.rs     the file watcher: batching events, taking them in
     │   └── render.rs    drawing it
@@ -364,6 +373,9 @@ crates/
     ├── card_image/      cards on screen: card_render images, cached
     │   ├── mod.rs       the cache (GPUI side), view(), the placeholder
     │   └── store.rs     full renders in memory and on disk, downscaling
+    ├── github/          GitHub (docs/github.md): account.rs (the token, who it is),
+    │                    dialog/ (sign in, share, open, invite), resolve/ (the
+    │                    Resolve changes page), ai_merge.rs (Let AI merge)
     ├── archive_view.rs  the Archive tab: archived files, Restore, Delete for Good
     ├── history_timeline.rs the set's History tab: commits and their files
     ├── live_image.rs    images of project files, reloaded when the files change
@@ -575,6 +587,11 @@ text file opens it on its History view at that version. Restoring and
 undoing commit what changed first, so nothing they replace is lost, and
 are commits themselves, so they can be undone the same way. To look by
 hand: `GIT_DIR=<set>/.mtg/history.git git log --stat`.
+
+A set shared on GitHub keeps its history in a normal `<set>/.git`
+instead (moved there when it is shared, marked `mtg.sync = true`;
+`card::history::is_shared`), committed with the GitHub account's name;
+the same commits go to GitHub when it syncs ([github.md](github.md#for-power-users)).
 
 ### The archive
 

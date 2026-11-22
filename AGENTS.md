@@ -33,7 +33,8 @@ once and link to it elsewhere; keep relative links working.
 
 ## Where code goes
 
-The crates depend one way: `card` ← `card_render` ← `app`.
+The crates depend one way: `card` ← `card_render` ← `app` (and `card` ←
+`sync` ← `app`).
 
 - `crates/card`: the model, with no GPUI. Card and set (de)serialisation,
   mana symbols, the project folder layout, file writes, placeholder art,
@@ -62,6 +63,12 @@ The crates depend one way: `card` ← `card_render` ← `app`.
   with too; drawing each different card once per job at the run's
   quality, with progress and cancel, in `render.rs`; splitting into
   several PDFs in `split.rs`. No GPUI. Docs: `docs/print-runs.md`.
+- `crates/sync`: sharing a set on GitHub, no GPUI (`docs/github.md`): the
+  set's `.git` and syncing it by merge (`engine.rs`, `setup.rs`), the
+  TOML field-level 3-way merge (`merge.rs`), the conflicts a person
+  settles (`conflict.rs`), the AI merge request (`ai.rs`) and the GitHub
+  API through `curl` (`github.rs`). Tested with a local bare repository
+  standing in for GitHub; never the network in tests.
 - `crates/app`: the binary `mtg-ai-set-creator`.
   - Shell (docks, tabs, status bar, watcher, actions and keys):
     `workspace/` (`mod.rs` state and behaviour, `render.rs` drawing).
@@ -81,6 +88,10 @@ The crates depend one way: `card` ← `card_render` ← `app`.
     Read a value with `settings::get(Key::…)`, never `std::env::var("MTG_…")`;
     a new setting is a `Key` in `settings/values.rs` and a row in
     `docs/settings.md`.
+  - GitHub: `github/` (the account, the sign-in/share/open/invite dialog,
+    the Resolve changes page, the AI merge) and `workspace/github.rs`,
+    `workspace/sync_run.rs` (commands, when syncs run, the status bar's
+    cloud).
   - Colours and fonts: `theme.rs` (One Dark, as Zed and forska).
 - Card fields: add them to `Card` in `crates/card/src/card.rs` with
   `skip_serializing_if`, document them in `docs/card-format.md`, and draw

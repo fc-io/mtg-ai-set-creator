@@ -242,6 +242,24 @@ every subcommand in [cli.md](cli.md).
 
 ![The Settings tab](screenshots/settings.jpg)
 
+## GitHub
+
+- **Share on GitHub…** puts a set in a private repository (with its whole
+  history), **Invite People…** adds collaborators by GitHub name, and
+  **Open from GitHub…** lists the sets shared with you and downloads one.
+  Signing in is GitHub's device flow (a code to type on github.com) or a
+  pasted token, kept in the Keychain.
+- Shared sets sync by themselves (on opening and closing, a couple of
+  minutes after edits stop, every five minutes) and on a click on the
+  status bar's cloud, which says how things stand: ✓ Synced, ↑ changes,
+  ↓ incoming, ⚠ needs attention, offline.
+- Changes to different fields of the same card merge by themselves. When
+  two people changed the same field, **Resolve changes** says so in words
+  and offers Keep Mine / Keep Theirs per field, or ✦ Let AI Merge (a
+  preview to accept, edit or reject); images keep mine, theirs or both.
+  The set is a normal Git repository for those who'd rather use their own
+  tools ([github.md](github.md)).
+
 ## Export
 
 - A Cockatrice custom card database (`export/<CODE>.xml`, `⌘⇧E`) and

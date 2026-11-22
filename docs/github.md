@@ -1,0 +1,252 @@
+# GitHub: sharing a set and working on it together
+
+A set can live on GitHub, so several people can work on it, each in their
+own copy of the app, and every change is kept. You don't need to know
+Git: the app signs in, uploads, downloads and merges for you. When two
+people change the same card at the same time, it asks in plain words what
+to keep.
+
+## For everyone
+
+### Sign in
+
+**File ▸ Share on GitHub…**, **File ▸ Open from GitHub…** or **Settings
+(`⌘,`) ▸ GitHub ▸ Sign In…** ask you to sign in first:
+
+- **Sign in with GitHub**: the app shows a short code and a button that
+  copies it and opens github.com/login/device. Type the code there and
+  approve; the app notices by itself. No password goes through the app.
+- **Or paste a personal access token**: a classic token with the `repo`
+  scope (**Create a Token…** opens GitHub's page with it ticked), or a
+  fine-grained token with *Contents* and *Administration* (read and
+  write) on your repositories.
+
+Either way the token is kept in the macOS Keychain (service
+`mtg-ai-set-creator`, account `MTG_GITHUB_TOKEN`). **Sign Out** in
+Settings removes it.
+
+### Share a set
+
+**File ▸ Share on GitHub…** (also in the set switcher, `⌃R`, and the
+**☁ Share** button in the status bar):
+
+- **Create and Share** makes a new **private** repository under your
+  account, named after the set ("Draft Night" → `draft-night`; change it
+  if you like), and uploads the set with its whole history.
+- **Link** uses a repository you already have (`owner/name` or its
+  address). An empty one is filled; one that already holds this set is
+  merged with it.
+
+Then **Invite People…** (File menu, or the dialog's button): type a GitHub
+username. GitHub emails them an invitation; the dialog lists who has
+access and who hasn't accepted yet (**Cancel** takes an invitation back).
+
+### Open a set someone shared with you
+
+**File ▸ Open from GitHub…** lists your repositories that hold a set (a
+`set.toml` at the top), newest first, and any invitations waiting for you
+(**Accept**). **Open…** asks where to put it, downloads it and opens it.
+"Show all repositories" lists the others too, and a box takes
+`owner/name` or an address for one not listed.
+
+### Syncing
+
+A shared set syncs by itself:
+
+- when it opens, and when you switch to another set or quit;
+- a couple of minutes after you stop editing (Settings ▸ GitHub ▸
+  *Minutes after the last edit*);
+- every five minutes, to bring in what others did;
+- when you click the cloud in the status bar (or **File ▸ Sync Now**).
+
+The status bar says how things stand:
+
+| It shows | Meaning |
+| --- | --- |
+| **✓ Synced 2 min ago** | Up to date with GitHub |
+| **↑ 3 changes** | Your changes not yet uploaded |
+| **↓ 2 incoming** | Others' changes not yet brought in |
+| **⚠ Needs attention** | You and someone else changed the same file: click to choose |
+| **☁ Offline · ↑ 1** | GitHub can't be reached; your edits are kept and go up later |
+| **⚠ Sign in to sync** | GitHub refused the sign-in: sign in again |
+| **☁ Share** | Not shared yet: click to share |
+
+Changes that come in show at once in the open tabs. Each change you make
+is saved under your GitHub name with a message like "Edit
+card/serra_angel.toml", so History (`⌘Y`) shows who did what.
+
+### When you both changed the same thing
+
+Most of the time nothing needs doing: if you changed a card's rules text
+and Anna changed its flavor text, both changes are kept. Only when you
+both changed **the same field** (or the same image) does the app stop and
+open **Resolve changes**:
+
+> **Serra Angel**: you changed the rules text and the toughness, Anna
+> changed the rules text, the flavor text and the power
+
+- For a card, each field you both changed shows **yours** beside
+  **Anna's**: **Keep Mine** or **Keep Theirs**, field by field. The
+  fields only one of you changed are already merged (the page lists
+  them).
+- Or for the whole card: **Keep All Mine**, **Keep All Theirs**, or **✦
+  Let AI Merge**: the agent (Codex, Claude or the stub, as in the agent
+  panel) gets the three versions and writes one card that keeps what
+  each of you meant. Its card is shown first: edit it if you like, then
+  **Accept** or **Reject**. It must be a valid card to be accepted.
+- An image both changed: **Keep Mine**, **Keep Theirs** or **Keep Both**
+  (theirs becomes the card's next art version, `serra_angel-2.png`, so
+  nothing is lost).
+- A file one of you deleted while the other changed it: keep it (with
+  the changes) or delete it.
+
+Each choice is saved at once. **Finish and Sync** (once every file says
+✓ settled) makes the merge and uploads it. **Resolve Later** closes the
+page: you can keep working, and nothing is uploaded until you finish
+(the status bar keeps saying ⚠ Needs attention; click it to come back).
+
+## Settings
+
+Settings (`⌘,`) ▸ GitHub ([settings.md](settings.md)):
+
+- the account: who is signed in, **Sign In…** / **Switch Account…**,
+  **Sign Out**;
+- **OAuth App client ID** (`github.client_id`): what "Sign in with GitHub"
+  uses (see below); empty: paste a token instead;
+- **Sync automatically** (`github.auto_sync`, on) and **Minutes after the
+  last edit** (`github.sync_delay`, 2).
+
+## The OAuth App ("Sign in with GitHub")
+
+The device flow needs an OAuth App registered on GitHub. The app has no
+client ID built in yet: until it has one, sign in with a pasted token. To
+set it up (once, by whoever publishes the app):
+
+1. On GitHub, under the organisation (`fc-io`): **Settings ▸ Developer
+   settings ▸ OAuth Apps ▸ New OAuth App**. Name "MTG AI Set Creator",
+   homepage the project's page, callback URL anything (the device flow
+   doesn't use it, e.g. `https://github.com/fc-io/mtg-ai-set-creator`).
+2. Tick **Enable Device Flow** and save. No client secret is needed.
+3. Copy the **Client ID** (`Ov23li…`). Either build it in
+   (`MTG_GITHUB_CLIENT_ID=Ov23li… script/bundle-mac`; it becomes the
+   setting's default) or put it in `settings.toml`:
+
+```toml
+[github]
+client_id = "Ov23li…"
+```
+
+The app asks for the `repo` scope (private repositories: create, push,
+invite).
+
+## For power users
+
+### How it's stored
+
+A set that isn't shared keeps its history in `<set>/.mtg/history.git`
+([development.md](development.md#history)). **Sharing moves that history
+into a normal `<set>/.git`** (every version kept; the old folder goes to
+the Trash), marked `mtg.sync = true` in its config, so the app commits
+there from then on and any Git tool works on it. A set opened from GitHub
+is a normal clone with the same mark. The branch is `main`, the remote
+`origin` (`https://github.com/<owner>/<name>.git`), tracking set up so
+`git pull` and `git push` work in a terminal.
+
+A `.gitignore` is added: `.mtg/` (the app's session, caches, archive and
+merge state), `export/`, `.DS_Store` and `*.partial`.
+
+Commits carry the GitHub account's name and its private email
+(`<id>+<login>@users.noreply.github.com`), set in the repository's own
+config (`user.name`, `user.email`). Agent replies are committed with the
+author "Agent".
+
+**A set inside another Git repository** (like `examples/sample-set`,
+inside the app's own) can't get a `.git` of its own without confusing the
+outer one, so sharing it is refused; the dialog offers **Share a Copy…**,
+which copies the set (with its history) to a folder you pick, opens the
+copy and shares that.
+
+### Git
+
+The app uses the `git` command (macOS has it once Apple's Command Line
+Tools are installed: `xcode-select --install`; the app says so if it's
+missing). It ignores your global and system Git config (no hooks, no
+signing, no credential helpers), and sends the token to github.com as an
+`Authorization` header in the environment, never in the repository's
+config or a command line. Your own `git` uses your own credentials
+(`gh auth login`, the Keychain helper) as usual.
+
+### How a sync works
+
+`sync::engine::sync` (`crates/sync`):
+
+1. Commit what changed ("Edit card/x.toml").
+2. `git fetch origin main`.
+3. Bring their commits in **by a merge, never a rebase** (nothing already
+   shared is rewritten, and a conflict is settled once):
+   - only they changed things: a fast-forward;
+   - both did: a merge made in memory with `git merge-tree`, so the files
+     on disk only change once the merge is whole. Files both changed are
+     merged **field by field** if they are TOML (`sync::merge`: fields
+     compared by value; tables key by key; arrays of tables like
+     `[[faces]]` element by element when both have as many; other arrays
+     whole; the merged file is yours with their fields put in, so
+     comments and layout stay); what can't merge by itself waits in
+     `.mtg/sync/merge.json` for the Resolve page.
+4. `git push origin HEAD:main`; if someone pushed meanwhile, fetch, merge
+   and push again.
+
+The merge commit is "Merge changes from Anna", with your commit and
+theirs as parents.
+
+### Merging with your own tools
+
+On the Resolve page, **Resolve Later**, then in a terminal (**Open in
+Terminal**):
+
+```bash
+cd <set>
+git merge origin/main      # conflict markers in the files
+# fix them in your editor or merge tool
+git commit
+```
+
+The app doesn't commit while a merge (or rebase) is under way in the
+repository, and on its next sync sees that their commits are in and drops
+its own merge state. You can also push and pull from a terminal at any
+time; the app takes in what it finds.
+
+### Where the code is
+
+- `crates/sync` (no GPUI, tested with a local bare repository standing in
+  for GitHub): `git.rs` (running git, the auth header), `setup.rs`
+  (sharing, cloning, the `.gitignore`), `engine.rs` (syncing, merging,
+  finishing a merge), `merge.rs` (the TOML field merge), `conflict.rs`
+  (what to ask, how to say it, "Keep Both" naming), `ai.rs` (the AI merge
+  request and its checks), `github.rs` (the API through `curl`: device
+  flow, repositories, GraphQL listing, collaborators, invitations).
+- `crates/app/src/github/`: the account, the dialog (sign in, share,
+  open, invite), the Resolve page and the AI merge request;
+  `workspace/github.rs` and `workspace/sync_run.rs`: the commands, when
+  syncs run, the status bar's cloud.
+
+### Testing it with two people on one Mac
+
+Two clones of a local bare repository stand in for GitHub (no account
+needed: the token is only used for github.com):
+
+```bash
+git init --bare /tmp/remote.git
+cp -R examples/sample-set /tmp/fredrik && cd /tmp/fredrik
+git init -b main && git config mtg.sync true
+git config user.name Fredrik && git config user.email f@example.com
+git remote add origin /tmp/remote.git
+git add -A && git commit -m "Share" && git push -u origin main
+git clone /tmp/remote.git /tmp/anna && cd /tmp/anna
+git config mtg.sync true && git config user.name Anna && git config user.email a@example.com
+```
+
+Open each folder in its own window (File ▸ Open Set Folder…), change the
+same card's rules text differently in both, and wait (or click the
+cloud): the second to sync gets the Resolve page.
+`cargo test -p sync` runs the same story without a window.

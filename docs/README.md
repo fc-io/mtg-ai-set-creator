@@ -14,6 +14,9 @@ Installing and running: the [README](../README.md).
 - [features.md](features.md): a tour of everything the app does, by area,
   with screenshots
 - [shortcuts.md](shortcuts.md): every keyboard shortcut
+- [github.md](github.md): sharing a set on GitHub and working on it
+  together: signing in, sharing, opening, inviting, syncing, resolving
+  changes both sides made (and how it works, for power users)
 - [settings.md](settings.md): the Settings tab (`⌘,`): every setting,
   `settings.toml`, API keys in the Keychain, environment overrides
 - [cli.md](cli.md): every command-line subcommand and flag, the developer
@@ -48,8 +51,9 @@ Installing and running: the [README](../README.md).
   offscreen screenshots, exporting
 - [card-rendering.md](card-rendering.md): how cards are drawn, and why
 
-The crates depend one way, `card` ← `card_render` ← `print` ← `app`: the model, the renderer and the PDF writer never
-depend on GPUI ([development.md](development.md#architecture)).
+The crates depend one way, `card` ← `card_render` ← `print` ← `app` (and
+`card` ← `sync` ← `app`): the model, the renderer, the PDF writer and the
+GitHub sync never depend on GPUI ([development.md](development.md#architecture)).
 
 ## Project
 
