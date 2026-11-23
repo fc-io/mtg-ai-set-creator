@@ -9,7 +9,7 @@ use futures::FutureExt as _;
 use futures::channel::oneshot;
 use futures::future::BoxFuture;
 use gpui_kit::test::TestWindowExt as _;
-use gpui_kit::{Entity, TestAppContext, VisualTestContext, WeakEntity};
+use gpui_kit::{AppContext as _, Entity, TestAppContext, VisualTestContext, WeakEntity};
 
 use super::AgentPanel;
 use super::run::Request;
@@ -51,6 +51,8 @@ impl AgentBackend for Gate {
     }
 }
 
+/// The panel in a window under gpui-kit's root, as the app has it (the
+/// root holds the text selection and ⌘C).
 fn panel<'a>(
     gate: &Arc<Gate>,
     root: &Path,
@@ -60,8 +62,15 @@ fn panel<'a>(
         gpui_kit::init(cx);
         crate::theme::init(cx);
     });
-    let backend = gate.clone();
-    let (panel, cx) = cx.add_window_view(|window, cx| AgentPanel::new(backend, WeakEntity::new_invalid(), window, cx));
+    let backend: Arc<dyn AgentBackend> = gate.clone();
+    let mut panel = None;
+    let window = cx.add_window(|window, cx| {
+        let view = cx.new(|cx| AgentPanel::new(backend, WeakEntity::new_invalid(), window, cx));
+        panel = Some(view.clone());
+        gpui_kit::base::Root::new(view, window, cx)
+    });
+    let panel = panel.unwrap();
+    let cx = VisualTestContext::from_window(window.into(), cx).into_mut();
     let root = root.to_path_buf();
     panel.update(cx, |panel, cx| panel.set_project(root, cx));
     (panel, cx)
@@ -223,4 +232,82 @@ fn bulk_review_buttons_head_and_end_a_list_of_several(cx: &mut TestAppContext) {
     cx.update(|window, cx| window.render_frame(cx));
     assert!(cx.update(|window, _| window.try_find(("review-accept-all", ix))).is_none());
     assert!(cx.update(|window, _| window.try_find(("review-accept-all-bottom", ix))).is_none());
+}
+
+#[test]
+fn a_message_copies_as_text_with_its_symbols_cards_diffs_and_chips() {
+    let root = Path::new("/sets/demo");
+    let mut message = super::Message::new(Role::Agent, "Make it cost **{2}{W}**:\n- flying");
+    message.similar = vec![crate::agent::scryfall::RealCard {
+        name: "Wind Drake".into(),
+        mana_cost: "{2}{U}".into(),
+        type_line: "Creature — Drake".into(),
+        oracle_text: "Flying".into(),
+        power: Some("2".into()),
+        toughness: Some("2".into()),
+        rarity: "common".into(),
+        set_name: "Dominaria".into(),
+        ..Default::default()
+    }];
+    let mut item = review_item("Serra Angel");
+    item.changes.push(FieldChange {
+        field: "mana_cost".into(),
+        before: Some("{3}{W}{W}".into()),
+        after: Some("{2}{W}".into()),
+    });
+    item.status = ReviewStatus::Accepted;
+    message.review = vec![item];
+    let mut applied = crate::agent::Applied::new("Updated", root.join("card/serra_angel.toml"));
+    applied.changes = vec!["mana_cost: {3}{W}{W} → {2}{W}".into()];
+    message.applied = vec![applied];
+    assert_eq!(
+        super::text::message_text(&message, Some(root)),
+        "Make it cost **{2}{W}**:\n- flying\n\n\
+         - Wind Drake {2}{U} — Creature — Drake · 2/2 · common · Dominaria\n  Flying\n\n\
+         Update: Serra Angel (card/Serra Angel.toml) (accepted)\n  power: 2 → 3\n  mana_cost: {3}{W}{W} → {2}{W}\n\n\
+         Updated card/serra_angel.toml\n  mana_cost: {3}{W}{W} → {2}{W}"
+    );
+}
+
+#[gpui_kit::test]
+fn dragging_over_messages_selects_them_and_copies_symbols_as_text(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let gate = Arc::new(Gate::default());
+    let (panel, cx) = panel(&gate, dir.path(), cx);
+    panel.update(cx, |panel, cx| {
+        panel.chat.messages.push(super::Message::new(Role::User, "Make it {2}{W}"));
+        cx.notify();
+    });
+    // The composer has the focus, as it usually does: ⌘C must still copy
+    // what the mouse selected in the messages.
+    panel.update_in(cx, |panel, window, cx| panel.focus(window, cx));
+    cx.update(|window, cx| window.render_frame(cx));
+    let bubble = cx.update(|window, _| window.find(("message-box", 1usize))).bounds();
+    let y = bubble.center().y;
+    let from = gpui_kit::point(bubble.right() - gpui_kit::px(3.), y);
+    let to = gpui_kit::point(bubble.left() - gpui_kit::px(40.), y);
+    cx.update(|window, cx| window.drag(from, to, cx));
+    cx.update(|window, cx| window.render_frame(cx));
+    let selected = cx.update(|window, cx| gpui_kit::base::TextSelection::selected_text(window, cx));
+    assert_eq!(selected.trim(), "Make it {2}{W}");
+    cx.update(|window, cx| window.press("cmd-c", cx));
+    let copied = cx.read_from_clipboard().and_then(|item| item.text()).unwrap_or_default();
+    assert_eq!(copied, "Make it {2}{W}");
+}
+
+#[gpui_kit::test]
+fn the_composer_pastes_several_lines_and_cuts_and_selects_all(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let gate = Arc::new(Gate::default());
+    let (panel, cx) = panel(&gate, dir.path(), cx);
+    panel.update_in(cx, |panel, window, cx| panel.focus(window, cx));
+    cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string("Two lines:\n{W} and {U}".into()));
+    cx.update(|window, cx| window.press("cmd-v", cx));
+    let value =
+        |cx: &mut VisualTestContext| panel.read_with(cx, |panel, cx| panel.composer.read(cx).value().to_string());
+    assert_eq!(value(cx), "Two lines:\n{W} and {U}");
+    cx.update(|window, cx| window.press("cmd-a", cx));
+    cx.update(|window, cx| window.press("cmd-x", cx));
+    assert_eq!(value(cx), "");
+    assert_eq!(cx.read_from_clipboard().and_then(|item| item.text()).as_deref(), Some("Two lines:\n{W} and {U}"));
 }

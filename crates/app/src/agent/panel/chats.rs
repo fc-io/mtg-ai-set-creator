@@ -181,8 +181,8 @@ impl AgentPanel {
         let running = self.background.iter().filter(|chat| chat.run.is_some()).count();
         let note = match (running, self.unread.len()) {
             (0, 0) => None,
-            (0, _) => Some(("●".to_string(), colors.border_focused)),
-            (n, _) => Some((format!("{n} thinking{}", ".".repeat(self.dots % 4)), colors.text_placeholder)),
+            (0, _) => Some(div().text_color(colors.border_focused).child("●")),
+            (n, _) => Some(thinking(Some(n), self.dots).text_color(colors.text_placeholder)),
         };
         div()
             .flex()
@@ -191,7 +191,7 @@ impl AgentPanel {
             .gap_0p5()
             .child(
                 header_button("agent-chats", if open { "Chats ▴" } else { "Chats ▾" }, cx)
-                    .when_some(note, |el, (note, color)| el.child(div().text_color(color).child(note)))
+                    .children(note)
                     .flex()
                     .flex_row()
                     .items_center()
@@ -245,8 +245,8 @@ impl AgentPanel {
                             .child(chat.title.clone()),
                     )
                     .child(div().flex_none().text_color(colors.text_placeholder).child(match running {
-                        true => format!("thinking{:<3}", ".".repeat(self.dots % 4)),
-                        false => format!("{} · {}", chat.messages, threads::ago(chat.updated, now)),
+                        true => thinking(None, self.dots).into_any_element(),
+                        false => format!("{} · {}", chat.messages, threads::ago(chat.updated, now)).into_any_element(),
                     }))
                     .child(
                         div()
@@ -288,6 +288,16 @@ impl AgentPanel {
                 .into_any_element(),
         )
     }
+}
+
+/// "thinking…" (with how many chats, `n`), its dots moving in a box of
+/// their own so nothing beside it moves.
+fn thinking(n: Option<usize>, dots: usize) -> Div {
+    let label = match n {
+        Some(n) => format!("{n} thinking"),
+        None => "thinking".to_string(),
+    };
+    div().flex().flex_row().child(label).child(div().w(px(12.)).child(".".repeat(dots % 4)))
 }
 
 fn header_button(id: &'static str, label: &'static str, cx: &App) -> Stateful<Div> {

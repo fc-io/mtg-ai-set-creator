@@ -12,6 +12,7 @@ mod review;
 mod run;
 #[cfg(test)]
 mod tests;
+mod text;
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -96,9 +97,15 @@ pub struct AgentPanel {
     /// The set's past chats, newest first, while the list shows.
     chat_list: Option<Vec<super::threads::ChatSummary>>,
     composer: Entity<TextareaState>,
+    /// The messages, focused by a click in them so ⌘C copies what is
+    /// selected there (not the composer's selection).
+    messages_focus: FocusHandle,
     scroll: ScrollHandle,
     dots: usize,
     _dots_task: Option<Task<()>>,
+    /// The message whose Copy was just clicked, for a moment.
+    copied: Option<usize>,
+    _copied_task: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -127,9 +134,12 @@ impl AgentPanel {
             unread: HashSet::new(),
             chat_list: None,
             composer,
+            messages_focus: cx.focus_handle(),
             scroll: ScrollHandle::new(),
             dots: 0,
             _dots_task: None,
+            copied: None,
+            _copied_task: None,
             _subscriptions: subscriptions,
         }
     }
@@ -280,7 +290,7 @@ impl AgentPanel {
         })
     }
 
-    fn render_message(&self, ix: usize, message: &Message, cx: &mut Context<Self>) -> Stateful<Div> {
+    fn render_message(&self, ix: usize, message: &Message, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme::colors(cx);
         let chips: Vec<_> = message
             .applied
@@ -294,13 +304,14 @@ impl AgentPanel {
                     .gap_0p5()
                     .max_w_full()
                     .child(self.render_chip((ix, chip), applied, cx))
-                    .children(applied.changes.iter().take(MAX_CHANGES_SHOWN).map(|change| {
-                        let line = if super::mana_text::has_symbols(change) {
-                            super::mana_text::line(change, px(12.))
-                        } else {
-                            div().child(change.clone())
-                        };
-                        line.pl_2().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_muted)
+                    .children(applied.changes.iter().take(MAX_CHANGES_SHOWN).enumerate().map(|(line, change)| {
+                        let id = ("chip-change", (ix * 1000 + chip) * 100 + line);
+                        div().pl_2().text_size(theme::TEXT_UI_SM_SIZE).child(text::literal(
+                            id,
+                            change,
+                            colors.text_muted,
+                            cx,
+                        ))
                     }))
                     .when(applied.changes.len() > MAX_CHANGES_SHOWN, |el| {
                         el.child(
@@ -316,11 +327,13 @@ impl AgentPanel {
         let undo = self.render_undo(ix, message, cx);
         let review = self.render_review(ix, message, cx);
         let similar = self.render_similar(ix, message, cx);
-        bubble(ix, message.role, &message.text, cx)
+        let copy = self.render_copy(ix, format!("message-{ix}").into(), cx);
+        let el = bubble(ix, message.role, &message.text, Some(copy), cx)
             .when_some(similar, |el, similar| el.child(similar))
             .when_some(review, |el, review| el.child(review))
             .when(!chips.is_empty(), |el| el.child(div().flex().flex_row().flex_wrap().gap_1().mt_1().children(chips)))
-            .when_some(undo, |el, undo| el.child(div().flex().mt_1().child(undo)))
+            .when_some(undo, |el, undo| el.child(div().flex().mt_1().child(undo)));
+        text::with_menu(el, ix, cx)
     }
 
     /// The answer while it is on its way: the text so far and the dots.
@@ -348,54 +361,59 @@ impl AgentPanel {
             } else {
                 "Writing"
             });
-        let el = if text.is_empty() { div().id("agent-pending") } else { bubble(usize::MAX, Role::Agent, text, cx) };
+        let el =
+            if text.is_empty() { div().id("agent-pending") } else { bubble(usize::MAX, Role::Agent, text, None, cx) };
         el.child(div().mt_1().child(status))
     }
 }
 
-/// A message's label and bubble.
-fn bubble(ix: usize, role: Role, text: &str, cx: &App) -> Stateful<Div> {
+/// A message's label (with `copy` beside it, shown on hover) and bubble;
+/// its text is selectable ([`text`]): an agent's as Markdown, the rest
+/// as written.
+fn bubble(ix: usize, role: Role, text: &str, copy: Option<Stateful<Div>>, cx: &App) -> Stateful<Div> {
     let colors = theme::colors(cx);
     let user = role == Role::User;
-    div()
-        .id(("message", ix))
+    let color = match role {
+        Role::Error => colors.error,
+        _ => colors.text,
+    };
+    let markdown = super::mana_text::to_markdown(text, role != Role::Agent);
+    let label = div()
         .flex()
-        .flex_col()
-        .when(user, |el| el.items_end())
-        .child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).mb_0p5().child(match role {
+        .flex_row()
+        .items_center()
+        .gap_1()
+        .mb_0p5()
+        .when(user, |el| el.flex_row_reverse())
+        .child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(match role {
             Role::User => "You",
             Role::Agent => "Agent",
             Role::Error => "Error",
         }))
+        .children(copy);
+    div()
+        .id(("message", ix))
+        .group(SharedString::from(format!("message-{ix}")))
+        .flex()
+        .flex_col()
+        .when(user, |el| el.items_end())
+        .child(label)
         .when(!text.is_empty(), |el| {
             el.child(
                 div()
+                    .id(("message-box", ix))
                     .max_w(relative(0.92))
                     .px_2()
                     .py_1p5()
                     .rounded(px(6.))
                     .text_size(theme::TEXT_UI_SIZE)
                     .line_height(relative(1.45))
-                    .when(user, |el| el.bg(colors.ghost_element_selected).text_color(colors.text))
+                    .when(user, |el| el.bg(colors.ghost_element_selected))
                     .when(role == Role::Agent, |el| {
-                        el.bg(colors.element_background)
-                            .border_1()
-                            .border_color(colors.border_variant)
-                            .text_color(colors.text)
+                        el.bg(colors.element_background).border_1().border_color(colors.border_variant)
                     })
-                    .when(role == Role::Error, |el| el.text_color(colors.error))
-                    .children(
-                        text.split('\n')
-                            .map(|line| {
-                                let line = line.replace("**", "");
-                                if super::mana_text::has_symbols(&line) {
-                                    super::mana_text::line(&line, px(14.)).min_h(px(8.))
-                                } else {
-                                    div().min_h(px(8.)).child(line)
-                                }
-                            })
-                            .collect::<Vec<_>>(),
-                    ),
+                    .child(self::text::view(("message-text", ix), markdown, color, cx))
+                    .test_support(),
             )
         })
 }
@@ -467,6 +485,19 @@ impl Render for AgentPanel {
             .child(
                 div()
                     .id("agent-messages")
+                    .key_context("AgentMessages")
+                    .track_focus(&self.messages_focus)
+                    .on_mouse_down(MouseButton::Left, {
+                        let focus = self.messages_focus.clone();
+                        move |_, window, cx| window.focus(&focus, cx)
+                    })
+                    .on_action(|_: &gpui_kit::component::input::Copy, window, cx| {
+                        let text = gpui_kit::base::TextSelection::selected_text(window, cx);
+                        match text.trim() {
+                            "" => cx.propagate(),
+                            text => cx.write_to_clipboard(ClipboardItem::new_string(text.to_string())),
+                        }
+                    })
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()

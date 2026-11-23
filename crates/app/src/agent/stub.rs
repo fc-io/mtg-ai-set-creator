@@ -22,7 +22,16 @@ impl AgentBackend for StubBackend {
     }
 
     fn reply(&self, request: AgentRequest) -> BoxFuture<'static, anyhow::Result<AgentReply>> {
-        async move { Ok(answer(&request.context, &request.message)) }.boxed()
+        async move {
+            // "wait 5": answers after that long, to try a chat that runs in
+            // the background (blocking: the reply runs on a thread of its own).
+            if let Some(seconds) = wait_seconds(&request.message) {
+                std::thread::sleep(std::time::Duration::from_secs(seconds));
+                return Ok(AgentReply::text(format!("Waited {seconds} seconds.")));
+            }
+            Ok(answer(&request.context, &request.message))
+        }
+        .boxed()
     }
 }
 
@@ -34,7 +43,14 @@ const HELP: &str = "I'm a stub agent (no LLM yet). Try:\n\
 • flavor: The hound never sleeps. (back flavor: … for a back face)\n\
 • list cards / open shivan / review this card\n\
 • generate art / generate 3 arts (for the open card)\n\
-• several at once, separated by ; (set power to 5; create a …)";
+• several at once, separated by ; (set power to 5; create a …)\n\
+• wait 5 (answers after 5 seconds: try another chat meanwhile)";
+
+/// The seconds in "wait 5" (at most a minute).
+fn wait_seconds(message: &str) -> Option<u64> {
+    let seconds: u64 = message.trim().to_lowercase().strip_prefix("wait ")?.trim().parse().ok()?;
+    Some(seconds.min(60))
+}
 
 const KEYWORDS: [&str; 12] = [
     "flying",

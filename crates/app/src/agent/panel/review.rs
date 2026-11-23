@@ -180,7 +180,12 @@ impl AgentPanel {
                     ),
             )
             .child(actions.flex_none().text_size(theme::TEXT_UI_SM_SIZE));
-        let lines: Vec<_> = item.changes.iter().map(|change| change_line(change, item.kind, cx)).collect();
+        let lines: Vec<_> = item
+            .changes
+            .iter()
+            .enumerate()
+            .map(|(line, change)| change_line(id * 1000 + line, change, item.kind, cx))
+            .collect();
         div()
             .id(("review-item", id))
             .flex()
@@ -229,21 +234,18 @@ fn bulk_buttons(ix: usize, place: &'static str, cx: &mut Context<AgentPanel>) ->
         )
 }
 
-/// One field: `field: before → after`, or a new card's `field: value`.
-fn change_line(change: &FieldChange, kind: ReviewKind, cx: &App) -> Div {
+/// One field: `field: before → after`, or a new card's `field: value`;
+/// the values are selectable. `id` tells this line's views apart.
+fn change_line(id: usize, change: &FieldChange, kind: ReviewKind, cx: &App) -> Div {
     let colors = theme::colors(cx);
     let value = |text: &Option<String>| match text {
         Some(text) => cut(&text.replace('\n', " / "), VALUE_CHARS),
         None => "—".to_string(),
     };
-    let text_line = |text: String, color: Hsla| {
-        let el = if crate::agent::mana_text::has_symbols(&text) {
-            crate::agent::mana_text::line(&text, px(12.))
-        } else {
-            div().child(text)
-        };
-        el.min_w_0().text_color(color)
-    };
+    let after =
+        |text: String| div().min_w_0().child(super::text::literal(("review-after", id), &text, colors.text, cx));
+    let before =
+        |text: String| div().min_w_0().child(super::text::struck(("review-before", id), &text, colors.text_muted, cx));
     // A lore page's lines are `+ line` / `− line`.
     let label = match kind {
         ReviewKind::Lore => change.field.clone(),
@@ -252,24 +254,21 @@ fn change_line(change: &FieldChange, kind: ReviewKind, cx: &App) -> Div {
     let label = div().flex_none().text_color(colors.text_placeholder).child(label);
     let row = div().flex().flex_row().items_start().gap_1().pl_2().w_full().child(label);
     if kind == ReviewKind::Create || change.before.is_none() {
-        return row.child(text_line(value(&change.after), colors.text).flex_1());
+        return row.child(after(value(&change.after)).flex_1());
     }
-    let (before, after) = (value(&change.before), value(&change.after));
-    if before.chars().count() + after.chars().count() <= 40 {
-        return row
-            .child(text_line(before, colors.text_muted).line_through())
-            .child(div().text_color(colors.text_placeholder).child("→"))
-            .child(text_line(after, colors.text));
+    let (old, new) = (value(&change.before), value(&change.after));
+    if old.chars().count() + new.chars().count() <= 40 {
+        return row.child(before(old)).child(div().text_color(colors.text_placeholder).child("→")).child(after(new));
     }
     // Before above after, each wrapping in the space beside the label.
     row.child(
-        div().flex().flex_col().flex_1().min_w_0().child(text_line(before, colors.text_muted).line_through()).child(
+        div().flex().flex_col().flex_1().min_w_0().child(before(old)).child(
             div()
                 .flex()
                 .flex_row()
                 .gap_1()
                 .child(div().flex_none().text_color(colors.text_placeholder).child("→"))
-                .child(text_line(after, colors.text).flex_1()),
+                .child(after(new).flex_1()),
         ),
     )
 }

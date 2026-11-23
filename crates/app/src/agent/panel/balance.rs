@@ -120,12 +120,7 @@ fn similar_row(id: usize, real: &RealCard, cx: &App) -> AnyElement {
         .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()
         .join(" · ");
-    let text = real.oracle_text.replace('\n', " / ");
-    let rules = if crate::agent::mana_text::has_symbols(&text) {
-        crate::agent::mana_text::line(&text, px(11.))
-    } else {
-        div().child(text)
-    };
+    let rules = super::text::literal(("similar-rules", id), &real.oracle_text, colors.text, cx);
     div()
         .id(("similar", id))
         .flex()
@@ -156,7 +151,7 @@ fn similar_row(id: usize, real: &RealCard, cx: &App) -> AnyElement {
                 )
                 .child(cost.flex_none()),
         )
-        .child(div().text_color(colors.text_muted).child(details))
-        .child(rules.text_color(colors.text))
+        .child(super::text::literal(("similar-details", id), &details, colors.text_muted, cx))
+        .child(rules)
         .into_any_element()
 }
