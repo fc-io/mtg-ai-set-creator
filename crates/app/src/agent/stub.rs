@@ -1,8 +1,8 @@
 //! A stand-in for an LLM: it creates cards from a sentence ("create a red
 //! creature named Ember Hound with haste, 3/2"), edits the active card
 //! ("make it blue", "set power to 5", "add flying", "rename it to X",
-//! "flavor: …", "back flavor: …" for a back face), lists and reviews cards, and otherwise says what it can
-//! do. New cards get placeholder art.
+//! "flavor: …", "back flavor: …" for a back face), lists and reviews cards, makes print runs and
+//! boosters ([`super::print::stub`]), and otherwise says what it can do. New cards get placeholder art.
 
 use card::{Card, Frame, mana, project};
 use futures::FutureExt as _;
@@ -46,6 +46,8 @@ const HELP: &str = "I'm a stub agent (no LLM yet). Try:\n\
 • flavor: The hound never sleeps. (back flavor: … for a back face)\n\
 • list cards / open shivan / review this card\n\
 • generate art / generate 3 arts (for the open card)\n\
+• create print runs for 24 draft boosters / make a sealed event for 8 players\n\
+• add a 4x proxies run / regenerate draft-night / check draft-night\n\
 • several at once, separated by ; (set power to 5; create a …)\n\
 • wait 5 (answers after 5 seconds: try another chat meanwhile)";
 
@@ -103,6 +105,9 @@ pub fn answer(context: &AgentContext, message: &str) -> AgentReply {
     }
     if (has("generate") || has("draw")) && (has(" art") || has("image") || has("picture")) {
         return generate_art(context, &lower);
+    }
+    if let Some(reply) = super::print::stub::answer(context, message) {
+        return reply;
     }
     if has("card") && ["create", "make", "new", "add", "design", "generate"].iter().any(|w| has(w))
         || has(" named ")

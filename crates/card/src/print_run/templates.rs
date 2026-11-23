@@ -115,6 +115,17 @@ impl Template {
         }
     }
 
+    /// The booster slot a run made from it feeds, for a new booster file.
+    pub fn slot(self) -> Option<&'static str> {
+        match self {
+            Template::RareMythic => Some("rare"),
+            Template::Uncommon => Some("uncommon"),
+            Template::Common | Template::CommonA | Template::CommonB => Some("common"),
+            Template::BasicLands => Some("land"),
+            _ => None,
+        }
+    }
+
     /// The order it prints in: by name for N of every card, else striped.
     pub fn order(self) -> super::Order {
         match self {
@@ -187,6 +198,20 @@ pub fn run_text(name: &str, template: Template, seed: u64, sheets: u32, print: &
         sheet_table(template, sheets),
         print_table(print, false)
     )
+}
+
+/// A new booster file's `[sources]`: each of `runs` (stem and template, in
+/// order) whose template feeds a slot, under that slot's key.
+pub fn matching_sources(runs: impl IntoIterator<Item = (String, Template)>) -> Vec<(String, Vec<String>)> {
+    let mut sources: Vec<(String, Vec<String>)> = Vec::new();
+    for (stem, template) in runs {
+        let Some(slot) = template.slot() else { continue };
+        match sources.iter_mut().find(|(k, _)| k == slot) {
+            Some((_, runs)) => runs.push(stem),
+            None => sources.push((slot.to_string(), vec![stem])),
+        }
+    }
+    sources
 }
 
 /// `[sources]` as written: each slot key and its runs.

@@ -215,14 +215,30 @@ pub struct Sized {
 /// set to `n` (unless sealed), new runs added to `[sources]`, and the
 /// boosters collated from the sized runs. Nothing is written.
 pub fn size(root: &Path, text: &str, n: u32, cards: &[SetCard]) -> Result<Sized, String> {
+    let runs = super::runs(root)
+        .into_iter()
+        .filter_map(|stem| Some((stem.clone(), std::fs::read_to_string(super::run_path(root, &stem)).ok()?)))
+        .collect();
+    size_with(root, text, n, cards, runs)
+}
+
+/// [`size`] with the set's run files given as texts by stem, instead of
+/// read from `root` (which only places the paths): the agent sizes runs
+/// it hasn't written yet.
+pub fn size_with(
+    root: &Path,
+    text: &str,
+    n: u32,
+    cards: &[SetCard],
+    runs: HashMap<String, String>,
+) -> Result<Sized, String> {
     let (file, _) = Run::parse(text)?;
     if !file.recipe.kind.boosters() {
         return Err("only a booster file's runs can be sized".into());
     }
     let mut texts: HashMap<String, String> = HashMap::new();
     let mut recipes: HashMap<String, Recipe> = HashMap::new();
-    for stem in super::runs(root) {
-        let Ok(text) = std::fs::read_to_string(super::run_path(root, &stem)) else { continue };
+    for (stem, text) in runs {
         if let Ok((run, _)) = Run::parse(&text)
             && !run.recipe.kind.boosters()
         {

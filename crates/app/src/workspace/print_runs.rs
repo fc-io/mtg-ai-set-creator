@@ -35,17 +35,6 @@ fn kind_detail(kind: Kind) -> &'static str {
     }
 }
 
-/// The slot a run made from `template` feeds, for a new booster file.
-fn slot_of(template: Template) -> Option<&'static str> {
-    match template {
-        Template::RareMythic => Some("rare"),
-        Template::Uncommon => Some("uncommon"),
-        Template::Common | Template::CommonA | Template::CommonB => Some("common"),
-        Template::BasicLands => Some("land"),
-        _ => None,
-    }
-}
-
 impl Workspace {
     /// The set's print files: runs, then booster files.
     fn run_paths(&self, cx: &App) -> Vec<PathBuf> {
@@ -145,16 +134,11 @@ impl Workspace {
     /// and opens it.
     pub(super) fn create_boosters(&mut self, kind: Kind, window: &mut Window, cx: &mut Context<Self>) {
         let root = self.root(cx);
-        let mut sources: Vec<(String, Vec<String>)> = Vec::new();
-        for stem in print_run::runs(&root) {
-            let text = std::fs::read_to_string(print_run::run_path(&root, &stem)).unwrap_or_default();
-            let Ok((run, _)) = print_run::Run::parse(&text) else { continue };
-            let Some(slot) = slot_of(run.recipe.template) else { continue };
-            match sources.iter_mut().find(|(k, _)| k == slot) {
-                Some((_, runs)) => runs.push(stem),
-                None => sources.push((slot.to_string(), vec![stem])),
-            }
-        }
+        let sources = print_run::templates::matching_sources(print_run::runs(&root).into_iter().filter_map(|stem| {
+            let text = std::fs::read_to_string(print_run::run_path(&root, &stem)).ok()?;
+            let (run, _) = print_run::Run::parse(&text).ok()?;
+            Some((stem, run.recipe.template))
+        }));
         let stem = print_run::free_stem(&root, Folder::Boosters, kind.label());
         let path = print_run::path(&root, Folder::Boosters, &stem);
         let n = print_run::DEFAULT_BOOSTERS;
@@ -259,6 +243,56 @@ impl Workspace {
         self.expanded.insert(print_run::dir(&root, Folder::Runs));
         self.refresh_entries_from(cx);
         cx.notify();
+    }
+
+    /// Writes the print files an agent's print action made (through their
+    /// tabs when open; `None` archives the file) and opens the last one
+    /// written; a chip for each.
+    pub(super) fn write_agent_print(
+        &mut self,
+        change: crate::agent::print::PrintChange,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> anyhow::Result<Vec<crate::agent::Applied>> {
+        let root = self.root(cx);
+        let mut applied = Vec::new();
+        let mut last = None;
+        for (path, text) in change.writes {
+            let old = self.current_text(&path, cx);
+            let Some(text) = text else {
+                self.archive_path(&path, None, Vec::new(), window, cx)?;
+                let mut chip = crate::agent::Applied::new("Archived", path);
+                chip.before = old;
+                applied.push(chip);
+                continue;
+            };
+            match self.card_tab_for(&path, cx) {
+                Some(tab) => tab.update(cx, |tab, cx| tab.set_text(&text, window, cx)),
+                None => {
+                    if let Some(dir) = path.parent() {
+                        std::fs::create_dir_all(dir)?;
+                    }
+                    card::project::atomic_write(&path, &text)?;
+                }
+            }
+            if let Some(folder) = print_run::folder_of(&path) {
+                self.expanded.insert(print_run::dir(&root, folder));
+            }
+            let mut chip = crate::agent::Applied::new(if old.is_some() { "Updated" } else { "Created" }, path.clone());
+            if let Ok((run, _)) = print_run::Run::parse(&text) {
+                let copies = run.generated.as_ref().map_or(0, |g| g.copies());
+                chip.changes = vec![format!("{} · {copies} cards", print::describe(&run))];
+            }
+            chip.before = old;
+            applied.push(chip);
+            last = Some(path);
+        }
+        self.refresh_entries_from(cx);
+        if let Some(path) = last {
+            self.last_run = Some(path.clone());
+            self.open_path(path, window, cx);
+        }
+        Ok(applied)
     }
 
     /// `⌘⇧R`: the last-used file, else the first, else New Boosters….

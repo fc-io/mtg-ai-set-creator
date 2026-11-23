@@ -35,6 +35,30 @@ pub enum ReviewKind {
     Art,
     /// A lore page made or rewritten ([`super::lore`]).
     Lore,
+    /// Print runs and booster files made, changed, sized, generated or
+    /// archived by one print action ([`super::print`]).
+    Print,
+}
+
+impl ReviewKind {
+    /// What the item is, in the list and when copied.
+    pub fn label(self) -> &'static str {
+        match self {
+            ReviewKind::Create => "New card",
+            ReviewKind::Update => "Update",
+            ReviewKind::Art => "Art",
+            ReviewKind::Lore => "Lore",
+            ReviewKind::Print => "Print",
+        }
+    }
+}
+
+/// A print file's new text (`None`: archived), the file relative to the set.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PrintWrite {
+    pub file: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
 }
 
 /// One field's change: `before` is `None` for a field that is added (and
@@ -68,6 +92,12 @@ pub enum ReviewAction {
     Lore {
         file: String,
         text: String,
+    },
+    /// A print action's files ([`super::print::PrintChange`]).
+    Print {
+        title: String,
+        summary: Vec<String>,
+        writes: Vec<PrintWrite>,
     },
 }
 
@@ -112,9 +142,55 @@ impl ReviewItem {
                 ReviewAction::Lore { file, text } => {
                     Some(AgentAction::WriteLore { path: root.join(file), text: text.clone() })
                 }
+                ReviewAction::Print { title, summary, writes } => {
+                    Some(AgentAction::PrintFiles(super::print::PrintChange {
+                        title: title.clone(),
+                        summary: summary.clone(),
+                        writes: writes.iter().map(|w| (root.join(&w.file), w.text.clone())).collect(),
+                    }))
+                }
             })
             .collect()
     }
+
+    /// The print files the item writes, relative to the set.
+    pub fn print_files(&self) -> Vec<&str> {
+        self.actions
+            .iter()
+            .flat_map(|action| match action {
+                ReviewAction::Print { writes, .. } => writes.iter().map(|w| w.file.as_str()).collect(),
+                _ => Vec::new(),
+            })
+            .collect()
+    }
+}
+
+/// The pending items deciding item `ix` decides too: a print action builds
+/// on the earlier ones that wrote a file it writes (sizing the boosters
+/// made just before, generating them after), so accepting it accepts
+/// those, and rejecting it rejects the later ones that build on it.
+pub fn chain(items: &[ReviewItem], ix: usize, accept: bool) -> Vec<usize> {
+    let mut out = vec![ix];
+    if items.get(ix).is_none_or(|item| item.kind != ReviewKind::Print) {
+        return out;
+    }
+    let mut files: std::collections::BTreeSet<&str> = items[ix].print_files().into_iter().collect();
+    let others: Vec<usize> = match accept {
+        true => (0..ix).rev().collect(),
+        false => (ix + 1..items.len()).collect(),
+    };
+    for other in others {
+        let item = &items[other];
+        if item.kind != ReviewKind::Print || !item.is_pending() {
+            continue;
+        }
+        let theirs = item.print_files();
+        if theirs.iter().any(|file| files.contains(file)) {
+            files.extend(theirs);
+            out.push(other);
+        }
+    }
+    out
 }
 
 /// Splits an answer's `actions` into those carried out at once (opening a
@@ -173,6 +249,7 @@ pub fn split(
                 let old = path.exists().then(|| current(&path));
                 items.push(super::lore::review_item(relative(&path), old.as_deref(), text));
             }
+            AgentAction::PrintFiles(change) => items.push(print_item(change, root)),
             AgentAction::GenerateArt { path, n } => {
                 let ix = item_for(&mut items, &path, ReviewKind::Art);
                 let item = &mut items[ix];
@@ -182,6 +259,31 @@ pub fn split(
         }
     }
     (now, items)
+}
+
+/// A print action's item: its title, its summary as the lines, its files.
+fn print_item(change: super::print::PrintChange, root: &Path) -> ReviewItem {
+    let writes: Vec<PrintWrite> = change
+        .writes
+        .into_iter()
+        .map(|(path, text)| PrintWrite {
+            file: path.strip_prefix(root).unwrap_or(&path).to_string_lossy().into_owned(),
+            text,
+        })
+        .collect();
+    ReviewItem {
+        kind: ReviewKind::Print,
+        title: change.title.clone(),
+        file: writes.last().map(|w| w.file.clone()).unwrap_or_default(),
+        changes: change
+            .summary
+            .iter()
+            .map(|line| FieldChange { field: "•".into(), before: None, after: Some(line.clone()) })
+            .collect(),
+        art: 0,
+        actions: vec![ReviewAction::Print { title: change.title, summary: change.summary, writes }],
+        status: ReviewStatus::Pending,
+    }
 }
 
 /// Marks the pending items `chosen` picks as accepted, the others it
@@ -308,6 +410,7 @@ mod tests {
                 AgentAction::GenerateArt { n, .. } => done.push(format!("art {n}")),
                 AgentAction::Open(_) => done.push("open".into()),
                 AgentAction::WriteLore { path, .. } => done.push(format!("lore {}", path.display())),
+                AgentAction::PrintFiles(change) => done.push(change.title),
             }
         }
         done

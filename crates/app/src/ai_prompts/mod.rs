@@ -118,7 +118,7 @@ pub fn all() -> Vec<PromptDoc> {
         PromptDoc {
             id: "agent-system",
             title: "Agent system prompt",
-            purpose: "Explains the card format, design guidelines and the actions block the app carries out. Sent with every agent request, from the chat, the card sidebar, lore and merges.",
+            purpose: "Explains the card format, design guidelines and the actions block the app carries out. Sent with every agent request, from the chat, the card sidebar, lore and merges. Its print runs and boosters part explains the model (runs as finite sheets, boosters collated without replacement, the booster types, sizing) and the print actions.",
             backend: "The agent backend: the Codex CLI gets it as developer_instructions with a line telling it not to use tools (the example shows that); the Claude CLI as --system-prompt. The stub uses no prompt.",
             fixed: || prompt::SYSTEM_PROMPT.to_string(),
             dynamic: "Nothing: it is the same for every request and every set.",
@@ -131,7 +131,7 @@ pub fn all() -> Vec<PromptDoc> {
             purpose: "The user message of every agent request: the set as it is now and the message typed in the chat (or a button's request).",
             backend: "The agent backend (Codex CLI on stdin, Claude CLI as its prompt).",
             fixed: || prompt::user_prompt(&AgentContext::default(), &[], "<the message>"),
-            dynamic: "set.toml; one line per card (file, name, cost, type, rarity, number, P/T, rules, whether it has flavor text and an art prompt); the set's goals and the 8 biggest gaps (when set.toml has targets or archetypes); a digest of the lore with the pages linked to the open card in full; the open card's TOML and its lints; the last 12 messages of the thread; the message.",
+            dynamic: "set.toml; one line per card (file, name, cost, type, rarity, number, P/T, rules, whether it has flavor text and an art prompt); the set's goals and the 8 biggest gaps (when set.toml has targets or archetypes); a digest of the lore with the pages linked to the open card in full; the print runs and booster files with their status (see Print runs and boosters); the open card's TOML and its lints; the last 12 messages of the thread; the message.",
             current: None,
             example: |sample| {
                 format!(
@@ -140,6 +140,16 @@ pub fn all() -> Vec<PromptDoc> {
                     agent_prompt(sample, SAMPLE_MESSAGE)
                 )
             },
+        },
+        PromptDoc {
+            id: "agent-print",
+            title: "Print runs and boosters",
+            purpose: "The part of every agent request about the set's print runs and booster files, so “create print runs for 24 draft boosters” or “regenerate draft night” can be answered with the print actions (create_boosters, size_runs, generate, check, …) the system prompt describes.",
+            backend: "The agent backend, inside the request context.",
+            fixed: crate::agent::print::prompt::fixed_text,
+            dynamic: "The cards that print by rarity; each print run (template, sheet × sheets, copies printed, the booster files using it) and booster file (type and count, sources per slot, extras) with its status from the warnings: ✓ ready, not generated, out of date, a run changed, shortfall, short boosters, leftovers.",
+            current: None,
+            example: |sample| crate::agent::print::prompt::prompt_section(&sample.context.root),
         },
         PromptDoc {
             id: "suggest-field",

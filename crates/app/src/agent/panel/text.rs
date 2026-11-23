@@ -108,12 +108,7 @@ pub(super) fn message_text(message: &Message, root: Option<&Path>) -> String {
             .review
             .iter()
             .map(|item| {
-                let what = match item.kind {
-                    ReviewKind::Create => "New card",
-                    ReviewKind::Update => "Update",
-                    ReviewKind::Art => "Art",
-                    ReviewKind::Lore => "Lore",
-                };
+                let what = item.kind.label();
                 let status = match item.status {
                     ReviewStatus::Pending => "",
                     ReviewStatus::Accepted => " (accepted)",
@@ -124,7 +119,7 @@ pub(super) fn message_text(message: &Message, root: Option<&Path>) -> String {
                 for change in &item.changes {
                     let value = |text: &Option<String>| text.clone().unwrap_or_else(|| "—".into()).replace('\n', " / ");
                     let label = match item.kind {
-                        ReviewKind::Lore => change.field.clone(),
+                        ReviewKind::Lore | ReviewKind::Print => change.field.clone(),
                         _ => format!("{}:", change.field),
                     };
                     lines.push(match (&change.before, item.kind) {

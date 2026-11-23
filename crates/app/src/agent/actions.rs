@@ -63,9 +63,33 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
             }
         }
     }
-    let (mut writes, mut images, mut lore_writes) = (0, 0, 0);
+    let (mut writes, mut images, mut lore_writes, mut prints) = (0, 0, 0, 0);
     let mut edits = Edits::new();
+    let mut desk: Option<super::print::Desk> = None;
+    let mut notes: Vec<String> = Vec::new();
     for action in &actions {
+        let kind = action.get("type").and_then(Value::as_str).unwrap_or_default();
+        if super::print::TYPES.contains(&kind) {
+            if kind != "check" {
+                prints += 1;
+                if prints > super::print::MAX_PRINT_ACTIONS {
+                    if prints == super::print::MAX_PRINT_ACTIONS + 1 {
+                        reply.errors.push(format!(
+                            "The agent asked for more than {} print run and booster changes in one reply; the rest weren't made",
+                            super::print::MAX_PRINT_ACTIONS
+                        ));
+                    }
+                    continue;
+                }
+            }
+            let desk = desk.get_or_insert_with(|| super::print::Desk::new(&context.root));
+            match super::print::parse_action(desk, kind, action) {
+                Ok(super::print::Outcome::Change(change)) => reply.actions.push(AgentAction::PrintFiles(change)),
+                Ok(super::print::Outcome::Note(note)) => notes.push(note),
+                Err(err) => reply.errors.push(format!("{err:#}")),
+            }
+            continue;
+        }
         match parse_action(context, &edits, action) {
             Ok(Some(action)) => {
                 // A later action on a file already changed (another face's
@@ -125,13 +149,20 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
                             continue;
                         }
                     }
-                    AgentAction::Open(_) => {}
+                    AgentAction::Open(_) | AgentAction::PrintFiles(_) => {}
                 }
                 reply.actions.push(action);
             }
             Ok(None) => {}
             Err(err) => reply.errors.push(format!("{err:#}")),
         }
+    }
+    // A check's warnings follow the answer's text.
+    for note in notes {
+        if !reply.text.is_empty() {
+            reply.text.push_str("\n\n");
+        }
+        reply.text.push_str(&note);
     }
     reply
 }
@@ -673,10 +704,10 @@ mod tests {
     fn an_unknown_action_is_named_in_an_error() {
         let (_dir, context) = project();
         let answer = r#"```actions
-{"actions": [{"type": "create_print_run", "filename": "play.toml"}, {"type": "open", "filename": "ember_hound"}]}
+{"actions": [{"type": "create_spoiler", "filename": "play.toml"}, {"type": "open", "filename": "ember_hound"}]}
 ```"#;
         let reply = parse_reply(&context, answer);
-        assert_eq!(reply.errors, ["The agent asked for an action the app doesn't have: create_print_run"]);
+        assert_eq!(reply.errors, ["The agent asked for an action the app doesn't have: create_spoiler"]);
         assert!(matches!(reply.actions.as_slice(), [AgentAction::Open(_)]), "{reply:?}");
     }
 }

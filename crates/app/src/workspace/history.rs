@@ -42,7 +42,7 @@ fn commit(history: &SharedHistory, message: Option<&str>) -> anyhow::Result<Opti
 pub fn describe_reply(applied: &[Applied], root: &Path) -> Option<String> {
     let parts: Vec<String> = applied
         .iter()
-        .filter(|applied| matches!(applied.verb, "Created" | "Updated"))
+        .filter(|applied| matches!(applied.verb, "Created" | "Updated" | "Archived"))
         .map(|applied| {
             let file = applied.path.strip_prefix(root).unwrap_or(&applied.path);
             format!("{} {}", applied.verb.to_lowercase(), file.display())
@@ -233,13 +233,14 @@ impl Workspace {
         let mut undone = 0;
         for change in applied.iter().rev() {
             match (change.verb, &change.before) {
-                ("Updated", Some(before)) => {
+                ("Updated" | "Archived", Some(before)) => {
                     self.write_text(&change.path, before, window, cx);
                     undone += 1;
                 }
                 ("Created", _) => {
                     let name = self
                         .current_text(&change.path, cx)
+                        .filter(|_| !card::print_run::is_print_file(&change.path))
                         .and_then(|text| card::Card::from_toml(&text).ok())
                         .map(|card| card.name);
                     match self.archive_path(&change.path, name, Vec::new(), window, cx) {

@@ -47,7 +47,14 @@ impl AgentPanel {
     pub(super) fn accept(&mut self, ix: usize, item: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(root) = self.root.clone() else { return };
         let Some(message) = self.chat.messages.get_mut(ix) else { return };
-        let actions = review::decide(&mut message.review, &root, |i| item.is_none_or(|item| item == i), false);
+        // A print action takes the earlier ones it builds on with it.
+        let chosen = item.map(|item| review::chain(&message.review, item, true));
+        let actions = review::decide(
+            &mut message.review,
+            &root,
+            |i| chosen.as_ref().is_none_or(|chosen| chosen.contains(&i)),
+            false,
+        );
         if actions.is_empty() {
             cx.notify();
             return;
@@ -73,7 +80,12 @@ impl AgentPanel {
     pub(super) fn reject(&mut self, ix: usize, item: Option<usize>, cx: &mut Context<Self>) {
         let Some(message) = self.chat.messages.get_mut(ix) else { return };
         match item {
-            Some(item) => review::reject(&mut message.review, item),
+            // …and the later ones that build on it go with it.
+            Some(item) => {
+                for item in review::chain(&message.review, item, false) {
+                    review::reject(&mut message.review, item);
+                }
+            }
             None => {
                 let root = self.root.clone().unwrap_or_default();
                 review::decide(&mut message.review, &root, |_| false, true);
@@ -122,12 +134,14 @@ impl AgentPanel {
 
     fn render_item(&self, ix: usize, i: usize, item: &ReviewItem, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme::colors(cx);
-        let (icon, what) = match item.kind {
-            ReviewKind::Create => ("+", "New card"),
-            ReviewKind::Update => ("✎", "Update"),
-            ReviewKind::Art => ("✦", "Art"),
-            ReviewKind::Lore => ("¶", "Lore"),
+        let icon = match item.kind {
+            ReviewKind::Create => "+",
+            ReviewKind::Update => "✎",
+            ReviewKind::Art => "✦",
+            ReviewKind::Lore => "¶",
+            ReviewKind::Print => "▤",
         };
+        let what = item.kind.label();
         let id = ix * 100 + i;
         let decided = match item.status {
             ReviewStatus::Pending => None,
@@ -175,6 +189,7 @@ impl AgentPanel {
                             .text_color(colors.text_placeholder)
                             .child(match item.file.is_empty() {
                                 true => what.to_string(),
+                                false if item.kind == ReviewKind::Print => what.to_string(),
                                 false => format!("{what} · {}", item.file.trim_start_matches("card/")),
                             }),
                     ),
@@ -200,6 +215,7 @@ impl AgentPanel {
             .when(rejected, |el| el.opacity(0.55))
             .child(title)
             .children(lines)
+            .children((item.kind == ReviewKind::Print).then(|| self.render_print_files(id, item, cx)))
             .when(item.art > 0, |el| {
                 el.child(div().text_color(colors.text_muted).child(format!(
                     "✦ Generate {} art image{}",
@@ -246,9 +262,9 @@ fn change_line(id: usize, change: &FieldChange, kind: ReviewKind, cx: &App) -> D
         |text: String| div().min_w_0().child(super::text::literal(("review-after", id), &text, colors.text, cx));
     let before =
         |text: String| div().min_w_0().child(super::text::struck(("review-before", id), &text, colors.text_muted, cx));
-    // A lore page's lines are `+ line` / `− line`.
+    // A lore page's lines are `+ line` / `− line`, a print action's `• line`.
     let label = match kind {
-        ReviewKind::Lore => change.field.clone(),
+        ReviewKind::Lore | ReviewKind::Print => change.field.clone(),
         _ => format!("{}:", change.field),
     };
     let label = div().flex_none().text_color(colors.text_placeholder).child(label);

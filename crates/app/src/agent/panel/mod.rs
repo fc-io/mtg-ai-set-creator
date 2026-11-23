@@ -9,6 +9,7 @@
 mod balance;
 mod chats;
 mod review;
+mod review_print;
 mod run;
 mod setup_link;
 #[cfg(test)]
@@ -107,6 +108,8 @@ pub struct AgentPanel {
     /// The message whose Copy was just clicked, for a moment.
     copied: Option<usize>,
     _copied_task: Option<Task<()>>,
+    /// The review list's print files whose TOML diff is shown.
+    open_diffs: HashSet<String>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -141,6 +144,7 @@ impl AgentPanel {
             _dots_task: None,
             copied: None,
             _copied_task: None,
+            open_diffs: HashSet::new(),
             _subscriptions: subscriptions,
         }
     }

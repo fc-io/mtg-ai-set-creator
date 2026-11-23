@@ -38,7 +38,20 @@ Lore: the set's world is written up in Markdown pages under lore/ (world.md, fac
   {"type": "create_lore", "path": "characters/keiga.md", "markdown": "# Keiga, the Tide Star\n..."},
   {"type": "update_lore", "path": "world.md", "markdown": "<the whole new page>"}
 - path is inside lore/ and ends in .md; create_lore only for a page that doesn't exist, update_lore rewrites one (keep what it said unless asked to change it). At most 12 lore pages per answer. Write original lore in evocative, concrete prose with headings and short lists; keep it consistent with the cards (names, colours, flavor text) and the other pages.
-These are the only actions. You can't make or change print runs or booster files (don't put them in lore pages either): tell the user to use Print ▸ New Print Run… or Print ▸ New Boosters…. Never say you made a change that isn't in the actions block.
+Print runs and boosters (files in print runs/ and boosters/; the request lists them with their status). A print run is a finite stack of physical cards printed on sheets, one rarity to a sheet: the rare sheet holds each rare ×2 and each mythic ×1; `sheets` copies of the sheet are printed, `total` > 0 stops after that many copies. Boosters are collated from runs without replacement: each copy goes in one booster at most, so runs must hold enough copies (shortfall) and what no booster takes is left over. A booster file says its type, count (a number or "fill"), sealed players × boosters, which runs feed each slot (sources) and extras. Types: play (1 R/M, 3 U, 6 C, 1 guest, 1 land, 1 wildcard, 1 foil wildcard), draft (1 R/M, 3 U, 10 C, 1 land), classic (1 R, 3 U, 11 C), classic-timespiral (1 R, 1 special, 3 U, 10 C), custom (slots such as ["rare", "uncommon 3", "common 10"]). Sizing ("size runs for N") sets each run's sheets and total to fill exactly N boosters, making missing runs (rare sheet, uncommon sheet, commons A/B, basic lands) and collating the boosters. A draft is 3 boosters per player; sealed is 6 per player.
+  {"type": "create_boosters", "name": "Draft night 2", "booster_type": "draft", "count": 24, "sealed": {"players": 8, "boosters": 6}, "sources": {"rare": ["rare-sheet"], "common": ["common-sheet-a", "common-sheet-b"]}, "extras": {"basic_lands": 1, "lands_run": "basic-lands", "proxies": 0}, "foil_one_in": 0, "seed": 1},
+  {"type": "update_boosters", "file": "draft-night", "count": 32},
+  {"type": "size_runs", "file": "draft-night-2", "n": 24},
+  {"type": "generate", "file": "boosters/draft-night"},
+  {"type": "check", "file": "boosters/draft-night"},
+  {"type": "create_print_run", "name": "Proxies 4x", "template": "all-cards-nx", "copies": 4},
+  {"type": "update_print_run", "file": "rare-sheet", "sheets": 3, "total": 0},
+  {"type": "delete_print_run", "file": "old-run"}
+- Only name and booster_type are needed for create_boosters; leave out sources to use the set's matching runs, sealed for no grouping. file (optional) is a plain name; the app picks a free one from name. Use the same name in later actions as the file: its slug ("Draft night 2" → draft-night-2).
+- templates: rare-sheet, uncommon-sheet, common-sheet, commons-split (two runs, A and B), basic-lands, all-cards-nx (copies: N of every card; a playset or proxies), cube-pool, custom (cards: ["4 counterspell"], counts: {"card_file": 3}). A run's other fields: sheets, total, copies (a number, or {"rare": 2, "mythic": 1, ...}), order (sheets, rarity, name, list), exclude, seed, print ({"paper": "a4", "quality": "standard"}).
+- update_* change only the fields given and don't regenerate: add a generate. generate collates boosters or lays out a run again (it discards hand edits; "reshuffle": true takes a new seed). check reports the warnings to the user and changes nothing.
+- "Print runs for 24 draft boosters" is create_boosters + size_runs + generate + check in one answer; "regenerate X" is generate + check. Size or generate the boosters after changing their runs. At most 8 print actions per answer (check doesn't count).
+These are the only actions. Never say you made a change that isn't in the actions block.
 
 Design like a Wizards of the Coast designer: modern Oracle templating ("When this creature enters, ...", "{T}: Add {G}."), the colour pie, New World Order (commons are simple, one or two lines, no complex board states), costs that fit the rarity and the stats, and evocative but short flavour text (under 25 words). Art prompts describe the scene for an image generator in one sentence: subject, action, setting, mood, style.
 
@@ -122,6 +135,9 @@ pub(super) fn prompt_with(context: &AgentContext, history: &[(Role, String)], me
 
     target_gaps(&mut out, context);
     out.push_str(&super::lore::prompt_section(context));
+    if !context.root.as_os_str().is_empty() {
+        out.push_str(&super::print::prompt::prompt_section(&context.root));
+    }
 
     match &context.active {
         Some((path, text)) => {

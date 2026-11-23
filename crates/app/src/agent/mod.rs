@@ -15,6 +15,7 @@ pub mod fresh;
 pub mod lore;
 pub mod mana_text;
 pub mod panel;
+pub mod print;
 pub mod prompt;
 pub mod review;
 pub mod scryfall;
@@ -87,6 +88,9 @@ pub enum AgentAction {
     /// Write `text` to the lore page at `path`, made or replaced; the
     /// path is inside `lore/` ([`lore::parse_action`]).
     WriteLore { path: PathBuf, text: String },
+    /// Write (or archive) print runs and booster files, as one print
+    /// action worked them out ([`print`]).
+    PrintFiles(print::PrintChange),
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

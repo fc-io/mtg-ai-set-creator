@@ -707,6 +707,7 @@ impl Workspace {
                     applied.push(self.write_agent_lore(path, text, !lore_opened, window, cx)?);
                     lore_opened = true;
                 }
+                AgentAction::PrintFiles(change) => applied.extend(self.write_agent_print(change, window, cx)?),
                 AgentAction::Open(path) => {
                     self.open_path(path.clone(), window, cx);
                     applied.push(Applied::new("Opened", path));
