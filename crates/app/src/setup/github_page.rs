@@ -2,8 +2,8 @@
 //! open a set from GitHub), each with its status and the button that opens
 //! the GitHub dialog for it.
 
+use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{Disableable as _, Sizable as _};
 use gpui_kit::*;
 
 use super::page::{self, column, link, status_line};
@@ -62,12 +62,8 @@ impl SetupView {
             "Makes a private repository for the set, or uses one you name, and keeps it in sync.",
             false,
             status_line(Some(share_status), cx),
-            &["Click Share This Set and pick a name", "Invite friends from GitHub ▸ Invite…"],
-            vec![
-                button("setup-github-share", "Share This Set…", || Mode::Share, cx)
-                    .disabled(!signed_in)
-                    .into_any_element(),
-            ],
+            &["Click Share This Set (after signing in) and pick a name", "Invite friends from GitHub ▸ Invite…"],
+            vec![button("setup-github-share", "Share This Set…", || Mode::Share, cx).into_any_element()],
             cx,
         );
         let open = page::card(
@@ -76,11 +72,7 @@ impl SetupView {
             false,
             div(),
             &["Click Open from GitHub and pick the repository"],
-            vec![
-                button("setup-github-open", "Open from GitHub…", || Mode::Open, cx)
-                    .disabled(!signed_in)
-                    .into_any_element(),
-            ],
+            vec![button("setup-github-open", "Open from GitHub…", || Mode::Open, cx).into_any_element()],
             cx,
         );
         let footer = div()
@@ -104,6 +96,7 @@ impl SetupView {
             super::SetupPage::GitHub.title(),
             INTRO,
             self.note.clone(),
+            Vec::new(),
             vec![sign_in, share, open, footer],
             cx,
         )

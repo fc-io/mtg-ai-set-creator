@@ -22,10 +22,8 @@ impl AgentPanel {
         Some(
             div()
                 .flex()
-                .flex_row()
-                .flex_wrap()
-                .items_center()
-                .gap_x_1()
+                .flex_col()
+                .gap_0p5()
                 .px_3()
                 .py_1p5()
                 .border_t_1()
@@ -33,7 +31,7 @@ impl AgentPanel {
                 .bg(colors.editor_background)
                 .text_size(theme::TEXT_UI_SM_SIZE)
                 .text_color(colors.text_muted)
-                .child("No AI connected — the built-in helper only understands simple commands.")
+                .child(div().w_full().child("No AI connected — the built-in helper only understands simple commands."))
                 .child(link("agent-setup-banner".into(), cx))
                 .into_any_element(),
         )

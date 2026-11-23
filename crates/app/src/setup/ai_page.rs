@@ -26,27 +26,21 @@ impl SetupView {
                 "No AI connected: the agent is the built-in helper, which only understands simple commands.".into(),
             ),
         };
-        let top = div()
-            .flex()
-            .flex_row()
-            .items_center()
-            .gap_3()
-            .child(div().flex_1().child(status_line(Some(in_use), cx).text_size(theme::TEXT_UI_SIZE)))
-            .child(
-                Button::new("setup-check")
-                    .label(if found.checking { "Checking…" } else { "Check Again" })
-                    .ghost()
-                    .small()
-                    .on_click(cx.listener(|this, _, _, cx| this.check_again(cx))),
-            )
-            .child(
-                Button::new("setup-terminal")
-                    .label("Open Terminal")
-                    .outline()
-                    .small()
-                    .on_click(cx.listener(|this, _, _, cx| this.open_terminal(cx))),
-            )
-            .into_any_element();
+        let buttons = vec![
+            Button::new("setup-check")
+                .label(if found.checking { "Checking…" } else { "Check Again" })
+                .ghost()
+                .small()
+                .on_click(cx.listener(|this, _, _, cx| this.check_again(cx)))
+                .into_any_element(),
+            Button::new("setup-terminal")
+                .label("Open Terminal")
+                .outline()
+                .small()
+                .on_click(cx.listener(|this, _, _, cx| this.open_terminal(cx)))
+                .into_any_element(),
+        ];
+        let top = status_line(Some(in_use), cx).text_size(theme::TEXT_UI_SIZE).into_any_element();
         let mut body = vec![top];
         for option in AiOption::ALL {
             let status = status_line(option.status(found.report.as_ref(), self.keys), cx);
@@ -71,7 +65,7 @@ impl SetupView {
                 )
                 .into_any_element(),
         );
-        column("setup-ai", super::SetupPage::Ai.title(), INTRO, self.note.clone(), body, cx)
+        column("setup-ai", super::SetupPage::Ai.title(), INTRO, self.note.clone(), buttons, body, cx)
     }
 
     fn ai_buttons(&self, option: AiOption, cx: &mut Context<Self>) -> Vec<AnyElement> {

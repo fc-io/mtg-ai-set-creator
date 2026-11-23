@@ -15,6 +15,7 @@ pub(super) fn column(
     title: &str,
     intro: &str,
     note: Option<SharedString>,
+    buttons: Vec<AnyElement>,
     body: Vec<AnyElement>,
     cx: &App,
 ) -> Stateful<Div> {
@@ -28,7 +29,15 @@ pub(super) fn column(
             .mx_auto()
             .px_8()
             .py_6()
-            .child(div().text_xl().text_color(colors.text).child(title.to_string()))
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_3()
+                    .child(div().flex_1().text_xl().text_color(colors.text).child(title.to_string()))
+                    .children(buttons),
+            )
             .child(div().text_size(theme::TEXT_UI_SIZE).text_color(colors.text_muted).child(intro.to_string()))
             .children(note.map(|note| div().text_size(theme::TEXT_UI_SM_SIZE).text_color(rgb(OK)).child(note)))
             .children(body),
@@ -43,7 +52,14 @@ pub(super) fn status_line(status: Option<(bool, String)>, cx: &App) -> Div {
         Some((false, text)) => (colors.text_muted, "–", text),
         None => (colors.text_placeholder, "…", "Checking…".into()),
     };
-    div().flex().flex_row().gap_2().text_size(theme::TEXT_UI_SM_SIZE).text_color(color).child(mark).child(text)
+    div()
+        .flex()
+        .flex_row()
+        .gap_2()
+        .text_size(theme::TEXT_UI_SM_SIZE)
+        .text_color(color)
+        .child(div().flex_none().child(mark))
+        .child(div().flex_1().min_w_0().child(text))
 }
 
 /// An option's card: its title (and "In use"), what it is, its status,
