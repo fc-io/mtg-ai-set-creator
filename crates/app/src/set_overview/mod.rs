@@ -12,6 +12,7 @@
 //! watcher's paths ([`SetOverview::files_changed`]) and only the card files
 //! named are read and linted again, off the UI thread.
 
+mod flow;
 mod goals;
 mod goals_page;
 mod grid;
@@ -119,6 +120,12 @@ pub struct SetOverview {
     /// A card's width in the grid: less than [`CARD_WIDTH`] when one
     /// doesn't fit across the list.
     card_width: Pixels,
+    /// The pane's width in points at 100% (the width over the zoom), which
+    /// the panels flow across ([`flow`]).
+    pub(super) pane_width: f32,
+    /// The list's width as last drawn, none before the first draw; the
+    /// list's items can't ask it while it draws them.
+    list_width: Pixels,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -172,6 +179,8 @@ impl SetOverview {
             list: ListState::new(1, ListAlignment::Top, px(600.)),
             columns: 0,
             card_width: CARD_WIDTH,
+            pane_width: 800.,
+            list_width: px(0.),
             _subscriptions: subscriptions,
         };
         overview.load(Load::All, cx);
@@ -363,13 +372,14 @@ fn lint_badge(lints: &[Lint], colors: &theme::ThemeColors) -> Option<Div> {
 #[cfg(test)]
 mod tests {
     /// The overview's own drawing code, every file of it.
-    const SOURCES: [&str; 6] = [
+    const SOURCES: [&str; 7] = [
         include_str!("mod.rs"),
         include_str!("header.rs"),
         include_str!("panels.rs"),
         include_str!("grid.rs"),
         include_str!("goals.rs"),
         include_str!("progress.rs"),
+        include_str!("flow.rs"),
     ];
 
     #[test]

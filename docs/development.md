@@ -114,7 +114,9 @@ folds as the tab narrows (`fit::ToolbarFit`): first "◨ Commands" becomes
 an icon, then the views a "Preview ▾" menu.
 The print preview's pages fit the pane's width the same way, and the set
 overview shows one column of smaller cards in a pane too narrow for one,
-its header and panels scrolling sideways below 440 points.
+and its panels flow into fewer columns (`set_overview/flow.rs`: 1 below
+520 points at 100%, 2 below 900, 3 below 1300, else 4), wide tables
+scrolling sideways inside their panels.
 Each card tab can turn its preview a quarter at a time (`⌥⌘→` / `⌥⌘←`,
 the sidebar's Rotate clockwise / counterclockwise; `card_tab/rotation.rs`):
 a card on its side is as wide as it was tall, at the same zoom, and fits
@@ -322,6 +324,17 @@ or a lint opens the card. "✦ Fill skeleton gaps" asks the agent for up to
 five cards for the biggest gaps (`workspace/fill_gaps.rs`), of the
 skeleton's card type when one is picked (`card::type_skeleton`).
 
+The panels flow in columns (`set_overview/flow.rs`): the column count
+comes from the pane's width over the zoom; each panel has an estimated
+height (rows of text), and `flow::place` tries every way of sharing the
+panels out over the columns, keeping their order in each, and takes the
+one whose tallest column is least (the first found of equals, so the
+placement never jumps between frames). Panels stretch to their column's
+width and the last in each column to the tallest column's bottom; the
+mana curve's bars grow with it. The skeleton, common curve and archetypes
+take their own, wider columns (the skeleton beside the archetypes when
+two fit, the common curve across under them).
+
 The heading's progress (`set_overview/progress.rs`) draws state the
 workspace owns, read through a weak handle the overview observes: Fill
 skeleton gaps' `set_progress::FillGaps` (asking, ready, failed, cancelled;
@@ -443,6 +456,7 @@ crates/
     ├── live_image.rs    images of project files, reloaded when the files change
     ├── set_overview/    the set overview tab: numbers vs targets (header.rs),
     │                    skeleton, curves, archetypes, lints (panels.rs), the
+    │                    panels in flowing columns (flow.rs, tested), the
     │                    virtualised grid (grid.rs), the Goals page (goals_page.rs),
     │                    the running actions' strip and buttons (progress.rs)
     ├── set_progress.rs  Fill skeleton gaps' progress, no window (tested)

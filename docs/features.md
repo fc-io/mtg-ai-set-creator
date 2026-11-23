@@ -264,6 +264,11 @@ every subcommand in [cli.md](cli.md).
   against the type's goal shared out over the cells
   ([set-format.md](set-format.md#goals)); the choice is kept per set in
   `.mtg/session.toml`.
+- The panels flow in columns that fill the pane: one to four of the
+  number panels by the pane's width at the zoom, shared out so the
+  columns end level; the skeleton, common curve and archetypes side by
+  side when there's room; the lints across. A table too wide for its
+  panel scrolls inside it ([development.md](development.md#the-set-overview)).
 - Every card in collector-number order, badged with its lints. The app
   keeps the numbers in order by itself as cards come, go and change:
   by colour, then name, basic lands last, tokens `T1`, `T2`, …

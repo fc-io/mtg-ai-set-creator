@@ -5,6 +5,7 @@
 //! How many cards fit in a row follows the list's width.
 
 use crate::zoom::pt;
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::{CARD_WIDTH, OverviewEvent, SetOverview, lint_badge};
@@ -15,9 +16,6 @@ const CARD_PADDING: Pixels = px(4.);
 const GAP: Pixels = px(12.);
 /// The grid's padding left and right (`px_6`).
 const SIDE: Pixels = px(24.);
-/// The narrowest the header and panels lay out: the skeleton table's
-/// width with the padding round it.
-const TOP_MIN_WIDTH: Pixels = px(440.);
 
 /// How many cards fit across `width`.
 fn columns_for(width: Pixels) -> usize {
@@ -61,15 +59,16 @@ impl SetOverview {
         if ix == 0 {
             let header = self.render_header(cx);
             let panels = self.render_panels(cx);
-            // In a pane narrower than the panels, they scroll sideways
-            // rather than being cut off.
+            // As wide as the pane, whatever the panels' content: a list item
+            // otherwise takes its content's width. Wide tables scroll inside
+            // their panels.
+            let width = self.list_width;
             return div()
-                .id("overview-top")
-                .overflow_x_scroll()
-                .restrict_scroll_to_axis()
-                .child(
-                    div().flex().flex_col().min_w(crate::zoom::scaled(TOP_MIN_WIDTH, cx)).child(header).child(panels),
-                )
+                .flex()
+                .flex_col()
+                .map(|el| if width > px(0.) { el.w(width) } else { el.w_full() })
+                .child(header)
+                .child(panels)
                 .into_any_element();
         }
         let columns = self.columns.max(1);
@@ -160,6 +159,8 @@ impl Render for SetOverview {
         // times narrower as it is zoomed, then zoom the card.
         let zoom = crate::zoom::get(cx);
         let columns = columns_for(width / zoom);
+        self.pane_width = f32::from(width / zoom);
+        self.list_width = self.list.viewport_bounds().size.width;
         // Measured, not a guess: a card shrinks only in a pane known to be narrow.
         let card_width = card_width_for(self.list.viewport_bounds().size.width / zoom) * zoom;
         if card_width != self.card_width {

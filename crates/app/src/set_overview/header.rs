@@ -106,7 +106,7 @@ fn target_row(dot: Div, label: &'static str, actual: u32, goal: Div, target: u32
         .gap_1p5()
         .text_size(theme::TEXT_UI_SM_SIZE)
         .child(dot)
-        .child(div().w(pt(72.)).text_color(colors.text_muted).child(label))
+        .child(div().flex_1().min_w(pt(72.)).text_color(colors.text_muted).child(label))
         .child(div().w(pt(22.)).flex().justify_end().child(actual.to_string()))
         .child(div().text_color(colors.text_placeholder).child("/"))
         .child(goal)
@@ -169,7 +169,6 @@ impl SetOverview {
             .when(!report.has_targets, |el| {
                 el.child(
                     div()
-                        .max_w(pt(120.))
                         .text_size(theme::TEXT_UI_SM_SIZE)
                         .text_color(colors.text_placeholder)
                         .child("No [targets] in set.toml: defaults"),
@@ -203,7 +202,7 @@ impl SetOverview {
         let color_bar = div()
             .flex()
             .flex_row()
-            .w(pt(200.))
+            .w_full()
             .h(pt(10.))
             .rounded(pt(3.))
             .overflow_hidden()
@@ -231,10 +230,10 @@ impl SetOverview {
         ));
 
         // Mana curve of the nonland cards: a column per mana value, its
-        // goal a tick across the bar and its number under the column.
+        // goal a tick across the bar and its number under the column. The
+        // bars grow with the panel when its column is taller.
         let curve_data = report.curve;
         let tallest = curve_data.iter().zip(targets.curve).map(|(n, g)| (*n).max(g)).max().unwrap_or(0).max(1) as f32;
-        let bar_height = |n: u32| pt(2. + 48. * n as f32 / tallest);
         let explicit_curve = goals.explicit_curve();
         let curve_columns: Vec<Div> = curve_data
             .iter()
@@ -252,25 +251,35 @@ impl SetOverview {
                     .flex_col()
                     .items_center()
                     .gap_0p5()
-                    .w(pt(26.))
+                    .flex_1()
+                    .min_w(pt(26.))
                     .text_size(theme::TEXT_UI_SM_SIZE)
                     .child(div().text_color(colors.text_muted).child(n.to_string()))
                     .child(
                         div()
                             .relative()
                             .w(pt(16.))
-                            .h(pt(50.))
+                            .flex_1()
+                            .min_h(pt(48.))
+                            .mt(pt(2.))
                             .flex()
                             .flex_col()
                             .justify_end()
-                            .child(div().w_full().h(bar_height(n)).rounded_t(pt(2.)).bg(hex(tint).opacity(0.75)))
+                            .child(
+                                div()
+                                    .w_full()
+                                    .h(relative(n as f32 / tallest))
+                                    .min_h(pt(2.))
+                                    .rounded_t(pt(2.))
+                                    .bg(hex(tint).opacity(0.75)),
+                            )
                             .child(
                                 div()
                                     .absolute()
                                     .left(pt(-3.))
                                     .w(pt(22.))
                                     .h(pt(2.))
-                                    .bottom(pt(1. + 48. * goal as f32 / tallest))
+                                    .bottom(relative(goal as f32 / tallest))
                                     .bg(colors.text),
                             ),
                     )
@@ -279,7 +288,7 @@ impl SetOverview {
             })
             .collect();
         let curve = stat_block("MANA CURVE · NONLAND · GOAL —", &colors)
-            .child(div().flex().flex_row().items_end().gap_0p5().children(curve_columns))
+            .child(div().flex_1().flex().flex_row().justify_between().gap_0p5().children(curve_columns))
             .children(sum_note("Curve", targets.curve.iter().sum(), targets.size.saturating_sub(targets.colors[7])));
 
         // Creatures among commons, against the target share.
@@ -289,7 +298,7 @@ impl SetOverview {
             .child(
                 div()
                     .relative()
-                    .w(pt(150.))
+                    .w_full()
                     .h(pt(10.))
                     .rounded(pt(3.))
                     .overflow_hidden()
@@ -315,6 +324,23 @@ impl SetOverview {
                 "All rarities: {} creatures, {} other",
                 self.stats.creatures, self.stats.non_creatures
             )));
+
+        // Estimated heights for placing the panels in columns (`flow`).
+        let note = |sum: u32, size: u32| if sum == size { 0. } else { 1.5 };
+        let size_lines = 2. + if report.basics > 0 { 1. } else { 0. } + if report.has_targets { 0. } else { 1. };
+        let rarity_lines = 4. + note(targets.rarities.iter().sum(), targets.size);
+        let colour_lines = 8.5 + note(targets.color_total(), targets.size);
+        let type_lines = 8. + note(targets.types.iter().sum(), targets.size);
+        let curve_lines = 4.8 + note(targets.curve.iter().sum(), targets.size.saturating_sub(targets.colors[7]));
+        let panels = vec![
+            (size, super::flow::lines(size_lines)),
+            (rarities, super::flow::lines(rarity_lines)),
+            (colours, super::flow::lines(colour_lines)),
+            (types, super::flow::lines(type_lines)),
+            (creatures, super::flow::lines(3.4)),
+            (curve, super::flow::lines(curve_lines)),
+        ];
+        let columns = super::flow::columns(self.pane_width);
 
         div()
             .flex()
@@ -382,18 +408,6 @@ impl SetOverview {
                     ),
             )
             .children(progress)
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .flex_wrap()
-                    .items_start()
-                    .gap_3()
-                    .text_color(colors.text)
-                    .child(div().flex().flex_col().gap_3().child(size).child(rarities))
-                    .child(colours)
-                    .child(types)
-                    .child(div().flex().flex_col().gap_3().child(curve).child(creatures)),
-            )
+            .child(super::flow::flow(panels, columns).text_color(colors.text))
     }
 }

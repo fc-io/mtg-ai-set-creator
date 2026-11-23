@@ -32,7 +32,8 @@ fn cell(actual: u32, target: u32, colors: &theme::ThemeColors) -> Div {
     };
     let empty = actual == 0 && target > 0;
     div()
-        .w(pt(64.))
+        .flex_1()
+        .min_w(pt(56.))
         .h(pt(22.))
         .flex()
         .items_center()
@@ -57,9 +58,12 @@ pub(super) fn skeleton_type_label(kind: Option<CardType>) -> String {
     }
 }
 
+/// A table's column heading, as wide as the cells under it: at least
+/// `width`, sharing out the room left.
 fn head(text: impl Into<SharedString>, width: Rems, colors: &theme::ThemeColors) -> Div {
     div()
-        .w(width)
+        .flex_1()
+        .min_w(width)
         .flex()
         .justify_center()
         .text_size(theme::TEXT_UI_SM_SIZE)
@@ -69,6 +73,7 @@ fn head(text: impl Into<SharedString>, width: Rems, colors: &theme::ThemeColors)
 
 fn row_label(group: ColorGroup, colors: &theme::ThemeColors) -> Div {
     div()
+        .flex_none()
         .w(pt(92.))
         .flex()
         .flex_row()
@@ -78,6 +83,17 @@ fn row_label(group: ColorGroup, colors: &theme::ThemeColors) -> Div {
         .text_color(colors.text_muted)
         .child(group_dot(group))
         .child(design::group_name(group))
+}
+
+/// A table at least `min_width` wide that scrolls sideways inside its
+/// panel when the panel is narrower, rather than the whole page.
+fn table(id: &'static str, min_width: f32, rows: impl IntoIterator<Item = Div>) -> Stateful<Div> {
+    div()
+        .id(id)
+        .w_full()
+        .overflow_x_scroll()
+        .restrict_scroll_to_axis()
+        .child(div().min_w(pt(min_width)).flex().flex_col().gap_1p5().children(rows))
 }
 
 impl SetOverview {
@@ -91,19 +107,24 @@ impl SetOverview {
             .pb_4()
             .border_b_1()
             .border_color(colors.border_variant)
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .flex_wrap()
-                    .items_start()
-                    .gap_3()
-                    .text_color(colors.text)
-                    .child(self.render_skeleton(&colors, cx))
-                    .child(self.render_common_curves(&colors))
-                    .child(self.render_archetypes(&colors)),
-            )
+            .text_color(colors.text)
+            .children(self.render_design_panels(&colors, cx))
             .child(self.render_lints(&colors, cx))
+    }
+
+    /// The skeleton, the common curve and the archetypes: side by side
+    /// with room for three; with room for two, the skeleton beside the
+    /// archetypes (about as tall) and the common curve across under them;
+    /// else one under another.
+    fn render_design_panels(&self, colors: &theme::ThemeColors, cx: &mut Context<Self>) -> Vec<Div> {
+        let skeleton_lines = 10.1 + if self.skeleton_type.is_some() { 2. } else { 0. };
+        let skeleton = (self.render_skeleton(colors, cx), super::flow::lines(skeleton_lines));
+        let curves = (self.render_common_curves(colors), super::flow::lines(6.));
+        let archetypes = (self.render_archetypes(colors), self.archetype_height());
+        match super::flow::wide_columns(self.pane_width) {
+            2 => vec![super::flow::flow(vec![skeleton, archetypes], 2), curves.0],
+            columns => vec![super::flow::flow(vec![skeleton, curves, archetypes], columns)],
+        }
     }
 
     fn render_skeleton(&self, colors: &theme::ThemeColors, cx: &mut Context<Self>) -> Div {
@@ -120,8 +141,8 @@ impl SetOverview {
             .flex()
             .flex_row()
             .gap_1()
-            .child(div().w(pt(92.)))
-            .children(TARGET_RARITIES.iter().map(|r| head(header::rarity_label(*r), pt(64.), colors)));
+            .child(div().flex_none().w(pt(92.)))
+            .children(TARGET_RARITIES.iter().map(|r| head(header::rarity_label(*r), pt(56.), colors)));
         let rows = ColorGroup::ALL.iter().enumerate().map(|(g, group)| {
             div()
                 .flex()
@@ -142,13 +163,16 @@ impl SetOverview {
         let note = self.skeleton_type.map(|kind| {
             let goal = report.targets.types[kind.index()];
             let have: u32 = actual.iter().flatten().sum();
-            div().max_w(pt(370.)).text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(format!(
+            div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(format!(
                 "{have} of {goal} {}s. Each cell's goal is the type's goal shared out by the cells' goals{}.",
                 kind.key(),
                 if kind == CardType::Land { ", in the Land row" } else { ", outside the Land row" }
             ))
         });
-        stat_block(title, colors).child(self.render_skeleton_type(cx)).child(header_row).children(rows).children(note)
+        stat_block(title, colors)
+            .child(div().flex().child(self.render_skeleton_type(cx)))
+            .child(table("overview-skeleton", 92. + 4. * 60., std::iter::once(header_row).chain(rows)))
+            .children(note)
     }
 
     /// "Type: All types ▾": the card type the skeleton shows.
@@ -188,20 +212,31 @@ impl SetOverview {
 
     fn render_common_curves(&self, colors: &theme::ThemeColors) -> Div {
         let report = &self.report;
-        let header_row =
-            div().flex().flex_row().gap_1().child(div().w(pt(92.))).children((0..card::stats::CURVE_MAX).map(|v| {
+        let header_row = div().flex().flex_row().gap_1().child(div().flex_none().w(pt(92.))).children(
+            (0..card::stats::CURVE_MAX).map(|v| {
                 let label = if v == card::stats::CURVE_MAX - 1 { format!("{v}+") } else { v.to_string() };
-                head(label, pt(34.), colors)
-            }));
+                head(label, pt(30.), colors)
+            }),
+        );
         let rows = ColorGroup::ALL[..5].iter().enumerate().map(|(g, group)| {
             div().flex().flex_row().items_center().gap_1().child(row_label(*group, colors)).children(
                 (0..card::stats::CURVE_MAX).map(|v| {
                     let (actual, target) = (report.common_curve[g][v], report.targets.common_curve[g][v]);
-                    cell(actual, target, colors).w(pt(34.))
+                    cell(actual, target, colors).min_w(pt(30.))
                 }),
             )
         });
-        stat_block("COMMON CURVE BY COLOUR (MANA VALUE)", colors).child(header_row).children(rows)
+        let min_width = 92. + card::stats::CURVE_MAX as f32 * 34.;
+        stat_block("COMMON CURVE BY COLOUR (MANA VALUE)", colors).child(table(
+            "overview-common-curve",
+            min_width,
+            std::iter::once(header_row).chain(rows),
+        ))
+    }
+
+    /// The archetypes panel's estimated height (`flow`).
+    fn archetype_height(&self) -> f32 {
+        super::flow::lines(self.report.archetypes.len().max(2) as f32 * 0.84)
     }
 
     fn render_archetypes(&self, colors: &theme::ThemeColors) -> Div {
@@ -229,13 +264,23 @@ impl SetOverview {
                 .text_size(theme::TEXT_UI_SM_SIZE)
                 .children(dots)
                 .child(div().w(pt(22.)).text_color(colors.text).child(archetype.pair.clone()))
-                .child(div().w(pt(110.)).overflow_hidden().text_color(colors.text_muted).child(archetype.name.clone()))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(pt(80.))
+                        .overflow_hidden()
+                        .text_color(colors.text_muted)
+                        .child(archetype.name.clone()),
+                )
                 .child(match signpost {
-                    Some(name) => div().w(pt(140.)).overflow_hidden().text_color(hex(ON)).child(format!("✓ {name}")),
-                    None => div().w(pt(140.)).text_color(hex(UNDER)).child("✗ no signpost"),
+                    Some(name) => {
+                        div().flex_1().min_w(pt(100.)).overflow_hidden().text_color(hex(ON)).child(format!("✓ {name}"))
+                    }
+                    None => div().flex_1().min_w(pt(100.)).text_color(hex(UNDER)).child("✗ no signpost"),
                 })
                 .child(
                     div()
+                        .flex_none()
                         .text_color(if archetype.commons == 0 { hex(UNDER) } else { colors.text })
                         .child(format!("{} C", archetype.commons)),
                 )
@@ -274,8 +319,11 @@ impl SetOverview {
         if total == 0 {
             return block.child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(hex(ON)).child("✓ No lints"));
         }
-        block
-            .children(all.into_iter().take(shown).enumerate().map(|(ix, (path, name, lint))| {
+        let rows: Vec<Stateful<Div>> = all
+            .into_iter()
+            .take(shown)
+            .enumerate()
+            .map(|(ix, (path, name, lint))| {
                 let path = path.clone();
                 div()
                     .id(("overview-lint", ix))
@@ -296,8 +344,18 @@ impl SetOverview {
                         div().w(pt(150.)).flex_none().overflow_hidden().text_color(colors.text).child(name.to_string()),
                     )
                     .child(div().w(pt(150.)).flex_none().text_color(colors.text_placeholder).child(lint.id))
-                    .child(div().flex_1().text_color(colors.text_muted).child(lint.message.clone()))
-            }))
+                    .child(div().flex_1().min_w(pt(160.)).text_color(colors.text_muted).child(lint.message.clone()))
+            })
+            .collect();
+        block
+            .child(
+                div()
+                    .id("overview-lints")
+                    .w_full()
+                    .overflow_x_scroll()
+                    .restrict_scroll_to_axis()
+                    .child(div().min_w(pt(500.)).flex().flex_col().gap_1p5().children(rows)),
+            )
             .when(total > LINTS_SHOWN, |el| {
                 let label = if self.all_lints { "Show fewer".to_string() } else { format!("Show all {total}") };
                 el.child(
