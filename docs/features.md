@@ -209,7 +209,8 @@ every subcommand in [cli.md](cli.md).
   command palette) draws one image for every card or face with no real
   art, after a confirmation with the count, backend, estimate and
   parallelism; cards without an `art_prompt` can get one from the agent
-  first. Progress in the status bar, a panel with Cancel all and Retry;
+  first (Return generates, Escape cancels). Progress in the status bar
+  and on the set page, a panel with Cancel all and Retry;
   each image becomes its card's art and one history step
   ([art.md](art.md#art-for-every-card-without-art)).
 
@@ -226,6 +227,18 @@ every subcommand in [cli.md](cli.md).
   Art for cards without art** (and Edit set.toml at the right). Booster
   files and print runs are in the file tree, the Print menu and the
   palette; printing is File ▸ Print….
+- **Progress** for the two long actions: while one runs, its button turns
+  into a pulsing dot, its state and Stop (Cancel for the art), and a strip
+  under the heading says how far it is. Fill skeleton gaps: "Asking the
+  agent for 5 cards… (0:12)" with a sliding bar (and the characters the
+  answer has streamed so far), then "5 cards ready to review" with **Open
+  agent panel →** (its chat and review list), or the error. The art:
+  "Drawing art 3/12 · Counterspell…" with a filling bar and a tick per
+  card (waiting, drawing, done, failed, cancelled), the failed count with
+  **Retry failed**, **Cancel all** and **Details** (the batch's panel).
+  The strip reads the same state as the status bar and the agent panel,
+  so it shows however the action started (menu, palette) and survives
+  switching tabs; ✕ hides a finished one.
 - Card count, rarities, colours (multicolour, colourless and lands too),
   card types, the nonland mana curve and creatures at common against the
   goals, each marked under, on or over; the goals are read-only here, your
@@ -245,12 +258,18 @@ every subcommand in [cli.md](cli.md).
   ([set-format.md](set-format.md#goals-based-on-another-set)).
 - A colour × rarity skeleton with empty slots highlighted, each colour's
   common curve, the draft archetypes (signpost uncommon, commons tagged)
-  and every card's lints.
+  and every card's lints. The skeleton's **Type** dropdown (All types,
+  Creatures, Instants, Sorceries, Enchantments, Artifacts, Planeswalkers,
+  Lands, Other types) shows only that type's cards per colour × rarity,
+  against the type's goal shared out over the cells
+  ([set-format.md](set-format.md#goals)); the choice is kept per set in
+  `.mtg/session.toml`.
 - Every card in collector-number order, badged with its lints. The app
   keeps the numbers in order by itself as cards come, go and change:
   by colour, then name, basic lands last, tokens `T1`, `T2`, …
   ([set-format.md](set-format.md#collector-numbers)). "✦ Fill skeleton
-  gaps" asks the agent for cards for the biggest gaps
+  gaps" asks the agent for cards for the biggest gaps, of the skeleton's
+  type when one is picked ("✦ Fill skeleton gaps: Creatures")
   ([development.md](development.md#the-set-overview)).
 - The card filter and the search narrow the cards shown; the numbers
   above always count the whole set. The grid draws only the rows in view,

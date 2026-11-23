@@ -6,6 +6,18 @@ note what's left of it.
 
 ## Now
 
+- Progress for the set page's actions and the skeleton's type filter:
+  built (`docs/features.md`, "Set overview"). Fill skeleton gaps and Art
+  for cards without art turn into a spinner and Stop / Cancel while they
+  run, with a strip under the heading (Fill: asking with the elapsed time,
+  then "N cards ready to review → Open agent panel"; art: bar, a tick per
+  card, Retry failed, Cancel all, Details); the skeleton's Type dropdown
+  shows one card type against its goal shared out over the cells, kept in
+  `.mtg/session.toml`, and Fill skeleton gaps asks for that type. Fredrik
+  to try. Left: a type's cell goals are an estimate (the goals have no
+  type per colour × rarity); the offscreen screenshots can't open the
+  dropdown or click the art confirmation (it takes Return now).
+
 - The agent's print run and booster actions: built (`docs/agent.md`,
   "Print runs and boosters"): create_print_run, update_print_run,
   delete_print_run, create_boosters, update_boosters, size_runs, generate

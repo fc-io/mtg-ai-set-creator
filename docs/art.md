@@ -52,7 +52,7 @@ Insectile Aberration gets one image, for the back, written into its
 `[[faces]]` table when it needs an `art` line. The selection is
 `card::art_missing` (`cards_without_art`), shared with the CLI.
 
-A confirmation comes first: the cards, the backend, the estimate (the
+A confirmation comes first (Return generates, Escape cancels): the cards, the backend, the estimate (the
 backend's time per image, about 30 s for Codex, times the rounds at the
 chosen parallelism), how many draw at once (−/+, 1 to 8; from the "images
 at once" setting, [settings.md](settings.md), 2 by default), and, when some cards have no `art_prompt`, what to do
@@ -74,7 +74,9 @@ its art (shown and printed) and committed to the history on its own
 ("Generate art for card/x.toml: card art/x.png"), as a single Generate art
 is: a cancelled or half-failed batch keeps what it drew, and one bad
 image is undone alone. The status bar shows the progress ("Art 3/12 ·
-Counterspell…", then "Art: 11 done, 1 failed"); a click opens the
+Counterspell…", then "Art: 11 done, 1 failed"), and so does the set
+page, from the same batch: a bar, a tick per card, Retry failed and
+Cancel all under its heading ([features.md](features.md#set-overview-o)); a click opens the
 batch's panel, with every card's result (its new art or its error; a
 click opens the card), **Cancel all**, **Retry** (the failed and
 cancelled ones) and **Hide** / **Done**. The batch belongs to the window,

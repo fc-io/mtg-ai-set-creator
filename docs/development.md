@@ -319,7 +319,17 @@ red), each colour's **common curve** against its target, the
 card's **lints**; then every card, small, in collector-number order,
 badged with its lint count in the worst lint's colour; a click on a card
 or a lint opens the card. "✦ Fill skeleton gaps" asks the agent for up to
-five cards for the biggest gaps.
+five cards for the biggest gaps (`workspace/fill_gaps.rs`), of the
+skeleton's card type when one is picked (`card::type_skeleton`).
+
+The heading's progress (`set_overview/progress.rs`) draws state the
+workspace owns, read through a weak handle the overview observes: Fill
+skeleton gaps' `set_progress::FillGaps` (asking, ready, failed, cancelled;
+moved on by the agent panel's tracked request, `agent/panel/tracked.rs`,
+with a one-second tick for the elapsed time) and the art batch
+(`art::batch::Batch`, the same one the status bar and the batch panel
+draw). So the strip shows however the action started and survives
+closing and opening the tab.
 
 It follows the files as they change, incrementally: the overview keeps
 every card parsed and linted (`set_overview/mod.rs`), and the watcher's
@@ -388,6 +398,7 @@ crates/
     │   ├── art_jobs.rs  generating art in the background into art versions
     │   ├── art_batch.rs art for every card without art: confirm, queue, cancel, retry
     │   ├── art_batch_view.rs its confirmation, status-bar progress and panel
+    │   ├── fill_gaps.rs "Fill skeleton gaps": the request, its progress, Stop
     │   ├── history.rs   the set's history: automatic commits, undo, restore
     │   ├── timeline.rs  the whole set's History tab (Set ▸ History…)
     │   ├── archive.rs   deleting to the archive, restoring, the Archive tab
@@ -432,7 +443,9 @@ crates/
     ├── live_image.rs    images of project files, reloaded when the files change
     ├── set_overview/    the set overview tab: numbers vs targets (header.rs),
     │                    skeleton, curves, archetypes, lints (panels.rs), the
-    │                    virtualised grid (grid.rs), the Goals page (goals_page.rs)
+    │                    virtualised grid (grid.rs), the Goals page (goals_page.rs),
+    │                    the running actions' strip and buttons (progress.rs)
+    ├── set_progress.rs  Fill skeleton gaps' progress, no window (tested)
     ├── print_page/      the Print page: what can print (sources.rs, tested), its
     │                    summary, setup and preview strip
     ├── filters/         the card filter every card view shares (FilterState) and
@@ -544,8 +557,11 @@ agent still change the file), shown by a lock in the tab.
 `session.toml` keeps each pane's tabs (`[[panes]]`: `tabs`, `active`,
 `pinned` (how many), `read_only`), the split (`[layout]`: `axis` "row" or
 "column", `flexes`, `members`, a leaf naming its pane by index) and the
-widths (`[widths]`: `left`, `right`, `card_sidebar`, in points). A file
-from before panes (`tabs` and `active` at the top) opens as one pane.
+widths (`[widths]`: `left`, `right`, `card_sidebar`, in points), and
+the card type the set page's skeleton shows (`skeleton_type`, a
+`[targets.types]` key such as `"creature"`; left out for all types). A
+file from before panes (`tabs` and `active` at the top) opens as one
+pane.
 
 The borders that drag (`workspace/resize.rs`) are one handle: a few
 points either side of the border, a resize cursor and a highlight on

@@ -93,7 +93,14 @@ How the goals become counts (`card::targets::Targets::resolve`):
   planeswalker, instant, sorcery, enchantment and artifact it is (an
   artifact creature is a creature); anything else (a battle) is `other`.
 - **Skeleton** (colour × rarity): a rarity's count times the colour's
-  share of the colour goals.
+  share of the colour goals. With one card type picked on the set page,
+  each cell's goal for that type is the type's goal (`types`) shared out
+  over the cells by their skeleton goals, rounded so they add up to the
+  type's goal (`card::type_skeleton`): lands only over the Land row,
+  every other type only over the other rows, as a creature is never in
+  the Land row. It's an estimate (the goals don't say how many red
+  common creatures there should be), so it's only on the set page and in
+  Fill skeleton gaps' prompt, not a goal of its own.
 - **Common curve**: each mono colour's commons (common count × colour
   share) split by a shape: the colour's own list, `default`, or the
   base set's real common curve for that colour. The older form,

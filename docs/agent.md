@@ -254,7 +254,13 @@ Every LLM backend shares two modules, so they behave the same:
   `agent/lore.rs`), the print runs and booster files with their status
   (`agent/print/prompt.rs`), and the new message. The card tab's "Fix lint issues" and
   the overview's "✦ Fill skeleton gaps" (up to five cards for the biggest
-  gaps, with the goals) are prompts that lean on these.
+  gaps, with the goals; with a card type picked in the skeleton, cards of
+  that type for that type's biggest colour × rarity gaps,
+  `card::type_skeleton`) are prompts that lean on these. The set page
+  follows Fill skeleton gaps' request (`agent/panel/tracked.rs`): how
+  much has streamed, then its new cards in the review list (or created),
+  its error or Stop; the stub waits 2.5 s before answering it, so the
+  progress shows as it would.
 - `agent/actions.rs` — what the model's answer means. The answer is plain
   text, then optionally one fenced block:
 
