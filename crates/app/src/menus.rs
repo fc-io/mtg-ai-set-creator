@@ -378,6 +378,9 @@ Help
   MTG AI Set Creator Help
   Keyboard Shortcuts
   ---
+  Set Up AI…
+  Set Up GitHub…
+  ---
   AI Prompts
 ";
 

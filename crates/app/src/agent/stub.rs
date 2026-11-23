@@ -10,11 +10,14 @@ use futures::future::BoxFuture;
 
 use super::{AgentAction, AgentBackend, AgentContext, AgentReply, AgentRequest};
 
+/// Its name, in the panel's header; the app knows no AI is connected by it.
+pub const NAME: &str = "Stub agent";
+
 pub struct StubBackend;
 
 impl AgentBackend for StubBackend {
     fn name(&self) -> &str {
-        "Stub agent"
+        NAME
     }
 
     fn greeting(&self) -> &str {

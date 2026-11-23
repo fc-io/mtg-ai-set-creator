@@ -361,6 +361,12 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &OpenHistory, window, cx| this.open_timeline(window, cx)))
             .on_action(cx.listener(|this, _: &OpenSettings, window, cx| this.open_settings(window, cx)))
             .on_action(cx.listener(|this, _: &OpenAiPrompts, window, cx| this.open_ai_prompts(window, cx)))
+            .on_action(
+                cx.listener(|this, _: &SetUpAi, window, cx| this.open_setup(crate::setup::SetupPage::Ai, window, cx)),
+            )
+            .on_action(cx.listener(|this, _: &SetUpGitHub, window, cx| {
+                this.open_setup(crate::setup::SetupPage::GitHub, window, cx)
+            }))
             .on_action(cx.listener(|this, _: &EditGoals, window, cx| this.open_goals(window, cx)))
             .on_action(cx.listener(|this, _: &OpenSetOverview, window, cx| this.open_overview(window, cx)))
             .on_drag_move(cx.listener(Self::drag_border))

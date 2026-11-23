@@ -45,6 +45,7 @@ mod set_overview;
 mod set_switcher;
 mod settings;
 mod settings_view;
+mod setup;
 mod theme;
 mod workspace;
 mod zoom;
@@ -169,6 +170,7 @@ fn main() {
     if run_subcommand() {
         return;
     }
+    setup::note_launch();
     let root = project_root();
     gpui_kit::application().with_assets(icons::Assets).run(move |cx| {
         gpui_kit::init(cx);
@@ -178,6 +180,7 @@ fn main() {
         settings::watch::init(cx);
         zoom::init(cx);
         github::account::refresh(cx);
+        setup::refresh(cx);
         card_image::init(cx);
         card_tab::overlay::init(cx);
         workspace::bind_keys(cx);

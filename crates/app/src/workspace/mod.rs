@@ -33,6 +33,7 @@ pub(crate) mod resize;
 pub(crate) mod sample;
 mod session;
 mod settings;
+mod setup;
 mod switcher;
 mod sync_run;
 mod timeline;
@@ -80,6 +81,7 @@ pub use print_runs::{NewBoosters, NewPrintRun, OpenPrintRun};
 pub use sample::{NewSetFromSample, OpenSampleSet, ResetSampleSet};
 pub use session::{load_card_filter, save_card_filter};
 pub use settings::OpenSettings;
+pub use setup::{SetUpAi, SetUpGitHub};
 pub use switcher::{OpenRecentSet, SwitchSet, register_window};
 pub use timeline::OpenHistory;
 pub use tree_nav::FocusProjectPanel;
@@ -197,6 +199,8 @@ pub enum TabItem {
     AiPrompts(Entity<crate::ai_prompts::view::AiPromptsView>),
     /// What to print, its setup, and Print ([`print_page`]).
     Print(Entity<crate::print_page::PrintPage>),
+    /// Connecting an AI or GitHub ([`setup`]).
+    Setup(Entity<crate::setup::SetupView>),
 }
 
 impl TabItem {
@@ -212,6 +216,7 @@ impl TabItem {
             TabItem::Resolve(view) => view.read(cx).path(),
             TabItem::AiPrompts(view) => view.read(cx).path(),
             TabItem::Print(view) => view.read(cx).path(),
+            TabItem::Setup(view) => view.read(cx).path(),
         }
     }
 }

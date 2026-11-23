@@ -227,6 +227,8 @@ impl Workspace {
             self.new_filters(cx)
         } else if rel == crate::ai_prompts::view::TAB_FILE {
             self.new_ai_prompts(cx)
+        } else if rel == crate::setup::TAB_FILE {
+            self.new_setup(crate::setup::SetupPage::Ai, window, cx)
         } else if rel == crate::print_page::TAB_FILE {
             self.new_print_page(None, window, cx)
         } else if rel == crate::github::resolve::TAB_FILE {

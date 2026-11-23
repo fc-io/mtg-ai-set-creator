@@ -530,6 +530,8 @@ pub static COMMANDS: &[Command] = &[
     // Help
     command("Help: Documentation", When::Always, || Box::new(OpenDocs)).menu(Help, 10).label("{app} Help"),
     command("Help: Keyboard Shortcuts", When::Always, || Box::new(OpenShortcutsDoc)).menu(Help, 20),
+    command("Help: Set Up AI", When::Always, || Box::new(SetUpAi)).menu(Help, 25).separated().label("Set Up AI…"),
+    command("Help: Set Up GitHub", When::Always, || Box::new(SetUpGitHub)).menu(Help, 26).label("Set Up GitHub…"),
     command("Help: AI Prompts", When::Always, || Box::new(OpenAiPrompts)).menu(Help, 30).separated(),
 ];
 

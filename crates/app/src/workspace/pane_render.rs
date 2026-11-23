@@ -75,6 +75,7 @@ fn tab_label(item: &TabItem, cx: &App) -> TabLabel {
         TabItem::Resolve(_) => plain("Resolve Changes".into()),
         TabItem::AiPrompts(_) => plain("AI Prompts".into()),
         TabItem::Print(_) => plain("Print".into()),
+        TabItem::Setup(view) => plain(view.read(cx).page().title().into()),
     }
 }
 
@@ -94,24 +95,12 @@ fn menu_entry(label: &'static str, action: Option<Box<dyn Action>>) -> PopupMenu
 }
 
 impl Workspace {
-    /// The centre: the panes as split, or a hint when nothing is open.
+    /// The centre: the panes as split, or the welcome and hints when
+    /// nothing is open ([`crate::setup::welcome`]).
     pub(super) fn render_center(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let colors = theme::colors(cx);
         let nothing_open = self.panes.len() == 1 && self.panes[0].is_empty();
         let content = if nothing_open {
-            div()
-                .size_full()
-                .flex()
-                .flex_col()
-                .items_center()
-                .justify_center()
-                .gap_1()
-                .bg(colors.editor_background)
-                .text_color(colors.text_placeholder)
-                .text_size(theme::TEXT_UI_SIZE)
-                .child("Open a card from the project tree")
-                .child("⌘N new card · ⌘⇧O set overview · ⌃R switch set · ⌘O open set folder · ⌘B / ⌘R toggle docks · ⌘E preview/TOML")
-                .into_any_element()
+            crate::setup::welcome::render(cx)
         } else {
             self.render_member(&self.center.root, Vec::new(), window, cx)
         };
@@ -239,6 +228,7 @@ impl Workspace {
             TabItem::Resolve(view) => view.clone().into_any_element(),
             TabItem::AiPrompts(view) => view.clone().into_any_element(),
             TabItem::Print(view) => view.clone().into_any_element(),
+            TabItem::Setup(view) => view.clone().into_any_element(),
             TabItem::Image(path) => div()
                 .size_full()
                 .p_6()
