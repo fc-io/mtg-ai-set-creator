@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, anyhow, bail};
 use card::{Card, art, folders, project};
+use serde::Deserialize as _;
 use serde_json::Value;
 
 use super::{AgentAction, AgentContext, AgentReply};
@@ -37,10 +38,10 @@ pub fn visible_text(answer: &str) -> &str {
 /// New cards without art get placeholder art written under `context.root`.
 pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
     let mut reply = AgentReply::text(visible_text(answer));
-    let Some(json) = actions_json(answer) else {
+    let Some(value) = actions_value(answer) else {
         return reply;
     };
-    let mut actions = match serde_json::from_str::<Value>(json) {
+    let mut actions = match value {
         Ok(value) => value
             .get("actions")
             .and_then(Value::as_array)
@@ -48,7 +49,7 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
             .or_else(|| value.as_array().cloned())
             .unwrap_or_default(),
         Err(err) => {
-            reply.errors.push(format!("The agent's actions aren't valid JSON: {err}"));
+            reply.errors.push(err);
             return reply;
         }
     };
@@ -135,13 +136,22 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
     reply
 }
 
-/// The JSON inside the last ```actions block, if there is one. A block
-/// cut off at the end (no closing fence) still counts.
-fn actions_json(answer: &str) -> Option<&str> {
+/// The JSON value in the last ```actions block, if there is one, or the
+/// error to show. The JSON parser decides where the value ends, so a ```
+/// inside a string (a code block in a lore page's Markdown) can't end the
+/// block, and what follows the value (the closing fence, more text) is
+/// ignored. A block cut off at the end (no closing fence) still counts
+/// when its JSON is whole.
+fn actions_value(answer: &str) -> Option<Result<Value, String>> {
     let start = answer.rfind(FENCE)? + FENCE.len();
-    let rest = &answer[start..];
-    let end = rest.find("```").unwrap_or(rest.len());
-    Some(rest[..end].trim())
+    let mut json = serde_json::Deserializer::from_str(answer[start..].trim_start());
+    Some(Value::deserialize(&mut json).map_err(|err| match err.is_eof() {
+        true => format!(
+            "The agent's answer looks cut off: its actions stop partway through, so none were made; \
+             try asking again, perhaps for fewer changes at once ({err})"
+        ),
+        false => format!("The agent's actions aren't valid JSON: {err}"),
+    }))
 }
 
 /// The texts the reply's earlier actions gave card files.
@@ -243,8 +253,8 @@ fn parse_action(context: &AgentContext, edits: &Edits, action: &Value) -> anyhow
             }
             Ok(Some(AgentAction::GenerateArt { path, n: n as u32 }))
         }
-        "" => bail!("An action without a type"),
-        other => bail!("Unknown action “{other}”"),
+        "" => bail!("The agent asked for an action without a type"),
+        other => bail!("The agent asked for an action the app doesn't have: {other}"),
     }
 }
 
@@ -602,5 +612,71 @@ mod tests {
         let reply = parse_reply(&context, "Hi\n```actions\n{nope\n```");
         assert_eq!(reply.text, "Hi");
         assert_eq!(reply.errors.len(), 1);
+        assert!(reply.errors[0].starts_with("The agent's actions aren't valid JSON"), "{:?}", reply.errors);
+    }
+
+    /// A lore page whose Markdown holds a fenced code block: the ``` in
+    /// the JSON string doesn't end the actions block.
+    const LORE_WITH_CODE: &str = r##"{"actions": [
+  {"type": "create_lore", "path": "print_runs.md", "markdown": "# Print runs\n\n```toml\nname = \"Play\"\n```\n\nMore after the code."},
+  {"type": "open", "filename": "ember_hound"}
+]}"##;
+
+    #[test]
+    fn a_code_fence_inside_a_json_string_doesnt_end_the_block() {
+        let (dir, context) = project();
+        std::fs::create_dir_all(dir.path().join("lore")).unwrap();
+        let reply = parse_reply(&context, &format!("Written up.\n```actions\n{LORE_WITH_CODE}\n```"));
+        assert!(reply.errors.is_empty(), "{:?}", reply.errors);
+        assert_eq!(reply.text, "Written up.");
+        let [AgentAction::WriteLore { text, .. }, AgentAction::Open(_)] = reply.actions.as_slice() else {
+            panic!("{reply:?}")
+        };
+        assert_eq!(text, "# Print runs\n\n```toml\nname = \"Play\"\n```\n\nMore after the code.\n");
+    }
+
+    #[test]
+    fn text_after_the_closing_fence_is_ignored() {
+        let (dir, context) = project();
+        std::fs::create_dir_all(dir.path().join("lore")).unwrap();
+        let answer = "Opening it.\n```actions\n[{\"type\": \"open\", \"filename\": \"ember_hound\"}]\n```\nAnything else? ```\n{oops";
+        let reply = parse_reply(&context, answer);
+        assert!(reply.errors.is_empty(), "{:?}", reply.errors);
+        assert!(matches!(reply.actions.as_slice(), [AgentAction::Open(_)]), "{reply:?}");
+        // An earlier block doesn't count; the last one does.
+        let answer = format!("```actions\n{{nope\n```\nInstead:\n```actions\n{LORE_WITH_CODE}\n```\nDone.");
+        let reply = parse_reply(&context, &answer);
+        assert!(reply.errors.is_empty(), "{:?}", reply.errors);
+        assert!(matches!(reply.actions.as_slice(), [AgentAction::WriteLore { .. }, AgentAction::Open(_)]), "{reply:?}");
+    }
+
+    #[test]
+    fn a_block_without_its_closing_fence_counts_when_whole() {
+        let (dir, context) = project();
+        std::fs::create_dir_all(dir.path().join("lore")).unwrap();
+        let reply = parse_reply(&context, &format!("Done.\n```actions\n{LORE_WITH_CODE}"));
+        assert!(reply.errors.is_empty(), "{:?}", reply.errors);
+        assert_eq!(reply.actions.len(), 2);
+        // Cut off inside the Markdown: no actions, and the error says so.
+        let cut = &LORE_WITH_CODE[..LORE_WITH_CODE.find("More after").unwrap()];
+        for answer in [format!("Done.\n```actions\n{cut}"), "Done.\n```actions\n".to_string()] {
+            let reply = parse_reply(&context, &answer);
+            assert_eq!(reply.text, "Done.");
+            assert!(reply.actions.is_empty(), "{reply:?}");
+            let [error] = reply.errors.as_slice() else { panic!("{reply:?}") };
+            assert!(error.starts_with("The agent's answer looks cut off"), "{error}");
+            assert!(error.contains("EOF while parsing"), "{error}");
+        }
+    }
+
+    #[test]
+    fn an_unknown_action_is_named_in_an_error() {
+        let (_dir, context) = project();
+        let answer = r#"```actions
+{"actions": [{"type": "create_print_run", "filename": "play.toml"}, {"type": "open", "filename": "ember_hound"}]}
+```"#;
+        let reply = parse_reply(&context, answer);
+        assert_eq!(reply.errors, ["The agent asked for an action the app doesn't have: create_print_run"]);
+        assert!(matches!(reply.actions.as_slice(), [AgentAction::Open(_)]), "{reply:?}");
     }
 }

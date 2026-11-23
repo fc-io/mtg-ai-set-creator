@@ -181,7 +181,10 @@ Every LLM backend shares two modules, so they behave the same:
 
 - `agent/prompt.rs` — what the model is told. `SYSTEM_PROMPT` explains the
   card TOML (a compact form of `docs/card-format.md`), design guidelines
-  and the action protocol. `user_prompt` adds `set.toml`, one line per card
+  and the action protocol, and that its actions are all the agent can do:
+  print runs and booster files it leaves to Print ▸ New Print Run… and
+  Print ▸ New Boosters…, and it never claims a change that isn't in the
+  actions block. `user_prompt` adds `set.toml`, one line per card
   (file, name, cost, type, rarity, number, P/T, rules, whether it has
   flavor text and an art prompt), when `set.toml` has targets or
   archetypes the set's goals as counts (`card::design::goals_summary`:
@@ -216,7 +219,15 @@ Every LLM backend shares two modules, so they behave the same:
   first: file names must be plain names of existing files in `card/` (an
   answer can't write anywhere else), and every card's TOML must parse with
   the `card` crate. An action that fails is reported in the chat as an error
-  and nothing is written for it; the others still apply. New cards without
+  and nothing is written for it; the others still apply. An action `type`
+  the app doesn't have is named ("The agent asked for an action the app
+  doesn't have: create_print_run"). The JSON parser decides where the
+  block's JSON ends, so a ```` ``` ```` inside a string (a code block in a
+  lore page's Markdown) doesn't end it and text after it is ignored; the
+  last block counts, and one without its closing fence still applies when
+  its JSON is whole. JSON that stops partway through is reported as a
+  cut-off answer, other bad JSON as invalid; either way none of the
+  block's actions are made. New cards without
   `art` get placeholder art in `card art/<name>.png`, drawn when the card
   is written (so a rejected card leaves no image). `set_fields` changes only
   the lines of the fields it sets (comments and the rest of the file stay).
