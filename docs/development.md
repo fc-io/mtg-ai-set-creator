@@ -21,8 +21,9 @@ cargo run -p app -- <folder>  # the same by hand
 Without an argument the binary opens the set used last (the first in
 `recent.toml` whose folder is still there), else `examples/sample-set`
 from the checkout it was built in (else the downloaded sample,
-[sample-set.md](sample-set.md)); a path on the command line always
-wins. File → Open Set Folder… (`⌘O`) switches to another folder in the
+[sample-set.md](sample-set.md), else a new set in `~/Documents/MTG
+Sets/My Set`); a path on the command line always wins, made absolute
+(an app started from Finder runs in `/`). File → Open Set Folder… (`⌘O`) switches to another folder in the
 same window. A set opens with the tabs it had open
 last time (`<set>/.mtg/session.toml`, written as tabs open, close and
 switch; `set.toml` there stands for the overview), or none.

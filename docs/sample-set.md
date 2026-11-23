@@ -44,7 +44,9 @@ the status bar) and says plainly what went wrong:
   away; **Try Again** downloads it again.
 
 Developers running from a checkout (`script/run`, or the binary with no
-folder and no recent set) still open `examples/sample-set` itself.
+folder and no recent set) still open `examples/sample-set` itself. The
+installed app with no recent set and no downloaded copy starts a new set
+in `~/Documents/MTG Sets/My Set`.
 
 ## Where things are
 

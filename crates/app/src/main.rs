@@ -58,7 +58,10 @@ pub const APP_NAME: &str = "MTG AI Set Creator";
 
 /// The project to open: the first argument, else the set used last
 /// (still there), else the sample set: `examples/sample-set` in a
-/// checkout, else the downloaded copy (`docs/sample-set.md`).
+/// checkout, else the downloaded copy (`docs/sample-set.md`), else a new
+/// set, `~/Documents/MTG Sets/My Set`. Always an absolute path: an app
+/// started from Finder runs in `/`, where a relative folder isn't there
+/// (and the agent's CLI couldn't start in it).
 fn project_root() -> PathBuf {
     let reopen = settings::get_bool(settings::Key::ReopenLast);
     let last = || reopen.then(|| recent::RecentSets::load().last_existing().map(|set| set.path.clone())).flatten();
@@ -66,8 +69,13 @@ fn project_root() -> PathBuf {
         // A developer's checkout; else the downloaded copy (File ▸ Open Sample Set).
         let sample = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");
         let downloaded = || sync::sample::local_copy(&workspace::sample::sets_dir());
-        if sample.exists() { sample } else { downloaded().unwrap_or_else(|| PathBuf::from("examples/sample-set")) }
+        if sample.exists() {
+            sample
+        } else {
+            downloaded().unwrap_or_else(|| workspace::sample::sets_dir().join("My Set"))
+        }
     });
+    let root = std::path::absolute(&root).unwrap_or(root);
     // A new set starts with its card folder (and no print run until
     // Print… asks for one).
     std::fs::create_dir_all(card::folders::cards_dir(&root)).ok();

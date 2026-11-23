@@ -24,7 +24,7 @@ use futures::channel::{mpsc::UnboundedSender, oneshot};
 use futures::future::BoxFuture;
 use serde_json::Value;
 
-use super::claude_cli::{KillOnDrop, last_lines};
+use super::claude_cli::{KillOnDrop, last_lines, set_folder_there};
 use super::{AgentBackend, AgentReply, AgentRequest, actions, prompt};
 
 /// Where `codex` is often installed, for when the app is started from
@@ -198,6 +198,7 @@ async fn run(
     input: String,
     stream: Option<UnboundedSender<String>>,
 ) -> anyhow::Result<String> {
+    set_folder_there(cwd)?;
     let mut child = Command::new(bin)
         .args(args(model, cwd, isolation_args(&configured_mcp_servers(), known_features(bin))))
         .current_dir(cwd)
@@ -330,6 +331,15 @@ mod tests {
         assert!(
             super::args(Some("gpt-5"), Path::new("/tmp"), Vec::new()).windows(2).any(|pair| pair == ["-m", "gpt-5"])
         );
+    }
+
+    #[test]
+    fn says_when_the_set_folder_is_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        let gone = dir.path().join("gone");
+        let reply = futures::executor::block_on(run(Path::new("/bin/sh"), None, &gone, String::new(), None));
+        let err = reply.unwrap_err().to_string();
+        assert!(err.contains("isn't there") && !err.contains("couldn't start"), "{err}");
     }
 
     #[test]

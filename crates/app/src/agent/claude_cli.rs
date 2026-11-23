@@ -86,6 +86,7 @@ async fn run(
     input: String,
     stream: Option<UnboundedSender<String>>,
 ) -> anyhow::Result<String> {
+    set_folder_there(cwd)?;
     let mut child = Command::new(bin)
         .args([
             "-p",
@@ -186,6 +187,16 @@ fn finish(streamed: String, result: Option<Value>, stderr: &str) -> anyhow::Resu
     Ok(if text.is_empty() { streamed } else { text })
 }
 
+/// The CLIs run in the set's folder; when it isn't there, spawning fails
+/// with "No such file or directory", which reads as if the CLI were
+/// missing. Says what is.
+pub(crate) fn set_folder_there(cwd: &Path) -> anyhow::Result<()> {
+    if !cwd.is_dir() {
+        bail!("the set's folder {} isn't there; open a set with File ▸ Open Set Folder…", cwd.display());
+    }
+    Ok(())
+}
+
 pub(crate) fn last_lines(text: &str, count: usize) -> String {
     let lines: Vec<_> = text.lines().collect();
     lines[lines.len().saturating_sub(count)..].join("\n")
@@ -210,5 +221,16 @@ mod tests {
         let err = json!({"type": "result", "is_error": true, "result": "Not logged in"});
         assert!(finish(String::new(), Some(err), "").unwrap_err().to_string().contains("Not logged in"));
         assert!(finish(String::new(), None, "boom").unwrap_err().to_string().contains("boom"));
+    }
+
+    #[test]
+    fn says_when_the_set_folder_is_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(set_folder_there(dir.path()).is_ok());
+        let gone = dir.path().join("gone");
+        let err = set_folder_there(&gone).unwrap_err().to_string();
+        assert!(err.contains("isn't there") && err.contains("gone"), "{err}");
+        let reply = futures::executor::block_on(run(Path::new("/bin/sh"), "sonnet", &gone, String::new(), None));
+        assert!(reply.unwrap_err().to_string().contains("isn't there"));
     }
 }
