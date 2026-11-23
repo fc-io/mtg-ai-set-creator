@@ -29,26 +29,21 @@ impl AgentPanel {
     /// Looks up real cards like `card` (from the file at `path`) on
     /// Scryfall, shows them and asks the agent for a verdict.
     pub fn balance_check(&mut self, path: PathBuf, card: Card, window: &mut Window, cx: &mut Context<Self>) {
-        if self.pending.is_some() {
+        if self.chat.run.is_some() {
             return;
         }
-        self.chats = None;
-        self.messages.push(Message::new(Role::User, format!("Balance check: {}", card.full_name())));
-        self.save_chat();
+        self.chat_list = None;
+        self.chat.messages.push(Message::new(Role::User, format!("Balance check: {}", card.full_name())));
+        let id = super::chats::save(self.root.as_deref(), &mut self.chat);
         let lookup = cx.background_spawn({
             let card = card.clone();
             async move { scryfall::find_similar(&card) }
         });
-        self.streamed.clear();
-        self.searching = true;
-        self.pending = Some(cx.spawn_in(window, async move |this, cx| {
+        let task = cx.spawn_in(window, async move |this, cx| {
             let found = lookup.await;
-            this.update_in(cx, |this, window, cx| {
-                this.finish_waiting();
-                this.balance_found(&path, &card, found, window, cx);
-            })
-            .ok();
-        }));
+            this.update_in(cx, |this, window, cx| this.balance_found(&id, &path, &card, found, window, cx)).ok();
+        });
+        self.chat.run = Some(super::run::Run { searching: true, ..super::run::Run::new(task) });
         self.start_dots(cx);
         self.scroll.scroll_to_bottom();
         cx.notify();
@@ -56,14 +51,19 @@ impl AgentPanel {
 
     fn balance_found(
         &mut self,
+        id: &str,
         path: &std::path::Path,
         card: &Card,
         found: anyhow::Result<Found>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let root = self.root.clone();
+        let Some(chat) = self.chat_mut(id) else { return };
+        chat.run = None;
+        let mut verdict = None;
         match found {
-            Ok(found) if found.cards.is_empty() => self.messages.push(Message::new(
+            Ok(found) if found.cards.is_empty() => chat.messages.push(Message::new(
                 Role::Agent,
                 format!("Scryfall has no real cards like {} ({}).", card.name, found.looked_for),
             )),
@@ -78,23 +78,26 @@ impl AgentPanel {
                     format!("{} similar real cards on Scryfall{from}: {}.", found.cards.len(), found.looked_for),
                 );
                 message.similar = found.cards.clone();
-                self.messages.push(message);
+                chat.messages.push(message);
                 let filename = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
-                let request = scryfall::verdict_request(&filename, card, &found);
-                self.force_review = true;
-                self.shown = Some(format!("How does {} compare with these?", card.name));
-                self.save_chat();
-                // AI prompt: balance-verdict
-                self.ask(&request, window, cx);
+                verdict = Some(super::run::Request {
+                    message: scryfall::verdict_request(&filename, card, &found),
+                    shown: Some(format!("How does {} compare with these?", card.name)),
+                    force_review: true,
+                    ..Default::default()
+                });
             }
-            Err(err) => self.messages.push(Message::new(
+            Err(err) => chat.messages.push(Message::new(
                 Role::Error,
                 format!("Scryfall unreachable, so no balance check ({err:#}). Results are kept for a day once found."),
             )),
         }
-        self.save_chat();
-        self.scroll.scroll_to_bottom();
-        cx.notify();
+        super::chats::save(root.as_deref(), chat);
+        match verdict {
+            // AI prompt: balance-verdict
+            Some(request) => self.start(Some(id.to_string()), request, window, cx),
+            None => self.finished(id, window, cx),
+        }
     }
 
     /// A balance check's real cards: one row each.

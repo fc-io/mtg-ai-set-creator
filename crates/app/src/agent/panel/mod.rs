@@ -9,22 +9,22 @@
 mod balance;
 mod chats;
 mod review;
+mod run;
+#[cfg(test)]
+mod tests;
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
 
-use futures::StreamExt as _;
 use gpui_kit::component::input::{InputEvent, Textarea, TextareaState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{AgentBackend, AgentReply, AgentRequest, Applied, Role, actions};
+use super::{AgentBackend, Applied, Role, actions};
 use crate::theme;
 use crate::workspace::Workspace;
 
-/// How often the thinking dots move.
-const DOTS_INTERVAL: Duration = Duration::from_millis(250);
 /// The changed fields listed under an update's chip.
 const MAX_CHANGES_SHOWN: usize = 6;
 
@@ -59,34 +59,45 @@ impl Message {
     }
 }
 
+/// A chat: the one shown, or one whose answer is on its way while
+/// another is shown.
+struct Chat {
+    /// Its file (`None` until its first message is sent).
+    id: Option<String>,
+    created: u64,
+    /// The greeting, then the chat's messages.
+    messages: Vec<Message>,
+    /// The answer being waited for; dropping it cancels the backend.
+    run: Option<run::Run>,
+}
+
+impl Chat {
+    fn new(greeting: Message) -> Self {
+        Self { id: None, created: 0, messages: vec![greeting], run: None }
+    }
+
+    fn is(&self, id: &str) -> bool {
+        self.id.as_deref() == Some(id)
+    }
+}
+
 pub struct AgentPanel {
     backend: Arc<dyn AgentBackend>,
     workspace: WeakEntity<Workspace>,
-    /// The open project, whose chat `messages` is.
+    /// The open project, whose chats these are.
     root: Option<PathBuf>,
-    /// The greeting, then the chat's messages.
-    messages: Vec<Message>,
-    /// The chat's file (`None` until its first message is sent).
-    chat_id: Option<String>,
-    chat_created: u64,
+    /// The chat shown.
+    chat: Chat,
+    /// Chats with an answer on its way that aren't shown; each goes back
+    /// to its file when the answer is in.
+    background: Vec<Chat>,
+    /// Chats whose answer came while another was shown.
+    unread: HashSet<String>,
     /// The set's past chats, newest first, while the list shows.
-    chats: Option<Vec<super::threads::ChatSummary>>,
+    chat_list: Option<Vec<super::threads::ChatSummary>>,
     composer: Entity<TextareaState>,
     scroll: ScrollHandle,
-    /// The answer being waited for; dropping it cancels the backend.
-    pending: Option<Task<()>>,
-    /// The answer's text so far, while it streams.
-    streamed: String,
-    /// The next message asks for a fresh value of one field ([`Self::ask_fresh`]).
-    fresh: Option<card::fresh::FreshRequest>,
-    /// The answer's changes go to the review list whatever the setting.
-    force_review: bool,
-    /// What the next message shows in the chat instead of the request.
-    shown: Option<String>,
-    /// The pending work is a Scryfall lookup, not an answer.
-    searching: bool,
     dots: usize,
-    _stream_task: Option<Task<()>>,
     _dots_task: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
@@ -111,20 +122,13 @@ impl AgentPanel {
             backend,
             workspace,
             root: None,
-            messages: vec![greeting],
-            chat_id: None,
-            chat_created: 0,
-            chats: None,
+            chat: Chat::new(greeting),
+            background: Vec::new(),
+            unread: HashSet::new(),
+            chat_list: None,
             composer,
             scroll: ScrollHandle::new(),
-            pending: None,
-            streamed: String::new(),
-            fresh: None,
-            force_review: false,
-            shown: None,
-            searching: false,
             dots: 0,
-            _stream_task: None,
             _dots_task: None,
             _subscriptions: subscriptions,
         }
@@ -146,15 +150,11 @@ impl AgentPanel {
         self.composer.update(cx, |composer, cx| composer.focus(window, cx));
     }
 
-    /// Sends `prompt` as if typed, once the caller (such as the workspace,
-    /// which the agent reads) is done; does nothing while an answer is
-    /// pending.
+    /// Sends `prompt` in the shown chat as if typed, once the caller (such
+    /// as the workspace, which the agent reads) is done; does nothing while
+    /// the shown chat waits for an answer.
     pub fn ask(&mut self, prompt: &str, window: &mut Window, cx: &mut Context<Self>) {
-        if self.pending.is_some() {
-            return;
-        }
-        self.composer.update(cx, |composer, cx| composer.set_value(prompt, window, cx));
-        cx.defer_in(window, |this, window, cx| this.send(window, cx));
+        self.ask_with(run::Request::new(prompt), window, cx);
     }
 
     /// Sends `prompt`, a request for a fresh value of one field of the
@@ -167,169 +167,31 @@ impl AgentPanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.pending.is_some() {
-            return;
-        }
-        self.fresh = Some(request);
-        self.ask(prompt, window, cx);
+        self.ask_with(run::Request { fresh: Some(request), ..run::Request::new(prompt) }, window, cx);
     }
 
-    /// Switches to the project at `root` and its latest chat, cancelling
-    /// an answer about the previous one.
+    fn ask_with(&mut self, request: run::Request, window: &mut Window, cx: &mut Context<Self>) {
+        if self.chat.run.is_some() {
+            return;
+        }
+        cx.defer_in(window, move |this, window, cx| this.start(None, request, window, cx));
+    }
+
+    /// Switches to the project at `root` and its latest chat, stopping the
+    /// answers about the previous one: they would write into the set now
+    /// open.
     pub fn set_project(&mut self, root: PathBuf, cx: &mut Context<Self>) {
         if self.root.as_ref() == Some(&root) {
             return;
         }
-        self.cancel(cx);
+        self.stop_all(cx);
+        self.unread.clear();
         let latest = super::threads::list(&root).into_iter().next();
         self.root = Some(root);
         match latest {
             Some(chat) => self.open_chat(&chat.id, cx),
             None => self.new_chat(cx),
         }
-    }
-
-    /// Sends the composer's text to the backend, streams its answer and
-    /// carries out the answer's actions.
-    fn send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let message = self.composer.read(cx).value().trim().to_string();
-        let fresh = self.fresh.take();
-        if message.is_empty() || self.pending.is_some() {
-            return;
-        }
-        let Some(mut context) = self.workspace.read_with(cx, |workspace, cx| workspace.agent_context(cx)).ok() else {
-            return;
-        };
-        context.fresh = fresh;
-        self.composer.update(cx, |composer, cx| composer.set_value("", window, cx));
-        // A fresh value is asked for without the thread, which may quote
-        // the field's old value.
-        let history = match context.fresh {
-            Some(_) => Vec::new(),
-            None => {
-                let thread: Vec<_> =
-                    self.messages.iter().skip(1).map(|message| (message.role, balance::thread_text(message))).collect();
-                super::threads::capped_history(&thread)
-            }
-        };
-        let shown = self.shown.take().unwrap_or_else(|| message.clone());
-        self.messages.push(Message::new(Role::User, shown));
-        self.chats = None;
-        self.save_chat();
-
-        let (stream, mut chunks) = futures::channel::mpsc::unbounded();
-        // AI prompt: agent-request (the backend adds the system prompt).
-        let reply = self.backend.reply(AgentRequest { context, message, history, stream: Some(stream) });
-        let reply = cx.background_spawn(reply);
-        self.streamed.clear();
-        self.pending = Some(cx.spawn_in(window, async move |this, cx| {
-            let reply = reply.await;
-            this.update_in(cx, |this, window, cx| {
-                this.finish_waiting();
-                this.receive(reply, window, cx);
-            })
-            .ok();
-        }));
-        self._stream_task = Some(cx.spawn(async move |this, cx| {
-            while let Some(chunk) = chunks.next().await {
-                let alive = this.update(cx, |this, cx| {
-                    this.streamed.push_str(&chunk);
-                    this.scroll.scroll_to_bottom();
-                    cx.notify();
-                });
-                if alive.is_err() {
-                    break;
-                }
-            }
-        }));
-        self.start_dots(cx);
-        self.scroll.scroll_to_bottom();
-        cx.notify();
-    }
-
-    /// Moves the thinking dots while an answer is pending.
-    fn start_dots(&mut self, cx: &mut Context<Self>) {
-        self._dots_task = Some(cx.spawn(async move |this, cx| {
-            loop {
-                cx.background_executor().timer(DOTS_INTERVAL).await;
-                let alive = this.update(cx, |this, cx| {
-                    this.dots = this.dots.wrapping_add(1);
-                    cx.notify();
-                });
-                if alive.is_err() {
-                    break;
-                }
-            }
-        }));
-    }
-
-    fn finish_waiting(&mut self) {
-        self.pending = None;
-        self.searching = false;
-        self._stream_task = None;
-        self._dots_task = None;
-        self.streamed.clear();
-    }
-
-    /// Stops waiting for the answer; dropping its task stops the backend.
-    /// Whether a reply is on its way.
-    pub fn is_busy(&self) -> bool {
-        self.pending.is_some()
-    }
-
-    fn cancel(&mut self, cx: &mut Context<Self>) {
-        if self.pending.is_none() {
-            return;
-        }
-        let partial = actions::visible_text(&self.streamed).to_string();
-        self.finish_waiting();
-        self.force_review = false;
-        if !partial.is_empty() {
-            self.messages.push(Message::new(Role::Agent, partial));
-        }
-        self.messages.push(Message::new(Role::Error, "Stopped."));
-        self.save_chat();
-        cx.notify();
-    }
-
-    fn receive(&mut self, reply: anyhow::Result<AgentReply>, window: &mut Window, cx: &mut Context<Self>) {
-        match reply {
-            Ok(reply) => {
-                let mut message = Message::new(Role::Agent, reply.text);
-                message.backend = self.backend.name().to_string();
-                let held = reply.actions.iter().any(|action| !matches!(action, super::AgentAction::Open(_)));
-                let actions = match held && self.reviews() {
-                    true => self.hold_for_review(&mut message, reply.actions, cx),
-                    false => reply.actions,
-                };
-                let result =
-                    self.workspace.update(cx, |workspace, cx| workspace.apply_agent_actions(actions, window, cx));
-                let failed = match result {
-                    Ok(Ok(applied)) => {
-                        message.applied = applied;
-                        None
-                    }
-                    Ok(Err(err)) => Some(err),
-                    Err(_) => None,
-                };
-                if !message.text.is_empty() || !message.applied.is_empty() || !message.review.is_empty() {
-                    self.messages.push(message);
-                }
-                for error in reply.errors {
-                    self.messages.push(Message::new(Role::Error, error));
-                }
-                if let Some(err) = failed {
-                    self.messages.push(Message::new(Role::Error, format!("Couldn't apply that: {err}")));
-                }
-            }
-            Err(err) => self.messages.push(Message::new(Role::Error, format!("The agent failed: {err:#}"))),
-        }
-        self.force_review = false;
-        self.save_chat();
-        // Opening a card moves the focus to it; keep the conversation going.
-        self.focus(window, cx);
-        self.scroll.scroll_to_bottom();
-        cx.notify();
     }
 
     fn relative<'a>(&self, path: &'a Path) -> std::borrow::Cow<'a, str> {
@@ -372,17 +234,17 @@ impl AgentPanel {
 
     /// Undoes what message `ix` (an agent reply) changed.
     fn undo(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(message) = self.messages.get(ix).filter(|message| !message.undone) else { return };
+        let Some(message) = self.chat.messages.get(ix).filter(|message| !message.undone) else { return };
         let applied = message.applied.clone();
         let undone =
             self.workspace.update(cx, |workspace, cx| workspace.undo_agent_reply(&applied, window, cx)).unwrap_or(0);
-        if let Some(message) = self.messages.get_mut(ix) {
+        if let Some(message) = self.chat.messages.get_mut(ix) {
             message.undone = true;
             let root = self.root.clone().unwrap_or_default();
             super::review::decide(&mut message.review, &root, |_| false, true);
         }
         let note = format!("Undid that reply ({undone} file{}).", if undone == 1 { "" } else { "s" });
-        self.messages.push(Message::new(Role::Agent, note));
+        self.chat.messages.push(Message::new(Role::Agent, note));
         self.save_chat();
         self.scroll.scroll_to_bottom();
         cx.notify();
@@ -462,9 +324,9 @@ impl AgentPanel {
     }
 
     /// The answer while it is on its way: the text so far and the dots.
-    fn render_pending(&self, cx: &App) -> Stateful<Div> {
+    fn render_pending(&self, run: &run::Run, cx: &App) -> Stateful<Div> {
         let colors = theme::colors(cx);
-        let text = actions::visible_text(&self.streamed);
+        let text = actions::visible_text(&run.streamed);
         let dots = div().flex().flex_row().items_center().gap_1().children((0..3).map(|dot| {
             let lit = self.dots % 4 == dot;
             div().size(px(6.)).rounded_full().bg(colors.text_muted).opacity(if lit { 1.0 } else { 0.3 })
@@ -477,11 +339,11 @@ impl AgentPanel {
             .text_size(theme::TEXT_UI_SM_SIZE)
             .text_color(colors.text_placeholder)
             .child(dots)
-            .child(if self.searching {
+            .child(if run.searching {
                 "Looking for similar real cards on Scryfall"
-            } else if text.is_empty() && self.streamed.is_empty() {
+            } else if text.is_empty() && run.streamed.is_empty() {
                 "Thinking"
-            } else if text.len() < self.streamed.trim().len() {
+            } else if text.len() < run.streamed.trim().len() {
                 "Preparing changes"
             } else {
                 "Writing"
@@ -541,9 +403,9 @@ fn bubble(ix: usize, role: Role, text: &str, cx: &App) -> Stateful<Div> {
 impl Render for AgentPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
-        let waiting = self.pending.is_some();
-        let messages: Vec<_> = (0..self.messages.len())
-            .map(|ix| self.render_message(ix, &self.messages[ix], cx).into_any_element())
+        let waiting = self.chat.run.is_some();
+        let messages: Vec<_> = (0..self.chat.messages.len())
+            .map(|ix| self.render_message(ix, &self.chat.messages[ix], cx).into_any_element())
             .collect();
         let button = div()
             .id("agent-send")
@@ -558,8 +420,8 @@ impl Render for AgentPanel {
             .hover(|el| el.bg(colors.ghost_element_hover))
             .child(if waiting { "■ Stop" } else { "Send ⏎" })
             .on_click(cx.listener(|this, _, window, cx| {
-                if this.pending.is_some() {
-                    this.cancel(cx);
+                if this.chat.run.is_some() {
+                    this.stop(cx);
                 } else {
                     this.send(window, cx);
                 }
@@ -614,7 +476,7 @@ impl Render for AgentPanel {
                     .flex_col()
                     .gap_3()
                     .children(messages)
-                    .when(waiting, |el| el.child(self.render_pending(cx))),
+                    .when_some(self.chat.run.as_ref(), |el, run| el.child(self.render_pending(run, cx))),
             )
             .child(
                 div()

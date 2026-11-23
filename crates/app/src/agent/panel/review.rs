@@ -19,8 +19,8 @@ const VALUE_CHARS: usize = 220;
 impl AgentPanel {
     /// Whether this answer's changes wait in the review list: the setting,
     /// or a request that always asks (a balance check's suggestions).
-    pub(super) fn reviews(&self) -> bool {
-        self.force_review || settings::get(Key::AgentChanges).trim() != "apply"
+    pub(super) fn reviews(&self, force_review: bool) -> bool {
+        force_review || settings::get(Key::AgentChanges).trim() != "apply"
     }
 
     /// Holds `actions` back in `message`'s review list, carrying out only
@@ -46,7 +46,7 @@ impl AgentPanel {
     /// one (`None`).
     pub(super) fn accept(&mut self, ix: usize, item: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(root) = self.root.clone() else { return };
-        let Some(message) = self.messages.get_mut(ix) else { return };
+        let Some(message) = self.chat.messages.get_mut(ix) else { return };
         let actions = review::decide(&mut message.review, &root, |i| item.is_none_or(|item| item == i), false);
         if actions.is_empty() {
             cx.notify();
@@ -55,12 +55,12 @@ impl AgentPanel {
         let result = self.workspace.update(cx, |workspace, cx| workspace.apply_agent_actions(actions, window, cx));
         match result {
             Ok(Ok(applied)) => {
-                if let Some(message) = self.messages.get_mut(ix) {
+                if let Some(message) = self.chat.messages.get_mut(ix) {
                     message.applied.extend(applied);
                     message.undone = false;
                 }
             }
-            Ok(Err(err)) => self.messages.push(Message::new(Role::Error, format!("Couldn't apply that: {err}"))),
+            Ok(Err(err)) => self.chat.messages.push(Message::new(Role::Error, format!("Couldn't apply that: {err}"))),
             Err(_) => {}
         }
         self.save_chat();
@@ -71,7 +71,7 @@ impl AgentPanel {
     /// Rejects item `item` of message `ix`'s review list, or every pending
     /// one (`None`).
     pub(super) fn reject(&mut self, ix: usize, item: Option<usize>, cx: &mut Context<Self>) {
-        let Some(message) = self.messages.get_mut(ix) else { return };
+        let Some(message) = self.chat.messages.get_mut(ix) else { return };
         match item {
             Some(item) => review::reject(&mut message.review, item),
             None => {
@@ -219,10 +219,12 @@ fn bulk_buttons(ix: usize, place: &'static str, cx: &mut Context<AgentPanel>) ->
         .gap_1()
         .child(
             button((accept, ix), "✓ Accept all", true, cx)
+                .test_support()
                 .on_click(cx.listener(move |this, _, window, cx| this.accept(ix, None, window, cx))),
         )
         .child(
             button((reject, ix), "✕ Reject all", false, cx)
+                .test_support()
                 .on_click(cx.listener(move |this, _, _, cx| this.reject(ix, None, cx))),
         )
 }

@@ -211,7 +211,7 @@ async fn run(
     let stdout = child.stdout.take().expect("piped stdout");
     let mut stderr = child.stderr.take().expect("piped stderr");
     let child = Arc::new(Mutex::new(Some(child)));
-    let guard = KillOnDrop(child.clone());
+    let guard = KillOnDrop::new(child.clone());
 
     let (done_tx, done_rx) = oneshot::channel();
     std::thread::Builder::new().name("codex-cli".into()).spawn(move || {

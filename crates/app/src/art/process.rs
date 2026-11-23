@@ -35,7 +35,7 @@ pub async fn run_for(mut command: Command, input: Vec<u8>, timeout: Option<Durat
     let mut stdout = child.stdout.take().expect("piped stdout");
     let mut stderr = child.stderr.take().expect("piped stderr");
     let child = Arc::new(Mutex::new(Some(child)));
-    let guard = KillOnDrop(child.clone());
+    let guard = KillOnDrop::new(child.clone());
     let finished = Arc::new(AtomicBool::new(false));
     let timed_out = Arc::new(AtomicBool::new(false));
     if let Some(timeout) = timeout {

@@ -303,6 +303,11 @@ impl Workspace {
         let (filter, filter_subscription) = file_tree::new_filter(window, cx);
         let subscriptions = vec![
             cx.on_app_quit(|this, cx| {
+                // The agent's answers are stopped (each chat says so) and
+                // every CLI it or the art started is killed: quitting
+                // doesn't drop their tasks.
+                this.agent.update(cx, |agent, cx| agent.stop_all(cx));
+                crate::agent::claude_cli::kill_all();
                 this.write_all(cx);
                 this.save_session(cx);
                 this.commit_history_now(None);

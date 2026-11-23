@@ -13,7 +13,7 @@
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 
 use anyhow::{Context as _, anyhow, bail};
 use futures::FutureExt as _;
@@ -65,7 +65,33 @@ impl AgentBackend for ClaudeCliBackend {
 }
 
 /// Kills the child when the answer is dropped (cancelled) before it's done.
-pub(crate) struct KillOnDrop(pub(crate) Arc<Mutex<Option<Child>>>);
+pub(crate) struct KillOnDrop(Arc<Mutex<Option<Child>>>);
+
+/// Every child a [`KillOnDrop`] guards, so quitting can kill them all
+/// ([`kill_all`]): the app exits without dropping its tasks.
+static GUARDED: Mutex<Vec<Weak<Mutex<Option<Child>>>>> = Mutex::new(Vec::new());
+
+impl KillOnDrop {
+    pub(crate) fn new(child: Arc<Mutex<Option<Child>>>) -> Self {
+        if let Ok(mut guarded) = GUARDED.lock() {
+            guarded.retain(|child| child.strong_count() > 0);
+            guarded.push(Arc::downgrade(&child));
+        }
+        Self(child)
+    }
+}
+
+/// Kills every CLI child still running (the agent's and the art's), when
+/// the app quits.
+pub fn kill_all() {
+    let guarded = GUARDED.lock().map(|mut guarded| std::mem::take(&mut *guarded)).unwrap_or_default();
+    for child in guarded.iter().filter_map(Weak::upgrade) {
+        if let Some(mut child) = child.lock().ok().and_then(|mut child| child.take()) {
+            child.kill().ok();
+            child.wait().ok();
+        }
+    }
+}
 
 impl Drop for KillOnDrop {
     fn drop(&mut self) {
@@ -121,7 +147,7 @@ async fn run(
     let stdout = child.stdout.take().expect("piped stdout");
     let mut stderr = child.stderr.take().expect("piped stderr");
     let child = Arc::new(Mutex::new(Some(child)));
-    let guard = KillOnDrop(child.clone());
+    let guard = KillOnDrop::new(child.clone());
 
     let (done_tx, done_rx) = oneshot::channel();
     std::thread::Builder::new().name("claude-cli".into()).spawn(move || {
@@ -206,6 +232,21 @@ pub(crate) fn last_lines(text: &str, count: usize) -> String {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[cfg(unix)]
+    #[test]
+    fn quitting_kills_the_guarded_children() {
+        let child = Command::new("sleep").arg("30").spawn().unwrap();
+        let pid = child.id();
+        let child = Arc::new(Mutex::new(Some(child)));
+        let guard = KillOnDrop::new(child.clone());
+        kill_all();
+        assert!(child.lock().unwrap().is_none());
+        // Gone: `kill -0` finds no such process.
+        let alive = Command::new("kill").args(["-0", &pid.to_string()]).stderr(Stdio::null()).status().unwrap();
+        assert!(!alive.success());
+        drop(guard);
+    }
 
     #[test]
     fn reads_text_deltas() {
