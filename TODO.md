@@ -6,6 +6,14 @@ note what's left of it.
 
 ## Now
 
+- The agent's print run and booster actions: built (`docs/agent.md`,
+  "Print runs and boosters"): create_print_run, update_print_run,
+  delete_print_run, create_boosters, update_boosters, size_runs, generate
+  and check, in the review list with summaries and TOML diffs, Undo.
+  Fredrik to try "create print runs for 24 draft boosters". Left: sizing
+  a second event reuses the set's template runs (rare-sheet, …) when they
+  exist, so the agent must make its own runs for separate physical cards.
+
 - Getting started: built (`docs/features.md`, "Getting started"): the
   empty centre's Connect an AI / Connect GitHub cards, their pages
   (Help ▸ Set Up AI… / Set Up GitHub…), and the agent panel's "No AI

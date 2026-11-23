@@ -39,6 +39,11 @@ actions wait in a review list under the answer (`agent/review.rs`,
   update when the answer changes it too);
 - a lore page (¶, made or rewritten): its title and changed lines, `+ line`
   / `− line`, the first eight ([lore.md](lore.md#the-agent-and-lore)).
+- a print action (▤): what it does in a few lines ("New boosters: Draft
+  night 2" with its type and sources, "Size runs for 24" with each run's
+  copies and sheets, "Collate: 24 boosters, 360 cards, 43 pages", "⚠ will
+  discard 3 hand edits") and its files, each opening its TOML diff
+  ([Print runs and boosters](#print-runs-and-boosters)).
 
 Each item has **Accept** and **Reject**; with more than one pending,
 **✓ Accept all** and **✕ Reject all** head the list and end it too, so a
@@ -233,10 +238,10 @@ Every LLM backend shares two modules, so they behave the same:
 
 - `agent/prompt.rs` — what the model is told. `SYSTEM_PROMPT` explains the
   card TOML (a compact form of `docs/card-format.md`), design guidelines
-  and the action protocol, and that its actions are all the agent can do:
-  print runs and booster files it leaves to Print ▸ New Print Run… and
-  Print ▸ New Boosters…, and it never claims a change that isn't in the
-  actions block. `user_prompt` adds `set.toml`, one line per card
+  and the action protocol (print runs and boosters too: [Print runs and
+  boosters](#print-runs-and-boosters)), and that its actions are all the
+  agent can do: it never claims a change that isn't in the actions block.
+  `user_prompt` adds `set.toml`, one line per card
   (file, name, cost, type, rarity, number, P/T, rules, whether it has
   flavor text and an art prompt), when `set.toml` has targets or
   archetypes the set's goals as counts (`card::design::goals_summary`:
@@ -246,7 +251,8 @@ Every LLM backend shares two modules, so they behave the same:
   (`card::lint`, one line each with its fix), the last dozen messages of
   the thread, a digest of the set's lore with the pages linked to the
   open card (or the open lore page) in full ([lore.md](lore.md#the-agent-and-lore),
-  `agent/lore.rs`), and the new message. The card tab's "Fix lint issues" and
+  `agent/lore.rs`), the print runs and booster files with their status
+  (`agent/print/prompt.rs`), and the new message. The card tab's "Fix lint issues" and
   the overview's "✦ Fill skeleton gaps" (up to five cards for the biggest
   gaps, with the goals) are prompts that lean on these.
 - `agent/actions.rs` — what the model's answer means. The answer is plain
@@ -273,7 +279,7 @@ Every LLM backend shares two modules, so they behave the same:
   the `card` crate. An action that fails is reported in the chat as an error
   and nothing is written for it; the others still apply. An action `type`
   the app doesn't have is named ("The agent asked for an action the app
-  doesn't have: create_print_run"). The JSON parser decides where the
+  doesn't have: create_spoiler"). The JSON parser decides where the
   block's JSON ends, so a ```` ``` ```` inside a string (a code block in a
   lore page's Markdown) doesn't end it and text after it is ignored; the
   last block counts, and one without its closing fence still applies when
@@ -319,12 +325,92 @@ after the card's name), updates go through the open tab if there is one (so
 autosave, undo and the watcher behave as for typing) or straight to the
 file, and both open the card.
 
+## Print runs and boosters
+
+The agent makes and changes print runs and booster files
+([print-runs.md](print-runs.md)) with eight more actions
+(`agent/print/`):
+
+````
+```actions
+{"actions": [
+  {"type": "create_boosters", "name": "Draft night 2", "booster_type": "draft", "count": 24},
+  {"type": "size_runs", "file": "draft-night-2", "n": 24},
+  {"type": "generate", "file": "boosters/draft-night-2"},
+  {"type": "check", "file": "boosters/draft-night-2"}
+]}
+```
+````
+
+| Action | Fields | Does what |
+| --- | --- | --- |
+| `create_print_run` | `name`, `template` (`rare-sheet`, `uncommon-sheet`, `common-sheet`, `commons-split`, `basic-lands`, `all-cards-nx`, `cube-pool`, `custom`; the file's keys too), `file`, `sheets`, `total`, `copies` (a number for every rarity but basics, or per rarity), `cards`, `counts`, `exclude`, `order`, `seed`, `print` | New Print Run…: a run from the template (two for commons-split), generated |
+| `update_print_run` | `file` and the fields to change (`template` refills the sheet) | the configuration page: the recipe changes, the print doesn't |
+| `delete_print_run` | `file` (a run, or `boosters/<file>`) | the file goes to the archive |
+| `create_boosters` | `name`, `booster_type` (`play`, `draft`, `classic`, `classic-timespiral`, `custom` with `slots`), `file`, `count` (a number or `"fill"`), `sealed` (`players`, `boosters`), `sources` (slot → runs; left out: the set's runs whose templates match, as New Boosters…), `extras`, `foil_one_in`, `seed`, `print` | a booster file, not collated yet |
+| `update_boosters` | `file` and the fields to change | the configuration page |
+| `size_runs` | `file`, `n` (default: the file's count) | Size runs for N: runs made where missing, sized and generated, the boosters collated |
+| `generate` | `file`, `reshuffle` | Generate / Regenerate a run or booster file |
+| `check` | `file` | its warnings, into the answer's text; changes nothing |
+
+They are worked out when the answer arrives, one after another, on the
+set's print files with the answer's earlier changes over them
+(`print::Desk`), so create, size, generate and check in one answer each
+see what the one before made. Each uses the code the UI and CLI use: the
+templates (`templates::run_text`, `booster_text`, `matching_sources`),
+the recipe edits (`edit::set_value`, `set_template`, `set_sources`),
+sizing (`sizing::size_with`, which `size` calls with the runs on disk),
+generation (`generate_text_with`) and the checks (`print_run::check`).
+Nothing is written then: each action becomes one review item holding
+its files' new texts, and accepting writes them (through their tabs when
+open; a new or changed file is a chip, `Created` / `Updated` / `Archived`)
+and opens the last; Undo puts back what each file held and archives the
+files made.
+
+- Field values go into the file and are read back with its parser: a
+  value it doesn't take (`sheets = 0`, an unknown key, a slot that isn't
+  one) refuses the action with the parser's reason; runs named in
+  `sources` or `extras` must exist (or be made earlier in the answer).
+- File names are plain names (letters, digits, `-` and `_`) in
+  `print runs/` or `boosters/` (`draft-night`, `draft-night.toml`,
+  `boosters/draft-night`); anything else is refused. A new file takes a
+  free name after its `name` unless `file` says one; `create_*` refuses a
+  file that exists.
+- An action builds on the earlier ones that wrote a file it writes, so
+  in the review list accepting it accepts those too (sizing accepts the
+  booster file it sizes), and rejecting it rejects the later ones that
+  build on it (`review::chain`).
+- `generate` of a file edited by hand says "⚠ will discard N hand edits"
+  (the copies that differ from what regenerating makes); sizing too.
+  Sizing runs other booster files use says they will warn that a run
+  changed. A `generate` with nothing to do (right after `size_runs`, which
+  collates) is a note: "is generated by the changes above".
+- `check` adds "Check boosters/x.toml: ✓ no warnings." or its warnings
+  (✗ blocking, • notes) to the answer's text, saying "(once the changes
+  above are accepted)" when it checked the answer's changes.
+- At most 8 print actions a reply (`print::MAX_PRINT_ACTIONS`; `check`
+  doesn't count).
+
+The request lists the cards that print by rarity and every run (template,
+sheet × sheets, copies printed, the booster files using it) and booster
+file (type and count, sources, extras), each with its status from the
+warnings: ✓ ready, not generated, out of date, a run changed, shortfall,
+short boosters, leftovers. So "create print runs for 24 draft boosters"
+is create_boosters + size_runs + generate + check in one answer,
+"regenerate draft night" generate + check, "add a 4x proxies run" a
+create_print_run.
+
+The stub understands "create print runs for 24 draft boosters" (play,
+draft or classic; "for an 8-player draft": 3 boosters each), "make a
+sealed event for 8 players" (6 each), "add a 4x proxies run", "regenerate
+<file>" and "check <file>" (`agent/print/stub.rs`).
+
 ## The AI Prompts page
 
 Help ▸ AI Prompts (also "Help: AI Prompts" in the palette, and a link in
 Settings ▸ Agent and Settings ▸ Art) opens a read-only tab with every
 prompt the app sends to an AI: the agent system prompt and request
-context, Suggest a field and Suggest missing fields, the card quick
+context, the print runs and boosters digest, Suggest a field and Suggest missing fields, the card quick
 actions, the balance check verdict, Fill skeleton gaps, the lore actions,
 the art prompt ([art.md](art.md#the-prompt)) with the set's `art_style`
 and the default style, the Codex art instructions, the art batch's

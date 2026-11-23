@@ -52,7 +52,7 @@ impl AgentPanel {
                     } else {
                         "▸"
                     })
-                    .child(label)
+                    .child(div().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().child(label))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if !this.open_diffs.remove(&toggle) {
                             this.open_diffs.insert(toggle.clone());

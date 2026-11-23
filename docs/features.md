@@ -298,6 +298,12 @@ every subcommand in [cli.md](cli.md).
   only, cached for a day) and asks the agent for a short verdict against
   them, with optional changes in the review list
   ([agent.md](agent.md#balance-check)).
+- **Print runs and boosters from the chat**: "create print runs for 24
+  draft boosters", "make a sealed event for 8 players", "regenerate draft
+  night", "add a 4x proxies run" make and change booster files and runs
+  (create, size, generate, check) with the same code as the Print menu,
+  each action a review item with a summary and its TOML diff
+  ([agent.md](agent.md#print-runs-and-boosters)).
 - **AI Prompts** (Help ▸ AI Prompts, the palette, or the links in
   Settings ▸ Agent and Art): a read-only page with every prompt the app
   sends to an AI, each with what it's for, which backend gets it, its
