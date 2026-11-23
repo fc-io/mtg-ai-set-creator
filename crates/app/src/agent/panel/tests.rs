@@ -311,3 +311,21 @@ fn the_composer_pastes_several_lines_and_cuts_and_selects_all(cx: &mut TestAppCo
     assert_eq!(value(cx), "");
     assert_eq!(cx.read_from_clipboard().and_then(|item| item.text()).as_deref(), Some("Two lines:\n{W} and {U}"));
 }
+
+#[gpui_kit::test]
+fn the_stub_shows_the_set_up_banner_and_links_its_replies(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let gate = Arc::new(Gate::default());
+    let (panel, cx) = panel(&gate, dir.path(), cx);
+    assert!(!panel.read_with(cx, |panel, _| panel.shows_setup_banner()), "a real backend: no banner");
+    cx.update(|window, cx| window.render_frame(cx));
+    assert!(cx.update(|window, _| window.try_find("agent-setup-banner").is_none()));
+
+    panel.update(cx, |panel, cx| panel.set_backend(Arc::new(crate::agent::stub::StubBackend), cx));
+    assert!(panel.read_with(cx, |panel, _| panel.shows_setup_banner()));
+    send(&panel, "hello", cx);
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    assert!(cx.update(|window, _| window.try_find("agent-setup-banner").is_some()));
+    assert!(cx.update(|window, _| window.try_find(("agent-setup-reply", 2usize)).is_some()), "the stub's reply links");
+}

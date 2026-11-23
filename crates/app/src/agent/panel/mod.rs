@@ -10,6 +10,7 @@ mod balance;
 mod chats;
 mod review;
 mod run;
+mod setup_link;
 #[cfg(test)]
 mod tests;
 mod text;
@@ -328,11 +329,13 @@ impl AgentPanel {
         let review = self.render_review(ix, message, cx);
         let similar = self.render_similar(ix, message, cx);
         let copy = self.render_copy(ix, format!("message-{ix}").into(), cx);
+        let setup = self.render_reply_setup_link(ix, message, cx);
         let el = bubble(ix, message.role, &message.text, Some(copy), cx)
             .when_some(similar, |el, similar| el.child(similar))
             .when_some(review, |el, review| el.child(review))
             .when(!chips.is_empty(), |el| el.child(div().flex().flex_row().flex_wrap().gap_1().mt_1().children(chips)))
-            .when_some(undo, |el, undo| el.child(div().flex().mt_1().child(undo)));
+            .when_some(undo, |el, undo| el.child(div().flex().mt_1().child(undo)))
+            .children(setup);
         text::with_menu(el, ix, cx)
     }
 
@@ -509,6 +512,7 @@ impl Render for AgentPanel {
                     .children(messages)
                     .when_some(self.chat.run.as_ref(), |el, run| el.child(self.render_pending(run, cx))),
             )
+            .children(self.render_setup_banner(cx))
             .child(
                 div()
                     .p_2()
