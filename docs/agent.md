@@ -13,7 +13,10 @@ as a chip ("Created card/ember_hound.toml") that opens the card.
   card renderer's symbols, in messages and in update diffs
   (`agent/mana_text.rs`); braces that aren't a symbol stay text.
 - While the agent answers, its text streams in with animated dots; **Stop**
-  cancels it (the backend's process is killed).
+  cancels it (the backend's process is killed). Switching to another chat
+  doesn't: the answer keeps coming in the background ([Chats](#chats)).
+- Text in the panel can be selected and copied, and the composer takes
+  pastes ([Copying text](#copying-text)).
 - An answer whose accepted changes created or updated cards has "↶ Undo this reply": the
   updated cards get their text from before the answer back and created
   cards go to the set's archive. Each answer that changed files is also a commit in
@@ -38,7 +41,8 @@ actions wait in a review list under the answer (`agent/review.rs`,
   / `− line`, the first eight ([lore.md](lore.md#the-agent-and-lore)).
 
 Each item has **Accept** and **Reject**; with more than one pending,
-**✓ Accept all** and **✕ Reject all** head the list. Accepting writes the
+**✓ Accept all** and **✕ Reject all** head the list and end it too, so a
+long list needn't be scrolled back up. Accepting writes the
 card's changes as answers always were written: the chip, a commit in the
 set's history (one per accept, or one for Accept all) and "↶ Undo this
 reply", which undoes everything accepted from that answer and rejects
@@ -67,6 +71,21 @@ an empty one isn't saved at all.
   lists the set's past chats, newest first, with how many messages they
   have and when they were last used. Click one to open it; **×** deletes
   it (the file is removed, not archived).
+- Each chat has its own answer on its way: switching chats (Chats ▾, +
+  New chat) doesn't stop it. The chat waits in the background (in
+  memory, its messages saved as usual) and the answer lands in it and in
+  its file, its changes in its own review list (or applied, on Apply
+  directly), whichever chat is shown; two chats can wait at once. **Chats ▾**
+  shows "1 thinking…" beside it while other chats wait and a dot when one
+  has an answer not read yet; in the list a waiting chat reads
+  "thinking…" and an unread one has a dot. Only **Stop** cancels an
+  answer, the shown chat's (`agent/panel/run.rs`). Deleting a chat stops
+  its answer.
+- Switching sets stops every chat's answer (each says "Stopped."): an
+  answer applies its changes to the set that is open, so it can't finish
+  in another. Quitting stops them too and kills every CLI the agent or the
+  art started (`claude_cli::kill_all`; quitting doesn't drop the tasks
+  that would kill them).
 - `.mtg/` is neither in the set's history nor shared on GitHub (it is in
   the set's `.gitignore` and the history's `info/exclude`), so chats stay
   on this computer: a collaborator doesn't see them, and a copied or
@@ -77,6 +96,33 @@ the last 10 messages as they are, and before them, in a long chat, one
 summary line per earlier request of the user (the last 12; the agent's
 earlier answers aren't repeated). Errors are never sent. A request for a
 fresh value of one field sends no chat at all.
+
+## Copying text
+
+Messages (yours, the agent's and errors), the changed fields under a
+chip, the review list's diffs and a balance check's cards are read-only
+text (gpui-kit's `TextView`, in the window's text selection;
+`agent/panel/text.rs`):
+
+- drag to select, across messages too; double-click selects a word,
+  triple-click a paragraph;
+- `⌘C` (or Edit ▸ Copy) copies the selection: a click in the messages
+  gives them the focus, so `⌘C` copies there and not in the composer;
+- right-click a message: **Copy** (the selection, or the whole message
+  when nothing is selected) and **Copy Message**;
+- **Copy**, beside a message's label when the mouse is over it, copies
+  the whole message as text: the agent's text as the Markdown it wrote,
+  then a balance check's cards, the review list (`Update: Serra Angel
+  (card/serra_angel.toml) (accepted)`, a line per field `power: 2 → 3`)
+  and the chips with their changes.
+
+The agent's messages are drawn as Markdown (bold, lists, code), the rest
+as written. Symbols are drawn inline and copy as their text (`{2}{W}`):
+`mana_text::to_markdown` turns each into `![{W}](<mana:W>)`, an image a
+Markdown plugin draws as the symbol with `{W}` as its text.
+
+The composer is a text area: `⌘V` pastes (several lines too), and `⌘X`,
+`⌘C`, `⌘A` and undo work as in any text field.
 
 ## Backends
 
@@ -90,7 +136,7 @@ no restart). The backend setting (`MTG_AGENT` overrides it):
 | `auto` (default) | The Codex CLI if a `codex` executable is found, else the Claude CLI if `claude` is, else the stub |
 | `codex` | The Codex CLI (falls back to the stub, with a note on stderr, if there is none) |
 | `claude` | The Claude CLI (likewise) |
-| `stub` | The stub: no LLM, understands a few fixed phrasings ("help" lists them) |
+| `stub` | The stub: no LLM, understands a few fixed phrasings ("help" lists them; "wait 5" answers after 5 seconds, to try chats waiting in the background) |
 
 ### Codex CLI (`agent/codex_cli.rs`), the default
 

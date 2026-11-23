@@ -96,7 +96,9 @@ note what's left of it.
   the user's earlier requests only, not what the agent answered; a
   review item's update is written over whatever the card holds at
   Accept (no three-way check against edits made since); chats aren't
-  searchable.
+  searchable; switching sets stops the answers chats wait for (they
+  aren't kept per set); `⌘A` in the messages doesn't select them all; the
+  stub's "wait 5" isn't stopped early by Stop (its thread sleeps on).
 - Settings follow-ups (`docs/settings.md`): the `settings.toml` tab has no History (it is
   outside the set); a rebuilt, ad-hoc-signed app may be asked once for
   Keychain access; no theme/appearance settings yet (One Dark only).

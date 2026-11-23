@@ -261,10 +261,15 @@ every subcommand in [cli.md](cli.md).
   art) that the app applies and lists as chips under the reply; a reply
   that changed cards can be undone ([agent.md](agent.md)). By default its
   changes first wait in a review list, per card a field diff (before →
-  after) with Accept / Reject and Accept all / Reject all
-  ([agent.md](agent.md#reviewing-changes)). Each set keeps
-  its chats on disk (in `.mtg/`, not synced): **+ New chat** and a list of
-  past chats in the panel's header ([agent.md](agent.md#chats)).
+  after) with Accept / Reject and Accept all / Reject all (at the top and
+  the bottom of a long list) ([agent.md](agent.md#reviewing-changes)).
+  Each set keeps its chats on disk (in `.mtg/`, not synced): **+ New
+  chat** and a list of past chats in the panel's header; a chat keeps
+  waiting for its answer while another is shown, and the list marks the
+  ones thinking and the unread answers ([agent.md](agent.md#chats)).
+  Messages, diffs and a balance check's cards are selectable text (drag,
+  double- and triple-click, `⌘C`, right-click Copy), symbols copy as
+  `{W}`, and each message has **Copy** ([agent.md](agent.md#copying-text)).
 - **Balance check** finds similar real cards on Scryfall (same colours,
   type, mana value ±1, nearby rarity, shared keywords and stats; text
   only, cached for a day) and asks the agent for a short verdict against
