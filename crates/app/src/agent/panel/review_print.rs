@@ -29,6 +29,11 @@ impl AgentPanel {
                 }
                 .or_else(|| self.root.as_ref().and_then(|root| std::fs::read_to_string(root.join(&write.file)).ok()));
                 let (what, lines) = describe(before.as_deref(), write.text.as_deref());
+                // Once decided the file holds the result: no diff to show.
+                let label = match item.is_pending() {
+                    true => format!("{} · {what}", write.file),
+                    false => write.file.clone(),
+                };
                 let key = format!("{id}:{}", write.file);
                 let open = self.open_diffs.contains(&key) && item.is_pending();
                 let toggle = key.clone();
@@ -47,7 +52,7 @@ impl AgentPanel {
                     } else {
                         "▸"
                     })
-                    .child(format!("{} · {what}", write.file))
+                    .child(label)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if !this.open_diffs.remove(&toggle) {
                             this.open_diffs.insert(toggle.clone());
@@ -97,6 +102,7 @@ fn diff_view(lines: Vec<card::diff::DiffLine>, cx: &App) -> Div {
         .flex_col()
         .p_1()
         .rounded(px(3.))
+        .overflow_hidden()
         .bg(colors.editor_background)
         .font_family(theme::BUFFER_FONT_FAMILY)
         .text_size(theme::TEXT_UI_SM_SIZE);
