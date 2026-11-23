@@ -6,6 +6,13 @@ note what's left of it.
 
 ## Now
 
+- Getting started: built (`docs/features.md`, "Getting started"): the
+  empty centre's Connect an AI / Connect GitHub cards, their pages
+  (Help ▸ Set Up AI… / Set Up GitHub…), and the agent panel's "No AI
+  connected" banner while the stub answers. Fredrik to try. Left: the
+  first launch is "no recent sets"; there is no way to dismiss the
+  welcome while GitHub isn't connected.
+
 - Cleaner set page, Goals page and Print page: built. The set page keeps
   its numbers and the heading's buttons (Edit Goals, Fill skeleton gaps,
   Art for cards without art); the Goals page (`docs/features.md`, "Set

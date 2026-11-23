@@ -426,6 +426,8 @@ crates/
     │                    Resolve changes page), ai_merge.rs (Let AI merge)
     ├── archive_view.rs  the Archive tab: archived files, Restore, Delete for Good
     ├── ai_prompts/      every prompt sent to an AI (all(), tested) and the AI Prompts tab (view.rs)
+    ├── setup/           getting started: the empty centre's welcome (welcome.rs) and the
+    │                    Connect an AI / Connect GitHub tab (ai_page.rs, github_page.rs)
     ├── history_timeline.rs the set's History tab: commits and their files
     ├── live_image.rs    images of project files, reloaded when the files change
     ├── set_overview/    the set overview tab: numbers vs targets (header.rs),

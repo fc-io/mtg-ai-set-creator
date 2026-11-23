@@ -89,6 +89,9 @@ The crates depend one way: `card` ← `card_render` ← `app` (and `card` ←
     Read a value with `settings::get(Key::…)`, never `std::env::var("MTG_…")`;
     a new setting is a `Key` in `settings/values.rs` and a row in
     `docs/settings.md`.
+  - Getting started: `setup/` (the empty centre's welcome, the Connect
+    an AI and Connect GitHub pages; `docs/features.md`, "Getting
+    started") and `workspace/setup.rs` (opening its tab).
   - GitHub: `github/` (the account, the sign-in/share/open/invite dialog,
     the Resolve changes page, the AI merge) and `workspace/github.rs`,
     `workspace/sync_run.rs` (commands, when syncs run, the status bar's

@@ -11,7 +11,10 @@ to keep.
 ### Sign in
 
 **GitHub ▸ Share on GitHub…**, **GitHub ▸ Open from GitHub…** or **Settings
-(`⌘,`) ▸ GitHub ▸ Sign In…** ask you to sign in first:
+(`⌘,`) ▸ GitHub ▸ Sign In…** ask you to sign in first. Help ▸ **Set Up
+GitHub…** (or the empty centre's **Connect GitHub** card) is a page with
+these steps in order (sign in, share this set, open a set from GitHub),
+each with its status and button:
 
 - **Sign in with GitHub**: the app shows a short code and a button that
   copies it and opens github.com/login/device. Type the code there and

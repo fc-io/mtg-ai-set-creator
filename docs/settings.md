@@ -26,6 +26,20 @@ Rendering, Recent Sets, GitHub and Advanced.
 Code: `crates/app/src/settings/` (the model, keys, detection, watching)
 and `crates/app/src/settings_view/` (the tab).
 
+## Connecting an AI
+
+Help ▸ **Set Up AI…** (or the empty centre's **Connect an AI** card)
+opens a friendlier page for the Agent and Art backends: what an AI
+harness is, then the Codex CLI, the Claude Code CLI, API keys for art
+(OpenAI or fal.ai) and mflux, each with the same detection as the
+Settings tab, its steps and **Copy install command**. **Use this** writes
+the settings (Codex: `agent.backend` and `art.backend` = `codex`; Claude:
+`agent.backend = "claude"`; API keys: `art.backend` = `openai` if that key
+is set, else `fal`; mflux: `art.backend = "mflux"`), applied live like any
+change here; an `MTG_*` override still wins. The page never runs an
+installer: **Open Terminal** opens Terminal to run the steps, then
+**Check Again**. Code: `crates/app/src/setup/`.
+
 ## The file
 
 `settings.toml` in the user's config folder:

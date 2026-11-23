@@ -138,6 +138,12 @@ no restart). The backend setting (`MTG_AGENT` overrides it):
 | `claude` | The Claude CLI (likewise) |
 | `stub` | The stub: no LLM, understands a few fixed phrasings ("help" lists them; "wait 5" answers after 5 seconds, to try chats waiting in the background) |
 
+While the stub answers, the panel shows a slim banner above the composer,
+"No AI connected — the built-in helper only understands simple commands.
+Set up an AI →", and each of the stub's replies ends with the same link;
+both open the Connect an AI page ([settings.md](settings.md#connecting-an-ai)).
+A real backend hides them (`agent/panel/setup_link.rs`).
+
 ### Codex CLI (`agent/codex_cli.rs`), the default
 
 Uses the locally installed and signed-in [OpenAI Codex](https://github.com/openai/codex)

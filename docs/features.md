@@ -6,6 +6,29 @@ every subcommand in [cli.md](cli.md).
 
 ![A card open in Preview, with the file tree, the card's commands and art versions, and the agent panel](screenshots/main.jpg)
 
+## Getting started
+
+- With no tab open, the centre shows **Get started**: a card to
+  **Connect an AI** (the agent designs and edits cards, writes lore and
+  draws art, through the Codex or Claude CLI you already pay for, or API
+  keys) and one to **Connect GitHub** (back up, share and open sets),
+  above the shortcut hints. A card shows its status once done ("AI: Codex
+  CLI · signed in ✓", "GitHub: signed in as …"); when both are done the
+  welcome shrinks to one line with a **Set up…** link. It shows on the
+  first launch and whenever no AI is connected.
+- Each card opens a page in a tab, also Help ▸ **Set Up AI…** / **Set Up
+  GitHub…** and the palette. **Connect an AI** explains what an AI
+  harness is and lists the Codex CLI, the Claude Code CLI, API keys for
+  art and mflux, each with what was found, its steps, **Copy install
+  command** and **Use this** (writes the backend into the settings), plus
+  **Check Again** and **Open Terminal**; nothing is installed for you.
+  **Connect GitHub** has the steps: sign in, share this set, open a set
+  from GitHub, each with its status and the button for it
+  ([settings.md](settings.md#connecting-an-ai), [github.md](github.md#sign-in)).
+- While the agent is the built-in stub, the agent panel says so above the
+  composer ("No AI connected — … Set up an AI →"), and the stub's replies
+  end with the same link ([agent.md](agent.md#backends)).
+
 ## Workspace
 
 - A Zed-style window: the set's file tree on the left, one tab per card,

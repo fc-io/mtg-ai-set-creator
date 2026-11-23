@@ -37,7 +37,9 @@ aren't signed yet, so macOS and Windows warn the first time
   [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code) for
   the agent ([docs/agent.md](docs/agent.md)); the Codex CLI, an OpenAI or
   fal.ai API key, or mflux for generated art ([docs/art.md](docs/art.md)).
-  Without them, a stub agent and placeholder art work offline.
+  Without them, a stub agent and placeholder art work offline. In the
+  app, Help ▸ Set Up AI… and Set Up GitHub… walk you through connecting
+  them (also on the empty window).
 
 ## Build and run
 
