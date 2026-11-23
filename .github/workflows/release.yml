@@ -42,6 +42,11 @@ jobs:
     name: macOS (arm64)
     needs: check
     runs-on: macos-latest
+    outputs:
+      # Whether the .dmg came out notarised, for the release notes.
+      notarized: ${{ steps.notarized.outputs.notarized }}
+    env:
+      HAS_APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 != '' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -51,9 +56,34 @@ jobs:
       - name: Check the tag matches the version
         if: env.TAG != ''
         run: script/check-version "$TAG"
-      # Ad hoc signed only. TODO: Developer ID signing and notarisation need
-      # an Apple Developer account (docs/production-builds.md).
-      - run: script/bundle-mac --dist
+      - name: Write the App Store Connect API key
+        if: env.HAS_APPLE_API_KEY_P8 == 'true'
+        env:
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          printf '%s\n' "$APPLE_API_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
+          echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/AuthKey.p8" >> "$GITHUB_ENV"
+      # Signed with the Developer ID and notarised when the Apple secrets are
+      # set, else ad hoc signed (docs/production-builds.md, "Signing").
+      - name: Build, sign and bundle
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: script/bundle-mac --dist
+      - name: Check whether the .dmg is notarised
+        id: notarized
+        run: |
+          if xcrun stapler validate target/packages/*.dmg; then
+            echo "notarized=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "notarized=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/upload-artifact@v7
         with:
           name: macos-arm64
@@ -119,6 +149,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      MAC_NOTARIZED: ${{ needs.macos.outputs.notarized }}
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -141,10 +173,15 @@ jobs:
             grep -E '^v[0-9]' | grep -vxF "$TAG" | sort -V | tail -1 || true)
           kind=(--latest)
           case "$TAG" in *-*) kind=(--prerelease --latest=false) ;; esac
+          if [ "$MAC_NOTARIZED" = true ]; then
+            signing="The macOS app is signed and notarised by Apple. The Windows app isn't signed yet: SmartScreen's \"More info\" ▸ Run anyway."
+          else
+            signing="The apps aren't signed yet: on macOS, right-click the app ▸ Open (or System Settings ▸ Privacy & Security ▸ Open Anyway); on Windows, SmartScreen's \"More info\" ▸ Run anyway."
+          fi
           cat > notes.md <<EOF
           Downloads: macOS (Apple silicon) \`.dmg\`, Windows (x64) \`.zip\`, Linux (x64) \`.tar.gz\`; checksums in \`SHA256SUMS\`.
 
-          The apps aren't signed yet: on macOS, right-click the app ▸ Open (or System Settings ▸ Privacy & Security ▸ Open Anyway); on Windows, SmartScreen's "More info" ▸ Run anyway. See [docs/production-builds.md](https://github.com/${GH_REPO}/blob/${TAG}/docs/production-builds.md).
+          $signing See [docs/production-builds.md](https://github.com/${GH_REPO}/blob/${TAG}/docs/production-builds.md).
           EOF
           # Without a previous app release GitHub would compare with the
           # newest release of any kind, a sample set; the first says so instead.

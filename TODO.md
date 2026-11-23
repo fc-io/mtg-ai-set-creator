@@ -57,9 +57,11 @@ note what's left of it.
   default, so anyone can download it without signing in.
 
 - Releases (`docs/production-builds.md`, "TODO"): macOS Developer ID
-  signing and notarisation need an Apple Developer account (Fredrik);
-  Windows code signing; an AppImage or `.deb`; Intel Macs; updates inside
-  the app.
+  signing and notarisation are built (`docs/production-builds.md`,
+  "Signing") and turn on when the Apple secrets are set: Fredrik to make
+  the certificate and API key and set them, then drop "aren't signed yet"
+  for macOS from `README.md`. Windows code signing; an AppImage or
+  `.deb`; Intel Macs; updates inside the app.
 
 - Tabs and panes follow-ups (`docs/development.md`, "Tabs and panes"):
   dropping a tab on a pane's content doesn't split it (only tab bars take

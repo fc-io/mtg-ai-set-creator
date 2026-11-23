@@ -25,11 +25,13 @@ building. The run:
    Windows and macOS; [development.md](development.md#ci)). A tag runs it
    only this way; `ci.yml` has no tag trigger of its own.
 2. **macOS (arm64)**, **Windows (x64)** and **Linux (x64)**, once the check
-   passes: `script/bundle-mac --dist`, `script/bundle-windows` and
+   passes: `script/bundle-mac --dist` (signed and notarised when the Apple
+   secrets are set; [Signing](#signing)), `script/bundle-windows` and
    `script/bundle-linux` with the `dist` profile (thin LTO, stripped; in
    `Cargo.toml`).
 3. **GitHub Release**: the three files and `SHA256SUMS`, titled "MTG AI
-   Set Creator v0.2.0", with the install notes below and notes generated
+   Set Creator v0.2.0", with the install notes below (saying whether the
+   `.dmg` came out notarised) and notes generated
    from the pull requests and commits since the last `v*` release (not
    the `sample-set-v*` ones or pre-releases; the first release has none). A tag with a `-` (`v0.2.0-rc.1`) makes a
    pre-release; any other becomes the repository's "latest" release
@@ -53,7 +55,7 @@ reruns only the failed jobs).
 
 | File | What it is |
 | --- | --- |
-| `mtg-ai-set-creator-<version>-macos-arm64.dmg` | `MTG AI Set Creator.app` (Apple silicon, macOS 11+), ad hoc signed, and a link to `/Applications` to drag it onto |
+| `mtg-ai-set-creator-<version>-macos-arm64.dmg` | `MTG AI Set Creator.app` (Apple silicon, macOS 11+), signed with the Developer ID and notarised ([Signing](#signing); ad hoc signed without the secrets), and a link to `/Applications` to drag it onto |
 | `mtg-ai-set-creator-<version>-windows-x86_64.zip` | a folder with `MTG AI Set Creator.exe`, the icon and version info embedded (`crates/app/build.rs`); unpack it anywhere and run it |
 | `mtg-ai-set-creator-<version>-linux-x86_64.tar.gz` | a folder with the binary, `mtg-ai-set-creator.desktop`, the icon (512 px) and `install.sh`, which copies them to `~/.local` (no root); built on Ubuntu 22.04, so it runs on glibc 2.35 and newer |
 | `SHA256SUMS` | `sha256sum` of the three (`sha256sum -c SHA256SUMS`, or `shasum -a 256 -c` on macOS) |
@@ -62,12 +64,81 @@ The icons come from `resources/icon/` (`AppIcon.icns`, `icon.ico`,
 `icon-512.png`, all made by `script/make-icon.py`;
 [development.md](development.md#the-app-bundle-and-icon)).
 
+## Signing
+
+The macOS app is signed with the company's Developer ID and notarised by
+Apple once the secrets below are set (the repository's Settings ▸ Secrets
+and variables ▸ Actions); without them the release still builds, ad hoc
+signed. `script/bundle-mac` reads the same names from the environment, as
+`native-forska.ai`'s does, so the secrets can be the same. With an
+identity it signs the `.app` with the hardened runtime (no entitlements:
+the app loads only system libraries) and a secure timestamp, and signs
+the `.dmg`; with notarisation credentials too, `--dist` sends the `.dmg`
+to Apple's notary service (`xcrun notarytool submit --wait`, a few
+minutes) and staples the ticket to it (`xcrun stapler staple`).
+
+| Secret | Value |
+| --- | --- |
+| `APPLE_SIGNING_IDENTITY` | `Developer ID Application: <Name> (<TEAMID>)`, as `security find-identity -v -p codesigning` prints it |
+| `APPLE_CERTIFICATE` | the certificate and its private key exported as a `.p12`, base64 |
+| `APPLE_CERTIFICATE_PASSWORD` | the `.p12`'s export password |
+| `APPLE_API_KEY`, `APPLE_API_ISSUER`, `APPLE_API_KEY_P8` | notarising with an App Store Connect API key: its key ID, the issuer ID and the `.p8` file's contents (locally `APPLE_API_KEY_PATH`, the `.p8`'s path, instead of `_P8`) |
+| `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID` | or with an Apple ID: the Apple ID, an app-specific password and the team ID |
+
+Setting it up, once:
+
+1. **The certificate.** In the company's Apple Developer account, the
+   Account Holder (on many teams the only one allowed) creates a
+   "Developer ID Application" certificate: Xcode ▸ Settings ▸ Accounts ▸
+   the team ▸ Manage Certificates… ▸ + ▸ Developer ID Application; or
+   developer.apple.com ▸ Certificates ▸ + ▸ Developer ID Application,
+   uploading a request made with Keychain Access ▸ Certificate Assistant ▸
+   Request a Certificate From a Certificate Authority… (saved to disk),
+   then opening the downloaded `.cer`. The private key stays in the
+   keychain of the Mac that made it.
+2. **The `.p12`.** On that Mac: Keychain Access ▸ login ▸ My Certificates,
+   right-click "Developer ID Application: …" ▸ Export… as a `.p12` with a
+   password. Keep it safe: anyone with it can sign as the company.
+3. **The API key.** App Store Connect ▸ Users and Access ▸ Integrations ▸
+   App Store Connect API ▸ Team Keys ▸ + (an Admin or the Account Holder),
+   with Developer access. Download the `.p8` (it can be downloaded only
+   once) and note its key ID and the issuer ID above the list.
+4. **The secrets:**
+
+   ```bash
+   repo=fc-io/mtg-ai-set-creator
+   gh secret set APPLE_SIGNING_IDENTITY -R $repo --body "Developer ID Application: <Name> (<TEAMID>)"
+   base64 -i DeveloperID.p12 | gh secret set APPLE_CERTIFICATE -R $repo
+   gh secret set APPLE_CERTIFICATE_PASSWORD -R $repo     # asks for it
+   gh secret set APPLE_API_KEY -R $repo --body <key ID>
+   gh secret set APPLE_API_ISSUER -R $repo --body <issuer ID>
+   gh secret set APPLE_API_KEY_P8 -R $repo < AuthKey_<key ID>.p8
+   ```
+
+5. **Check it**, locally with the certificate in the login keychain:
+
+   ```bash
+   APPLE_SIGNING_IDENTITY="Developer ID Application: <Name> (<TEAMID>)" \
+   APPLE_API_KEY=<key ID> APPLE_API_ISSUER=<issuer ID> APPLE_API_KEY_PATH=~/AuthKey_<key ID>.p8 \
+     script/bundle-mac --dist
+   xcrun stapler validate target/packages/*.dmg                 # "The validate action worked!"
+   spctl -a -vvv -t exec "target/MTG AI Set Creator.app"        # "source=Notarized Developer ID"
+   ```
+
+   then in CI with a dry run of the release (`gh workflow run release.yml
+   -R fc-io/mtg-ai-set-creator`).
+
+A signed app is also the same app to the Keychain from one release to
+the next (it is tied to the team, not to the build), so the installed app
+asks for its saved keys once, not after every update
+([settings.md](settings.md#api-keys)).
+
 ## Opening the unsigned apps
 
-The apps aren't signed with a certificate yet, so each system warns the
-first time:
+Builds made without the Apple secrets, and the Windows app, aren't signed
+with a certificate, so each system warns the first time:
 
-- **macOS**: "Apple could not verify…". Right-click (or Control-click) the
+- **macOS** (unsigned builds): "Apple could not verify…". Right-click (or Control-click) the
   app ▸ Open ▸ Open; on macOS 15 and later, try to open it once, then
   System Settings ▸ Privacy & Security ▸ "Open Anyway". Or, in Terminal,
   `xattr -dr com.apple.quarantine "/Applications/MTG AI Set Creator.app"`.
@@ -89,12 +160,6 @@ libraries; CI builds each on its own runner.
 
 ## TODO
 
-- **macOS signing and notarisation**: needs an Apple Developer account
-  (Developer ID Application certificate, an App Store Connect API key).
-  Then `codesign --options runtime --timestamp` with the identity in
-  `script/bundle-mac`, `xcrun notarytool submit --wait` and `xcrun stapler
-  staple` on the `.dmg`, with the secrets in the repository's Actions
-  secrets, as `native-forska.ai`'s `release.yml` does.
 - **Windows code signing**: a code-signing certificate (or Azure Artifact
   Signing) to sign the `.exe`, which quiets SmartScreen; and perhaps an
   installer (cargo-packager's NSIS/MSI, as `native-forska.ai` builds).

@@ -106,7 +106,9 @@ The app reads each key from the Keychain at most once a launch, however
 many parts of it want the key at once. The Keychain ties an item to the
 app allowed to read it; a binary rebuilt with `cargo build` or
 `script/bundle-mac` (both signed ad hoc) is a new app to it, so macOS
-asks once to allow access after each rebuild (**Always Allow**).
+asks once to allow access after each rebuild (**Always Allow**). An app
+signed with the Developer ID stays the same app across updates
+([production-builds.md](production-builds.md#signing)).
 
 ## The GitHub account
 
