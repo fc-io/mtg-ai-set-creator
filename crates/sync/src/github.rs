@@ -243,6 +243,16 @@ pub fn repo_name(set_name: &str) -> String {
     if name.is_empty() { "mtg-set".into() } else { name }
 }
 
+/// What a repository the app creates says after the set's name in its
+/// description; it marks invitations to sets, whose files can't be seen
+/// before the invitation is accepted.
+pub const SET_DESCRIPTION: &str = "a Magic set made with MTG AI Set Creator";
+
+/// The description of the repository the app creates for a set.
+pub fn set_description(set_name: &str) -> String {
+    format!("{set_name} — {SET_DESCRIPTION}")
+}
+
 /// Creates a repository under the account.
 pub fn create_repo(token: &str, name: &str, private: bool, description: &str) -> anyhow::Result<RepoInfo> {
     let body = json!({"name": name, "private": private, "description": description, "auto_init": false});
@@ -348,6 +358,10 @@ pub struct Invitation {
     pub login: String,
     pub repo: String,
     pub inviter: String,
+    /// Whether the repository says it holds a set ([`SET_DESCRIPTION`]):
+    /// GitHub invites to any repository, and its `set.toml` can't be
+    /// looked for until the invitation is accepted.
+    pub is_set: bool,
 }
 
 fn parse_invitations(value: &Value) -> Vec<Invitation> {
@@ -360,6 +374,7 @@ fn parse_invitations(value: &Value) -> Vec<Invitation> {
             login: item["invitee"]["login"].as_str().unwrap_or_default().to_string(),
             repo: item["repository"]["full_name"].as_str().unwrap_or_default().to_string(),
             inviter: item["inviter"]["login"].as_str().unwrap_or_default().to_string(),
+            is_set: item["repository"]["description"].as_str().is_some_and(|text| text.contains(SET_DESCRIPTION)),
         })
         .collect()
 }
@@ -428,10 +443,28 @@ mod tests {
         let repos = parse_listings(&graph).unwrap();
         assert_eq!(repos.len(), 2);
         assert!(repos[0].is_set && !repos[1].is_set);
-        let invitations = json!([{"id": 7, "invitee": {"login": "anna"}, "inviter": {"login": "fc"}, "repository": {"full_name": "fc/draft-night"}}]);
+        let invitations = json!([
+            {"id": 7, "invitee": {"login": "anna"}, "inviter": {"login": "fc"}, "repository": {"full_name": "fc/draft-night", "description": set_description("Draft Night")}},
+            {"id": 8, "invitee": {"login": "anna"}, "inviter": {"login": "bo"}, "repository": {"full_name": "bo/swipe", "description": null}}
+        ]);
         assert_eq!(
             parse_invitations(&invitations),
-            [Invitation { id: 7, login: "anna".into(), repo: "fc/draft-night".into(), inviter: "fc".into() }]
+            [
+                Invitation {
+                    id: 7,
+                    login: "anna".into(),
+                    repo: "fc/draft-night".into(),
+                    inviter: "fc".into(),
+                    is_set: true
+                },
+                Invitation {
+                    id: 8,
+                    login: "anna".into(),
+                    repo: "bo/swipe".into(),
+                    inviter: "bo".into(),
+                    is_set: false
+                }
+            ]
         );
         let repo = json!({"full_name": "fc/x", "private": true, "html_url": "https://github.com/fc/x", "permissions": {"push": true, "admin": false}});
         let repo = RepoInfo::parse(&repo).unwrap();

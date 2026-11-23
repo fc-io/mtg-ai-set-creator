@@ -49,10 +49,18 @@ access and who hasn't accepted yet (**Cancel** takes an invitation back).
 ### Open a set someone shared with you
 
 **GitHub ▸ Open from GitHub…** lists your repositories that hold a set (a
-`set.toml` at the top), newest first, and any invitations waiting for you
-(**Accept**). **Open…** asks where to put it, downloads it and opens it.
+`set.toml` at the top), newest first, and invitations waiting for you to
+sets (**Accept**). **Open…** asks where to put it, downloads it and opens it.
 "Show all repositories" lists the others too, and a box takes
 `owner/name` or an address for one not listed.
+
+GitHub invites you to repositories, not sets, and a private repository's
+files can't be seen until you accept, so an invitation counts as a set's
+when the repository's description says "a Magic set made with MTG AI Set
+Creator", as the ones **Share on GitHub…** creates do. Invitations to any
+other repository (a set linked to a repository made elsewhere, or
+something that isn't a set at all) show only with "Show all
+repositories".
 
 ### Syncing
 

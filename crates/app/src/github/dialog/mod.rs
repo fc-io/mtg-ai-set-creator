@@ -398,8 +398,7 @@ impl GithubDialog {
             cx.notify();
             return;
         }
-        let (private, description) =
-            (self.private, format!("{} — a Magic set made with MTG AI Set Creator", self.set.name));
+        let (private, description) = (self.private, github::set_description(&self.set.name));
         self.run(
             "Creating the repository…",
             move |token| github::create_repo(token, &name, private, &description),

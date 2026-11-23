@@ -250,9 +250,12 @@ impl GithubDialog {
     fn render_open(&self, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme::colors(cx);
         let busy = self.busy.is_some();
+        // Invitations to other repositories show with them, behind "Show
+        // all repositories".
         let invitations: Vec<AnyElement> = self
             .invitations
             .iter()
+            .filter(|invitation| invitation.is_set || self.show_all)
             .enumerate()
             .map(|(ix, invitation)| {
                 let accept = invitation.clone();
