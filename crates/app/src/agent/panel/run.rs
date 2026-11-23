@@ -42,6 +42,8 @@ pub(super) struct Request {
     pub(super) fresh: Option<card::fresh::FreshRequest>,
     /// The answer's changes go to the review list whatever the setting.
     pub(super) force_review: bool,
+    /// The set page follows it ([`super::tracked`]).
+    pub(super) track: bool,
 }
 
 impl Request {
@@ -116,6 +118,7 @@ impl AgentPanel {
         let reply =
             cx.background_spawn(backend.reply(AgentRequest { context, message, history, stream: Some(stream) }));
         let force_review = request.force_review;
+        let track = request.track;
         let task = cx.spawn_in(window, {
             let id = id.clone();
             async move |this, cx| {
@@ -130,6 +133,8 @@ impl AgentPanel {
                     let alive = this.update(cx, |this, cx| {
                         if let Some(run) = this.chat_mut(&id).and_then(|chat| chat.run.as_mut()) {
                             run.streamed.push_str(&chunk);
+                            let streamed = run.streamed.chars().count();
+                            this.track_stream(&id, streamed);
                         }
                         if this.chat.is(&id) {
                             this.scroll.scroll_to_bottom();
@@ -143,6 +148,9 @@ impl AgentPanel {
             }
         });
         chat.run = Some(Run { _stream_task: Some(stream_task), ..Run::new(task) });
+        if track {
+            self.track_started(&id);
+        }
         if shown {
             self.chat_list = None;
             self.scroll.scroll_to_bottom();
@@ -190,6 +198,9 @@ impl AgentPanel {
 
     /// Stops the shown chat's answer; dropping its task stops the backend.
     pub(super) fn stop(&mut self, cx: &mut Context<Self>) {
+        if let Some(id) = self.chat.id.clone().filter(|_| self.chat.run.is_some()) {
+            self.track_end(&id, crate::set_progress::AgentOutcome::Stopped);
+        }
         stop_chat(self.root.as_deref(), &mut self.chat);
         if !self.is_busy() {
             self._dots_task = None;
@@ -199,6 +210,14 @@ impl AgentPanel {
 
     /// Stops every chat's answer (switching sets, quitting).
     pub fn stop_all(&mut self, cx: &mut Context<Self>) {
+        let ids: Vec<String> = std::iter::once(&self.chat)
+            .chain(&self.background)
+            .filter(|chat| chat.run.is_some())
+            .filter_map(|chat| chat.id.clone())
+            .collect();
+        for id in ids {
+            self.track_end(&id, crate::set_progress::AgentOutcome::Stopped);
+        }
         let root = self.root.clone();
         stop_chat(root.as_deref(), &mut self.chat);
         for mut chat in self.background.drain(..) {
@@ -249,6 +268,7 @@ impl AgentPanel {
             }
             Err(err) => new.push(Message::new(Role::Error, format!("The agent failed: {err:#}"))),
         }
+        self.track_end(id, super::tracked::outcome(&new));
         let root = self.root.clone();
         if let Some(chat) = self.chat_mut(id) {
             chat.messages.extend(new);
@@ -259,7 +279,7 @@ impl AgentPanel {
 }
 
 /// Stops `chat`'s answer, keeping what it had written, and saves it.
-fn stop_chat(root: Option<&Path>, chat: &mut Chat) {
+pub(super) fn stop_chat(root: Option<&Path>, chat: &mut Chat) {
     let Some(run) = chat.run.take() else { return };
     let partial = actions::visible_text(&run.streamed).to_string();
     drop(run);

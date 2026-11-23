@@ -241,6 +241,20 @@ impl Workspace {
         })
     }
 
+    /// Forgets a finished batch (the set page's ✕); a running one stays.
+    pub(super) fn dismiss_batch(&mut self, cx: &mut Context<Self>) {
+        if self.batch.run.as_ref().is_some_and(|run| run.batch.is_finished() && !run.waiting_for_agent) {
+            self.batch.run = None;
+            cx.notify();
+        }
+    }
+
+    /// The batch and whether it waits for the agent's art prompts, for the
+    /// set page; the status bar and the panel draw the same batch.
+    pub fn batch_progress(&self) -> Option<(&Batch, bool)> {
+        self.batch.run.as_ref().map(|run| (&run.batch, run.waiting_for_agent))
+    }
+
     /// The art jobs the batch is running.
     pub(super) fn batch_jobs(&self) -> usize {
         self.batch.run.as_ref().map_or(0, |run| run.jobs.len())

@@ -135,6 +135,11 @@ impl CardType {
         }
     }
 
+    /// The type whose [`CardType::key`] is `key`.
+    pub fn from_key(key: &str) -> Option<CardType> {
+        CardType::ALL.into_iter().find(|kind| kind.key() == key)
+    }
+
     /// `"Creature"`.
     pub fn label(self) -> &'static str {
         match self {

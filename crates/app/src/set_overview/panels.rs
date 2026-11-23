@@ -1,18 +1,23 @@
 //! The overview's design panels: the colour × rarity skeleton (counts vs
-//! targets, empty slots highlighted), each colour's common curve against
+//! targets, empty slots highlighted; all cards or one card type,
+//! `card::type_skeleton`), each colour's common curve against
 //! its target, the archetypes (signpost uncommon? commons tagged?) and
 //! every card's lints.
 
 use crate::zoom::pt;
 use card::design::{self, TARGET_RARITIES};
 use card::lint::Severity;
-use card::stats::ColorGroup;
+use card::stats::{CardType, ColorGroup};
+use card::type_skeleton;
+use gpui_kit::component::Sizable as _;
+use gpui_kit::component::button::Button;
+use gpui_kit::component::menu::DropdownMenu as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::header::{self, ON, OVER, UNDER, group_dot, hex, stat_block};
 use super::{OverviewEvent, SetOverview};
-use crate::theme;
+use crate::{dropdown, theme};
 
 /// Lints listed before "Show all".
 const LINTS_SHOWN: usize = 12;
@@ -40,6 +45,16 @@ fn cell(actual: u32, target: u32, colors: &theme::ThemeColors) -> Div {
         .when(empty, |el| el.border_dashed())
         .child(div().text_color(colors.text).child(actual.to_string()))
         .child(div().text_color(colors.text_placeholder).child(format!("/{target}")))
+}
+
+/// The skeleton's type dropdown: "All types", "Creatures"; the type
+/// counted as `Other` (battles, kindred) is "Other types".
+pub(super) fn skeleton_type_label(kind: Option<CardType>) -> String {
+    match kind {
+        None => "All types".into(),
+        Some(CardType::Other) => "Other types (battles…)".into(),
+        Some(kind) => format!("{}s", kind.label()),
+    }
 }
 
 fn head(text: impl Into<SharedString>, width: Rems, colors: &theme::ThemeColors) -> Div {
@@ -84,15 +99,23 @@ impl SetOverview {
                     .items_start()
                     .gap_3()
                     .text_color(colors.text)
-                    .child(self.render_skeleton(&colors))
+                    .child(self.render_skeleton(&colors, cx))
                     .child(self.render_common_curves(&colors))
                     .child(self.render_archetypes(&colors)),
             )
             .child(self.render_lints(&colors, cx))
     }
 
-    fn render_skeleton(&self, colors: &theme::ThemeColors) -> Div {
+    fn render_skeleton(&self, colors: &theme::ThemeColors, cx: &mut Context<Self>) -> Div {
         let report = &self.report;
+        let (actual, targets) = match self.skeleton_type {
+            Some(kind) => {
+                let cards = self.cards_in_order().map(|(_, cached)| &cached.card);
+                let goal = report.targets.types[kind.index()];
+                (type_skeleton::counts(cards, kind), type_skeleton::targets(&report.skeleton_targets, kind, goal))
+            }
+            None => (report.skeleton, report.skeleton_targets),
+        };
         let header_row = div()
             .flex()
             .flex_row()
@@ -106,13 +129,61 @@ impl SetOverview {
                 .items_center()
                 .gap_1()
                 .child(row_label(*group, colors))
-                .children((0..4).map(|r| cell(report.skeleton[g][r], report.skeleton_targets[g][r], colors)))
+                .children((0..4).map(|r| cell(actual[g][r], targets[g][r], colors)))
         });
         let empty: usize = (0..8)
             .flat_map(|g| (0..4).map(move |r| (g, r)))
-            .map(|(g, r)| report.skeleton_targets[g][r].saturating_sub(report.skeleton[g][r]) as usize)
+            .map(|(g, r)| targets[g][r].saturating_sub(actual[g][r]) as usize)
             .sum();
-        stat_block(format!("SKELETON · {empty} EMPTY SLOTS"), colors).child(header_row).children(rows)
+        let title = match self.skeleton_type {
+            Some(kind) => format!("SKELETON · {}S · {empty} EMPTY SLOTS", kind.label().to_uppercase()),
+            None => format!("SKELETON · {empty} EMPTY SLOTS"),
+        };
+        let note = self.skeleton_type.map(|kind| {
+            let goal = report.targets.types[kind.index()];
+            let have: u32 = actual.iter().flatten().sum();
+            div().max_w(pt(370.)).text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(format!(
+                "{have} of {goal} {}s. Each cell's goal is the type's goal shared out by the cells' goals{}.",
+                kind.key(),
+                if kind == CardType::Land { ", in the Land row" } else { ", outside the Land row" }
+            ))
+        });
+        stat_block(title, colors).child(self.render_skeleton_type(cx)).child(header_row).children(rows).children(note)
+    }
+
+    /// "Type: All types ▾": the card type the skeleton shows.
+    fn render_skeleton_type(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let current = self.skeleton_type;
+        let label = format!("Type: {}", skeleton_type_label(current));
+        let this = cx.entity().downgrade();
+        Button::new("skeleton-type").label(label).outline().small().dropdown_caret(true).dropdown_menu(
+            move |menu, _, _| {
+                let pick = |kind: Option<CardType>| {
+                    let this = this.clone();
+                    move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+                        this.update(cx, |this, cx| this.set_skeleton_type(kind, cx)).ok();
+                    }
+                };
+                let mut menu =
+                    menu.item(dropdown::choice(skeleton_type_label(None), current.is_none()).on_click(pick(None)));
+                for kind in CardType::ALL {
+                    menu = menu.item(
+                        dropdown::choice(skeleton_type_label(Some(kind)), current == Some(kind))
+                            .on_click(pick(Some(kind))),
+                    );
+                }
+                menu
+            },
+        )
+    }
+
+    /// Shows `kind`'s cards in the skeleton, and keeps the choice.
+    fn set_skeleton_type(&mut self, kind: Option<CardType>, cx: &mut Context<Self>) {
+        if self.skeleton_type != kind {
+            self.skeleton_type = kind;
+            crate::workspace::save_skeleton_type(&self.project.read(cx).root, kind);
+            cx.notify();
+        }
     }
 
     fn render_common_curves(&self, colors: &theme::ThemeColors) -> Div {

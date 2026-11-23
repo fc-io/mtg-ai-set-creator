@@ -15,6 +15,7 @@ mod setup_link;
 #[cfg(test)]
 mod tests;
 mod text;
+mod tracked;
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -110,6 +111,8 @@ pub struct AgentPanel {
     _copied_task: Option<Task<()>>,
     /// The review list's print files whose TOML diff is shown.
     open_diffs: HashSet<String>,
+    /// The request the set page follows ([`tracked`]).
+    tracked: Option<tracked::Tracked>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -145,6 +148,7 @@ impl AgentPanel {
             copied: None,
             _copied_task: None,
             open_diffs: HashSet::new(),
+            tracked: None,
             _subscriptions: subscriptions,
         }
     }

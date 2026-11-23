@@ -170,6 +170,24 @@ impl Batch {
     }
 }
 
+impl Batch {
+    /// For the set page's progress strip: "Drawing art 3/12 ·
+    /// Counterspell…" while running, then the status bar's summary.
+    pub fn progress_line(&self) -> String {
+        match self.status_line().strip_prefix("Art ") {
+            Some(running) => format!("Drawing art {running}"),
+            None => self.status_line(),
+        }
+    }
+
+    /// How far it is, 0 to 1: the items done, failed or cancelled.
+    pub fn fraction(&self) -> f32 {
+        let counts = self.counts();
+        let ended = counts.done + counts.failed + counts.cancelled;
+        if self.items.is_empty() { 1. } else { ended as f32 / self.items.len() as f32 }
+    }
+}
+
 /// About how long `images` take at `seconds_each` with `parallel` at once.
 pub fn estimate(images: usize, seconds_each: u32, parallel: usize) -> Duration {
     let rounds = images.div_ceil(parallel.max(1)) as u64;

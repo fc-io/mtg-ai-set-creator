@@ -13,7 +13,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::goals::{goal_value, sum_note};
-use super::{OverviewEvent, SetOverview};
+use super::{OverviewEvent, ProgressAction, SetOverview};
 use crate::theme;
 
 pub(super) fn hex(rgb: u32) -> Hsla {
@@ -117,13 +117,19 @@ impl SetOverview {
     pub(super) fn render_header(&self, cx: &mut Context<Self>) -> Div {
         let colors = theme::colors(cx);
         let types = self.render_types(cx);
+        let (filling, drawing) = self.running(cx);
+        let progress = self.render_progress(cx);
+        let fill_label: SharedString = match self.skeleton_type {
+            Some(kind) => format!("✦ Fill skeleton gaps: {}", super::panels::skeleton_type_label(Some(kind))).into(),
+            None => "✦ Fill skeleton gaps".into(),
+        };
         let project = self.project.read(cx);
         let name = project.display_name();
         let code = project.set.code.clone();
         let goals = project.set.targets.clone().unwrap_or_default();
         let report = &self.report;
         let targets = &report.targets;
-        let button = |id: &'static str, label: &'static str| {
+        let button = |id: &'static str, label: SharedString| {
             div()
                 .id(id)
                 .px_2()
@@ -344,23 +350,38 @@ impl SetOverview {
                         )
                     })
                     .child(
-                        button("overview-edit-goals", "◎ Edit Goals")
+                        button("overview-edit-goals", "◎ Edit Goals".into())
                             .on_click(cx.listener(|this, _, _, cx| this.open_goals(cx))),
                     )
-                    .child(
-                        button("overview-fill-gaps", "✦ Fill skeleton gaps")
+                    .child(match filling {
+                        true => self.running_button(
+                            "overview-fill-gaps",
+                            "Asking the agent…",
+                            "Stop",
+                            ProgressAction::StopFill,
+                            cx,
+                        ),
+                        false => button("overview-fill-gaps", fill_label)
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::FillGaps))),
-                    )
-                    .child(
-                        button("overview-missing-art", "✦ Art for cards without art")
+                    })
+                    .child(match drawing {
+                        true => self.running_button(
+                            "overview-missing-art",
+                            "Drawing art…",
+                            "Cancel",
+                            ProgressAction::CancelArt,
+                            cx,
+                        ),
+                        false => button("overview-missing-art", "✦ Art for cards without art".into())
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::MissingArt))),
-                    )
+                    })
                     .child(div().flex_1())
                     .child(
-                        button("overview-edit-set", "Edit set.toml")
+                        button("overview-edit-set", "Edit set.toml".into())
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::EditSet))),
                     ),
             )
+            .children(progress)
             .child(
                 div()
                     .flex()

@@ -12,6 +12,7 @@ mod card_commands;
 mod export;
 mod file_delete;
 mod file_tree;
+mod fill_gaps;
 mod filters;
 mod folders;
 mod github;
@@ -79,7 +80,7 @@ pub use panes::*;
 pub use print_page::Print;
 pub use print_runs::{NewBoosters, NewPrintRun, OpenPrintRun};
 pub use sample::{NewSetFromSample, OpenSampleSet, ResetSampleSet};
-pub use session::{load_card_filter, save_card_filter};
+pub use session::{load_card_filter, load_skeleton_type, save_card_filter, save_skeleton_type};
 pub use settings::OpenSettings;
 pub use setup::{SetUpAi, SetUpGitHub};
 pub use switcher::{OpenRecentSet, SwitchSet, register_window};
@@ -259,6 +260,8 @@ pub struct Workspace {
     next_art_job: usize,
     /// "Generate Art for Cards Without Art…" ([`art_batch`]).
     batch: art_batch::BatchState,
+    /// "Fill skeleton gaps" and its progress ([`fill_gaps`]).
+    fill: fill_gaps::FillState,
     /// Syncing with GitHub and its dialog ([`sync_run`], [`github`]).
     sync: sync_run::SyncState,
     /// The downloadable sample set and its dialog ([`sample`]).
@@ -351,6 +354,7 @@ impl Workspace {
             art_jobs: Vec::new(),
             next_art_job: 0,
             batch: Default::default(),
+            fill: Default::default(),
             sync: Default::default(),
             sample: Default::default(),
             history: None,
@@ -581,7 +585,9 @@ impl Workspace {
     }
 
     fn new_overview(&mut self, window: &mut Window, cx: &mut Context<Self>) -> TabItem {
-        let overview = cx.new(|cx| SetOverview::new(self.project.clone(), self.filters.clone(), window, cx));
+        let workspace = cx.entity();
+        let overview =
+            cx.new(|cx| SetOverview::new(self.project.clone(), self.filters.clone(), &workspace, window, cx));
         self._subscriptions.push(cx.subscribe_in(&overview, window, |this, _, event: &OverviewEvent, window, cx| {
             match event {
                 OverviewEvent::Open(path) => this.open_path(path.clone(), window, cx),
@@ -592,34 +598,10 @@ impl Workspace {
                 OverviewEvent::FillGaps => this.fill_skeleton_gaps(window, cx),
                 OverviewEvent::MissingArt => this.open_missing_art(cx),
                 OverviewEvent::Goals(edit, resolved) => this.edit_goals(edit, resolved, window, cx),
+                OverviewEvent::Progress(action) => this.progress_action(*action, window, cx),
             }
         }));
         TabItem::Overview(overview)
-    }
-
-    /// Asks the agent for new cards for the set's biggest skeleton gaps.
-    fn fill_skeleton_gaps(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.write_all(cx);
-        let cards = SetOverview::read_cards(&self.root(cx));
-        let set = self.project.read(cx).set.clone();
-        let report = card::design::Report::of(&set, cards.iter().map(|(_, card)| card));
-        let gaps = report.gaps();
-        let missing: i64 = gaps.iter().map(|gap| gap.missing().max(0)).sum();
-        if missing == 0 {
-            self.notice = Some("The skeleton has no gaps".into());
-            cx.notify();
-            return;
-        }
-        let count = missing.clamp(1, 5);
-        // AI prompt: fill-gaps
-        let prompt = crate::agent::prompt::fill_gaps_request(
-            count,
-            &card::design::goals_summary(&report.targets),
-            &card::design::gap_summary(&gaps, 8),
-        );
-        self.right_open = true;
-        self.agent.update(cx, |agent, cx| agent.ask(&prompt, window, cx));
-        cx.notify();
     }
 
     fn toggle_expanded(&mut self, path: PathBuf, cx: &mut Context<Self>) {

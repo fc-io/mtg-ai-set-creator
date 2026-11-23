@@ -45,6 +45,10 @@ pub(super) struct Session {
     pub layout: Option<LayoutNode>,
     #[serde(default, skip_serializing_if = "Widths::is_default")]
     pub widths: Widths,
+    /// The card type the set overview's skeleton shows (`"creature"`, a
+    /// `[targets.types]` key); none for all types.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skeleton_type: Option<String>,
 }
 
 /// A pane's tabs: the first `pinned` are pinned; `read_only` lists those
@@ -74,6 +78,18 @@ pub fn load_card_filter(root: &Path) -> CardFilter {
 pub fn save_card_filter(root: &Path, filter: &CardFilter) {
     let mut session = Session::load(root);
     session.filter = filter.clone();
+    session.save(root);
+}
+
+/// The card type the overview's skeleton showed last time; none for all.
+pub fn load_skeleton_type(root: &Path) -> Option<card::stats::CardType> {
+    Session::load(root).skeleton_type.as_deref().and_then(card::stats::CardType::from_key)
+}
+
+/// Keeps the skeleton's card type, leaving the tabs as they are.
+pub fn save_skeleton_type(root: &Path, kind: Option<card::stats::CardType>) {
+    let mut session = Session::load(root);
+    session.skeleton_type = kind.map(|kind| kind.key().to_string());
     session.save(root);
 }
 
@@ -191,8 +207,8 @@ impl Workspace {
             .map(|rel| rel.to_string_lossy().replace('\\', "/"))
             .collect();
         expanded.sort();
-        // The filter is kept as it changes.
-        let Session { filter, .. } = Session::load(&root);
+        // The filter and the skeleton's type are kept as they change.
+        let Session { filter, skeleton_type, .. } = Session::load(&root);
         Session {
             active_pane: order.iter().position(|id| *id == self.active_pane).unwrap_or(0),
             layout: (order.len() > 1).then(|| self.center.to_layout(&order)),
@@ -200,6 +216,7 @@ impl Workspace {
             widths: self.widths,
             expanded: Some(expanded),
             filter,
+            skeleton_type,
             ..Default::default()
         }
     }
@@ -332,6 +349,30 @@ mod tests {
         session.save(dir.path());
         assert!(dir.path().join(".mtg/session.toml").is_file());
         assert_eq!(Session::load(dir.path()), session);
+    }
+
+    #[test]
+    fn keeps_the_skeletons_card_type_beside_the_tabs() {
+        use card::stats::CardType;
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        assert_eq!(super::load_skeleton_type(root), None);
+        Session {
+            panes: vec![PaneSession { tabs: vec!["set.toml".into()], ..Default::default() }],
+            ..Default::default()
+        }
+        .save(root);
+        super::save_skeleton_type(root, Some(CardType::Creature));
+        assert_eq!(super::load_skeleton_type(root), Some(CardType::Creature));
+        let text = std::fs::read_to_string(root.join(".mtg/session.toml")).unwrap();
+        assert!(text.contains("skeleton_type = \"creature\""), "{text}");
+        assert_eq!(Session::load(root).panes[0].tabs, ["set.toml"], "the tabs stay");
+        // An unknown type is all types; All writes nothing.
+        std::fs::write(root.join(".mtg/session.toml"), "skeleton_type = \"tribal\"\n").unwrap();
+        assert_eq!(super::load_skeleton_type(root), None);
+        super::save_skeleton_type(root, Some(CardType::Land));
+        super::save_skeleton_type(root, None);
+        assert!(!std::fs::read_to_string(root.join(".mtg/session.toml")).unwrap().contains("skeleton_type"));
     }
 
     #[test]

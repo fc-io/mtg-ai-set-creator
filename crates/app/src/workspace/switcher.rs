@@ -105,6 +105,7 @@ impl Workspace {
         let agent = self.agent.read(cx).is_busy();
         let art = self.running_art_jobs() - self.batch_jobs();
         let batch = self.stop_batch();
+        self.fill = Default::default();
         self.art_jobs.clear();
         let mut stopped = Vec::new();
         if agent {

@@ -203,12 +203,17 @@ pub fn missing_fields_request(filename: &str, card: &card::Card, missing: &[card
 }
 
 /// The overview's "✦ Fill skeleton gaps": `count` new cards for the
-/// biggest `gaps` against the `goals`. AI prompt: fill-gaps
-pub fn fill_gaps_request(count: i64, goals: &str, gaps: &str) -> String {
+/// biggest `gaps` against the `goals`, all of card type `kind` when the
+/// skeleton shows one. AI prompt: fill-gaps
+pub fn fill_gaps_request(count: i64, kind: Option<&str>, goals: &str, gaps: &str) -> String {
+    let (cards, only) = match kind {
+        Some(kind) => (format!("{kind} cards"), format!(" Every card must be a {kind}.")),
+        None => ("cards".to_string(), String::new()),
+    };
     format!(
-        "Fill skeleton gaps: propose {count} new cards for the biggest gaps between the set and its goals, as \
-         create_card actions. Fit the set's archetypes (tag each card's `archetype`), the colour pie and New World \
-         Order at common. The goals:\n{goals}\nThe biggest gaps:\n{gaps}"
+        "Fill skeleton gaps: propose {count} new {cards} for the biggest gaps between the set and its goals, as \
+         create_card actions.{only} Fit the set's archetypes (tag each card's `archetype`), the colour pie and New \
+         World Order at common. The goals:\n{goals}\nThe biggest gaps:\n{gaps}"
     )
 }
 

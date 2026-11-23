@@ -265,8 +265,8 @@ pub fn all() -> Vec<PromptDoc> {
             title: "Fill skeleton gaps",
             purpose: "The set overview's “✦ Fill skeleton gaps”: up to five new cards for the biggest gaps against the goals.",
             backend: "The agent backend, as a message with the request context.",
-            fixed: || prompt::fill_gaps_request(5, "<the goals>", "<the 8 biggest gaps>"),
-            dynamic: "How many cards (the cards missing, 1 to 5), the goals as counts and the 8 biggest gaps; then the request context.",
+            fixed: || prompt::fill_gaps_request(5, None, "<the goals>", "<the 8 biggest gaps>"),
+            dynamic: "How many cards (the cards missing, 1 to 5), the card type when the skeleton shows one (its gaps are then that type's per colour × rarity), the goals as counts and the 8 biggest gaps; then the request context.",
             current: None,
             example: |sample| {
                 let report =
@@ -275,6 +275,7 @@ pub fn all() -> Vec<PromptDoc> {
                 let count = gaps.iter().map(|gap| gap.missing().max(0)).sum::<i64>().clamp(1, 5);
                 let message = prompt::fill_gaps_request(
                     count,
+                    None,
                     &card::design::goals_summary(&report.targets),
                     &card::design::gap_summary(&gaps, 8),
                 );

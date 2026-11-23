@@ -17,6 +17,9 @@ mod goals_page;
 mod grid;
 mod header;
 mod panels;
+mod progress;
+
+pub use progress::ProgressAction;
 
 use crate::zoom::pt;
 use std::collections::{HashMap, HashSet};
@@ -50,6 +53,8 @@ pub enum OverviewEvent {
     MissingArt,
     /// Change the set's goals in `set.toml`; the goals as they are now.
     Goals(card::targets_edit::GoalEdit, Box<card::targets::Resolved>),
+    /// Stop, retry or look at a running action ([`progress`]).
+    Progress(ProgressAction),
 }
 
 /// A card as the overview keeps it: parsed, with its lints.
@@ -78,6 +83,11 @@ enum Load {
 
 pub struct SetOverview {
     project: Entity<Project>,
+    /// The workspace, whose running actions the heading shows ([`progress`]).
+    workspace: WeakEntity<crate::workspace::Workspace>,
+    /// The card type the skeleton shows; none for all
+    /// (`card::type_skeleton`), kept in `session.toml`.
+    pub(super) skeleton_type: Option<card::stats::CardType>,
     path: PathBuf,
     /// Every card file that parses, by path.
     cards: HashMap<PathBuf, Cached>,
@@ -118,6 +128,7 @@ impl SetOverview {
     pub fn new(
         project: Entity<Project>,
         filters: Entity<FilterState>,
+        workspace: &Entity<crate::workspace::Workspace>,
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -125,6 +136,8 @@ impl SetOverview {
         let path = root.join(TAB_FILE);
         let applied = filters.read(cx).with_search();
         let subscriptions = vec![
+            // A running action moved on.
+            cx.observe(workspace, |_, _, cx| cx.notify()),
             // `set.toml` changed: the targets may have.
             cx.observe(&project, |this: &mut Self, _, cx| this.rebuild(cx)),
             // A changed filter shows its cards.
@@ -137,8 +150,11 @@ impl SetOverview {
             }),
         ];
         let report = Report::of(&project.read(cx).set, std::iter::empty());
+        let skeleton_type = crate::workspace::load_skeleton_type(&root);
         let mut overview = Self {
             project,
+            workspace: workspace.downgrade(),
+            skeleton_type,
             path,
             cards: HashMap::new(),
             order: Vec::new(),
@@ -347,12 +363,13 @@ fn lint_badge(lints: &[Lint], colors: &theme::ThemeColors) -> Option<Div> {
 #[cfg(test)]
 mod tests {
     /// The overview's own drawing code, every file of it.
-    const SOURCES: [&str; 5] = [
+    const SOURCES: [&str; 6] = [
         include_str!("mod.rs"),
         include_str!("header.rs"),
         include_str!("panels.rs"),
         include_str!("grid.rs"),
         include_str!("goals.rs"),
+        include_str!("progress.rs"),
     ];
 
     #[test]
@@ -380,7 +397,11 @@ mod tests {
         let header = SOURCES[1];
         let at = |label: &str| header.find(label).unwrap_or_else(|| panic!("no {label}"));
         assert!(
-            at("Edit Goals") < at("Fill skeleton gaps") && at("Fill skeleton gaps") < at("Art for cards without art")
+            at("\"overview-edit-goals\"") < at("\"overview-fill-gaps\"")
+                && at("\"overview-fill-gaps\"") < at("\"overview-missing-art\"")
         );
+        for label in ["Edit Goals", "Fill skeleton gaps", "Art for cards without art"] {
+            at(label);
+        }
     }
 }

@@ -316,6 +316,21 @@ impl Render for Workspace {
             .relative()
             .key_context("Workspace")
             .track_focus(&self.focus_handle)
+            // The art batch's confirmation: Return generates, Escape cancels.
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if this.batch.confirm.is_none() {
+                    return;
+                }
+                match event.keystroke.key.as_str() {
+                    "enter" => this.start_missing_art(window, cx),
+                    "escape" => {
+                        this.batch.confirm = None;
+                        cx.notify();
+                    }
+                    _ => return,
+                }
+                cx.stop_propagation();
+            }))
             .on_action(cx.listener(Self::toggle_left_dock))
             .on_action(cx.listener(Self::toggle_right_dock))
             .on_action(cx.listener(Self::toggle_card_view))

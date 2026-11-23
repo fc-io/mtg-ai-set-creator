@@ -32,6 +32,11 @@ impl AgentBackend for StubBackend {
                 std::thread::sleep(std::time::Duration::from_secs(seconds));
                 return Ok(AgentReply::text(format!("Waited {seconds} seconds.")));
             }
+            // A moment's wait for "Fill skeleton gaps", so the set page's
+            // progress shows as it would with a real agent.
+            if request.message.starts_with("Fill skeleton gaps:") {
+                std::thread::sleep(std::time::Duration::from_millis(2500));
+            }
             Ok(answer(&request.context, &request.message))
         }
         .boxed()
