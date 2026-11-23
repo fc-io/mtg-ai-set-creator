@@ -101,25 +101,23 @@ impl AgentPanel {
                 0 => "Reviewed".to_string(),
                 n => format!("{n} change{} to review", if n == 1 { "" } else { "s" }),
             })
-            .when(pending > 1, |el| {
-                el.child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .gap_1()
-                        .child(
-                            button(("review-accept-all", ix), "✓ Accept all", true, cx)
-                                .on_click(cx.listener(move |this, _, window, cx| this.accept(ix, None, window, cx))),
-                        )
-                        .child(
-                            button(("review-reject-all", ix), "✕ Reject all", false, cx)
-                                .on_click(cx.listener(move |this, _, _, cx| this.reject(ix, None, cx))),
-                        ),
-                )
-            });
+            .when(pending > 1, |el| el.child(bulk_buttons(ix, "top", cx)));
         let items: Vec<_> =
             message.review.iter().enumerate().map(|(i, item)| self.render_item(ix, i, item, cx)).collect();
-        Some(div().flex().flex_col().gap_1p5().mt_1().w_full().child(header).children(items).into_any_element())
+        // A long list has them at its end too, where the reading stops.
+        let footer = (pending > 1).then(|| div().flex().flex_row().justify_end().child(bulk_buttons(ix, "bottom", cx)));
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .gap_1p5()
+                .mt_1()
+                .w_full()
+                .child(header)
+                .children(items)
+                .children(footer)
+                .into_any_element(),
+        )
     }
 
     fn render_item(&self, ix: usize, i: usize, item: &ReviewItem, cx: &mut Context<Self>) -> AnyElement {
@@ -206,6 +204,27 @@ impl AgentPanel {
             })
             .into_any_element()
     }
+}
+
+/// "✓ Accept all" and "✕ Reject all" for message `ix`'s review list, at
+/// `place` ("top" or "bottom") of it.
+fn bulk_buttons(ix: usize, place: &'static str, cx: &mut Context<AgentPanel>) -> Div {
+    let (accept, reject) = match place {
+        "top" => ("review-accept-all", "review-reject-all"),
+        _ => ("review-accept-all-bottom", "review-reject-all-bottom"),
+    };
+    div()
+        .flex()
+        .flex_row()
+        .gap_1()
+        .child(
+            button((accept, ix), "✓ Accept all", true, cx)
+                .on_click(cx.listener(move |this, _, window, cx| this.accept(ix, None, window, cx))),
+        )
+        .child(
+            button((reject, ix), "✕ Reject all", false, cx)
+                .on_click(cx.listener(move |this, _, _, cx| this.reject(ix, None, cx))),
+        )
 }
 
 /// One field: `field: before → after`, or a new card's `field: value`.
