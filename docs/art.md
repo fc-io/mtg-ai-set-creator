@@ -9,7 +9,11 @@ A card with no art at all gets version 1, `card art/<card>.png`.
 ## In the app
 
 The card sidebar's "Art versions" section has **Generate art** (one
-image) and **Generate 4**, with the backend in use named under them. On a
+image) and **Generate 4**, with the backend in use named under them, and
+the style menus: **Style ▾** (the face's `art_style`) and **Generate in
+style ▾** (one version in a style, this time only;
+[art-styles.md](art-styles.md)). A version drawn in a one-off style is a
+version only, never made the card's art. On a
 card with more faces that have art (a double-faced or split card), the
 **Face** switcher above it picks the face they work on; a double-faced
 card's follows the preview's Flip
@@ -88,23 +92,34 @@ its panel instead of a second batch.
 The placeholder backend's images are placeholders too (548 × 400), so a
 card given one still counts as without art.
 
+Set ▸ **Draw All Art in a Style…** runs the same batch over every card,
+in a style, writing new versions only ([art-styles.md](art-styles.md#draw-all-art-in-a-style)).
+
 ## The prompt
 
 `art::prompt::art_prompt` joins:
 
 1. the card's `art_prompt`, or without one its name, type line and
    flavor text;
-2. the set's `art_style` from `set.toml` (for example `art_style =
-   "Oil painting, dramatic light, muted palette"`), or a default Magic-art
-   style;
+2. the art style ([art-styles.md](art-styles.md#picking-a-style)): a
+   one-off choice, else the face's or card's `art_style`, else the set's
+   (`art_style = "classic-painterly"` in `set.toml`), else
+   `classic-painterly`; its `prompt`, then "Palette: …", "Mood: …" and
+   "Composition: …" from its notes. An `art_style` that isn't a style id
+   (`"Oil painting, dramatic light, muted palette"`, as older sets have)
+   is used as the style text itself;
 3. "Wide landscape composition" (or "Tall portrait" for an art window
    taller than wide), and an instruction to fill the image with one
    illustration with no text, letters, border, frame or card template,
-   since the renderer draws the frame.
+   since the renderer draws the frame;
+4. the style's avoid line, "Avoid: …".
 
-Help ▸ AI Prompts shows this prompt's fixed parts, the set's `art_style`
-and the default style, and the whole prompt for the open card, with the
-Codex backend's instructions ([agent.md](agent.md#the-ai-prompts-page)).
+The style's reference images go with the request to backends that take
+images (Codex, OpenAI; [art-styles.md](art-styles.md#reference-images)).
+
+Help ▸ AI Prompts shows this prompt's fixed parts, the set's style with
+its parts and the default style, and the whole prompt for the open card,
+with the Codex backend's instructions ([agent.md](agent.md#the-ai-prompts-page)).
 
 The image's shape follows the art window of the card's layout
 (`card_render::Layout::for_card`): 632 × 468 (about 4:3) for M15 cards and
@@ -183,7 +198,9 @@ draws only those three shapes, 1536 × 1024 for landscape.
 `thread.started` with the thread's id, a short message and
 `turn.completed`. Codex saves the image as
 `$CODEX_HOME/generated_images/<thread id>/exec-<id>.png` (`~/.codex`
-without `CODEX_HOME`), with `--ephemeral` too. The backend reads it from
+without `CODEX_HOME`), with `--ephemeral` too. A style's reference
+images go as `--image=<file>` right after `exec`, with a sentence before
+the prompt saying they show the style only. The backend reads it from
 there, removes the folder, crops it to the art window's shape around the
 centre (cover fit: 1536 × 1024 becomes 1383 × 1024 for M15), scales it up
 only if it is under 936 px tall (twice the 468 px window), and returns a
@@ -237,8 +254,10 @@ pub trait ArtBackend: Send + Sync + 'static {
 }
 ```
 
-`ArtRequest` holds the prompt, the aspect (width / height), `n`, and the
-card's name and frame. `generate` runs on the background executor;
+`ArtRequest` holds the prompt, the aspect (width / height), `n`, the
+card's name and frame, and the style's reference images (override
+`takes_references` to return `true` if the backend shows them to the
+model). `generate` runs on the background executor;
 dropping the future must cancel the work (`art::process::run` kills its
 process on drop). Return PNG bytes; the workspace writes them
 (`workspace/art_jobs.rs`). Then add it to `choose_backend`.

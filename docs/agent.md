@@ -321,6 +321,13 @@ lines`), and Undo takes them back ([lore.md](lore.md#the-agent-and-lore)).
 `set_fields` writes a JSON array of strings as a TOML array (a card's
 `lore`, `archetype`).
 
+`create_art_style` writes a new art style file, `art styles/<id>.toml`
+(`agent::art_style`: the id must be new and only lowercase letters,
+digits and dashes; nothing outside the folder), as a review item; the
+request lists every style's id and one line and the set's default, so
+the agent sets `art_style` on cards with `set_fields`
+([art-styles.md](art-styles.md#the-agent)).
+
 `generate_art` asks the art backend for 1 to 4 new versions of an
 existing card's art (at most 8 images per reply, `MAX_ART_IMAGES`); see
 `docs/art.md`.
@@ -418,8 +425,9 @@ Settings ▸ Agent and Settings ▸ Art) opens a read-only tab with every
 prompt the app sends to an AI: the agent system prompt and request
 context, the print runs and boosters digest, Suggest a field and Suggest missing fields, the card quick
 actions, the balance check verdict, Fill skeleton gaps, the lore actions,
-the art prompt ([art.md](art.md#the-prompt)) with the set's `art_style`
-and the default style, the Codex art instructions, the art batch's
+the art prompt ([art.md](art.md#the-prompt)) with the set's art style and
+its parts and the default style, "Write an Art Style from the Lore" (with
+the lore actions), the Codex art instructions, the art batch's
 "write missing art prompts" request and the GitHub AI merge. Each section
 says what the prompt is for, which backend gets it and what is added at
 request time, shows the fixed text (selectable, with Copy), and "Show

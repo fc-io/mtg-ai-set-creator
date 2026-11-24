@@ -1,0 +1,188 @@
+# Art styles
+
+An art style is the look generated art is drawn in: its medium,
+technique, lighting, palette, composition, mood and era. Each style is a
+TOML file in the set's `art styles/` folder; the file's name without
+`.toml` is the style's id. The set picks its default in `set.toml`, and a
+card or face can pick another. The prompt an art backend gets is built
+from the style ([art.md](art.md#the-prompt)).
+
+## The folder
+
+```text
+art styles/
+├── README.md               what the folder is
+├── classic-painterly.toml  one file per style
+├── mirrodin.toml
+├── …
+└── references/             optional images that show a style's look
+```
+
+- **Built-in styles** are part of the app (`crates/card/art-styles-default/`),
+  as the default card template is ([templates.md](templates.md)). New
+  sets get a copy of each and the README: File ▸ New Set… and
+  `mtg-ai-set-creator init`.
+- **A set's file overrides the built-in** of the same id. A built-in
+  whose file is missing is used as it is, and a file that doesn't parse is
+  skipped (the Art Styles tab marks it "error") in favour of the
+  built-in.
+- **Existing sets**: Set ▸ Copy Default Art Styles into Set (or the Art
+  Styles tab's button) copies in what's missing. It never overwrites a
+  file, so it also brings back a style you deleted.
+- **Your own styles**: any other `.toml` file in the folder.
+
+The code is `card::art_styles` (the model, resolution, copying, path
+checks; tested there) and `crates/app/src/art/prompt.rs` (the prompt).
+
+## A style file
+
+```toml
+name = "Mirrodin"
+description = "The metal plane: chrome and brass landscapes under five coloured suns."
+prompt = """
+The metal plane of Mirrodin. Everything is metal: … Crisp painterly rendering with \
+strong specular highlights and environment reflections."""
+avoid = "Organic soft vegetation, cloudy grey skies with one sun, …"
+palette = "Polished silver, brass, copper and verdigris, …"
+mood = "Wondrous, gleaming and strange, with an undercurrent of menace."
+composition = "Wide vistas with reflective ground planes; …"
+references = ["references/mirrodin-sky.jpg"]
+```
+
+| Field | |
+| --- | --- |
+| `name` | Shown in menus and on the Art Styles tab |
+| `description` | One line, for menus and the agent |
+| `prompt` | The style itself (required) |
+| `avoid` | What the picture must not have; ends the prompt as "Avoid: …" |
+| `palette`, `mood`, `composition` | Optional notes, added after the prompt as "Palette: …", "Mood: …", "Composition: …" |
+| `references` | Optional images, relative to `art styles/` (`references/x.jpg`) |
+
+Unknown fields are kept. The Art Styles tab's Edit TOML opens the file in
+a text tab; it saves itself like every file and the app follows it live.
+
+## Picking a style
+
+1. A one-off choice for one generation: the card sidebar's **Generate in
+   style ▾**, the Art Styles tab's **Draw a test image**, **Draw all art
+   in a style…**, and `generate-art … --style <id>`.
+2. The face's `art_style` (in its `[[faces]]` table), else the card's
+   `art_style` ([card-format.md](card-format.md)): the card sidebar's
+   **Style ▾** in the Art versions section sets it for the face the
+   sidebar is on (Set default removes the line).
+3. The set's `art_style` in `set.toml` ([set-format.md](set-format.md)).
+4. Nothing anywhere: `classic-painterly`.
+
+Text that isn't a style id is used as the style itself, as sets made
+before styles were files wrote it (`art_style = "Oil painting, muted
+palette"`): it is the style text, with no avoid line.
+
+## The Art Styles tab
+
+Set ▸ Art Styles… (also in the command palette) lists every style:
+general ones, those inspired by Magic's planes, then the set's own, with
+"default" on the set's default, "edited" on a built-in the set has
+changed and "error" on a file that doesn't load. The selected style shows
+its fields and reference images, and:
+
+- **Use as set default** writes `art_style = "<id>"` into `set.toml`
+  (a set whose `art_style` was text is told the old text, to keep it).
+- **Edit TOML** opens the style's file; a built-in with no file in the set
+  is written there first.
+- **Duplicate** and **New style** write a new file (`<name>-2.toml` if the
+  id is taken) and open it.
+- **Reset to built-in** (edited built-ins only) writes the built-in back.
+- **Draw a test image of <card>** draws one version of the open card's
+  art in the style. It arrives in the card's Art versions as a new
+  version and is not shown or printed until you pick it.
+- **Draw all art in this style…** opens the style batch below.
+- **Write one from the lore (Agent)**: as Set ▸ Write an Art Style from
+  the Lore (Agent), below.
+
+## Draw all art in a style
+
+Set ▸ Draw All Art in a Style… (or the tab's button) is the art batch
+([art.md](art.md#art-for-every-card-without-art)) over every card face
+that wants art of its own, with art or without (cards with a
+`card_image` are left out; when the card filter hides cards, only those it
+shows). The confirmation has a **Style ▾** (the set's default to start
+with), the count, the backend, the time estimate and how many draw at
+once. Each image is written as the card's next version only: no card's
+shown or printed art changes, so afterwards you choose card by card in
+the sidebar's Art versions. Progress, Cancel all and Retry failed are the
+batch's.
+
+## Reference images
+
+Put images in `art styles/references/` and list them in `references`.
+Backends that take images are shown them, with a note that they are
+style references only (match the medium, technique, palette and lighting,
+not the subject):
+
+- **Codex**: `codex exec --image <file>` for each.
+- **OpenAI**: `POST /v1/images/edits` with the images as `image[]`
+  instead of `/v1/images/generations`.
+- **fal.ai, mflux, placeholder**: draw from the prompt alone; the Art
+  Styles tab says so under the references.
+
+Missing files are left out (the tab shows them in red). Never add
+copyrighted card art as a reference to a set you share.
+
+## The agent
+
+The agent's request lists every style's id and one line, and the set's
+default ([agent.md](agent.md)), so it can set `art_style` on cards
+("make the legendary dragons ukiyo-e" is a `set_fields` per card). Its
+`create_art_style` action writes a new style file:
+
+```json
+{"type": "create_art_style", "id": "glass-coast", "name": "Glass Coast",
+ "description": "…", "prompt": "…", "avoid": "…", "palette": "…", "mood": "…", "composition": "…"}
+```
+
+The id must be new (no set file and no built-in has it) and valid
+(lowercase letters, digits and dashes); the file goes only in
+`art styles/<id>.toml`. It shows in the review list like the agent's
+other changes. Set ▸ Write an Art Style from the Lore (Agent) asks for
+one from the set's lore and cards.
+
+## The built-in styles
+
+General:
+
+| Id | Name |
+| --- | --- |
+| `classic-painterly` | Classic MTG painterly (the default) |
+| `watercolour` | Watercolour |
+| `ukiyo-e` | Ink and wash / ukiyo-e woodblock |
+| `retro-90s` | Retro 90s fantasy (gouache and oil on board) |
+| `comic` | Comic / graphic novel |
+| `anime` | Anime |
+| `pixel-art` | Pixel art |
+| `stained-glass` | Stained glass |
+| `noir` | Noir |
+| `storybook` | Storybook |
+
+Inspired by Magic's planes and blocks (the world's look, not specific
+cards):
+
+| Id | Name |
+| --- | --- |
+| `stasis-era` | Stasis era (Alpha to Legends): the original 1993–94 sets' look, where Stasis appeared — loose traditional media, many hands, muted palettes, classical fantasy illustration |
+| `tempest` | Tempest (Rath): flowstone, biomechanical, eerie greens and purples |
+| `mirrodin` | Mirrodin: chrome and brass, five suns, geometric metal flora |
+| `time-spiral` | Time Spiral: time rifts, sepia nostalgia and eerie light |
+| `lorwyn` | Lorwyn: idyllic eternal summer, golden light |
+| `shadowmoor` | Shadowmoor: Lorwyn's dark twisted mirror |
+| `kamigawa` | Kamigawa: spirit world, Edo-period aesthetics |
+| `innistrad` | Innistrad: gothic horror |
+| `zendikar` | Zendikar: adventure, floating hedrons |
+| `ravnica` | Ravnica: the dense guild city |
+| `theros` | Theros: Greek myth, pottery and constellation motifs |
+| `amonkhet` | Amonkhet: Egyptian-inspired desert and monuments |
+| `new-phyrexia` | New Phyrexia: compleated horror |
+| `bloomburrow` | Bloomburrow: storybook woodland animals |
+
+Every built-in has a detailed prompt, palette, mood, composition and
+avoid line, written in our own words: none names a living artist or a
+specific artwork.

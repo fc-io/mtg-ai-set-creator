@@ -6,6 +6,17 @@ note what's left of it.
 
 ## Now
 
+- Art styles: built (`docs/art-styles.md`): `art styles/<id>.toml` files
+  with 24 detailed built-ins copied into new sets (and Set ▸ Copy Default
+  Art Styles into Set), `set.toml`'s `art_style` as an id (text still
+  works), per-card and per-face `art_style` from the sidebar's Style ▾,
+  Generate in style ▾, the Art Styles tab, Draw All Art in a Style… (new
+  versions only), reference images for Codex and OpenAI, the agent's
+  `create_art_style` and Write an Art Style from the Lore. Fredrik to
+  try. Left: the tab edits a style as TOML (no form yet); fal.ai and
+  mflux ignore reference images; the style batch's confirmation can't
+  pick cards beyond the card filter.
+
 - Progress for the set page's actions and the skeleton's type filter:
   built (`docs/features.md`, "Set overview"). Fill skeleton gaps and Art
   for cards without art turn into a spinner and Stop / Cancel while they

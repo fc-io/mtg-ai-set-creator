@@ -48,6 +48,9 @@ Installing and running: the [README](../README.md).
   CLI, stub) and the action protocol
 - [art.md](art.md): generated art: the prompt, backends (OpenAI, fal.ai,
   Codex, mflux, placeholder) and API keys
+- [art-styles.md](art-styles.md): art styles: the `art styles/` folder,
+  the style file format, the built-in styles, per-card overrides,
+  reference images, the Art Styles tab and drawing all art in a style
 
 ## Inside
 

@@ -146,7 +146,7 @@ The `run` and `pickorder` subcommands of earlier versions are gone.
 ## `generate-art`
 
 ```bash
-[MTG_ART=codex] mtg-ai-set-creator generate-art <set-dir> <card.toml> [n] [--face <n>]
+[MTG_ART=codex] mtg-ai-set-creator generate-art <set-dir> <card.toml> [n] [--face <n>] [--style <id>]
 [MTG_ART=codex] mtg-ai-set-creator generate-art <set-dir> --missing [--dry-run] [--parallel N]
 ```
 

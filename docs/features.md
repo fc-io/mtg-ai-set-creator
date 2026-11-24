@@ -205,6 +205,17 @@ every subcommand in [cli.md](cli.md).
   model: OpenAI or fal.ai with an API key, the signed-in Codex CLI (no API
   key: ChatGPT's image generation, about 25 s an image), local mflux, or
   placeholder gradients ([art.md](art.md)).
+- **Art styles** ([art-styles.md](art-styles.md)): one TOML file per
+  style in `art styles/` (24 built in: classic painterly, watercolour,
+  ukiyo-e, retro 90s, comic, anime, pixel art, stained glass, noir,
+  storybook and 14 after Magic's planes, from Alpha-era to Bloomburrow),
+  copied into new sets and overridable per set. `set.toml`'s
+  `art_style` picks the default; the sidebar's **Style ▾** sets a card's
+  or face's, **Generate in style ▾** draws one version in a style. Set ▸
+  Art Styles… lists them (edited ones marked), picks the default, edits,
+  duplicates and resets them, draws a test image; Set ▸ Draw All Art in
+  a Style… draws a new version of every card's art in one, never
+  replacing the art shown; the agent can write one from the lore.
 - **Generate Art for Cards Without Art…** (Set menu, set overview,
   command palette) draws one image for every card or face with no real
   art, after a confirmation with the count, backend, estimate and

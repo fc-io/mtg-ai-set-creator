@@ -7,7 +7,8 @@ panel); its Edit Goals button opens the **Goals page**, where you base
 the goals on another set ("Goals based on") and edit each one; the agent
 sees the
 biggest gaps in its prompt. Everything here is optional; unknown fields
-are kept.
+are kept. (`art_style`, the set's default art style, is in
+[art-styles.md](art-styles.md#picking-a-style).)
 
 ```toml
 name = "Sample Set"

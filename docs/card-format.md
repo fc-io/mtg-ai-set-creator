@@ -50,7 +50,7 @@ name = "Sample Set"
 code = "SMP"            # on the collector line
 description = "Classic cards to try the editor on."
 symbol = "symbol.svg"   # the set symbol, an SVG in the folder; left out, a cut gem
-art_style = "Oil painting, dramatic light, muted palette"  # added to every card's art_prompt for generated art
+art_style = "classic-painterly"  # the default art style for generated art: an id in art styles/ (docs/art-styles.md), or the style as text
 ```
 
 All fields are optional; unknown fields are kept. A set can also have
@@ -89,6 +89,7 @@ toughness = "4"
 | `printed_art` | — | The art versions printed, by number: `[1, 3]`. A card's copies cycle through them in the PDF and the print preview (4 copies: v1, v3, v1, v3). Left out, only the art shown is printed. |
 | `card_image` | The whole card | A finished card image (a scan, an MSE or Card Conjurer export), relative to the project folder. When set, the renderer shows it scaled to the card's size (744 × 1039, rounded corners) instead of drawing a frame, and exports it as the card; use it for frames we don't draw (showcase frames, flip cards). `art` stays the art window's picture. A missing file falls back to the drawn card. See `docs/card-rendering.md`. |
 | `art_prompt` | — | What an image generator should draw for `art`. |
+| `art_style` | — | The art style its generated art is drawn in: an id in `art styles/` (`"ukiyo-e"`); left out, the set's. In a `[[faces]]` table, that face's (left out, the card's). Set by the sidebar's Style ▾ ([art-styles.md](art-styles.md)). |
 | `artist` | Bottom line | `Illus. <artist>`. |
 | `rules_text` | Text box | One paragraph per line. Symbols in braces (`{T}: Add {G}.`) render as mana symbols. A paragraph starting with a loyalty cost (`+2:`, `−1:`, `0:`) gets a loyalty badge. A paragraph in parentheses is reminder text, in italics. |
 | `flavor_text` | Text box, italic | Under a rule, after the rules text. A last line starting with a dash (`—Name`; `-` and `–` become `—`) is the attribution, right-aligned. |
@@ -119,7 +120,7 @@ double-faced card, the left half of a split card, the creature of an
 adventure) and the others in `[[faces]]` tables at the end of the file,
 each with its own `name`, `mana_cost`, `color`, `type_line`,
 `rules_text`, `flavor_text`, `power`/`toughness`, `loyalty`, `defense`,
-`art`, `printed_art`, `art_prompt` and `artist`, and its own part
+`art`, `printed_art`, `art_prompt`, `art_style` and `artist`, and its own part
 override versions in a `[faces.parts]` table under it. The card's
 rarity, border, set symbol, collector number, artist and archetypes are
 shared. Unknown fields in a face are kept, as at the top level. The
