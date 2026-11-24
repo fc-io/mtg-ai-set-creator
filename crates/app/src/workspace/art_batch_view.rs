@@ -1,4 +1,5 @@
-//! Draws "Generate Art for Cards Without Art…" ([`super::art_batch`]): the
+//! Draws "Generate Art for Cards Without Art…" and "Draw All Art in a
+//! Style…" ([`super::art_batch`]): the
 //! confirmation over the window, the progress in the status bar, and the
 //! batch's panel above the status bar.
 
@@ -14,6 +15,44 @@ use crate::theme;
 const LISTED: usize = 8;
 
 impl Workspace {
+    /// A style batch's "Style ▾": the style its images are drawn in.
+    fn render_style_picker(&self, current: &str, cx: &mut Context<Self>) -> AnyElement {
+        use gpui_kit::component::Sizable as _;
+        use gpui_kit::component::button::Button;
+        use gpui_kit::component::menu::DropdownMenu as _;
+        let root = self.root(cx);
+        let styles: Vec<(String, String)> = card::art_styles::list(&root)
+            .into_iter()
+            .map(|entry| (entry.id.clone(), entry.label().to_string()))
+            .collect();
+        let label = styles.iter().find(|(id, _)| id == current).map_or(current.to_string(), |(_, name)| name.clone());
+        let current = current.to_string();
+        let this = cx.entity().downgrade();
+        div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap_2()
+            .child("Style:")
+            .child(Button::new("batch-style").label(label).outline().small().dropdown_caret(true).dropdown_menu(
+                move |menu, _, _| {
+                    styles.iter().fold(menu, |menu, (id, name)| {
+                        let (this, id) = (this.clone(), id.clone());
+                        menu.item(crate::dropdown::choice(name.clone(), id == current).on_click(move |_, _, cx| {
+                            this.update(cx, |this, cx| {
+                                if let Some(confirm) = &mut this.batch.confirm {
+                                    confirm.style = Some(id.clone());
+                                }
+                                cx.notify();
+                            })
+                            .ok();
+                        }))
+                    })
+                },
+            ))
+            .into_any_element()
+    }
+
     pub(super) fn render_batch_confirm(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
         let confirm = self.batch.confirm.as_ref()?;
         let colors = theme::colors(cx);
@@ -47,6 +86,7 @@ impl Workspace {
         if count > LISTED {
             names.push(format!("and {} more", count - LISTED));
         }
+        let style_picker = confirm.style.clone().map(|style| self.render_style_picker(&style, cx));
         let choice = |id: &'static str, choice: PromptChoice, label: String| {
             let on = confirm.prompts == choice;
             div()
@@ -88,73 +128,90 @@ impl Workspace {
                 }))
         };
 
+        let style = confirm.style.clone();
+        let filtered_out = confirm.filtered_out;
+        let title = if style.is_some() { "Draw All Art in a Style" } else { "Generate Art for Cards Without Art" };
+        let plural = if count == 1 { "" } else { "s" };
+        let intro = match &style {
+            Some(_) if filtered_out > 0 => {
+                format!(
+                    "{count} card{plural} (faces with art of their own) the card filter shows; {filtered_out} hidden:"
+                )
+            }
+            Some(_) => format!("{count} card{plural} (faces with art of their own):"),
+            None => format!("{count} card{plural} without art (none, or only placeholder art):"),
+        };
         let body = div()
             .flex()
             .flex_col()
             .gap_3()
             .p_4()
-            .child(
-                div().text_size(px(16.)).font_weight(FontWeight::SEMIBOLD).child("Generate Art for Cards Without Art"),
-            )
+            .child(div().text_size(px(16.)).font_weight(FontWeight::SEMIBOLD).child(title))
+            .children(style_picker)
             .when(count == 0, |el| {
-                el.child(muted("Every card has art: none is left with only placeholder art or none at all.".into()))
+                el.child(muted(if style.is_some() {
+                    "No cards to draw: none wants art, or the card filter hides them all.".into()
+                } else {
+                    "Every card has art: none is left with only placeholder art or none at all.".into()
+                }))
             })
             .when(count > 0, |el| {
-                el.child(div().child(format!(
-                    "{count} card{} without art (none, or only placeholder art):",
-                    if count == 1 { "" } else { "s" }
-                )))
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .pl_3()
-                        .text_color(colors.text_muted)
-                        .children(names.into_iter().map(|name| div().child(format!("· {name}")))),
-                )
-                .child(muted(format!("One image each with {}.", self.art_backend.name())))
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap_2()
-                        .text_color(colors.text_muted)
-                        .child("At once:")
-                        .child(step("batch-fewer", "−", -1))
-                        .child(div().text_color(colors.text).child(confirm.parallel.to_string()))
-                        .child(step("batch-more", "+", 1))
-                        .child(format!(
-                            "· {images} image{}, {estimate} (≈{seconds} s an image)",
-                            if images == 1 { "" } else { "s" }
-                        )),
-                )
-                .when(without_prompt > 0, |el| {
-                    el.child(div().child(format!(
-                        "{without_prompt} of them ha{} no art_prompt:",
-                        if without_prompt == 1 { "s" } else { "ve" }
-                    )))
+                el.child(div().child(intro))
                     .child(
                         div()
                             .flex()
                             .flex_col()
-                            .child(choice(
-                                "batch-prompts-agent",
-                                PromptChoice::Agent,
-                                "Ask the agent to write them first, in one request (recommended)".into(),
-                            ))
-                            .child(choice(
-                                "batch-prompts-card",
-                                PromptChoice::FromCard,
-                                "Draw from the name, type line and flavor text".into(),
-                            ))
-                            .child(choice("batch-prompts-skip", PromptChoice::Skip, "Skip them".into())),
+                            .pl_3()
+                            .text_color(colors.text_muted)
+                            .children(names.into_iter().map(|name| div().child(format!("· {name}")))),
                     )
-                })
-                .child(muted(
-                    "Each image is a new version, the card's art (shown and printed), and one step in the history."
-                        .into(),
-                ))
+                    .child(muted(format!("One image each with {}.", self.art_backend.name())))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap_2()
+                            .text_color(colors.text_muted)
+                            .child("At once:")
+                            .child(step("batch-fewer", "−", -1))
+                            .child(div().text_color(colors.text).child(confirm.parallel.to_string()))
+                            .child(step("batch-more", "+", 1))
+                            .child(format!(
+                                "· {images} image{}, {estimate} (≈{seconds} s an image)",
+                                if images == 1 { "" } else { "s" }
+                            )),
+                    )
+                    .when(without_prompt > 0, |el| {
+                        el.child(div().child(format!(
+                            "{without_prompt} of them ha{} no art_prompt:",
+                            if without_prompt == 1 { "s" } else { "ve" }
+                        )))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .child(choice(
+                                    "batch-prompts-agent",
+                                    PromptChoice::Agent,
+                                    "Ask the agent to write them first, in one request (recommended)".into(),
+                                ))
+                                .child(choice(
+                                    "batch-prompts-card",
+                                    PromptChoice::FromCard,
+                                    "Draw from the name, type line and flavor text".into(),
+                                ))
+                                .child(choice("batch-prompts-skip", PromptChoice::Skip, "Skip them".into())),
+                        )
+                    })
+                    .child(muted(if style.is_some() {
+                        "Each image is a new version only: every card keeps the art it shows and prints; pick a new \
+                     version in the card's Art versions. One step in the history each."
+                            .into()
+                    } else {
+                        "Each image is a new version, the card's art (shown and printed), and one step in the history."
+                            .into()
+                    }))
             });
         let buttons = div()
             .flex()
@@ -321,11 +378,10 @@ impl Workspace {
                         .py_2()
                         .border_b_1()
                         .border_color(colors.border_variant)
-                        .child(div().flex_1().font_weight(FontWeight::SEMIBOLD).child(format!(
-                            "Art for cards without art · {} of {}",
-                            counts.done,
-                            run.batch.items.len()
-                        )))
+                        .child(div().flex_1().font_weight(FontWeight::SEMIBOLD).child(match &run.style {
+                            Some(style) => format!("All art in {style} · {} of {}", counts.done, run.batch.items.len()),
+                            None => format!("Art for cards without art · {} of {}", counts.done, run.batch.items.len()),
+                        }))
                         .when(!finished, |el| {
                             el.child(
                                 button("batch-cancel-all", "Cancel all".into())

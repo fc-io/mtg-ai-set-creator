@@ -1,0 +1,121 @@
+//! Art styles in the workspace (`docs/art-styles.md`): the Art Styles tab
+//! ([`crate::art_styles_view`], Set ▸ Art Styles…), Set ▸ Copy Default
+//! Art Styles into Set, the test image and "Draw All Art in a Style…"
+//! the tab asks for, and the style menus' list
+//! ([`crate::card_tab::ArtStyleChoices`]), read again when `art styles/`
+//! or `set.toml` changes.
+
+use gpui_kit::*;
+
+use super::*;
+use crate::art_styles_view::{ArtStylesEvent, ArtStylesView};
+use crate::card_tab::ArtStyleChoices;
+
+actions!(workspace, [OpenArtStyles, CopyDefaultArtStyles, WriteArtStyleFromLore]);
+
+impl Workspace {
+    /// Shows the Art Styles tab, opening it if it isn't open.
+    pub(super) fn open_art_styles(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let card = self.style_card(cx);
+        let open = self.all_items().find_map(|tab| match tab {
+            TabItem::ArtStyles(view) => Some(view.clone()),
+            _ => None,
+        });
+        if let Some(view) = open {
+            view.update(cx, |view, cx| view.set_card(card, cx));
+            self.show_existing(|tab, _| matches!(tab, TabItem::ArtStyles(_)), window, cx);
+            return;
+        }
+        let item = self.new_art_styles(window, cx);
+        self.add_tab(item, window, cx);
+    }
+
+    pub(super) fn new_art_styles(&mut self, window: &mut Window, cx: &mut Context<Self>) -> TabItem {
+        let root = self.root(cx);
+        let card = self.style_card(cx);
+        let takes = self.art_backend.takes_references();
+        let view = cx.new(|_| ArtStylesView::new(&root, card, takes));
+        self._subscriptions.push(cx.subscribe_in(&view, window, |this, view, event: &ArtStylesEvent, window, cx| {
+            match event {
+                ArtStylesEvent::Open(path) => this.open_path(path.clone(), window, cx),
+                ArtStylesEvent::CopyDefaults => this.copy_default_art_styles(cx),
+                ArtStylesEvent::DrawAll(style) => this.open_style_batch(Some(style.clone()), cx),
+                ArtStylesEvent::WriteFromLore => this.write_art_style_from_lore(window, cx),
+                ArtStylesEvent::DrawTest(style) => {
+                    let card = this.style_card(cx).or_else(|| view.read(cx).card());
+                    this.draw_style_test(card, style, window, cx);
+                }
+            }
+        }));
+        TabItem::ArtStyles(view)
+    }
+
+    /// The card a test image is for: the active card tab's, else the
+    /// first card tab's.
+    fn style_card(&self, cx: &App) -> Option<PathBuf> {
+        let is_card = |path: &std::path::Path| card::project::is_card_file(path);
+        let active = self.active_card_tab().map(|tab| tab.read(cx).path().to_path_buf()).filter(|p| is_card(p));
+        active.or_else(|| {
+            self.all_items().find_map(|tab| match tab {
+                TabItem::Card(tab) => Some(tab.read(cx).path().to_path_buf()).filter(|p| is_card(p)),
+                _ => None,
+            })
+        })
+    }
+
+    /// One version of `card`'s art in `style`, kept as a version only.
+    fn draw_style_test(&mut self, card: Option<PathBuf>, style: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(card) = card else {
+            self.notice = Some("Open a card to draw a test image".into());
+            cx.notify();
+            return;
+        };
+        let options = super::art_jobs::ArtOptions { style: Some(style.to_string()), keep_art: true };
+        self.notice = Some(match self.generate_face_art_with(&card, 0, 1, options, window, cx) {
+            Ok(_) => format!(
+                "Drawing {} in {style}: it arrives as a new art version, not shown",
+                card.file_stem().unwrap_or_default().to_string_lossy()
+            )
+            .into(),
+            Err(err) => format!("{err:#}").into(),
+        });
+        cx.notify();
+    }
+
+    /// Asks the agent for a new style from the set's lore and cards (a
+    /// `create_art_style` action, through the review list).
+    pub(super) fn write_art_style_from_lore(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // AI prompt: lore-actions
+        self.ask_lore(crate::agent::art_style::FROM_LORE_PROMPT, window, cx);
+    }
+
+    /// Copies the built-in styles into `art styles/`, never over a file.
+    pub(super) fn copy_default_art_styles(&mut self, cx: &mut Context<Self>) {
+        let root = self.root(cx);
+        self.notice = Some(match card::art_styles::copy_default(&root) {
+            Ok(written) if written.is_empty() => "art styles/ already has every built-in style".into(),
+            Ok(written) => format!("Copied {} files of the built-in art styles into art styles/", written.len()).into(),
+            Err(err) => format!("Couldn't copy the art styles: {err}").into(),
+        });
+        self.refresh_entries_from(cx);
+        cx.notify();
+    }
+
+    /// Reads the style menus' list again.
+    pub(super) fn refresh_art_style_choices(&self, cx: &mut Context<Self>) {
+        let root = self.root(cx);
+        cx.set_global(ArtStyleChoices::read(&root));
+        for tab in self.all_items() {
+            if let TabItem::Card(tab) = tab {
+                tab.update(cx, |_, cx| cx.notify());
+            }
+        }
+    }
+
+    /// Whether `paths` touch the styles: `art styles/` or `set.toml`.
+    pub(super) fn styles_changed(&self, paths: &HashSet<PathBuf>, cx: &App) -> bool {
+        let root = self.root(cx);
+        let dir = card::folders::art_styles_dir(&root);
+        paths.iter().any(|path| path.starts_with(&dir) || *path == root.join(files::SET_FILE))
+    }
+}

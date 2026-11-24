@@ -98,6 +98,9 @@ impl Workspace {
                 cx.notify();
             });
         }
+        if self.styles_changed(&paths, cx) {
+            self.refresh_art_style_choices(cx);
+        }
         let images = crate::live_image::refresh(&paths, window, cx) > 0
             || paths.iter().any(|path| card::art_versions::is_image(path));
         // A changed frame, symbol, font or layout redraws every card.
@@ -144,6 +147,7 @@ impl Workspace {
                 | TabItem::Resolve(_)
                 | TabItem::AiPrompts(_)
                 | TabItem::Setup(_) => {}
+                TabItem::ArtStyles(view) => view.update(cx, |view, cx| view.files_changed(&paths, cx)),
             }
         }
         self.refresh_entries_from(cx);

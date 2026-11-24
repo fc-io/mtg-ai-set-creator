@@ -20,6 +20,7 @@ use crate::theme;
 use crate::workspace::resize;
 use editor::render_code_editor;
 
+mod art_style_menu;
 mod art_versions;
 mod card_parts;
 mod editor;
@@ -44,6 +45,7 @@ pub mod sidebar;
 mod toolbar;
 pub mod zoom;
 
+pub use art_style_menu::ArtStyleChoices;
 pub use art_versions::{ArtBackendName, PendingArt};
 pub use history_view::ago;
 /// The print setup's controls, for the Print page ([`crate::print_page`]).

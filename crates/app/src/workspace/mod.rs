@@ -8,6 +8,7 @@ mod archive;
 mod art_batch;
 mod art_batch_view;
 mod art_jobs;
+mod art_styles;
 mod card_commands;
 mod export;
 mod file_delete;
@@ -59,7 +60,8 @@ use crate::set_overview::{OverviewEvent, SetOverview};
 
 pub use ai_prompts::OpenAiPrompts;
 pub use archive::OpenArchive;
-pub use art_batch::GenerateMissingArt;
+pub use art_batch::{DrawAllArtInStyle, GenerateMissingArt};
+pub use art_styles::{CopyDefaultArtStyles, OpenArtStyles, WriteArtStyleFromLore};
 pub use export::{ExportCardImages, ExportCockatrice};
 pub use filters::{ClearFilters, FocusSearch, OpenFilters};
 pub use folders::RenameLegacyFolders;
@@ -198,6 +200,8 @@ pub enum TabItem {
     Resolve(Entity<crate::github::resolve::ResolveView>),
     /// Every prompt the app sends to an AI, read-only ([`ai_prompts`]).
     AiPrompts(Entity<crate::ai_prompts::view::AiPromptsView>),
+    /// The set's art styles ([`art_styles`]).
+    ArtStyles(Entity<crate::art_styles_view::ArtStylesView>),
     /// What to print, its setup, and Print ([`print_page`]).
     Print(Entity<crate::print_page::PrintPage>),
     /// Connecting an AI or GitHub ([`setup`]).
@@ -216,6 +220,7 @@ impl TabItem {
             TabItem::Filters(view) => view.read(cx).path(),
             TabItem::Resolve(view) => view.read(cx).path(),
             TabItem::AiPrompts(view) => view.read(cx).path(),
+            TabItem::ArtStyles(view) => view.read(cx).path(),
             TabItem::Print(view) => view.read(cx).path(),
             TabItem::Setup(view) => view.read(cx).path(),
         }
@@ -329,6 +334,7 @@ impl Workspace {
         ];
         let art_backend = crate::art::choose_backend();
         cx.set_global(crate::card_tab::ArtBackendName(art_backend.name().to_string().into()));
+        cx.set_global(crate::card_tab::ArtStyleChoices::read(&root));
         cx.set_global(crate::agent::AgentBackendName(agent.read(cx).backend_name().into()));
         let mut workspace = Self {
             project: cx.new(|_| Project::open(root.clone())),
@@ -411,6 +417,7 @@ impl Workspace {
         self.renaming = None;
         self.reset_panes();
         self.project = cx.new(|_| Project::open(root.clone()));
+        self.refresh_art_style_choices(cx);
         self.expanded = session::expanded_folders(&root);
         self.tree_selected = None;
         self.refresh_entries_from(cx);

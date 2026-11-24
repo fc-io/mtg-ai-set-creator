@@ -10,6 +10,11 @@
 //! with its result, Cancel all and Retry failed. The batch belongs to the
 //! workspace, so it keeps running across tabs; switching sets cancels it
 //! with a notice, as it does the other jobs.
+//!
+//! "Draw All Art in a Style…" is the same batch over every card (the ones
+//! the card filter shows, when it hides some), with a style: each image
+//! is drawn in it and written as a new version only, never shown or
+//! printed, so the sidebar's art versions offer it card by card.
 
 use std::collections::HashMap;
 
@@ -19,7 +24,7 @@ use gpui_kit::*;
 use super::Workspace;
 use crate::art::batch::{self, Batch};
 
-actions!(workspace, [GenerateMissingArt]);
+actions!(workspace, [GenerateMissingArt, DrawAllArtInStyle]);
 
 /// What to do about cards without an `art_prompt`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,6 +42,10 @@ pub struct Confirm {
     pub missing: Vec<MissingArt>,
     pub parallel: usize,
     pub prompts: PromptChoice,
+    /// A style batch's style: every card, new versions only.
+    pub style: Option<String>,
+    /// A style batch: the cards the filter hides, left out.
+    pub filtered_out: usize,
 }
 
 impl Confirm {
@@ -63,6 +72,8 @@ pub struct Running {
     /// The cards left out for having no `art_prompt`.
     pub skipped: Vec<String>,
     pub panel_open: bool,
+    /// A style batch's style ([`Confirm::style`]).
+    pub style: Option<String>,
     _agent_watch: Option<Subscription>,
 }
 
@@ -85,7 +96,34 @@ impl Workspace {
         let parallel = self.batch.run.as_ref().map_or_else(batch::parallel_from_settings, |run| run.batch.parallel);
         let prompts =
             if missing.iter().any(|item| !item.has_prompt) { PromptChoice::Agent } else { PromptChoice::FromCard };
-        self.batch.confirm = Some(Confirm { missing, parallel, prompts });
+        self.batch.confirm = Some(Confirm { missing, parallel, prompts, style: None, filtered_out: 0 });
+        cx.notify();
+    }
+
+    /// Opens the confirmation of a style batch in `style` (the set's
+    /// default when `None`): every card face that wants art, those the
+    /// card filter shows.
+    pub(super) fn open_style_batch(&mut self, style: Option<String>, cx: &mut Context<Self>) {
+        self.write_all(cx);
+        if let Some(run) = self.batch.run.as_mut().filter(|run| !run.batch.is_finished() || run.waiting_for_agent) {
+            run.panel_open = true;
+            cx.notify();
+            return;
+        }
+        let root = self.root(cx);
+        let style = style.unwrap_or_else(|| {
+            let set = self.project.read(cx).set.art_style.clone();
+            card::art_styles::resolve(&root, &set, &[]).id().unwrap_or(card::art_styles::DEFAULT_ID).to_string()
+        });
+        let hidden = self.search.hidden_cards(self.filters.read(cx).filter());
+        let all = art_missing::all_art_faces(&root);
+        let total = all.len();
+        let missing: Vec<MissingArt> = all.into_iter().filter(|item| !hidden.contains(&item.path)).collect();
+        let parallel = self.batch.run.as_ref().map_or_else(batch::parallel_from_settings, |run| run.batch.parallel);
+        // Most cards drawn again have a scene already; the rest from the card.
+        let prompts = PromptChoice::FromCard;
+        let filtered_out = total - missing.len();
+        self.batch.confirm = Some(Confirm { missing, parallel, prompts, style: Some(style), filtered_out });
         cx.notify();
     }
 
@@ -112,6 +150,7 @@ impl Workspace {
             waiting_for_agent: ask_agent,
             skipped: skipped.into_iter().map(|item| item.name).collect(),
             panel_open: false,
+            style: confirm.style.clone(),
             _agent_watch: None,
         };
         if ask_agent {
@@ -156,7 +195,8 @@ impl Workspace {
         while let Some(run) = self.batch.run.as_mut().filter(|run| !run.waiting_for_agent) {
             let Some(ix) = run.batch.start_next() else { break };
             let (path, face) = (run.batch.items[ix].card.clone(), run.batch.items[ix].face);
-            let started = self.generate_face_art(&path, face, 1, window, cx);
+            let options = super::art_jobs::ArtOptions { keep_art: run.style.is_some(), style: run.style.clone() };
+            let started = self.generate_face_art_with(&path, face, 1, options, window, cx);
             let Some(run) = self.batch.run.as_mut() else { break };
             match started {
                 Ok(job) => {

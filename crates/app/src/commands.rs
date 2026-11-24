@@ -353,6 +353,13 @@ pub static COMMANDS: &[Command] = &[
     command("Set: Copy Default Card Template into Set", When::Always, || Box::new(EjectTemplate))
         .menu(Set, 30)
         .separated(),
+    // Art styles (docs/art-styles.md)
+    command("Set: Art Styles…", When::Always, || Box::new(OpenArtStyles)).menu(Set, 22),
+    command("Set: Draw All Art in a Style…", When::Always, || Box::new(DrawAllArtInStyle)).menu(Set, 24),
+    command("Set: Write an Art Style from the Lore (Agent)", When::Always, || Box::new(WriteArtStyleFromLore))
+        .menu(Set, 16)
+        .label("Write an Art Style from the Lore (Agent)"),
+    command("Set: Copy Default Art Styles into Set", When::Always, || Box::new(CopyDefaultArtStyles)).menu(Set, 32),
     command("Set: Switch Set…", When::Always, || Box::new(SwitchSet)).menu(File, 40),
     command("Set: Open Set Folder…", When::Always, || Box::new(OpenFolder)).menu(File, 30).separated(),
     command("Set: New Set…", When::Always, || Box::new(NewSet)).menu(File, 20),

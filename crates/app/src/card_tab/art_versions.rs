@@ -8,6 +8,7 @@
 //! "Generate art" and "Generate 4" ask the art backend (named under them)
 //! for new versions, which show as pulsing tiles until they are written; a
 //! click on one cancels it, and a failure shows its message in its place.
+//! Under them, the style menus (`art_style_menu.rs`).
 
 use crate::zoom::pt;
 use std::time::Duration;
@@ -368,6 +369,7 @@ impl CardTab {
                     .text_color(colors.text_placeholder)
                     .child(format!("with {backend}")),
             )
+            .child(self.render_art_style_menus(cx))
             .children(errors.into_iter().map(|(_, error)| {
                 div().mx_2().mb_1().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.error).child(error)
             }))

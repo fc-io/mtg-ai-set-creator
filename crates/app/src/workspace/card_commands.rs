@@ -41,6 +41,21 @@ impl Workspace {
                 }
                 cx.notify();
             }
+            CardCommand::GenerateArtInStyle(style) => {
+                let options = super::art_jobs::ArtOptions { style: Some(style.clone()), keep_art: false };
+                if let Err(err) = self.generate_face_art_with(&path, face, 1, options, window, cx) {
+                    self.notice = Some(format!("{err:#}").into());
+                }
+                cx.notify();
+            }
+            CardCommand::SetArtStyle(style) => {
+                let text = tab.read(cx).text(cx);
+                match card::art_styles::set_card_style(&text, face, style.as_deref()) {
+                    Ok(text) => tab.update(cx, |tab, cx| tab.set_text(&text, window, cx)),
+                    Err(err) => self.notice = Some(format!("Couldn't set the style: {err:#}").into()),
+                }
+                cx.notify();
+            }
             CardCommand::UsePart(part, number) => self.use_part(&tab, face, part, *number, window, cx),
             CardCommand::OverridePart(part) => self.override_part(&tab, face, part, window, cx),
             CardCommand::DropArtJob(id) => self.drop_art_job(*id, window, cx),
