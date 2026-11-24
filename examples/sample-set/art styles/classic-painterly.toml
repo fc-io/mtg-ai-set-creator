@@ -1,0 +1,16 @@
+# The sample set's default style: the built-in, with the sample's old
+# art_style text folded into the prompt so its art stays consistent.
+name = "Classic MTG painterly"
+description = "Modern Magic card art: rich digital oil painting, dramatic light, epic fantasy."
+prompt = """
+Painterly digital fantasy illustration in the style of classic Magic: The Gathering card art, \
+rich detail, dramatic cinematic lighting, vivid but natural colours. \
+Digital oil painting with visible, confident brushwork: soft blended forms in the background, \
+crisp edges and fine detail on the focal subject. Strong directional key light with a warm rim \
+light and cool bounce in the shadows; atmospheric perspective with haze and depth. Grounded, \
+believable anatomy, materials and costume design: worn leather, chased metal, weathered stone. \
+A single clear focal point, cinematic staging and a sense of a larger world beyond the frame."""
+avoid = "Flat vector shading, cel shading, photographic realism, 3D render look, cartoon proportions, chibi, oversaturated neon colours, cluttered composition with no focal point."
+palette = "Vivid but natural colour: saturated accents in the subject's colour identity against earthy mid-tones and deep shadows."
+mood = "Epic, heroic and dramatic, a moment of action or revelation."
+composition = "Subject in the middle third, readable as a silhouette at thumbnail size; foreground, middle ground and background clearly separated."

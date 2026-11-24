@@ -1,0 +1,12 @@
+name = "Watercolour"
+description = "Loose transparent watercolour on textured paper, soft edges and blooms."
+prompt = """
+Traditional watercolour painting on cold-pressed cotton paper. Transparent layered washes, \
+wet-in-wet blooms and soft bleeding edges, with a few crisp dry-brush accents and fine pen or \
+pencil lines defining the focal subject. Paper texture and granulating pigment visible; the white \
+of the paper used for highlights rather than white paint. Light, airy lighting with gentle \
+diffuse shadows. Loose, suggestive background that dissolves toward the edges."""
+avoid = "Heavy opaque paint, hard digital gradients, glossy 3D rendering, photographic detail everywhere, thick black outlines, muddy overworked colour."
+palette = "Clear luminous hues, limited palette of three to five pigments, lots of breathing space."
+mood = "Calm, lyrical and dreamlike."
+composition = "Strong focal subject with lost-and-found edges; vignette softly into paper tone."

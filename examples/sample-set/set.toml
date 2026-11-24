@@ -1,7 +1,7 @@
 name = "Sample Set"
 code = "SMP"
 description = "Classic cards to try the editor on: one per colour, an artifact, a planeswalker, a land, and one of each other card type and layout (token, saga, adventure, DFC, MDFC, split, aftermath, fuse, flip, meld, class, battle)."
-art_style = "Painterly digital fantasy illustration in the style of classic Magic: The Gathering card art, rich detail, dramatic cinematic lighting, vivid but natural colours"
+art_style = "classic-painterly"
 
 [[archetypes]]
 pair = "WU"

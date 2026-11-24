@@ -1,0 +1,19 @@
+# Interpretation: "Stasis era" here means Magic's first sets, 1993-94
+# (Alpha, Beta, Unlimited, Arabian Nights, Antiquities, Legends), where
+# the card Stasis first appeared. The look is that period's: many
+# different hands, loose traditional media, muted colour and classical
+# fantasy illustration, not any one card's picture.
+name = "Stasis era (Alpha to Legends)"
+description = "The original 1993-94 sets' look: loose traditional media, muted palettes, classical fantasy."
+prompt = """
+Fantasy card illustration in the manner of the very first trading card sets of 1993 and 1994. \
+Traditional media, scanned: watercolour, gouache, oil, coloured pencil and ink, applied loosely \
+and sometimes unevenly, with a hand-made, personal quality. Modest, simple rendering and \
+straightforward lighting; occasional abstract or symbolic treatment of magic, such as swirls of \
+energy or geometric glyphs. Classical fantasy illustration: wizards in robes, knights, djinn, \
+mythological beasts, ancient artifacts, rendered as in a 1980s fantasy paperback or role-playing \
+game book."""
+avoid = "Modern digital polish, photobashing, lens flares, cinematic widescreen staging, hyper-detailed rendering, contemporary costume design, anime styling."
+palette = "Muted, slightly faded palette: dusky blues, olive, sienna, mauve and parchment tones."
+mood = "Mysterious, arcane and quietly strange."
+composition = "Simple and centred, the subject often small and iconic in a loosely painted field."

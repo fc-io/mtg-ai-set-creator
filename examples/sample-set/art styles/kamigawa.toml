@@ -1,0 +1,12 @@
+name = "Kamigawa"
+description = "A spirit world steeped in Edo-period Japanese aesthetics: kami, shrines, samurai."
+prompt = """
+The plane of Kamigawa in its classic era, inspired by feudal Japanese aesthetics of the Edo period. \
+Shinto shrines with torii gates, pagodas, rice terraces and misty mountain forests; samurai, \
+monks, kitsune and akki goblins; the kami, nature spirits whose forms are abstract, mask-like and \
+otherworldly, made of wood, water, paper or light. Painterly fantasy rendering with influences of \
+ink painting and woodblock prints in the stylised clouds, waves and mist."""
+avoid = "Neon cyberpunk, modern Tokyo, anime cel shading, Chinese or generic East Asian mash-ups, text, kanji or calligraphy."
+palette = "Vermilion, lacquer black, gold leaf, pine green and pale mist grey."
+mood = "Reverent, mysterious and haunting: the spirits are restless."
+composition = "Layered depth with mist separating planes; asymmetric and spacious."
