@@ -1,0 +1,369 @@
+//! Art styles: one TOML file per style in the set's `art styles/` folder
+//! ([`crate::folders::ART_STYLES_DIR`]), the file's name its id. The
+//! built-in styles (`crates/card/art-styles-default/`) are part of the
+//! app, as the default card template is: a new set gets a copy of each,
+//! a set's file overrides the built-in of the same id, and a style the
+//! set has no file for falls back to the built-in. `set.toml`'s
+//! `art_style` names the set's default style; a card's or face's own
+//! `art_style` overrides it. Text that isn't a style id is the style
+//! itself, as in sets made before styles were files ([`resolve`]).
+//! `docs/art-styles.md` has the format.
+
+use std::path::{Path, PathBuf};
+
+use include_dir::{Dir, include_dir};
+use serde::{Deserialize, Serialize};
+
+use crate::folders::{ART_STYLES_DIR, art_styles_dir};
+
+static DEFAULT: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/art-styles-default");
+
+/// The style a set uses when its `art_style` is empty.
+pub const DEFAULT_ID: &str = "classic-painterly";
+
+/// The folder's README, copied in with the styles.
+pub const README: &str = "README.md";
+
+/// The folder of reference images inside `art styles/`.
+pub const REFERENCES_DIR: &str = "references";
+
+/// The built-ins in the order menus list them: the general styles, then
+/// those after Magic's planes.
+const ORDER: &[&str] = &[
+    "classic-painterly",
+    "watercolour",
+    "ukiyo-e",
+    "retro-90s",
+    "comic",
+    "anime",
+    "pixel-art",
+    "stained-glass",
+    "noir",
+    "storybook",
+    "stasis-era",
+    "tempest",
+    "mirrodin",
+    "time-spiral",
+    "lorwyn",
+    "shadowmoor",
+    "kamigawa",
+    "innistrad",
+    "zendikar",
+    "ravnica",
+    "theros",
+    "amonkhet",
+    "new-phyrexia",
+    "bloomburrow",
+];
+
+/// One style file.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ArtStyle {
+    #[serde(default)]
+    pub name: String,
+    /// One line, for menus and the agent.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub description: String,
+    /// The style itself: medium, technique, lighting, era.
+    #[serde(default)]
+    pub prompt: String,
+    /// What the picture must not have.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub avoid: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub palette: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub mood: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub composition: String,
+    /// Images that show the look, relative to `art styles/`
+    /// (`references/x.jpg`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub references: Vec<String>,
+    #[serde(flatten)]
+    pub extra: toml::Table,
+}
+
+impl ArtStyle {
+    pub fn from_toml(text: &str) -> Result<ArtStyle, toml::de::Error> {
+        toml::from_str(text)
+    }
+
+    pub fn to_toml(&self) -> String {
+        toml::to_string_pretty(self).expect("an art style always serialises")
+    }
+}
+
+/// Where a style comes from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Origin {
+    /// The app's, with no file in the set or a file just like it.
+    BuiltIn,
+    /// A set file of a built-in's id that differs from it.
+    Edited,
+    /// A set file with no built-in of its id.
+    Own,
+}
+
+/// A style the set can use.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StyleEntry {
+    pub id: String,
+    pub style: ArtStyle,
+    pub origin: Origin,
+    /// The set's file, if it has one.
+    pub path: Option<PathBuf>,
+    /// Why the set's file didn't load (the built-in, if any, is used).
+    pub error: Option<String>,
+}
+
+impl StyleEntry {
+    /// The name, else the id.
+    pub fn label(&self) -> &str {
+        if self.style.name.trim().is_empty() { &self.id } else { self.style.name.trim() }
+    }
+
+    /// The reference images that exist, as absolute paths.
+    pub fn reference_paths(&self, root: &Path) -> Vec<PathBuf> {
+        let dir = art_styles_dir(root);
+        self.style
+            .references
+            .iter()
+            .filter(|rel| is_inside(rel))
+            .map(|rel| dir.join(rel))
+            .filter(|path| path.is_file())
+            .collect()
+    }
+}
+
+/// A `/`-separated relative path with no `..`, root or drive.
+fn is_inside(rel: &str) -> bool {
+    let path = Path::new(rel);
+    !rel.trim().is_empty() && path.components().all(|part| matches!(part, std::path::Component::Normal(_)))
+}
+
+/// The text of the built-in style `id`'s file.
+pub fn builtin_text(id: &str) -> Option<&'static str> {
+    DEFAULT.get_file(format!("{id}.toml")).and_then(|file| file.contents_utf8())
+}
+
+/// The built-in styles, in menu order.
+pub fn builtins() -> Vec<StyleEntry> {
+    ORDER
+        .iter()
+        .filter_map(|id| {
+            let style = ArtStyle::from_toml(builtin_text(id)?).expect("built-in art styles parse");
+            Some(StyleEntry { id: id.to_string(), style, origin: Origin::BuiltIn, path: None, error: None })
+        })
+        .collect()
+}
+
+/// Whether `id` is a built-in style.
+pub fn is_builtin(id: &str) -> bool {
+    ORDER.contains(&id)
+}
+
+/// The `.toml` files in the set's `art styles/`, by id, sorted.
+fn set_files(root: &Path) -> Vec<(String, PathBuf)> {
+    let Ok(entries) = std::fs::read_dir(art_styles_dir(root)) else { return Vec::new() };
+    let mut files: Vec<(String, PathBuf)> = entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.is_file() && path.extension().is_some_and(|ext| ext == "toml"))
+        .filter_map(|path| {
+            let id = path.file_stem()?.to_str()?.to_string();
+            (!id.starts_with('.')).then_some((id, path))
+        })
+        .collect();
+    files.sort();
+    files
+}
+
+/// Every style the set can use: the built-ins (each overridden by the
+/// set's file of its id), then the set's own, by id.
+pub fn list(root: &Path) -> Vec<StyleEntry> {
+    let mut styles = builtins();
+    let mut own = Vec::new();
+    for (id, path) in set_files(root) {
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        let parsed = ArtStyle::from_toml(&text).map_err(|err| err.message().to_string());
+        match styles.iter_mut().find(|entry| entry.id == id) {
+            Some(entry) => {
+                entry.path = Some(path);
+                match parsed {
+                    Ok(style) if builtin_text(&id) != Some(text.as_str()) => {
+                        entry.style = style;
+                        entry.origin = Origin::Edited;
+                    }
+                    Ok(_) => {}
+                    Err(err) => entry.error = Some(err),
+                }
+            }
+            None => {
+                let (style, error) = match parsed {
+                    Ok(style) => (style, None),
+                    Err(err) => (ArtStyle::default(), Some(err)),
+                };
+                own.push(StyleEntry { id, style, origin: Origin::Own, path: Some(path), error });
+            }
+        }
+    }
+    styles.extend(own);
+    styles
+}
+
+/// The style `id`, if the set has it.
+pub fn find(root: &Path, id: &str) -> Option<StyleEntry> {
+    list(root).into_iter().find(|entry| entry.id == id.trim())
+}
+
+/// What a card's art is drawn in.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Resolved {
+    Style(StyleEntry),
+    /// `art_style` text that isn't a style id, used as the style itself.
+    Inline(String),
+}
+
+impl Resolved {
+    /// The style's id, or `None` for inline text.
+    pub fn id(&self) -> Option<&str> {
+        match self {
+            Resolved::Style(entry) => Some(&entry.id),
+            Resolved::Inline(_) => None,
+        }
+    }
+}
+
+/// The style for art drawn with `wanted` (a one-off choice, a face's or
+/// card's `art_style`, the first non-empty wins) in the set whose
+/// `set.toml` says `set_style`: a style id names that style; other text
+/// is the style itself; nothing at all is [`DEFAULT_ID`].
+pub fn resolve(root: &Path, set_style: &str, wanted: &[Option<&str>]) -> Resolved {
+    let pick = wanted
+        .iter()
+        .flatten()
+        .map(|style| style.trim())
+        .find(|style| !style.is_empty())
+        .unwrap_or_else(|| set_style.trim());
+    let styles = list(root);
+    let by_id = |id: &str| styles.iter().find(|entry| entry.id == id).cloned();
+    if pick.is_empty() {
+        return Resolved::Style(by_id(DEFAULT_ID).expect("the default style is built in"));
+    }
+    match by_id(pick) {
+        Some(entry) => Resolved::Style(entry),
+        None => Resolved::Inline(pick.to_string()),
+    }
+}
+
+/// Copies the built-in styles and the README into the set's `art styles/`,
+/// leaving every file already there as it is. Returns the files written.
+pub fn copy_default(root: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let dir = art_styles_dir(root);
+    let mut written = Vec::new();
+    for file in DEFAULT.files() {
+        let path = dir.join(file.path());
+        if path.exists() {
+            continue;
+        }
+        std::fs::create_dir_all(&dir)?;
+        std::fs::write(&path, file.contents())?;
+        written.push(path);
+    }
+    written.sort();
+    Ok(written)
+}
+
+/// Writes the built-in back over the set's file of style `id`.
+pub fn reset_to_builtin(root: &Path, id: &str) -> anyhow::Result<PathBuf> {
+    let text = builtin_text(id).ok_or_else(|| anyhow::anyhow!("{id} isn't a built-in style"))?;
+    let path = art_styles_dir(root).join(format!("{id}.toml"));
+    crate::project::atomic_write(&path, text)?;
+    Ok(path)
+}
+
+/// An id from a name: lowercase letters, digits and dashes.
+pub fn slug(name: &str) -> String {
+    let mut slug = String::new();
+    for ch in name.trim().chars().flat_map(char::to_lowercase) {
+        if ch.is_ascii_alphanumeric() {
+            slug.push(ch);
+        } else if !slug.ends_with('-') && !slug.is_empty() {
+            slug.push('-');
+        }
+    }
+    let slug = slug.trim_end_matches('-').to_string();
+    if slug.is_empty() { "style".into() } else { slug }
+}
+
+/// Whether `id` is a valid style id: lowercase letters, digits and dashes.
+pub fn is_valid_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 64
+        && id.chars().all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '-')
+        && !id.starts_with('-')
+}
+
+/// A free id for a new style named `name`: its [`slug`], with `-2`, `-3`…
+/// when a style (set file or built-in) has it.
+pub fn free_id(root: &Path, name: &str) -> String {
+    let base = slug(name);
+    let taken = |id: &str| is_builtin(id) || art_styles_dir(root).join(format!("{id}.toml")).exists();
+    if !taken(&base) {
+        return base;
+    }
+    (2..).map(|n| format!("{base}-{n}")).find(|id| !taken(id)).expect("some number is free")
+}
+
+/// Checks a path a new style file is written at (the agent's
+/// `create_art_style`): `art styles/<id>.toml` with a valid id, nothing
+/// else. Returns the id.
+pub fn validate_style_path(rel: &str) -> anyhow::Result<String> {
+    let rel = rel.trim().replace('\\', "/");
+    let file = rel
+        .strip_prefix(&format!("{ART_STYLES_DIR}/"))
+        .ok_or_else(|| anyhow::anyhow!("an art style goes in {ART_STYLES_DIR}/, not {rel}"))?;
+    let id = file.strip_suffix(".toml").ok_or_else(|| anyhow::anyhow!("an art style is a .toml file: {rel}"))?;
+    anyhow::ensure!(
+        is_valid_id(id),
+        "{id} isn't a style id (lowercase letters, digits and dashes, in {ART_STYLES_DIR}/ itself)"
+    );
+    Ok(id.to_string())
+}
+
+/// `text` (a card file) with face `face`'s `art_style` set to `id`, or
+/// removed for `None` (the face then uses the card's, the card the
+/// set's). Only that line changes.
+pub fn set_card_style(text: &str, face: usize, id: Option<&str>) -> anyhow::Result<String> {
+    let mut doc: toml_edit::DocumentMut = text.parse()?;
+    let table = crate::face_edit::table_mut(&mut doc, face)?;
+    match id.map(str::trim).filter(|id| !id.is_empty()) {
+        Some(id) => crate::face_edit::set_value(table, "art_style", id),
+        None => {
+            table.remove("art_style");
+        }
+    }
+    Ok(doc.to_string())
+}
+
+/// For the agent: one line per style, `id: Name — description`.
+pub fn summary(root: &Path) -> String {
+    list(root)
+        .iter()
+        .filter(|entry| entry.error.is_none() || entry.origin == Origin::BuiltIn)
+        .map(|entry| {
+            let description = entry.style.description.trim();
+            if description.is_empty() {
+                format!("- {}: {}", entry.id, entry.label())
+            } else {
+                format!("- {}: {} — {description}", entry.id, entry.label())
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[cfg(test)]
+#[path = "art_styles_tests.rs"]
+mod tests;

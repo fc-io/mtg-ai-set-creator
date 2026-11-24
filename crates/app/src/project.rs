@@ -94,8 +94,9 @@ pub fn set_code(name: &str) -> String {
 
 /// Makes `dir` a set project: `set.toml` (named `name`, or after the
 /// folder), `card/`, `card art/`, `lore/` with its README
-/// ([`card::lore::README`]) and the default card
-/// template in `template/`, for the user to change. Files already there are kept.
+/// ([`card::lore::README`]), the default card
+/// template in `template/` and the built-in art styles in `art styles/`
+/// ([`card::art_styles`]), for the user to change. Files already there are kept.
 /// Returns the files and folders it made.
 pub fn init(dir: &Path, name: Option<&str>, code: Option<&str>) -> anyhow::Result<Vec<PathBuf>> {
     let mut made = Vec::new();
@@ -119,6 +120,7 @@ pub fn init(dir: &Path, name: Option<&str>, code: Option<&str>) -> anyhow::Resul
     }
     made.extend(card::lore::init(dir)?);
     made.extend(eject_template(dir)?);
+    made.extend(card::art_styles::copy_default(dir)?);
     Ok(made)
 }
 
@@ -165,6 +167,10 @@ mod tests {
         assert!(!root.join("print").exists(), "no print run until Print… asks");
         assert!(root.join("template/template.toml").is_file());
         assert!(root.join("template/frames/r/frame.png").is_file());
+        assert!(
+            root.join("art styles/README.md").is_file() && root.join("art styles/classic-painterly.toml").is_file()
+        );
+        assert!(root.join("art styles/mirrodin.toml").is_file());
         // Again: nothing to do, and an edited file stays.
         std::fs::write(root.join("template/symbols/r.svg"), "<svg/>").unwrap();
         assert!(init(&root, Some("Other"), None).unwrap().is_empty());

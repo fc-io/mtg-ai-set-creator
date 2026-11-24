@@ -3,6 +3,8 @@
 //! the size nearest the art window (1536 × 1024 for M15 cards), quality
 //! setting (`MTG_ART_QUALITY`) (`low`, `medium`, the default, or `high`). Needs
 //! `OPENAI_API_KEY` ([`super::keys`]). The images come back as base64 PNGs.
+//! A style with reference images goes to `POST /v1/images/edits` instead,
+//! the images attached as `image[]` with a note that they show the style.
 
 use anyhow::{Context as _, anyhow, bail};
 use base64::Engine as _;
@@ -13,6 +15,7 @@ use serde_json::{Value, json};
 use super::{ArtBackend, ArtRequest, GeneratedImage, keys, process};
 
 const URL: &str = "https://api.openai.com/v1/images/generations";
+const EDITS_URL: &str = "https://api.openai.com/v1/images/edits";
 
 pub struct OpenAiBackend {
     model: String,
@@ -52,6 +55,18 @@ fn body(model: &str, quality: &str, request: &ArtRequest) -> Value {
     })
 }
 
+/// The form fields of an edits request (with reference images).
+fn form(model: &str, quality: &str, request: &ArtRequest) -> Vec<(&'static str, String)> {
+    vec![
+        ("model", model.to_string()),
+        ("prompt", format!("{} {}", super::prompt::REFERENCES_NOTE, request.prompt)),
+        ("n", request.n.to_string()),
+        ("size", size(request.aspect).to_string()),
+        ("quality", quality.to_string()),
+        ("output_format", "png".to_string()),
+    ]
+}
+
 /// The images in a response, or its error message.
 fn images(response: &[u8]) -> anyhow::Result<Vec<GeneratedImage>> {
     let value: Value = serde_json::from_slice(response).context("OpenAI's answer isn't JSON")?;
@@ -77,12 +92,24 @@ impl ArtBackend for OpenAiBackend {
         20
     }
 
+    fn takes_references(&self) -> bool {
+        true
+    }
+
     fn generate(&self, request: ArtRequest) -> BoxFuture<'static, anyhow::Result<Vec<GeneratedImage>>> {
         let body = body(&self.model, &self.quality, &request);
+        let form = form(&self.model, &self.quality, &request);
         async move {
             let key = keys::get("OPENAI_API_KEY").ok_or_else(|| anyhow!("OPENAI_API_KEY isn't set"))?;
             let headers = [format!("Authorization: Bearer {key}")];
-            let response = process::post_json(URL, &headers, &body).await.map_err(|err| anyhow!("OpenAI: {err:#}"))?;
+            let response = if request.references.is_empty() {
+                process::post_json(URL, &headers, &body).await
+            } else {
+                let files: Vec<(&str, &std::path::Path)> =
+                    request.references.iter().map(|path| ("image[]", path.as_path())).collect();
+                process::post_form(EDITS_URL, &headers, &form, &files).await
+            }
+            .map_err(|err| anyhow!("OpenAI: {err:#}"))?;
             images(&response)
         }
         .boxed()
@@ -100,6 +127,7 @@ mod tests {
             n: 2,
             seed: "Dragon".into(),
             frame: card::Frame::Red,
+            references: Vec::new(),
         }
     }
 
@@ -111,6 +139,14 @@ mod tests {
         assert_eq!(body["model"], "gpt-image-1");
         assert_eq!(size(0.7), "1024x1536");
         assert_eq!(size(1.0), "1024x1024");
+    }
+
+    #[test]
+    fn references_add_the_style_note() {
+        let fields = form("gpt-image-1", "low", &request());
+        let prompt = &fields.iter().find(|(name, _)| *name == "prompt").unwrap().1;
+        assert!(prompt.starts_with(crate::art::prompt::REFERENCES_NOTE) && prompt.ends_with("A red dragon"));
+        assert!(fields.contains(&("size", "1536x1024".into())));
     }
 
     #[test]

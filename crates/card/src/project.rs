@@ -22,8 +22,9 @@ pub struct SetMeta {
     pub code: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub description: String,
-    /// The look every card's generated art shares ("oil painting, muted
-    /// palette"), added to each card's `art_prompt`.
+    /// The set's default art style: a style id in `art styles/`
+    /// (`classic-painterly`, [`crate::art_styles`]), or, as in older sets,
+    /// the style as text ("oil painting, muted palette").
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub art_style: String,
     /// What the set aims for (`[targets]`); see [`crate::targets`].

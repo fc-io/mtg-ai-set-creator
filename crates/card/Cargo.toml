@@ -10,6 +10,8 @@ publish.workspace = true
 anyhow.workspace = true
 # Placeholder art for cards that have no image yet.
 image.workspace = true
+# The built-in art styles, copied into new sets.
+include_dir = "0.7"
 serde.workspace = true
 toml.workspace = true
 # Lint fixes and print run edits change part of a file, keeping the

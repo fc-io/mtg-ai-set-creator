@@ -147,6 +147,37 @@ pub async fn post_json(url: &str, headers: &[String], body: &serde_json::Value) 
     Ok(body)
 }
 
+/// `curl` posting a multipart form to `url` with `headers` (on stdin, as
+/// [`post_json`]): `fields` as text (each from a temporary file, so long
+/// prompts and quotes need no escaping) and `files` as `name=@path`.
+pub async fn post_form(
+    url: &str,
+    headers: &[String],
+    fields: &[(&str, String)],
+    files: &[(&str, &Path)],
+) -> anyhow::Result<Vec<u8>> {
+    let mut command = Command::new("curl");
+    command.args(["-sS", "--max-time", "300", "-w", "\n%{http_code}", "-H", "@-"]);
+    let mut temps = Vec::new();
+    for (name, value) in fields {
+        let file = TempFile::new(".txt");
+        std::fs::write(file.path(), value)?;
+        command.arg("-F").arg(format!("{name}=<{}", file.path().display()));
+        temps.push(file);
+    }
+    for (name, path) in files {
+        command.arg("-F").arg(format!("{name}=@{}", path.display()));
+    }
+    command.arg(url);
+    let out = run(command, format!("{}\n", headers.join("\n")).into_bytes()).await;
+    drop(temps);
+    let (status, body) = split_status(&out?)?;
+    if !(200..300).contains(&status) {
+        bail!("HTTP {status}: {}", api_message(&body));
+    }
+    Ok(body)
+}
+
 /// The body and the status `-w "\n%{http_code}"` put after it.
 fn split_status(out: &[u8]) -> anyhow::Result<(u16, Vec<u8>)> {
     let at = out.iter().rposition(|&b| b == b'\n').ok_or_else(|| anyhow!("no HTTP status"))?;

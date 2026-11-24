@@ -9,6 +9,7 @@
 //! opening tabs), so every backend edits the project the same way.
 
 pub mod actions;
+pub mod art_style;
 pub mod claude_cli;
 pub mod codex_cli;
 pub mod fresh;

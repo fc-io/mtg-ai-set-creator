@@ -28,7 +28,7 @@ use futures::future::BoxFuture;
 /// What to draw.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ArtRequest {
-    /// The whole prompt: the card's scene, the set's style, no text.
+    /// The whole prompt: the card's scene, the style, no text.
     pub prompt: String,
     /// The art window's width over its height (about 1.35 for M15 cards).
     pub aspect: f32,
@@ -37,6 +37,9 @@ pub struct ArtRequest {
     /// The card's name and frame, for backends that draw without a model.
     pub seed: String,
     pub frame: Frame,
+    /// The style's reference images (`art styles/references/…`), for
+    /// backends that take images ([`ArtBackend::takes_references`]).
+    pub references: Vec<std::path::PathBuf>,
 }
 
 /// One generated image, encoded (PNG, as every backend is asked for).
@@ -52,6 +55,12 @@ pub trait ArtBackend: Send + Sync + 'static {
     /// Draws `request.n` images. Runs off the main thread; dropping the
     /// future cancels it.
     fn generate(&self, request: ArtRequest) -> BoxFuture<'static, anyhow::Result<Vec<GeneratedImage>>>;
+
+    /// Whether it shows the model a style's reference images; the others
+    /// draw from the prompt alone.
+    fn takes_references(&self) -> bool {
+        false
+    }
 
     /// About how long one image takes, for a batch's estimate.
     fn seconds_per_image(&self) -> u32 {

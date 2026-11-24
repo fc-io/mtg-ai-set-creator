@@ -70,7 +70,7 @@ impl Workspace {
     }
 
     /// Sends a lore prompt to the agent. AI prompt: lore-actions
-    fn ask_lore(&mut self, prompt: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn ask_lore(&mut self, prompt: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.write_all(cx);
         self.right_open = true;
         self.agent.update(cx, |agent, cx| agent.ask(prompt, window, cx));

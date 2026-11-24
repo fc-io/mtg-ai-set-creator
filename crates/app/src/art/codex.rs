@@ -115,15 +115,27 @@ fn shape(aspect: f32) -> &'static str {
     }
 }
 
-/// What an art run is sent on stdin: the shape, then the art prompt.
+/// What an art run is sent on stdin: the shape, then the art prompt (after
+/// a note on the attached reference images, if any).
 pub fn message(request: &ArtRequest) -> String {
-    format!("{} {}", shape(request.aspect), request.prompt)
+    if request.references.is_empty() {
+        format!("{} {}", shape(request.aspect), request.prompt)
+    } else {
+        format!("{} {} {}", shape(request.aspect), super::prompt::REFERENCES_NOTE, request.prompt)
+    }
+}
+
+/// `--image=<file>` for each reference image, attached to the prompt.
+fn image_args(references: &[PathBuf]) -> Vec<String> {
+    references.iter().map(|path| format!("--image={}", path.display())).collect()
 }
 
 /// The command line, without the prompt (which goes on stdin).
 fn args(model: Option<&str>, cwd: &Path, isolation: Vec<String>, known: &[String]) -> Vec<String> {
     let mut args: Vec<String> = [
         "exec",
+        // Reference images go right after (`image_args`), before a flag,
+        // so `--image`'s list doesn't swallow the prompt's `-`.
         "--json",
         "--skip-git-repo-check",
         "--ephemeral",
@@ -217,15 +229,11 @@ pub fn cover_fit(bytes: &[u8], aspect: f32) -> anyhow::Result<Vec<u8>> {
 /// One run, one image.
 async fn generate_one(bin: PathBuf, model: Option<String>, request: ArtRequest) -> anyhow::Result<GeneratedImage> {
     let dir = tempdir()?;
+    let known = known_features(&bin);
+    let mut all = args(model.as_deref(), &dir.0, isolation_args(&configured_mcp_servers(), known), known);
+    all.splice(1..1, image_args(&request.references));
     let mut command = Command::new(&bin);
-    command
-        .args(args(
-            model.as_deref(),
-            &dir.0,
-            isolation_args(&configured_mcp_servers(), known_features(&bin)),
-            known_features(&bin),
-        ))
-        .current_dir(&dir.0);
+    command.args(all).current_dir(&dir.0);
     let input = message(&request);
     let out =
         process::run_for(command, input.into_bytes(), Some(TIMEOUT)).await.map_err(|err| anyhow!("Codex: {err:#}"))?;
@@ -265,6 +273,10 @@ impl Drop for TempDir {
 impl ArtBackend for CodexArtBackend {
     fn name(&self) -> &str {
         &self.name
+    }
+
+    fn takes_references(&self) -> bool {
+        true
     }
 
     fn generate(&self, request: ArtRequest) -> BoxFuture<'static, anyhow::Result<Vec<GeneratedImage>>> {
@@ -319,6 +331,23 @@ mod tests {
         assert!(args.windows(2).any(|pair| pair == ["-C", "/tmp/x"]));
         assert_eq!(args.last().map(String::as_str), Some("-"));
         assert_eq!(shape(632. / 468.), "Landscape 3:2 image.");
+    }
+
+    #[test]
+    fn attaches_reference_images_before_the_flags() {
+        let references = vec![PathBuf::from("/set/art styles/references/a.jpg")];
+        let mut all = args(None, Path::new("/tmp/x"), Vec::new(), &[]);
+        all.splice(1..1, image_args(&references));
+        assert_eq!(all[..3], ["exec", "--image=/set/art styles/references/a.jpg", "--json"]);
+        let request = ArtRequest {
+            prompt: "A myr.".into(),
+            aspect: 1.35,
+            n: 1,
+            seed: "Myr".into(),
+            frame: card::Frame::Artifact,
+            references,
+        };
+        assert!(message(&request).starts_with("Landscape 3:2 image. The attached image(s) are style references"));
     }
 
     #[test]

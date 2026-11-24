@@ -107,6 +107,30 @@ fn which_card(sample: &Sample) -> String {
     }
 }
 
+/// The set's style for the art prompt's entry: which one, and its parts.
+fn current_style(sample: &Sample) -> String {
+    use card::art_styles::{Origin, Resolved};
+    let set_style = sample.context.set.art_style.trim();
+    let resolved = card::art_styles::resolve(&sample.context.root, set_style, &[]);
+    let parts = art::prompt::style_parts(&resolved);
+    let which = match &resolved {
+        Resolved::Inline(_) => "This set's art_style is text, not a style id: it is the style as it is.".to_string(),
+        Resolved::Style(entry) => {
+            let origin = match entry.origin {
+                Origin::BuiltIn => "built in",
+                Origin::Edited => "the set's edited copy",
+                Origin::Own => "the set's own",
+            };
+            let set = if set_style.is_empty() { "no art_style, so the default" } else { "art_style" };
+            let refs = entry.style.references.len();
+            let refs = if refs == 0 { String::new() } else { format!(", {refs} reference image(s)") };
+            format!("This set's {set}: {} ({}, {origin}{refs})", entry.id, entry.label())
+        }
+    };
+    let avoid = if parts.avoid.is_empty() { "—".to_string() } else { parts.avoid };
+    format!("{which}\nStyle: {}\nAvoid: {avoid}", parts.style)
+}
+
 /// `heading` then `text`, as the examples join their parts.
 fn part(out: &mut String, heading: &str, text: &str) {
     let _ = write!(out, "──── {heading} ────\n{}\n\n", text.trim_end());
@@ -285,7 +309,7 @@ pub fn all() -> Vec<PromptDoc> {
         PromptDoc {
             id: "lore-actions",
             title: "Lore actions",
-            purpose: "Set ▸ Draft Lore from the Cards, the lore page's quick actions and the card sidebar's lore actions.",
+            purpose: "Set ▸ Draft Lore from the Cards, the lore page's quick actions, the card sidebar's lore actions and Set ▸ Write an Art Style from the Lore.",
             backend: "The agent backend, as a message with the request context (which has the lore digest).",
             fixed: || {
                 let mut out = String::new();
@@ -293,6 +317,7 @@ pub fn all() -> Vec<PromptDoc> {
                 for (label, text) in lore::PAGE_PROMPTS.iter().chain(lore::CARD_PROMPTS.iter()) {
                     part(&mut out, label, text);
                 }
+                part(&mut out, "Write an Art Style from the Lore", crate::agent::art_style::FROM_LORE_PROMPT);
                 out
             },
             dynamic: "The request context: the lore digest, and the open lore page (or the pages linked to the open card) in full.",
@@ -310,26 +335,21 @@ pub fn all() -> Vec<PromptDoc> {
         PromptDoc {
             id: "art-prompt",
             title: "Art prompt",
-            purpose: "What an art backend is asked to draw for a card: the scene, the set's style, the art window's shape and never any text or frame.",
+            purpose: "What an art backend is asked to draw for a card: the scene, the art style (its prompt, palette, mood and composition notes), the art window's shape, never any text or frame, and the style's avoid line. The style's reference images go with it to backends that take images (Codex, OpenAI).",
             backend: "The art backend: Codex (with the shape first, see below), OpenAI images, fal or mflux, as the image prompt.",
             fixed: || {
                 let mut out = String::new();
                 part(&mut out, "The prompt", &art::prompt::template());
-                part(&mut out, "The default style", art::prompt::DEFAULT_STYLE);
+                part(&mut out, "With reference images, before the prompt", art::prompt::REFERENCES_NOTE);
+                part(&mut out, "The default style (classic-painterly)", &art::prompt::default_style());
                 out
             },
-            dynamic: "The card's art_prompt (else its name, type line and flavor text), the set's art_style (else the default style) and whether its art window is wide or tall.",
-            current: Some(|sample| {
-                let style = sample.context.set.art_style.trim();
-                if style.is_empty() {
-                    "This set has no art_style: it uses the default style.".into()
-                } else {
-                    format!("This set's art_style: {style}")
-                }
-            }),
+            dynamic: "The card's art_prompt (else its name, type line and flavor text); the style: a one-off “Generate in style” choice, else the face's or card's art_style, else the set's, else classic-painterly, read from art styles/<id>.toml (else the built-in), or used as it is when it isn't a style id; whether its art window is wide or tall.",
+            current: Some(|sample| current_style(sample)),
             example: |sample| {
                 let Some((_, card)) = sample.card() else { return which_card(sample) };
-                format!("{}{}", which_card(sample), art::prompt::art_prompt(&card, &sample.context.set))
+                let root = &sample.context.root;
+                format!("{}{}", which_card(sample), art::prompt::art_prompt(&card, &sample.context.set, root))
             },
         },
         PromptDoc {
@@ -342,7 +362,7 @@ pub fn all() -> Vec<PromptDoc> {
             current: None,
             example: |sample| {
                 let Some((_, card)) = sample.card() else { return which_card(sample) };
-                let request = art::prompt::request(&card, &sample.context.set, 1);
+                let request = art::prompt::request(&card, &sample.context.set, &sample.context.root, 1);
                 let mut out = which_card(sample);
                 part(&mut out, "developer_instructions", art::codex::INSTRUCTIONS);
                 part(&mut out, "The message", &art::codex::message(&request));

@@ -188,6 +188,13 @@ impl Batch {
     }
 }
 
+/// Whether a finished image becomes its card's art (shown and printed):
+/// never for a style batch's or a test image's (`keep_art`), which are
+/// versions to pick from, else only when the card has no real art yet.
+pub fn adopts(keep_art: bool, has_real_art: bool) -> bool {
+    !keep_art && !has_real_art
+}
+
 /// About how long `images` take at `seconds_each` with `parallel` at once.
 pub fn estimate(images: usize, seconds_each: u32, parallel: usize) -> Duration {
     let rounds = images.div_ceil(parallel.max(1)) as u64;

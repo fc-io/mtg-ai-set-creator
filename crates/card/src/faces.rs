@@ -32,6 +32,9 @@ pub struct Face {
     pub printed_art: Vec<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub art_prompt: Option<String>,
+    /// The face's art style; left out, the card's (then the set's).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub art_style: Option<String>,
     /// Left out, the card's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub artist: Option<String>,
@@ -265,7 +268,8 @@ impl Card {
 
     /// Face `ix` (0 the front) as a card of its own, to draw, lint and
     /// match art for: the face's fields over the card's shared ones
-    /// (rarity, border, set symbol, collector number, artist, archetypes),
+    /// (rarity, border, set symbol, collector number, artist, art style,
+    /// archetypes),
     /// with no faces. A back face with no mana cost and no colour takes
     /// the front's frame colour, unless it is a land. A battle's back is
     /// laid out as a transform card's back.
@@ -295,6 +299,7 @@ impl Card {
             printed_art: face.printed_art.clone(),
             card_image: None,
             art_prompt: face.art_prompt.clone(),
+            art_style: face.art_style.clone().or_else(|| self.art_style.clone()),
             artist: face.artist.clone().or_else(|| self.artist.clone()),
             rules_text: face.rules_text.clone(),
             flavor_text: face.flavor_text.clone(),

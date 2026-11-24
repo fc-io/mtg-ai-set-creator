@@ -67,6 +67,10 @@ pub struct Card {
     /// What an image generator should draw for `art`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub art_prompt: Option<String>,
+    /// The art style its art is drawn in, an id in `art styles/`
+    /// (`crate::art_styles`); left out, the set's `art_style`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub art_style: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub artist: Option<String>,
     /// Rules text; a blank line or newline starts a paragraph. Mana symbols

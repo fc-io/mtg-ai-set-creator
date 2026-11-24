@@ -1,0 +1,11 @@
+name = "Lorwyn"
+description = "An idyllic eternal summer: a bright fairy-tale world of kithkin, elves and treefolk."
+prompt = """
+The plane of Lorwyn in its endless summer: a bright, idyllic fairy-tale world with no humans. \
+Rolling meadows, huge ancient trees, sunlit streams, cottages of the small kithkin folk, \
+elegant elves who prize beauty, gentle treefolk and mischievous faeries. Painterly, luminous \
+rendering with golden late-afternoon light, dappled shade, floating pollen and soft bloom."""
+avoid = "Darkness, gore, decay, industrial or urban scenes, humans, harsh night lighting."
+palette = "Golden sunlight, leaf greens, wildflower colours, honey and sky blue."
+mood = "Idyllic, warm, playful, with a hint of fey mischief."
+composition = "Open, airy scenes with depth; the subject framed by foliage and light."

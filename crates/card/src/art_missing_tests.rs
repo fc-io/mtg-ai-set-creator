@@ -99,3 +99,23 @@ fn each_face_that_wants_art_is_checked_by_its_own_name() {
     assert_eq!(found, [("Insectile Aberration", 1, true), ("Fire", 0, false)]);
     assert_eq!(missing[0].path, dir.path().join("cards/delver.toml"));
 }
+
+#[test]
+fn every_face_that_wants_art_with_art_or_without() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir_all(root.join("card")).unwrap();
+    std::fs::create_dir_all(root.join("card art")).unwrap();
+    std::fs::write(root.join("card/bolt.toml"), "name = \"Bolt\"\nart_prompt = \"Lightning.\"\n").unwrap();
+    std::fs::write(root.join("card art/bolt.png"), "x").unwrap();
+    std::fs::write(
+        root.join("card/delver.toml"),
+        "name = \"Delver\"\nlayout = \"transform\"\n\n[[faces]]\nname = \"Aberration\"\n",
+    )
+    .unwrap();
+    std::fs::write(root.join("card/scan.toml"), "name = \"Scan\"\ncard_image = \"scan.png\"\n").unwrap();
+    let all = all_art_faces(root);
+    let names: Vec<(&str, usize, bool)> =
+        all.iter().map(|item| (item.name.as_str(), item.face, item.has_prompt)).collect();
+    assert_eq!(names, [("Bolt", 0, true), ("Delver", 0, false), ("Aberration", 1, false)]);
+}

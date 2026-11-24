@@ -16,6 +16,15 @@ use gpui_kit::*;
 use super::{TabItem, Workspace};
 use crate::card_tab::PendingArt;
 
+/// How a job draws: in a one-off style (an art style id, over the card's
+/// and the set's), and whether to keep the card's art even when it has
+/// none (a style batch's and a test image's versions are only offered).
+#[derive(Clone, Debug, Default)]
+pub struct ArtOptions {
+    pub style: Option<String>,
+    pub keep_art: bool,
+}
+
 /// A request for art for one card.
 pub struct ArtJob {
     pub id: usize,
@@ -58,6 +67,19 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> anyhow::Result<usize> {
+        self.generate_face_art_with(path, face, n, ArtOptions::default(), window, cx)
+    }
+
+    /// [`Self::generate_face_art`] with `options`.
+    pub fn generate_face_art_with(
+        &mut self,
+        path: &Path,
+        face: usize,
+        n: u32,
+        options: ArtOptions,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> anyhow::Result<usize> {
         let tab = self.card_tab_for(path, cx);
         if let Some(tab) = &tab {
             tab.update(cx, |tab, cx| tab.write_now(cx));
@@ -90,16 +112,17 @@ impl Workspace {
             (first..first + n).map(|number| art_versions::numbered_path(&base, number, "png")).collect();
         let has_real_art =
             art_versions::primary_art(&root, &card).is_some_and(|art| !art::is_placeholder(&root.join(art)));
+        let adopt = crate::art::batch::adopts(options.keep_art, has_real_art);
 
         let set = self.project.read(cx).set.clone();
-        let request = crate::art::prompt::request(&card, &set, n);
+        let request = crate::art::prompt::request_in(&card, &set, &root, options.style.as_deref(), n);
         let generate = cx.background_spawn(self.art_backend.generate(request));
         self.next_art_job += 1;
         let id = self.next_art_job;
         let card_path = path.to_path_buf();
         let task = cx.spawn_in(window, async move |this, cx| {
             let result = generate.await;
-            this.update_in(cx, |this, window, cx| this.finish_art_job(id, result, has_real_art, window, cx)).ok();
+            this.update_in(cx, |this, window, cx| this.finish_art_job(id, result, adopt, window, cx)).ok();
         });
         self.art_jobs.push(ArtJob { id, card: card_path, face, targets, error: None, task: Some(task) });
         self.sync_art_jobs(cx);
@@ -110,7 +133,7 @@ impl Workspace {
         &mut self,
         id: usize,
         result: anyhow::Result<Vec<crate::art::GeneratedImage>>,
-        has_real_art: bool,
+        adopt: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -129,7 +152,7 @@ impl Workspace {
                 let job = self.art_jobs.remove(ix);
                 self.batch_job_ended(id, Some(Ok(written[0].clone())), window, cx);
                 let name = job.card.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-                if !has_real_art {
+                if adopt {
                     self.set_card_art(&job.card, job.face, &written[0], window, cx);
                 }
                 self.notice = Some(match written.len() {

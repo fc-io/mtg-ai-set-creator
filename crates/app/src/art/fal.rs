@@ -94,6 +94,7 @@ mod tests {
             n: 4,
             seed: "Forest".into(),
             frame: card::Frame::Green,
+            references: Vec::new(),
         };
         let body = body(&request);
         assert_eq!(body["image_size"], json!({"width": 1216, "height": 896}));

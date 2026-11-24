@@ -75,6 +75,33 @@ pub fn cards_without_art(root: &Path) -> Vec<MissingArt> {
         .collect()
 }
 
+/// Every card face in the set that wants art of its own, with art or
+/// without (none of a card with a `card_image`): what "Draw all art in a
+/// style…" draws a new version of.
+pub fn all_art_faces(root: &Path) -> Vec<MissingArt> {
+    project::card_files(root)
+        .into_iter()
+        .filter_map(|path| {
+            let card = Card::from_toml(&std::fs::read_to_string(&path).ok()?).ok()?;
+            if card.card_image.as_deref().is_some_and(|image| !image.trim().is_empty()) {
+                return None;
+            }
+            let faces: Vec<MissingArt> = (0..card.face_count())
+                .filter(|ix| card.face_wants_art(*ix))
+                .filter_map(|ix| Some((ix, card.face(ix)?)))
+                .map(|(ix, face)| MissingArt {
+                    path: path.clone(),
+                    has_prompt: face.art_prompt.as_deref().is_some_and(|prompt| !prompt.trim().is_empty()),
+                    name: face.name,
+                    face: ix,
+                })
+                .collect();
+            Some(faces)
+        })
+        .flatten()
+        .collect()
+}
+
 #[cfg(test)]
 #[path = "art_missing_tests.rs"]
 mod tests;

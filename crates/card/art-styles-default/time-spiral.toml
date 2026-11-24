@@ -1,0 +1,12 @@
+name = "Time Spiral"
+description = "A world fractured by time rifts: sepia nostalgia, eerie light and eras bleeding together."
+prompt = """
+A plane torn by temporal rifts, as in the Time Spiral block. Shattered landscapes where past, \
+present and alternate futures bleed into one another: a ruined ancient city half-overlapped by a \
+pristine version of itself, frozen moments, objects echoing in ghostly duplicates, cracks in the \
+sky showing other eras. The rifts are jagged tears of swirling, prismatic, unnatural light. Rendered \
+painterly, with a faded, aged quality in some areas and crisp, eerie clarity in others."""
+avoid = "Clean, peaceful, unified landscapes; modern sci-fi technology; clocks and literal hourglasses as the main motif; text."
+palette = "Sepia, faded umber and dusty gold, interrupted by eerie cyan, violet and white rift light."
+mood = "Nostalgic, melancholy and uncanny: the world is ending and remembering itself."
+composition = "Fractured planes and broken symmetry; the subject caught between two eras."

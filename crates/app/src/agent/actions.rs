@@ -276,6 +276,7 @@ fn parse_action(context: &AgentContext, edits: &Edits, action: &Value) -> anyhow
         }
         "open" => Ok(Some(AgentAction::Open(card_path(context, filename)?))),
         "create_lore" | "update_lore" => super::lore::parse_action(context, kind, action),
+        "create_art_style" => super::art_style::parse_action(context, action),
         "generate_art" => {
             let path = card_path(context, filename)?;
             let n = action.get("n").and_then(Value::as_u64).unwrap_or(1);

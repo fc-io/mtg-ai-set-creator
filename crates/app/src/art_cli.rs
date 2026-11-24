@@ -4,7 +4,8 @@
 //!
 //! - `generate-art <set-dir> <card.toml> [n] [--face 2]`: `n` images of
 //!   one card, which keeps its art (`--face 2`: of its second face, a back
-//!   or a split card's right half, named after that face);
+//!   or a split card's right half, named after that face; `--style <id>`:
+//!   in that art style for this run, `docs/art-styles.md`);
 //! - `generate-art <set-dir> --missing [--dry-run] [--parallel N]`: one
 //!   image for every card without art (`card::art_missing`), `N` at a time
 //!   ([`crate::art::batch`]); each new image becomes its card's art.
@@ -18,8 +19,7 @@ use card::{Card, art_missing, art_versions, project};
 use crate::art::batch::{self, Batch, BatchItem, Status};
 use crate::art::{ArtBackend, write_art};
 
-pub const USAGE: &str =
-    "generate-art <set-dir> <card.toml> [n] [--face N] | generate-art <set-dir> --missing [--dry-run] [--parallel N]";
+pub const USAGE: &str = "generate-art <set-dir> <card.toml> [n] [--face N] [--style ID] | generate-art <set-dir> --missing [--dry-run] [--parallel N]";
 
 /// Runs the subcommand with the arguments after `generate-art`, and exits
 /// on failure.
@@ -33,6 +33,14 @@ pub fn run(args: &[String]) {
 
 fn try_run(args: &[String]) -> anyhow::Result<()> {
     let mut args = args.to_vec();
+    let style = match args.iter().position(|arg| arg == "--style") {
+        Some(at) => {
+            let id = args.get(at + 1).cloned().ok_or_else(|| anyhow::anyhow!("--style takes a style id"))?;
+            args.drain(at..at + 2);
+            Some(id)
+        }
+        None => None,
+    };
     let face = match args.iter().position(|arg| arg == "--face") {
         Some(at) => {
             let n = args.get(at + 1).and_then(|n| n.parse::<usize>().ok()).filter(|n| *n >= 1);
@@ -58,8 +66,22 @@ fn try_run(args: &[String]) -> anyhow::Result<()> {
     let card = whole.face(face).ok_or_else(|| anyhow::anyhow!("{} has {} faces", whole.name, whole.face_count()))?;
     let set = project::load_set(&root)?;
     let backend = crate::art::choose_backend();
-    let request = crate::art::prompt::request(&card, &set, n);
-    eprintln!("{} image{} of {} with {}", n, if n == 1 { "" } else { "s" }, card.name, backend.name());
+    if let Some(id) = &style {
+        anyhow::ensure!(card::art_styles::find(&root, id).is_some(), "no art style {id} in the set or built in");
+    }
+    let request = crate::art::prompt::request_in(&card, &set, &root, style.as_deref(), n);
+    let style = crate::art::prompt::resolve(&root, &card, &set, style.as_deref());
+    eprintln!(
+        "{} image{} of {} in {} with {}",
+        n,
+        if n == 1 { "" } else { "s" },
+        card.name,
+        style.id().unwrap_or("the set's art_style text"),
+        backend.name()
+    );
+    if !request.references.is_empty() && !backend.takes_references() {
+        eprintln!("{} draws from the prompt alone: the style's reference images are left out", backend.name());
+    }
     let started = Instant::now();
     let images = futures::executor::block_on(backend.generate(request))?;
     let base = crate::art::version_base(&root, &card);
@@ -151,7 +173,7 @@ async fn draw(
 ) -> Result<String, String> {
     let card = read_face(&path, face).map_err(|err| format!("{err:#}"))?;
     let images =
-        backend.generate(crate::art::prompt::request(&card, &set, 1)).await.map_err(|err| format!("{err:#}"))?;
+        backend.generate(crate::art::prompt::request(&card, &set, &root, 1)).await.map_err(|err| format!("{err:#}"))?;
     let image = images.first().ok_or("the art backend sent no images")?;
     adopt(&root, &path, face, &image.bytes).map_err(|err| format!("{err:#}"))
 }

@@ -1,15 +1,23 @@
 //! What an art backend is asked to draw for a card: its `art_prompt` (or,
-//! without one, its name, type and flavor text), the set's `art_style`, the
-//! art window's shape, and never any text, border or card frame, which the
-//! renderer draws.
+//! without one, its name, type and flavor text), the art style (a
+//! one-off choice, else the face's or card's `art_style`, else the set's;
+//! [`card::art_styles::resolve`]) with its palette, mood and composition
+//! notes, the art window's shape, never any text, border or card frame
+//! (which the renderer draws), and the style's avoid line. The style's
+//! reference images go with the request for backends that take them.
 
+use std::path::Path;
+
+use card::art_styles::{self, Resolved};
 use card::{Card, SetMeta};
 
 use super::ArtRequest;
 
-/// The style when the set has no `art_style`.
-pub const DEFAULT_STYLE: &str =
-    "Fantasy illustration in the style of Magic: The Gathering card art, painterly, rich detail, dramatic lighting";
+/// The default style's prompt (`classic-painterly`, built in), for sets
+/// that have no `art_style`.
+pub fn default_style() -> String {
+    art_styles::builtins().into_iter().next().map(|entry| entry.style.prompt).unwrap_or_default()
+}
 
 /// What every prompt ends with.
 const NO_TEXT: &str = "A single illustration filling the whole image edge to edge. No text, letters, words, numbers, \
@@ -39,64 +47,107 @@ fn scene(card: &Card) -> String {
     scene
 }
 
-/// The whole prompt for `card` in `set`. AI prompt: art-prompt
-pub fn art_prompt(card: &Card, set: &SetMeta) -> String {
-    let style = set.art_style.trim();
-    let style = if style.is_empty() { DEFAULT_STYLE } else { style };
+/// The parts of a style that go into a prompt.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct StyleParts {
+    /// The style text, with its palette, mood and composition notes.
+    pub style: String,
+    pub avoid: String,
+}
+
+/// `resolved` as prompt parts.
+pub fn style_parts(resolved: &Resolved) -> StyleParts {
+    match resolved {
+        Resolved::Inline(text) => StyleParts { style: text.trim().trim_end_matches('.').to_string(), avoid: "".into() },
+        Resolved::Style(entry) => {
+            let style = &entry.style;
+            let mut text = squash(&style.prompt);
+            for (label, note) in
+                [("Palette", &style.palette), ("Mood", &style.mood), ("Composition", &style.composition)]
+            {
+                let note = squash(note);
+                if !note.is_empty() {
+                    text = format!("{text}. {label}: {note}");
+                }
+            }
+            StyleParts { style: text, avoid: squash(&style.avoid) }
+        }
+    }
+}
+
+/// `text` on one line, without its final full stop.
+fn squash(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ").trim_end_matches('.').to_string()
+}
+
+/// The style `card`'s art is drawn in, with `one_off` (a style id or
+/// text chosen for one generation) over the card's and the set's.
+pub fn resolve(root: &Path, card: &Card, set: &SetMeta, one_off: Option<&str>) -> Resolved {
+    art_styles::resolve(root, &set.art_style, &[one_off, card.art_style.as_deref()])
+}
+
+/// The whole prompt for `card` in `set` (at `root`). AI prompt: art-prompt
+pub fn art_prompt(card: &Card, set: &SetMeta, root: &Path) -> String {
+    prompt_in(card, &resolve(root, card, set, None))
+}
+
+/// The prompt for `card` in the style `resolved`.
+pub fn prompt_in(card: &Card, resolved: &Resolved) -> String {
     let shape = if aspect(card) >= 1.1 { "Wide landscape" } else { "Tall portrait" };
-    assemble(&scene(card), style, shape)
+    assemble(&scene(card), &style_parts(resolved), shape)
 }
 
 /// The prompt with its parts in angle brackets, for the AI Prompts page.
 pub fn template() -> String {
     assemble(
         "<scene: the card's art_prompt, else its name, type line and “Mood:” its flavor text>",
-        "<style: the set's art_style, else the default style>",
+        &StyleParts {
+            style: "<style: the style's prompt (a one-off choice, else the face's or card's art_style, else the \
+                    set's, else classic-painterly; text that isn't a style id is used as it is)>. Palette: \
+                    <palette>. Mood: <mood>. Composition: <composition>"
+                .into(),
+            avoid: "<the style's avoid line>".into(),
+        },
         "<Wide landscape | Tall portrait>",
     )
 }
 
-fn assemble(scene: &str, style: &str, shape: &str) -> String {
-    format!(
-        "{scene}. {}. {shape} composition, the subject clearly readable when small. {NO_TEXT}",
-        style.trim_end_matches('.')
-    )
+fn assemble(scene: &str, parts: &StyleParts, shape: &str) -> String {
+    let mut prompt =
+        format!("{scene}. {}. {shape} composition, the subject clearly readable when small. {NO_TEXT}", parts.style);
+    if !parts.avoid.is_empty() {
+        prompt.push_str(&format!(" Avoid: {}.", parts.avoid));
+    }
+    prompt
 }
 
 /// The request for `n` images of `card`'s art.
-pub fn request(card: &Card, set: &SetMeta, n: u32) -> ArtRequest {
-    ArtRequest { prompt: art_prompt(card, set), aspect: aspect(card), n, seed: card.name.clone(), frame: card.frame() }
+pub fn request(card: &Card, set: &SetMeta, root: &Path, n: u32) -> ArtRequest {
+    request_in(card, set, root, None, n)
 }
+
+/// [`request`] in the style `one_off` (an id or text) when given.
+pub fn request_in(card: &Card, set: &SetMeta, root: &Path, one_off: Option<&str>, n: u32) -> ArtRequest {
+    let resolved = resolve(root, card, set, one_off);
+    let references = match &resolved {
+        Resolved::Style(entry) => entry.reference_paths(root),
+        Resolved::Inline(_) => Vec::new(),
+    };
+    ArtRequest {
+        prompt: prompt_in(card, &resolved),
+        aspect: aspect(card),
+        n,
+        seed: card.name.clone(),
+        frame: card.frame(),
+        references,
+    }
+}
+
+/// The sentence backends that attach reference images put before the
+/// prompt.
+pub const REFERENCES_NOTE: &str = "The attached image(s) are style references only: match their medium, \
+     technique, palette and lighting, not their subject or composition.";
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn joins_the_scene_the_style_and_no_text() {
-        let card = Card::from_toml(
-            "name = \"Ember Hound\"\ntype_line = \"Creature — Elemental Dog\"\nart_prompt = \"A hound of living embers.\"",
-        )
-        .unwrap();
-        let set = SetMeta { art_style: "Watercolour, muted palette".into(), ..Default::default() };
-        let prompt = art_prompt(&card, &set);
-        assert!(prompt.starts_with("A hound of living embers. Watercolour, muted palette. Wide landscape"), "{prompt}");
-        assert!(prompt.contains("No text"));
-        assert!(art_prompt(&card, &SetMeta::default()).contains(DEFAULT_STYLE));
-    }
-
-    #[test]
-    fn falls_back_to_the_card_and_follows_its_frame() {
-        let card = Card::from_toml(
-            "name = \"Ajani\"\ntype_line = \"Legendary Planeswalker — Ajani\"\nflavor_text = \"Roar.\"",
-        )
-        .unwrap();
-        assert!(
-            art_prompt(&card, &SetMeta::default()).starts_with("Ajani, a Legendary Planeswalker — Ajani. Mood: Roar.")
-        );
-        let walker = aspect(&card);
-        let bolt = aspect(&Card::named("Bolt"));
-        assert!((bolt - 632. / 468.).abs() < 0.01, "{bolt}");
-        assert!(walker > bolt, "{walker}");
-    }
-}
+#[path = "prompt_tests.rs"]
+mod tests;

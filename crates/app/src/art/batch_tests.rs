@@ -87,6 +87,7 @@ fn runs_a_batch_with_the_placeholder_backend() {
             n: 1,
             seed: name.clone(),
             frame: card::Frame::Blue,
+            references: Vec::new(),
         });
         let (running, most) = (running.clone(), most.clone());
         async move {
@@ -134,4 +135,42 @@ fn the_set_page_strip_says_how_far_the_batch_is() {
     assert_eq!(batch.progress_line(), "Art: 1 done, 1 failed, 2 cancelled");
     assert_eq!(batch.retry_failed(), 3);
     assert_eq!(batch.fraction(), 0.25);
+}
+
+#[test]
+fn a_style_batch_writes_new_versions_and_keeps_every_cards_art() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir_all(root.join("card")).unwrap();
+    std::fs::create_dir_all(root.join("card art")).unwrap();
+    let bolt = "name = \"Bolt\"\nart_prompt = \"Lightning.\"\n";
+    std::fs::write(root.join("card/bolt.toml"), bolt).unwrap();
+    image::RgbImage::new(64, 48).save(root.join("card art/bolt.png")).unwrap();
+    let shock = "name = \"Shock\"\n";
+    std::fs::write(root.join("card/shock.toml"), shock).unwrap();
+    // Every card, with art or without; a style batch never adopts.
+    let mut batch = Batch::new(card::art_missing::all_art_faces(root), 2);
+    assert_eq!(batch.items.len(), 2);
+    assert!(!adopts(true, false) && !adopts(true, true) && adopts(false, false) && !adopts(false, true));
+    futures::executor::block_on(run_all(
+        &mut batch,
+        |item| {
+            let card = card::Card::from_toml(&std::fs::read_to_string(&item.card).unwrap()).unwrap();
+            let base = card::art_versions::version_base(root, &card);
+            let next = card::art_versions::next_card_version(root, &card);
+            let target = card::art_versions::numbered_path(&base, next, "png");
+            let mut png = Vec::new();
+            image::RgbImage::new(64, 48)
+                .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+                .unwrap();
+            let written = crate::art::write_art(root, &target, &png).map_err(|err| err.to_string());
+            async move { written }
+        },
+        |_, _| {},
+    ));
+    assert_eq!(batch.counts().done, 2);
+    assert!(root.join("card art/bolt-2.png").is_file() && root.join("card art/shock.png").is_file());
+    // The card files are as they were: no art line taken over.
+    assert_eq!(std::fs::read_to_string(root.join("card/bolt.toml")).unwrap(), bolt);
+    assert_eq!(std::fs::read_to_string(root.join("card/shock.toml")).unwrap(), shock);
 }

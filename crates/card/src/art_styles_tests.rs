@@ -1,0 +1,145 @@
+use super::*;
+
+fn set_with_styles() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    copy_default(dir.path()).unwrap();
+    dir
+}
+
+#[test]
+fn every_builtin_is_detailed() {
+    let styles = builtins();
+    assert_eq!(styles.len(), ORDER.len());
+    assert_eq!(styles[0].id, DEFAULT_ID);
+    for entry in &styles {
+        let style = &entry.style;
+        assert!(!style.name.is_empty() && !style.description.is_empty(), "{}", entry.id);
+        assert!(style.prompt.len() > 250, "{} has a short prompt", entry.id);
+        assert!(!style.avoid.is_empty() && !style.palette.is_empty() && !style.mood.is_empty(), "{}", entry.id);
+    }
+    // Every file in the folder is in the order, and the other way round.
+    let files = DEFAULT.files().filter(|file| file.path().extension().is_some_and(|ext| ext == "toml")).count();
+    assert_eq!(files, ORDER.len());
+}
+
+#[test]
+fn copy_default_writes_the_folder_and_never_overwrites() {
+    let dir = tempfile::tempdir().unwrap();
+    let written = copy_default(dir.path()).unwrap();
+    assert_eq!(written.len(), ORDER.len() + 1);
+    let folder = dir.path().join("art styles");
+    assert!(folder.join("README.md").is_file() && folder.join("mirrodin.toml").is_file());
+    std::fs::write(folder.join("noir.toml"), "name = \"Mine\"\nprompt = \"x\"\n").unwrap();
+    std::fs::remove_file(folder.join("anime.toml")).unwrap();
+    assert_eq!(copy_default(dir.path()).unwrap(), [folder.join("anime.toml")]);
+    assert!(std::fs::read_to_string(folder.join("noir.toml")).unwrap().contains("Mine"));
+}
+
+#[test]
+fn a_set_file_overrides_the_builtin_and_a_missing_one_falls_back() {
+    let dir = set_with_styles();
+    let folder = dir.path().join("art styles");
+    // Copied unchanged: built-in.
+    assert_eq!(find(dir.path(), "noir").unwrap().origin, Origin::BuiltIn);
+    std::fs::write(folder.join("noir.toml"), "name = \"Neon noir\"\nprompt = \"Rain and neon.\"\n").unwrap();
+    let noir = find(dir.path(), "noir").unwrap();
+    assert_eq!((noir.origin, noir.style.name.as_str()), (Origin::Edited, "Neon noir"));
+    std::fs::remove_file(folder.join("mirrodin.toml")).unwrap();
+    let mirrodin = find(dir.path(), "mirrodin").unwrap();
+    assert_eq!((mirrodin.origin, mirrodin.path.is_none()), (Origin::BuiltIn, true));
+    // A broken file: the built-in, with the error.
+    std::fs::write(folder.join("anime.toml"), "name = ").unwrap();
+    let anime = find(dir.path(), "anime").unwrap();
+    assert!(anime.error.is_some() && anime.style.prompt.contains("anime"));
+    // Reset brings the built-in back.
+    reset_to_builtin(dir.path(), "noir").unwrap();
+    assert_eq!(find(dir.path(), "noir").unwrap().origin, Origin::BuiltIn);
+    assert!(reset_to_builtin(dir.path(), "mine").is_err());
+}
+
+#[test]
+fn own_styles_come_after_the_builtins() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("art styles");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("glass-coast.toml"), "name = \"Glass Coast\"\nprompt = \"Sea glass.\"\n").unwrap();
+    let styles = list(dir.path());
+    let last = styles.last().unwrap();
+    assert_eq!((last.id.as_str(), last.origin), ("glass-coast", Origin::Own));
+    assert!(summary(dir.path()).contains("- glass-coast: Glass Coast"));
+    assert!(summary(dir.path()).contains("- mirrodin: Mirrodin — "));
+}
+
+#[test]
+fn resolves_ids_free_text_and_overrides() {
+    let dir = set_with_styles();
+    let root = dir.path();
+    assert_eq!(resolve(root, "", &[]).id(), Some(DEFAULT_ID));
+    assert_eq!(resolve(root, "noir", &[]).id(), Some("noir"));
+    assert_eq!(resolve(root, "Oil painting, muted", &[]), Resolved::Inline("Oil painting, muted".into()));
+    // A card's (or face's, or one-off) style wins, the first that is set.
+    assert_eq!(resolve(root, "noir", &[Some("ukiyo-e")]).id(), Some("ukiyo-e"));
+    assert_eq!(resolve(root, "noir", &[None, Some(" "), Some("anime")]).id(), Some("anime"));
+    assert_eq!(resolve(root, "noir", &[Some("pencil sketch")]), Resolved::Inline("pencil sketch".into()));
+    // Without the folder, the built-ins are there all the same.
+    let empty = tempfile::tempdir().unwrap();
+    assert_eq!(resolve(empty.path(), "theros", &[]).id(), Some("theros"));
+}
+
+#[test]
+fn references_must_exist_inside_the_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("art styles");
+    std::fs::create_dir_all(folder.join("references")).unwrap();
+    std::fs::write(folder.join("references/a.jpg"), "x").unwrap();
+    std::fs::write(
+        folder.join("mine.toml"),
+        "name = \"Mine\"\nprompt = \"p\"\nreferences = [\"references/a.jpg\", \"references/gone.jpg\", \"../set.toml\"]\n",
+    )
+    .unwrap();
+    let mine = find(dir.path(), "mine").unwrap();
+    assert_eq!(mine.reference_paths(dir.path()), [folder.join("references/a.jpg")]);
+}
+
+#[test]
+fn validates_new_style_paths_and_ids() {
+    assert_eq!(validate_style_path("art styles/glass-coast.toml").unwrap(), "glass-coast");
+    for bad in
+        ["card/x.toml", "art styles/../set.toml", "art styles/a/b.toml", "art styles/X Y.toml", "art styles/x.md"]
+    {
+        assert!(validate_style_path(bad).is_err(), "{bad}");
+    }
+    assert_eq!(slug("The Glass Coast!"), "the-glass-coast");
+    let dir = set_with_styles();
+    assert_eq!(free_id(dir.path(), "Noir"), "noir-2");
+    assert_eq!(free_id(dir.path(), "Sea Glass"), "sea-glass");
+}
+
+#[test]
+fn a_style_round_trips() {
+    let style = ArtStyle {
+        name: "Mine".into(),
+        prompt: "p".into(),
+        references: vec!["references/a.jpg".into()],
+        ..Default::default()
+    };
+    assert_eq!(ArtStyle::from_toml(&style.to_toml()).unwrap(), style);
+}
+
+#[test]
+fn sets_and_clears_a_card_or_face_style() {
+    let text = "name = \"Delver\"\nlayout = \"transform\" # flips\n\n[[faces]]\nname = \"Aberration\"\n";
+    let front = set_card_style(text, 0, Some("ukiyo-e")).unwrap();
+    assert!(front.contains("layout = \"transform\" # flips\nart_style = \"ukiyo-e\"\n"), "{front}");
+    let back = set_card_style(&front, 1, Some("anime")).unwrap();
+    let card = crate::Card::from_toml(&back).unwrap();
+    assert_eq!(card.art_style.as_deref(), Some("ukiyo-e"));
+    assert_eq!(card.faces[0].art_style.as_deref(), Some("anime"));
+    assert_eq!(card.face(1).unwrap().art_style.as_deref(), Some("anime"));
+    let cleared = set_card_style(&back, 1, None).unwrap();
+    let card = crate::Card::from_toml(&cleared).unwrap();
+    // A face without its own takes the card's.
+    assert_eq!(card.face(1).unwrap().art_style.as_deref(), Some("ukiyo-e"));
+    assert_eq!(set_card_style(&cleared, 0, None).unwrap(), text);
+    assert!(set_card_style(text, 3, Some("noir")).is_err());
+}

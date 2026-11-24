@@ -38,6 +38,9 @@ Lore: the set's world is written up in Markdown pages under lore/ (world.md, fac
   {"type": "create_lore", "path": "characters/keiga.md", "markdown": "# Keiga, the Tide Star\n..."},
   {"type": "update_lore", "path": "world.md", "markdown": "<the whole new page>"}
 - path is inside lore/ and ends in .md; create_lore only for a page that doesn't exist, update_lore rewrites one (keep what it said unless asked to change it). At most 12 lore pages per answer. Write original lore in evocative, concrete prose with headings and short lists; keep it consistent with the cards (names, colours, flavor text) and the other pages.
+Art styles: the request lists the set's styles (art styles/<id>.toml) by id with one line each, and the set's default. A card or face draws its art in another with art_style = "<id>" (set_fields; "" goes back to the set's default), e.g. "make the legendary dragons ukiyo-e". One more action writes a new style file:
+  {"type": "create_art_style", "id": "glass-coast", "name": "Glass Coast", "description": "one line", "prompt": "medium, technique, lighting, palette, composition, mood, era", "avoid": "what the picture must not have", "palette": "...", "mood": "...", "composition": "..."}
+- id: lowercase letters, digits and dashes, not an existing style's. Describe looks in your own words; name no living artist and no specific artwork.
 Print runs and boosters (files in print runs/ and boosters/; the request lists them with their status). A print run is a finite stack of physical cards printed on sheets, one rarity to a sheet: the rare sheet holds each rare ×2 and each mythic ×1; `sheets` copies of the sheet are printed, `total` > 0 stops after that many copies. Boosters are collated from runs without replacement: each copy goes in one booster at most, so runs must hold enough copies (shortfall) and what no booster takes is left over. A booster file says its type, count (a number or "fill"), sealed players × boosters, which runs feed each slot (sources) and extras. Types: play (1 R/M, 3 U, 6 C, 1 guest, 1 land, 1 wildcard, 1 foil wildcard), draft (1 R/M, 3 U, 10 C, 1 land), classic (1 R, 3 U, 11 C), classic-timespiral (1 R, 1 special, 3 U, 10 C), custom (slots such as ["rare", "uncommon 3", "common 10"]). Sizing ("size runs for N") sets each run's sheets and total to fill exactly N boosters, making missing runs (rare sheet, uncommon sheet, commons A/B, basic lands) and collating the boosters. A draft is 3 boosters per player; sealed is 6 per player.
   {"type": "create_boosters", "name": "Draft night 2", "booster_type": "draft", "count": 24, "sealed": {"players": 8, "boosters": 6}, "sources": {"rare": ["rare-sheet"], "common": ["common-sheet-a", "common-sheet-b"]}, "extras": {"basic_lands": 1, "lands_run": "basic-lands", "proxies": 0}, "foil_one_in": 0, "seed": 1},
   {"type": "update_boosters", "file": "draft-night", "count": 32},
@@ -64,6 +67,7 @@ rarity = "uncommon"              # common uncommon rare mythic special
 collector_number = "002"
 art = "card art/dawnhelm_sentinel.png"
 art_prompt = "A knight in sunlit plate holding a gate at dawn, oil painting"
+art_style = "ukiyo-e"            # optional: an art style id; left out, the set's default
 artist = "Placeholder"
 rules_text = "Vigilance\nWhen this creature enters, you gain 2 life." # one paragraph per line; {T} and mana in braces; (reminder text) in parentheses; planeswalker lines start "+1:" / "−2:"
 flavor_text = "..."
@@ -136,6 +140,7 @@ pub(super) fn prompt_with(context: &AgentContext, history: &[(Role, String)], me
     target_gaps(&mut out, context);
     out.push_str(&super::lore::prompt_section(context));
     if !context.root.as_os_str().is_empty() {
+        out.push_str(&super::art_style::prompt_section(context));
         out.push_str(&super::print::prompt::prompt_section(&context.root));
     }
 

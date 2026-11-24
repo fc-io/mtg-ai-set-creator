@@ -92,17 +92,17 @@ fn the_texts_are_the_ones_the_app_sends() {
     let doc = |id: &str| docs.iter().find(|doc| doc.id == id).unwrap();
     assert_eq!((doc("agent-system").fixed)(), prompt::SYSTEM_PROMPT);
     assert_eq!((doc("codex-art").fixed)(), art::codex::INSTRUCTIONS);
-    assert!((doc("art-prompt").fixed)().contains(art::prompt::DEFAULT_STYLE));
+    assert!((doc("art-prompt").fixed)().contains(&art::prompt::default_style()));
 
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");
     let angel = root.join("card/serra_angel.toml");
     let sample = Sample::load(&root, Some(&angel));
     let card = Card::from_toml(&std::fs::read_to_string(&angel).unwrap()).unwrap();
     let art = (doc("art-prompt").example)(&sample);
-    assert!(art.ends_with(&art::prompt::art_prompt(&card, &sample.context.set)), "{art}");
+    assert!(art.ends_with(&art::prompt::art_prompt(&card, &sample.context.set, &root)), "{art}");
     assert!(art.contains("Serra Angel"));
     let current = (doc("art-prompt").current.unwrap())(&sample);
-    assert!(current.contains(sample.context.set.art_style.trim()) || current.contains("default"), "{current}");
+    assert!(current.contains(sample.context.set.art_style.trim()) && current.contains("Avoid:"), "{current}");
     let request = (doc("agent-request").example)(&sample);
     assert!(request.contains(SAMPLE_MESSAGE) && request.contains("# The open card: serra_angel.toml"), "{request}");
     let codex = (doc("agent-system").example)(&sample);
