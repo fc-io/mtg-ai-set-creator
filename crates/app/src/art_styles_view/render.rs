@@ -108,7 +108,7 @@ impl ArtStylesView {
                 .flex_col()
                 .gap_0p5()
                 .child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(label))
-                .child(div().text_size(theme::TEXT_UI_SIZE).text_color(colors.text).child(text)),
+                .child(div().w_full().text_size(theme::TEXT_UI_SIZE).text_color(colors.text).child(text)),
         )
     }
 
@@ -180,7 +180,7 @@ impl ArtStylesView {
                     .flex_wrap()
                     .gap_2()
                     .child(
-                        self.button("style-default", if is_default { "Set default ✓" } else { "Use as set default" }, !is_default, cx)
+                        self.button("style-default", if is_default { "The set's default" } else { "Use as set default" }, !is_default, cx)
                             .on_click(cx.listener(move |this, _, _, cx| this.make_default(&default_id, cx))),
                     )
                     .child(
@@ -347,6 +347,7 @@ impl Render for ArtStylesView {
                         div()
                             .id("art-style-detail")
                             .flex_1()
+                            .min_w_0()
                             .h_full()
                             .overflow_y_scroll()
                             .track_scroll(&self.scroll)
