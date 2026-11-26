@@ -106,6 +106,17 @@ note what's left of it.
   repositories under fc-io): then `MTG_SAMPLE_REPO=fc-io/mtg-sample-set
   script/publish-sample` and change `sync::sample::DEFAULT_REPO`.
 
+- Continue for requests bigger than one answer may make: built
+  (`docs/agent.md`, "Continue"). The model makes the first batch and
+  says what is left in `"more"` (never card designs on lore pages); an
+  answer over the caps keeps the rest for Continue. Fredrik to try (the
+  stub's "make 30 test cards" too). Left: the card designs earlier
+  answers left on `lore/design/*.md` pages aren't turned into cards (ask
+  the agent, a page at a time); an overflow's updates were worked out
+  when its answer came, so Continue writes them over what the card holds
+  then (as review items are); a batch's print actions don't chain to an
+  earlier batch's in the review list (`review::chain` works within one).
+
 ## Later
 
 - Public sample set: create a public repo under fc-io (e.g.

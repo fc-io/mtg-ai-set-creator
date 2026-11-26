@@ -390,6 +390,9 @@ every subcommand in [cli.md](cli.md).
   changes first wait in a review list, per card a field diff (before →
   after) with Accept / Reject and Accept all / Reject all (at the top and
   the bottom of a long list) ([agent.md](agent.md#reviewing-changes)).
+  A request bigger than one answer may make (more than 12 cards) comes a
+  batch at a time: the answer says what is left, and **Continue** brings
+  the next batch, as often as needed ([agent.md](agent.md#continue)).
   Each set keeps its chats on disk (in `.mtg/`, not synced): **+ New
   chat** and a list of past chats in the panel's header; a chat keeps
   waiting for its answer while another is shown, and the list marks the

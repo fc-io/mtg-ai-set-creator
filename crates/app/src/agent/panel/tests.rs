@@ -359,7 +359,7 @@ fn the_stub_shows_the_set_up_banner_and_links_its_replies(cx: &mut TestAppContex
 
 /// `n` new cards named "Card <from>" on.
 fn new_cards(from: usize, n: usize) -> Vec<crate::agent::AgentAction> {
-    let card = |i| card::Card::named(&format!("Card {i}"));
+    let card = |i| card::Card::named(format!("Card {i}"));
     (from..from + n).map(|i| crate::agent::AgentAction::CreateCard { card: card(i), art: Vec::new() }).collect()
 }
 
