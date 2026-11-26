@@ -120,8 +120,8 @@ impl Palette {
         }
     }
 
-    /// A prompt for one line of text, starting as `value`, with `hint`
-    /// under it; Enter emits [`PaletteEvent::Text`].
+    /// A prompt for one line of text, starting as `value` to edit, with
+    /// `hint` under it; Enter emits [`PaletteEvent::Text`].
     pub fn prompt(
         placeholder: impl Into<SharedString>,
         value: &str,

@@ -14,6 +14,7 @@ use gpui_kit::*;
 
 use super::CardTab;
 use super::sidebar::section_header;
+use crate::lint_freshness::Freshness;
 use crate::theme;
 
 /// Lints about a blank field, which "Suggest text for missing fields"
@@ -43,9 +44,9 @@ impl CardTab {
     /// Whether the lints shown are the text's now: out of date while it
     /// doesn't parse (they are the last text's that did), checking while
     /// the lore lints wait for the typing to stop.
-    pub fn lint_freshness(&self) -> crate::lint_freshness::Freshness {
+    pub fn lint_freshness(&self) -> Freshness {
         let pending = self.preview_task.is_some();
-        crate::lint_freshness::Freshness::of_card(self.parse_error.is_some(), pending, self.lints_checked)
+        Freshness::of_card(self.parse_error.is_some(), pending, self.lints_checked)
     }
 
     /// Applies `fix` to the tab's text, renaming the file it renames first.
@@ -66,12 +67,20 @@ impl CardTab {
         let lints = self.lints();
         let clean = lints.is_empty();
         let suggests = self.card.as_ref().is_some_and(|card| !card::missing::missing_fields(card).is_empty());
+        let freshness = self.lint_freshness();
         div()
             .flex()
             .flex_col()
             .px_1()
-            .child(
-                div()
+            .child(match freshness {
+                // "checked just now" beside the header; why they are out of
+                // date on a line of its own.
+                Freshness::Stale(_) => div()
+                    .flex()
+                    .flex_col()
+                    .child(section_header("Lints", cx))
+                    .child(freshness.element(cx).px_2().pb_1()),
+                _ => div()
                     .flex()
                     .flex_row()
                     .items_baseline()
@@ -79,8 +88,8 @@ impl CardTab {
                     .gap_2()
                     .pr_2()
                     .child(section_header("Lints", cx))
-                    .child(self.lint_freshness().element(cx).min_w_0().text_right()),
-            )
+                    .child(freshness.element(cx)),
+            })
             .when(clean, |el| {
                 el.child(
                     div()
