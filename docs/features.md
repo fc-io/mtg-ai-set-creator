@@ -130,9 +130,8 @@ every subcommand in [cli.md](cli.md).
   machine ([card-rendering.md](card-rendering.md)).
 - More card types, each on a layout of its own: tokens, sagas (chapter
   badges, art on the right), adventures (the adventure on a book page),
-  transform and modal double-faced cards (two sides; **⇋ Flip** in the
-  toolbar or `⌘⇧F` shows the back, an MDFC names its other side in a
-  strip; transform and meld backs are darker), split cards (two halves
+  transform and modal double-faced cards (two sides; an MDFC names its
+  other side in a strip; transform and meld backs are darker), split cards (two halves
   on one sideways card; aftermath halves turned, fuse cards' fuse bar),
   flip cards (the second half upside down; Flip turns the card), meld
   cards (each back half of the melded card), classes (level bars) and
@@ -142,6 +141,17 @@ every subcommand in [cli.md](cli.md).
   print toggles and card parts on a back face; lints, counts,
   printing, print runs, the agent and Cockatrice handle every face
   ([card-format.md](card-format.md#layouts-and-faces)).
+- A double-faced card (transform, modal double-faced, battle, meld) shows
+  its front and back side by side when both fit at a readable size (each
+  at least three quarters of one side alone), or one above the other in
+  a tall, narrow pane, each under a label ("Front · Delver of Secrets",
+  "Back · Insectile Aberration"; a meld back is "Back · top half of
+  Brisela…"); a battle's front lies on its side to read. Clicking a side
+  makes it the sidebar's face (highlighted). **⇋ Both** in the toolbar
+  or `⌘⇧F` goes round both sides, the front alone and the back alone;
+  where both don't fit, one side shows and **⇋ Flip** turns to the other.
+  Rotation and zoom apply to both. Split, adventure and flip cards are
+  one image. The set overview marks double-faced cards with "⇋".
 - A card tab shows that image (Preview: 360 pt wide at 100%, smaller in a
   narrow pane, where the sidebar hides itself) or the card's TOML
   (`⌘E`). The preview follows the TOML as you type; invalid TOML is

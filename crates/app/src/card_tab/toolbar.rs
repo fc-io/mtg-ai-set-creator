@@ -140,8 +140,10 @@ impl CardTab {
             })
             .child(div().flex_1())
             .when(self.view == CardView::Preview && self.is_card() && self.sides() > 1, |el| {
-                let back = self.side % self.sides() == 1;
+                let both = self.shows_both(cx);
+                let back = !both && self.side % self.sides() == 1;
                 let flips = self.preview_card.as_ref().is_some_and(|card| card.card_layout() == card::CardLayout::Flip);
+                let fit_both = self.both_fit(cx);
                 el.child(
                     div()
                         .id("flip-card")
@@ -157,6 +159,8 @@ impl CardTab {
                         .cursor_pointer()
                         .tooltip(move |window, cx| {
                             let label = match (back, flips) {
+                                _ if both => "Show the front only (⌘⇧F)",
+                                (true, false) if fit_both => "Show both sides (⌘⇧F)",
                                 (false, true) => "Turn the card upside down (⌘⇧F)",
                                 (true, true) => "Turn the card back up (⌘⇧F)",
                                 (true, false) => "Show the front (⌘⇧F)",
@@ -167,6 +171,7 @@ impl CardTab {
                         .on_click(cx.listener(|this, _, _, cx| this.flip(cx)))
                         .child(match (back, fit) {
                             (_, ToolbarFit::Tiny) => "⇋",
+                            _ if both => "⇋ Both",
                             (true, _) => "⇋ Back",
                             (false, _) => "⇋ Flip",
                         }),

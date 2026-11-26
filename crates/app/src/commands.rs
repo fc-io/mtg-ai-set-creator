@@ -69,6 +69,10 @@ pub struct CardFacts {
     pub has_back: bool,
     /// The preview shows the back.
     pub shows_back: bool,
+    /// Both sides fit the preview (`card_tab::sides`).
+    pub both_fit: bool,
+    /// The preview shows both sides.
+    pub shows_both: bool,
     /// Suggest ▸ Text for Missing Fields has something to fill.
     pub missing_fields: bool,
     /// Which Suggest ▸ fields the sidebar's face can have, in
@@ -84,7 +88,18 @@ impl CardFacts {
         let fresh = FreshField::ALL.map(|field| card.is_some_and(|card| field.state(card, face).is_ok()));
         let missing_fields = card.is_some_and(|card| !card::missing::missing_fields(card).is_empty());
         let flagged = card.is_some_and(card::Card::is_flagged);
-        CardFacts { has_back, shows_back, missing_fields, fresh, flagged }
+        CardFacts { has_back, shows_back, both_fit: false, shows_both: false, missing_fields, fresh, flagged }
+    }
+
+    /// What Flip shows next: both sides → the front alone → the back
+    /// alone → both, when both fit; else the other side.
+    pub fn flip_label(&self) -> &'static str {
+        match (self.both_fit, self.shows_both, self.shows_back) {
+            (true, true, _) => "Front Side Only",
+            (true, false, true) => "Both Sides",
+            (false, _, true) => "Front Side",
+            (_, _, false) => "Back Side",
+        }
     }
 
     pub fn suggests(&self, field: FreshField) -> bool {
@@ -313,7 +328,7 @@ impl Command {
                 label
                     .replace(" ({zoom})", &zoom)
                     .replace("{app}", crate::APP_NAME)
-                    .replace("{side}", if state.card.shows_back { "Front" } else { "Back" })
+                    .replace("{side}", state.card.flip_label())
             }
             None => self.name.split_once(": ").map_or(self.name, |(_, name)| name).to_string(),
         }
@@ -487,7 +502,7 @@ pub static COMMANDS: &[Command] = &[
     command("View: Flip Card (front / back)", When::Card, || Box::new(FlipCard))
         .menu(CardMenu, 50)
         .separated()
-        .label("Show {side} Side")
+        .label("Show {side}")
         .enabled_if(|s| s.card.has_back),
     command("View: Rotate Card Clockwise", When::Card, || Box::new(RotateClockwise)).menu(CardMenu, 60),
     command("View: Rotate Card Counterclockwise", When::Card, || Box::new(RotateCounterclockwise)).menu(CardMenu, 70),

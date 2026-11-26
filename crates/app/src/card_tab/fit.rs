@@ -112,13 +112,18 @@ impl CardTab {
 
     /// The card's width in the preview: the fit up to 360 pt, times the zoom.
     pub(super) fn preview_width(&self, cx: &App) -> Pixels {
-        let room = self.body().map(|mut room| {
+        let room = self.preview_room(cx).map(|room| zoom::fit_width(room, self.turns));
+        zoom::shown(zoom::BASE_WIDTH, crate::zoom::get(cx), room)
+    }
+
+    /// The preview's room: the body less the sidebar, once measured.
+    pub(super) fn preview_room(&self, cx: &App) -> Option<Size<Pixels>> {
+        self.body().map(|mut room| {
             if self.shows_sidebar(cx) {
                 room.width -= resize::sidebar_width(cx);
             }
-            zoom::fit_width(room, self.turns)
-        });
-        zoom::shown(zoom::BASE_WIDTH, crate::zoom::get(cx), room)
+            room
+        })
     }
 
     /// The widest card a page fits across the pane, once measured.

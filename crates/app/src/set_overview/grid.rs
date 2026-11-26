@@ -6,6 +6,7 @@
 //! How many cards fit in a row follows the list's width.
 
 use crate::zoom::pt;
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -174,6 +175,7 @@ impl SetOverview {
                         .child(image)
                         .children(lint_badge(&cached.lints, &colors))
                         .children(super::flags::flag_badge(&cached.card, card_ix, &colors))
+                        .children(faces_badge(&cached.card, card_ix, &colors))
                         .map(|el| self.card_menu(el, path, cached.card.is_flagged(), cx))
                         .into_any_element(),
                 )
@@ -306,4 +308,34 @@ mod tests {
     fn padded(width: f32) -> usize {
         ((width - 48. + 12.) / 196.).floor() as usize
     }
+}
+
+/// "⇋" at the bottom right of a card with a back side (the grid shows
+/// its front).
+fn faces_badge(card: &card::Card, ix: usize, colors: &theme::ThemeColors) -> Option<Stateful<Div>> {
+    let back = card.face(1).filter(|_| card.sides() > 1).map(|face| face.name);
+    let tip: SharedString = match back {
+        Some(name) if !name.is_empty() => format!("Double-faced: the back is {name}").into(),
+        _ if card.sides() > 1 => "Double-faced".into(),
+        _ => return None,
+    };
+    Some(
+        div()
+            .id(("overview-faces", ix))
+            .absolute()
+            .bottom(pt(-2.))
+            .right(pt(-2.))
+            .size(pt(20.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded_full()
+            .bg(colors.panel_background)
+            .border_1()
+            .border_color(colors.border)
+            .text_size(theme::TEXT_UI_SM_SIZE)
+            .text_color(colors.text)
+            .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+            .child("⇋"),
+    )
 }

@@ -250,7 +250,7 @@ mod tests {
         fresh[8] = false; // defense
         MenuState {
             scope: Scope { card: true, legacy_folders: false },
-            card: CardFacts { has_back: false, shows_back: false, missing_fields: false, fresh, flagged: false },
+            card: CardFacts { fresh, ..CardFacts::default() },
             has_runs: true,
             ..MenuState::default()
         }
@@ -435,6 +435,14 @@ Help
         assert!(card.contains("(Power/Toughness)\nLoyalty\n(Defense)\n"), "{card}");
         state.card.shows_back = true;
         assert!(menu(&dump(&state), "Card").contains("\nShow Front Side\n"));
+        // Both sides fit: both → the front only → the back only → both.
+        state.card.both_fit = true;
+        assert!(menu(&dump(&state), "Card").contains("\nShow Both Sides\n"));
+        state.card.shows_both = true;
+        assert!(menu(&dump(&state), "Card").contains("\nShow Front Side Only\n"));
+        state.card.shows_both = false;
+        state.card.shows_back = false;
+        assert!(menu(&dump(&state), "Card").contains("\nShow Back Side\n"));
     }
 
     #[test]

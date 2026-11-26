@@ -154,7 +154,8 @@ applies it to the TOML, changing only the fields it names and keeping
 comments and the rest of the file (`card_tab/lints.rs`). Then it lists
 what can be done with the card, with shortcuts: under "View", Rotate
 clockwise (`⌥⌘→`), Rotate counterclockwise (`⌥⌘←`) and Show back side /
-Show front side (`⌘⇧F`; greyed out, "No back side", on a card with one
+Show front side (`⌘⇧F`; Show front side only / Show back side / Show both
+sides when both sides fit the preview, `card_tab/sides.rs`; greyed out, "No back side", on a card with one
 side, and on a flip card, whose other half is read by rotating it);
 under "Card", **Suggest text for missing fields** with their count (greyed
 out, "No missing fields", when there are none; `docs/agent.md`), then

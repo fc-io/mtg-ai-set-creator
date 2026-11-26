@@ -43,6 +43,7 @@ mod run_preview;
 mod run_state;
 pub mod sheet_zoom;
 pub mod sidebar;
+mod sides;
 mod toolbar;
 pub mod zoom;
 
@@ -95,6 +96,8 @@ pub struct CardTab {
     /// The side the preview shows: 0 the front, 1 a double-faced card's
     /// back ([`CardTab::flip`]).
     side: usize,
+    /// Whether the preview shows both sides when they fit ([`sides`]).
+    sides_state: sides::SidesState,
     /// How far the preview is turned, in quarter turns clockwise
     /// ([`rotation`]); the tab's own, not saved.
     turns: u8,
@@ -193,6 +196,7 @@ impl CardTab {
             card: None,
             preview_card: None,
             side: 0,
+            sides_state: Default::default(),
             turns: 0,
             art_face: 0,
             preview_task: None,
@@ -509,13 +513,15 @@ impl CardTab {
         self.preview_card.as_ref().map_or(1, Card::views)
     }
 
-    /// Shows the other side of a double-faced card in the preview
+    /// Shows the other side of a double-faced card in the preview, or when
+    /// both fit goes round both, the front and the back ([`sides::flip_step`])
     /// (switching to the preview if the TOML is showing).
     pub fn flip(&mut self, cx: &mut Context<Self>) {
         if !self.is_card() || self.sides() < 2 {
             return;
         }
-        self.side = (self.side + 1) % self.sides();
+        let fit = self.view == CardView::Preview && self.both_fit(cx);
+        (self.sides_state.both, self.side) = sides::flip_step(fit, self.sides_state.both, self.side, self.sides());
         self.view = CardView::Preview;
         self.refresh_art_versions(cx);
         cx.notify();
@@ -528,8 +534,12 @@ impl CardTab {
     }
 
     /// What the Card menu enables for this card, as the sidebar does.
-    pub fn menu_facts(&self) -> crate::commands::CardFacts {
-        crate::commands::CardFacts::of(self.card.as_ref(), self.sidebar_face(), self.has_back(), self.shows_back())
+    pub fn menu_facts(&self, cx: &App) -> crate::commands::CardFacts {
+        let mut facts =
+            crate::commands::CardFacts::of(self.card.as_ref(), self.sidebar_face(), self.has_back(), self.shows_back());
+        facts.both_fit = self.view == CardView::Preview && self.both_fit(cx);
+        facts.shows_both = facts.both_fit && self.sides_state.both;
+        facts
     }
 
     /// Whether the preview shows the back side.
@@ -596,8 +606,10 @@ impl CardTab {
             let project = self.project.read(cx);
             (project.set.clone(), project.root.clone())
         };
-        let body = match &self.preview_card {
-            Some(card) => {
+        let both = self.both_layout(cx);
+        let body = match (&self.preview_card, both) {
+            (Some(card), Some(both)) => self.render_both(card, both, window, cx),
+            (Some(card), None) => {
                 let slot = format!("preview:{}", self.path.display());
                 let side = self.side % card.views();
                 let slot = format!("{slot}:{side}");
@@ -610,7 +622,7 @@ impl CardTab {
                     crate::card_image::view_side_turned(card, &set, &root, width, side, turns, slot, window, cx)
                 }
             }
-            None => div()
+            (None, _) => div()
                 .text_color(colors.text_muted)
                 .child("This card's TOML doesn't parse yet; switch to TOML (⌘E) to fix it.")
                 .into_any_element(),

@@ -82,7 +82,7 @@ stay as they are. It is kept in `settings.toml` (`[ui] zoom`,
 | --- | --- |
 | `⌘E` | Card tab: Preview ↔ TOML; print run and booster tabs: List → Preview → TOML |
 | `⌘⇧K` | Show or hide the card's Commands sidebar (Preview only) |
-| `⌘⇧F` | Show a double-faced card's back side (or front side) in the preview; a flip card turns upside down |
+| `⌘⇧F` | A double-faced card in the preview: both sides → the front only → the back only, when both fit; else the other side. A flip card turns upside down |
 | `⌘⇧L` | Card ▸ Flag for Review…: flag the card with an optional note, or edit its note ([features.md](features.md#flags-for-review)) |
 | `⌥⌘→` / `⌥⌘←` | Rotate the card preview a quarter clockwise / counterclockwise (the tab's own, not saved) |
 

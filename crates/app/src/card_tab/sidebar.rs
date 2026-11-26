@@ -138,6 +138,14 @@ impl CardTab {
     pub(super) fn render_sidebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
         let flip = match (self.has_back(), self.shows_back()) {
+            (true, _) if self.both_fit(cx) => {
+                let label = match (self.sides_state.both, self.shows_back()) {
+                    (true, _) => "Show front side only",
+                    (false, false) => "Show back side",
+                    (false, true) => "Show both sides",
+                };
+                Row::new(label, "⌘⇧F", CardCommand::Flip)
+            }
             (true, false) => Row::new("Show back side", "⌘⇧F", CardCommand::Flip),
             (true, true) => Row::new("Show front side", "⌘⇧F", CardCommand::Flip),
             (false, _) if self.is_flip_layout() => {

@@ -36,7 +36,7 @@ impl Workspace {
         let account = crate::github::account::get(cx);
         MenuState {
             scope: Scope { card, legacy_folders: self.menu_facts.legacy_folders },
-            card: tab.filter(|_| card).map(|tab| tab.menu_facts()).unwrap_or_default(),
+            card: tab.filter(|_| card).map(|tab| tab.menu_facts(cx)).unwrap_or_default(),
             github_user: account.signed_in.then(|| account.user.map(|user| user.login).unwrap_or_default()),
             remote: self.sync.remote.clone(),
             conflicts: self.sync.status.conflicts > 0,
