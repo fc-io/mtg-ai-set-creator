@@ -189,7 +189,7 @@ checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
 
 [[package]]
 name = "app"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -846,7 +846,7 @@ dependencies = [
 
 [[package]]
 name = "card"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "dunce",
@@ -861,7 +861,7 @@ dependencies = [
 
 [[package]]
 name = "card_render"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "blake3",
@@ -5463,7 +5463,7 @@ checksum = "e8cf8e6a8aa66ce33f63993ffc4ea4271eb5b0530a9002db8455ea6050c77bfa"
 
 [[package]]
 name = "print"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "card",
@@ -6924,7 +6924,7 @@ dependencies = [
 
 [[package]]
 name = "sync"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
