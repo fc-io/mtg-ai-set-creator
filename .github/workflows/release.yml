@@ -5,7 +5,9 @@ name: Release
 # (x64 .tar.gz) with the dist profile, then publishes them, with SHA256SUMS
 # and generated notes, as the tag's GitHub Release. A tag with a "-"
 # (v0.2.0-rc.1) makes a pre-release; others become "latest" (sample-set-v*
-# releases never do; script/publish-sample). By hand without a tag it's a
+# releases never do; script/publish-sample), each app also under a
+# version-less name (mtg-ai-set-creator-windows-x86_64.zip, …) for the
+# README's releases/latest/download links. By hand without a tag it's a
 # dry run: the apps are only workflow artifacts. See docs/production-builds.md.
 on:
   push:
@@ -177,6 +179,11 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           cd artifacts
+          # Version-less copies too, so releases/latest/download/<name> (the
+          # README's links) is always the newest release's.
+          for f in mtg-ai-set-creator-*; do
+            cp -- "$f" "${f/-${TAG#v}-/-}"
+          done
           sha256sum -- * > SHA256SUMS
           cat SHA256SUMS
           if gh release view "$TAG" >/dev/null 2>&1; then

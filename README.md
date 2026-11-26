@@ -22,12 +22,50 @@ my-set/
 **Full documentation: [docs/README.md](docs/README.md)**: features,
 shortcuts, the CLI, the card and set formats, templates, the agent and art.
 
-## Download
+## Download & install
 
-Builds for macOS (Apple silicon), Windows and Linux are on the
-[releases page](https://github.com/fc-io/mtg-ai-set-creator/releases); they
-aren't signed yet, so macOS and Windows warn the first time
-([docs/production-builds.md](docs/production-builds.md#opening-the-unsigned-apps)).
+The links always fetch the newest release. The repository is private for
+now, so they need a GitHub account with access to it, signed in in the
+browser.
+
+### Windows
+
+1. **[Download for Windows (x64)](https://github.com/fc-io/mtg-ai-set-creator/releases/latest/download/mtg-ai-set-creator-windows-x86_64.zip)**
+2. Unzip it anywhere (right-click ▸ Extract All…).
+3. Double-click `MTG AI Set Creator.exe` in the folder.
+4. If "Windows protected your PC" appears (the app isn't signed yet),
+   click More info ▸ Run anyway.
+
+Needs Windows 10 or 11 on x64; it works without a GPU too, with Windows'
+software renderer. Nothing else to install. `mtg-ai-set-creator-cli.exe`,
+in the same folder, is for the command line ([docs/cli.md](docs/cli.md)).
+New sets are saved in `Documents\MTG Sets`. The first launch shows "Get
+started", to connect an AI agent and GitHub.
+
+### macOS (Apple silicon)
+
+1. **[Download for macOS](https://github.com/fc-io/mtg-ai-set-creator/releases/latest/download/mtg-ai-set-creator-macos-arm64.dmg)**
+2. Open the `.dmg` and drag MTG AI Set Creator onto Applications.
+3. If macOS says it "could not verify" the app, right-click it ▸ Open ▸
+   Open (on macOS 15 and later: System Settings ▸ Privacy & Security ▸
+   Open Anyway). Releases built with the Apple signing secrets are
+   notarised and open without asking; the release notes say which.
+
+### Linux (x64)
+
+1. **[Download for Linux](https://github.com/fc-io/mtg-ai-set-creator/releases/latest/download/mtg-ai-set-creator-linux-x86_64.tar.gz)**
+2. Unpack it and install it for your user (no root):
+
+   ```bash
+   tar xzf mtg-ai-set-creator-linux-x86_64.tar.gz
+   cd mtg-ai-set-creator-*-linux-x86_64 && ./install.sh
+   ```
+
+Needs glibc 2.35 or newer (Ubuntu 22.04 and later).
+
+Older versions, checksums (`SHA256SUMS`) and release notes:
+[all releases](https://github.com/fc-io/mtg-ai-set-creator/releases).
+How they're built and signed: [docs/production-builds.md](docs/production-builds.md).
 
 ## Requirements
 

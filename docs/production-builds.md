@@ -58,7 +58,8 @@ reruns only the failed jobs).
 | `mtg-ai-set-creator-<version>-macos-arm64.dmg` | `MTG AI Set Creator.app` (Apple silicon, macOS 11+), signed with the Developer ID and notarised ([Signing](#signing); ad hoc signed without the secrets), and a link to `/Applications` to drag it onto |
 | `mtg-ai-set-creator-<version>-windows-x86_64.zip` | a folder with `MTG AI Set Creator.exe` (the app, the icon and version info embedded by `crates/app/build.rs`) and `mtg-ai-set-creator-cli.exe` (the same program for the subcommands); unpack it anywhere and run it ([Windows](#windows)) |
 | `mtg-ai-set-creator-<version>-linux-x86_64.tar.gz` | a folder with the binary, `mtg-ai-set-creator.desktop`, the icon (512 px) and `install.sh`, which copies them to `~/.local` (no root); built on Ubuntu 22.04, so it runs on glibc 2.35 and newer |
-| `SHA256SUMS` | `sha256sum` of the three (`sha256sum -c SHA256SUMS`, or `shasum -a 256 -c` on macOS) |
+| `mtg-ai-set-creator-macos-arm64.dmg`, `…-windows-x86_64.zip`, `…-linux-x86_64.tar.gz` | the same three under version-less names, so `releases/latest/download/<name>` (the README's download links) is always the newest release's; pre-releases and `sample-set-v*` releases are never "latest" |
+| `SHA256SUMS` | `sha256sum` of all six (`sha256sum -c SHA256SUMS`, or `shasum -a 256 -c` on macOS) |
 
 The icons come from `resources/icon/` (`AppIcon.icns`, `icon.ico`,
 `icon-512.png`, all made by `script/make-icon.py`;
