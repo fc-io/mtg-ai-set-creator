@@ -17,6 +17,26 @@ const GAP: Pixels = px(12.);
 /// The grid's padding left and right (`px_6`).
 const SIDE: Pixels = px(24.);
 
+/// Makes `list` `len` items long without moving its scroll position. The
+/// rows are numbered from the top, so the items at the end are added or
+/// taken away, and every row is measured again in place (a row's cards may
+/// have changed, or the "no cards" line become cards). Splicing all the
+/// rows instead, as this did, put the scroll position back to the first
+/// row whenever any card file changed (GPUI moves a scroll position inside
+/// a spliced range to its start), which made the overview jump after
+/// edits in other tabs.
+pub(super) fn resize_rows(list: &ListState, len: usize) {
+    let old = list.item_count();
+    if len > old {
+        list.splice(old..old, len - old);
+    } else if len < old {
+        list.splice(len..old, 0);
+    }
+    if len > 1 {
+        list.remeasure_items(1..len);
+    }
+}
+
 /// How many cards fit across `width`.
 fn columns_for(width: Pixels) -> usize {
     let cell = CARD_WIDTH + CARD_PADDING * 2.;
@@ -41,19 +61,30 @@ impl SetOverview {
 
     /// Tells the list how many items there are now; to the first row of
     /// cards when the filter changed (the header is a screen tall), else
-    /// keeping the scroll position.
+    /// keeping the scroll position ([`resize_rows`]).
     pub(super) fn sync_list(&mut self, to_cards: bool) {
         let len = self.list_len();
         if to_cards {
             self.list.reset(len);
             self.list.scroll_to(ListOffset { item_ix: 1, offset_in_item: px(0.) });
         } else {
-            let old = self.list.item_count();
-            // The header stays; the rows after it are new.
-            self.list.splice(1.min(old)..old, len - 1.min(old));
+            resize_rows(&self.list, len);
         }
     }
 
+    /// Changes the cards per row, keeping the first card in view at the
+    /// top: a row's index means other cards with another row length.
+    pub(super) fn set_columns(&mut self, columns: usize) {
+        let top = self.list.logical_scroll_top();
+        let old = self.columns.max(1);
+        self.columns = columns;
+        self.sync_list(false);
+        if top.item_ix >= 1 && old != columns.max(1) {
+            let first_card = (top.item_ix - 1) * old;
+            let item_ix = (1 + first_card / columns.max(1)).min(self.list_len().saturating_sub(1));
+            self.list.scroll_to(ListOffset { item_ix, offset_in_item: px(0.) });
+        }
+    }
     fn render_item(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme::colors(cx);
         if ix == 0 {
@@ -169,8 +200,7 @@ impl Render for SetOverview {
             self.list.remeasure();
         }
         if columns != self.columns {
-            self.columns = columns;
-            self.sync_list(false);
+            self.set_columns(columns);
             if self.list.viewport_bounds().size.width <= px(0.) {
                 // Draw again once the list knows its width.
                 cx.on_next_frame(window, |_, _, cx| cx.notify());
@@ -187,7 +217,32 @@ impl Render for SetOverview {
 
 #[cfg(test)]
 mod tests {
-    use super::{CARD_WIDTH, card_width_for, columns_for, px};
+    use super::{CARD_WIDTH, card_width_for, columns_for, px, resize_rows};
+    use gpui_kit::{ListAlignment, ListOffset, ListState};
+
+    #[test]
+    fn the_scroll_position_survives_reloads() {
+        // The header and 20 rows, scrolled into the 12th row.
+        let list = ListState::new(21, ListAlignment::Top, px(600.));
+        list.scroll_to(ListOffset { item_ix: 12, offset_in_item: px(40.) });
+        let top = |list: &ListState| {
+            let top = list.logical_scroll_top();
+            (top.item_ix, top.offset_in_item)
+        };
+        let at = (12, px(40.));
+        // A card file changed: the same rows, read again.
+        resize_rows(&list, 21);
+        assert_eq!(top(&list), at);
+        // A card made or archived: a row more or less at the end.
+        resize_rows(&list, 22);
+        assert_eq!(top(&list), at);
+        resize_rows(&list, 20);
+        assert_eq!(top(&list), at);
+        assert_eq!(list.item_count(), 20);
+        // What it used to do: splice every row, back to the first.
+        list.splice(1..20, 19);
+        assert_eq!(list.logical_scroll_top().item_ix, 1);
+    }
 
     #[test]
     fn columns_fit_the_width() {
