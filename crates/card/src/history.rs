@@ -116,7 +116,7 @@ impl History {
         let history = History { root: root.to_path_buf(), git_dir, shared: false };
         if !history.git_dir.join("HEAD").exists() {
             std::fs::create_dir_all(&history.git_dir)?;
-            let output = Command::new("git")
+            let output = crate::platform::command("git")
                 .env("GIT_CONFIG_NOSYSTEM", "1")
                 .env("GIT_CONFIG_GLOBAL", "/dev/null")
                 .env_remove("GIT_DIR")
@@ -153,7 +153,7 @@ impl History {
     }
 
     fn command(&self) -> Command {
-        let mut command = Command::new("git");
+        let mut command = crate::platform::command("git");
         command
             .env("GIT_DIR", &self.git_dir)
             .env("GIT_WORK_TREE", &self.root)

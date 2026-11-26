@@ -4,7 +4,7 @@
 //! thread.
 
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 /// One tool's line.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -30,7 +30,7 @@ fn codex() -> Found {
         return Found { ok: false, text: "Codex CLI not found".into() };
     };
     let version = version(&bin).map(|v| format!(" ({v})")).unwrap_or_default();
-    let login = Command::new(&bin).args(["login", "status"]).stdin(Stdio::null()).output().ok();
+    let login = crate::find_bin::command(&bin).args(["login", "status"]).stdin(Stdio::null()).output().ok();
     let signed_in = match login {
         Some(out) if out.status.success() => {
             let text = String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
@@ -65,7 +65,8 @@ fn mflux() -> Found {
 
 /// `bin --version`'s version number.
 fn version(bin: &Path) -> Option<String> {
-    let out = Command::new(bin).arg("--version").stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
+    let out =
+        crate::find_bin::command(bin).arg("--version").stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
     version_in(&String::from_utf8_lossy(&out.stdout))
 }
 

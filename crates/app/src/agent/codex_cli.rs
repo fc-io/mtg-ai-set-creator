@@ -15,7 +15,7 @@
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use anyhow::{Context as _, anyhow, bail};
@@ -119,7 +119,7 @@ fn mcp_server_names(config: &str) -> Vec<String> {
 pub(crate) fn known_features(bin: &Path) -> &'static [String] {
     static KNOWN: OnceLock<Vec<String>> = OnceLock::new();
     KNOWN.get_or_init(|| {
-        Command::new(bin)
+        crate::find_bin::command(bin)
             .args(["features", "list"])
             .stdin(Stdio::null())
             .stderr(Stdio::null())
@@ -199,7 +199,7 @@ async fn run(
     stream: Option<UnboundedSender<String>>,
 ) -> anyhow::Result<String> {
     set_folder_there(cwd)?;
-    let mut child = Command::new(bin)
+    let mut child = crate::find_bin::command(bin)
         .args(args(model, cwd, isolation_args(&configured_mcp_servers(), known_features(bin))))
         .current_dir(cwd)
         .stdin(Stdio::piped())

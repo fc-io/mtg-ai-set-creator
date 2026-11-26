@@ -12,7 +12,7 @@
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::{Arc, Mutex, Weak};
 
 use anyhow::{Context as _, anyhow, bail};
@@ -113,7 +113,7 @@ async fn run(
     stream: Option<UnboundedSender<String>>,
 ) -> anyhow::Result<String> {
     set_folder_there(cwd)?;
-    let mut child = Command::new(bin)
+    let mut child = crate::find_bin::command(bin)
         .args([
             "-p",
             "--output-format",
@@ -232,6 +232,8 @@ pub(crate) fn last_lines(text: &str, count: usize) -> String {
 mod tests {
     use super::*;
     use serde_json::json;
+    #[cfg(unix)]
+    use std::process::Command;
 
     #[cfg(unix)]
     #[test]

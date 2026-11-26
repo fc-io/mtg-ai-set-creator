@@ -246,11 +246,16 @@ impl ResolveView {
         cx.notify();
     }
 
-    /// Opens a Terminal in the set's folder (for merging by hand).
+    /// Opens a Terminal (PowerShell on Windows) in the set's folder (for
+    /// merging by hand).
     fn open_terminal(&self) {
         #[cfg(target_os = "macos")]
         {
             std::process::Command::new("open").args(["-a", "Terminal"]).arg(&self.root).spawn().ok();
+        }
+        #[cfg(windows)]
+        {
+            crate::find_bin::terminal().current_dir(&self.root).spawn().ok();
         }
     }
 }

@@ -245,13 +245,10 @@ fn open_in_default_app(path: &std::path::Path) {
     use std::process::Command;
     #[cfg(target_os = "macos")]
     let mut command = Command::new("open");
+    // Explorer opens a file in its default app (`cmd /C start` would
+    // misread a path with `&` or `^` in it).
     #[cfg(target_os = "windows")]
-    let mut command = {
-        // `start`'s first quoted argument is the window title.
-        let mut command = Command::new("cmd");
-        command.args(["/C", "start", ""]);
-        command
-    };
+    let mut command = Command::new("explorer");
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     let mut command = Command::new("xdg-open");
     command.arg(path).spawn().ok();

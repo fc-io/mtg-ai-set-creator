@@ -417,7 +417,7 @@ fn get(url: &str) -> anyhow::Result<String> {
         *last = Some(Instant::now());
     }
     let agent = format!("MTGAISetCreator/{} (desktop app)", env!("CARGO_PKG_VERSION"));
-    let output = std::process::Command::new("curl")
+    let output = card::platform::command("curl")
         .args(["-sS", "--max-time", "15", "-H"])
         .arg(format!("User-Agent: {agent}"))
         .args(["-H", "Accept: application/json", url])

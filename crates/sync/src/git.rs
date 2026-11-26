@@ -12,14 +12,27 @@ use std::process::{Command, Output, Stdio};
 use anyhow::{Context as _, bail};
 use base64::Engine as _;
 
-/// What to tell a user whose Mac has no git.
+/// What to tell a user whose computer has no git.
+#[cfg(target_os = "macos")]
 pub const NO_GIT: &str = "Git isn't installed. Install Apple's Command Line Tools: open Terminal and run \
      `xcode-select --install`, then try again.";
+/// What to tell a user whose computer has no git.
+#[cfg(windows)]
+pub const NO_GIT: &str = "Git isn't installed. Install Git for Windows from https://git-scm.com/download/win \
+     (or run `winget install Git.Git`), then restart the app.";
+/// What to tell a user whose computer has no git.
+#[cfg(not(any(target_os = "macos", windows)))]
+pub const NO_GIT: &str = "Git isn't installed. Install it with your package manager (`sudo apt install git`, \
+     `sudo dnf install git`), then try again.";
 
 /// Whether a working git is installed (macOS's `/usr/bin/git` is a stub
 /// until the Command Line Tools are).
 pub fn available() -> bool {
-    Command::new("git").arg("--version").stdin(Stdio::null()).output().is_ok_and(|output| output.status.success())
+    card::platform::command("git")
+        .arg("--version")
+        .stdin(Stdio::null())
+        .output()
+        .is_ok_and(|output| output.status.success())
 }
 
 /// A GitHub token, for fetching, pushing and cloning over HTTPS.
@@ -54,7 +67,7 @@ impl std::fmt::Debug for Auth {
 /// hooks, no signing, no prompts, no credential helpers; `auth` for
 /// github.com.
 pub fn command(auth: Option<&Auth>) -> Command {
-    let mut command = Command::new("git");
+    let mut command = card::platform::command("git");
     command
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_CONFIG_GLOBAL", "/dev/null")

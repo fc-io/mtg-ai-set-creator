@@ -6,7 +6,6 @@
 //! `MTG_MFLUX_BIN` points at another executable.
 
 use std::path::PathBuf;
-use std::process::Command;
 
 use futures::FutureExt as _;
 use futures::future::BoxFuture;
@@ -84,7 +83,7 @@ impl ArtBackend for MfluxBackend {
             let mut images = Vec::new();
             for i in 0..request.n {
                 let file = TempFile::new(".png");
-                let mut command = Command::new(&bin);
+                let mut command = crate::find_bin::command(&bin);
                 command.args(args(&model, steps, &request, base + i as u64, &file.path().to_string_lossy()));
                 process::run(command, Vec::new()).await?;
                 images.push(GeneratedImage { bytes: std::fs::read(file.path())? });

@@ -341,11 +341,13 @@ impl SetupView {
         cx.notify();
     }
 
-    /// Opens Terminal (macOS) to run the steps in.
+    /// Opens Terminal (macOS) or PowerShell (Windows) to run the steps in.
     fn open_terminal(&mut self, cx: &mut Context<Self>) {
         #[cfg(target_os = "macos")]
         let result = std::process::Command::new("open").args(["-a", "Terminal"]).spawn().map(drop);
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(windows)]
+        let result = crate::find_bin::terminal().spawn().map(drop);
+        #[cfg(not(any(target_os = "macos", windows)))]
         let result: std::io::Result<()> =
             Err(std::io::Error::other("open a terminal from your desktop to run the steps"));
         if let Err(err) = result {

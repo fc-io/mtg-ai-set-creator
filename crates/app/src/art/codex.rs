@@ -21,7 +21,7 @@
 
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::Duration;
 
 use anyhow::{Context as _, anyhow, bail};
@@ -60,7 +60,7 @@ impl CodexArtBackend {
         if !image_generation_on(&bin) {
             return None;
         }
-        let login = Command::new(&bin)
+        let login = crate::find_bin::command(&bin)
             .args(["login", "status"])
             .stdin(Stdio::null())
             .output()
@@ -79,7 +79,7 @@ pub(crate) fn image_generation_on(bin: &Path) -> bool {
 }
 
 fn features_list(bin: &Path) -> String {
-    Command::new(bin)
+    crate::find_bin::command(bin)
         .args(["features", "list"])
         .stdin(Stdio::null())
         .stderr(Stdio::null())
@@ -232,7 +232,7 @@ async fn generate_one(bin: PathBuf, model: Option<String>, request: ArtRequest) 
     let known = known_features(&bin);
     let mut all = args(model.as_deref(), &dir.0, isolation_args(&configured_mcp_servers(), known), known);
     all.splice(1..1, image_args(&request.references));
-    let mut command = Command::new(&bin);
+    let mut command = crate::find_bin::command(&bin);
     command.args(all).current_dir(&dir.0);
     let input = message(&request);
     let out =

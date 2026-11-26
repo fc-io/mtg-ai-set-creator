@@ -53,7 +53,7 @@ fn request(
         config.push_str(&format!("header = \"Content-Type: {kind}\"\ndata-binary = {}\n", quote(&body)));
     }
     config.push_str("write-out = \"\\n%{http_code}\"\n");
-    let mut child = std::process::Command::new("curl")
+    let mut child = card::platform::command("curl")
         .args(["-K", "-"])
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())

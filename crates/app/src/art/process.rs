@@ -130,7 +130,7 @@ impl Drop for TempFile {
 pub async fn post_json(url: &str, headers: &[String], body: &serde_json::Value) -> anyhow::Result<Vec<u8>> {
     let file = TempFile::new(".json");
     std::fs::write(file.path(), serde_json::to_vec(body)?)?;
-    let mut command = Command::new("curl");
+    let mut command = card::platform::command("curl");
     command
         .args(["-sS", "--max-time", "300", "-w", "\n%{http_code}", "-X", "POST", "-H", "@-"])
         .arg("--data-binary")
@@ -156,7 +156,7 @@ pub async fn post_form(
     fields: &[(&str, String)],
     files: &[(&str, &Path)],
 ) -> anyhow::Result<Vec<u8>> {
-    let mut command = Command::new("curl");
+    let mut command = card::platform::command("curl");
     command.args(["-sS", "--max-time", "300", "-w", "\n%{http_code}", "-H", "@-"]);
     let mut temps = Vec::new();
     for (name, value) in fields {
@@ -208,7 +208,7 @@ pub fn api_message(body: &[u8]) -> String {
 
 /// `curl` fetching `url`.
 pub async fn get(url: &str) -> anyhow::Result<Vec<u8>> {
-    let mut command = Command::new("curl");
+    let mut command = card::platform::command("curl");
     command.args(["-sS", "--fail", "--max-time", "120", "-L"]).arg(url);
     run(command, Vec::new()).await
 }
