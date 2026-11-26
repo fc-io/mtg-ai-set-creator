@@ -416,6 +416,21 @@ impl FiltersView {
             cx,
         )
     }
+
+    fn flag_section(&self, filter: &CardFilter, cx: &mut Context<Self>) -> AnyElement {
+        let row = chips()
+            .child(self.chip("filters-flag-any", "Any", !filter.flagged, |f| f.flagged = false, cx))
+            .child(self.chip("filters-flag-on", "Flagged", filter.flagged, |f| f.flagged = true, cx));
+        self.section(
+            "flag",
+            "Review",
+            "Only the cards flagged for review (Card ▸ Flag for Review…, ⌘⇧L; `flag:` in the search box too).",
+            filter.flagged,
+            |f| f.flagged = false,
+            row,
+            cx,
+        )
+    }
 }
 
 impl Render for FiltersView {
@@ -438,6 +453,7 @@ impl Render for FiltersView {
             self.mana_section(&filter, cx),
             self.lint_section(&filter, cx),
             self.art_section(&filter, cx),
+            self.flag_section(&filter, cx),
         ];
         div().id("filters").size_full().overflow_y_scroll().bg(colors.editor_background).child(
             div()

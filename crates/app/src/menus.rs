@@ -250,7 +250,7 @@ mod tests {
         fresh[8] = false; // defense
         MenuState {
             scope: Scope { card: true, legacy_folders: false },
-            card: CardFacts { has_back: false, shows_back: false, missing_fields: false, fresh },
+            card: CardFacts { has_back: false, shows_back: false, missing_fields: false, fresh, flagged: false },
             has_runs: true,
             ..MenuState::default()
         }
@@ -298,6 +298,7 @@ View
   ---
   Filters…
   Clear Filters
+  Show Flagged Cards
   ---
   Toggle Preview / TOML
   Toggle Card Sidebar
@@ -322,6 +323,9 @@ Card
   Rename File…
   Move to Archive
   Export as PNG
+  ---
+  Flag for Review…
+  (Clear Flag)
   ---
   (Show Back Side)
   Rotate Card Clockwise

@@ -5,7 +5,9 @@
 //! (only ASCII letters and spaces, [`card::art_match::normalize`]), so
 //! "niv mizzet" finds `Niv-Mizzet, Parun.png`. Lore pages are matched by
 //! their text too. A word `art:`, `card:`, `lore:` or `template:` keeps the
-//! filter to art, card files, `lore/` or the template folder.
+//! filter to art, card files, `lore/` or the template folder; `flag:`
+//! to the cards flagged for review (`card::flags`), matched by their flag's
+//! note too, and narrows the card views as the Filters page's Flagged does.
 //! The shared card filter (`card::filter`, [`crate::filters`]) hides the
 //! card files it doesn't let through ([`Index::hidden_cards`]); other
 //! files stay. No GPUI here, so it is tested on its own.
@@ -30,6 +32,8 @@ pub enum Scope {
     Cards,
     Template,
     Lore,
+    /// Card files flagged for review.
+    Flagged,
 }
 
 /// A parsed filter: its scope and its words, each lowercased as typed
@@ -82,6 +86,7 @@ fn scope_of(prefix: &str) -> Option<Scope> {
         "card" | "cards" => Some(Scope::Cards),
         "template" => Some(Scope::Template),
         "lore" => Some(Scope::Lore),
+        "flag" | "flagged" => Some(Scope::Flagged),
         _ => None,
     }
 }
@@ -95,6 +100,8 @@ struct Item {
     text: String,
     /// `text` as a name key.
     key: String,
+    /// A card file flagged for review.
+    flagged: bool,
 }
 
 /// Every file and folder of a project, read for the filter.
@@ -132,9 +139,12 @@ impl Index {
                 let path = &entry.path;
                 let name = file_name(path);
                 let mut text = name.clone();
+                let mut flagged = false;
                 let scope = if files::is_card_file(path) {
                     if let Some((_, card)) = cards.iter().find(|(card_path, _)| card_path == path) {
-                        let parts = [Some(&card.name), card.type_line.as_ref(), card.rules_text.as_ref()];
+                        flagged = card.is_flagged();
+                        let parts =
+                            [Some(&card.name), card.type_line.as_ref(), card.rules_text.as_ref(), card.flag.as_ref()];
                         for part in parts.into_iter().flatten() {
                             text.push('\n');
                             text.push_str(part);
@@ -164,7 +174,7 @@ impl Index {
                 };
                 // Lines kept apart, so a word never matches across two.
                 let key = text.lines().map(normalize).collect::<Vec<_>>().join("\n");
-                Item { path: path.clone(), scope, text: text.to_lowercase(), key }
+                Item { path: path.clone(), scope, text: text.to_lowercase(), key, flagged }
             })
             .collect();
         Index { entries, items, root: root.to_path_buf(), cards, facts: OnceLock::new() }
@@ -173,6 +183,12 @@ impl Index {
     /// The set's cards that parse.
     pub fn cards(&self) -> impl Iterator<Item = &Card> {
         self.cards.iter().map(|(_, card)| card)
+    }
+
+    /// The flag of the card file at `path` as last read, if it is flagged
+    /// for review: its note, `""` without one.
+    pub fn flag(&self, path: &Path) -> Option<&str> {
+        self.cards.iter().find(|(card_path, _)| card_path == path).and_then(|(_, card)| card.flag.as_deref())
     }
 
     /// Whether each card passes `filter` (its text aside), in `cards` order.
@@ -212,7 +228,11 @@ impl Index {
             .items
             .iter()
             .filter(|item| !hidden.contains(&item.path))
-            .filter(|item| query.scope == Scope::All || item.scope == query.scope)
+            .filter(|item| match query.scope {
+                Scope::All => true,
+                Scope::Flagged => item.flagged,
+                scope => item.scope == scope,
+            })
             .filter(|item| query.matches(&item.text, &item.key))
             .map(|item| item.path.as_path())
             .collect();
@@ -414,5 +434,25 @@ mod tests {
         let missing = CardFilter { art: ArtFilter::Missing, ..Default::default() };
         assert_eq!(index.card_counts(&missing).1, 3);
         assert_eq!(Query::parse("card: Niv mizzet").unwrap().card_words(), "niv mizzet");
+    }
+
+    #[test]
+    fn flag_prefix_keeps_flagged_cards_matched_by_their_note() {
+        let dir = project();
+        assert!(names(&dir, "flag:").is_empty());
+        std::fs::write(
+            dir.path().join("cards/serra_angel.toml"),
+            "name = \"Serra Angel\"\ntype_line = \"Creature — Angel\"\nflag = \"Too strong at 3 mana?\"\n",
+        )
+        .unwrap();
+        std::fs::write(dir.path().join("cards/counterspell.toml"), "name = \"Counterspell\"\nflag = true\n").unwrap();
+        assert_eq!(names(&dir, "flag:"), ["cards/", "cards/counterspell.toml", "cards/serra_angel.toml"]);
+        assert_eq!(names(&dir, "flag:mana"), ["cards/", "cards/serra_angel.toml"]);
+        assert_eq!(names(&dir, "flagged: counter"), ["cards/", "cards/counterspell.toml"]);
+        let index = Index::build(dir.path());
+        assert_eq!(index.flag(&dir.path().join("cards/serra_angel.toml")), Some("Too strong at 3 mana?"));
+        assert_eq!(index.flag(&dir.path().join("cards/counterspell.toml")), Some(""));
+        assert_eq!(index.flag(&dir.path().join("cards/niv_mizzet_parun.toml")), None);
+        assert_eq!(Query::parse("flag:").unwrap().scope, Scope::Flagged);
     }
 }

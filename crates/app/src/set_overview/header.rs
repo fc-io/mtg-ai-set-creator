@@ -401,6 +401,7 @@ impl SetOverview {
                         false => button("overview-missing-art", "✦ Art for cards without art".into())
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::MissingArt))),
                     })
+                    .children(self.render_flag_links(cx))
                     .child(div().flex_1())
                     .child(
                         button("overview-edit-set", "Edit set.toml".into())

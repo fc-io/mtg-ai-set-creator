@@ -50,10 +50,12 @@ struct TabLabel {
     dirty: bool,
     error: bool,
     read_only: bool,
+    /// The card is flagged for review (`card::flags`).
+    flagged: bool,
 }
 
 fn tab_label(item: &TabItem, cx: &App) -> TabLabel {
-    let plain = |title: SharedString| TabLabel { title, dirty: false, error: false, read_only: false };
+    let plain = |title: SharedString| TabLabel { title, dirty: false, error: false, read_only: false, flagged: false };
     match item {
         TabItem::Card(tab) => {
             let tab = tab.read(cx);
@@ -64,6 +66,7 @@ fn tab_label(item: &TabItem, cx: &App) -> TabLabel {
                     || tab.is_deleted()
                     || matches!(tab.save_state(), SaveState::Failed(_)),
                 read_only: tab.is_read_only(),
+                flagged: tab.is_card() && tab.card().is_some_and(card::Card::is_flagged),
             }
         }
         TabItem::Image(path) => plain(file_name(path).into()),
@@ -409,6 +412,7 @@ impl Workspace {
                 this.move_tab(dragged.pane, dragged.ix, pane_id, ix, window, cx)
             }))
             .when(label.read_only, |el| el.child(icon(IconName::Lock, colors.text_muted)))
+            .when(label.flagged, |el| el.child(crate::icons::flag(px(12.))))
             .child(
                 div()
                     .flex_1()

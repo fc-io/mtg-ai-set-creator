@@ -189,6 +189,13 @@ impl AgentPanel {
         self.ask_with(run::Request { fresh: Some(request), ..run::Request::new(prompt) }, window, cx);
     }
 
+    /// Sends `prompt`, shown in the chat as `shown`; its answer's changes
+    /// wait in the review list whatever the setting (Review Flagged Cards).
+    pub fn ask_for_review(&mut self, prompt: &str, shown: String, window: &mut Window, cx: &mut Context<Self>) {
+        let request = run::Request { shown: Some(shown), force_review: true, ..run::Request::new(prompt) };
+        self.ask_with(request, window, cx);
+    }
+
     fn ask_with(&mut self, request: run::Request, window: &mut Window, cx: &mut Context<Self>) {
         if self.chat.run.is_some() {
             return;

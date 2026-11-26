@@ -74,6 +74,8 @@ pub struct CardFacts {
     /// Which Suggest ▸ fields the sidebar's face can have, in
     /// [`FreshField::ALL`] order.
     pub fresh: [bool; FreshField::ALL.len()],
+    /// The card is flagged for review: Clear Flag.
+    pub flagged: bool,
 }
 
 impl CardFacts {
@@ -81,7 +83,8 @@ impl CardFacts {
     pub fn of(card: Option<&card::Card>, face: usize, has_back: bool, shows_back: bool) -> CardFacts {
         let fresh = FreshField::ALL.map(|field| card.is_some_and(|card| field.state(card, face).is_ok()));
         let missing_fields = card.is_some_and(|card| !card::missing::missing_fields(card).is_empty());
-        CardFacts { has_back, shows_back, missing_fields, fresh }
+        let flagged = card.is_some_and(card::Card::is_flagged);
+        CardFacts { has_back, shows_back, missing_fields, fresh, flagged }
     }
 
     pub fn suggests(&self, field: FreshField) -> bool {
@@ -407,6 +410,10 @@ pub static COMMANDS: &[Command] = &[
     command("Card: Rename File…", When::Card, || Box::new(RenameCard)).menu(CardMenu, 20),
     command("Card: Move to Archive", When::Card, || Box::new(ArchiveCard)).menu(CardMenu, 30),
     command("Card: Export as PNG", When::Card, || Box::new(ExportCardImage)).menu(CardMenu, 40),
+    command("Card: Flag for Review…", When::Card, || Box::new(FlagForReview)).menu(CardMenu, 45).separated(),
+    command("Card: Clear Flag", When::Card, || Box::new(ClearFlag)).menu(CardMenu, 46).enabled_if(|s| s.card.flagged),
+    command("View: Show Flagged Cards", When::Always, || Box::new(ShowFlaggedCards)).menu(ViewMenu, 37),
+    command("Agent: Review Flagged Cards", When::Always, || Box::new(ReviewFlaggedCards)),
     command("Card: Suggest Text for Missing Fields", When::Card, || Box::new(SuggestMissingFields))
         .menu(CardMenu, 100)
         .separated()

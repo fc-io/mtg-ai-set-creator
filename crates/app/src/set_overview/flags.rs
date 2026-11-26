@@ -1,0 +1,102 @@
+//! Cards flagged for review on the overview (`card::flags`): a flag on each
+//! flagged card in the grid ([`flag_badge`]), and in the heading "Flagged
+//! (n)", which turns the card filter's Flagged on (or off again), and
+//! "Review flagged", which asks the agent about every flagged card's note.
+
+use crate::zoom::pt;
+use gpui_kit::component::tooltip::Tooltip;
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::*;
+
+use card::Card;
+
+use super::{OverviewEvent, SetOverview};
+use crate::{icons, theme};
+
+/// A flagged card's flag, at the grid card's top left, its note as the
+/// tooltip.
+pub(super) fn flag_badge(card: &Card, ix: usize, colors: &theme::ThemeColors) -> Option<Stateful<Div>> {
+    let note = card.flag.as_deref()?.trim();
+    let tip: SharedString = match note {
+        "" => "Flagged for review".into(),
+        note => format!("Flagged for review: {note}").into(),
+    };
+    Some(
+        div()
+            .id(("overview-flag", ix))
+            .absolute()
+            .top(pt(-2.))
+            .left(pt(-2.))
+            .size(pt(22.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded_full()
+            .bg(colors.panel_background)
+            .border_1()
+            .border_color(rgb(icons::FLAG_COLOR))
+            .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+            .child(icons::flag(px(12.))),
+    )
+}
+
+impl SetOverview {
+    /// How many of the set's cards are flagged.
+    pub(super) fn flagged_count(&self) -> usize {
+        self.cards.values().filter(|cached| cached.card.is_flagged()).count()
+    }
+
+    /// "Flagged (n)" and "Review flagged", while any card is flagged.
+    pub(super) fn render_flag_links(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let count = self.flagged_count();
+        if count == 0 {
+            return None;
+        }
+        let colors = theme::colors(cx);
+        let amber: Hsla = rgb(icons::FLAG_COLOR).into();
+        let on = self.applied.flagged;
+        let tip: SharedString = match on {
+            true => "Showing only the flagged cards: click to show every card".into(),
+            false => "Show only the cards flagged for review".into(),
+        };
+        let link = div()
+            .id("overview-flagged")
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap_1()
+            .px_2()
+            .py_0p5()
+            .rounded(pt(4.))
+            .border_1()
+            .border_color(Hsla { a: if on { 0.8 } else { 0.4 }, ..amber })
+            .when(on, |el| el.bg(Hsla { a: 0.15, ..amber }))
+            .text_size(theme::TEXT_UI_SM_SIZE)
+            .text_color(colors.text)
+            .hover(|el| el.bg(colors.ghost_element_hover))
+            .cursor_pointer()
+            .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+            .on_click(cx.listener(move |_, _, _, cx| cx.emit(OverviewEvent::ShowFlagged(!on))))
+            .child(icons::flag(px(11.)))
+            .child(format!("Flagged ({count})"));
+        let review = div()
+            .id("overview-review-flagged")
+            .px_2()
+            .py_0p5()
+            .rounded(pt(4.))
+            .border_1()
+            .border_color(colors.border)
+            .bg(colors.element_background)
+            .text_size(theme::TEXT_UI_SM_SIZE)
+            .text_color(colors.text)
+            .hover(|el| el.bg(colors.ghost_element_hover))
+            .cursor_pointer()
+            .tooltip(|window, cx| {
+                Tooltip::new("Ask the agent to look at every flagged card's note and propose fixes to review")
+                    .build(window, cx)
+            })
+            .on_click(cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::ReviewFlagged)))
+            .child("✦ Review flagged");
+        Some(div().flex().flex_row().items_center().gap_2().child(link).child(review))
+    }
+}

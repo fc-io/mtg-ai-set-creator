@@ -12,6 +12,7 @@
 //! watcher's paths ([`SetOverview::files_changed`]) and only the card files
 //! named are read and linted again, off the UI thread.
 
+mod flags;
 mod flow;
 mod goals;
 mod goals_page;
@@ -56,6 +57,11 @@ pub enum OverviewEvent {
     Goals(card::targets_edit::GoalEdit, Box<card::targets::Resolved>),
     /// Stop, retry or look at a running action ([`progress`]).
     Progress(ProgressAction),
+    /// Show only the flagged cards (the card filter's Flagged), or every
+    /// card again ([`flags`]).
+    ShowFlagged(bool),
+    /// Ask the agent to review every flagged card.
+    ReviewFlagged,
 }
 
 /// A card as the overview keeps it: parsed, with its lints.
@@ -372,7 +378,7 @@ fn lint_badge(lints: &[Lint], colors: &theme::ThemeColors) -> Option<Div> {
 #[cfg(test)]
 mod tests {
     /// The overview's own drawing code, every file of it.
-    const SOURCES: [&str; 7] = [
+    const SOURCES: [&str; 8] = [
         include_str!("mod.rs"),
         include_str!("header.rs"),
         include_str!("panels.rs"),
@@ -380,6 +386,7 @@ mod tests {
         include_str!("goals.rs"),
         include_str!("progress.rs"),
         include_str!("flow.rs"),
+        include_str!("flags.rs"),
     ];
 
     #[test]

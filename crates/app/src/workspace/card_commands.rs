@@ -70,6 +70,8 @@ impl Workspace {
             CardCommand::LoadVersion(id) => self.load_version(tab.clone(), id, cx),
             CardCommand::MoreHistory => self.sync_history(cx),
             CardCommand::Edited => self.mirror_card_text(&tab, window, cx),
+            CardCommand::Flag => self.flag_for_review(vec![path], window, cx),
+            CardCommand::ClearFlag => self.set_flags(&[path], None, window, cx),
             CardCommand::SuggestMissing => {
                 let card = tab.read(cx).card().cloned();
                 let missing = card.as_ref().map(card::missing::missing_fields).unwrap_or_default();

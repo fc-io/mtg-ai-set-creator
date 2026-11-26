@@ -25,6 +25,7 @@ mod art_versions;
 mod card_parts;
 mod editor;
 mod fit;
+mod flag;
 mod history_view;
 mod lints;
 mod lore;

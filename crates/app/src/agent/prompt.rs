@@ -54,6 +54,7 @@ Print runs and boosters (files in print runs/ and boosters/; the request lists t
 - templates: rare-sheet, uncommon-sheet, common-sheet, commons-split (two runs, A and B), basic-lands, all-cards-nx (copies: N of every card; a playset or proxies), cube-pool, custom (cards: ["4 counterspell"], counts: {"card_file": 3}). A run's other fields: sheets, total, copies (a number, or {"rare": 2, "mythic": 1, ...}), order (sheets, rarity, name, list), exclude, seed, print ({"paper": "a4", "quality": "standard"}).
 - update_* change only the fields given and don't regenerate: add a generate. generate collates boosters or lays out a run again (it discards hand edits; "reshuffle": true takes a new seed). check reports the warnings to the user and changes nothing.
 - "Print runs for 24 draft boosters" is create_boosters + size_runs + generate + check in one answer; "regenerate X" is generate + check. Size or generate the boosters after changing their runs. Sizing changes runs other booster files use too (they then need regenerating): for an event with its own physical cards, make its runs with create_print_run and list them in sources. At most 8 print actions per answer (check doesn't count).
+Flags: a card flagged for review has flag = "what to look at" (or flag = true without a note); the card list shows it as FLAGGED. Flag a card you think needs a person's look with set_fields {"flag": "short note"}; clear it once its issue is fixed with {"flag": ""}. A flag is the card's, never a face's (no face).
 These are the only actions. Never say you made a change that isn't in the actions block.
 
 Design like a Wizards of the Coast designer: modern Oracle templating ("When this creature enters, ...", "{T}: Add {G}."), the colour pie, New World Order (commons are simple, one or two lines, no complex board states), costs that fit the rarity and the stats, and evocative but short flavour text (under 25 words). Art prompts describe the scene for an image generator in one sentence: subject, action, setting, mood, style.
@@ -110,7 +111,7 @@ pub(super) fn prompt_with(context: &AgentContext, history: &[(Role, String)], me
 
     let _ = writeln!(
         out,
-        "# Cards ({}): file | name | cost | type | rarity | #number | P/T | rules | has flavor? | has art_prompt?",
+        "# Cards ({}): file | name | cost | type | rarity | #number | P/T | rules | has flavor? | has art_prompt? [| FLAGGED: note]",
         context.cards.len()
     );
     for (path, card) in &context.cards {
@@ -135,6 +136,11 @@ pub(super) fn prompt_with(context: &AgentContext, history: &[(Role, String)], me
             if card.flavor_text.is_some() { "flavor" } else { "no flavor" },
             if card.art_prompt.is_some() { "art_prompt" } else { "NO art_prompt" },
         );
+        if let Some(flag) = &card.flag {
+            // The row's end: ` | FLAGGED: note`.
+            out.pop();
+            let _ = writeln!(out, " | FLAGGED: {}", cut(&flag.replace('\n', " / "), RULES_CHARS));
+        }
     }
 
     target_gaps(&mut out, context);
@@ -174,6 +180,25 @@ pub(super) fn prompt_with(context: &AgentContext, history: &[(Role, String)], me
 /// How the card tab's "Suggest text for missing fields" asks starts; the
 /// stub knows the request by it.
 pub const MISSING_FIELDS_REQUEST: &str = "Suggest text for the missing fields of";
+
+/// Review Flagged Cards: what it asks of the agent, before the list of
+/// flagged cards.
+pub const REVIEW_FLAGGED: &str = "These cards are flagged for review, each with what to look at. For each card, \
+     check its note against the card and propose a fix with set_fields (or update_card), keeping the card's \
+     design unless the note asks otherwise, and clear its flag (\"flag\": \"\") in the same set_fields when the \
+     fix settles the note. When a note needs a person's decision, say what the options are and leave its flag. \
+     A flag without a note means: look the card over.";
+
+/// The message Review Flagged Cards sends: [`REVIEW_FLAGGED`], then each
+/// flagged card's file, name and note. AI prompt: review-flagged
+pub fn review_flagged_request(cards: &[(std::path::PathBuf, card::Card)]) -> String {
+    let mut out = format!("{REVIEW_FLAGGED}\n\nFlagged cards ({}):\n", cards.len());
+    for (path, card) in cards {
+        let note = card.flag_note().unwrap_or("(no note)");
+        let _ = writeln!(out, "- {} ({}): {}", file_name(path), card.name, note.replace('\n', " / "));
+    }
+    out
+}
 
 /// The one request for values of exactly `missing` (from
 /// [`card::missing::missing_fields`]) on `card`, the open card in

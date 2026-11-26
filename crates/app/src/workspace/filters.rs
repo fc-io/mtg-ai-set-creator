@@ -34,8 +34,10 @@ impl Workspace {
 
     /// Passes the search box's words on to the card views.
     pub(super) fn search_changed(&mut self, cx: &mut Context<Self>) {
-        let words = self.filter_query(cx).map(|query| query.card_words()).unwrap_or_default();
-        self.filters.update(cx, |state, cx| state.set_search(words, cx));
+        let query = self.filter_query(cx);
+        let words = query.as_ref().map(|query| query.card_words()).unwrap_or_default();
+        let flagged = query.is_some_and(|query| query.scope == super::tree_filter::Scope::Flagged);
+        self.filters.update(cx, |state, cx| state.set_search(words, flagged, cx));
         cx.notify();
     }
 
@@ -89,7 +91,7 @@ impl Workspace {
         let tip: SharedString = if active {
             format!("Filters (click to edit)\n{}", groups.join("\n")).into()
         } else {
-            "Filters: by colour, rarity, type, mana value, lints and art".into()
+            "Filters: by colour, rarity, type, mana value, lints, art and flags".into()
         };
         let accent = colors.text_accent;
         div()

@@ -125,6 +125,7 @@ impl SetOverview {
                         .on_click(cx.listener(move |_, _, _, cx| cx.emit(OverviewEvent::Open(path.clone()))))
                         .child(image)
                         .children(lint_badge(&cached.lints, &colors))
+                        .children(super::flags::flag_badge(&cached.card, card_ix, &colors))
                         .into_any_element(),
                 )
             })

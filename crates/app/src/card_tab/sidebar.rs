@@ -1,5 +1,5 @@
-//! The card tab's sidebar, right of the preview, as Zed's panels look: the
-//! card's lints with their fixes ([`super::lints`]), the view's rotation
+//! The card tab's sidebar, right of the preview, as Zed's panels look: a
+//! flagged card's note ([`super::flag`]), the card's lints with their fixes ([`super::lints`]), the view's rotation
 //! and side, "Suggest text for missing fields", the agent's quick
 //! actions, and the
 //! versions of its art ([`super::art_versions`]) and its template part
@@ -95,6 +95,10 @@ pub enum CardCommand {
     /// The tab's text changed (typed, or set): other tabs on the file show
     /// it too.
     Edited,
+    /// Flag for review…: asks for the flag's note (`card::flags`).
+    Flag,
+    /// Clears the card's flag.
+    ClearFlag,
 }
 
 impl EventEmitter<CardCommand> for CardTab {}
@@ -147,6 +151,7 @@ impl CardTab {
             flip,
         ];
         let missing = self.card.as_ref().map_or(0, |card| card::missing::missing_fields(card).len());
+        let flag = self.flag_row();
         let card = [
             match missing {
                 0 => Row::disabled("Suggest text for missing fields", "No missing fields"),
@@ -180,9 +185,10 @@ impl CardTab {
             .bg(colors.panel_background)
             .border_l_1()
             .border_color(colors.border)
+            .children(self.render_flag(cx))
             .child(self.render_lints(cx))
             .child(self.section("View", view, cx))
-            .child(self.section("Card", card, cx))
+            .child(self.section_rows("Card", flag.into_iter().chain(card).collect(), cx))
             .child(self.section("Agent", agent, cx))
             .child(self.render_card_lore(cx))
             .children(self.render_face_switcher(cx))

@@ -259,6 +259,14 @@ fn parse_action(context: &AgentContext, edits: &Edits, action: &Value) -> anyhow
                     };
                     continue;
                 }
+                // `"flag": true` is a flag without a note (`card::flags`).
+                if let (card::flags::FIELD, Value::Bool(on)) = (key.as_str(), value) {
+                    match on {
+                        true => card::face_edit::set_value(table, key, true),
+                        false => drop(table.remove(key)),
+                    }
+                    continue;
+                }
                 let value = match value {
                     Value::String(text) => text.clone(),
                     Value::Null => String::new(),
@@ -604,6 +612,37 @@ mod tests {
         assert_eq!(reply.errors.len(), 1, "{:?}", reply.errors);
         assert!(reply.errors[0].contains("no face “3”"), "{:?}", reply.errors);
         assert!(only_update(&reply).starts_with("name = \"Delver of Secrets\" # the front\nlayout = \"transform\"\nrules_text = \"Upkeep.\"\nflavor_text = \"Front.\"\n\n[[faces]]"));
+    }
+
+    #[test]
+    fn set_fields_sets_and_clears_a_flag() {
+        let (_dir, context) = delver();
+        let answer = r#"```actions
+{"actions": [{"type": "set_fields", "filename": "delver_of_secrets", "fields": {"flag": "Check the flip condition"}}]}
+```"#;
+        let reply = parse_reply(&context, answer);
+        assert!(reply.errors.is_empty(), "{:?}", reply.errors);
+        let text = only_update(&reply);
+        assert_eq!(
+            text,
+            DELVER.replace(
+                "rules_text = \"Upkeep.\"\n",
+                "rules_text = \"Upkeep.\"\nflag = \"Check the flip condition\"\n"
+            )
+        );
+        assert_eq!(Card::from_toml(text).unwrap().flag_note(), Some("Check the flip condition"));
+        // `true` is a flag without a note; "" clears it.
+        let answer = r#"```actions
+{"actions": [{"type": "set_fields", "filename": "delver_of_secrets", "fields": {"flag": true}}]}
+```"#;
+        let reply = parse_reply(&context, answer);
+        assert!(only_update(&reply).contains("flag = true\n"), "{}", only_update(&reply));
+        std::fs::write(context.root.join("card/delver_of_secrets.toml"), text).unwrap();
+        let answer = r#"```actions
+{"actions": [{"type": "set_fields", "filename": "delver_of_secrets", "fields": {"flag": ""}}]}
+```"#;
+        let reply = parse_reply(&context, answer);
+        assert_eq!(only_update(&reply), DELVER);
     }
 
     #[test]

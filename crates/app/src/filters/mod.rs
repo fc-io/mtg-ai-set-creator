@@ -23,6 +23,8 @@ pub struct FilterState {
     filter: CardFilter,
     /// The search box's words, for the cards (`CardFilter::text`).
     search: String,
+    /// The search box has `flag:`: only flagged cards, as `flagged`.
+    search_flagged: bool,
     /// The type words to offer (`card::filter::type_words`).
     type_words: Vec<&'static str>,
     /// How many cards the filter lets through, of how many.
@@ -36,6 +38,7 @@ impl FilterState {
             root: root.to_path_buf(),
             filter: crate::workspace::load_card_filter(root),
             search: String::new(),
+            search_flagged: false,
             type_words: card::filter::MAIN_TYPES.to_vec(),
             counts: (0, 0),
         }
@@ -48,7 +51,11 @@ impl FilterState {
 
     /// The filter with the search's words: what the overview shows.
     pub fn with_search(&self) -> CardFilter {
-        CardFilter { text: self.search.clone(), ..self.filter.clone() }
+        CardFilter {
+            text: self.search.clone(),
+            flagged: self.filter.flagged || self.search_flagged,
+            ..self.filter.clone()
+        }
     }
 
     pub fn type_words(&self) -> &[&'static str] {
@@ -75,9 +82,11 @@ impl FilterState {
         self.change(CardFilter::clear, cx);
     }
 
-    pub fn set_search(&mut self, words: String, cx: &mut Context<Self>) {
-        if self.search != words {
+    /// The search box's words, and whether it has `flag:`.
+    pub fn set_search(&mut self, words: String, flagged: bool, cx: &mut Context<Self>) {
+        if self.search != words || self.search_flagged != flagged {
             self.search = words;
+            self.search_flagged = flagged;
             cx.notify();
         }
     }

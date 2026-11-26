@@ -257,6 +257,31 @@ pub fn all() -> Vec<PromptDoc> {
             },
         },
         PromptDoc {
+            id: "review-flagged",
+            title: "Review flagged cards",
+            purpose: "Agent ▸ Review Flagged Cards, and the overview's “Review flagged”: look at every card flagged for review and propose fixes, which wait in the review list.",
+            backend: "The agent backend, as a message with the request context; its changes always go to the review list.",
+            fixed: || prompt::REVIEW_FLAGGED.to_string(),
+            dynamic: "Each flagged card's file, name and note; the request context (the card list marks them FLAGGED).",
+            current: None,
+            example: |sample| {
+                let mut flagged: Vec<(PathBuf, Card)> =
+                    sample.context.cards.iter().filter(|(_, card)| card.is_flagged()).cloned().collect();
+                if flagged.is_empty() {
+                    // None flagged in the open set: its first card, as if flagged.
+                    flagged = sample.context.cards.iter().take(1).cloned().collect();
+                    for (_, card) in &mut flagged {
+                        card.flag = Some("Too strong for its cost?".into());
+                    }
+                }
+                let message = prompt::review_flagged_request(&flagged);
+                let mut out = String::new();
+                part(&mut out, "The message", &message);
+                part(&mut out, "The whole request", &agent_prompt(sample, &message));
+                out
+            },
+        },
+        PromptDoc {
             id: "balance-verdict",
             title: "Balance check verdict",
             purpose: "Card ▸ Balance Check: after finding similar real cards on Scryfall, asks for a short verdict on the card's power level and changes as one set_fields action.",

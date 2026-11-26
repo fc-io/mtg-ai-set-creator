@@ -15,6 +15,7 @@ mod file_delete;
 mod file_tree;
 mod fill_gaps;
 mod filters;
+mod flags;
 mod folders;
 mod github;
 mod goals;
@@ -64,6 +65,7 @@ pub use art_batch::{DrawAllArtInStyle, GenerateMissingArt};
 pub use art_styles::{CopyDefaultArtStyles, OpenArtStyles, WriteArtStyleFromLore};
 pub use export::{ExportCardImages, ExportCockatrice};
 pub use filters::{ClearFilters, FocusSearch, OpenFilters};
+pub use flags::{ClearFlag, FlagForReview, ReviewFlaggedCards, ShowFlaggedCards};
 pub use folders::RenameLegacyFolders;
 pub use github::{InvitePeople, OpenFromGitHub, OpenOnGitHub, ResolveChanges, ShareOnGitHub, SignInToGitHub, SyncNow};
 pub use goals::EditGoals;
@@ -136,6 +138,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("secondary-e", ToggleCardView, None),
         KeyBinding::new("secondary-shift-k", ToggleCardSidebar, None),
         KeyBinding::new("secondary-shift-f", FlipCard, None),
+        // Flag the card for later review (flags.rs).
+        KeyBinding::new("secondary-shift-l", FlagForReview, None),
         KeyBinding::new("alt-secondary-right", RotateClockwise, None),
         KeyBinding::new("alt-secondary-left", RotateCounterclockwise, None),
         KeyBinding::new("secondary-w", CloseActiveTab, None),
@@ -611,6 +615,11 @@ impl Workspace {
                 OverviewEvent::MissingArt => this.open_missing_art(cx),
                 OverviewEvent::Goals(edit, resolved) => this.edit_goals(edit, resolved, window, cx),
                 OverviewEvent::Progress(action) => this.progress_action(*action, window, cx),
+                OverviewEvent::ShowFlagged(on) => {
+                    let on = *on;
+                    this.filters.update(cx, |state, cx| state.change(|filter| filter.flagged = on, cx));
+                }
+                OverviewEvent::ReviewFlagged => this.review_flagged_cards(window, cx),
             }
         }));
         TabItem::Overview(overview)

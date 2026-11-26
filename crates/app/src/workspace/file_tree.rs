@@ -12,6 +12,7 @@ use card::Card;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -243,6 +244,9 @@ impl Workspace {
                 let is_dir = entry.is_dir;
                 let is_set_file = path == set_file;
                 let is_card = !is_dir && files::is_card_file(&path);
+                let flag: Option<SharedString> =
+                    is_card.then(|| self.search.flag(&path)).flatten().map(|note| SharedString::from(note.to_string()));
+                let flagged = flag.is_some();
                 let is_cards_dir = path == cards_dir;
                 let is_lore_dir = path == lore_dir;
                 let deletable = !is_dir && !is_card && file_delete::can_delete(&root, &path);
@@ -336,6 +340,19 @@ impl Workspace {
                             .child(file_icon(&entry.path, is_dir, open)),
                     )
                     .child(label)
+                    .when_some(flag, |el, note| {
+                        let tip: SharedString = match note.trim() {
+                            "" => "Flagged for review".into(),
+                            note => format!("Flagged for review: {note}").into(),
+                        };
+                        el.child(
+                            div()
+                                .id(("tree-flag", ix))
+                                .flex_none()
+                                .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+                                .child(crate::icons::flag(px(11.))),
+                        )
+                    })
                     .when_some(card_counts.filter(|_| is_cards_dir), |el, (shown, total)| {
                         el.child(
                             div()
@@ -461,10 +478,25 @@ impl Workspace {
                     if !is_card {
                         return menu;
                     }
-                    menu.item(item("Duplicate", Workspace::duplicate_card))
+                    let flag_item = match flagged {
+                        false => item("Flag for Review…", |this, path, window, cx| {
+                            this.flag_for_review(vec![path], window, cx)
+                        }),
+                        true => item("Clear Flag", |this, path, window, cx| this.set_flags(&[path], None, window, cx)),
+                    };
+                    let menu = menu
+                        .item(item("Duplicate", Workspace::duplicate_card))
                         .item(item("Rename…", Workspace::start_rename))
                         .item(item("Export as PNG", Workspace::export_card_image))
                         .item(PopupMenuItem::separator())
+                        .item(flag_item);
+                    let menu = match flagged {
+                        true => menu.item(item("Edit Flag Note…", |this, path, window, cx| {
+                            this.flag_for_review(vec![path], window, cx)
+                        })),
+                        false => menu,
+                    };
+                    menu.item(PopupMenuItem::separator())
                         .item(item("Move to Archive", Workspace::delete_card))
                 })
                 .into_any_element()

@@ -56,6 +56,8 @@ pub(super) enum PaletteKind {
     NewLore(Vec<card::lore::Template>),
     /// A print run or booster tab's card picker (Replace with…, Add a card…).
     Cards(WeakEntity<CardTab>, crate::card_tab::CardPick, Vec<String>),
+    /// Flag for Review… asking for the note of these card files' flag.
+    FlagNote(Vec<PathBuf>),
 }
 
 pub(super) struct OpenPalette {
@@ -125,6 +127,9 @@ impl Workspace {
         self._subscriptions.push(cx.subscribe_in(&view, window, |this, _, event: &PaletteEvent, window, cx| {
             let Some(open) = this.palette.take() else { return };
             this.focus_handle.focus(window, cx);
+            if let (PaletteEvent::Text(note), PaletteKind::FlagNote(paths)) = (event, &open.kind) {
+                this.set_flags(paths, Some(note), window, cx);
+            }
             if let PaletteEvent::Confirm(ix) = event {
                 match open.kind {
                     PaletteKind::Commands(commands) => {
@@ -143,6 +148,7 @@ impl Workspace {
                             tab.update(cx, |tab, cx| tab.pick_card(pick, &names[*ix], window, cx));
                         }
                     }
+                    PaletteKind::FlagNote(_) => {}
                 }
             }
             cx.notify();

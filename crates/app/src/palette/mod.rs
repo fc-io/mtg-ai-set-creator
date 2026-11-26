@@ -5,7 +5,9 @@
 //! ([`fuzzy`]) with the matched letters bold, ↑/↓ to choose, Enter to run
 //! and Escape to close. The workspace fills it ([`PaletteItem`]) and
 //! carries out what it emits ([`PaletteEvent`]); only the visible rows are
-//! drawn, so a few thousand files stay quick.
+//! drawn, so a few thousand files stay quick. As a prompt
+//! ([`Palette::prompt`]) it has no rows: Enter gives back what was typed
+//! (a flag's note).
 
 pub mod fuzzy;
 
@@ -20,6 +22,8 @@ use crate::theme;
 pub enum PaletteEvent {
     /// Run the item at this index of the items given.
     Confirm(usize),
+    /// A prompt's text, as typed (Enter).
+    Text(String),
     Dismiss,
 }
 
@@ -75,8 +79,10 @@ pub struct Palette {
     rows: Vec<Ranked>,
     selected: usize,
     scroll: UniformListScrollHandle,
-    /// Shown when nothing matches.
+    /// Shown when nothing matches; a prompt's hint.
     empty: &'static str,
+    /// A prompt: no rows, Enter gives the text ([`Palette::prompt`]).
+    prompt: bool,
     _subscription: Subscription,
 }
 
@@ -109,8 +115,25 @@ impl Palette {
             selected: 0,
             scroll: UniformListScrollHandle::new(),
             empty,
+            prompt: false,
             _subscription: subscription,
         }
+    }
+
+    /// A prompt for one line of text, starting as `value`, with `hint`
+    /// under it; Enter emits [`PaletteEvent::Text`].
+    pub fn prompt(
+        placeholder: impl Into<SharedString>,
+        value: &str,
+        hint: &'static str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let mut palette = Self::new(placeholder, hint, Vec::new(), window, cx);
+        palette.prompt = true;
+        let value = value.to_string();
+        palette.query.update(cx, |query, cx| query.set_value(value, window, cx));
+        palette
     }
 
     fn filter(&mut self, cx: &mut Context<Self>) {
@@ -132,6 +155,11 @@ impl Palette {
     }
 
     fn confirm(&mut self, cx: &mut Context<Self>) {
+        if self.prompt {
+            let text = self.query.read(cx).value().to_string();
+            cx.emit(PaletteEvent::Text(text));
+            return;
+        }
         if let Some(row) = self.rows.get(self.selected) {
             cx.emit(PaletteEvent::Confirm(row.index));
         }
@@ -269,7 +297,11 @@ impl Render for Palette {
                     .border_color(colors.border_variant)
                     .text_size(theme::TEXT_UI_SM_SIZE)
                     .text_color(colors.text_placeholder)
-                    .child(format!("↵ run · ↑↓ choose · esc close · {count} of {}", self.items.len())),
+                    .child(if self.prompt {
+                        "↵ done · esc cancel".to_string()
+                    } else {
+                        format!("↵ run · ↑↓ choose · esc close · {count} of {}", self.items.len())
+                    }),
             )
     }
 }
