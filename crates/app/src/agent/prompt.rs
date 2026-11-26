@@ -180,6 +180,8 @@ pub(super) fn prompt_with(context: &AgentContext, history: &[(Role, String)], me
 
 /// How Continue's message starts; the stub knows the request by it.
 pub const CONTINUE_REQUEST: &str = "Continue the user's request below:";
+/// The start of the line of Continue's message with what is left.
+pub const CONTINUE_LEFT: &str = "What is left, as your last answer said: ";
 
 /// The message Continue sends ([`super::panel`]): the next batch of
 /// `request`, the user's message that started it, in full (the thread
@@ -190,7 +192,7 @@ pub fn continue_request(request: &str, more: &str, made: &[String]) -> String {
     let mut out = format!(
         "{CONTINUE_REQUEST} make the next batch of what is left, within the limits per answer, and say in \
          \"more\" what is still left after it (leave it out when nothing is). Don't make again what was made \
-         for it already.\n\nWhat is left, as your last answer said: {}\n",
+         for it already.\n\n{CONTINUE_LEFT}{}\n",
         more.trim()
     );
     match made.is_empty() {
