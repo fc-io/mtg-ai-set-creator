@@ -114,7 +114,9 @@ impl Workspace {
             self.expanded.insert(dir.to_path_buf());
             folder = dir.parent();
         }
-        self.refresh_entries_from(cx);
+        // Its search index once the reply is carried out
+        // ([`Self::apply_agent_actions`]).
+        self.refresh_tree_rows(cx);
         if open {
             self.open_path(path.clone(), window, cx);
         }

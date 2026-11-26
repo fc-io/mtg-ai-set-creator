@@ -272,6 +272,8 @@ pub struct Workspace {
     filter: Entity<InputState>,
     /// What the filter matches in every file ([`tree_filter`]).
     search: tree_filter::Index,
+    /// The index being read in the background ([`Self::refresh_entries_soon`]).
+    search_build: Option<Task<()>>,
     /// The card filter every card view shares ([`filters`]).
     filters: Entity<crate::filters::FilterState>,
     filters_subscription: Option<Subscription>,
@@ -372,6 +374,7 @@ impl Workspace {
             tree_scroll: ScrollHandle::new(),
             filter,
             search: tree_filter::Index::default(),
+            search_build: None,
             filters: cx.new(|_| crate::filters::FilterState::load(&root)),
             filters_subscription: None,
             renaming: None,
@@ -650,7 +653,30 @@ impl Workspace {
 
     fn refresh_entries_from(&mut self, cx: &App) {
         self.refresh_tree_rows(cx);
+        // One still being read would be older than this.
+        self.search_build = None;
         self.search = tree_filter::Index::build(&self.root(cx));
+    }
+
+    /// The tree's rows read again now, and its search index (which reads
+    /// every file, tens of milliseconds in a big set) in the background,
+    /// taken in with the filter's facts when it's read; for changes that
+    /// come in bursts: the watcher's, an Accept's.
+    fn refresh_entries_soon(&mut self, cx: &mut Context<Self>) {
+        self.refresh_tree_rows(cx);
+        let root = self.root(cx);
+        let index = cx.background_spawn(async move { tree_filter::Index::build(&root) });
+        // Taking the place of one still being read, whose index is older.
+        self.search_build = Some(cx.spawn(async move |this, cx| {
+            let index = index.await;
+            this.update(cx, |this, cx| {
+                this.search_build = None;
+                this.search = index;
+                this.sync_filter_facts(cx);
+                cx.notify();
+            })
+            .ok();
+        }));
     }
 
     /// The tree's rows read again, but not its search index (which reads
@@ -701,20 +727,28 @@ impl Workspace {
         let root = self.root(cx);
         let mut applied = Vec::new();
         let mut lore_opened = false;
+        // Whether a file came: the tree's search index is read again once, after the last.
         let mut created = false;
+        // The new cards whose placeholder art is drawn, after the loop.
+        let mut placeholders = Vec::new();
+        // The first card made, changed or given art opens; the rest are
+        // chips, as lore pages are (a tab for each of a dozen new cards
+        // would crowd the tabs and slow every change after).
+        let mut card_opened = false;
         for action in actions {
             match action {
                 AgentAction::CreateCard { card, art } => {
-                    crate::agent::actions::draw_placeholder_art(&root, &card);
                     let path = files::create_card(&root, &card)?;
-                    // The search index once, after the last card.
+                    placeholders.push(card);
                     self.refresh_tree_rows(cx);
                     created = true;
-                    self.open_path(path.clone(), window, cx);
+                    if !std::mem::replace(&mut card_opened, true) {
+                        self.open_path(path.clone(), window, cx);
+                    }
                     applied.push(Applied::new("Created", path.clone()));
                     // Its art, on the file it was written to.
                     for n in art {
-                        applied.push(self.generate_agent_art(&path, n, window, cx)?);
+                        applied.push(self.generate_agent_art(&path, n, false, window, cx)?);
                     }
                 }
                 AgentAction::UpdateCard { path, text } => {
@@ -727,7 +761,9 @@ impl Workspace {
                         Some(tab) => tab.update(cx, |tab, cx| tab.set_text(&text, window, cx)),
                         None => files::atomic_write(&path, &text)?,
                     }
-                    self.open_path(path.clone(), window, cx);
+                    if !std::mem::replace(&mut card_opened, true) {
+                        self.open_path(path.clone(), window, cx);
+                    }
                     let mut chip = Applied::new("Updated", path);
                     chip.changes = crate::agent::actions::field_changes(&old, &text);
                     chip.before = Some(old);
@@ -737,6 +773,7 @@ impl Workspace {
                     // The first page written opens; the rest are chips.
                     applied.push(self.write_agent_lore(path, text, !lore_opened, window, cx)?);
                     lore_opened = true;
+                    created = true;
                 }
                 AgentAction::PrintFiles(change) => applied.extend(self.write_agent_print(change, window, cx)?),
                 AgentAction::Open(path) => {
@@ -744,33 +781,49 @@ impl Workspace {
                     applied.push(Applied::new("Opened", path));
                 }
                 AgentAction::GenerateArt { path, n } => {
-                    applied.push(self.generate_agent_art(&path, n, window, cx)?);
+                    let open = !std::mem::replace(&mut card_opened, true);
+                    applied.push(self.generate_agent_art(&path, n, open, window, cx)?);
                 }
             }
         }
         if created {
-            self.refresh_entries_from(cx);
+            self.refresh_entries_soon(cx);
         }
-        // The reply is one step in the history.
-        if let Some(message) = history::describe_reply(&applied, &root) {
-            self.write_all(cx);
-            self.commit_history(Some(message), cx);
+        // The new cards' placeholders, drawn in the background (a few
+        // milliseconds each): the cards show them when they come, as any
+        // new art.
+        let drawn = cx.background_spawn(async move {
+            for card in &placeholders {
+                crate::agent::actions::draw_placeholder_art(&root, card);
+            }
+        });
+        // The reply is one step in the history, placeholders included.
+        let root = self.root(cx);
+        match history::describe_reply(&applied, &root) {
+            Some(message) => {
+                self.write_all(cx);
+                self.commit_history_after(drawn, Some(message), cx);
+            }
+            None => drawn.detach(),
         }
         cx.notify();
         Ok(applied)
     }
 
     /// Starts the agent's request for `n` versions of the art of the card
-    /// at `path`, opens the card and returns its chip.
+    /// at `path`, opens the card if `open`, and returns its chip.
     fn generate_agent_art(
         &mut self,
         path: &Path,
         n: u32,
+        open: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> anyhow::Result<Applied> {
         self.generate_art(path, n, window, cx)?;
-        self.open_path(path.to_path_buf(), window, cx);
+        if open {
+            self.open_path(path.to_path_buf(), window, cx);
+        }
         let mut chip = Applied::new("Generating art for", path.to_path_buf());
         chip.changes = vec![format!("{n} image{} with {}", if n == 1 { "" } else { "s" }, self.art_backend.name())];
         Ok(chip)

@@ -280,7 +280,10 @@ impl CardTab {
         let root = self.project.read(cx).root.clone();
         let (versions, lints) = match (&self.card, self.sidebar_card()) {
             (Some(card), Some(face)) => {
-                (art_versions::card_versions(&root, &face), card::lint::art::card_art_lints(&root, card))
+                // The art folder read once for both.
+                let folders = card::art_match::ArtFolders::new(&root);
+                let versions = art_versions::card_versions_in(&folders, &face);
+                (versions, card::lint::art::card_art_lints_in(&folders, card))
             }
             _ => (Vec::new(), Vec::new()),
         };

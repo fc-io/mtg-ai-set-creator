@@ -245,3 +245,35 @@ fn a_style_file_previews_the_style_and_other_toml_has_no_preview(cx: &mut TestAp
     cx.update(|window, cx| window.render_frame(cx));
     assert_eq!(tab.read_with(cx, |tab, _| tab.view()), CardView::Toml);
 }
+
+#[gpui_kit::test]
+fn accepting_several_cards_opens_the_first_and_draws_placeholders_in_the_background(cx: &mut TestAppContext) {
+    let (workspace, cx, _dir) = workspace(&["alpha"], cx);
+    workspace.update(cx, |this, _| this.art_backend = Arc::new(NoArt));
+    let new = |name: &str| {
+        let text = format!("name = \"{name}\"\ntype_line = \"Creature\"\nart = \"card art/{name}.png\"\n");
+        card::Card::from_toml(&text).unwrap()
+    };
+    let alpha = card(&workspace, "alpha", cx);
+    let actions = vec![
+        AgentAction::CreateCard { card: new("one"), art: vec![] },
+        AgentAction::CreateCard { card: new("two"), art: vec![] },
+        AgentAction::UpdateCard { path: alpha.clone(), text: "name = \"alpha\"\ntype_line = \"Instant\"\n".into() },
+        AgentAction::CreateCard { card: new("three"), art: vec![1] },
+    ];
+    let applied = workspace.update_in(cx, |this, window, cx| this.apply_agent_actions(actions, window, cx)).unwrap();
+    let chips: Vec<_> = applied.iter().map(|chip| chip.verb).collect();
+    assert_eq!(chips, ["Created", "Created", "Updated", "Created", "Generating art for"]);
+    // Only the first card opens; the others are chips.
+    assert_eq!(layout(&workspace, cx), (vec![strings(&["overview", "one"])], 0, 1));
+    assert!(std::fs::read_to_string(&alpha).unwrap().contains("Instant"), "the update is written");
+    cx.run_until_parked();
+    let root = workspace.read_with(cx, |this, cx| this.root(cx));
+    for name in ["one", "two", "three"] {
+        assert!(root.join(format!("card art/{name}.png")).is_file(), "{name}'s placeholder");
+    }
+    // The tree's search index, read in the background, has them.
+    let mut names = workspace.read_with(cx, |this, _| this.search.cards().map(|c| c.name.clone()).collect::<Vec<_>>());
+    names.sort();
+    assert_eq!(names, ["alpha", "one", "three", "two"]);
+}

@@ -648,10 +648,15 @@ rename it over the old one, as vim and VS Code do), `git checkout`, the
 agent — shows at once. Reads and anything under `.git` are ignored. A
 burst of events is taken in as one batch once it settles: 100 ms after
 the last event, or 500 ms after the first at the most
-(`card::watch::Debounce`). Then:
+(`card::watch::Debounce`). Events that came while the app took in the
+last batch (an Accept's or a renumbering's hundreds of writes) are one
+batch, counted from the end of the last, so the window draws between
+the two (`watch::next_burst`). Then:
 
 - the file tree is read again, so files and folders created, deleted or
   renamed anywhere (nested folders, `card art/`, `export/` too) appear and go;
+  its search index (`tree_filter::Index`, which reads every card) is read
+  in the background and taken in when it's ready;
 - `set.toml` is reloaded, and with it the title bar and every preview;
 - every card tab takes in its file's new text, unless the text is what
   the tab itself wrote or the tab has edits not yet written, which win;
@@ -660,7 +665,9 @@ the last event, or 500 ms after the first at the most
   doesn't bring the file back; "Restore file" writes it again, and if the
   file comes back the tab follows it as before;
 - the set overview reads the changed cards again, and the art versions in the
-  card sidebar are listed again;
+  card sidebar are listed again; a card's lore (linked pages, lints) is
+  read again when a lore page changed, a lore page's referencing cards
+  when a card did;
 - images follow their files (`live_image.rs`). GPUI's `img(path)` keeps
   an image loaded from a path until the app quits, so a file written over
   in place would keep its old pixels. Every image of a project file is

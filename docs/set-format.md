@@ -175,8 +175,10 @@ order, shared or missing. It waits until the set has been still for 1.5 s
 (every edit, and every autosave while you type, starts the wait again),
 while a tab still has edits to write, and while a card file doesn't parse.
 Then it writes only the `collector_number` lines that differ (every other
-line, comments included, stays), as one **Renumber cards** commit in the
-history; open tabs follow without moving the caret or taking focus.
+line, comments included, stays), in the background, as one **Renumber
+cards** commit in the history; open tabs follow without moving the caret
+or taking focus. A card written while it worked keeps its edit and is
+numbered by the next renumbering.
 (`card::numbering`, `workspace/numbering.rs`.)
 
 The order:

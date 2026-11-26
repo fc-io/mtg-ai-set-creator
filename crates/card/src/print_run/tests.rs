@@ -383,12 +383,13 @@ fn set_cards_reads_the_art_folder_once_for_a_whole_set() {
     // The set's art folder by name and the folder `art` names: once each.
     assert!(shared <= 2, "{shared} scans");
 
-    // The same as reading each card on its own, as before.
+    // The same as reading each card on its own, which doesn't read the
+    // set's art folder again either while it is unchanged.
     SCANS.with(|scans| scans.set(0));
     for card in &cards {
         assert_eq!(card.arts, generate::printed_numbers(root, &card.card), "{}", card.name);
     }
-    assert!(SCANS.with(|scans| scans.get()) >= 100, "a scan for each card of the older rule");
+    assert_eq!(SCANS.with(|scans| scans.get()), 0, "the older rule's folder is the set's art folder, kept");
     let arts = |name: &str| cards.iter().find(|c| c.name == name).unwrap().arts.clone();
     assert_eq!(arts("c000"), [vec![1, 2], vec![2]]);
     assert_eq!(arts("c001"), [vec![1, 3]]);

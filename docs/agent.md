@@ -5,8 +5,9 @@ the open set. The agent can design new cards, rework the open card, write
 flavor text, fill in art prompts across the set, and so on. Its changes
 first wait in a review list under the answer, to accept or reject per
 card ([Reviewing changes](#reviewing-changes)); accepted ones are written
-to real files in `card/`, which open in tabs, and each shows in the chat
-as a chip ("Created card/ember_hound.toml") that opens the card.
+to real files in `card/`, the first of them opening in a tab, and each
+shows in the chat as a chip ("Created card/ember_hound.toml") that opens
+the card.
 
 - `⏎` sends, `⇧⏎` starts a new line.
 - Mana and other symbols in braces (`{2}{W}{U}`, `{T}`) are drawn as the
@@ -348,8 +349,10 @@ Every LLM backend shares two modules, so they behave the same:
   its JSON is whole. JSON that stops partway through is reported as a
   cut-off answer, other bad JSON as invalid; either way none of the
   block's actions are made. New cards without
-  `art` get placeholder art in `card art/<name>.png`, drawn when the card
-  is written (so a rejected card leaves no image). `set_fields` changes only
+  `art` get placeholder art in `card art/<name>.png`, drawn in the
+  background once the card is written (so a rejected card leaves no
+  image); the card shows it when it comes, and the reply's history
+  commit has it. `set_fields` changes only
   the lines of the fields it sets (comments and the rest of the file stay).
   `set_fields` and `update_card` take an optional `face`: 1 the front (the
   default), 2 the first `[[faces]]` table, …, a face's name, or
@@ -404,7 +407,9 @@ The workspace then carries the actions out (`Workspace::apply_agent_actions`):
 new cards are written with `card::project::create_card` (a free file name
 after the card's name) and then get their art, updates go through the open tab if there is one (so
 autosave, undo and the watcher behave as for typing) or straight to the
-file, and both open the card.
+file. The first card a reply creates, updates or asks art for opens; the
+rest are chips, as lore pages after the first are (a tab for each of a
+dozen new cards would crowd the tabs and slow every change after).
 
 ## Flags
 

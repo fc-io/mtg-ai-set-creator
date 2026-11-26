@@ -119,14 +119,19 @@ note what's left of it.
 
 ## Later
 
-- Main-thread work per watcher batch (`docs/development.md`, "Watching
-  files"): the print run tabs read in the background now, but every batch
-  still rebuilds the tree's search index on the main thread
-  (`tree_filter::Index::build`: walks the set, reads every card and lore
-  page; ~10–20 ms at 330 cards), which the tree and filters read
-  synchronously. Build it in the background and keep the last one until
-  then. The overview's and Print page's background loads drop stale
-  results but don't coalesce (one load per batch).
+- Main-thread work after changes on a big set (`docs/development.md`,
+  "Watching files"): a watcher batch's search index, renumbering and an
+  Accept's placeholders are off the main thread now, and a burst that
+  came during a batch is one batch. Left: each batch reloads every open
+  card tab on the main thread (1–2 ms per changed tab; a renumbered
+  card's reload reads the lore pages again); the one-off refreshes
+  (`refresh_entries_from`: renames, deletes, archive, new files from the
+  menus) still build the search index on the main thread; the overview's
+  and Print page's background loads drop stale results but don't
+  coalesce (one load per batch). A full window draw is 10–25 ms with the
+  overview tab, the file tree and a long review list showing (GPUI's
+  layout and paint, not the views' `render`), and the agent input's
+  cursor blink redraws the window every 500 ms.
 
 - Public sample set: create a public repo under fc-io (e.g.
   fc-io/mtg-sample-set; the bot can't create repos there), publish the

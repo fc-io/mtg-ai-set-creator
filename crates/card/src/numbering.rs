@@ -185,14 +185,51 @@ pub fn plan_texts(texts: &[(PathBuf, String)]) -> Plan {
 /// [`plan_texts`] for the set at `root`, read from disk. A file that can't
 /// be read counts as unparsable.
 pub fn plan(root: &Path) -> Plan {
-    let mut texts = Vec::new();
-    for path in files::card_files(root) {
-        match std::fs::read_to_string(&path) {
-            Ok(text) => texts.push((path, text)),
-            Err(_) => return Plan::Unparsable(path),
+    match card_texts(root) {
+        Ok(texts) => plan_texts(&texts),
+        Err(path) => Plan::Unparsable(path),
+    }
+}
+
+/// The set's card files with their texts, for [`plan_texts`] and
+/// [`write`]; `Err` names a file that can't be read.
+pub fn card_texts(root: &Path) -> Result<Vec<(PathBuf, String)>, PathBuf> {
+    files::card_files(root)
+        .into_iter()
+        .map(|path| match std::fs::read_to_string(&path) {
+            Ok(text) => Ok((path, text)),
+            Err(_) => Err(path),
+        })
+        .collect()
+}
+
+/// What [`write`] did, by file.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Written {
+    pub written: Vec<PathBuf>,
+    /// Changed since the plan was made: left as they are.
+    pub skipped: Vec<PathBuf>,
+    pub failed: Vec<(PathBuf, String)>,
+}
+
+/// Writes `rewrites`, planned from `texts` ([`plan_texts`]), each only if
+/// its file still has the text it was planned from: a file written since
+/// (an edit that came while the plan was made) keeps its edit, and is
+/// skipped for the next renumbering to number.
+pub fn write(rewrites: &[Rewrite], texts: &[(PathBuf, String)]) -> Written {
+    let mut done = Written::default();
+    for rewrite in rewrites {
+        let planned = texts.iter().find(|(path, _)| *path == rewrite.path).map(|(_, text)| text);
+        if std::fs::read_to_string(&rewrite.path).ok().as_ref() != planned {
+            done.skipped.push(rewrite.path.clone());
+            continue;
+        }
+        match files::atomic_write(&rewrite.path, &rewrite.text) {
+            Ok(()) => done.written.push(rewrite.path.clone()),
+            Err(err) => done.failed.push((rewrite.path.clone(), err.to_string())),
         }
     }
-    plan_texts(&texts)
+    done
 }
 
 /// Whether a change to `paths` can change the set's numbers: a card file

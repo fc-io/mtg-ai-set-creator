@@ -181,3 +181,32 @@ fn renumbers_once_the_set_is_still() {
     assert!(still.take_due(ms(3500)));
     assert_eq!(still.wait(ms(3500)), None, "taken");
 }
+
+#[test]
+fn writes_only_the_files_unchanged_since_the_plan() {
+    let dir = tempfile::tempdir().unwrap();
+    let cards = dir.path().join(crate::folders::CARDS_DIR);
+    std::fs::create_dir_all(&cards).unwrap();
+    for (file, name, number) in [("a.toml", "Zebra", "001"), ("b.toml", "Aardvark", "003"), ("c.toml", "Mole", "002")] {
+        let text = format!("name = \"{name}\"\ntype_line = \"Creature\"\ncollector_number = \"{number}\"\n");
+        std::fs::write(cards.join(file), text).unwrap();
+    }
+    let texts = card_texts(dir.path()).unwrap();
+    assert_eq!(texts.len(), 3);
+    let Plan::Rewrite(rewrites) = plan_texts(&texts) else { panic!("expected rewrites") };
+    let mut planned: Vec<_> = rewrites.iter().map(|rewrite| rewrite.path.clone()).collect();
+    planned.sort();
+    assert_eq!(planned, [cards.join("a.toml"), cards.join("b.toml")]);
+    // An edit to a.toml is written while the plan is made.
+    let edited = "name = \"Zebra\"\ntype_line = \"Creature\"\ncollector_number = \"001\"\npower = \"2\"\n";
+    std::fs::write(cards.join("a.toml"), edited).unwrap();
+    let done = write(&rewrites, &texts);
+    assert_eq!(done.written, [cards.join("b.toml")]);
+    assert_eq!(done.skipped, [cards.join("a.toml")]);
+    assert!(done.failed.is_empty());
+    assert_eq!(std::fs::read_to_string(cards.join("a.toml")).unwrap(), edited, "the edit is kept");
+    assert!(std::fs::read_to_string(cards.join("b.toml")).unwrap().contains("collector_number = \"001\""));
+    // The next renumbering numbers it.
+    let Plan::Rewrite(rewrites) = plan(dir.path()) else { panic!("a.toml still to number") };
+    assert_eq!(rewrites.iter().map(|rewrite| rewrite.path.clone()).collect::<Vec<_>>(), [cards.join("a.toml")]);
+}

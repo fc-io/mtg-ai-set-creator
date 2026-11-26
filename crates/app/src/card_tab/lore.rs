@@ -62,16 +62,29 @@ impl CardTab {
     /// and lints, a lore page's referencing cards (in the background, the
     /// last asked for taking the place of one still reading).
     pub fn refresh_lore(&mut self, cx: &mut Context<Self>) {
+        let pages = self.is_card().then(|| lore::pages(&self.project.read(cx).root));
+        self.refresh_lore_with(pages.as_deref().unwrap_or_default(), cx);
+    }
+
+    /// Whether the tab's lore follows the set's cards, not only its own
+    /// text and the lore pages: a lore page's references do.
+    pub fn lore_follows_cards(&self, cx: &App) -> bool {
+        !self.is_card() && self.is_lore(cx)
+    }
+
+    /// [`Self::refresh_lore`] with the set's lore pages ([`lore::pages`])
+    /// read once for many tabs (a card's linked pages and lints are made
+    /// from them; a lore page reads its own).
+    pub fn refresh_lore_with(&mut self, pages: &[lore::Page], cx: &mut Context<Self>) {
         let root = self.project.read(cx).root.clone();
         self.lore_task = None;
         let mut state = LoreState::default();
         if self.is_card()
             && let Some(card) = &self.card
         {
-            let pages = lore::pages(&root);
             state.linked =
-                lore::linked(card, &pages).into_iter().map(|page| (page.title.clone(), page.path.clone())).collect();
-            state.lints = lore::lints(&root, card, &pages);
+                lore::linked(card, pages).into_iter().map(|page| (page.title.clone(), page.path.clone())).collect();
+            state.lints = lore::lints(&root, card, pages);
         } else if self.is_lore(cx) {
             let (path, text) = (self.path.clone(), self.text(cx));
             let read = cx.background_spawn(async move { page_references(&root, path, text) });

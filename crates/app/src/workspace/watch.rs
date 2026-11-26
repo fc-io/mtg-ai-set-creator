@@ -48,6 +48,34 @@ fn start(
     Ok(watcher)
 }
 
+/// The next burst of changes from `rx`, once it settles ([`Debounce`]),
+/// with `sleep` to wait; `None` when the watcher is gone. Every event
+/// already waiting joins the burst at once: those that came while the
+/// app took in the last burst are one burst, not one each. A burst
+/// counts from `since` at the earliest (when the app finished the last
+/// one), so what came meanwhile settles first and the window draws
+/// between the two.
+async fn next_burst<F: std::future::Future<Output = ()>>(
+    rx: &mut futures::channel::mpsc::UnboundedReceiver<Event>,
+    since: Instant,
+    sleep: impl Fn(std::time::Duration) -> F,
+) -> Option<HashSet<PathBuf>> {
+    let (at, first) = rx.next().await?;
+    let mut paths: HashSet<PathBuf> = first.into_iter().collect();
+    let mut burst = Debounce::start(at.max(since));
+    loop {
+        while let Ok((at, more)) = rx.try_recv() {
+            burst.event(at);
+            paths.extend(more);
+        }
+        let wait = burst.remaining(Instant::now());
+        if wait.is_zero() {
+            return Some(paths);
+        }
+        sleep(wait).await;
+    }
+}
+
 impl Workspace {
     /// Watches the project folder, and takes in each burst of changes once
     /// it settles ([`Debounce`]: 100 ms after the last event, 500 ms after
@@ -65,24 +93,14 @@ impl Workspace {
             }
         }
         self._watch_task = Some(cx.spawn_in(window, async move |this, cx| {
-            while let Some((at, first)) = rx.next().await {
-                let mut paths: HashSet<PathBuf> = first.into_iter().collect();
-                let mut burst = Debounce::start(at);
-                loop {
-                    let wait = burst.remaining(Instant::now());
-                    if wait.is_zero() {
-                        break;
-                    }
-                    cx.background_executor().timer(wait).await;
-                    while let Ok((at, more)) = rx.try_recv() {
-                        burst.event(at);
-                        paths.extend(more);
-                    }
-                }
+            let executor = cx.background_executor().clone();
+            let mut since = Instant::now();
+            while let Some(paths) = next_burst(&mut rx, since, |wait| executor.timer(wait)).await {
                 let changed = this.update_in(cx, |this, window, cx| this.files_changed(paths, window, cx));
                 if changed.is_err() {
                     break;
                 }
+                since = Instant::now();
             }
         }));
     }
@@ -113,9 +131,14 @@ impl Workspace {
             // Every card's image changes.
             self.warm_card_images(window, cx);
         }
-        // Cards and lore pages refer to each other ([`card::lore`]).
+        // Cards and lore pages refer to each other ([`card::lore`]): a
+        // card's lore follows the pages (and its own text, which the
+        // reload takes), a page's references follow the cards. The pages
+        // are read once for every card tab.
         let lore_dir = card::folders::lore_dir(&root);
-        let lore = paths.iter().any(|path| path.starts_with(&lore_dir) || files::is_card_file(path));
+        let pages_changed = paths.iter().any(|path| path.starts_with(&lore_dir));
+        let cards_changed = paths.iter().any(|path| files::is_card_file(path));
+        let pages = std::cell::OnceCell::new();
         for tab in self.all_items() {
             match tab {
                 TabItem::Card(tab) => tab.update(cx, |tab, cx| {
@@ -124,8 +147,11 @@ impl Workspace {
                     tab.reload_from_disk(window, cx);
                     // After the reload, so a card's lore lints are those of
                     // its new text.
-                    if lore {
-                        tab.refresh_lore(cx);
+                    if pages_changed || (cards_changed && tab.lore_follows_cards(cx)) {
+                        // A card's are made from the pages; a page reads its own.
+                        let pages =
+                            if tab.is_card() { pages.get_or_init(|| card::lore::pages(&root)).as_slice() } else { &[] };
+                        tab.refresh_lore_with(pages, cx);
                     }
                     if images || template {
                         tab.refresh_art_versions(cx);
@@ -152,16 +178,63 @@ impl Workspace {
                 TabItem::ArtStyles(view) => view.update(cx, |view, cx| view.files_changed(&paths, cx)),
             }
         }
-        self.refresh_entries_from(cx);
-        self.sync_filter_facts(cx);
+        // The search index (and the filter's facts) in the background.
+        self.refresh_entries_soon(cx);
         cx.notify();
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Event, Instant, Path, is_ignored, is_relevant, start};
+    use super::{Event, Instant, Path, PathBuf, is_ignored, is_relevant, next_burst, start};
+    use std::cell::RefCell;
+    use std::collections::HashSet;
     use std::time::Duration;
+
+    fn paths(names: &[&str]) -> HashSet<PathBuf> {
+        names.iter().map(PathBuf::from).collect()
+    }
+
+    #[test]
+    fn events_that_queued_up_while_the_app_was_busy_are_one_burst() {
+        let (tx, mut rx) = futures::channel::mpsc::unbounded::<Event>();
+        let long_ago = Instant::now() - Duration::from_secs(2);
+        for name in ["card/a.toml", "card/b.toml", "card art/a.png"] {
+            tx.unbounded_send((long_ago, vec![PathBuf::from(name)])).unwrap();
+        }
+        let waits = RefCell::new(Vec::new());
+        let burst = futures::executor::block_on(next_burst(&mut rx, long_ago, |wait| {
+            waits.borrow_mut().push(wait);
+            async {}
+        }));
+        assert_eq!(burst, Some(paths(&["card/a.toml", "card/b.toml", "card art/a.png"])));
+        assert!(waits.borrow().is_empty(), "settled long ago: taken in at once");
+        drop(tx);
+        let none = futures::executor::block_on(next_burst(&mut rx, long_ago, |_| async {}));
+        assert_eq!(none, None, "the watcher is gone");
+    }
+
+    #[test]
+    fn a_burst_that_came_during_the_last_settles_after_it() {
+        let (tx, mut rx) = futures::channel::mpsc::unbounded::<Event>();
+        let finished = Instant::now();
+        // Came while the last burst was being taken in.
+        tx.unbounded_send((finished - Duration::from_millis(300), vec![PathBuf::from("card/a.toml")])).unwrap();
+        let waits = RefCell::new(Vec::new());
+        let burst = futures::executor::block_on(next_burst(&mut rx, finished, |wait| {
+            std::thread::sleep(wait);
+            // Another event comes as the first wait ends: it waits again.
+            if waits.borrow().is_empty() {
+                tx.unbounded_send((Instant::now(), vec![PathBuf::from("card/b.toml")])).unwrap();
+            }
+            waits.borrow_mut().push(wait);
+            async {}
+        }));
+        assert_eq!(burst, Some(paths(&["card/a.toml", "card/b.toml"])));
+        let waits = waits.borrow();
+        assert!(waits.len() >= 2, "waited for the burst to settle: {waits:?}");
+        assert!(waits[0] > Duration::from_millis(50), "counted from the end of the last burst: {waits:?}");
+    }
 
     /// Waits up to two seconds for an event naming `path`.
     fn saw(rx: &mut futures::channel::mpsc::UnboundedReceiver<Event>, path: &Path) -> bool {

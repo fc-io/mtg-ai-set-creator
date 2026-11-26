@@ -24,7 +24,7 @@ use crate::agent::Applied;
 pub type SharedHistory = Arc<Mutex<History>>;
 
 /// Commits what changed: with `message`, or described from the files.
-fn commit(history: &SharedHistory, message: Option<&str>) -> anyhow::Result<Option<String>> {
+pub(super) fn commit(history: &SharedHistory, message: Option<&str>) -> anyhow::Result<Option<String>> {
     let author = match message {
         Some(message) if message.starts_with("Agent:") => Author::Agent,
         _ => Author::You,
@@ -86,6 +86,16 @@ impl Workspace {
                 this.load_timeline(cx);
             })
             .ok();
+        })
+        .detach();
+    }
+
+    /// [`Self::commit_history`] once `first` (files being written in the
+    /// background) is done.
+    pub(super) fn commit_history_after(&mut self, first: Task<()>, message: Option<String>, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            first.await;
+            this.update(cx, |this, cx| this.commit_history(message, cx)).ok();
         })
         .detach();
     }

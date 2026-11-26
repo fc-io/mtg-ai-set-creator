@@ -42,7 +42,7 @@ sidebar's agent quick action "Art prompt + art" asks the agent to write an
 when it creates one. The action may also name a card the same reply
 creates (by its `create_card` filename): the art waits with the new card
 (in the review list, on its item) and starts once the card is written,
-its placeholder art drawn first as for any new card
+its placeholder art drawn as for any new card
 ([agent.md](agent.md#the-protocol)).
 
 ## Art for every card without art

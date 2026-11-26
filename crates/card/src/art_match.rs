@@ -238,8 +238,13 @@ impl ArtFolders {
         self.names.get_or_init(|| ArtIndex::cached(&self.root))
     }
 
-    /// `root/folder/` ([`ArtIndex::scan_folder`]), read the first time.
+    /// `root/folder/` ([`ArtIndex::scan_folder`]), read the first time;
+    /// the set's art folder is [`Self::names`]'s index, which is kept
+    /// between passes while the folder doesn't change.
     pub fn folder(&self, folder: &str) -> Arc<ArtIndex> {
+        if folder == art_dir_name(&self.root) {
+            return self.names.get_or_init(|| ArtIndex::cached(&self.root)).clone();
+        }
         if let Some(index) = self.folders.lock().unwrap().get(folder) {
             return index.clone();
         }

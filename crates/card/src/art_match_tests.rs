@@ -120,3 +120,29 @@ fn the_cached_index_follows_the_folder() {
     std::fs::write(art.join("Bolt – 2.png"), b"").unwrap();
     assert_eq!(ArtIndex::cached(dir.path()).versions("bolt").len(), 2);
 }
+
+#[test]
+fn the_set_art_folder_named_by_art_is_the_cached_index() {
+    let dir = tempfile::tempdir().unwrap();
+    let art = dir.path().join("card art");
+    std::fs::create_dir_all(&art).unwrap();
+    std::fs::write(art.join("old_name.png"), b"").unwrap();
+    std::fs::write(art.join("other.png"), b"").unwrap();
+    let versions = |folders: &ArtFolders| folders.folder("card art").versions("old name").len();
+    assert_eq!(versions(&ArtFolders::new(dir.path())), 1);
+    // Another pass (a card tab's next refresh) reads it again only once it changed.
+    SCANS.with(|scans| scans.set(0));
+    assert_eq!(versions(&ArtFolders::new(dir.path())), 1);
+    assert_eq!(SCANS.with(|scans| scans.get()), 0, "unchanged: kept");
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    std::fs::write(art.join("old_name-2.png"), b"").unwrap();
+    assert_eq!(versions(&ArtFolders::new(dir.path())), 2, "a new version shows");
+    // Another folder is read once per pass, as before.
+    std::fs::create_dir_all(dir.path().join("elsewhere")).unwrap();
+    std::fs::write(dir.path().join("elsewhere/old_name.png"), b"").unwrap();
+    SCANS.with(|scans| scans.set(0));
+    let folders = ArtFolders::new(dir.path());
+    assert_eq!(folders.folder("elsewhere").files.len(), 1);
+    assert_eq!(folders.folder("elsewhere").files.len(), 1);
+    assert_eq!(SCANS.with(|scans| scans.get()), 1);
+}
