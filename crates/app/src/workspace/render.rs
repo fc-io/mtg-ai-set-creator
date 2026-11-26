@@ -39,12 +39,49 @@ fn title_bar_double_click(click_count: usize) -> Option<TitleBarDoubleClick> {
     }
 }
 
+/// Windows' minimise, maximise and close buttons: the title bar is the
+/// app's own there (`appears_transparent`), so it draws them, in Windows'
+/// icon font, and Windows takes their clicks (`WindowControlArea`), as in
+/// Zed.
+fn window_controls(maximized: bool, cx: &App) -> impl IntoElement {
+    let colors = theme::colors(cx);
+    let button = |id: &'static str, glyph: &'static str, area: WindowControlArea| {
+        let close = area == WindowControlArea::Close;
+        div()
+            .id(id)
+            .occlude()
+            .flex()
+            .items_center()
+            .justify_center()
+            .w(px(46.))
+            .h_full()
+            .font_family("Segoe MDL2 Assets")
+            .text_size(px(10.))
+            .text_color(colors.text)
+            .hover(
+                move |el| {
+                    if close { el.bg(rgb(0xc42b1c)).text_color(white()) } else { el.bg(colors.ghost_element_hover) }
+                },
+            )
+            .window_control_area(area)
+            .child(glyph)
+    };
+    div()
+        .flex()
+        .flex_row()
+        .h_full()
+        .ml_auto()
+        .child(button("window-minimize", "\u{e921}", WindowControlArea::Min))
+        .child(button("window-maximize", if maximized { "\u{e923}" } else { "\u{e922}" }, WindowControlArea::Max))
+        .child(button("window-close", "\u{e8bb}", WindowControlArea::Close))
+}
+
 pub(super) fn file_name(path: &Path) -> String {
     path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
 impl Workspace {
-    fn render_title_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_title_bar(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
         let project = self.project.read(cx);
         let code = project.set.code.clone();
@@ -55,9 +92,10 @@ impl Workspace {
             .items_center()
             .h(TITLE_BAR_HEIGHT)
             .flex_none()
-            // Room for the traffic lights.
-            .pl(px(80.))
-            .pr_3()
+            // Room for the traffic lights; on Windows the window's buttons
+            // are on the right, drawn by the app.
+            .pl(px(if cfg!(windows) { 12. } else { 80. }))
+            .when(!cfg!(windows), |el| el.pr_3())
             .gap_2()
             .bg(colors.title_bar_background)
             .border_b_1()
@@ -111,6 +149,7 @@ impl Workspace {
                         .child(code),
                 )
             })
+            .when(cfg!(windows), |el| el.child(window_controls(window.is_maximized(), cx)))
     }
 
     fn render_status_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -398,7 +437,7 @@ impl Render for Workspace {
             .text_color(colors.text)
             .font_family(theme::UI_FONT_FAMILY)
             .text_size(theme::UI_FONT_SIZE)
-            .child(self.render_title_bar(cx))
+            .child(self.render_title_bar(window, cx))
             .child(
                 div()
                     .flex()
