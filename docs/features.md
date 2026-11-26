@@ -113,6 +113,7 @@ every subcommand in [cli.md](cli.md).
 - Deleting never loses anything: every delete in the app (cards, art,
   part overrides, template files, exports) moves the file to the set's
   archive (`<set>/.mtg/archive/`), with the card changes it caused.
+  A card goes with its art versions and part overrides, as one entry.
   Set ▸ Archive… or the tree's "🗄 Archive" lists it with thumbnails;
   Restore puts a file back (as `name-2` if its name was taken since) and
   undoes the card changes; Delete for Good and Empty Archive… go to the
@@ -262,7 +263,10 @@ every subcommand in [cli.md](cli.md).
 - Card count, rarities, colours (multicolour, colourless and lands too),
   card types, the nonland mana curve and creatures at common against the
   goals, each marked under, on or over; the goals are read-only here, your
-  own in blue.
+  own in blue. Card types count a card once per type it has (an artifact
+  creature is an artifact and a creature), as the note under them and its
+  ⓘ tooltip say; colours are counted apart
+  ([set-format.md](set-format.md#goals)).
 - **Goals page** (Edit Goals, or Set ▸ Edit Goals): Settings-like, a
   section per goal group with a line of instructions. "Goals based on"
   uses another set's card counts as targets for yours (your cards, name
@@ -296,10 +300,27 @@ every subcommand in [cli.md](cli.md).
   gaps" asks the agent for cards for the biggest gaps, of the skeleton's
   type when one is picked ("✦ Fill skeleton gaps: Creatures")
   ([development.md](development.md#the-set-overview)).
+- **Filter row** right above the cards, on one line (wrapping in a
+  narrow pane): Type ▾ (All, Creature, Instant, Sorcery, Enchantment,
+  Artifact, Planeswalker, Land, Battle, Other), the colour toggles W U B
+  R G plus M (multicolour) and C (colourless), Mana value ▾ (Any, 0–6,
+  7+, 0–2, 5+), the rarity toggles C U R M S, Clear, and "n of N cards".
+  It changes the same card filter as the Filters tab, so the funnel's
+  count, the file tree and Go to follow it. Scrolled down into the cards,
+  the row stays pinned at the top.
+- **Right-click a card**: Open, Open in New Tab (a new tab in the active
+  pane even when another pane shows the card; a split beside it when the
+  active pane already does), Duplicate, Rename… (in the file tree),
+  Export as PNG, Flag for Review… (or Edit Flag Note… and Clear Flag) and
+  Move to Archive…, which asks first, listing what goes: the card with its
+  art versions and part overrides, as one archive entry that Restore
+  brings back together (art another card uses stays).
 - The card filter and the search narrow the cards shown; the numbers
   above always count the whole set. The grid draws only the rows in view,
   so sets of hundreds of cards stay quick
-  ([development.md](development.md#card-filters)).
+  ([development.md](development.md#card-filters)). It keeps its scroll
+  position while cards change (edits in other tabs, art, renumbering)
+  until the tab is closed.
 
 ## Flags for review
 

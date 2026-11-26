@@ -355,6 +355,19 @@ the set's TOML. Collector numbers keep themselves in order
 (`workspace/numbering.rs` over `card::numbering`; the rules and triggers
 are in [set-format.md](set-format.md#collector-numbers)).
 
+The grid is a GPUI `list` (`set_overview/grid.rs`): item 0 the header and
+panels, item 1 the filter row (`set_overview/filter_row.rs`, drawn again
+pinned over the top, blocking clicks to the cards beneath, once scrolled
+past), then a row of cards per item. When cards change, `resize_rows`
+adds or takes away rows at the end and measures every row again in place;
+it never splices the rows already there, because GPUI's `splice` moves a
+scroll position inside the spliced range to its start, which made the
+overview jump back to its first row after any edit in another tab. When
+the cards per row change (pane width, zoom), the first card in view stays
+at the top. Only a changed filter scrolls, to the filter row. A card's
+right-click menu is `set_overview/card_menu.rs`, carried out by
+`workspace/overview_cards.rs`.
+
 ## Architecture
 
 ```
@@ -725,7 +738,11 @@ cards) moves the file into the set's archive instead of the macOS Trash
 (the card's name, for a card or its art) and a `[[fixup]]` per file the
 deletion changed (`file`, `before`, `after`: the cards whose `art`,
 `printed_art` or `[parts]` named a deleted version, the print runs and
-booster files for a card). It is hidden under `.mtg/` (already ignored by git for the sample
+booster files for a card), and `with`, the other files archived in the
+same entry: a card archived from the tree, the sidebar or the overview
+takes its art versions and part overrides along (`card::card_bundle`,
+leaving any another card also uses), after a confirmation listing them;
+Restore puts each back (at the next free `name-N` if taken). It is hidden under `.mtg/` (already ignored by git for the sample
 set, and by the tree, the filter, the watcher, art matching, exports and
 the history) rather than a visible `archive/` folder, so archived art
 never matches a card or gets exported.

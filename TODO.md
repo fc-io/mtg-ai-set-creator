@@ -151,6 +151,16 @@ note what's left of it.
   searchable; switching sets stops the answers chats wait for (they
   aren't kept per set); `⌘A` in the messages doesn't select them all; the
   stub's "wait 5" isn't stopped early by Stop (its thread sleeps on).
+- Set overview card list: built (`docs/features.md`, "Set overview"):
+  the filter row above the grid (Type, colours, mana value, rarity,
+  Clear, "n of N cards", pinned when scrolled), a card's right-click menu
+  (Open in New Tab, Duplicate, Rename…, Flag, Move to Archive… with its
+  art and part overrides as one restorable entry), the scroll position
+  kept across reloads, and card types counted once per type (artifact
+  creatures in both; presets regenerated). Fredrik to try. Left: the
+  archive confirmation is a native alert the offscreen screenshots can't
+  show; the scroll position isn't kept across restarts; Battle has no
+  goal of its own (it counts under Other).
 - Settings follow-ups (`docs/settings.md`): the `settings.toml` tab has no History (it is
   outside the set); a rebuilt, ad-hoc-signed app may be asked once for
   Keychain access; no theme/appearance settings yet (One Dark only).
@@ -159,8 +169,7 @@ note what's left of it.
   doesn't match art by the card it belongs to (the file tree's filter
   does); the recent commands are global, not per set.
 - Card filter follow-ups (`docs/development.md`, "Card filters"): no
-  keys for the Filters tab's choices; the overview doesn't say a filter
-  is on (only the funnel's count does); a filter restored at launch shows
+  keys for the Filters tab's choices; a filter restored at launch shows
   the overview's header first (a changed filter jumps to the cards); the
   lint list ignores the filter; print runs don't dim the cards
   the filter hides (printing must stay whole); the
