@@ -897,7 +897,7 @@ MTG_SCREENSHOT_STEPS="wait:1000,open:card/shivan_dragon.toml,wait:300,shot:/tmp/
 Steps: `wait:<ms>`, `open:<path in project>`, `key:<keystroke>`,
 `key:cmd-comma` for `⌘,`,
 `type:<text>` (`_` presses enter), `click:<XxY>`, `move:`, `shot:<png>`,
-`scroll:<dy>` (at the mouse; negative scrolls down), `bench:<n>` (scroll
+`size:<WxH>` (resize the window), `scroll:<dy>` (at the mouse; negative scrolls down), `bench:<n>` (scroll
 120 points and draw, `n` times, and print the draw times), `info`, `quit` (see
 `crates/app/src/screenshot.rs`). Images load
 asynchronously, so take a shot twice (as above) when art matters; card

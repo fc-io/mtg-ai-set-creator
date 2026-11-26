@@ -197,15 +197,18 @@ impl Workspace {
         let Some(pane) = self.pane_by_id(id) else { return div().into_any_element() };
         let content = match pane.active_item() {
             Some(item) => self.render_item(item, cx),
+            // Wraps in a narrow pane rather than running under its neighbours.
             None => div()
                 .size_full()
+                .overflow_hidden()
                 .flex()
                 .items_center()
                 .justify_center()
+                .px_4()
                 .bg(colors.editor_background)
                 .text_color(colors.text_placeholder)
                 .text_size(theme::TEXT_UI_SIZE)
-                .child("Empty pane: open a file from the project tree")
+                .child(div().w_full().text_center().child("Empty pane: open a file from the project tree"))
                 .into_any_element(),
         };
         div()

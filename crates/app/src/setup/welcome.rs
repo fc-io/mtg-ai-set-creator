@@ -6,12 +6,31 @@ use gpui_kit::*;
 
 use super::page::OK;
 use super::{Welcome, welcome_state};
-use crate::theme;
 use crate::workspace::{SetUpAi, SetUpGitHub};
 use crate::zoom::pt;
+use crate::{keys, theme};
 
-const HINTS: &str =
-    "⌘N new card · ⌘⇧O set overview · ⌃R switch set · ⌘O open set folder · ⌘B / ⌘R toggle docks · ⌘E preview/TOML";
+/// How wide a card may grow; two side by side, with the gap, need a pane
+/// of about two [`CARD_MIN`]s, else they stack.
+const CARD_MAX: f32 = 280.;
+const CARD_MIN: f32 = 220.;
+/// How wide the hints may run before they wrap.
+const HINTS_MAX: f32 = 760.;
+
+/// The shortcut hints: keys as the keymap writes them ([`crate::keys`])
+/// and what they do.
+fn hints() -> Vec<(String, &'static str)> {
+    // ⌃R on macOS, as Zed's; Ctrl+R toggles the agent dock elsewhere.
+    let switch = if cfg!(target_os = "macos") { "ctrl-r" } else { "alt-secondary-o" };
+    vec![
+        (keys::label("secondary-n"), "new card"),
+        (keys::label("secondary-shift-o"), "set overview"),
+        (keys::label(switch), "switch set"),
+        (keys::label("secondary-o"), "open set folder"),
+        (format!("{} / {}", keys::label("secondary-b"), keys::label("secondary-r")), "toggle docks"),
+        (keys::label("secondary-e"), "preview/TOML"),
+    ]
+}
 
 /// The welcome and the hints.
 pub fn render(cx: &App) -> AnyElement {
@@ -22,15 +41,21 @@ pub fn render(cx: &App) -> AnyElement {
     let state = welcome_state(ai.is_some(), github.is_some(), super::first_launch());
     let welcome = match state {
         Welcome::Full => div()
+            .w_full()
             .flex()
             .flex_col()
             .items_center()
             .gap_3()
             .child(div().text_size(theme::TEXT_UI_SIZE).text_color(colors.text).child("Get started"))
             .child(
+                // Side by side when both fit, else one above the other.
                 div()
+                    .w_full()
+                    .max_w(pt(CARD_MAX * 2. + 12.))
                     .flex()
                     .flex_row()
+                    .flex_wrap()
+                    .justify_center()
                     .gap_3()
                     .child(card(
                         "welcome-ai",
@@ -52,9 +77,12 @@ pub fn render(cx: &App) -> AnyElement {
             )
             .into_any_element(),
         Welcome::Collapsed => div()
+            .w_full()
             .flex()
             .flex_row()
-            .gap_2()
+            .flex_wrap()
+            .justify_center()
+            .gap_x_2()
             .text_size(theme::TEXT_UI_SM_SIZE)
             .text_color(colors.text_placeholder)
             .child(format!("AI: {} ✓ · GitHub: {} ✓ ·", ai.unwrap_or_default(), account.label()))
@@ -71,15 +99,19 @@ pub fn render(cx: &App) -> AnyElement {
     };
     div()
         .size_full()
+        .overflow_hidden()
         .flex()
         .flex_col()
         .items_center()
         .justify_center()
         .gap_6()
+        .px_4()
         .bg(colors.editor_background)
         .child(welcome)
         .child(
             div()
+                .w_full()
+                .max_w(pt(HINTS_MAX))
                 .flex()
                 .flex_col()
                 .items_center()
@@ -87,7 +119,19 @@ pub fn render(cx: &App) -> AnyElement {
                 .text_color(colors.text_placeholder)
                 .text_size(theme::TEXT_UI_SIZE)
                 .child("Open a card from the project tree")
-                .child(HINTS),
+                // A hint never breaks inside; the line breaks between them.
+                .child(div().w_full().flex().flex_row().flex_wrap().justify_center().gap_x_4().children(
+                    hints().into_iter().map(|(keys, what)| {
+                        div().flex_none().whitespace_nowrap().child(
+                            div()
+                                .flex()
+                                .flex_row()
+                                .gap_1()
+                                .child(div().text_color(colors.text_muted).child(keys))
+                                .child(what),
+                        )
+                    }),
+                )),
         )
         .into_any_element()
 }
@@ -109,7 +153,12 @@ fn card(
         .flex()
         .flex_col()
         .gap_1p5()
-        .w(pt(280.))
+        .flex_grow(1.)
+        .flex_shrink(1.)
+        .flex_basis(pt(CARD_MIN))
+        .min_w(px(0.))
+        .max_w(pt(CARD_MAX))
+        .overflow_hidden()
         .p_4()
         .rounded(px(6.))
         .border_1()

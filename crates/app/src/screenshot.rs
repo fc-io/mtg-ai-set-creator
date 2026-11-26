@@ -16,6 +16,7 @@
 //!   and prints the draw times (mean, 95th percentile, max),
 //! - `open:<path>` opens a file of the project, relative to its folder,
 //! - `type:<text>` types text into the focused input, `_` pressing enter,
+//! - `size:<WxH>` resizes the window, such as `size:1024x768`,
 //! - `info` prints the window's bounds and scale factor,
 //! - `quit` exits.
 //!
@@ -196,6 +197,9 @@ pub fn run_script(window: AnyWindowHandle, workspace: Entity<crate::workspace::W
                             .ok();
                         }
                     }
+                }
+                ("size", Some(to)) => {
+                    cx.update_window(window, |_, window, _| window.resize(size(to.x, to.y))).ok();
                 }
                 ("info", _) => {
                     cx.update_window(window, |_, window, _| {

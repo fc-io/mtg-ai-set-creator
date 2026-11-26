@@ -182,11 +182,12 @@ Nobody here has a Windows machine, so GitHub's `windows-latest` runners
 - **The Platform check** (`ci.yml`, `gh workflow run ci.yml -R
   fc-io/mtg-ai-set-creator -f os=windows`), after `cargo test --workspace`:
   - *in-app screenshots*: builds the app with `--features screenshot` and
-    runs it on a copy of the sample set with a step script: it opens
-    `card/bitterblossom.toml` and the set overview (`secondary-shift-o`,
-    Ctrl+Shift+O), saves offscreen screenshots of the window
-    (`windows-gui-1-start.png`, `-2-card.png`, `-3-overview.png`) and
-    quits; it must exit with 0 within 3 minutes;
+    runs it on a copy of the sample set with a step script: it shows the
+    welcome (at 1024×768 too), opens `card/bitterblossom.toml` and the
+    set overview (`secondary-shift-o`, Ctrl+Shift+O), saves offscreen
+    screenshots of the window (`windows-gui-1-start.png`,
+    `-1-start-1024.png`, `-2-card.png`, `-3-overview.png`) and quits; it
+    must exit with 0 within 3 minutes;
   - *the release zip*: `script/bundle-windows` exactly as the release
     runs it, then `script/smoke-windows zip`: unpacks it, and with
     `mtg-ai-set-creator-cli.exe` checks `--version`, `init` in a folder
