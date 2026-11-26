@@ -1,6 +1,6 @@
 //! Sharing the set on GitHub (`docs/github.md`): the commands (Share on
-//! GitHub…, Open from GitHub…, Invite People…, Sync Now, Resolve
-//! Changes…), the GitHub dialog over the window ([`crate::github::dialog`])
+//! GitHub…, Open from GitHub…, Invite People…, Sync Now, Update README,
+//! Resolve Changes…), the GitHub dialog over the window ([`crate::github::dialog`])
 //! and the Resolve changes tab ([`crate::github::resolve`]). Syncing
 //! itself, the status bar's cloud and when a set syncs by itself are in
 //! [`super::sync_run`].
@@ -16,7 +16,7 @@ use crate::github::resolve::{ResolveEvent, ResolveView};
 
 actions!(
     workspace,
-    [ShareOnGitHub, OpenOnGitHub, OpenFromGitHub, InvitePeople, SyncNow, ResolveChanges, SignInToGitHub]
+    [ShareOnGitHub, OpenOnGitHub, OpenFromGitHub, InvitePeople, SyncNow, UpdateReadme, ResolveChanges, SignInToGitHub]
 );
 
 impl Workspace {
@@ -305,7 +305,34 @@ impl Workspace {
             cx.listener(|this, _: &SignInToGitHub, window, cx| this.open_github_dialog(Mode::SignIn, window, cx)),
         )
         .on_action(cx.listener(|this, _: &SyncNow, window, cx| this.sync_now_or_share(window, cx)))
+        .on_action(cx.listener(|this, _: &UpdateReadme, _, cx| this.update_readme(cx)))
         .on_action(cx.listener(|this, _: &ResolveChanges, window, cx| this.open_resolve(window, cx)))
+    }
+
+    /// GitHub ▸ Update README: writes the shared set's README if it has
+    /// none, or brings its generated part up to date (`sync::readme`),
+    /// then syncs it.
+    fn update_readme(&mut self, cx: &mut Context<Self>) {
+        use sync::readme::{Change, FILE};
+        let root = self.root(cx);
+        let notice = if !card::history::is_shared(&root) {
+            format!("Share the set on GitHub first; sharing writes its {FILE}")
+        } else {
+            match sync::readme::update(&root) {
+                Ok(Change::Created) => format!("Wrote {FILE}"),
+                Ok(Change::Updated) => format!("Updated {FILE}"),
+                Ok(Change::Unchanged) => format!("{FILE} is up to date"),
+                Ok(Change::NoMarkers) => {
+                    format!("{FILE} has no generated part (its markers were removed), so it's left as it is")
+                }
+                Err(err) => format!("Couldn't update {FILE}: {err}"),
+            }
+        };
+        if notice.starts_with("Wrote") || notice.starts_with("Updated") {
+            self.sync_now(cx);
+        }
+        self.notice = Some(notice.into());
+        cx.notify();
     }
 
     /// Sync Now, or Share on GitHub… for a set that isn't shared yet.

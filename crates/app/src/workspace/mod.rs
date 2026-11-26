@@ -68,7 +68,9 @@ pub use export::{ExportCardImages, ExportCockatrice};
 pub use filters::{ClearFilters, FocusSearch, OpenFilters};
 pub use flags::{ClearFlag, FlagForReview, ReviewFlaggedCards, ShowFlaggedCards};
 pub use folders::RenameLegacyFolders;
-pub use github::{InvitePeople, OpenFromGitHub, OpenOnGitHub, ResolveChanges, ShareOnGitHub, SignInToGitHub, SyncNow};
+pub use github::{
+    InvitePeople, OpenFromGitHub, OpenOnGitHub, ResolveChanges, ShareOnGitHub, SignInToGitHub, SyncNow, UpdateReadme,
+};
 pub use goals::EditGoals;
 pub use lore::{
     AgentCheckLoreConsistency, AgentExpandLorePage, AgentLinkToLore, AgentLoreFlavorText, AgentSuggestRelatedLore,

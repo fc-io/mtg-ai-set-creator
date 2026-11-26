@@ -462,14 +462,17 @@ Help
         let github = menu(&dump(&shared), "GitHub");
         assert_eq!(
             github,
-            "Sign Out (fclawbot)\n---\nOpen from GitHub…\nOpen on GitHub\nInvite People…\n---\nSync Now\n"
+            "Sign Out (fclawbot)\n---\nOpen from GitHub…\nOpen on GitHub\nInvite People…\n---\nSync Now\nUpdate README\n"
         );
         let conflicts = MenuState { conflicts: true, ..shared };
-        assert!(menu(&dump(&conflicts), "GitHub").ends_with("---\nSync Now\nResolve Changes…\n"));
+        assert!(menu(&dump(&conflicts), "GitHub").ends_with("---\nSync Now\nUpdate README\nResolve Changes…\n"));
 
         // Shared with a remote not on GitHub: no page, no invitations.
         let elsewhere = MenuState { remote: Some("/tmp/remote.git".into()), ..signed_in };
-        assert_eq!(menu(&dump(&elsewhere), "GitHub"), "Sign Out (fclawbot)\n---\nOpen from GitHub…\n---\nSync Now\n");
+        assert_eq!(
+            menu(&dump(&elsewhere), "GitHub"),
+            "Sign Out (fclawbot)\n---\nOpen from GitHub…\n---\nSync Now\nUpdate README\n"
+        );
     }
 
     #[test]

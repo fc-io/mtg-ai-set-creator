@@ -405,6 +405,7 @@ pub static COMMANDS: &[Command] = &[
         .menu(GitHub, 60)
         .separated()
         .shown_if(|s| s.shared()),
+    command("GitHub: Update README", When::Always, || Box::new(UpdateReadme)).menu(GitHub, 65).shown_if(|s| s.shared()),
     command("GitHub: Resolve Changes…", When::Always, || Box::new(ResolveChanges))
         .menu(GitHub, 70)
         .shown_if(|s| s.conflicts),
