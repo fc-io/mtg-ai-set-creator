@@ -5,6 +5,10 @@ Every key binding in the app. The global keymap is
 switcher, the agent's composer and the file tree's filter handle a few
 keys of their own. Keep this page in step with them.
 
+On Windows and Linux, `⌘` is Ctrl (the bindings say `secondary`), so
+`⌘B` is Ctrl+B and `⌥⌘T` is Ctrl+Alt+T; `⌃R` and `⌃0` are macOS only
+(the set switcher is Ctrl+Alt+O there).
+
 ## Window and tabs
 
 | Keys | Action |

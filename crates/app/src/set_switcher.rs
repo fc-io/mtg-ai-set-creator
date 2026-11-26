@@ -215,7 +215,7 @@ impl SetSwitcher {
             .hover(|el| el.bg(colors.ghost_element_hover))
             .when(item.exists, |el| el.cursor_pointer())
             .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
-                this.activate(row.clone(), event.modifiers().platform, cx)
+                this.activate(row.clone(), event.modifiers().secondary(), cx)
             }))
             .child(
                 div()

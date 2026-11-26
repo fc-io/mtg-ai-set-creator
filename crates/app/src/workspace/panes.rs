@@ -42,22 +42,22 @@ actions!(
 /// The panes' keys, Zed's where they don't clash with the app's.
 pub fn bind_pane_keys(cx: &mut App) {
     cx.bind_keys([
-        KeyBinding::new("alt-cmd-t", CloseOtherTabs, None),
-        KeyBinding::new("cmd-k e", CloseTabsToTheLeft, None),
-        KeyBinding::new("cmd-k t", CloseTabsToTheRight, None),
-        KeyBinding::new("cmd-k u", CloseCleanTabs, None),
-        KeyBinding::new("cmd-k w", CloseAllTabs, None),
-        KeyBinding::new("cmd-k cmd-w", CloseAllTabsAndPanes, None),
-        KeyBinding::new("cmd-k shift-enter", TogglePinTab, None),
-        KeyBinding::new("cmd-\\", SplitRight, None),
-        KeyBinding::new("cmd-k left", SplitLeft, None),
-        KeyBinding::new("cmd-k right", SplitRight, None),
-        KeyBinding::new("cmd-k up", SplitUp, None),
-        KeyBinding::new("cmd-k down", SplitDown, None),
-        KeyBinding::new("cmd-k cmd-left", ActivatePaneLeft, None),
-        KeyBinding::new("cmd-k cmd-right", ActivatePaneRight, None),
-        KeyBinding::new("cmd-k cmd-up", ActivatePaneUp, None),
-        KeyBinding::new("cmd-k cmd-down", ActivatePaneDown, None),
+        KeyBinding::new("alt-secondary-t", CloseOtherTabs, None),
+        KeyBinding::new("secondary-k e", CloseTabsToTheLeft, None),
+        KeyBinding::new("secondary-k t", CloseTabsToTheRight, None),
+        KeyBinding::new("secondary-k u", CloseCleanTabs, None),
+        KeyBinding::new("secondary-k w", CloseAllTabs, None),
+        KeyBinding::new("secondary-k secondary-w", CloseAllTabsAndPanes, None),
+        KeyBinding::new("secondary-k shift-enter", TogglePinTab, None),
+        KeyBinding::new("secondary-\\", SplitRight, None),
+        KeyBinding::new("secondary-k left", SplitLeft, None),
+        KeyBinding::new("secondary-k right", SplitRight, None),
+        KeyBinding::new("secondary-k up", SplitUp, None),
+        KeyBinding::new("secondary-k down", SplitDown, None),
+        KeyBinding::new("secondary-k secondary-left", ActivatePaneLeft, None),
+        KeyBinding::new("secondary-k secondary-right", ActivatePaneRight, None),
+        KeyBinding::new("secondary-k secondary-up", ActivatePaneUp, None),
+        KeyBinding::new("secondary-k secondary-down", ActivatePaneDown, None),
     ]);
 }
 

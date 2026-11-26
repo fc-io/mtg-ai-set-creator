@@ -120,52 +120,57 @@ actions!(
     ]
 );
 
-/// The app's keys; see the README's "Shortcuts".
+/// The app's keys; see the README's "Shortcuts". `secondary` is ⌘ on
+/// macOS and Ctrl on Windows and Linux (where `cmd` would be the Windows
+/// key, whose shortcuts the system takes).
 pub fn bind_keys(cx: &mut App) {
     bind_pane_keys(cx);
+    // Ctrl shortcuts as Zed's on macOS; elsewhere Ctrl is `secondary`,
+    // where ⌃R and ⌃0 would clash with Ctrl+R and Ctrl+0.
+    if cfg!(target_os = "macos") {
+        cx.bind_keys([KeyBinding::new("ctrl-r", SwitchSet, None), KeyBinding::new("ctrl-0", FocusProjectPanel, None)]);
+    }
     cx.bind_keys([
-        KeyBinding::new("cmd-b", ToggleLeftDock, None),
-        KeyBinding::new("cmd-r", ToggleRightDock, None),
-        KeyBinding::new("cmd-e", ToggleCardView, None),
-        KeyBinding::new("cmd-shift-k", ToggleCardSidebar, None),
-        KeyBinding::new("cmd-shift-f", FlipCard, None),
-        KeyBinding::new("alt-cmd-right", RotateClockwise, None),
-        KeyBinding::new("alt-cmd-left", RotateCounterclockwise, None),
-        KeyBinding::new("cmd-w", CloseActiveTab, None),
-        KeyBinding::new("cmd-shift-]", ActivateNextTab, None),
-        KeyBinding::new("cmd-shift-[", ActivatePreviousTab, None),
+        KeyBinding::new("secondary-b", ToggleLeftDock, None),
+        KeyBinding::new("secondary-r", ToggleRightDock, None),
+        KeyBinding::new("secondary-e", ToggleCardView, None),
+        KeyBinding::new("secondary-shift-k", ToggleCardSidebar, None),
+        KeyBinding::new("secondary-shift-f", FlipCard, None),
+        KeyBinding::new("alt-secondary-right", RotateClockwise, None),
+        KeyBinding::new("alt-secondary-left", RotateCounterclockwise, None),
+        KeyBinding::new("secondary-w", CloseActiveTab, None),
+        KeyBinding::new("secondary-shift-]", ActivateNextTab, None),
+        KeyBinding::new("secondary-shift-[", ActivatePreviousTab, None),
         KeyBinding::new("ctrl-tab", ActivateNextTab, None),
         KeyBinding::new("ctrl-shift-tab", ActivatePreviousTab, None),
-        KeyBinding::new("cmd-o", OpenFolder, None),
-        // The set switcher, as Zed's recent projects.
-        KeyBinding::new("ctrl-r", SwitchSet, None),
-        KeyBinding::new("alt-cmd-o", SwitchSet, None),
-        KeyBinding::new("cmd-n", NewCard, None),
-        KeyBinding::new("cmd-shift-n", NewSet, None),
-        KeyBinding::new("cmd-shift-a", FocusAgent, None),
-        KeyBinding::new("cmd-shift-e", ExportCockatrice, None),
-        KeyBinding::new("cmd-p", Print, None),
-        KeyBinding::new("cmd-shift-r", OpenPrintRun, None),
-        KeyBinding::new("cmd-shift-o", OpenSetOverview, None),
+        KeyBinding::new("secondary-o", OpenFolder, None),
+        // The set switcher, as Zed's recent projects (and ⌃R on macOS, below).
+        KeyBinding::new("alt-secondary-o", SwitchSet, None),
+        KeyBinding::new("secondary-n", NewCard, None),
+        KeyBinding::new("secondary-shift-n", NewSet, None),
+        KeyBinding::new("secondary-shift-a", FocusAgent, None),
+        KeyBinding::new("secondary-shift-e", ExportCockatrice, None),
+        KeyBinding::new("secondary-p", Print, None),
+        KeyBinding::new("secondary-shift-r", OpenPrintRun, None),
+        KeyBinding::new("secondary-shift-o", OpenSetOverview, None),
         // Set history, as Safari's History.
-        KeyBinding::new("cmd-y", OpenHistory, None),
-        KeyBinding::new("cmd-=", ZoomIn, None),
-        KeyBinding::new("cmd-+", ZoomIn, None),
-        KeyBinding::new("cmd--", ZoomOut, None),
-        KeyBinding::new("cmd-0", ResetZoom, None),
+        KeyBinding::new("secondary-y", OpenHistory, None),
+        KeyBinding::new("secondary-=", ZoomIn, None),
+        KeyBinding::new("secondary-+", ZoomIn, None),
+        KeyBinding::new("secondary--", ZoomOut, None),
+        KeyBinding::new("secondary-0", ResetZoom, None),
         // The layout overlay (card_tab/overlay.rs): hidden, for tuning.
-        KeyBinding::new("alt-cmd-shift-l", ToggleLayoutOverlay, None),
+        KeyBinding::new("alt-secondary-shift-l", ToggleLayoutOverlay, None),
         KeyBinding::new("alt-]", OverlayMoreOpaque, None),
         KeyBinding::new("alt-[", OverlayLessOpaque, None),
-        KeyBinding::new("cmd-,", OpenSettings, None),
-        KeyBinding::new("cmd-q", Quit, None),
-        KeyBinding::new("cmd-m", MinimizeWindow, None),
+        KeyBinding::new("secondary-,", OpenSettings, None),
+        KeyBinding::new("secondary-q", Quit, None),
+        KeyBinding::new("secondary-m", MinimizeWindow, None),
         // The pickers (palette.rs): Zed's command palette, and go to a
         // file or card (⌘P is Print…).
-        KeyBinding::new("cmd-shift-p", ToggleCommandPalette, None),
-        KeyBinding::new("cmd-t", GoToFile, None),
-        // The file tree (tree_nav.rs), as Zed's project panel.
-        KeyBinding::new("ctrl-0", FocusProjectPanel, None),
+        KeyBinding::new("secondary-shift-p", ToggleCommandPalette, None),
+        KeyBinding::new("secondary-t", GoToFile, None),
+        // The file tree (tree_nav.rs), as Zed's project panel (⌃0 on macOS, below).
         KeyBinding::new("down", tree_nav::SelectNextRow, Some(tree_nav::CONTEXT)),
         KeyBinding::new("up", tree_nav::SelectPreviousRow, Some(tree_nav::CONTEXT)),
         KeyBinding::new("home", tree_nav::SelectFirstRow, Some(tree_nav::CONTEXT)),
@@ -174,7 +179,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("left", tree_nav::CollapseRow, Some(tree_nav::CONTEXT)),
         KeyBinding::new("enter", tree_nav::OpenRow, Some(tree_nav::CONTEXT)),
         KeyBinding::new("space", tree_nav::PreviewRow, Some(tree_nav::CONTEXT)),
-        KeyBinding::new("cmd-backspace", tree_nav::ArchiveRow, Some(tree_nav::CONTEXT)),
+        KeyBinding::new("secondary-backspace", tree_nav::ArchiveRow, Some(tree_nav::CONTEXT)),
         KeyBinding::new("escape", tree_nav::FocusEditor, Some(tree_nav::CONTEXT)),
     ]);
 }
