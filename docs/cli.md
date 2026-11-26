@@ -4,7 +4,12 @@ The app's binary, `mtg-ai-set-creator`, opens a window unless its first
 argument names a subcommand; the subcommands work without a window.
 Arguments are parsed in `crates/app/src/main.rs` and the `*_cli.rs` files
 beside it. `mtg-ai-set-creator help` (or `-h`, `--help`) prints the usage
-line.
+line; `--version` (or `-V`) prints `mtg-ai-set-creator <version>`.
+
+On Windows the app is a GUI program, which prints nothing to a console:
+run the subcommands with `mtg-ai-set-creator-cli.exe`, next to `MTG AI Set
+Creator.exe` in the Windows zip (the same program, marked as a console
+one; [production-builds.md](production-builds.md#windows)).
 
 From a checkout, run it with `cargo run -p app -- <args>` (or
 `script/run <set-dir>` for the window), or use the built

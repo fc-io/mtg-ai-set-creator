@@ -1,30 +1,58 @@
 #!/usr/bin/env bash
 # Production Windows build (x86_64 MSVC): builds with the dist profile (LTO,
-# stripped; crates/app/build.rs embeds the icon and version info) and zips
-# the .exe into target/packages/mtg-ai-set-creator-<version>-windows-x86_64.zip.
+# stripped; crates/app/build.rs embeds the icon and version info) and the C
+# runtime linked in (+crt-static, so it runs on a Windows without the Visual
+# C++ Redistributable), and zips into
+# target/packages/mtg-ai-set-creator-<version>-windows-x86_64.zip a folder with
+#
+#   MTG AI Set Creator.exe      the app (a GUI program: no console window)
+#   mtg-ai-set-creator-cli.exe  the same program marked as a console one,
+#                               for the subcommands (docs/cli.md)
 #
 #   script/bundle-windows
 #
 # Run it on Windows from Git Bash (comes with Git for Windows), with the
 # Visual Studio Build Tools (C++ workload and a Windows SDK) installed.
 # Cross-compiling from macOS or Linux isn't set up: GPUI needs the Windows
-# SDK, so CI builds on windows-latest. The .exe is unsigned, so SmartScreen
-# warns on first run (docs/production-builds.md).
+# SDK, so CI builds on windows-latest, and smoke-tests the zip
+# (script/smoke-windows). The .exe is unsigned, so SmartScreen warns on
+# first run (docs/production-builds.md).
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.cargo/bin:$PATH"
 
 bin="mtg-ai-set-creator"
+target="x86_64-pc-windows-msvc"
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 
-cargo build --profile dist --locked -p app
+# With --target, RUSTFLAGS reach only the target's code, not build scripts.
+RUSTFLAGS="${RUSTFLAGS:-} -C target-feature=+crt-static" \
+  cargo build --profile dist --locked -p app --target "$target"
+exe="target/$target/dist/$bin.exe"
+
+# The C runtime is linked in: the .exe imports no VCRUNTIME140.dll or
+# api-ms-win-crt-* (the Universal CRT's DLLs).
+if grep -a -i -q -E 'vcruntime140|api-ms-win-crt-' "$exe"; then
+  echo "error: $exe links the C runtime dynamically" >&2
+  exit 1
+fi
 
 stem="$bin-$version-windows-x86_64"
 stage="target/packager/$stem"
 rm -rf "$stage"
 mkdir -p "$stage" target/packages
-cp "target/dist/$bin.exe" "$stage/MTG AI Set Creator.exe"
+cp "$exe" "$stage/MTG AI Set Creator.exe"
+# The console copy: the PE header's Subsystem field (offset 0x5C from the
+# "PE\0\0" signature, whose offset is at 0x3C) from 2, GUI, to 3, console.
+powershell -NoProfile -Command "
+  \$bytes = [IO.File]::ReadAllBytes('$(cygpath -w "$exe")')
+  \$pe = [BitConverter]::ToInt32(\$bytes, 0x3C)
+  if (\$bytes[\$pe + 0x5C] -ne 2) { throw 'not a GUI-subsystem .exe' }
+  \$bytes[\$pe + 0x5C] = 3
+  [IO.File]::WriteAllBytes('$(cygpath -w "$stage/$bin-cli.exe")', \$bytes)
+"
+
 zip="target/packages/$stem.zip"
 rm -f "$zip"
 if command -v 7z >/dev/null; then

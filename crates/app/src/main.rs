@@ -13,6 +13,14 @@
 //! of a card's art and `generate-art <set-dir> --missing` art for every card
 //! without any ([`art_cli`]), `mtg-ai-set-creator init <dir> [--name <name>] [--code <code>]` a new
 //! set project with the default card template in `<dir>/template/`.
+//!
+//! On Windows the release build is a GUI program, so no console window
+//! opens with it; the Windows zip's `mtg-ai-set-creator-cli.exe` is the
+//! same program marked as a console one, for the subcommands
+//! (`script/bundle-windows`, `docs/production-builds.md`).
+
+// Debug builds keep the console, for the log.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod agent;
 mod ai_prompts;
@@ -90,7 +98,7 @@ fn run_subcommand() -> bool {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let usage = format!(
         "usage: mtg-ai-set-creator [{} | {}",
-        "<set-dir> | init <dir> [--name <name>] [--code <code>] | export-cockatrice <set-dir> [out.xml] | render <set-dir>",
+        "<set-dir> | --version | init <dir> [--name <name>] [--code <code>] | export-cockatrice <set-dir> [out.xml] | render <set-dir>",
         print_cli::USAGE
     ) + &format!(" | {} | {} | {}]", runs_cli::RUNS_USAGE, runs_cli::BOOSTERS_USAGE, art_cli::USAGE);
     match args.first().map(String::as_str) {
@@ -158,6 +166,10 @@ fn run_subcommand() -> bool {
         }
         Some("generate-art") => {
             art_cli::run(&args[1..]);
+            true
+        }
+        Some("-V" | "--version") => {
+            println!("mtg-ai-set-creator {}", env!("CARGO_PKG_VERSION"));
             true
         }
         Some("-h" | "--help" | "help") => {
