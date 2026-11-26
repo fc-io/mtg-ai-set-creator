@@ -118,9 +118,7 @@ note what's left of it.
 - Windows gaps (`docs/production-builds.md`, "Windows"): code signing
   (SmartScreen warns until then) and an installer with a Start menu
   shortcut; an ARM64 build; nobody has used it on a real Windows PC yet,
-  only CI's smoke test; UI text still shows macOS keys (`⌘N`, `⌥⌘T`) in
-  about 20 places (the welcome page, tooltips, the switcher) where Windows
-  means Ctrl; the macOS menu bar's items have no Windows menu bar (the
+  only CI's smoke test; the macOS menu bar's items have no Windows menu bar (the
   command palette has them all); `generate-art` with mflux is Apple
   silicon only.
 
