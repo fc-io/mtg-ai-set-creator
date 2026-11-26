@@ -16,6 +16,12 @@ on:
         type: choice
         options: [all, linux, windows, macos]
         default: all
+      bundle:
+        # As below; by hand too, or `inputs.bundle` would be null, which
+        # GitHub's expressions count as equal to false.
+        description: Bundle the macOS .app and the Windows zip, and smoke-test the zip
+        type: boolean
+        default: true
   workflow_call:
     inputs:
       os:
@@ -27,7 +33,7 @@ on:
         type: string
         default: ''
       bundle:
-        description: Bundle the macOS .app and upload it as an artifact
+        description: Bundle the macOS .app (uploaded as an artifact) and the Windows zip (smoke-tested)
         type: boolean
         default: true
 
