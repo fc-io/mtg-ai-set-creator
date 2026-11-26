@@ -1,0 +1,206 @@
+#!/usr/bin/env bash
+# Smoke-tests a Windows build on a Windows machine (CI's windows-latest, from
+# Git Bash; docs/production-builds.md, "Windows"). Everything it writes,
+# logs and screenshots included, goes to target/smoke/.
+#
+#   script/smoke-windows zip <zip>      unpack the release zip and run cli and live on it
+#   script/smoke-windows cli <cli.exe>  the subcommands, on sets in folders with spaces
+#   script/smoke-windows live <app.exe> start the app as a person would, check it's
+#                                       still running with a window after 15 s, take a
+#                                       screenshot of the desktop, then end it
+#   script/smoke-windows gui <app.exe>  an app built with --features screenshot: open a
+#                                       card and the set overview, save in-app screenshots,
+#                                       quit; it must exit with 0 within 3 minutes
+#
+# `cli` runs anywhere (with the plain binary), for trying the script out.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+root=$(pwd)
+out="$root/target/smoke"
+mkdir -p "$out"
+version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+
+fail() {
+  echo "::error::smoke: $*" >&2
+  exit 1
+}
+step() { echo "== $*"; }
+
+# A file that must be there and not empty.
+nonempty() {
+  [ -s "$1" ] || fail "missing or empty: $1"
+  echo "   ok: $1 ($(wc -c <"$1" | tr -d ' ') bytes)"
+}
+
+# A fresh copy of the sample set in a folder with spaces.
+sample_copy() {
+  local dest="$1"
+  rm -rf "$dest"
+  mkdir -p "$(dirname "$dest")"
+  cp -R examples/sample-set "$dest"
+}
+
+native() {
+  if command -v cygpath >/dev/null; then cygpath -w "$1"; else echo "$1"; fi
+}
+
+cli() {
+  local exe="$1" work="$out/cli work" log="$out/cli.log"
+  [ -f "$exe" ] || fail "no $exe"
+  rm -rf "$work"
+  mkdir -p "$work"
+  : >"$log"
+  run() {
+    echo "\$ $(basename "$exe") $*" | tee -a "$log"
+    local code=0
+    "$exe" "$@" >>"$log" 2>&1 || code=$?
+    if [ "$code" != 0 ]; then
+      tail -20 "$log"
+      fail "$(basename "$exe") $1 exited with $code"
+    fi
+  }
+
+  step "--version"
+  local said
+  said=$("$exe" --version)
+  echo "   $said"
+  [ "$said" = "mtg-ai-set-creator $version" ] || fail "--version said '$said', not 'mtg-ai-set-creator $version'"
+
+  step "init a set in a folder with spaces"
+  run init "$(native "$work/My Sets/Smoke Set")" --name "Smoke Set" --code SMK
+  nonempty "$work/My Sets/Smoke Set/set.toml"
+  grep -q 'SMK' "$work/My Sets/Smoke Set/set.toml" || fail "set.toml has no code SMK"
+
+  local set="$work/card sets/Sample Set"
+  sample_copy "$set"
+  step "generate-art --missing --dry-run"
+  run generate-art "$(native "$set")" --missing --dry-run
+
+  step "render the sample set's cards"
+  run render "$(native "$set")"
+  local images
+  images=$(find "$set/export/images" -name '*.png' | wc -l | tr -d ' ')
+  [ "$images" -gt 0 ] || fail "render wrote no images"
+  echo "   ok: $images card images"
+  nonempty "$(find "$set/export/images" -name '*.png' | head -1)"
+
+  step "print a booster file to PDF"
+  run print "$(native "$set")" "boosters/draft-night.toml" --quality draft --out "$(native "$work/out dir/draft night.pdf")"
+  local pdf
+  pdf=$(find "$work/out dir" -name '*.pdf' | head -1)
+  nonempty "$pdf"
+  [ "$(head -c 4 "$pdf")" = "%PDF" ] || fail "$pdf isn't a PDF"
+
+  step "export-cockatrice"
+  run export-cockatrice "$(native "$set")" "$(native "$work/out dir/cockatrice db.xml")"
+  nonempty "$work/out dir/cockatrice db.xml"
+  grep -q '<cockatrice_carddatabase' "$work/out dir/cockatrice db.xml" || fail "not a Cockatrice database"
+  step "cli: all passed"
+}
+
+# The process ids of `name` (an .exe's file name), from tasklist.
+pids_of() {
+  tasklist //FO CSV //NH //FI "IMAGENAME eq $1" 2>/dev/null | tr -d '\r' | awk -F'","' 'NF > 1 { print $2 }'
+}
+
+screenshot_desktop() {
+  powershell -NoProfile -Command "
+    Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+    \$b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+    \$bmp = New-Object System.Drawing.Bitmap \$b.Width, \$b.Height
+    \$g = [System.Drawing.Graphics]::FromImage(\$bmp)
+    \$g.CopyFromScreen(\$b.Left, \$b.Top, 0, 0, \$bmp.Size)
+    \$bmp.Save('$(native "$1")', [System.Drawing.Imaging.ImageFormat]::Png)
+  " || echo "   (couldn't take a screenshot of the desktop)"
+}
+
+live() {
+  local exe="$1" name set="$out/live work/Sample Set" log="$out/live.log"
+  name=$(basename "$exe")
+  [ -f "$exe" ] || fail "no $exe"
+  sample_copy "$set"
+  step "start $name on the sample set; wait 15 s"
+  "$exe" "$(native "$set")" >"$log" 2>&1 &
+  local pid=$!
+  sleep 15
+  if ! kill -0 "$pid" 2>/dev/null; then
+    wait "$pid" && code=0 || code=$?
+    cat "$log"
+    fail "$name quit within 15 s (exit code $code)"
+  fi
+  local winpids
+  winpids=$(pids_of "$name")
+  [ -n "$winpids" ] || fail "tasklist shows no $name"
+  echo "   ok: running (pid $winpids)"
+  # The window: its title, from the process's main window.
+  local title
+  title=$(powershell -NoProfile -Command "(Get-Process -Id $(echo "$winpids" | head -1)).MainWindowTitle" | tr -d '\r')
+  echo "   window title: '$title'"
+  [ -n "$title" ] || fail "$name has no window"
+  screenshot_desktop "$out/windows-live.png"
+  [ -s "$out/windows-live.png" ] && echo "   ok: $out/windows-live.png"
+  for p in $winpids; do taskkill //F //PID "$p" >/dev/null; done
+  wait "$pid" 2>/dev/null || true
+  echo "   log:"
+  sed 's/^/   | /' "$log" | tail -40
+  step "live: passed"
+}
+
+gui() {
+  local exe="$1" set="$out/gui work/Sample Set" log="$out/gui.log"
+  [ -f "$exe" ] || fail "no $exe"
+  sample_copy "$set"
+  rm -f "$out"/windows-gui-*.png
+  local shots=(
+    "wait:4000"
+    "info"
+    "shot:$(native "$out/windows-gui-1-start.png")"
+    "open:card/bitterblossom.toml"
+    "wait:4000"
+    "shot:$(native "$out/windows-gui-2-card.png")"
+    "key:secondary-shift-o"
+    "wait:4000"
+    "shot:$(native "$out/windows-gui-3-overview.png")"
+    "quit"
+  )
+  local steps
+  steps=$(IFS=,; echo "${shots[*]}")
+  step "scripted run of $(basename "$exe")"
+  local code=0
+  MTG_SCREENSHOT_STEPS="$steps" timeout 180 "$exe" "$(native "$set")" >"$log" 2>&1 || code=$?
+  sed 's/^/   | /' "$log" | tail -60
+  [ "$code" = 0 ] || fail "the scripted run exited with $code (124: timed out)"
+  for shot in 1-start 2-card 3-overview; do
+    nonempty "$out/windows-gui-$shot.png"
+  done
+  step "gui: passed"
+}
+
+zip_mode() {
+  local zip="$1" dir="$out/unzipped"
+  [ -f "$zip" ] || fail "no $zip"
+  rm -rf "$dir"
+  mkdir -p "$dir"
+  unzip -q "$zip" -d "$dir"
+  local app cli_exe
+  app=$(find "$dir" -name 'MTG AI Set Creator.exe' | head -1)
+  cli_exe=$(find "$dir" -name 'mtg-ai-set-creator-cli.exe' | head -1)
+  [ -n "$app" ] || fail "the zip has no MTG AI Set Creator.exe"
+  [ -n "$cli_exe" ] || fail "the zip has no mtg-ai-set-creator-cli.exe"
+  step "the zip:"
+  (cd "$dir" && find . -type f -exec ls -l {} \;)
+  cli "$cli_exe"
+  live "$app"
+}
+
+case "${1:-}" in
+  zip) zip_mode "$2" ;;
+  cli) cli "$2" ;;
+  live) live "$2" ;;
+  gui) gui "$2" ;;
+  *)
+    sed -n '2,15p' "$0"
+    exit 2
+    ;;
+esac

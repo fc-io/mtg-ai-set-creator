@@ -1,7 +1,9 @@
 name: Platform check
 
-# Builds and tests the workspace on Linux, Windows and macOS (arm64), and
-# bundles the macOS .app. It runs before platform builds, not on every push:
+# Builds and tests the workspace on Linux, Windows and macOS (arm64),
+# bundles the macOS .app, and smoke-tests Windows: the app with in-app
+# screenshots, and the release zip (script/smoke-windows; uploaded as the
+# windows-smoke artifact). It runs before platform builds, not on every push:
 # by hand (gh workflow run ci.yml [-f os=windows]) and from other workflows:
 # release.yml calls it on version tags (v*) and builds only if it passes,
 # so a tag runs it once, as release.yml's "Platform check" job.
@@ -97,6 +99,32 @@ jobs:
       - name: Clippy (advisory)
         continue-on-error: true
         run: cargo clippy --workspace --all-targets --locked
+      # The Windows smoke test (docs/production-builds.md, "Windows"), even
+      # if a test failed: the app opening a card and the set overview and
+      # saving screenshots of them, then quitting.
+      - name: "Windows smoke test: in-app screenshots"
+        if: runner.os == 'Windows' && !cancelled()
+        run: |
+          cargo build -p app --features screenshot --locked
+          script/smoke-windows gui target/debug/mtg-ai-set-creator.exe
+      # The zip release.yml would publish (it smoke-tests its own the same
+      # way, so not when it calls this): the subcommands, and the app
+      # started as a person would.
+      - name: "Windows smoke test: the release zip"
+        if: runner.os == 'Windows' && !cancelled() && inputs.bundle != false
+        run: |
+          script/bundle-windows
+          script/smoke-windows zip target/packages/*.zip
+      - uses: actions/upload-artifact@v7
+        if: runner.os == 'Windows' && !cancelled()
+        with:
+          name: windows-smoke
+          path: |
+            target/smoke/*.png
+            target/smoke/*.log
+            target/packages/*.zip
+          if-no-files-found: warn
+          retention-days: 14
       # Not when release.yml calls it: its own jobs bundle every platform.
       - name: Bundle the app
         if: runner.os == 'macOS' && inputs.bundle != false

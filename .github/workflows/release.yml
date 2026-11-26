@@ -109,6 +109,18 @@ jobs:
         run: script/check-version "$TAG"
       # Unsigned. TODO: code signing (docs/production-builds.md).
       - run: script/bundle-windows
+      # The zip being released: its subcommands, and the app started and
+      # running with a window (docs/production-builds.md, "Windows").
+      - name: Smoke test
+        run: script/smoke-windows zip target/packages/*.zip
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: windows-smoke-release
+          path: |
+            target/smoke/*.png
+            target/smoke/*.log
+          if-no-files-found: warn
       - uses: actions/upload-artifact@v7
         with:
           name: windows-x64
@@ -155,6 +167,9 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: artifacts
+          # The apps (macos-arm64, windows-x64, linux-x64), not the smoke
+          # tests' screenshots and logs.
+          pattern: '*64'
           merge-multiple: true
       - name: Create or update the release
         env:
