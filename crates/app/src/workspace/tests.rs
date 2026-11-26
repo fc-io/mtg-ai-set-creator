@@ -125,9 +125,27 @@ fn open_in_new_tab_keeps_the_active_tab_and_its_focus(cx: &mut TestAppContext) {
     assert_eq!(layout(&workspace, cx), (vec![strings(&["overview", "beta", "alpha"])], 0, 1));
 }
 
+/// Art whose images never come: unlike the placeholder backend, no
+/// thread of its own wakes the test's scheduler while the test runs.
+struct NoArt;
+
+impl crate::art::ArtBackend for NoArt {
+    fn name(&self) -> &str {
+        "No art"
+    }
+
+    fn generate(
+        &self,
+        _: crate::art::ArtRequest,
+    ) -> futures::future::BoxFuture<'static, anyhow::Result<Vec<crate::art::GeneratedImage>>> {
+        Box::pin(futures::future::pending())
+    }
+}
+
 #[gpui_kit::test]
 fn a_new_cards_art_is_drawn_for_the_file_it_was_written_to(cx: &mut TestAppContext) {
     let (workspace, cx, _dir) = workspace(&["alpha"], cx);
+    workspace.update(cx, |this, _| this.art_backend = Arc::new(NoArt));
     // There is an alpha.toml: the new card is written to alpha_2.toml.
     let new = card::Card::from_toml("name = \"alpha\"\ntype_line = \"Creature\"\n").unwrap();
     let applied = workspace
@@ -141,8 +159,7 @@ fn a_new_cards_art_is_drawn_for_the_file_it_was_written_to(cx: &mut TestAppConte
     let jobs = workspace.read_with(cx, |this, _| {
         this.art_jobs.iter().map(|job| (job.card.clone(), job.targets.len())).collect::<Vec<_>>()
     });
-    // The versions arrive as for any card's (the job's end isn't waited
-    // for: the placeholder backend waits on a thread of its own).
+    // The versions arrive as for any card's job (its end isn't waited for).
     assert_eq!(jobs, [(path, 2)]);
 }
 
