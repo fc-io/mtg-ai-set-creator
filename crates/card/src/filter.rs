@@ -157,9 +157,17 @@ fn colors_of(card: &Card) -> Vec<ManaColor> {
     mana::colors(card.mana_cost.as_deref().unwrap_or(""))
 }
 
+/// The type word for a card with none of [`MAIN_TYPES`] and no battle:
+/// the overview's Type ▾ "Other".
+pub const OTHER_TYPE: &str = "other";
+
 /// Whether `word` is one of the type words of the card (or of a face),
-/// or its layout ([`Card::card_layout`]).
+/// or its layout ([`Card::card_layout`]); [`OTHER_TYPE`] for a card with
+/// no main type ([`stats::CardType::all_of`]) that isn't a battle.
 fn has_type(card: &Card, word: &str) -> bool {
+    if word == OTHER_TYPE {
+        return stats::CardType::all_of(card) == [stats::CardType::Other] && !has_type(card, "battle");
+    }
     let lines =
         std::iter::once(card.type_line.as_deref()).chain(card.faces.iter().map(|face| face.type_line.as_deref()));
     lines.flatten().any(|line| line.to_lowercase().split(|c: char| !c.is_alphanumeric()).any(|part| part == word))

@@ -181,3 +181,15 @@ fn filters_by_flagged() {
     assert_eq!(text.trim(), "flagged = true");
     assert_eq!(toml::from_str::<CardFilter>(&text).unwrap(), filter);
 }
+
+#[test]
+fn other_is_a_card_with_no_main_type_and_no_battle() {
+    let mut card = Card::named("X");
+    let filter = CardFilter { types: vec![OTHER_TYPE.into()], ..Default::default() };
+    for (line, other) in
+        [("Kindred — Elf", true), ("Battle — Siege", false), ("Artifact Creature — Golem", false), ("", true)]
+    {
+        card.type_line = Some(line.into());
+        assert_eq!(filter.matches(&card, Facts::default()), other, "{line}");
+    }
+}

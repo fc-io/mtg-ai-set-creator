@@ -161,10 +161,9 @@ impl CardType {
     }
 }
 
-/// How cards are counted by type, for a tooltip or note.
-pub const TYPE_RULE: &str = "A card counts once for each type it has: an artifact creature is an artifact \
-     and a creature, a vehicle an artifact. So the types can add up to more than the set. Colours are \
-     counted apart (a red artifact is red too).";
+/// How cards are counted by type, for a tooltip, in short lines.
+pub const TYPE_RULE: &str = "A card counts once for each type it has:\nan artifact creature is an artifact and a creature,\n\
+     a vehicle an artifact. So the types can add up\nto more than the set. Colours are counted apart\n(a red artifact is red too).";
 
 pub const RARITIES: [Rarity; 5] = [Rarity::Common, Rarity::Uncommon, Rarity::Rare, Rarity::Mythic, Rarity::Special];
 

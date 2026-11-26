@@ -24,6 +24,7 @@ mod lore;
 mod menu_state;
 mod new_set;
 mod numbering;
+mod overview_cards;
 mod palette;
 mod pane;
 mod pane_group;
@@ -620,6 +621,7 @@ impl Workspace {
                     this.filters.update(cx, |state, cx| state.change(|filter| filter.flagged = on, cx));
                 }
                 OverviewEvent::ReviewFlagged => this.review_flagged_cards(window, cx),
+                OverviewEvent::Card(action, path) => this.overview_card_action(*action, path.clone(), window, cx),
             }
         }));
         TabItem::Overview(overview)

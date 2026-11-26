@@ -3,8 +3,10 @@
 //! colour × rarity skeleton, the
 //! common curves, the archetypes and every lint ([`panels`]), and every
 //! card as a small preview in collector-number order, badged with its
-//! lints. Clicking a card opens its tab. The shared card filter and the
-//! search box ([`crate::filters`]) narrow the cards; the numbers always
+//! lints. Clicking a card opens its tab; right-clicking it shows its menu
+//! ([`card_menu`]). The shared card filter and the search box
+//! ([`crate::filters`]), and the filter row above the grid
+//! ([`filter_row`]), narrow the cards; the numbers always
 //! count the whole set. The grid draws only the rows in view ([`grid`]),
 //! so large sets stay quick.
 //!
@@ -14,6 +16,8 @@
 //! stops parsing keeps its last card and lints, marked out of date in the
 //! lint list until it parses again ([`SetOverview::lint_freshness`]).
 
+mod card_menu;
+mod filter_row;
 mod flags;
 mod flow;
 mod goals;
@@ -23,6 +27,7 @@ mod header;
 mod panels;
 mod progress;
 
+pub use card_menu::CardAction;
 pub use progress::ProgressAction;
 
 use crate::zoom::pt;
@@ -64,6 +69,8 @@ pub enum OverviewEvent {
     ShowFlagged(bool),
     /// Ask the agent to review every flagged card.
     ReviewFlagged,
+    /// A card's right-click menu ([`card_menu`]).
+    Card(CardAction, PathBuf),
 }
 
 /// A card as the overview keeps it: parsed, with its lints.
@@ -100,6 +107,8 @@ enum Read {
 
 pub struct SetOverview {
     project: Entity<Project>,
+    /// The shared card filter, which the filter row changes ([`filter_row`]).
+    filters: Entity<FilterState>,
     /// The workspace, whose running actions the heading shows ([`progress`]).
     workspace: WeakEntity<crate::workspace::Workspace>,
     /// The card type the skeleton shows; none for all
@@ -185,6 +194,7 @@ impl SetOverview {
         let skeleton_type = crate::workspace::load_skeleton_type(&root);
         let mut overview = Self {
             project,
+            filters,
             workspace: workspace.downgrade(),
             skeleton_type,
             path,
@@ -447,7 +457,7 @@ fn lint_badge(lints: &[Lint], colors: &theme::ThemeColors) -> Option<Div> {
 #[cfg(test)]
 mod tests {
     /// The overview's own drawing code, every file of it.
-    const SOURCES: [&str; 8] = [
+    const SOURCES: [&str; 10] = [
         include_str!("mod.rs"),
         include_str!("header.rs"),
         include_str!("panels.rs"),
@@ -456,6 +466,8 @@ mod tests {
         include_str!("progress.rs"),
         include_str!("flow.rs"),
         include_str!("flags.rs"),
+        include_str!("filter_row.rs"),
+        include_str!("card_menu.rs"),
     ];
 
     #[test]

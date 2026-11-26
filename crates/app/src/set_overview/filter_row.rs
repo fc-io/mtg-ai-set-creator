@@ -1,0 +1,305 @@
+//! The compact filter row above the overview's card grid: Type ▾, the
+//! colour toggles (WUBRG, multicolour, colourless), Mana value ▾, the
+//! rarity toggles, Clear and "n of N cards". It changes the same shared
+//! card filter as the Filters tab ([`crate::filters::FilterState`]), so
+//! the search box's funnel badge, the file tree and Go to follow it. One
+//! line, wrapping in a narrow pane. It is the list's second item, and
+//! pinned over the top of the grid once scrolled past ([`super::grid`]).
+
+use crate::zoom::pt;
+use card::filter::CardFilter;
+use gpui_kit::component::Sizable as _;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::menu::DropdownMenu as _;
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::*;
+
+use super::SetOverview;
+use crate::{dropdown, theme};
+
+/// Type ▾'s choices: the type word and its label; "" is all types.
+pub(super) const TYPES: [(&str, &str); 10] = [
+    ("", "All types"),
+    ("creature", "Creature"),
+    ("instant", "Instant"),
+    ("sorcery", "Sorcery"),
+    ("enchantment", "Enchantment"),
+    ("artifact", "Artifact"),
+    ("planeswalker", "Planeswalker"),
+    ("land", "Land"),
+    ("battle", "Battle"),
+    (card::filter::OTHER_TYPE, "Other"),
+];
+
+/// Mana value ▾'s choices: the range (min, max) and its label.
+pub(super) const MANA: [(Option<u32>, Option<u32>, &str); 11] = [
+    (None, None, "Any"),
+    (Some(0), Some(0), "0"),
+    (Some(1), Some(1), "1"),
+    (Some(2), Some(2), "2"),
+    (Some(3), Some(3), "3"),
+    (Some(4), Some(4), "4"),
+    (Some(5), Some(5), "5"),
+    (Some(6), Some(6), "6"),
+    (Some(7), None, "7+"),
+    (None, Some(2), "0–2"),
+    (Some(5), None, "5+"),
+];
+
+/// The colour toggles: the key ('W'…'G', 'M' multicolour, 'C'
+/// colourless), its name, fill and text colour.
+const COLOURS: [(char, &str, u32, u32); 7] = [
+    ('W', "White", 0xf8f6d8, 0x2a2a2a),
+    ('U', "Blue", 0x0e68ab, 0xffffff),
+    ('B', "Black", 0x3d3a36, 0xffffff),
+    ('R', "Red", 0xd3202a, 0xffffff),
+    ('G', "Green", 0x00733e, 0xffffff),
+    ('M', "Multicolour", 0xc9a227, 0x2a2a2a),
+    ('C', "Colourless", 0xa8a39d, 0x2a2a2a),
+];
+
+/// The rarity toggles: letter, key, name.
+const RARITIES: [(&str, &str, &str); 5] = [
+    ("C", "common", "Common"),
+    ("U", "uncommon", "Uncommon"),
+    ("R", "rare", "Rare"),
+    ("M", "mythic", "Mythic"),
+    ("S", "special", "Special"),
+];
+
+/// Type ▾'s label: "Type: All", "Type: Creature", "Type: Creature, Land"
+/// (several picked on the Filters tab).
+pub(super) fn type_label(filter: &CardFilter) -> String {
+    if filter.types.is_empty() {
+        return "Type: All".into();
+    }
+    let label = |word: &str| {
+        TYPES.iter().find(|(key, _)| *key == word).map_or_else(|| word.replace('_', " "), |(_, l)| l.to_string())
+    };
+    format!("Type: {}", filter.types.iter().map(|word| label(word)).collect::<Vec<_>>().join(", "))
+}
+
+/// Picks one type (or all, for ""), replacing any others.
+pub(super) fn pick_type(filter: &mut CardFilter, word: &str) {
+    filter.types = if word.is_empty() { Vec::new() } else { vec![word.to_string()] };
+}
+
+/// Mana value ▾'s label: "MV: Any", "MV: 3", "MV: 7+", "MV: 2–4".
+pub(super) fn mana_label(filter: &CardFilter) -> String {
+    let range = match (filter.mana_min, filter.mana_max) {
+        (None, None) => "Any".into(),
+        (Some(min), Some(max)) if min == max => min.to_string(),
+        (Some(min), None) => format!("{min}+"),
+        (None, Some(max)) => format!("0–{max}"),
+        (Some(min), Some(max)) => format!("{min}–{max}"),
+    };
+    format!("MV: {range}")
+}
+
+pub(super) fn pick_mana(filter: &mut CardFilter, min: Option<u32>, max: Option<u32>) {
+    filter.mana_min = min;
+    filter.mana_max = max;
+}
+
+/// Whether colour toggle `key` is on.
+pub(super) fn colour_on(filter: &CardFilter, key: char) -> bool {
+    match key {
+        'M' => filter.multicolor,
+        'C' => filter.colorless,
+        letter => filter.colors.contains(letter),
+    }
+}
+
+/// Turns colour toggle `key` on or off; the letters stay in WUBRG order.
+pub(super) fn toggle_colour(filter: &mut CardFilter, key: char) {
+    match key {
+        'M' => filter.multicolor = !filter.multicolor,
+        'C' => filter.colorless = !filter.colorless,
+        letter => {
+            let on = !filter.colors.contains(letter);
+            filter.colors =
+                "WUBRG".chars().filter(|c| if *c == letter { on } else { filter.colors.contains(*c) }).collect();
+        }
+    }
+}
+
+pub(super) fn toggle_rarity(filter: &mut CardFilter, key: &str) {
+    match filter.rarities.iter().position(|r| r == key) {
+        Some(ix) => {
+            filter.rarities.remove(ix);
+        }
+        None => filter.rarities.push(key.to_string()),
+    }
+}
+
+impl SetOverview {
+    fn change_filter(&mut self, change: impl FnOnce(&mut CardFilter), cx: &mut Context<Self>) {
+        self.filters.update(cx, |state, cx| state.change(change, cx));
+    }
+
+    /// The row; `id` keeps the pinned copy's elements apart from the
+    /// list's.
+    pub(super) fn render_filter_row(&self, id: &'static str, cx: &mut Context<Self>) -> Div {
+        let colors = theme::colors(cx);
+        let filter = self.filters.read(cx).filter().clone();
+        let this = cx.entity().downgrade();
+        let menu_pick = move |change: Box<dyn Fn(&mut CardFilter)>| {
+            let this = this.clone();
+            move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+                this.update(cx, |this, cx| this.change_filter(|filter| change(filter), cx)).ok();
+            }
+        };
+        let types = {
+            let current = filter.types.clone();
+            let menu_pick = menu_pick.clone();
+            Button::new((id, 0usize)).label(type_label(&filter)).outline().xsmall().dropdown_caret(true).dropdown_menu(
+                move |mut menu, _, _| {
+                    for (word, label) in TYPES {
+                        let checked = if word.is_empty() { current.is_empty() } else { current == [word.to_string()] };
+                        menu = menu.item(
+                            dropdown::choice(label, checked)
+                                .on_click(menu_pick(Box::new(move |filter| pick_type(filter, word)))),
+                        );
+                    }
+                    menu
+                },
+            )
+        };
+        let mana = {
+            let (min, max) = (filter.mana_min, filter.mana_max);
+            Button::new((id, 1usize)).label(mana_label(&filter)).outline().xsmall().dropdown_caret(true).dropdown_menu(
+                move |mut menu, _, _| {
+                    for (lo, hi, label) in MANA {
+                        menu = menu.item(
+                            dropdown::choice(label, (lo, hi) == (min, max))
+                                .on_click(menu_pick(Box::new(move |filter| pick_mana(filter, lo, hi)))),
+                        );
+                    }
+                    menu
+                },
+            )
+        };
+        let colour_toggles = COLOURS.iter().enumerate().map(|(ix, &(key, name, fill, text))| {
+            let on = colour_on(&filter, key);
+            div()
+                .id((id, 10 + ix))
+                .size(pt(20.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded_full()
+                .text_size(theme::TEXT_UI_SM_SIZE)
+                .font_weight(FontWeight::BOLD)
+                .cursor_pointer()
+                .border_1()
+                .when(on, |el| el.bg(rgb(fill)).text_color(rgb(text)).border_color(colors.text))
+                .when(!on, |el| {
+                    el.border_color(colors.border_variant)
+                        .text_color(colors.text_muted)
+                        .hover(|el| el.bg(colors.ghost_element_hover))
+                })
+                .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(name).build(window, cx))
+                .on_click(cx.listener(move |this, _, _, cx| this.change_filter(|f| toggle_colour(f, key), cx)))
+                .child(key.to_string())
+        });
+        let rarity_toggles = RARITIES.iter().enumerate().map(|(ix, &(letter, key, name))| {
+            let on = filter.rarities.iter().any(|r| r == key);
+            div()
+                .id((id, 20 + ix))
+                .h(pt(20.))
+                .min_w(pt(20.))
+                .px_1()
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(pt(4.))
+                .border_1()
+                .text_size(theme::TEXT_UI_SM_SIZE)
+                .cursor_pointer()
+                .when(on, |el| el.bg(Hsla { a: 0.18, ..colors.text_accent }).border_color(colors.text_accent))
+                .when(!on, |el| el.border_color(colors.border_variant).hover(|el| el.bg(colors.ghost_element_hover)))
+                .text_color(if on { colors.text } else { colors.text_muted })
+                .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(name).build(window, cx))
+                .on_click(cx.listener(move |this, _, _, cx| this.change_filter(|f| toggle_rarity(f, key), cx)))
+                .child(letter)
+        });
+        let group = || div().flex().flex_row().items_center().gap_1();
+        let filtered = !filter.is_empty();
+        let count = format!("{} of {} cards", self.shown.len(), self.order.len());
+        let side = crate::zoom::scaled(px(24.), cx);
+        div()
+            .flex()
+            .flex_row()
+            .flex_wrap()
+            .items_center()
+            .gap_x_3()
+            .gap_y_1p5()
+            .px(side)
+            .py_1p5()
+            .bg(colors.editor_background)
+            .child(types)
+            .child(group().children(colour_toggles))
+            .child(mana)
+            .child(group().children(rarity_toggles))
+            .when(filtered, |el| {
+                el.child(
+                    Button::new((id, 2usize))
+                        .label("Clear")
+                        .ghost()
+                        .xsmall()
+                        .on_click(cx.listener(|this, _, _, cx| this.filters.update(cx, |state, cx| state.clear(cx)))),
+                )
+            })
+            .child(
+                div()
+                    .flex_1()
+                    .flex()
+                    .justify_end()
+                    .text_size(theme::TEXT_UI_SM_SIZE)
+                    .text_color(if filtered || !self.applied.text.trim().is_empty() {
+                        colors.text
+                    } else {
+                        colors.text_placeholder
+                    })
+                    .child(count),
+            )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CardFilter, colour_on, mana_label, pick_mana, pick_type, toggle_colour, toggle_rarity, type_label};
+
+    #[test]
+    fn the_row_changes_the_shared_filter() {
+        let mut filter = CardFilter::default();
+        pick_type(&mut filter, "creature");
+        toggle_colour(&mut filter, 'U');
+        assert_eq!((filter.types.clone(), filter.colors.clone()), (vec!["creature".to_string()], "U".to_string()));
+        assert_eq!(type_label(&filter), "Type: Creature");
+        // Colours keep WUBRG order; M and C are their own toggles.
+        toggle_colour(&mut filter, 'W');
+        toggle_colour(&mut filter, 'M');
+        assert_eq!(filter.colors, "WU");
+        assert!(colour_on(&filter, 'M') && !colour_on(&filter, 'C'));
+        toggle_colour(&mut filter, 'W');
+        assert_eq!(filter.colors, "U");
+        pick_mana(&mut filter, Some(7), None);
+        assert_eq!(mana_label(&filter), "MV: 7+");
+        pick_mana(&mut filter, Some(3), Some(3));
+        assert_eq!(mana_label(&filter), "MV: 3");
+        toggle_rarity(&mut filter, "rare");
+        toggle_rarity(&mut filter, "mythic");
+        toggle_rarity(&mut filter, "rare");
+        assert_eq!(filter.rarities, ["mythic"]);
+        // The Filters tab sees the same parts.
+        let groups = filter.active_groups();
+        assert!(groups.contains(&"Card type: creature".to_string()), "{groups:?}");
+        assert!(groups.contains(&"Mana value: 3–3".to_string()) || groups.iter().any(|g| g.starts_with("Mana value")));
+        pick_type(&mut filter, "");
+        assert!(filter.types.is_empty());
+        assert_eq!(type_label(&filter), "Type: All");
+        filter.types = vec!["creature".into(), "land".into()];
+        assert_eq!(type_label(&filter), "Type: Creature, Land");
+    }
+}

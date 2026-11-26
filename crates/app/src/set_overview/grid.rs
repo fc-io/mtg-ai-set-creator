@@ -1,5 +1,6 @@
 //! The overview's scrolling content as a GPUI `list`: the header and
-//! panels as the first item, then one item per row of cards. Only the
+//! panels as the first item, the filter row ([`super::filter_row`]) the
+//! second, then one item per row of cards ([`FIRST_ROW`] on). Only the
 //! items in view (and a screen's worth around them) are laid out and
 //! drawn, so a set of hundreds of cards scrolls as quickly as a small one.
 //! How many cards fit in a row follows the list's width.
@@ -37,6 +38,10 @@ pub(super) fn resize_rows(list: &ListState, len: usize) {
     }
 }
 
+/// The list item of the first row of cards, after the header and the
+/// filter row.
+pub(super) const FIRST_ROW: usize = 2;
+
 /// How many cards fit across `width`.
 fn columns_for(width: Pixels) -> usize {
     let cell = CARD_WIDTH + CARD_PADDING * 2.;
@@ -54,19 +59,21 @@ fn card_width_for(width: Pixels) -> Pixels {
 }
 
 impl SetOverview {
-    /// The list's items: the header, then the rows (or one for "no cards").
+    /// The list's items: the header, the filter row, then the rows (or
+    /// one for "no cards").
     fn list_len(&self) -> usize {
-        1 + self.shown.len().div_ceil(self.columns.max(1)).max(1)
+        FIRST_ROW + self.shown.len().div_ceil(self.columns.max(1)).max(1)
     }
 
-    /// Tells the list how many items there are now; to the first row of
-    /// cards when the filter changed (the header is a screen tall), else
+    /// Tells the list how many items there are now; to the filter row
+    /// over the cards when the filter changed (the header is a screen
+    /// tall), else
     /// keeping the scroll position ([`resize_rows`]).
     pub(super) fn sync_list(&mut self, to_cards: bool) {
         let len = self.list_len();
         if to_cards {
             self.list.reset(len);
-            self.list.scroll_to(ListOffset { item_ix: 1, offset_in_item: px(0.) });
+            self.list.scroll_to(ListOffset { item_ix: FIRST_ROW - 1, offset_in_item: px(0.) });
         } else {
             resize_rows(&self.list, len);
         }
@@ -79,9 +86,9 @@ impl SetOverview {
         let old = self.columns.max(1);
         self.columns = columns;
         self.sync_list(false);
-        if top.item_ix >= 1 && old != columns.max(1) {
-            let first_card = (top.item_ix - 1) * old;
-            let item_ix = (1 + first_card / columns.max(1)).min(self.list_len().saturating_sub(1));
+        if top.item_ix >= FIRST_ROW && old != columns.max(1) {
+            let first_card = (top.item_ix - FIRST_ROW) * old;
+            let item_ix = (FIRST_ROW + first_card / columns.max(1)).min(self.list_len().saturating_sub(1));
             self.list.scroll_to(ListOffset { item_ix, offset_in_item: px(0.) });
         }
     }
@@ -102,8 +109,15 @@ impl SetOverview {
                 .child(panels)
                 .into_any_element();
         }
+        if ix == FIRST_ROW - 1 {
+            let width = self.list_width;
+            return self
+                .render_filter_row("overview-filter", cx)
+                .map(|el| if width > px(0.) { el.w(width) } else { el.w_full() })
+                .into_any_element();
+        }
         let columns = self.columns.max(1);
-        let start = (ix - 1) * columns;
+        let start = (ix - FIRST_ROW) * columns;
         let end = (start + columns).min(self.shown.len());
         if start >= end {
             let message = if !self.loaded {
@@ -153,10 +167,14 @@ impl SetOverview {
                                 }
                             }
                         })
-                        .on_click(cx.listener(move |_, _, _, cx| cx.emit(OverviewEvent::Open(path.clone()))))
+                        .on_click({
+                            let path = path.clone();
+                            cx.listener(move |_, _, _, cx| cx.emit(OverviewEvent::Open(path.clone())))
+                        })
                         .child(image)
                         .children(lint_badge(&cached.lints, &colors))
                         .children(super::flags::flag_badge(&cached.card, card_ix, &colors))
+                        .map(|el| self.card_menu(el, path, cached.card.is_flagged(), cx))
                         .into_any_element(),
                 )
             })
@@ -168,7 +186,7 @@ impl SetOverview {
             .items_start()
             .gap(gap)
             .px(side)
-            .pt(if ix == 1 { side } else { px(0.) })
+            .pt(if ix == FIRST_ROW { gap } else { px(0.) })
             .pb(if last { side } else { gap })
             .children(cards)
             .into_any_element()
@@ -206,12 +224,34 @@ impl Render for SetOverview {
                 cx.on_next_frame(window, |_, _, cx| cx.notify());
             }
         }
-        // The header changes height (goals, "Show all" lints): measure it
-        // again each frame; it's one item.
-        self.list.remeasure_items(0..1);
-        div().id("set-overview").size_full().bg(colors.editor_background).child(
-            list(self.list.clone(), cx.processor(|this, ix, window, cx| this.render_item(ix, window, cx))).size_full(),
-        )
+        // The header changes height (goals, "Show all" lints), and the
+        // filter row as it wraps: measure them again each frame.
+        self.list.remeasure_items(0..FIRST_ROW);
+        // Scrolled past the filter row: pinned over the grid's top.
+        let pinned = self.list.logical_scroll_top().item_ix >= FIRST_ROW;
+        let pinned_row = pinned.then(|| {
+            self.render_filter_row("overview-filter-pinned", cx)
+                .absolute()
+                .top_0()
+                .left_0()
+                .right_0()
+                .border_b_1()
+                .border_color(colors.border_variant)
+                .shadow_sm()
+                // Clicks stop here, not on the card beneath; the wheel
+                // still scrolls the grid.
+                .block_mouse_except_scroll()
+        });
+        div()
+            .id("set-overview")
+            .relative()
+            .size_full()
+            .bg(colors.editor_background)
+            .child(
+                list(self.list.clone(), cx.processor(|this, ix, window, cx| this.render_item(ix, window, cx)))
+                    .size_full(),
+            )
+            .children(pinned_row)
     }
 }
 
@@ -222,7 +262,7 @@ mod tests {
 
     #[test]
     fn the_scroll_position_survives_reloads() {
-        // The header and 20 rows, scrolled into the 12th row.
+        // The header, the filter row and 19 rows, scrolled into the 11th row.
         let list = ListState::new(21, ListAlignment::Top, px(600.));
         list.scroll_to(ListOffset { item_ix: 12, offset_in_item: px(40.) });
         let top = |list: &ListState| {
