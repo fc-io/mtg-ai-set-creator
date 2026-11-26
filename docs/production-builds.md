@@ -56,7 +56,7 @@ reruns only the failed jobs).
 | File | What it is |
 | --- | --- |
 | `mtg-ai-set-creator-<version>-macos-arm64.dmg` | `MTG AI Set Creator.app` (Apple silicon, macOS 11+), signed with the Developer ID and notarised ([Signing](#signing); ad hoc signed without the secrets), and a link to `/Applications` to drag it onto |
-| `mtg-ai-set-creator-<version>-windows-x86_64.zip` | a folder with `MTG AI Set Creator.exe`, the icon and version info embedded (`crates/app/build.rs`); unpack it anywhere and run it |
+| `mtg-ai-set-creator-<version>-windows-x86_64.zip` | a folder with `MTG AI Set Creator.exe` (the app, the icon and version info embedded by `crates/app/build.rs`) and `mtg-ai-set-creator-cli.exe` (the same program for the subcommands); unpack it anywhere and run it ([Windows](#windows)) |
 | `mtg-ai-set-creator-<version>-linux-x86_64.tar.gz` | a folder with the binary, `mtg-ai-set-creator.desktop`, the icon (512 px) and `install.sh`, which copies them to `~/.local` (no root); built on Ubuntu 22.04, so it runs on glibc 2.35 and newer |
 | `SHA256SUMS` | `sha256sum` of the three (`sha256sum -c SHA256SUMS`, or `shasum -a 256 -c` on macOS) |
 
@@ -142,9 +142,70 @@ with a certificate, so each system warns the first time:
   app ▸ Open ▸ Open; on macOS 15 and later, try to open it once, then
   System Settings ▸ Privacy & Security ▸ "Open Anyway". Or, in Terminal,
   `xattr -dr com.apple.quarantine "/Applications/MTG AI Set Creator.app"`.
-- **Windows**: SmartScreen's "Windows protected your PC": More info ▸ Run
+- **Windows**: unzip, double-click `MTG AI Set Creator.exe`; on
+  SmartScreen's "Windows protected your PC", click More info ▸ Run
   anyway.
 - **Linux**: nothing; `chmod +x` is already set.
+
+## Windows
+
+Needs Windows 10 or 11 on x64, with Direct3D 11: GPUI draws with
+DirectX 11 on the first adapter that has it, and a computer or VM without
+a GPU (CI's runners included) gets Windows' software one, the Microsoft
+Basic Render Driver (WARP), so it runs there too, slower. Nothing else to
+install: the C runtime is linked in (`+crt-static`; `script/bundle-windows`
+fails if the `.exe` imports `VCRUNTIME140.dll` or the Universal CRT's
+DLLs), the shaders are compiled in, and the fonts are the app's own.
+Git for Windows is needed for the set's history and GitHub sharing (the
+app says how to install it when it's missing); `curl.exe` comes with
+Windows 10 and later. Settings are in `%APPDATA%\mtg-ai-set-creator`, the
+card image cache in `%LOCALAPPDATA%\mtg-ai-set-creator`, new sets in
+`Documents\MTG Sets`, API keys in the Windows Credential Manager.
+
+`MTG AI Set Creator.exe` is a GUI program (`windows_subsystem`, in
+release builds), so no console window opens with it, and the tools it runs
+(`git`, `curl`, `codex`, `claude`) open none either
+(`card::platform::command`). A GUI program can't print to the console it
+was started from, so the zip has `mtg-ai-set-creator-cli.exe` too: the
+same `.exe` with its PE header's subsystem set to console, for the
+subcommands ([cli.md](cli.md)). npm's `codex.cmd` and `claude.cmd` run as
+`node <script>` (`find_bin::command`), since `cmd.exe` can't take the
+agent's instructions on its command line.
+
+### How Windows is tested
+
+Nobody here has a Windows machine, so GitHub's `windows-latest` runners
+(which have a desktop session, but no GPU) are the test bed, with
+`script/smoke-windows`:
+
+- **The Platform check** (`ci.yml`, `gh workflow run ci.yml -R
+  fc-io/mtg-ai-set-creator -f os=windows`), after `cargo test --workspace`:
+  - *in-app screenshots*: builds the app with `--features screenshot` and
+    runs it on a copy of the sample set with a step script: it opens
+    `card/bitterblossom.toml` and the set overview (`secondary-shift-o`,
+    Ctrl+Shift+O), saves offscreen screenshots of the window
+    (`windows-gui-1-start.png`, `-2-card.png`, `-3-overview.png`) and
+    quits; it must exit with 0 within 3 minutes;
+  - *the release zip*: `script/bundle-windows` exactly as the release
+    runs it, then `script/smoke-windows zip`: unpacks it, and with
+    `mtg-ai-set-creator-cli.exe` checks `--version`, `init` in a folder
+    with spaces, `generate-art --missing --dry-run`, `render`, `print` of
+    the sample's booster file to a PDF and `export-cockatrice` (each must
+    exit with 0 and write a non-empty file); then starts `MTG AI Set
+    Creator.exe` as a double-click would, checks after 15 s that it's
+    still running and has a window, saves a screenshot of the desktop
+    (`windows-live.png`) and ends it.
+
+  The screenshots, logs and the zip are the run's `windows-smoke`
+  artifact (`gh run download <run-id> -n windows-smoke`). Look at the
+  PNGs: a crash fails the job, but only a look shows that it drew right.
+- **The release** (`release.yml`): its Windows job smoke-tests the zip it
+  publishes the same way (`script/smoke-windows zip`; the
+  `windows-smoke-release` artifact), so a release can't ship a zip that
+  doesn't start.
+
+Windows minutes cost twice Linux's: run the Windows check after
+Windows-specific changes, not on every push.
 
 ## Building locally
 
@@ -162,7 +223,10 @@ libraries; CI builds each on its own runner.
 
 - **Windows code signing**: a code-signing certificate (or Azure Artifact
   Signing) to sign the `.exe`, which quiets SmartScreen; and perhaps an
-  installer (cargo-packager's NSIS/MSI, as `native-forska.ai` builds).
+  installer (cargo-packager's NSIS/MSI, as `native-forska.ai` builds),
+  with a Start menu shortcut.
+- **Windows on ARM64** (`aarch64-pc-windows-msvc`); x64 runs there
+  emulated.
 - **Linux**: an AppImage or `.deb` (cargo-packager makes both).
 - **macOS Intel** (`x86_64`) or a universal binary, if anyone needs it.
 - Updates inside the app (checking the latest release).

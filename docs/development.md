@@ -924,7 +924,11 @@ embedded fonts and tiny-skia, without the system's fonts). Clippy runs too
 but only warns. Linux gets GPUI's headers from `script/install-linux-deps`.
 The macOS job also runs `script/bundle-mac` and uploads the zipped `.app`
 as the `mtg-ai-set-creator-macos-arm64` artifact, kept 14 days (`gh run
-download <run-id>` fetches it).
+download <run-id>` fetches it). The Windows job then smoke-tests the app
+(`script/smoke-windows`): in-app screenshots of a card and the set
+overview from a `screenshot` build, and the release zip's subcommands and
+the app started as a person would; its screenshots, logs and zip are the
+`windows-smoke` artifact ([production-builds.md](production-builds.md#how-windows-is-tested)).
 
 To run it by hand, on all three or one platform (`os` is `all`, `linux`,
 `windows` or `macos`; the default is `all`):
@@ -940,7 +944,7 @@ branch it runs on (`main` unless `--ref`/the branch menu says otherwise).
 
 `ci.yml` is also a reusable workflow (`workflow_call`, with the same `os`
 input, the `ref` to check out and `bundle: false` to skip the macOS
-`.app`), which `.github/workflows/release.yml` calls as its first job; its
+`.app` and the Windows zip), which `.github/workflows/release.yml` calls as its first job; its
 build jobs wait for it (`needs: check`):
 
 ```yaml
@@ -957,10 +961,14 @@ Before pushing, run `cargo fmt` (and `cargo test`). Code for one platform
 goes behind `#[cfg(target_os = "…")]` with a fallback for the others, as
 in `app_icon.rs`, `workspace/file_tree.rs` (the Trash) and
 `workspace/print_page.rs` (opening the PDF); the CLIs the backends run are
-found by `find_bin.rs` (`.exe`/`.cmd` on Windows), and per-user folders come
-from the `dirs` crate. The app is only used on macOS so far; on Linux and
-Windows the platform check makes sure it builds and its tests pass; run it
-(above) after platform-specific changes.
+found by `find_bin.rs` (`.exe`/`.cmd` on Windows) and started with
+`find_bin::command`, other tools with `card::platform::command` (no
+console window on Windows), set folders resolved with
+`card::platform::canonical` (no `\\?\` prefix), and per-user folders come
+from the `dirs` crate. Shortcuts use `secondary-` (⌘ on macOS, Ctrl
+elsewhere), not `cmd-`, which is the Windows key on Windows. The app is
+used on macOS; Windows is smoke-tested in CI (above), Linux only built and
+tested; run the check (above) after platform-specific changes.
 
 ## Exporting
 

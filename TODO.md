@@ -115,6 +115,15 @@ note what's left of it.
   for macOS from `README.md`. Windows code signing; an AppImage or
   `.deb`; Intel Macs; updates inside the app.
 
+- Windows gaps (`docs/production-builds.md`, "Windows"): code signing
+  (SmartScreen warns until then) and an installer with a Start menu
+  shortcut; an ARM64 build; nobody has used it on a real Windows PC yet,
+  only CI's smoke test; UI text still shows macOS keys (`⌘N`, `⌥⌘T`) in
+  about 20 places (the welcome page, tooltips, the switcher) where Windows
+  means Ctrl; the macOS menu bar's items have no Windows menu bar (the
+  command palette has them all); `generate-art` with mflux is Apple
+  silicon only.
+
 - Tabs and panes follow-ups (`docs/development.md`, "Tabs and panes"):
   dropping a tab on a pane's content doesn't split it (only tab bars take
   drops); a split card tab's mirror resets the other editor's cursor and
@@ -285,7 +294,8 @@ note what's left of it.
 - Real-time co-editing (live cursors, typing together): syncing through
   GitHub every few minutes, with field-level merges, covers working
   together.
-- Linux/Windows support: GPUI could, but nobody tests there yet (CI
-  builds, tests and releases them; `docs/production-builds.md`).
+- Linux support beyond building: CI builds, tests and releases it, but
+  nobody runs it (`docs/production-builds.md`). Windows is smoke-tested in
+  CI ("Windows gaps" above).
 - Using WotC frame assets or Scryfall images on custom cards: we draw our
   own frames so sets stay shareable without copyright trouble.
