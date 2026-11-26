@@ -10,6 +10,10 @@
 //! puts the file back at its path, or at the next free `name-N` there
 //! (the version rule of `art_match`, any dash) when another file has
 //! taken it, and undoes the card fix-ups ([`reverse_fixup`]).
+//!
+//! An entry can hold more files than its own ([`Entry::with`]): a card
+//! archived with its art versions and part overrides
+//! ([`crate::card_bundle`]) goes and comes back as one.
 
 use std::path::{Path, PathBuf};
 
@@ -96,6 +100,10 @@ pub struct Entry {
     pub card: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty", rename = "fixup")]
     pub fixups: Vec<Fixup>,
+    /// Other files archived with this one (a card's art and part files),
+    /// relative to the set, with `/`; they are restored with it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub with: Vec<String>,
 }
 
 impl Entry {
@@ -114,6 +122,8 @@ pub struct RestorePlan {
     pub target: String,
     /// The card files to write afterwards, with their new texts.
     pub fixes: Vec<(String, String)>,
+    /// [`Entry::with`]'s files and where each goes back.
+    pub with: Vec<(String, String)>,
 }
 
 impl RestorePlan {
@@ -204,21 +214,47 @@ impl Archive {
     /// Moves the file at `rel` (relative to the set) into the archive,
     /// with what else the deletion changed.
     pub fn archive(&self, rel: &str, card: Option<String>, fixups: Vec<Fixup>) -> anyhow::Result<Entry> {
+        self.archive_with(rel, Vec::new(), card, fixups)
+    }
+
+    /// Moves `rel` and the files `with` it into one entry: all of them, or
+    /// (when one can't move) none.
+    pub fn archive_with(
+        &self,
+        rel: &str,
+        with: Vec<String>,
+        card: Option<String>,
+        fixups: Vec<Fixup>,
+    ) -> anyhow::Result<Entry> {
         let from = self.root.join(rel);
         if !from.is_file() {
             bail!("{rel} isn't a file");
         }
+        let with: Vec<String> = with.into_iter().filter(|file| file != rel && self.root.join(file).is_file()).collect();
         let deleted_at = now();
         let stamp = utc_stamp(deleted_at);
         let id = (1..).map(|n| format!("{stamp}-{n}")).find(|id| !self.dir().join(id).exists()).unwrap_or(stamp);
-        let entry = Entry { id, original: rel.to_string(), deleted_at, kind: Kind::of(rel), card, fixups };
-        let to = self.file_path(&entry);
-        std::fs::create_dir_all(to.parent().context("no parent")?)?;
+        let entry = Entry { id, original: rel.to_string(), deleted_at, kind: Kind::of(rel), card, fixups, with };
+        let files_dir = self.dir().join(&entry.id).join(FILES_DIR);
+        std::fs::create_dir_all(&files_dir)?;
         let text = toml::to_string(&entry)?;
         std::fs::write(self.dir().join(&entry.id).join(ENTRY_FILE), text)?;
-        if let Err(err) = std::fs::rename(&from, &to) {
-            std::fs::remove_dir_all(self.dir().join(&entry.id)).ok();
-            return Err(err).with_context(|| format!("couldn't move {rel} into the archive"));
+        let mut moved: Vec<&str> = Vec::new();
+        for file in std::iter::once(rel).chain(entry.with.iter().map(String::as_str)) {
+            let to = files_dir.join(file);
+            let result = to
+                .parent()
+                .map_or(Ok(()), std::fs::create_dir_all)
+                .and_then(|()| std::fs::rename(self.root.join(file), &to));
+            if let Err(err) = result {
+                // Put back what went, so nothing is half archived.
+                for done in moved {
+                    std::fs::rename(files_dir.join(done), self.root.join(done)).ok();
+                }
+                std::fs::remove_dir_all(self.dir().join(&entry.id)).ok();
+                return Err(err).with_context(|| format!("couldn't move {file} into the archive"));
+            }
+            moved.push(file);
         }
         Ok(entry)
     }
@@ -268,7 +304,10 @@ impl Archive {
                 (text != now).then(|| (fixup.file.clone(), text))
             })
             .collect();
-        RestorePlan { id: entry.id.clone(), target, fixes }
+        // The files with it go back beside it, each at a free path; a card
+        // restored under a new name keeps finding its art by its own name.
+        let with = entry.with.iter().map(|file| (file.clone(), free_path(&self.root, file))).collect();
+        RestorePlan { id: entry.id.clone(), target, fixes, with }
     }
 
     /// Moves the file back to the plan's target and drops the entry. The
@@ -283,6 +322,17 @@ impl Archive {
             std::fs::create_dir_all(parent)?;
         }
         std::fs::rename(self.file_path(&entry), &to)?;
+        let files_dir = self.dir().join(&entry.id).join(FILES_DIR);
+        for (file, target) in &plan.with {
+            let to = self.root.join(target);
+            if to.exists() || !files_dir.join(file).is_file() {
+                continue;
+            }
+            if let Some(parent) = to.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            std::fs::rename(files_dir.join(file), to)?;
+        }
         std::fs::remove_dir_all(self.dir().join(&entry.id))?;
         Ok(to)
     }

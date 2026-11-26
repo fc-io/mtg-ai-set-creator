@@ -18,6 +18,7 @@ pub mod art_missing;
 pub mod art_styles;
 pub mod art_versions;
 mod card;
+pub mod card_bundle;
 pub mod card_parts;
 pub mod cockatrice;
 pub mod deleted;

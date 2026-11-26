@@ -98,6 +98,11 @@ impl ArchiveView {
     }
 }
 
+/// " · with 2 art versions": the files archived with an entry's own.
+fn with_files(with: &[String]) -> String {
+    if with.is_empty() { String::new() } else { format!(" · with {}", card::card_bundle::describe_files(with)) }
+}
+
 fn button(id: impl Into<ElementId>, label: &'static str, cx: &App) -> Stateful<Div> {
     let colors = theme::colors(cx);
     div()
@@ -151,13 +156,9 @@ impl Render for ArchiveView {
                             .min_w_0()
                             .gap_1()
                             .child(div().text_size(theme::TEXT_UI_SIZE).text_color(colors.text).child(name))
-                            .child(
-                                div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_muted).child(format!(
-                                    "{} · was {}",
-                                    entry.kind.label(),
-                                    entry.original
-                                )),
-                            )
+                            .child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_muted).child(
+                                format!("{} · was {}{}", entry.kind.label(), entry.original, with_files(&entry.with)),
+                            ))
                             .child(
                                 div()
                                     .text_size(theme::TEXT_UI_SM_SIZE)

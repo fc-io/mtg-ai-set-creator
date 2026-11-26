@@ -140,3 +140,37 @@ fn stamps_are_utc() {
     assert_eq!(utc_stamp(0), "19700101-000000");
     assert_eq!(utc_stamp(1_795_283_943), "20261121-175903");
 }
+
+#[test]
+fn a_card_goes_and_comes_back_with_its_art_as_one_entry() {
+    let dir = project(&[
+        ("cards/serra_angel.toml", "name = \"Serra Angel\"\n"),
+        ("art/Serra Angel.png", "one"),
+        ("art/Serra Angel-2.png", "two"),
+        ("template/cards/frame-Serra Angel.png", "frame"),
+    ]);
+    let root = dir.path();
+    let with: Vec<String> = ["art/Serra Angel.png", "art/Serra Angel-2.png", "template/cards/frame-Serra Angel.png"]
+        .map(String::from)
+        .into();
+    let archive = Archive::new(root);
+    let entry =
+        archive.archive_with("cards/serra_angel.toml", with.clone(), Some("Serra Angel".into()), vec![]).unwrap();
+    for file in std::iter::once("cards/serra_angel.toml").chain(with.iter().map(String::as_str)) {
+        assert!(!root.join(file).exists(), "{file} is still in the set");
+    }
+    // One entry, with its files listed.
+    let listed = archive.list();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].with, with);
+    assert_eq!(listed[0].kind, Kind::Card);
+    // A new version 2 has been drawn meanwhile: the old one comes back as 3.
+    std::fs::write(root.join("art/Serra Angel-2.png"), "new").unwrap();
+    let plan = restore(root, &entry);
+    assert_eq!(plan.target, "cards/serra_angel.toml");
+    assert_eq!(read(root, "art/Serra Angel.png").as_deref(), Some("one"));
+    assert_eq!(read(root, "art/Serra Angel-2.png").as_deref(), Some("new"));
+    assert_eq!(read(root, "art/Serra Angel-3.png").as_deref(), Some("two"));
+    assert_eq!(read(root, "template/cards/frame-Serra Angel.png").as_deref(), Some("frame"));
+    assert!(archive.list().is_empty());
+}

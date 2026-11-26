@@ -41,10 +41,24 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> anyhow::Result<card::archive::Entry> {
+        self.archive_path_with(path, Vec::new(), card, fixups, window, cx)
+    }
+
+    /// [`Self::archive_path`] with more files in the same entry (a card's
+    /// art and part files, relative to the set).
+    pub(super) fn archive_path_with(
+        &mut self,
+        path: &Path,
+        with: Vec<String>,
+        card: Option<String>,
+        fixups: Vec<Fixup>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> anyhow::Result<card::archive::Entry> {
         let root = self.root(cx);
         let rel = relative(&root, path).ok_or_else(|| anyhow::anyhow!("{} isn't in the set", path.display()))?;
         self.close_path(path, window, cx);
-        let entry = Archive::new(&root).archive(&rel, card, fixups)?;
+        let entry = Archive::new(&root).archive_with(&rel, with, card, fixups)?;
         self.reload_archive_view(cx);
         Ok(entry)
     }
@@ -107,7 +121,9 @@ impl Workspace {
         for (file, text) in &plan.fixes {
             self.write_text(&root.join(file), text, window, cx);
         }
-        if plan.target.starts_with(card_parts::PARTS_DIR) {
+        if plan.target.starts_with(card_parts::PARTS_DIR)
+            || plan.with.iter().any(|(_, target)| target.starts_with(card_parts::PARTS_DIR))
+        {
             card_render::invalidate_template(&root);
         }
         for tab in self.all_items() {
@@ -115,7 +131,11 @@ impl Workspace {
                 tab.update(cx, |tab, cx| tab.refresh_art_versions(cx));
             }
         }
-        let renamed = plan.renamed(&entry).then(|| format!(" as {}", plan.target)).unwrap_or_default();
+        let mut renamed = plan.renamed(&entry).then(|| format!(" as {}", plan.target)).unwrap_or_default();
+        if !plan.with.is_empty() {
+            let with: Vec<String> = plan.with.iter().map(|(_, target)| target.clone()).collect();
+            renamed = format!("{renamed} with {}", card::card_bundle::describe_files(&with));
+        }
         self.commit_history(Some(format!("Restore {}{renamed} from the archive", entry.original)), cx);
         self.notice = Some(
             match plan.fixes.len() {
