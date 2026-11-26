@@ -53,7 +53,8 @@ every subcommand in [cli.md](cli.md).
   leaves out the same commands ([development.md](development.md#the-command-palette)).
 - The file tree's Search box (🔍) searches every file (art, cards, template, by
   file name; cards also by name, type line and rules text; art also by its
-  card; `art:`, `card:` and `template:` narrow it); its words narrow the
+  card; `art:`, `card:` and `template:` narrow it, `flag:` to the cards
+  flagged for review, matched by their note too); its words narrow the
   set overview's cards too. The funnel at its end opens the Filters tab
   (below). The tree has new, duplicate,
   rename and delete for cards; delete (to the archive) for every other file
@@ -104,6 +105,9 @@ every subcommand in [cli.md](cli.md).
   reply, and a History view on every text tab (cards, `set.toml`, the
   print run, template TOML, Markdown): its versions, who made them, a
   coloured line diff against the text now and "Restore this version".
+  The tab says how many versions the file has ("History 12"), with "•"
+  while it has changes not yet recorded and, in its tooltip, how many
+  versions came since the tab opened.
   Set ▸ History… (`⌘Y`) lists the whole set's commits and their files
   ([development.md](development.md#history)).
 - Deleting never loses anything: every delete in the app (cards, art,
@@ -156,7 +160,12 @@ every subcommand in [cli.md](cli.md).
   ([agent.md](agent.md#suggest-a-fresh-value-for-one-field)); and agent quick
   actions (fix lint issues, write flavor text, suggest an art prompt,
   balance check, make a variant)
-  ([development.md](development.md#the-card-sidebar)).
+  ([development.md](development.md#the-card-sidebar)). The LINTS header
+  says when they were checked ("checked just now"; they run on every
+  change) or that they are out of date while the TOML doesn't parse
+  (they are then the last good text's: "out of date — fix the TOML error
+  to re-check"); the overview's lint list does too, naming the cards
+  whose TOML doesn't parse (their last cards and lints stay, marked).
 - Rendered images are cached in memory and on disk, so a set opens with
   its cards at once ([development.md](development.md#card-images)).
 
@@ -292,6 +301,25 @@ every subcommand in [cli.md](cli.md).
   so sets of hundreds of cards stay quick
   ([development.md](development.md#card-filters)).
 
+## Flags for review
+
+- Flag a card for later review with an optional note: Card ▸ Flag for
+  Review… (`⌘⇧L`), the card sidebar's "Flag for review…", the file tree's
+  menu or the palette. The note is asked for in the palette's prompt
+  (the current one, to edit, when the card is flagged already); Card ▸
+  Clear Flag, the sidebar's Clear Flag or the tree's menu clears it. It
+  is the card's `flag` field ([card-format.md](card-format.md#flags)).
+- A flagged card shows a yellow flag in the file tree (its note as the
+  tooltip), on its tab, on its card in the set overview, and at the top
+  of the card sidebar with the note, Edit Note… and Clear Flag.
+- The set overview's heading has **Flagged (n)**, which shows only the
+  flagged cards (the card filter's Flagged; click again for every card),
+  and **✦ Review flagged**, which asks the agent to look at every flagged
+  card's note and propose fixes, clearing a flag when its fix settles it;
+  its changes always wait in the review list (also Agent ▸ Review Flagged
+  Cards in the palette; [agent.md](agent.md#flags)). View ▸ Show Flagged
+  Cards opens the overview filtered to them.
+
 ## Filters
 
 - One card filter per set, for every card view: the file tree hides the
@@ -302,7 +330,7 @@ every subcommand in [cli.md](cli.md).
   section for each part: colour (WUBRG with "including"/"exactly",
   multicolour, colourless, land), rarity, card type (tokens, sagas,
   double-faced cards… once the set has them), a mana value range, lints
-  (errors, warnings, none) and art (has, missing), each with a Reset, and
+  (errors, warnings, none), art (has, missing) and review (flagged), each with a Reset, and
   Clear All Filters. While any part filters, the funnel is tinted with the
   number of parts on it, and its tooltip lists them. View ▸ Clear Filters
   clears the filter and the search. Each set keeps its filter

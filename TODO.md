@@ -6,6 +6,20 @@ note what's left of it.
 
 ## Now
 
+- Flags for review, the History tab's count and lint freshness: built
+  (`docs/features.md`, "Flags for review"; `docs/card-format.md`,
+  "Flags"). A card's `flag = "note"` (or `true`), set from Card ▸ Flag for
+  Review… (`⌘⇧L`), the sidebar, the tree's menu and the palette, shown in
+  the tree, on tabs, on the overview's cards and in the sidebar; Filters ▸
+  Review, `flag:` in the search box, the overview's Flagged (n) and ✦
+  Review flagged (the agent, into the review list); `card::flags::toggle`
+  for other views. The History tab reads "History 12" (• for changes not
+  yet a version); LINTS and the overview's lint list say when they were
+  checked or that they are out of date while a card's TOML doesn't parse.
+  Fredrik to try. Left: the flag doesn't say who set it or when (the
+  file's History has that); the overview's context menu gets Flag for
+  Review from the overview-list work.
+
 - Art styles: built (`docs/art-styles.md`): `art styles/<id>.toml` files
   with 24 detailed built-ins copied into new sets (and Set ▸ Copy Default
   Art Styles into Set), `set.toml`'s `art_style` as an id (text still

@@ -103,6 +103,7 @@ toughness = "4"
 | `parts` | — | A table: which version of each per-card template part override to show, `[parts]` `landsymbol = 2`. Left out, a part shows its lowest version. The overrides are images in `template/cards/` named `<part>-<Card Name>[-N].<ext>`, matched to the card by name as art is ([templates.md](templates.md#per-card-overrides)). |
 | `lore` | — | The lore pages the card is about, as ids (paths inside `lore/` without `.md`): `["characters/keiga"]` or `"world"` ([lore.md](lore.md)). |
 | `archetype` | — | The draft archetypes the card is for, as colour pairs: `["WU"]` or `"WU"` ([set-format.md](set-format.md)). |
+| `flag` | — | Flagged for later review: what to look at, `flag = "Too strong at 3 mana?"`, or `flag = true` without a note (`false` or left out: not flagged). The whole card's, never a face's ([Flags](#flags)). |
 
 Multi-line text can use TOML's multi-line strings:
 
@@ -382,6 +383,21 @@ Lints (`card::lint::art`): a card with no matching image (`no-art`), an
 (`art-extension-mismatch`, with a fix that renames it), two cards whose names have the same key
 (`art-key-shared`, in the set overview), and images in `card art/` that match
 no card (`art-unmatched`, info, in the set overview).
+
+### Flags
+
+A card flagged for review has a top-level `flag`: its note, or `true`.
+Card ▸ Flag for Review… (`⌘⇧L`, the card sidebar, the file tree's
+menu) asks for the note and Clear Flag removes it; both change only the
+`flag` line (added after the card's other top-level fields), so comments
+and formatting stay. The agent sets and clears flags with `set_fields`
+(`{"flag": "note"}`, `{"flag": true}`, `{"flag": ""}`). Flagged cards show
+a flag in the file tree, on their tab, in the set overview's grid and at
+the top of the card sidebar with the note; the card filter's Flagged
+(Filters ▸ Review) and `flag:` in the search box show only them
+([features.md](features.md#flags-for-review)). In code: `card::flags`
+(`set`, `clear`, `toggle` on a file; `set_text`, `clear_text` on its
+text).
 
 ### Unknown fields
 

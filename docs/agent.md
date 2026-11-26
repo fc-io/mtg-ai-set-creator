@@ -338,6 +338,24 @@ after the card's name), updates go through the open tab if there is one (so
 autosave, undo and the watcher behave as for typing) or straight to the
 file, and both open the card.
 
+## Flags
+
+The card list in every request ends a flagged card's line with
+`FLAGGED: <note>`, and the system prompt tells the agent what a flag is:
+it may flag a card that needs a person's look with
+`set_fields {"flag": "short note"}` (`true` for no note) and clear one
+once its issue is fixed with `{"flag": ""}`; a flag is never a face's
+(`card-format.md`, [Flags](card-format.md#flags)).
+
+Review Flagged Cards (Agent ▸ Review Flagged Cards in the palette, the
+set overview's "✦ Review flagged") sends `prompt::REVIEW_FLAGGED` and each
+flagged card's file, name and note (`prompt::review_flagged_request`, AI
+prompt `review-flagged`): for each card, check the note and propose a fix,
+clearing the flag in the same `set_fields` when the fix settles it, or say
+what a person must decide and leave the flag. Its changes always wait in
+the review list ([Reviewing changes](#reviewing-changes)), whatever the
+Agent changes setting (`AgentPanel::ask_for_review`).
+
 ## Print runs and boosters
 
 The agent makes and changes print runs and booster files

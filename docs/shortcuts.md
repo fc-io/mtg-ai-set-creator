@@ -46,7 +46,7 @@ palette have them). A middle click closes a tab; a pinned tab stays.
 The menu bar shows each command's keys too: File (new and open sets,
 cards, tabs), Edit (Undo, Redo, Cut, Copy, Paste and Select All, for the
 text fields), View, Card (the active card: duplicate, rename, archive,
-export, flip and rotate, art, Suggest ▸, Balance Check), Set (overview, art for every
+export, flag for review, flip and rotate, art, Suggest ▸, Balance Check), Set (overview, art for every
 card, template, history, archive), Print (print runs, boosters and
 exports; printing itself is File ▸ Print…), GitHub, Window and Help (these docs, and this page).
 
@@ -83,6 +83,7 @@ stay as they are. It is kept in `settings.toml` (`[ui] zoom`,
 | `⌘E` | Card tab: Preview ↔ TOML; print run and booster tabs: List → Preview → TOML |
 | `⌘⇧K` | Show or hide the card's Commands sidebar (Preview only) |
 | `⌘⇧F` | Show a double-faced card's back side (or front side) in the preview; a flip card turns upside down |
+| `⌘⇧L` | Card ▸ Flag for Review…: flag the card with an optional note, or edit its note ([features.md](features.md#flags-for-review)) |
 | `⌥⌘→` / `⌥⌘←` | Rotate the card preview a quarter clockwise / counterclockwise (the tab's own, not saved) |
 
 ## Layout overlay

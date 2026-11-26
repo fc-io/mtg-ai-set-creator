@@ -244,7 +244,12 @@ names (`card::lint::apply_fix`, which keeps every other line of the file,
 comments included). The card tab shows a card's lints with their fixes;
 the overview badges cards that have any; the agent sees the open card's.
 The art lints read the disk (`card::lint::art`); the last two compare
-cards with each other, so only the set overview shows them.
+cards with each other, so only the set overview shows them. Lints are worked
+out again on every change (a card tab as you type, the overview for each
+file the watcher reports, its set-wide ones on every draw); both say when
+they last ran, and that they are out of date while a card's TOML doesn't
+parse, keeping the last good text's lints until it does
+(`crate::lint_freshness`).
 
 | Id | Severity | What | Fix |
 | --- | --- | --- | --- |
