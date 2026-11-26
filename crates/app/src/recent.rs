@@ -43,6 +43,10 @@ pub fn file() -> Option<PathBuf> {
     if let Some(path) = std::env::var_os("MTG_RECENT_FILE") {
         return Some(PathBuf::from(path));
     }
+    // Unit tests never read or write the user's list.
+    if cfg!(test) {
+        return None;
+    }
     Some(dirs::data_dir()?.join("mtg-ai-set-creator").join("recent.toml"))
 }
 

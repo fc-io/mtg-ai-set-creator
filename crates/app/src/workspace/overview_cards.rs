@@ -30,9 +30,13 @@ impl Workspace {
         }
     }
 
-    /// A new tab on `path` in the active pane, even when another pane
-    /// shows it already. The active pane showing it already gets a split
-    /// to its right with the new tab, as one pane holds one tab per file.
+    /// A new tab on `path` in the background, as a browser's: the active
+    /// tab (the overview) stays active and keeps the keys and its scroll.
+    /// It goes in the active pane, even when another pane shows the card,
+    /// after the tabs opened this way before it
+    /// ([`Self::add_background_tab`]). The active pane showing it already
+    /// gets a split to its right with the new tab, as one pane holds one
+    /// tab per file; the active pane stays active.
     fn open_in_new_tab(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         let in_active = self.pane().position(|tab| tab.path(cx) == path).is_some();
         let Some(item) = self.new_file_item(path.clone(), window, cx) else {
@@ -40,13 +44,14 @@ impl Workspace {
             cx.notify();
             return;
         };
-        if in_active {
-            let old = self.active_pane;
+        let pane = if in_active {
             let new = self.new_pane();
-            self.center.split(old, new, SplitDirection::Right);
-            self.active_pane = new;
-        }
-        self.add_tab(item, window, cx);
+            self.center.split(self.active_pane, new, SplitDirection::Right);
+            new
+        } else {
+            self.active_pane
+        };
+        self.add_background_tab(pane, item, cx);
     }
 
     /// Opens the file tree on the card's row (its folders expanded) and

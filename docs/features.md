@@ -318,9 +318,12 @@ every subcommand in [cli.md](cli.md).
   It changes the same card filter as the Filters tab, so the funnel's
   count, the file tree and Go to follow it. Scrolled down into the cards,
   the row stays pinned at the top.
-- **Right-click a card**: Open, Open in New Tab (a new tab in the active
-  pane even when another pane shows the card; a split beside it when the
-  active pane already does), Duplicate, Rename… (in the file tree),
+- **Right-click a card**: Open, Open in New Tab (a new tab in the
+  background, as a browser's: the overview stays in front, with the keys
+  and its scroll, and several open in the order you picked them; in the
+  active pane even when another pane shows the card, in a split beside it
+  when the active pane already does;
+  [development.md](development.md#tabs-and-panes)), Duplicate, Rename… (in the file tree),
   Export as PNG, Flag for Review… (or Edit Flag Note… and Clear Flag) and
   Move to Archive…, which asks first, listing what goes: the card with its
   art versions and part overrides, as one archive entry that Restore

@@ -16,8 +16,9 @@ use super::{OverviewEvent, SetOverview};
 pub enum CardAction {
     /// Show its tab, wherever it is open, else open one.
     Open,
-    /// A tab of its own in the active pane, even when another pane shows
-    /// it; a split beside the active pane when that pane already does.
+    /// A tab of its own in the background (the overview stays in front),
+    /// in the active pane even when another pane shows it; a split beside
+    /// the active pane when that pane already does.
     OpenInNewTab,
     Duplicate,
     Rename,

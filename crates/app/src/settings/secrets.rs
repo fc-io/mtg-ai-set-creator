@@ -7,7 +7,8 @@
 //!
 //! When `MTG_SETTINGS_FILE` or `MTG_KEYS_FILE` is set (tests, screenshots),
 //! keys are kept in a file instead (`MTG_KEYS_FILE`, else `keys.env` beside
-//! the settings file, mode 0600), so a test never touches the Keychain.
+//! the settings file, mode 0600), so a test never touches the Keychain;
+//! unit tests never read it either way.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -108,6 +109,8 @@ fn slot(secret: Secret) -> &'static Slot {
 fn stored(secret: Secret) -> Option<String> {
     match store() {
         Store::File(path) => parse(&std::fs::read_to_string(path).ok()?, secret.env()),
+        // A read can be a password dialog.
+        Store::Keychain if cfg!(test) => None,
         Store::Keychain => {
             let mut cached = slot(secret).lock().ok()?;
             if let Some(value) = &*cached {

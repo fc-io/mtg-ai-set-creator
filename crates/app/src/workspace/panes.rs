@@ -170,6 +170,34 @@ impl Workspace {
         self.activate(at, window, cx);
     }
 
+    /// Adds `item` to `pane` without showing it, as a browser's background
+    /// tab: the active tab stays active, with the keys. It goes after the
+    /// tab added this way last while no tab was shown since (so several
+    /// keep the order they were opened in), else after the active tab.
+    pub(super) fn add_background_tab(&mut self, pane: PaneId, item: TabItem, cx: &mut Context<Self>) {
+        let Some(pane_ix) = self.pane_ix(pane) else { return };
+        let path = item.path(cx).to_path_buf();
+        let is_card = matches!(item, TabItem::Card(_));
+        let p = &self.panes[pane_ix];
+        let after = self
+            .background_run
+            .as_ref()
+            .filter(|(run_pane, _)| *run_pane == pane)
+            .and_then(|(_, last)| p.position(|tab| tab.path(cx) == last))
+            .filter(|&last| last > p.active)
+            .unwrap_or(p.active);
+        let p = &mut self.panes[pane_ix];
+        p.insert_after(after, item);
+        p.widths.release();
+        self.background_run = Some((pane, path));
+        if is_card {
+            self.sync_art_jobs(cx);
+            self.sync_history(cx);
+        }
+        self.save_session(cx);
+        cx.notify();
+    }
+
     /// Shows tab `ix` of the active pane.
     pub(super) fn activate(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
         self.activate_in(self.active_pane, ix, window, cx);
@@ -185,6 +213,7 @@ impl Workspace {
             previous.update(cx, |tab, cx| tab.write_now(cx));
         }
         self.active_pane = pane;
+        self.background_run = None;
         let pane = &mut self.panes[pane_ix];
         pane.active = ix.min(pane.len().saturating_sub(1));
         pane.scroll.scroll_to_item(pane.active.saturating_sub(pane.pinned_count()));

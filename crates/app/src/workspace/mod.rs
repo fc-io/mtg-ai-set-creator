@@ -40,6 +40,8 @@ mod settings;
 mod setup;
 mod switcher;
 mod sync_run;
+#[cfg(test)]
+mod tests;
 mod timeline;
 mod tree_filter;
 mod tree_nav;
@@ -247,6 +249,10 @@ pub struct Workspace {
     center: pane_group::PaneGroup,
     active_pane: pane::PaneId,
     next_pane_id: usize,
+    /// The pane and file of the tab Open in New Tab added last, in the
+    /// background: the next goes after it ([`Self::add_background_tab`]).
+    /// Showing a tab ends the run.
+    background_run: Option<(pane::PaneId, PathBuf)>,
     /// The docks' and the card sidebar's widths ([`resize`]).
     widths: resize::Widths,
     left_open: bool,
@@ -354,6 +360,7 @@ impl Workspace {
             center: pane_group::PaneGroup::new(pane::PaneId(0)),
             active_pane: pane::PaneId(0),
             next_pane_id: 1,
+            background_run: None,
             widths: resize::Widths::default(),
             left_open: true,
             right_open: true,

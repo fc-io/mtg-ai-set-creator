@@ -564,6 +564,13 @@ only the edited one writes, so a file isn't written twice, except that
 both tabs write the same text if both are flushed (tab switch, close,
 quit) before the first write lands. Opening a file shows its tab if any
 pane has one (the active pane's first), rather than opening it again.
+The overview's Open in New Tab (`Workspace::add_background_tab`) opens
+one in the background, as a browser does: the active tab stays active and
+focused. It goes after the tab it opened last, so several keep the order
+they were opened in, until a tab is shown (switching tabs, opening one);
+then the next goes right after the active tab again. When the active
+pane shows the card already, the new tab goes in a split to its right,
+and the active pane stays active.
 Move Tab to Next Pane, or dragging a tab onto another pane's tab bar,
 moves it; a tab dropped where its file is already open is closed there.
 

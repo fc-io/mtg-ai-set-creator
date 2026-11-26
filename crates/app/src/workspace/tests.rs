@@ -1,0 +1,169 @@
+//! The workspace in a headless window, on a set in a temporary folder:
+//! Open in New Tab opens its tab in the background.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use gpui_kit::test::TestWindowExt as _;
+use gpui_kit::{App, AppContext as _, Entity, FocusHandle, TestAppContext, VisualTestContext};
+
+use super::pane::PaneId;
+use super::session::Session;
+use super::{TabItem, Workspace};
+use crate::agent::AgentBackend;
+use crate::set_overview::CardAction;
+
+/// A set with a card for each name, the workspace on it in a window
+/// (without the file watcher) and the overview open, the only tab.
+fn workspace<'a>(
+    cards: &[&str],
+    cx: &'a mut TestAppContext,
+) -> (Entity<Workspace>, &'a mut VisualTestContext, tempfile::TempDir) {
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        crate::theme::init(cx);
+    });
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("set.toml"), "name = \"Test\"\ncode = \"TST\"\n").unwrap();
+    std::fs::create_dir(dir.path().join("card")).unwrap();
+    for name in cards {
+        let card = format!("name = \"{name}\"\ntype_line = \"Creature\"\n");
+        std::fs::write(dir.path().join("card").join(format!("{name}.toml")), card).unwrap();
+    }
+    let root = dir.path().to_path_buf();
+    let mut workspace = None;
+    let window = cx.add_window(|window, cx| {
+        let backend: Arc<dyn AgentBackend> = Arc::new(crate::agent::stub::StubBackend);
+        let view = cx.new(|cx| {
+            let mut this = Workspace::new(root, backend, window, cx);
+            // No file watcher: its thread would wake the test's scheduler.
+            this._watcher = None;
+            this._watch_task = None;
+            this
+        });
+        workspace = Some(view.clone());
+        gpui_kit::base::Root::new(view, window, cx)
+    });
+    let workspace = workspace.unwrap();
+    let cx = VisualTestContext::from_window(window.into(), cx).into_mut();
+    workspace.update_in(cx, |this, window, cx| this.open_overview(window, cx));
+    cx.run_until_parked();
+    (workspace, cx, dir)
+}
+
+/// The card file `name` in the set as the workspace names it.
+fn card(workspace: &Entity<Workspace>, name: &str, cx: &mut VisualTestContext) -> PathBuf {
+    workspace.read_with(cx, |this, cx| this.root(cx).join("card").join(format!("{name}.toml")))
+}
+
+/// Each pane's tabs by file stem ("overview" for the overview), in layout
+/// order, and which pane (its place in that order) and tab are active.
+fn layout(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> (Vec<Vec<String>>, usize, usize) {
+    workspace.read_with(cx, |this, cx| {
+        let ids = this.center.panes();
+        let tabs = ids.iter().map(|id| stems(this, *id, cx)).collect();
+        let active = ids.iter().position(|id| *id == this.active_pane).unwrap();
+        (tabs, active, this.pane().active)
+    })
+}
+
+fn stems(this: &Workspace, pane: PaneId, cx: &App) -> Vec<String> {
+    let pane = this.pane_by_id(pane).unwrap();
+    pane.items()
+        .map(|tab| match tab {
+            TabItem::Overview(_) => "overview".to_string(),
+            tab => tab.path(cx).file_stem().unwrap().to_string_lossy().into_owned(),
+        })
+        .collect()
+}
+
+fn act(workspace: &Entity<Workspace>, action: CardAction, name: &str, cx: &mut VisualTestContext) {
+    let path = card(workspace, name, cx);
+    workspace.update_in(cx, |this, window, cx| this.overview_card_action(action, path, window, cx));
+    cx.run_until_parked();
+}
+
+fn focused(cx: &mut VisualTestContext) -> Option<FocusHandle> {
+    cx.update(|window, cx| window.focused(cx))
+}
+
+/// What `Session::load` finds: each pane's tabs and active tab, and the
+/// active pane.
+fn saved(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> (Vec<(Vec<String>, usize)>, usize) {
+    let root = workspace.read_with(cx, |this, cx| this.root(cx));
+    let session = Session::load(&root);
+    (session.panes.into_iter().map(|pane| (pane.tabs, pane.active)).collect(), session.active_pane)
+}
+
+fn strings(names: &[&str]) -> Vec<String> {
+    names.iter().map(|name| name.to_string()).collect()
+}
+
+#[gpui_kit::test]
+fn open_in_new_tab_keeps_the_active_tab_and_its_focus(cx: &mut TestAppContext) {
+    let (workspace, cx, _dir) = workspace(&["alpha", "beta"], cx);
+    let before = focused(cx);
+    assert!(before.is_some(), "the overview has the keys");
+    act(&workspace, CardAction::OpenInNewTab, "alpha", cx);
+    assert_eq!(layout(&workspace, cx), (vec![strings(&["overview", "alpha"])], 0, 0));
+    assert_eq!(focused(cx), before, "the keys stay with the overview");
+    assert!(workspace.read_with(cx, |this, _| matches!(this.active_item(), Some(TabItem::Overview(_)))));
+    // Saved like any tab.
+    assert_eq!(saved(&workspace, cx), (vec![(strings(&["set.toml", "card/alpha.toml"]), 0)], 0));
+    // Shown later, it has its card and draws.
+    workspace.update_in(cx, |this, window, cx| this.activate(1, window, cx));
+    cx.update(|window, cx| window.render_frame(cx));
+    cx.run_until_parked();
+    let name = workspace.read_with(cx, |this, cx| {
+        let tab = this.active_card_tab().expect("alpha's tab is shown").read(cx);
+        (tab.parse_error().map(String::from), tab.card().map(|card| card.name.clone()))
+    });
+    assert_eq!(name, (None, Some("alpha".to_string())));
+    // Plain Open still shows the tab it opens.
+    workspace.update_in(cx, |this, window, cx| this.activate(0, window, cx));
+    act(&workspace, CardAction::Open, "beta", cx);
+    assert_eq!(layout(&workspace, cx), (vec![strings(&["overview", "beta", "alpha"])], 0, 1));
+}
+
+#[gpui_kit::test]
+fn background_tabs_keep_the_order_they_were_opened_in(cx: &mut TestAppContext) {
+    let (workspace, cx, _dir) = workspace(&["alpha", "beta", "gamma", "delta", "omega"], cx);
+    let path = card(&workspace, "omega", cx);
+    workspace.update_in(cx, |this, window, cx| {
+        this.open_path(path, window, cx);
+        this.activate(0, window, cx);
+    });
+    for name in ["alpha", "beta", "gamma"] {
+        act(&workspace, CardAction::OpenInNewTab, name, cx);
+    }
+    assert_eq!(layout(&workspace, cx), (vec![strings(&["overview", "alpha", "beta", "gamma", "omega"])], 0, 0));
+    // Showing a tab ends the run: the next goes right after the active tab.
+    workspace.update_in(cx, |this, window, cx| {
+        this.activate(4, window, cx);
+        this.activate(0, window, cx);
+    });
+    act(&workspace, CardAction::OpenInNewTab, "delta", cx);
+    assert_eq!(
+        layout(&workspace, cx),
+        (vec![strings(&["overview", "delta", "alpha", "beta", "gamma", "omega"])], 0, 0)
+    );
+}
+
+#[gpui_kit::test]
+fn open_in_new_tab_on_a_card_the_pane_shows_splits_and_keeps_the_pane_active(cx: &mut TestAppContext) {
+    let (workspace, cx, _dir) = workspace(&["alpha"], cx);
+    let path = card(&workspace, "alpha", cx);
+    workspace.update_in(cx, |this, window, cx| {
+        this.open_path(path, window, cx);
+        this.activate(0, window, cx);
+    });
+    let before = focused(cx);
+    act(&workspace, CardAction::OpenInNewTab, "alpha", cx);
+    // The split is to the right, with the new tab; the overview stays.
+    assert_eq!(layout(&workspace, cx), (vec![strings(&["overview", "alpha"]), strings(&["alpha"])], 0, 0));
+    assert_eq!(focused(cx), before);
+    assert_eq!(
+        saved(&workspace, cx),
+        (vec![(strings(&["set.toml", "card/alpha.toml"]), 0), (strings(&["card/alpha.toml"]), 0)], 0)
+    );
+}

@@ -95,8 +95,12 @@ pub fn write_art(root: &std::path::Path, rel: &str, bytes: &[u8]) -> std::io::Re
 /// `OPENAI_API_KEY`), fal.ai (a `FAL_KEY`), Codex (signed in, with image
 /// generation on), `mflux-generate`, and the placeholder. Keys come from
 /// the environment or the Keychain ([`keys`]); a forced backend that can't
-/// run falls back to the placeholder, with a note on stderr.
+/// run falls back to the placeholder, with a note on stderr. Unit tests
+/// always get the placeholder: they run no one's CLIs.
 pub fn choose_backend() -> Arc<dyn ArtBackend> {
+    if cfg!(test) {
+        return Arc::new(placeholder::PlaceholderBackend);
+    }
     let wanted = crate::settings::get(crate::settings::Key::ArtBackend).trim().to_lowercase();
     let openai = || openai::OpenAiBackend::detect().map(|b| Arc::new(b) as Arc<dyn ArtBackend>);
     let fal = || fal::FalBackend::detect().map(|b| Arc::new(b) as Arc<dyn ArtBackend>);

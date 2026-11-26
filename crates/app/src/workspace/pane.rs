@@ -85,7 +85,14 @@ impl<T> Pane<T> {
     /// Adds a tab after the active one (never among the pinned ones) and
     /// returns where it went; it isn't activated.
     pub fn insert(&mut self, item: T) -> usize {
-        let at = if self.tabs.is_empty() { 0 } else { (self.active + 1).max(self.pinned_count()) };
+        self.insert_after(self.active, item)
+    }
+
+    /// Adds a tab right after tab `ix` (never among the pinned ones) and
+    /// returns where it went; it isn't activated, and the active tab stays
+    /// active.
+    pub fn insert_after(&mut self, ix: usize, item: T) -> usize {
+        let at = if self.tabs.is_empty() { 0 } else { (ix + 1).max(self.pinned_count()) };
         let at = at.min(self.tabs.len());
         self.tabs.insert(at, Tab { item, pinned: false });
         if at <= self.active && self.tabs.len() > 1 {
@@ -312,6 +319,23 @@ mod tests {
         assert_eq!(p.active, 0);
         p.active = 3;
         assert_eq!(p.insert("z"), 4);
+    }
+
+    #[test]
+    fn tabs_inserted_after_the_last_keep_their_order_and_the_active_tab() {
+        // Open in New Tab three times from O: each after the one before.
+        let mut p = pane(&["P", "O", "x"], 1, 1);
+        let mut last = p.active;
+        for name in ["a", "b", "c"] {
+            last = p.insert_after(last, name);
+        }
+        assert_eq!(names(&p), ["P", "O", "a", "b", "c", "x"]);
+        assert_eq!(p.active, 1);
+        // Never among the pinned; before the active tab, it moves along.
+        assert_eq!(p.insert_after(0, "d"), 1);
+        assert_eq!((names(&p)[1], p.active), ("d", 2));
+        let mut empty = pane(&[], 0, 0);
+        assert_eq!(empty.insert_after(5, "e"), 0);
     }
 
     #[test]
