@@ -34,7 +34,10 @@ impl CardTab {
             vec![
                 div()
                     .text_color(colors.text_placeholder)
-                    .child("This page is empty. Switch to Edit (⌘E) to write it, or ask the agent.")
+                    .child(format!(
+                        "This page is empty. Switch to Edit ({}) to write it, or ask the agent.",
+                        crate::keys::label("secondary-e")
+                    ))
                     .into_any_element(),
             ]
         } else {

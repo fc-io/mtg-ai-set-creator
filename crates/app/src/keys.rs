@@ -12,6 +12,11 @@ pub fn label(spec: &str) -> String {
     format(spec, cfg!(target_os = "macos"))
 }
 
+/// A keymap binding's keystroke for this platform.
+pub fn keystroke(modifiers: &Modifiers, key: &str) -> String {
+    parts(modifiers, key, cfg!(target_os = "macos"))
+}
+
 /// `spec` for macOS (`mac`) or Windows and Linux.
 fn format(spec: &str, mac: bool) -> String {
     spec.split(' ').filter(|chord| !chord.is_empty()).map(|chord| chord_label(chord, mac)).collect::<Vec<_>>().join(" ")
@@ -136,5 +141,38 @@ mod tests {
         assert_eq!(format("escape", false), "Esc");
         assert_eq!(format("alt-[ alt-]", false), "Alt+[ Alt+]");
         assert_eq!(format("shift", false), "Shift");
+    }
+
+    /// UI text spells shortcuts through `label`, so Windows and Linux
+    /// never show macOS's symbols: only this file and comments may.
+    #[test]
+    fn no_hard_coded_macos_keys_in_ui_text() {
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut found = Vec::new();
+        let mut dirs = vec![src];
+        while let Some(dir) = dirs.pop() {
+            for entry in std::fs::read_dir(&dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    dirs.push(path);
+                    continue;
+                }
+                if path.extension().is_none_or(|ext| ext != "rs") || path.ends_with("keys.rs") {
+                    continue;
+                }
+                let text = std::fs::read_to_string(&path).unwrap();
+                for (ix, line) in text.lines().enumerate() {
+                    let code = line.trim_start();
+                    if code.starts_with("//") {
+                        continue;
+                    }
+                    let code = code.split(" // ").next().unwrap_or(code);
+                    if code.contains(['⌘', '⌥', '⌃', '⇧']) {
+                        found.push(format!("{}:{}: {}", path.display(), ix + 1, line.trim()));
+                    }
+                }
+            }
+        }
+        assert!(found.is_empty(), "write these with keys::label:\n{}", found.join("\n"));
     }
 }

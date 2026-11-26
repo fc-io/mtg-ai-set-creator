@@ -11,7 +11,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::recent::{self, RecentSet, RecentSets};
-use crate::theme;
+use crate::{keys, theme};
 
 pub enum SwitcherEvent {
     Open { path: PathBuf, new_window: bool },
@@ -300,13 +300,7 @@ impl SetSwitcher {
             .into_any_element()
     }
 
-    fn render_command(
-        &self,
-        row_ix: usize,
-        label: &'static str,
-        keys: &'static str,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    fn render_command(&self, row_ix: usize, label: &'static str, keys: String, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme::colors(cx);
         let row = self.rows[row_ix].clone();
         div()
@@ -339,11 +333,11 @@ impl Render for SetSwitcher {
         let rows: Vec<AnyElement> = (0..self.rows.len())
             .map(|row_ix| match self.rows[row_ix] {
                 Row::Set(ix) => self.render_set(row_ix, ix, cx),
-                Row::OpenFolder => self.render_command(row_ix, "Open Folder…", "⌘O", cx),
-                Row::NewSet => self.render_command(row_ix, "New Set…", "⌘⇧N", cx),
-                Row::OpenSample => self.render_command(row_ix, "Open Sample Set", "", cx),
-                Row::OpenFromGitHub => self.render_command(row_ix, "Open from GitHub…", "", cx),
-                Row::ShareOnGitHub => self.render_command(row_ix, "Share This Set on GitHub…", "", cx),
+                Row::OpenFolder => self.render_command(row_ix, "Open Folder…", keys::label("secondary-o"), cx),
+                Row::NewSet => self.render_command(row_ix, "New Set…", keys::label("secondary-shift-n"), cx),
+                Row::OpenSample => self.render_command(row_ix, "Open Sample Set", String::new(), cx),
+                Row::OpenFromGitHub => self.render_command(row_ix, "Open from GitHub…", String::new(), cx),
+                Row::ShareOnGitHub => self.render_command(row_ix, "Share This Set on GitHub…", String::new(), cx),
             })
             .collect();
         let sets = self.rows.iter().filter(|row| matches!(row, Row::Set(_))).count();
@@ -393,7 +387,11 @@ impl Render for SetSwitcher {
                     .border_color(colors.border_variant)
                     .text_size(theme::TEXT_UI_SM_SIZE)
                     .text_color(colors.text_placeholder)
-                    .child("↵ open · ⌘↵ open in new window · esc close"),
+                    .child(format!(
+                        "{} open · {} open in new window · esc close",
+                        keys::label("enter"),
+                        keys::label("secondary-enter")
+                    )),
             )
     }
 }

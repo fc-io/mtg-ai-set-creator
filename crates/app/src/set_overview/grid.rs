@@ -122,11 +122,11 @@ impl SetOverview {
         let end = (start + columns).min(self.shown.len());
         if start >= end {
             let message = if !self.loaded {
-                "Reading cards…"
+                "Reading cards…".to_string()
             } else if self.cards.is_empty() {
-                "No cards yet — ⌘N makes one."
+                format!("No cards yet — {} makes one.", crate::keys::label("secondary-n"))
             } else {
-                "No card matches the filter."
+                "No card matches the filter.".to_string()
             };
             return div().px_6().py_4().text_color(colors.text_placeholder).child(message).into_any_element();
         }

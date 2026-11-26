@@ -144,18 +144,22 @@ impl CardTab {
                     (false, false) => "Show back side",
                     (false, true) => "Show both sides",
                 };
-                Row::new(label, "⌘⇧F", CardCommand::Flip)
+                Row::new(label, flip_keys(), CardCommand::Flip)
             }
-            (true, false) => Row::new("Show back side", "⌘⇧F", CardCommand::Flip),
-            (true, true) => Row::new("Show front side", "⌘⇧F", CardCommand::Flip),
+            (true, false) => Row::new("Show back side", flip_keys(), CardCommand::Flip),
+            (true, true) => Row::new("Show front side", flip_keys(), CardCommand::Flip),
             (false, _) if self.is_flip_layout() => {
                 Row::disabled("Show back side", "No back side: rotate it to read the other half")
             }
             (false, _) => Row::disabled("Show back side", "No back side"),
         };
         let view = [
-            Row::new("Rotate clockwise", "⌥⌘→", CardCommand::RotateClockwise),
-            Row::new("Rotate counterclockwise", "⌥⌘←", CardCommand::RotateCounterclockwise),
+            Row::new("Rotate clockwise", crate::keys::label("alt-secondary-right"), CardCommand::RotateClockwise),
+            Row::new(
+                "Rotate counterclockwise",
+                crate::keys::label("alt-secondary-left"),
+                CardCommand::RotateCounterclockwise,
+            ),
             flip,
         ];
         let missing = self.card.as_ref().map_or(0, |card| card::missing::missing_fields(card).len());
@@ -346,6 +350,11 @@ impl CardTab {
 
 /// A row of a sidebar section: its label and keys, and the command a click
 /// emits; without one it is greyed out, with `tooltip` saying why.
+/// Flip's shortcut, as the sidebar's rows show it.
+fn flip_keys() -> String {
+    crate::keys::label("secondary-shift-f")
+}
+
 pub(super) struct Row {
     label: SharedString,
     /// Its shortcut, or the count of what it works on.

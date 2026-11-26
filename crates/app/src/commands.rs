@@ -564,7 +564,7 @@ pub static COMMANDS: &[Command] = &[
     command("Help: AI Prompts", When::Always, || Box::new(OpenAiPrompts)).menu(Help, 30).separated(),
 ];
 
-/// The keys bound to `action`, as the menus show them ("⌘⇧P"); the
+/// The keys bound to `action`, as the palette shows them ([`crate::keys`]); the
 /// first binding when there are several.
 pub fn keys_for(action: &dyn Action, cx: &App) -> String {
     let keymap = cx.key_bindings();
@@ -572,7 +572,14 @@ pub fn keys_for(action: &dyn Action, cx: &App) -> String {
     keymap
         .bindings_for_action(action)
         .next()
-        .map(|binding| binding.keystrokes().iter().map(|keys| keys.to_string()).collect::<Vec<_>>().join(" "))
+        .map(|binding| {
+            binding
+                .keystrokes()
+                .iter()
+                .map(|keys| crate::keys::keystroke(keys.modifiers(), keys.key()))
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
         .unwrap_or_default()
 }
 

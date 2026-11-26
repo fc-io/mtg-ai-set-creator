@@ -14,7 +14,7 @@ use gpui_kit::component::menu::DropdownMenu as _;
 
 use super::fit::ToolbarFit;
 use super::{CardTab, CardView, SaveState};
-use crate::{dropdown, theme};
+use crate::{dropdown, keys, theme};
 
 impl CardTab {
     /// The views as a menu, "Preview ▾", for a tab too narrow for the
@@ -159,14 +159,14 @@ impl CardTab {
                         .cursor_pointer()
                         .tooltip(move |window, cx| {
                             let label = match (back, flips) {
-                                _ if both => "Show the front only (⌘⇧F)",
-                                (true, false) if fit_both => "Show both sides (⌘⇧F)",
-                                (false, true) => "Turn the card upside down (⌘⇧F)",
-                                (true, true) => "Turn the card back up (⌘⇧F)",
-                                (true, false) => "Show the front (⌘⇧F)",
-                                (false, false) => "Show the back (⌘⇧F)",
+                                _ if both => "Show the front only",
+                                (true, false) if fit_both => "Show both sides",
+                                (false, true) => "Turn the card upside down",
+                                (true, true) => "Turn the card back up",
+                                (true, false) => "Show the front",
+                                (false, false) => "Show the back",
                             };
-                            Tooltip::new(label).build(window, cx)
+                            Tooltip::new(format!("{label} ({})", keys::label("secondary-shift-f"))).build(window, cx)
                         })
                         .on_click(cx.listener(|this, _, _, cx| this.flip(cx)))
                         .child(match (back, fit) {
@@ -192,7 +192,10 @@ impl CardTab {
                         .when(open, |el| el.bg(colors.ghost_element_selected))
                         .hover(|el| el.bg(colors.ghost_element_hover))
                         .cursor_pointer()
-                        .tooltip(|window, cx| Tooltip::new("Toggle the sidebar (⌘⇧K)").build(window, cx))
+                        .tooltip(|window, cx| {
+                            Tooltip::new(format!("Toggle the sidebar ({})", keys::label("secondary-shift-k")))
+                                .build(window, cx)
+                        })
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.toggle_sidebar(cx);
                             // Other card tabs show it or not too.

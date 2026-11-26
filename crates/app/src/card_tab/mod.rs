@@ -624,7 +624,10 @@ impl CardTab {
             }
             (None, _) => div()
                 .text_color(colors.text_muted)
-                .child("This card's TOML doesn't parse yet; switch to TOML (⌘E) to fix it.")
+                .child(format!(
+                    "This card's TOML doesn't parse yet; switch to TOML ({}) to fix it.",
+                    crate::keys::label("secondary-e")
+                ))
                 .into_any_element(),
         };
         // The card at its size, centred in a box that is the pane's size or,

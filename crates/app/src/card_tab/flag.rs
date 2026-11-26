@@ -13,7 +13,8 @@ impl CardTab {
     /// "Flag for review…" for a card that isn't flagged.
     pub(super) fn flag_row(&self) -> Option<Row> {
         let card = self.card.as_ref()?;
-        (!card.is_flagged()).then(|| Row::new("Flag for review…", "⌘⇧L", CardCommand::Flag))
+        (!card.is_flagged())
+            .then(|| Row::new("Flag for review…", crate::keys::label("secondary-shift-l"), CardCommand::Flag))
     }
 
     /// A flagged card's note, with Edit Note… and Clear Flag.

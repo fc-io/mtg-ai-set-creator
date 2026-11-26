@@ -193,7 +193,7 @@ pub fn wrap(
             .child(name)
     });
     let caption = match reference {
-        Some(_) => format!("layout overlay · reference {:.0}% (⌥[ ⌥])", opacity * 100.),
+        Some(_) => format!("layout overlay · reference {:.0}% ({})", opacity * 100., crate::keys::label("alt-[ alt-]")),
         None => "layout overlay".to_string(),
     };
     div()

@@ -124,7 +124,7 @@ impl FiltersView {
         &self,
         id: &'static str,
         title: &'static str,
-        help: &'static str,
+        help: impl Into<SharedString>,
         active: bool,
         reset: impl Fn(&mut CardFilter) + 'static,
         body: impl IntoElement,
@@ -166,7 +166,7 @@ impl FiltersView {
                         )
                     }),
             )
-            .child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_muted).child(help))
+            .child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_muted).child(help.into()))
             .child(div().pt_1().child(body))
             .into_any_element()
     }
@@ -424,7 +424,10 @@ impl FiltersView {
         self.section(
             "flag",
             "Review",
-            "Only the cards flagged for review (Card ▸ Flag for Review…, ⌘⇧L; `flag:` in the search box too).",
+            format!(
+                "Only the cards flagged for review (Card ▸ Flag for Review…, {}; `flag:` in the search box too).",
+                crate::keys::label("secondary-shift-l")
+            ),
             filter.flagged,
             |f| f.flagged = false,
             row,
@@ -488,10 +491,11 @@ impl Render for FiltersView {
                                 ),
                         ),
                 )
-                .child(div().pb_2().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(
-                    "For every card view: the file tree's cards (other files stay), the set overview and Go to (⌘T). \
+                .child(div().pb_2().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(format!(
+                    "For every card view: the file tree's cards (other files stay), the set overview and Go to ({}). \
                          Print runs and printing always use every card.",
-                ))
+                    crate::keys::label("secondary-t")
+                )))
                 .children(sections),
         )
     }

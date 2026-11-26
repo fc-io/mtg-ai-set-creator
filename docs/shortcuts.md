@@ -7,7 +7,8 @@ keys of their own. Keep this page in step with them.
 
 On Windows and Linux, `⌘` is Ctrl (the bindings say `secondary`), so
 `⌘B` is Ctrl+B and `⌥⌘T` is Ctrl+Alt+T; `⌃R` and `⌃0` are macOS only
-(the set switcher is Ctrl+Alt+O there).
+(the set switcher is Ctrl+Alt+O there). The app itself shows each
+platform's keys (Ctrl+Shift+F on Windows and Linux; `crates/app/src/keys.rs`).
 
 ## Window and tabs
 

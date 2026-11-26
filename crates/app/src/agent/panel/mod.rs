@@ -545,7 +545,11 @@ impl Render for AgentPanel {
                             .justify_between()
                             .text_size(theme::TEXT_UI_SM_SIZE)
                             .text_color(colors.text_placeholder)
-                            .child("⏎ send · ⇧⏎ new line")
+                            .child(format!(
+                                "{} send · {} new line",
+                                crate::keys::label("enter"),
+                                crate::keys::label("shift-enter")
+                            ))
                             .child(button),
                     ),
             )

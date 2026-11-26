@@ -313,10 +313,17 @@ impl Key {
         }
     }
 
-    pub fn help(self) -> &'static str {
+    pub fn help(self) -> String {
         use Key::*;
-        match self {
-            Zoom => "Every tab's text, cards and spacing; ⌘+, ⌘− and ⌘0 change it (50–300%).",
+        let text = match self {
+            Zoom => {
+                return format!(
+                    "Every tab's text, cards and spacing; {}, {} and {} change it (50–300%).",
+                    crate::keys::label("secondary-+"),
+                    crate::keys::label("secondary--"),
+                    crate::keys::label("secondary-0")
+                );
+            }
             AgentBackend => "Who answers in the agent panel. Automatic picks the first one installed.",
             CodexModel => "Empty: Codex's own default (from ~/.codex/config.toml).",
             ClaudeModel => "An alias (sonnet, opus, haiku) or a full model id.",
@@ -330,7 +337,12 @@ impl Key {
             MfluxModel => "schnell (fast) or dev.",
             MfluxSteps => "More steps: slower, more detail.",
             RenderLog => "Log every card image made, with times, on stderr.",
-            LayoutOverlay => "Start with the layout overlay on (⌥⌘⇧L toggles it).",
+            LayoutOverlay => {
+                return format!(
+                    "Start with the layout overlay on ({} toggles it).",
+                    crate::keys::label("alt-secondary-shift-l")
+                );
+            }
             ReopenLast => "Open the set used last when started without a folder; else the sample set.",
             RecentMax => "How many sets the switcher and File ▸ Open Recent remember.",
             GitHubClientId => {
@@ -344,7 +356,8 @@ impl Key {
             CodexBin => "Empty: looked for on PATH and in the usual places.",
             ClaudeBin => "Empty: looked for on PATH and in the usual places.",
             MfluxBin => "Empty: looked for on PATH and in the usual places.",
-        }
+        };
+        text.to_string()
     }
 
     /// Whether changing it changes which agent or art backend runs.
@@ -379,5 +392,5 @@ impl Key {
 
 /// A new `settings.toml`.
 pub(super) const NEW_FILE: &str = "# MTG AI Set Creator settings. Only values changed from the default are here;\n\
-# the Settings tab (⌘,) writes this file and follows edits to it.\n\
+# the Settings tab writes this file and follows edits to it.\n\
 # Every key and its MTG_* environment override: docs/settings.md\n";

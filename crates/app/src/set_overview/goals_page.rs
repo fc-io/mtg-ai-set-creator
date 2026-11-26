@@ -483,9 +483,12 @@ impl SetOverview {
                             ),
                     )
                     .child(div().pt_1().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(
-                        "The set overview counts your cards against these goals. Changes save to set.toml \
+                        format!(
+                            "The set overview counts your cards against these goals. Changes save to set.toml \
                          as you make them. Blue numbers are your own, set over the base; ↺ puts the base back. \
-                         Type a number or use − / + (⇧ by 10).",
+                         Type a number or use − / + ({} by 10).",
+                            crate::keys::label("shift")
+                        ),
                     ))
                     .children(sections)
                     .child(div().h(pt(40.))),
