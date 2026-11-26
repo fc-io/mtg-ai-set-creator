@@ -161,3 +161,23 @@ fn active_groups_name_each_part_that_filters() {
         CardFilter { colors: "WU".into(), color_mode: ColorMode::Exactly, mana_max: Some(3), ..Default::default() };
     assert_eq!(exactly.active_groups(), ["Colour: exactly WU", "Mana value: 0–3"]);
 }
+
+#[test]
+fn filters_by_flagged() {
+    let flagged = Card::from_toml("name = \"A\"\nflag = \"Too strong?\"").unwrap();
+    let bare = Card::from_toml("name = \"B\"\nflag = true").unwrap();
+    let plain = Card::from_toml("name = \"C\"").unwrap();
+    let filter = CardFilter { flagged: true, ..Default::default() };
+    let shown: Vec<&str> = [&flagged, &bare, &plain]
+        .into_iter()
+        .filter(|card| filter.matches(card, Facts::default()))
+        .map(|card| card.name.as_str())
+        .collect();
+    assert_eq!(shown, ["A", "B"]);
+    assert_eq!(filter.active_groups(), ["Review: flagged"]);
+    assert!(CardFilter::default().matches(&plain, Facts::default()));
+    // Kept for the set like the other parts.
+    let text = toml::to_string(&filter).unwrap();
+    assert_eq!(text.trim(), "flagged = true");
+    assert_eq!(toml::from_str::<CardFilter>(&text).unwrap(), filter);
+}

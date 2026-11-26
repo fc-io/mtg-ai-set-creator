@@ -98,6 +98,16 @@ pub struct Card {
     /// `.md`: `["characters/keiga"]` (`crate::lore`). A single string works too.
     #[serde(default, skip_serializing_if = "Vec::is_empty", deserialize_with = "one_or_many")]
     pub lore: Vec<String>,
+    /// Flagged for review, with what to look at: `flag = "Too strong at
+    /// 3 mana?"`, or `flag = true` without a note (`Some("")` here).
+    /// The whole card's, never a face's ([`crate::flags`]).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::flags::de",
+        serialize_with = "crate::flags::ser"
+    )]
+    pub flag: Option<String>,
     /// The version of each per-card template part override shown
     /// (`[parts] landsymbol = 2`); a part left out shows its lowest
     /// version (`card_parts`, `docs/templates.md`).

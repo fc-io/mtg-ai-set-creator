@@ -258,6 +258,20 @@ impl History {
         Ok(out.lines().filter_map(parse_entry).collect())
     }
 
+    /// How many commits changed `file` (relative to the set): its versions,
+    /// for the History tab's label. One `git rev-list --count`.
+    pub fn file_count(&self, file: &str) -> anyhow::Result<usize> {
+        let out = self.log_output(&["rev-list", "--count", "HEAD", "--", file])?;
+        Ok(out.trim().parse().unwrap_or(0))
+    }
+
+    /// The files of `files` (relative to the set) that changed since the
+    /// last commit: not yet a version.
+    pub fn uncommitted(&self, files: &[String]) -> anyhow::Result<std::collections::HashSet<String>> {
+        let changed = self.changed_files()?;
+        Ok(files.iter().filter(|file| changed.contains(file)).cloned().collect())
+    }
+
     /// The set's commits, newest first (`limit` after the newest `skip`),
     /// each with the files it changed.
     pub fn log(&self, skip: usize, limit: usize) -> anyhow::Result<Vec<Commit>> {
@@ -346,6 +360,16 @@ mod tests {
 
         let log = history.file_log("cards/a.toml", 0, 20).unwrap();
         assert_eq!(log.len(), 2);
+        // The History tab's count, and what isn't a version yet.
+        assert_eq!(history.file_count("cards/a.toml").unwrap(), 2);
+        assert_eq!(history.file_count("cards/b.toml").unwrap(), 1);
+        assert_eq!(history.file_count("cards/none.toml").unwrap(), 0);
+        std::fs::write(root.join("cards/b.toml"), "name = \"B2\"\n").unwrap();
+        let files = ["cards/a.toml".to_string(), "cards/b.toml".to_string()];
+        assert_eq!(history.uncommitted(&files).unwrap(), ["cards/b.toml".to_string()].into());
+        history.commit("Edit b").unwrap().unwrap();
+        assert!(history.uncommitted(&files).unwrap().is_empty());
+        assert_eq!(history.file_count("cards/b.toml").unwrap(), 2);
         assert_eq!(log[0].message, "Edit cards/a.toml, cards/b.toml");
         assert_eq!(log[1].id, first);
         assert_eq!(history.file_at(&first, "cards/a.toml").unwrap().unwrap(), b"name = \"A\"\n");
@@ -408,6 +432,7 @@ mod tests {
         history.commit("Restore set.toml").unwrap().unwrap();
         let log = history.file_log("set.toml", 0, 10).unwrap();
         assert_eq!(log.len(), 4, "the older versions stay");
+        assert_eq!(history.file_count("set.toml").unwrap(), 4);
         assert_eq!(log[0].message, "Restore set.toml");
         assert_eq!(history.file_at(&log[0].id, "set.toml").unwrap().unwrap(), b"rules = \"Flying\"\n");
     }

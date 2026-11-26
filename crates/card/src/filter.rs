@@ -1,8 +1,10 @@
 //! The card filter every card view shares (the file tree, the set
-//! overview, Go to): colour, rarity, type, mana value, lints and art, kept
+//! overview, Go to): colour, rarity, type, mana value, lints, art and flags, kept
 //! per set in `.mtg/session.toml`, plus the search box's text (never
 //! kept). Each part left at its default lets
 //! every card through; parts are AND-ed, the choices within a part OR-ed.
+//!
+//! Flagged keeps the cards flagged for review ([`crate::flags`]).
 //!
 //! Colours: the WUBRG toggles match by the mana cost's colours, either
 //! *including* (the card has any of the chosen colours) or *exactly* (its
@@ -127,6 +129,9 @@ pub struct CardFilter {
     pub lints: LintFilter,
     #[serde(skip_serializing_if = "is_default")]
     pub art: ArtFilter,
+    /// Only cards flagged for review ([`Card::is_flagged`]).
+    #[serde(skip_serializing_if = "is_default")]
+    pub flagged: bool,
     /// The search box's words, matched in name, type line and rules
     /// text; set by the workspace, never kept.
     #[serde(skip)]
@@ -220,6 +225,9 @@ impl CardFilter {
             ArtFilter::Has => groups.push("Art: has art".into()),
             ArtFilter::Missing => groups.push("Art: missing".into()),
         }
+        if self.flagged {
+            groups.push("Review: flagged".into());
+        }
         groups
     }
 
@@ -239,6 +247,7 @@ impl CardFilter {
                 ArtFilter::Has => !facts.needs_art,
                 ArtFilter::Missing => facts.needs_art,
             }
+            && (!self.flagged || card.is_flagged())
             && self.matches_text(card)
     }
 
