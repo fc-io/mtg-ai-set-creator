@@ -694,12 +694,16 @@ impl Workspace {
         let mut lore_opened = false;
         for action in actions {
             match action {
-                AgentAction::CreateCard(card) => {
+                AgentAction::CreateCard { card, art } => {
                     crate::agent::actions::draw_placeholder_art(&root, &card);
                     let path = files::create_card(&root, &card)?;
                     self.refresh_entries_from(cx);
                     self.open_path(path.clone(), window, cx);
-                    applied.push(Applied::new("Created", path));
+                    applied.push(Applied::new("Created", path.clone()));
+                    // Its art, on the file it was written to.
+                    for n in art {
+                        applied.push(self.generate_agent_art(&path, n, window, cx)?);
+                    }
                 }
                 AgentAction::UpdateCard { path, text } => {
                     let open = self.card_tab_for(&path, cx);
@@ -728,12 +732,7 @@ impl Workspace {
                     applied.push(Applied::new("Opened", path));
                 }
                 AgentAction::GenerateArt { path, n } => {
-                    self.generate_art(&path, n, window, cx)?;
-                    self.open_path(path.clone(), window, cx);
-                    let mut chip = Applied::new("Generating art for", path);
-                    chip.changes =
-                        vec![format!("{n} image{} with {}", if n == 1 { "" } else { "s" }, self.art_backend.name())];
-                    applied.push(chip);
+                    applied.push(self.generate_agent_art(&path, n, window, cx)?);
                 }
             }
         }
@@ -744,6 +743,22 @@ impl Workspace {
         }
         cx.notify();
         Ok(applied)
+    }
+
+    /// Starts the agent's request for `n` versions of the art of the card
+    /// at `path`, opens the card and returns its chip.
+    fn generate_agent_art(
+        &mut self,
+        path: &Path,
+        n: u32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> anyhow::Result<Applied> {
+        self.generate_art(path, n, window, cx)?;
+        self.open_path(path.to_path_buf(), window, cx);
+        let mut chip = Applied::new("Generating art for", path.to_path_buf());
+        chip.changes = vec![format!("{n} image{} with {}", if n == 1 { "" } else { "s" }, self.art_backend.name())];
+        Ok(chip)
     }
 
     fn open_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {

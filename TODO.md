@@ -6,6 +6,11 @@ note what's left of it.
 
 ## Now
 
+- Agent art for cards it creates in the same answer: built
+  (`docs/agent.md`, "The protocol"; `docs/art.md`). A `generate_art`
+  naming a `create_card`'s file goes with the new card (on its review
+  item) and starts on the file written. Fredrik to try with Codex.
+
 - Flags for review, the History tab's count and lint freshness: built
   (`docs/features.md`, "Flags for review"; `docs/card-format.md`,
   "Flags"). A card's `flag = "note"` (or `true`), set from Card ▸ Flag for

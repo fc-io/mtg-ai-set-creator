@@ -36,7 +36,7 @@ actions wait in a review list under the answer (`agent/review.rs`,
   values up to about 220 characters;
 - a new card: all its fields;
 - art: "✦ Generate n art images" (on its own item, or on the card's
-  update when the answer changes it too);
+  update or new card when the answer changes or creates it too);
 - a lore page (¶, made or rewritten): its title and changed lines, `+ line`
   / `− line`, the first eight ([lore.md](lore.md#the-agent-and-lore)).
 - a print action (▤): what it does in a few lines ("New boosters: Draft
@@ -48,7 +48,8 @@ actions wait in a review list under the answer (`agent/review.rs`,
 Each item has **Accept** and **Reject**; with more than one pending,
 **✓ Accept all** and **✕ Reject all** head the list and end it too, so a
 long list needn't be scrolled back up. Accepting writes the
-card's changes as answers always were written: the chip, a commit in the
+card's changes as answers always were written (a new card, then its art
+on the file it was written to; rejecting it drops its art): the chip, a commit in the
 set's history (one per accept, or one for Accept all) and "↶ Undo this
 reply", which undoes everything accepted from that answer and rejects
 what is still pending. An update is written as the answer made it, over
@@ -281,7 +282,8 @@ Every LLM backend shares two modules, so they behave the same:
 
   `parse_reply` turns the block into `AgentAction`s, and checks each one
   first: file names must be plain names of existing files in `card/` (an
-  answer can't write anywhere else), and every card's TOML must parse with
+  answer can't write anywhere else; `generate_art` may also name a card
+  the answer creates), and every card's TOML must parse with
   the `card` crate. An action that fails is reported in the chat as an error
   and nothing is written for it; the others still apply. An action `type`
   the app doesn't have is named ("The agent asked for an action the app
@@ -328,13 +330,20 @@ request lists every style's id and one line and the set's default, so
 the agent sets `art_style` on cards with `set_fields`
 ([art-styles.md](art-styles.md#the-agent)).
 
-`generate_art` asks the art backend for 1 to 4 new versions of an
-existing card's art (at most 8 images per reply, `MAX_ART_IMAGES`); see
-`docs/art.md`.
+`generate_art` asks the art backend for 1 to 4 new versions of a card's
+art (at most 8 images per reply, `MAX_ART_IMAGES`, counting art for new
+cards); see `docs/art.md`. It may name a card a `create_card` of the same
+answer makes, before or after it: by the create's `filename`, or the
+file the app names the card after (`<slug of its name>.toml`); an
+existing file of that name wins. That art goes with the new card
+(`AgentAction::CreateCard`'s `art`, in the review list on the card's
+item) and starts once the card is written, on the file it got. Art for a
+file that neither exists nor is created is an error ("There is no card
+file …").
 
 The workspace then carries the actions out (`Workspace::apply_agent_actions`):
 new cards are written with `card::project::create_card` (a free file name
-after the card's name), updates go through the open tab if there is one (so
+after the card's name) and then get their art, updates go through the open tab if there is one (so
 autosave, undo and the watcher behave as for typing) or straight to the
 file, and both open the card.
 

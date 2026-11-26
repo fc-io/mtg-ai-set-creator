@@ -78,8 +78,10 @@ impl AgentContext {
 /// A change to the project an answer asks for.
 #[derive(Clone, Debug, PartialEq)]
 pub enum AgentAction {
-    /// Write `card` to a new file in `card/` and open it.
-    CreateCard(Card),
+    /// Write `card` to a new file in `card/` and open it, then generate
+    /// its art: a job of `n` versions per `n` in `art` (the answer's
+    /// `generate_art`s for the card it creates).
+    CreateCard { card: Card, art: Vec<u32> },
     /// Replace the card file at `path` with `text` (the tab follows).
     UpdateCard { path: PathBuf, text: String },
     /// Open `path` in a tab, or show its tab.

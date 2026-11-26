@@ -10,7 +10,7 @@ use gpui_kit::{App, AppContext as _, Entity, FocusHandle, TestAppContext, Visual
 use super::pane::PaneId;
 use super::session::Session;
 use super::{TabItem, Workspace};
-use crate::agent::AgentBackend;
+use crate::agent::{AgentAction, AgentBackend};
 use crate::set_overview::CardAction;
 
 /// A set with a card for each name, the workspace on it in a window
@@ -123,6 +123,27 @@ fn open_in_new_tab_keeps_the_active_tab_and_its_focus(cx: &mut TestAppContext) {
     workspace.update_in(cx, |this, window, cx| this.activate(0, window, cx));
     act(&workspace, CardAction::Open, "beta", cx);
     assert_eq!(layout(&workspace, cx), (vec![strings(&["overview", "beta", "alpha"])], 0, 1));
+}
+
+#[gpui_kit::test]
+fn a_new_cards_art_is_drawn_for_the_file_it_was_written_to(cx: &mut TestAppContext) {
+    let (workspace, cx, _dir) = workspace(&["alpha"], cx);
+    // There is an alpha.toml: the new card is written to alpha_2.toml.
+    let new = card::Card::from_toml("name = \"alpha\"\ntype_line = \"Creature\"\n").unwrap();
+    let applied = workspace
+        .update_in(cx, |this, window, cx| {
+            this.apply_agent_actions(vec![AgentAction::CreateCard { card: new, art: vec![2] }], window, cx)
+        })
+        .unwrap();
+    let path = card(&workspace, "alpha_2", cx);
+    let chips: Vec<_> = applied.iter().map(|chip| (chip.verb, chip.path.clone())).collect();
+    assert_eq!(chips, [("Created", path.clone()), ("Generating art for", path.clone())]);
+    let jobs = workspace.read_with(cx, |this, _| {
+        this.art_jobs.iter().map(|job| (job.card.clone(), job.targets.len())).collect::<Vec<_>>()
+    });
+    // The versions arrive as for any card's (the job's end isn't waited
+    // for: the placeholder backend waits on a thread of its own).
+    assert_eq!(jobs, [(path, 2)]);
 }
 
 #[gpui_kit::test]

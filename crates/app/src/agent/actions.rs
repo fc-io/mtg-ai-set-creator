@@ -5,8 +5,10 @@
 //! card crate.
 //! What doesn't pass becomes an error in the reply, not a write, and a
 //! reply writes at most [`MAX_WRITES`] cards and asks for at most
-//! [`MAX_ART_IMAGES`] images.
+//! [`MAX_ART_IMAGES`] images. Art asked for a card the reply creates goes
+//! with that card's [`AgentAction::CreateCard`] ([`new_card_art`]).
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, anyhow, bail};
@@ -67,7 +69,11 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
     let mut edits = Edits::new();
     let mut desk: Option<super::print::Desk> = None;
     let mut notes: Vec<String> = Vec::new();
-    for action in &actions {
+    let new_art = new_card_art(context, &actions);
+    // The reply's CreateCard for each create_card made: index → index.
+    let mut made: BTreeMap<usize, usize> = BTreeMap::new();
+    for ix in reading_order(actions.len(), &new_art) {
+        let action = &actions[ix];
         let kind = action.get("type").and_then(Value::as_str).unwrap_or_default();
         if super::print::TYPES.contains(&kind) {
             if kind != "check" {
@@ -87,6 +93,26 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
                 Ok(super::print::Outcome::Change(change)) => reply.actions.push(AgentAction::PrintFiles(change)),
                 Ok(super::print::Outcome::Note(note)) => notes.push(note),
                 Err(err) => reply.errors.push(format!("{err:#}")),
+            }
+            continue;
+        }
+        if let Some(create) = new_art.get(&ix) {
+            let filename = action.get("filename").and_then(Value::as_str).unwrap_or_default();
+            let n = match art_count(action, filename) {
+                Ok(n) => n,
+                Err(err) => {
+                    reply.errors.push(format!("{err:#}"));
+                    continue;
+                }
+            };
+            let Some(&at) = made.get(create) else {
+                reply.errors.push(format!("generate_art {filename}: its new card wasn't made, so neither is its art"));
+                continue;
+            };
+            if take_images(&mut images, n, &mut reply.errors)
+                && let AgentAction::CreateCard { art, .. } = &mut reply.actions[at]
+            {
+                art.push(n);
             }
             continue;
         }
@@ -117,7 +143,7 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
                     }
                 }
                 match &action {
-                    AgentAction::CreateCard(_) | AgentAction::UpdateCard { .. } => {
+                    AgentAction::CreateCard { .. } | AgentAction::UpdateCard { .. } => {
                         writes += 1;
                         if writes > MAX_WRITES {
                             if writes == MAX_WRITES + 1 {
@@ -129,13 +155,9 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
                         }
                     }
                     AgentAction::GenerateArt { n, .. } => {
-                        if images + n > MAX_ART_IMAGES {
-                            reply.errors.push(format!(
-                                "The agent asked for more than {MAX_ART_IMAGES} images in one reply; the rest weren't made"
-                            ));
+                        if !take_images(&mut images, *n, &mut reply.errors) {
                             continue;
                         }
-                        images += n;
                     }
                     AgentAction::WriteLore { .. } => {
                         lore_writes += 1;
@@ -151,6 +173,9 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
                     }
                     AgentAction::Open(_) | AgentAction::PrintFiles(_) => {}
                 }
+                if matches!(action, AgentAction::CreateCard { .. }) {
+                    made.insert(ix, reply.actions.len());
+                }
                 reply.actions.push(action);
             }
             Ok(None) => {}
@@ -165,6 +190,65 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
         reply.text.push_str(&note);
     }
     reply
+}
+
+/// Counts `n` more images against a reply's [`MAX_ART_IMAGES`]: false,
+/// with an error, when they would be too many.
+fn take_images(images: &mut u32, n: u32, errors: &mut Vec<String>) -> bool {
+    if *images + n > MAX_ART_IMAGES {
+        errors
+            .push(format!("The agent asked for more than {MAX_ART_IMAGES} images in one reply; the rest weren't made"));
+        return false;
+    }
+    *images += n;
+    true
+}
+
+/// Each `generate_art` in `actions` that names no existing card file but
+/// a card a `create_card` of them makes, before or after it (by the
+/// create's `filename`, or the file the app names the card after,
+/// `<slug of its name>.toml`), with that create's index.
+fn new_card_art(context: &AgentContext, actions: &[Value]) -> BTreeMap<usize, usize> {
+    let field = |action: &Value, key: &str| action.get(key).and_then(Value::as_str).unwrap_or_default().to_string();
+    let creates: Vec<(usize, Vec<String>)> = actions
+        .iter()
+        .enumerate()
+        .filter(|(_, action)| field(action, "type") == "create_card")
+        .map(|(ix, action)| {
+            let mut files: Vec<String> = card_file_name(&field(action, "filename")).into_iter().collect();
+            let name = Card::from_toml(&field(action, "toml")).map(|card| card.name).unwrap_or_default();
+            if !name.trim().is_empty() {
+                files.push(format!("{}.toml", project::slug(&name)));
+            }
+            (ix, files)
+        })
+        .collect();
+    actions
+        .iter()
+        .enumerate()
+        .filter(|(_, action)| field(action, "type") == "generate_art")
+        .filter_map(|(ix, action)| {
+            let filename = field(action, "filename");
+            if card_path(context, &filename).is_ok() {
+                return None;
+            }
+            let file = card_file_name(&filename).ok()?;
+            let (create, _) =
+                creates.iter().find(|(_, files)| files.iter().any(|new| new.eq_ignore_ascii_case(&file)))?;
+            Some((ix, *create))
+        })
+        .collect()
+}
+
+/// The order to read `len` actions in: as given, except that art for a
+/// new card (`new_art`) comes just after its card's create_card.
+fn reading_order(len: usize, new_art: &BTreeMap<usize, usize>) -> Vec<usize> {
+    let mut order = Vec::with_capacity(len);
+    for ix in (0..len).filter(|ix| !new_art.contains_key(ix)) {
+        order.push(ix);
+        order.extend(new_art.iter().filter(|(_, create)| **create == ix).map(|(art, _)| *art));
+    }
+    order
 }
 
 /// The JSON value in the last ```actions block, if there is one, or the
@@ -201,7 +285,7 @@ fn parse_action(context: &AgentContext, edits: &Edits, action: &Value) -> anyhow
                 bail!("The new card {filename} has no name");
             }
             add_placeholder_art(&context.root, &mut card);
-            Ok(Some(AgentAction::CreateCard(card)))
+            Ok(Some(AgentAction::CreateCard { card, art: Vec::new() }))
         }
         "update_card" => {
             let path = card_path(context, filename)?;
@@ -287,15 +371,20 @@ fn parse_action(context: &AgentContext, edits: &Edits, action: &Value) -> anyhow
         "create_art_style" => super::art_style::parse_action(context, action),
         "generate_art" => {
             let path = card_path(context, filename)?;
-            let n = action.get("n").and_then(Value::as_u64).unwrap_or(1);
-            if n == 0 || n > MAX_ART_PER_CARD as u64 {
-                bail!("generate_art {filename}: n must be 1 to {MAX_ART_PER_CARD}");
-            }
-            Ok(Some(AgentAction::GenerateArt { path, n: n as u32 }))
+            Ok(Some(AgentAction::GenerateArt { path, n: art_count(action, filename)? }))
         }
         "" => bail!("The agent asked for an action without a type"),
         other => bail!("The agent asked for an action the app doesn't have: {other}"),
     }
+}
+
+/// A generate_art's `n`: 1 (the default) to [`MAX_ART_PER_CARD`].
+fn art_count(action: &Value, filename: &str) -> anyhow::Result<u32> {
+    let n = action.get("n").and_then(Value::as_u64).unwrap_or(1);
+    if n == 0 || n > MAX_ART_PER_CARD as u64 {
+        bail!("generate_art {filename}: n must be 1 to {MAX_ART_PER_CARD}");
+    }
+    Ok(n as u32)
 }
 
 /// The face an action's `face` names in the card file `text`: 1 (the
@@ -352,17 +441,23 @@ fn changed(context: &AgentContext, edits: &Edits, path: PathBuf, text: String) -
     (!same).then_some(AgentAction::UpdateCard { path, text })
 }
 
-/// The existing card file named `filename` in the card folder. Only plain
-/// names (or `card/<name>`, or the older `cards/<name>`) are allowed, so an
-/// answer can't write elsewhere.
-fn card_path(context: &AgentContext, filename: &str) -> anyhow::Result<PathBuf> {
+/// The file in the card folder `filename` names (`x`, `x.toml` and
+/// `card/x.toml` are all `x.toml`). Only plain names (or `card/<name>`, or
+/// the older `cards/<name>`) are allowed, so an answer can't write
+/// elsewhere.
+fn card_file_name(filename: &str) -> anyhow::Result<String> {
     let name = filename.trim();
     let name = folders::strip_cards_dir(name).unwrap_or(name);
     if name.is_empty() || name.contains(['/', '\\']) || name.starts_with('.') {
         bail!("“{filename}” isn't a card file name");
     }
-    let name = if name.ends_with(".toml") { name.to_string() } else { format!("{name}.toml") };
-    let path = folders::cards_dir(&context.root).join(name);
+    Ok(if name.ends_with(".toml") { name.to_string() } else { format!("{name}.toml") })
+}
+
+/// The existing card file named `filename` in the card folder
+/// ([`card_file_name`]).
+fn card_path(context: &AgentContext, filename: &str) -> anyhow::Result<PathBuf> {
+    let path = folders::cards_dir(&context.root).join(card_file_name(filename)?);
     if !path.exists() {
         bail!("There is no card file {filename}");
     }
@@ -498,7 +593,8 @@ mod tests {
         // The two changes to ember_hound.toml are one update (`cards/`, the
         // older folder name, is the same folder).
         assert_eq!(reply.actions.len(), 2);
-        let AgentAction::CreateCard(card) = &reply.actions[0] else { panic!() };
+        let AgentAction::CreateCard { card, art } = &reply.actions[0] else { panic!() };
+        assert!(art.is_empty());
         assert_eq!(card.name, "Sky Kite");
         assert_eq!(card.art.as_deref(), Some("card art/sky_kite.png"));
         assert!(!dir.path().join("card art/sky_kite.png").exists(), "drawn when written");
@@ -556,10 +652,72 @@ mod tests {
             creates.join(",")
         );
         let reply = parse_reply(&context, &answer);
-        let created = reply.actions.iter().filter(|a| matches!(a, AgentAction::CreateCard(_))).count();
+        let created = reply.actions.iter().filter(|a| matches!(a, AgentAction::CreateCard { .. })).count();
         let art = reply.actions.iter().filter(|a| matches!(a, AgentAction::GenerateArt { .. })).count();
         assert_eq!((created, art), (MAX_WRITES, 2));
         assert_eq!(reply.errors.len(), 3, "{:?}", reply.errors);
+    }
+
+    const KITE: &str = r#""name = \"Sky Kite\"\nmana_cost = \"{U}\"""#;
+
+    #[test]
+    fn art_for_a_card_the_reply_creates_goes_with_it() {
+        let (_dir, context) = project();
+        // Named as the create's file, after it; or as the app will name
+        // the card's file, before it.
+        for (art, create_first) in [
+            (r#"{"type": "generate_art", "filename": "kite.toml", "n": 2}"#, true),
+            (r#"{"type": "generate_art", "filename": "card/sky_kite", "n": 2}"#, false),
+        ] {
+            let create = format!(r#"{{"type": "create_card", "filename": "kite.toml", "toml": {KITE}}}"#);
+            let open = r#"{"type": "open", "filename": "ember_hound"}"#;
+            let list = match create_first {
+                true => [create.as_str(), art, open].join(", "),
+                false => [art, open, create.as_str()].join(", "),
+            };
+            let reply = parse_reply(&context, &format!("```actions\n[{list}]\n```"));
+            assert!(reply.errors.is_empty(), "{art}: {:?}", reply.errors);
+            let created: Vec<_> = reply
+                .actions
+                .iter()
+                .filter_map(|action| match action {
+                    AgentAction::CreateCard { card, art } => Some((card.name.as_str(), art.clone())),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(created, [("Sky Kite", vec![2])], "{art}");
+            assert!(!reply.actions.iter().any(|action| matches!(action, AgentAction::GenerateArt { .. })));
+        }
+    }
+
+    #[test]
+    fn art_for_no_card_is_an_error_and_new_card_art_counts() {
+        let (_dir, context) = project();
+        let answer = format!(
+            r#"```actions
+[{{"type": "generate_art", "filename": "ember_hound", "n": 4}},
+ {{"type": "create_card", "filename": "sky_kite.toml", "toml": {KITE}}},
+ {{"type": "generate_art", "filename": "nobody.toml"}},
+ {{"type": "generate_art", "filename": "sky_kite", "n": 5}},
+ {{"type": "generate_art", "filename": "sky_kite", "n": 4}},
+ {{"type": "generate_art", "filename": "sky_kite", "n": 1}},
+ {{"type": "create_card", "filename": "broken.toml", "toml": "name = "}},
+ {{"type": "generate_art", "filename": "broken"}}]
+```"#
+        );
+        let reply = parse_reply(&context, &answer);
+        // A new card's art is read just after its card.
+        let [AgentAction::GenerateArt { n: 4, .. }, AgentAction::CreateCard { art, .. }] = reply.actions.as_slice()
+        else {
+            panic!("{reply:?}")
+        };
+        assert_eq!(art, &[4], "8 images in all");
+        assert_eq!(reply.errors.len(), 5, "{:?}", reply.errors);
+        assert_eq!(reply.errors[0], "generate_art sky_kite: n must be 1 to 4");
+        assert!(reply.errors[1].starts_with("The agent asked for more than 8 images"), "{:?}", reply.errors);
+        assert_eq!(reply.errors[2], "There is no card file nobody.toml");
+        assert!(reply.errors[3].starts_with("The new card broken.toml isn't valid TOML"), "{:?}", reply.errors);
+        assert_eq!(reply.errors[4], "generate_art broken: its new card wasn't made, so neither is its art");
     }
 
     #[test]

@@ -50,7 +50,7 @@ const HELP: &str = "I'm a stub agent (no LLM yet). Try:\n\
 • add flying / rename it to Storm Hound / rarity mythic\n\
 • flavor: The hound never sleeps. (back flavor: … for a back face)\n\
 • list cards / open shivan / review this card\n\
-• generate art / generate 3 arts (for the open card)\n\
+• generate art / generate 3 arts (for the open card), or “… with art” on a new card\n\
 • create print runs for 24 draft boosters / make a sealed event for 8 players\n\
 • add a 4x proxies run / regenerate draft-night / check draft-night\n\
 • several at once, separated by ; (set power to 5; create a …)\n\
@@ -322,12 +322,21 @@ fn create(context: &AgentContext, message: &str) -> AgentReply {
     let target = context.root.join(&art_path);
     let art_note = if target.exists() { String::new() } else { format!(" with placeholder art in `{art_path}`") };
     card.art = Some(art_path);
+    // "… with art": one generated version too.
+    let art = match lower.contains("with art") || lower.contains("and art") {
+        true => vec![1],
+        false => Vec::new(),
+    };
+    let art_note = match art.is_empty() {
+        true => art_note,
+        false => format!("{art_note}, and generating its art"),
+    };
     let summary = format!(
         "Created **{name}** ({}, {}){art_note}. It's open in a new tab; edit the TOML or ask me to change it.",
         card.type_line.clone().unwrap_or_default(),
         card.mana_cost.clone().unwrap_or_else(|| "no cost".into()),
     );
-    AgentReply { text: summary, actions: vec![AgentAction::CreateCard(card)], ..Default::default() }
+    AgentReply { text: summary, actions: vec![AgentAction::CreateCard { card, art }], ..Default::default() }
 }
 
 fn list(context: &AgentContext) -> AgentReply {
@@ -613,9 +622,10 @@ mod tests {
     fn creates_a_card_from_a_sentence() {
         let dir = tempfile::tempdir().unwrap();
         let reply = answer(&context(dir.path()), "Create a red creature named ember hound with haste, 3/2");
-        let [AgentAction::CreateCard(card)] = reply.actions.as_slice() else {
+        let [AgentAction::CreateCard { card, art }] = reply.actions.as_slice() else {
             panic!("{reply:?}");
         };
+        assert!(art.is_empty());
         assert_eq!(card.name, "Ember Hound");
         assert_eq!(card.frame(), Frame::Red);
         assert_eq!(card.power.as_deref(), Some("3"));
@@ -623,6 +633,12 @@ mod tests {
         assert_eq!(card.rules_text.as_deref(), Some("Haste"));
         assert_eq!(card.type_line.as_deref(), Some("Creature — Hound"));
         assert_eq!(card.art.as_deref(), Some("card art/ember_hound.png"));
+        // "… with art" asks for a version of its art too.
+        let reply = answer(&context(dir.path()), "Create a blue creature named Sky Kite with flying and art");
+        let [AgentAction::CreateCard { card, art }] = reply.actions.as_slice() else {
+            panic!("{reply:?}");
+        };
+        assert_eq!((card.name.as_str(), art.as_slice()), ("Sky Kite", &[1][..]));
     }
 
     #[test]

@@ -1,9 +1,10 @@
 //! The review list: an answer's changes to cards held back for the user to
 //! accept or reject per card, instead of written at once (Settings ▸
 //! Agent ▸ Agent changes). [`split`] groups an answer's actions by card
-//! (an update and an art request on the same card are one item) and works
-//! out each item's field diff; accepting an item hands its actions to the
-//! workspace, which writes them as an answer's actions always are.
+//! (an update and an art request on the same card are one item, and so are
+//! a new card and its art) and works out each item's field diff; accepting
+//! an item hands its actions to the workspace, which writes them as an
+//! answer's actions always are.
 //! "Open" actions aren't held back.
 //!
 //! Items are stored with the chat ([`super::threads`]), paths relative to
@@ -84,6 +85,8 @@ pub enum ReviewAction {
         file: String,
         text: String,
     },
+    /// `n` images for the card at `file`; `file` is "" in a new card's
+    /// item: they are for the card it writes, after the `Create`.
     Art {
         file: String,
         n: u32,
@@ -129,28 +132,44 @@ impl ReviewItem {
         self.status == ReviewStatus::Pending
     }
 
-    /// The item's actions for the workspace, paths under `root`.
+    /// The item's actions for the workspace, paths under `root`; a new
+    /// card's art goes with its [`AgentAction::CreateCard`].
     pub fn agent_actions(&self, root: &Path) -> Vec<AgentAction> {
-        self.actions
-            .iter()
-            .filter_map(|action| match action {
-                ReviewAction::Create { toml } => card::Card::from_toml(toml).ok().map(AgentAction::CreateCard),
-                ReviewAction::Update { file, text } => {
-                    Some(AgentAction::UpdateCard { path: root.join(file), text: text.clone() })
+        let mut out: Vec<AgentAction> = Vec::new();
+        for action in &self.actions {
+            if let ReviewAction::Art { file, n } = action
+                && file.is_empty()
+            {
+                if let Some(AgentAction::CreateCard { art, .. }) = out.last_mut() {
+                    art.push(*n);
                 }
-                ReviewAction::Art { file, n } => Some(AgentAction::GenerateArt { path: root.join(file), n: *n }),
-                ReviewAction::Lore { file, text } => {
-                    Some(AgentAction::WriteLore { path: root.join(file), text: text.clone() })
-                }
-                ReviewAction::Print { title, summary, writes } => {
-                    Some(AgentAction::PrintFiles(super::print::PrintChange {
-                        title: title.clone(),
-                        summary: summary.clone(),
-                        writes: writes.iter().map(|w| (root.join(&w.file), w.text.clone())).collect(),
-                    }))
-                }
-            })
-            .collect()
+                continue;
+            }
+            out.extend(Self::agent_action(action, root));
+        }
+        out
+    }
+
+    fn agent_action(action: &ReviewAction, root: &Path) -> Option<AgentAction> {
+        match action {
+            ReviewAction::Create { toml } => {
+                card::Card::from_toml(toml).ok().map(|card| AgentAction::CreateCard { card, art: Vec::new() })
+            }
+            ReviewAction::Update { file, text } => {
+                Some(AgentAction::UpdateCard { path: root.join(file), text: text.clone() })
+            }
+            ReviewAction::Art { file, n } => Some(AgentAction::GenerateArt { path: root.join(file), n: *n }),
+            ReviewAction::Lore { file, text } => {
+                Some(AgentAction::WriteLore { path: root.join(file), text: text.clone() })
+            }
+            ReviewAction::Print { title, summary, writes } => {
+                Some(AgentAction::PrintFiles(super::print::PrintChange {
+                    title: title.clone(),
+                    summary: summary.clone(),
+                    writes: writes.iter().map(|w| (root.join(&w.file), w.text.clone())).collect(),
+                }))
+            }
+        }
     }
 
     /// The print files the item writes, relative to the set.
@@ -228,13 +247,16 @@ pub fn split(
     for action in actions {
         match action {
             AgentAction::Open(_) => now.push(action),
-            AgentAction::CreateCard(card) => items.push(ReviewItem {
+            // Its art, after it, is for the file it will be written to.
+            AgentAction::CreateCard { card, art } => items.push(ReviewItem {
                 kind: ReviewKind::Create,
                 title: card.full_name(),
                 file: String::new(),
                 changes: card_fields(&card),
-                art: 0,
-                actions: vec![ReviewAction::Create { toml: card.to_toml() }],
+                art: art.iter().sum(),
+                actions: std::iter::once(ReviewAction::Create { toml: card.to_toml() })
+                    .chain(art.into_iter().map(|n| ReviewAction::Art { file: String::new(), n }))
+                    .collect(),
                 status: ReviewStatus::Pending,
             }),
             AgentAction::UpdateCard { path, text } => {
@@ -403,11 +425,16 @@ mod tests {
                     std::fs::write(&path, text).unwrap();
                     done.push(format!("updated {}", path.file_name().unwrap().to_string_lossy()));
                 }
-                AgentAction::CreateCard(card) => {
-                    card::project::create_card(root, &card).unwrap();
+                // Its art starts on the file written.
+                AgentAction::CreateCard { card, art } => {
+                    let path = card::project::create_card(root, &card).unwrap();
                     done.push(format!("created {}", card.name));
+                    let file = path.file_name().unwrap().to_string_lossy();
+                    done.extend(art.iter().map(|n| format!("art {n} for {file}")));
                 }
-                AgentAction::GenerateArt { n, .. } => done.push(format!("art {n}")),
+                AgentAction::GenerateArt { path, n } => {
+                    done.push(format!("art {n} for {}", path.file_name().unwrap().to_string_lossy()))
+                }
                 AgentAction::Open(_) => done.push("open".into()),
                 AgentAction::WriteLore { path, .. } => done.push(format!("lore {}", path.display())),
                 AgentAction::PrintFiles(change) => done.push(change.title),
@@ -436,7 +463,7 @@ mod tests {
             AgentAction::UpdateCard { path: angel.clone(), text: ANGEL.replace("power = \"4\"", "power = \"5\"") },
             AgentAction::GenerateArt { path: angel.clone(), n: 2 },
             AgentAction::Open(angel.clone()),
-            AgentAction::CreateCard(new_card),
+            AgentAction::CreateCard { card: new_card, art: Vec::new() },
         ];
         let (now, items) = split(actions, root, |path| std::fs::read_to_string(path).unwrap_or_default());
         assert_eq!(now, vec![AgentAction::Open(angel)]);
@@ -498,6 +525,62 @@ mod tests {
         let (_, mut items) = split(actions(), root, |path| std::fs::read_to_string(path).unwrap_or_default());
         assert!(decide(&mut items, root, |_| false, true).is_empty());
         assert!(items.iter().all(|item| item.status == ReviewStatus::Rejected));
+    }
+
+    /// A new Serra Angel (the set has one: it gets `serra_angel_2.toml`)
+    /// with art asked for it twice, and art for Wind Drake.
+    fn new_card_with_art(root: &Path) -> Vec<ReviewItem> {
+        let actions = vec![
+            AgentAction::CreateCard { card: card::Card::from_toml(ANGEL).unwrap(), art: vec![2, 1] },
+            AgentAction::GenerateArt { path: root.join("card/wind_drake.toml"), n: 1 },
+        ];
+        split(actions, root, |path| std::fs::read_to_string(path).unwrap_or_default()).1
+    }
+
+    #[test]
+    fn a_new_cards_art_is_on_its_item() {
+        let dir = set();
+        let items = new_card_with_art(dir.path());
+        assert_eq!(items.len(), 2);
+        assert_eq!((items[0].kind, items[0].art, items[0].file.as_str()), (ReviewKind::Create, 3, ""));
+        assert_eq!(
+            items[0].actions[1..],
+            [ReviewAction::Art { file: String::new(), n: 2 }, ReviewAction::Art { file: String::new(), n: 1 }]
+        );
+        assert!(matches!(items[0].actions[0], ReviewAction::Create { .. }));
+        assert_eq!((items[1].kind, items[1].art), (ReviewKind::Art, 1));
+        let json = serde_json::to_string(&items).unwrap();
+        assert_eq!(serde_json::from_str::<Vec<ReviewItem>>(&json).unwrap(), items);
+    }
+
+    #[test]
+    fn accepting_a_new_card_starts_its_art_on_the_file_written() {
+        let dir = set();
+        let root = dir.path();
+        let mut items = new_card_with_art(root);
+        let accepted = decide(&mut items, root, |ix| ix == 0, false);
+        let [AgentAction::CreateCard { art, .. }] = accepted.as_slice() else { panic!("{accepted:?}") };
+        assert_eq!(art, &[2, 1]);
+        assert_eq!(
+            apply(root, accepted),
+            ["created Serra Angel", "art 2 for serra_angel_2.toml", "art 1 for serra_angel_2.toml"]
+        );
+        assert!(root.join("card/serra_angel_2.toml").exists());
+        assert_eq!(items[1].status, ReviewStatus::Pending);
+    }
+
+    #[test]
+    fn rejecting_a_new_card_drops_its_art() {
+        let dir = set();
+        let root = dir.path();
+        let mut items = new_card_with_art(root);
+        reject(&mut items, 0);
+        assert_eq!(apply(root, decide(&mut items, root, |_| true, true)), ["art 1 for wind_drake.toml"]);
+        // Reject all (and Undo, which rejects what is pending) too.
+        let mut items = new_card_with_art(root);
+        assert!(decide(&mut items, root, |_| false, true).is_empty());
+        assert!(items.iter().all(|item| item.status == ReviewStatus::Rejected));
+        assert!(!root.join("card/serra_angel_2.toml").exists());
     }
 
     #[test]

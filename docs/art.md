@@ -38,9 +38,12 @@ images, at most 8 per reply; `docs/agent.md`). Its chip says "Generating
 art for …" and the images arrive in the card's sidebar as above. The card
 sidebar's agent quick action "Art prompt + art" asks the agent to write an
 `art_prompt` and then generate one image. The stub agent understands
-"generate art" and "generate 3 arts" for the open card. An action can only
-name an existing card, so art for a card the same reply creates has to be
-asked for in the next message.
+"generate art" and "generate 3 arts" for the open card, and "… with art"
+when it creates one. The action may also name a card the same reply
+creates (by its `create_card` filename): the art waits with the new card
+(in the review list, on its item) and starts once the card is written,
+its placeholder art drawn first as for any new card
+([agent.md](agent.md#the-protocol)).
 
 ## Art for every card without art
 
