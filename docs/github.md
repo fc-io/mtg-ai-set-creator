@@ -45,6 +45,11 @@ is; **Resolve Changes…** while a merge waits for you.
   address). An empty one is filled; one that already holds this set is
   merged with it.
 
+Sharing adds a `README.md` to the set if it has none: what the set is and
+how to install the app, open the set from GitHub, work on it together and
+print it, with the repository's name and address filled in, so people you
+invite know what to do ([The README](#the-readme)).
+
 Then **Invite People…** (GitHub menu, or the dialog's button): type a GitHub
 username. GitHub emails them an invitation; the dialog lists who has
 access and who hasn't accepted yet (**Cancel** takes an invitation back).
@@ -199,6 +204,25 @@ outer one, so sharing it is refused; the dialog offers **Share a Copy…**:
 
 The original is left as it was, still in the recent sets; its later edits
 don't reach the copy.
+
+### The README
+
+The README a share writes is generated from one template,
+`crates/sync/src/readme.md` (`sync::readme`): the title "*Set name*
+(*CODE*)" from `set.toml`, then installing the app (the newest release's
+downloads, the same links as the app's own README; a test checks they
+match), opening it from GitHub (the repository's `owner/name`), the manual
+way (its clone address), working together, what's in the folder and
+printing. A new set that isn't shared has none.
+
+The generated part sits between `<!-- mtg-ai-set-creator:begin -->` and
+`<!-- mtg-ai-set-creator:end -->` (invisible on GitHub). Write what you
+like above or below them: every sync brings only that part up to date
+when the set's name or code or the repository changes (renaming the set
+updates the title on the next sync), and commits it like any edit. Delete
+the markers and the README is yours: the app leaves it alone. A deleted
+README stays deleted; **GitHub ▸ Update README** (also in the palette)
+writes one again, or brings the generated part up to date right away.
 
 ### Git
 

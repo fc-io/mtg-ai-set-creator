@@ -1,6 +1,7 @@
 //! Making a set shareable: its history moves from the app's own
 //! `.mtg/history.git` into a normal `<set>/.git` (every version kept),
 //! with a `.gitignore` for what isn't the set's (`.mtg/`, `export/`), a
+//! `README.md` if it has none ([`crate::readme`]), a
 //! remote (`origin`, the GitHub repository) and the person's name on
 //! commits; or a set cloned from GitHub. Either way the repository is
 //! marked `mtg.sync = true`, which makes the history commit there
@@ -134,6 +135,7 @@ pub fn share(root: &Path, history: &Mutex<History>, url: &str, identity: &Identi
     if !gitignore.exists() {
         std::fs::write(&gitignore, GITIGNORE)?;
     }
+    crate::readme::write_new(root, url).context("couldn't write the README")?;
     *guard = History::open(root)?;
     let changed = guard.changed_files()?;
     if !changed.is_empty() {

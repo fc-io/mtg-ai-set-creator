@@ -151,7 +151,14 @@ fn sync_inner(repo: &Repo, history: &Mutex<History>, auth: Option<&Auth>) -> any
     if repo.config("remote.origin.url").is_none() {
         bail!("this set isn't shared yet");
     }
-    commit_local(&*lock(history)?)?;
+    {
+        let guard = lock(history)?;
+        // The README's generated part follows the set's name and remote.
+        if let Err(err) = crate::readme::refresh(&repo.root) {
+            eprintln!("mtg-ai-set-creator: couldn't update {}: {err}", crate::readme::FILE);
+        }
+        commit_local(&guard)?;
+    }
     let mut pulled = Vec::new();
     for _attempt in 0..3 {
         let has_remote = fetch(repo, auth)?;

@@ -219,7 +219,8 @@ fn an_unreachable_remote_is_offline_or_failed_not_a_panic() {
     fredrik.repo.git(&["remote", "set-url", "origin", "/nonexistent/remote.git"]).unwrap();
     fredrik.write("b.txt", "b");
     assert!(matches!(fredrik.sync(), Outcome::Failed(_) | Outcome::Offline(_)));
-    assert_eq!(status(&fredrik.repo).outgoing, 1, "the edit is committed locally and waits");
+    // The README's block follows the new remote, so it changed too.
+    assert_eq!(status(&fredrik.repo).outgoing, 2, "the edits are committed locally and wait");
 }
 
 #[test]
