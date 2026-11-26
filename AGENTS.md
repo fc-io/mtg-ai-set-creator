@@ -141,6 +141,15 @@ TOML) are exempt.
   screenshots with the `screenshot` feature (`docs/development.md`,
   "Tests") and look at the PNGs.
 
+## Releases and CI minutes
+
+- Don't bump the version, push `v*` tags or start release builds unless
+  Fredrik asks for a release. Normal changes just land on `main`.
+- GitHub Actions minutes are limited (macOS counts 10×, Windows 2×). Don't
+  start the Linux/Windows/macOS platform check or releases on your own;
+  test locally, and only run CI when a platform-specific change really
+  needs it or Fredrik asks.
+
 ## Landing changes
 
 Commit straight to `main` in small, logical steps and push each one
