@@ -12,7 +12,7 @@
 use std::path::Path;
 
 use crate::Card;
-use crate::art_match::{self, ArtIndex};
+use crate::art_match::{self, ArtFolders, ArtIndex};
 use crate::face_edit;
 use crate::folders::{art_dir_name, strip_art_dir};
 use crate::project::slug;
@@ -75,9 +75,14 @@ fn art_matches_name(card: &Card, matched: &[ArtVersion]) -> bool {
 /// Every version of the card's art: the images in `card art/` matching its
 /// name; or, if its `art` names another file, that file's versions.
 pub fn card_versions(root: &Path, card: &Card) -> Vec<ArtVersion> {
-    let matched = matched_versions(&ArtIndex::cached(root), card);
+    card_versions_in(&ArtFolders::new(root), card)
+}
+
+/// [`card_versions`] with the folders read once for a pass over many cards.
+pub fn card_versions_in(art: &ArtFolders, card: &Card) -> Vec<ArtVersion> {
+    let matched = matched_versions(art.names(), card);
     match explicit_art(card) {
-        Some(art) if !art_matches_name(card, &matched) => art_versions(root, art),
+        Some(path) if !art_matches_name(card, &matched) => art_versions_in(art, path),
         _ => matched,
     }
 }
@@ -85,10 +90,15 @@ pub fn card_versions(root: &Path, card: &Card) -> Vec<ArtVersion> {
 /// The art the card shows: its `art`, else its lowest-numbered matched
 /// version; `None` when there is neither.
 pub fn primary_art(root: &Path, card: &Card) -> Option<String> {
-    if let Some(art) = explicit_art(card) {
-        return Some(art.to_string());
+    primary_art_in(&ArtFolders::new(root), card)
+}
+
+/// [`primary_art`] with the folders read once for a pass over many cards.
+pub fn primary_art_in(art: &ArtFolders, card: &Card) -> Option<String> {
+    if let Some(path) = explicit_art(card) {
+        return Some(path.to_string());
     }
-    matched_versions(&ArtIndex::cached(root), card).into_iter().next().map(|version| version.path)
+    matched_versions(art.names(), card).into_iter().next().map(|version| version.path)
 }
 
 /// The number of the version the card shows, among `versions`.
@@ -102,7 +112,16 @@ pub fn primary_number(card: &Card, versions: &[ArtVersion]) -> Option<u32> {
 /// The art printed, in order: the versions `printed_art` names that exist
 /// (unknown numbers skipped), else just the art shown. Empty without art.
 pub fn printed_art(root: &Path, card: &Card) -> Vec<String> {
-    let versions = card_versions(root, card);
+    printed_art_in(&ArtFolders::new(root), card)
+}
+
+/// [`printed_art`] with the folders read once for a pass over many cards.
+pub fn printed_art_in(art: &ArtFolders, card: &Card) -> Vec<String> {
+    printed_art_of(art, card, &card_versions_in(art, card))
+}
+
+/// [`printed_art`] given the card's versions ([`card_versions_in`]).
+pub fn printed_art_of(art: &ArtFolders, card: &Card, versions: &[ArtVersion]) -> Vec<String> {
     let printed: Vec<String> = card
         .printed_art
         .iter()
@@ -112,7 +131,7 @@ pub fn printed_art(root: &Path, card: &Card) -> Vec<String> {
     if !printed.is_empty() {
         return printed;
     }
-    primary_art(root, card).into_iter().collect()
+    primary_art_in(art, card).into_iter().collect()
 }
 
 /// The art of copy `copy` (from 0) of a card printed with `printed`
@@ -141,8 +160,13 @@ fn join(folder: &str, file: &str) -> String {
 /// image files in its folder with the same key as its name, with or
 /// without a version suffix, by number (one file per number).
 pub fn art_versions(root: &Path, art: &str) -> Vec<ArtVersion> {
+    art_versions_in(&ArtFolders::new(root), art)
+}
+
+/// [`art_versions`] with the folders read once for a pass over many cards.
+pub fn art_versions_in(folders: &ArtFolders, art: &str) -> Vec<ArtVersion> {
     let (folder, base, _) = folder_and_base(art);
-    let index = ArtIndex::scan_folder(root, &folder);
+    let index = folders.folder(&folder);
     index
         .versions(&art_match::normalize(&base))
         .into_iter()

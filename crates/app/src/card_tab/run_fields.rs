@@ -138,6 +138,8 @@ impl CardTab {
     /// numbers in those not being typed in (the file changed, or − / +).
     pub(super) fn sync_run_fields(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(state) = &self.run else { return };
+        // A field just changed shows its new number until the read is back.
+        let fresh = self.run_fresh();
         for field in fields(&state.run.recipe) {
             let id = field.id;
             let value = field.value.to_string();
@@ -165,7 +167,7 @@ impl CardTab {
             }
             let input = &self.run_inputs.inputs[id].0;
             let state = input.read(cx);
-            if !state.focus_handle(cx).is_focused(window) && state.value() != value.as_str() {
+            if fresh && !state.focus_handle(cx).is_focused(window) && state.value() != value.as_str() {
                 input.update(cx, |input, cx| input.set_value(value, window, cx));
             }
         }
@@ -174,6 +176,7 @@ impl CardTab {
     /// Enter or leaving field `id`: a valid, changed number edits the
     /// recipe; a bad one puts the run's back, with a note.
     fn commit_run_field(&mut self, id: &'static str, window: &mut Window, cx: &mut Context<Self>) {
+        self.current_run(cx);
         let (Some(field), Some((input, _))) = (self.run_field(id), self.run_inputs.inputs.get(id)) else { return };
         let text = input.read(cx).value().to_string();
         match parse_count(&text, field.min, field.max) {
@@ -212,6 +215,8 @@ impl CardTab {
                 .hover(|el| el.bg(colors.ghost_element_hover).text_color(colors.text))
                 .cursor_pointer()
                 .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                    // From the number now, if a click before is still being read.
+                    this.current_run(cx);
                     let Some(field) = this.run_field(id) else { return };
                     let by = if event.modifiers().shift { BIG_STEP } else { 1 };
                     let new = if up { field.value.saturating_add(by) } else { field.value.saturating_sub(by) };

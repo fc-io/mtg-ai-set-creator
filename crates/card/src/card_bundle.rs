@@ -13,18 +13,18 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use crate::Card;
-use crate::art_match::ArtIndex;
+use crate::art_match::{ArtFolders, ArtIndex};
 use crate::art_versions;
 use crate::card_parts::PartIndex;
 
 /// Every art version and part file of `card`'s faces, relative to `root`
 /// with `/`, in path order.
-fn own_files(root: &Path, art: &ArtIndex, parts: &PartIndex, card: &Card) -> BTreeSet<String> {
+fn own_files(root: &Path, art: &ArtIndex, folders: &ArtFolders, parts: &PartIndex, card: &Card) -> BTreeSet<String> {
     let mut files = BTreeSet::new();
     for face in card.face_cards() {
         files.extend(art_versions::matched_versions(art, &face).into_iter().map(|v| v.path));
         if let Some(explicit) = face.art.as_deref().map(str::trim).filter(|art| !art.is_empty()) {
-            files.extend(art_versions::art_versions(root, explicit).into_iter().map(|v| v.path));
+            files.extend(art_versions::art_versions_in(folders, explicit).into_iter().map(|v| v.path));
         }
         files.extend(parts.for_card(&face).into_iter().flat_map(|(_, versions)| versions).map(|f| f.path.clone()));
     }
@@ -36,10 +36,11 @@ fn own_files(root: &Path, art: &ArtIndex, parts: &PartIndex, card: &Card) -> BTr
 /// that none of `others` (the set's other cards) uses.
 pub fn files_with<'a>(root: &Path, card: &Card, others: impl IntoIterator<Item = &'a Card>) -> Vec<String> {
     let art = ArtIndex::scan(root);
+    let folders = ArtFolders::new(root);
     let parts = PartIndex::scan(root);
-    let mut files = own_files(root, &art, &parts, card);
+    let mut files = own_files(root, &art, &folders, &parts, card);
     for other in others {
-        for used in own_files(root, &art, &parts, other) {
+        for used in own_files(root, &art, &folders, &parts, other) {
             files.remove(&used);
         }
     }

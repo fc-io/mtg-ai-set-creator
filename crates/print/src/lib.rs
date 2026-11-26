@@ -22,7 +22,8 @@ pub mod split;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use card::art_versions::ArtVersion;
+use card::art_match::ArtFolders;
+use card::art_versions::{self, ArtVersion};
 use card::print_run::{self, Extra, PrintSettings, Run};
 use card::{Card, SetMeta, project};
 pub use render::{Cancelled, Job, Progress, Stage};
@@ -44,9 +45,20 @@ pub struct PlanCard {
 
 impl PlanCard {
     pub fn read(root: &Path, name: &str, card: Card) -> PlanCard {
-        let arts = places::side_arts(root, &card);
-        let versions = (0..card.sides())
-            .map(|side| card.face(side).map(|face| card::art_versions::card_versions(root, &face)).unwrap_or_default())
+        PlanCard::read_in(&ArtFolders::new(root), name, card)
+    }
+
+    /// [`PlanCard::read`] with the set's art folders read once for every
+    /// card of a plan.
+    pub fn read_in(art: &ArtFolders, name: &str, card: Card) -> PlanCard {
+        let versions: Vec<Vec<ArtVersion>> = (0..card.sides())
+            .map(|side| card.face(side).map(|face| art_versions::card_versions_in(art, &face)).unwrap_or_default())
+            .collect();
+        let arts = (0..card.sides())
+            .map(|side| {
+                let Some(face) = card.face(side) else { return Vec::new() };
+                art_versions::printed_art_of(art, &face, &versions[side])
+            })
             .collect();
         PlanCard { name: name.to_string(), card, arts, versions }
     }
@@ -300,14 +312,29 @@ pub fn runs_of(
 /// `root`, with its `[print]` settings or `settings` instead. Fails if the
 /// text doesn't parse; an ungenerated file plans nothing.
 pub fn plan_text(root: &Path, file: &Path, text: &str, settings: Option<PrintSettings>) -> anyhow::Result<Plan> {
+    let art = ArtFolders::new(root);
+    plan_text_with(&art, &print_run::generate::set_cards_in(&art), file, text, settings)
+}
+
+/// [`plan_text`] for the set at `art`'s root, with its cards already read
+/// ([`print_run::generate::set_cards_in`]) and its art folders read once
+/// for every card: what the print run tab and the Print page use, which
+/// need the cards for more than the plan.
+pub fn plan_text_with(
+    art: &ArtFolders,
+    set_cards: &[print_run::SetCard],
+    file: &Path,
+    text: &str,
+    settings: Option<PrintSettings>,
+) -> anyhow::Result<Plan> {
+    let root = art.root();
     let stem = file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     let shown = file.strip_prefix(root).unwrap_or(file).display().to_string();
     let (run, problems) = Run::parse(text).map_err(|err| anyhow::anyhow!("{shown}: {err}"))?;
     let set = project::load_set(root)?;
     let settings = settings.unwrap_or(run.print.clone());
-    let set_cards = print_run::generate::set_cards(root);
-    let runs = runs_of(root, &run, &set_cards);
-    let mut warnings: Vec<String> = print_run::check(&run, &problems, &set_cards, &runs)
+    let runs = runs_of(root, &run, set_cards);
+    let mut warnings: Vec<String> = print_run::check(&run, &problems, set_cards, &runs)
         .into_iter()
         .filter(|w| !matches!(w, print_run::Warning::Missing(_)))
         .map(|w| w.to_string())
@@ -334,7 +361,7 @@ pub fn plan_text(root: &Path, file: &Path, text: &str, settings: Option<PrintSet
                     }
                     Ok(text) => match Card::from_toml(&text) {
                         Ok(card) => {
-                            cards.push(PlanCard::read(root, &line.card, card));
+                            cards.push(PlanCard::read_in(art, &line.card, card));
                             Some(cards.len() - 1)
                         }
                         Err(err) => {

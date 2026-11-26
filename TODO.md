@@ -119,6 +119,15 @@ note what's left of it.
 
 ## Later
 
+- Main-thread work per watcher batch (`docs/development.md`, "Watching
+  files"): the print run tabs read in the background now, but every batch
+  still rebuilds the tree's search index on the main thread
+  (`tree_filter::Index::build`: walks the set, reads every card and lore
+  page; ~10–20 ms at 330 cards), which the tree and filters read
+  synchronously. Build it in the background and keep the last one until
+  then. The overview's and Print page's background loads drop stale
+  results but don't coalesce (one load per batch).
+
 - Public sample set: create a public repo under fc-io (e.g.
   fc-io/mtg-sample-set; the bot can't create repos there), publish the
   sample there with script/publish-sample and set `sample.repo` as the

@@ -40,6 +40,7 @@ mod run_header;
 mod run_list;
 mod run_menu;
 mod run_preview;
+mod run_read;
 mod run_state;
 pub mod sheet_zoom;
 pub mod sidebar;
@@ -127,6 +128,8 @@ pub struct CardTab {
     confirm_delete: Option<(String, SharedString)>,
     /// A print run as last parsed ([`run_state`]).
     run: Option<run_state::RunState>,
+    /// Its reads in the background ([`run_read`]).
+    run_reads: run_read::RunReads,
     /// What the last Generate couldn't do (no basic lands, …).
     run_notes: Vec<String>,
     /// The number fields ([`run_fields`]).
@@ -149,6 +152,8 @@ pub struct CardTab {
     lint_text: crate::selectable::Pane,
     /// A card's linked lore pages, a lore page's referencing cards ([`lore`]).
     lore: lore::LoreState,
+    /// A lore page's references being read.
+    lore_task: Option<Task<()>>,
     /// The file's text as last read or written.
     disk_text: String,
     /// The file was deleted outside the app: the tab keeps its text but
@@ -214,6 +219,7 @@ impl CardTab {
             parts: Default::default(),
             confirm_delete: None,
             run: None,
+            run_reads: Default::default(),
             run_notes: Vec::new(),
             run_inputs: Default::default(),
             config: Default::default(),
@@ -225,6 +231,7 @@ impl CardTab {
             history_text: crate::selectable::Pane::new(cx),
             lint_text: crate::selectable::Pane::new(cx),
             lore: Default::default(),
+            lore_task: None,
             disk_text: text.clone(),
             deleted: false,
             save: SaveState::Saved,
@@ -235,7 +242,7 @@ impl CardTab {
             sidebar_forced: false,
             _subscriptions: subscriptions,
         };
-        tab.parse(&text);
+        tab.parse(&text, cx);
         tab.preview_card = tab.card.clone();
         tab.refresh_art_versions(cx);
         tab.refresh_lore(cx);
@@ -335,9 +342,9 @@ impl CardTab {
         cx.notify();
     }
 
-    fn parse(&mut self, text: &str) {
+    fn parse(&mut self, text: &str, cx: &mut Context<Self>) {
         if self.is_run() {
-            self.parse_run(text);
+            self.parse_run(text, cx);
             return;
         }
         if !self.is_card() {
@@ -387,7 +394,7 @@ impl CardTab {
                 })
                 .ok();
             }));
-            self.parse(&text);
+            self.parse(&text, cx);
             self.refresh_art_versions(cx);
             self.schedule_save(cx);
             cx.emit(CardCommand::Edited);
@@ -432,7 +439,7 @@ impl CardTab {
         if self.is_run() {
             // The cards it prints may have changed.
             let text = self.text(cx);
-            self.parse_run(&text);
+            self.parse_run(&text, cx);
             cx.notify();
         }
         let text = match std::fs::read_to_string(&self.path) {
@@ -468,7 +475,7 @@ impl CardTab {
                 editor.set_value(text.clone(), window, cx);
                 editor.set_cursor_position(cursor, window, cx);
             });
-            self.parse(&text);
+            self.parse(&text, cx);
             self.refresh_art_versions(cx);
             self.refresh_lore(cx);
         }
@@ -485,7 +492,7 @@ impl CardTab {
     /// Replaces the text, as the agent's edits do, and writes it soon.
     pub fn set_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.editor.update(cx, |editor, cx| editor.set_value(text.to_string(), window, cx));
-        self.parse(text);
+        self.parse(text, cx);
         self.refresh_art_versions(cx);
         self.refresh_lore(cx);
         self.schedule_save(cx);
@@ -497,7 +504,7 @@ impl CardTab {
     /// without writing it: that tab does.
     pub fn mirror_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.editor.update(cx, |editor, cx| editor.set_value(text.to_string(), window, cx));
-        self.parse(text);
+        self.parse(text, cx);
         self.refresh_art_versions(cx);
         self.refresh_lore(cx);
         cx.notify();

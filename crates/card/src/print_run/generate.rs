@@ -14,6 +14,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 
+use crate::art_match::ArtFolders;
 use crate::card::Card;
 
 use super::content::RunContent;
@@ -46,12 +47,20 @@ pub struct Generation {
 
 /// The set's cards that read, by file name, with their printed art.
 pub fn set_cards(root: &Path) -> Vec<SetCard> {
+    set_cards_in(&ArtFolders::new(root))
+}
+
+/// [`set_cards`] of the set at `art`'s root, its art folder read once for
+/// all of them (not once per card and side).
+pub fn set_cards_in(art: &ArtFolders) -> Vec<SetCard> {
+    let root = art.root();
+    let cards_dir = crate::folders::cards_dir(root);
     super::card_names(root)
         .into_iter()
         .filter_map(|name| {
-            let path = crate::folders::cards_dir(root).join(format!("{name}.toml"));
+            let path = cards_dir.join(format!("{name}.toml"));
             let card = Card::from_toml(&std::fs::read_to_string(path).ok()?).ok()?;
-            let arts = printed_numbers(root, &card);
+            let arts = printed_numbers_in(art, &card);
             Some(SetCard { name, card, arts })
         })
         .collect()
@@ -61,11 +70,16 @@ pub fn set_cards(root: &Path) -> Vec<SetCard> {
 /// ([`crate::art_versions::printed_art`]); art outside the numbered
 /// versions counts as none.
 pub fn printed_numbers(root: &Path, card: &Card) -> Vec<Vec<u32>> {
+    printed_numbers_in(&ArtFolders::new(root), card)
+}
+
+/// [`printed_numbers`] with the art folders read once for many cards.
+pub fn printed_numbers_in(art: &ArtFolders, card: &Card) -> Vec<Vec<u32>> {
     (0..card.sides())
         .map(|side| {
             let Some(face) = card.face(side) else { return Vec::new() };
-            let versions = crate::art_versions::card_versions(root, &face);
-            crate::art_versions::printed_art(root, &face)
+            let versions = crate::art_versions::card_versions_in(art, &face);
+            crate::art_versions::printed_art_of(art, &face, &versions)
                 .iter()
                 .filter_map(|path| versions.iter().find(|v| &v.path == path).map(|v| v.number))
                 .collect()

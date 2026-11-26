@@ -4,7 +4,8 @@
 //! field or mentioning its names, [`card::lore::references`]) and the
 //! agent's lore quick actions. A card's sidebar lists the pages it links
 //! to. What they show is read from disk in [`CardTab::refresh_lore`],
-//! when the tab opens and when cards or lore change.
+//! when the tab opens and when cards or lore change; a lore page's
+//! references read every card, so in the background.
 
 use std::path::PathBuf;
 
@@ -27,6 +28,25 @@ pub struct LoreState {
     pub references: Vec<(String, PathBuf, Reference)>,
 }
 
+/// The cards of the set at `root` that reference the lore page at `path`
+/// (its text `text`): name, file and why.
+fn page_references(root: &std::path::Path, path: PathBuf, text: String) -> Vec<(String, PathBuf, Reference)> {
+    let pages = lore::pages(root);
+    let cards: Vec<(PathBuf, card::Card)> = card::project::card_files(root)
+        .into_iter()
+        .filter_map(|path| {
+            let text = std::fs::read_to_string(&path).ok()?;
+            Some((path, card::Card::from_toml(&text).ok()?))
+        })
+        .collect();
+    let id = lore::page_id(root, &path).unwrap_or_default();
+    let page = lore::Page::new(path, id, text);
+    lore::references(&page, &pages, &cards)
+        .into_iter()
+        .map(|(path, card, why)| (card.name.clone(), path.to_path_buf(), why))
+        .collect()
+}
+
 impl CardTab {
     /// Whether the tab's file is Markdown (`.md`): it has a Preview.
     pub fn is_markdown(&self) -> bool {
@@ -39,9 +59,11 @@ impl CardTab {
     }
 
     /// Reads what the tab shows about lore again: a card's linked pages
-    /// and lints, a lore page's referencing cards.
+    /// and lints, a lore page's referencing cards (in the background, the
+    /// last asked for taking the place of one still reading).
     pub fn refresh_lore(&mut self, cx: &mut Context<Self>) {
         let root = self.project.read(cx).root.clone();
+        self.lore_task = None;
         let mut state = LoreState::default();
         if self.is_card()
             && let Some(card) = &self.card
@@ -51,21 +73,18 @@ impl CardTab {
                 lore::linked(card, &pages).into_iter().map(|page| (page.title.clone(), page.path.clone())).collect();
             state.lints = lore::lints(&root, card, &pages);
         } else if self.is_lore(cx) {
-            let pages = lore::pages(&root);
-            let cards: Vec<(PathBuf, card::Card)> = card::project::card_files(&root)
-                .into_iter()
-                .filter_map(|path| {
-                    let text = std::fs::read_to_string(&path).ok()?;
-                    Some((path, card::Card::from_toml(&text).ok()?))
-                })
-                .collect();
-            let id = lore::page_id(&root, &self.path).unwrap_or_default();
-            let page = lore::Page::new(self.path.clone(), id, self.text(cx));
-            state.references = lore::references(&page, &pages, &cards)
-                .into_iter()
-                .map(|(path, card, why)| (card.name.clone(), path.to_path_buf(), why))
-                .collect();
+            let (path, text) = (self.path.clone(), self.text(cx));
+            let read = cx.background_spawn(async move { page_references(&root, path, text) });
+            self.lore_task = Some(cx.spawn(async move |this, cx| {
+                let references = read.await;
+                this.update(cx, |this, cx| this.take_lore(LoreState { references, ..Default::default() }, cx)).ok();
+            }));
+            return;
         }
+        self.take_lore(state, cx);
+    }
+
+    fn take_lore(&mut self, state: LoreState, cx: &mut Context<Self>) {
         if state != self.lore {
             self.lore = state;
             cx.notify();

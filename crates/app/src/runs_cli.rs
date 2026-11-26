@@ -127,10 +127,11 @@ fn list(root: &Path, folder: Folder) -> anyhow::Result<bool> {
             ),
         }
     }
-    let cards = print_run::generate::set_cards(root);
+    let art = card::art_match::ArtFolders::new(root);
+    let cards = print_run::generate::set_cards_in(&art);
     for stem in stems {
         let (path, text, run, problems) = read(root, folder, &stem)?;
-        let pages = print::plan_text(root, &path, &text, None).map(|plan| plan.pages()).unwrap_or(0);
+        let pages = print::plan_text_with(&art, &cards, &path, &text, None).map(|plan| plan.pages()).unwrap_or(0);
         let warnings = print_run::check(&run, &problems, &cards, &print::runs_of(root, &run, &cards));
         let state = match &run.generated {
             None => " · not generated",
@@ -235,9 +236,10 @@ fn generate(root: &Path, folder: Folder, args: &[String]) -> anyhow::Result<bool
 fn check(root: &Path, folder: Folder, name: Option<&str>) -> anyhow::Result<bool> {
     let stem = pick(root, folder, name)?;
     let (path, text, run, problems) = read(root, folder, &stem)?;
-    let cards = print_run::generate::set_cards(root);
+    let art = card::art_match::ArtFolders::new(root);
+    let cards = print_run::generate::set_cards_in(&art);
     let warnings = print_run::check(&run, &problems, &cards, &print::runs_of(root, &run, &cards));
-    let plan = print::plan_text(root, &path, &text, None)?;
+    let plan = print::plan_text_with(&art, &cards, &path, &text, None)?;
     let totals = print::places::Totals::of(&plan.places(), plan.duplex());
     println!("{stem}: {} · {}", print::describe(&run), totals.line());
     for warning in &warnings {

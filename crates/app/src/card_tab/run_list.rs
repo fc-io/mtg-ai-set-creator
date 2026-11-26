@@ -113,11 +113,7 @@ impl CardTab {
     pub(super) fn render_run_list(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme::colors(cx);
         let Some(state) = &self.run else {
-            return div()
-                .p_6()
-                .text_color(colors.text_muted)
-                .child("This run's TOML doesn't parse yet; switch to TOML in the toolbar to fix it.")
-                .into_any_element();
+            return div().p_6().text_color(colors.text_muted).child(self.run_missing_note()).into_any_element();
         };
         let header = self.render_run_header(state, cx);
         let recipe = &state.run.recipe;

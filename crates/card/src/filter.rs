@@ -91,12 +91,17 @@ pub struct Facts {
 impl Facts {
     /// Lints the card (its art too) and looks for its art in `root`.
     pub fn of(root: &Path, card: &Card) -> Facts {
+        Facts::of_in(&crate::art_match::ArtFolders::new(root), card)
+    }
+
+    /// [`Facts::of`] with the art folders read once for many cards.
+    pub fn of_in(art: &crate::art_match::ArtFolders, card: &Card) -> Facts {
         let mut lints = crate::lint::lint(card);
-        lints.extend(crate::lint::art::card_art_lints(root, card));
+        lints.extend(crate::lint::art::card_art_lints_in(art, card));
         Facts {
             worst: lints.iter().map(|lint| lint.severity).min(),
             warnings: lints.iter().any(|lint| lint.severity == Severity::Warn),
-            needs_art: crate::art_missing::needs_art(root, card),
+            needs_art: crate::art_missing::needs_art_in(art, card),
         }
     }
 }

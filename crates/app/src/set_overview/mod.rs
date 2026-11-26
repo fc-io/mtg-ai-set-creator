@@ -297,6 +297,8 @@ impl SetOverview {
                 Load::All => files::card_files(&root),
                 Load::Files(paths) => paths,
             };
+            // The art folder read once for all of them.
+            let art = card::art_match::ArtFolders::new(&root);
             paths
                 .into_iter()
                 .map(|path| {
@@ -305,9 +307,9 @@ impl SetOverview {
                         Ok(Err(_)) => Read::Unparsed,
                         Ok(Ok(card)) => {
                             let mut lints = lint::lint(&card);
-                            lints.extend(lint::art::card_art_lints(&root, &card));
+                            lints.extend(lint::art::card_art_lints_in(&art, &card));
                             lints.sort_by_key(|lint| lint.severity);
-                            let needs_art = card::art_missing::needs_art(&root, &card);
+                            let needs_art = card::art_missing::needs_art_in(&art, &card);
                             Read::Card(Cached { lints, card, needs_art })
                         }
                     };

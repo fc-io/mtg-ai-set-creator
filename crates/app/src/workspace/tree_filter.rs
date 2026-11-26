@@ -12,7 +12,7 @@
 //! card files it doesn't let through ([`Index::hidden_cards`]); other
 //! files stay. No GPUI here, so it is tested on its own.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -132,6 +132,14 @@ impl Index {
         let art_dir = card::folders::art_dir(root);
         let template_dir = root.join(card_render::template::DIR);
         let lore_dir = card::folders::lore_dir(root);
+        // Each card by file, and the cards by name key in set order, so a
+        // file or image finds its cards at once rather than by a search.
+        let mut by_path: HashMap<&Path, &Card> = HashMap::new();
+        let mut by_key: HashMap<String, Vec<&Card>> = HashMap::new();
+        for (path, card) in &cards {
+            by_path.entry(path.as_path()).or_insert(card);
+            by_key.entry(art_match::name_key(&card.name)).or_default().push(card);
+        }
         let items = entries
             .iter()
             .filter(|entry| !entry.is_dir)
@@ -141,7 +149,7 @@ impl Index {
                 let mut text = name.clone();
                 let mut flagged = false;
                 let scope = if files::is_card_file(path) {
-                    if let Some((_, card)) = cards.iter().find(|(card_path, _)| card_path == path) {
+                    if let Some(card) = by_path.get(path.as_path()) {
                         flagged = card.is_flagged();
                         let parts =
                             [Some(&card.name), card.type_line.as_ref(), card.rules_text.as_ref(), card.flag.as_ref()];
@@ -155,7 +163,7 @@ impl Index {
                     if path.parent() == Some(art_dir.as_path()) && art_match::has_art_extension(path) {
                         let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
                         let (key, _) = art_match::art_key(&stem);
-                        for (_, card) in cards.iter().filter(|(_, card)| art_match::name_key(&card.name) == key) {
+                        for card in by_key.get(&key).into_iter().flatten() {
                             text.push('\n');
                             text.push_str(&card.name);
                         }
@@ -195,7 +203,10 @@ impl Index {
     fn passing(&self, filter: &CardFilter) -> Vec<bool> {
         let needs_facts = filter.lints != LintFilter::Any || filter.art != ArtFilter::Any;
         let facts = needs_facts.then(|| {
-            self.facts.get_or_init(|| self.cards.iter().map(|(_, card)| Facts::of(&self.root, card)).collect())
+            self.facts.get_or_init(|| {
+                let art = card::art_match::ArtFolders::new(&self.root);
+                self.cards.iter().map(|(_, card)| Facts::of_in(&art, card)).collect()
+            })
         });
         let filter = CardFilter { text: String::new(), ..filter.clone() };
         self.cards

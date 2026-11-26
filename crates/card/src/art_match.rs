@@ -133,6 +133,8 @@ impl ArtIndex {
 
     /// Reads `root/folder/` (`folder` relative, `""` for the project's).
     pub fn scan_folder(root: &Path, folder: &str) -> ArtIndex {
+        #[cfg(test)]
+        SCANS.with(|scans| scans.set(scans.get() + 1));
         let Ok(entries) = std::fs::read_dir(root.join(folder)) else {
             return ArtIndex::default();
         };
@@ -205,6 +207,52 @@ impl ArtIndex {
         found.retain(|(_, paths)| paths.len() > 1);
         found
     }
+}
+
+/// The art folders one pass over many cards looks in, each read at most
+/// once: the set's art folder for matching by name ([`ArtIndex::cached`])
+/// and each folder a card's `art` names ([`ArtIndex::scan_folder`]), read
+/// when first asked for. The `*_in` functions of [`crate::art_versions`]
+/// take one, so a pass over the set (its print runs' cards, its lints)
+/// reads `card art/` once rather than for every card. Make one per pass:
+/// it doesn't see files that come after it read their folder.
+#[derive(Debug)]
+pub struct ArtFolders {
+    root: PathBuf,
+    names: OnceLock<Arc<ArtIndex>>,
+    folders: Mutex<HashMap<String, Arc<ArtIndex>>>,
+}
+
+impl ArtFolders {
+    /// For the set at `root`; nothing is read yet.
+    pub fn new(root: &Path) -> ArtFolders {
+        ArtFolders { root: root.to_path_buf(), names: OnceLock::new(), folders: Mutex::default() }
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// The set's art folder, to match cards by name ([`ArtIndex::cached`]).
+    pub fn names(&self) -> &ArtIndex {
+        self.names.get_or_init(|| ArtIndex::cached(&self.root))
+    }
+
+    /// `root/folder/` ([`ArtIndex::scan_folder`]), read the first time.
+    pub fn folder(&self, folder: &str) -> Arc<ArtIndex> {
+        if let Some(index) = self.folders.lock().unwrap().get(folder) {
+            return index.clone();
+        }
+        let index = Arc::new(ArtIndex::scan_folder(&self.root, folder));
+        self.folders.lock().unwrap().insert(folder.to_string(), index.clone());
+        index
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many folders [`ArtIndex::scan_folder`] has read on this thread.
+    pub(crate) static SCANS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 #[cfg(test)]

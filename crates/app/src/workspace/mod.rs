@@ -647,10 +647,17 @@ impl Workspace {
     }
 
     fn refresh_entries_from(&mut self, cx: &App) {
+        self.refresh_tree_rows(cx);
+        self.search = tree_filter::Index::build(&self.root(cx));
+    }
+
+    /// The tree's rows read again, but not its search index (which reads
+    /// every card): for each step of a batch that ends with
+    /// [`Self::refresh_entries_from`].
+    fn refresh_tree_rows(&mut self, cx: &App) {
         let root = self.root(cx);
         let expanded = &self.expanded;
         self.entries = project::entries(&root, &|path| expanded.contains(path));
-        self.search = tree_filter::Index::build(&root);
     }
 
     /// What the agent knows: the set, its cards and the active card.
@@ -692,12 +699,15 @@ impl Workspace {
         let root = self.root(cx);
         let mut applied = Vec::new();
         let mut lore_opened = false;
+        let mut created = false;
         for action in actions {
             match action {
                 AgentAction::CreateCard { card, art } => {
                     crate::agent::actions::draw_placeholder_art(&root, &card);
                     let path = files::create_card(&root, &card)?;
-                    self.refresh_entries_from(cx);
+                    // The search index once, after the last card.
+                    self.refresh_tree_rows(cx);
+                    created = true;
                     self.open_path(path.clone(), window, cx);
                     applied.push(Applied::new("Created", path.clone()));
                     // Its art, on the file it was written to.
@@ -735,6 +745,9 @@ impl Workspace {
                     applied.push(self.generate_agent_art(&path, n, window, cx)?);
                 }
             }
+        }
+        if created {
+            self.refresh_entries_from(cx);
         }
         // The reply is one step in the history.
         if let Some(message) = history::describe_reply(&applied, &root) {

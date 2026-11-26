@@ -441,6 +441,7 @@ crates/
     │   ├── lints.rs     the sidebar's lints and their fix buttons
     │   ├── history_view.rs the History view: versions, diff, restore
     │   ├── run_state.rs the print run and booster tabs: state, Generate, Size runs, hand edits
+    │   ├── run_read.rs  reading their state in the background: one at a time, the latest text wins (tested)
     │   ├── run_header.rs their header: the cog button and Generate beside the name, warnings
     │   ├── run_config.rs the configuration page as data: sections, instructions (tested)
     │   ├── run_config_view.rs drawing it: rows, footer (Generate, Back, Discard Changes)
@@ -1046,7 +1047,14 @@ change the recipe through `print_run::edit` (keeping comments, so it
 autosaves), Generate rewrites `[generated]`, and hand edits go through
 `print_run::hand` and mark it edited. A booster tab reads its runs from
 disk (`print_run::content`) for its warnings, so a run changed in its own
-tab shows as "changed" here once it's saved. The workspace
+tab shows as "changed" here once it's saved. A tab reads its file against
+every card and the art folder (`RunState::read`) in the background, one
+read at a time (`run_read.rs`): edits and watcher batches while one runs
+make one more read of the latest text, only the latest is shown, and an
+edit by copy made before it's back reads the text on the spot. A pass over
+the set's cards shares one `card::art_match::ArtFolders`, so `card art/`
+is read once, not for every card and side (`set_cards_in`,
+`print::plan_text_with`, the `*_in` functions in `art_versions`). The workspace
 (`workspace/print_runs.rs`) sizes runs (written, and taken in by open
 tabs), renames and removes cards in every file when cards are renamed or
 deleted in the app, and moves an old `print/` folder and `pickorder.toml`

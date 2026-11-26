@@ -62,7 +62,9 @@ impl CardTab {
 
     pub(super) fn render_run_config(&self, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme::colors(cx);
-        let Some(state) = &self.run else { return div().into_any_element() };
+        let Some(state) = &self.run else {
+            return div().p_6().text_color(colors.text_muted).child(self.run_missing_note()).into_any_element();
+        };
         let recipe = &state.run.recipe;
         let boosters = recipe.kind.boosters();
         let made = state.run.generated.as_ref().map(|g| g.groups.len() as u32);

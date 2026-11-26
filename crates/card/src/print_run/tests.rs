@@ -317,3 +317,81 @@ fn print_settings_read_quality_and_splitting() {
     assert!(text.contains("quality = \"draft\"") && text.contains("split_every = 12"), "{text}");
     assert!(!text.contains("jpeg_quality") && !text.contains("split_pages"), "{text}");
 }
+
+/// `i` as letters only (`ba`, `bb`, …), since a name's digits don't count
+/// for matching art.
+fn letters(mut i: usize) -> String {
+    let mut out = String::new();
+    loop {
+        out.insert(0, (b'a' + (i % 26) as u8) as char);
+        i /= 26;
+        if i == 0 {
+            return format!("b{out}");
+        }
+    }
+}
+
+#[test]
+fn set_cards_reads_the_art_folder_once_for_a_whole_set() {
+    use crate::art_match::SCANS;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::write(root.join("set.toml"), "name = \"Big\"\ncode = \"BIG\"\n").unwrap();
+    std::fs::create_dir_all(root.join("card")).unwrap();
+    std::fs::create_dir_all(root.join("card art")).unwrap();
+    let art = |file: &str| std::fs::write(root.join("card art").join(file), b"png").unwrap();
+    // 300 cards, 670 images: a third matched by name and printing two
+    // versions; a third whose `art` doesn't match its name (the older rule,
+    // the slow path: its versions are that file's); a third showing its
+    // version 2 by name. Every tenth is double-faced, its back by name.
+    for i in 0..300 {
+        let key = letters(i);
+        let mut text = format!("name = \"Card {key}\"\ntype_line = \"Creature\"\nrarity = \"common\"\n");
+        match i % 3 {
+            0 => {
+                art(&format!("card_{key}.png"));
+                art(&format!("Card {key} – 2.png"));
+                text.push_str("printed_art = [1, 2]\n");
+            }
+            1 => {
+                art(&format!("old_{key}.png"));
+                art(&format!("old_{key}-3.jpg"));
+                text.push_str(&format!("art = \"card art/old_{key}.png\"\nprinted_art = [1, 3, 7]\n"));
+            }
+            _ => {
+                art(&format!("card_{key}.png"));
+                art(&format!("card_{key}-2.png"));
+                text.push_str(&format!("art = \"card art/card_{key}-2.png\"\n"));
+            }
+        }
+        if i % 10 == 0 {
+            art(&format!("back_{key}.png"));
+            art(&format!("back_{key}-2.png"));
+            text.push_str(&format!("layout = \"transform\"\n\n[[faces]]\nname = \"Back {key}\"\nprinted_art = [2]\n"));
+        }
+        std::fs::write(root.join(format!("card/c{i:03}.toml")), text).unwrap();
+    }
+    for i in 0..10 {
+        art(&format!("unused {}.png", letters(i)));
+    }
+    assert_eq!(std::fs::read_dir(root.join("card art")).unwrap().count(), 670);
+
+    SCANS.with(|scans| scans.set(0));
+    let cards = generate::set_cards(root);
+    let shared = SCANS.with(|scans| scans.get());
+    assert_eq!(cards.len(), 300);
+    // The set's art folder by name and the folder `art` names: once each.
+    assert!(shared <= 2, "{shared} scans");
+
+    // The same as reading each card on its own, as before.
+    SCANS.with(|scans| scans.set(0));
+    for card in &cards {
+        assert_eq!(card.arts, generate::printed_numbers(root, &card.card), "{}", card.name);
+    }
+    assert!(SCANS.with(|scans| scans.get()) >= 100, "a scan for each card of the older rule");
+    let arts = |name: &str| cards.iter().find(|c| c.name == name).unwrap().arts.clone();
+    assert_eq!(arts("c000"), [vec![1, 2], vec![2]]);
+    assert_eq!(arts("c001"), [vec![1, 3]]);
+    assert_eq!(arts("c002"), [vec![2]]);
+    assert_eq!(arts("c010"), [vec![1, 3], vec![2]]);
+}

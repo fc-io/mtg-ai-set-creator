@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use super::{FieldEdit, FileRename, Fix, Lint, Severity};
-use crate::art_match::{self, ArtIndex};
+use crate::art_match::{self, ArtFolders, ArtIndex};
 use crate::{Card, art_versions, image_file};
 
 fn lint(id: &'static str, severity: Severity, message: String) -> Lint {
@@ -18,10 +18,15 @@ fn lint(id: &'static str, severity: Severity, message: String) -> Lint {
 /// version, `printed_art` numbers with no file; for each face that wants
 /// art of its own ([`Card::face_wants_art`]), a later face's naming it.
 pub fn card_art_lints(root: &Path, card: &Card) -> Vec<Lint> {
-    let mut lints = face_art_lints(root, card);
+    card_art_lints_in(&ArtFolders::new(root), card)
+}
+
+/// [`card_art_lints`] with the art folders read once for many cards.
+pub fn card_art_lints_in(art: &ArtFolders, card: &Card) -> Vec<Lint> {
+    let mut lints = face_art_lints(art, card);
     for (ix, face) in card.face_cards().into_iter().enumerate().skip(1) {
         if card.face_wants_art(ix) {
-            lints.extend(face_art_lints(root, &face).into_iter().map(|lint| Lint {
+            lints.extend(face_art_lints(art, &face).into_iter().map(|lint| Lint {
                 message: format!("{}: {}", face.name.trim(), lint.message),
                 fix: lint.fix.map(|fix| Fix { face: ix, ..fix }),
                 ..lint
@@ -31,10 +36,11 @@ pub fn card_art_lints(root: &Path, card: &Card) -> Vec<Lint> {
     lints
 }
 
-fn face_art_lints(root: &Path, card: &Card) -> Vec<Lint> {
+fn face_art_lints(art: &ArtFolders, card: &Card) -> Vec<Lint> {
+    let root = art.root();
     let mut lints = Vec::new();
     let explicit = card.art.as_deref().map(str::trim).filter(|art| !art.is_empty());
-    let versions = art_versions::card_versions(root, card);
+    let versions = art_versions::card_versions_in(art, card);
     match explicit {
         Some(art) if !root.join(art).is_file() => {
             lints.push(lint("art-missing", Severity::Warn, format!("`art` names {art}, which isn't there")))
@@ -51,7 +57,7 @@ fn face_art_lints(root: &Path, card: &Card) -> Vec<Lint> {
         )),
         _ => {}
     }
-    let index = ArtIndex::cached(root);
+    let index = art.names();
     let key = art_match::name_key(&card.name);
     if explicit.is_none_or(|art| versions.iter().any(|v| v.path == art)) {
         for (number, paths) in index.duplicates(&key) {
@@ -149,12 +155,13 @@ pub fn shared_key_lints(cards: &[&Card]) -> Vec<Option<Lint>> {
 /// card's or face's name and no card's `art` (or its versions) names them.
 pub fn unmatched_art(root: &Path, cards: &[&Card]) -> Vec<String> {
     let index = ArtIndex::cached(root);
+    let art = ArtFolders::new(root);
     let faces: Vec<Card> = cards.iter().flat_map(|card| card.face_cards()).collect();
     let keys: HashSet<String> = faces.iter().map(|card| art_match::name_key(&card.name)).collect();
     let used: HashSet<String> = faces
         .iter()
         .filter(|card| card.art.is_some())
-        .flat_map(|card| art_versions::card_versions(root, card))
+        .flat_map(|card| art_versions::card_versions_in(&art, card))
         .map(|version| version.path)
         .collect();
     index

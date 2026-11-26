@@ -4,12 +4,14 @@
 //! History; both List and Preview have the header ([`super::run_header`]:
 //! the cog button, Generate, Print…, the warnings strip), and the cog
 //! opens the configuration page ([`super::run_config_view`]). The file
-//! as last parsed is a [`RunState`];
+//! as last parsed is a [`RunState`], read in the background
+//! ([`super::run_read`]);
 //! every change edits the tab's text (recipe edits keep comments) and so
 //! saves itself as typing does.
 
 use std::path::Path;
 
+use card::art_match::ArtFolders;
 use card::print_run::hand::{self, CopyRef};
 use card::print_run::{self, Generated, Run, Warning};
 use gpui_kit::*;
@@ -32,15 +34,18 @@ pub(super) struct RunState {
 }
 
 impl RunState {
-    /// `text`, the run file at `path`, read against its set.
+    /// `text`, the run file at `path`, read against its set: every card
+    /// file and the art folder once (tens of milliseconds for a few
+    /// hundred cards), so the tab does it in the background.
     pub fn read(path: &Path, text: &str) -> Result<RunState, String> {
         let root = print_run::root_of(path);
         let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
         let (run, problems) = Run::parse(text)?;
-        let cards = print_run::generate::set_cards(&root);
+        let art = ArtFolders::new(&root);
+        let cards = print_run::generate::set_cards_in(&art);
         let read = print::runs_of(&root, &run, &cards);
         let warnings = print_run::check(&run, &problems, &cards, &read);
-        let plan = print::plan_text(&root, path, text, None).map_err(|err| format!("{err:#}"))?;
+        let plan = print::plan_text_with(&art, &cards, path, text, None).map_err(|err| format!("{err:#}"))?;
         let boosters = run.recipe.kind.boosters();
         let runs = if boosters {
             print_run::runs(&root)
@@ -127,15 +132,79 @@ impl CardTab {
         print_run::root_of(&self.path)
     }
 
-    /// Reads the run again from `text` and the card files; a text that
-    /// isn't TOML keeps the last state.
-    pub(super) fn parse_run(&mut self, text: &str) {
-        match RunState::read(&self.path, text) {
+    /// Reads the run again from `text` and the card files, in the
+    /// background ([`super::run_read`]): the tab shows the last state
+    /// until then. A text that isn't TOML says so at once and keeps the
+    /// last state.
+    pub(super) fn parse_run(&mut self, text: &str, cx: &mut Context<Self>) {
+        if let Err(err) = Run::parse(text) {
+            self.run_reads.cancel();
+            self.parse_error = Some(err);
+            return;
+        }
+        if let Some(read) = self.run_reads.ask(text.to_string()) {
+            self.start_run_read(read, cx);
+        }
+    }
+
+    fn start_run_read(&mut self, (id, text): (u64, String), cx: &mut Context<Self>) {
+        let path = self.path.clone();
+        let task = cx.background_spawn(async move { RunState::read(&path, &text) });
+        cx.spawn(async move |this, cx| {
+            let state = task.await;
+            this.update(cx, |this, cx| this.run_read_done(id, state, cx)).ok();
+        })
+        .detach();
+    }
+
+    /// Takes in read `id` if nothing was asked since, and starts the next.
+    fn run_read_done(&mut self, id: u64, state: Result<RunState, String>, cx: &mut Context<Self>) {
+        let (current, next) = self.run_reads.done(id);
+        if current {
+            self.take_run(id, state);
+            cx.notify();
+        }
+        if let Some(next) = next {
+            self.start_run_read(next, cx);
+        }
+    }
+
+    fn take_run(&mut self, id: u64, state: Result<RunState, String>) {
+        match state {
             Ok(state) => {
                 self.run = Some(state);
                 self.parse_error = None;
+                self.run_reads.show(id);
             }
             Err(err) => self.parse_error = Some(err),
+        }
+    }
+
+    /// The run as the text is now, for an edit that goes by its copies or
+    /// numbers: read on the spot if the state shown is of an older text
+    /// (an edit right after another, its read not back yet).
+    pub(super) fn current_run(&mut self, cx: &mut Context<Self>) -> Option<&RunState> {
+        if !self.run_reads.fresh() {
+            let id = self.run_reads.cancel();
+            let text = self.text(cx);
+            let state = RunState::read(&self.path, &text);
+            self.take_run(id, state);
+        }
+        self.run.as_ref()
+    }
+
+    /// Whether the state shown is of the tab's text: no read is waiting.
+    pub(super) fn run_fresh(&self) -> bool {
+        self.run_reads.fresh()
+    }
+
+    /// What the List, Preview and configuration page say before the run
+    /// was ever read.
+    pub(super) fn run_missing_note(&self) -> &'static str {
+        if self.run_reads.pending() {
+            "Working out what this file prints…"
+        } else {
+            "This run's TOML doesn't parse yet; switch to TOML in the toolbar to fix it."
         }
     }
 
@@ -165,7 +234,7 @@ impl CardTab {
 
     /// Generate; `close`: then leave the configuration page for the print.
     pub(super) fn generate_then(&mut self, close: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let edited = self.run.as_ref().and_then(|s| s.run.generated.as_ref()).is_some_and(|g| g.edited);
+        let edited = self.current_run(cx).and_then(|s| s.run.generated.as_ref()).is_some_and(|g| g.edited);
         if !edited {
             self.generate_now(close, window, cx);
             return;
@@ -188,7 +257,7 @@ impl CardTab {
     /// Size runs for `n`: says what it changes (the runs, and the boosters
     /// collated afresh, hand edits lost), then asks the workspace to do it.
     pub(super) fn ask_size_runs(&mut self, n: u32, window: &mut Window, cx: &mut Context<Self>) {
-        let edited = self.run.as_ref().and_then(|s| s.run.generated.as_ref()).is_some_and(|g| g.edited);
+        let edited = self.current_run(cx).and_then(|s| s.run.generated.as_ref()).is_some_and(|g| g.edited);
         let detail = format!(
             "Makes or changes this file's print runs so they fill exactly {n} boosters, with real sheet ratios \
              (a rare sheet's rares twice as often as its mythics; commons A and B alike), adds runs for slots \
@@ -252,7 +321,7 @@ impl CardTab {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(state) = &self.run else { return };
+        let Some(state) = self.current_run(cx) else { return };
         let Some(at) = state.copy_ref(copy) else { return };
         let arts = state.line_arts(at.group, at.line);
         self.edit_generated(
@@ -267,7 +336,7 @@ impl CardTab {
     }
 
     pub(super) fn remove_copy(&mut self, copy: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(at) = self.run.as_ref().and_then(|s| s.copy_ref(copy)) else { return };
+        let Some(at) = self.current_run(cx).and_then(|s| s.copy_ref(copy)) else { return };
         self.edit_generated(|g| hand::remove(g, at), window, cx);
     }
 
@@ -280,7 +349,7 @@ impl CardTab {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(state) = &self.run else { return };
+        let Some(state) = self.current_run(cx) else { return };
         let (Some(from), Some(to)) = (state.copy_ref(from), state.copy_ref(to)) else { return };
         let (from_arts, to_arts) = (state.line_arts(from.group, from.line), state.line_arts(to.group, to.line));
         self.edit_generated(|g| _ = hand::move_copy(g, from, &from_arts, to, &to_arts, after), window, cx);
@@ -288,7 +357,7 @@ impl CardTab {
 
     /// Moves copy `from` to the end of group `group`, before its extras.
     pub(super) fn move_copy_to_end(&mut self, from: usize, group: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(state) = &self.run else { return };
+        let Some(state) = self.current_run(cx) else { return };
         let Some(from) = state.copy_ref(from) else { return };
         let arts = state.line_arts(from.group, from.line);
         self.edit_generated(|g| _ = hand::move_copy_to_end(g, from, &arts, group), window, cx);
@@ -298,7 +367,7 @@ impl CardTab {
     pub fn pick_card(&mut self, pick: CardPick, card: &str, window: &mut Window, cx: &mut Context<Self>) {
         match pick {
             CardPick::Replace(at) => {
-                let Some(state) = &self.run else { return };
+                let Some(state) = self.current_run(cx) else { return };
                 let arts = state.line_arts(at.group, at.line);
                 let card = card.to_string();
                 self.edit_generated(
@@ -320,14 +389,14 @@ impl CardTab {
 
     /// Asks the workspace for a card to replace copy `copy` with.
     pub(super) fn ask_replacement(&mut self, copy: usize, cx: &mut Context<Self>) {
-        if let Some(at) = self.run.as_ref().and_then(|s| s.copy_ref(copy)) {
+        if let Some(at) = self.current_run(cx).and_then(|s| s.copy_ref(copy)) {
             cx.emit(CardCommand::PickCard(CardPick::Replace(at)));
         }
     }
 
     /// Takes cards with no file out of the generated print.
     pub(super) fn remove_missing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(state) = &self.run else { return };
+        let Some(state) = self.current_run(cx) else { return };
         let names = state.names.clone();
         self.edit_generated(
             |g| {

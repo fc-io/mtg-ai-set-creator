@@ -35,7 +35,9 @@ pub struct SourceSummary {
 /// The set's booster files, then its runs (each by file name), then All
 /// cards.
 pub fn read_sources(root: &Path) -> Vec<SourceSummary> {
-    let cards = print_run::generate::set_cards(root);
+    // The cards and their art read once for every file.
+    let art = card::art_match::ArtFolders::new(root);
+    let cards = print_run::generate::set_cards_in(&art);
     let mut files: Vec<SourceSummary> = print_run::all_paths(root)
         .into_iter()
         .filter_map(|path| {
@@ -43,7 +45,7 @@ pub fn read_sources(root: &Path) -> Vec<SourceSummary> {
             let text = std::fs::read_to_string(&path).ok()?;
             let (run, problems) = Run::parse(&text).ok()?;
             // Pages as the PDF prints them, double-faced cards' backs and all.
-            let pages = print::plan_text(root, &path, &text, None).map_or(0, |plan| plan.pages());
+            let pages = print::plan_text_with(&art, &cards, &path, &text, None).map_or(0, |plan| plan.pages());
             let what = format!("{} · {}", print::describe(&run), pages_line(pages));
             let runs = print::runs_of(root, &run, &cards);
             let stale = run.generated.is_none()
