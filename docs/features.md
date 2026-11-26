@@ -108,6 +108,13 @@ every subcommand in [cli.md](cli.md).
   The tab says how many versions the file has ("History 12"), with "•"
   while it has changes not yet recorded and, in its tooltip, how many
   versions came since the tab opened.
+  The diff is selectable text: drag across lines, double-click a word,
+  triple-click a line, `⌘A` in the diff for all of it, `⌘C` or
+  right-click Copy. It copies the text without the line numbers and
+  `+`/`−` signs; the right-click menu also has Copy All and Copy as
+  Diff (the selected lines with their signs). The set History's commit
+  messages, the Archive's entries, the Resolve changes page's values and
+  a card's lints are selectable the same way.
   Set ▸ History… (`⌘Y`) lists the whole set's commits and their files
   ([development.md](development.md#history)).
 - Deleting never loses anything: every delete in the app (cards, art,

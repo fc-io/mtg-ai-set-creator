@@ -143,6 +143,10 @@ pub struct CardTab {
     drag: run_drag::DragState,
     /// The file's versions in the set's history ([`history_view`]).
     history: history_view::HistoryState,
+    /// The History view's diff, selectable.
+    history_text: crate::selectable::Pane,
+    /// The lints' messages, selectable.
+    lint_text: crate::selectable::Pane,
     /// A card's linked lore pages, a lore page's referencing cards ([`lore`]).
     lore: lore::LoreState,
     /// The file's text as last read or written.
@@ -218,6 +222,8 @@ impl CardTab {
             sheet: Default::default(),
             drag: Default::default(),
             history: Default::default(),
+            history_text: crate::selectable::Pane::new(cx),
+            lint_text: crate::selectable::Pane::new(cx),
             lore: Default::default(),
             disk_text: text.clone(),
             deleted: false,
@@ -725,7 +731,7 @@ impl Render for CardTab {
             CardView::Preview => self.render_preview(window, cx),
             CardView::Sheet => self.render_run_preview(window, cx),
             CardView::Toml => render_code_editor(&self.editor, self.read_only, cx).into_any_element(),
-            CardView::History => self.render_history_view(cx),
+            CardView::History => self.render_history_view(window, cx),
             CardView::Configure => self.render_run_config(cx),
         };
         let sidebar = self.shows_sidebar(cx);

@@ -23,7 +23,7 @@ impl Workspace {
 
     pub(super) fn new_timeline(&mut self, window: &mut Window, cx: &mut Context<Self>) -> TabItem {
         let root = self.root(cx);
-        let view = cx.new(|_| HistoryTimeline::new(&root));
+        let view = cx.new(|cx| HistoryTimeline::new(&root, cx));
         self._subscriptions.push(cx.subscribe_in(
             &view,
             window,

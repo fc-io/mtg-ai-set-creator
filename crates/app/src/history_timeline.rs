@@ -3,7 +3,8 @@
 //! changed. Clicking a text file opens it on its History view with that
 //! version selected, diffed against the text now and ready to restore.
 //! The workspace loads the commits ([`HistoryTimeline::set_commits`]),
-//! more on "Show more" ([`TimelineEvent::More`]).
+//! more on "Show more" ([`TimelineEvent::More`]). The commits' messages
+//! are selectable text ([`crate::selectable`]).
 
 use crate::zoom::pt;
 use std::path::PathBuf;
@@ -33,6 +34,7 @@ pub struct HistoryTimeline {
     more: bool,
     pub limit: usize,
     loaded: bool,
+    text: crate::selectable::Pane,
 }
 
 impl EventEmitter<TimelineEvent> for HistoryTimeline {}
@@ -43,8 +45,15 @@ pub fn is_text(file: &str) -> bool {
 }
 
 impl HistoryTimeline {
-    pub fn new(root: &std::path::Path) -> Self {
-        Self { path: root.join(TAB_FILE), commits: Vec::new(), more: false, limit: PAGE, loaded: false }
+    pub fn new(root: &std::path::Path, cx: &mut App) -> Self {
+        Self {
+            path: root.join(TAB_FILE),
+            commits: Vec::new(),
+            more: false,
+            limit: PAGE,
+            loaded: false,
+            text: crate::selectable::Pane::new(cx),
+        }
     }
 
     pub fn path(&self) -> &std::path::Path {
@@ -107,12 +116,12 @@ impl Render for HistoryTimeline {
                             .gap_2()
                             .items_baseline()
                             .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .text_size(theme::TEXT_UI_SIZE)
-                                    .text_color(colors.text)
-                                    .child(entry.message.clone()),
+                                div().flex_1().min_w_0().text_size(theme::TEXT_UI_SIZE).text_color(colors.text).child(
+                                    crate::selectable::text(
+                                        SharedString::from(format!("commit-{}", entry.id)),
+                                        entry.message.clone(),
+                                    ),
+                                ),
                             )
                             .child(
                                 div()
@@ -170,7 +179,7 @@ impl Render for HistoryTimeline {
                                 .child(if self.loaded { "No history yet" } else { "Loading…" }),
                         )
                     })
-                    .children(rows)
+                    .child(self.text.region(div().id("timeline-commits").children(rows)))
                     .when(self.more, |el| {
                         el.child(
                             div()

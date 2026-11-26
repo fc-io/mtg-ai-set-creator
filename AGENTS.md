@@ -97,6 +97,8 @@ The crates depend one way: `card` ← `card_render` ← `app` (and `card` ←
     `workspace/sync_run.rs` (commands, when syncs run, the status bar's
     cloud).
   - Colours and fonts: `theme.rs` (One Dark, as Zed and forska).
+  - Read-only text people may want to copy (diffs, values, messages):
+    `selectable.rs` (the agent panel has its own, `agent/panel/text.rs`).
 - Card fields: add them to `Card` in `crates/card/src/card.rs` with
   `skip_serializing_if`, document them in `docs/card-format.md`, and draw
   them in `crates/card_render`. Unknown fields must keep round-tripping

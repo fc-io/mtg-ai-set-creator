@@ -5,6 +5,7 @@
 //! good moves it to the macOS Trash, and "Empty Archive…" does that to
 //! all of them after asking. The workspace carries these out
 //! ([`ArchiveEvent`]) and calls [`ArchiveView::reload`] after each change.
+//! The entries' details are selectable text ([`crate::selectable`]).
 
 use crate::zoom::pt;
 use std::path::PathBuf;
@@ -15,6 +16,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::project::Project;
+use crate::selectable;
 use crate::theme;
 
 const THUMB_WIDTH: Pixels = px(96.);
@@ -36,6 +38,7 @@ pub struct ArchiveView {
     entries: Vec<Entry>,
     /// Archived cards, parsed, for their thumbnails.
     cards: Vec<Option<Card>>,
+    text: crate::selectable::Pane,
 }
 
 impl EventEmitter<ArchiveEvent> for ArchiveView {}
@@ -43,7 +46,8 @@ impl EventEmitter<ArchiveEvent> for ArchiveView {}
 impl ArchiveView {
     pub fn new(project: Entity<Project>, cx: &mut Context<Self>) -> Self {
         let path = project.read(cx).root.join(TAB_FILE);
-        let mut view = Self { project, path, entries: Vec::new(), cards: Vec::new() };
+        let mut view =
+            Self { project, path, entries: Vec::new(), cards: Vec::new(), text: crate::selectable::Pane::new(cx) };
         view.reload(cx);
         view
     }
@@ -130,6 +134,7 @@ impl Render for ArchiveView {
                 let thumb = self.thumbnail(ix, window, cx);
                 let name = entry.card.clone().unwrap_or_else(|| entry.file_name().to_string());
                 let id = entry.id.clone();
+                let text_id = |part: &str| SharedString::from(format!("archived-{part}-{id}"));
                 let is_card = entry.kind == Kind::Card;
                 let fixed = match entry.fixups.len() {
                     0 => String::new(),
@@ -155,16 +160,29 @@ impl Render for ArchiveView {
                             .flex_1()
                             .min_w_0()
                             .gap_1()
-                            .child(div().text_size(theme::TEXT_UI_SIZE).text_color(colors.text).child(name))
-                            .child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_muted).child(
-                                format!("{} · was {}{}", entry.kind.label(), entry.original, with_files(&entry.with)),
-                            ))
                             .child(
                                 div()
-                                    .text_size(theme::TEXT_UI_SM_SIZE)
-                                    .text_color(colors.text_placeholder)
-                                    .child(format!("deleted {}{fixed}", crate::card_tab::ago(entry.deleted_at, now))),
-                            ),
+                                    .text_size(theme::TEXT_UI_SIZE)
+                                    .text_color(colors.text)
+                                    .child(selectable::text(text_id("name"), name)),
+                            )
+                            .child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_muted).child(
+                                selectable::text(
+                                    text_id("was"),
+                                    format!(
+                                        "{} · was {}{}",
+                                        entry.kind.label(),
+                                        entry.original,
+                                        with_files(&entry.with)
+                                    ),
+                                ),
+                            ))
+                            .child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(
+                                selectable::text(
+                                    text_id("deleted"),
+                                    format!("deleted {}{fixed}", crate::card_tab::ago(entry.deleted_at, now)),
+                                ),
+                            )),
                     )
                     .child(
                         div()
@@ -250,7 +268,7 @@ impl Render for ArchiveView {
                                 .child("Nothing archived. Deleting a card, an art version or any file puts it here, ready to restore."),
                         )
                     })
-                    .children(rows),
+                    .child(self.text.region(div().id("archive-entries").children(rows))),
             )
     }
 }

@@ -7,11 +7,13 @@
 //! The tab's label counts the versions ("History 12", [`summary`]): the
 //! workspace counts them after each commit, with whether the file has
 //! changed since the last one; a write by the tab marks it at once.
+//! The diff is selectable text ([`crate::selectable`]): copied without
+//! the gutter, or as a diff.
 
 use crate::zoom::pt;
 use std::collections::HashMap;
 
-use card::diff::{self, LineKind};
+use card::diff;
 use card::history::Entry;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -25,9 +27,6 @@ use crate::theme;
 pub const PAGE: usize = 50;
 /// Unchanged lines kept around each change in the diff.
 const CONTEXT: usize = 3;
-
-const ADDED: u32 = 0xa1c181;
-const REMOVED: u32 = 0xd07277;
 
 /// The History view's state in a tab.
 pub struct HistoryState {
@@ -160,7 +159,7 @@ impl CardTab {
         }
     }
 
-    pub(super) fn render_history_view(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn render_history_view(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme::colors(cx);
         let now = card::archive::now();
         let selected = self.history.selected.clone();
@@ -253,11 +252,11 @@ impl CardTab {
             .flex_row()
             .bg(colors.editor_background)
             .child(list)
-            .child(self.render_version_diff(cx))
+            .child(self.render_version_diff(window, cx))
             .into_any_element()
     }
 
-    fn render_version_diff(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn render_version_diff(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme::colors(cx);
         let muted = |text: String| {
             div()
@@ -328,30 +327,7 @@ impl CardTab {
                         .child("Restore this version"),
                 )
             });
-        let body = lines.into_iter().map(|line| {
-            // The version's lines read as "−" (now gone) and the text now's as "+".
-            let (sign, color, bg) = match line.kind {
-                LineKind::Same => (" ", colors.text_muted, None),
-                LineKind::Removed => ("−", rgb(REMOVED).into(), Some(rgba(REMOVED << 8 | 0x26))),
-                LineKind::Added => ("+", rgb(ADDED).into(), Some(rgba(ADDED << 8 | 0x26))),
-                LineKind::Gap => ("", colors.text_placeholder, None),
-            };
-            let number = line.new.or(line.old).map(|n| n.to_string()).unwrap_or_default();
-            div()
-                .flex()
-                .flex_row()
-                .gap_2()
-                .px_3()
-                .when_some(bg, |el, bg| el.bg(bg))
-                .text_color(color)
-                .child(div().w(pt(36.)).flex_none().text_color(colors.text_placeholder).child(number))
-                .child(div().w(pt(12.)).flex_none().child(sign))
-                .child(if line.kind == LineKind::Gap {
-                    div().italic().child(format!("… {}", line.text))
-                } else {
-                    div().flex_1().min_w_0().child(if line.text.is_empty() { " ".to_string() } else { line.text })
-                })
-        });
+        let body = self.history_text.lines("history-line", lines, true, window, cx);
         div()
             .flex_1()
             .min_w_0()
@@ -366,9 +342,8 @@ impl CardTab {
                     .min_h_0()
                     .overflow_y_scroll()
                     .py_2()
-                    .font_family(theme::BUFFER_FONT_FAMILY)
                     .text_size(theme::BUFFER_FONT_SIZE)
-                    .children(body),
+                    .child(body),
             )
             .into_any_element()
     }
@@ -401,6 +376,74 @@ mod tests {
         let busy =
             HistoryState { count: Some(80), entries: vec![entry(30)], more: true, opened_at: 20, ..Default::default() };
         assert_eq!(summary(&busy).1, "80 versions · 1+ since you opened it");
+    }
+
+    const DELVER: &str = "name = \"Delver of Secrets\"\nlayout = \"transform\"\ntype_line = \"Creature\"\n\
+                          [[faces]]\nname = \"Insectile Aberration\"\ntype_line = \"Creature\"\n";
+    const OLD: &str = "name = \"Delver of Secrets\"\nlayout = \"transform\"\ntype_line = \"Creature — Human\"\n\n\
+                       [[faces]]\nname = \"Insectile Aberration\"\ntype_line = \"Creature\"\n";
+
+    #[gpui_kit::test]
+    fn the_diff_selects_and_copies_without_the_gutter(cx: &mut gpui_kit::TestAppContext) {
+        use gpui_kit::test::TestWindowExt as _;
+        use gpui_kit::{AppContext as _, VisualTestContext, point, px};
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            crate::theme::init(cx);
+            crate::selectable::bind_keys(cx);
+        });
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("set.toml"), "name = \"Test\"\ncode = \"TST\"\n").unwrap();
+        std::fs::create_dir(dir.path().join("card")).unwrap();
+        let path = dir.path().join("card/delver_of_secrets.toml");
+        std::fs::write(&path, DELVER).unwrap();
+        let root = dir.path().to_path_buf();
+        let mut tab = None;
+        let window = cx.add_window(|window, cx| {
+            let project = cx.new(|_| crate::project::Project::open(root));
+            let view = cx.new(|cx| super::CardTab::open(path, project, window, cx));
+            tab = Some(view.clone());
+            gpui_kit::base::Root::new(view, window, cx)
+        });
+        let cx = VisualTestContext::from_window(window.into(), cx).into_mut();
+        let tab = tab.unwrap();
+        tab.update_in(cx, |tab, window, cx| {
+            tab.set_history(vec![entry(20), entry(10)], false, 2, false, cx);
+            tab.set_version_text("10".into(), Some(OLD.into()), cx);
+            tab.show_version("10".into(), window, cx);
+        });
+        cx.update(|window, cx| window.render_frame(cx));
+        let lines = card::diff::hunks(OLD, DELVER, super::CONTEXT);
+        let row =
+            |ix: usize, cx: &mut VisualTestContext| cx.update(|window, _| window.find(("history-line", ix))).bounds();
+        let copied = |cx: &mut VisualTestContext| {
+            cx.update(|window, cx| window.press("secondary-c", cx));
+            cx.read_from_clipboard().and_then(|item| item.text()).unwrap_or_default()
+        };
+
+        // From the gutter of the second line to the end of the one after
+        // the blank line: the blank line is copied too.
+        let end = lines.iter().position(|line| line.text.is_empty()).unwrap() + 1;
+        assert!(!lines[end].text.is_empty(), "{lines:?}");
+        let (from, to) = (row(1, cx), row(end, cx));
+        let from = point(from.left() + px(2.), from.center().y);
+        let to = point(to.right() - px(2.), to.center().y);
+        cx.update(|window, cx| window.drag(from, to, cx));
+        cx.update(|window, cx| window.render_frame(cx));
+        let text = copied(cx);
+        assert_eq!(text, crate::selectable::plain_text(&lines[1..=end]));
+        assert!(text.contains("\n\n"), "{text:?}");
+        // Copy as Diff: the same lines, whole, with their signs.
+        let diff = tab.update_in(cx, |tab, window, cx| tab.history_text.copied(Some(&lines), true, window, cx));
+        assert_eq!(diff.as_deref(), Some(crate::selectable::diff_text(&lines[1..=end]).as_str()));
+        assert!(diff.unwrap().lines().any(|line| line.starts_with('-')));
+        assert!(!text.contains('−') && !text.starts_with(' '), "{text:?}");
+
+        // ⌘A selects the whole diff, blank lines and all.
+        cx.update(|window, cx| window.press("secondary-a", cx));
+        cx.update(|window, cx| window.render_frame(cx));
+        assert_eq!(copied(cx), crate::selectable::plain_text(&lines));
+        assert!(lines.iter().any(|line| line.text.is_empty()), "the diff has a blank line: {lines:?}");
     }
 
     #[test]

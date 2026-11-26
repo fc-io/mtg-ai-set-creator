@@ -1,6 +1,7 @@
 //! Drawing the Resolve changes page: a header with what's left and the
 //! two ways out, a card per file (its sentence, its choices), and a note
-//! for people who'd rather merge with their own tools.
+//! for people who'd rather merge with their own tools. The values are
+//! selectable text ([`crate::selectable`]).
 
 use crate::zoom::pt;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -34,8 +35,8 @@ fn choice(id: impl Into<ElementId>, label: &'static str, chosen: bool) -> Button
     if chosen { button.primary() } else { button.outline() }
 }
 
-/// A value in a box, coloured by side.
-fn value_box(text: String, color: u32, cx: &App) -> Div {
+/// A value in a box, coloured by side, selectable.
+fn value_box(id: impl Into<ElementId>, text: String, color: u32, cx: &App) -> Div {
     let colors = theme::colors(cx);
     div()
         .flex_1()
@@ -48,7 +49,7 @@ fn value_box(text: String, color: u32, cx: &App) -> Div {
         .bg(colors.element_background)
         .text_size(theme::TEXT_UI_SM_SIZE)
         .text_color(colors.text)
-        .child(text)
+        .child(crate::selectable::text(id, text))
 }
 
 impl ResolveView {
@@ -90,11 +91,22 @@ impl ResolveView {
                                 .text_ellipsis(),
                         ),
                     )
-                    .child(row().items_start().child(value_box(show(change.mine.as_ref()), MINE, cx)).child(value_box(
-                        show(change.theirs.as_ref()),
-                        THEIRS,
-                        cx,
-                    )))
+                    .child(
+                        row()
+                            .items_start()
+                            .child(value_box(
+                                ("resolve-mine", ix * 1000 + field_ix),
+                                show(change.mine.as_ref()),
+                                MINE,
+                                cx,
+                            ))
+                            .child(value_box(
+                                ("resolve-theirs", ix * 1000 + field_ix),
+                                show(change.theirs.as_ref()),
+                                THEIRS,
+                                cx,
+                            )),
+                    )
                     .child(
                         row()
                             .child(
@@ -145,8 +157,14 @@ impl ResolveView {
         };
         row()
             .items_start()
-            .child(value_box(cut(&file.mine), MINE, cx).font_family(theme::BUFFER_FONT_FAMILY))
-            .child(value_box(cut(&file.theirs), THEIRS, cx).font_family(theme::BUFFER_FONT_FAMILY))
+            .child(
+                value_box(SharedString::from(format!("resolve-mine-{}", file.path)), cut(&file.mine), MINE, cx)
+                    .font_family(theme::BUFFER_FONT_FAMILY),
+            )
+            .child(
+                value_box(SharedString::from(format!("resolve-theirs-{}", file.path)), cut(&file.theirs), THEIRS, cx)
+                    .font_family(theme::BUFFER_FONT_FAMILY),
+            )
     }
 
     fn render_images(&self, file: &FileView, cx: &mut Context<Self>) -> Div {
@@ -371,7 +389,7 @@ impl Render for ResolveView {
                     colors.text_muted,
                 ))
                 .when_some(self.error.clone(), |el, error| el.child(small(error, colors.error)))
-                .children(files)
+                .child(self.text.region(div().id("resolve-files").flex().flex_col().gap_3().children(files)))
                 .child(
                     div()
                         .flex()

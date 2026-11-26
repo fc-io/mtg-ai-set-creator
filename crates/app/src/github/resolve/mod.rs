@@ -65,6 +65,8 @@ pub struct ResolveView {
     finishing: bool,
     error: Option<String>,
     scroll: ScrollHandle,
+    /// The values, selectable.
+    text: crate::selectable::Pane,
 }
 
 impl EventEmitter<ResolveEvent> for ResolveView {}
@@ -80,6 +82,7 @@ impl ResolveView {
             finishing: false,
             error: None,
             scroll: ScrollHandle::new(),
+            text: crate::selectable::Pane::new(cx),
         };
         view.load(cx);
         view

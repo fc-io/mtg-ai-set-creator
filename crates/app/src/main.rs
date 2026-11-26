@@ -52,6 +52,7 @@ mod runs_cli;
 mod sample_dialog;
 #[cfg(feature = "screenshot")]
 mod screenshot;
+mod selectable;
 mod set_overview;
 mod set_progress;
 mod set_switcher;

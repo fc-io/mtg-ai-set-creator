@@ -132,6 +132,7 @@ actions!(
 /// key, whose shortcuts the system takes).
 pub fn bind_keys(cx: &mut App) {
     bind_pane_keys(cx);
+    crate::selectable::bind_keys(cx);
     // Ctrl shortcuts as Zed's on macOS; elsewhere Ctrl is `secondary`,
     // where ⌃R and ⌃0 would clash with Ctrl+R and Ctrl+0.
     if cfg!(target_os = "macos") {
