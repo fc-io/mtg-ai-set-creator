@@ -88,6 +88,19 @@ pub(super) fn sum_note(what: &str, sum: u32, size: u32) -> Option<Div> {
     })
 }
 
+/// How the types are counted, short, with the whole rule as its tooltip
+/// (`card::stats::TYPE_RULE`): the types overlap, so they never get a
+/// "goals add up to" note.
+pub(super) fn type_rule_note(colors: &theme::ThemeColors) -> Stateful<Div> {
+    div()
+        .id("card-types-rule")
+        .max_w(pt(220.))
+        .text_size(theme::TEXT_UI_SM_SIZE)
+        .text_color(colors.text_placeholder)
+        .child("Once per type: an artifact creature is in both ⓘ")
+        .tooltip(|window, cx| gpui_kit::component::tooltip::Tooltip::new(card::stats::TYPE_RULE).build(window, cx))
+}
+
 impl SetOverview {
     /// Asks the workspace to write `edit`, against the goals as they are.
     pub(super) fn edit_goal(&mut self, edit: GoalEdit, cx: &mut Context<Self>) {
@@ -150,8 +163,7 @@ impl SetOverview {
                     .child(mark(actual, goal))
             })
             .collect();
-        let sum = report.targets.types.iter().sum();
-        stat_block("CARD TYPES", &colors).children(rows).children(sum_note("Type", sum, report.targets.size))
+        stat_block("CARD TYPES", &colors).children(rows).child(type_rule_note(&colors))
     }
 }
 

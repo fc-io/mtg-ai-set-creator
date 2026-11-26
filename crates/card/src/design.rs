@@ -110,7 +110,9 @@ impl Report {
             }
             let group = group_index(card);
             report.colors[group] += 1;
-            report.types[CardType::of(card).index()] += 1;
+            for kind in CardType::all_of(card) {
+                report.types[kind.index()] += 1;
+            }
             if !stats::is_land(card) {
                 let value = card.mana_value() as usize;
                 report.curve[value.min(CURVE_MAX)] += 1;
@@ -299,7 +301,7 @@ pub fn goals_summary(goals: &Resolved) -> String {
     );
     let curve = goals.curve.map(|n| n.to_string()).join(" / ");
     format!(
-        "- {} cards ({source}), basic lands apart\n- Rarity: {rarities}\n- Colour: {colors}\n- Type: {types}\n- Nonland curve, mana value 0 to 7+: {curve}\n- Creatures at common: {:.0}%",
+        "- {} cards ({source}), basic lands apart\n- Rarity: {rarities}\n- Colour: {colors}\n- Type (a card counts once per type it has, so an artifact creature is in both): {types}\n- Nonland curve, mana value 0 to 7+: {curve}\n- Creatures at common: {:.0}%",
         goals.size,
         goals.creature_share * 100.
     )

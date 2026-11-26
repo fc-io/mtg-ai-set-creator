@@ -71,10 +71,14 @@ impl ColorGroup {
     }
 }
 
-/// A card's one type for the type goals: the first of land, creature,
-/// planeswalker, instant, sorcery, enchantment and artifact it has (an
-/// artifact creature is a creature, an artifact land a land); anything
-/// else, such as a battle, is `Other`.
+/// A main card type, as the type goals, the Card types panel and the
+/// presets count them: a card counts once for each of creature, instant,
+/// sorcery, enchantment, artifact, planeswalker and land its front face's
+/// type line has (an artifact creature is an artifact and a creature, a
+/// Dryad Arbor a land and a creature, a vehicle an artifact), as Scryfall's
+/// `t:artifact` and the card filter count; a card with none of them, such
+/// as a battle, is `Other`. Colours are counted apart: a red artifact is
+/// red as well. [`TYPE_RULE`] says it for the screen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum CardType {
     Creature,
@@ -100,20 +104,22 @@ impl CardType {
         CardType::Other,
     ];
 
-    pub fn of(card: &Card) -> CardType {
-        let types = types(card);
-        [
-            ("land", CardType::Land),
-            ("creature", CardType::Creature),
-            ("planeswalker", CardType::Planeswalker),
-            ("instant", CardType::Instant),
-            ("sorcery", CardType::Sorcery),
-            ("enchantment", CardType::Enchantment),
-            ("artifact", CardType::Artifact),
-        ]
-        .into_iter()
-        .find(|(word, _)| types.contains(word))
-        .map_or(CardType::Other, |(_, kind)| kind)
+    /// Every main type the card has, in [`CardType::ALL`] order; `[Other]`
+    /// when it has none.
+    pub fn all_of(card: &Card) -> Vec<CardType> {
+        let line = types(card);
+        // Card types come before the dash; subtypes after it don't count.
+        let main = line.split(['—', '–']).next().unwrap_or("");
+        let main = main.split(" - ").next().unwrap_or("");
+        let words: Vec<&str> = main.split(|c: char| !c.is_alphanumeric()).collect();
+        let found: Vec<CardType> =
+            CardType::ALL[..7].iter().copied().filter(|kind| words.contains(&kind.key())).collect();
+        if found.is_empty() { vec![CardType::Other] } else { found }
+    }
+
+    /// Whether the card counts as `self` ([`CardType::all_of`]).
+    pub fn is_of(self, card: &Card) -> bool {
+        CardType::all_of(card).contains(&self)
     }
 
     /// Its index in [`CardType::ALL`].
@@ -155,6 +161,11 @@ impl CardType {
     }
 }
 
+/// How cards are counted by type, for a tooltip or note.
+pub const TYPE_RULE: &str = "A card counts once for each type it has: an artifact creature is an artifact \
+     and a creature, a vehicle an artifact. So the types can add up to more than the set. Colours are \
+     counted apart (a red artifact is red too).";
+
 pub const RARITIES: [Rarity; 5] = [Rarity::Common, Rarity::Uncommon, Rarity::Rare, Rarity::Mythic, Rarity::Special];
 
 /// The mana curve's last column counts this mana value and up.
@@ -188,9 +199,9 @@ pub struct SetStats {
     pub rarities: [usize; 5],
     /// Non-land cards by mana value, 0 to [`CURVE_MAX`]+.
     pub curve: [usize; CURVE_MAX + 1],
-    /// Cards per [`CardType::ALL`], by the front face's type line (one type
-    /// per card: an adventure is a creature, an MDFC with a land back a
-    /// spell).
+    /// Cards per [`CardType::ALL`], by the front face's type line, once per
+    /// type ([`CardType::all_of`]: an artifact creature in both, an
+    /// adventure a creature, an MDFC with a land back a spell).
     pub types: [usize; 8],
     pub creatures: usize,
     pub non_creatures: usize,
@@ -209,7 +220,9 @@ impl SetStats {
                 let value = card.mana_value() as usize;
                 stats.curve[value.min(CURVE_MAX)] += 1;
             }
-            stats.types[CardType::of(card).index()] += 1;
+            for kind in CardType::all_of(card) {
+                stats.types[kind.index()] += 1;
+            }
             if is_creature(card) {
                 stats.creatures += 1;
             } else {
@@ -258,14 +271,28 @@ mod tests {
     }
 
     #[test]
-    fn one_type_per_card() {
-        let kind = |types| CardType::of(&card("X", "", types));
-        assert_eq!(kind("Artifact Creature — Golem"), CardType::Creature);
-        assert_eq!(kind("Artifact Land"), CardType::Land);
-        assert_eq!(kind("Legendary Planeswalker — Nissa"), CardType::Planeswalker);
-        assert_eq!(kind("Kindred Instant — Elf"), CardType::Instant);
-        assert_eq!(kind("Enchantment — Aura"), CardType::Enchantment);
-        assert_eq!(kind("Battle — Siege"), CardType::Other);
+    fn a_card_counts_once_per_type() {
+        use CardType::*;
+        let kinds = |types| CardType::all_of(&card("X", "", types));
+        assert_eq!(kinds("Artifact Creature — Golem"), [Creature, Artifact]);
+        assert_eq!(kinds("Artifact — Vehicle"), [Artifact]);
+        assert_eq!(kinds("Artifact — Equipment"), [Artifact]);
+        assert_eq!(kinds("Land Creature — Forest Dryad"), [Creature, Land]);
+        assert_eq!(kinds("Artifact Land"), [Artifact, Land]);
+        assert_eq!(kinds("Enchantment Creature — God"), [Creature, Enchantment]);
+        assert_eq!(kinds("Legendary Planeswalker — Nissa"), [Planeswalker]);
+        assert_eq!(kinds("Kindred Instant — Elf"), [Instant]);
+        assert_eq!(kinds("Enchantment — Aura"), [Enchantment]);
+        assert_eq!(kinds("Battle — Siege"), [Other]);
+        assert_eq!(kinds(""), [Other]);
+        // Subtypes don't count: a land named for an island isn't twice a land.
+        assert_eq!(kinds("Creature - Island Land Spirit"), [Creature]);
+        assert!(Artifact.is_of(&card("X", "", "Artifact Creature — Golem")));
+        // A coloured artifact counts in its colour and as an artifact.
+        let stats = SetStats::of(&[card("Red Golem", "{2}{R}", "Artifact Creature — Golem")]);
+        assert_eq!(stats.colors[ColorGroup::Red.index()], 1);
+        assert_eq!(stats.types[Artifact.index()], 1);
+        assert_eq!(stats.types[Creature.index()], 1);
         assert!(is_basic_land(&card("Island", "", "Basic Land — Island")));
         assert!(!is_basic_land(&card("Ruins", "", "Land")));
     }

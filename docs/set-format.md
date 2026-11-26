@@ -90,9 +90,19 @@ How the goals become counts (`card::targets::Targets::resolve`):
   to `color_share`.)
 - **Curve**: nonland cards by mana value 0 to 7+, counts; longer lists
   fold into 7+. Left out, the base set's own curve.
-- **Types**: each card counts once, as the first of land, creature,
-  planeswalker, instant, sorcery, enchantment and artifact it is (an
-  artifact creature is a creature); anything else (a battle) is `other`.
+- **Types**: a card counts once for each main type on its front face's
+  type line, before the dash (`card::stats::CardType::all_of`): creature,
+  instant, sorcery, enchantment, artifact, planeswalker, land. An
+  artifact creature is an artifact *and* a creature, an enchantment
+  creature both, a Dryad Arbor (Land Creature) a land and a creature, a
+  vehicle or an equipment an artifact; subtypes don't count. A card with
+  none of them (a battle) is `other`. This is how real set breakdowns
+  are usually given (Scryfall's `t:artifact` finds artifact creatures),
+  and how the card filter's Type matches, so the Card types panel, the
+  filter's count, the presets, the skeleton's type picker and the agent's
+  goal summary all agree. The types therefore add up to more than the
+  set, and the overview doesn't flag that. Colours are counted apart: a
+  red artifact creature is red, an artifact and a creature.
 - **Skeleton** (colour × rarity): a rarity's count times the colour's
   share of the colour goals. With one card type picked on the set page,
   each cell's goal for that type is the type's goal (`types`) shared out
@@ -124,9 +134,9 @@ play-booster-era set of 261 with a small gold section.
 
 A card with two or more colours is multicolour, hybrid included (Ravnica's
 64 are 52 gold and 12 hybrid). Colourless means no colour and not a land,
-so Mirrodin's artifact creatures are colourless by colour and creatures by
-type (49 of its 137 colourless cards; an artifact counts under Artifact
-only when it isn't a creature or land), and Rise of the Eldrazi's
+so Mirrodin's artifact creatures are colourless by colour and both
+artifacts and creatures by type (its 142 artifacts include them; the
+types count once per type, so they add up to more than the size), and Rise of the Eldrazi's
 colourless Eldrazi are among its 25. Level-up cards are plain creatures.
 The sets' official sizes include their 20 basics: Mirrodin and Ravnica
 306, Rise of the Eldrazi 248.
@@ -149,7 +159,7 @@ The sets' official sizes include their 20 basics: Mirrodin and Ravnica
 | Instant | 35 | 55 | 34 | 45 | 40 | 36 | 30 | 34 |
 | Sorcery | 28 | 39 | 18 | 29 | 32 | 19 | 33 | 27 |
 | Enchantment | 20 | 55 | 14 | 34 | 17 | 26 | 30 | 19 |
-| Artifact | 14 | 13 | 88 | 17 | 14 | 13 | 9 | 11 |
+| Artifact (artifact creatures too) | 20 | 22 | 142 | 21 | 21 | 15 | 12 | 13 |
 | Planeswalker | 3 | 0 | 0 | 0 | 0 | 3 | 2 | 1 |
 | Land | 9 | 12 | 9 | 12 | 13 | 20 | 2 | 10 |
 | Creatures at common | 60% | 51% (56/110) | 51% (56/110) | 55% (61/110) | 63% (76/121) | 54% (55/101) | 55% (55/100) | 60% (49/81) |

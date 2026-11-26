@@ -330,7 +330,7 @@ impl SetOverview {
         let size_lines = 2. + if report.basics > 0 { 1. } else { 0. } + if report.has_targets { 0. } else { 1. };
         let rarity_lines = 4. + note(targets.rarities.iter().sum(), targets.size);
         let colour_lines = 8.5 + note(targets.color_total(), targets.size);
-        let type_lines = 8. + note(targets.types.iter().sum(), targets.size);
+        let type_lines = 9.5;
         let curve_lines = 4.8 + note(targets.curve.iter().sum(), targets.size.saturating_sub(targets.colors[7]));
         let panels = vec![
             (size, super::flow::lines(size_lines)),

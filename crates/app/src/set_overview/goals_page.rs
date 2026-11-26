@@ -96,7 +96,12 @@ pub(super) fn fields() -> Vec<GoalSection> {
                    (artifacts and the like) and lands. Basic lands count toward no goal.",
             rows: colors,
         },
-        GoalSection { title: "Card types", help: "How many cards of each type.", rows: types },
+        GoalSection {
+            title: "Card types",
+            help: "How many cards of each type. A card counts once for each type it has (an artifact \
+                   creature is an artifact and a creature), so these can add up to more than the size.",
+            rows: types,
+        },
         GoalSection {
             title: "Mana curve",
             help: "How many nonland cards at each mana value. The curve is written as one list, so ↺ puts \
@@ -421,7 +426,6 @@ impl SetOverview {
             let note = match section.title {
                 "Rarity" => sum_note("Rarity", resolved.rarities.iter().sum(), resolved.size),
                 "Colours" => sum_note("Colour", resolved.color_total(), resolved.size),
-                "Card types" => sum_note("Type", resolved.types.iter().sum(), resolved.size),
                 "Mana curve" => {
                     sum_note("Curve", resolved.curve.iter().sum(), resolved.size.saturating_sub(resolved.colors[7]))
                 }

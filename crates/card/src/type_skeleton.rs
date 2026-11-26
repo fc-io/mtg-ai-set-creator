@@ -19,11 +19,13 @@ use crate::targets;
 const LAND_ROW: usize = 7;
 
 /// `kind`'s cards per `[colour][rarity]`, as [`ColorGroup::ALL`] ×
-/// [`TARGET_RARITIES`]; basic lands left out, as in [`Report`].
+/// [`TARGET_RARITIES`]; basic lands left out, as in [`Report`]. A card
+/// counts for every type it has ([`CardType::all_of`]): an artifact
+/// creature is in both skeletons.
 pub fn counts<'a>(cards: impl IntoIterator<Item = &'a Card>, kind: CardType) -> [[u32; 4]; 8] {
     let mut out = [[0; 4]; 8];
     for card in cards {
-        if stats::is_basic_land(card) || CardType::of(card) != kind {
+        if stats::is_basic_land(card) || !kind.is_of(card) {
             continue;
         }
         let Some(r) = TARGET_RARITIES.iter().position(|r| *r == card.rarity()) else { continue };

@@ -159,10 +159,24 @@ mod tests {
             let size = preset.size;
             assert_eq!(preset.rarities().iter().sum::<u32>(), size, "{} rarities", preset.id);
             assert_eq!(preset.colors().iter().sum::<u32>(), size, "{} colours", preset.id);
-            assert_eq!(preset.types().iter().sum::<u32>(), size, "{} types", preset.id);
+            // A card counts once per type it has, so at least once.
+            assert!(preset.types().iter().sum::<u32>() >= size, "{} types", preset.id);
             let nonland = size - preset.colors.land;
             assert_eq!(preset.curve.iter().sum::<u32>(), nonland, "{} curve", preset.id);
         }
+    }
+
+    #[test]
+    fn the_script_counts_types_as_the_app_does() {
+        // Mirrodin's artifact creatures are artifacts as well as creatures.
+        let mrd = find("mirrodin").unwrap();
+        assert_eq!((mrd.types.artifact, mrd.types.creature), (142, 123));
+        assert!(mrd.types().iter().sum::<u32>() > mrd.size);
+        // The same type words, in the same order, as `CardType::all_of`.
+        let script = include_str!("../../../script/presets-from-scryfall.py");
+        let keys: Vec<String> = CardType::ALL[..7].iter().map(|kind| format!("\"{}\"", kind.key())).collect();
+        assert!(script.contains(&format!("TYPES = [{}]", keys.join(", "))));
+        assert!(script.contains("for kind in kinds:"));
     }
 
     #[test]

@@ -19,10 +19,12 @@ How the numbers are counted (docs/set-format.md, "Presets"):
   cards go by their colours: none is `colorless`, one is that colour, two
   or more (hybrid too) is `multicolor`.
 - Curve: nonland cards by mana value, 0 to 7+.
-- Type: each card counted once, by the first of land, creature,
-  planeswalker, instant, sorcery, enchantment, artifact it has (an
-  artifact creature is a creature, an artifact land a land); anything else
-  (battle, bare kindred) is `other`.
+- Type: each card counted once per main type on its front face's type
+  line, before the dash (an artifact creature is an artifact and a
+  creature, a Dryad Arbor a land and a creature, a vehicle an artifact),
+  as Scryfall's `t:` and the app's Card types panel count
+  (`card::stats::CardType::all_of`); a card with none of them (a battle)
+  is `other`. So the types add up to more than `size`.
 - Common curve per colour: mono-coloured nonland commons by mana value.
 
 Text data only, one request per page with a User-Agent, well under
@@ -48,7 +50,7 @@ SETS = {
 OUT = Path(__file__).resolve().parent.parent / "crates" / "card" / "presets"
 COLORS = ["W", "U", "B", "R", "G"]
 COLOR_KEYS = ["w", "u", "b", "r", "g", "multicolor", "colorless", "land"]
-TYPES = ["land", "creature", "planeswalker", "instant", "sorcery", "enchantment", "artifact"]
+TYPES = ["creature", "instant", "sorcery", "enchantment", "artifact", "planeswalker", "land"]
 RARITIES = ["common", "uncommon", "rare", "mythic"]
 HEADERS = {"User-Agent": "mtg-ai-set-creator/0.1 (preset stats)", "Accept": "application/json"}
 
@@ -104,11 +106,13 @@ def tally(cards):
         mv = min(int(card.get("cmc", 0)), 7)
         if not land:
             curve[mv] += 1
-        kind = next((t for t in TYPES if t.capitalize() in type_line), "other")
-        types[kind] += 1
+        words = type_line.split("—")[0].split(" // ")[0].split()
+        kinds = [t for t in TYPES if t.capitalize() in words] or ["other"]
+        for kind in kinds:
+            types[kind] += 1
         if card["rarity"] == "common":
             commons += 1
-            common_creatures += kind == "creature"
+            common_creatures += "creature" in kinds
             if group in common_curve:
                 common_curve[group][mv] += 1
     return dict(size=size, basics=basics, rarity=rarity, color=color, curve=curve, types=types,

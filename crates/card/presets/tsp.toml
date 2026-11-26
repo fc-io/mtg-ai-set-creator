@@ -11,7 +11,7 @@ creature_share = 0.628   # 76 of 121 commons
 rarities = { common = 121, uncommon = 80, rare = 80, mythic = 0 }
 colors = { w = 47, u = 47, b = 47, r = 47, g = 47, multicolor = 12, colorless = 21, land = 13 }
 curve = [6, 29, 50, 62, 43, 41, 23, 14]   # nonland, mana value 0 to 7+
-types = { land = 13, creature = 165, planeswalker = 0, instant = 40, sorcery = 32, enchantment = 17, artifact = 14, other = 0 }
+types = { creature = 165, instant = 40, sorcery = 32, enchantment = 17, artifact = 21, planeswalker = 0, land = 13, other = 0 }
 
 [common_curve]   # mono-coloured nonland commons, 0 to 7+
 w = [0, 4, 5, 7, 4, 1, 1, 1]
