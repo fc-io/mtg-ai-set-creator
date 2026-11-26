@@ -8,6 +8,8 @@ publish.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+# Paths without Windows' \\?\ prefix (src/platform.rs).
+dunce = "1.0"
 # Placeholder art for cards that have no image yet.
 image.workspace = true
 # The built-in art styles, copied into new sets.

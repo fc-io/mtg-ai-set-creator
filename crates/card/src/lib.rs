@@ -37,6 +37,7 @@ pub mod mana;
 pub mod markdown;
 pub mod missing;
 pub mod numbering;
+pub mod platform;
 pub mod presets;
 pub mod print_run;
 pub mod project;

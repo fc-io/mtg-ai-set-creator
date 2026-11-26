@@ -82,7 +82,7 @@ fn project_root() -> PathBuf {
     // A new set starts with its card folder (and no print run until
     // Print… asks for one).
     std::fs::create_dir_all(card::folders::cards_dir(&root)).ok();
-    root.canonicalize().unwrap_or(root)
+    card::platform::canonical_or_same(&root)
 }
 
 /// Runs a subcommand, if the arguments name one, and returns whether it did.

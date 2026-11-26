@@ -849,6 +849,7 @@ name = "card"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "dunce",
  "image",
  "include_dir",
  "serde",

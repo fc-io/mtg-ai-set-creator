@@ -178,7 +178,7 @@ mod tests {
     #[test]
     fn the_watcher_sees_art_written_over_renamed_over_and_deleted() {
         let dir = tempfile::tempdir().unwrap();
-        let root = dir.path().canonicalize().unwrap();
+        let root = card::platform::canonical(dir.path()).unwrap();
         let art_dir = root.join("art");
         std::fs::create_dir_all(&art_dir).unwrap();
         let art = art_dir.join("serra_angel.png");

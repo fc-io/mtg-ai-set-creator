@@ -290,7 +290,7 @@ pub fn load_cards(root: &Path) -> (Vec<Card>, Vec<(PathBuf, String)>) {
 
 /// A `file://` URL for `path`.
 pub fn file_url(path: &Path) -> String {
-    let path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    let path = crate::platform::canonical_or_same(path);
     let mut url = String::from("file://");
     for byte in path.to_string_lossy().bytes() {
         match byte {

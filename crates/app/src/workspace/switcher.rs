@@ -71,7 +71,7 @@ impl Workspace {
     /// Opens the set at `root` in this window, unless another window has
     /// it, which then comes to the front.
     pub(super) fn switch_to(&mut self, root: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        let root = root.canonicalize().unwrap_or(root);
+        let root = card::platform::canonical_or_same(&root);
         if root == self.root(cx) {
             return;
         }
@@ -83,7 +83,7 @@ impl Workspace {
     }
 
     fn open_in_new_window(&mut self, root: PathBuf, cx: &mut Context<Self>) {
-        let root = root.canonicalize().unwrap_or(root);
+        let root = card::platform::canonical_or_same(&root);
         let this = cx.entity();
         if let Some(window) = window_showing(&root, &this, cx) {
             window.update(cx, |_, window, _| window.activate_window()).ok();

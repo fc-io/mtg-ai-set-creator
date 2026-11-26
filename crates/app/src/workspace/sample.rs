@@ -297,7 +297,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let open = self.root(cx) == copy.canonicalize().unwrap_or(copy.clone());
+        let open = self.root(cx) == card::platform::canonical_or_same(&copy);
         if open {
             self.let_go_of_project(cx);
         }

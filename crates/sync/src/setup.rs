@@ -60,7 +60,7 @@ pub fn enclosing_repo(root: &Path) -> Option<PathBuf> {
         return None;
     }
     let top = PathBuf::from(String::from_utf8_lossy(&output.stdout).trim());
-    let canonical = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    let canonical = card::platform::canonical_or_same;
     (canonical(&top) != canonical(root)).then_some(top)
 }
 

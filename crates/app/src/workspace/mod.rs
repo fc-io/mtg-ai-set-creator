@@ -405,7 +405,7 @@ impl Workspace {
         self.github_project_closing(cx);
         self.history_idle = None;
         // Watcher events name files by their real path (`/private/tmp/…`).
-        let root = root.canonicalize().unwrap_or(root);
+        let root = card::platform::canonical_or_same(&root);
         // The last project's agent reply and art jobs are cancelled.
         let stopped = self.stop_jobs(cx);
         self._watcher = None;
