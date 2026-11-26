@@ -9,7 +9,7 @@
 #                                       still running with a window after 15 s, take a
 #                                       screenshot of the desktop, then end it
 #   script/smoke-windows gui <app.exe>  an app built with --features screenshot: the
-#                                       welcome (at 1024×768 too), a card and the set
+#                                       welcome (at 1024×768 too), a card (with its sidebar) and the set
 #                                       overview, save in-app screenshots,
 #                                       quit; it must exit with 0 within 3 minutes
 #
@@ -165,6 +165,10 @@ gui() {
     "open:card/bitterblossom.toml"
     "wait:4000"
     "shot:$(native "$out/windows-gui-2-card.png")"
+    "key:secondary-shift-k"
+    "wait:2000"
+    "shot:$(native "$out/windows-gui-2-card-sidebar.png")"
+    "key:secondary-shift-k"
     "key:secondary-shift-o"
     "wait:4000"
     "shot:$(native "$out/windows-gui-3-overview.png")"
@@ -177,7 +181,7 @@ gui() {
   MTG_SCREENSHOT_STEPS="$steps" timeout 180 "$exe" "$(native "$set")" >"$log" 2>&1 || code=$?
   sed 's/^/   | /' "$log" | tail -60
   [ "$code" = 0 ] || fail "the scripted run exited with $code (124: timed out)"
-  for shot in 1-start 1-start-1024 2-card 3-overview; do
+  for shot in 1-start 1-start-1024 2-card 2-card-sidebar 3-overview; do
     nonempty "$out/windows-gui-$shot.png"
   done
   step "gui: passed"
