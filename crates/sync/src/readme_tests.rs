@@ -132,5 +132,12 @@ fn sharing_a_copy_writes_the_readme_in_the_copy() {
     let history = setup::share_copy(&root, &to, &url, &identity()).unwrap();
     assert!(read(&to).contains("# Sample (SMP)"));
     assert!(!root.join(FILE).exists(), "the original is as it was");
-    assert_eq!(engine::sync(&Repo::new(&to), &history, None), Outcome::Synced { pulled: vec![], pushed: true });
+    let repo = Repo::new(&to);
+    assert_eq!(engine::sync(&repo, &history, None), Outcome::Synced { pulled: vec![], pushed: true });
+    assert!(repo.git(&["show", "origin/main:README.md"]).unwrap().contains(BEGIN));
+    // Renamed in the copy: the next sync updates the block and pushes it.
+    std::fs::write(to.join("set.toml"), "name = \"Sample Two\"\ncode = \"sm2\"\n").unwrap();
+    assert_eq!(engine::sync(&repo, &history, None), Outcome::Synced { pulled: vec![], pushed: true });
+    assert_eq!(read(&to), format!("{}\n", block("Sample Two", "sm2", &url)));
+    assert!(repo.git(&["show", "origin/main:README.md"]).unwrap().contains("# Sample Two (SM2)\n"));
 }
