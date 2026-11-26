@@ -156,5 +156,6 @@ fn required_file(fields: &Map<String, Value>, kind: &str) -> anyhow::Result<Stri
 
 /// `path` relative to the set, for messages: `boosters/draft-night.toml`.
 pub fn shown(root: &Path, path: &Path) -> String {
-    path.strip_prefix(root).unwrap_or(path).display().to_string()
+    // With / on Windows too: the agent names files as the request shows them.
+    path.strip_prefix(root).unwrap_or(path).to_string_lossy().replace('\\', "/")
 }

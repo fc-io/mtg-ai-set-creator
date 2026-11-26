@@ -290,7 +290,7 @@ fn dragging_over_messages_selects_them_and_copies_symbols_as_text(cx: &mut TestA
     cx.update(|window, cx| window.render_frame(cx));
     let selected = cx.update(|window, cx| gpui_kit::base::TextSelection::selected_text(window, cx));
     assert_eq!(selected.trim(), "Make it {2}{W}");
-    cx.update(|window, cx| window.press("cmd-c", cx));
+    cx.update(|window, cx| window.press("secondary-c", cx));
     let copied = cx.read_from_clipboard().and_then(|item| item.text()).unwrap_or_default();
     assert_eq!(copied, "Make it {2}{W}");
 }
@@ -302,12 +302,12 @@ fn the_composer_pastes_several_lines_and_cuts_and_selects_all(cx: &mut TestAppCo
     let (panel, cx) = panel(&gate, dir.path(), cx);
     panel.update_in(cx, |panel, window, cx| panel.focus(window, cx));
     cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string("Two lines:\n{W} and {U}".into()));
-    cx.update(|window, cx| window.press("cmd-v", cx));
+    cx.update(|window, cx| window.press("secondary-v", cx));
     let value =
         |cx: &mut VisualTestContext| panel.read_with(cx, |panel, cx| panel.composer.read(cx).value().to_string());
     assert_eq!(value(cx), "Two lines:\n{W} and {U}");
-    cx.update(|window, cx| window.press("cmd-a", cx));
-    cx.update(|window, cx| window.press("cmd-x", cx));
+    cx.update(|window, cx| window.press("secondary-a", cx));
+    cx.update(|window, cx| window.press("secondary-x", cx));
     assert_eq!(value(cx), "");
     assert_eq!(cx.read_from_clipboard().and_then(|item| item.text()).as_deref(), Some("Two lines:\n{W} and {U}"));
 }
