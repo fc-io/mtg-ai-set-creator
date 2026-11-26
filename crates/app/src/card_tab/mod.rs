@@ -1,6 +1,7 @@
-//! A tab on one TOML file: a card in `card/`, or `set.toml`. A card shows
-//! as a printed card (the preview) or as its TOML in an editor; `set.toml`
-//! only as TOML. Edits write the file by themselves, [`AUTOSAVE_DELAY`]
+//! A tab on one text file: a card in `card/`, a print run, an art style,
+//! Markdown, or other TOML such as `set.toml` ([`kind`] says which views
+//! each has). A card shows as a printed card (the preview) or as its TOML
+//! in an editor; other TOML only as TOML. Edits write the file by themselves, [`AUTOSAVE_DELAY`]
 //! after the last keystroke, as forska's buffers do; the preview follows
 //! the text, keeping the last card that parsed while the TOML is invalid,
 //! and draws it [`PREVIEW_DELAY`] after the last keystroke (`card_image`
@@ -27,6 +28,7 @@ mod editor;
 mod fit;
 mod flag;
 mod history_view;
+pub mod kind;
 mod lints;
 mod lore;
 mod markdown_view;
@@ -45,12 +47,14 @@ mod run_state;
 pub mod sheet_zoom;
 pub mod sidebar;
 mod sides;
+mod style_preview;
 mod toolbar;
 pub mod zoom;
 
 pub use art_style_menu::ArtStyleChoices;
 pub use art_versions::{ArtBackendName, PendingArt};
 pub use history_view::ago;
+pub use kind::TabKind;
 /// The print setup's controls, for the Print page ([`crate::print_page`]).
 pub(crate) use run_config::{Control, print_section};
 pub(crate) use run_menu::{Row, RunAction, apply as apply_run_action};
@@ -154,6 +158,13 @@ pub struct CardTab {
     lore: lore::LoreState,
     /// A lore page's references being read.
     lore_task: Option<Task<()>>,
+    /// An art style file as last parsed, and its Preview ([`style_preview`]).
+    style_entry: Option<card::art_styles::StyleEntry>,
+    style_view: Option<Entity<crate::art_styles_view::ArtStylesView>>,
+    /// The card the style's test image is for.
+    style_card: Option<PathBuf>,
+    /// Whether the art backend is shown a style's reference images.
+    takes_references: bool,
     /// The file's text as last read or written.
     disk_text: String,
     /// The file was deleted outside the app: the tab keeps its text but
@@ -193,11 +204,7 @@ impl CardTab {
             cx.subscribe_in(&editor, window, Self::handle_editor_event),
             cx.observe(&project, |_, _, cx| cx.notify()),
         ];
-        // Cards and print runs open on their own view, other TOML as TOML.
-        let is_card = project::is_card_file(&path) || card::print_run::is_print_file(&path);
-        // Markdown opens on its Preview, unless there is nothing to show yet.
-        let is_markdown = path.extension().is_some_and(|ext| ext == "md" || ext == "markdown");
-        let preview = is_card || (is_markdown && !text.trim().is_empty());
+        let preview = TabKind::of(&path).opens_on_preview(&text);
         let mut tab = Self {
             path,
             project,
@@ -232,6 +239,10 @@ impl CardTab {
             lint_text: crate::selectable::Pane::new(cx),
             lore: Default::default(),
             lore_task: None,
+            style_entry: None,
+            style_view: None,
+            style_card: None,
+            takes_references: true,
             disk_text: text.clone(),
             deleted: false,
             save: SaveState::Saved,
@@ -270,6 +281,11 @@ impl CardTab {
 
     pub fn is_card(&self) -> bool {
         project::is_card_file(&self.path)
+    }
+
+    /// What the file is, and so which views the tab has.
+    pub fn kind(&self) -> TabKind {
+        TabKind::of(&self.path)
     }
 
     /// The card as its text last parsed.
@@ -317,15 +333,14 @@ impl CardTab {
         }
     }
 
-    /// Switches between the preview and the TOML (`set.toml` has no
-    /// preview); the Print Run tab goes round List, Preview, TOML.
+    /// Switches between the preview and the TOML (other TOML, such as
+    /// `set.toml`, has no preview); the Print Run tab goes round List,
+    /// Preview, TOML.
     pub fn toggle_view(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let view = match self.view {
             CardView::Preview if self.is_run() => CardView::Sheet,
             CardView::Preview | CardView::Sheet | CardView::Configure => CardView::Toml,
-            CardView::Toml | CardView::History if self.is_card() || self.is_run() || self.is_markdown() => {
-                CardView::Preview
-            }
+            CardView::Toml | CardView::History if self.kind().has_preview() => CardView::Preview,
             CardView::Toml | CardView::History => CardView::Toml,
         };
         self.set_view(view, window, cx);
@@ -345,6 +360,10 @@ impl CardTab {
     fn parse(&mut self, text: &str, cx: &mut Context<Self>) {
         if self.is_run() {
             self.parse_run(text, cx);
+            return;
+        }
+        if self.kind() == TabKind::ArtStyle {
+            self.parse_style(text);
             return;
         }
         if !self.is_card() {
@@ -735,6 +754,11 @@ impl Render for CardTab {
         let content = match self.view {
             CardView::Preview if self.is_run() => self.render_run_list(window, cx),
             CardView::Preview if self.is_markdown() => self.render_markdown(cx),
+            CardView::Preview if self.kind() == TabKind::ArtStyle => self.render_style_preview(cx),
+            // A tab renamed to a file with no preview.
+            CardView::Preview if !self.kind().has_preview() => {
+                render_code_editor(&self.editor, self.read_only, cx).into_any_element()
+            }
             CardView::Preview => self.render_preview(window, cx),
             CardView::Sheet => self.render_run_preview(window, cx),
             CardView::Toml => render_code_editor(&self.editor, self.read_only, cx).into_any_element(),

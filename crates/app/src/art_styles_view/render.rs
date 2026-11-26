@@ -183,10 +183,13 @@ impl ArtStylesView {
                         self.button("style-default", if is_default { "The set's default" } else { "Use as set default" }, !is_default, cx)
                             .on_click(cx.listener(move |this, _, _, cx| this.make_default(&default_id, cx))),
                     )
-                    .child(
-                        self.button("style-edit", "Edit TOML", false, cx)
-                            .on_click(cx.listener(move |this, _, _, cx| this.edit(&edit_id, cx))),
-                    )
+                    // A style file's tab has its TOML a click away.
+                    .when(!self.single, |el| {
+                        el.child(
+                            self.button("style-edit", "Edit TOML", false, cx)
+                                .on_click(cx.listener(move |this, _, _, cx| this.edit(&edit_id, cx))),
+                        )
+                    })
                     .child(
                         self.button("style-duplicate", "Duplicate", false, cx)
                             .on_click(cx.listener(move |this, _, _, cx| this.new_style(Some(&copy_id), cx))),
@@ -266,6 +269,17 @@ impl ArtStylesView {
 impl Render for ArtStylesView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
+        if self.single {
+            let detail = self.selected_entry().cloned().map(|entry| self.render_detail(&entry, cx));
+            return div()
+                .id("art-style-detail")
+                .size_full()
+                .overflow_y_scroll()
+                .track_scroll(&self.scroll)
+                .bg(colors.editor_background)
+                .children(detail)
+                .into_any_element();
+        }
         let builtin: Vec<&StyleEntry> = self.styles.iter().filter(|entry| entry.origin != Origin::Own).collect();
         let general: Vec<AnyElement> = builtin.iter().take(GENERAL).map(|entry| self.render_row(entry, cx)).collect();
         let planes: Vec<AnyElement> = builtin.iter().skip(GENERAL).map(|entry| self.render_row(entry, cx)).collect();
@@ -354,5 +368,6 @@ impl Render for ArtStylesView {
                             .children(detail),
                     ),
             )
+            .into_any_element()
     }
 }

@@ -53,7 +53,8 @@ impl CardTab {
             ]
         } else {
             vec![
-                (if self.is_run() { "List" } else { "Preview" }, CardView::Preview, self.is_card() || self.is_run()),
+                // Other TOML has no Preview ([`super::kind`]).
+                (if self.is_run() { "List" } else { "Preview" }, CardView::Preview, self.kind().has_preview()),
                 ("Preview", CardView::Sheet, self.is_run()),
                 (
                     if self.path.extension().is_some_and(|ext| ext == "toml") { "TOML" } else { "Text" },
@@ -126,7 +127,7 @@ impl CardTab {
                         .bg(colors.element_background)
                         .border_1()
                         .border_color(colors.border_variant)
-                        .children(views.iter().enumerate().filter(|(ix, _)| *ix != 1 || self.is_run()).map(
+                        .children(views.iter().enumerate().filter(|(_, (_, _, enabled))| *enabled).map(
                             |(ix, &(label, view, enabled))| {
                                 segment(
                                     ["view-preview", "view-sheet", "view-toml", "view-history"][ix],

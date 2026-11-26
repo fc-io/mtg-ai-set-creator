@@ -240,7 +240,8 @@ every subcommand in [cli.md](cli.md).
   `art_style` picks the default; the sidebar's **Style ▾** sets a card's
   or face's, **Generate in style ▾** draws one version in a style. Set ▸
   Art Styles… lists them (edited ones marked), picks the default, edits,
-  duplicates and resets them, draws a test image; Set ▸ Draw All Art in
+  duplicates and resets them, draws a test image; a style's file opens
+  on a Preview of the style that follows its TOML; Set ▸ Draw All Art in
   a Style… draws a new version of every card's art in one, never
   replacing the art shown; the agent can write one from the lore.
 - **Generate Art for Cards Without Art…** (Set menu, set overview,

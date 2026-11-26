@@ -9,7 +9,7 @@ use gpui_kit::*;
 
 use super::*;
 use crate::art_styles_view::{ArtStylesEvent, ArtStylesView};
-use crate::card_tab::ArtStyleChoices;
+use crate::card_tab::{ArtStyleChoices, TabKind};
 
 actions!(workspace, [OpenArtStyles, CopyDefaultArtStyles, WriteArtStyleFromLore]);
 
@@ -36,23 +36,44 @@ impl Workspace {
         let takes = self.art_backend.takes_references();
         let view = cx.new(|_| ArtStylesView::new(&root, card, takes));
         self._subscriptions.push(cx.subscribe_in(&view, window, |this, view, event: &ArtStylesEvent, window, cx| {
-            match event {
-                ArtStylesEvent::Open(path) => this.open_path(path.clone(), window, cx),
-                ArtStylesEvent::CopyDefaults => this.copy_default_art_styles(cx),
-                ArtStylesEvent::DrawAll(style) => this.open_style_batch(Some(style.clone()), cx),
-                ArtStylesEvent::WriteFromLore => this.write_art_style_from_lore(window, cx),
-                ArtStylesEvent::DrawTest(style) => {
-                    let card = this.style_card(cx).or_else(|| view.read(cx).card());
-                    this.draw_style_test(card, style, window, cx);
-                }
-            }
+            let card = this.style_card(cx).or_else(|| view.read(cx).card());
+            this.run_art_styles_event(event, card, window, cx);
         }));
         TabItem::ArtStyles(view)
     }
 
+    /// Does what the Art Styles tab, or a style file's Preview, asks;
+    /// `card` is the card a test image is for.
+    pub(super) fn run_art_styles_event(
+        &mut self,
+        event: &ArtStylesEvent,
+        card: Option<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            ArtStylesEvent::Open(path) => self.open_path(path.clone(), window, cx),
+            ArtStylesEvent::CopyDefaults => self.copy_default_art_styles(cx),
+            ArtStylesEvent::DrawAll(style) => self.open_style_batch(Some(style.clone()), cx),
+            ArtStylesEvent::WriteFromLore => self.write_art_style_from_lore(window, cx),
+            ArtStylesEvent::DrawTest(style) => self.draw_style_test(card, style, window, cx),
+        }
+    }
+
+    /// Gives a style file's tab, when it is shown, the card its test
+    /// image is for: `previous`, the card tab shown before it, else the
+    /// first card tab.
+    pub(super) fn give_style_card(&self, previous: Option<PathBuf>, cx: &mut Context<Self>) {
+        let Some(tab) = self.active_card_tab().filter(|tab| tab.read(cx).kind() == TabKind::ArtStyle).cloned() else {
+            return;
+        };
+        let card = previous.or_else(|| self.style_card(cx));
+        tab.update(cx, |tab, cx| tab.set_style_card(card, cx));
+    }
+
     /// The card a test image is for: the active card tab's, else the
     /// first card tab's.
-    fn style_card(&self, cx: &App) -> Option<PathBuf> {
+    pub(super) fn style_card(&self, cx: &App) -> Option<PathBuf> {
         let is_card = |path: &std::path::Path| card::project::is_card_file(path);
         let active = self.active_card_tab().map(|tab| tab.read(cx).path().to_path_buf()).filter(|p| is_card(p));
         active.or_else(|| {

@@ -64,6 +64,10 @@ impl Workspace {
                 self.delete_project_file(file, window, cx)
             }
             CardCommand::Open(card) => self.open_path(card.clone(), window, cx),
+            CardCommand::ArtStyle(event) => {
+                let card = tab.read(cx).style_card().or_else(|| self.style_card(cx));
+                self.run_art_styles_event(event, card, window, cx);
+            }
             CardCommand::PickCard(pick) => self.pick_card_for(&tab, *pick, window, cx),
             CardCommand::SizeRuns(n) => self.size_runs(&tab, *n, window, cx),
             CardCommand::RestoreVersion(id) => self.restore_version(&path, id, window, cx),

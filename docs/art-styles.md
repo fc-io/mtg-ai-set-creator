@@ -59,7 +59,14 @@ references = ["references/mirrodin-sky.jpg"]
 | `references` | Optional images, relative to `art styles/` (`references/x.jpg`) |
 
 Unknown fields are kept. The Art Styles tab's Edit TOML opens the file in
-a text tab; it saves itself like every file and the app follows it live.
+a tab with **Preview**, **TOML** and **History**; it saves itself like
+every file and the app follows it live. The Preview is the Art Styles
+tab's view of that style (its parts, references, **Use as set default**,
+**Draw a test image** of the card tab shown before it), following the
+TOML as you type; while the TOML doesn't parse, the error shows above
+the last version that did. Other TOML in the set that isn't a card, a
+print run, a booster file or a style (`set.toml`, `template/`) has only
+its TOML and History.
 
 ## Picking a style
 

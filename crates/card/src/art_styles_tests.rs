@@ -143,3 +143,23 @@ fn sets_and_clears_a_card_or_face_style() {
     assert_eq!(set_card_style(&cleared, 0, None).unwrap(), text);
     assert!(set_card_style(text, 3, Some("noir")).is_err());
 }
+
+#[test]
+fn a_style_file_reads_as_the_list_shows_it() {
+    let dir = set_with_styles();
+    let root = dir.path();
+    let path = art_styles_dir(root).join(format!("{DEFAULT_ID}.toml"));
+    assert!(is_style_file(&path));
+    assert!(!is_style_file(&art_styles_dir(root).join(README)));
+    assert!(!is_style_file(&art_styles_dir(root).join(".draft.toml")));
+    assert!(!is_style_file(&art_styles_dir(root).join(REFERENCES_DIR).join("x.toml")));
+    assert!(!is_style_file(&root.join("card/bolt.toml")));
+    let text = builtin_text(DEFAULT_ID).unwrap();
+    let entry = entry_from_text(&path, text).unwrap();
+    assert_eq!(entry, list(root).into_iter().find(|entry| entry.id == DEFAULT_ID).unwrap());
+    let edited = entry_from_text(&path, &text.replace("Classic MTG painterly", "Mine")).unwrap();
+    assert_eq!((edited.origin, edited.label()), (Origin::Edited, "Mine"));
+    let own = entry_from_text(&art_styles_dir(root).join("mine.toml"), "name = \"Mine\"").unwrap();
+    assert_eq!((own.id.as_str(), own.origin), ("mine", Origin::Own));
+    assert!(entry_from_text(&path, "name = ").is_err());
+}

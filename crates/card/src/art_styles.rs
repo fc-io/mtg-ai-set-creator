@@ -179,6 +179,28 @@ fn set_files(root: &Path) -> Vec<(String, PathBuf)> {
     files
 }
 
+/// Whether `path` is a style file: a `.toml` directly in a set's
+/// `art styles/` whose name doesn't start with a dot, as [`list`] reads.
+pub fn is_style_file(path: &Path) -> bool {
+    path.extension().is_some_and(|ext| ext == "toml")
+        && path.parent().and_then(Path::file_name).is_some_and(|dir| dir == ART_STYLES_DIR)
+        && path.file_stem().and_then(|stem| stem.to_str()).is_some_and(|stem| !stem.starts_with('.'))
+}
+
+/// The style the file at `path` has with `text` in it, as [`list`] would
+/// show it (the editor's text, before it is written); the error if it
+/// doesn't parse.
+pub fn entry_from_text(path: &Path, text: &str) -> Result<StyleEntry, toml::de::Error> {
+    let style = ArtStyle::from_toml(text)?;
+    let id = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    let origin = match builtin_text(&id) {
+        Some(builtin) if builtin == text => Origin::BuiltIn,
+        Some(_) => Origin::Edited,
+        None => Origin::Own,
+    };
+    Ok(StyleEntry { id, style, origin, path: Some(path.to_path_buf()), error: None })
+}
+
 /// Every style the set can use: the built-ins (each overridden by the
 /// set's file of its id), then the set's own, by id.
 pub fn list(root: &Path) -> Vec<StyleEntry> {

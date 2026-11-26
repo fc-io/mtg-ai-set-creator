@@ -205,3 +205,43 @@ fn open_in_new_tab_on_a_card_the_pane_shows_splits_and_keeps_the_pane_active(cx:
         (vec![(strings(&["set.toml", "card/alpha.toml"]), 0), (strings(&["card/alpha.toml"]), 0)], 0)
     );
 }
+
+#[gpui_kit::test]
+fn a_style_file_previews_the_style_and_other_toml_has_no_preview(cx: &mut TestAppContext) {
+    use crate::card_tab::{CardView, TabKind};
+    let (workspace, cx, dir) = workspace(&["alpha"], cx);
+    card::art_styles::copy_default(dir.path()).unwrap();
+    std::fs::create_dir_all(dir.path().join("template")).unwrap();
+    std::fs::write(dir.path().join("template/template.toml"), "name = \"Mine\"\n").unwrap();
+    let style = workspace.read_with(cx, |this, cx| this.root(cx).join("art styles/classic-painterly.toml"));
+    let alpha = card(&workspace, "alpha", cx);
+    workspace.update_in(cx, |this, window, cx| this.open_path(alpha.clone(), window, cx));
+    workspace.update_in(cx, |this, window, cx| this.open_path(style.clone(), window, cx));
+    cx.update(|window, cx| window.render_frame(cx));
+    cx.run_until_parked();
+    let tab = workspace.read_with(cx, |this, _| this.active_card_tab().cloned()).expect("the style's tab");
+    let shown = |cx: &mut VisualTestContext| {
+        tab.read_with(cx, |tab, _| {
+            (tab.kind(), tab.view(), tab.style().map(|entry| entry.label().to_string()), tab.parse_error().is_some())
+        })
+    };
+    // It opens on its Preview, the style, with the card left for its test image.
+    assert_eq!(shown(cx), (TabKind::ArtStyle, CardView::Preview, Some("Classic MTG painterly".into()), false));
+    assert_eq!(tab.read_with(cx, |tab, _| tab.style_card()), Some(alpha));
+    // Edits show as they are typed; a parse error keeps the last style.
+    let text = tab.read_with(cx, |tab, cx| tab.text(cx));
+    tab.update_in(cx, |tab, window, cx| tab.set_text(&text.replace("Classic MTG painterly", "Mine"), window, cx));
+    cx.update(|window, cx| window.render_frame(cx));
+    assert_eq!(shown(cx), (TabKind::ArtStyle, CardView::Preview, Some("Mine".into()), false));
+    tab.update_in(cx, |tab, window, cx| tab.set_text("name = ", window, cx));
+    cx.update(|window, cx| window.render_frame(cx));
+    assert_eq!(shown(cx), (TabKind::ArtStyle, CardView::Preview, Some("Mine".into()), true));
+    // template.toml has only its TOML (and History): ⌘E stays there.
+    let template = workspace.read_with(cx, |this, cx| this.root(cx).join("template/template.toml"));
+    workspace.update_in(cx, |this, window, cx| this.open_path(template, window, cx));
+    let tab = workspace.read_with(cx, |this, _| this.active_card_tab().cloned()).expect("template's tab");
+    assert_eq!(tab.read_with(cx, |tab, _| (tab.kind(), tab.view())), (TabKind::Toml, CardView::Toml));
+    tab.update_in(cx, |tab, window, cx| tab.toggle_view(window, cx));
+    cx.update(|window, cx| window.render_frame(cx));
+    assert_eq!(tab.read_with(cx, |tab, _| tab.view()), CardView::Toml);
+}

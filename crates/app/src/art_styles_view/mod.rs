@@ -6,6 +6,10 @@
 //! test image for the open card and "Draw all art in this style…", which
 //! the workspace runs ([`ArtStylesEvent`]). It reads the folder again
 //! when files change ([`ArtStylesView::files_changed`]).
+//!
+//! A style file's tab shows its Preview with the same view on that one
+//! style ([`ArtStylesView::for_file`]): just the detail, following the
+//! editor's text rather than the folder.
 
 mod render;
 
@@ -50,6 +54,9 @@ pub struct ArtStylesView {
     /// The last thing done or gone wrong, under the buttons.
     message: Option<SharedString>,
     scroll: ScrollHandle,
+    /// A style file's Preview: the one style its tab gives
+    /// ([`Self::set_entry`]), no list.
+    single: bool,
 }
 
 impl ArtStylesView {
@@ -64,10 +71,39 @@ impl ArtStylesView {
             takes_references,
             message: None,
             scroll: ScrollHandle::new(),
+            single: false,
         };
         view.reload();
         view.selected = view.default_id().unwrap_or(art_styles::DEFAULT_ID).to_string();
         view
+    }
+
+    /// The view a style file's tab shows as its Preview: `entry` only.
+    pub fn for_file(root: &Path, entry: StyleEntry, set_style: String) -> Self {
+        Self {
+            root: root.to_path_buf(),
+            path: entry.path.clone().unwrap_or_default(),
+            selected: entry.id.clone(),
+            styles: vec![entry],
+            set_style,
+            card: None,
+            takes_references: true,
+            message: None,
+            scroll: ScrollHandle::new(),
+            single: true,
+        }
+    }
+
+    /// Shows `entry` (the style file's text as last parsed) and the set's
+    /// `art_style`, in a style file's Preview.
+    pub fn set_entry(&mut self, entry: &StyleEntry, set_style: &str, cx: &mut Context<Self>) {
+        if self.styles.first() == Some(entry) && self.set_style == set_style {
+            return;
+        }
+        self.selected = entry.id.clone();
+        self.styles = vec![entry.clone()];
+        self.set_style = set_style.to_string();
+        cx.notify();
     }
 
     pub fn path(&self) -> &Path {
@@ -75,8 +111,11 @@ impl ArtStylesView {
     }
 
     fn reload(&mut self) {
-        self.styles = art_styles::list(&self.root);
         self.set_style = card::project::load_set(&self.root).map(|set| set.art_style).unwrap_or_default();
+        if self.single {
+            return;
+        }
+        self.styles = art_styles::list(&self.root);
         if !self.styles.iter().any(|entry| entry.id == self.selected) {
             self.selected = self.default_id().unwrap_or(art_styles::DEFAULT_ID).to_string();
         }
@@ -178,7 +217,9 @@ impl ArtStylesView {
         match files::atomic_write(&path, &style.to_toml()) {
             Ok(()) => {
                 self.reload();
-                self.selected = id;
+                if !self.single {
+                    self.selected = id;
+                }
                 cx.emit(ArtStylesEvent::Open(path));
             }
             Err(err) => self.message = Some(format!("Couldn't write {}: {err}", path.display()).into()),
