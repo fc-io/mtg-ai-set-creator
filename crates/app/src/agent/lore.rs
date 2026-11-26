@@ -261,6 +261,7 @@ mod tests {
         let answer = format!("```actions\n{{\"actions\": [{}]}}\n```", creates.join(","));
         let reply = parse_reply(&context, &answer);
         assert_eq!(lore_writes(&reply).len(), MAX_LORE_WRITES);
+        assert_eq!(reply.overflow.len(), 2, "the rest wait for Continue");
         assert_eq!(reply.errors.len(), 1, "{:?}", reply.errors);
     }
 

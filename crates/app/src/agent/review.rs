@@ -85,8 +85,9 @@ pub enum ReviewAction {
         file: String,
         text: String,
     },
-    /// `n` images for the card at `file`; `file` is "" in a new card's
-    /// item: they are for the card it writes, after the `Create`.
+    /// `n` images for the card at `file`; `file` is "" after a `Create`
+    /// (in a new card's item, or stored for Continue): they are for the
+    /// card it writes.
     Art {
         file: String,
         n: u32,
@@ -135,41 +136,7 @@ impl ReviewItem {
     /// The item's actions for the workspace, paths under `root`; a new
     /// card's art goes with its [`AgentAction::CreateCard`].
     pub fn agent_actions(&self, root: &Path) -> Vec<AgentAction> {
-        let mut out: Vec<AgentAction> = Vec::new();
-        for action in &self.actions {
-            if let ReviewAction::Art { file, n } = action
-                && file.is_empty()
-            {
-                if let Some(AgentAction::CreateCard { art, .. }) = out.last_mut() {
-                    art.push(*n);
-                }
-                continue;
-            }
-            out.extend(Self::agent_action(action, root));
-        }
-        out
-    }
-
-    fn agent_action(action: &ReviewAction, root: &Path) -> Option<AgentAction> {
-        match action {
-            ReviewAction::Create { toml } => {
-                card::Card::from_toml(toml).ok().map(|card| AgentAction::CreateCard { card, art: Vec::new() })
-            }
-            ReviewAction::Update { file, text } => {
-                Some(AgentAction::UpdateCard { path: root.join(file), text: text.clone() })
-            }
-            ReviewAction::Art { file, n } => Some(AgentAction::GenerateArt { path: root.join(file), n: *n }),
-            ReviewAction::Lore { file, text } => {
-                Some(AgentAction::WriteLore { path: root.join(file), text: text.clone() })
-            }
-            ReviewAction::Print { title, summary, writes } => {
-                Some(AgentAction::PrintFiles(super::print::PrintChange {
-                    title: title.clone(),
-                    summary: summary.clone(),
-                    writes: writes.iter().map(|w| (root.join(&w.file), w.text.clone())).collect(),
-                }))
-            }
-        }
+        stored_actions(&self.actions, root)
     }
 
     /// The print files the item writes, relative to the set.
@@ -181,6 +148,47 @@ impl ReviewItem {
                 _ => Vec::new(),
             })
             .collect()
+    }
+}
+
+/// Stored actions as actions for the workspace, paths under `root`: art
+/// without a file after a `Create` goes with that new card's
+/// [`AgentAction::CreateCard`].
+pub fn stored_actions(actions: &[ReviewAction], root: &Path) -> Vec<AgentAction> {
+    let mut out: Vec<AgentAction> = Vec::new();
+    // The last action is a new card the next art without a file is for.
+    let mut new_card = false;
+    for action in actions {
+        if let ReviewAction::Art { file, n } = action
+            && file.is_empty()
+        {
+            if new_card && let Some(AgentAction::CreateCard { art, .. }) = out.last_mut() {
+                art.push(*n);
+            }
+            continue;
+        }
+        let action = agent_action(action, root);
+        new_card = matches!(action, Some(AgentAction::CreateCard { .. }));
+        out.extend(action);
+    }
+    out
+}
+
+fn agent_action(action: &ReviewAction, root: &Path) -> Option<AgentAction> {
+    match action {
+        ReviewAction::Create { toml } => {
+            card::Card::from_toml(toml).ok().map(|card| AgentAction::CreateCard { card, art: Vec::new() })
+        }
+        ReviewAction::Update { file, text } => {
+            Some(AgentAction::UpdateCard { path: root.join(file), text: text.clone() })
+        }
+        ReviewAction::Art { file, n } => Some(AgentAction::GenerateArt { path: root.join(file), n: *n }),
+        ReviewAction::Lore { file, text } => Some(AgentAction::WriteLore { path: root.join(file), text: text.clone() }),
+        ReviewAction::Print { title, summary, writes } => Some(AgentAction::PrintFiles(super::print::PrintChange {
+            title: title.clone(),
+            summary: summary.clone(),
+            writes: writes.iter().map(|w| (root.join(&w.file), w.text.clone())).collect(),
+        })),
     }
 }
 

@@ -245,6 +245,7 @@ fn print_actions_are_capped_per_reply() {
         .collect();
     let reply = reply(dir.path(), &actions.join(","));
     assert_eq!(reply.actions.len(), MAX_PRINT_ACTIONS);
+    assert_eq!(reply.overflow.len(), 2, "the rest wait for Continue");
     assert_eq!(reply.errors.len(), 1, "{:?}", reply.errors);
 }
 

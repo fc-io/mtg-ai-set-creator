@@ -103,11 +103,17 @@ pub struct AgentReply {
     /// Problems with what the backend asked for (an action whose TOML
     /// doesn't parse), shown in the chat as errors.
     pub errors: Vec<String>,
+    /// What the answer says is left of the request (its `"more"`): the
+    /// panel's Continue asks the model for it.
+    pub more: Option<String>,
+    /// Actions beyond what one reply may make ([`actions::batch`]), kept
+    /// for Continue to bring in batches without asking the model again.
+    pub overflow: Vec<AgentAction>,
 }
 
 impl AgentReply {
     pub fn text(text: impl Into<String>) -> Self {
-        Self { text: text.into(), actions: Vec::new(), errors: Vec::new() }
+        Self { text: text.into(), ..Self::default() }
     }
 }
 

@@ -3,10 +3,13 @@
 //! checked before it becomes an [`AgentAction`]: file names must be plain
 //! names in the card folder, and every card's TOML must parse with the
 //! card crate.
-//! What doesn't pass becomes an error in the reply, not a write, and a
-//! reply writes at most [`MAX_WRITES`] cards and asks for at most
-//! [`MAX_ART_IMAGES`] images. Art asked for a card the reply creates goes
-//! with that card's [`AgentAction::CreateCard`] ([`new_card_art`]).
+//! What doesn't pass becomes an error in the reply, not a write. A reply
+//! writes at most [`MAX_WRITES`] cards and asks for at most
+//! [`MAX_ART_IMAGES`] images ([`batch`]); what an answer asks for beyond
+//! that waits in the reply's overflow for the panel's Continue, as does
+//! what the answer says is left (its `"more"`). Art asked for a card the
+//! reply creates goes with that card's [`AgentAction::CreateCard`]
+//! ([`new_card_art`]), in the same batch.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -20,7 +23,8 @@ use super::{AgentAction, AgentContext, AgentReply};
 
 const FENCE: &str = "```actions";
 
-/// The most cards one reply may create or change; the rest are refused.
+/// The most cards one reply may create or change; the rest wait for
+/// Continue.
 pub const MAX_WRITES: usize = 12;
 /// The most images one reply may ask for, and per card.
 pub const MAX_ART_IMAGES: u32 = 8;
@@ -43,18 +47,22 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
     let Some(value) = actions_value(answer) else {
         return reply;
     };
-    let mut actions = match value {
-        Ok(value) => value
-            .get("actions")
-            .and_then(Value::as_array)
-            .cloned()
-            .or_else(|| value.as_array().cloned())
-            .unwrap_or_default(),
+    let value = match value {
+        Ok(value) => value,
         Err(err) => {
             reply.errors.push(err);
             return reply;
         }
     };
+    let mut actions = value
+        .get("actions")
+        .and_then(Value::as_array)
+        .cloned()
+        .or_else(|| value.as_array().cloned())
+        .unwrap_or_default();
+    if context.fresh.is_none() {
+        reply.more = more_note(&value);
+    }
     // A fresh value for one field may set only that field.
     if let Some(request) = context.fresh {
         match super::fresh::check(context, request, &actions) {
@@ -65,7 +73,6 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
             }
         }
     }
-    let (mut writes, mut images, mut lore_writes, mut prints) = (0, 0, 0, 0);
     let mut edits = Edits::new();
     let mut desk: Option<super::print::Desk> = None;
     let mut notes: Vec<String> = Vec::new();
@@ -76,18 +83,6 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
         let action = &actions[ix];
         let kind = action.get("type").and_then(Value::as_str).unwrap_or_default();
         if super::print::TYPES.contains(&kind) {
-            if kind != "check" {
-                prints += 1;
-                if prints > super::print::MAX_PRINT_ACTIONS {
-                    if prints == super::print::MAX_PRINT_ACTIONS + 1 {
-                        reply.errors.push(format!(
-                            "The agent asked for more than {} print run and booster changes in one reply; the rest weren't made",
-                            super::print::MAX_PRINT_ACTIONS
-                        ));
-                    }
-                    continue;
-                }
-            }
             let desk = desk.get_or_insert_with(|| super::print::Desk::new(&context.root));
             match super::print::parse_action(desk, kind, action) {
                 Ok(super::print::Outcome::Change(change)) => reply.actions.push(AgentAction::PrintFiles(change)),
@@ -109,10 +104,14 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
                 reply.errors.push(format!("generate_art {filename}: its new card wasn't made, so neither is its art"));
                 continue;
             };
-            if take_images(&mut images, n, &mut reply.errors)
-                && let AgentAction::CreateCard { art, .. } = &mut reply.actions[at]
-            {
-                art.push(n);
+            // A card and its art come in one batch, so its art must fit in one.
+            if let AgentAction::CreateCard { art, .. } = &mut reply.actions[at] {
+                match art.iter().sum::<u32>() + n > MAX_ART_IMAGES {
+                    true => reply.errors.push(format!(
+                        "The agent asked for more than {MAX_ART_IMAGES} images for the new card {filename}; the rest weren't made"
+                    )),
+                    false => art.push(n),
+                }
             }
             continue;
         }
@@ -142,37 +141,6 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
                         continue;
                     }
                 }
-                match &action {
-                    AgentAction::CreateCard { .. } | AgentAction::UpdateCard { .. } => {
-                        writes += 1;
-                        if writes > MAX_WRITES {
-                            if writes == MAX_WRITES + 1 {
-                                reply.errors.push(format!(
-                                    "The agent asked for more than {MAX_WRITES} card changes in one reply; the rest weren't made"
-                                ));
-                            }
-                            continue;
-                        }
-                    }
-                    AgentAction::GenerateArt { n, .. } => {
-                        if !take_images(&mut images, *n, &mut reply.errors) {
-                            continue;
-                        }
-                    }
-                    AgentAction::WriteLore { .. } => {
-                        lore_writes += 1;
-                        if lore_writes > super::lore::MAX_LORE_WRITES {
-                            if lore_writes == super::lore::MAX_LORE_WRITES + 1 {
-                                reply.errors.push(format!(
-                                    "The agent asked for more than {} lore pages in one reply; the rest weren't written",
-                                    super::lore::MAX_LORE_WRITES
-                                ));
-                            }
-                            continue;
-                        }
-                    }
-                    AgentAction::Open(_) | AgentAction::PrintFiles(_) => {}
-                }
                 if matches!(action, AgentAction::CreateCard { .. }) {
                     made.insert(ix, reply.actions.len());
                 }
@@ -189,19 +157,94 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
         }
         reply.text.push_str(&note);
     }
+    hold_overflow(&mut reply);
     reply
 }
 
-/// Counts `n` more images against a reply's [`MAX_ART_IMAGES`]: false,
-/// with an error, when they would be too many.
-fn take_images(images: &mut u32, n: u32, errors: &mut Vec<String>) -> bool {
-    if *images + n > MAX_ART_IMAGES {
-        errors
-            .push(format!("The agent asked for more than {MAX_ART_IMAGES} images in one reply; the rest weren't made"));
-        return false;
+/// The answer's note of what is left of the request after it: the
+/// actions object's `"more"`, when it isn't empty.
+fn more_note(value: &Value) -> Option<String> {
+    let more = value.get("more")?.as_str()?.trim();
+    (!more.is_empty()).then(|| more.to_string())
+}
+
+/// Moves what `reply` asks for beyond one reply's caps ([`batch`]) to
+/// its overflow, for Continue, and says so in its errors, one line per
+/// cap.
+pub fn hold_overflow(reply: &mut AgentReply) {
+    let (now, later) = batch(std::mem::take(&mut reply.actions));
+    reply.errors.extend(overflow_notes(&now, &later));
+    reply.actions = now;
+    reply.overflow.extend(later);
+}
+
+/// A reply's caps, as [`cost`] counts against them, with what
+/// [`overflow_notes`] calls them.
+const CAPS: [(usize, &str); 4] = [
+    (MAX_WRITES, "card changes"),
+    (MAX_ART_IMAGES as usize, "images"),
+    (super::lore::MAX_LORE_WRITES, "lore pages"),
+    (super::print::MAX_PRINT_ACTIONS, "print run and booster changes"),
+];
+
+/// What `action` counts against each of [`CAPS`]: a new card is a card
+/// write and its art's images.
+fn cost(action: &AgentAction) -> [usize; 4] {
+    match action {
+        AgentAction::CreateCard { art, .. } => [1, art.iter().sum::<u32>() as usize, 0, 0],
+        AgentAction::UpdateCard { .. } => [1, 0, 0, 0],
+        AgentAction::GenerateArt { n, .. } => [0, *n as usize, 0, 0],
+        AgentAction::WriteLore { .. } => [0, 0, 1, 0],
+        AgentAction::PrintFiles(_) => [0, 0, 0, 1],
+        AgentAction::Open(_) => [0; 4],
     }
-    *images += n;
-    true
+}
+
+/// What one reply may make of `actions`, in their order, and the rest:
+/// at most [`MAX_WRITES`] card writes, [`MAX_ART_IMAGES`] images (a new
+/// card's art too), [`super::lore::MAX_LORE_WRITES`] lore pages and
+/// [`super::print::MAX_PRINT_ACTIONS`] print actions (opening a card
+/// always fits). A new card and its art are one action, so they always
+/// come in the same batch. Once an action waits, the later actions of its
+/// kinds wait too, so each kind keeps its order; each action fits in a
+/// batch of its own, so every batch makes progress.
+pub fn batch(actions: Vec<AgentAction>) -> (Vec<AgentAction>, Vec<AgentAction>) {
+    let (mut used, mut closed) = ([0; 4], [false; 4]);
+    let (mut now, mut later) = (Vec::new(), Vec::new());
+    for action in actions {
+        let cost = cost(&action);
+        let fits = (0..CAPS.len()).all(|k| cost[k] == 0 || (!closed[k] && used[k] + cost[k] <= CAPS[k].0));
+        for k in (0..CAPS.len()).filter(|&k| cost[k] > 0) {
+            match fits {
+                true => used[k] += cost[k],
+                false => closed[k] = true,
+            }
+        }
+        match fits {
+            true => now.push(action),
+            false => later.push(action),
+        }
+    }
+    (now, later)
+}
+
+/// The errors that say what of an answer waits for Continue (`later`,
+/// after `now`), one per cap the answer went over.
+fn overflow_notes(now: &[AgentAction], later: &[AgentAction]) -> Vec<String> {
+    let total = |actions: &[AgentAction]| {
+        actions.iter().map(cost).fold([0; 4], |mut sum, cost| {
+            (0..CAPS.len()).for_each(|k| sum[k] += cost[k]);
+            sum
+        })
+    };
+    let (made, waits) = (total(now), total(later));
+    (0..CAPS.len())
+        .filter(|&k| made[k] + waits[k] > CAPS[k].0)
+        .map(|k| {
+            let (max, what) = CAPS[k];
+            format!("The agent asked for more than {max} {what} in one reply; the other {} wait for Continue", waits[k])
+        })
+        .collect()
 }
 
 /// Each `generate_art` in `actions` that names no existing card file but
