@@ -145,21 +145,28 @@ impl Workspace {
             })
             .collect();
         let files: Vec<(String, usize)> = tabs.iter().map(|(_, file, limit)| (file.clone(), *limit)).collect();
+        // With each file's count of versions and whether it changed since
+        // the last (one `git status` for them all).
         let logs = cx.background_spawn(async move {
             let history = history.lock().ok()?;
+            let names: Vec<String> = files.iter().map(|(file, _)| file.clone()).collect();
+            let uncommitted = history.uncommitted(&names).unwrap_or_default();
             Some(
                 files
                     .iter()
-                    .map(|(file, limit)| history.file_log(file, 0, limit + 1).unwrap_or_default())
+                    .map(|(file, limit)| {
+                        let log = history.file_log(file, 0, limit + 1).unwrap_or_default();
+                        (log, history.file_count(file).unwrap_or_default(), uncommitted.contains(file))
+                    })
                     .collect::<Vec<_>>(),
             )
         });
         cx.spawn(async move |_, cx| {
             let Some(logs) = logs.await else { return };
-            for ((tab, _, limit), mut log) in tabs.into_iter().zip(logs) {
+            for ((tab, _, limit), (mut log, count, uncommitted)) in tabs.into_iter().zip(logs) {
                 let more = log.len() > limit;
                 log.truncate(limit);
-                tab.update(cx, |tab, cx| tab.set_history(log, more, cx));
+                tab.update(cx, |tab, cx| tab.set_history(log, more, count, uncommitted, cx));
             }
         })
         .detach();

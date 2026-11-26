@@ -388,6 +388,8 @@ impl CardTab {
                 self.disk_text = text;
                 self.save = SaveState::Saved;
                 self.wrote = true;
+                // Not a version yet: the History tab's "•" until the commit.
+                self.history.uncommitted = true;
             }
             Err(err) => self.save = SaveState::Failed(err.to_string()),
         }

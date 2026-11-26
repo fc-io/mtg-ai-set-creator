@@ -4,6 +4,9 @@
 //! line diff against the text now, with "Restore this version". The
 //! workspace lists the versions ([`CardTab::set_history`]) and loads a
 //! version's text when it is selected ([`CardCommand::LoadVersion`]).
+//! The tab's label counts the versions ("History 12", [`summary`]): the
+//! workspace counts them after each commit, with whether the file has
+//! changed since the last one; a write by the tab marks it at once.
 
 use crate::zoom::pt;
 use std::collections::HashMap;
@@ -38,12 +41,49 @@ pub struct HistoryState {
     pub selected: Option<String>,
     /// Versions' texts as loaded (`None`: not in that version).
     pub texts: HashMap<String, Option<String>>,
+    /// How many versions the file has in all; `None` until counted.
+    pub count: Option<usize>,
+    /// The file changed since its last version (not yet recorded).
+    pub uncommitted: bool,
+    /// When the tab opened (Unix seconds), for "since you opened it".
+    pub opened_at: i64,
 }
 
 impl Default for HistoryState {
     fn default() -> Self {
-        Self { entries: Vec::new(), more: false, limit: PAGE, selected: None, texts: HashMap::new() }
+        Self {
+            entries: Vec::new(),
+            more: false,
+            limit: PAGE,
+            selected: None,
+            texts: HashMap::new(),
+            count: None,
+            uncommitted: false,
+            opened_at: card::archive::now(),
+        }
     }
+}
+
+/// What the History tab says of the file's versions: its label ("History
+/// 12", "History 12 •" while the file has changes not yet a version) and
+/// its tooltip.
+pub fn summary(state: &HistoryState) -> (SharedString, SharedString) {
+    let Some(count) = state.count else {
+        return ("History".into(), "The file's versions".into());
+    };
+    let since = state.entries.iter().filter(|entry| entry.time >= state.opened_at).count();
+    let more = if state.more && since == state.entries.len() { "+" } else { "" };
+    let mut tip = format!("{count} version{}", if count == 1 { "" } else { "s" });
+    if since > 0 {
+        tip.push_str(&format!(" · {since}{more} since you opened it"));
+    }
+    let dot = if state.uncommitted {
+        tip.push_str("\n• Changed since the last version: recorded a few seconds after you stop");
+        " •"
+    } else {
+        ""
+    };
+    (format!("History {count}{dot}").into(), tip.into())
 }
 
 /// "just now", "5 min ago", "3 h ago", "2 d ago".
@@ -62,8 +102,21 @@ pub(super) fn short(id: &str) -> &str {
 }
 
 impl CardTab {
-    /// The tab's versions: the newest `limit` and whether there are more.
-    pub fn set_history(&mut self, entries: Vec<Entry>, more: bool, cx: &mut Context<Self>) {
+    /// The tab's versions: the newest `limit`, whether there are more, how
+    /// many in all and whether the file changed since the last one.
+    pub fn set_history(
+        &mut self,
+        entries: Vec<Entry>,
+        more: bool,
+        count: usize,
+        uncommitted: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if self.history.count != Some(count) || self.history.uncommitted != uncommitted {
+            self.history.count = Some(count);
+            self.history.uncommitted = uncommitted;
+            cx.notify();
+        }
         if entries != self.history.entries || more != self.history.more {
             self.history.entries = entries;
             self.history.more = more;
@@ -323,7 +376,32 @@ impl CardTab {
 
 #[cfg(test)]
 mod tests {
-    use super::ago;
+    use super::{Entry, HistoryState, ago, summary};
+
+    fn entry(time: i64) -> Entry {
+        Entry { id: time.to_string(), time, author: card::history::Author::You, message: String::new() }
+    }
+
+    #[test]
+    fn counts_versions_on_the_tab() {
+        let mut state = HistoryState { opened_at: 1000, ..Default::default() };
+        assert_eq!(summary(&state).0, "History");
+        state.count = Some(12);
+        state.entries = vec![entry(1200), entry(1100), entry(900), entry(800)];
+        let (label, tip) = summary(&state);
+        assert_eq!(label, "History 12");
+        assert_eq!(tip, "12 versions · 2 since you opened it");
+        state.uncommitted = true;
+        let (label, tip) = summary(&state);
+        assert_eq!(label, "History 12 •");
+        assert!(tip.contains("Changed since the last version"), "{tip}");
+        let one = HistoryState { count: Some(1), entries: vec![entry(10)], opened_at: 20, ..Default::default() };
+        assert_eq!(summary(&one).1, "1 version");
+        // Every listed version is newer than the tab, and there are more.
+        let busy =
+            HistoryState { count: Some(80), entries: vec![entry(30)], more: true, opened_at: 20, ..Default::default() };
+        assert_eq!(summary(&busy).1, "80 versions · 1+ since you opened it");
+    }
 
     #[test]
     fn says_how_long_ago() {

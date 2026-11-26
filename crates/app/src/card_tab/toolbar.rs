@@ -64,8 +64,13 @@ impl CardTab {
             ]
         };
         let view_menu = (fit == ToolbarFit::Tiny).then(|| self.render_view_menu(views.clone(), cx));
+        // "History 12": the file's versions ([`super::history_view::summary`]).
+        let (history_label, history_tip) = super::history_view::summary(&self.history);
         let segment = |id: &'static str, label: &'static str, view: CardView, enabled: bool| {
             let selected = self.view == view;
+            let history = view == CardView::History;
+            let label: SharedString = if history { history_label.clone() } else { label.into() };
+            let tip = history.then(|| history_tip.clone());
             div()
                 .id(id)
                 .flex_none()
@@ -86,6 +91,7 @@ impl CardTab {
                 .when(enabled, |el| {
                     el.on_click(cx.listener(move |this, _, window, cx| this.set_view(view, window, cx)))
                 })
+                .when_some(tip, |el, tip| el.tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx)))
                 .child(label)
         };
         // Only problems show: the file saves itself, and the tab's title
