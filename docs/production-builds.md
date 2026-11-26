@@ -143,9 +143,11 @@ with a certificate, so each system warns the first time:
   app ▸ Open ▸ Open; on macOS 15 and later, try to open it once, then
   System Settings ▸ Privacy & Security ▸ "Open Anyway". Or, in Terminal,
   `xattr -dr com.apple.quarantine "/Applications/MTG AI Set Creator.app"`.
-- **Windows**: unzip, double-click `MTG AI Set Creator.exe`; on
-  SmartScreen's "Windows protected your PC", click More info ▸ Run
-  anyway.
+- **Windows**: unzip, double-click `MTG AI Set Creator.exe` — that's the
+  app; on SmartScreen's "Windows protected your PC", click More info ▸ Run
+  anyway. The other file, `mtg-ai-set-creator-cli.exe`, is only for
+  running commands from a terminal or scripts ([cli.md](cli.md)); you
+  don't need it, and double-clicking it just flashes a console window.
 - **Linux**: nothing; `chmod +x` is already set.
 
 ## Windows
@@ -162,6 +164,11 @@ app says how to install it when it's missing); `curl.exe` comes with
 Windows 10 and later. Settings are in `%APPDATA%\mtg-ai-set-creator`, the
 card image cache in `%LOCALAPPDATA%\mtg-ai-set-creator`, new sets in
 `Documents\MTG Sets`, API keys in the Windows Credential Manager.
+
+Double-click `MTG AI Set Creator.exe` — that's the app. The other file,
+`mtg-ai-set-creator-cli.exe`, is only for running commands from a
+terminal or scripts ([cli.md](cli.md)); you don't need it, and
+double-clicking it just flashes a console window.
 
 `MTG AI Set Creator.exe` is a GUI program (`windows_subsystem`, in
 release builds), so no console window opens with it, and the tools it runs

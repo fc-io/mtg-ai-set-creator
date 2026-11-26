@@ -9,7 +9,21 @@ line; `--version` (or `-V`) prints `mtg-ai-set-creator <version>`.
 On Windows the app is a GUI program, which prints nothing to a console:
 run the subcommands with `mtg-ai-set-creator-cli.exe`, next to `MTG AI Set
 Creator.exe` in the Windows zip (the same program, marked as a console
-one; [production-builds.md](production-builds.md#windows)).
+one; [production-builds.md](production-builds.md#windows)). Double-clicking
+it just flashes a console window: to use the app, double-click `MTG AI Set
+Creator.exe`.
+
+Who the command line is for: the app itself never needs it, and neither do
+people designing a set in the window. It's for
+
+- scripts and batch jobs: rendering or exporting every card (`render`,
+  `export-cockatrice`), print-ready PDFs (`print`), drawing the art still
+  missing (`generate-art --missing`), and generating or checking boosters
+  (`boosters generate`, `boosters check`);
+- CI and tests, which run these without a window;
+- AI coding agents working in a terminal (Codex or Claude Code on a set
+  folder without the app open), which edit the TOML files and use these
+  to render, check and print what they made.
 
 From a checkout, run it with `cargo run -p app -- <args>` (or
 `script/run <set-dir>` for the window), or use the built

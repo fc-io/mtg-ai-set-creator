@@ -32,13 +32,15 @@ browser.
 
 1. **[Download for Windows (x64)](https://github.com/fc-io/mtg-ai-set-creator/releases/latest/download/mtg-ai-set-creator-windows-x86_64.zip)**
 2. Unzip it anywhere (right-click ▸ Extract All…).
-3. Double-click `MTG AI Set Creator.exe` in the folder.
+3. Double-click `MTG AI Set Creator.exe` in the folder — that's the app.
+   The other file, `mtg-ai-set-creator-cli.exe`, is only for running
+   commands from a terminal or scripts ([docs/cli.md](docs/cli.md)); you
+   don't need it, and double-clicking it just flashes a console window.
 4. If "Windows protected your PC" appears (the app isn't signed yet),
    click More info ▸ Run anyway.
 
 Needs Windows 10 or 11 on x64; it works without a GPU too, with Windows'
-software renderer. Nothing else to install. `mtg-ai-set-creator-cli.exe`,
-in the same folder, is for the command line ([docs/cli.md](docs/cli.md)).
+software renderer. Nothing else to install.
 New sets are saved in `Documents\MTG Sets`. The first launch shows "Get
 started", to connect an AI agent and GitHub.
 
