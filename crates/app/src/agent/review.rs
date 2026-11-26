@@ -192,6 +192,38 @@ fn agent_action(action: &ReviewAction, root: &Path) -> Option<AgentAction> {
     }
 }
 
+/// `actions` as they are stored with the chat, paths relative to `root`
+/// ([`stored_actions`] brings them back): a new card's art follows its
+/// `Create`, without a file; opening a card isn't stored.
+pub fn store(actions: &[AgentAction], root: &Path) -> Vec<ReviewAction> {
+    let relative = |path: &Path| path.strip_prefix(root).unwrap_or(path).to_string_lossy().into_owned();
+    let mut out = Vec::new();
+    for action in actions {
+        let stored = match action {
+            AgentAction::Open(_) => continue,
+            AgentAction::CreateCard { card, art } => {
+                out.push(ReviewAction::Create { toml: card.to_toml() });
+                out.extend(art.iter().map(|&n| ReviewAction::Art { file: String::new(), n }));
+                continue;
+            }
+            AgentAction::UpdateCard { path, text } => ReviewAction::Update { file: relative(path), text: text.clone() },
+            AgentAction::GenerateArt { path, n } => ReviewAction::Art { file: relative(path), n: *n },
+            AgentAction::WriteLore { path, text } => ReviewAction::Lore { file: relative(path), text: text.clone() },
+            AgentAction::PrintFiles(change) => ReviewAction::Print {
+                title: change.title.clone(),
+                summary: change.summary.clone(),
+                writes: change
+                    .writes
+                    .iter()
+                    .map(|(path, text)| PrintWrite { file: relative(path), text: text.clone() })
+                    .collect(),
+            },
+        };
+        out.push(stored);
+    }
+    out
+}
+
 /// The pending items deciding item `ix` decides too: a print action builds
 /// on the earlier ones that wrote a file it writes (sizing the boosters
 /// made just before, generating them after), so accepting it accepts
@@ -612,5 +644,37 @@ mod tests {
                 text: DRAKE.replace("Drake\"", "Drake Spirit\"")
             }]
         );
+    }
+
+    #[test]
+    fn actions_are_stored_relative_to_the_set_and_come_back() {
+        let root = Path::new("/sets/demo");
+        let actions = vec![
+            AgentAction::CreateCard { card: card::Card::from_toml(DRAKE).unwrap(), art: vec![2, 1] },
+            AgentAction::UpdateCard { path: root.join("card/serra_angel.toml"), text: ANGEL.into() },
+            AgentAction::GenerateArt { path: root.join("card/serra_angel.toml"), n: 2 },
+            AgentAction::WriteLore { path: root.join("lore/world.md"), text: "# World\n".into() },
+            AgentAction::PrintFiles(super::super::print::PrintChange {
+                title: "Run".into(),
+                summary: vec!["New run".into()],
+                writes: vec![(root.join("print runs/run.toml"), Some("name = \"Run\"\n".into()))],
+            }),
+        ];
+        let stored = store(&actions, root);
+        // The new card's art follows it, for the file it will be written to.
+        assert_eq!(
+            stored[1..3],
+            [ReviewAction::Art { file: String::new(), n: 2 }, ReviewAction::Art { file: String::new(), n: 1 }]
+        );
+        assert_eq!(stored[3], ReviewAction::Update { file: "card/serra_angel.toml".into(), text: ANGEL.into() });
+        let json = serde_json::to_string(&stored).unwrap();
+        let back: Vec<ReviewAction> = serde_json::from_str(&json).unwrap();
+        assert_eq!(stored_actions(&back, root), actions);
+        assert!(store(&[AgentAction::Open(root.join("card/x.toml"))], root).is_empty());
+        // Art without a file after a card that doesn't load isn't another card's.
+        let broken = [stored[0].clone(), ReviewAction::Create { toml: "name = ".into() }, stored[1].clone()];
+        let back = stored_actions(&broken, root);
+        let [AgentAction::CreateCard { art, .. }] = back.as_slice() else { panic!("{back:?}") };
+        assert!(art.is_empty());
     }
 }

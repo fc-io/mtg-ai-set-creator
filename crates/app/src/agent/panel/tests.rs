@@ -51,6 +51,26 @@ impl AgentBackend for Gate {
     }
 }
 
+/// Answers each message at once with the next of its replies (then
+/// "Nothing more."), and keeps the messages it got.
+#[derive(Default)]
+struct Script {
+    replies: Mutex<std::collections::VecDeque<AgentReply>>,
+    got: Mutex<Vec<String>>,
+}
+
+impl AgentBackend for Script {
+    fn name(&self) -> &str {
+        "script"
+    }
+
+    fn reply(&self, request: AgentRequest) -> BoxFuture<'static, anyhow::Result<AgentReply>> {
+        self.got.lock().unwrap().push(request.message);
+        let reply = self.replies.lock().unwrap().pop_front().unwrap_or_else(|| AgentReply::text("Nothing more."));
+        async move { Ok(reply) }.boxed()
+    }
+}
+
 /// The panel in a window under gpui-kit's root, as the app has it (the
 /// root holds the text selection and ⌘C).
 fn panel<'a>(
@@ -58,11 +78,18 @@ fn panel<'a>(
     root: &Path,
     cx: &'a mut TestAppContext,
 ) -> (Entity<AgentPanel>, &'a mut VisualTestContext) {
+    panel_with(gate.clone(), root, cx)
+}
+
+fn panel_with<'a>(
+    backend: Arc<dyn AgentBackend>,
+    root: &Path,
+    cx: &'a mut TestAppContext,
+) -> (Entity<AgentPanel>, &'a mut VisualTestContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
         crate::theme::init(cx);
     });
-    let backend: Arc<dyn AgentBackend> = gate.clone();
     let mut panel = None;
     let window = cx.add_window(|window, cx| {
         let view = cx.new(|cx| AgentPanel::new(backend, WeakEntity::new_invalid(), window, cx));
@@ -328,4 +355,99 @@ fn the_stub_shows_the_set_up_banner_and_links_its_replies(cx: &mut TestAppContex
     cx.update(|window, cx| window.render_frame(cx));
     assert!(cx.update(|window, _| window.try_find("agent-setup-banner").is_some()));
     assert!(cx.update(|window, _| window.try_find(("agent-setup-reply", 2usize)).is_some()), "the stub's reply links");
+}
+
+/// `n` new cards named "Card <from>" on.
+fn new_cards(from: usize, n: usize) -> Vec<crate::agent::AgentAction> {
+    let card = |i| card::Card::named(&format!("Card {i}"));
+    (from..from + n).map(|i| crate::agent::AgentAction::CreateCard { card: card(i), art: Vec::new() }).collect()
+}
+
+fn titles(panel: &Entity<AgentPanel>, ix: usize, cx: &mut VisualTestContext) -> Vec<String> {
+    panel.read_with(cx, |panel, _| panel.chat.messages[ix].review.iter().map(|item| item.title.clone()).collect())
+}
+
+fn click_continue(ix: usize, cx: &mut VisualTestContext) {
+    cx.update(|window, cx| window.render_frame(cx));
+    cx.update(|window, cx| window.click(("agent-continue", ix), cx));
+    cx.run_until_parked();
+}
+
+fn has_continue(ix: usize, cx: &mut VisualTestContext) -> bool {
+    cx.update(|window, cx| window.render_frame(cx));
+    cx.update(|window, _| window.try_find(("agent-continue", ix))).is_some()
+}
+
+#[gpui_kit::test]
+fn continue_brings_the_overflow_then_asks_for_what_is_left_until_nothing_is(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir_all(root.join("card")).unwrap();
+    let script = Arc::new(Script::default());
+    // The first answer asks for 15 cards (3 over the cap) and says 6 are left.
+    let mut first = AgentReply { text: "The first cards.".into(), actions: new_cards(1, 15), ..Default::default() };
+    crate::agent::actions::hold_overflow(&mut first);
+    first.more = Some("6 more cards from the notes: Card 16 to Card 21".into());
+    let last = AgentReply { text: "The last six.".into(), actions: new_cards(16, 6), ..Default::default() };
+    script.replies.lock().unwrap().extend([first, last]);
+    let (panel, cx) = panel_with(script.clone(), root, cx);
+    let notes: String = (1..=21).map(|i| format!("{i}. Card {i}: {}\n", "a long design note ".repeat(5))).collect();
+    let request = format!("Add all these cards:\n{notes}");
+
+    let id = send(&panel, &request, cx);
+    cx.run_until_parked();
+    // [greeting, request, answer, the cap's note]
+    assert_eq!(titles(&panel, 2, cx).len(), 12);
+    assert_eq!(
+        texts(&panel, cx)[2],
+        "The agent asked for more than 12 card changes in one reply; the other 3 wait for Continue"
+    );
+    assert!(has_continue(2, cx));
+
+    // The overflow comes without asking the model again.
+    click_continue(2, cx);
+    assert_eq!(script.got.lock().unwrap().len(), 1);
+    assert_eq!(texts(&panel, cx)[3..], ["Continue", "The next batch of my answer above: 3 cards."]);
+    assert_eq!(titles(&panel, 5, cx), ["Card 13", "Card 14", "Card 15"]);
+    assert!(!has_continue(2, cx) && has_continue(5, cx));
+
+    // It is all on disk: after a restart Continue is still there.
+    panel.update(cx, |panel, cx| panel.new_chat(cx));
+    panel.update(cx, |panel, cx| panel.open_chat(&id, cx));
+    assert!(!has_continue(2, cx) && has_continue(5, cx));
+
+    // Then the model, with the whole request, the note and what was made.
+    click_continue(5, cx);
+    let got = script.got.lock().unwrap().clone();
+    let [_, sent] = got.as_slice() else { panic!("{got:?}") };
+    assert!(sent.starts_with(crate::agent::prompt::CONTINUE_REQUEST), "{sent}");
+    assert!(sent.contains("What is left, as your last answer said: 6 more cards from the notes: Card 16 to Card 21"));
+    assert!(sent.contains("- Card 1 (card/card_1.toml): new card, waiting for review"), "{sent}");
+    assert!(sent.contains("- Card 15 (card/card_15.toml): new card, waiting for review"), "{sent}");
+    assert!(sent.ends_with(&format!("The user's request, in full:\n{}\n", request.trim())), "{sent}");
+    assert_eq!(texts(&panel, cx)[5..], ["Continue", "The last six."]);
+    assert_eq!(titles(&panel, 7, cx).len(), 6);
+    // Nothing is left: no Continue anywhere, now or after a restart.
+    assert!((0..8).all(|ix| !has_continue(ix, cx)));
+    let stored = threads::load(root, &id).unwrap();
+    assert_eq!(stored.messages.iter().filter(|m| m.continuing).count(), 2);
+    assert!(stored.messages.iter().filter_map(|m| m.rest.as_ref()).all(|rest| rest.continued));
+}
+
+#[gpui_kit::test]
+fn a_message_the_user_writes_ends_continue(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let script = Arc::new(Script::default());
+    let first = AgentReply { text: "Twelve.".into(), more: Some("9 more cards".into()), ..Default::default() };
+    script.replies.lock().unwrap().push_back(first);
+    let (panel, cx) = panel_with(script.clone(), dir.path(), cx);
+    send(&panel, "Add 21 cards", cx);
+    cx.run_until_parked();
+    assert!(has_continue(2, cx));
+    send(&panel, "Make them all blue instead", cx);
+    cx.run_until_parked();
+    assert!(!has_continue(2, cx));
+    // The note stays, muted, so what was left isn't lost from sight.
+    cx.update(|window, _| window.find(("agent-rest", 2usize)));
+    assert_eq!(texts(&panel, cx), ["Add 21 cards", "Twelve.", "Make them all blue instead", "Nothing more."]);
 }

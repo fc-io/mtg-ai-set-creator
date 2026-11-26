@@ -269,6 +269,7 @@ fn art_for_no_card_is_an_error_and_new_card_art_counts() {
 
 #[test]
 fn a_new_cards_art_stays_with_it_in_overflow_and_through_continue() {
+    use super::super::review::{ReviewAction, store, stored_actions};
     let (_dir, context) = project();
     let cards = |actions: &[AgentAction]| -> Vec<String> {
         actions
@@ -329,8 +330,11 @@ fn a_new_cards_art_stays_with_it_in_overflow_and_through_continue() {
         // Only Ember Hound's art is an action of its own.
         let art = reply.actions.iter().chain(&reply.overflow).filter(|a| matches!(a, AgentAction::GenerateArt { .. }));
         assert_eq!(art.count(), hound.len());
-        // Continue's batch brings them, each card with its art.
-        let (next, rest) = batch(reply.overflow);
+        // Stored with the chat and brought back by Continue, the art stays.
+        let queued = store(&reply.overflow, &context.root);
+        assert!(queued.contains(&ReviewAction::Art { file: String::new(), n: 2 }), "{queued:?}");
+        let queued: Vec<ReviewAction> = serde_json::from_str(&serde_json::to_string(&queued).unwrap()).unwrap();
+        let (next, rest) = batch(stored_actions(&queued, &context.root));
         assert_eq!(cards(&next), waiting);
         assert!(rest.is_empty());
     }

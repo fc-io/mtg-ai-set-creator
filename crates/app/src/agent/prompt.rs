@@ -178,6 +178,34 @@ pub(super) fn prompt_with(context: &AgentContext, history: &[(Role, String)], me
     out
 }
 
+/// How Continue's message starts; the stub knows the request by it.
+pub const CONTINUE_REQUEST: &str = "Continue the user's request below:";
+
+/// The message Continue sends ([`super::panel`]): the next batch of
+/// `request`, the user's message that started it, in full (the thread
+/// cuts long messages), with what the last answer said is left (`more`)
+/// and what was made for it so far (`made`, a line each, waiting for
+/// review or not), so nothing is made twice. AI prompt: agent-continue
+pub fn continue_request(request: &str, more: &str, made: &[String]) -> String {
+    let mut out = format!(
+        "{CONTINUE_REQUEST} make the next batch of what is left, within the limits per answer, and say in \
+         \"more\" what is still left after it (leave it out when nothing is). Don't make again what was made \
+         for it already.\n\nWhat is left, as your last answer said: {}\n",
+        more.trim()
+    );
+    match made.is_empty() {
+        true => out.push_str("\nNothing was made for it yet.\n"),
+        false => {
+            let _ = writeln!(out, "\nMade for it so far ({}):", made.len());
+            for line in made {
+                let _ = writeln!(out, "- {line}");
+            }
+        }
+    }
+    let _ = write!(out, "\nThe user's request, in full:\n{}\n", request.trim());
+    out
+}
+
 /// How the card tab's "Suggest text for missing fields" asks starts; the
 /// stub knows the request by it.
 pub const MISSING_FIELDS_REQUEST: &str = "Suggest text for the missing fields of";
@@ -339,6 +367,34 @@ mod tests {
         for field in ["mana_cost", "rules_text", "power", "toughness", "loyalty", "defense", "name:"] {
             assert!(!lines.iter().any(|line| line.contains(field)), "{field} in {lines:?}");
         }
+    }
+
+    #[test]
+    fn continue_request_has_the_whole_request_what_is_left_and_what_was_made() {
+        let notes: String =
+            (1..=21).map(|i| format!("{i}. Card {i}: {}\n", "a long design note that goes on. ".repeat(3))).collect();
+        let request = format!("Add all these cards:\n{notes}");
+        assert!(request.chars().count() > HISTORY_CHARS, "longer than the thread keeps");
+        let made = vec![
+            "Ember Hound (card/ember_hound.toml): new card, accepted".to_string(),
+            "Wick Moth (card/wick_moth.toml): new card, waiting for review".to_string(),
+        ];
+        let message = continue_request(&request, "9 more cards from the notes: A Sip of Lampblack, …", &made);
+        assert!(message.starts_with(CONTINUE_REQUEST), "{message}");
+        assert!(
+            message.contains(
+                "What is left, as your last answer said: 9 more cards from the notes: A Sip of Lampblack, …\n"
+            )
+        );
+        assert!(message.contains(
+            "Made for it so far (2):\n- Ember Hound (card/ember_hound.toml): new card, accepted\n- Wick Moth"
+        ));
+        assert!(message.ends_with(&format!("The user's request, in full:\n{}\n", request.trim())), "{message}");
+        assert!(message.contains("21. Card 21: a long design note"), "nothing cut");
+        assert!(continue_request("x", "y", &[]).contains("Nothing was made for it yet."));
+        // The whole message goes to the model, however long, after the thread.
+        let prompt = user_prompt(&AgentContext::default(), &[(Role::User, request.clone())], &message);
+        assert!(prompt.ends_with(&format!("# The user's message\n{message}\n")));
     }
 
     #[test]

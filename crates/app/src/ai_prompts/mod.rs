@@ -166,6 +166,41 @@ pub fn all() -> Vec<PromptDoc> {
             },
         },
         PromptDoc {
+            id: "agent-continue",
+            title: "Continue",
+            purpose: "The agent panel's Continue, under an answer that said what is left of a request bigger than one answer may make (its “more”): asks for the next batch. Continue brings an answer's own actions beyond the caps without asking anything.",
+            backend: "The agent backend, as a message with the request context; the chat shows it as “Continue”.",
+            fixed: || {
+                prompt::continue_request(
+                    "<the request that started it, in full>",
+                    "<the answer's “more”>",
+                    &["<card name> (<card file>): new card, waiting for review".into()],
+                )
+            },
+            dynamic: "What the last answer said is left; each card (and lore page, art and print change) made for the request so far, with its file and whether it waits for review, was accepted or rejected; the user's message that started the request, in full (the thread cuts long messages); then the request context.",
+            current: None,
+            example: |sample| {
+                let made: Vec<String> = sample
+                    .context
+                    .cards
+                    .iter()
+                    .take(2)
+                    .map(|(path, card)| {
+                        format!("{} (card/{}): new card, waiting for review", card.full_name(), prompt::file_name(path))
+                    })
+                    .collect();
+                let message = prompt::continue_request(
+                    "Add these 21 cards from my notes: …",
+                    "9 more cards from the notes: …",
+                    &made,
+                );
+                let mut out = String::new();
+                part(&mut out, "The message (the set's first cards stand in for what was made)", &message);
+                part(&mut out, "The whole request", &agent_prompt(sample, &message));
+                out
+            },
+        },
+        PromptDoc {
             id: "agent-print",
             title: "Print runs and boosters",
             purpose: "The part of every agent request about the set's print runs and booster files, so “create print runs for 24 draft boosters” or “regenerate draft night” can be answered with the print actions (create_boosters, size_runs, generate, check, …) the system prompt describes.",

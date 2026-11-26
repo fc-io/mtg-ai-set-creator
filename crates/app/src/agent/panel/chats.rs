@@ -64,6 +64,9 @@ fn store(root: &Path, message: &Message) -> StoredMessage {
         undone: message.undone,
         review: message.review.clone(),
         similar: message.similar.clone(),
+        rest: message.rest.clone(),
+        continuing: message.continuing,
+        sent: message.sent.clone(),
     }
 }
 
@@ -74,6 +77,9 @@ fn unstore(root: &Path, stored: StoredMessage) -> Message {
     message.undone = stored.undone;
     message.review = stored.review;
     message.similar = stored.similar;
+    message.rest = stored.rest;
+    message.continuing = stored.continuing;
+    message.sent = stored.sent;
     message.applied = stored
         .applied
         .into_iter()

@@ -15,12 +15,16 @@ use crate::agent::scryfall::{self, Found, RealCard};
 use crate::theme;
 
 /// A message's text as the model gets it in the thread: with a balance
-/// check's real cards, so a follow-up can talk about them.
+/// check's real cards, so a follow-up can talk about them, and what an
+/// answer said is left, so "do the rest" can.
 pub(super) fn thread_text(message: &Message) -> String {
     let mut text = message.text.to_string();
     for real in &message.similar {
         let stats = real.stats();
         text.push_str(&format!("\n- {} {} {} {stats} ({})", real.name, real.mana_cost, real.type_line, real.rarity));
+    }
+    if let Some(rest) = message.rest.as_ref().filter(|rest| !rest.continued && !rest.more.is_empty()) {
+        text.push_str(&format!("\n(Left to do: {})", rest.more));
     }
     text
 }
