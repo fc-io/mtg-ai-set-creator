@@ -315,7 +315,8 @@ impl SetOverview {
         let total = all.len();
         let shown = if self.all_lints { total } else { total.min(LINTS_SHOWN) };
         let title = format!("LINTS · {} ERRORS · {} WARNINGS · {} SUGGESTIONS", counts[0], counts[1], counts[2]);
-        let block = stat_block(title, colors);
+        // When they were checked, or which cards' are out of date.
+        let block = stat_block(title, colors).child(self.lint_freshness().element(cx));
         if total == 0 {
             return block.child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(hex(ON)).child("✓ No lints"));
         }

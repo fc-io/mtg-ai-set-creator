@@ -38,6 +38,7 @@ mod find_bin;
 mod github;
 mod history_timeline;
 mod icons;
+mod lint_freshness;
 mod live_image;
 mod menus;
 mod palette;

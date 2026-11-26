@@ -105,6 +105,11 @@ pub struct CardTab {
     preview_task: Option<Task<()>>,
     /// Why the editor's text doesn't parse.
     parse_error: Option<String>,
+    /// When the card's lints were last worked out (Unix seconds): on every
+    /// change that parses ([`crate::lint_freshness`]).
+    lints_checked: Option<i64>,
+    /// Redraws now and then, so "checked 2 min ago" moves on.
+    _tick: Option<Task<()>>,
     view: CardView,
     /// The versions of the card's art on disk, for the sidebar.
     art_versions: Vec<card::art_versions::ArtVersion>,
@@ -192,6 +197,8 @@ impl CardTab {
             art_face: 0,
             preview_task: None,
             parse_error: None,
+            lints_checked: None,
+            _tick: None,
             view: if preview { CardView::Preview } else { CardView::Toml },
             art_versions: Vec::new(),
             art_lints: Vec::new(),
@@ -222,6 +229,16 @@ impl CardTab {
         tab.preview_card = tab.card.clone();
         tab.refresh_art_versions(cx);
         tab.refresh_lore(cx);
+        if tab.is_card() {
+            tab._tick = Some(cx.spawn(async move |this, cx| {
+                loop {
+                    cx.background_executor().timer(Duration::from_secs(30)).await;
+                    if this.update(cx, |_, cx| cx.notify()).is_err() {
+                        break;
+                    }
+                }
+            }));
+        }
         tab
     }
 
@@ -328,6 +345,7 @@ impl CardTab {
             Ok(card) => {
                 self.card = Some(card.clone());
                 self.parse_error = None;
+                self.lints_checked = Some(card::archive::now());
                 if self.preview_task.is_none() {
                     self.preview_card = Some(card);
                 }
@@ -442,6 +460,7 @@ impl CardTab {
             });
             self.parse(&text);
             self.refresh_art_versions(cx);
+            self.refresh_lore(cx);
         }
         cx.notify();
     }
@@ -458,6 +477,7 @@ impl CardTab {
         self.editor.update(cx, |editor, cx| editor.set_value(text.to_string(), window, cx));
         self.parse(text);
         self.refresh_art_versions(cx);
+        self.refresh_lore(cx);
         self.schedule_save(cx);
         cx.emit(CardCommand::Edited);
         cx.notify();
@@ -469,6 +489,7 @@ impl CardTab {
         self.editor.update(cx, |editor, cx| editor.set_value(text.to_string(), window, cx));
         self.parse(text);
         self.refresh_art_versions(cx);
+        self.refresh_lore(cx);
         cx.notify();
     }
 

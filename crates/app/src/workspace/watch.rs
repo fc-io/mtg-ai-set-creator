@@ -119,12 +119,14 @@ impl Workspace {
         for tab in self.all_items() {
             match tab {
                 TabItem::Card(tab) => tab.update(cx, |tab, cx| {
-                    if lore {
-                        tab.refresh_lore(cx);
-                    }
                     // Every tab, not only those named: an event can name a
                     // folder (a whole `card/` moved away) or come late.
                     tab.reload_from_disk(window, cx);
+                    // After the reload, so a card's lore lints are those of
+                    // its new text.
+                    if lore {
+                        tab.refresh_lore(cx);
+                    }
                     if images || template {
                         tab.refresh_art_versions(cx);
                     }

@@ -10,7 +10,9 @@
 //!
 //! The cards are cached, each with its lints: the workspace passes on the
 //! watcher's paths ([`SetOverview::files_changed`]) and only the card files
-//! named are read and linted again, off the UI thread.
+//! named are read and linted again, off the UI thread. A card file that
+//! stops parsing keeps its last card and lints, marked out of date in the
+//! lint list until it parses again ([`SetOverview::lint_freshness`]).
 
 mod flags;
 mod flow;
@@ -88,6 +90,14 @@ enum Load {
     Files(Vec<PathBuf>),
 }
 
+/// A card file as a load found it.
+enum Read {
+    Card(Cached),
+    /// There, but its TOML doesn't parse.
+    Unparsed,
+    Gone,
+}
+
 pub struct SetOverview {
     project: Entity<Project>,
     /// The workspace, whose running actions the heading shows ([`progress`]).
@@ -110,6 +120,15 @@ pub struct SetOverview {
     generation: u64,
     all_generation: u64,
     file_generation: HashMap<PathBuf, u64>,
+    /// Loads started and not yet taken in.
+    pending: usize,
+    /// When a load was last taken in (Unix seconds).
+    checked_at: Option<i64>,
+    /// Card files whose TOML doesn't parse: their cards and lints, if
+    /// shown, are those of their last text that did.
+    unparsed: HashSet<PathBuf>,
+    /// Redraws now and then, so "checked 2 min ago" moves on.
+    _tick: Task<()>,
     /// Show every lint in the lint list, not only the first few.
     pub(super) all_lints: bool,
     /// The shared card filter and search as last applied.
@@ -177,6 +196,17 @@ impl SetOverview {
             generation: 0,
             all_generation: 0,
             file_generation: HashMap::new(),
+            pending: 0,
+            checked_at: None,
+            unparsed: HashSet::new(),
+            _tick: cx.spawn(async move |this, cx| {
+                loop {
+                    cx.background_executor().timer(std::time::Duration::from_secs(30)).await;
+                    if this.update(cx, |_, cx| cx.notify()).is_err() {
+                        break;
+                    }
+                }
+            }),
             all_lints: false,
             applied,
             goals_open: false,
@@ -240,6 +270,7 @@ impl SetOverview {
     /// Reads and lints `load`'s files in the background, then takes them in.
     fn load(&mut self, load: Load, cx: &mut Context<Self>) {
         self.generation += 1;
+        self.pending += 1;
         let generation = self.generation;
         let root = self.project.read(cx).root.clone();
         let all = matches!(load, Load::All);
@@ -259,15 +290,18 @@ impl SetOverview {
             paths
                 .into_iter()
                 .map(|path| {
-                    let card = std::fs::read_to_string(&path).ok().and_then(|text| Card::from_toml(&text).ok());
-                    let cached = card.map(|card| {
-                        let mut lints = lint::lint(&card);
-                        lints.extend(lint::art::card_art_lints(&root, &card));
-                        lints.sort_by_key(|lint| lint.severity);
-                        let needs_art = card::art_missing::needs_art(&root, &card);
-                        Cached { lints, card, needs_art }
-                    });
-                    (path, cached)
+                    let read = match std::fs::read_to_string(&path).map(|text| Card::from_toml(&text)) {
+                        Err(_) => Read::Gone,
+                        Ok(Err(_)) => Read::Unparsed,
+                        Ok(Ok(card)) => {
+                            let mut lints = lint::lint(&card);
+                            lints.extend(lint::art::card_art_lints(&root, &card));
+                            lints.sort_by_key(|lint| lint.severity);
+                            let needs_art = card::art_missing::needs_art(&root, &card);
+                            Read::Card(Cached { lints, card, needs_art })
+                        }
+                    };
+                    (path, read)
                 })
                 .collect::<Vec<_>>()
         });
@@ -278,21 +312,34 @@ impl SetOverview {
         .detach();
     }
 
-    fn take_in(&mut self, all: bool, generation: u64, read: Vec<(PathBuf, Option<Cached>)>, cx: &mut Context<Self>) {
+    fn take_in(&mut self, all: bool, generation: u64, read: Vec<(PathBuf, Read)>, cx: &mut Context<Self>) {
+        self.pending = self.pending.saturating_sub(1);
+        self.checked_at = Some(card::archive::now());
         let newer = |this: &Self, path: &PathBuf| this.file_generation.get(path).is_some_and(|&g| g > generation);
         if all {
             if generation != self.all_generation {
+                cx.notify();
                 return;
             }
             let mut cards = HashMap::new();
-            for (path, cached) in read {
+            let mut unparsed: HashSet<PathBuf> = self.unparsed.iter().filter(|p| newer(self, p)).cloned().collect();
+            for (path, read) in read {
                 if newer(self, &path) {
                     continue;
                 }
-                if let Some(cached) = cached {
-                    cards.insert(path, cached);
+                match read {
+                    Read::Card(cached) => drop(cards.insert(path, cached)),
+                    // Its last card stays, out of date.
+                    Read::Unparsed => {
+                        if let Some(cached) = self.cards.remove(&path) {
+                            cards.insert(path.clone(), cached);
+                        }
+                        unparsed.insert(path);
+                    }
+                    Read::Gone => {}
                 }
             }
+            self.unparsed = unparsed;
             // Files read since this load started keep their newer state.
             let kept: Vec<PathBuf> = self.cards.keys().filter(|p| newer(self, p)).cloned().collect();
             for path in kept {
@@ -303,14 +350,21 @@ impl SetOverview {
             self.cards = cards;
             self.loaded = true;
         } else {
-            for (path, cached) in read {
+            for (path, read) in read {
                 if self.file_generation.get(&path) != Some(&generation) || self.all_generation > generation {
                     continue;
                 }
-                match cached {
-                    Some(cached) => self.cards.insert(path, cached),
-                    None => self.cards.remove(&path),
-                };
+                match read {
+                    Read::Card(cached) => {
+                        self.unparsed.remove(&path);
+                        self.cards.insert(path, cached);
+                    }
+                    Read::Unparsed => drop(self.unparsed.insert(path)),
+                    Read::Gone => {
+                        self.unparsed.remove(&path);
+                        self.cards.remove(&path);
+                    }
+                }
             }
         }
         self.rebuild(cx);
@@ -341,6 +395,21 @@ impl SetOverview {
         self.stats = SetStats::of(cards);
         self.sync_list(to_cards);
         cx.notify();
+    }
+
+    /// Whether the lint list is the set's as it is now: checking while a
+    /// read is on its way, out of date while a card file doesn't parse.
+    pub(super) fn lint_freshness(&self) -> crate::lint_freshness::Freshness {
+        let mut names: Vec<String> = self
+            .unparsed
+            .iter()
+            .map(|path| match self.cards.get(path) {
+                Some(cached) => cached.card.name.clone(),
+                None => path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default(),
+            })
+            .collect();
+        names.sort();
+        crate::lint_freshness::Freshness::of_set(self.pending > 0, &names, self.checked_at)
     }
 
     /// The cards in collector-number order, with their lints.

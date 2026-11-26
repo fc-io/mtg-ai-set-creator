@@ -2,7 +2,9 @@
 //! first, each with its fix as a button. A fix changes only the fields it
 //! names in the TOML ([`card::lint::apply_fix`]), keeping the rest of the
 //! file as it is, and is written like any edit; one may rename a file of
-//! the set first ([`card::lint::apply_rename`]).
+//! the set first ([`card::lint::apply_rename`]). The header says when
+//! they were checked, or that they are out of date while the TOML doesn't
+//! parse ([`crate::lint_freshness`]).
 
 use crate::zoom::pt;
 use card::lint::{self, Fix, Lint, Severity};
@@ -38,6 +40,14 @@ impl CardTab {
         lints
     }
 
+    /// Whether the lints shown are the text's now: out of date while it
+    /// doesn't parse (they are the last text's that did), checking while
+    /// the lore lints wait for the typing to stop.
+    pub fn lint_freshness(&self) -> crate::lint_freshness::Freshness {
+        let pending = self.preview_task.is_some();
+        crate::lint_freshness::Freshness::of_card(self.parse_error.is_some(), pending, self.lints_checked)
+    }
+
     /// Applies `fix` to the tab's text, renaming the file it renames first.
     fn apply_lint_fix(&mut self, fix: &Fix, window: &mut Window, cx: &mut Context<Self>) {
         let root = self.project.read(cx).root.clone();
@@ -60,7 +70,17 @@ impl CardTab {
             .flex()
             .flex_col()
             .px_1()
-            .child(section_header("Lints", cx))
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_baseline()
+                    .justify_between()
+                    .gap_2()
+                    .pr_2()
+                    .child(section_header("Lints", cx))
+                    .child(self.lint_freshness().element(cx).min_w_0().text_right()),
+            )
             .when(clean, |el| {
                 el.child(
                     div()
