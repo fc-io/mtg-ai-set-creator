@@ -1,0 +1,280 @@
+//! Real `.mse-set` files saved by Magic Set Editor (`fixtures/README.md`):
+//! read, imported into a set folder, and round-tripped back out.
+
+use std::path::{Path, PathBuf};
+
+use card::{Card, CardLayout};
+use mse::{Conflict, ExportOptions, ImportOptions, Package, import::convert_card, tags};
+
+fn fixture(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name)
+}
+
+fn package(name: &str) -> Package {
+    Package::read(&fixture(name)).unwrap()
+}
+
+/// The card named `name` in the package, converted.
+fn card(package: &Package, name: &str) -> mse::import::Converted {
+    package
+        .cards()
+        .filter_map(|entry| convert_card(entry, package))
+        .find(|converted| converted.card.name == name)
+        .unwrap_or_else(|| panic!("no card {name}"))
+}
+
+fn read_card(path: &Path) -> Card {
+    Card::from_toml(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+#[test]
+fn reads_every_fixture() {
+    for (file, cards, images) in [
+        ("pirate-set.mse-set", 249, 0),
+        ("hunter-x-hunter.mse-set", 41, 0),
+        ("monster-hunter.mse-set", 90, 88),
+        ("will-wurzel.mse-set", 1, 1),
+    ] {
+        let package = package(file);
+        assert_eq!(package.game(), "magic", "{file}");
+        assert_eq!(package.cards().count(), cards, "{file}");
+        assert_eq!(package.files.len(), images, "{file}");
+    }
+}
+
+#[test]
+fn reads_mse_0_3_keys_with_spaces() {
+    let package = package("pirate-set.mse-set");
+    assert_eq!(package.set[0].key, "mse_version");
+    assert_eq!(package.set[0].value, "0.3.8");
+    let cg01 = card(&package, "cg01");
+    let card = &cg01.card;
+    assert_eq!(card.mana_cost.as_deref(), Some("{1}{G}"));
+    assert_eq!(card.type_line.as_deref(), Some("Creature"));
+    assert_eq!(card.rarity.as_deref(), Some("common"));
+    assert_eq!(card.artist.as_deref(), Some("Designed by James"));
+    assert_eq!((card.power.as_deref(), card.toughness.as_deref()), (Some("1"), Some("1")));
+    assert_eq!(card.color, None, "green follows from {{G}}");
+    let rules = card.rules_text.as_deref().unwrap();
+    assert!(rules.starts_with("Letter of marque {G}{G} (Whenever you cast"), "{rules}");
+    assert!(rules.contains("\n{T}: Add {G} to your mana pool equal to cg01’s power.\n"), "{rules}");
+    assert_eq!(cg01.kept, ["notes", "card_code_text", "copyright"]);
+    let stash = card.extra["mse"].as_table().unwrap();
+    assert_eq!(stash["notes"].as_str(), Some("power 0 or 1?\nTaking up a SMALL Slot"));
+
+    let cannoneer = card_named(&package, "Goblin Cannoneer");
+    assert_eq!(cannoneer.type_line.as_deref(), Some("Creature — Goblin Pirate"));
+    assert_eq!(
+        cannoneer.rules_text.as_deref(),
+        Some(
+            "Trample, haste\nAt the beginning of every end step, sacrifice Goblin Cannoneer unless you control an island."
+        )
+    );
+    let kiora = card_named(&package, "Kiora mcWhatever");
+    assert_eq!(kiora.type_line.as_deref(), Some("Planeswalker"));
+    assert_eq!(kiora.rarity.as_deref(), Some("mythic"));
+    assert_eq!(kiora.extra["mse"]["stylesheet"].as_str(), Some("m15-planeswalker"));
+}
+
+fn card_named(package: &Package, name: &str) -> Card {
+    card(package, name).card
+}
+
+#[test]
+fn reads_tagged_land_text() {
+    let package = package("hunter-x-hunter.mse-set");
+    let york = card_named(&package, "Yorknew City");
+    assert_eq!(york.type_line.as_deref(), Some("Land"));
+    assert_eq!(york.rarity.as_deref(), Some("uncommon"));
+    assert_eq!(york.rules_text.as_deref(), Some("{T}: Add {R}\n{2}{R}: Create a Treasure token."));
+    assert_eq!(york.flavor_text, None, "an empty <i-flavor> is no flavor text");
+}
+
+#[test]
+fn reads_modal_double_faced_cards_and_sagas() {
+    let package = package("monster-hunter.mse-set");
+    let rajang = card(&package, "Rajang");
+    let card = &rajang.card;
+    assert_eq!(card.card_layout(), CardLayout::ModalDfc);
+    assert_eq!(card.mana_cost.as_deref(), Some("{2}{U}{R}"));
+    assert_eq!(card.type_line.as_deref(), Some("Legendary Creature — Ape"));
+    assert_eq!(card.rarity.as_deref(), Some("rare"));
+    assert_eq!(card.artist.as_deref(), Some("EV-Artwork"));
+    assert_eq!(
+        card.rules_text.as_deref(),
+        Some("Prowess\nInstant and Sorcery spells you cast cost {1} less to cast.\n{4}{U}{R}: Transform Rajang.")
+    );
+    let back = &card.faces[0];
+    assert_eq!(back.name, "Furious Rajang");
+    assert_eq!(back.type_line.as_deref(), Some("Legendary Creature — Ape Wizard"));
+    assert_eq!((back.power.as_deref(), back.toughness.as_deref()), (Some("7"), Some("5")));
+    assert_eq!(back.artist.as_deref(), Some("Ryutei"));
+    assert_eq!(rajang.images, [(0, "image43".to_string()), (1, "image_22".to_string())]);
+    assert_eq!(card.extra["mse"]["card_color_2"].as_str(), Some("blue, red, multicolor, horizontal"));
+
+    let expedition = card_named(&package, "Expedition");
+    assert_eq!(expedition.card_layout(), CardLayout::Saga);
+    assert_eq!(expedition.type_line.as_deref(), Some("Enchantment — Story"));
+    let rules = expedition.rules_text.as_deref().unwrap();
+    let lines: Vec<&str> = rules.lines().collect();
+    assert_eq!(lines.len(), 4, "{rules}");
+    assert_eq!(
+        lines[0],
+        "(This Story enters the battlefield with a lore counter. Pay {G}{W} to add a lore counter. Sacrifice after III)"
+    );
+    assert_eq!(lines[1], "I — Search your library for a forest card, put it onto the battlefield, then shuffle.");
+    assert!(lines[3].starts_with("III — For each creature you control"), "{rules}");
+}
+
+#[test]
+fn reads_a_masterpiece_with_its_image() {
+    let package = package("will-wurzel.mse-set");
+    let will = card(&package, "Will Wurzel, Mastermind");
+    assert_eq!(will.card.mana_cost.as_deref(), Some("{1}{U}{R}{W}"));
+    assert_eq!(will.card.type_line.as_deref(), Some("Legendary Creature — Human Spellshaper"));
+    assert_eq!(will.card.rarity.as_deref(), Some("special"));
+    assert_eq!(will.card.extra["mse"]["rarity"].as_str(), Some("masterpiece"));
+    assert!(will.card.rules_text.as_deref().unwrap().starts_with("Creatures you control have prowess.\n"));
+    assert_eq!(will.images, [(0, "image1".to_string())]);
+    assert_eq!(will.warnings, ["rarity “masterpiece” is special here"]);
+}
+
+#[test]
+fn imports_into_a_new_set() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("Monster Hunter");
+    let report = mse::import(&fixture("monster-hunter.mse-set"), &root, ImportOptions::default()).unwrap();
+    assert!(report.new_set);
+    assert_eq!(report.set_name, "Monster Hunter: Entering New Age");
+    assert_eq!(report.imported.len(), 90);
+    assert_eq!(report.unnamed, 0);
+    assert_eq!(report.images.len(), 88);
+    assert!(report.summary().starts_with("Imported 90 cards and 88 images"), "{}", report.summary());
+
+    let set = card::project::load_set(&root).unwrap();
+    assert_eq!(set.name, "Monster Hunter: Entering New Age");
+    assert_eq!(set.extra["mse"]["stylesheet"].as_str(), Some("m15-altered"));
+    assert_eq!(card::cockatrice::load_cards(&root).0.len(), 90);
+
+    // The Rajang file, and its art matched to both faces by name.
+    let rajang = root.join("card/rajang.toml");
+    let text = std::fs::read_to_string(&rajang).unwrap();
+    assert!(text.starts_with("name = \"Rajang\"\nlayout = \"modal_dfc\"\nmana_cost = \"{2}{U}{R}\"\n"), "{text}");
+    assert!(text.contains("[[faces]]\nname = \"Furious Rajang\"\n"), "{text}");
+    let card = read_card(&rajang);
+    let front = card::art_versions::primary_art(&root, &card).unwrap();
+    assert_eq!(front, "card art/rajang.png");
+    let back = card::art_versions::primary_art(&root, &card.face(1).unwrap()).unwrap();
+    assert_eq!(back, "card art/furious_rajang.png");
+    assert_eq!(
+        std::fs::read(root.join(&front)).unwrap(),
+        Package::read(&fixture("monster-hunter.mse-set")).unwrap().files["image43"]
+    );
+}
+
+#[test]
+fn imports_into_an_existing_set_with_conflicts() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::write(root.join("set.toml"), "name = \"Mine\"\ncode = \"MIN\"\n").unwrap();
+    card::project::create_card(root, &Card { rules_text: Some("Mine.".into()), ..Card::named("Rajang") }).unwrap();
+    let file = fixture("monster-hunter.mse-set");
+
+    let skip = mse::import(&file, root, ImportOptions { conflict: Conflict::Skip, art: false }).unwrap();
+    assert!(!skip.new_set);
+    assert_eq!(skip.set_name, "Mine");
+    assert_eq!(skip.skipped, ["Rajang"]);
+    assert_eq!(skip.imported.len(), 89);
+    assert_eq!(read_card(&root.join("card/rajang.toml")).rules_text.as_deref(), Some("Mine."));
+    assert!(skip.images.is_empty());
+    assert_eq!(std::fs::read_to_string(root.join("set.toml")).unwrap(), "name = \"Mine\"\ncode = \"MIN\"\n");
+
+    // Again: every card is there now.
+    let rename = mse::import(&file, root, ImportOptions { conflict: Conflict::Rename, art: true }).unwrap();
+    assert_eq!(rename.renamed.len(), 90);
+    assert_eq!(rename.renamed[0].1, format!("{} (imported)", rename.renamed[0].0));
+    let renamed = root.join("card/rajang_imported.toml");
+    assert_eq!(read_card(&renamed).name, "Rajang (imported)");
+    assert_eq!(
+        card::art_versions::primary_art(root, &read_card(&renamed)).as_deref(),
+        Some("card art/rajang_imported.png")
+    );
+
+    let overwrite = mse::import(&file, root, ImportOptions { conflict: Conflict::Overwrite, art: true }).unwrap();
+    assert_eq!(overwrite.overwritten.len(), 90);
+    let rajang = read_card(&root.join("card/rajang.toml"));
+    assert_eq!(rajang.faces[0].name, "Furious Rajang");
+    assert_eq!(rajang.art, None);
+    assert_eq!(card::art_versions::primary_art(root, &rajang).as_deref(), Some("card art/rajang.png"));
+    // Again: its image is a new version, shown.
+    mse::import(&file, root, ImportOptions { conflict: Conflict::Overwrite, art: true }).unwrap();
+    let rajang = read_card(&root.join("card/rajang.toml"));
+    assert_eq!(rajang.art.as_deref(), Some("card art/rajang-2.png"));
+    assert_eq!(rajang.faces[0].art.as_deref(), Some("card art/furious_rajang-2.png"));
+    assert!(root.join("card art/rajang-2.png").exists());
+}
+
+#[test]
+fn round_trips_mse_to_cards_to_mse() {
+    let dir = tempfile::tempdir().unwrap();
+    for file in ["monster-hunter.mse-set", "pirate-set.mse-set", "hunter-x-hunter.mse-set", "will-wurzel.mse-set"] {
+        let root = dir.path().join(file);
+        mse::import(&fixture(file), &root, ImportOptions::default()).unwrap();
+        let out = dir.path().join(format!("again-{file}"));
+        let set = card::project::load_set(&root).unwrap();
+        let options = ExportOptions { stylesheet: mse::default_stylesheet(&set), art: true };
+        let report = mse::export(&root, &out, &options).unwrap();
+        let before = package(file);
+        let after = Package::read(&out).unwrap();
+        assert_eq!(after.cards().count(), before.cards().count(), "{file}");
+        assert_eq!(report.images, before.files.len(), "{file}");
+        assert_eq!(after.set.iter().find(|e| e.key == "stylesheet").unwrap().value, options.stylesheet);
+
+        // Cards are exported in file order (by name); compare by name.
+        let fields = |package: &Package| {
+            let mut cards: Vec<Vec<(String, String)>> = package
+                .cards()
+                .map(|card| {
+                    let mut out = Vec::new();
+                    for key in [
+                        "name",
+                        "name_2",
+                        "casting_cost",
+                        "casting_cost_2",
+                        "rarity",
+                        "power",
+                        "toughness",
+                        "power_2",
+                        "toughness_2",
+                        "loyalty",
+                        "illustrator",
+                        "notes",
+                        "card_code_text",
+                        "stylesheet",
+                    ] {
+                        let value = tags::plain(card.str(key));
+                        let value = if key == "rarity" && value.is_empty() { "common".into() } else { value };
+                        // A token's type line gives it MSE's token frame.
+                        let value = if key == "stylesheet" && value == "m15-token" { String::new() } else { value };
+                        // Cards of one name are renamed on import.
+                        let value = match value.split_once(" (imported") {
+                            Some((name, _)) if key == "name" => name.to_string(),
+                            _ => value,
+                        };
+                        out.push((key.to_string(), value));
+                    }
+                    for key in ["super_type", "sub_type", "rule_text", "rule_text_2", "flavor_text"] {
+                        out.push((key.to_string(), tags::plain(card.str(key))));
+                    }
+                    out
+                })
+                .collect();
+            cards.sort();
+            cards
+        };
+        let (before, after) = (fields(&before), fields(&after));
+        for (a, b) in before.iter().zip(&after) {
+            assert_eq!(a, b, "{file}");
+        }
+    }
+}

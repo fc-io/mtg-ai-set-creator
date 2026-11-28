@@ -1,0 +1,172 @@
+//! Exporting the sample set (`examples/sample-set`, every layout) as a
+//! `.mse-set`: the golden file that pins the format, the fields MSE reads,
+//! and the round trip back to card files.
+
+use std::path::{Path, PathBuf};
+
+use card::{Card, CardLayout};
+use mse::{ExportOptions, ImportOptions, Package};
+
+fn sample() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set")
+}
+
+/// The sample set's `set.toml` and card files as they were when the golden
+/// file was written (no art), so changes to the sample don't move it.
+fn frozen_sample() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sample-set")
+}
+
+fn golden() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sample-set-export.mse-set")
+}
+
+fn no_art() -> ExportOptions {
+    ExportOptions { art: false, ..Default::default() }
+}
+
+fn set_text(path: &Path) -> String {
+    let mut zip = zip::ZipArchive::new(std::fs::File::open(path).unwrap()).unwrap();
+    let mut text = String::new();
+    std::io::Read::read_to_string(&mut zip.by_name("set").unwrap(), &mut text).unwrap();
+    text
+}
+
+/// The card block named `name`.
+fn card<'a>(package: &'a Package, name: &str) -> &'a mse::tree::Entry {
+    package.cards().find(|card| card.str("name") == name).unwrap_or_else(|| panic!("no card {name}"))
+}
+
+#[test]
+fn the_sample_set_export_matches_the_golden_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("sample.mse-set");
+    let report = mse::export(&frozen_sample(), &out, &no_art()).unwrap();
+    assert_eq!(report.images, 0);
+    if std::env::var_os("MSE_BLESS").is_some() {
+        std::fs::copy(&out, golden()).unwrap();
+    }
+    assert_eq!(set_text(&out), set_text(&golden()), "MSE_BLESS=1 writes the golden file again");
+}
+
+#[test]
+fn exports_the_fields_mse_reads() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("sample.mse-set");
+    let report = mse::export(&sample(), &out, &ExportOptions::default()).unwrap();
+    let cards = card::cockatrice::load_cards(&sample()).0;
+    assert_eq!(report.cards, cards.len());
+    let package = Package::read(&out).unwrap();
+    assert_eq!(package.game(), "magic");
+    assert_eq!(package.cards().count(), cards.len());
+    assert_eq!(package.set[0].value, "2.0.2");
+    let info = package.set.iter().find(|entry| entry.key == "set_info").unwrap();
+    assert_eq!((info.str("title"), info.str("set_code")), ("Sample Set", "SMP"));
+
+    // Every image named is in the zip, one per face with art of its own.
+    assert_eq!(report.images, package.files.len());
+    let faces: usize =
+        cards.iter().map(|card| (0..card.face_count()).filter(|ix| card.face_wants_art(*ix)).count()).sum();
+    assert_eq!(package.files.len(), faces);
+    for card in package.cards() {
+        for key in ["image", "image_2"] {
+            let file = card.str(key);
+            assert!(file.is_empty() || package.files.contains_key(file), "{file}");
+        }
+    }
+
+    let serra = card(&package, "Serra Angel");
+    assert_eq!(serra.str("casting_cost"), "3WW");
+    assert_eq!(serra.str("super_type"), "<word-list-type>Creature</word-list-type>");
+    assert_eq!(serra.str("sub_type"), "Angel");
+    assert_eq!(serra.str("rarity"), "uncommon");
+    assert_eq!(serra.str("rule_text"), "Flying\nVigilance");
+    assert_eq!((serra.str("power"), serra.str("toughness")), ("4", "4"));
+
+    let delver = card(&package, "Delver of Secrets");
+    assert_eq!(delver.str("stylesheet"), "m15-mainframe-dfc");
+    assert_eq!(delver.str("has_styling"), "true");
+    assert_eq!(delver.get("styling_data").unwrap().str("dfc_type"), "transforming");
+    assert_eq!(delver.str("name_2"), "Insectile Aberration");
+    assert_eq!(delver.str("casting_cost"), "U");
+    assert_eq!((delver.str("power_2"), delver.str("toughness_2")), ("3", "2"));
+    assert!(delver.str("rule_text").starts_with("At the beginning of your upkeep, look at the top card"));
+
+    let jace = card(&package, "Jace, the Mind Sculptor");
+    assert_eq!(jace.str("stylesheet"), "m15-planeswalker");
+    assert_eq!(jace.str("loyalty"), "3");
+    assert_eq!(jace.str("loyalty_cost_1"), "+2");
+    assert_eq!(jace.str("loyalty_cost_4"), "−12");
+    assert!(jace.str("rule_text").starts_with("Look at the top card of target player's library."));
+
+    let fire = card(&package, "Fire");
+    assert_eq!(fire.str("stylesheet"), "m15-split-fusable");
+    assert_eq!((fire.str("name_2"), fire.str("casting_cost_2")), ("Ice", "1U"));
+
+    let tarkir = card(&package, "Invasion of Tarkir");
+    assert_eq!(tarkir.str("stylesheet"), "m15-mainframe-battles");
+    assert_eq!(tarkir.str("loyalty"), "5", "a battle's defense is MSE's loyalty");
+
+    let benalia = card(&package, "History of Benalia");
+    assert_eq!(benalia.str("stylesheet"), "m15-saga");
+    assert_eq!(benalia.str("level_2_text"), "Knights you control get +2/+1 until end of turn.");
+    assert!(benalia.str("special_text").contains("\nI, II — Create a 2/2 white Knight"));
+}
+
+#[test]
+fn round_trips_the_sample_set_through_mse() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("sample.mse-set");
+    mse::export(&sample(), &out, &ExportOptions::default()).unwrap();
+    let root = dir.path().join("again");
+    let report = mse::import(&out, &root, ImportOptions::default()).unwrap();
+    let before = card::cockatrice::load_cards(&sample()).0;
+    let after = card::cockatrice::load_cards(&root).0;
+    assert_eq!(report.imported.len(), before.len());
+    assert_eq!(report.images.len(), Package::read(&out).unwrap().files.len());
+    assert_eq!(card::project::load_set(&root).unwrap().name, "Sample Set");
+
+    let find = |name: &str| after.iter().find(|card| card.name == name).unwrap_or_else(|| panic!("{name}"));
+    for card in &before {
+        let again = find(&card.name);
+        let key = |card: &Card| {
+            (
+                card.mana_cost.clone(),
+                card.frame(),
+                card.type_line.clone(),
+                card.rarity(),
+                card.rules_text.clone(),
+                card.flavor_text.clone(),
+                (card.power.clone(), card.toughness.clone(), card.loyalty.clone(), card.defense.clone()),
+                card.artist.clone(),
+                card.collector_number.clone(),
+            )
+        };
+        assert_eq!(key(again), key(card), "{}", card.name);
+        // Meld cards go out as transform cards: MSE has no meld frame.
+        if card.card_layout() != CardLayout::Meld {
+            assert_eq!(again.card_layout(), card.card_layout(), "{}", card.name);
+            assert_eq!(again.split_kind(), card.split_kind(), "{}", card.name);
+        }
+        assert_eq!(again.face_count(), card.face_count(), "{}", card.name);
+        for (a, b) in again.faces.iter().zip(&card.faces) {
+            assert_eq!(
+                (&a.name, &a.mana_cost, &a.type_line, &a.rules_text, &a.flavor_text, &a.power, &a.toughness),
+                (&b.name, &b.mana_cost, &b.type_line, &b.rules_text, &b.flavor_text, &b.power, &b.toughness),
+                "{}",
+                card.name
+            );
+        }
+        // Its art came back, matched by name.
+        for ix in 0..card.face_count() {
+            if card.face_wants_art(ix) && card::art_versions::primary_art(&sample(), &card.face(ix).unwrap()).is_some()
+            {
+                assert!(
+                    card::art_versions::primary_art(&root, &again.face(ix).unwrap()).is_some(),
+                    "{} {ix}",
+                    card.name
+                );
+            }
+        }
+    }
+}

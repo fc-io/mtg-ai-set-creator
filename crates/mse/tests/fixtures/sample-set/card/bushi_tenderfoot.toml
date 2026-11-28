@@ -1,0 +1,18 @@
+name = "Bushi Tenderfoot"
+layout = "flip"
+mana_cost = "{W}"
+type_line = "Creature — Human Soldier"
+rarity = "uncommon"
+collector_number = "002"
+art_prompt = "A young samurai in plain lacquered armour stands alone on a misty battlefield at dawn, gripping a katana with both hands, fallen banners around him"
+artist = "Codex (AI)"
+rules_text = "When a creature dealt damage by this creature this turn dies, flip this creature."
+power = "1"
+toughness = "1"
+
+[[faces]]
+name = "Kenzo the Hardhearted"
+type_line = "Legendary Creature — Human Samurai"
+rules_text = "Double strike; bushido 2 (Whenever this creature blocks or becomes blocked, it gets +2/+2 until end of turn.)"
+power = "3"
+toughness = "4"

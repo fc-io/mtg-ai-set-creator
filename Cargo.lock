@@ -4385,6 +4385,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "mse"
+version = "0.1.2"
+dependencies = [
+ "anyhow",
+ "card",
+ "tempfile",
+ "toml 1.1.8+spec-1.1.0",
+ "zip",
+]
+
+[[package]]
 name = "multiversion_no_op"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

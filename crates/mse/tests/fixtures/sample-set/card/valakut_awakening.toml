@@ -1,0 +1,20 @@
+name = "Valakut Awakening"
+layout = "modal_dfc"
+mana_cost = "{2}{R}"
+type_line = "Instant"
+rarity = "rare"
+collector_number = "022"
+art_prompt = "A stoneforge mystic stands before a cliff of glowing magma veins, raising her hammer as runes of fire awaken across the rock face"
+artist = "Codex (AI)"
+rules_text = "Put any number of cards from your hand on the bottom of your library, then draw that many cards plus one."
+flavor_text = "\"My ancestors reshaped the world to their vision. I have a few ideas of my own.\"\n—Tars Olan, stoneforge mystic"
+lore = ["places/valakut-stoneforge"]
+
+[[faces]]
+name = "Valakut Stoneforge"
+type_line = "Land"
+art_prompt = "An ancient forge carved into a volcanic mountainside, cold anvils and stone hammers lit by a faint red glow from deep cracks in the rock"
+rules_text = """
+This land enters tapped.
+{T}: Add {R}."""
+flavor_text = "\"I can hear the echo of their hammers, long stilled.\"\n—Tars Olan, stoneforge mystic"

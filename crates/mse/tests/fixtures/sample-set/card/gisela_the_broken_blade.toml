@@ -1,0 +1,27 @@
+name = "Gisela, the Broken Blade"
+layout = "meld"
+meld_with = "Bruna, the Fading Light"
+mana_cost = "{2}{W}{W}"
+type_line = "Legendary Creature — Angel Horror"
+rarity = "mythic"
+collector_number = "003"
+art_prompt = "A corrupted archangel with one torn wing and a broken silver sword, her armour fused with pale writhing flesh, hovering over a ruined chapel under a blood-red moon"
+artist = "Codex (AI)"
+rules_text = """
+Flying, first strike, lifelink
+At the beginning of your end step, if you both own and control Gisela and a creature named Bruna, the Fading Light, exile them, then meld them into Brisela, Voice of Nightmares."""
+flavor_text = "She now hears only Emrakul's murmurs."
+power = "4"
+toughness = "3"
+lore = ["characters/gisela-and-bruna", "places/bellwater"]
+
+[[faces]]
+name = "Brisela, Voice of Nightmares"
+type_line = "Legendary Creature — Eldrazi Angel"
+art_prompt = "A colossal two-headed angel of fused bone, silver armour and pale tentacles rises over a burning cathedral city, four ragged wings spread across a stormy night sky"
+rules_text = """
+Flying, first strike, vigilance, lifelink
+Your opponents can't cast spells with mana value 3 or less."""
+flavor_text = "Upon discovering what had become of her sisters, Sigarda could only weep."
+power = "9"
+toughness = "10"

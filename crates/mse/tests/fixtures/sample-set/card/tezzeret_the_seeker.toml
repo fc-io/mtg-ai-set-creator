@@ -1,0 +1,15 @@
+name = "Tezzeret the Seeker"
+mana_cost = "{3}{U}{U}"
+color = "blue"
+border = "black"
+type_line = "Legendary Planeswalker — Tezzeret"
+rarity = "mythic"
+collector_number = "014"
+art_prompt = "A gaunt artificer in a long blue coat with a metal-plated arm stands in a vast clockwork vault, gesturing as brass automatons and floating gears rise and assemble around him in cold blue light"
+artist = "Codex (AI)"
+rules_text = """
++1: Untap up to two target artifacts.
+−X: Search your library for an artifact card with mana value X or less, put it onto the battlefield, then shuffle.
+−5: Artifacts you control become artifact creatures with base power and toughness 5/5 until end of turn."""
+loyalty = "4"
+lore = ["characters/tezzeret", "places/valakut-stoneforge"]

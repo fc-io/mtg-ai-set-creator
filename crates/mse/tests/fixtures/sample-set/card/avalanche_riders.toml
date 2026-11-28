@@ -1,0 +1,16 @@
+name = "Avalanche Riders"
+mana_cost = "{3}{R}"
+color = "red"
+border = "black"
+type_line = "Creature — Human Nomad"
+rarity = "uncommon"
+collector_number = "017"
+art_prompt = "Fur-clad nomad raiders on shaggy mountain goats charge down a steep snowy slope, a roaring wall of snow and broken ice crashing behind them onto a fortified hilltop village"
+artist = "Codex (AI)"
+rules_text = """
+Haste
+Echo {3}{R} (At the beginning of your upkeep, if this came under your control since the beginning of your last upkeep, sacrifice it unless you pay its echo cost.)
+When this creature enters, destroy target land."""
+power = "2"
+toughness = "2"
+lore = ["places/valakut-stoneforge"]

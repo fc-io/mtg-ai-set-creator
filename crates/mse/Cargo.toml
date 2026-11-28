@@ -1,0 +1,18 @@
+[package]
+name = "mse"
+description = "Magic Set Editor (.mse-set) import and export: MSE's set file format, its zip, and the mapping to and from card TOML. No GPUI."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+card.workspace = true
+toml.workspace = true
+# A .mse-set is a zip of the `set` file and the card images.
+zip = { version = "9.8.1", default-features = false, features = ["deflate-flate2"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+zip = { version = "9.8.1", default-features = false, features = ["deflate-flate2"] }
