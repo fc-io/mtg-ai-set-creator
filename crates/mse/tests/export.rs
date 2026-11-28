@@ -203,3 +203,44 @@ fn exports_the_set_symbol_as_an_mse_symbol() {
     assert!(report.warnings.iter().any(|w| w.message.contains("not exported")), "{:?}", report.warnings);
     assert_eq!(mse::symbol::package_symbol(&Package::read(&out).unwrap()), None);
 }
+
+#[test]
+fn round_trips_keyword_files_through_mse() {
+    // Pirate Set's keywords become files; exported and imported again,
+    // they come back as the same files, a subfolder's keyword too.
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("Pirates");
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/pirate-set.mse-set");
+    let report = mse::import(&fixture, &root, ImportOptions::default()).unwrap();
+    assert_eq!(report.keywords, ["Letter of Marque", "Flood"]);
+    assert!(root.join("keywords/letter-of-marque.toml").is_file() && root.join("keywords/flood.toml").is_file());
+    assert!(!std::fs::read_to_string(root.join("set.toml")).unwrap().contains("[[keywords]]"));
+    std::fs::create_dir_all(root.join("keywords/mechanics")).unwrap();
+    std::fs::write(
+        root.join("keywords/mechanics/swarm.toml"),
+        "name = \"Swarm\"\npattern = \"Swarm {N}\"\nreminder = \"Create {N:a} Insect{N:s}. {This:creature} can't block.\"\n",
+    )
+    .unwrap();
+    let out = dir.path().join("pirates.mse-set");
+    mse::export(&root, &out, &no_art()).unwrap();
+    let text = set_text(&out);
+    assert!(text.contains("\tkeyword: Swarm\n"), "{text}");
+    assert!(
+        text.contains("Create {english_number_a(param1)} Insect{if param1.value == \"1\" then \"\" else \"s\"}. {this_or_that(\"creature\", upper:true)} can't block."),
+        "{text}"
+    );
+    let again = dir.path().join("Again");
+    mse::import(&out, &again, ImportOptions::default()).unwrap();
+    let names = |root: &Path| -> Vec<(String, String, String)> {
+        let mut keywords: Vec<_> = card::project::load_set(root)
+            .unwrap()
+            .keywords
+            .into_iter()
+            .map(|k| (k.name, k.pattern, k.reminder))
+            .collect();
+        keywords.sort();
+        keywords
+    };
+    assert_eq!(names(&again), names(&root));
+    assert!(again.join("keywords/swarm.toml").is_file());
+}

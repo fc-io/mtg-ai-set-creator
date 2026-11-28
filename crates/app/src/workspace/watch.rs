@@ -110,7 +110,11 @@ impl Workspace {
         let list: Vec<PathBuf> = paths.iter().cloned().collect();
         self.schedule_history_commit(&list, &root, cx);
         self.cards_changed(&list, window, cx);
-        if paths.contains(&root.join(files::SET_FILE)) {
+        // The set's keywords are read with set.toml.
+        let keywords_dir = card::folders::keywords_dir(&root);
+        let set_changed =
+            paths.contains(&root.join(files::SET_FILE)) || paths.iter().any(|path| path.starts_with(&keywords_dir));
+        if set_changed {
             self.project.update(cx, |project, cx| {
                 project.reload_set();
                 cx.notify();
@@ -127,7 +131,7 @@ impl Workspace {
         if template {
             card_render::invalidate_template(&root);
         }
-        if template || paths.contains(&root.join(files::SET_FILE)) {
+        if template || set_changed {
             // Every card's image changes.
             self.warm_card_images(window, cx);
         }

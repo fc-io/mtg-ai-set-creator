@@ -33,8 +33,10 @@ pub struct SetMeta {
     /// Its draft archetypes (`[[archetypes]]`), one per colour pair.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub archetypes: Vec<Archetype>,
-    /// Its own keywords (`[[keywords]]`), [`crate::keywords`].
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    /// Its own keywords ([`crate::keywords`]): [`load_set`] reads them from
+    /// the files in `keywords/` ([`crate::keywords::files`]), with any
+    /// `[[keywords]]` an older `set.toml` still has (read, never written).
+    #[serde(default, skip_serializing)]
     pub keywords: Vec<crate::keywords::Keyword>,
     #[serde(flatten)]
     pub extra: toml::Table,
@@ -55,9 +57,14 @@ impl SetMeta {
 pub fn load_set(root: &Path) -> anyhow::Result<SetMeta> {
     let path = root.join(SET_FILE);
     match std::fs::read_to_string(&path) {
-        Ok(text) => Ok(SetMeta::from_toml(&text)?),
+        Ok(text) => {
+            let mut set = SetMeta::from_toml(&text)?;
+            set.keywords = crate::keywords::files::merged(root, std::mem::take(&mut set.keywords));
+            Ok(set)
+        }
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(SetMeta {
             name: root.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default(),
+            keywords: crate::keywords::files::merged(root, Vec::new()),
             ..Default::default()
         }),
         Err(err) => Err(err.into()),

@@ -81,29 +81,14 @@ fn lints_keywords_written_wrong() {
 }
 
 #[test]
-fn edits_keywords_in_set_toml() {
-    let text = "# My set\nname = \"S\" # the name\n";
-    let pack = keyword("Pack", "Pack {N}", "Find {N}.");
-    let added = edit_set_toml(text, 0, Some(&pack)).unwrap();
-    assert!(added.starts_with("# My set\nname = \"S\" # the name\n"), "{added}");
-    let set = crate::SetMeta::from_toml(&added).unwrap();
-    assert_eq!(set.keywords, [pack.clone()]);
-    let flood = keyword("Flood", "", "");
-    let two = edit_set_toml(&added, 5, Some(&flood)).unwrap();
-    let renamed = edit_set_toml(&two, 0, Some(&Keyword { name: "Herd".into(), ..pack })).unwrap();
-    let set = crate::SetMeta::from_toml(&renamed).unwrap();
-    assert_eq!(set.keywords.iter().map(|k| k.name.as_str()).collect::<Vec<_>>(), ["Herd", "Flood"]);
-    let gone = edit_set_toml(&edit_set_toml(&renamed, 0, None).unwrap(), 0, None).unwrap();
-    assert!(!gone.contains("keywords"), "{gone}");
-}
-
-#[test]
-fn reads_and_writes_set_toml() {
+fn reads_set_toml_and_writes_files() {
     let text = "name = \"S\"\n\n[[keywords]]\nname = \"Pack\"\npattern = \"Pack {N}\"\nreminder = \"Find {N}.\"\n\n[[keywords]]\nname = \"Flood\"\nauto_reminder = false\n";
     let set = crate::SetMeta::from_toml(text).unwrap();
     assert_eq!(set.keywords.len(), 2);
     assert!(set.keywords[0].auto_reminder && !set.keywords[1].auto_reminder);
-    let again = crate::SetMeta::from_toml(&set.to_toml()).unwrap();
-    assert_eq!(again.keywords, set.keywords);
-    assert!(!set.to_toml().contains("auto_reminder = true"));
+    // Read for older sets, never written: they live in keywords/ now.
+    assert!(!set.to_toml().contains("keywords"));
+    let text = set.keywords[0].to_toml();
+    assert_eq!(Keyword::from_toml(&text).unwrap(), set.keywords[0]);
+    assert!(!set.keywords[1].to_toml().contains("auto_reminder = true"));
 }

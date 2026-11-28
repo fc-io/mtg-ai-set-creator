@@ -121,6 +121,12 @@ pub fn init(dir: &Path, name: Option<&str>, code: Option<&str>) -> anyhow::Resul
     made.extend(card::lore::init(dir)?);
     made.extend(eject_template(dir)?);
     made.extend(card::art_styles::copy_default(dir)?);
+    // The keywords' folder, with its README, for New Keyword… to fill.
+    let readme = card::folders::keywords_dir(dir).join(card::keywords::files::README);
+    if !readme.exists() {
+        card::keywords::files::write_readme(dir)?;
+        made.push(readme);
+    }
     Ok(made)
 }
 
@@ -171,6 +177,7 @@ mod tests {
             root.join("art styles/README.md").is_file() && root.join("art styles/classic-painterly.toml").is_file()
         );
         assert!(root.join("art styles/mirrodin.toml").is_file());
+        assert!(root.join("keywords/README.md").is_file());
         // Again: nothing to do, and an edited file stays.
         std::fs::write(root.join("template/symbols/r.svg"), "<svg/>").unwrap();
         assert!(init(&root, Some("Other"), None).unwrap().is_empty());

@@ -108,7 +108,7 @@ impl SetOverview {
             reminder: editor.reminder.read(cx).value().trim().to_string(),
             rules: editor.rules.read(cx).value().trim().to_string(),
             auto_reminder: editor.auto_reminder,
-            extra: editor.original.extra.clone(),
+            ..editor.original.clone()
         };
         let index = editor.index.min(keywords.len());
         self.keyword_editor = None;

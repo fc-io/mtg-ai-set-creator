@@ -1,16 +1,19 @@
-//! A set's own keywords (`[[keywords]]` in `set.toml`): how each is
+//! A set's own keywords (one file each in `keywords/`, [`files`]): how each is
 //! written on a card (its `pattern`, with parameters: `Pack {N}`), its
 //! reminder text (`… search your library for {N} …`) and a note on how it
 //! works. Cards get the reminder text drawn after the keyword by
 //! themselves ([`with_reminders`]); the `keyword-parameters` lint
 //! catches a keyword written without the parameters its pattern wants
-//! ([`lint`]). Documented in `docs/set-format.md`, "Keywords".
+//! ([`lint`]); [`template`] fills in the reminder text and [`preview`]
+//! makes what a keyword's Preview shows. Documented in `docs/keywords.md`.
 
 use serde::{Deserialize, Serialize};
 
 use crate::Card;
 use crate::lint::{Lint, Severity};
 
+pub mod files;
+pub mod preview;
 pub mod template;
 
 pub use template::Subject;
@@ -39,7 +42,15 @@ pub struct Keyword {
     /// (`auto_reminder = false`).
     #[serde(default = "yes", skip_serializing_if = "is_true")]
     pub auto_reminder: bool,
-    /// Fields this version doesn't know (an import's `[keywords.mse]`).
+    /// Rules text for the Preview's example card (`Flying\nPack 2`); left
+    /// out, the Preview makes its own from the pattern.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub example: String,
+    /// A card of the set (its id: `pack_wolf`, `red/bolt`) the Preview
+    /// shows first among those using the keyword.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub example_card: String,
+    /// Fields this version doesn't know (an import's `[mse]` table).
     #[serde(flatten)]
     pub extra: toml::Table,
 }
@@ -351,43 +362,6 @@ pub fn lint(card: &Card, keywords: &[Keyword]) -> Vec<Lint> {
         }
     }
     lints
-}
-
-/// `set.toml`'s text with keyword `index` of its `[[keywords]]` set to
-/// `keyword` (an index past the end adds it; `None` removes it), the rest
-/// of the file, comments included, as it was.
-pub fn edit_set_toml(text: &str, index: usize, keyword: Option<&Keyword>) -> Result<String, String> {
-    let mut doc: toml_edit::DocumentMut = text.parse().map_err(|err: toml_edit::TomlError| err.to_string())?;
-    let table = match keyword {
-        Some(keyword) => {
-            let text = toml::to_string(keyword).map_err(|err| err.to_string())?;
-            let doc: toml_edit::DocumentMut = text.parse().map_err(|err: toml_edit::TomlError| err.to_string())?;
-            Some(doc.as_table().clone())
-        }
-        None => None,
-    };
-    let item = doc.entry("keywords").or_insert(toml_edit::Item::ArrayOfTables(toml_edit::ArrayOfTables::new()));
-    let Some(array) = item.as_array_of_tables_mut() else {
-        return Err("set.toml's keywords aren't [[keywords]] tables".into());
-    };
-    match table {
-        Some(table) if index < array.len() => {
-            if let Some(slot) = array.get_mut(index) {
-                *slot = table;
-            }
-        }
-        Some(table) => {
-            array.push(table);
-        }
-        None if index < array.len() => {
-            array.remove(index);
-        }
-        None => {}
-    }
-    if array.is_empty() {
-        doc.remove("keywords");
-    }
-    Ok(doc.to_string())
 }
 
 #[cfg(test)]

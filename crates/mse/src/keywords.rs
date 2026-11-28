@@ -30,7 +30,7 @@ pub fn from_mse(entry: &Entry) -> (Keyword, Vec<String>) {
         reminder,
         rules: entry.str("rules").lines().map(tags::from_mse).collect::<Vec<_>>().join("\n").trim().to_string(),
         auto_reminder: true,
-        extra: toml::Table::new(),
+        ..Default::default()
     };
     let mut stash = toml::Table::new();
     if !scripts.is_empty() {

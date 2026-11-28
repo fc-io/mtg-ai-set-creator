@@ -257,10 +257,11 @@ fn imports_into_an_existing_set_with_conflicts() {
     assert_eq!(skip.symbol, Some(("symbol (imported).svg".to_string(), false)));
     assert!(skip.symbol_line().unwrap().contains("to use it"));
     assert!(root.join("symbol (imported).svg").exists());
-    // The set's set.toml stays as it was, but takes the keyword it lacks.
+    // The set's set.toml stays as it was; the keyword it lacks is a file.
     let text = std::fs::read_to_string(root.join("set.toml")).unwrap();
-    assert!(text.starts_with("name = \"Mine\"\ncode = \"MIN\"\n"), "{text}");
+    assert!(text.starts_with("name = \"Mine\"\ncode = \"MIN\"\n") && !text.contains("Pack"), "{text}");
     assert_eq!(skip.keywords, ["Pack"]);
+    assert!(root.join("keywords/pack.toml").is_file() && root.join("keywords/README.md").is_file());
     assert_eq!(card::project::load_set(root).unwrap().keywords[0].pattern, "Pack {N}");
 
     // Again: every card is there now.

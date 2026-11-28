@@ -51,6 +51,7 @@ fn holds(root: &Path, area: &Path) -> String {
         print_run::RUNS_DIR => "Print runs".into(),
         print_run::BOOSTERS_DIR => "Booster files".into(),
         folders::ART_STYLES_DIR => "Art styles".into(),
+        folders::KEYWORDS_DIR => "Keywords".into(),
         crate::card_parts::PARTS_DIR => "Part overrides".into(),
         other => format!("Files in {other}/"),
     }

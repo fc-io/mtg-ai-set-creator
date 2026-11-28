@@ -1,7 +1,8 @@
 //! The names of a set's content folders, in one place: `card/` (one
 //! TOML file per card), `card art/` (illustrations) and `lore/` (Markdown
 //! about the set's world, [`crate::lore`]) and `art styles/` (one TOML
-//! file per style generated art can be drawn in, [`crate::art_styles`]). Sets made before
+//! file per style generated art can be drawn in, [`crate::art_styles`]) and
+//! `keywords/` (one TOML file per keyword, [`crate::keywords::files`]). Sets made before
 //! the rename use `cards/` and `art/`; they keep working. A set's folder is
 //! the new name if that exists, else the legacy name if that exists, else
 //! the new name (what a new set gets).
@@ -17,6 +18,8 @@ pub const ART_DIR: &str = "card art";
 pub const LORE_DIR: &str = "lore";
 /// The set's art styles, one TOML file per style ([`crate::art_styles`]).
 pub const ART_STYLES_DIR: &str = "art styles";
+/// The set's keywords, one TOML file per keyword ([`crate::keywords::files`]).
+pub const KEYWORDS_DIR: &str = "keywords";
 /// The card files' folder in sets made before the rename.
 pub const LEGACY_CARDS_DIR: &str = "cards";
 /// The illustrations' folder in sets made before the rename.
@@ -149,7 +152,7 @@ pub fn content_ancestor(path: &Path, is_dir: impl Fn(&OsStr) -> bool) -> Option<
 fn is_content_dir_name(name: &OsStr) -> bool {
     is_cards_dir_name(name)
         || is_art_dir_name(name)
-        || [LORE_DIR, ART_STYLES_DIR, "print runs", "boosters", "template"].iter().any(|dir| name == *dir)
+        || [LORE_DIR, ART_STYLES_DIR, KEYWORDS_DIR, "print runs", "boosters", "template"].iter().any(|dir| name == *dir)
 }
 
 /// `<root>/lore`.
@@ -160,6 +163,11 @@ pub fn lore_dir(root: &Path) -> PathBuf {
 /// `<root>/art styles`.
 pub fn art_styles_dir(root: &Path) -> PathBuf {
     root.join(ART_STYLES_DIR)
+}
+
+/// `<root>/keywords`.
+pub fn keywords_dir(root: &Path) -> PathBuf {
+    root.join(KEYWORDS_DIR)
 }
 
 /// Whether a folder called `name` holds card files (`card` or `cards`).

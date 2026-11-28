@@ -20,6 +20,7 @@ mod folders;
 mod github;
 mod goals;
 mod history;
+mod keywords;
 mod lore;
 mod menu_state;
 mod mse_io;
@@ -471,6 +472,11 @@ impl Workspace {
         self.open_history(&root, cx);
         self.github_project_opened(cx);
         let migrated = self.migrate_pick_order(&root, cx);
+        let keywords = self.migrate_keywords(&root, cx);
+        let migrated = match (migrated, keywords) {
+            (Some(a), Some(b)) => Some(format!("{a}. {b}")),
+            (a, b) => a.or(b),
+        };
         self.archive_count = card::archive::Archive::new(&root).list().len();
         self.refresh_menu_facts(cx);
         self.watch(window, cx);

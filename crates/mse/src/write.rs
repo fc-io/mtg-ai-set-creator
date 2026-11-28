@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 use anyhow::bail;
-use card::{Card, SetMeta, art_match, art_versions, image_file, project};
+use card::{Card, art_match, art_versions, image_file, project};
 
 use crate::import::{self, Converted};
 use crate::package::Package;
@@ -87,7 +87,7 @@ pub struct ImportReport {
     pub warnings: Vec<Warning>,
     /// MSE fields kept in the cards' `[mse]` tables, and on how many cards.
     pub kept: BTreeMap<String, usize>,
-    /// The custom keywords added to the set's `[[keywords]]`.
+    /// The custom keywords written to the set's `keywords/` folder.
     pub keywords: Vec<String>,
     /// MSE's set symbol as an SVG in the set folder (relative to it), and
     /// whether the set uses it: a new set's `symbol.svg`; into a set,
@@ -179,36 +179,28 @@ pub fn import_package(
         }
         report.symbol = Some((name, new));
     }
+    let keywords = std::mem::take(&mut set.keywords);
     if set_file.exists() {
-        // The set's own set.toml stays, but takes the keywords it lacks.
-        let mut text = std::fs::read_to_string(&set_file)?;
-        let have = SetMeta::from_toml(&text).map(|set| set.keywords).unwrap_or_default();
+        // The set's own set.toml stays.
         report.set_name = project::load_set(root).map(|set| set.name).unwrap_or_default();
-        let mut count = have.len();
-        for keyword in &set.keywords {
-            if have.iter().any(|k| k.name.eq_ignore_ascii_case(&keyword.name)) {
-                continue;
-            }
-            match card::keywords::edit_set_toml(&text, count, Some(keyword)) {
-                Ok(edited) => {
-                    text = edited;
-                    count += 1;
-                    report.keywords.push(keyword.name.clone());
-                }
-                Err(err) => report.warnings.push(Warning {
-                    card: None,
-                    message: format!("keyword {} isn't added to set.toml: {err}", keyword.name),
-                }),
-            }
-        }
-        if !report.keywords.is_empty() {
-            project::atomic_write(&set_file, &text)?;
-        }
     } else {
         project::atomic_write(&set_file, &set.to_toml())?;
         report.new_set = true;
         report.set_name = set.name.clone();
-        report.keywords = set.keywords.iter().map(|k| k.name.clone()).collect();
+    }
+    // The keywords as files in keywords/, those the set lacks.
+    let have = project::load_set(root).map(|set| set.keywords).unwrap_or_default();
+    for keyword in &keywords {
+        if have.iter().any(|k| k.name.trim().eq_ignore_ascii_case(keyword.name.trim())) {
+            continue;
+        }
+        match card::keywords::files::write_new(root, None, keyword) {
+            Ok(_) => report.keywords.push(keyword.name.clone()),
+            Err(err) => report.warnings.push(Warning {
+                card: None,
+                message: format!("keyword {} isn't written to keywords/: {err}", keyword.name),
+            }),
+        }
     }
     std::fs::create_dir_all(card::folders::cards_dir(root))?;
 
