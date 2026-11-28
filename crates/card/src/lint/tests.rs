@@ -136,6 +136,20 @@ fn reminder_text_at_common_only() {
 }
 
 #[test]
+fn ability_words_want_italics() {
+    let mut bear = card(BEAR);
+    bear.rules_text = Some("Landfall — Whenever a land you control enters, draw a card.\nII — Draw.".into());
+    assert_eq!(
+        fixed(&bear, "ability-word", "rules_text").unwrap(),
+        "<i>Landfall</i> — Whenever a land you control enters, draw a card.\nII — Draw."
+    );
+    bear.rules_text = Some("<i>Landfall</i> — Whenever a land you control enters, draw a card.".into());
+    assert!(!ids(&bear).contains(&"ability-word"));
+    bear.rules_text = Some("Choose one —\n• Draw a card.".into());
+    assert!(!ids(&bear).contains(&"ability-word"));
+}
+
+#[test]
 fn mana_cost_syntax() {
     let mut bear = card(BEAR);
     bear.mana_cost = Some("1G".into());

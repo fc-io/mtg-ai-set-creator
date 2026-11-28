@@ -66,7 +66,7 @@ files are read in. Export writes as MSE 2 does: a byte order mark,
 | `casting_cost` | `mana_cost` | `2WU` ↔ `{2}{W}{U}`; hybrid `W/U` ↔ `{W/U}`, `2/W` ↔ `{2/W}`; Phyrexian `H/W` ↔ `{W/P}`, `H/W/U` ↔ `{W/U/P}`; `C`, `S`, `X`, `T`, `Q` as they are; digits are one number (`10`), except before a `/` (`22/W` is `{2}{2/W}`). |
 | `super_type`, `sub_type` | `type_line` | `Legendary Creature — Human Wizard`. Export tags the super type `<word-list-type>` as MSE does. |
 | `rarity` | `rarity` | common, uncommon, rare, `mythic rare` ↔ `mythic`, special. MSE's `basic land` is common here and `masterpiece` special (a warning; the MSE rarity is kept and goes back out). A rarity of ours MSE lacks is exported as the nearest (a warning). |
-| `rule_text` | `rules_text` | Tags dropped, text kept: `<kw-a>` keywords, `<atom-cardname>` (the card's name, as text), reminder text, spell-check and separator tags; `<sym>`/`<sym-auto>` symbols become braces (`<sym-auto>2R</sym-auto>` → `{2}{R}`); MSE's `\x01` is `<`. Export puts symbols in `<sym>` and the card's name, `CARDNAME` and `~` in `<atom-cardname>`; MSE finds keywords itself. Lines stay lines. |
+| `rule_text` | `rules_text` | `<i>` stays `<i>` (the card format's [italics](card-format.md#italics)), both ways; other tags dropped, text kept: `<kw-a>` keywords, `<atom-cardname>` (the card's name, as text), reminder text, spell-check and separator tags; `<sym>`/`<sym-auto>` symbols become braces (`<sym-auto>2R</sym-auto>` → `{2}{R}`); MSE's `\x01` is `<`. Export puts symbols in `<sym>`, italics in `<i>` and the card's name, `CARDNAME` and `~` in `<atom-cardname>`; MSE finds keywords itself. Lines stay lines. |
 | `flavor_text` | `flavor_text` | Without its `<i-flavor>` (an empty one is no flavor text); export wraps it again. |
 | `power`, `toughness` | `power`, `toughness` | |
 | `loyalty` | `loyalty`, or a battle's `defense` | MSE's battle frame shows defense in `loyalty`. |
@@ -121,8 +121,9 @@ it uses that stylesheet.
 
 ### What's lost
 
-- On import: tags' formatting (italic reminder text is plain; the app
-  draws a paragraph in parentheses in italics anyway), MSE's set symbol
+- On import: tags' formatting other than `<i>` (MSE's `<i-auto>` reminder
+  text loses its tag; the app draws text in parentheses in italics
+  anyway), MSE's set symbol
   (an `.mse-symbol` file, a warning), custom keywords' reminder text (kept
   for export, not used), frame colours and borders the app doesn't draw.
 - On export: art prompts, art styles, archetypes, lore links, flags,

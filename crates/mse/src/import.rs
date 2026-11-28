@@ -246,7 +246,7 @@ fn read_face(entry: &Entry, ix: usize, layout: Option<CardLayout>, out: &mut Con
     let get = |key: &str| entry.str(&format!("{key}{s}"));
     let some = |text: String| Some(text).filter(|text| !text.is_empty());
     let types = fields::join_type_line(&tags::plain(get("super_type")), &tags::plain(get("sub_type")));
-    let mut rules = if layout == Some(CardLayout::Saga) { saga_text(entry, &s) } else { text(get("rule_text")) };
+    let mut rules = if layout == Some(CardLayout::Saga) { saga_text(entry, &s) } else { rules(get("rule_text")) };
     if ix == 0 {
         rules = with_loyalty_costs(entry, rules);
     }
@@ -287,7 +287,15 @@ fn face_label(ix: usize) -> String {
 /// Tagged multi-line text as a card file's: tags dropped, symbols in
 /// braces, each line's trailing spaces and blank lines at the ends gone.
 fn text(value: &str) -> String {
-    let plain = tags::from_mse(value);
+    tidy(&tags::from_mse(value))
+}
+
+/// [`text`] for rules text: MSE's `<i>` kept as italics.
+fn rules(value: &str) -> String {
+    tidy(&tags::rules_from_mse(value))
+}
+
+fn tidy(plain: &str) -> String {
     let lines: Vec<&str> = plain.split('\n').map(str::trim_end).collect();
     lines.join("\n").trim_matches('\n').trim().to_string()
 }
@@ -295,13 +303,13 @@ fn text(value: &str) -> String {
 /// A saga's text: MSE's `special_text` (the chapters as printed), else its
 /// reminder (`chapter_text`) and one `I — …` line per `level_N_text`.
 fn saga_text(entry: &Entry, s: &str) -> String {
-    let special = text(entry.str(&format!("special_text{s}")));
+    let special = rules(entry.str(&format!("special_text{s}")));
     if !special.is_empty() {
         return special;
     }
-    let mut lines = vec![text(entry.str(&format!("chapter_text{s}")))];
+    let mut lines = vec![rules(entry.str(&format!("chapter_text{s}")))];
     for n in 1..=20 {
-        let chapter = text(entry.str(&format!("level_{n}_text")));
+        let chapter = rules(entry.str(&format!("level_{n}_text")));
         if !chapter.is_empty() {
             lines.push(format!("{} — {chapter}", fields::roman(n)));
         }

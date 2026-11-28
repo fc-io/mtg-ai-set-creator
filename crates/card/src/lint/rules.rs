@@ -92,7 +92,7 @@ const NON_EVERGREEN: [&str; 47] = [
 
 pub(super) fn run(card: &Card) -> Vec<Lint> {
     let mut lints = Vec::new();
-    let checks: [fn(&Card, &mut Vec<Lint>); 13] = [
+    let checks: [fn(&Card, &mut Vec<Lint>); 14] = [
         mana_cost_syntax,
         rules_symbols,
         type_line_dash,
@@ -104,6 +104,7 @@ pub(super) fn run(card: &Card) -> Vec<Lint> {
         hyphens_in_rules,
         keyword_lines,
         reminder_text,
+        ability_words,
         empty_rules,
         missing_art_prompt,
     ];
@@ -476,6 +477,39 @@ fn reminder_text(card: &Card, lints: &mut Vec<Lint>) {
             None,
         ));
     }
+}
+
+/// An ability word (`Landfall — …`) is printed in italics: `<i>Landfall</i>`.
+fn ability_words(card: &Card, lints: &mut Vec<Lint>) {
+    let text = rules(card);
+    let mut words = Vec::new();
+    let lines: Vec<String> = text
+        .split('\n')
+        .map(|line| {
+            let found = crate::rules_markup::bare_ability_word(line).filter(|(word, _)| {
+                let lower = word.to_lowercase();
+                !lower.starts_with("choose")
+                    && !KEYWORD_ORDER.contains(&lower.as_str())
+                    && !NON_EVERGREEN.contains(&lower.as_str())
+            });
+            match found {
+                Some((word, rest)) => {
+                    words.push(word.to_string());
+                    format!("{} — {rest}", crate::rules_markup::italic(word))
+                }
+                None => line.to_string(),
+            }
+        })
+        .collect();
+    if words.is_empty() {
+        return;
+    }
+    lints.push(lint(
+        "ability-word",
+        Severity::Info,
+        format!("Ability words are printed in italics: write <i>{}</i>.", words.join("</i>, <i>")),
+        Some(Fix::set("Italicise", "rules_text", lines.join("\n"))),
+    ));
 }
 
 fn empty_rules(card: &Card, lints: &mut Vec<Lint>) {

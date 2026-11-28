@@ -267,38 +267,41 @@ fn keep_slashes(text: &str) -> String {
     out
 }
 
-/// Symbols in braces become symbols, text in parentheses italics.
+/// Symbols in braces become symbols, text in parentheses and in `<i>`
+/// tags italics ([`card::rules_markup`]).
 pub fn rich(text: &str) -> Vec<Span> {
     let mut spans = Vec::new();
     let mut depth = 0usize;
-    for piece in mana::pieces(text) {
-        let piece = match piece {
-            Piece::Text(text) => Piece::Text(keep_slashes(&text)),
-            symbol => symbol,
-        };
-        match piece {
-            Piece::Symbol(symbol) => spans.push(Span::Symbol(symbol)),
-            Piece::Text(text) => {
-                let mut current = String::new();
-                for ch in text.chars() {
-                    let italic_before = depth > 0;
-                    if ch == '(' {
-                        depth += 1;
-                    }
-                    let italic = depth > 0;
-                    if italic != italic_before && !current.is_empty() {
-                        spans.push(Span::Text { text: std::mem::take(&mut current), italic: italic_before });
-                    }
-                    current.push(ch);
-                    if ch == ')' && depth > 0 {
-                        depth -= 1;
-                        if depth == 0 {
-                            spans.push(Span::Text { text: std::mem::take(&mut current), italic: true });
+    for (run, marked) in card::rules_markup::italic_runs(text) {
+        for piece in mana::pieces(&run) {
+            let piece = match piece {
+                Piece::Text(text) => Piece::Text(keep_slashes(&text)),
+                symbol => symbol,
+            };
+            match piece {
+                Piece::Symbol(symbol) => spans.push(Span::Symbol(symbol)),
+                Piece::Text(text) => {
+                    let mut current = String::new();
+                    for ch in text.chars() {
+                        let italic_before = marked || depth > 0;
+                        if ch == '(' {
+                            depth += 1;
+                        }
+                        let italic = marked || depth > 0;
+                        if italic != italic_before && !current.is_empty() {
+                            spans.push(Span::Text { text: std::mem::take(&mut current), italic: italic_before });
+                        }
+                        current.push(ch);
+                        if ch == ')' && depth > 0 {
+                            depth -= 1;
+                            if depth == 0 {
+                                spans.push(Span::Text { text: std::mem::take(&mut current), italic: true });
+                            }
                         }
                     }
-                }
-                if !current.is_empty() {
-                    spans.push(Span::Text { text: current, italic: depth > 0 });
+                    if !current.is_empty() {
+                        spans.push(Span::Text { text: current, italic: marked || depth > 0 });
+                    }
                 }
             }
         }
@@ -667,6 +670,15 @@ mod tests {
         assert!(matches!(&spans[1], Span::Text { italic: true, text } if text.starts_with('(')));
         assert_eq!(spans[2], Span::Symbol(Symbol("W".into())));
         assert!(matches!(&spans[3], Span::Text { italic: true, text } if text == ".)"));
+    }
+
+    #[test]
+    fn tagged_text_is_italic() {
+        let spans = rich("<i>Landfall</i> — Whenever a land enters, add {G}.");
+        assert_eq!(spans[0], Span::Text { text: "Landfall".into(), italic: true });
+        assert_eq!(spans[1], Span::Text { text: " — Whenever a land enters, add ".into(), italic: false });
+        assert_eq!(spans[2], Span::Symbol(Symbol("G".into())));
+        assert_eq!(rich("a \\<i> b"), vec![Span::Text { text: "a <i> b".into(), italic: false }]);
     }
 
     #[test]

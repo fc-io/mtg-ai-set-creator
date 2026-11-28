@@ -271,6 +271,7 @@ parse, keeping the last good text's lints until it does
 | `keywords-one-line` | info | Evergreen keywords on separate lines (`Flying` / `Vigilance`) | `Flying, vigilance` |
 | `keyword-order` | info | Keywords out of Oracle order (flying, menace, first strike, double strike, deathtouch, vigilance, lifelink, reach, trample, haste, hexproof, indestructible) | reorders |
 | `reminder-text` | info | A non-evergreen keyword (prowess, scry, kicker, …) at common without reminder text | — |
+| `ability-word` | info | A line starting with an ability word without italics (`Landfall — …`) | `<i>Landfall</i> — …` ([card-format.md](card-format.md#italics)) |
 | `empty-rules` | warn | No rules text on an instant, sorcery, enchantment, non-creature artifact, planeswalker, battle or non-basic land | — |
 | `missing-art-prompt` | warn | No `art_prompt` (and no `card_image`) | — |
 | `no-art` | warn | No `art` and no image in `card art/` matching the card's name (`docs/card-format.md`, "Art versions") | — |

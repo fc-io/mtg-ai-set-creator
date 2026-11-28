@@ -6,15 +6,27 @@
 //! `<error-spelling:…>`). A literal `<` is the byte `\x01`.
 //!
 //! Reading keeps the text and drops the tags; the symbols in a `<sym>`
-//! become braces (`<sym-auto>2R</sym-auto>` → `{2}{R}`). Writing puts
-//! symbols in `<sym>` and the card's name (and `CARDNAME`, `~`) in
-//! `<atom-cardname>`; MSE finds keywords itself.
+//! become braces (`<sym-auto>2R</sym-auto>` → `{2}{R}`), and in rules text
+//! `<i>` stays `<i>` (the card format's italics, [`card::rules_markup`]).
+//! Writing puts symbols in `<sym>`, italics in `<i>` and the card's name
+//! (and `CARDNAME`, `~`) in `<atom-cardname>`; MSE finds keywords itself.
 
 use crate::mana;
 
 /// Plain text with braces for symbols: `<sym-auto>T</sym-auto>: Add
 /// <sym>G</sym>.` → `{T}: Add {G}.`; every other tag dropped, its text kept.
 pub fn from_mse(text: &str) -> String {
+    read(text, false)
+}
+
+/// [`from_mse`] for rules text: MSE's `<i>` kept as the card format's
+/// `<i>`. `<i-auto>` (the reminder text MSE adds itself, in parentheses,
+/// which are italic anyway) and `<i-flavor>` are dropped like other tags.
+pub fn rules_from_mse(text: &str) -> String {
+    read(text, true)
+}
+
+fn read(text: &str, italics: bool) -> String {
     let mut out = String::new();
     let mut rest = text;
     let mut symbols: Option<String> = None;
@@ -28,6 +40,9 @@ pub fn from_mse(text: &str) -> String {
         let tag = &rest[open + 1..open + close];
         rest = &rest[open + close + 1..];
         let name = tag.trim_start_matches('/');
+        if italics && name == "i" && symbols.is_none() {
+            out.push_str(if tag.starts_with('/') { card::rules_markup::CLOSE } else { card::rules_markup::OPEN });
+        }
         if name == "sym" || name.starts_with("sym-") {
             if tag.starts_with('/') {
                 if let Some(symbols) = symbols.take() {
@@ -41,6 +56,10 @@ pub fn from_mse(text: &str) -> String {
     push(&mut out, &mut symbols, rest);
     if let Some(symbols) = symbols {
         out.push_str(&mana::from_mse(&symbols));
+    }
+    if italics {
+        // A literal `<i>` in MSE's text isn't italics here.
+        out = out.replace("\u{1}i>", "\\<i>").replace("\u{1}/i>", "\\</i>");
     }
     out.replace('\u{1}', "<")
 }
@@ -60,11 +79,17 @@ pub fn plain(text: &str) -> String {
 }
 
 /// Rules text for MSE: symbols in `<sym>` (a run of them in one tag
-/// unless two numbers would run together), the card's name, `CARDNAME`
-/// and `~` as `<atom-cardname>` (none with no `card_name`), a literal `<`
-/// as `\x01`.
+/// unless two numbers would run together), italics in `<i>`, the card's
+/// name, `CARDNAME` and `~` as `<atom-cardname>` (none with no
+/// `card_name`), a literal `<` as `\x01`.
 pub fn to_mse(text: &str, card_name: &str) -> String {
-    let text = text.replace('<', "\u{1}");
+    let text: String = card::rules_markup::italic_runs(text)
+        .into_iter()
+        .map(|(run, italic)| {
+            let run = run.replace('<', "\u{1}");
+            if italic { format!("<i>{run}</i>") } else { run }
+        })
+        .collect();
     let mut out = String::new();
     let mut rest = text.as_str();
     while !rest.is_empty() {
@@ -181,5 +206,19 @@ mod tests {
         for text in ["{T}: Add {G}.", "Flying\nWhen Angel enters, draw a card.", "{2}{W/P}, {Q}: Scry 2."] {
             assert_eq!(from_mse(&to_mse(text, "Angel")), text);
         }
+        for text in ["<i>Landfall</i> — Whenever a land enters, {G}.", "a \\<i> b < c"] {
+            assert_eq!(rules_from_mse(&to_mse(text, "Angel")), text);
+        }
+    }
+
+    #[test]
+    fn keeps_italics_in_rules_text() {
+        assert_eq!(
+            rules_from_mse("<i>Raid</i> — Draw. <kw-a>Flying</kw-a> <i-auto>(It flies.)</i-auto>"),
+            "<i>Raid</i> — Draw. Flying (It flies.)"
+        );
+        assert_eq!(from_mse("<i>Raid</i> — Draw."), "Raid — Draw.");
+        assert_eq!(to_mse("<i>Raid</i> — Pay {R}.", "x"), "<i>Raid</i> — Pay <sym>R</sym>.");
+        assert_eq!(rules_from_mse("a \u{1}i> b"), "a \\<i> b");
     }
 }

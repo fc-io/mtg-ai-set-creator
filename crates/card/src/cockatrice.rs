@@ -99,9 +99,11 @@ fn rarity_name(rarity: Rarity) -> &'static str {
     }
 }
 
-/// Rules text, then the flavor text after a blank line.
+/// Rules text (its italics tags dropped: Cockatrice shows plain text),
+/// then the flavor text after a blank line.
 fn text(card: &Card) -> String {
-    let rules = card.rules_text.as_deref().unwrap_or("").trim();
+    let rules = crate::rules_markup::plain(card.rules_text.as_deref().unwrap_or(""));
+    let rules = rules.trim();
     let flavor = card.flavor_text.as_deref().unwrap_or("").trim();
     match (rules.is_empty(), flavor.is_empty()) {
         (false, false) => format!("{rules}\n\n{flavor}"),

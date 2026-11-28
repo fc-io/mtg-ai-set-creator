@@ -147,7 +147,7 @@ toughness = "4"
 | `art_prompt` | — | What an image generator should draw for `art`. |
 | `art_style` | — | The art style its generated art is drawn in: an id in `art styles/` (`"ukiyo-e"`); left out, the set's. In a `[[faces]]` table, that face's (left out, the card's). Set by the sidebar's Style ▾ ([art-styles.md](art-styles.md)). |
 | `artist` | Bottom line | `Illus. <artist>`. |
-| `rules_text` | Text box | One paragraph per line. Symbols in braces (`{T}: Add {G}.`) render as mana symbols. A paragraph starting with a loyalty cost (`+2:`, `−1:`, `0:`) gets a loyalty badge. A paragraph in parentheses is reminder text, in italics. |
+| `rules_text` | Text box | One paragraph per line. Symbols in braces (`{T}: Add {G}.`) render as mana symbols. A paragraph starting with a loyalty cost (`+2:`, `−1:`, `0:`) gets a loyalty badge. Text in parentheses is reminder text, in italics; other italics go in `<i>…</i>` ([Italics](#italics)). |
 | `flavor_text` | Text box, italic | Under a rule, after the rules text. A last line starting with a dash (`—Name`; `-` and `–` become `—`) is the attribution, right-aligned. |
 | `power`, `toughness` | P/T box, bottom right | Strings or numbers; `*` works. The box shows when either is set. |
 | `loyalty` | Loyalty box, bottom right | For planeswalkers; replaces the P/T box. |
@@ -168,6 +168,23 @@ rules_text = """
 +2: Look at the top card of target player's library.
 0: Draw three cards, then put two cards from your hand on top of your library in any order."""
 ```
+
+### Italics
+
+Rules text in parentheses is drawn in italics by itself (reminder text).
+Anything else in italics goes between `<i>` and `</i>`, as an ability
+word is printed:
+
+```toml
+rules_text = "<i>Landfall</i> — Whenever a land you control enters, you gain 1 life."
+```
+
+Only `<i>` and `</i>` are tags; any other `<` is text. To write a literal
+`<i>`, put a backslash before it: `\<i>`. The `ability-word` lint
+suggests the tags for a line that starts with an ability word written
+without them (`Landfall — …`), with a fix. Exports with no italics
+(Cockatrice) drop the tags; Magic Set Editor gets them as its `<i>`
+([mse.md](mse.md)).
 
 ### Layouts and faces
 
