@@ -31,10 +31,11 @@ fn severity_color(severity: Severity, colors: &theme::ThemeColors) -> Hsla {
 }
 
 impl CardTab {
-    /// The card's lints, its art's included; none while its TOML doesn't
-    /// parse.
-    pub fn lints(&self) -> Vec<Lint> {
-        let mut lints = self.card.as_ref().map(lint::lint).unwrap_or_default();
+    /// The card's lints, its art's and the set's keywords' included; none
+    /// while its TOML doesn't parse.
+    pub fn lints(&self, cx: &App) -> Vec<Lint> {
+        let keywords = &self.project.read(cx).set.keywords;
+        let mut lints = self.card.as_ref().map(|card| lint::lint_in_set(card, keywords)).unwrap_or_default();
         lints.extend(self.art_lints.iter().cloned());
         lints.extend(self.lore.lints.iter().cloned());
         lints.sort_by_key(|lint| lint.severity);
@@ -65,7 +66,7 @@ impl CardTab {
     /// The lints, their messages selectable ([`crate::selectable`]).
     pub(super) fn render_lints(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
-        let lints = self.lints();
+        let lints = self.lints(cx);
         let clean = lints.is_empty();
         let suggests = self.card.as_ref().is_some_and(|card| !card::missing::missing_fields(card).is_empty());
         let freshness = self.lint_freshness();

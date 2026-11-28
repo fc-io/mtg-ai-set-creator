@@ -75,6 +75,11 @@ pub struct Card {
     /// in braces (`{T}`, `{R}`) render as symbols.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rules_text: Option<String>,
+    /// `false`: no reminder text drawn after the set's keywords on this
+    /// card ([`crate::keywords::with_reminders`]); left out, the set's
+    /// keywords say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_reminder: Option<bool>,
     /// Italic text under the rules text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flavor_text: Option<String>,

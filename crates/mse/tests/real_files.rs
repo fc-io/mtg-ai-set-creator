@@ -145,6 +145,59 @@ fn reads_a_masterpiece_with_its_image() {
 }
 
 #[test]
+fn reads_the_pirate_sets_keywords() {
+    let (set, warnings) = mse::import::convert_set(&package("pirate-set.mse-set"), "Pirate Set");
+    assert!(warnings.iter().all(|warning| !warning.contains("keyword")), "{warnings:?}");
+    let names: Vec<&str> = set.keywords.iter().map(|k| k.name.as_str()).collect();
+    assert_eq!(names, ["Letter of Marque", "Flood"]);
+    let marque = &set.keywords[0];
+    assert_eq!(marque.pattern, "Letter of Marque {cost}");
+    assert!(marque.reminder.is_empty());
+    assert!(
+        marque.rules.starts_with("Whenever you cast a creature that shares a color with CARDNAME"),
+        "{}",
+        marque.rules
+    );
+    assert_eq!(marque.matches("Letter of Marque {R}"), Some(vec![("cost".into(), "{R}".into())]));
+    let flood = &set.keywords[1];
+    assert_eq!((flood.pattern.as_str(), flood.written()), ("", "Flood"));
+    // The keywords aren't kept raw any more.
+    assert!(set.extra.get("mse").and_then(|mse| mse.get("keywords")).is_none());
+
+    // A card with Letter of Marque keeps the reminder MSE wrote (the
+    // keyword has no reminder text to draw), and lints clean.
+    let package = package("pirate-set.mse-set");
+    let rr02 = card_named(&package, "rr02");
+    let rules = rr02.rules_text.as_deref().unwrap();
+    assert!(rules.starts_with("Letter of Marque {R} (Whenever you cast"), "{rules}");
+    let lints = card::keywords::lint(&rr02, &set.keywords);
+    assert!(lints.is_empty(), "{lints:?}");
+    let mut wrong = rr02.clone();
+    wrong.rules_text = Some("Letter of Marque\nFlood 2".into());
+    assert_eq!(card::keywords::lint(&wrong, &set.keywords).len(), 2);
+}
+
+#[test]
+fn draws_the_reminder_mse_wrote_for_itself() {
+    // Monster Hunter's Pack: MSE wrote its reminder on each card; the
+    // card file has the keyword alone and the reminder is drawn.
+    let package = package("monster-hunter.mse-set");
+    let (set, _) = mse::import::convert_set(&package, "MH");
+    let pack = set.keywords.iter().find(|k| k.name == "Pack").unwrap();
+    assert_eq!(pack.pattern, "Pack {N}");
+    assert!(pack.reminder.contains("search your library for {N} of this creature"), "{}", pack.reminder);
+    let anteka = card_named(&package, "Anteka");
+    assert_eq!(anteka.rules_text.as_deref(), Some("Pack 1"));
+    let drawn = card::keywords::with_reminders(&anteka, &set.keywords);
+    assert_eq!(
+        drawn.rules_text.as_deref(),
+        Some(
+            "Pack 1 (When you cast this creature, you may search your library for 1 of this creature, and put it onto the battlefield tapped, then shuffle. There may be 4 of this creature in a deck.)"
+        )
+    );
+}
+
+#[test]
 fn imports_into_a_new_set() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("Monster Hunter");
@@ -192,10 +245,16 @@ fn imports_into_an_existing_set_with_conflicts() {
     assert_eq!(skip.imported.len(), 89);
     assert_eq!(read_card(&root.join("card/rajang.toml")).rules_text.as_deref(), Some("Mine."));
     assert!(skip.images.is_empty());
-    assert_eq!(std::fs::read_to_string(root.join("set.toml")).unwrap(), "name = \"Mine\"\ncode = \"MIN\"\n");
+    // The set's set.toml stays as it was, but takes the keyword it lacks.
+    let text = std::fs::read_to_string(root.join("set.toml")).unwrap();
+    assert!(text.starts_with("name = \"Mine\"\ncode = \"MIN\"\n"), "{text}");
+    assert_eq!(skip.keywords, ["Pack"]);
+    assert_eq!(card::project::load_set(root).unwrap().keywords[0].pattern, "Pack {N}");
 
     // Again: every card is there now.
     let rename = mse::import(&file, root, ImportOptions { conflict: Conflict::Rename, art: true }).unwrap();
+    assert!(rename.keywords.is_empty(), "added once");
+    assert_eq!(std::fs::read_to_string(root.join("set.toml")).unwrap(), text);
     assert_eq!(rename.renamed.len(), 90);
     assert_eq!(rename.renamed[0].1, format!("{} (imported)", rename.renamed[0].0));
     let renamed = root.join("card/rajang_imported.toml");
@@ -237,6 +296,8 @@ fn round_trips_mse_to_cards_to_mse() {
 
         // Cards are exported in file order (by name); compare by name.
         let fields = |package: &Package| {
+            // The reminder text MSE adds after the set's keywords itself.
+            let keywords = mse::keywords::of_package(package);
             let mut cards: Vec<Vec<(String, String)>> = package
                 .cards()
                 .map(|card| {
@@ -269,7 +330,8 @@ fn round_trips_mse_to_cards_to_mse() {
                         out.push((key.to_string(), value));
                     }
                     for key in ["super_type", "sub_type", "rule_text", "rule_text_2", "flavor_text"] {
-                        out.push((key.to_string(), tags::plain(card.str(key))));
+                        let text = mse::keywords::strip_auto_reminders(card.str(key), &keywords);
+                        out.push((key.to_string(), tags::plain(&text)));
                     }
                     out
                 })

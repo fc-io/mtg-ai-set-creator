@@ -312,7 +312,11 @@ every subcommand in [cli.md](cli.md).
   ([set-format.md](set-format.md#goals-based-on-another-set)).
 - A colour × rarity skeleton with empty slots highlighted, each colour's
   common curve, the draft archetypes (signpost uncommon, commons tagged)
-  and every card's lints. The skeleton's **Type** dropdown (All types,
+  and every card's lints. A **Keywords** panel lists the set's own
+  keywords: click one to edit it (how it's written, its reminder text,
+  whether cards get it), + Add keyword, Delete; cards get the reminder
+  text drawn after the keyword ([set-format.md](set-format.md#keywords)).
+  The skeleton's **Type** dropdown (All types,
   Creatures, Instants, Sorceries, Enchantments, Artifacts, Planeswalkers,
   Lands, Other types) shows only that type's cards per colour × rarity,
   against the type's goal shared out over the cells

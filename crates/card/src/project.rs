@@ -33,6 +33,9 @@ pub struct SetMeta {
     /// Its draft archetypes (`[[archetypes]]`), one per colour pair.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub archetypes: Vec<Archetype>,
+    /// Its own keywords (`[[keywords]]`), [`crate::keywords`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub keywords: Vec<crate::keywords::Keyword>,
     #[serde(flatten)]
     pub extra: toml::Table,
 }

@@ -57,4 +57,39 @@ impl Workspace {
         });
         cx.notify();
     }
+
+    /// Sets keyword `index` of `set.toml`'s `[[keywords]]` (past the end
+    /// adds it, `None` deletes it), from the set page's Keywords panel.
+    pub(super) fn edit_keyword(
+        &mut self,
+        index: usize,
+        keyword: Option<&card::keywords::Keyword>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.write_all(cx);
+        let path = self.root(cx).join(files::SET_FILE);
+        let old = std::fs::read_to_string(&path).unwrap_or_default();
+        let text = match card::keywords::edit_set_toml(&old, index, keyword) {
+            Ok(text) => text,
+            Err(err) => {
+                self.notice = Some(format!("Couldn't change the keywords: {err}").into());
+                cx.notify();
+                return;
+            }
+        };
+        if let Err(err) = files::atomic_write(&path, &text) {
+            self.notice = Some(format!("Couldn't write set.toml: {err}").into());
+            cx.notify();
+            return;
+        }
+        if let Some(tab) = self.card_tab_for(&path, cx) {
+            tab.update(cx, |tab, cx| tab.set_text(&text, window, cx));
+        }
+        self.project.update(cx, |project, cx| {
+            project.reload_set();
+            cx.notify();
+        });
+        cx.notify();
+    }
 }

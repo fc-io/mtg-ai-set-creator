@@ -135,9 +135,17 @@ pub fn set_text(
         entries.push(card_entry(card, warnings, &mut image));
     }
 
+    for keyword in &set.keywords {
+        entries.push(crate::keywords::to_mse(keyword));
+    }
+    // Keywords an import before [[keywords]] kept as MSE wrote them.
     if let Some(toml::Value::Array(keywords)) = set_stash.get("keywords") {
         for keyword in keywords {
-            entries.push(raw_block("keyword", &value_text(keyword)));
+            let block = raw_block("keyword", &value_text(keyword));
+            let name = tags::plain(block.str("keyword"));
+            if !set.keywords.iter().any(|k| k.name == name) {
+                entries.push(block);
+            }
         }
     }
     for (key, value) in &set_stash {

@@ -129,6 +129,8 @@ pub fn render_with(
         canvas.pix.apply_mask(&mask);
         return Ok(art::to_image(&canvas.pix));
     }
+    // The set's keywords' reminder text, drawn after them.
+    let card = &*card::keywords::with_reminders(card, &set.keywords);
     let pixmap = faces::draw_card(card, set, root, template, s, opts.face, opts.art_override.as_deref());
     Ok(art::to_image(&pixmap))
 }

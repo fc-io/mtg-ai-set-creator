@@ -76,7 +76,8 @@ files are read in. Export writes as MSE 2 does: a byte order mark,
 | `card_color` | `color` | MSE's words are the card format's: `blue, red` (hybrid), `blue, red, multicolor` (gold with blue-to-red pinlines), `land, green`, `artifact`, …, so Rajang's back (`blue, red, multicolor, horizontal`) has the blue/red gold frame here. Only when it isn't what the face's mana cost and type line give. What isn't drawn here (`vertical`, `radial`, `overlay`, `reversed`; an artifact frame with a colour; a three-colour hybrid, drawn gold) is left out of `color` with a warning; MSE's words, when they differ from ours, are kept in `[mse]` and go back out while the face still shows that frame. |
 | `border_color` | `border` | White and silver; MSE has no borderless (exported black, with a warning). |
 | `image`, `image_2` | `card art/` | The image named after the card (or face) by the art-matching rules ([card-format.md](card-format.md#art-versions)), in its real format (`rajang.png`). A name taken already, or Overwrite, makes the next version and sets `art`. Export writes the art each card shows. |
-| `set_info`: `title`, `set_code`, `description`, `copyright` | `set.toml`: `name`, `code`, `description`, `copyright` | Only for a new set; importing into a set leaves its `set.toml` alone. No title: the file's name. No code: one made from the name. |
+| `set_info`: `title`, `set_code`, `description`, `copyright` | `set.toml`: `name`, `code`, `description`, `copyright` | Only for a new set; importing into a set leaves its `set.toml` alone (but for keywords, below). No title: the file's name. No code: one made from the name. |
+| `keyword` blocks: `keyword`, `match`, `reminder`, `rules`, `mode` | `set.toml`'s `[[keywords]]`: `name`, `pattern`, `reminder`, `rules` ([set-format.md](set-format.md#keywords)) | `match`'s parameters by type: `Pack <atom-param>number</atom-param>` ↔ `Pack {N}`, `mana` ↔ `{mana}`, `cost` ↔ `{cost}`, others `{text}` (MSE's `name` on export). The reminder script: `{param1}` ↔ `{N}`, `{english_number(param1)}` ↔ `{N:words}`, `{english_number_a(param1)}` ↔ `{N:a}`, `{for_mana_costs(add:"pay ", param1)}` → `pay {cost}`; other script is kept as written with `auto_reminder = false` (a warning), MSE's own `match` and `reminder` in the keyword's `[keywords.mse]` so they go back out unchanged. Importing into a set adds the keywords it doesn't have (the report lists them). The reminder MSE wrote after such a keyword on a card (`<i-auto>(…)</i-auto>`) is dropped when the keyword ends its line, since the app draws it; MSE adds it again itself. |
 
 ### Faces and layouts
 
@@ -114,18 +115,18 @@ Everything else a card has a value for (MSE's `notes`, `card_code_text`,
 (tags included), and back out on export, so MSE → app → MSE keeps it. A
 card's stylesheet goes back unless its layout changed. Times
 (`time_created`), `has_styling` and empty fields aren't kept. The set's
-stylesheet, its `styling` block, `game_version`, `stylesheet_version`,
-custom keywords (`keywords`, each as MSE wrote it) and the rest of
-`set_info` go in `set.toml`'s `[mse]`; export writes the styling back when
-it uses that stylesheet.
+stylesheet, its `styling` block, `game_version`, `stylesheet_version` and
+the rest of `set_info` go in `set.toml`'s `[mse]` (a set imported before
+keywords were read has them there as `keywords`, written back as they
+were); export writes the styling back when it uses that stylesheet.
 
 ### What's lost
 
 - On import: tags' formatting other than `<i>` (MSE's `<i-auto>` reminder
   text loses its tag; the app draws text in parentheses in italics
   anyway), MSE's set symbol
-  (an `.mse-symbol` file, a warning), custom keywords' reminder text (kept
-  for export, not used), frame blends the app doesn't draw (vertical, radial, overlay, reversed;
+  (an `.mse-symbol` file, a warning), keyword reminder scripts beyond the
+  four functions above (kept for export, not drawn), frame blends the app doesn't draw (vertical, radial, overlay, reversed;
   coloured artifact frames) and borders other than black, white and silver.
 - On export: art prompts, art styles, archetypes, lore links, flags,
   `printed_art`, other art versions (only the art shown goes), a whole-card

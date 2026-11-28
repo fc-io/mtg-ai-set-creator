@@ -34,6 +34,7 @@ pub mod frame_color;
 pub mod fresh;
 pub mod history;
 pub mod image_file;
+pub mod keywords;
 pub mod lint;
 pub mod lore;
 pub mod mana;

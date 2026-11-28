@@ -129,6 +129,17 @@ pub fn lint(card: &Card) -> Vec<Lint> {
     lints
 }
 
+/// [`lint`] with the lints of the set's own keywords
+/// ([`crate::keywords::lint`]: one written without its parameters).
+pub fn lint_in_set(card: &Card, keywords: &[crate::keywords::Keyword]) -> Vec<Lint> {
+    let mut lints = lint(card);
+    if !keywords.is_empty() {
+        lints.extend(crate::keywords::lint(card, keywords));
+        lints.sort_by_key(|lint| lint.severity);
+    }
+    lints
+}
+
 /// How many errors, warnings and infos.
 pub fn counts(lints: &[Lint]) -> [usize; 3] {
     let mut counts = [0; 3];

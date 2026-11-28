@@ -657,6 +657,7 @@ impl Workspace {
                 OverviewEvent::FillGaps => this.fill_skeleton_gaps(window, cx),
                 OverviewEvent::MissingArt => this.open_missing_art(cx),
                 OverviewEvent::Goals(edit, resolved) => this.edit_goals(edit, resolved, window, cx),
+                OverviewEvent::Keyword(index, keyword) => this.edit_keyword(*index, keyword.as_deref(), window, cx),
                 OverviewEvent::Progress(action) => this.progress_action(*action, window, cx),
                 OverviewEvent::ShowFlagged(on) => {
                     let on = *on;

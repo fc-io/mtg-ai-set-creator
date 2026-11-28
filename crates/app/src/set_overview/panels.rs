@@ -109,6 +109,7 @@ impl SetOverview {
             .border_color(colors.border_variant)
             .text_color(colors.text)
             .children(self.render_design_panels(&colors, cx))
+            .child(self.render_keywords(&colors, cx))
             .child(self.render_lints(&colors, cx))
     }
 

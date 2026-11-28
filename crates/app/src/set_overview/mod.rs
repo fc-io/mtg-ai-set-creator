@@ -1,7 +1,8 @@
 //! The set overview tab: the set's name, its numbers against its goals
 //! ([`header`]; Edit Goals opens the Goals page, [`goals_page`]), the
 //! colour × rarity skeleton, the
-//! common curves, the archetypes and every lint ([`panels`]), and every
+//! common curves, the archetypes, the set's keywords ([`keywords`]) and
+//! every lint ([`panels`]), and every
 //! card as a small preview in collector-number order, badged with its
 //! lints. Clicking a card opens its tab; right-clicking it shows its menu
 //! ([`card_menu`]). The shared card filter and the search box
@@ -24,6 +25,7 @@ mod goals;
 mod goals_page;
 mod grid;
 mod header;
+mod keywords;
 mod panels;
 mod progress;
 
@@ -71,6 +73,9 @@ pub enum OverviewEvent {
     ReviewFlagged,
     /// A card's right-click menu ([`card_menu`]).
     Card(CardAction, PathBuf),
+    /// Set keyword `.0` of `set.toml`'s `[[keywords]]` (past the end: add
+    /// it; `None`: delete it), from the Keywords panel ([`keywords`]).
+    Keyword(usize, Option<Box<card::keywords::Keyword>>),
 }
 
 /// A card as the overview keeps it: parsed, with its lints.
@@ -145,6 +150,8 @@ pub struct SetOverview {
     /// The Goals page is showing instead of the overview.
     goals_open: bool,
     goal_inputs: goals_page::GoalInputs,
+    /// The keyword being edited in the Keywords panel.
+    keyword_editor: Option<keywords::KeywordEditor>,
     /// The paths the filter lets through, in collector-number order.
     pub(super) shown: Vec<PathBuf>,
     /// The scrolling list: the header and panels, then rows of cards.
@@ -221,6 +228,7 @@ impl SetOverview {
             applied,
             goals_open: false,
             goal_inputs: Default::default(),
+            keyword_editor: None,
             shown: Vec::new(),
             list: ListState::new(1, ListAlignment::Top, px(600.)),
             columns: 0,
@@ -300,8 +308,9 @@ impl SetOverview {
                 Load::All => files::card_files(&root),
                 Load::Files(paths) => paths,
             };
-            // The art folder read once for all of them.
+            // The art folder (and the set's keywords) read once for all of them.
             let art = card::art_match::ArtFolders::new(&root);
+            let keywords = card::project::load_set(&root).map(|set| set.keywords).unwrap_or_default();
             paths
                 .into_iter()
                 .map(|path| {
@@ -309,7 +318,7 @@ impl SetOverview {
                         Err(_) => Read::Gone,
                         Ok(Err(_)) => Read::Unparsed,
                         Ok(Ok(card)) => {
-                            let mut lints = lint::lint(&card);
+                            let mut lints = lint::lint_in_set(&card, &keywords);
                             lints.extend(lint::art::card_art_lints_in(&art, &card));
                             lints.sort_by_key(|lint| lint.severity);
                             let needs_art = card::art_missing::needs_art_in(&art, &card);

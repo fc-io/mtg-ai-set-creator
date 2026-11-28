@@ -77,6 +77,7 @@ power = "3"
 toughness = "4"
 loyalty = "4"                    # planeswalkers instead of power/toughness
 archetype = ["WU"]               # the set's draft archetypes (colour pairs) the card is for
+The set's own keywords are set.toml's [[keywords]]: write each as its pattern says ({N} a number, {mana} or {cost} a cost, {text} words: "Pack 2") and leave out its reminder text unless auto_reminder = false, because the app draws it after the keyword; use them where they fit and keep to their rules note. A card sets auto_reminder = false to show no reminders.
 Tokens (type_line "Token Creature — Soldier"), sagas ("Enchantment — Saga", chapters "I — ...") and battles ("Battle — Siege", defense = "5") need nothing more. A card with two faces sets layout = "transform" (DFC), "modal_dfc", "split" or "adventure"; the top-level fields are the front (or left half, or the creature) and the other face goes last in a [[faces]] table with its own name, mana_cost, type_line, rules_text, flavor_text, power/toughness/loyalty/defense, art_prompt (and color for a costless back):
 [[faces]]
 name = "Tidewatch Horror"
@@ -160,7 +161,7 @@ pub(super) fn prompt_with(context: &AgentContext, history: &[(Role, String)], me
             if let Ok(card) = card::Card::from_toml(text)
                 && lints
             {
-                let lints = card::lint::lint(&card);
+                let lints = card::lint::lint_in_set(&card, &context.set.keywords);
                 let found = if lints.is_empty() { "none".into() } else { card::lint::summary(&lints) };
                 let _ = writeln!(out, "# Lints for the open card\n{found}");
             }

@@ -108,8 +108,9 @@ pub fn convert_card(entry: &Entry, package: &Package) -> Option<Converted> {
         _ => 1,
     };
 
+    let keywords = crate::keywords::of_package(package);
     let mut card = Card::named(name.clone());
-    let front = read_face(entry, 0, layout, &mut out);
+    let front = read_face(entry, 0, layout, &keywords, &mut out);
     card.mana_cost = front.mana_cost;
     card.color = front.color;
     card.type_line = front.type_line;
@@ -121,7 +122,7 @@ pub fn convert_card(entry: &Entry, package: &Package) -> Option<Converted> {
     card.defense = front.defense;
     card.artist = front.artist;
     for ix in 1..face_count {
-        let mut face = read_face(entry, ix, layout, &mut out);
+        let mut face = read_face(entry, ix, layout, &keywords, &mut out);
         if face.artist == card.artist {
             face.artist = None;
         }
@@ -245,12 +246,22 @@ pub fn convert_card(entry: &Entry, package: &Package) -> Option<Converted> {
 }
 
 /// One face's fields (`_2` for the second), as a [`Face`].
-fn read_face(entry: &Entry, ix: usize, layout: Option<CardLayout>, out: &mut Converted) -> Face {
+fn read_face(
+    entry: &Entry,
+    ix: usize,
+    layout: Option<CardLayout>,
+    keywords: &[card::keywords::Keyword],
+    out: &mut Converted,
+) -> Face {
     let s = suffix(ix);
     let get = |key: &str| entry.str(&format!("{key}{s}"));
     let some = |text: String| Some(text).filter(|text| !text.is_empty());
     let types = fields::join_type_line(&tags::plain(get("super_type")), &tags::plain(get("sub_type")));
-    let mut rules = if layout == Some(CardLayout::Saga) { saga_text(entry, &s) } else { rules(get("rule_text")) };
+    let mut rules = if layout == Some(CardLayout::Saga) {
+        saga_text(entry, &s)
+    } else {
+        rules(&crate::keywords::strip_auto_reminders(get("rule_text"), keywords))
+    };
     if ix == 0 {
         rules = with_loyalty_costs(entry, rules);
     }
@@ -354,8 +365,9 @@ const SET_NOISE: [&str; 6] = ["mse_version", "game", "card", "version_control", 
 
 /// The set's metadata from `set_info`: `title` is the name (else
 /// `fallback_name`), `set_code` the code, `description`, `copyright` a
-/// field of its own; the rest of `set_info` and the set's stylesheet,
-/// styling and custom keywords go in `[mse]`. Returns warnings too.
+/// field of its own, custom keywords its `[[keywords]]`
+/// ([`crate::keywords`]); the rest of `set_info` and the set's
+/// stylesheet and styling go in `[mse]`. Returns warnings too.
 pub fn convert_set(package: &Package, fallback_name: &str) -> (SetMeta, Vec<String>) {
     let mut warnings = Vec::new();
     let info = tree::get(&package.set, "set_info").cloned().unwrap_or_default();
@@ -386,21 +398,19 @@ pub fn convert_set(package: &Package, fallback_name: &str) -> (SetMeta, Vec<Stri
     if !symbol.is_empty() {
         warnings.push(format!("the set symbol ({symbol}) is an MSE symbol file, which isn't imported"));
     }
-    let mut keywords = Vec::new();
     for entry in &package.set {
         if SET_NOISE.contains(&entry.key.as_str()) || entry.value.trim().is_empty() {
             continue;
         }
         if entry.key == "keyword" {
-            keywords.push(toml::Value::String(entry.value.clone()));
+            let (keyword, lost) = crate::keywords::from_mse(entry);
+            warnings.extend(lost);
+            if !keyword.name.is_empty() && !set.keywords.iter().any(|k| k.name == keyword.name) {
+                set.keywords.push(keyword);
+            }
         } else if !stash.contains_key(&entry.key) {
             stash.insert(entry.key.clone(), toml::Value::String(entry.value.clone()));
         }
-    }
-    if !keywords.is_empty() {
-        warnings
-            .push(format!("{} custom keywords are kept in set.toml's [mse] for export, not used here", keywords.len()));
-        stash.insert("keywords".into(), toml::Value::Array(keywords));
     }
     if !info_stash.is_empty() {
         stash.insert("set_info".into(), toml::Value::Table(info_stash));

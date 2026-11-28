@@ -205,7 +205,8 @@ impl Index {
         let facts = needs_facts.then(|| {
             self.facts.get_or_init(|| {
                 let art = card::art_match::ArtFolders::new(&self.root);
-                self.cards.iter().map(|(_, card)| Facts::of_in(&art, card)).collect()
+                let keywords = card::project::load_set(&self.root).map(|set| set.keywords).unwrap_or_default();
+                self.cards.iter().map(|(_, card)| Facts::of_in(&art, card, &keywords)).collect()
             })
         });
         let filter = CardFilter { text: String::new(), ..filter.clone() };
