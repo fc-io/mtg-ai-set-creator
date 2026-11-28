@@ -821,8 +821,18 @@ puts it in a view at a given width. It is cached on two levels:
    memory, so showing it again (reopening a card) is instant.
 
 Each view has a *slot* (`preview:<file>:<side>`, `overview:<file>`).
-Drawing and scaling run on the background executor (at high priority),
-one job per slot at a time (zooming through sizes draws the last one).
+Drawing and scaling run on the render queue (`card_image/queue.rs`): a
+worker thread per core but two, drawing several cards at once, one job
+per slot at a time (zooming through sizes draws the last one). Workers
+take what views on screen wait for first, the one asked for last first
+(the card just opened, the tab just switched to, the rows just scrolled
+to), then prefetches, then the set's background `warm` in file order. A
+view keeps its job's place by being drawn; one not drawn for 500 ms (its
+tab closed or switched away, scrolled off) counts as background until it
+asks again. The background never takes the last worker, so a card on
+screen starts at once; a view's job for a card drops the background job
+queued for it; at most four 2× renders run at once, for memory; opening
+another set drops the last one's queued jobs.
 A job's result comes a frame after it is asked for at the earliest, so a
 view with no copy at its size shows, in the same frame, the best thing
 memory has (`card_image::State::stand_in`):
@@ -847,8 +857,8 @@ after 30 s. To make waiting rare, the
 images are made before they are asked for (`card_image/warm.rs`):
 
 - when a set opens (and when `set.toml` or the template changes),
-  `card_image::warm` goes through its cards in the background at low
-  priority, one at a time, up to 1,000 at the card tab's size: it draws
+  `card_image::warm` queues its cards at background priority, up to
+  1,000 at the card tab's size, drawn several at once: it draws
   each card the disk cache lacks and loads renders into memory while a
   quarter of the memory budget is still free;
 - hovering a card in the file tree or the overview grid
@@ -877,10 +887,30 @@ to read from the disk cache and 2–40 ms to scale, so a keystroke shows in
 the preview about 230 ms later (the 150 ms pause, a frame, the render, a
 frame). Opening a card the cache has in memory shows it in the tab's
 first frame (the copy is made in about 0.5 ms); `warm` loads the sample
-set's 31 cards from the disk cache in about 0.2 s, or draws them all in
-about 2–3 s on a set it hasn't seen. Before, opening a card always showed
+set's cards from the disk cache in about 0.2 s, or draws them all in
+about 0.6 s on a set it hasn't seen (2.8 s when cards were drawn one at a
+time). Before, opening a card always showed
 the colour-and-name placeholder for at least a frame (about 11 ms of
 work from the disk cache, 60–130 ms for a card never drawn).
+
+Drawing cards in parallel and the render queue (November 2026, a
+10-core M-series Mac, release, cold caches; times from the render log
+and `/usr/bin/time`, the app driven offscreen with the `frames:` and
+`mark:` screenshot steps):
+
+| | before | after |
+|---|---|---|
+| `render` of the sample set (40 images) | 2.8 s | 0.65 s |
+| `render` of a 90-card set (MSE `monster-hunter`, 93 images) | 3.7 s | 0.71 s |
+| `print` of the sample's default run, standard / high | 2.7 s / 6.0 s | 0.5 s / 1.7 s |
+| `warm` of the 90-card set when it opens | 4.0 s | 0.6 s |
+| a card opened while `warm` runs: preview shown after | 710 ms | 73 ms |
+| a keyword's Preview (2 examples, 24 cards using it): all shown after | 900 ms | 160 ms |
+
+Every exported image and PDF was byte-for-byte the same as before.
+Before, `card_render` held one lock on its fonts for a whole card, so
+renders ran one at a time whatever the thread count; a card a view
+waited for queued behind the warm's and every other view's.
 
 ### The agent
 
@@ -931,7 +961,9 @@ Steps: `wait:<ms>`, `open:<path in project>`, `key:<keystroke>`,
 `key:cmd-comma` for `⌘,`,
 `type:<text>` (`_` presses enter), `click:<XxY>`, `move:`, `shot:<png>`,
 `size:<WxH>` (resize the window), `scroll:<dy>` (at the mouse; negative scrolls down), `bench:<n>` (scroll
-120 points and draw, `n` times, and print the draw times), `info`, `quit` (see
+120 points and draw, `n` times, and print the draw times), `frames:<ms>` (draw
+a frame every 16 ms for that long without saving, to time with the render
+log), `mark:<text>` (a line in the render log), `info`, `quit` (see
 `crates/app/src/screenshot.rs`). Images load
 asynchronously, so take a shot twice (as above) when art matters; card
 images are drawn in the background and asked for when a shot draws, so

@@ -274,7 +274,16 @@ symbol's place in running text.
 Still to do: saga, split, adventure and other frames as layout files
 (phase 4), white/silver-border variants of the frame art, a translucent
 planeswalker text box over the art, the
-overlay's difference blend and the planeswalker boxes in it, and a
-renderer that draws more than one card at a time (text layout holds one
-lock, so the set overview's cards are drawn one after another, about
-45 ms each).
+overlay's difference blend and the planeswalker boxes in it.
+
+Cards draw in parallel: each render takes a font system of its own from a
+pool (`text::fonts`; cosmic-text's `FontSystem` and swash cache need
+`&mut`, so they aren't shared), and the template's caches (images, SVG
+trees, placed frames, symbols) lock only to look up or insert. The pool
+holds as many font systems as cards were ever drawn at once (a few MB
+each). Fonts give the same glyphs whichever system draws them, so a card
+is the same bytes drawn alone or beside others (tested in `parallel.rs`).
+`card_render::parallel` has the thread count (a core per card but one)
+and an ordered parallel map, which the `render` export uses; print jobs
+draw on as many threads, at most 6 at once at high quality (2×), for
+memory.

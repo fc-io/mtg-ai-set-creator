@@ -11,8 +11,7 @@ note what's left of it.
   Keywords page and each file's Preview (fields edited in place, example
   cards, the cards using it), reminder templates with plurals, numbers in
   words, a/an, costs and `{this:creature}`, MSE's reminder scripts
-  translated both ways, agent actions. Left: example cards draw slowly
-  while the whole set is being drawn (debug builds); a keyword renamed
+  translated both ways, agent actions. Left: a keyword renamed
   isn't renamed on cards (the lint flags them); `has_pt()` and other
   MSE tests of the card aren't translated. Fredrik to try.
 - Subfolders in every content folder, with drag and drop in the tree:
@@ -254,7 +253,9 @@ note what's left of it.
 - Card image follow-ups: on a large set seen for the first time, a card
   not yet warmed (or past the memory budget, about 120 cards at 1×) still
   shows its outline for the 60–130 ms it takes to draw; `warm` goes in
-  file order rather than starting with the cards in view; the back faces
+  file order (views on screen jump ahead of it, `docs/development.md`,
+  "Card images"), not the overview's order; a card being drawn by the
+  warm when a view asks for it is drawn twice; the back faces
   of double-faced cards and the 2× renders (zoom past 110%) aren't
   warmed; the Go to palette doesn't prefetch its selection.
 - Set design follow-ups: per-archetype common targets (not only a count),
