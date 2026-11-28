@@ -1,16 +1,19 @@
 //! Making card images before a view asks for them, so it shows them in its
-//! first frame: [`warm`] goes through a set when it opens, and [`prefetch`]
+//! first frame: [`warm`] queues a set's cards when it opens, and [`prefetch`]
 //! makes one card's copy at a view's size when the pointer is over a link
 //! to it.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 use card::{Card, SetMeta};
 use card_render::RenderOptions;
+use futures::StreamExt as _;
 use gpui_kit::*;
 
+use super::queue::{Class, Spec};
 use super::{CardImages, FULL_BUDGET, Job, draw, log, options_for, pixel_size, store};
 
 /// At most this many cards are warmed, in file order.
@@ -44,7 +47,7 @@ pub fn prefetch(card: &Card, set: &SetMeta, root: &Path, width: Pixels, face: us
             disk: state.disk.clone(),
             slot: format!("prefetch:{}", card.name).into(),
             log: state.log,
-            priority: Priority::Medium,
+            class: super::queue::Class::Prefetch,
         }
     };
     job.spawn(cx);
@@ -58,20 +61,27 @@ pub fn prefetch_file(path: &Path, set: &SetMeta, root: &Path, width: Pixels, sca
     prefetch(&card, set, root, width, 0, scale_factor, cx);
 }
 
-/// Goes through the set at `root` in the background at low priority, one
-/// card at a time, for cards shown `width` points wide: draws the cards
-/// the disk cache doesn't have yet, and loads renders into memory while
-/// there is room (a quarter of the budget is left for what views ask for),
-/// so a card opened or scrolled to later shows at once. Opening another
-/// set stops it.
+/// Goes through the set at `root` in the background, for cards shown
+/// `width` points wide: queues every card at background priority
+/// ([`super::queue`], several drawn at once, behind what views ask for),
+/// drawing those the disk cache doesn't have yet and loading renders into
+/// memory while there is room (a quarter of the budget is left for what
+/// views ask for), so a card opened or scrolled to later shows at once.
+/// Opening another set drops what's left of it.
 pub fn warm(root: PathBuf, set: SetMeta, width: Pixels, scale_factor: f32, cx: &mut App) {
     let Some(images) = cx.try_global::<CardImages>() else {
         return;
     };
-    let (generation, disk, log_on) = {
+    let (generation, disk, log_on, queue) = {
         let mut state = images.0.borrow_mut();
+        if let Some(queue) = &state.queue {
+            queue.cancel_group(state.warm_generation);
+        }
         state.warm_generation += 1;
-        (state.warm_generation, state.disk.clone(), state.log)
+        (state.warm_generation, state.disk.clone(), state.log, state.queue.clone())
+    };
+    let Some(queue) = queue else {
+        return;
     };
     let (pw, _, _) = pixel_size(width, scale_factor);
     let opts = options_for(pw);
@@ -88,42 +98,65 @@ pub fn warm(root: PathBuf, set: SetMeta, width: Pixels, scale_factor: f32, cx: &
                     .collect::<Vec<_>>()
             })
             .await;
+        // Whether memory has room for more: renders on disk are loaded
+        // only while it has.
+        let room = Arc::new(AtomicBool::new(true));
+        let (send, mut made) = futures::channel::mpsc::unbounded();
+        let queued = cx.update(|cx| {
+            let images = cx.try_global::<CardImages>()?;
+            let mut state = images.0.borrow_mut();
+            if state.warm_generation != generation {
+                return None;
+            }
+            let (w, h) = opts.size();
+            let full = state.full.as_mut()?;
+            room.store(full.has_room(w as usize * h as usize * 4, FULL_BUDGET / 4), Ordering::Relaxed);
+            let mut queued = 0;
+            for card in &cards {
+                let key = card_render::cache_key(card, &set, &root, &opts);
+                if full.contains(&key) {
+                    continue;
+                }
+                let (card, set, root, opts, disk) =
+                    (card.clone(), set.clone(), root.clone(), opts.clone(), disk.clone());
+                let (send, room) = (send.clone(), room.clone());
+                let spec = Spec { class: Class::Background, key: Some(key), heavy: opts.scale >= 2, group: generation };
+                queue.push(spec, move || {
+                    let load = room.load(Ordering::Relaxed);
+                    let _ = send.unbounded_send((key, warm_one(&card, &set, &root, &opts, disk.as_deref(), key, load)));
+                });
+                queued += 1;
+            }
+            Some(queued)
+        });
+        drop(send);
+        let Some(queued) = queued else {
+            return;
+        };
+        if log_on {
+            log(format_args!("warming {} cards: {queued} queued", cards.len()));
+        }
+        // Each card as it's done; the stream ends when the last job ran or
+        // was dropped (another set opened, or a view drew that card).
         let (mut drawn, mut loaded) = (0, 0);
-        for card in &cards {
-            let key = card_render::cache_key(card, &set, &root, &opts);
-            // What memory has, and whether it has room for one more.
-            let room = cx.update(|cx| {
+        while let Some((key, warmed)) = made.next().await {
+            drawn += warmed.drawn as usize;
+            let Some(full) = warmed.full else { continue };
+            let kept = cx.update(|cx| {
                 let images = cx.try_global::<CardImages>()?;
                 let mut state = images.0.borrow_mut();
-                if state.warm_generation != generation {
+                let cache = state.full.as_mut()?;
+                let (w, h) = opts.size();
+                let bytes = w as usize * h as usize * 4;
+                if !cache.has_room(bytes, FULL_BUDGET / 4) {
+                    room.store(false, Ordering::Relaxed);
                     return None;
                 }
-                let full = state.full.as_mut()?;
-                let (w, h) = opts.size();
-                Some(!full.contains(&key) && full.has_room(w as usize * h as usize * 4, FULL_BUDGET / 4))
+                cache.insert(key, Arc::new(full));
+                room.store(cache.has_room(bytes, FULL_BUDGET / 4), Ordering::Relaxed);
+                Some(())
             });
-            let Some(room) = room else {
-                break;
-            };
-            let (card, set, root, opts, disk) = (card.clone(), set.clone(), root.clone(), opts.clone(), disk.clone());
-            let made = executor
-                .spawn_with_priority(Priority::Low, async move {
-                    warm_one(&card, &set, &root, &opts, disk.as_deref(), key, room)
-                })
-                .await;
-            if made.drawn {
-                drawn += 1;
-            }
-            if let Some(full) = made.full {
-                loaded += 1;
-                cx.update(|cx| {
-                    if let Some(images) = cx.try_global::<CardImages>() {
-                        if let Some(cache) = images.0.borrow_mut().full.as_mut() {
-                            cache.insert(key, Arc::new(full));
-                        }
-                    }
-                });
-            }
+            loaded += kept.is_some() as usize;
         }
         if log_on {
             log(format_args!(

@@ -30,6 +30,7 @@ use card_render::RenderOptions;
 use gpui_kit::*;
 use image::RgbaImage;
 
+pub mod queue;
 pub mod store;
 mod turn;
 mod warm;
@@ -87,6 +88,11 @@ struct State {
     /// Evicted copies, to be dropped from the window's atlas at the next
     /// draw (which has the window).
     to_drop: Vec<Arc<RenderImage>>,
+    /// The render workers ([`queue`]).
+    queue: Option<queue::Queue>,
+    /// The queued or running job of each copy pending, which its views
+    /// keep fresh by drawing.
+    tickets: HashMap<SizedKey, Arc<queue::Ticket>>,
     /// The turned copy each rotated view shows ([`turn`]).
     turned: HashMap<SharedString, turn::Turned>,
     tick: u64,
@@ -139,6 +145,7 @@ pub fn init(cx: &mut App) {
     std::sync::LazyLock::force(&START);
     cx.set_global(CardImages(RefCell::new(State {
         full: Some(store::FullImages::new(FULL_BUDGET)),
+        queue: Some(queue::Queue::start(queue::workers())),
         disk,
         log: logging(),
         ..Default::default()
@@ -279,6 +286,10 @@ fn view_opts(
     let (shown, to_drop, job, first_wait) = {
         let mut state = images.0.borrow_mut();
         let wanted = (key, pw);
+        if let Some(ticket) = state.tickets.get(&wanted) {
+            // Still on screen: its job keeps its place ahead of the rest.
+            ticket.touch();
+        }
         let mut job = None;
         let mut image = state.touch(&wanted);
         if image.is_some() {
@@ -304,7 +315,7 @@ fn view_opts(
                     disk: state.disk.clone(),
                     slot: slot.clone(),
                     log: state.log,
-                    priority: Priority::High,
+                    class: queue::Class::View,
                 });
             }
         }
@@ -534,8 +545,9 @@ struct Job {
     disk: Option<PathBuf>,
     slot: SharedString,
     log: bool,
-    /// High for a view waiting for it, lower for a [`prefetch`].
-    priority: Priority,
+    /// [`queue::Class::View`] for a view waiting for it, `Prefetch` for a
+    /// [`prefetch`].
+    class: queue::Class,
 }
 
 /// What a job made: the full render if it was new, and the display copy.
@@ -545,13 +557,25 @@ struct Made {
 }
 
 impl Job {
+    /// Queues the job ([`queue`]) and takes in what it made.
     fn spawn(self, cx: &App) {
         let wanted = (self.key, self.size.0);
         let (key, slot, log) = (self.key, self.slot.clone(), self.log);
         let requested = Instant::now();
-        let task = cx.background_executor().spawn_with_priority(self.priority, async move { self.run() });
+        let Some(images) = cx.try_global::<CardImages>() else {
+            return;
+        };
+        let Some(queue) = images.0.borrow().queue.clone() else {
+            return;
+        };
+        let spec = queue::Spec { class: self.class, key: Some(key), heavy: self.opts.scale >= 2, group: 0 };
+        let (send, made) = futures::channel::oneshot::channel();
+        let ticket = queue.push(spec, move || {
+            let _ = send.send(self.run());
+        });
+        images.0.borrow_mut().tickets.insert(wanted, ticket);
         cx.spawn(async move |cx| {
-            let made = task.await;
+            let made = made.await;
             cx.update(|cx| {
                 let Some(images) = cx.try_global::<CardImages>() else {
                     return;
@@ -561,6 +585,13 @@ impl Job {
                     let mut state = images.0.borrow_mut();
                     state.pending.remove(&wanted);
                     state.busy.remove(&slot);
+                    state.tickets.remove(&wanted);
+                    // Dropped from the queue: a view still showing asks again.
+                    let Ok(made) = made else {
+                        drop(state);
+                        cx.refresh_windows();
+                        return;
+                    };
                     if let (Some(full), Some(cache)) = (made.full, state.full.as_mut()) {
                         cache.insert(key, full);
                     }
