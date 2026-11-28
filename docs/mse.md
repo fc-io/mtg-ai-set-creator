@@ -1,0 +1,131 @@
+# Magic Set Editor
+
+[Magic Set Editor](https://magicseteditor.boards.net) (MSE) keeps a set
+in one `.mse-set` file. The app imports one into a set folder and exports
+a set as one, from the File menu or the command line. The code is the
+`mse` crate (`crates/mse`, no GPUI), tested with real files saved by MSE
+(`crates/mse/tests/fixtures/README.md`).
+
+## In the app
+
+**File ▸ Import ▸ Magic Set Editor Set (.mse-set)…** asks for the file,
+then shows what's in it (the set's title, how many cards) and asks:
+
+- **Import into**: **A new set…** (asks where, the folder named after the
+  MSE set; the set gets the default card template, lore folder and art
+  styles, as New Set… makes) or **This set**;
+- into this set, **Same name**: what to do with a card whose name the set
+  has already (the dialog says how many there are): **Skip** it (the set's
+  card stays), **Rename** it ("Rajang (imported)", its faces too), or
+  **Overwrite** the set's card file (its images become new art versions);
+  cards of one name inside the MSE set are always renamed;
+- **Art**: copy the card images into `card art/`.
+
+Then the report: "Imported 90 cards and 88 images (3 warnings)", what was
+skipped, renamed or overwritten, every warning (lossy conversions, fields
+not used), and the MSE fields kept in the cards' `[mse]` tables, with
+**Open the Set** for a new set. The status bar repeats the summary.
+
+**File ▸ Export ▸ Magic Set Editor Set (.mse-set)…** asks for the
+**Stylesheet** (MSE's frame for the set: `m15` unless the set came from
+MSE, then the one it had; `m15-altered`, … from the menu) and whether to
+include each card's **Art**, then where to save (`export/<Set>.mse-set`
+by default), and shows how many cards and images went out and anything
+MSE can't show. Both are in the command palette too ("File: Import Magic
+Set Editor Set", "File: Export …").
+
+## On the command line
+
+```bash
+mtg-ai-set-creator import-mse <file.mse-set> <set-dir> [--conflict skip|rename|overwrite] [--no-art]
+mtg-ai-set-creator export-mse <set-dir> <file.mse-set> [--stylesheet NAME] [--no-art]
+```
+
+[cli.md](cli.md#import-mse-and-export-mse).
+
+## The file
+
+A `.mse-set` is a zip: a `set` file and the files it names, card images
+`image1`, `image2`, … (no extension; MSE reads PNG and JPEG), the set
+symbol (`symbol1.mse-symbol`). MSE can also save it as a folder of those
+files; import reads either. The `set` file is MSE's indented text format
+(`mse::tree`): `key: value` lines, one tab per level, a key with nothing
+after its colon followed by its block (`card:`) or a multi-line value
+(`rule_text:`). Keys are compared with spaces as underscores, so MSE
+0.3's `casting cost` is `casting_cost`; MSE 0.3's `include file:` card
+files are read in. Export writes as MSE 2 does: a byte order mark,
+`mse_version: 2.0.2`, `game: magic`, then `stylesheet`, `set_info`, one
+`card:` block per card, the custom keywords, `version_control`.
+
+## How fields map
+
+| MSE | Card file | Notes |
+| --- | --- | --- |
+| `name` | `name` | Tags stripped. A card with no name isn't imported (counted in the report). |
+| `casting_cost` | `mana_cost` | `2WU` ↔ `{2}{W}{U}`; hybrid `W/U` ↔ `{W/U}`, `2/W` ↔ `{2/W}`; Phyrexian `H/W` ↔ `{W/P}`, `H/W/U` ↔ `{W/U/P}`; `C`, `S`, `X`, `T`, `Q` as they are; digits are one number (`10`), except before a `/` (`22/W` is `{2}{2/W}`). |
+| `super_type`, `sub_type` | `type_line` | `Legendary Creature — Human Wizard`. Export tags the super type `<word-list-type>` as MSE does. |
+| `rarity` | `rarity` | common, uncommon, rare, `mythic rare` ↔ `mythic`, special. MSE's `basic land` is common here and `masterpiece` special (a warning; the MSE rarity is kept and goes back out). A rarity of ours MSE lacks is exported as the nearest (a warning). |
+| `rule_text` | `rules_text` | Tags dropped, text kept: `<kw-a>` keywords, `<atom-cardname>` (the card's name, as text), reminder text, spell-check and separator tags; `<sym>`/`<sym-auto>` symbols become braces (`<sym-auto>2R</sym-auto>` → `{2}{R}`); MSE's `\x01` is `<`. Export puts symbols in `<sym>` and the card's name, `CARDNAME` and `~` in `<atom-cardname>`; MSE finds keywords itself. Lines stay lines. |
+| `flavor_text` | `flavor_text` | Without its `<i-flavor>` (an empty one is no flavor text); export wraps it again. |
+| `power`, `toughness` | `power`, `toughness` | |
+| `loyalty` | `loyalty`, or a battle's `defense` | MSE's battle frame shows defense in `loyalty`. |
+| `loyalty_cost_1` … | the planeswalker's rules lines | `+2` in front of line 1 (`+2: …`); export takes each line's cost out into `loyalty_cost_N` (stylesheet `m15-planeswalker`). |
+| `illustrator` | `artist` | A face's own only when it differs. |
+| `custom_card_number` | `collector_number` | MSE's own `card_number` is worked out by MSE and not saved. |
+| `card_color` | `color` | Only when it isn't what the mana cost and type line give; a colour with no frame here (`blue, red, multicolor, horizontal`) is kept in `[mse]`. |
+| `border_color` | `border` | White and silver; MSE has no borderless (exported black, with a warning). |
+| `image`, `image_2` | `card art/` | The image named after the card (or face) by the art-matching rules ([card-format.md](card-format.md#art-versions)), in its real format (`rajang.png`). A name taken already, or Overwrite, makes the next version and sets `art`. Export writes the art each card shows. |
+| `set_info`: `title`, `set_code`, `description`, `copyright` | `set.toml`: `name`, `code`, `description`, `copyright` | Only for a new set; importing into a set leaves its `set.toml` alone. No title: the file's name. No code: one made from the name. |
+
+### Faces and layouts
+
+A card's later faces are MSE's `_2`, `_3`, `_4` fields (`name_2`,
+`casting_cost_2`, `rule_text_2`, `image_2`, …), the card's `[[faces]]`.
+The layout comes from the card's stylesheet (else the set's) and its
+`dfc_type` option:
+
+| MSE stylesheet | `layout` | Export |
+| --- | --- | --- |
+| `m15-mainframe-dfc` (and others with `dfc`, `transform`, `double`), `dfc_type: transforming` | `transform` | `m15-mainframe-dfc`, `dfc_type: transforming` |
+| the same, `dfc_type: modal …` | `modal_dfc` | `m15-mainframe-dfc`, `dfc_type: modal with standard flags` |
+| `m15-split-fusable`, `…split…` | `split` (fuse from the text) | `m15-split-fusable` |
+| `m15-aftermath` | `split`, `split_kind = "aftermath"` | `m15-aftermath` |
+| `m15-adventure` | `adventure` | `m15-adventure` |
+| `m15-flip`, `new-flip` | `flip` | `m15-flip` |
+| `m15-mainframe-battles` | `battle` | `m15-mainframe-battles` |
+| `m15-saga` | `saga` | `m15-saga`: the text in `special_text`, the reminder in `chapter_text`, each chapter in `level_N_text` |
+| `m15-token` | `token` | `m15-token` |
+| a planeswalker's type line | — | `m15-planeswalker` |
+| a second face with a one-face stylesheet | `transform` (a warning) | — |
+
+`layout` is written only when the type line wouldn't give it. A saga's
+text is MSE's `special_text` (the chapters as printed), else its
+`chapter_text` and one `I — …` line per `level_N_text`. Meld and class
+cards have no MSE frame: they go out with the set's stylesheet and a
+warning (a meld card's melded face as its `_2` fields, read back as a
+transform card; `meld_with` and `melds_into` don't survive the trip).
+
+### What's kept
+
+Everything else a card has a value for (MSE's `notes`, `card_code_text`,
+`copyright`, `watermark`, a card's own `stylesheet` and `styling_data`,
+`extra_data`, …) goes in the card file's `[mse]` table, as MSE wrote it
+(tags included), and back out on export, so MSE → app → MSE keeps it. A
+card's stylesheet goes back unless its layout changed. Times
+(`time_created`), `has_styling` and empty fields aren't kept. The set's
+stylesheet, its `styling` block, `game_version`, `stylesheet_version`,
+custom keywords (`keywords`, each as MSE wrote it) and the rest of
+`set_info` go in `set.toml`'s `[mse]`; export writes the styling back when
+it uses that stylesheet.
+
+### What's lost
+
+- On import: tags' formatting (italic reminder text is plain; the app
+  draws a paragraph in parentheses in italics anyway), MSE's set symbol
+  (an `.mse-symbol` file, a warning), custom keywords' reminder text (kept
+  for export, not used), frame colours and borders the app doesn't draw.
+- On export: art prompts, art styles, archetypes, lore links, flags,
+  `printed_art`, other art versions (only the art shown goes), a whole-card
+  `card_image`, more than four faces; meld and class frames (above);
+  borderless borders. A card file that doesn't parse is skipped (the
+  report says so).

@@ -24,6 +24,8 @@ Installing and running: the [README](../README.md).
   `settings.toml`, API keys in the Keychain, environment overrides
 - [cli.md](cli.md): every command-line subcommand and flag, the developer
   binaries and the environment variables (developer overrides)
+- [mse.md](mse.md): Magic Set Editor (`.mse-set`) import and export: the
+  dialogs, the CLI, how every field maps and what's lost
 
 ## Set files
 

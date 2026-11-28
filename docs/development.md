@@ -410,6 +410,11 @@ crates/
 │           downloadable sample set: zip, releases, download, cache;
 │           docs/sample-set.md; the mtg-sample binary); tested with a
 │           local bare repository as the remote
+├── mse/    Magic Set Editor (.mse-set) import and export, no GPUI
+│           (docs/mse.md): tree.rs (MSE's text format), package.rs (the
+│           zip), mana.rs and tags.rs (costs and tagged text), fields.rs,
+│           import.rs and write.rs (into a set folder), export.rs; tested
+│           with real MSE files in tests/fixtures/
 └── app/    the GPUI binary `mtg-ai-set-creator`
     ├── main.rs          startup, windows
     ├── menus.rs         the menu bar, built from COMMANDS; File ▸ Open Recent
@@ -1020,6 +1025,10 @@ does, at 744 × 1039 (about 300 dpi), to `<set>/export/images/<card>.png`
 database with `picurl="file://…"` pointing at them. In the app, File → Export to
 Cockatrice (`⌘⇧E`) and Export Card Images do the same. The database lists cards by collector number; Cockatrice
 sorts them itself.
+
+Magic Set Editor sets go both ways with `import-mse` and `export-mse` (File ▸
+Import ▸ / Export ▸ Magic Set Editor Set): the `mse` crate, no GPUI, tested
+with real `.mse-set` files and a golden export ([mse.md](mse.md)).
 
 ### Generating art
 

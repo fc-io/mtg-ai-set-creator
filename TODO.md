@@ -13,6 +13,16 @@ note what's left of it.
   ambiguous (the print check says so); multi-select drag isn't done.
   Fredrik to try.
 
+- Magic Set Editor import and export: built (`docs/mse.md`). File ▸
+  Import ▸ / Export ▸ Magic Set Editor Set (.mse-set)…, `import-mse` and
+  `export-mse`; the `mse` crate, tested with real MSE files (MSE 0.3.8 and
+  2.0.2: modal DFCs, sagas, planeswalkers, images) and a golden export of
+  the sample set. Fredrik to try with MSE itself (not run here: no macOS
+  build). Left: meld and class cards have no MSE frame; MSE's set symbol
+  (`.mse-symbol`) isn't converted either way; custom keywords are kept
+  for export but not used; export takes only the art shown, not other
+  versions.
+
 - Agent art for cards it creates in the same answer: built
   (`docs/agent.md`, "The protocol"; `docs/art.md`). A `generate_art`
   naming a `create_card`'s file goes with the new card (on its review

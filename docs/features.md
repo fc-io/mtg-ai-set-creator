@@ -517,6 +517,12 @@ every subcommand in [cli.md](cli.md).
   ([cli.md](cli.md#export-cockatrice), [development.md](development.md#exporting)).
 - `card-render`, the renderer's own CLI, draws cards and contact sheets
   without the app ([cli.md](cli.md#card-render)).
+- Magic Set Editor: File ▸ Export ▸ Magic Set Editor Set (.mse-set)… writes
+  the set as an MSE set (a stylesheet to pick, the art included), and File
+  ▸ Import ▸ Magic Set Editor Set (.mse-set)… reads one into a new set or
+  this one (skip, rename or overwrite cards it has already), with a report
+  of what was lossy; also `import-mse` and `export-mse`
+  ([mse.md](mse.md)).
 
 ![A contact sheet from card-render](screenshots/sheet.jpg)
 

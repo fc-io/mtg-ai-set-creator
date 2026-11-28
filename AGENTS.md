@@ -34,7 +34,7 @@ once and link to it elsewhere; keep relative links working.
 ## Where code goes
 
 The crates depend one way: `card` ← `card_render` ← `app` (and `card` ←
-`sync` ← `app`).
+`sync` ← `app`, `card` ← `mse` ← `app`).
 
 - `crates/card`: the model, with no GPUI. Card and set (de)serialisation,
   mana symbols, the project folder layout, file writes, placeholder art,
@@ -70,6 +70,11 @@ The crates depend one way: `card` ← `card_render` ← `app` (and `card` ←
   API through `curl` (`github.rs`); the downloadable sample set
   (`sample/`, `docs/sample-set.md`). Tested with a local bare repository
   standing in for GitHub; never the network in tests.
+- `crates/mse`: Magic Set Editor `.mse-set` import and export, no GPUI
+  (`docs/mse.md`): MSE's text format, the zip, the field mapping both
+  ways, unknown MSE fields kept in a card's `[mse]` table. Tested with
+  real MSE files in `tests/fixtures/` (sources and licenses in its
+  README) and a golden export.
 - `crates/app`: the binary `mtg-ai-set-creator`.
   - Shell (docks, tabs, status bar, watcher, actions and keys):
     `workspace/` (`mod.rs` state and behaviour, `render.rs` drawing).

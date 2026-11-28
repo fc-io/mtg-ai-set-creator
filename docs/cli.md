@@ -17,7 +17,8 @@ Who the command line is for: the app itself never needs it, and neither do
 people designing a set in the window. It's for
 
 - scripts and batch jobs: rendering or exporting every card (`render`,
-  `export-cockatrice`), print-ready PDFs (`print`), drawing the art still
+  `export-cockatrice`, `export-mse`), importing a Magic Set Editor set
+  (`import-mse`), print-ready PDFs (`print`), drawing the art still
   missing (`generate-art --missing`), and generating or checking boosters
   (`boosters generate`, `boosters check`);
 - CI and tests, which run these without a window;
@@ -64,6 +65,27 @@ Writes a Cockatrice custom card database, by default
 `<set>/export/<CODE>.xml`; cards that don't parse are skipped with a note
 on stderr. In the app: Print ▸ Export to Cockatrice (`⌘⇧E`). The format:
 [development.md](development.md#exporting).
+
+## `import-mse` and `export-mse`
+
+```bash
+mtg-ai-set-creator import-mse <file.mse-set> <set-dir> [--conflict skip|rename|overwrite] [--no-art]
+mtg-ai-set-creator export-mse <set-dir> <file.mse-set> [--stylesheet NAME] [--no-art]
+```
+
+`import-mse` reads a Magic Set Editor set into the set at `<set-dir>`: a
+new set (its `set.toml` from the MSE set, and the default template, lore
+folder and art styles, as `init` makes) if it has no `set.toml`, else the
+set as it is. A card whose name the set has is skipped unless `--conflict
+rename` ("Name (imported)") or `overwrite`; `--no-art` leaves the images
+out. It prints the report: the counts, what was skipped, renamed or
+overwritten, the warnings and the MSE fields kept.
+
+`export-mse` writes the set as a `.mse-set`, with each card's art unless
+`--no-art`, in MSE's `--stylesheet` (default: the set's from an import,
+else `m15`); warnings and skipped card files go to stderr. In the app: File
+▸ Import ▸ / File ▸ Export ▸ Magic Set Editor Set (.mse-set)…. The
+mapping: [mse.md](mse.md).
 
 ## `render`
 

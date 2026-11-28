@@ -461,8 +461,10 @@ text).
 ### Unknown fields
 
 Fields the app doesn't know (a `watermark`, an `[ai]` table of notes) are
-kept: the TOML view edits the file's text as it is, and when the agent
-rewrites a card it writes them back after the known fields. A rewrite by
+kept (a card imported from Magic Set Editor keeps MSE's own fields in an
+`[mse]` table, for export: [mse.md](mse.md#whats-kept)): the TOML view
+edits the file's text as it is, and when the agent rewrites a card it
+writes them back after the known fields. A rewrite by
 the agent does drop comments and reformats the file; edits in the TOML
 view never do.
 
