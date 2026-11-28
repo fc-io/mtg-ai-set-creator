@@ -1,0 +1,464 @@
+//! Files referenced with `@` in the agent's composer. Typing `@` lists the
+//! set's files ([`candidates`]: cards by name and path, lore pages, art
+//! styles, print runs, boosters, `set.toml`, art images), ranked by the
+//! pickers' fuzzy matcher ([`rank`]), so `@serra` finds Serra Angel by a
+//! part of its name. The pick goes in as a token, `@card/serra_angel.toml`.
+//! On sending, each referenced file goes with the request ([`attach`]):
+//! a text file's whole TOML or Markdown (cut, with a note, past
+//! [`MAX_FILE_CHARS`]), an image's name, size and which card's art
+//! version it is; the prompt puts them ahead of the open card
+//! ([`prompt_section`]). No GPUI here.
+
+use std::fmt::Write as _;
+use std::path::Path;
+
+use crate::palette::{self, PaletteItem};
+
+/// The most characters of one referenced file the request carries.
+pub const MAX_FILE_CHARS: usize = 12_000;
+/// The most characters of all referenced files together.
+pub const MAX_TOTAL_CHARS: usize = 40_000;
+/// The most files one message references.
+pub const MAX_FILES: usize = 20;
+/// The most rows the picker shows.
+pub const MAX_ROWS: usize = 8;
+
+/// What kind of file a reference is: the picker's right-hand word.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RefKind {
+    Card,
+    Lore,
+    ArtStyle,
+    PrintRun,
+    Boosters,
+    Set,
+    Art,
+    Other,
+}
+
+impl RefKind {
+    pub fn label(self) -> &'static str {
+        match self {
+            RefKind::Card => "card",
+            RefKind::Lore => "lore",
+            RefKind::ArtStyle => "art style",
+            RefKind::PrintRun => "print run",
+            RefKind::Boosters => "boosters",
+            RefKind::Set => "set",
+            RefKind::Art => "art",
+            RefKind::Other => "file",
+        }
+    }
+
+    /// Cards first, then the set's other design files, then images.
+    fn boost(self) -> i32 {
+        match self {
+            RefKind::Card => 20,
+            RefKind::Set | RefKind::Lore | RefKind::ArtStyle => 12,
+            RefKind::PrintRun | RefKind::Boosters => 8,
+            RefKind::Art => 4,
+            RefKind::Other => 0,
+        }
+    }
+}
+
+/// A file the picker offers.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Candidate {
+    /// Relative to the set, with `/`: what the token says after `@`.
+    pub rel: String,
+    /// A card's name, a page's or file's name.
+    pub label: String,
+    /// Dimmer, beside it: a card's type, else the file's folder.
+    pub detail: String,
+    pub kind: RefKind,
+}
+
+fn kind_of(rel: &str, path: &Path) -> RefKind {
+    let top = rel.split('/').next().unwrap_or_default();
+    let ext = path.extension().map(|ext| ext.to_string_lossy().to_lowercase()).unwrap_or_default();
+    if rel == "set.toml" {
+        RefKind::Set
+    } else if card::project::is_card_file(path) {
+        RefKind::Card
+    } else if card::art_versions::is_image(path) {
+        RefKind::Art
+    } else if top == card::folders::LORE_DIR && ext == "md" {
+        RefKind::Lore
+    } else if top == card::folders::ART_STYLES_DIR && ext == "toml" {
+        RefKind::ArtStyle
+    } else if top == card::print_run::Folder::Runs.name() && ext == "toml" {
+        RefKind::PrintRun
+    } else if top == card::print_run::Folder::Boosters.name() && ext == "toml" {
+        RefKind::Boosters
+    } else {
+        RefKind::Other
+    }
+}
+
+/// Every file of the set at `root` the picker offers: cards by name (with
+/// their type), then the other files by name, in [`RefKind::boost`]'s
+/// order. Hidden folders (`.mtg/`, `.git/`) aren't listed.
+pub fn candidates(root: &Path) -> Vec<Candidate> {
+    let mut out: Vec<Candidate> = crate::project::entries(root, &|_| true)
+        .into_iter()
+        .filter(|entry| !entry.is_dir)
+        .map(|entry| {
+            let rel = entry.path.strip_prefix(root).unwrap_or(&entry.path).to_string_lossy().replace('\\', "/");
+            let kind = kind_of(&rel, &entry.path);
+            let name = entry.path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+            let folder = rel.strip_suffix(&name).unwrap_or_default().trim_end_matches('/').to_string();
+            let card = (kind == RefKind::Card)
+                .then(|| card::Card::from_toml(&std::fs::read_to_string(&entry.path).ok()?).ok())
+                .flatten();
+            match card {
+                Some(card) => {
+                    Candidate { label: card.name.clone(), detail: card.type_line.unwrap_or_default(), rel, kind }
+                }
+                None => Candidate { label: name, detail: folder, rel, kind },
+            }
+        })
+        .collect();
+    out.sort_by(|a, b| {
+        b.kind.boost().cmp(&a.kind.boost()).then_with(|| a.label.to_lowercase().cmp(&b.label.to_lowercase()))
+    });
+    out
+}
+
+/// The candidates that match `query` (what follows the `@`), best first,
+/// at most [`MAX_ROWS`]: by name first, then by path, so a part of a
+/// card's name or of its file finds it.
+pub fn rank(candidates: &[Candidate], query: &str) -> Vec<usize> {
+    let items: Vec<PaletteItem> = candidates
+        .iter()
+        .map(|candidate| PaletteItem {
+            label: candidate.label.clone(),
+            detail: candidate.detail.clone(),
+            keys: String::new(),
+            extra: candidate.rel.clone(),
+            boost: candidate.kind.boost(),
+        })
+        .collect();
+    palette::rank(&items, query).into_iter().take(MAX_ROWS).map(|ranked| ranked.index).collect()
+}
+
+/// The token's text: `@card/serra_angel.toml`.
+pub fn token_text(rel: &str) -> String {
+    format!("@{rel}")
+}
+
+/// The `@` query being typed in `text` with the cursor at byte `cursor`:
+/// the `@`'s byte offset and what follows it, when the `@` starts a word
+/// and nothing after it is a space or a line break.
+pub fn query_at(text: &str, cursor: usize) -> Option<(usize, &str)> {
+    let before = text.get(..cursor)?;
+    let at = before.rfind('@')?;
+    let query = &before[at + 1..];
+    if query.chars().any(char::is_whitespace) || query.chars().count() > 60 {
+        return None;
+    }
+    let starts_word = before[..at].chars().next_back().is_none_or(|c| c.is_whitespace() || "([{\"'".contains(c));
+    starts_word.then_some((at, query))
+}
+
+/// The files `text` references: each `@<path>` that names one of
+/// `candidates` (a token, or typed out whole), in order, once each, at
+/// most [`MAX_FILES`].
+pub fn referenced(text: &str, candidates: &[Candidate]) -> Vec<String> {
+    let mut found: Vec<(usize, String)> = Vec::new();
+    for candidate in candidates {
+        let token = token_text(&candidate.rel);
+        // The whole path, not the start of a longer one.
+        let at = text.match_indices(&token).find(|(at, _)| {
+            let after = text[at + token.len()..].chars().next();
+            after.is_none_or(|c| c.is_whitespace() || ",.;:!?)]}\"'".contains(c))
+        });
+        if let Some((at, _)) = at {
+            found.push((at, candidate.rel.clone()));
+        }
+    }
+    found.sort();
+    found.into_iter().map(|(_, rel)| rel).take(MAX_FILES).collect()
+}
+
+/// A referenced file as the request carries it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Attachment {
+    pub rel: String,
+    pub body: Body,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Body {
+    /// A text file's contents, and its whole length when it was cut.
+    Text { text: String, cut_from: Option<usize> },
+    /// An image: what the model gets to know of it.
+    Image(String),
+    /// Not there (any more), or not readable.
+    Missing,
+    /// Left out: the references' total was full.
+    Skipped,
+}
+
+/// The files `refs` (relative to `root`) as the request carries them, in
+/// order: text files whole up to [`MAX_FILE_CHARS`] each and
+/// [`MAX_TOTAL_CHARS`] in all, images as a line about them.
+pub fn attach(root: &Path, refs: &[String]) -> Vec<Attachment> {
+    let mut left = MAX_TOTAL_CHARS;
+    refs.iter()
+        .take(MAX_FILES)
+        .map(|rel| {
+            let path = root.join(rel);
+            let body = if card::art_versions::is_image(&path) {
+                match path.is_file() {
+                    true => Body::Image(image_info(root, rel)),
+                    false => Body::Missing,
+                }
+            } else {
+                match std::fs::read_to_string(&path) {
+                    Err(_) => Body::Missing,
+                    Ok(_) if left == 0 => Body::Skipped,
+                    Ok(text) => {
+                        let len = text.chars().count();
+                        let max = MAX_FILE_CHARS.min(left);
+                        let (text, cut_from) = match len > max {
+                            true => (text.chars().take(max).collect(), Some(len)),
+                            false => (text, None),
+                        };
+                        left -= text.chars().count().min(left);
+                        Body::Text { text, cut_from }
+                    }
+                }
+            };
+            Attachment { rel: rel.clone(), body }
+        })
+        .collect()
+}
+
+/// An image's name, format, size and pixels, and which card's art version
+/// it is when its name matches a card's art.
+fn image_info(root: &Path, rel: &str) -> String {
+    let path = root.join(rel);
+    let ext = path.extension().map(|ext| ext.to_string_lossy().to_uppercase()).unwrap_or_default();
+    let bytes = std::fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0);
+    let size = match bytes {
+        b if b >= 1 << 20 => format!("{:.1} MB", b as f64 / (1u64 << 20) as f64),
+        b => format!("{} KB", b.div_ceil(1024)),
+    };
+    let mut out = format!("An image ({ext}, {size}");
+    if let Ok((w, h)) = image::image_dimensions(&path) {
+        let _ = write!(out, ", {w}×{h} px");
+    }
+    out.push(')');
+    let stem = path.file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default();
+    let (base, number) = card::art_versions::split_version(&stem);
+    let versions = card::art_versions::art_versions(root, rel);
+    let card = card::project::card_files(root).into_iter().find_map(|file| {
+        let card = card::Card::from_toml(&std::fs::read_to_string(&file).ok()?).ok()?;
+        (card::art_match::normalize(&card.name) == card::art_match::normalize(base)).then_some((file, card))
+    });
+    if let Some((file, card)) = card {
+        let file = file.strip_prefix(root).unwrap_or(&file).to_string_lossy().replace('\\', "/");
+        let _ = write!(out, ": art version {number} of {} of {} ({file})", versions.len().max(1), card.name);
+        let chosen = card::art_versions::primary_art(root, &card);
+        if chosen.as_deref() == Some(rel) {
+            out.push_str(", the version the card shows");
+        }
+    } else if versions.len() > 1 {
+        let _ = write!(out, ": version {number} of {}", versions.len());
+    }
+    out.push_str(". You can't see the picture itself.");
+    out
+}
+
+/// The request's section of referenced files, ahead of the open card:
+/// each under its path, text in a fenced block, with a note where it was
+/// cut. Empty without any. AI prompt: agent-references
+pub fn prompt_section(attachments: &[Attachment]) -> String {
+    if attachments.is_empty() {
+        return String::new();
+    }
+    let mut out =
+        String::from("\n# Files the user referenced with @ (as they are now; the message names them as @path)\n");
+    for attachment in attachments {
+        let _ = writeln!(out, "## {}", attachment.rel);
+        match &attachment.body {
+            Body::Text { text, cut_from } => {
+                let lang = match attachment.rel.rsplit('.').next() {
+                    Some("toml") => "toml",
+                    Some("md") => "markdown",
+                    _ => "",
+                };
+                let _ = writeln!(out, "```{lang}\n{}\n```", text.trim_end());
+                if let Some(len) = cut_from {
+                    let _ = writeln!(
+                        out,
+                        "(Cut: only the first {} of its {len} characters are here.)",
+                        text.chars().count()
+                    );
+                }
+            }
+            Body::Image(info) => {
+                let _ = writeln!(out, "{info}");
+            }
+            Body::Missing => out.push_str("(There is no such file now.)\n"),
+            Body::Skipped => {
+                let _ = writeln!(
+                    out,
+                    "(Left out: the referenced files reached {MAX_TOTAL_CHARS} characters. Ask for it on its own.)"
+                );
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn set() -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        for folder in ["card", "card art", "lore/characters", "art styles", "print runs", "boosters", ".mtg"] {
+            std::fs::create_dir_all(root.join(folder)).unwrap();
+        }
+        let files = [
+            ("set.toml", "name = \"Demo\"\n"),
+            ("card/serra_angel.toml", "name = \"Serra Angel\"\ntype_line = \"Creature — Angel\"\n"),
+            ("card/shivan_dragon.toml", "name = \"Shivan Dragon\"\ntype_line = \"Creature — Dragon\"\n"),
+            ("lore/world.md", "# The World\n"),
+            ("lore/characters/serra.md", "# Serra\n"),
+            ("art styles/ukiyo-e.toml", "name = \"Ukiyo-e\"\n"),
+            ("print runs/rare-sheet.toml", "name = \"Rare sheet\"\n"),
+            ("boosters/draft-night.toml", "name = \"Draft night\"\n"),
+            (".mtg/secret.toml", "x = 1\n"),
+        ];
+        for (file, text) in files {
+            std::fs::write(root.join(file), text).unwrap();
+        }
+        image::RgbImage::new(4, 3).save(root.join("card art/serra_angel.png")).unwrap();
+        image::RgbImage::new(4, 3).save(root.join("card art/serra_angel-2.png")).unwrap();
+        dir
+    }
+
+    fn rels(candidates: &[Candidate], rows: &[usize]) -> Vec<String> {
+        rows.iter().map(|&ix| candidates[ix].rel.clone()).collect()
+    }
+
+    #[test]
+    fn lists_the_sets_files_by_kind_cards_first() {
+        let dir = set();
+        let candidates = candidates(dir.path());
+        let kinds: Vec<(&str, RefKind)> = candidates.iter().map(|c| (c.rel.as_str(), c.kind)).collect();
+        assert_eq!(kinds[0], ("card/serra_angel.toml", RefKind::Card));
+        assert_eq!(kinds[1], ("card/shivan_dragon.toml", RefKind::Card));
+        for (rel, kind) in [
+            ("set.toml", RefKind::Set),
+            ("lore/world.md", RefKind::Lore),
+            ("lore/characters/serra.md", RefKind::Lore),
+            ("art styles/ukiyo-e.toml", RefKind::ArtStyle),
+            ("print runs/rare-sheet.toml", RefKind::PrintRun),
+            ("boosters/draft-night.toml", RefKind::Boosters),
+            ("card art/serra_angel.png", RefKind::Art),
+        ] {
+            assert!(kinds.contains(&(rel, kind)), "{rel}: {kinds:?}");
+        }
+        assert!(!kinds.iter().any(|(rel, _)| rel.starts_with(".mtg")), "hidden folders aren't listed");
+        assert_eq!(candidates[0].label, "Serra Angel");
+        assert_eq!(candidates[0].detail, "Creature — Angel");
+    }
+
+    #[test]
+    fn a_part_of_a_name_or_a_path_finds_the_file() {
+        let dir = set();
+        let candidates = candidates(dir.path());
+        // A card by a part of its name, before its art and its lore page.
+        let found = rels(&candidates, &rank(&candidates, "serra"));
+        assert_eq!(found[0], "card/serra_angel.toml");
+        assert!(found.contains(&"lore/characters/serra.md".to_string()));
+        assert!(found.contains(&"card art/serra_angel.png".to_string()));
+        assert_eq!(rels(&candidates, &rank(&candidates, "shiv"))[0], "card/shivan_dragon.toml");
+        assert_eq!(rels(&candidates, &rank(&candidates, "sa"))[0], "card/serra_angel.toml", "initials");
+        // By path.
+        assert_eq!(rels(&candidates, &rank(&candidates, "card/shivan"))[0], "card/shivan_dragon.toml");
+        assert_eq!(rels(&candidates, &rank(&candidates, "draft"))[0], "boosters/draft-night.toml");
+        assert_eq!(rels(&candidates, &rank(&candidates, "set.toml"))[0], "set.toml");
+        assert!(rank(&candidates, "zzzz").is_empty());
+        assert!(rank(&candidates, "").len() <= MAX_ROWS);
+    }
+
+    #[test]
+    fn the_query_is_what_follows_an_at_that_starts_a_word() {
+        assert_eq!(query_at("@ser", 4), Some((0, "ser")));
+        assert_eq!(query_at("make @serra a variant", 11), Some((5, "serra")));
+        assert_eq!(query_at("make @", 6), Some((5, "")));
+        assert_eq!(query_at("mail me@home", 12), None, "not inside a word");
+        assert_eq!(query_at("@serra angel", 12), None, "a space ends it");
+        assert_eq!(query_at("(@ser", 5), Some((1, "ser")));
+        assert_eq!(query_at("no at here", 5), None);
+    }
+
+    #[test]
+    fn finds_the_files_a_message_references() {
+        let dir = set();
+        let candidates = candidates(dir.path());
+        let text = "@card/serra_angel.toml make a variant, like @lore/world.md. And @card/serra_angel.toml again; \
+                    not @card/serra_angel.tomlx or @card/nobody.toml";
+        assert_eq!(referenced(text, &candidates), ["card/serra_angel.toml", "lore/world.md"]);
+        assert!(referenced("nothing", &candidates).is_empty());
+    }
+
+    #[test]
+    fn attaches_text_whole_images_as_a_line_and_caps_the_rest() {
+        let dir = set();
+        let root = dir.path();
+        std::fs::write(root.join("lore/long.md"), "x".repeat(MAX_FILE_CHARS + 500)).unwrap();
+        let refs: Vec<String> =
+            ["card/serra_angel.toml", "card art/serra_angel-2.png", "lore/long.md", "card/gone.toml"]
+                .map(String::from)
+                .to_vec();
+        let attached = attach(root, &refs);
+        assert_eq!(
+            attached[0].body,
+            Body::Text { text: "name = \"Serra Angel\"\ntype_line = \"Creature — Angel\"\n".into(), cut_from: None }
+        );
+        let Body::Image(info) = &attached[1].body else { panic!("{attached:?}") };
+        assert!(
+            info.starts_with("An image (PNG, 1 KB, 4×3 px): art version 2 of 2 of Serra Angel (card/serra_angel.toml)"),
+            "{info}"
+        );
+        let Body::Text { text, cut_from } = &attached[2].body else { panic!("{attached:?}") };
+        assert_eq!((text.chars().count(), *cut_from), (MAX_FILE_CHARS, Some(MAX_FILE_CHARS + 500)));
+        assert_eq!(attached[3].body, Body::Missing);
+
+        let section = prompt_section(&attached);
+        assert!(section.starts_with("\n# Files the user referenced with @"), "{section}");
+        assert!(section.contains("## card/serra_angel.toml\n```toml\nname = \"Serra Angel\""), "{section}");
+        assert!(section.contains("## card art/serra_angel-2.png\nAn image"), "{section}");
+        assert!(
+            section
+                .contains(&format!("(Cut: only the first {MAX_FILE_CHARS} of its {} characters", MAX_FILE_CHARS + 500))
+        );
+        assert!(section.contains("## card/gone.toml\n(There is no such file now.)"));
+        assert!(prompt_section(&[]).is_empty());
+
+        // The total is capped too: past it, files are left out with a note.
+        let many: Vec<String> = (0..5)
+            .map(|i| {
+                std::fs::write(root.join(format!("lore/p{i}.md")), "y".repeat(MAX_FILE_CHARS)).unwrap();
+                format!("lore/p{i}.md")
+            })
+            .collect();
+        let attached = attach(root, &many);
+        let total: usize = attached
+            .iter()
+            .map(|a| match &a.body {
+                Body::Text { text, .. } => text.chars().count(),
+                _ => 0,
+            })
+            .sum();
+        assert_eq!(total, MAX_TOTAL_CHARS);
+        assert_eq!(attached[4].body, Body::Skipped);
+    }
+}

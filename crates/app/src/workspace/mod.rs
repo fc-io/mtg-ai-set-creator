@@ -720,7 +720,15 @@ impl Workspace {
             let tab = tab.read(cx);
             card::lore::is_page(&project.root, tab.path()).then(|| (tab.path().to_path_buf(), tab.text(cx)))
         });
-        AgentContext { root: project.root.clone(), set: project.set.clone(), cards, active, fresh: None, open_lore }
+        AgentContext {
+            root: project.root.clone(),
+            set: project.set.clone(),
+            cards,
+            active,
+            fresh: None,
+            open_lore,
+            references: Vec::new(),
+        }
     }
 
     /// The card file's text now: its tab's, else the file's.

@@ -101,8 +101,10 @@ impl AgentPanel {
         if message.is_empty() || self.chat.run.is_some() {
             return;
         }
+        let references = self.composer_references(&message, cx);
+        self.mention = None;
         self.composer.update(cx, |composer, cx| composer.set_value("", window, cx));
-        self.start(None, Request::new(&message), window, cx);
+        self.start(None, Request { references, ..Request::new(&message) }, window, cx);
     }
 
     /// Sends `request` in the chat `id` (the shown one for `None`), streams
@@ -113,6 +115,10 @@ impl AgentPanel {
             .read_with(cx, |workspace, cx| workspace.agent_context(cx))
             .unwrap_or_else(|_| AgentContext { root: self.root.clone().unwrap_or_default(), ..Default::default() });
         context.fresh = request.fresh;
+        // The files referenced with @, read now (a round reads them again).
+        if let Some(root) = self.root.as_deref().filter(|_| !request.references.is_empty()) {
+            context.references = crate::agent::refs::attach(root, &request.references);
+        }
         let root = self.root.clone();
         let shown = id.as_deref().is_none_or(|id| self.chat.is(id));
         // The chat's own pick, else the default backend.

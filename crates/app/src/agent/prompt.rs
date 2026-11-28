@@ -151,6 +151,9 @@ pub(super) fn prompt_with(context: &AgentContext, history: &[(Role, String)], me
         out.push_str(&super::print::prompt::prompt_section(&context.root));
     }
 
+    // Files referenced with @, ahead of the open card. AI prompt: agent-references
+    out.push_str(&super::refs::prompt_section(&context.references));
+
     match &context.active {
         Some((path, text)) => {
             let _ = writeln!(out, "\n# The open card: {}\n```toml\n{}\n```", file_name(path), text.trim());
@@ -415,6 +418,26 @@ mod tests {
         assert!(SYSTEM_PROMPT.contains("\"remaining\""));
         assert!(!SYSTEM_PROMPT.contains("Continue"));
         assert!(!SYSTEM_PROMPT.contains("At most 12"));
+    }
+
+    #[test]
+    fn referenced_files_come_ahead_of_the_open_card() {
+        use crate::agent::refs::{Attachment, Body};
+        let card = Card::named("Ember Hound");
+        let context = AgentContext {
+            active: Some((PathBuf::from("/set/card/ember_hound.toml"), card.to_toml())),
+            references: vec![Attachment {
+                rel: "card/serra_angel.toml".into(),
+                body: Body::Text { text: "name = \"Serra Angel\"\n".into(), cut_from: None },
+            }],
+            ..Default::default()
+        };
+        let prompt = user_prompt(&context, &[], "@card/serra_angel.toml make a variant");
+        let refs = prompt.find("# Files the user referenced with @").expect("the section");
+        let open = prompt.find("# The open card").unwrap();
+        assert!(refs < open, "{prompt}");
+        assert!(prompt.contains("## card/serra_angel.toml\n```toml\nname = \"Serra Angel\"\n```"), "{prompt}");
+        assert!(!user_prompt(&AgentContext::default(), &[], "hi").contains("# Files the user referenced"));
     }
 
     #[test]

@@ -11,6 +11,7 @@
 mod apply;
 mod balance;
 mod chats;
+mod mention;
 mod model_menu;
 mod review;
 mod review_print;
@@ -114,6 +115,10 @@ pub struct AgentPanel {
     models: Option<super::models::Available>,
     /// The header's "Custom…" model field, while it shows.
     custom: Option<model_menu::Custom>,
+    /// The composer's `@` picker, while it shows ([`mention`]).
+    mention: Option<mention::Mention>,
+    /// The set's files the picker offers, while it shows.
+    candidates: Option<Vec<super::refs::Candidate>>,
     workspace: WeakEntity<Workspace>,
     /// The open project, whose chats these are.
     root: Option<PathBuf>,
@@ -151,19 +156,43 @@ impl AgentPanel {
         cx: &mut Context<Self>,
     ) -> Self {
         let composer = cx.new(|cx| {
-            TextareaState::new(window, cx).placeholder("Ask the agent…").submit_on_enter(true).auto_grow(1, 8)
+            TextareaState::new(window, cx)
+                .placeholder("Ask the agent… (@ to reference a file)")
+                .submit_on_enter(true)
+                .auto_grow(1, 8)
         });
-        let subscriptions = vec![cx.subscribe_in(&composer, window, |this, _, event: &InputEvent, window, cx| {
-            if let InputEvent::PressEnter { shift: false, .. } = event {
-                this.send(window, cx);
-            }
-        })];
+        let weak = cx.entity().downgrade();
+        let subscriptions = vec![
+            cx.subscribe_in(&composer, window, |this, _, event: &InputEvent, window, cx| match event {
+                // Enter with the picker open inserts its file instead.
+                InputEvent::PressEnter { shift: false, .. } if this.mention.is_none() => this.send(window, cx),
+                InputEvent::Change => this.update_mention(cx),
+                InputEvent::Blur => {
+                    this.mention = None;
+                    this.candidates = None;
+                    cx.notify();
+                }
+                _ => {}
+            }),
+            // The picker's keys, before the composer's bindings take them.
+            cx.intercept_keystrokes({
+                let this = weak;
+                move |event, window, cx| {
+                    let taken = this.update(cx, |this, cx| this.mention_key(&event.keystroke, window, cx));
+                    if taken.unwrap_or(false) {
+                        cx.stop_propagation();
+                    }
+                }
+            }),
+        ];
         let greeting = Message::new(Role::Agent, backend.greeting().to_string());
         Self {
             backend,
             default_choice: None,
             models: super::models::cached(),
             custom: None,
+            mention: None,
+            candidates: None,
             workspace,
             root: None,
             chat: Chat::new(greeting),
@@ -404,6 +433,7 @@ impl AgentPanel {
         let similar = self.render_similar(ix, message, cx);
         let copy = self.render_copy(ix, format!("message-{ix}").into(), cx);
         let setup = self.render_reply_setup_link(ix, message, cx);
+        let references = self.render_references(ix, message, cx);
         // A big answer carried out directly, while it is written.
         let applying = self
             .applying_label(ix)
@@ -415,6 +445,7 @@ impl AgentPanel {
             .when(!chips.is_empty(), |el| el.child(div().flex().flex_row().flex_wrap().gap_1().mt_1().children(chips)))
             .when_some(undo, |el, undo| el.child(div().flex().mt_1().child(undo)))
             .children(applying)
+            .children(references)
             .children(setup);
         text::with_menu(el, ix, cx)
     }
@@ -605,6 +636,7 @@ impl Render for AgentPanel {
                     .flex()
                     .flex_col()
                     .gap_1p5()
+                    .children(self.render_mention(cx))
                     .child(Textarea::new(&self.composer))
                     .child(
                         div()

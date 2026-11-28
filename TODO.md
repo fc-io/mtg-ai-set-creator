@@ -106,6 +106,10 @@ note what's left of it.
   repositories under fc-io): then `MTG_SAMPLE_REPO=fc-io/mtg-sample-set
   script/publish-sample` and change `sync::sample::DEFAULT_REPO`.
 
+- `@` references in the agent's composer: built (`docs/agent.md`,
+  "Referencing files"): a fuzzy picker over the set's files, tokens as
+  pills, the files' contents sent ahead of the open card. Fredrik to try.
+
 - Switching models: built (`docs/agent.md`, "Switching models"). The
   agent header's "Codex · gpt-6.2-sol ▾" lists each installed CLI's
   models (asked of the CLI, else curated) and Custom…, per chat; Settings

@@ -10,6 +10,8 @@ shows in the chat as a chip ("Created card/ember_hound.toml") that opens
 the card.
 
 - `⏎` sends, `⇧⏎` starts a new line.
+- `@` references a file of the set, which goes with the message
+  ([Referencing files](#referencing-files)).
 - Mana and other symbols in braces (`{2}{W}{U}`, `{T}`) are drawn as the
   card renderer's symbols, in messages and in update diffs
   (`agent/mana_text.rs`); braces that aren't a symbol stay text.
@@ -27,6 +29,38 @@ the card.
   written a batch at a time); a request bigger than that (notes for 60
   cards) gets follow-up rounds by itself, into the same review list
   ([Big requests](#big-requests)).
+
+## Referencing files
+
+Typing `@` in the composer opens a picker over the set's files above it
+(`agent/refs.rs`, `agent/panel/mention.rs`): cards (by name, with their
+type and file), `set.toml`, lore pages, art styles, print runs, booster
+files and art images, cards first. What follows the `@` filters it with
+the pickers' fuzzy matcher, by name, then by path, so `@serra` finds
+Serra Angel and `@card/shi` Shivan Dragon. `↓`/`↑` (or `⌃N`/`⌃P`) choose,
+`⏎` or `⇥` insert, `Esc` closes; a click inserts too. The file goes in as
+a token, `@card/serra_angel.toml`: a pill that `⌫` deletes as one, and
+that copies as its text. A path typed out whole (`@lore/world.md`)
+counts as well.
+
+On sending, each referenced file (at most 20) goes with the request,
+ahead of the open card (`refs::prompt_section`, “Files referenced with
+@” on the [AI Prompts page](#the-ai-prompts-page)), read as it is then:
+
+- a text file (a card's TOML, a lore page, an art style, a print run,
+  `set.toml`): whole, up to 12,000 characters (`refs::MAX_FILE_CHARS`),
+  and 40,000 for all of them (`MAX_TOTAL_CHARS`); past that it is cut, or
+  left out, with a note saying so;
+- an image: its format, size and pixels and which card's art version it
+  is ("art version 2 of 3 of Serra Angel (card/serra_angel.toml), the
+  version the card shows"), not the picture;
+- a file that is gone says so.
+
+So "@card/serra_angel.toml make a variant" works without opening the
+card. The message keeps the `@path` text, so the model sees where each
+file was named; under it the chat shows each file as a chip that opens
+it, and the chat's file keeps them (`references`). Follow-up rounds
+([Big requests](#big-requests)) send the files again.
 
 ## Reviewing changes
 

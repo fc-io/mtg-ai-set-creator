@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use card::fresh::{FreshField, FreshRequest};
 use card::{Card, SetMeta};
 
-use crate::agent::{AgentContext, codex_cli, fresh, lore, prompt, scryfall};
+use crate::agent::{AgentContext, codex_cli, fresh, lore, prompt, refs, scryfall};
 use crate::art;
 
 /// The open set and card, as the examples use them.
@@ -163,6 +163,34 @@ pub fn all() -> Vec<PromptDoc> {
                     which_card(sample),
                     agent_prompt(sample, SAMPLE_MESSAGE)
                 )
+            },
+        },
+        PromptDoc {
+            id: "agent-references",
+            title: "Files referenced with @",
+            purpose: "The files a chat message references with @ (cards, lore pages, art styles, print runs, boosters, set.toml, art images), sent with the request ahead of the open card, so “@card/serra_angel.toml make a variant” needn't open the card first.",
+            backend: "The agent backend, as part of the request context; follow-up rounds send them again.",
+            fixed: || {
+                refs::prompt_section(&[
+                    refs::Attachment {
+                        rel: "card/<file>.toml".into(),
+                        body: refs::Body::Text { text: "<the file's TOML, as it is now>".into(), cut_from: None },
+                    },
+                    refs::Attachment {
+                        rel: "card art/<file>.png".into(),
+                        body: refs::Body::Image("An image (<format>, <size>, <w>×<h> px): art version <n> of <versions> of <card> (<card file>). You can't see the picture itself.".into()),
+                    },
+                ])
+            },
+            dynamic: "Per file its path and, for a text file, its whole contents (cut with a note past 12,000 characters, and 40,000 for all of them; at most 20 files), for an image its format, size, pixels and which card's art version it is; a file that is gone says so.",
+            current: None,
+            example: |sample| {
+                let Some((path, _)) = sample.card() else { return "No card in the open set to reference.".into() };
+                let rel = path.strip_prefix(&sample.context.root).unwrap_or(&path).to_string_lossy().into_owned();
+                let mut context = sample.context.clone();
+                context.references = refs::attach(&context.root, std::slice::from_ref(&rel));
+                let message = format!("@{rel} make a variant");
+                prompt::user_prompt(&context, &[], &message)
             },
         },
         PromptDoc {

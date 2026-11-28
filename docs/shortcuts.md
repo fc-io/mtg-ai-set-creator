@@ -124,6 +124,10 @@ Both pickers, as the set switcher:
 | --- | --- |
 | `↵` | Send the message |
 | `⇧↵` | New line |
+| `@` | Reference a file: opens the file picker above the composer |
+| `↓` / `↑` (or `⌃N` / `⌃P`), with the picker open | Choose a file |
+| `↵` or `⇥`, with the picker open | Insert the file as `@path` |
+| `Esc`, with the picker open | Close the picker |
 
 ## File tree
 

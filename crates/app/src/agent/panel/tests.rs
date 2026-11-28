@@ -57,6 +57,8 @@ impl AgentBackend for Gate {
 struct Script {
     replies: Mutex<std::collections::VecDeque<AgentReply>>,
     got: Mutex<Vec<String>>,
+    /// Each request's referenced files, as attached.
+    references: Mutex<Vec<Vec<crate::agent::refs::Attachment>>>,
 }
 
 impl AgentBackend for Script {
@@ -66,6 +68,7 @@ impl AgentBackend for Script {
 
     fn reply(&self, request: AgentRequest) -> BoxFuture<'static, anyhow::Result<AgentReply>> {
         self.got.lock().unwrap().push(request.message);
+        self.references.lock().unwrap().push(request.context.references);
         let reply = self.replies.lock().unwrap().pop_front().unwrap_or_else(|| AgentReply::text("Nothing more."));
         async move { Ok(reply) }.boxed()
     }
@@ -583,4 +586,95 @@ fn each_chat_remembers_its_model_and_the_header_shows_it(cx: &mut TestAppContext
     // The header's button is drawn.
     cx.update(|window, cx| window.render_frame(cx));
     cx.update(|window, _| window.find("agent-model"));
+}
+
+#[gpui_kit::test]
+fn at_opens_a_picker_that_inserts_a_file_sent_with_the_message(cx: &mut TestAppContext) {
+    use crate::agent::refs::Body;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir_all(root.join("card")).unwrap();
+    std::fs::create_dir_all(root.join("lore")).unwrap();
+    std::fs::write(root.join("card/serra_angel.toml"), "name = \"Serra Angel\"\npower = \"4\"\n").unwrap();
+    std::fs::write(root.join("card/shivan_dragon.toml"), "name = \"Shivan Dragon\"\n").unwrap();
+    std::fs::write(root.join("lore/world.md"), "# The World\n").unwrap();
+    let script = Arc::new(Script::default());
+    let (panel, cx) = panel_with(script.clone(), root, cx);
+    panel.update_in(cx, |panel, window, cx| panel.focus(window, cx));
+
+    // A part of a card's name after @ lists it first.
+    cx.simulate_input("make @shi");
+    let rows = |panel: &Entity<AgentPanel>, cx: &mut VisualTestContext| {
+        panel.read_with(cx, |panel, _| {
+            let mention = panel.mention.as_ref()?;
+            let candidates = panel.candidates.as_ref()?;
+            Some((mention.rows.iter().map(|&ix| candidates[ix].rel.clone()).collect::<Vec<_>>(), mention.selected))
+        })
+    };
+    let (found, selected) = rows(&panel, cx).expect("the picker shows");
+    assert_eq!((found[0].as_str(), selected), ("card/shivan_dragon.toml", 0));
+    cx.update(|window, cx| window.render_frame(cx));
+    cx.update(|window, _| window.find("agent-mention"));
+
+    // Escape closes it; typing on opens it again.
+    cx.simulate_keystrokes("escape");
+    assert!(rows(&panel, cx).is_none());
+    cx.simulate_input("v");
+    assert_eq!(rows(&panel, cx).unwrap().0[0], "card/shivan_dragon.toml");
+
+    // ↓/↑ choose without moving the composer's cursor; Enter inserts.
+    let text = |panel: &Entity<AgentPanel>, cx: &mut VisualTestContext| {
+        panel.read_with(cx, |panel, cx| panel.composer.read(cx).value().to_string())
+    };
+    panel.update_in(cx, |panel, window, cx| {
+        panel.composer.update(cx, |composer, cx| {
+            composer.set_value("make @", window, cx);
+            composer.set_selected_range(6..6, cx);
+        });
+    });
+    panel.update(cx, |panel, cx| panel.update_mention(cx));
+    // A bare @ lists every file: cards first.
+    let (found, _) = rows(&panel, cx).unwrap();
+    assert_eq!(found, ["card/serra_angel.toml", "card/shivan_dragon.toml", "lore/world.md"]);
+    cx.simulate_keystrokes("down");
+    cx.simulate_keystrokes("down");
+    assert_eq!(rows(&panel, cx).unwrap().1, 2);
+    cx.simulate_keystrokes("up");
+    assert_eq!(rows(&panel, cx).unwrap().1, 1);
+    assert_eq!(text(&panel, cx), "make @", "the keys were the picker's");
+    cx.simulate_input("ser");
+    let (found, selected) = rows(&panel, cx).unwrap();
+    assert_eq!((found[0].as_str(), selected), ("card/serra_angel.toml", 0), "a new query starts at the top");
+    cx.simulate_keystrokes("enter");
+    assert!(rows(&panel, cx).is_none());
+    assert_eq!(text(&panel, cx), "make @card/serra_angel.toml ");
+    panel.read_with(cx, |panel, cx| {
+        let tokens = panel.composer.read(cx).tokens().to_vec();
+        assert_eq!(tokens.len(), 1);
+        assert_eq!(tokens[0].token().id().as_ref(), "card/serra_angel.toml");
+        assert_eq!(tokens[0].range(), 5.."make @card/serra_angel.toml".len());
+    });
+    assert!(script.got.lock().unwrap().is_empty(), "Enter inserted, it didn't send");
+
+    // A path typed out whole counts too (the picker closed with Escape);
+    // Enter now sends.
+    cx.simulate_input("a variant, see @lore/world.md");
+    assert!(rows(&panel, cx).is_some(), "the picker follows the path typed");
+    cx.simulate_keystrokes("escape");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    let got = script.got.lock().unwrap().clone();
+    assert_eq!(got, ["make @card/serra_angel.toml a variant, see @lore/world.md"]);
+    let attached = script.references.lock().unwrap()[0].clone();
+    let rels: Vec<&str> = attached.iter().map(|a| a.rel.as_str()).collect();
+    assert_eq!(rels, ["card/serra_angel.toml", "lore/world.md"]);
+    assert_eq!(attached[0].body, Body::Text { text: "name = \"Serra Angel\"\npower = \"4\"\n".into(), cut_from: None });
+    // The message shows them as chips, and keeps them on disk.
+    panel.read_with(cx, |panel, _| {
+        assert_eq!(panel.chat.messages[1].references, ["card/serra_angel.toml", "lore/world.md"]);
+    });
+    cx.update(|window, cx| window.render_frame(cx));
+    cx.update(|window, _| window.find(("reference", 100usize)));
+    let id = panel.read_with(cx, |panel, _| panel.chat.id.clone().unwrap());
+    assert_eq!(threads::load(root, &id).unwrap().messages[0].references, ["card/serra_angel.toml", "lore/world.md"]);
 }
