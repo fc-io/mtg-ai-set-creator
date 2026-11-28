@@ -233,10 +233,12 @@ pub fn write(rewrites: &[Rewrite], texts: &[(PathBuf, String)]) -> Written {
 }
 
 /// Whether a change to `paths` can change the set's numbers: a card file
-/// came, went or changed (or the card folder did).
+/// came, went or changed (or the card folder, or a subfolder of it, did).
 pub fn is_relevant(root: &Path, paths: &[PathBuf]) -> bool {
     let cards_dir = crate::folders::cards_dir(root);
-    paths.iter().any(|path| *path == cards_dir || files::is_card_file(path))
+    paths.iter().any(|path| {
+        *path == cards_dir || files::is_card_file(path) || (path.starts_with(&cards_dir) && path.extension().is_none())
+    })
 }
 
 #[cfg(test)]

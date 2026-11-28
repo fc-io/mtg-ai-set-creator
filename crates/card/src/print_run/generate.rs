@@ -23,7 +23,8 @@ use super::{CopyLine, Extra, Generated, Group, Recipe, Run};
 /// One of the set's cards, as generation sees it.
 #[derive(Clone, Debug)]
 pub struct SetCard {
-    /// Its file name in `card/` without `.toml`.
+    /// Its id ([`crate::card_ids`]): its file name in `card/` without
+    /// `.toml`, or its path there when several files share the name.
     pub name: String,
     pub card: Card,
     /// Each side's printed art versions by number ([`printed_numbers`]),
@@ -54,14 +55,12 @@ pub fn set_cards(root: &Path) -> Vec<SetCard> {
 /// all of them (not once per card and side).
 pub fn set_cards_in(art: &ArtFolders) -> Vec<SetCard> {
     let root = art.root();
-    let cards_dir = crate::folders::cards_dir(root);
-    super::card_names(root)
+    crate::card_ids::ids(root)
         .into_iter()
-        .filter_map(|name| {
-            let path = cards_dir.join(format!("{name}.toml"));
-            let card = Card::from_toml(&std::fs::read_to_string(path).ok()?).ok()?;
+        .filter_map(|id| {
+            let card = Card::from_toml(&std::fs::read_to_string(&id.path).ok()?).ok()?;
             let arts = printed_numbers_in(art, &card);
-            Some(SetCard { name, card, arts })
+            Some(SetCard { name: id.id, card, arts })
         })
         .collect()
 }

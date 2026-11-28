@@ -117,8 +117,8 @@ pub fn has_part_extension(path: &Path) -> bool {
         .is_some_and(|ext| PART_EXTENSIONS.contains(&ext.to_lowercase().as_str()))
 }
 
-/// The part files directly in a set's `template/cards/`, by part, key,
-/// number and path.
+/// The part files in a set's `template/cards/` and its subfolders, by
+/// part, key, number and path.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PartIndex {
     pub files: Vec<PartFile>,
@@ -127,20 +127,18 @@ pub struct PartIndex {
 impl PartIndex {
     /// Reads `root/template/cards/`.
     pub fn scan(root: &Path) -> PartIndex {
-        let Ok(entries) = std::fs::read_dir(root.join(PARTS_DIR)) else {
-            return PartIndex::default();
-        };
-        let mut files: Vec<PartFile> = entries
-            .filter_map(Result::ok)
-            .map(|entry| entry.path())
-            .filter(|path| has_part_extension(path) && path.is_file())
+        let dir = root.join(PARTS_DIR);
+        let mut files: Vec<PartFile> = crate::folders::files_under(&dir)
+            .into_iter()
+            .filter(|path| has_part_extension(path))
             .filter_map(|path| {
                 let file = path.file_name()?.to_str()?;
                 if file.starts_with('.') {
                     return None;
                 }
                 let (part, key, number) = parse_part_stem(path.file_stem()?.to_str()?)?;
-                Some(PartFile { part, key, number, path: format!("{PARTS_DIR}/{file}") })
+                let rel = path.strip_prefix(&dir).ok()?.to_string_lossy().replace('\\', "/");
+                Some(PartFile { part, key, number, path: format!("{PARTS_DIR}/{rel}") })
             })
             .collect();
         files.sort_by(|a, b| (&a.part, &a.key, a.number, &a.path).cmp(&(&b.part, &b.key, b.number, &b.path)));

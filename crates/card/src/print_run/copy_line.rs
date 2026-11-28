@@ -71,7 +71,11 @@ impl CopyLine {
             _ => (1, first),
         };
         let card = card.strip_suffix(".toml").unwrap_or(card);
-        if card.is_empty() || card.contains(['/', '\\']) {
+        // A card in a subfolder may go by its path there: `red/bolt`.
+        if card.is_empty()
+            || card.contains('\\')
+            || card.split('/').any(|part| part.is_empty() || part.starts_with('.'))
+        {
             return Err(format!("\"{card}\" is not a card file name"));
         }
         let mut copy = CopyLine::new(card).times(count);

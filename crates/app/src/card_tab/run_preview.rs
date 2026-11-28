@@ -245,7 +245,7 @@ impl CardTab {
                 .into_any_element(),
             (None, None) => div().w(width).h(height).into_any_element(),
         };
-        let path = card::folders::cards_dir(&root).join(format!("{}.toml", plan_card.name));
+        let path = plan_card.path.clone();
         div()
             .id(("run-back", slot))
             .flex_none()
@@ -283,7 +283,7 @@ impl CardTab {
         let name: SharedString = plan_card.card.name.clone().into();
         let dragging = cx.has_active_drag();
         let hovered = self.sheet.hover == Some(slot) && !dragging;
-        let path = card::folders::cards_dir(&root).join(format!("{}.toml", plan_card.name));
+        let path = plan_card.path.clone();
         // The first card of a booster: its label, and a line where it
         // starts mid-page (beside it, or above it at a row's start).
         let starts = place.group.is_some() && (slot == 0 || places[slot - 1].group != place.group);

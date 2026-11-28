@@ -161,7 +161,7 @@ pub fn now() -> i64 {
 }
 
 /// `rel`, or the first `base-N.ext` beside it (N from 2) that no file in
-/// its folder has as its key and number (`art_match::art_key`, so
+/// its folder (for art, in the art folder or any subfolder of it) has as its key and number (`art_match::art_key`, so
 /// `Card – 2.jpg` takes 2 as `Card-2.png` would), when `rel` is taken.
 pub fn free_path(root: &Path, rel: &str) -> String {
     if !root.join(rel).exists() {
@@ -177,15 +177,22 @@ pub fn free_path(root: &Path, rel: &str) -> String {
     };
     let base = art_match::split_suffix(stem).0;
     let key = art_match::normalize(base);
-    let taken: Vec<(String, u32)> = std::fs::read_dir(root.join(&folder))
-        .into_iter()
-        .flatten()
-        .filter_map(Result::ok)
-        .map(|entry| {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            let stem = name.rsplit_once('.').map_or(name.as_str(), |(stem, _)| stem).to_string();
-            art_match::art_key(&stem)
-        })
+    // Art versions are numbered over the whole art folder, subfolders too.
+    let names: Vec<String> = match crate::folders::strip_art_dir(rel) {
+        Some(_) => crate::folders::files_under(&crate::folders::art_dir(root))
+            .iter()
+            .filter_map(|path| Some(path.file_name()?.to_string_lossy().into_owned()))
+            .collect(),
+        None => std::fs::read_dir(root.join(&folder))
+            .into_iter()
+            .flatten()
+            .filter_map(Result::ok)
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect(),
+    };
+    let taken: Vec<(String, u32)> = names
+        .iter()
+        .map(|name| art_match::art_key(name.rsplit_once('.').map_or(name.as_str(), |(stem, _)| stem)))
         .collect();
     (2..)
         .find(|n| {

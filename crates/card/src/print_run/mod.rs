@@ -470,19 +470,24 @@ pub fn run_path(root: &Path, run: &str) -> PathBuf {
     path(root, Folder::Runs, run)
 }
 
-/// The folder a print file is in — a `.toml` directly in a set's
-/// `print runs/` or `boosters/` — or `None` for any other file.
+/// The folder a print file is in — a `.toml` in a set's `print runs/` or
+/// `boosters/`, or in a subfolder of one at any depth — or `None` for any
+/// other file.
 pub fn folder_of(path: &Path) -> Option<Folder> {
-    if path.extension().is_none_or(|ext| ext != "toml") {
+    Some(located(path)?.0)
+}
+
+/// The folder a print file is in and that folder's path.
+fn located(path: &Path) -> Option<(Folder, &Path)> {
+    if path.extension().is_none_or(|ext| ext != "toml")
+        || path.file_name().is_some_and(|name| name.to_string_lossy().starts_with('.'))
+    {
         return None;
     }
-    let parent = path.parent()?;
-    let folder = match parent.file_name()?.to_str()? {
-        RUNS_DIR => Folder::Runs,
-        BOOSTERS_DIR => Folder::Boosters,
-        _ => return None,
-    };
-    parent.parent().is_some_and(|root| root.join(crate::project::SET_FILE).is_file()).then_some(folder)
+    let is_dir = |name: &std::ffi::OsStr| name == RUNS_DIR || name == BOOSTERS_DIR;
+    let dir = crate::folders::content_ancestor(path, is_dir)?;
+    let folder = if dir.file_name()? == RUNS_DIR { Folder::Runs } else { Folder::Boosters };
+    dir.parent().is_some_and(|root| root.join(crate::project::SET_FILE).is_file()).then_some((folder, dir))
 }
 
 /// Whether `path` is a print run or booster file.
@@ -492,20 +497,32 @@ pub fn is_print_file(path: &Path) -> bool {
 
 /// The set a print file belongs to.
 pub fn root_of(path: &Path) -> PathBuf {
-    path.parent().and_then(Path::parent).unwrap_or(Path::new(".")).to_path_buf()
+    match located(path) {
+        Some((_, dir)) => dir.parent().unwrap_or(Path::new(".")).to_path_buf(),
+        None => path.parent().and_then(Path::parent).unwrap_or(Path::new(".")).to_path_buf(),
+    }
 }
 
-/// The file stems in one of the set's folders, by name.
+/// What a print file goes by (booster files name the runs they use this
+/// way): its path in `print runs/` or `boosters/` without `.toml`, so
+/// `draft-night`, or `events/draft-night` in a subfolder. Its file stem
+/// for a file in no such folder.
+pub fn stem_of(path: &Path) -> String {
+    located(path)
+        .and_then(|(_, dir)| crate::folders::rel_id(dir, path))
+        .or_else(|| Some(path.file_stem()?.to_string_lossy().into_owned()))
+        .unwrap_or_default()
+}
+
+/// The files' stems ([`stem_of`]) in one of the set's folders and its
+/// subfolders, by path.
 pub fn stems(root: &Path, folder: Folder) -> Vec<String> {
-    let Ok(entries) = std::fs::read_dir(dir(root, folder)) else { return Vec::new() };
-    let mut stems: Vec<String> = entries
-        .filter_map(|entry| {
-            let path = entry.ok()?.path();
-            if path.extension()? == "toml" { Some(path.file_stem()?.to_string_lossy().into_owned()) } else { None }
-        })
-        .collect();
-    stems.sort();
-    stems
+    let dir = dir(root, folder);
+    crate::folders::files_under(&dir)
+        .iter()
+        .filter(|path| path.extension().is_some_and(|ext| ext == "toml"))
+        .filter_map(|path| crate::folders::rel_id(&dir, path))
+        .collect()
 }
 
 /// The set's print runs, as file stems.
@@ -550,12 +567,10 @@ pub fn free_stem(root: &Path, folder: Folder, name: &str) -> String {
         .expect("a free name")
 }
 
-/// The set's cards as their file stems, by file name.
+/// The set's cards as their ids ([`crate::card_ids`]: the file stem, or
+/// the path in `card/` when several files share it), by path.
 pub fn card_names(root: &Path) -> Vec<String> {
-    crate::project::card_files(root)
-        .iter()
-        .filter_map(|path| Some(path.file_stem()?.to_string_lossy().into_owned()))
-        .collect()
+    crate::card_ids::ids(root).into_iter().map(|card| card.id).collect()
 }
 
 #[cfg(test)]

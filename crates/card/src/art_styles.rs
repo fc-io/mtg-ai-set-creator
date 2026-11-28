@@ -1,5 +1,6 @@
 //! Art styles: one TOML file per style in the set's `art styles/` folder
-//! ([`crate::folders::ART_STYLES_DIR`]), the file's name its id. The
+//! ([`crate::folders::ART_STYLES_DIR`]), the file's name its id (its
+//! path there in a subfolder: `ukiyo/night`). The
 //! built-in styles (`crates/card/art-styles-default/`) are part of the
 //! app, as the default card template is: a new set gets a copy of each,
 //! a set's file overrides the built-in of the same id, and a style the
@@ -163,28 +164,35 @@ pub fn is_builtin(id: &str) -> bool {
     ORDER.contains(&id)
 }
 
-/// The `.toml` files in the set's `art styles/`, by id, sorted.
+/// The `.toml` files in the set's `art styles/` and its subfolders, by
+/// id, sorted. A file's id is its path there without `.toml`:
+/// `ink.toml` is `ink`, `ukiyo/night.toml` is `ukiyo/night`.
 fn set_files(root: &Path) -> Vec<(String, PathBuf)> {
-    let Ok(entries) = std::fs::read_dir(art_styles_dir(root)) else { return Vec::new() };
-    let mut files: Vec<(String, PathBuf)> = entries
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| path.is_file() && path.extension().is_some_and(|ext| ext == "toml"))
-        .filter_map(|path| {
-            let id = path.file_stem()?.to_str()?.to_string();
-            (!id.starts_with('.')).then_some((id, path))
-        })
+    let dir = art_styles_dir(root);
+    let mut files: Vec<(String, PathBuf)> = crate::folders::files_under(&dir)
+        .into_iter()
+        .filter(|path| is_style_file(path))
+        .filter_map(|path| Some((crate::folders::rel_id(&dir, &path)?, path)))
         .collect();
     files.sort();
     files
 }
 
-/// Whether `path` is a style file: a `.toml` directly in a set's
-/// `art styles/` whose name doesn't start with a dot, as [`list`] reads.
+/// Whether `path` is a style file: a `.toml` in a set's `art styles/` (or
+/// a subfolder of it, but not [`REFERENCES_DIR`]) whose name doesn't start
+/// with a dot, as [`list`] reads.
 pub fn is_style_file(path: &Path) -> bool {
     path.extension().is_some_and(|ext| ext == "toml")
-        && path.parent().and_then(Path::file_name).is_some_and(|dir| dir == ART_STYLES_DIR)
         && path.file_stem().and_then(|stem| stem.to_str()).is_some_and(|stem| !stem.starts_with('.'))
+        && crate::folders::content_ancestor(path, |dir| dir == ART_STYLES_DIR)
+            .is_some_and(|dir| !path.starts_with(dir.join(REFERENCES_DIR)))
+}
+
+/// The id of the style file at `path` ([`set_files`]).
+pub fn id_of(path: &Path) -> String {
+    crate::folders::content_ancestor(path, |dir| dir == ART_STYLES_DIR)
+        .and_then(|dir| crate::folders::rel_id(dir, path))
+        .unwrap_or_else(|| path.file_stem().unwrap_or_default().to_string_lossy().into_owned())
 }
 
 /// The style the file at `path` has with `text` in it, as [`list`] would
@@ -192,7 +200,7 @@ pub fn is_style_file(path: &Path) -> bool {
 /// doesn't parse.
 pub fn entry_from_text(path: &Path, text: &str) -> Result<StyleEntry, toml::de::Error> {
     let style = ArtStyle::from_toml(text)?;
-    let id = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    let id = id_of(path);
     let origin = match builtin_text(&id) {
         Some(builtin) if builtin == text => Origin::BuiltIn,
         Some(_) => Origin::Edited,

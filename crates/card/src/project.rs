@@ -61,23 +61,19 @@ pub fn load_set(root: &Path) -> anyhow::Result<SetMeta> {
     }
 }
 
-/// The card files of the project at `root`, sorted by file name.
+/// The card files of the project at `root`, in subfolders of the card
+/// folder too, sorted by path.
 pub fn card_files(root: &Path) -> Vec<PathBuf> {
-    let mut files: Vec<PathBuf> = std::fs::read_dir(folders::cards_dir(root))
-        .into_iter()
-        .flatten()
-        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-        .filter(|path| is_card_file(path))
-        .collect();
-    files.sort();
-    files
+    folders::files_under(&folders::cards_dir(root)).into_iter().filter(|path| is_card_file(path)).collect()
 }
 
-/// Whether `path` is a `.toml` file directly in a card folder (`card`, or
-/// `cards` in an older set).
+/// Whether `path` is a `.toml` file in a card folder (`card`, or `cards` in
+/// an older set), or in a subfolder of it at any depth
+/// ([`folders::content_ancestor`]).
 pub fn is_card_file(path: &Path) -> bool {
     path.extension().is_some_and(|ext| ext == "toml")
-        && path.parent().and_then(Path::file_name).is_some_and(folders::is_cards_dir_name)
+        && !path.file_name().is_some_and(|name| name.to_string_lossy().starts_with('.'))
+        && folders::content_ancestor(path, folders::is_cards_dir_name).is_some()
 }
 
 /// `Serra Angel` → `serra_angel`: lower case letters and digits, the rest
@@ -95,18 +91,25 @@ pub fn slug(name: &str) -> String {
     if slug.is_empty() { "card".into() } else { slug }
 }
 
-/// A path in the card folder for a new card named `name` that no file has
-/// yet.
+/// A path in the card folder for a new card named `name` whose file name
+/// no card has yet, in any subfolder (so plain names keep naming one card,
+/// [`crate::card_ids`]).
 pub fn new_card_path(root: &Path, name: &str) -> PathBuf {
-    let dir = folders::cards_dir(root);
+    new_card_path_in(root, &folders::cards_dir(root), name)
+}
+
+/// [`new_card_path`] in `dir` (the card folder or a subfolder of it).
+pub fn new_card_path_in(root: &Path, dir: &Path, name: &str) -> PathBuf {
+    let taken = crate::card_ids::stems(root);
     let base = slug(name);
-    let mut path = dir.join(format!("{base}.toml"));
+    let free = |stem: &str| !taken.contains(stem) && !dir.join(format!("{stem}.toml")).exists();
+    let mut stem = base.clone();
     let mut n = 2;
-    while path.exists() {
-        path = dir.join(format!("{base}_{n}.toml"));
+    while !free(&stem) {
+        stem = format!("{base}_{n}");
         n += 1;
     }
-    path
+    dir.join(format!("{stem}.toml"))
 }
 
 /// Writes `text` to `path` through a temporary file beside it, so a reader

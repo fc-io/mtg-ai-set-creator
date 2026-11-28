@@ -137,7 +137,11 @@ impl Workspace {
         // are read once for every card tab.
         let lore_dir = card::folders::lore_dir(&root);
         let pages_changed = paths.iter().any(|path| path.starts_with(&lore_dir));
-        let cards_changed = paths.iter().any(|path| files::is_card_file(path));
+        // A subfolder of `card/` moved or renamed names only the folder.
+        let cards_dir = card::folders::cards_dir(&root);
+        let cards_changed = paths
+            .iter()
+            .any(|path| files::is_card_file(path) || (path.starts_with(&cards_dir) && path.extension().is_none()));
         let pages = std::cell::OnceCell::new();
         for tab in self.all_items() {
             match tab {

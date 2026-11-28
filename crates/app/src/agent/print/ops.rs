@@ -209,11 +209,11 @@ pub fn size_runs(desk: &Desk, fields: &Map<String, Value>) -> anyhow::Result<Out
         lines.push(format!("⚠ will discard {discards} hand edit{}", plural(discards as u32)));
     }
     // Only runs whose text changes make other booster files stale.
-    let changed: Vec<&str> = sized
+    let changed: Vec<String> = sized
         .runs
         .iter()
         .filter(|(path, text)| std::fs::read_to_string(path).ok().as_ref() != Some(text))
-        .filter_map(|(path, _)| path.file_stem()?.to_str())
+        .map(|(path, _)| print_run::stem_of(path))
         .collect();
     let others: BTreeSet<String> =
         changed.iter().flat_map(|run| desk.used_by(run)).filter(|file| *file != stem).collect();

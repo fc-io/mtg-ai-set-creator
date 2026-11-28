@@ -86,6 +86,7 @@ fn matches_versions_by_name() {
         [
             (1, "art/jace_the_mind_sculptor.png"),
             (2, "art/Jace, the Mind Sculptor – 2.png"),
+            (3, "art/sub/jace_the_mind_sculptor-3.png"),
             (4, "art/JACE THE MIND SCULPTOR—4.jpg"),
         ]
     );

@@ -1,8 +1,8 @@
 //! Changing a print run or booster file's text: the recipe's values
 //! ([`set_value`], [`set_template`], [`set_sources`], [`set_print`]), the
 //! generated print ([`set_generated`],
-//! [`edit_generated`]) and cards renamed or deleted ([`rename_card`],
-//! [`remove_card`]). The recipe keeps its comments and layout
+//! [`edit_generated`]), cards renamed or deleted ([`rename_card`],
+//! [`rename_cards`], [`remove_card`]) and runs renamed ([`rename_run`]). The recipe keeps its comments and layout
 //! (`toml_edit`); `[generated]` is machine-written and written afresh,
 //! always last.
 
@@ -328,8 +328,60 @@ pub fn rename_card(text: &str, from: &str, to: &str) -> Option<String> {
     change_cards(text, &|card| (card == from).then(|| Some(to.to_string())))
 }
 
+/// `text` with each card `(from, to)` of `renames` renamed at once, so
+/// one's new name can be another's old one; `None` if it names none.
+pub fn rename_cards(text: &str, renames: &[(String, String)]) -> Option<String> {
+    change_cards(text, &|card| renames.iter().find(|(from, _)| from == card).map(|(_, to)| Some(to.clone())))
+}
+
 /// `text` without the card `card` (out of the recipe's lists and the
 /// generated print); `None` if it doesn't name it.
 pub fn remove_card(text: &str, card: &str) -> Option<String> {
     change_cards(text, &|name| (name == card).then_some(None))
+}
+
+/// `text` (a booster file) with the run `from` named `to` everywhere: its
+/// `[sources]`, `lands_run`, `proxy_run` and the runs it was collated from.
+/// A file that was up to date stays so (its recipe hash follows). `None`
+/// if it doesn't name `from`.
+pub fn rename_run(text: &str, from: &str, to: &str) -> Option<String> {
+    let (run, _) = Run::parse(text).ok()?;
+    let mut doc = parse_doc(text).ok()?;
+    doc.remove("generated");
+    let mut changed = false;
+    let mut rename = |value: &mut Value| {
+        if value.as_str() == Some(from) {
+            let decor = value.decor().clone();
+            *value = Value::from(to);
+            *value.decor_mut() = decor;
+            changed = true;
+        }
+    };
+    if let Some(sources) = doc.get_mut("sources").and_then(Item::as_table_like_mut) {
+        for (_, item) in sources.iter_mut() {
+            match item.as_value_mut() {
+                Some(Value::Array(runs)) => runs.iter_mut().for_each(&mut rename),
+                Some(value) => rename(value),
+                None => {}
+            }
+        }
+    }
+    if let Some(extras) = doc.get_mut("extras").and_then(Item::as_table_like_mut) {
+        for key in ["lands_run", "proxy_run"] {
+            if let Some(value) = extras.get_mut(key).and_then(Item::as_value_mut) {
+                rename(value);
+            }
+        }
+    }
+    let mut generated = run.generated;
+    if let Some(generated) = &mut generated {
+        for (name, _) in generated.runs.iter_mut().filter(|(name, _)| name == from) {
+            *name = to.to_string();
+            changed = true;
+        }
+        if super::parse::recipe_hash(text).as_deref() == Some(generated.recipe.as_str()) {
+            generated.recipe = super::parse::hash_doc(&doc);
+        }
+    }
+    changed.then(|| with_generated(doc, generated.as_ref()))
 }

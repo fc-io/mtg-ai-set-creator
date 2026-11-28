@@ -528,26 +528,35 @@ fn changed(context: &AgentContext, edits: &Edits, path: PathBuf, text: String) -
 }
 
 /// The file in the card folder `filename` names (`x`, `x.toml` and
-/// `card/x.toml` are all `x.toml`). Only plain names (or `card/<name>`, or
-/// the older `cards/<name>`) are allowed, so an answer can't write
-/// elsewhere.
+/// `card/x.toml` are all `x.toml`; `red/x.toml` is in the subfolder
+/// `red/`). Only paths inside the card folder are allowed (no `..`, no
+/// hidden parts), so an answer can't write elsewhere.
 fn card_file_name(filename: &str) -> anyhow::Result<String> {
     let name = filename.trim();
     let name = folders::strip_cards_dir(name).unwrap_or(name);
-    if name.is_empty() || name.contains(['/', '\\']) || name.starts_with('.') {
+    if name.is_empty() || name.contains('\\') || name.split('/').any(|part| part.is_empty() || part.starts_with('.')) {
         bail!("“{filename}” isn't a card file name");
     }
     Ok(if name.ends_with(".toml") { name.to_string() } else { format!("{name}.toml") })
 }
 
 /// The existing card file named `filename` in the card folder
-/// ([`card_file_name`]).
+/// ([`card_file_name`]), or, for a plain name, the one card in a subfolder
+/// with that name ([`card::card_ids`]).
 fn card_path(context: &AgentContext, filename: &str) -> anyhow::Result<PathBuf> {
-    let path = folders::cards_dir(&context.root).join(card_file_name(filename)?);
-    if !path.exists() {
-        bail!("There is no card file {filename}");
+    let file = card_file_name(filename)?;
+    let path = folders::cards_dir(&context.root).join(&file);
+    if path.exists() {
+        return Ok(path);
     }
-    Ok(path)
+    match card::card_ids::lookup(&card::card_ids::ids(&context.root), &file) {
+        card::card_ids::Lookup::Found(card) => Ok(card.path.clone()),
+        card::card_ids::Lookup::Ambiguous(cards) => {
+            let paths: Vec<String> = cards.iter().map(|card| format!("{}.toml", card.rel)).collect();
+            bail!("{filename} is ambiguous: write {}", paths.join(" or "))
+        }
+        card::card_ids::Lookup::Missing => bail!("There is no card file {filename}"),
+    }
 }
 
 /// A card file's text: as an earlier action of the reply left it, else

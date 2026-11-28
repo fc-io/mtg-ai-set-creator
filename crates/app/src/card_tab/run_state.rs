@@ -39,7 +39,7 @@ impl RunState {
     /// hundred cards), so the tab does it in the background.
     pub fn read(path: &Path, text: &str) -> Result<RunState, String> {
         let root = print_run::root_of(path);
-        let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        let stem = print_run::stem_of(path);
         let (run, problems) = Run::parse(text)?;
         let art = ArtFolders::new(&root);
         let cards = print_run::generate::set_cards_in(&art);

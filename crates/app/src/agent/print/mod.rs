@@ -83,8 +83,8 @@ pub fn parse_action(desk: &mut Desk, kind: &str, action: &Value) -> anyhow::Resu
     };
     if let Outcome::Change(change) = &outcome {
         for (path, text) in &change.writes {
-            let (Some(folder), Some(stem)) = (print_run::folder_of(path), path.file_stem()) else { continue };
-            desk.write(folder, &stem.to_string_lossy(), text.clone());
+            let Some(folder) = print_run::folder_of(path) else { continue };
+            desk.write(folder, &print_run::stem_of(path), text.clone());
         }
     }
     Ok(outcome)

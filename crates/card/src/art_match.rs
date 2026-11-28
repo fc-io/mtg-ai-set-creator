@@ -3,8 +3,9 @@
 //! of any kind, then digits: `Serra Angel – 2`, `serra_angel-2`) is split
 //! off, `_` counts as a space, everything but ASCII letters and spaces is
 //! dropped, spaces are collapsed and trimmed, and case is ignored
-//! ([`art_key`], [`name_key`]). Every image directly in `card art/` whose key is
-//! a card's name key is a version of that card's art ([`ArtIndex`]).
+//! ([`art_key`], [`name_key`]). Every image in `card art/`, or in a
+//! subfolder of it at any depth, whose key is a card's name key is a
+//! version of that card's art ([`ArtIndex`]).
 //! Rules and decisions: `docs/card-format.md`, "Art versions".
 
 use std::collections::HashMap;
@@ -126,21 +127,28 @@ pub fn has_art_extension(path: &Path) -> bool {
 }
 
 impl ArtIndex {
-    /// Reads the set's art folder (`root/card art/`, or `root/art/`).
+    /// Reads the set's art folder (`root/card art/`, or `root/art/`), its
+    /// subfolders at any depth too: art in `card art/red/` matches as well.
     pub fn scan(root: &Path) -> ArtIndex {
-        Self::scan_folder(root, art_dir_name(root))
+        let folder = art_dir_name(root);
+        Self::from_files(root, folder, crate::folders::files_under(&root.join(folder)))
     }
 
-    /// Reads `root/folder/` (`folder` relative, `""` for the project's).
+    /// Reads `root/folder/` (`folder` relative, `""` for the project's),
+    /// without its subfolders.
     pub fn scan_folder(root: &Path, folder: &str) -> ArtIndex {
-        #[cfg(test)]
-        SCANS.with(|scans| scans.set(scans.get() + 1));
         let Ok(entries) = std::fs::read_dir(root.join(folder)) else {
             return ArtIndex::default();
         };
-        let mut files: Vec<ArtFile> = entries
-            .filter_map(Result::ok)
-            .map(|entry| entry.path())
+        Self::from_files(root, folder, entries.filter_map(Result::ok).map(|entry| entry.path()).collect())
+    }
+
+    fn from_files(root: &Path, folder: &str, paths: Vec<PathBuf>) -> ArtIndex {
+        #[cfg(test)]
+        SCANS.with(|scans| scans.set(scans.get() + 1));
+        let base = root.join(folder);
+        let mut files: Vec<ArtFile> = paths
+            .into_iter()
             .filter(|path| has_art_extension(path) && path.is_file())
             .filter_map(|path| {
                 let file = path.file_name()?.to_str()?;
@@ -148,7 +156,8 @@ impl ArtIndex {
                     return None;
                 }
                 let (key, number) = art_key(path.file_stem()?.to_str()?);
-                let path = if folder.is_empty() { file.to_string() } else { format!("{folder}/{file}") };
+                let rel = path.strip_prefix(&base).ok()?.to_string_lossy().replace('\\', "/");
+                let path = if folder.is_empty() { rel } else { format!("{folder}/{rel}") };
                 Some(ArtFile { key, number, path })
             })
             .filter(|file| !file.key.is_empty())
@@ -157,12 +166,13 @@ impl ArtIndex {
         ArtIndex { files }
     }
 
-    /// The index of the set's art folder, read again only when the folder changed
-    /// (its modification time): cheap enough to call on every render.
+    /// The index of the set's art folder, read again only when the folder
+    /// or one of its subfolders changed (their modification times,
+    /// [`crate::folders::tree_stamp`]): cheap enough to call on every render.
     pub fn cached(root: &Path) -> Arc<ArtIndex> {
         static CACHE: OnceLock<Mutex<HashMap<PathBuf, (SystemTime, Arc<ArtIndex>)>>> = OnceLock::new();
         let dir = art_dir(root);
-        let Some(modified) = std::fs::metadata(&dir).and_then(|meta| meta.modified()).ok() else {
+        let Some(modified) = crate::folders::tree_stamp(&dir) else {
             return Arc::new(ArtIndex::default());
         };
         let cache = CACHE.get_or_init(Default::default);
@@ -239,10 +249,11 @@ impl ArtFolders {
     }
 
     /// `root/folder/` ([`ArtIndex::scan_folder`]), read the first time;
-    /// the set's art folder is [`Self::names`]'s index, which is kept
-    /// between passes while the folder doesn't change.
+    /// the set's art folder (and any subfolder of it) is [`Self::names`]'s
+    /// index, which is kept between passes while the folder doesn't change.
     pub fn folder(&self, folder: &str) -> Arc<ArtIndex> {
-        if folder == art_dir_name(&self.root) {
+        let art = art_dir_name(&self.root);
+        if folder == art || folder.strip_prefix(art).is_some_and(|rest| rest.starts_with('/')) {
             return self.names.get_or_init(|| ArtIndex::cached(&self.root)).clone();
         }
         if let Some(index) = self.folders.lock().unwrap().get(folder) {

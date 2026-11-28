@@ -41,7 +41,7 @@ pub fn read_sources(root: &Path) -> Vec<SourceSummary> {
     let mut files: Vec<SourceSummary> = print_run::all_paths(root)
         .into_iter()
         .filter_map(|path| {
-            let stem = path.file_stem()?.to_string_lossy().into_owned();
+            let stem = print_run::stem_of(&path);
             let text = std::fs::read_to_string(&path).ok()?;
             let (run, problems) = Run::parse(&text).ok()?;
             // Pages as the PDF prints them, double-faced cards' backs and all.

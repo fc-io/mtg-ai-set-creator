@@ -261,13 +261,16 @@ impl SetOverview {
         for path in paths {
             // Art matches cards by name: an image added, renamed or removed
             // can change any card's art lints.
-            if path.parent() == Some(art_dir.as_path()) && card::art_versions::is_image(path) {
+            if path.starts_with(&art_dir) && (card::art_versions::is_image(path) || path.extension().is_none()) {
                 self.load(Load::All, cx);
                 return;
             }
             if files::is_card_file(path) {
                 changed.push(path.clone());
-            } else if *path == cards_dir || *path == root || cards_dir.starts_with(path) {
+            } else if *path == root
+                || cards_dir.starts_with(path)
+                || (path.starts_with(&cards_dir) && path.extension().is_none())
+            {
                 self.load(Load::All, cx);
                 return;
             }

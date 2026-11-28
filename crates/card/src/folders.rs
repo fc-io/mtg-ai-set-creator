@@ -46,6 +46,112 @@ pub fn art_dir(root: &Path) -> PathBuf {
     root.join(art_dir_name(root))
 }
 
+/// How deep the content folders' subfolders are read.
+const MAX_DEPTH: usize = 16;
+
+/// Whether a file or folder name is hidden (starts with a dot).
+fn hidden(name: &OsStr) -> bool {
+    name.to_string_lossy().starts_with('.')
+}
+
+/// Every file under `dir`, in subfolders at any depth too, leaving out
+/// hidden files and folders; sorted by path. Every content folder (`card/`,
+/// `card art/`, `print runs/`, …) is read this way.
+pub fn files_under(dir: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    walk(dir, 0, &mut out, false);
+    out.sort();
+    out
+}
+
+/// The folders under `dir` at any depth (not `dir`), hidden ones left out,
+/// sorted by path.
+pub fn dirs_under(dir: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    walk(dir, 0, &mut out, true);
+    out.sort();
+    out
+}
+
+fn walk(dir: &Path, depth: usize, out: &mut Vec<PathBuf>, dirs: bool) {
+    if depth > MAX_DEPTH {
+        return;
+    }
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        if hidden(&entry.file_name()) {
+            continue;
+        }
+        let path = entry.path();
+        if path.is_dir() {
+            if dirs {
+                out.push(path.clone());
+            }
+            walk(&path, depth + 1, out, dirs);
+        } else if !dirs {
+            out.push(path);
+        }
+    }
+}
+
+/// The latest modification time of `dir` and its subfolders: changes when a
+/// file is added, removed or renamed anywhere under it. `None` if `dir`
+/// isn't there.
+pub fn tree_stamp(dir: &Path) -> Option<std::time::SystemTime> {
+    let modified = |dir: &Path| std::fs::metadata(dir).and_then(|meta| meta.modified()).ok();
+    let mut stamp = modified(dir)?;
+    for sub in dirs_under(dir) {
+        if let Some(time) = modified(&sub) {
+            stamp = stamp.max(time);
+        }
+    }
+    Some(stamp)
+}
+
+/// `path` relative to `dir`, `/`-separated and without its extension:
+/// `card/red/bolt.toml` in `card/` is `red/bolt`.
+pub fn rel_id(dir: &Path, path: &Path) -> Option<String> {
+    let rel = path.strip_prefix(dir).ok()?.with_extension("");
+    let parts: Vec<String> = rel.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
+    (!parts.is_empty()).then(|| parts.join("/"))
+}
+
+/// The folder of a set's content folder that `path` is in, at any depth
+/// below it: the nearest ancestor whose name `is_dir` accepts, with no
+/// hidden folder between it and `path`, that isn't itself inside another
+/// content folder or the set's hidden `.mtg/`. Works on relative paths
+/// (`card/red/bolt.toml`) as well, without looking at the disk; for an
+/// absolute path a folder between with a `set.toml` (the set's root) stops
+/// the search, so a set kept in a folder called `card` isn't all cards.
+pub fn content_ancestor(path: &Path, is_dir: impl Fn(&OsStr) -> bool) -> Option<&Path> {
+    let mut between_hidden = false;
+    for (depth, dir) in path.ancestors().skip(1).enumerate() {
+        let name = dir.file_name()?;
+        if depth > MAX_DEPTH {
+            return None;
+        }
+        if dir.is_absolute() && dir.join(crate::project::SET_FILE).is_file() {
+            return None;
+        }
+        if is_dir(name) && !between_hidden {
+            let parent = dir.parent().and_then(Path::file_name);
+            let nested = parent.is_some_and(is_content_dir_name);
+            let in_app_dir = dir.ancestors().any(|a| a.file_name().is_some_and(|n| n == crate::history::APP_DIR));
+            if !nested && !in_app_dir {
+                return Some(dir);
+            }
+        }
+        between_hidden |= hidden(name);
+    }
+    None
+}
+
+/// Whether `name` is one of a set's content folders' names.
+fn is_content_dir_name(name: &OsStr) -> bool {
+    is_cards_dir_name(name)
+        || is_art_dir_name(name)
+        || [LORE_DIR, ART_STYLES_DIR, "print runs", "boosters", "template"].iter().any(|dir| name == *dir)
+}
+
 /// `<root>/lore`.
 pub fn lore_dir(root: &Path) -> PathBuf {
     root.join(LORE_DIR)

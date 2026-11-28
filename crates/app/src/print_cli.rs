@@ -84,7 +84,7 @@ fn try_run(args: &[String]) -> anyhow::Result<()> {
     let root = PathBuf::from(positional.first().ok_or_else(|| anyhow::anyhow!("usage: mtg-ai-set-creator {USAGE}"))?);
     let file = pick_file(&root, positional.get(1).map(String::as_str))?;
     let shown = file.strip_prefix(&root).unwrap_or(&file).display().to_string();
-    let stem = file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let stem = card::print_run::stem_of(&file);
     let text = std::fs::read_to_string(&file)?;
     let (run, problems) = Run::parse(&text).map_err(|err| anyhow::anyhow!("{shown}: {err}"))?;
     let command = if run.recipe.kind.boosters() { "boosters" } else { "runs" };

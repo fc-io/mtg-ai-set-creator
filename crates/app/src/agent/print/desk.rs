@@ -51,7 +51,7 @@ impl Desk {
             if print_run::folder_of(path) != Some(folder) {
                 continue;
             }
-            let Some(stem) = path.file_stem().map(|s| s.to_string_lossy().into_owned()) else { continue };
+            let stem = print_run::stem_of(path);
             match text {
                 Some(_) if !stems.contains(&stem) => stems.push(stem),
                 None => stems.retain(|s| *s != stem),

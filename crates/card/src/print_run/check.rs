@@ -26,6 +26,10 @@ pub enum Warning {
     /// Generated cards with no card file (or one that doesn't read):
     /// skipped when printing.
     Missing(Vec<String>),
+    /// Generated cards named by a file name that several card files in
+    /// subfolders share: each name with the ids to write instead
+    /// ([`crate::card_ids`]). Skipped when printing, as missing ones.
+    Ambiguous(Vec<(String, Vec<String>)>),
     /// Boosters with fewer cards than their slots: label, cards, slots.
     Short(Vec<(String, u32, u32)>),
     /// A run the boosters were collated from changed since: its stem and name.
@@ -47,7 +51,14 @@ impl Warning {
     /// Whether `check` fails on it, and `print` refuses (out of date and
     /// changed runs unless `--stale-ok`).
     pub fn blocks(&self) -> bool {
-        matches!(self, Warning::NotGenerated | Warning::OutOfDate | Warning::Missing(_) | Warning::RunChanged { .. })
+        matches!(
+            self,
+            Warning::NotGenerated
+                | Warning::OutOfDate
+                | Warning::Missing(_)
+                | Warning::Ambiguous(_)
+                | Warning::RunChanged { .. }
+        )
     }
 
     /// Whether it says the boosters should be regenerated.
@@ -78,6 +89,16 @@ impl fmt::Display for Warning {
                 plural(cards.len(), "card", "cards"),
                 cards.join(", ")
             ),
+            Warning::Ambiguous(cards) => {
+                let list: Vec<String> =
+                    cards.iter().map(|(name, ids)| format!("{name} (write {})", ids.join(" or "))).collect();
+                write!(
+                    f,
+                    "Ambiguous: {} that several card files share, skipped when printing: {}",
+                    plural(cards.len(), "name", "names"),
+                    list.join(", ")
+                )
+            }
             Warning::Short(boosters) => {
                 let list: Vec<String> =
                     boosters.iter().map(|(label, have, want)| format!("{label} ({have} of {want})")).collect();
@@ -156,8 +177,24 @@ pub fn check(run: &Run, problems: &[Problem], cards: &[SetCard], runs: &[Result<
     let used: HashSet<&str> = generated.groups.iter().flat_map(|g| g.cards.iter().map(|l| l.card.as_str())).collect();
     let mut missing: Vec<String> = used.iter().filter(|c| !names.contains(*c)).map(|c| c.to_string()).collect();
     missing.sort();
+    let mut ambiguous = Vec::new();
+    missing.retain(|name| {
+        let ids: Vec<String> = cards
+            .iter()
+            .filter(|c| c.name.contains('/') && crate::card_ids::stem(&c.name) == name)
+            .map(|c| c.name.clone())
+            .collect();
+        let unique = ids.len() <= 1;
+        if !unique {
+            ambiguous.push((name.clone(), ids));
+        }
+        unique
+    });
     if !missing.is_empty() {
         first.push(Warning::Missing(missing));
+    }
+    if !ambiguous.is_empty() {
+        first.push(Warning::Ambiguous(ambiguous));
     }
     if recipe.kind.boosters() {
         let want = boosters::slots_for(recipe.kind, &recipe.booster).len() as u32;

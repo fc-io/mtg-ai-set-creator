@@ -160,7 +160,7 @@ impl Index {
                     }
                     Scope::Cards
                 } else if path.starts_with(&art_dir) {
-                    if path.parent() == Some(art_dir.as_path()) && art_match::has_art_extension(path) {
+                    if art_match::has_art_extension(path) {
                         let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
                         let (key, _) = art_match::art_key(&stem);
                         for card in by_key.get(&key).into_iter().flatten() {

@@ -180,7 +180,9 @@ impl CardTab {
                     )
                     .into_any_element(),
                 Warning::Short(_) => line(format!("⚠ {warning}"), warning_color()).into_any_element(),
-                Warning::Problem(_) => line(format!("⚠ {warning}"), colors.error).into_any_element(),
+                Warning::Problem(_) | Warning::Ambiguous(_) => {
+                    line(format!("⚠ {warning}"), colors.error).into_any_element()
+                }
             };
             lines.push(el);
         }

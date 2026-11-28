@@ -61,6 +61,7 @@ fn try_run(args: &[String]) -> anyhow::Result<()> {
     let root = PathBuf::from(root);
     let path = Some(PathBuf::from(card_file))
         .filter(|path| path.is_file())
+        .or_else(|| card::card_ids::card_path(&root, card_file))
         .unwrap_or_else(|| card::folders::cards_dir(&root).join(card_file));
     let whole = Card::from_toml(&std::fs::read_to_string(&path)?)?;
     let card = whole.face(face).ok_or_else(|| anyhow::anyhow!("{} has {} faces", whole.name, whole.face_count()))?;

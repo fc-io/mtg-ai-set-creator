@@ -19,6 +19,7 @@ pub mod art_styles;
 pub mod art_versions;
 mod card;
 pub mod card_bundle;
+pub mod card_ids;
 pub mod card_parts;
 pub mod cockatrice;
 pub mod deleted;
@@ -37,6 +38,7 @@ pub mod lore;
 pub mod mana;
 pub mod markdown;
 pub mod missing;
+pub mod moves;
 pub mod numbering;
 pub mod platform;
 pub mod presets;
@@ -52,3 +54,6 @@ pub mod watch;
 pub use card::{Border, Card, Frame, Rarity};
 pub use faces::{CardLayout, Face, MeldHalf, SplitKind};
 pub use project::SetMeta;
+
+#[cfg(test)]
+mod subfolders_tests;

@@ -224,7 +224,7 @@ impl CardTab {
                         window,
                         cx,
                     );
-                    let path = card::folders::cards_dir(&root).join(format!("{}.toml", plan_card.name));
+                    let path = plan_card.path.clone();
                     let name: SharedString = plan_card.card.name.clone().into();
                     let this = this.clone();
                     let menu_state = (ix, this.clone());

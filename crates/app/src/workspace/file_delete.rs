@@ -21,10 +21,10 @@ pub(super) fn can_delete(root: &Path, path: &Path) -> bool {
     path.is_file() && path != root.join(files::SET_FILE)
 }
 
-/// Whether `path` is an image directly in the art folder or
-/// `template/cards/`, which the tree can also rename.
+/// Whether `path` is an image in the art folder or `template/cards/` (or
+/// a subfolder of either), which the tree can also rename.
 pub(super) fn is_art_or_part(root: &Path, path: &Path) -> bool {
-    let in_folder = |folder: &Path| path.parent() == Some(folder);
+    let in_folder = |folder: &Path| path.starts_with(folder);
     (in_folder(&card::folders::art_dir(root)) && art_match::has_art_extension(path))
         || (in_folder(&root.join(card_parts::PARTS_DIR)) && card_parts::has_part_extension(path))
 }

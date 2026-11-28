@@ -32,8 +32,11 @@ pub use split::{Part, parts, write_parts};
 /// One different card printed.
 #[derive(Clone, Debug)]
 pub struct PlanCard {
-    /// Its file name in `card/` without `.toml`.
+    /// Its id ([`card::card_ids`]): its file name in `card/` without
+    /// `.toml`, or its path there when several files share the name.
     pub name: String,
+    /// Its card file.
+    pub path: PathBuf,
     pub card: Card,
     /// Each side's art versions printed, in order ([`places::side_arts`]):
     /// `arts[0]` the front's, then a double-faced card's back's. Empty
@@ -60,7 +63,8 @@ impl PlanCard {
                 art_versions::printed_art_of(art, &face, &versions[side])
             })
             .collect();
-        PlanCard { name: name.to_string(), card, arts, versions }
+        let path = card::folders::cards_dir(art.root()).join(format!("{name}.toml"));
+        PlanCard { name: name.to_string(), path, card, arts, versions }
     }
 
     /// The art of side `side` for version `number` if it's on disk, else
@@ -328,7 +332,7 @@ pub fn plan_text_with(
     settings: Option<PrintSettings>,
 ) -> anyhow::Result<Plan> {
     let root = art.root();
-    let stem = file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let stem = print_run::stem_of(file);
     let shown = file.strip_prefix(root).unwrap_or(file).display().to_string();
     let (run, problems) = Run::parse(text).map_err(|err| anyhow::anyhow!("{shown}: {err}"))?;
     let set = project::load_set(root)?;
@@ -336,19 +340,23 @@ pub fn plan_text_with(
     let runs = runs_of(root, &run, set_cards);
     let mut warnings: Vec<String> = print_run::check(&run, &problems, set_cards, &runs)
         .into_iter()
-        .filter(|w| !matches!(w, print_run::Warning::Missing(_)))
+        .filter(|w| !matches!(w, print_run::Warning::Missing(_) | print_run::Warning::Ambiguous(_)))
         .map(|w| w.to_string())
         .collect();
     let mut skipped = Vec::new();
     let mut cards: Vec<PlanCard> = Vec::new();
     let mut index: HashMap<String, Option<usize>> = HashMap::new();
+    let ids = card::card_ids::ids(root);
     let mut copies = Vec::new();
     let mut groups = Vec::new();
     for (g, group) in run.generated.iter().flat_map(|generated| generated.groups.iter()).enumerate() {
         groups.push(group.label.clone());
         for (l, line) in group.cards.iter().enumerate() {
             let card = *index.entry(line.card.clone()).or_insert_with(|| {
-                let path = card::folders::cards_dir(root).join(format!("{}.toml", line.card));
+                let path = match card::card_ids::lookup(&ids, &line.card) {
+                    card::card_ids::Lookup::Found(id) => id.path.clone(),
+                    _ => card::folders::cards_dir(root).join(format!("{}.toml", line.card)),
+                };
                 match std::fs::read_to_string(&path) {
                     Err(_) => {
                         skipped.push(format!(
@@ -361,7 +369,7 @@ pub fn plan_text_with(
                     }
                     Ok(text) => match Card::from_toml(&text) {
                         Ok(card) => {
-                            cards.push(PlanCard::read_in(art, &line.card, card));
+                            cards.push(PlanCard { path: path.clone(), ..PlanCard::read_in(art, &line.card, card) });
                             Some(cards.len() - 1)
                         }
                         Err(err) => {
@@ -399,7 +407,8 @@ pub fn plan_text_with(
         set,
         settings,
         title: run.title(&stem),
-        stem: if boosters { stem.clone() } else { format!("run-{stem}") },
+        // A PDF name: `events/draft` prints as `events-draft`.
+        stem: if boosters { stem.replace('/', "-") } else { format!("run-{}", stem.replace('/', "-")) },
         cards,
         copies,
         groups,

@@ -1,9 +1,11 @@
-//! Versions of a card's art. Every image directly in `card art/` whose name
-//! matches the card's name is a version of its art ([`crate::art_match`]):
+//! Versions of a card's art. Every image in `card art/` (or a subfolder of
+//! it, any depth) whose name matches the card's name is a version of its art ([`crate::art_match`]):
 //! `card art/serra_angel.png` and `card art/Serra Angel.png` are version 1,
 //! `card art/Serra Angel – 2.png` version 2, in any image format. The card's
 //! `art` names the version shown (else version 1, the lowest), and
 //! `printed_art` the versions printed ([`printed_art`], [`art_for_copy`]).
+//! Versions may be spread over subfolders; a new version goes beside the
+//! lowest one ([`version_base`]).
 //!
 //! A card whose `art` names a file that doesn't match its name keeps the
 //! older rule: its versions are the files beside that one with the same
@@ -208,7 +210,7 @@ pub fn version_base(root: &Path, card: &Card) -> String {
     let matched = matched_versions(&ArtIndex::cached(root), card);
     if let Some(art) = explicit_art(card)
         && !art_matches_name(card, &matched)
-        && strip_art_dir(art).is_some_and(|file| !file.contains('/'))
+        && strip_art_dir(art).is_some()
         && !art.contains("..")
     {
         return numbered_path(art, 1, "png");

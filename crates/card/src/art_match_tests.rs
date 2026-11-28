@@ -98,6 +98,8 @@ fn indexes_the_art_folder() {
             (1, "art/serra_angel-1.webp"),
             (2, "art/Serra Angel – 2.png"),
             (3, "art/Serra Angel—3.JPG"),
+            // Subfolders count too.
+            (6, "art/old/serra_angel-6.png"),
             (10, "art/SERRA ANGEL - 10.jpeg"),
         ]
     );
@@ -105,7 +107,7 @@ fn indexes_the_art_folder() {
     assert_eq!(index.versions("jace the mind sculptor").len(), 1);
     assert!(index.versions("").is_empty());
     assert!(index.versions("shivan dragon").is_empty());
-    assert_eq!(index.files.len(), 6);
+    assert_eq!(index.files.len(), 7);
     assert!(ArtIndex::scan(&dir.path().join("nowhere")).files.is_empty());
 }
 
