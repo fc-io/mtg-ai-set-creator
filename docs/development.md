@@ -906,6 +906,9 @@ and `/usr/bin/time`, the app driven offscreen with the `frames:` and
 | `warm` of the 90-card set when it opens | 4.0 s | 0.6 s |
 | a card opened while `warm` runs: preview shown after | 710 ms | 73 ms |
 | a keyword's Preview (2 examples, 24 cards using it): all shown after | 900 ms | 160 ms |
+| the same in a debug build: the examples / all shown after | 3.9 s / 10.3 s | 2.4 s / 2.8 s |
+| a card opened while `warm` runs, debug build | 10.3 s | 1.7 s |
+| `warm` of the 90-card set, debug build | 50 s | 11.6 s |
 
 Every exported image and PDF was byte-for-byte the same as before.
 Before, `card_render` held one lock on its fonts for a whole card, so
