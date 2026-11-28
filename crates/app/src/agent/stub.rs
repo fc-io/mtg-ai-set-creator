@@ -178,11 +178,11 @@ fn test_cards(context: &AgentContext, from: usize, to: usize) -> AgentReply {
         let (color, _) = COLORS[i % COLORS.len()];
         let sentence = format!("create a {color} creature named Test Card {i}, {}/{}", 1 + i % 4, 1 + i % 3);
         for action in create(context, &sentence).actions {
-            if let AgentAction::CreateCard { mut card, art } = action {
+            if let AgentAction::CreateCard { mut card, art, folder } = action {
                 // By its number in the request: a later round's cards follow
                 // the earlier ones', which wait for review, not on disk.
                 card.collector_number = Some(format!("{:03}", context.cards.len() + i));
-                reply.actions.push(AgentAction::CreateCard { card, art });
+                reply.actions.push(AgentAction::CreateCard { card, art, folder });
             }
         }
     }
@@ -402,7 +402,11 @@ fn create(context: &AgentContext, message: &str) -> AgentReply {
         card.type_line.clone().unwrap_or_default(),
         card.mana_cost.clone().unwrap_or_else(|| "no cost".into()),
     );
-    AgentReply { text: summary, actions: vec![AgentAction::CreateCard { card, art }], ..Default::default() }
+    AgentReply {
+        text: summary,
+        actions: vec![AgentAction::CreateCard { card, art, folder: String::new() }],
+        ..Default::default()
+    }
 }
 
 fn list(context: &AgentContext) -> AgentReply {
@@ -688,7 +692,7 @@ mod tests {
     fn creates_a_card_from_a_sentence() {
         let dir = tempfile::tempdir().unwrap();
         let reply = answer(&context(dir.path()), "Create a red creature named ember hound with haste, 3/2");
-        let [AgentAction::CreateCard { card, art }] = reply.actions.as_slice() else {
+        let [AgentAction::CreateCard { card, art, .. }] = reply.actions.as_slice() else {
             panic!("{reply:?}");
         };
         assert!(art.is_empty());
@@ -701,7 +705,7 @@ mod tests {
         assert_eq!(card.art.as_deref(), Some("card art/ember_hound.png"));
         // "… with art" asks for a version of its art too.
         let reply = answer(&context(dir.path()), "Create a blue creature named Sky Kite with flying and art");
-        let [AgentAction::CreateCard { card, art }] = reply.actions.as_slice() else {
+        let [AgentAction::CreateCard { card, art, .. }] = reply.actions.as_slice() else {
             panic!("{reply:?}");
         };
         assert_eq!((card.name.as_str(), art.as_slice()), ("Sky Kite", &[1][..]));

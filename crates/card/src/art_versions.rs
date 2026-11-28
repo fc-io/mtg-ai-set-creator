@@ -5,7 +5,9 @@
 //! `art` names the version shown (else version 1, the lowest), and
 //! `printed_art` the versions printed ([`printed_art`], [`art_for_copy`]).
 //! Versions may be spread over subfolders; a new version goes beside the
-//! lowest one ([`version_base`]).
+//! lowest one ([`version_base`]), and a card in `card/red/` without art
+//! gets its first in `card art/red/` when that folder exists
+//! ([`version_base_at`]).
 //!
 //! A card whose `art` names a file that doesn't match its name keeps the
 //! older rule: its versions are the files beside that one with the same
@@ -207,6 +209,15 @@ pub fn highest_version(root: &Path, art: &str) -> u32 {
 ///   Parun` is `card art/NivMizzet Parun.png`, since `niv_mizzet_parun` keys
 ///   as `niv mizzet parun`, not `nivmizzet parun`.
 pub fn version_base(root: &Path, card: &Card) -> String {
+    version_base_at(root, card, None)
+}
+
+/// [`version_base`] for the card in the file `file`: a card in a
+/// subfolder of the card folder (`card/red/bolt.toml`) without art yet gets
+/// its new art in the same subfolder of the art folder (`card art/red/`)
+/// when that folder exists. Art it has already decides, as in
+/// [`version_base`].
+pub fn version_base_at(root: &Path, card: &Card, file: Option<&Path>) -> String {
     let matched = matched_versions(&ArtIndex::cached(root), card);
     if let Some(art) = explicit_art(card)
         && !art_matches_name(card, &matched)
@@ -225,17 +236,33 @@ pub fn version_base(root: &Path, card: &Card) -> String {
     } else {
         art_match::clean_name(split_version(&card.name).0)
     };
-    format!("{}/{base}.png", art_dir_name(root))
+    let folder = match file.and_then(|file| card_subfolder(root, file)) {
+        Some(sub) if root.join(art_dir_name(root)).join(&sub).is_dir() => format!("{}/{sub}", art_dir_name(root)),
+        _ => art_dir_name(root).to_string(),
+    };
+    format!("{folder}/{base}.png")
+}
+
+/// The subfolder of the card folder the card file `file` is in (`red`,
+/// `red/goblins`), if any.
+pub fn card_subfolder(root: &Path, file: &Path) -> Option<String> {
+    let rel = file.strip_prefix(root).ok()?.to_string_lossy().replace('\\', "/");
+    let inside = crate::folders::strip_cards_dir(&rel)?;
+    let (sub, _) = inside.rsplit_once('/')?;
+    (!sub.is_empty() && !sub.split('/').any(|part| part.is_empty() || part.starts_with('.') || part == ".."))
+        .then(|| sub.to_string())
 }
 
 /// The highest version number among the card's versions (1 if none).
 pub fn highest_card_version(root: &Path, card: &Card) -> u32 {
-    let versions = card_versions(root, card);
-    let base = version_base(root, card);
-    versions
+    highest_version_from(root, card, &version_base(root, card))
+}
+
+fn highest_version_from(root: &Path, card: &Card, base: &str) -> u32 {
+    card_versions(root, card)
         .iter()
         .map(|version| version.number)
-        .chain(art_versions(root, &base).iter().map(|version| version.number))
+        .chain(art_versions(root, base).iter().map(|version| version.number))
         .max()
         .unwrap_or(1)
 }
@@ -243,24 +270,45 @@ pub fn highest_card_version(root: &Path, card: &Card) -> u32 {
 /// The number a new version of the card's art gets: 1 when it has none
 /// (so it is the card's art by name), else the one after the highest.
 pub fn next_card_version(root: &Path, card: &Card) -> u32 {
-    let base = version_base(root, card);
+    next_card_version_at(root, card, None)
+}
+
+/// [`next_card_version`] for the card in `file` ([`version_base_at`]).
+pub fn next_card_version_at(root: &Path, card: &Card, file: Option<&Path>) -> u32 {
+    let base = version_base_at(root, card, file);
     if card_versions(root, card).is_empty() && art_versions(root, &base).is_empty() {
         1
     } else {
-        highest_card_version(root, card) + 1
+        highest_version_from(root, card, &base) + 1
     }
 }
 
 /// Where version `number` of the card's art goes ([`version_base`]).
 pub fn card_version_path(root: &Path, card: &Card, number: u32) -> String {
-    numbered_path(&version_base(root, card), number, "png")
+    card_version_path_at(root, card, number, None)
+}
+
+/// [`card_version_path`] for the card in `file` ([`version_base_at`]).
+pub fn card_version_path_at(root: &Path, card: &Card, number: u32, file: Option<&Path>) -> String {
+    numbered_path(&version_base_at(root, card, file), number, "png")
 }
 
 /// Where version `number` of the card's art goes as a copy of the image
 /// `source` ([`card_version_path`]), in `source`'s real format whatever
 /// its extension says: a copy of a JPEG is `-N.jpg`. A PNG without one.
 pub fn copy_version_path(root: &Path, card: &Card, number: u32, source: Option<&Path>) -> String {
-    let path = card_version_path(root, card, number);
+    copy_version_path_at(root, card, number, source, None)
+}
+
+/// [`copy_version_path`] for the card in `file` ([`version_base_at`]).
+pub fn copy_version_path_at(
+    root: &Path,
+    card: &Card,
+    number: u32,
+    source: Option<&Path>,
+    file: Option<&Path>,
+) -> String {
+    let path = card_version_path_at(root, card, number, file);
     match source.and_then(crate::image_file::real_file_extension) {
         Some(ext) => crate::image_file::with_extension(&path, ext),
         None => path,

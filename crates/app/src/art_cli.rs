@@ -85,8 +85,8 @@ fn try_run(args: &[String]) -> anyhow::Result<()> {
     }
     let started = Instant::now();
     let images = futures::executor::block_on(backend.generate(request))?;
-    let base = crate::art::version_base(&root, &card);
-    let first = art_versions::next_card_version(&root, &card);
+    let base = art_versions::version_base_at(&root, &card, Some(&path));
+    let first = art_versions::next_card_version_at(&root, &card, Some(&path));
     for (number, image) in (first..).zip(&images) {
         let target = write_art(&root, &art_versions::numbered_path(&base, number, "png"), &image.bytes)?;
         println!("{target}");
@@ -190,7 +190,8 @@ fn read_face(path: &Path, face: usize) -> anyhow::Result<Card> {
 fn adopt(root: &Path, path: &Path, face: usize, bytes: &[u8]) -> anyhow::Result<String> {
     let text = std::fs::read_to_string(path)?;
     let card = read_face(path, face)?;
-    let target = art_versions::card_version_path(root, &card, art_versions::next_card_version(root, &card));
+    let number = art_versions::next_card_version_at(root, &card, Some(path));
+    let target = art_versions::card_version_path_at(root, &card, number, Some(path));
     let target = write_art(root, &target, bytes)?;
     project::atomic_write(path, &art_versions::adopt_art_text(root, &text, face, &target)?)?;
     Ok(target)

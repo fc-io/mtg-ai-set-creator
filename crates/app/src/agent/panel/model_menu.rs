@@ -1,6 +1,7 @@
 //! The header's model menu: "Codex · gpt-6.2-sol ▾" lists each installed
-//! backend and its models ([`crate::agent::models`]), with "Custom…" to
-//! type any model id. A pick applies to the shown chat's next request and
+//! backend and its most common models ([`crate::agent::models`]), with
+//! the rest and "Custom…" (to type any model id) under "More models", so
+//! every backend fits without scrolling. A pick applies to the shown chat's next request and
 //! is saved with the chat; it also becomes the default for new chats
 //! (Settings ▸ Agent, `settings.toml`). An answer under way finishes with
 //! the model it started with.
@@ -106,7 +107,9 @@ impl AgentPanel {
             .ghost()
             .xsmall()
             .dropdown_caret(true)
-            .dropdown_menu(move |menu, _, _| model_items(menu, &available, current.as_ref(), this.clone()))
+            .dropdown_menu(move |menu, window, cx| {
+                model_items(menu, &available, current.as_ref(), this.clone(), window, cx)
+            })
             .into_any_element()
     }
 
@@ -134,51 +137,181 @@ impl AgentPanel {
     }
 }
 
-/// The menu: per backend a heading, its default (Codex's configured one),
-/// its models and "Custom…"; the current one ticked.
+/// The models a backend shows at the top level: the most common ones
+/// (Codex's default and its newest, Claude's aliases); the rest are under
+/// "More models".
+const TOP: usize = 4;
+
+/// A model to pick in the menu.
+#[derive(Clone, Debug, PartialEq)]
+struct Entry {
+    id: String,
+    label: String,
+    checked: bool,
+}
+
+/// A backend's part of the menu.
+#[derive(Debug, PartialEq)]
+struct Section {
+    engine: Engine,
+    /// Shown at once, under the backend's heading.
+    top: Vec<Entry>,
+    /// Under "More models", before "Custom…".
+    more: Vec<Entry>,
+}
+
+/// Each backend's part: its first [`TOP`] models ([`models::entries`],
+/// Codex's default marked in it rather than listed twice) and the rest,
+/// the current one ticked and shown at the top level wherever it is
+/// (a custom model too).
+fn sections(available: &Available, current: Option<&Choice>) -> Vec<Section> {
+    available
+        .engines
+        .iter()
+        .map(|(engine, list)| {
+            let engine = *engine;
+            let default = available.default_model(engine);
+            let picked = current.filter(|choice| choice.engine == engine).map(|choice| match default {
+                // The default model by name is the default entry.
+                Some(default) if engine == Engine::Codex && choice.model == default => "",
+                _ => choice.model.as_str(),
+            });
+            let mut entries: Vec<Entry> = match engine {
+                Engine::Stub => {
+                    vec![Entry { id: String::new(), label: "Canned answers, no AI".into(), checked: false }]
+                }
+                _ => models::entries(engine, list, default)
+                    .into_iter()
+                    .map(|model| Entry { id: model.id, label: model.label, checked: false })
+                    .collect(),
+            };
+            if let Some(picked) = picked.filter(|model| !model.is_empty())
+                && !entries.iter().any(|entry| entry.id == picked)
+            {
+                entries.push(Entry { id: picked.to_string(), label: picked.to_string(), checked: false });
+            }
+            for entry in &mut entries {
+                entry.checked = picked == Some(entry.id.as_str());
+            }
+            let mut more = entries.split_off(entries.len().min(TOP));
+            if let Some(ix) = more.iter().position(|entry| entry.checked) {
+                entries.push(more.remove(ix));
+            }
+            Section { engine, top: entries, more }
+        })
+        .collect()
+}
+
+/// The menu: per backend a heading, its common models and "More models"
+/// (the rest and "Custom…"), so every backend shows without scrolling.
 fn model_items(
     mut menu: PopupMenu,
     available: &Available,
     current: Option<&Choice>,
     this: WeakEntity<AgentPanel>,
+    window: &mut Window,
+    cx: &mut Context<PopupMenu>,
 ) -> PopupMenu {
-    for (n, (engine, list)) in available.engines.iter().enumerate() {
-        let engine = *engine;
+    let pick = |entry: &Entry, engine: Engine, this: &WeakEntity<AgentPanel>| {
+        let (this, id) = (this.clone(), entry.id.clone());
+        crate::dropdown::choice(entry.label.clone(), entry.checked).on_click(move |_, _, cx| {
+            let choice = Choice::new(engine, id.clone());
+            this.update(cx, |this, cx| this.pick_model(choice, cx)).ok();
+        })
+    };
+    for (n, section) in sections(available, current).into_iter().enumerate() {
+        let engine = section.engine;
         if n > 0 {
             menu = menu.separator();
         }
         menu = menu.label(engine.label());
-        let is = |model: &str| current.is_some_and(|c| c.engine == engine && c.model == model);
-        let mut entries: Vec<(String, String)> = Vec::new();
-        match engine {
-            Engine::Stub => entries.push((String::new(), "Canned answers, no AI".into())),
-            Engine::Codex => {
-                let default = available.default_model(engine).map_or("Default".into(), |m| format!("Default ({m})"));
-                entries.push((String::new(), default));
+        for entry in &section.top {
+            menu = menu.item(pick(entry, engine, &this));
+        }
+        if engine == Engine::Stub {
+            continue;
+        }
+        let this = this.clone();
+        let label = if section.more.is_empty() { "Custom model" } else { "More models" };
+        // Indented as far as the models' tick column (the submenu row has none).
+        let label = format!("\u{2002}\u{2002}{label}");
+        menu = menu.submenu(label, window, cx, move |mut menu, _, _| {
+            for entry in &section.more {
+                menu = menu.item(pick(entry, engine, &this));
             }
-            Engine::Claude => {}
-        }
-        entries.extend(list.iter().map(|model| (model.id.clone(), model.label.clone())));
-        // A custom model in use shows too, ticked.
-        if let Some(current) = current.filter(|c| c.engine == engine && !c.model.is_empty())
-            && !entries.iter().any(|(id, _)| *id == current.model)
-        {
-            entries.push((current.model.clone(), current.model.clone()));
-        }
-        for (id, label) in entries {
+            if !section.more.is_empty() {
+                menu = menu.separator();
+            }
             let this = this.clone();
-            let checked = is(&id);
-            menu = menu.item(crate::dropdown::choice(label, checked).on_click(move |_, _, cx| {
-                let choice = Choice::new(engine, id.clone());
-                this.update(cx, |this, cx| this.pick_model(choice, cx)).ok();
-            }));
-        }
-        if engine != Engine::Stub {
-            let this = this.clone();
-            menu = menu.item(crate::dropdown::choice("Custom…", false).on_click(move |_, window, cx| {
+            menu.item(crate::dropdown::choice("Custom…", false).on_click(move |_, window, cx| {
                 this.update(cx, |this, cx| this.open_custom(engine, window, cx)).ok();
-            }));
-        }
+            }))
+            .max_h(px(420.))
+            .scrollable(true)
+        });
     }
-    menu.max_h(px(420.)).scrollable(true)
+    menu
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Available, Choice, Engine, Entry, Section, TOP, sections};
+    use crate::agent::models::{CLAUDE_FALLBACK, CODEX_FALLBACK};
+
+    fn available() -> Available {
+        let mut available = Available::fallback(true, true);
+        available.codex_default = Some("gpt-6.2-astra".into());
+        available
+    }
+
+    fn labels(entries: &[Entry]) -> Vec<&str> {
+        entries.iter().map(|entry| entry.label.as_str()).collect()
+    }
+
+    #[test]
+    fn each_backend_shows_its_common_models_and_keeps_the_rest_under_more() {
+        let both = sections(&available(), None);
+        assert_eq!(both.len(), 2);
+        let (codex, claude) = (&both[0], &both[1]);
+        assert_eq!(labels(&codex.top), ["gpt-6.2-astra (default)", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6.1-sol"]);
+        // Codex's default is listed once, as the default entry.
+        let all: Vec<&str> = labels(&codex.top).into_iter().chain(labels(&codex.more)).collect();
+        assert_eq!(all.iter().filter(|label| label.contains("gpt-6.2-astra")).count(), 1);
+        assert_eq!(all.len(), CODEX_FALLBACK.len());
+        assert_eq!(claude.top.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["fable", "opus", "sonnet", "haiku"]);
+        assert_eq!(claude.top.len() + claude.more.len(), CLAUDE_FALLBACK.len());
+        assert!(both.iter().all(|section| section.top.len() <= TOP));
+    }
+
+    #[test]
+    fn the_current_model_is_ticked_and_shown_at_the_top_level() {
+        // Codex's default, by name or as "".
+        for model in ["", "gpt-6.2-astra"] {
+            let default = sections(&available(), Some(&Choice::new(Engine::Codex, model)));
+            assert!(default[0].top[0].checked, "{model:?}");
+            assert_eq!(default[0].top.iter().chain(&default[0].more).filter(|e| e.checked).count(), 1);
+        }
+        // A model from under "More models" comes up, ticked.
+        let more = sections(&available(), Some(&Choice::new(Engine::Claude, "claude-haiku-5-5")));
+        let last = more[1].top.last().unwrap();
+        assert_eq!((last.id.as_str(), last.checked), ("claude-haiku-5-5", true));
+        assert!(!more[1].more.iter().any(|entry| entry.id == "claude-haiku-5-5"));
+        assert!(!more[0].top.iter().any(|entry| entry.checked), "the other backend's aren't ticked");
+        // A custom model in use too.
+        let custom = sections(&available(), Some(&Choice::new(Engine::Codex, "my-model")));
+        assert!(custom[0].top.iter().any(|entry| entry.id == "my-model" && entry.checked));
+    }
+
+    #[test]
+    fn the_helper_has_one_entry() {
+        let helper = sections(&Available::fallback(false, false), None);
+        assert_eq!(
+            helper,
+            [Section {
+                engine: Engine::Stub,
+                top: vec![Entry { id: String::new(), label: "Canned answers, no AI".into(), checked: false }],
+                more: Vec::new()
+            }]
+        );
+    }
 }

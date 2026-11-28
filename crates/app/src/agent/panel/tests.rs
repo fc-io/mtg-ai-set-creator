@@ -363,7 +363,9 @@ fn the_stub_shows_the_set_up_banner_and_links_its_replies(cx: &mut TestAppContex
 /// `n` new cards named "Card <from>" on.
 fn new_cards(from: usize, n: usize) -> Vec<crate::agent::AgentAction> {
     let card = |i| card::Card::named(format!("Card {i}"));
-    (from..from + n).map(|i| crate::agent::AgentAction::CreateCard { card: card(i), art: Vec::new() }).collect()
+    (from..from + n)
+        .map(|i| crate::agent::AgentAction::CreateCard { card: card(i), art: Vec::new(), folder: String::new() })
+        .collect()
 }
 
 fn titles(panel: &Entity<AgentPanel>, ix: usize, cx: &mut VisualTestContext) -> Vec<String> {
@@ -677,4 +679,90 @@ fn at_opens_a_picker_that_inserts_a_file_sent_with_the_message(cx: &mut TestAppC
     cx.update(|window, _| window.find(("reference", 100usize)));
     let id = panel.read_with(cx, |panel, _| panel.chat.id.clone().unwrap());
     assert_eq!(threads::load(root, &id).unwrap().messages[0].references, ["card/serra_angel.toml", "lore/world.md"]);
+}
+
+/// A reply making cards `names`, each numbered `number` as a model might.
+fn numbered_reply(names: &[&str], number: &str, remaining: Option<u32>) -> AgentReply {
+    let actions = names
+        .iter()
+        .map(|name| {
+            let mut card = card::Card::named(*name);
+            card.collector_number = Some(number.into());
+            crate::agent::AgentAction::CreateCard { card, art: Vec::new(), folder: String::new() }
+        })
+        .collect();
+    AgentReply {
+        text: "Cards.".into(),
+        actions,
+        remaining,
+        more: remaining.map(|left| format!("{left} more")),
+        ..Default::default()
+    }
+}
+
+/// The collector number and folder of each new card waiting in `chat`'s messages.
+fn waiting_numbers(panel: &Entity<AgentPanel>, cx: &mut VisualTestContext) -> Vec<(String, String)> {
+    panel.read_with(cx, |panel, _| {
+        let chats = std::iter::once(&panel.chat).chain(&panel.background);
+        chats
+            .flat_map(|chat| &chat.messages)
+            .flat_map(|message| &message.review)
+            .flat_map(|item| &item.actions)
+            .filter_map(|action| match action {
+                crate::agent::review::ReviewAction::Create { toml, folder } => {
+                    Some((card::Card::from_toml(toml).ok()?.collector_number?, folder.clone()))
+                }
+                _ => None,
+            })
+            .collect()
+    })
+}
+
+#[gpui_kit::test]
+fn cards_waiting_for_review_in_every_round_and_chat_get_their_own_numbers(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir_all(root.join("card")).unwrap();
+    std::fs::write(root.join("card/old.toml"), "name = \"Old\"\ncollector_number = \"035\"\n").unwrap();
+    let script = Arc::new(Script::default());
+    // Every answer numbers its cards after the set's highest: 036.
+    script.replies.lock().unwrap().extend([
+        numbered_reply(&["A", "B"], "036", Some(1)),
+        numbered_reply(&["C"], "036", None),
+        numbered_reply(&["D"], "036", None),
+    ]);
+    let (panel, cx) = panel_with(script.clone(), root, cx);
+    send(&panel, "Add three cards", cx);
+    cx.run_until_parked();
+    let numbers = |cx: &mut VisualTestContext| -> Vec<String> {
+        waiting_numbers(&panel, cx).into_iter().map(|(number, _)| number).collect()
+    };
+    assert_eq!(numbers(cx), ["036", "037", "038"], "a later round counts the first's");
+    // Another chat counts the first chat's, saved with it.
+    panel.update(cx, |panel, cx| panel.new_chat(cx));
+    send(&panel, "One more", cx);
+    cx.run_until_parked();
+    assert_eq!(numbers(cx), ["039"]);
+}
+
+#[gpui_kit::test]
+fn new_cards_go_in_the_card_subfolder_the_request_names(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir_all(root.join("card/red")).unwrap();
+    let script = Arc::new(Script::default());
+    script.replies.lock().unwrap().extend([
+        numbered_reply(&["Goblin"], "001", Some(1)),
+        numbered_reply(&["Goblin Chief"], "002", None),
+        numbered_reply(&["Angel"], "003", None),
+    ]);
+    let (panel, cx) = panel_with(script.clone(), root, cx);
+    send(&panel, "Two goblins for @card/red/", cx);
+    cx.run_until_parked();
+    let folders: Vec<String> = waiting_numbers(&panel, cx).into_iter().map(|(_, folder)| folder).collect();
+    assert_eq!(folders, ["red", "red"], "the round's cards go there too");
+    panel.update(cx, |panel, cx| panel.new_chat(cx));
+    send(&panel, "An angel", cx);
+    cx.run_until_parked();
+    assert_eq!(waiting_numbers(&panel, cx), [("003".to_string(), String::new())]);
 }

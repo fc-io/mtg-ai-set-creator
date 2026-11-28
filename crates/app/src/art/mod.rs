@@ -125,13 +125,6 @@ pub fn choose_backend() -> Arc<dyn ArtBackend> {
     found.unwrap_or_else(|| Arc::new(placeholder::PlaceholderBackend))
 }
 
-/// The art path a card's generated versions are numbered after
-/// (`card art/<base>.png` → `card art/<base>-<n>.png`), always in `card art/`, named so
-/// they match the card ([`card::art_versions::version_base`]).
-pub fn version_base(root: &std::path::Path, card: &card::Card) -> String {
-    card::art_versions::version_base(root, card)
-}
-
 /// A width and height near `aspect`, `long` pixels on the long side, both
 /// multiples of 16 (what diffusion models want).
 pub fn size_for(aspect: f32, long: u32) -> (u32, u32) {

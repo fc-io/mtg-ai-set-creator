@@ -29,6 +29,9 @@ pub(super) struct Round {
     pub(super) request: String,
     /// The files it referenced, sent again with every round.
     pub(super) references: Vec<String>,
+    /// The subfolder of `card/` its new cards go in, as the first answer's
+    /// did ([`crate::agent::placement`]).
+    pub(super) folder: Option<String>,
 }
 
 /// Whether `reply` says something of its request is left.
@@ -122,7 +125,7 @@ fn item_file(item: &ReviewItem, root: &Path) -> String {
         return item.file.clone();
     }
     let name = item.actions.iter().find_map(|action| match action {
-        ReviewAction::Create { toml } => card::Card::from_toml(toml).ok().map(|card| card.name),
+        ReviewAction::Create { toml, .. } => card::Card::from_toml(toml).ok().map(|card| card.name),
         _ => None,
     });
     let name = name.unwrap_or_else(|| item.title.clone());
@@ -158,7 +161,7 @@ impl AgentPanel {
                     .map(|ix| &chat.messages[ix]);
                 let request = user.map(|user| user.sent.clone().unwrap_or_else(|| user.text.to_string()));
                 let references = user.map(|user| user.references.clone()).unwrap_or_default();
-                Round { anchor, n: 2, request: request.unwrap_or_default(), references }
+                Round { anchor, n: 2, request: request.unwrap_or_default(), references, folder: None }
             }
         };
         Ok(round)
@@ -203,7 +206,7 @@ mod tests {
             file: String::new(),
             changes: vec![FieldChange { field: "name".into(), before: None, after: Some(name.into()) }],
             art: 0,
-            actions: vec![ReviewAction::Create { toml: format!("name = \"{name}\"\n") }],
+            actions: vec![ReviewAction::Create { toml: format!("name = \"{name}\"\n"), folder: String::new() }],
             status,
         }
     }

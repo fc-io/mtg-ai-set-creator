@@ -213,9 +213,10 @@ impl Workspace {
             return;
         };
         let root = self.root(cx);
-        let number = art_versions::next_card_version(&root, &card);
+        let file = tab.read(cx).path().to_path_buf();
+        let number = art_versions::next_card_version_at(&root, &card, Some(&file));
         let from = art_versions::primary_art(&root, &card).map(|art| root.join(art)).filter(|from| from.is_file());
-        let next = art_versions::copy_version_path(&root, &card, number, from.as_deref());
+        let next = art_versions::copy_version_path_at(&root, &card, number, from.as_deref(), Some(&file));
         let to = root.join(&next);
         let result = match from {
             Some(from) => std::fs::copy(&from, &to).map(drop).map_err(anyhow::Error::from),

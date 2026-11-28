@@ -53,13 +53,16 @@ left out. The rules:
   the plain name). A reference by path (`red/bolt`) finds the card too.
   New cards get a file name no card has in any subfolder. The agent sees
   and writes cards by their path in `card/` (`red/bolt.toml`); a plain
-  name finds a card in a subfolder when it is unique. Folder names with
+  name finds a card in a subfolder when it is unique. Its new cards go in
+  the subfolder the request targets (the open card's, or one named as
+  `@card/red/`; [agent.md](agent.md)). Folder names with
   spaces can't be part of an id (print lines are split at spaces), so
   keep file names unique there.
 - **Art** matches cards by name in `card art/` and all its subfolders
   ([Art versions](#art-versions)); versions are numbered across them
   (`card art/red/bolt.png` is 1, `card art/old/bolt-2.png` 2), and a new
-  version goes beside the lowest one.
+  version goes beside the lowest one. A card in `card/red/` without art
+  gets its first version in `card art/red/` when that folder exists.
 - **Print runs and booster files** go by their path in their folder
   without `.toml`: `print runs/events/draft.toml` is the run
   `events/draft`, as booster files' `[sources]` name it. Its PDF is

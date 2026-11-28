@@ -397,14 +397,16 @@ every subcommand in [cli.md](cli.md).
 - A chat that designs new cards and reworks existing ones, through the
   local **Codex CLI** (the default), the **Claude Code CLI**, or a
   **stub** that works without either. The panel's header switches the
-  backend and model per chat ("Codex · gpt-6.2-sol ▾", each CLI's models
-  or any id); Settings ▸ Agent picks the default, from the same lists
+  backend and model per chat ("Codex · gpt-6.2-sol ▾", each CLI's common
+  models, the rest under More models, or any id); Settings ▸ Agent picks the default, from the same lists
   ([agent.md](agent.md#switching-models)). `@` in the composer references
   a file (a card by part of its name, a lore page, an art style, a print
   run, `set.toml`, an image), sent with the message
   ([agent.md](agent.md#referencing-files)).
   The agent answers with actions (create, update, open a card, generate
-  art) that the app applies and lists as chips under the reply; a reply
+  art) that the app applies and lists as chips under the reply (new
+  cards in `card/`, or the subfolder the open card or an `@card/red/`
+  points to; [agent.md](agent.md)); a reply
   that changed cards can be undone ([agent.md](agent.md)). By default its
   changes first wait in a review list, per card a field diff (before →
   after) with Accept / Reject and Accept all / Reject all (at the top and

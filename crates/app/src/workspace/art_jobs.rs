@@ -91,7 +91,7 @@ impl Workspace {
         let card = Card::from_toml(&text).map_err(|err| anyhow::anyhow!("Fix the card's TOML first: {err}"))?;
         let card = card.face(face).ok_or_else(|| anyhow::anyhow!("The card has no face {}", face + 1))?;
         let root = self.root(cx);
-        let base = crate::art::version_base(&root, &card);
+        let base = art_versions::version_base_at(&root, &card, Some(path));
         let reserved = self
             .art_jobs
             .iter()
@@ -105,8 +105,8 @@ impl Workspace {
             })
             .max();
         let first = match reserved {
-            Some(reserved) => art_versions::next_card_version(&root, &card).max(reserved + 1),
-            None => art_versions::next_card_version(&root, &card),
+            Some(reserved) => art_versions::next_card_version_at(&root, &card, Some(path)).max(reserved + 1),
+            None => art_versions::next_card_version_at(&root, &card, Some(path)),
         };
         let targets: Vec<String> =
             (first..first + n).map(|number| art_versions::numbered_path(&base, number, "png")).collect();

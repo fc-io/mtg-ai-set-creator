@@ -209,7 +209,7 @@ mod tests {
             file: String::new(),
             changes: Vec::new(),
             art: 0,
-            actions: vec![ReviewAction::Create { toml: format!("name = \"{name}\"\n") }],
+            actions: vec![ReviewAction::Create { toml: format!("name = \"{name}\"\n"), folder: String::new() }],
             status,
         }
     }

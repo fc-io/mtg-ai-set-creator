@@ -8,7 +8,8 @@
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{AgentPanel, Message};
+use super::{AgentPanel, Chat, Message};
+use crate::agent::numbers;
 use crate::agent::review::{self, FieldChange, ReviewItem, ReviewKind, ReviewStatus};
 use crate::agent::{AgentAction, Role};
 use crate::settings::{self, Key};
@@ -25,14 +26,24 @@ impl AgentPanel {
     }
 
     /// Holds `actions` back in `message`'s review list, carrying out only
-    /// those that open a card; returns those.
+    /// those that open a card; returns those. New cards are numbered past
+    /// the set's and those waiting in every chat's review list
+    /// ([`crate::agent::numbers`]).
     pub(super) fn hold_for_review(
         &self,
         message: &mut Message,
-        actions: Vec<AgentAction>,
+        mut actions: Vec<AgentAction>,
         cx: &App,
     ) -> Vec<AgentAction> {
         let Some(root) = self.root.clone() else { return actions };
+        if actions.iter().any(|action| matches!(action, AgentAction::CreateCard { .. })) {
+            let mut taken = numbers::written(&root);
+            let open: Vec<&Chat> = std::iter::once(&self.chat).chain(&self.background).collect();
+            let ids: Vec<&str> = open.iter().filter_map(|chat| chat.id.as_deref()).collect();
+            taken.extend(numbers::saved_pending(&root, &ids));
+            taken.extend(numbers::pending(open.iter().flat_map(|chat| &chat.messages).flat_map(|m| &m.review)));
+            numbers::number_new_cards(&mut actions, &mut taken);
+        }
         let workspace = self.workspace.upgrade();
         let current = |path: &std::path::Path| match &workspace {
             Some(workspace) => workspace.read(cx).card_text_now(path, cx),

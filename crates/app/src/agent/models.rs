@@ -248,6 +248,18 @@ impl Available {
     }
 }
 
+/// What a menu of `engine`'s models lists, in order: for Codex its
+/// default first (id "", "gpt-6.2-astra (default)" when its config names
+/// one), without the list's own entry for that model, then `list`.
+pub fn entries(engine: Engine, list: &[Model], default: Option<&str>) -> Vec<Model> {
+    let mut out = Vec::new();
+    if engine == Engine::Codex {
+        out.push(Model::new("", &default.map_or("Default".into(), |model| format!("{model} (default)"))));
+    }
+    out.extend(list.iter().filter(|model| engine != Engine::Codex || Some(model.id.as_str()) != default).cloned());
+    out
+}
+
 /// How long a CLI may take to say its models.
 const ASK_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -405,6 +417,17 @@ mod tests {
         // An alias the list doesn't know is kept, as it is.
         let models = claude_models(&["mythos".to_string()]);
         assert_eq!(models[0], Model::new("mythos", "mythos"));
+    }
+
+    #[test]
+    fn codexs_default_is_listed_once_and_marked() {
+        let list: Vec<Model> = CODEX_FALLBACK.iter().map(|id| Model::new(id, id)).collect();
+        let entries = entries(Engine::Codex, &list, Some("gpt-6.2-astra"));
+        assert_eq!(entries[0], Model::new("", "gpt-6.2-astra (default)"));
+        assert_eq!(entries.iter().filter(|m| m.label.contains("gpt-6.2-astra")).count(), 1);
+        assert_eq!(entries.len(), list.len());
+        assert_eq!(super::entries(Engine::Codex, &list, None)[0], Model::new("", "Default"));
+        assert_eq!(super::entries(Engine::Claude, &claude_models(&[]), None).len(), CLAUDE_FALLBACK.len());
     }
 
     #[test]

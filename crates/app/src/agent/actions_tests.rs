@@ -37,7 +37,7 @@ fn parses_create_update_and_set_fields() {
     // The two changes to ember_hound.toml are one update (`cards/`, the
     // older folder name, is the same folder).
     assert_eq!(reply.actions.len(), 2);
-    let AgentAction::CreateCard { card, art } = &reply.actions[0] else { panic!() };
+    let AgentAction::CreateCard { card, art, .. } = &reply.actions[0] else { panic!() };
     assert!(art.is_empty());
     assert_eq!(card.name, "Sky Kite");
     assert_eq!(card.art.as_deref(), Some("card art/sky_kite.png"));
@@ -158,7 +158,7 @@ fn each_cap_batches_its_own_kind() {
     let art = |n: u32| AgentAction::GenerateArt { path: dir.path().join("card/x.toml"), n };
     let mut actions: Vec<AgentAction> = (0..super::super::lore::BATCH_LORE + 1).map(lore).collect();
     actions.extend([art(4), art(4), art(1), art(1)]);
-    actions.push(AgentAction::CreateCard { card: Card::named("After"), art: Vec::new() });
+    actions.push(AgentAction::CreateCard { card: Card::named("After"), art: Vec::new(), folder: String::new() });
     let (now, later) = batch(actions);
     let art_now: u32 = now.iter().map(|a| if let AgentAction::GenerateArt { n, .. } = a { *n } else { 0 }).sum();
     assert_eq!(art_now, MAX_ART_IMAGES);
@@ -243,7 +243,7 @@ fn art_for_a_card_the_reply_creates_goes_with_it() {
             .actions
             .iter()
             .filter_map(|action| match action {
-                AgentAction::CreateCard { card, art } => Some((card.name.as_str(), art.clone())),
+                AgentAction::CreateCard { card, art, .. } => Some((card.name.as_str(), art.clone())),
                 _ => None,
             })
             .collect();
@@ -272,7 +272,7 @@ fn art_for_no_card_is_an_error_and_new_card_art_counts() {
     // A new card's art is read just after its card, and counts against
     // the reply's images: with Ember Hound's 4, the card's 4 fit and its
     // last 1 doesn't; the card is made all the same.
-    let [AgentAction::GenerateArt { n: 4, .. }, AgentAction::CreateCard { card, art }] = reply.actions.as_slice()
+    let [AgentAction::GenerateArt { n: 4, .. }, AgentAction::CreateCard { card, art, .. }] = reply.actions.as_slice()
     else {
         panic!("{reply:?}")
     };
@@ -297,8 +297,8 @@ fn a_new_cards_art_stays_with_it_in_its_batch() {
         actions
             .iter()
             .filter_map(|action| match action {
-                AgentAction::CreateCard { card, art } if art.is_empty() => Some(card.name.clone()),
-                AgentAction::CreateCard { card, art } => Some(format!("{} {art:?}", card.name)),
+                AgentAction::CreateCard { card, art, .. } if art.is_empty() => Some(card.name.clone()),
+                AgentAction::CreateCard { card, art, .. } => Some(format!("{} {art:?}", card.name)),
                 _ => None,
             })
             .collect()

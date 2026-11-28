@@ -153,11 +153,12 @@ impl SettingsView {
                 Available::fallback(engine == Engine::Codex, engine == Engine::Claude).models(engine).to_vec()
             });
         let default = self.models.as_ref().and_then(|models| models.default_model(engine)).map(str::to_string);
-        let mut entries: Vec<(String, String)> = Vec::new();
-        if engine == Engine::Codex {
-            entries.push((String::new(), default.map_or("Default".into(), |model| format!("Default ({model})"))));
-        }
-        entries.extend(list.into_iter().map(|model| (model.id, model.label)));
+        let entries: Vec<(String, String)> = crate::agent::models::entries(engine, &list, default.as_deref())
+            .into_iter()
+            .map(|model| (model.id, model.label))
+            .collect();
+        // The default model by name is the default entry.
+        let value = if engine == Engine::Codex && Some(value) == default.as_deref() { "" } else { value };
         let known = entries.iter().find(|(id, _)| id == value).map(|(_, label)| label.clone());
         let custom = self.custom_models.contains(&key) || known.is_none();
         let label = match (&known, custom) {

@@ -4,7 +4,11 @@ A card's art can be drawn by an image model. Each image becomes a new
 version of the card's art (`card art/<card>-<n>.png`, named so it matches the
 card's name: `card::art_versions::version_base`; the "Art versions" in
 the card sidebar; see `docs/card-format.md`), so nothing is overwritten.
-A card with no art at all gets version 1, `card art/<card>.png`.
+A card with no art at all gets version 1, `card art/<card>.png`; for a
+card in a subfolder of `card/` (`card/red/`) that goes in the same
+subfolder of `card art/` (`card art/red/<card>.png`) when that folder
+exists (`version_base_at`). A card with art already gets new versions
+beside its lowest one, wherever that is.
 
 ## In the app
 

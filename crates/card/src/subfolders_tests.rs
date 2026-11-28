@@ -43,6 +43,40 @@ fn art_in_subfolders_matches_by_name_and_numbers_across_them() {
 }
 
 #[test]
+fn new_art_for_a_card_in_a_subfolder_goes_to_the_same_art_subfolder() {
+    use crate::art_versions::{card_subfolder, card_version_path_at, next_card_version_at, version_base_at};
+    let dir = set();
+    let root = dir.path();
+    write(root, "card/red/goblin.toml", &card("Goblin Guide", "rare"));
+    write(root, "card/blue/drake.toml", &card("Wind Drake", "common"));
+    write(root, "card/top.toml", &card("Top Card", "common"));
+    write(root, "card art/red/.keep", "");
+    let goblin = Card::from_toml(&card("Goblin Guide", "rare")).unwrap();
+    let drake = Card::from_toml(&card("Wind Drake", "common")).unwrap();
+    let top = Card::from_toml(&card("Top Card", "common")).unwrap();
+    let file = |rel: &str| root.join(rel);
+    assert_eq!(card_subfolder(root, &file("card/red/goblin.toml")).as_deref(), Some("red"));
+    assert_eq!(card_subfolder(root, &file("card/top.toml")), None);
+    // card art/red/ exists: the goblin's first art goes there.
+    assert_eq!(version_base_at(root, &goblin, Some(&file("card/red/goblin.toml"))), "card art/red/goblin_guide.png");
+    assert_eq!(next_card_version_at(root, &goblin, Some(&file("card/red/goblin.toml"))), 1);
+    // No card art/blue/: the art folder, as before; so for a card at the top.
+    assert_eq!(version_base_at(root, &drake, Some(&file("card/blue/drake.toml"))), "card art/wind_drake.png");
+    assert_eq!(version_base_at(root, &top, Some(&file("card/top.toml"))), "card art/top_card.png");
+    // Art the card already has decides: a new version goes beside it.
+    write(root, "card art/blue/Wind Drake.png", "");
+    write(root, "card art/Goblin Guide.png", "");
+    assert_eq!(
+        card_version_path_at(root, &drake, 2, Some(&file("card/blue/drake.toml"))),
+        "card art/blue/Wind Drake-2.png"
+    );
+    assert_eq!(
+        card_version_path_at(root, &goblin, 2, Some(&file("card/red/goblin.toml"))),
+        "card art/Goblin Guide-2.png"
+    );
+}
+
+#[test]
 fn the_art_index_follows_changes_in_subfolders() {
     let dir = set();
     let root = dir.path();

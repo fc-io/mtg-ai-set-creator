@@ -127,7 +127,8 @@ pub fn candidates(root: &Path) -> Vec<Candidate> {
 
 /// The candidates that match `query` (what follows the `@`), best first,
 /// at most [`MAX_ROWS`]: by name first, then by path, so a part of a
-/// card's name or of its file finds it.
+/// card's name or of its file finds it. Only close matches count
+/// ([`matches_closely`]): "serra" doesn't find `stasis-era.toml`.
 pub fn rank(candidates: &[Candidate], query: &str) -> Vec<usize> {
     let items: Vec<PaletteItem> = candidates
         .iter()
@@ -139,7 +140,39 @@ pub fn rank(candidates: &[Candidate], query: &str) -> Vec<usize> {
             boost: candidate.kind.boost(),
         })
         .collect();
-    palette::rank(&items, query).into_iter().take(MAX_ROWS).map(|ranked| ranked.index).collect()
+    palette::rank(&items, query)
+        .into_iter()
+        .map(|ranked| ranked.index)
+        .filter(|&ix| matches_closely(query, &candidates[ix].label) || matches_closely(query, &candidates[ix].rel))
+        .take(MAX_ROWS)
+        .collect()
+}
+
+/// Whether `query` is in `text` as it is typed (ignoring case), or is
+/// made of the starts of `text`'s words in order ("sa" for "Serra Angel",
+/// "shiv dra" for "Shivan Dragon"). Letters scattered over a word don't
+/// count.
+pub fn matches_closely(query: &str, text: &str) -> bool {
+    let (query, text) = (query.trim().to_lowercase(), text.to_lowercase());
+    if query.is_empty() || text.contains(&query) {
+        return true;
+    }
+    let split = |s: &str| -> Vec<Vec<char>> {
+        s.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(|w| w.chars().collect()).collect()
+    };
+    let query: Vec<char> = split(&query).concat();
+    word_starts(&query, &split(&text))
+}
+
+/// Whether `query` is the starts of some of `words`, in order.
+fn word_starts(query: &[char], words: &[Vec<char>]) -> bool {
+    if query.is_empty() {
+        return true;
+    }
+    words.iter().enumerate().any(|(i, word)| {
+        let common = query.iter().zip(word).take_while(|(a, b)| a == b).count();
+        (1..=common).rev().any(|n| word_starts(&query[n..], &words[i + 1..]))
+    })
 }
 
 /// The token's text: `@card/serra_angel.toml`.
@@ -386,6 +419,23 @@ mod tests {
         assert_eq!(rels(&candidates, &rank(&candidates, "set.toml"))[0], "set.toml");
         assert!(rank(&candidates, "zzzz").is_empty());
         assert!(rank(&candidates, "").len() <= MAX_ROWS);
+    }
+
+    #[test]
+    fn loose_letter_matches_are_left_out() {
+        let dir = set();
+        std::fs::write(dir.path().join("lore/stasis-era.toml"), "x = 1\n").unwrap();
+        let candidates = candidates(dir.path());
+        let found = rels(&candidates, &rank(&candidates, "serra"));
+        assert!(!found.contains(&"lore/stasis-era.toml".to_string()), "{found:?}");
+        assert!(found.contains(&"card/serra_angel.toml".to_string()));
+        // Partial names still work: a part, word starts, initials, a path.
+        assert!(matches_closely("rra ang", "Serra Angel"));
+        assert!(matches_closely("ser ang", "Serra Angel"));
+        assert!(matches_closely("shivdra", "Shivan Dragon"));
+        assert!(matches_closely("card/serra", "card/serra_angel.toml"));
+        assert!(!matches_closely("serra", "stasis-era.toml"));
+        assert!(!matches_closely("sgl", "Serra Angel"));
     }
 
     #[test]

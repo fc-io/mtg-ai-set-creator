@@ -371,7 +371,7 @@ fn parse_action(context: &AgentContext, edits: &Edits, action: &Value) -> anyhow
                 bail!("The new card {filename} has no name");
             }
             add_placeholder_art(&context.root, &mut card);
-            Ok(Some(AgentAction::CreateCard { card, art: Vec::new() }))
+            Ok(Some(AgentAction::CreateCard { card, art: Vec::new(), folder: String::new() }))
         }
         "update_card" => {
             let path = card_path(context, filename)?;

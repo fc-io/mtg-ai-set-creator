@@ -78,8 +78,11 @@ pub struct FieldChange {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ReviewAction {
+    /// A new card; `folder` is its subfolder of `card/` ("" for `card/`).
     Create {
         toml: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        folder: String,
     },
     Update {
         file: String,
@@ -176,9 +179,11 @@ pub fn stored_actions(actions: &[ReviewAction], root: &Path) -> Vec<AgentAction>
 
 fn agent_action(action: &ReviewAction, root: &Path) -> Option<AgentAction> {
     match action {
-        ReviewAction::Create { toml } => {
-            card::Card::from_toml(toml).ok().map(|card| AgentAction::CreateCard { card, art: Vec::new() })
-        }
+        ReviewAction::Create { toml, folder } => card::Card::from_toml(toml).ok().map(|card| AgentAction::CreateCard {
+            card,
+            art: Vec::new(),
+            folder: folder.clone(),
+        }),
         ReviewAction::Update { file, text } => {
             Some(AgentAction::UpdateCard { path: root.join(file), text: text.clone() })
         }
@@ -203,8 +208,8 @@ pub fn store(actions: &[AgentAction], root: &Path) -> Vec<ReviewAction> {
     for action in actions {
         let stored = match action {
             AgentAction::Open(_) => continue,
-            AgentAction::CreateCard { card, art } => {
-                out.push(ReviewAction::Create { toml: card.to_toml() });
+            AgentAction::CreateCard { card, art, folder } => {
+                out.push(ReviewAction::Create { toml: card.to_toml(), folder: folder.clone() });
                 out.extend(art.iter().map(|&n| ReviewAction::Art { file: String::new(), n }));
                 continue;
             }
@@ -290,13 +295,13 @@ pub fn split(
         match action {
             AgentAction::Open(_) => now.push(action),
             // Its art, after it, is for the file it will be written to.
-            AgentAction::CreateCard { card, art } => items.push(ReviewItem {
+            AgentAction::CreateCard { card, art, folder } => items.push(ReviewItem {
                 kind: ReviewKind::Create,
                 title: card.full_name(),
                 file: String::new(),
                 changes: card_fields(&card),
                 art: art.iter().sum(),
-                actions: std::iter::once(ReviewAction::Create { toml: card.to_toml() })
+                actions: std::iter::once(ReviewAction::Create { toml: card.to_toml(), folder })
                     .chain(art.into_iter().map(|n| ReviewAction::Art { file: String::new(), n }))
                     .collect(),
                 status: ReviewStatus::Pending,
@@ -468,7 +473,7 @@ mod tests {
                     done.push(format!("updated {}", path.file_name().unwrap().to_string_lossy()));
                 }
                 // Its art starts on the file written.
-                AgentAction::CreateCard { card, art } => {
+                AgentAction::CreateCard { card, art, .. } => {
                     let path = card::project::create_card(root, &card).unwrap();
                     done.push(format!("created {}", card.name));
                     let file = path.file_name().unwrap().to_string_lossy();
@@ -505,7 +510,7 @@ mod tests {
             AgentAction::UpdateCard { path: angel.clone(), text: ANGEL.replace("power = \"4\"", "power = \"5\"") },
             AgentAction::GenerateArt { path: angel.clone(), n: 2 },
             AgentAction::Open(angel.clone()),
-            AgentAction::CreateCard { card: new_card, art: Vec::new() },
+            AgentAction::CreateCard { card: new_card, art: Vec::new(), folder: String::new() },
         ];
         let (now, items) = split(actions, root, |path| std::fs::read_to_string(path).unwrap_or_default());
         assert_eq!(now, vec![AgentAction::Open(angel)]);
@@ -573,7 +578,11 @@ mod tests {
     /// with art asked for it twice, and art for Wind Drake.
     fn new_card_with_art(root: &Path) -> Vec<ReviewItem> {
         let actions = vec![
-            AgentAction::CreateCard { card: card::Card::from_toml(ANGEL).unwrap(), art: vec![2, 1] },
+            AgentAction::CreateCard {
+                card: card::Card::from_toml(ANGEL).unwrap(),
+                art: vec![2, 1],
+                folder: String::new(),
+            },
             AgentAction::GenerateArt { path: root.join("card/wind_drake.toml"), n: 1 },
         ];
         split(actions, root, |path| std::fs::read_to_string(path).unwrap_or_default()).1
@@ -652,7 +661,11 @@ mod tests {
     fn actions_are_stored_relative_to_the_set_and_come_back() {
         let root = Path::new("/sets/demo");
         let actions = vec![
-            AgentAction::CreateCard { card: card::Card::from_toml(DRAKE).unwrap(), art: vec![2, 1] },
+            AgentAction::CreateCard {
+                card: card::Card::from_toml(DRAKE).unwrap(),
+                art: vec![2, 1],
+                folder: String::new(),
+            },
             AgentAction::UpdateCard { path: root.join("card/serra_angel.toml"), text: ANGEL.into() },
             AgentAction::GenerateArt { path: root.join("card/serra_angel.toml"), n: 2 },
             AgentAction::WriteLore { path: root.join("lore/world.md"), text: "# World\n".into() },
@@ -674,7 +687,11 @@ mod tests {
         assert_eq!(stored_actions(&back, root), actions);
         assert!(store(&[AgentAction::Open(root.join("card/x.toml"))], root).is_empty());
         // Art without a file after a card that doesn't load isn't another card's.
-        let broken = [stored[0].clone(), ReviewAction::Create { toml: "name = ".into() }, stored[1].clone()];
+        let broken = [
+            stored[0].clone(),
+            ReviewAction::Create { toml: "name = ".into(), folder: String::new() },
+            stored[1].clone(),
+        ];
         let back = stored_actions(&broken, root);
         let [AgentAction::CreateCard { art, .. }] = back.as_slice() else { panic!("{back:?}") };
         assert!(art.is_empty());

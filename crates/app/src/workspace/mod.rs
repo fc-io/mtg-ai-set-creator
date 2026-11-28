@@ -779,8 +779,8 @@ impl Workspace {
         let mut card_opened = !open;
         for action in actions {
             match action {
-                AgentAction::CreateCard { card, art } => {
-                    let path = files::create_card(&root, &card)?;
+                AgentAction::CreateCard { card, art, folder } => {
+                    let path = files::create_card_in(&root, &folder, &card)?;
                     placeholders.push(card);
                     self.refresh_tree_rows(cx);
                     created = true;

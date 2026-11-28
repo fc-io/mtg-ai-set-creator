@@ -224,7 +224,20 @@ pub fn rename_card_file(path: &Path, new_name: &str) -> std::io::Result<PathBuf>
 
 /// Writes `card` to a new file in the card folder and returns its path.
 pub fn create_card(root: &Path, card: &Card) -> std::io::Result<PathBuf> {
-    let path = new_card_path(root, &card.name);
+    create_card_in(root, "", card)
+}
+
+/// [`create_card`] in the card folder's subfolder `folder` (`red`,
+/// `red/goblins`; made if missing), or the card folder itself for "" or a
+/// folder that would leave it.
+pub fn create_card_in(root: &Path, folder: &str, card: &Card) -> std::io::Result<PathBuf> {
+    let mut dir = folders::cards_dir(root);
+    let parts: Vec<&str> = folder.split(['/', '\\']).filter(|part| !part.is_empty()).collect();
+    if !parts.iter().any(|part| *part == ".." || *part == "." || part.starts_with('.') || part.contains(':')) {
+        dir.extend(parts);
+    }
+    std::fs::create_dir_all(&dir)?;
+    let path = new_card_path_in(root, &dir, &card.name);
     atomic_write(&path, &card.to_toml())?;
     Ok(path)
 }
@@ -238,6 +251,17 @@ mod tests {
         assert_eq!(slug("Serra Angel"), "serra_angel");
         assert_eq!(slug("Jace, the Mind Sculptor"), "jace_the_mind_sculptor");
         assert_eq!(slug("!!!"), "card");
+    }
+
+    #[test]
+    fn creates_cards_in_a_subfolder_of_the_card_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let red = create_card_in(dir.path(), "red", &Card::named("Goblin Guide")).unwrap();
+        assert!(red.ends_with("card/red/goblin_guide.toml"), "{red:?}");
+        let top = create_card_in(dir.path(), "", &Card::named("Top")).unwrap();
+        assert!(top.ends_with("card/top.toml"));
+        let escaped = create_card_in(dir.path(), "../outside", &Card::named("Sneaky")).unwrap();
+        assert!(escaped.ends_with("card/sneaky.toml"), "{escaped:?}");
     }
 
     #[test]

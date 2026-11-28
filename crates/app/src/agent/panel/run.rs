@@ -60,6 +60,8 @@ struct Landing {
     round: Option<rounds::Round>,
     /// The request asks for a fresh value of one field: no rounds.
     fresh: bool,
+    /// The subfolder of `card/` the answer's new cards go in.
+    folder: String,
 }
 
 impl Request {
@@ -120,6 +122,14 @@ impl AgentPanel {
             context.references = crate::agent::refs::attach(root, &request.references);
         }
         let root = self.root.clone();
+        // Where new cards go: as the first answer's, for a round.
+        let folder = match request.round.as_ref().and_then(|round| round.folder.clone()) {
+            Some(folder) => folder,
+            None => {
+                let active = context.active.as_ref().map(|(path, _)| path.as_path());
+                crate::agent::placement::new_card_folder(&context.root, active, &request.message, &request.references)
+            }
+        };
         let shown = id.as_deref().is_none_or(|id| self.chat.is(id));
         // The chat's own pick, else the default backend.
         let choice = match &id {
@@ -168,6 +178,7 @@ impl AgentPanel {
             force_review: request.force_review,
             round: request.round,
             fresh: request.fresh.is_some(),
+            folder,
         };
         let track = request.track;
         let task = cx.spawn_in(window, {
@@ -300,7 +311,14 @@ impl AgentPanel {
         let mut message = Message::new(Role::Agent, reply.text.clone());
         message.backend = landing.backend.clone();
         let made = reply.actions.iter().any(|action| !matches!(action, AgentAction::Open(_)));
-        let actions = reply.actions.clone();
+        let mut actions = reply.actions.clone();
+        for action in &mut actions {
+            if let AgentAction::CreateCard { folder, .. } = action
+                && folder.is_empty()
+            {
+                folder.clone_from(&landing.folder);
+            }
+        }
         let delivered = self.deliver(message, actions, reply.errors.clone(), landing.force_review, window, cx);
         let Some(chat) = self.chat_mut(id) else { return };
         // A round's answer goes under the first; another's is a message of its own.
@@ -331,7 +349,8 @@ impl AgentPanel {
             false => self.next_round(id, landing.round.as_ref(), anchor, &reply, made),
         };
         match next {
-            Ok(round) => {
+            Ok(mut round) => {
+                round.folder = Some(landing.folder.clone());
                 let message = self.round_message(id, &round, &reply);
                 if let Some(chat) = self.chat_mut(id) {
                     chat.messages.extend(extra);

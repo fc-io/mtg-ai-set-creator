@@ -9,10 +9,7 @@ note what's left of it.
 - Subfolders in every content folder, with drag and drop in the tree:
   built (`docs/card-format.md`, "Subfolders"; `docs/features.md`,
   Workspace). Left: card ids can't hold spaces (a folder name with spaces
-  only matters when two cards share a file name); new art for a card in
-  `card/red/` still goes to `card art/` (beside its lowest version, not a
-  mirrored `card art/red/`); the agent creates cards in `card/` itself;
-  restoring an archived card can make another card's plain name
+  only matters when two cards share a file name); restoring an archived card can make another card's plain name
   ambiguous (the print check says so); multi-select drag isn't done.
   Fredrik to try.
 
@@ -122,7 +119,8 @@ note what's left of it.
 
 - Switching models: built (`docs/agent.md`, "Switching models"). The
   agent header's "Codex · gpt-6.2-sol ▾" lists each installed CLI's
-  models (asked of the CLI, else curated) and Custom…, per chat; Settings
+  common models, with the rest (asked of the CLI, else curated) and
+  Custom… under More models, per chat; Settings
   ▸ Agent has the same lists. Fredrik to try.
 
 - Big requests without Continue: built (`docs/agent.md`, "Big

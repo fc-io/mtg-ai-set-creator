@@ -16,7 +16,9 @@ pub mod fresh;
 pub mod lore;
 pub mod mana_text;
 pub mod models;
+pub mod numbers;
 pub mod panel;
+pub mod placement;
 pub mod print;
 pub mod prompt;
 pub mod refs;
@@ -83,10 +85,11 @@ impl AgentContext {
 /// A change to the project an answer asks for.
 #[derive(Clone, Debug, PartialEq)]
 pub enum AgentAction {
-    /// Write `card` to a new file in `card/` and open it, then generate
-    /// its art: a job of `n` versions per `n` in `art` (the answer's
-    /// `generate_art`s for the card it creates).
-    CreateCard { card: Card, art: Vec<u32> },
+    /// Write `card` to a new file in `card/` (in its subfolder `folder`,
+    /// `red` for `card/red/`, when not empty: [`placement`]) and open it,
+    /// then generate its art: a job of `n` versions per `n` in `art` (the
+    /// answer's `generate_art`s for the card it creates).
+    CreateCard { card: Card, art: Vec<u32>, folder: String },
     /// Replace the card file at `path` with `text` (the tab follows).
     UpdateCard { path: PathBuf, text: String },
     /// Open `path` in a tab, or show its tab.

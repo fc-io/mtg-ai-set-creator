@@ -9,6 +9,13 @@ to real files in `card/`, the first of them opening in a tab, and each
 shows in the chat as a chip ("Created card/ember_hound.toml") that opens
 the card.
 
+New cards go in `card/`, unless the request clearly targets a subfolder
+of it (`agent/placement.rs`): a folder the message names with `@`
+(`@card/red/`, made if it isn't there) decides, else the open card's
+folder (with a card from `card/red/` open, new cards go in `card/red/`).
+Several folders named: `card/`. The follow-up rounds of a request put
+theirs where its first answer did.
+
 - `⏎` sends, `⇧⏎` starts a new line.
 - `@` references a file of the set, which goes with the message
   ([Referencing files](#referencing-files)).
@@ -37,7 +44,11 @@ Typing `@` in the composer opens a picker over the set's files above it
 type and file), `set.toml`, lore pages, art styles, print runs, booster
 files and art images, cards first. What follows the `@` filters it with
 the pickers' fuzzy matcher, by name, then by path, so `@serra` finds
-Serra Angel and `@card/shi` Shivan Dragon. `↓`/`↑` (or `⌃N`/`⌃P`) choose,
+Serra Angel and `@card/shi` Shivan Dragon. Only close matches are listed
+(`refs::matches_closely`): the text as typed somewhere in the name or
+path, or the starts of its words in order (`@sa` and `@ser ang` for Serra
+Angel); letters scattered through a name don't count, so `@serra`
+doesn't list `stasis-era.toml`. `↓`/`↑` (or `⌃N`/`⌃P`) choose,
 `⏎` or `⇥` insert, `Esc` closes; a click inserts too. The file goes in as
 a token, `@card/serra_angel.toml`: a pill that `⌫` deletes as one, and
 that copies as its text. A path typed out whole (`@lore/world.md`)
@@ -73,7 +84,12 @@ actions wait in a review list under the answer (`agent/review.rs`,
 - an update: the fields it changes, `field: before → after` (the before
   struck through; a later face's fields prefixed with its name), whole
   values up to about 220 characters;
-- a new card: all its fields;
+- a new card: all its fields. Its collector number is the model's while
+  no other card has it, else the next after the highest taken, counting
+  the set's cards and the new cards still waiting in any chat's review
+  list (every round, open chats and saved ones), so two waiting cards
+  never share `#036` (`agent/numbers.rs`); the set renumbers itself once
+  they are written ([set-format.md](set-format.md#collector-numbers));
 - art: "✦ Generate n art images" (on its own item, or on the card's
   update or new card when the answer changes or creates it too);
 - a lore page (¶, made or rewritten): its title and changed lines, `+ line`
@@ -247,18 +263,23 @@ backend setting (`MTG_AGENT` overrides it):
 ### Switching models
 
 The header's model button (`agent/panel/model_menu.rs`) opens a menu of
-each installed backend and its models (`agent/models.rs`):
+each installed backend and its models (`agent/models.rs`). It is kept
+short so every backend shows without scrolling: under each backend's
+heading its four most common models (the first of its list below; the
+current one too, ticked, wherever it is), then **More models ▸**, a
+submenu with the rest and **Custom…**.
 
-- **Codex CLI**: "Default (gpt-6.2-astra)" (the `model` in
-  `~/.codex/config.toml`), then the models Codex lists: `codex debug
+- **Codex CLI**: "gpt-6.2-astra (default)" (the `model` in
+  `~/.codex/config.toml`; "Default" when it names none, and that model
+  isn't listed a second time), then the models Codex lists: `codex debug
   models` (its model catalog; hidden ones left out), else its
   `models_cache.json`, else a curated list.
 - **Claude CLI**: the aliases `claude --help` names for `--model`
   (`fable`, `opus`, `sonnet`; each the latest of its family), then the
   curated rest (`haiku`, the full ids such as `claude-opus-5-5`).
 - **Built-in helper**: only when neither CLI is installed.
-- **Custom…** under each CLI opens a field under the header to type any
-  model id (`⏎` uses it); a custom model in use is listed, ticked.
+- **Custom…** (under More models) opens a field under the header to type
+  any model id (`⏎` uses it); a custom model in use is listed, ticked.
 
 The CLIs are asked once in the background when a window opens (and again
 when the Settings tab checks what is installed); until then the curated
