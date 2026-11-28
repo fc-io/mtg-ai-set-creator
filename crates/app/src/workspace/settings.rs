@@ -74,12 +74,13 @@ impl Workspace {
         let agent = fingerprint(Key::affects_agent, false);
         if agent != self.agent_fingerprint {
             self.agent_fingerprint = agent;
-            let task = cx.background_spawn(async { crate::agent::choose_backend() });
+            let task =
+                cx.background_spawn(async { (crate::agent::choose_backend(), crate::agent::models::default_choice()) });
             cx.spawn(async move |this, cx| {
-                let backend = task.await;
+                let (backend, choice) = task.await;
                 this.update(cx, |this, cx| {
                     cx.set_global(crate::agent::AgentBackendName(backend.name().to_string().into()));
-                    this.agent.update(cx, |agent, cx| agent.set_backend(backend, cx));
+                    this.agent.update(cx, |agent, cx| agent.set_backend(backend, Some(choice), cx));
                     cx.notify();
                 })
                 .ok();

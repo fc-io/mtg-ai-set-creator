@@ -15,6 +15,7 @@ pub mod codex_cli;
 pub mod fresh;
 pub mod lore;
 pub mod mana_text;
+pub mod models;
 pub mod panel;
 pub mod print;
 pub mod prompt;
@@ -157,7 +158,8 @@ pub struct AgentBackendName(pub gpui_kit::SharedString);
 
 impl gpui_kit::Global for AgentBackendName {}
 
-/// The backend to use: the agent backend setting (`codex`, `claude` or
+/// The backend to use by default (a chat may pick another in the panel's
+/// header, [`models`]): the agent backend setting (`codex`, `claude` or
 /// `stub`; `MTG_AGENT` overrides it, [`crate::settings`]) forces one;
 /// otherwise (`auto`) the Codex CLI when `codex` is installed, else the
 /// Claude CLI when `claude` is, else the stub. A forced CLI that isn't

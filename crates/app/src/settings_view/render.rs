@@ -12,6 +12,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::{SettingsEvent, SettingsView};
+use crate::agent::models::{Available, Engine, Model};
 use crate::settings::detect::Found;
 use crate::settings::secrets::{KeySource, Secret};
 use crate::settings::{self, Key, Kind, Section, Source};
@@ -131,11 +132,67 @@ impl SettingsView {
                     .child(step("+", (n + 1).min(max), cx))
                     .into_any_element()
             }
+            Kind::Model(engine) => self.model_control(key, engine, &value, cx),
             Kind::Text | Kind::Path => match self.input(key) {
                 Some(input) => div().w(pt(260.)).child(Input::new(input).small()).into_any_element(),
                 None => div().into_any_element(),
             },
         }
+    }
+
+    /// A model row: a dropdown of the backend's models ("Default" first
+    /// for Codex) and "Custom…", which shows a field for any model id; so
+    /// does a value the list doesn't have.
+    fn model_control(&self, key: Key, engine: Engine, value: &str, cx: &mut Context<Self>) -> AnyElement {
+        let list: Vec<Model> = self
+            .models
+            .as_ref()
+            .map(|models| models.models(engine).to_vec())
+            .filter(|list| !list.is_empty())
+            .unwrap_or_else(|| {
+                Available::fallback(engine == Engine::Codex, engine == Engine::Claude).models(engine).to_vec()
+            });
+        let default = self.models.as_ref().and_then(|models| models.default_model(engine)).map(str::to_string);
+        let mut entries: Vec<(String, String)> = Vec::new();
+        if engine == Engine::Codex {
+            entries.push((String::new(), default.map_or("Default".into(), |model| format!("Default ({model})"))));
+        }
+        entries.extend(list.into_iter().map(|model| (model.id, model.label)));
+        let known = entries.iter().find(|(id, _)| id == value).map(|(_, label)| label.clone());
+        let custom = self.custom_models.contains(&key) || known.is_none();
+        let label = match (&known, custom) {
+            (Some(label), false) => label.clone(),
+            _ => "Custom…".to_string(),
+        };
+        let this = cx.entity().downgrade();
+        let current = value.to_string();
+        let button = Button::new(SharedString::from(format!("setting-{}", key.env())))
+            .label(label)
+            .outline()
+            .small()
+            .dropdown_caret(true)
+            .dropdown_menu(move |mut menu, _, _| {
+                for (id, label) in &entries {
+                    let (this, id) = (this.clone(), id.clone());
+                    let checked = !custom && id == current;
+                    menu = menu.item(crate::dropdown::choice(label.clone(), checked).on_click(move |_, _, cx| {
+                        this.update(cx, |this, cx| this.write(key, &id, cx)).ok();
+                    }));
+                }
+                let this = this.clone();
+                menu.separator()
+                    .item(crate::dropdown::choice("Custom…", custom).on_click(move |_, _, cx| {
+                        this.update(cx, |this, cx| {
+                            this.custom_models.insert(key);
+                            cx.notify();
+                        })
+                        .ok();
+                    }))
+                    .max_h(px(420.))
+                    .scrollable(true)
+            });
+        let field = custom.then(|| self.input(key).map(|input| div().w(pt(200.)).child(Input::new(input).small())));
+        div().flex().flex_row().items_center().gap_2().children(field.flatten()).child(button).into_any_element()
     }
 
     fn found_line(found: Option<&Found>, checking: bool, cx: &App) -> AnyElement {

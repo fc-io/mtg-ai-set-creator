@@ -11,6 +11,7 @@
 mod apply;
 mod balance;
 mod chats;
+mod model_menu;
 mod review;
 mod review_print;
 mod rounds;
@@ -85,11 +86,13 @@ struct Chat {
     run: Option<run::Run>,
     /// An answer's changes being written a batch at a time.
     applying: Option<apply::Applying>,
+    /// The backend and model its header picked; `None`: the default.
+    choice: Option<super::models::Choice>,
 }
 
 impl Chat {
     fn new(greeting: Message) -> Self {
-        Self { id: None, created: 0, messages: vec![greeting], run: None, applying: None }
+        Self { id: None, created: 0, messages: vec![greeting], run: None, applying: None, choice: None }
     }
 
     fn is(&self, id: &str) -> bool {
@@ -103,7 +106,14 @@ impl Chat {
 }
 
 pub struct AgentPanel {
+    /// The default backend: chats without a pick of their own ask it.
     backend: Arc<dyn AgentBackend>,
+    /// What the default backend is, for the header ([`model_menu`]).
+    default_choice: Option<super::models::Choice>,
+    /// The installed backends' models, once asked for.
+    models: Option<super::models::Available>,
+    /// The header's "Custom…" model field, while it shows.
+    custom: Option<model_menu::Custom>,
     workspace: WeakEntity<Workspace>,
     /// The open project, whose chats these are.
     root: Option<PathBuf>,
@@ -151,6 +161,9 @@ impl AgentPanel {
         let greeting = Message::new(Role::Agent, backend.greeting().to_string());
         Self {
             backend,
+            default_choice: None,
+            models: super::models::cached(),
+            custom: None,
             workspace,
             root: None,
             chat: Chat::new(greeting),
@@ -170,16 +183,45 @@ impl AgentPanel {
         }
     }
 
+    /// The default backend.
+    pub fn backend(&self) -> Arc<dyn AgentBackend> {
+        self.backend.clone()
+    }
+
     /// The backend's name, as the header shows it.
     pub fn backend_name(&self) -> String {
         self.backend.name().to_string()
     }
 
-    /// Answers from now on with `backend` (the settings changed); an
-    /// answer under way finishes with the one it started with.
-    pub fn set_backend(&mut self, backend: Arc<dyn AgentBackend>, cx: &mut Context<Self>) {
+    /// Answers from now on with `backend` (the settings changed), which
+    /// is `choice`; an answer under way finishes with the one it started
+    /// with, and a chat with a pick of its own keeps it.
+    pub fn set_backend(
+        &mut self,
+        backend: Arc<dyn AgentBackend>,
+        choice: Option<super::models::Choice>,
+        cx: &mut Context<Self>,
+    ) {
         self.backend = backend;
+        if choice.is_some() {
+            self.default_choice = choice;
+        }
         cx.notify();
+    }
+
+    /// Asks the installed CLIs for their models, in the background, for
+    /// the header's menu.
+    pub fn refresh_models(&mut self, cx: &mut Context<Self>) {
+        let task = cx.background_spawn(async { super::models::detect() });
+        cx.spawn(async move |this, cx| {
+            let found = task.await;
+            this.update(cx, |this, cx| {
+                this.models = Some(found);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
     }
 
     pub fn focus(&self, window: &mut Window, cx: &mut Context<Self>) {
@@ -518,12 +560,14 @@ impl Render for AgentPanel {
                             .flex()
                             .flex_row()
                             .items_center()
-                            .gap_1p5()
+                            .gap_1()
+                            .min_w_0()
                             .text_color(colors.text_placeholder)
                             .child(div().size(px(6.)).rounded_full().bg(colors.border_focused))
-                            .child(self.backend.name().to_string()),
+                            .child(self.render_model_menu(cx)),
                     ),
             )
+            .children(self.render_custom(cx))
             .children(self.render_chat_list(cx))
             .child(
                 div()

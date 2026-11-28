@@ -36,8 +36,14 @@ pub struct ClaudeCliBackend {
 impl ClaudeCliBackend {
     /// The backend, if a `claude` executable can be found.
     pub fn detect() -> Option<Self> {
+        Self::with_model(None)
+    }
+
+    /// The backend with `model` (`None`: the Claude model setting), if a
+    /// `claude` executable can be found.
+    pub fn with_model(model: Option<String>) -> Option<Self> {
         let bin = find_claude()?;
-        let model = crate::settings::get(crate::settings::Key::ClaudeModel);
+        let model = model.unwrap_or_else(|| crate::settings::get(crate::settings::Key::ClaudeModel));
         Some(Self { name: format!("Claude CLI · {model}"), bin, model })
     }
 }

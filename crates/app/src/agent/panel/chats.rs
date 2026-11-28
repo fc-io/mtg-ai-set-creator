@@ -9,7 +9,7 @@ use std::path::Path;
 
 use super::{AgentPanel, Chat, Message};
 use crate::agent::threads::{self, StoredApplied, StoredChat, StoredMessage};
-use crate::agent::{Applied, Role};
+use crate::agent::{Applied, Role, models};
 use crate::theme;
 
 /// Writes `chat` to its file in the set at `root`, giving it an id first;
@@ -37,6 +37,7 @@ pub(super) fn save(root: Option<&Path>, chat: &mut Chat) -> String {
         title: threads::title_from(first.map_or("", |message| &message.text)),
         created: chat.created,
         updated: threads::now(),
+        agent: chat.choice.as_ref().map(models::Choice::key),
         messages: chat.messages.iter().skip(1).map(|message| store(root, message)).collect(),
     };
     if let Err(err) = threads::save(root, &stored) {
@@ -142,6 +143,7 @@ impl AgentPanel {
                 chat.messages.extend(stored.messages.into_iter().map(|message| unstore(&root, message)));
                 chat.id = Some(stored.id);
                 chat.created = stored.created;
+                chat.choice = stored.agent.as_deref().and_then(models::Choice::parse);
                 self.show(chat, cx);
             }
             Err(err) => {

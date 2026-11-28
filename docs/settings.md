@@ -12,6 +12,10 @@ Rendering, Recent Sets, GitHub and Advanced.
   backend changes the agent panel's header (the next message goes to the
   new one; an answer under way finishes with the old), switching the art
   backend the card sidebar's "with …" line. No restart.
+- The Codex and Claude model rows are dropdowns of each CLI's models
+  (asked of the CLIs, else a curated list); **Custom…** shows a field for
+  any model id. Picking a model in the agent panel's header sets them
+  too ([agent.md](agent.md#switching-models)).
 - **Reset** beside a value takes it out of the file, back to its default.
 - The Agent and Art sections show what is in use and what is installed:
   "Codex CLI found (0.170.0), signed in with ChatGPT, image generation
@@ -72,8 +76,8 @@ lists them as developer overrides.
 | --- | --- | --- | --- | --- |
 | `ui` | `zoom` | `100` | `MTG_ZOOM` | Every tab's zoom in percent (50–300): text, spacing, thumbnails and card images; `⌘+`, `⌘−` and `⌘0` change it and write it here ([shortcuts.md](shortcuts.md#zoom)) |
 | `agent` | `backend` | `auto` | `MTG_AGENT` | `auto`, `codex`, `claude` or `stub` ([agent.md](agent.md#backends)) |
-| `agent` | `codex_model` | (Codex's own) | `MTG_CODEX_MODEL` | The Codex CLI's model |
-| `agent` | `claude_model` | `sonnet` | `MTG_CLAUDE_MODEL` | The Claude CLI's model |
+| `agent` | `codex_model` | (Codex's own) | `MTG_CODEX_MODEL` | The Codex CLI's model: a list of Codex's models, or Custom… for any id ([agent.md](agent.md#switching-models)) |
+| `agent` | `claude_model` | `sonnet` | `MTG_CLAUDE_MODEL` | The Claude CLI's model: its aliases and model ids, or Custom… for any id |
 | `agent` | `changes` | `review` | `MTG_AGENT_CHANGES` | `review`: the agent's changes wait in a list to accept or reject per card; `apply`: written at once ([agent.md](agent.md#reviewing-changes)) |
 | `art` | `backend` | `auto` | `MTG_ART` | `auto`, `codex`, `openai`, `fal`, `mflux` or `placeholder` ([art.md](art.md#backends)) |
 | `art` | `parallel` | `2` | `MTG_ART_PARALLEL` | Images drawn at once: a batch's cards ("Generate art for cards without art"), and Codex runs for several images (1–8) |

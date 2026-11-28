@@ -1,0 +1,469 @@
+//! Which backend and model answer: the agent panel's header picks one per
+//! chat, Settings ▸ Agent the default. The models each CLI offers are
+//! asked of it where it can say: `codex debug models` (Codex's model
+//! catalog, else its `models_cache.json`) and the aliases `claude --help`
+//! names for `--model`; a curated list fills in when it can't, and
+//! "Custom…" takes any model id. Asking runs the CLIs, so [`detect`] runs
+//! off the main thread and [`cached`] keeps what it found.
+
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use serde_json::Value;
+
+use super::{AgentBackend, claude_cli, codex_cli, stub};
+use crate::settings::{self, Key};
+
+/// Who answers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Engine {
+    Codex,
+    Claude,
+    /// The built-in stub, when no CLI is installed.
+    Stub,
+}
+
+impl Engine {
+    /// As the backend setting and a chat's file say it.
+    pub fn id(self) -> &'static str {
+        match self {
+            Engine::Codex => "codex",
+            Engine::Claude => "claude",
+            Engine::Stub => "stub",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Option<Self> {
+        match id.trim().to_lowercase().as_str() {
+            "codex" => Some(Engine::Codex),
+            "claude" => Some(Engine::Claude),
+            "stub" => Some(Engine::Stub),
+            _ => None,
+        }
+    }
+
+    /// The menu's section heading.
+    pub fn label(self) -> &'static str {
+        match self {
+            Engine::Codex => "Codex CLI",
+            Engine::Claude => "Claude CLI",
+            Engine::Stub => "Built-in helper",
+        }
+    }
+
+    /// The header's first word.
+    pub fn short(self) -> &'static str {
+        match self {
+            Engine::Codex => "Codex",
+            Engine::Claude => "Claude",
+            Engine::Stub => "Helper",
+        }
+    }
+
+    /// The setting that holds its model.
+    pub fn model_key(self) -> Option<Key> {
+        match self {
+            Engine::Codex => Some(Key::CodexModel),
+            Engine::Claude => Some(Key::ClaudeModel),
+            Engine::Stub => None,
+        }
+    }
+}
+
+/// A model to pick: its id, as the CLI takes it, and how the menu says it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Model {
+    pub id: String,
+    pub label: String,
+}
+
+impl Model {
+    fn new(id: &str, label: &str) -> Self {
+        Self { id: id.to_string(), label: label.to_string() }
+    }
+}
+
+/// A backend and its model; an empty model is the CLI's own default.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Choice {
+    pub engine: Engine,
+    pub model: String,
+}
+
+impl Choice {
+    pub fn new(engine: Engine, model: impl Into<String>) -> Self {
+        Self { engine, model: model.into().trim().to_string() }
+    }
+
+    /// `codex:gpt-6.2-sol`, as a chat's file keeps it.
+    pub fn key(&self) -> String {
+        format!("{}:{}", self.engine.id(), self.model)
+    }
+
+    pub fn parse(key: &str) -> Option<Self> {
+        let (engine, model) = key.split_once(':').unwrap_or((key, ""));
+        Some(Self::new(Engine::from_id(engine)?, model))
+    }
+
+    /// "Codex · gpt-6.2-sol": the header's label. The CLI's default shows
+    /// as the model it is, when known.
+    pub fn label(&self, default: Option<&str>) -> String {
+        let model = match (self.engine, self.model.as_str(), default) {
+            (Engine::Stub, _, _) => return Engine::Stub.label().to_string(),
+            (_, "", Some(default)) => default.to_string(),
+            (_, "", None) => "default".to_string(),
+            (_, model, _) => model.to_string(),
+        };
+        format!("{} · {model}", self.engine.short())
+    }
+}
+
+/// Codex's models when it can't be asked. Codex's own list (its catalog)
+/// is used when it can.
+pub const CODEX_FALLBACK: [&str; 6] =
+    ["gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-terra", "gpt-6.1-sol", "gpt-6-sol", "gpt-5.6-sol"];
+
+/// Claude's aliases (each the latest of its family) and full model ids.
+pub const CLAUDE_FALLBACK: [(&str, &str); 8] = [
+    ("fable", "fable (latest Fable)"),
+    ("opus", "opus (latest Opus)"),
+    ("sonnet", "sonnet (latest Sonnet)"),
+    ("haiku", "haiku (latest Haiku)"),
+    ("claude-fable-5-1", "claude-fable-5-1"),
+    ("claude-opus-5-5", "claude-opus-5-5"),
+    ("claude-sonnet-5-5", "claude-sonnet-5-5"),
+    ("claude-haiku-5-5", "claude-haiku-5-5"),
+];
+
+/// The models Codex lists (not the hidden ones) in its model catalog:
+/// `codex debug models`, or its `models_cache.json`.
+pub fn codex_from_catalog(json: &str) -> Vec<Model> {
+    let Ok(value) = serde_json::from_str::<Value>(json) else { return Vec::new() };
+    let models = value.get("models").and_then(Value::as_array).or_else(|| value.as_array());
+    models
+        .into_iter()
+        .flatten()
+        .filter(|model| model.get("visibility").and_then(Value::as_str).is_none_or(|v| v == "list"))
+        .filter_map(|model| {
+            let id = model.get("slug").and_then(Value::as_str)?;
+            let name = model.get("display_name").and_then(Value::as_str).unwrap_or(id);
+            let label = match name.eq_ignore_ascii_case(id) {
+                true => id.to_string(),
+                false => format!("{id} ({name})"),
+            };
+            Some(Model { id: id.to_string(), label })
+        })
+        .collect()
+}
+
+/// The aliases `claude --help` names in `--model`'s help ('fable',
+/// 'opus', …).
+pub fn claude_aliases_from_help(help: &str) -> Vec<String> {
+    let Some(start) = help.find("--model") else { return Vec::new() };
+    // The option's paragraph: up to the next option.
+    let rest = &help[start + "--model".len()..];
+    let end = rest.find("\n  -").unwrap_or(rest.len());
+    let mut out = Vec::new();
+    for part in rest[..end].split('\'').skip(1).step_by(2) {
+        let alias = part.trim();
+        let plain = !alias.is_empty() && alias.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.');
+        if plain && !out.iter().any(|known| known == alias) {
+            out.push(alias.to_string());
+        }
+    }
+    out
+}
+
+/// Claude's models: the aliases its help names, then the curated ones.
+pub fn claude_models(aliases: &[String]) -> Vec<Model> {
+    let mut out: Vec<Model> = aliases
+        .iter()
+        .map(|alias| {
+            let label = CLAUDE_FALLBACK.iter().find(|(id, _)| id == alias).map_or(alias.as_str(), |(_, label)| label);
+            Model::new(alias, label)
+        })
+        .collect();
+    for (id, label) in CLAUDE_FALLBACK {
+        if !out.iter().any(|model| model.id == id) {
+            out.push(Model::new(id, label));
+        }
+    }
+    out
+}
+
+/// The `model` in Codex's config (`$CODEX_HOME/config.toml`, else
+/// `~/.codex/config.toml`): what "default" means for Codex.
+pub fn codex_default_model() -> Option<String> {
+    let text = std::fs::read_to_string(codex_home()?.join("config.toml")).ok()?;
+    config_model(&text)
+}
+
+fn config_model(config: &str) -> Option<String> {
+    let table = config.parse::<toml::Table>().ok()?;
+    let model = table.get("model")?.as_str()?.trim();
+    (!model.is_empty()).then(|| model.to_string())
+}
+
+fn codex_home() -> Option<PathBuf> {
+    std::env::var_os("CODEX_HOME").map(PathBuf::from).or_else(|| dirs::home_dir().map(|home| home.join(".codex")))
+}
+
+/// Each installed backend and its models, in the menu's order; the
+/// built-in helper only when no CLI is installed.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Available {
+    pub engines: Vec<(Engine, Vec<Model>)>,
+    /// Codex's configured default model.
+    pub codex_default: Option<String>,
+}
+
+impl Available {
+    pub fn models(&self, engine: Engine) -> &[Model] {
+        self.engines.iter().find(|(e, _)| *e == engine).map_or(&[], |(_, models)| models.as_slice())
+    }
+
+    /// The model the header shows for `engine`'s default.
+    pub fn default_model(&self, engine: Engine) -> Option<&str> {
+        match engine {
+            Engine::Codex => self.codex_default.as_deref(),
+            _ => None,
+        }
+    }
+
+    /// Without asking the CLIs: the curated lists for those installed.
+    pub fn fallback(codex: bool, claude: bool) -> Self {
+        let mut engines = Vec::new();
+        if codex {
+            engines.push((Engine::Codex, CODEX_FALLBACK.iter().map(|id| Model::new(id, id)).collect()));
+        }
+        if claude {
+            engines.push((Engine::Claude, claude_models(&[])));
+        }
+        if engines.is_empty() {
+            engines.push((Engine::Stub, Vec::new()));
+        }
+        Self { engines, codex_default: None }
+    }
+}
+
+/// How long a CLI may take to say its models.
+const ASK_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Runs `bin` with `args` and returns its output, or `None` if it fails
+/// or takes longer than [`ASK_TIMEOUT`].
+fn ask(bin: &Path, args: &[&str]) -> Option<String> {
+    let mut child = crate::find_bin::command(bin)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let mut stdout = child.stdout.take()?;
+    let reader = std::thread::spawn(move || {
+        let mut out = String::new();
+        std::io::Read::read_to_string(&mut stdout, &mut out).ok().map(|_| out)
+    });
+    let started = std::time::Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) if status.success() => return reader.join().ok().flatten(),
+            Ok(Some(_)) | Err(_) => return None,
+            Ok(None) if started.elapsed() > ASK_TIMEOUT => {
+                child.kill().ok();
+                child.wait().ok();
+                return None;
+            }
+            Ok(None) => std::thread::sleep(Duration::from_millis(50)),
+        }
+    }
+}
+
+/// Asks the installed CLIs for their models (blocking: run it off the
+/// main thread) and keeps the answer for [`cached`].
+pub fn detect() -> Available {
+    let mut found = Available::fallback(false, false);
+    found.engines.clear();
+    if let Some(bin) = codex_cli::find_codex() {
+        let catalog = ask(&bin, &["debug", "models"])
+            .map(|json| codex_from_catalog(&json))
+            .filter(|models| !models.is_empty())
+            .or_else(|| {
+                let json = std::fs::read_to_string(codex_home()?.join("models_cache.json")).ok()?;
+                Some(codex_from_catalog(&json)).filter(|models| !models.is_empty())
+            });
+        let models = catalog.unwrap_or_else(|| CODEX_FALLBACK.iter().map(|id| Model::new(id, id)).collect());
+        found.engines.push((Engine::Codex, models));
+        found.codex_default = codex_default_model();
+    }
+    if let Some(bin) = claude_cli::find_claude() {
+        let aliases = ask(&bin, &["--help"]).map(|help| claude_aliases_from_help(&help)).unwrap_or_default();
+        found.engines.push((Engine::Claude, claude_models(&aliases)));
+    }
+    if found.engines.is_empty() {
+        found.engines.push((Engine::Stub, Vec::new()));
+    }
+    *CACHE.lock().unwrap_or_else(|e| e.into_inner()) = Some(found.clone());
+    found
+}
+
+static CACHE: Mutex<Option<Available>> = Mutex::new(None);
+
+/// What [`detect`] found last, if it ran.
+pub fn cached() -> Option<Available> {
+    CACHE.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+/// The default choice, from Settings ▸ Agent: the backend setting (on
+/// Automatic, the first installed of Codex and Claude) and its model.
+pub fn default_choice() -> Choice {
+    let installed = |engine| match engine {
+        Engine::Codex => codex_cli::find_codex().is_some(),
+        Engine::Claude => claude_cli::find_claude().is_some(),
+        Engine::Stub => true,
+    };
+    let wanted = Engine::from_id(&settings::get(Key::AgentBackend));
+    let engine = match wanted {
+        Some(engine) if installed(engine) => engine,
+        Some(_) => Engine::Stub,
+        None => [Engine::Codex, Engine::Claude].into_iter().find(|&e| installed(e)).unwrap_or(Engine::Stub),
+    };
+    let model = engine.model_key().map(settings::get).unwrap_or_default();
+    Choice::new(engine, model)
+}
+
+/// The backend for `choice`; the stub when its CLI isn't installed.
+pub fn backend_for(choice: &Choice) -> Arc<dyn AgentBackend> {
+    let model = Some(choice.model.clone()).filter(|model| !model.is_empty());
+    let found: Option<Arc<dyn AgentBackend>> = match choice.engine {
+        Engine::Codex => codex_cli::CodexCliBackend::with_model(model).map(|b| Arc::new(b) as Arc<dyn AgentBackend>),
+        Engine::Claude => claude_cli::ClaudeCliBackend::with_model(model).map(|b| Arc::new(b) as Arc<dyn AgentBackend>),
+        Engine::Stub => None,
+    };
+    found.unwrap_or_else(|| Arc::new(stub::StubBackend))
+}
+
+/// Makes `choice` the default in Settings ▸ Agent (`settings.toml`): the
+/// backend and its model.
+pub fn save_default(choice: &Choice) -> anyhow::Result<()> {
+    for (key, value) in default_values(choice) {
+        settings::set(key, value.as_deref())?;
+    }
+    Ok(())
+}
+
+/// The settings `choice` as the default writes: the backend and its model
+/// (`None`: back to the setting's default, out of the file).
+pub fn default_values(choice: &Choice) -> Vec<(Key, Option<String>)> {
+    let value = |key: Key, value: &str| {
+        let value = value.trim();
+        (!value.is_empty() && value != key.default()).then(|| value.to_string())
+    };
+    let mut out = vec![(Key::AgentBackend, value(Key::AgentBackend, choice.engine.id()))];
+    out.extend(choice.engine.model_key().map(|key| (key, value(key, &choice.model))));
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const CATALOG: &str = r#"{"models": [
+        {"slug": "gpt-6.2-sol", "display_name": "GPT-6.2-Sol", "visibility": "list"},
+        {"slug": "gpt-reserve", "display_name": "GPT-Reserve", "visibility": "hide"},
+        {"slug": "gpt-6-luna", "display_name": "GPT-6 Luna", "visibility": "list"},
+        {"slug": "no-visibility"},
+        {"display_name": "No slug"}]}"#;
+
+    #[test]
+    fn codex_lists_the_catalogs_visible_models() {
+        let models = codex_from_catalog(CATALOG);
+        let ids: Vec<&str> = models.iter().map(|m| m.id.as_str()).collect();
+        assert_eq!(ids, ["gpt-6.2-sol", "gpt-6-luna", "no-visibility"]);
+        // The display name only when it says more than the id.
+        assert_eq!(models[0].label, "gpt-6.2-sol");
+        assert_eq!(models[1].label, "gpt-6-luna (GPT-6 Luna)");
+        assert!(codex_from_catalog("not json").is_empty());
+        assert!(codex_from_catalog("{}").is_empty());
+    }
+
+    #[test]
+    fn claude_reads_its_aliases_from_the_help() {
+        let help = "  --mcp-config <configs...>  Load MCP servers\n  --model <model>  Model for the current session. \
+                    Provide\n      an alias for the latest model (e.g.\n      'fable', 'opus', or 'sonnet') or a\n      \
+                    model's full name.\n  -n, --name <name>  Set a 'display name'\n";
+        assert_eq!(claude_aliases_from_help(help), ["fable", "opus", "sonnet"]);
+        assert!(claude_aliases_from_help("no such option").is_empty());
+        // The curated list fills in after them, without repeats.
+        let models = claude_models(&claude_aliases_from_help(help));
+        let ids: Vec<&str> = models.iter().map(|m| m.id.as_str()).collect();
+        assert_eq!(&ids[..4], ["fable", "opus", "sonnet", "haiku"]);
+        assert!(ids.contains(&"claude-opus-5-5"));
+        assert_eq!(ids.len(), CLAUDE_FALLBACK.len());
+        // An alias the list doesn't know is kept, as it is.
+        let models = claude_models(&["mythos".to_string()]);
+        assert_eq!(models[0], Model::new("mythos", "mythos"));
+    }
+
+    #[test]
+    fn the_fallback_has_the_installed_clis_else_the_helper() {
+        let both = Available::fallback(true, true);
+        assert_eq!(both.engines.iter().map(|(e, _)| *e).collect::<Vec<_>>(), [Engine::Codex, Engine::Claude]);
+        assert_eq!(both.models(Engine::Codex).len(), CODEX_FALLBACK.len());
+        assert!(both.models(Engine::Stub).is_empty());
+        let none = Available::fallback(false, false);
+        assert_eq!(none.engines, [(Engine::Stub, Vec::new())]);
+    }
+
+    #[test]
+    fn a_choice_round_trips_as_a_key_and_labels_the_header() {
+        let choice = Choice::new(Engine::Claude, " opus ");
+        assert_eq!(choice.key(), "claude:opus");
+        assert_eq!(Choice::parse("claude:opus"), Some(choice.clone()));
+        assert_eq!(Choice::parse("codex"), Some(Choice::new(Engine::Codex, "")));
+        assert_eq!(Choice::parse("gemini:pro"), None);
+        assert_eq!(choice.label(None), "Claude · opus");
+        assert_eq!(Choice::new(Engine::Codex, "").label(Some("gpt-6.2-astra")), "Codex · gpt-6.2-astra");
+        assert_eq!(Choice::new(Engine::Codex, "").label(None), "Codex · default");
+        assert_eq!(Choice::new(Engine::Stub, "").label(None), "Built-in helper");
+    }
+
+    #[test]
+    fn a_default_choice_is_written_to_settings_toml_and_read_back() {
+        let mut text = String::new();
+        for (key, value) in default_values(&Choice::new(Engine::Claude, "opus")) {
+            text = settings::Settings::edit(&text, key, value.as_deref()).unwrap();
+        }
+        let read = settings::Settings::parse(&text);
+        assert_eq!(read.get(Key::AgentBackend), Some("claude"));
+        assert_eq!(read.get(Key::ClaudeModel), Some("opus"));
+        assert!(text.contains("[agent]"), "{text}");
+        // Codex's default model leaves the key out; the backend stays.
+        for (key, value) in default_values(&Choice::new(Engine::Codex, "")) {
+            text = settings::Settings::edit(&text, key, value.as_deref()).unwrap();
+        }
+        let read = settings::Settings::parse(&text);
+        assert_eq!((read.get(Key::AgentBackend), read.get(Key::CodexModel)), (Some("codex"), None));
+        assert_eq!(read.get(Key::ClaudeModel), Some("opus"), "the other backend's model is kept");
+        // The stub has no model.
+        assert_eq!(default_values(&Choice::new(Engine::Stub, "")), [(Key::AgentBackend, Some("stub".into()))]);
+    }
+
+    #[test]
+    fn model_settings_are_model_lists() {
+        assert_eq!(Key::CodexModel.kind(), settings::Kind::Model(Engine::Codex));
+        assert_eq!(Key::ClaudeModel.kind(), settings::Kind::Model(Engine::Claude));
+    }
+
+    #[test]
+    fn codex_default_comes_from_its_config() {
+        assert_eq!(
+            config_model("model = \"gpt-6.2-astra\"\nmodel_reasoning_effort = \"xhigh\"\n").as_deref(),
+            Some("gpt-6.2-astra")
+        );
+        assert_eq!(config_model("[profiles.x]\nmodel = \"y\"\n"), None);
+        assert_eq!(config_model("model = \"\"\n"), None);
+    }
+}

@@ -387,7 +387,10 @@ every subcommand in [cli.md](cli.md).
 
 - A chat that designs new cards and reworks existing ones, through the
   local **Codex CLI** (the default), the **Claude Code CLI**, or a
-  **stub** that works without either (picked in Settings, `⌘,`).
+  **stub** that works without either. The panel's header switches the
+  backend and model per chat ("Codex · gpt-6.2-sol ▾", each CLI's models
+  or any id); Settings ▸ Agent picks the default, from the same lists
+  ([agent.md](agent.md#switching-models)).
   The agent answers with actions (create, update, open a card, generate
   art) that the app applies and lists as chips under the reply; a reply
   that changed cards can be undone ([agent.md](agent.md)). By default its

@@ -50,8 +50,13 @@ pub struct CodexCliBackend {
 impl CodexCliBackend {
     /// The backend, if a `codex` executable can be found.
     pub fn detect() -> Option<Self> {
+        Self::with_model(crate::settings::get_opt(crate::settings::Key::CodexModel))
+    }
+
+    /// The backend with `model` (`None`: Codex's default), if a `codex`
+    /// executable can be found.
+    pub fn with_model(model: Option<String>) -> Option<Self> {
         let bin = find_codex()?;
-        let model = crate::settings::get_opt(crate::settings::Key::CodexModel);
         Some(Self { name: format!("Codex CLI · {}", model.as_deref().unwrap_or("default")), bin, model })
     }
 }

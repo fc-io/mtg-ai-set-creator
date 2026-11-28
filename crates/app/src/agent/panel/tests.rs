@@ -348,7 +348,7 @@ fn the_stub_shows_the_set_up_banner_and_links_its_replies(cx: &mut TestAppContex
     cx.update(|window, cx| window.render_frame(cx));
     assert!(cx.update(|window, _| window.try_find("agent-setup-banner").is_none()));
 
-    panel.update(cx, |panel, cx| panel.set_backend(Arc::new(crate::agent::stub::StubBackend), cx));
+    panel.update(cx, |panel, cx| panel.set_backend(Arc::new(crate::agent::stub::StubBackend), None, cx));
     assert!(panel.read_with(cx, |panel, _| panel.shows_setup_banner()));
     send(&panel, "hello", cx);
     cx.run_until_parked();
@@ -435,7 +435,7 @@ fn rounds_stop_at_the_limit_or_when_one_makes_nothing(cx: &mut TestAppContext) {
         round_reply("Two.", 1, 2, Some(3)),
         AgentReply { text: "Hmm.".into(), remaining: Some(3), ..Default::default() },
     ]);
-    panel.update(cx, |panel, cx| panel.set_backend(script.clone(), cx));
+    panel.update(cx, |panel, cx| panel.set_backend(script.clone(), None, cx));
     panel.update(cx, |panel, cx| panel.new_chat(cx));
     send(&panel, "Add 5 cards", cx);
     cx.run_until_parked();
@@ -546,4 +546,41 @@ fn no_continue_is_left_in_the_panel(cx: &mut TestAppContext) {
         assert!(!text.contains(&button) && !text.contains(&prompt) && !text.contains("Continue ▸"), "{file}");
     }
     assert!(!dir.join("panel/more.rs").exists());
+}
+
+#[gpui_kit::test]
+fn each_chat_remembers_its_model_and_the_header_shows_it(cx: &mut TestAppContext) {
+    use crate::agent::models::{Choice, Engine};
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let script = Arc::new(Script::default());
+    let (panel, cx) = panel_with(script.clone(), root, cx);
+    // Without a choice (a test's backend), the header names the backend.
+    panel.read_with(cx, |panel, _| assert_eq!(panel.model_label(), "script"));
+    panel.update(cx, |panel, cx| panel.set_backend(script.clone(), Some(Choice::new(Engine::Codex, "")), cx));
+    panel.read_with(cx, |panel, _| assert!(panel.model_label().starts_with("Codex · ")));
+
+    // A chat with a message picks Claude: saved with it.
+    let first = send(&panel, "hello", cx);
+    cx.run_until_parked();
+    panel.update(cx, |panel, cx| panel.pick_model(Choice::new(Engine::Claude, "opus"), cx));
+    panel.read_with(cx, |panel, _| assert_eq!(panel.model_label(), "Claude · opus"));
+    assert_eq!(threads::load(root, &first).unwrap().agent.as_deref(), Some("claude:opus"));
+
+    // A new chat starts with the default, now the last pick; another pick
+    // there leaves the first chat's alone.
+    panel.update(cx, |panel, cx| panel.new_chat(cx));
+    panel.read_with(cx, |panel, _| {
+        assert_eq!(panel.chat.choice, None);
+        assert_eq!(panel.model_label(), "Claude · opus");
+    });
+    panel.update(cx, |panel, cx| panel.pick_model(Choice::new(Engine::Codex, "gpt-6.2-sol"), cx));
+    panel.update(cx, |panel, cx| panel.open_chat(&first, cx));
+    panel.read_with(cx, |panel, _| {
+        assert_eq!(panel.chat.choice, Some(Choice::new(Engine::Claude, "opus")));
+        assert_eq!(panel.model_label(), "Claude · opus");
+    });
+    // The header's button is drawn.
+    cx.update(|window, cx| window.render_frame(cx));
+    cx.update(|window, _| window.find("agent-model"));
 }

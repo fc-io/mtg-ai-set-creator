@@ -31,6 +31,10 @@ pub struct StoredChat {
     /// Seconds since 1970.
     pub created: u64,
     pub updated: u64,
+    /// The backend and model the chat's header picked (`claude:opus`,
+    /// [`super::models::Choice::key`]); none: the default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
     #[serde(default)]
     pub messages: Vec<StoredMessage>,
 }
@@ -234,6 +238,7 @@ mod tests {
             title: title_from(first),
             created: updated,
             updated,
+            agent: None,
             messages: vec![
                 StoredMessage { role: "user".into(), text: first.into(), time: updated, ..Default::default() },
                 StoredMessage {

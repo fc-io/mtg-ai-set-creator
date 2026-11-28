@@ -106,6 +106,11 @@ note what's left of it.
   repositories under fc-io): then `MTG_SAMPLE_REPO=fc-io/mtg-sample-set
   script/publish-sample` and change `sync::sample::DEFAULT_REPO`.
 
+- Switching models: built (`docs/agent.md`, "Switching models"). The
+  agent header's "Codex · gpt-6.2-sol ▾" lists each installed CLI's
+  models (asked of the CLI, else curated) and Custom…, per chat; Settings
+  ▸ Agent has the same lists. Fredrik to try.
+
 - Big requests without Continue: built (`docs/agent.md`, "Big
   requests"). One answer takes up to 200 changes (written a batch at a
   time, Accept all too, with "Applying 24 of 120…"), and an answer that

@@ -114,8 +114,13 @@ impl AgentPanel {
             .unwrap_or_else(|_| AgentContext { root: self.root.clone().unwrap_or_default(), ..Default::default() });
         context.fresh = request.fresh;
         let root = self.root.clone();
-        let backend = self.backend.clone();
         let shown = id.as_deref().is_none_or(|id| self.chat.is(id));
+        // The chat's own pick, else the default backend.
+        let choice = match &id {
+            Some(id) => self.chat_ref(id).and_then(|chat| chat.choice.clone()),
+            None => self.chat.choice.clone(),
+        };
+        let backend = choice.as_ref().map_or_else(|| self.backend.clone(), crate::agent::models::backend_for);
         let chat = match &id {
             Some(id) => self.chat_mut(id),
             None => Some(&mut self.chat),

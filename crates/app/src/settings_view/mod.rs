@@ -37,6 +37,10 @@ pub struct SettingsView {
     /// Where each key is, once looked up.
     key_status: Vec<(Secret, Option<KeySource>)>,
     report: Report,
+    /// The agent backends' models, for the model rows' lists.
+    models: Option<crate::agent::models::Available>,
+    /// Model rows showing their field for any id (after "Custom…").
+    custom_models: std::collections::HashSet<Key>,
     checking: bool,
     /// The last write's error.
     error: Option<String>,
@@ -50,7 +54,7 @@ impl SettingsView {
         let mut subscriptions = Vec::new();
         let inputs: Vec<_> = Key::ALL
             .into_iter()
-            .filter(|key| matches!(key.kind(), Kind::Text | Kind::Path))
+            .filter(|key| matches!(key.kind(), Kind::Text | Kind::Path | Kind::Model(_)))
             .map(|key| {
                 let placeholder = match key.default() {
                     "" if key == Key::GitHubClientId => "Not set: sign in with a pasted token".to_string(),
@@ -96,6 +100,8 @@ impl SettingsView {
             secret_inputs,
             key_status: Vec::new(),
             report: Report::default(),
+            models: crate::agent::models::cached(),
+            custom_models: Default::default(),
             checking: false,
             error: None,
             _subscriptions: subscriptions,
@@ -117,13 +123,14 @@ impl SettingsView {
         cx.notify();
         let task = cx.background_spawn(async move {
             let status: Vec<_> = Secret::ALL.into_iter().map(|secret| (secret, secrets::status(secret))).collect();
-            (detect::detect(), status)
+            (detect::detect(), status, crate::agent::models::detect())
         });
         cx.spawn(async move |this, cx| {
-            let (report, status) = task.await;
+            let (report, status, models) = task.await;
             this.update(cx, |this, cx| {
                 this.report = report;
                 this.key_status = status;
+                this.models = Some(models);
                 this.checking = false;
                 cx.notify();
             })
@@ -148,6 +155,7 @@ impl SettingsView {
     /// Writes `key`: an empty value or the default takes it out of the
     /// file.
     fn write(&mut self, key: Key, value: &str, cx: &mut Context<Self>) {
+        self.custom_models.remove(&key);
         let value = value.trim();
         let value = (!value.is_empty() && value != key.default()).then_some(value);
         if settings::current().get(key) == value {

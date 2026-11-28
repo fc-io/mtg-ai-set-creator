@@ -131,7 +131,8 @@ its first message), when it was started and last used, and each message
 with its time, the backend that answered, the chips of what it changed
 (with the text from before, so "↶ Undo this reply" still works after a
 restart), the review list's decisions, a balance check's real cards and
-the files a message referenced with `@`.
+the files a message referenced with `@`; and the backend and model the
+chat's header picked.
 Paths in it are relative to the set. A chat is saved after every message;
 an empty one isn't saved at all.
 
@@ -195,10 +196,12 @@ The composer is a text area: `⌘V` pastes (several lines too), and `⌘X`,
 
 ## Backends
 
-The header shows the backend in use. `agent::choose_backend` (in
-`crates/app/src/agent/mod.rs`) picks it at startup, and again whenever
-the Settings tab's Agent section changes (`⌘,`, [settings.md](settings.md);
-no restart). The backend setting (`MTG_AGENT` overrides it):
+The header shows the backend and model in use, "Codex · gpt-6.2-sol ▾",
+and switches them ([Switching models](#switching-models)). The default
+comes from `agent::choose_backend` (in `crates/app/src/agent/mod.rs`),
+which picks it at startup, and again whenever the Settings tab's Agent
+section changes (`⌘,`, [settings.md](settings.md); no restart). The
+backend setting (`MTG_AGENT` overrides it):
 
 | Agent backend | Backend |
 | --- | --- |
@@ -206,6 +209,30 @@ no restart). The backend setting (`MTG_AGENT` overrides it):
 | `codex` | The Codex CLI (falls back to the stub, with a note on stderr, if there is none) |
 | `claude` | The Claude CLI (likewise) |
 | `stub` | The stub: no LLM, understands a few fixed phrasings ("help" lists them; "wait 5" answers after 5 seconds, to try chats waiting in the background; "make 30 test cards" comes in three rounds, to try [Big requests](#big-requests)) |
+
+### Switching models
+
+The header's model button (`agent/panel/model_menu.rs`) opens a menu of
+each installed backend and its models (`agent/models.rs`):
+
+- **Codex CLI**: "Default (gpt-6.2-astra)" (the `model` in
+  `~/.codex/config.toml`), then the models Codex lists: `codex debug
+  models` (its model catalog; hidden ones left out), else its
+  `models_cache.json`, else a curated list.
+- **Claude CLI**: the aliases `claude --help` names for `--model`
+  (`fable`, `opus`, `sonnet`; each the latest of its family), then the
+  curated rest (`haiku`, the full ids such as `claude-opus-5-5`).
+- **Built-in helper**: only when neither CLI is installed.
+- **Custom…** under each CLI opens a field under the header to type any
+  model id (`⏎` uses it); a custom model in use is listed, ticked.
+
+The CLIs are asked once in the background when a window opens (and again
+when the Settings tab checks what is installed); until then the curated
+lists show. A pick applies to the shown chat from its next request on
+(an answer under way finishes with the model it started with) and is
+saved with the chat (`agent` in its file), so each chat keeps its own;
+it also becomes the default for new chats: the backend and model
+settings in `settings.toml`, as Settings ▸ Agent shows them.
 
 While the stub answers, the panel shows a slim banner above the composer,
 "No AI connected — the built-in helper only understands simple commands.

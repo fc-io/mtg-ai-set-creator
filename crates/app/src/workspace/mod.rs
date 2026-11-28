@@ -334,6 +334,16 @@ impl Workspace {
     pub fn new(root: PathBuf, backend: Arc<dyn AgentBackend>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let weak = cx.entity().downgrade();
         let agent = cx.new(|cx| AgentPanel::new(backend, weak, window, cx));
+        // The header's model menu: what the default is, and every CLI's
+        // models (asked in the background; tests keep off the CLIs).
+        if !cfg!(test) {
+            let choice = crate::agent::models::default_choice();
+            agent.update(cx, |agent, cx| {
+                let backend = agent.backend();
+                agent.set_backend(backend, Some(choice), cx);
+                agent.refresh_models(cx);
+            });
+        }
         let (filter, filter_subscription) = file_tree::new_filter(window, cx);
         let subscriptions = vec![
             cx.on_app_quit(|this, cx| {

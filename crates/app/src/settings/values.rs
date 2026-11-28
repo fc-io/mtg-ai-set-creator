@@ -69,6 +69,9 @@ const fn choice(value: &'static str, label: &'static str) -> Choice {
 pub enum Kind {
     Choice(&'static [Choice]),
     Text,
+    /// An agent backend's model: a list to pick from, or any id
+    /// ([`crate::agent::models`]).
+    Model(crate::agent::models::Engine),
     /// An executable's path.
     Path,
     Bool,
@@ -278,8 +281,9 @@ impl Key {
             SyncDelay => Kind::Number { min: 1, max: 60 },
             RenderLog | LayoutOverlay | ReopenLast | AutoSync => Kind::Bool,
             CodexBin | ClaudeBin | MfluxBin => Kind::Path,
-            CodexModel | ClaudeModel | OpenAiImageModel | FalModel | CodexArtModel | MfluxModel | GitHubClientId
-            | SampleRepo => Kind::Text,
+            CodexModel => Kind::Model(crate::agent::models::Engine::Codex),
+            ClaudeModel => Kind::Model(crate::agent::models::Engine::Claude),
+            OpenAiImageModel | FalModel | CodexArtModel | MfluxModel | GitHubClientId | SampleRepo => Kind::Text,
         }
     }
 
@@ -325,8 +329,8 @@ impl Key {
                 );
             }
             AgentBackend => "Who answers in the agent panel. Automatic picks the first one installed.",
-            CodexModel => "Empty: Codex's own default (from ~/.codex/config.toml).",
-            ClaudeModel => "An alias (sonnet, opus, haiku) or a full model id.",
+            CodexModel => "Default: Codex's own (from ~/.codex/config.toml). Custom… takes any model id.",
+            ClaudeModel => "An alias (each the latest of its family) or a full model id; Custom… takes any.",
             AgentChanges => "Review first: the agent's changes wait in a list to accept or reject per card.",
             ArtBackend => "Who draws “Generate art”. Automatic picks the first that can run.",
             ArtParallel => "How many images draw at once: a batch’s cards, and Codex runs for several images.",
@@ -385,7 +389,7 @@ impl Key {
                 }
                 value.into()
             }
-            Kind::Text | Kind::Path => value.trim().into(),
+            Kind::Text | Kind::Path | Kind::Model(_) => value.trim().into(),
         })
     }
 }
