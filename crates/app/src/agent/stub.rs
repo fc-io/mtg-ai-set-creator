@@ -38,6 +38,10 @@ impl AgentBackend for StubBackend {
             if request.message.starts_with("Fill skeleton gaps:") {
                 std::thread::sleep(std::time::Duration::from_millis(2500));
             }
+            // And for a follow-up round, so the rounds' status shows.
+            if request.message.starts_with(super::prompt::FOLLOW_UP_REQUEST) {
+                std::thread::sleep(std::time::Duration::from_millis(2500));
+            }
             Ok(answer(&request.context, &request.message))
         }
         .boxed()
@@ -175,7 +179,9 @@ fn test_cards(context: &AgentContext, from: usize, to: usize) -> AgentReply {
         let sentence = format!("create a {color} creature named Test Card {i}, {}/{}", 1 + i % 4, 1 + i % 3);
         for action in create(context, &sentence).actions {
             if let AgentAction::CreateCard { mut card, art } = action {
-                card.collector_number = Some(format!("{:03}", context.cards.len() + i - from + 1));
+                // By its number in the request: a later round's cards follow
+                // the earlier ones', which wait for review, not on disk.
+                card.collector_number = Some(format!("{:03}", context.cards.len() + i));
                 reply.actions.push(AgentAction::CreateCard { card, art });
             }
         }
