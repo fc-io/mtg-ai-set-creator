@@ -110,7 +110,12 @@ fn reads_modal_double_faced_cards_and_sagas() {
     assert_eq!((back.power.as_deref(), back.toughness.as_deref()), (Some("7"), Some("5")));
     assert_eq!(back.artist.as_deref(), Some("Ryutei"));
     assert_eq!(rajang.images, [(0, "image43".to_string()), (1, "image_22".to_string())]);
+    // The back's frame: gold with blue-to-red pinlines, as MSE draws it;
+    // MSE's words are kept for export.
+    assert_eq!(back.color.as_deref(), Some("blue, red, multicolor"));
+    assert_eq!(card.face(1).unwrap().frame_color(), card.frame_color());
     assert_eq!(card.extra["mse"]["card_color_2"].as_str(), Some("blue, red, multicolor, horizontal"));
+    assert!(rajang.warnings.iter().all(|warning| !warning.contains("frame colour")), "{:?}", rajang.warnings);
 
     let expedition = card_named(&package, "Expedition");
     assert_eq!(expedition.card_layout(), CardLayout::Saga);
@@ -275,6 +280,13 @@ fn round_trips_mse_to_cards_to_mse() {
         let (before, after) = (fields(&before), fields(&after));
         for (a, b) in before.iter().zip(&after) {
             assert_eq!(a, b, "{file}");
+        }
+        if file == "monster-hunter.mse-set" {
+            // Rajang's back goes out in MSE's words, as it came in.
+            let again = Package::read(&out).unwrap();
+            let rajang = again.cards().find(|card| card.str("name") == "Rajang").unwrap();
+            assert_eq!(rajang.str("card_color_2"), "blue, red, multicolor, horizontal");
+            assert_eq!(rajang.str("card_color"), "");
         }
     }
 }

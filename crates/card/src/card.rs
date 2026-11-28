@@ -2,8 +2,6 @@
 
 use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::mana::{self, ManaColor};
-
 /// A card as its TOML file holds it. Every field but `name` may be left
 /// out. Fields this version doesn't know are kept in `extra` and written
 /// back after the known ones, so a newer file survives an older app.
@@ -207,16 +205,6 @@ impl Frame {
             Frame::Land => "land",
         }
     }
-
-    fn of_color(color: ManaColor) -> Frame {
-        match color {
-            ManaColor::White => Frame::White,
-            ManaColor::Blue => Frame::Blue,
-            ManaColor::Black => Frame::Black,
-            ManaColor::Red => Frame::Red,
-            ManaColor::Green => Frame::Green,
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -270,21 +258,10 @@ impl Card {
     /// `color` if it names a frame; otherwise lands are land frames, cards
     /// of two or more colours multicolor, of one colour that colour's, and
     /// colourless ones artifact frames when they are artifacts.
+    /// The frame key: the `color` field's, else what the mana cost and
+    /// type line give ([`Card::frame_color`]).
     pub fn frame(&self) -> Frame {
-        if let Some(frame) = self.color.as_deref().and_then(Frame::parse) {
-            return frame;
-        }
-        let types = self.type_line.as_deref().unwrap_or("").to_ascii_lowercase();
-        if types.contains("land") {
-            return Frame::Land;
-        }
-        let colors = mana::colors(self.mana_cost.as_deref().unwrap_or(""));
-        match colors.as_slice() {
-            [] if types.contains("artifact") => Frame::Artifact,
-            [] => Frame::Colorless,
-            [one] => Frame::of_color(*one),
-            _ => Frame::Multicolor,
-        }
+        self.frame_color().frame
     }
 
     pub fn border(&self) -> Border {

@@ -3,7 +3,7 @@
 //! the two colours' pinlines, or a hybrid frame split between two looks.
 //! Land frames are tinted by the colours of mana the land makes.
 
-use card::mana::{self, ManaColor, SymbolKind};
+use card::mana::{self, ManaColor};
 use card::{Card, Frame};
 
 use crate::template::frame_key;
@@ -33,22 +33,10 @@ pub enum Scheme {
 }
 
 fn key_of(color: ManaColor) -> &'static str {
-    frame_key(match color {
-        ManaColor::White => Frame::White,
-        ManaColor::Blue => Frame::Blue,
-        ManaColor::Black => Frame::Black,
-        ManaColor::Red => Frame::Red,
-        ManaColor::Green => Frame::Green,
-    })
+    frame_key(card::frame_color::frame_of(color))
 }
 
-/// Two colours in the order cards print them: allied pairs round the
-/// colour wheel (WU, UB, BR, RG, GW), enemy pairs WB, UR, BG, RW, GU.
-pub fn pair_order(a: ManaColor, b: ManaColor) -> (ManaColor, ManaColor) {
-    let (i, j) = (a as i32, b as i32);
-    let (lo, hi) = if i < j { (a, b) } else { (b, a) };
-    if (i - j).abs() >= 3 { (hi, lo) } else { (lo, hi) }
-}
+pub use card::frame_color::pair_order;
 
 /// The colours of mana a land makes, guessed from its basic land types
 /// and the symbols after "Add" in its rules text. `None` means any colour.
@@ -82,37 +70,36 @@ pub fn land_colors(card: &Card) -> Option<Vec<ManaColor>> {
     Some(colors)
 }
 
-/// The scheme to draw `card` with.
+/// The scheme to draw `card` with, from its frame colour
+/// ([`Card::frame_color`]: its `color` field, else its mana cost and type
+/// line). A land with no colours of its own is tinted by the mana it makes.
 pub fn scheme(card: &Card) -> Scheme {
-    let frame = card.frame();
-    let cost = card.mana_cost.as_deref().unwrap_or("");
-    let colors = mana::colors(cost);
-    match frame {
-        Frame::Land => match land_colors(card).as_deref() {
-            Some([one]) => Scheme::One(Look::Land(key_of(*one))),
-            Some([a, b]) => {
-                let (a, b) = pair_order(*a, *b);
-                Scheme::Split { left: Look::Land(key_of(a)), right: Look::Land(key_of(b)) }
+    let color = card.frame_color();
+    match color.frame {
+        Frame::Land => {
+            let colors = if color.any_color {
+                None
+            } else if !color.colors.is_empty() {
+                Some(color.colors.clone())
+            } else {
+                land_colors(card).map(|colors| match colors.as_slice() {
+                    [a, b] => {
+                        let (a, b) = pair_order(*a, *b);
+                        vec![a, b]
+                    }
+                    _ => colors,
+                })
+            };
+            match colors.as_deref() {
+                Some([one]) => Scheme::One(Look::Land(key_of(*one))),
+                Some([a, b]) => Scheme::Split { left: Look::Land(key_of(*a)), right: Look::Land(key_of(*b)) },
+                Some([]) => Scheme::One(Look::Plain("land")),
+                _ => Scheme::One(Look::Land("gold")),
             }
-            Some([]) => Scheme::One(Look::Plain("land")),
-            _ => Scheme::One(Look::Land("gold")),
-        },
-        Frame::Multicolor if colors.len() == 2 => {
-            let (a, b) = pair_order(colors[0], colors[1]);
-            let (left, right) = (key_of(a), key_of(b));
-            // Hybrid costs: every coloured symbol is a hybrid of the two.
-            let symbols = mana::symbols(cost);
-            let hybrid = symbols.iter().all(|symbol| {
-                matches!(
-                    symbol.kind(),
-                    SymbolKind::Hybrid(..)
-                        | SymbolKind::PhyrexianHybrid(..)
-                        | SymbolKind::Generic(_)
-                        | SymbolKind::Variable(_)
-                        | SymbolKind::Colorless
-                )
-            });
-            if hybrid {
+        }
+        Frame::Multicolor if color.colors.len() == 2 => {
+            let (left, right) = (key_of(color.colors[0]), key_of(color.colors[1]));
+            if color.hybrid {
                 Scheme::Split { left: Look::Plain(left), right: Look::Plain(right) }
             } else {
                 Scheme::Gold { left, right }
@@ -166,5 +153,20 @@ mod tests {
         assert!(matches!(scheme(&hybrid), Scheme::Split { left: Look::Plain("r"), .. }));
         let three = card("{U}{B}{R}", "Creature", "");
         assert_eq!(scheme(&three), Scheme::One(Look::Plain("gold")));
+    }
+
+    #[test]
+    fn the_color_field_picks_two_colours() {
+        // Rajang's back: no cost, MSE's "blue, red, multicolor, horizontal".
+        let mut back = card("", "Legendary Creature — Ape Wizard", "");
+        back.color = Some("blue, red, multicolor, horizontal".into());
+        assert_eq!(scheme(&back), Scheme::Gold { left: "u", right: "r" });
+        back.color = Some("red, blue".into());
+        assert_eq!(scheme(&back), Scheme::Split { left: Look::Plain("r"), right: Look::Plain("u") });
+        let mut land = card("", "Land", "{T}: Add {C}.");
+        land.color = Some("land, multicolor".into());
+        assert_eq!(scheme(&land), Scheme::One(Look::Land("gold")));
+        land.color = Some("land, green".into());
+        assert_eq!(scheme(&land), Scheme::One(Look::Land("g")));
     }
 }

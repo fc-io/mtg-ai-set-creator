@@ -6,6 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
+use card::frame_color::FrameColor;
 use card::{Card, CardLayout, SetMeta, art_versions, cockatrice, project};
 
 use crate::fields::{self, suffix};
@@ -264,12 +265,19 @@ fn card_entry(
     // A battle's defense is MSE's loyalty.
     per_face(&mut out, "loyalty", &|face| face.loyalty.clone().or_else(|| face.defense.clone()).unwrap_or_default());
     per_face(&mut out, "illustrator", &|face| face.artist.clone().unwrap_or_default());
-    // Only colours set on the card: a back face's borrowed one isn't.
+    // Only colours set on the card: a back face's borrowed one isn't. In
+    // MSE's words (ours are MSE's), or as MSE wrote them if they still say
+    // the same ("blue, red, multicolor, horizontal").
     let colors = std::iter::once(card.color.as_deref()).chain(card.faces.iter().map(|face| face.color.as_deref()));
     for (ix, color) in colors.take(faces.len()).enumerate() {
-        if let Some(color) = color.map(str::trim).filter(|color| !color.is_empty()) {
-            out.push(Entry::text(&format!("card_color{}", suffix(ix)), color));
-        }
+        let Some(color) = color.map(str::trim).filter(|color| !color.is_empty()) else { continue };
+        let key = format!("card_color{}", suffix(ix));
+        let drawn = |text: &str| FrameColor::parse_lenient(text).map(|(color, _)| color);
+        let text = match card_stash.get(&key).map(value_text) {
+            Some(raw) if drawn(&raw).is_some() && drawn(&raw) == drawn(color) => raw,
+            _ => drawn(color).map_or_else(|| color.to_string(), |drawn| drawn.name()),
+        };
+        out.push(Entry::text(&key, text));
     }
     match card.border() {
         card::Border::Black => {}
@@ -285,9 +293,16 @@ fn card_entry(
         warn(format!("MSE cards have up to 4 faces: {} not exported", card.faces.len() - 3));
     }
 
-    // What an import kept, unless written above.
+    // What an import kept, unless written above. A kept frame colour
+    // only while the face still shows it.
     for (key, value) in &card_stash {
         if matches!(key.as_str(), "stylesheet" | "styling_data" | "rarity" | "notes" | "has_styling") {
+            continue;
+        }
+        if let Some(ix) = color_face(key)
+            && let Some((kept, _)) = FrameColor::parse_lenient(&value_text(value))
+            && card.face(ix).is_none_or(|face| face.frame_color() != kept)
+        {
             continue;
         }
         if !out.iter().any(|entry| &entry.key == key) {
@@ -295,6 +310,15 @@ fn card_entry(
         }
     }
     Entry::block("card", out)
+}
+
+/// The face whose frame colour `key` is (`card_color_2` → 1).
+fn color_face(key: &str) -> Option<usize> {
+    let rest = key.strip_prefix("card_color")?;
+    match rest {
+        "" => Some(0),
+        _ => rest.strip_prefix('_')?.parse::<usize>().ok().filter(|n| *n >= 2).map(|n| n - 1),
+    }
 }
 
 /// A saga's text as MSE's saga frame has it: the reminder in

@@ -5,6 +5,7 @@
 
 use std::collections::BTreeSet;
 
+use card::frame_color::FrameColor;
 use card::{Card, CardLayout, Face, SetMeta, SplitKind};
 
 use crate::fields::{self, suffix};
@@ -127,23 +128,26 @@ pub fn convert_card(entry: &Entry, package: &Package) -> Option<Converted> {
         card.faces.push(face);
     }
     // MSE writes the frame colour it shows; it's only kept where the
-    // mana cost and type line wouldn't give it.
+    // face's own mana cost and type line wouldn't give it.
     let derived = |name: &str, cost: &Option<String>, types: &Option<String>| {
         let card = Card { mana_cost: cost.clone(), type_line: types.clone(), ..Card::named(name) };
-        card.frame().name().to_string()
+        FrameColor::derived(&card)
     };
-    if card.color.as_deref() == Some(derived(&card.name, &card.mana_cost, &card.type_line).as_str()) {
+    let parsed = |color: &Option<String>| color.as_deref().and_then(FrameColor::parse_lenient).map(|(color, _)| color);
+    if parsed(&card.color) == Some(derived(&card.name, &card.mana_cost, &card.type_line)) {
         card.color = None;
     }
     for face in &mut card.faces {
-        if face.color.as_deref() == Some(derived(&face.name, &face.mana_cost, &face.type_line).as_str()) {
+        if parsed(&face.color) == Some(derived(&face.name, &face.mana_cost, &face.type_line)) {
             face.color = None;
         }
     }
-    // A frame colour with no word here ("blue, red, multicolor") is kept.
+    // MSE's words as it wrote them, where they aren't ours ("blue, red,
+    // multicolor, horizontal"; "vertical", which isn't drawn), are kept.
     for ix in 0..MAX_FACES {
         let key = format!("card_color{}", suffix(ix));
-        if card::Frame::parse(&tags::plain(get(&key))).is_none() {
+        let raw = tags::plain(get(&key));
+        if !raw.is_empty() && FrameColor::parse(&raw).is_none_or(|color| color.name() != raw) {
             used.remove(&key);
         }
     }
@@ -253,11 +257,20 @@ fn read_face(entry: &Entry, ix: usize, layout: Option<CardLayout>, out: &mut Con
     let loyalty = some(tags::plain(get("loyalty")));
     let battle = types.to_ascii_lowercase().contains("battle");
     let color = tags::plain(get("card_color"));
-    let frame = card::Frame::parse(&color).map(|frame| frame.name().to_string());
-    if frame.is_none() && !color.is_empty() {
-        out.warnings
-            .push(format!("frame colour “{color}”{} is drawn from the mana cost here (kept in [mse])", face_label(ix)));
+    let parsed = FrameColor::parse_lenient(&color);
+    match &parsed {
+        None if !color.is_empty() => out
+            .warnings
+            .push(format!("frame colour “{color}”{} is drawn from the mana cost here (kept in [mse])", face_label(ix))),
+        Some((drawn, dropped)) if !dropped.is_empty() => out.warnings.push(format!(
+            "frame colour “{color}”{} is drawn as “{}” here, without {} (kept in [mse])",
+            face_label(ix),
+            drawn.name(),
+            dropped.join(", ")
+        )),
+        _ => {}
     }
+    let frame = parsed.map(|(color, _)| color.name());
     Face {
         name: tags::plain(get("name")),
         mana_cost: some(cost(get("casting_cost"))),

@@ -135,7 +135,7 @@ toughness = "4"
 | --- | --- | --- |
 | `name` | Title bar | **Required.** |
 | `mana_cost` | Mana symbols, top right | Symbols in braces: `{2}{W}{U}`, `{X}{R}`, hybrids `{G/W}` and `{2/W}`, Phyrexian `{W/P}` and `{G/U/P}`, colourless `{C}`, snow `{S}`. Rules text also knows `{T}`, `{Q}` and `{E}`. |
-| `color` | Frame colour | `white`, `blue`, `black`, `red`, `green`, `multicolor` (or `gold`), `colorless`, `artifact`, `land`. Left out, it follows the mana cost and type line: lands get the land frame, two or more colours multicolor, colourless artifacts the artifact frame. |
+| `color` | Frame colour | `white`, `blue`, `black`, `red`, `green`, `multicolor` (or `gold`), `colorless`, `artifact`, `land`; or two colours, in Magic Set Editor's words: `blue, red` (a hybrid frame, blue on the left), `blue, red, multicolor` (gold with pinlines from blue to red), `land, green` (a land tinted green), `land, white, blue`, `land, multicolor` (tinted gold). Left out, it follows the mana cost and type line: lands get the land frame tinted by the mana they make, two colours gold with their pinlines (hybrid when every coloured symbol is a hybrid), three or more plain gold, colourless artifacts the artifact frame. A costless back face takes the front's. |
 | `border` | Outer border | `black` (default), `white`, `silver`, `borderless` (the frame runs to the card's edge and the art to the frame's sides). |
 | `type_line` | Type line | Supertypes, types, an em dash, subtypes: `Legendary Creature — Dragon Wizard`. Legendary cards get a crown over the title bar. |
 | `rarity` | Set symbol colour | `common` (black), `uncommon` (silver), `rare` (gold), `mythic` (orange-red), `special` (purple). Default `common`. |

@@ -282,9 +282,10 @@ impl Card {
         let face = self.faces.get(ix - 1)?;
         let is_land = face.type_line.as_deref().unwrap_or("").to_ascii_lowercase().contains("land");
         let costless = face.mana_cost.as_deref().is_none_or(|cost| mana::symbols(cost).is_empty());
-        let color = face.color.clone().or_else(|| {
-            (costless && !is_land && self.card_layout().double_faced()).then(|| self.frame().name().to_string())
-        });
+        let color = face
+            .color
+            .clone()
+            .or_else(|| (costless && !is_land && self.card_layout().double_faced()).then(|| self.frame_color().name()));
         let layout = match self.card_layout() {
             CardLayout::Battle => Some(CardLayout::Transform.name().to_string()),
             _ => self.layout.clone(),

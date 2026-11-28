@@ -76,7 +76,9 @@ impl Section {
         if land && types.contains("basic") {
             return Section::BasicLand;
         }
-        if let Some(frame) = card.color.as_deref().and_then(Frame::parse) {
+        if let Some((crate::frame_color::FrameColor { frame, .. }, _)) =
+            card.color.as_deref().and_then(crate::frame_color::FrameColor::parse_lenient)
+        {
             return match frame {
                 Frame::White => Section::White,
                 Frame::Blue => Section::Blue,

@@ -63,7 +63,7 @@ Design like a Wizards of the Coast designer: modern Oracle templating ("When thi
 Card TOML (only `name` is required; leave out empty fields):
 name = "Dawnhelm Sentinel"
 mana_cost = "{2}{W}{W}"          # {2}{W}{U}, {X}{R}, hybrid {G/W}, {C}
-color = "white"                  # white blue black red green multicolor colorless artifact land; usually left out (follows the cost)
+color = "white"                  # white blue black red green multicolor colorless artifact land; or two: "blue, red" (hybrid), "blue, red, multicolor" (gold), "land, green"; usually left out (follows the cost)
 type_line = "Creature — Human Knight" # Legendary Creature — Dragon Wizard (em dash)
 rarity = "uncommon"              # common uncommon rare mythic special
 collector_number = "002"

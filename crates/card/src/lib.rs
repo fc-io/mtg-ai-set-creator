@@ -30,6 +30,7 @@ pub mod faces;
 pub mod filter;
 pub mod flags;
 pub mod folders;
+pub mod frame_color;
 pub mod fresh;
 pub mod history;
 pub mod image_file;

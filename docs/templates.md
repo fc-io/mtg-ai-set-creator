@@ -283,6 +283,9 @@ How the layers' `{frame}` images combine depends on the card:
 - **Hybrid** (every coloured symbol is a hybrid of the two), and lands
   that make two colours: every `{frame}` layer is drawn in the left
   colour, and then in the right colour through `split_mask`.
+- A card's `color` can name the two colours and the kind itself
+  (`blue, red` hybrid, `blue, red, multicolor` gold, `land, green`;
+  [card-format.md](card-format.md)), in the order written.
 - **Lands**: `land`'s image, with the colour of mana the land makes over
   it at the layer's `land_tint`, and the colour's pinline through the
   `pinline_mask` at full strength. A land that makes any colour is tinted
