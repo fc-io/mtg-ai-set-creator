@@ -1,6 +1,7 @@
 //! Drawing a print job's cards: each different image ([`crate::Plan::images`])
-//! once, at the run's quality, on as many threads as there are cores,
-//! reporting progress and stopping when cancelled ([`Job`]).
+//! once, at the run's quality, on a thread per core but one
+//! ([`card_render::parallel::threads`]), reporting progress and stopping
+//! when cancelled ([`Job`]).
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -82,11 +83,19 @@ pub fn render_card(plan: &Plan, &(card, art, face): &Image<'_>) -> anyhow::Resul
     })
 }
 
+/// At most this many cards drawn at once at high quality (2×, about
+/// 100 MB each while drawing, with the art and the bleed).
+const HIGH_AT_ONCE: usize = 6;
+
 /// Each of `images` drawn once with `bleed_mm` of bleed, as JPEG, in
 /// order. Threads take the next image as they finish one, so progress
 /// counts steadily.
 pub(crate) fn render_images(plan: &Plan, images: &[Image<'_>], bleed_mm: f32, job: &Job) -> anyhow::Result<Vec<Jpeg>> {
-    let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).min(images.len().max(1));
+    let mut threads = card_render::parallel::threads();
+    if plan.settings.quality == Quality::High {
+        threads = threads.min(HIGH_AT_ONCE);
+    }
+    let threads = threads.min(images.len().max(1));
     let next = AtomicUsize::new(0);
     let done = AtomicUsize::new(0);
     let results: Vec<Mutex<Option<anyhow::Result<Jpeg>>>> = images.iter().map(|_| Mutex::new(None)).collect();

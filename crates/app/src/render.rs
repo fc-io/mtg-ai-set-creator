@@ -22,42 +22,25 @@ pub fn render_set(root: &Path) -> anyhow::Result<Vec<PathBuf>> {
     Ok(written)
 }
 
-/// Renders `cards` of the set at `root` to `export/images/`, a few at a
-/// time on as many threads, and returns the images written (each card's
-/// main image first).
+/// Renders `cards` of the set at `root` to `export/images/`, several at
+/// once ([`card_render::parallel`]), and returns the images written (each
+/// card's main image first).
 pub fn render_cards(root: &Path, cards: &[Card]) -> anyhow::Result<Vec<PathBuf>> {
     let set = card::project::load_set(root)?;
     let opts = card_render::RenderOptions::default();
-    let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
-    let chunk = cards.len().div_ceil(threads).max(1);
-    let results: Vec<anyhow::Result<PathBuf>> = std::thread::scope(|scope| {
-        let handles: Vec<_> = cards
-            .chunks(chunk)
-            .map(|cards| {
-                let (set, opts) = (&set, &opts);
-                scope.spawn(move || {
-                    cards
-                        .iter()
-                        .flat_map(|card| {
-                            images_of(root, card)
-                                .into_iter()
-                                .map(|(path, art, face)| {
-                                    let opts = card_render::RenderOptions { art_override: art, face, ..opts.clone() };
-                                    let image = card_render::render(card, set, root, &opts)?;
-                                    if let Some(dir) = path.parent() {
-                                        std::fs::create_dir_all(dir)?;
-                                    }
-                                    image.save(&path)?;
-                                    eprintln!("render: wrote {}", path.display());
-                                    Ok(path)
-                                })
-                                .collect::<Vec<_>>()
-                        })
-                        .collect::<Vec<_>>()
-                })
-            })
-            .collect();
-        handles.into_iter().flat_map(|handle| handle.join().expect("render thread panicked")).collect()
+    let images: Vec<(&Card, PathBuf, Option<String>, usize)> = cards
+        .iter()
+        .flat_map(|card| images_of(root, card).into_iter().map(move |(path, art, face)| (card, path, art, face)))
+        .collect();
+    let results = card_render::parallel::map(&images, card_render::parallel::threads(), |(card, path, art, face)| {
+        let opts = card_render::RenderOptions { art_override: art.clone(), face: *face, ..opts.clone() };
+        let image = card_render::render(card, &set, root, &opts)?;
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        image.save(path)?;
+        eprintln!("render: wrote {}", path.display());
+        Ok(path.clone())
     });
     results.into_iter().collect()
 }

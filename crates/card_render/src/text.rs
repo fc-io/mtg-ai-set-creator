@@ -3,7 +3,7 @@
 //! pixels; glyphs are rasterised at the canvas's scale.
 
 use std::collections::HashMap;
-use std::sync::{LazyLock, Mutex, MutexGuard};
+use std::sync::Mutex;
 
 use card::mana::{self, Piece, Symbol};
 use cosmic_text::{
@@ -90,7 +90,13 @@ pub struct Fonts {
     template: Option<blake3::Hash>,
 }
 
-static FONTS: LazyLock<Mutex<Fonts>> = LazyLock::new(|| {
+/// Font systems not in use. Each render takes one for itself
+/// ([`fonts`]), so cards draw in parallel; there are as many as cards have
+/// ever been drawn at once.
+static POOL: Mutex<Vec<Fonts>> = Mutex::new(Vec::new());
+
+/// A font system with the mana font and the default template's fonts.
+fn new_fonts() -> Fonts {
     let mut db = fontdb::Database::new();
     db.load_font_data(MANA_FONT.to_vec());
     let mana = ttf_parser::Face::parse(MANA_FONT, 0).expect("the mana font parses");
@@ -105,13 +111,42 @@ static FONTS: LazyLock<Mutex<Fonts>> = LazyLock::new(|| {
         template: None,
     };
     fonts.use_template(&Template::builtin());
-    Mutex::new(fonts)
-});
+    fonts
+}
 
-/// The fonts, locked: shaping and the glyph cache need `&mut`. They are
-/// the default template's until [`Fonts::use_template`].
-pub fn fonts() -> MutexGuard<'static, Fonts> {
-    FONTS.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+/// A font system for this thread's use until dropped: shaping and the
+/// glyph cache need `&mut`. Its fonts are the default template's or the
+/// last one's it was used with; call [`Fonts::use_template`]. Fonts give
+/// the same glyphs whichever system draws them, so a card's image doesn't
+/// depend on which it got.
+pub fn fonts() -> FontsGuard {
+    let pooled = POOL.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).pop();
+    FontsGuard(Some(pooled.unwrap_or_else(new_fonts)))
+}
+
+/// A font system taken from the pool, given back when dropped.
+pub struct FontsGuard(Option<Fonts>);
+
+impl std::ops::Deref for FontsGuard {
+    type Target = Fonts;
+
+    fn deref(&self) -> &Fonts {
+        self.0.as_ref().expect("held until dropped")
+    }
+}
+
+impl std::ops::DerefMut for FontsGuard {
+    fn deref_mut(&mut self) -> &mut Fonts {
+        self.0.as_mut().expect("held until dropped")
+    }
+}
+
+impl Drop for FontsGuard {
+    fn drop(&mut self) {
+        if let Some(fonts) = self.0.take() {
+            POOL.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).push(fonts);
+        }
+    }
 }
 
 impl Fonts {

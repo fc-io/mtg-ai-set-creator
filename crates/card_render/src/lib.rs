@@ -28,6 +28,7 @@ mod faces;
 mod flip;
 pub mod layout;
 mod look;
+pub mod parallel;
 pub mod parts;
 mod render;
 mod set_symbol;
