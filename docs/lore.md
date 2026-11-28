@@ -25,7 +25,9 @@ lore/
 ```
 
 A page's **id** is its path inside `lore/` without `.md`:
-`characters/keiga`. Its **title** is its first `# ` heading (else the file
+`characters/keiga`. Moving a page or folder in the file tree (drag and
+drop, Rename… on a folder) changes the id, and the cards' `lore` entries
+follow ([card-format.md](card-format.md#subfolders)). Its **title** is its first `# ` heading (else the file
 name, `keiga` → "Keiga"). A line `Also known as: The Tide Star, Keiga`
 gives it other names.
 

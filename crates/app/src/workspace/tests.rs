@@ -329,3 +329,40 @@ fn accepting_several_cards_opens_the_first_and_draws_placeholders_in_the_backgro
     names.sort();
     assert_eq!(names, ["alpha", "one", "three", "two"]);
 }
+
+#[gpui_kit::test]
+fn dropping_a_card_into_a_subfolder_moves_it_its_tab_and_its_references(cx: &mut TestAppContext) {
+    let (workspace, cx, dir) = workspace(&["bolt", "shock"], cx);
+    let root = dir.path().to_path_buf();
+    std::fs::create_dir_all(root.join("card/red")).unwrap();
+    std::fs::create_dir_all(root.join("card art")).unwrap();
+    std::fs::write(root.join("card/red/bolt.toml"), "name = \"Red Bolt\"\ntype_line = \"Instant\"\n").unwrap();
+    std::fs::create_dir_all(root.join("print runs")).unwrap();
+    let run = "name = \"R\"\nkind = \"print-run\"\n\n[generated]\nrecipe = \"x\"\n\n[[generated.group]]\nlabel = \"R\"\ncards = [\"bolt\", \"red/bolt\", \"shock\"]\n";
+    std::fs::write(root.join("print runs/r.toml"), run).unwrap();
+    let shock = card(&workspace, "shock", cx);
+    workspace.update_in(cx, |this, window, cx| this.open_path(shock.clone(), window, cx));
+    // A unique name moves without touching the runs; the tab follows.
+    workspace.update_in(cx, |this, window, cx| this.move_into(shock.clone(), root.join("card/red"), window, cx));
+    let moved = root.join("card/red/shock.toml");
+    assert!(moved.is_file() && !shock.exists());
+    assert_eq!(layout(&workspace, cx).0, vec![strings(&["overview", "shock"])]);
+    let tab_path = workspace.read_with(cx, |this, cx| this.active_item().unwrap().path(cx).to_path_buf());
+    assert_eq!(tab_path, moved);
+    // A card that goes by its path: the run follows it.
+    std::fs::create_dir_all(root.join("card/blue")).unwrap();
+    let red_bolt = root.join("card/red/bolt.toml");
+    workspace.update_in(cx, |this, window, cx| this.move_into(red_bolt, root.join("card/blue"), window, cx));
+    let run = std::fs::read_to_string(root.join("print runs/r.toml")).unwrap();
+    assert!(run.contains("\"blue/bolt\"") && !run.contains("red/bolt"), "{run}");
+    // Not into another content folder: nothing moves, the notice says why.
+    workspace.update_in(cx, |this, window, cx| this.move_into(moved.clone(), root.join("card art"), window, cx));
+    assert!(moved.is_file());
+    let notice = workspace.read_with(cx, |this, _| this.notice.clone().unwrap_or_default().to_string());
+    assert_eq!(notice, "Cards stay in card/: shock.toml can't move into card art/");
+    // Renaming a folder takes its cards along.
+    workspace.update_in(cx, |this, window, cx| this.rename_folder(&root.join("card/blue"), "cyan", window, cx));
+    assert!(root.join("card/cyan/bolt.toml").is_file());
+    let run = std::fs::read_to_string(root.join("print runs/r.toml")).unwrap();
+    assert!(run.contains("\"cyan/bolt\""), "{run}");
+}

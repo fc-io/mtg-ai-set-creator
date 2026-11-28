@@ -29,7 +29,12 @@ art styles/
 - **Existing sets**: Set ▸ Copy Default Art Styles into Set (or the Art
   Styles tab's button) copies in what's missing. It never overwrites a
   file, so it also brings back a style you deleted.
-- **Your own styles**: any other `.toml` file in the folder.
+- **Your own styles**: any other `.toml` file in the folder, or in a
+  subfolder of it (not `references/`): `ukiyo/night.toml` is the style
+  `ukiyo/night`, as `art_style` names it; moving it in the file tree
+  points the cards and `set.toml` at its new id
+  ([card-format.md](card-format.md#subfolders)). `references` stay paths
+  inside `art styles/`.
 
 The code is `card::art_styles` (the model, resolution, copying, path
 checks; tested there) and `crates/app/src/art/prompt.rs` (the prompt).

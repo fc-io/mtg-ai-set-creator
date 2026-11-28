@@ -36,6 +36,13 @@ A run that is never collated is still useful on its own: a playset,
 proxies of every card or a cube pool are plain print runs with no
 booster step.
 
+Both folders can have subfolders: `print runs/events/draft.toml` is the
+run `events/draft`, the name booster files use for it, and moving it in
+the file tree renames it in them. Cards are named by their id: the file
+name, or the path in `card/` (`red/bolt`) when several card files share a
+name; a plain name several share is an "Ambiguous" warning
+([card-format.md](card-format.md#subfolders)).
+
 Code: `card::print_run` (the model: `runs.rs` sheets, `collate.rs`
 collation, `sizing.rs` sizing, `check.rs` warnings, `content.rs` runs as
 boosters read them, `templates.rs` new files, `layout_migrate.rs` the

@@ -59,7 +59,16 @@ every subcommand in [cli.md](cli.md).
   (below). The tree has new, duplicate,
   rename and delete for cards; delete (to the archive) for every other file
   but `set.toml`, and rename for art and part files
-  ([development.md](development.md#the-file-tree)). It works from the
+  ([development.md](development.md#the-file-tree)). Every folder can have
+  subfolders (`card/red/`, `card art/red/`, `print runs/events/`), read as
+  if their files were in the folder; New Folder… (right-click a folder,
+  or the "+" menu on `card/` and `lore/`), Rename… and Move to Archive on
+  folders, and drag and drop of files and folders between the folders of
+  the same content folder (the target highlights, a closed folder opens
+  after a moment, `Esc` cancels; a card can't go into `card art/`). Print
+  runs, booster files, art paths, lore links and art styles follow what
+  moved; each move is a history commit
+  ([card-format.md](card-format.md#subfolders)). It works from the
   keyboard too, as Zed's project panel: `⌃0` or a click, then `↑`/`↓`,
   `→`/`←`, `↵`, `Space`, `⌘⌫` to archive and `Esc`
   ([shortcuts.md](shortcuts.md#file-tree)). A set opens with only `card/`

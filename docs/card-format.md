@@ -16,9 +16,11 @@ my-set/
     └── Serra Angel – 2.png # another version of its art
 ```
 
-Every `card/*.toml` file is one card. File names don't matter to the app
-(the agent names new files after the card, `serra_angel.toml`), and files
-starting with `.` are ignored.
+Every `.toml` file in `card/`, or in a subfolder of it at any depth
+(`card/red/serra_angel.toml`), is one card. File names don't matter to the
+app (the agent names new files after the card, `serra_angel.toml`), and
+files and folders starting with `.` are ignored. Every folder can have
+subfolders ([Subfolders](#subfolders)).
 
 ### Older folder names
 
@@ -30,6 +32,57 @@ Folders to card/ and card art/** (shown only for such a set) renames them
 and points every card's `art` and `card_image` at `card art/`; the names
 live in one place, `card::folders`. A path with a space needs quotes in a
 shell: `card-render my-set out --art "card art/serra_angel-2.png" serra_angel`.
+
+### Subfolders
+
+Every content folder (`card/`, `card art/`, `lore/`, `print runs/`,
+`boosters/`, `art styles/`, `template/cards/`) can have subfolders, at any
+depth, and everything reads them as if their files were in the folder
+itself: the overview's counts and lints, filters, numbering, search,
+printing, exports, Cockatrice and the agent. Hidden folders (`.x/`) are
+left out. The rules:
+
+- **Cards** are named by their **id** where other files refer to them
+  (print runs, booster files, `runs`/`boosters` CLIs, the agent): the
+  file name without `.toml` (`bolt` for `card/bolt.toml` and for
+  `card/red/bolt.toml`) while no other card file in `card/` or its
+  subfolders has that name. When several do, each goes by its path in
+  `card/` without `.toml` (`red/bolt`, `blue/bolt`) and a plain `bolt` in a
+  print file is **ambiguous**: its check says "Ambiguous" with the ids to
+  write instead, and printing skips it (a card directly in `card/` keeps
+  the plain name). A reference by path (`red/bolt`) finds the card too.
+  New cards get a file name no card has in any subfolder. The agent sees
+  and writes cards by their path in `card/` (`red/bolt.toml`); a plain
+  name finds a card in a subfolder when it is unique. Folder names with
+  spaces can't be part of an id (print lines are split at spaces), so
+  keep file names unique there.
+- **Art** matches cards by name in `card art/` and all its subfolders
+  ([Art versions](#art-versions)); versions are numbered across them
+  (`card art/red/bolt.png` is 1, `card art/old/bolt-2.png` 2), and a new
+  version goes beside the lowest one.
+- **Print runs and booster files** go by their path in their folder
+  without `.toml`: `print runs/events/draft.toml` is the run
+  `events/draft`, as booster files' `[sources]` name it. Its PDF is
+  `…-run-events-draft-a4.pdf`.
+- **Art styles**: a style's id is its path in `art styles/` without
+  `.toml` (`ukiyo/night`), what `art_style` names
+  ([art-styles.md](art-styles.md#the-folder)).
+- **Lore pages**: a page's id is its path in `lore/` (`characters/keiga`),
+  as before ([lore.md](lore.md#the-folder)).
+- **Part overrides** in `template/cards/` subfolders apply as those
+  directly in it ([templates.md](templates.md)).
+
+**Moving.** The file tree makes folders (right-click a folder ▸ New
+Folder…, or the "+" menu on `card/` and `lore/`), renames them, archives
+them (all their files as one archive entry, which restores together; the
+cards in it leave the print runs, as an archived card does) and moves
+files and folders by drag and drop. A file moves only within its own
+content folder: a card can't go into `card art/`, a print run not into
+`boosters/` (the tree says why). After a move every reference follows:
+print files' card ids (only when the card had to go by its path), booster
+files' run names, cards' `art` and `card_image` paths, `lore` entries and
+`art_style` (and `set.toml`'s). Each move is one history commit ("Move
+card/bolt.toml to card/red/bolt.toml"), so History restores it.
 
 ## `print runs/` and `boosters/`
 
@@ -268,9 +321,10 @@ faces' costs, types and texts joined; tokens get `<token>1</token>`.
 
 ### Art versions
 
-Art matches cards by name. Every image directly in `card art/` (PNG, JPEG,
-WebP or GIF; subfolders aren't looked in) whose name matches a card's
-name is a version of that card's art, with a number from its suffix:
+Art matches cards by name. Every image in `card art/` or any subfolder of
+it (PNG, JPEG, WebP or GIF; hidden folders left out) whose name matches a
+card's name is a version of that card's art, with a number from its
+suffix ([Subfolders](#subfolders)):
 
 ```
 card art/serra_angel.png        # version 1 (no suffix, or -1)

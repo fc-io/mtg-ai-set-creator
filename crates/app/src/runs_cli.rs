@@ -83,13 +83,22 @@ fn try_run(folder: Folder, args: &[String]) -> anyhow::Result<bool> {
     }
 }
 
-/// The file named `name` in `folder`, or the only one: its stem.
+/// The file named `name` in `folder` (its stem, `events/draft` in a
+/// subfolder, or a plain name only one file has), or the only one: its
+/// stem.
 pub fn pick(root: &Path, folder: Folder, name: Option<&str>) -> anyhow::Result<String> {
     let stems = print_run::stems(root, folder);
     let dir = folder.name();
     match name {
         Some(name) => {
-            let stem = name.trim_end_matches(".toml").rsplit('/').next().unwrap_or(name).to_string();
+            let name = name.trim_end_matches(".toml");
+            let name = name.strip_prefix(&format!("{dir}/")).unwrap_or(name);
+            let plain: Vec<&String> = stems.iter().filter(|s| s.rsplit('/').next() == Some(name)).collect();
+            let stem = match plain.as_slice() {
+                _ if stems.iter().any(|s| s == name) => name.to_string(),
+                [only] => only.to_string(),
+                _ => name.to_string(),
+            };
             if !stems.contains(&stem) {
                 anyhow::bail!(
                     "no {dir}/{stem}.toml (there: {})",

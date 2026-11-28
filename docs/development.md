@@ -219,6 +219,19 @@ art or a part override fixes the cards that used it first
 (`workspace/file_delete.rs`, `card::deleted`;
 [card-format.md](card-format.md#deleting-a-version)).
 
+Folders (`workspace/tree_moves.rs`): every folder's right-click menu has
+New Folder… (and New Card in `card/` and its subfolders), a subfolder's
+also Rename… and Move to Archive (its files as one entry); `card/` and
+`lore/` have a "+" menu. Rows drag (`DraggedPath`); the row under the
+pointer picks the drop folder (a folder row itself, a file row its
+folder), highlighted with its rows, and a closed folder opens after
+600 ms; `Esc` stops the drag (`cx.stop_active_drag`). What may go where,
+and what to rewrite after, is `card::moves` (`destination`, `fixups`),
+tested there; ids of cards are `card::card_ids`. Content folders are read
+recursively through `card::folders::files_under`, and
+`folders::content_ancestor` tells which folder a path is in at any depth
+(also for relative paths, as the sync code has them).
+
 The tree also works from the keyboard (`workspace/tree_nav.rs`, keys in
 [shortcuts.md](shortcuts.md#file-tree)): its rows' element has the
 `ProjectPanel` key context and a focus of its own (a click, or `⌃0`), and a

@@ -10,7 +10,9 @@ use std::path::{Path, PathBuf};
 
 use card::Card;
 use gpui_kit::component::Sizable as _;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::menu::DropdownMenu as _;
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -63,8 +65,14 @@ impl Workspace {
     /// Makes a card from the template, with the next collector number, and
     /// opens it in the TOML view.
     pub(super) fn new_card(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let dir = card::folders::cards_dir(&self.root(cx));
+        self.new_card_in(dir, window, cx);
+    }
+
+    /// [`Self::new_card`] in `dir`: the card folder or a subfolder of it.
+    pub(super) fn new_card_in(&mut self, dir: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         let root = self.root(cx);
-        let path = files::new_card_path(&root, "New Card");
+        let path = files::new_card_path_in(&root, &dir, "New Card");
         let text = files::card_template(&root, "New Card", &files::next_collector_number(&root));
         match files::atomic_write(&path, &text) {
             Ok(()) => {
@@ -109,6 +117,8 @@ impl Workspace {
     pub(super) fn start_rename(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         let stem = if files::is_card_file(&path) {
             file_name(&path).trim_end_matches(".toml").to_string()
+        } else if path.is_dir() {
+            file_name(&path).to_string()
         } else {
             path.file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default()
         };
@@ -128,12 +138,16 @@ impl Workspace {
     fn finish_rename(&mut self, commit: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some((path, input, _)) = self.renaming.take() else { return };
         let new_name = input.read(cx).value().to_string();
-        if commit && !new_name.trim().is_empty() && !files::is_card_file(&path) {
+        if commit && path.is_dir() {
+            self.rename_folder(&path, &new_name, window, cx);
+        } else if commit && !new_name.trim().is_empty() && !files::is_card_file(&path) {
             self.rename_project_file(&path, &new_name, window, cx);
         } else if commit && !new_name.trim().is_empty() {
             for tab in self.card_tabs_for(&path, cx) {
                 tab.update(cx, |tab, cx| tab.write_now(cx));
             }
+            let root = self.root(cx);
+            let before = card::card_ids::ids(&root);
             match files::rename_card_file(&path, &new_name) {
                 Ok(to) => {
                     for tab in self.all_items() {
@@ -144,8 +158,13 @@ impl Workspace {
                         }
                     }
                     self.notice = Some(format!("Renamed to {}", file_name(&to)).into());
-                    let stem = |path: &Path| file_name(path).trim_end_matches(".toml").to_string();
-                    self.runs_renamed(&stem(&path), &stem(&to), window, cx);
+                    // The print runs follow the ids that changed (the card's,
+                    // and any whose file name it now shares or freed).
+                    let renames =
+                        card::card_ids::changes(&before, &card::card_ids::ids(&root), &[(path.clone(), to.clone())]);
+                    for (from, to) in renames {
+                        self.runs_renamed(&from, &to, window, cx);
+                    }
                 }
                 Err(err) => self.notice = Some(format!("Couldn't rename: {err}").into()),
             }
@@ -205,7 +224,8 @@ impl Workspace {
         self.write_all(cx);
         self.commit_history_now(None);
         let root = self.root(cx);
-        let stem = file_name(&path).trim_end_matches(".toml").to_string();
+        let stem = card::card_ids::id_of(&root, &path)
+            .unwrap_or_else(|| file_name(&path).trim_end_matches(".toml").to_string());
         let name = self.current_text(&path, cx).and_then(|text| Card::from_toml(&text).ok()).map(|card| card.name);
         let fixups = self.run_fixups(&stem, cx);
         let parts = with.iter().any(|file| file.starts_with(card::card_parts::PARTS_DIR));
@@ -272,6 +292,29 @@ impl Workspace {
             (!state.filter().active_groups().is_empty()).then(|| state.counts())
         };
         let workspace = cx.entity().downgrade();
+        // The folder a dragged row would drop into, and its rows.
+        let drop_target = self.drop_target.clone().filter(|_| cx.has_active_drag());
+        // "+" on the card folder and `lore/`: what to make there.
+        let plus_menu = |id: (&'static str, usize), lore: bool, folder: PathBuf| {
+            let workspace = workspace.clone();
+            div()
+                .flex_none()
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_mouse_up(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .child(Button::new(id).ghost().xsmall().label("+").dropdown_menu(move |menu, _, _| {
+                    let item = |label: &'static str, act: fn(&mut Workspace, PathBuf, &mut Window, &mut Context<Workspace>)| {
+                        let (workspace, folder) = (workspace.clone(), folder.clone());
+                        PopupMenuItem::new(label).on_click(move |_, window, cx| {
+                            workspace.update(cx, |this, cx| act(this, folder.clone(), window, cx)).ok();
+                        })
+                    };
+                    let menu = match lore {
+                        true => menu.item(item("New Lore Page…", |this, _, window, cx| this.new_lore_page(window, cx))),
+                        false => menu.item(item("New Card", Workspace::new_card_in)),
+                    };
+                    menu.item(item("New Folder…", Workspace::new_folder))
+                }))
+        };
         let icon_button = |id: (&'static str, usize), glyph: &'static str| {
             div()
                 .id(id)
@@ -305,6 +348,13 @@ impl Workspace {
                 let flagged = flag.is_some();
                 let is_cards_dir = path == cards_dir;
                 let is_lore_dir = path == lore_dir;
+                let top_folder = is_dir && tree_moves::is_top_folder(&root, &path);
+                let in_cards = is_dir && path.starts_with(&cards_dir);
+                // What may be dragged: anything in a folder of the set but
+                // the top-level folders themselves.
+                let movable = !is_set_file && path.parent() != Some(root.as_path()) && !top_folder;
+                let is_drop_target = drop_target.as_deref() == Some(path.as_path());
+                let in_drop_target = drop_target.as_deref().is_some_and(|target| path.parent() == Some(target));
                 let deletable = !is_dir && !is_card && file_delete::can_delete(&root, &path);
                 let renamable = deletable
                     && (file_delete::is_art_or_part(&root, &path) || card::lore::is_page(&root, &path));
@@ -356,6 +406,28 @@ impl Workspace {
                     })
                     .hover(|el| el.bg(colors.ghost_element_hover))
                     .cursor_pointer()
+                    .when(in_drop_target, |el| el.bg(colors.ghost_element_hover))
+                    .when(is_drop_target, |el| el.bg(colors.ghost_element_active).text_color(colors.text))
+                    .when(movable, |el| {
+                        let dragged = tree_moves::DraggedPath { path: path.clone(), is_dir, offset: Point::default() };
+                        el.on_drag(dragged, |dragged, offset, _, cx| {
+                            cx.new(|_| tree_moves::DraggedPath { offset, ..dragged.clone() })
+                        })
+                    })
+                    .on_drag_move(cx.listener({
+                        let path = path.clone();
+                        move |this, event: &DragMoveEvent<tree_moves::DraggedPath>, _, cx| {
+                            if event.bounds.contains(&event.event.position) {
+                                this.drag_over_row(&path, is_dir, cx);
+                            }
+                        }
+                    }))
+                    .on_drop(cx.listener({
+                        let path = path.clone();
+                        move |this, dragged: &tree_moves::DraggedPath, window, cx| {
+                            this.drop_on_row(dragged, &path, is_dir, window, cx)
+                        }
+                    }))
                     .when(is_card, |el| {
                         let path = path.clone();
                         el.on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
@@ -418,26 +490,8 @@ impl Workspace {
                                 .child(format!("{shown} of {total}")),
                         )
                     })
-                    .when(is_cards_dir, |el| {
-                        el.child(
-                            icon_button(("tree-new-card", ix), "+")
-                                .text_color(colors.text_muted)
-                                .on_click(cx.listener(|this, _, window, cx| {
-                                    cx.stop_propagation();
-                                    this.new_card(window, cx)
-                                })),
-                        )
-                    })
-                    .when(is_lore_dir, |el| {
-                        el.child(
-                            icon_button(("tree-new-lore", ix), "+")
-                                .text_color(colors.text_muted)
-                                .on_click(cx.listener(|this, _, window, cx| {
-                                    cx.stop_propagation();
-                                    this.new_lore_page(window, cx)
-                                })),
-                        )
-                    })
+                    .when(is_cards_dir, |el| el.child(plus_menu(("tree-new-card", ix), false, path.clone())))
+                    .when(is_lore_dir, |el| el.child(plus_menu(("tree-new-lore", ix), true, path.clone())))
                     .when(is_card, |el| {
                         let (dup, ren, del) = (path.clone(), path.clone(), path.clone());
                         // Over the end of the name, shown on hover.
@@ -509,7 +563,7 @@ impl Workspace {
                                 ))),
                         )
                     });
-                if !(is_card || is_cards_dir || is_lore_dir || deletable) {
+                if !(is_card || is_dir || deletable) {
                     return row.into_any_element();
                 }
                 let workspace = workspace.clone();
@@ -523,8 +577,22 @@ impl Workspace {
                                 .ok();
                         })
                     };
-                    if is_lore_dir {
-                        return menu.item(item("New Lore Page…", |this, _, window, cx| this.new_lore_page(window, cx)));
+                    if is_dir {
+                        let menu = match (in_cards, is_lore_dir) {
+                            (true, _) => menu.item(item("New Card", Workspace::new_card_in)),
+                            (_, true) => {
+                                menu.item(item("New Lore Page…", |this, _, window, cx| this.new_lore_page(window, cx)))
+                            }
+                            _ => menu,
+                        };
+                        let menu = menu.item(item("New Folder…", Workspace::new_folder));
+                        if top_folder {
+                            return menu;
+                        }
+                        return menu
+                            .item(PopupMenuItem::separator())
+                            .item(item("Rename…", Workspace::start_rename))
+                            .item(item("Move to Archive", Workspace::archive_folder));
                     }
                     if deletable {
                         let menu = if renamable { menu.item(item("Rename…", Workspace::start_rename)) } else { menu };

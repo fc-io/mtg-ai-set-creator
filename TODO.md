@@ -6,6 +6,16 @@ note what's left of it.
 
 ## Now
 
+- Subfolders in every content folder, with drag and drop in the tree:
+  built (`docs/card-format.md`, "Subfolders"; `docs/features.md`,
+  Workspace). Left: card ids can't hold spaces (a folder name with spaces
+  only matters when two cards share a file name); new art for a card in
+  `card/red/` still goes to `card art/` (beside its lowest version, not a
+  mirrored `card art/red/`); the agent creates cards in `card/` itself;
+  restoring an archived card can make another card's plain name
+  ambiguous (the print check says so); multi-select drag isn't done.
+  Fredrik to try.
+
 - Agent art for cards it creates in the same answer: built
   (`docs/agent.md`, "The protocol"; `docs/art.md`). A `generate_art`
   naming a `create_card`'s file goes with the new card (on its review
@@ -259,8 +269,7 @@ note what's left of it.
   progress isn't covered by the offscreen screenshots (its confirmation
   is a native dialog).
 - Art matching follow-ups: names whose key is empty (all non-ASCII) or
-  that share a key match nothing better than a lint; `card art/` subfolders
-  aren't matched; the Cockatrice database points at the main image only
+  that share a key match nothing better than a lint; the Cockatrice database points at the main image only
   (other printed versions are exported beside it as `<card>-<n>.png`);
   new `printed_art`/`art` lines go after the last field, not beside each
   other.

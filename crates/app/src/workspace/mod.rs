@@ -44,6 +44,7 @@ mod sync_run;
 mod tests;
 mod timeline;
 mod tree_filter;
+mod tree_moves;
 mod tree_nav;
 mod watch;
 mod window_menu;
@@ -279,6 +280,10 @@ pub struct Workspace {
     filters_subscription: Option<Subscription>,
     /// The card file being renamed in the tree, and its name input.
     renaming: Option<(PathBuf, Entity<InputState>, Subscription)>,
+    /// The folder a row dragged in the tree would drop into
+    /// ([`tree_moves`]), and the wait before it opens.
+    drop_target: Option<PathBuf>,
+    open_on_hover: Option<Task<()>>,
     agent: Entity<AgentPanel>,
     /// Draws new versions of cards' art ([`art_jobs`]).
     art_backend: Arc<dyn crate::art::ArtBackend>,
@@ -388,6 +393,8 @@ impl Workspace {
             filters: cx.new(|_| crate::filters::FilterState::load(&root)),
             filters_subscription: None,
             renaming: None,
+            drop_target: None,
+            open_on_hover: None,
             agent,
             art_backend,
             art_jobs: Vec::new(),
@@ -418,6 +425,7 @@ impl Workspace {
             overlay_default: crate::settings::get_bool(crate::settings::Key::LayoutOverlay),
             _subscriptions: subscriptions,
         };
+        workspace._subscriptions.push(tree_moves::esc_cancels_drag(cx));
         workspace.open_project(root, window, cx);
         workspace
     }

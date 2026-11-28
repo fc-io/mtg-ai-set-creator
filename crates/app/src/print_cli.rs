@@ -43,16 +43,32 @@ pub fn pick_file(root: &Path, name: Option<&str>) -> anyhow::Result<PathBuf> {
         };
     };
     let name = name.trim_end_matches(".toml");
-    let (folders, stem): (&[Folder], &str) = match name.rsplit_once('/') {
-        Some((dir, stem)) if dir.ends_with(print_run::BOOSTERS_DIR) => (&[Folder::Boosters], stem),
-        Some((dir, stem)) if dir.ends_with(print_run::RUNS_DIR) => (&[Folder::Runs], stem),
-        Some((_, stem)) => (&[Folder::Boosters, Folder::Runs], stem),
-        None => (&[Folder::Boosters, Folder::Runs], name),
-    };
+    let (folders, stem): (&[Folder], &str) =
+        if let Some(stem) = name.strip_prefix(&format!("{}/", print_run::BOOSTERS_DIR)) {
+            (&[Folder::Boosters], stem)
+        } else if let Some(stem) = name.strip_prefix(&format!("{}/", print_run::RUNS_DIR)) {
+            (&[Folder::Runs], stem)
+        } else {
+            (&[Folder::Boosters, Folder::Runs], name)
+        };
+    // By its stem (`events/draft` in a subfolder), else a plain name that
+    // only one file in a subfolder has.
     folders
         .iter()
         .map(|&folder| print_run::path(root, folder, stem))
         .find(|path| path.is_file())
+        .or_else(|| {
+            let found: Vec<PathBuf> = folders
+                .iter()
+                .flat_map(|&folder| {
+                    print_run::stems(root, folder)
+                        .into_iter()
+                        .filter(|s| s.rsplit('/').next() == Some(stem))
+                        .map(move |s| print_run::path(root, folder, &s))
+                })
+                .collect();
+            (found.len() == 1).then(|| found[0].clone())
+        })
         .ok_or_else(|| anyhow::anyhow!("no booster file or print run named {stem}"))
 }
 
