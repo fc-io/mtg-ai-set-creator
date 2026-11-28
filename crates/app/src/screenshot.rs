@@ -12,6 +12,9 @@
 //! - `click:<XxY>`, `rclick:<XxY>`, `mclick:<XxY>` click a button,
 //! - `scroll:<dy>` scrolls by `dy` points at the mouse (negative: down),
 //! - `shot:<path.png>` renders the current frame offscreen and saves it,
+//! - `frames:<ms>` draws a frame every 16 ms for that long without saving
+//!   it, as a window on screen would (for timing with the render log),
+//! - `mark:<text>` writes a line to the render log (`MTG_RENDER_LOG`),
 //! - `bench:<n>` scrolls 120 points down at the mouse and draws, `n` times,
 //!   and prints the draw times (mean, 95th percentile, max),
 //! - `open:<path>` opens a file of the project, relative to its folder,
@@ -127,6 +130,18 @@ pub fn run_script(window: AnyWindowHandle, workspace: Entity<crate::workspace::W
                     dispatch(window, mouse_up(at, button), cx);
                     cursor = at;
                 }
+                ("frames", _) => {
+                    let until = std::time::Instant::now() + Duration::from_millis(arg.parse().unwrap_or(1000));
+                    while std::time::Instant::now() < until {
+                        cx.update_window(window, |_, window, cx| {
+                            window.refresh();
+                            window.draw(cx).clear(cx);
+                        })
+                        .ok();
+                        cx.background_executor().timer(Duration::from_millis(16)).await;
+                    }
+                }
+                ("mark", _) => crate::card_image::log(format_args!("mark: {arg}")),
                 ("bench", _) => {
                     // Scrolls 120 points at the mouse and draws, `n` times.
                     let frames: usize = arg.parse().unwrap_or(60);
