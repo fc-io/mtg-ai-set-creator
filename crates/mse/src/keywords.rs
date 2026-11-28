@@ -87,15 +87,20 @@ fn pattern_from_mse(text: &str) -> (String, Vec<String>, Vec<String>) {
     (tags::plain(&out), params, odd)
 }
 
-/// MSE's reminder script as reminder text: `{paramN}` and the number and
-/// cost functions as placeholders, tags as text (symbols in braces), lines
-/// joined. The scripts left as they were.
+/// MSE's reminder script as reminder text ([`card::keywords::template`]):
+/// `{paramN}` and the functions real keyword packs use as placeholders
+/// ([`script_placeholder`]), MSE's plural hints after a number
+/// (`counter(s)`, `<singular>mouse</singular><plural>mice</plural>`) as
+/// `{N:s}` and `{N:mouse|mice}`, tags as text (symbols in braces), lines
+/// joined. The scripts it can't translate are left as they were, and
+/// returned.
 fn reminder_from_mse(text: &str, params: &[String]) -> (String, Vec<String>) {
     let mut out = String::new();
     let mut unknown = Vec::new();
+    let mut number: Option<String> = None;
     let mut rest = text;
     while let Some(open) = rest.find('{') {
-        out.push_str(&tags::from_mse(&rest[..open]));
+        out.push_str(&literal_from_mse(&rest[..open], number.as_deref()));
         let Some(close) = closing_brace(&rest[open..]) else {
             out.push_str(&rest[open..]);
             rest = "";
@@ -103,7 +108,15 @@ fn reminder_from_mse(text: &str, params: &[String]) -> (String, Vec<String>) {
         };
         let script = &rest[open + 1..open + close];
         match script_placeholder(script, params) {
-            Some(text) => out.push_str(&text),
+            Some(text) => {
+                // The number a plural hint after it follows.
+                let inner = text.trim_start_matches(|c| c != '{').trim_start_matches('{');
+                let name = inner.split([':', '}']).next().unwrap_or("");
+                if Param::of(name) == Param::Number && params.iter().any(|p| p == name) {
+                    number = Some(name.to_string());
+                }
+                out.push_str(&text)
+            }
             None => {
                 out.push_str(&rest[open..=open + close]);
                 unknown.push(script.to_string());
@@ -111,9 +124,38 @@ fn reminder_from_mse(text: &str, params: &[String]) -> (String, Vec<String>) {
         }
         rest = &rest[open + close + 1..];
     }
-    out.push_str(&tags::from_mse(rest));
+    out.push_str(&literal_from_mse(rest, number.as_deref()));
     let joined = out.lines().map(str::trim).filter(|line| !line.is_empty()).collect::<Vec<_>>().join(" ");
     (joined.replace(" .", ".").replace(" ,", ","), unknown)
+}
+
+/// Text between scripts: tags as text, and MSE's plural hints as forms of
+/// `number`, the last number placeholder before it.
+fn literal_from_mse(text: &str, number: Option<&str>) -> String {
+    let Some(n) = number else { return tags::from_mse(text) };
+    let mut out = String::new();
+    let mut rest = text;
+    loop {
+        let plural = rest.find("(s)").map(|at| (at, 3, format!("{{{n}:s}}")));
+        let tagged = rest.find("<singular>").and_then(|at| {
+            let after = &rest[at + "<singular>".len()..];
+            let (one, after) = after.split_once("</singular>")?;
+            let after = after.strip_prefix("<plural>")?;
+            let (many, _) = after.split_once("</plural>")?;
+            let len = "<singular></singular><plural></plural>".len() + one.len() + many.len();
+            Some((at, len, format!("{{{n}:{}|{}}}", tags::plain(one), tags::plain(many))))
+        });
+        let next = match (plural, tagged) {
+            (Some(a), Some(b)) => Some(if a.0 < b.0 { a } else { b }),
+            (a, b) => a.or(b),
+        };
+        let Some((at, len, placeholder)) = next else { break };
+        out.push_str(&tags::from_mse(&rest[..at]));
+        out.push_str(&placeholder);
+        rest = &rest[at + len..];
+    }
+    out.push_str(&tags::from_mse(rest));
+    out
 }
 
 /// The index of the `}` closing the script at the start of `text`.
@@ -136,29 +178,127 @@ fn closing_brace(text: &str) -> Option<usize> {
     None
 }
 
-/// A reminder script MSE's Magic keywords use, as our placeholder text.
+/// `text` split at its top-level commas (not in quotes or brackets).
+fn split_args(text: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let (mut depth, mut quoted, mut start) = (0i32, false, 0);
+    for (at, ch) in text.char_indices() {
+        match ch {
+            '"' => quoted = !quoted,
+            '(' | '{' | '[' if !quoted => depth += 1,
+            ')' | '}' | ']' if !quoted => depth -= 1,
+            ',' if !quoted && depth == 0 => {
+                out.push(text[start..at].trim());
+                start = at + 1;
+            }
+            _ => {}
+        }
+    }
+    out.push(text[start..].trim());
+    out
+}
+
+/// A quoted MSE string's text: `"pay "` → `pay `.
+fn quoted(text: &str) -> Option<&str> {
+    text.trim().strip_prefix('"')?.strip_suffix('"').filter(|inner| !inner.contains('"'))
+}
+
+/// A reminder script real MSE keyword packs use (the Full Magic Pack's
+/// `keywords_en`: `this_or_that` in 84 of its 380 keywords, `paramN`,
+/// `english_number_a`, `for_mana_costs`, `english_number` and plurals by
+/// `if paramN.value == 1`), as our placeholder text; `None` for others.
 fn script_placeholder(script: &str, params: &[String]) -> Option<String> {
     let script = script.trim();
     let param = |text: &str| -> Option<String> {
-        let n: usize = text.trim().strip_prefix("param")?.parse().ok()?;
+        let text = text.trim();
+        let text = text.strip_suffix(".value").unwrap_or(text);
+        let n: usize = text.strip_prefix("param")?.parse().ok()?;
         params.get(n.checked_sub(1)?).cloned()
     };
     if let Some(name) = param(script) {
         return Some(format!("{{{name}}}"));
     }
+    if let Some(found) = plural_if(script, &param) {
+        return Some(found);
+    }
     let (function, args) = script.split_once('(')?;
-    let args = args.strip_suffix(')')?;
+    let args = split_args(args.trim_end().strip_suffix(')')?);
+    let one = |form: &str| -> Option<String> {
+        let [arg] = args.as_slice() else { return None };
+        Some(format!("{{{}:{form}}}", param(arg)?))
+    };
     match function.trim() {
-        "english_number" | "english_number_multiple" => Some(format!("{{{}:words}}", param(args)?)),
-        "english_number_a" => Some(format!("{{{}:a}}", param(args)?)),
+        "english_number" => one("words"),
+        "english_number_a" => one("a"),
+        "english_number_multiple" => one("multiple"),
+        "english_number_ordinal" => one("ordinal"),
+        "to_lower" => one("lower"),
+        "to_title" => {
+            // to_title(english_number(param1)), as this app exports "Two".
+            let inner = script_placeholder(args.first()?, params)?;
+            let (name, form) = inner.trim_matches(['{', '}']).split_once(':')?;
+            let form = match form {
+                "words" | "a" | "ordinal" => {
+                    let mut chars = form.chars();
+                    chars.next()?.to_uppercase().chain(chars).collect::<String>()
+                }
+                _ => return None,
+            };
+            Some(format!("{{{name}:{form}}}"))
+        }
         "for_mana_costs" => {
-            // for_mana_costs(add:"pay ", param1): "pay {cost}".
-            let (add, p) = args.rsplit_once(',')?;
-            let add = add.trim().strip_prefix("add:")?.trim().trim_matches('"');
-            Some(format!("{add}{{{}}}", param(p)?))
+            // for_mana_costs(add:"pay ", param1): "{cost:+pay }".
+            let mut add = "";
+            let mut name = None;
+            for arg in &args {
+                match arg.strip_prefix("add:") {
+                    Some(value) => add = quoted(value)?,
+                    None => name = Some(param(arg)?),
+                }
+            }
+            Some(format!("{{{}:+{add}}}", name?))
+        }
+        "this_or_that" => {
+            // this_or_that("creature", upper:true).
+            let mut kind = None;
+            let mut upper = false;
+            for arg in &args {
+                match arg.strip_prefix("upper:") {
+                    Some(value) => upper = value.trim() == "true",
+                    None => kind = Some(quoted(arg)?),
+                }
+            }
+            Some(format!("{{{}:{}}}", if upper { "This" } else { "this" }, kind?))
         }
         _ => None,
     }
+}
+
+/// `if param1.value == 1 then "x" else "y"` (or `"1"`, or `!=`, with
+/// or without the else) as `{N:x|y}`.
+fn plural_if(script: &str, param: &dyn Fn(&str) -> Option<String>) -> Option<String> {
+    let body = script.strip_prefix("if ")?;
+    let (test, branches) = body.split_once(" then ")?;
+    let (lhs, op, rhs) = if let Some((l, r)) = test.split_once("!=") {
+        (l, "!=", r)
+    } else {
+        let (l, r) = test.split_once("==")?;
+        (l, "==", r)
+    };
+    let name = param(lhs)?;
+    let rhs = rhs.trim();
+    if rhs != "1" && rhs != "\"1\"" {
+        return None;
+    }
+    let (then, otherwise) = match branches.split_once(" else ") {
+        Some((then, otherwise)) => (quoted(then)?, quoted(otherwise)?),
+        None => (quoted(branches)?, ""),
+    };
+    let (one, many) = if op == "==" { (then, otherwise) } else { (otherwise, then) };
+    if one.contains(['|', '}']) || many.contains(['|', '}']) {
+        return None;
+    }
+    Some(if one.is_empty() && many == "s" { format!("{{{name}:s}}") } else { format!("{{{name}:{one}|{many}}}") })
 }
 
 /// The set's keywords in `package`, as [`from_mse`] reads them.
@@ -277,8 +417,9 @@ fn match_to_mse(keyword: &Keyword) -> String {
     out
 }
 
-/// Reminder text as MSE's script: placeholders as `{paramN}` (and the
-/// number functions), other symbols in `<sym>`.
+/// Reminder text as MSE's script: placeholders as `{paramN}` and the
+/// functions [`script_placeholder`] reads back, `{this:…}` as
+/// `this_or_that`, other symbols in `<sym>`.
 fn reminder_to_mse(reminder: &str, params: &[(String, Param)]) -> String {
     let mut out = String::new();
     let mut literal = String::new();
@@ -287,16 +428,20 @@ fn reminder_to_mse(reminder: &str, params: &[(String, Param)]) -> String {
         let Some(close) = rest[open..].find('}') else { break };
         let inner = &rest[open + 1..open + close];
         let (name, form) = inner.split_once(':').unwrap_or((inner, ""));
-        match params.iter().position(|(param, _)| param == name) {
-            Some(ix) => {
+        let script = match params.iter().position(|(param, _)| param == name) {
+            Some(ix) => Some(form_to_mse(ix + 1, params[ix].1, form)),
+            None if name == "this" || name == "This" => {
+                let kind = if form.is_empty() { "type" } else { form };
+                let upper = if name == "This" { ", upper:true" } else { "" };
+                Some(format!("{{this_or_that(\"{kind}\"{upper})}}"))
+            }
+            None => None,
+        };
+        match script {
+            Some(script) => {
                 literal.push_str(&rest[..open]);
                 out.push_str(&tags::to_mse(&std::mem::take(&mut literal), ""));
-                let n = ix + 1;
-                out.push_str(&match form {
-                    "words" => format!("{{english_number(param{n})}}"),
-                    "a" => format!("{{english_number_a(param{n})}}"),
-                    _ => format!("{{param{n}}}"),
-                });
+                out.push_str(&script);
             }
             None => literal.push_str(&rest[..=open + close]),
         }
@@ -307,74 +452,31 @@ fn reminder_to_mse(reminder: &str, params: &[(String, Param)]) -> String {
     out
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::tree;
-
-    fn block(text: &str) -> Entry {
-        tree::parse(text).into_iter().next().unwrap()
+/// Parameter `n` in `form` as MSE script.
+fn form_to_mse(n: usize, kind: Param, form: &str) -> String {
+    if let Some((one, many)) = form.split_once('|') {
+        return format!("{{if param{n}.value == \"1\" then \"{one}\" else \"{many}\"}}");
     }
-
-    #[test]
-    fn reads_keywords_with_parameters() {
-        let (pack, warnings) = from_mse(&block(
-            "keyword:\n\tkeyword: Pack\n\tmatch: Pack <atom-param>number</atom-param>\n\treminder: When you cast this creature, you may search your library for {param1} of this creature.\n\trules: \n\tmode: custom\n",
-        ));
-        assert!(warnings.is_empty());
-        assert_eq!(pack.pattern, "Pack {N}");
-        assert_eq!(pack.reminder, "When you cast this creature, you may search your library for {N} of this creature.");
-        assert!(pack.auto_reminder && pack.extra.is_empty());
-        let (dormant, _) = from_mse(&block(
-            "keyword:\n\tkeyword: Dormant\n\tmatch: Dormant <atom-param>number</atom-param>—<atom-param>mana</atom-param>\n\treminder: If you cast this for its dormant cost, it enters tapped with {english_number_a(param1)} stun counters on it.\n\tmode: custom\n",
-        ));
-        assert_eq!(dormant.pattern, "Dormant {N}—{mana}");
-        assert!(dormant.reminder.contains("with {N:a} stun counters"));
-        let (final_form, _) = from_mse(&block(
-            "keyword:\n\tkeyword: Final form\n\tmatch: Final form<atom-param>cost</atom-param>\n\treminder: Whenever this attacks, add a level counter. {for_mana_costs(add:\"Pay \", param1)} as a sorcery: Skip to max level.\n",
-        ));
-        assert_eq!(final_form.pattern, "Final form{cost}");
-        assert!(final_form.reminder.contains("level counter. Pay {cost} as a sorcery"), "{}", final_form.reminder);
-        let (odd, warnings) =
-            from_mse(&block("keyword:\n\tkeyword: Odd\n\tmatch: Odd\n\treminder: {if x then \"a\" else \"b\"}\n"));
-        assert!(!odd.auto_reminder && warnings.len() == 1);
-        assert_eq!(odd.extra["mse"]["reminder"].as_str(), Some("{if x then \"a\" else \"b\"}"));
+    if let Some(add) = form.strip_prefix('+') {
+        return format!("{{for_mana_costs(add:\"{add}\", param{n})}}");
     }
-
-    #[test]
-    fn drops_reminders_the_app_draws() {
-        let pack = Keyword {
-            name: "Pack".into(),
-            pattern: "Pack {N}".into(),
-            reminder: "Find {N}.".into(),
-            auto_reminder: true,
-            ..Default::default()
-        };
-        let text = "<kw-a><nospellcheck>Pack <param-number>2</param-number></nospellcheck></kw-a> <i-auto>(Find 2.)</i-auto>\nDraw. <kw-a>Pack 1</kw-a> <i-auto>(Find 1.)</i-auto> More.";
-        assert_eq!(
-            strip_auto_reminders(text, std::slice::from_ref(&pack)),
-            "<kw-a><nospellcheck>Pack <param-number>2</param-number></nospellcheck></kw-a>\nDraw. <kw-a>Pack 1</kw-a> <i-auto>(Find 1.)</i-auto> More."
-        );
-        let mse2 = "<kw-A><nospellcheck><key>Pack <param-number>1</param-number></key></nospellcheck><atom-reminder-custom> <i-auto>(Find 1.)</i-auto></atom-reminder-custom></kw-A>";
-        assert_eq!(tags::plain(&strip_auto_reminders(mse2, std::slice::from_ref(&pack))), "Pack 1");
-        let quiet = Keyword { auto_reminder: false, ..pack };
-        assert_eq!(strip_auto_reminders(text, &[quiet]), text);
-    }
-
-    #[test]
-    fn writes_keywords_back() {
-        let keyword = Keyword {
-            name: "Pack".into(),
-            pattern: "Pack {N}".into(),
-            reminder: "Search for {N:words} copies. {T}: nothing.".into(),
-            auto_reminder: true,
-            ..Default::default()
-        };
-        let entry = to_mse(&keyword);
-        assert_eq!(entry.str("match"), "Pack <atom-param>number</atom-param>");
-        assert_eq!(entry.str("reminder"), "Search for {english_number(param1)} copies. <sym>T</sym>: nothing.");
-        assert_eq!(entry.str("mode"), "custom");
-        let (again, _) = from_mse(&entry);
-        assert_eq!((again.pattern, again.reminder), (keyword.pattern, keyword.reminder));
+    match form {
+        "words" => format!("{{english_number(param{n})}}"),
+        "Words" => format!("{{to_title(english_number(param{n}))}}"),
+        "a" if kind == Param::Number => format!("{{english_number_a(param{n})}}"),
+        "A" if kind == Param::Number => format!("{{to_title(english_number_a(param{n}))}}"),
+        // MSE turns "a" before a parameter into "an" itself.
+        "a" => format!("a {{param{n}}}"),
+        "A" => format!("A {{param{n}}}"),
+        "multiple" => format!("{{english_number_multiple(param{n})}}"),
+        "ordinal" => format!("{{english_number_ordinal(param{n})}}"),
+        "Ordinal" => format!("{{to_title(english_number_ordinal(param{n}))}}"),
+        "s" => format!("{{if param{n}.value == \"1\" then \"\" else \"s\"}}"),
+        "lower" => format!("{{to_lower(param{n})}}"),
+        _ => format!("{{param{n}}}"),
     }
 }
+
+#[cfg(test)]
+#[path = "keywords_tests.rs"]
+mod tests;

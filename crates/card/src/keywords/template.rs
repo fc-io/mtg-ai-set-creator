@@ -1,0 +1,271 @@
+//! Reminder text templates: a keyword's `reminder` with its pattern's
+//! parameters filled in from the card (`docs/keywords.md`, "Reminder
+//! text"). A placeholder is `{name}` or `{name:form}`:
+//!
+//! - `{N}` the value as written; `{text:lower}` in lower case;
+//! - numbers: `{N:words}` "two" (`{N:Words}` "Two"), `{N:a}` the same with
+//!   "a" for one (`{N:A}`), `{N:multiple}` nothing for one, `{N:ordinal}`
+//!   "second" (`{N:Ordinal}`); a value that isn't a number (X) is written
+//!   as it is;
+//! - plurals: `{N:s}` is "s" unless the number is one, `{N:card|cards}`
+//!   the first word for one and the second otherwise;
+//! - costs: `{cost:+pay }` is "pay {2}{G}" for a mana cost and the cost
+//!   in lower case for one in words ("discard a card", two costs joined
+//!   with "and");
+//! - `{text:a}` (not a number) the value after "a" or "an".
+//!
+//! Placeholders that aren't parameters: `{this:creature}` is "this
+//! creature" on a creature and "that creature" on a card that gives the
+//! keyword to another (an Aura, an instant); `{this:type}` is the card's
+//! own type ("this artifact"); `{This:…}` capitalised. Anything else in
+//! braces (`{T}`, `{2}`) is a symbol and stays. A parameter's value after
+//! the word "a" turns it into "an" before a vowel ("an Elf"), as MSE does.
+//! `CARDNAME` and `~` are the card's name.
+
+use super::Param;
+
+/// The card a reminder is filled in for.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Subject<'a> {
+    pub name: &'a str,
+    pub type_line: &'a str,
+}
+
+/// `reminder` with `values` (the parameters' values by placeholder name)
+/// filled in for `subject`, without parentheses.
+pub fn fill(reminder: &str, values: &[(String, String)], subject: Subject) -> String {
+    let mut out = String::new();
+    let mut rest = reminder.trim();
+    while let Some(open) = rest.find('{') {
+        let Some(close) = rest[open..].find('}') else { break };
+        out.push_str(&rest[..open]);
+        let inner = &rest[open + 1..open + close];
+        let (name, form) = inner.split_once(':').unwrap_or((inner, ""));
+        match values.iter().find(|(key, _)| key == name) {
+            Some((_, value)) => {
+                let kind = Param::of(name);
+                let text = form_of(kind, value, form);
+                if kind != Param::Number && value.trim().parse::<u64>().is_err() {
+                    fix_article(&mut out, &text);
+                }
+                out.push_str(&text);
+            }
+            None if name == "this" || name == "This" => out.push_str(&this_or_that(
+                subject.type_line,
+                if form.is_empty() { "type" } else { form },
+                name == "This",
+            )),
+            // Not a parameter: a mana symbol, kept.
+            None => out.push_str(&rest[open..=open + close]),
+        }
+        rest = &rest[open + close + 1..];
+    }
+    out.push_str(rest);
+    let text = out.replace("CARDNAME", subject.name).replace('~', subject.name);
+    let mut text = text.split(' ').filter(|word| !word.is_empty()).collect::<Vec<_>>().join(" ");
+    for (from, to) in [(" ,", ","), (" .", ".")] {
+        text = text.replace(from, to);
+    }
+    text.trim().to_string()
+}
+
+/// A parameter's `value` written in `form`.
+fn form_of(kind: Param, value: &str, form: &str) -> String {
+    let number = value.trim().parse::<u64>().ok();
+    let one = number == Some(1);
+    if let Some((singular, plural)) = form.split_once('|') {
+        return if one { singular } else { plural }.to_string();
+    }
+    if let Some(prefix) = form.strip_prefix('+') {
+        return cost_with(value, prefix);
+    }
+    match form {
+        "s" => if one { "" } else { "s" }.into(),
+        "lower" => value.to_lowercase(),
+        "a" | "A" if number.is_none() && kind != Param::Number => {
+            let article = article_for(value);
+            let article = if form == "A" { capitalise(article) } else { article.to_string() };
+            format!("{article} {value}")
+        }
+        "words" | "Words" | "a" | "A" | "multiple" | "ordinal" | "Ordinal" => {
+            let Some(n) = number else { return value.to_string() };
+            let text = match form {
+                "a" | "A" if n == 1 => "a".to_string(),
+                "multiple" if n == 1 => String::new(),
+                "ordinal" | "Ordinal" => ordinal(n),
+                _ => english_number(n),
+            };
+            if form.starts_with(char::is_uppercase) { capitalise(&text) } else { text }
+        }
+        _ => value.to_string(),
+    }
+}
+
+/// MSE's `for_mana_costs`: a mana cost after `prefix` ("pay {2}{G}"); a
+/// cost in words with its first letter in lower case, its parts joined
+/// with "and" ("discard a card and pay 2 life").
+fn cost_with(value: &str, prefix: &str) -> String {
+    let value = value.trim();
+    if is_mana_cost(value) {
+        return format!("{prefix}{value}");
+    }
+    let parts: Vec<String> = value.split(", ").map(lower_first).collect();
+    match parts.as_slice() {
+        [] => String::new(),
+        [one] => one.clone(),
+        [init @ .., last] => format!("{} and {last}", init.join(", ")),
+    }
+}
+
+/// Whether `text` is mana symbols only (`{2}{G}`).
+pub fn is_mana_cost(text: &str) -> bool {
+    let mut rest = text.trim();
+    if rest.is_empty() {
+        return false;
+    }
+    while let Some(after) = rest.strip_prefix('{') {
+        let Some(close) = after.find('}') else { return false };
+        rest = &after[close + 1..];
+    }
+    rest.is_empty()
+}
+
+fn lower_first(text: &str) -> String {
+    let mut chars = text.chars();
+    match chars.next() {
+        Some(first) => first.to_lowercase().chain(chars).collect(),
+        None => String::new(),
+    }
+}
+
+fn capitalise(text: &str) -> String {
+    let mut chars = text.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().chain(chars).collect(),
+        None => String::new(),
+    }
+}
+
+/// "a" or "an" before `word`.
+fn article_for(word: &str) -> &'static str {
+    let lower = word.trim().to_lowercase();
+    let vowel = lower.starts_with(['a', 'e', 'i', 'o', 'u']);
+    let sounds_like_y = ["one", "uni", "use", "usu", "eu"].iter().any(|start| lower.starts_with(start));
+    if vowel && !sounds_like_y { "an" } else { "a" }
+}
+
+/// Turns a trailing "a " in `out` into "an " when `next` wants it.
+fn fix_article(out: &mut String, next: &str) {
+    if article_for(next) != "an" {
+        return;
+    }
+    let before = out.len().checked_sub(2).and_then(|at| out.get(..at));
+    let word_start = before.is_some_and(|before| before.is_empty() || before.ends_with([' ', '(', '"', '“']));
+    if word_start && (out.ends_with("a ") || out.ends_with("A ")) {
+        out.insert(out.len() - 1, 'n');
+    }
+}
+
+const ONES: [&str; 20] = [
+    "zero",
+    "one",
+    "two",
+    "three",
+    "four",
+    "five",
+    "six",
+    "seven",
+    "eight",
+    "nine",
+    "ten",
+    "eleven",
+    "twelve",
+    "thirteen",
+    "fourteen",
+    "fifteen",
+    "sixteen",
+    "seventeen",
+    "eighteen",
+    "nineteen",
+];
+const TENS: [&str; 10] = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+
+/// `2` → "two", `21` → "twenty-one"; 100 and up as digits.
+pub fn english_number(n: u64) -> String {
+    match n {
+        0..20 => ONES[n as usize].into(),
+        20..100 if n % 10 == 0 => TENS[(n / 10) as usize].into(),
+        20..100 => format!("{}-{}", TENS[(n / 10) as usize], ONES[(n % 10) as usize]),
+        _ => n.to_string(),
+    }
+}
+
+/// `2` → "second", `21` → "twenty-first".
+pub fn ordinal(n: u64) -> String {
+    let word = english_number(n);
+    if n >= 100 {
+        let suffix = match (n % 10, n % 100) {
+            (_, 11..=13) => "th",
+            (1, _) => "st",
+            (2, _) => "nd",
+            (3, _) => "rd",
+            _ => "th",
+        };
+        return format!("{n}{suffix}");
+    }
+    let (head, last) = match word.rsplit_once('-') {
+        Some((head, last)) => (format!("{head}-"), last.to_string()),
+        None => (String::new(), word.clone()),
+    };
+    let last = match last.as_str() {
+        "one" => "first".to_string(),
+        "two" => "second".into(),
+        "three" => "third".into(),
+        "five" => "fifth".into(),
+        "eight" => "eighth".into(),
+        "nine" => "ninth".into(),
+        "twelve" => "twelfth".into(),
+        word if word.ends_with('y') => format!("{}ieth", &word[..word.len() - 1]),
+        word => format!("{word}th"),
+    };
+    format!("{head}{last}")
+}
+
+/// MSE's `this_or_that`: "this creature" on a creature, "that creature"
+/// on a card that gives the keyword to another; `kind` "type" is the
+/// card's own type.
+fn this_or_that(type_line: &str, kind: &str, upper: bool) -> String {
+    let types = type_line.split(['—', '-']).next().unwrap_or("").to_lowercase();
+    let has = |word: &str| types.split_whitespace().any(|w| w == word);
+    let creaturish = has("creature") || has("vehicle");
+    let spell = has("instant") || has("sorcery");
+    let main = ["creature", "planeswalker", "battle", "land", "artifact", "enchantment"]
+        .into_iter()
+        .find(|word| has(word))
+        .unwrap_or(if spell { "spell" } else { "permanent" });
+    let kind = kind.trim().to_lowercase();
+    let wanted = match kind.as_str() {
+        "type" => main.to_string(),
+        "card" => kind.clone(),
+        _ if creaturish => "creature".into(),
+        _ => kind.clone(),
+    };
+    let that = (kind == "creature" && !creaturish) || (spell && !matches!(wanted.as_str(), "spell" | "card"));
+    let wanted = match wanted.as_str() {
+        "" => "permanent".to_string(),
+        "artifact" if !that && !has("artifact") => "permanent".into(),
+        "land" if !that && !has("land") => "permanent".into(),
+        _ => wanted,
+    };
+    let this = match (that, upper) {
+        (true, true) => "That",
+        (true, false) => "that",
+        (false, true) => "This",
+        (false, false) => "this",
+    };
+    format!("{this} {wanted}")
+}
+
+#[cfg(test)]
+#[path = "template_tests.rs"]
+mod tests;
