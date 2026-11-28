@@ -247,6 +247,18 @@ every subcommand in [cli.md](cli.md).
   model: OpenAI or fal.ai with an API key, the signed-in Codex CLI (no API
   key: ChatGPT's image generation, about 25 s an image), local mflux, or
   placeholder gradients ([art.md](art.md)).
+- **Keywords** ([keywords.md](keywords.md)): the set's own keywords, one
+  TOML file each in `keywords/` (subfolders too): how it's written
+  (`Pack {N}`), its reminder text, drawn after the keyword on every card
+  that has it, with plurals, numbers in words, costs and "this creature"
+  filled in (`{N:a} card{N:s}`), and a note on how it works. Set ▸
+  Keywords… lists them with how many cards use each and shows one: its
+  fields edited in place (saved by themselves), its parameters explained,
+  example cards drawn with sample values (`Pack 1`, `Pack 2`) and the
+  set's cards that use it; a keyword file opens on the same Preview.
+  Older sets' `[[keywords]]` in `set.toml` move into files when the set
+  opens. The agent reads them and writes them (`create_keyword`,
+  `update_keyword`); MSE's keywords import and export as them.
 - **Art styles** ([art-styles.md](art-styles.md)): one TOML file per
   style in `art styles/` (24 built in: classic painterly, watercolour,
   ukiyo-e, retro 90s, comic, anime, pixel art, stained glass, noir,
@@ -318,10 +330,8 @@ every subcommand in [cli.md](cli.md).
   ([set-format.md](set-format.md#goals-based-on-another-set)).
 - A colour × rarity skeleton with empty slots highlighted, each colour's
   common curve, the draft archetypes (signpost uncommon, commons tagged)
-  and every card's lints. A **Keywords** panel lists the set's own
-  keywords: click one to edit it (how it's written, its reminder text,
-  whether cards get it), + Add keyword, Delete; cards get the reminder
-  text drawn after the keyword ([set-format.md](set-format.md#keywords)).
+  and every card's lints. A **Keywords** panel sums up the set's own
+  keywords: click one for the Keywords page on it, + New keyword.
   The skeleton's **Type** dropdown (All types,
   Creatures, Instants, Sorceries, Enchantments, Artifacts, Planeswalkers,
   Lands, Other types) shows only that type's cards per colour × rarity,
@@ -533,7 +543,8 @@ every subcommand in [cli.md](cli.md).
   this one (skip, rename or overwrite cards it has already), with a report
   of what was lossy; also `import-mse` and `export-mse`
   ([mse.md](mse.md)). The set symbol (converted to an SVG and back),
-  custom keywords (the set's `[[keywords]]`), two-colour frame colours and
+  custom keywords (keyword files, their reminder scripts translated),
+  two-colour frame colours and
   italics come across both ways.
 
 ![A contact sheet from card-render](screenshots/sheet.jpg)

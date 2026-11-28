@@ -239,44 +239,12 @@ The overview's archetype panel shows, per pair:
 
 ## Keywords
 
-A set's own keywords are `[[keywords]]` tables: how each is written on a
-card, its reminder text and a note on how it works.
-
-```toml
-[[keywords]]
-name = "Pack"
-pattern = "Pack {N}"      # how it's written; left out, the name alone
-reminder = "When you cast this creature, you may search your library for {N:words} more of it."
-rules = "Pack N — a note for designers and the agent, not printed."
-# auto_reminder = false   # don't draw the reminder on cards
-```
-
-- `pattern`: the keyword's words with its parameters in braces: `{N}` a
-  number (or X), `{mana}` mana symbols (`{2}{G}`), `{cost}` a cost (mana
-  symbols, or words: "Discard a card"), `{text}` anything; a digit tells
-  two of a kind apart (`Dormant {N}—{mana}`, `{N2}`).
-- `reminder`: without its parentheses; the pattern's parameters are
-  filled in from the card: `{N}` as written, `{N:words}` in words
-  ("two"), `{N:a}` the same with "a" for one; `CARDNAME` and `~` are the
-  card's name. Other braces stay mana symbols.
-- **On cards**: a line of keywords (`Pack 2`, `Flying, Pack 2`: parts
-  between commas with no `.` or `:`) gets each set keyword's reminder
-  text, in parentheses and italics, at the end of the line when it's
-  drawn; the card file keeps the keyword alone. Not when the line has
-  text in parentheses already, the keyword's `auto_reminder` is `false`,
-  or the card says `auto_reminder = false` ([card-format.md](card-format.md)).
-  The app adds no reminder text for Magic's own keywords.
-- The `keyword-parameters` lint flags a keyword line where a set
-  keyword's words start an ability its pattern doesn't match (`Pack` with
-  no number).
-- The set page's **Keywords** panel lists them; click one to edit it in
-  place (name, how it's written, reminder text, the note, whether cards
-  get the reminder), **+ Add keyword** makes one, Delete takes it out;
-  each change is written into `set.toml`, the rest of the file as it was.
-- The agent reads them with `set.toml` and writes them as their pattern
-  says, without the reminder text the app adds.
-- Magic Set Editor's custom keywords import as these and export back
-  ([mse.md](mse.md)).
+A set's own keywords are files, one per keyword in `keywords/`, with how
+each is written, its reminder text (drawn on cards after the keyword) and
+a note on how it works: [keywords.md](keywords.md). Sets from before kept
+them in `set.toml` as `[[keywords]]` tables, which are still read and
+move into files when the app opens the set
+([keywords.md](keywords.md#older-sets-keywords-in-settoml)).
 
 ## Lints
 
@@ -313,7 +281,7 @@ parse, keeping the last good text's lints until it does
 | `keyword-order` | info | Keywords out of Oracle order (flying, menace, first strike, double strike, deathtouch, vigilance, lifelink, reach, trample, haste, hexproof, indestructible) | reorders |
 | `reminder-text` | info | A non-evergreen keyword (prowess, scry, kicker, …) at common without reminder text | — |
 | `ability-word` | info | A line starting with an ability word without italics (`Landfall — …`) | `<i>Landfall</i> — …` ([card-format.md](card-format.md#italics)) |
-| `keyword-parameters` | warn | A set keyword written without the parameters its `pattern` wants (`Pack` for `Pack {N}`), or with some when it has none ([Keywords](#keywords)) | — |
+| `keyword-parameters` | warn | A set keyword written without the parameters its `pattern` wants (`Pack` for `Pack {N}`), or with some when it has none ([keywords.md](keywords.md)) | — |
 | `empty-rules` | warn | No rules text on an instant, sorcery, enchantment, non-creature artifact, planeswalker, battle or non-basic land | — |
 | `missing-art-prompt` | warn | No `art_prompt` (and no `card_image`) | — |
 | `no-art` | warn | No `art` and no image in `card art/` matching the card's name (`docs/card-format.md`, "Art versions") | — |

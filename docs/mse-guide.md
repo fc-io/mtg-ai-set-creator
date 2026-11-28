@@ -32,9 +32,11 @@ Each card becomes a TOML file in `card/`. Along with the cards come:
   in the rarity colours on every card. Into this set, it's saved as
   `symbol (imported).svg` beside the set's own (which stays); the report
   says how to switch to it.
-- **Custom keywords**: in `set.toml`'s `[[keywords]]` (into this set,
-  the ones it lacks), listed on the set page's Keywords panel. Cards
-  show their reminder text after them, as MSE does.
+- **Custom keywords**: one file each in `keywords/` (into this set, the
+  ones it lacks), on Set ▸ Keywords… with example cards. Cards show their
+  reminder text after them, as MSE does; MSE's reminder scripts (numbers
+  in words, plurals, "this creature", costs) are translated
+  ([mse.md](mse.md#keywords)).
 - **Frame colours**: `blue, red, multicolor` and the like draw the same
   two-colour frame here (Rajang's back in the Monster Hunter set).
 - **Italics** (`<i>` in MSE's text) stay italics.
@@ -71,7 +73,8 @@ You can design in the app, export, tweak in MSE, and import again:
 What doesn't survive the trip:
 
 - **MSE → app**: text formatting other than italics, and keyword
-  reminder scripts beyond the simple ones (kept for export, not drawn).
+  reminder scripts beyond the common functions (kept for export, not
+  drawn: the keyword's Preview shows it without reminder text).
   MSE's set symbol comes in as an SVG; its outer border is the app's own
   outline. Frame colours, blends included, come in as they were drawn.
 - **App → MSE**: art prompts and art styles, archetypes, lore links,

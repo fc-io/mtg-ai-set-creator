@@ -6,6 +6,15 @@ note what's left of it.
 
 ## Now
 
+- Keyword files: built (`docs/keywords.md`). One TOML file per keyword
+  in `keywords/` (older sets' `[[keywords]]` move there on open), the
+  Keywords page and each file's Preview (fields edited in place, example
+  cards, the cards using it), reminder templates with plurals, numbers in
+  words, a/an, costs and `{this:creature}`, MSE's reminder scripts
+  translated both ways, agent actions. Left: example cards draw slowly
+  while the whole set is being drawn (debug builds); a keyword renamed
+  isn't renamed on cards (the lint flags them); `has_pt()` and other
+  MSE tests of the card aren't translated. Fredrik to try.
 - Subfolders in every content folder, with drag and drop in the tree:
   built (`docs/card-format.md`, "Subfolders"; `docs/features.md`,
   Workspace). Left: card ids can't hold spaces (a folder name with spaces
@@ -18,12 +27,13 @@ note what's left of it.
   `export-mse`; the `mse` crate, tested with real MSE files (MSE 0.3.8 and
   2.0.2: modal DFCs, sagas, planeswalkers, images) and a golden export of
   the sample set. Fredrik to try with MSE itself (not run here: no macOS
-  build). The set symbol, custom keywords (`[[keywords]]`, reminder
-  text drawn on cards, a Keywords panel), frame colours (blends,
+  build). The set symbol, custom keywords (keyword files, reminder
+  text drawn on cards, MSE's common reminder scripts translated), frame colours (blends,
   three to five colours, coloured artifacts) and `<i>` italics convert
   both ways. Left: meld and class cards have no MSE frame; export takes
   only the art shown, not other versions; keyword reminder scripts
-  beyond `{param}` and the number/cost functions aren't run.
+  beyond those in `docs/mse.md`, "Keywords" (tests of the card such as
+  `has_pt()`) aren't run.
 
 - Agent art for cards it creates in the same answer: built
   (`docs/agent.md`, "The protocol"; `docs/art.md`). A `generate_art`

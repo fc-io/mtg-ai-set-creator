@@ -77,7 +77,44 @@ files are read in. Export writes as MSE 2 does: a byte order mark,
 | `border_color` | `border` | White and silver; MSE has no borderless (exported black, with a warning). |
 | `image`, `image_2` | `card art/` | The image named after the card (or face) by the art-matching rules ([card-format.md](card-format.md#art-versions)), in its real format (`rajang.png`). A name taken already, or Overwrite, makes the next version and sets `art`. Export writes the art each card shows. |
 | `set_info`: `title`, `set_code`, `description`, `copyright` | `set.toml`: `name`, `code`, `description`, `copyright` | Only for a new set; importing into a set leaves its `set.toml` alone (but for keywords, below). No title: the file's name. No code: one made from the name. |
-| `keyword` blocks: `keyword`, `match`, `reminder`, `rules`, `mode` | `set.toml`'s `[[keywords]]`: `name`, `pattern`, `reminder`, `rules` ([set-format.md](set-format.md#keywords)) | `match`'s parameters by type: `Pack <atom-param>number</atom-param>` ↔ `Pack {N}`, `mana` ↔ `{mana}`, `cost` ↔ `{cost}`, others `{text}` (MSE's `name` on export). The reminder script: `{param1}` ↔ `{N}`, `{english_number(param1)}` ↔ `{N:words}`, `{english_number_a(param1)}` ↔ `{N:a}`, `{for_mana_costs(add:"pay ", param1)}` → `pay {cost}`; other script is kept as written with `auto_reminder = false` (a warning), MSE's own `match` and `reminder` in the keyword's `[keywords.mse]` so they go back out unchanged. Importing into a set adds the keywords it doesn't have (the report lists them). The reminder MSE wrote after such a keyword on a card (`<i-auto>(…)</i-auto>`) is dropped when the keyword ends its line, since the app draws it; MSE adds it again itself. |
+| `keyword` blocks: `keyword`, `match`, `reminder`, `rules`, `mode` | a file per keyword in `keywords/`: `name`, `pattern`, `reminder`, `rules` ([keywords.md](keywords.md)) | `match`'s parameters by type: `Pack <atom-param>number</atom-param>` ↔ `Pack {N}`, `mana` ↔ `{mana}`, `cost` ↔ `{cost}`, others `{text}` (MSE's `name` on export). The reminder script is translated both ways ([Keywords](#keywords), below); script beyond that is kept as written with `auto_reminder = false` (a warning), MSE's own `match` and `reminder` in the file's `[mse]` table so they go back out unchanged. Importing into a set writes the keywords it doesn't have (by name; the report lists them). The reminder MSE wrote after such a keyword on a card (`<i-auto>(…)</i-auto>`) is dropped when the keyword ends its line, since the app draws it; MSE adds it again itself. |
+
+### Keywords
+
+An MSE keyword's reminder is a script in MSE's own language: text with
+`{…}` expressions in it. The ones real keyword packs use are translated
+into reminder text templates ([keywords.md](keywords.md#reminder-text))
+on import and written back on export:
+
+| MSE | Here | Pack 1 / Pack 2 |
+| --- | --- | --- |
+| `{param1}` | `{N}` | 1 / 2 |
+| `{english_number(param1)}` | `{N:words}` | one / two |
+| `{english_number_a(param1)}` | `{N:a}` | a / two |
+| `{english_number_multiple(param1)}` | `{N:multiple}` | (nothing) / two |
+| `{english_number_ordinal(param1)}` | `{N:ordinal}` | first / second |
+| `{to_title(english_number(param1))}` | `{N:Words}` | One / Two |
+| `counter(s)` after a number (MSE's plural hint) | `counter{N:s}` | counter / counters |
+| `<singular>mouse</singular><plural>mice</plural>` | `{N:mouse\|mice}` | mouse / mice |
+| `{if param1.value == "1" then "x" else "y"}` (or `!= 1`, no else) | `{N:x\|y}` | x / y |
+| `{for_mana_costs(add:"pay ", param1)}` | `{cost:+pay }` | pay {2}{G} / discard a card |
+| `{this_or_that("creature", upper:true)}` | `{This:creature}` | This creature (That on an Aura) |
+| `{to_lower(param1)}` | `{text:lower}` | |
+| `a {param1}` (MSE makes it "an" before a vowel) | the same | an Elf |
+
+Which these are comes from the Full Magic Pack's English keyword list
+(`data/magic.mse-game/keywords_en` in
+[MagicSetEditorPacks/Full-Magic-Pack](https://github.com/MagicSetEditorPacks/Full-Magic-Pack),
+380 keywords, read 2026-11-28): `this_or_that` is in 84 reminders,
+`{paramN}` 68, `english_number_a` 31, `for_mana_costs` 9, plural ifs and
+`english_number` a few each. The pack has no license, so its file isn't
+in this repository; the tests (`crates/mse/src/keywords_tests.rs`) use
+keyword blocks written in its style, with Magic's reminder texts, and the
+fixtures' real keywords (Monster Hunter's Pack, the Pirate Set's Letter of
+Marque and Flood). Not translated (kept, not drawn): `has_pt()`,
+`is_spell()` and other tests of the card, `handle_action_rt`,
+`handle_merged_rt`, `english_singular`/`english_plural`, `protection_code`
+and the like.
 
 ### The set symbol
 
@@ -149,7 +186,7 @@ were); export writes the styling back when it uses that stylesheet.
   text loses its tag; the app draws text in parentheses in italics
   anyway), the set symbol's outer border (the app draws its own outline)
   and a symmetry's clipping (MSE doesn't draw it either), keyword reminder scripts beyond the
-  four functions above (kept for export, not drawn), a frame colour with
+  functions in [Keywords](#keywords) (kept for export, not drawn), a frame colour with
   both `multicolor` and `hybrid` (drawn gold; MSE adds gold as a band)
   and borders other than black, white and silver.
 - On export: an SVG set symbol's strokes, masks, clip paths, images and

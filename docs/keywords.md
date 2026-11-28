@@ -1,0 +1,164 @@
+# Keywords
+
+A set's own keywords (Pack, Rally, Tidecall…) are files: one TOML file per
+keyword in the set's `keywords/` folder. Each says how the keyword is
+written on cards, its reminder text, which the app draws after the keyword
+on every card that has it, and a note on how it works. The Keywords page
+and each file's Preview show how a keyword looks on a card.
+
+```
+my-set/
+├── set.toml
+├── card/
+└── keywords/
+    ├── README.md
+    ├── pack.toml
+    └── monsters/          # subfolders are fine
+        └── enrage.toml
+```
+
+## The file
+
+`keywords/pack.toml`:
+
+```toml
+name = "Pack"
+pattern = "Pack {N}"      # how it's written; left out, the name alone
+reminder = "When you cast this creature, you may search your library for {N:a} card{N:s} named CARDNAME."
+rules = "Pack N: a note for designers and the agent, not printed."
+# auto_reminder = false   # don't draw the reminder on the set's cards
+# example = "Flying\nPack 2"   # the Preview's example card's rules text
+# example_card = "wolf_pack"   # a card of the set the Preview shows first
+```
+
+- `name`: the keyword's name. The file's name doesn't matter (New
+  Keyword… names it after the keyword: `letter-of-marque.toml`); its path
+  in `keywords/` without `.toml` is the keyword's id (`monsters/enrage`).
+- `pattern`: the keyword's words with its parameters in braces: `{N}` a
+  number (or X), `{mana}` mana symbols (`{2}{G}`), `{cost}` a cost (mana
+  symbols, or words: "Discard a card"), `{text}` anything; a digit tells
+  two of a kind apart (`Dormant {N}—{mana}`, `{N2}`).
+- `reminder`: without its parentheses; see [Reminder text](#reminder-text).
+- `rules`: how it works, for designers and the agent; not on cards.
+- `auto_reminder`: `false` and cards don't get the reminder drawn (a card
+  can say the same for itself, [card-format.md](card-format.md)).
+- `example`, `example_card`: what the Preview shows ([below](#the-keywords-page-and-the-preview)).
+- Fields the app doesn't know stay (an MSE import's `[mse]` table, below).
+
+## Reminder text
+
+The pattern's parameters are filled in from the card. A placeholder is
+`{name}` or `{name:form}`:
+
+| Written | Pack 1 | Pack 2 | |
+| --- | --- | --- | --- |
+| `{N}` | 1 | 2 | as written |
+| `{N:words}`, `{N:Words}` | one, One | two, Two | in words (to ninety-nine) |
+| `{N:a}`, `{N:A}` | a, A | two, Two | in words, "a" for one |
+| `{N:multiple}` | (nothing) | two | "the top {N:multiple} card{N:s}" |
+| `{N:ordinal}`, `{N:Ordinal}` | first | second | |
+| `{N:s}` | (nothing) | s | plural s: `counter{N:s}` |
+| `{N:mouse\|mice}` | mouse | mice | singular\|plural |
+| `{N:\|each of }` | (nothing) | each of | anything that differs for one |
+
+A number that isn't one (X) is plural and written as it is.
+
+- `{cost:+pay }`: for a mana cost the text after `+` then the cost ("pay
+  {2}{G}"); a cost in words in lower case, its parts joined with "and"
+  ("discard a card", "sacrifice a creature and pay 2 life"). MSE's
+  `for_mana_costs`.
+- `{text:a}`: the value after "a" or "an" ("an Elf"); `{text:lower}` in
+  lower case. Any parameter after the word "a" makes it "an" before a
+  vowel (`Sacrifice a {text}` → "Sacrifice an Elf"), as MSE does.
+- `{this:creature}`: "this creature" on a creature, "that creature" on a
+  card that gives the keyword to another (an Aura, an instant);
+  `{this:type}` the card's own type ("this artifact", "this spell");
+  `{This:…}` capitalised. MSE's `this_or_that`.
+- `CARDNAME` and `~` are the card's name. Other braces are mana symbols
+  (`{T}`, `{2}`) and stay.
+
+**On cards**: a line of keywords (`Pack 2`, `Flying, Pack 2`: parts
+between commas with no `.` or `:`) gets each set keyword's reminder text,
+in parentheses and italics, at the end of the line when it's drawn; the
+card file keeps the keyword alone. Not when the line has text in
+parentheses already, the keyword's `auto_reminder` is `false`, or the card
+says `auto_reminder = false`. The app adds no reminder text for Magic's
+own keywords. The `keyword-parameters` lint flags a keyword line where a
+set keyword's words start an ability its pattern doesn't match (`Pack`
+with no number; [set-format.md](set-format.md#lints)).
+
+## The Keywords page and the Preview
+
+**Set ▸ Keywords…** (or "Set: Keywords…" in the palette, or the set page's
+Keywords panel) lists the set's keywords on the left, each with how many
+cards use it, and shows the selected one on the right:
+
+- **How it reads**: the keyword with sample values, `Pack 1` and `Pack 2`
+  (a mana cost and a cost in words for `{cost}`), its reminder text
+  filled in, and an **example card** for each, a 3/3 green creature drawn
+  by the real renderer with the reminder text (even when `auto_reminder`
+  is off; it says so). With `example`, one card with that rules text.
+- **The fields**, edited in place: name, how it's written, reminder text,
+  whether cards get it, how it works, the example's rules text and
+  example card. They save themselves half a second after you stop
+  typing, into the file, the rest of it (comments, other fields) as it
+  was.
+- **Parameters**: each with what it takes and each form the reminder
+  writes it in, explained.
+- **Used on**: the set's cards that use it, drawn as they are (with the
+  reminder), `example_card` first; click one to open it.
+
+**New keyword** makes `keywords/new-keyword.toml` and shows it. A keyword
+file's tab opens on the same view (its **Preview**), with **TOML** and
+**History** beside it as for art styles; its edits go into the tab's text.
+The set page's **Keywords** panel lists the keywords as a summary: click
+one for the page on it, **Keywords page →**, **+ New keyword**.
+
+In the file tree, keyword files have a ✦; `keywords/`'s **+** and its
+folders' context menu have **New Keyword…** (and New Folder…). Keyword
+files and folders move by drag and drop within `keywords/`, go to the
+archive and come back from it, follow the set's history and GitHub sync,
+and are watched like every file: an edit outside the app redraws the
+cards.
+
+## Older sets: `[[keywords]]` in set.toml
+
+Before keyword files, a set kept its keywords in `set.toml` as
+`[[keywords]]` tables with the same fields. When the app opens such a set,
+it moves each into a file in `keywords/` and takes them out of `set.toml`
+(the rest of it as it was), in one history commit ("Move the set's
+keywords to keywords/"), and says so in the status bar. A keyword with a
+file of its name already is dropped from `set.toml`; the file wins.
+
+`set.toml`'s `[[keywords]]` are still read (by the command line too, which
+doesn't move them), after the files, so an older set works everywhere
+before the app has opened it; nothing writes them any more.
+
+## The agent
+
+The prompt lists each keyword file (how it's written, its reminder text
+and rules note), and the agent writes keywords as their pattern says,
+leaving the reminder text to the app. Keyword files are in the composer's
+`@` picker by name. Two actions write them, through the review list
+([agent.md](agent.md)):
+
+```json
+{"type": "create_keyword", "name": "Swarm", "pattern": "Swarm {N}", "reminder": "Create {N:a} 1/1 green Insect creature token{N:s}.", "rules": "…"}
+{"type": "update_keyword", "name": "Swarm", "reminder": "…", "new_name": "Hive"}
+```
+
+`create_keyword` writes `keywords/<slug>.toml` (or its `path`, inside
+`keywords/`); `update_keyword` finds the file by name or path, changes the
+fields given ("" removes one) and keeps the rest of the file.
+
+## Magic Set Editor
+
+MSE's custom keywords (`keyword:` blocks in the `set` file) import as
+keyword files and export back from them ([mse.md](mse.md#keywords)). An
+MSE reminder is a script in MSE's own language; the functions real
+keyword packs use are translated both ways (`english_number`,
+`english_number_a`, `for_mana_costs`, `this_or_that`, plurals by
+`if param1.value == 1 then … else …` and MSE's `(s)` hints). Script beyond
+them stays as MSE wrote it, kept in the file's `[mse]` table for export,
+and the keyword's reminder isn't drawn (`auto_reminder = false`, with a
+warning in the import report).

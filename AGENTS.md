@@ -40,6 +40,9 @@ The crates depend one way: `card` ← `card_render` ← `app` (and `card` ←
   mana symbols, the project folder layout, file writes, placeholder art,
   art matched to cards by name and its versions (`art_match.rs`,
   `art_versions.rs`) and which cards have none yet (`art_missing.rs`),
+  the set's keywords (`keywords/`: the files in a set's `keywords/`,
+  reminder text templates, what a keyword's Preview shows;
+  `docs/keywords.md`),
   the set's history (`history.rs`, its own git repo in `<set>/.mtg/`),
   line diffs (`diff.rs`), the archive of deleted files (`archive.rs`,
   `<set>/.mtg/archive/`).

@@ -72,11 +72,14 @@ left out. The rules:
   ([art-styles.md](art-styles.md#the-folder)).
 - **Lore pages**: a page's id is its path in `lore/` (`characters/keiga`),
   as before ([lore.md](lore.md#the-folder)).
+- **Keywords**: one file per keyword in `keywords/`, in subfolders too
+  (`keywords/monsters/enrage.toml`); the keyword goes by its `name`
+  ([keywords.md](keywords.md)).
 - **Part overrides** in `template/cards/` subfolders apply as those
   directly in it ([templates.md](templates.md)).
 
 **Moving.** The file tree makes folders (right-click a folder ▸ New
-Folder…, or the "+" menu on `card/` and `lore/`), renames them, archives
+Folder…, or the "+" menu on `card/`, `lore/` and `keywords/`), renames them, archives
 them (all their files as one archive entry, which restores together; the
 cards in it leave the print runs, as an archived card does) and moves
 files and folders by drag and drop. A file moves only within its own
@@ -111,7 +114,8 @@ art_style = "classic-painterly"  # the default art style for generated art: an i
 
 All fields are optional; unknown fields are kept. A set can also have
 targets (size, rarities, colours, curve, creature share), draft
-archetypes and its own keywords: see [set-format.md](set-format.md).
+archetypes (see [set-format.md](set-format.md)); its own keywords are
+files in `keywords/` ([keywords.md](keywords.md)).
 
 ### Set symbols
 
@@ -157,7 +161,7 @@ toughness = "4"
 | `art_style` | — | The art style its generated art is drawn in: an id in `art styles/` (`"ukiyo-e"`); left out, the set's. In a `[[faces]]` table, that face's (left out, the card's). Set by the sidebar's Style ▾ ([art-styles.md](art-styles.md)). |
 | `artist` | Bottom line | `Illus. <artist>`. |
 | `rules_text` | Text box | One paragraph per line. Symbols in braces (`{T}: Add {G}.`) render as mana symbols. A paragraph starting with a loyalty cost (`+2:`, `−1:`, `0:`) gets a loyalty badge. Text in parentheses is reminder text, in italics; other italics go in `<i>…</i>` ([Italics](#italics)). |
-| `auto_reminder` | — | `false`: no reminder text drawn after the set's keywords on this card ([set-format.md](set-format.md#keywords)). Left out, each keyword's own `auto_reminder` says. |
+| `auto_reminder` | — | `false`: no reminder text drawn after the set's keywords on this card ([keywords.md](keywords.md#reminder-text)). Left out, each keyword's own `auto_reminder` says. |
 | `flavor_text` | Text box, italic | Under a rule, after the rules text. A last line starting with a dash (`—Name`; `-` and `–` become `—`) is the attribution, right-aligned. |
 | `power`, `toughness` | P/T box, bottom right | Strings or numbers; `*` works. The box shows when either is set. |
 | `loyalty` | Loyalty box, bottom right | For planeswalkers; replaces the P/T box. |

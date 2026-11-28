@@ -43,6 +43,10 @@ Installing and running: the [README](../README.md).
 - [pickorder.md](pickorder.md): the pick order (superseded by print runs)
 - [templates.md](templates.md): card templates: the folder, every file,
   making your own frame
+- [keywords.md](keywords.md): the set's own keywords in `keywords/`: the
+  file, reminder text templates (plurals, numbers in words, costs, this
+  creature), the Keywords page and Preview, older sets' `[[keywords]]`,
+  the agent and MSE
 - [lore.md](lore.md): the set's lore in `lore/`: Markdown pages, the
   Preview, links between pages and cards, templates, and the agent's help
 
