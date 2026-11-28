@@ -70,10 +70,10 @@ You can design in the app, export, tweak in MSE, and import again:
 
 What doesn't survive the trip:
 
-- **MSE → app**: text formatting other than italics, the vertical,
-  radial and overlay frame blends, and keyword reminder scripts beyond
-  the simple ones (kept for export, not drawn). MSE's set symbol comes
-  in as an SVG; its outer border is the app's own outline.
+- **MSE → app**: text formatting other than italics, and keyword
+  reminder scripts beyond the simple ones (kept for export, not drawn).
+  MSE's set symbol comes in as an SVG; its outer border is the app's own
+  outline. Frame colours, blends included, come in as they were drawn.
 - **App → MSE**: art prompts and art styles, archetypes, lore links,
   flags, extra art versions, borderless borders. Meld and class cards
   have no MSE frame; they go out in the set's frame with a warning. An

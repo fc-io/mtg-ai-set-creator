@@ -73,7 +73,7 @@ files are read in. Export writes as MSE 2 does: a byte order mark,
 | `loyalty_cost_1` … | the planeswalker's rules lines | `+2` in front of line 1 (`+2: …`); export takes each line's cost out into `loyalty_cost_N` (stylesheet `m15-planeswalker`). |
 | `illustrator` | `artist` | A face's own only when it differs. |
 | `custom_card_number` | `collector_number` | MSE's own `card_number` is worked out by MSE and not saved. |
-| `card_color` | `color` | MSE's words are the card format's: `blue, red` (hybrid), `blue, red, multicolor` (gold with blue-to-red pinlines), `land, green`, `artifact`, …, so Rajang's back (`blue, red, multicolor, horizontal`) has the blue/red gold frame here. Only when it isn't what the face's mana cost and type line give. What isn't drawn here (`vertical`, `radial`, `overlay`, `reversed`; an artifact frame with a colour; a three-colour hybrid, drawn gold) is left out of `color` with a warning; MSE's words, when they differ from ours, are kept in `[mse]` and go back out while the face still shows that frame. |
+| `card_color` | `color` | MSE's words are the card format's: `blue, red` (hybrid), `blue, red, multicolor` (gold with blue-to-red pinlines), `vertical`, `radial`, `overlay`, three to five colours, `land, green`, `artifact, blue` (a coloured artifact), …, so Rajang's back (`blue, red, multicolor, horizontal`) has the blue/red gold frame here. MSE writes colours in its own order (white, blue, black, red, green) and draws them as cards print them (green before white; `reversed` turns them round); `color` has them in the order drawn (`white, green, hybrid` comes in as `green, white`, and goes out with `reversed` if written `white, green`). Colours in an order MSE can't draw (three or more, neither as printed nor reversed) go out as printed, with a warning. Only when it isn't what the face's mana cost and type line give. MSE's words, when they differ from ours, are kept in `[mse]` and go back out while the face still shows that frame. |
 | `border_color` | `border` | White and silver; MSE has no borderless (exported black, with a warning). |
 | `image`, `image_2` | `card art/` | The image named after the card (or face) by the art-matching rules ([card-format.md](card-format.md#art-versions)), in its real format (`rajang.png`). A name taken already, or Overwrite, makes the next version and sets `art`. Export writes the art each card shows. |
 | `set_info`: `title`, `set_code`, `description`, `copyright` | `set.toml`: `name`, `code`, `description`, `copyright` | Only for a new set; importing into a set leaves its `set.toml` alone (but for keywords, below). No title: the file's name. No code: one made from the name. |
@@ -149,8 +149,9 @@ were); export writes the styling back when it uses that stylesheet.
   text loses its tag; the app draws text in parentheses in italics
   anyway), the set symbol's outer border (the app draws its own outline)
   and a symmetry's clipping (MSE doesn't draw it either), keyword reminder scripts beyond the
-  four functions above (kept for export, not drawn), frame blends the app doesn't draw (vertical, radial, overlay, reversed;
-  coloured artifact frames) and borders other than black, white and silver.
+  four functions above (kept for export, not drawn), a frame colour with
+  both `multicolor` and `hybrid` (drawn gold; MSE adds gold as a band)
+  and borders other than black, white and silver.
 - On export: an SVG set symbol's strokes, masks, clip paths, images and
   text (one not from MSE), art prompts, art styles, archetypes, lore links, flags,
   `printed_art`, other art versions (only the art shown goes), a whole-card

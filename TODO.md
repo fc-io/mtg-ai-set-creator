@@ -19,10 +19,10 @@ note what's left of it.
   2.0.2: modal DFCs, sagas, planeswalkers, images) and a golden export of
   the sample set. Fredrik to try with MSE itself (not run here: no macOS
   build). The set symbol, custom keywords (`[[keywords]]`, reminder
-  text drawn on cards, a Keywords panel), two-colour frame colours and
-  `<i>` italics convert both ways. Left: meld and class cards have no MSE
-  frame; export takes only the art shown, not other versions; vertical,
-  radial and overlay frame blends aren't drawn; keyword reminder scripts
+  text drawn on cards, a Keywords panel), frame colours (blends,
+  three to five colours, coloured artifacts) and `<i>` italics convert
+  both ways. Left: meld and class cards have no MSE frame; export takes
+  only the art shown, not other versions; keyword reminder scripts
   beyond `{param}` and the number/cost functions aren't run.
 
 - Agent art for cards it creates in the same answer: built

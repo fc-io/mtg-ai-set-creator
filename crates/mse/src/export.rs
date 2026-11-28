@@ -10,6 +10,7 @@ use card::frame_color::FrameColor;
 use card::{Card, CardLayout, SetMeta, art_versions, cockatrice, project};
 
 use crate::fields::{self, suffix};
+use crate::frame::{from_mse, to_mse};
 use crate::import::STASH;
 use crate::tags;
 use crate::tree::{self, Entry};
@@ -301,16 +302,25 @@ fn card_entry(
     per_face(&mut out, "loyalty", &|face| face.loyalty.clone().or_else(|| face.defense.clone()).unwrap_or_default());
     per_face(&mut out, "illustrator", &|face| face.artist.clone().unwrap_or_default());
     // Only colours set on the card: a back face's borrowed one isn't. In
-    // MSE's words (ours are MSE's), or as MSE wrote them if they still say
-    // the same ("blue, red, multicolor, horizontal").
+    // MSE's words and order (`frame::to_mse`), or as MSE wrote them if
+    // they still say the same ("blue, red, multicolor, horizontal").
     let colors = std::iter::once(card.color.as_deref()).chain(card.faces.iter().map(|face| face.color.as_deref()));
     for (ix, color) in colors.take(faces.len()).enumerate() {
         let Some(color) = color.map(str::trim).filter(|color| !color.is_empty()) else { continue };
         let key = format!("card_color{}", suffix(ix));
-        let drawn = |text: &str| FrameColor::parse_lenient(text).map(|(color, _)| color);
+        let drawn = FrameColor::parse_lenient(color).map(|(color, _)| color);
         let text = match card_stash.get(&key).map(value_text) {
-            Some(raw) if drawn(&raw).is_some() && drawn(&raw) == drawn(color) => raw,
-            _ => drawn(color).map_or_else(|| color.to_string(), |drawn| drawn.name()),
+            Some(raw) if drawn.is_some() && from_mse(&raw).map(|(color, _)| color) == drawn => raw,
+            _ => match &drawn {
+                Some(drawn) => {
+                    let (text, warning) = to_mse(drawn);
+                    if let Some(warning) = warning {
+                        warn(warning);
+                    }
+                    text
+                }
+                None => color.to_string(),
+            },
         };
         out.push(Entry::text(&key, text));
     }
@@ -335,7 +345,7 @@ fn card_entry(
             continue;
         }
         if let Some(ix) = color_face(key)
-            && let Some((kept, _)) = FrameColor::parse_lenient(&value_text(value))
+            && let Some((kept, _)) = from_mse(&value_text(value))
             && card.face(ix).is_none_or(|face| face.frame_color() != kept)
         {
             continue;

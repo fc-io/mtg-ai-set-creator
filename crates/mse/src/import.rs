@@ -9,6 +9,7 @@ use card::frame_color::FrameColor;
 use card::{Card, CardLayout, Face, SetMeta, SplitKind};
 
 use crate::fields::{self, suffix};
+use crate::frame::from_mse;
 use crate::package::Package;
 use crate::tags;
 use crate::tree::{self, Entry};
@@ -144,11 +145,12 @@ pub fn convert_card(entry: &Entry, package: &Package) -> Option<Converted> {
         }
     }
     // MSE's words as it wrote them, where they aren't ours ("blue, red,
-    // multicolor, horizontal"; "vertical", which isn't drawn), are kept.
+    // multicolor, horizontal"; "white, green, hybrid", drawn green
+    // first), are kept.
     for ix in 0..MAX_FACES {
         let key = format!("card_color{}", suffix(ix));
         let raw = tags::plain(get(&key));
-        if !raw.is_empty() && FrameColor::parse(&raw).is_none_or(|color| color.name() != raw) {
+        if !raw.is_empty() && from_mse(&raw).is_none_or(|(color, dropped)| !dropped.is_empty() || color.name() != raw) {
             used.remove(&key);
         }
     }
@@ -268,7 +270,7 @@ fn read_face(
     let loyalty = some(tags::plain(get("loyalty")));
     let battle = types.to_ascii_lowercase().contains("battle");
     let color = tags::plain(get("card_color"));
-    let parsed = FrameColor::parse_lenient(&color);
+    let parsed = from_mse(&color);
     match &parsed {
         None if !color.is_empty() => out
             .warnings
