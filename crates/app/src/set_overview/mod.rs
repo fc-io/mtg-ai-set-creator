@@ -152,6 +152,8 @@ pub struct SetOverview {
     goal_inputs: goals_page::GoalInputs,
     /// The keyword being edited in the Keywords panel.
     keyword_editor: Option<keywords::KeywordEditor>,
+    /// The set's keywords the cards were last linted with.
+    keywords: Vec<card::keywords::Keyword>,
     /// The paths the filter lets through, in collector-number order.
     pub(super) shown: Vec<PathBuf>,
     /// The scrolling list: the header and panels, then rows of cards.
@@ -186,8 +188,16 @@ impl SetOverview {
         let subscriptions = vec![
             // A running action moved on.
             cx.observe(workspace, |_, _, cx| cx.notify()),
-            // `set.toml` changed: the targets may have.
-            cx.observe(&project, |this: &mut Self, _, cx| this.rebuild(cx)),
+            // `set.toml` changed: the targets may have; new keywords lint
+            // every card again.
+            cx.observe(&project, |this: &mut Self, project, cx| {
+                let keywords = project.read(cx).set.keywords.clone();
+                if keywords != this.keywords {
+                    this.keywords = keywords;
+                    this.load(Load::All, cx);
+                }
+                this.rebuild(cx)
+            }),
             // A changed filter shows its cards.
             cx.observe(&filters, |this: &mut Self, filters, cx| {
                 let filter = filters.read(cx).with_search();
@@ -198,6 +208,7 @@ impl SetOverview {
             }),
         ];
         let report = Report::of(&project.read(cx).set, std::iter::empty());
+        let keywords = project.read(cx).set.keywords.clone();
         let skeleton_type = crate::workspace::load_skeleton_type(&root);
         let mut overview = Self {
             project,
@@ -229,6 +240,7 @@ impl SetOverview {
             goals_open: false,
             goal_inputs: Default::default(),
             keyword_editor: None,
+            keywords,
             shown: Vec::new(),
             list: ListState::new(1, ListAlignment::Top, px(600.)),
             columns: 0,

@@ -73,11 +73,10 @@ impl SetOverview {
                 state
             })
         };
-        let name = input(&original.name, "Name: Pack", window, cx);
-        let pattern =
-            input(&original.pattern, "Written as: Pack {N}  ({N} a number, {cost}, {mana}, {text})", window, cx);
-        let reminder = area(&original.reminder, "Reminder text: Search your library for {N} …", window, cx);
-        let rules = area(&original.rules, "How it works (a note, not on cards)", window, cx);
+        let name = input(&original.name, "Pack", window, cx);
+        let pattern = input(&original.pattern, "Pack {N}", window, cx);
+        let reminder = area(&original.reminder, "Search your library for {N} …", window, cx);
+        let rules = area(&original.rules, "Pack N — a note for designers and the agent", window, cx);
         name.update(cx, |state, cx| state.focus(window, cx));
         self.keyword_editor = Some(KeywordEditor {
             index,
@@ -203,6 +202,7 @@ impl SetOverview {
         let Some(editor) = &self.keyword_editor else { return div().into_any_element() };
         let existing = editor.index < self.project.read(cx).set.keywords.len();
         let auto = editor.auto_reminder;
+        let label = |text: &'static str| div().text_color(colors.text_placeholder).child(text);
         div()
             .flex()
             .flex_col()
@@ -212,9 +212,13 @@ impl SetOverview {
             .border_1()
             .border_color(colors.border_focused)
             .text_size(theme::TEXT_UI_SM_SIZE)
+            .child(label("Name"))
             .child(Input::new(&editor.name).small())
+            .child(label("Written on cards ({N} a number, {mana}, {cost}, {text})"))
             .child(Input::new(&editor.pattern).small())
+            .child(label("Reminder text"))
             .child(Textarea::new(&editor.reminder))
+            .child(label("How it works (not on cards)"))
             .child(Textarea::new(&editor.rules))
             .child(
                 Switch::new("overview-keyword-auto")
