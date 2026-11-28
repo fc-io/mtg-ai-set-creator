@@ -116,8 +116,11 @@ pub fn example_cards(keyword: &Keyword) -> Vec<Card> {
     lines
         .into_iter()
         .map(|rules| {
-            let name = match keyword.example.trim().is_empty() {
-                true => format!("{} Example", rules.split('\n').next().unwrap_or("").trim()),
+            // Named after the ability (Pack 2 Example, for CARDNAME), unless
+            // it has symbols, which a name can't show.
+            let first = rules.split('\n').next().unwrap_or("").trim();
+            let name = match keyword.example.trim().is_empty() && !first.contains('{') {
+                true => format!("{first} Example"),
                 false => format!("{} Example", keyword.name.trim()),
             };
             let mut card = Card::named(name);

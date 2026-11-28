@@ -16,7 +16,7 @@ use super::{KeywordsEvent, KeywordsView};
 use crate::theme;
 
 /// How wide the example cards and the thumbnails of the set's cards are.
-const EXAMPLE_WIDTH: f32 = 230.;
+const EXAMPLE_WIDTH: f32 = 210.;
 const THUMB_WIDTH: f32 = 130.;
 
 impl KeywordsView {
@@ -106,7 +106,6 @@ impl KeywordsView {
                 .flex()
                 .flex_col()
                 .gap_1p5()
-                .max_w(pt(640.))
                 .text_size(theme::TEXT_UI_SM_SIZE)
                 .child(Self::label("Name", cx))
                 .child(Input::new(&fields.name).small())
@@ -145,26 +144,30 @@ impl KeywordsView {
             );
         }
         for note in notes {
-            let uses = if note.uses.is_empty() {
-                "not in the reminder text".to_string()
-            } else {
-                note.uses.iter().map(|(form, meaning)| format!("{form} {meaning}")).collect::<Vec<_>>().join(" · ")
+            let forms: Vec<Div> = match note.uses.is_empty() {
+                true => vec![div().text_color(colors.text_muted).child("not in the reminder text")],
+                false => note
+                    .uses
+                    .iter()
+                    .map(|(form, meaning)| div().text_color(colors.text_muted).child(format!("{form}: {meaning}")))
+                    .collect(),
             };
             block = block.child(
                 div()
                     .flex()
-                    .flex_row()
-                    .gap_2()
+                    .flex_col()
                     .text_size(theme::TEXT_UI_SM_SIZE)
                     .child(
                         div()
-                            .flex_none()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(colors.text)
-                            .child(note.placeholder),
+                            .flex()
+                            .flex_row()
+                            .gap_2()
+                            .child(
+                                div().font_weight(FontWeight::SEMIBOLD).text_color(colors.text).child(note.placeholder),
+                            )
+                            .child(div().text_color(colors.text).child(note.what)),
                     )
-                    .child(div().flex_none().text_color(colors.text).child(note.what))
-                    .child(div().text_color(colors.text_muted).child(uses)),
+                    .children(forms),
             );
         }
         block
@@ -280,13 +283,22 @@ impl KeywordsView {
                 .text_size(theme::TEXT_UI_SM_SIZE)
                 .text_color(colors.error)
                 .child(format!("The file doesn't load ({error}); open its TOML to fix it.")),
+            // The preview first, then the fields beside the parameters
+            // (under them in a narrow pane).
             None => div()
                 .flex()
                 .flex_col()
-                .gap_4()
-                .children(self.render_fields(cx))
-                .child(self.render_params(entry, cx))
+                .gap_5()
                 .child(self.render_examples(entry, window, cx))
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .flex_wrap()
+                        .gap_6()
+                        .child(div().w(pt(420.)).flex_none().children(self.render_fields(cx)))
+                        .child(div().flex_1().min_w(pt(220.)).child(self.render_params(entry, cx))),
+                )
                 .child(self.render_used(entry, window, cx)),
         };
         div()

@@ -24,6 +24,8 @@ fn examples_show_one_and_two() {
     assert_eq!(example_abilities(&pack()), ["Pack 1", "Pack 2"]);
     let ward = Keyword { name: "Ward".into(), pattern: "Ward {cost}".into(), ..Default::default() };
     assert_eq!(example_abilities(&ward), ["Ward {2}{G}", "Ward Discard a card"]);
+    let names: Vec<String> = example_cards(&ward).into_iter().map(|card| card.name).collect();
+    assert_eq!(names, ["Ward Example", "Ward Discard a card Example"]);
     let flood = Keyword { name: "Flood".into(), ..Default::default() };
     assert_eq!(example_abilities(&flood), ["Flood"]);
     let cards = example_cards(&pack());
