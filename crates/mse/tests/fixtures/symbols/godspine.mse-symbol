@@ -1,0 +1,477 @@
+﻿mse_version: 0.3.5
+part:
+	type: shape
+	name: Ellipse
+	combine: overlap
+	point:
+		position: (-0.0942796610,0.5338983051)
+		lock: size
+		line_after: curve
+		handle_before: (0.0000000000,0.0046803795)
+		handle_after: (-0.0000000000,-0.0046803795)
+	point:
+		position: (-0.1027542373,0.5254237288)
+		lock: size
+		line_after: curve
+		handle_before: (0.0046803795,0.0000000000)
+		handle_after: (-0.0046803795,-0.0000000000)
+	point:
+		position: (-0.1112288136,0.5338983051)
+		lock: size
+		line_after: curve
+		handle_before: (0.0000000000,-0.0046803795)
+		handle_after: (-0.0000000000,0.0046803795)
+	point:
+		position: (-0.1027542373,0.5423728814)
+		lock: size
+		line_after: curve
+		handle_before: (-0.0046803795,0.0000000000)
+		handle_after: (0.0046803795,-0.0000000000)
+part:
+	type: shape
+	name: Ellipse
+	combine: overlap
+	point:
+		position: (0.4624293785,0.3290960452)
+		lock: direction
+		line_after: curve
+		handle_before: (0.0000000000,0.0248064037)
+		handle_after: (-0.0000000000,-0.0262862453)
+	point:
+		position: (0.4762386638,0.3072033898)
+		lock: direction
+		line_after: curve
+		handle_before: (0.0125484663,0.0225504027)
+		handle_after: (-0.0352797021,-0.0633998985)
+	point:
+		position: (0.2736581921,0.2038488701)
+		lock: direction
+		line_after: curve
+		handle_before: (0.0922080872,0.0000000000)
+		handle_after: (-0.1250051349,-0.0000000000)
+	point:
+		position: (0.0515536723,0.3789018362)
+		lock: direction
+		line_after: curve
+		handle_before: (0.0042372881,-0.0980707289)
+		handle_after: (-0.0002045956,0.0047353023)
+	point:
+		position: (0.1122881356,0.5056968352)
+		lock: direction
+		line_after: curve
+		handle_before: (-0.0054737361,-0.0084781887)
+		handle_after: (0.0039474871,0.0061142043)
+	point:
+		position: (0.0793785311,0.3872881356)
+		lock: direction
+		line_after: curve
+		handle_before: (0.0000000000,0.0279332951)
+		handle_after: (-0.0000000000,-0.1054092553)
+	point:
+		position: (0.1666666667,0.2666666667)
+		lock: direction
+		line_after: curve
+		handle_before: (-0.0294212731,0.0219836129)
+		handle_after: (0.0233365546,-0.0174371034)
+	point:
+		position: (0.4000000000,0.2666666667)
+		lock: direction
+		line_after: curve
+		handle_before: (-0.0811062987,-0.0420256198)
+		handle_after: (0.0729276182,0.0377877971)
+part:
+	type: shape
+	name: Ellipse
+	combine: border
+	point:
+		position: (0.5074152542,0.4038665254)
+		lock: size
+		line_after: curve
+		handle_before: (0.0000000000,0.1001893730)
+		handle_after: (-0.0000000000,-0.1001893730)
+	point:
+		position: (0.2810734463,0.2224576271)
+		lock: size
+		line_after: curve
+		handle_before: (0.1250051349,0.0000000000)
+		handle_after: (-0.1250051349,-0.0000000000)
+	point:
+		position: (0.0547316384,0.4038665254)
+		lock: size
+		line_after: curve
+		handle_before: (0.0000000000,-0.1001893730)
+		handle_after: (-0.0000000000,0.1001893730)
+	point:
+		position: (0.2810734463,0.5852754237)
+		lock: size
+		line_after: curve
+		handle_before: (-0.1250051349,0.0000000000)
+		handle_after: (0.1250051349,-0.0000000000)
+part:
+	type: shape
+	name: 
+	combine: merge
+	point:
+		position: (0.1206219108,0.5361955984)
+		lock: direction
+		line_after: curve
+		handle_before: (-0.0110815601,0.0206068570)
+		handle_after: (0.0372308111,-0.0692330317)
+	point:
+		position: (0.1959616291,0.3765004443)
+		lock: free
+		line_after: curve
+		handle_before: (-0.0064693966,0.0478412236)
+		handle_after: (0.0432293227,0.0106704216)
+	point:
+		position: (0.3298987629,0.4371290801)
+		lock: free
+		line_after: line
+		handle_before: (-0.0361842360,-0.0529800191)
+	point:
+		position: (0.3700611187,0.4896760633)
+		lock: free
+		line_after: curve
+		handle_after: (0.0109349830,0.0160107184)
+	point:
+		position: (0.4098831156,0.5326409496)
+		lock: free
+		line_after: line
+		handle_before: (-0.0095887639,-0.0166245895)
+	point:
+		position: (0.4207746019,0.5326409496)
+		lock: free
+		line_after: curve
+		handle_after: (0.0000000000,-0.0393442238)
+	point:
+		position: (0.4354100366,0.4173466864)
+		lock: free
+		line_after: line
+		handle_before: (-0.0228372872,0.0334377633)
+	point:
+		position: (0.4789759819,0.3579995054)
+		lock: free
+		line_after: curve
+		handle_after: (0.0242792412,-0.0355490352)
+	point:
+		position: (0.5191994370,0.2569688930)
+		lock: free
+		line_after: curve
+		handle_before: (-0.0093127504,0.0461076522)
+		handle_after: (0.0230899298,-0.0338076759)
+	point:
+		position: (0.5871603388,0.1200564972)
+		lock: free
+		line_after: curve
+		handle_before: (-0.0154315124,0.0384948672)
+		handle_after: (0.0003306182,0.0399337562)
+	point:
+		position: (0.6397955846,0.2743879822)
+		lock: free
+		line_after: curve
+		handle_before: (-0.0118715747,-0.0382592060)
+		handle_after: (0.0017399607,0.0076134994)
+	point:
+		position: (0.6483045583,0.2963340752)
+		lock: free
+		line_after: line
+		handle_before: (-0.0017364181,-0.0075979980)
+	point:
+		position: (0.6968057083,0.4501112760)
+		lock: free
+		line_after: curve
+		handle_after: (0.0058857924,0.0136600396)
+	point:
+		position: (0.7039532462,0.4930761622)
+		lock: free
+		line_after: curve
+		handle_before: (0.0000000000,-0.0146678241)
+		handle_after: (0.0300147747,-0.0033474952)
+	point:
+		position: (0.7841077784,0.4568341988)
+		lock: free
+		line_after: line
+		handle_before: (-0.0255429086,0.0145655656)
+	point:
+		position: (0.8128681094,0.4386745796)
+		lock: free
+		line_after: line
+	point:
+		position: (0.8128681094,0.5128585559)
+		lock: free
+		line_after: line
+	point:
+		position: (0.8225683394,0.5633963897)
+		lock: free
+		line_after: curve
+		handle_after: (0.0033530112,0.0155153361)
+	point:
+		position: (0.8249508521,0.6106886746)
+		lock: direction
+		line_after: curve
+		handle_before: (-0.0033464488,-0.0154849696)
+		handle_after: (0.0031171614,0.0144239917)
+	point:
+		position: (0.8526901063,0.6448442136)
+		lock: direction
+		line_after: curve
+		handle_before: (-0.0136061098,-0.0079208369)
+		handle_after: (0.0224966471,0.0130964893)
+	point:
+		position: (0.9000000000,0.7007912957)
+		lock: free
+		line_after: line
+		handle_before: (-0.0032588972,-0.0240995634)
+	point:
+		position: (0.9000000000,0.8000000000)
+		lock: free
+		line_after: curve
+		handle_after: (-0.0302241993,-0.0254877686)
+	point:
+		position: (0.7949992647,0.6378894659)
+		lock: direction
+		line_after: curve
+		handle_before: (0.0181875629,0.0338209157)
+		handle_after: (-0.0104621928,-0.0194551048)
+	point:
+		position: (0.7898938805,0.5732875865)
+		lock: direction
+		line_after: curve
+		handle_before: (0.0046027980,0.0212984546)
+		handle_after: (-0.0016489555,-0.0076301857)
+	point:
+		position: (0.7813849068,0.5513414936)
+		lock: free
+		line_after: line
+		handle_before: (0.0016455981,0.0076146504)
+	point:
+		position: (0.7801936505,0.5029673591)
+		lock: free
+		line_after: line
+	point:
+		position: (0.7693021642,0.5029673591)
+		lock: free
+		line_after: line
+	point:
+		position: (0.7328837568,0.5589144411)
+		lock: free
+		line_after: curve
+		handle_after: (-0.0109493462,0.0160317485)
+	point:
+		position: (0.6930617599,0.6018793274)
+		lock: free
+		line_after: line
+		handle_before: (0.0163113660,-0.0115214611)
+	point:
+		position: (0.6930617599,0.6117705242)
+		lock: free
+		line_after: line
+	point:
+		position: (0.7366277052,0.6315529179)
+		lock: free
+		line_after: curve
+		handle_after: (-0.0033857732,0.0250378116)
+	point:
+		position: (0.6821702736,0.6810089021)
+		lock: free
+		line_after: line
+		handle_before: (0.0275238585,-0.0030696877)
+	point:
+		position: (0.6821702736,0.6909000989)
+		lock: free
+		line_after: line
+	point:
+		position: (0.7475191915,0.7304648863)
+		lock: free
+		line_after: curve
+		handle_after: (-0.0558675446,0.0000000000)
+	point:
+		position: (0.5853381530,0.7612203264)
+		lock: direction
+		line_after: curve
+		handle_before: (0.0546230098,-0.0102956587)
+		handle_after: (-0.0083663780,0.0015769430)
+	point:
+		position: (0.5611726677,0.7689478239)
+		lock: direction
+		line_after: curve
+		handle_before: (0.0084018208,-0.0014975131)
+		handle_after: (-0.0117999705,0.0021031882)
+	point:
+		position: (0.5256051577,0.7737388724)
+		lock: free
+		line_after: line
+		handle_before: (0.0111765781,-0.0040217399)
+	point:
+		position: (0.4752320335,0.7997032641)
+		lock: free
+		line_after: line
+	point:
+		position: (0.5759782820,0.7131552918)
+		lock: free
+		line_after: curve
+		handle_after: (0.0314648702,-0.0285750921)
+	point:
+		position: (0.6314567904,0.6052794263)
+		lock: free
+		line_after: line
+		handle_before: (-0.0233543791,0.0341948759)
+	point:
+		position: (0.6532397630,0.5756058358)
+		lock: free
+		line_after: curve
+		handle_after: (0.0067975641,-0.0099528169)
+	point:
+		position: (0.6782561457,0.5488686944)
+		lock: direction
+		line_after: curve
+		handle_before: (-0.0056674895,0.0105390527)
+		handle_after: (0.0097839210,-0.0181938158)
+	point:
+		position: (0.6750227357,0.4896760633)
+		lock: free
+		line_after: line
+		handle_before: (0.0081134196,0.0188300278)
+	point:
+		position: (0.6314567904,0.3511993076)
+		lock: free
+		line_after: curve
+		handle_after: (-0.0090892534,-0.0210947913)
+	point:
+		position: (0.6231772879,0.2790050965)
+		lock: free
+		line_after: line
+		handle_before: (0.0000000000,0.0226244283)
+	point:
+		position: (0.5699129201,0.2451067914)
+		lock: free
+		line_after: line
+	point:
+		position: (0.5826247846,0.5029673591)
+		lock: free
+		line_after: curve
+		handle_after: (-0.0431209362,0.0006215976)
+	point:
+		position: (0.4861235198,0.5425321464)
+		lock: free
+		line_after: line
+		handle_before: (0.0426450983,-0.0047561331)
+	point:
+		position: (0.4861235198,0.5524233432)
+		lock: free
+		line_after: curve
+		handle_after: (0.0118018748,0.0088806070)
+	point:
+		position: (0.4982062624,0.5909062809)
+		lock: free
+		line_after: line
+		handle_before: (-0.0029637404,-0.0137140691)
+	point:
+		position: (0.5176067225,0.6524171612)
+		lock: free
+		line_after: line
+	point:
+		position: (0.5187979788,0.6909000989)
+		lock: free
+		line_after: line
+	point:
+		position: (0.5006455016,0.7073854270)
+		lock: free
+		line_after: curve
+		handle_after: (-0.0019084210,-0.0074587300)
+	point:
+		position: (0.4935546902,0.6853878173)
+		lock: direction
+		line_after: curve
+		handle_before: (0.0037107279,0.0068711548)
+		handle_after: (-0.0080829522,-0.0149672024)
+	point:
+		position: (0.4571930093,0.6479352127)
+		lock: free
+		line_after: line
+		handle_before: (0.0096965202,0.0141973933)
+	point:
+		position: (0.4279221398,0.6052794263)
+		lock: free
+		line_after: curve
+		handle_after: (-0.0095083562,-0.0139218884)
+	point:
+		position: (0.3918440913,0.5688056380)
+		lock: free
+		line_after: line
+		handle_before: (0.0094936855,0.0139004079)
+	point:
+		position: (0.3516817355,0.5162586548)
+		lock: free
+		line_after: curve
+		handle_after: (-0.0201244967,-0.0294657658)
+	point:
+		position: (0.2900767660,0.4535113749)
+		lock: free
+		line_after: curve
+		handle_before: (0.0346859318,-0.0000000000)
+		handle_after: (0.0045710989,0.0338033020)
+	point:
+		position: (0.2949003254,0.5816205357)
+		lock: free
+		line_after: curve
+		handle_before: (-0.0243561961,-0.0248052025)
+		handle_after: (-0.0252698621,0.0137134521)
+	point:
+		position: (0.1790124766,0.5722183105)
+		lock: free
+		line_after: line
+		handle_before: (0.0292482641,-0.0032620076)
+	point:
+		position: (0.2192667139,0.6534413821)
+		lock: free
+		line_after: curve
+		handle_after: (0.0162868700,0.0077476986)
+	point:
+		position: (0.2917631697,0.7260798588)
+		lock: direction
+		line_after: curve
+		handle_before: (-0.0094936855,-0.0139004079)
+		handle_after: (0.0124825603,0.0182766409)
+	point:
+		position: (0.3666666667,0.8000000000)
+		lock: direction
+		line_after: curve
+		handle_before: (0.0002784134,-0.0214917021)
+		handle_after: (-0.0000430894,0.0033262203)
+	point:
+		position: (0.0666666667,0.8000000000)
+		lock: direction
+		line_after: curve
+		handle_before: (0.0102860128,0.0150605130)
+		handle_after: (-0.0080458338,-0.0117805010)
+	point:
+		position: (0.0855210386,0.7304648863)
+		lock: direction
+		line_after: curve
+		handle_before: (0.0001795096,0.0138569701)
+		handle_after: (-0.0006945769,-0.0536168149)
+part:
+	type: shape
+	name: Triangle
+	combine: border
+	point:
+		position: (0.6148305085,0.1405130103)
+		lock: free
+		line_after: line
+	point:
+		position: (0.9333333333,0.8354519774)
+		lock: free
+		line_after: line
+	point:
+		position: (0.1000000000,0.8354519774)
+		lock: free
+		line_after: line
+	point:
+		position: (0.2208021211,0.4210820237)
+		lock: free
+		line_after: line
+	point:
+		position: (0.3449621951,0.4949011442)
+		lock: free
+		line_after: line

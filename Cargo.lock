@@ -4391,6 +4391,7 @@ version = "0.1.2"
 dependencies = [
  "anyhow",
  "card",
+ "resvg 0.50.0",
  "tempfile",
  "toml 1.1.8+spec-1.1.0",
  "zip",

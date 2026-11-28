@@ -74,7 +74,25 @@ pub fn export(root: &Path, out: &Path, options: &ExportOptions) -> anyhow::Resul
     let (cards, skipped) = cockatrice::load_cards(root);
     let mut files: Vec<(String, Vec<u8>)> = Vec::new();
     let mut warnings = Vec::new();
-    let text = set_text(&set, &cards, options, &mut warnings, |card, ix| {
+    // The set symbol, as MSE's symbol1.mse-symbol.
+    let symbol = set.extra.get("symbol").and_then(toml::Value::as_str).map(str::trim).filter(|s| !s.is_empty());
+    let mut symbol_file = None;
+    if let Some(symbol) = symbol {
+        match std::fs::read(root.join(symbol)) {
+            Ok(data) => {
+                let (text, lost) = crate::symbol::mse_text_of_svg(&data);
+                warnings.extend(lost.into_iter().map(|message| Warning { card: None, message }));
+                if let Some(text) = text {
+                    files.push((SYMBOL_FILE.to_string(), text.into_bytes()));
+                    symbol_file = Some(SYMBOL_FILE);
+                }
+            }
+            Err(err) => {
+                warnings.push(Warning { card: None, message: format!("the set symbol {symbol} isn't read: {err}") })
+            }
+        }
+    }
+    let text = set_text(&set, &cards, options, symbol_file, &mut warnings, |card, ix| {
         if !options.art {
             return None;
         }
@@ -86,15 +104,21 @@ pub fn export(root: &Path, out: &Path, options: &ExportOptions) -> anyhow::Resul
         Some(name)
     });
     crate::package::write_zip(out, &text, &files)?;
-    Ok(ExportReport { path: out.to_path_buf(), cards: cards.len(), images: files.len(), warnings, skipped })
+    let images = files.len() - usize::from(symbol_file.is_some());
+    Ok(ExportReport { path: out.to_path_buf(), cards: cards.len(), images, warnings, skipped })
 }
 
-/// The `set` file for `set` and `cards`. `image` is asked for each face's
-/// image (card, face index) and returns its file name in the package.
+/// The set symbol's file in a package, as MSE names it.
+pub const SYMBOL_FILE: &str = "symbol1.mse-symbol";
+
+/// The `set` file for `set` and `cards`, its symbol `symbol` (a file in
+/// the package). `image` is asked for each face's image (card, face
+/// index) and returns its file name in the package.
 pub fn set_text(
     set: &SetMeta,
     cards: &[Card],
     options: &ExportOptions,
+    symbol: Option<&str>,
     warnings: &mut Vec<Warning>,
     mut image: impl FnMut(&Card, usize) -> Option<String>,
 ) -> String {
@@ -119,9 +143,12 @@ pub fn set_text(
         info.push(Entry::text("copyright", copyright));
     }
     info.push(Entry::text("set_code", cockatrice::set_code(set)));
+    if let Some(symbol) = symbol {
+        info.push(Entry::text("symbol", symbol));
+    }
     if let Some(toml::Value::Table(extra)) = set_stash.get("set_info") {
         for (key, value) in extra {
-            if !info.iter().any(|entry| &entry.key == key) {
+            if !info.iter().any(|entry| &entry.key == key) && key != "symbol" {
                 info.push(Entry::text(key, value_text(value)));
             }
         }

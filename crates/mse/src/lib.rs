@@ -12,6 +12,7 @@ pub mod import;
 pub mod keywords;
 pub mod mana;
 pub mod package;
+pub mod symbol;
 pub mod tags;
 pub mod tree;
 mod write;

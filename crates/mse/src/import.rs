@@ -388,15 +388,12 @@ pub fn convert_set(package: &Package, fallback_name: &str) -> (SetMeta, Vec<Stri
     let mut stash = toml::Table::new();
     let mut info_stash = toml::Table::new();
     for field in &info.nested {
-        if !matches!(field.key.as_str(), "title" | "set_code" | "description" | "copyright")
+        // The symbol becomes the set's symbol.svg (`crate::write`).
+        if !matches!(field.key.as_str(), "title" | "set_code" | "description" | "copyright" | "symbol")
             && !field.value.trim().is_empty()
         {
             info_stash.insert(field.key.clone(), toml::Value::String(field.value.clone()));
         }
-    }
-    let symbol = info.str("symbol").trim();
-    if !symbol.is_empty() {
-        warnings.push(format!("the set symbol ({symbol}) is an MSE symbol file, which isn't imported"));
     }
     for entry in &package.set {
         if SET_NOISE.contains(&entry.key.as_str()) || entry.value.trim().is_empty() {

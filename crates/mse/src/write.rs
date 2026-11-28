@@ -89,10 +89,24 @@ pub struct ImportReport {
     pub kept: BTreeMap<String, usize>,
     /// The custom keywords added to the set's `[[keywords]]`.
     pub keywords: Vec<String>,
+    /// MSE's set symbol as an SVG in the set folder (relative to it), and
+    /// whether the set uses it: a new set's `symbol.svg`; into a set,
+    /// `symbol (imported).svg` beside the set's own.
+    pub symbol: Option<(String, bool)>,
 }
 
 impl ImportReport {
     /// One line: "Imported 41 cards and 12 images (2 skipped, 3 warnings)".
+    /// What became of MSE's set symbol, for the report.
+    pub fn symbol_line(&self) -> Option<String> {
+        let (file, used) = self.symbol.as_ref()?;
+        Some(if *used {
+            format!("The set symbol is MSE's, as {file}.")
+        } else {
+            format!("MSE's set symbol is saved as {file}; to use it, set symbol = \"{file}\" in set.toml.")
+        })
+    }
+
     pub fn summary(&self) -> String {
         let mut extras = Vec::new();
         for (n, what) in
@@ -138,8 +152,33 @@ pub fn import_package(
     }
     let mut report = ImportReport::default();
     let set_file = root.join(project::SET_FILE);
-    let (set, set_warnings) = import::convert_set(package, fallback_name);
+    let (mut set, set_warnings) = import::convert_set(package, fallback_name);
     report.warnings.extend(set_warnings.into_iter().map(|message| Warning { card: None, message }));
+    let symbol = match crate::symbol::package_svg(package) {
+        Some(Ok((svg, _))) => Some(svg),
+        Some(Err(message)) => {
+            report.warnings.push(Warning { card: None, message });
+            None
+        }
+        None => None,
+    };
+    if let Some(svg) = &symbol {
+        std::fs::create_dir_all(root)?;
+        let new = !set_file.exists();
+        // Into a set: beside its own, which stays.
+        let mut name = if new { "symbol.svg".to_string() } else { "symbol (imported).svg".to_string() };
+        let mut n = 1;
+        while !new && root.join(&name).exists() && std::fs::read_to_string(root.join(&name)).ok().as_ref() != Some(svg)
+        {
+            n += 1;
+            name = format!("symbol (imported {n}).svg");
+        }
+        project::atomic_write(&root.join(&name), svg)?;
+        if new {
+            set.extra.insert("symbol".into(), toml::Value::String(name.clone()));
+        }
+        report.symbol = Some((name, new));
+    }
     if set_file.exists() {
         // The set's own set.toml stays, but takes the keywords it lacks.
         let mut text = std::fs::read_to_string(&set_file)?;

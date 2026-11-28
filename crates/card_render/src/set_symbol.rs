@@ -3,7 +3,9 @@
 //! `set_symbol` ending in `.svg`, or the template's `set-symbol/symbol.svg`)
 //! drawn as a silhouette in the rarity's colours inside an outline (the
 //! template's `[set_symbol.rarity]`), or else the template's gem for the
-//! rarity, drawn as it is.
+//! rarity, drawn as it is. Parts of the SVG with `class="outline"` are
+//! drawn in the outline's colour, not filled: the lines inside a symbol
+//! converted from Magic Set Editor (`mse::symbol::svg`).
 
 use std::path::{Path, PathBuf};
 
@@ -56,10 +58,23 @@ fn rarity_paint(template: &Template, rarity: Rarity, b: Box2) -> (Paint<'static>
     (fill, paint.outline.rgb)
 }
 
-fn load_svg(path: &Path) -> Option<usvg::Tree> {
+/// The class of an SVG symbol's parts drawn in the outline's colour.
+const OUTLINE_CLASS: &str = "outline";
+
+/// An SVG symbol: all of it, and, when it has parts of
+/// [`OUTLINE_CLASS`], the rest without them (the part filled).
+fn load_svg(path: &Path) -> Option<(usvg::Tree, Option<usvg::Tree>)> {
     let data = std::fs::read(path).ok()?;
     let opts = usvg::Options { resources_dir: path.parent().map(PathBuf::from), ..Default::default() };
-    usvg::Tree::from_data(&data, &opts).ok()
+    let all = usvg::Tree::from_data(&data, &opts).ok()?;
+    let has_outline = String::from_utf8_lossy(&data).contains(&format!("class=\"{OUTLINE_CLASS}\""));
+    let fill = has_outline
+        .then(|| {
+            let style_sheet = Some(format!(".{OUTLINE_CLASS} {{ display: none }}"));
+            usvg::Tree::from_data(&data, &usvg::Options { style_sheet, ..opts }).ok()
+        })
+        .flatten();
+    Some((all, fill))
 }
 
 /// Draws the symbol right-aligned at `spec.right`, centred on
@@ -72,11 +87,12 @@ pub fn draw(
     set: &SetMeta,
     root: &Path,
 ) -> f32 {
-    let own = symbol_path(card, set).and_then(|path| load_svg(&root.join(path)));
+    if let Some((tree, fill)) = symbol_path(card, set).and_then(|path| load_svg(&root.join(path))) {
+        return draw_svg(canvas, template, spec, &tree, fill.as_ref(), card.rarity());
+    }
     let symbol = &template.manifest.set_symbol.symbol;
-    let own = own.map(std::sync::Arc::new).or_else(|| template.has(symbol).then(|| template.svg(symbol)).flatten());
-    if let Some(tree) = own {
-        return draw_svg(canvas, template, spec, &tree, card.rarity());
+    if let Some(tree) = template.has(symbol).then(|| template.svg(symbol)).flatten() {
+        return draw_svg(canvas, template, spec, &tree, None, card.rarity());
     }
     let gem = template.manifest.set_symbol.gem.replace("{rarity}", rarity_key(card.rarity()));
     match template.svg(&gem) {
@@ -104,8 +120,17 @@ fn draw_tree(canvas: &mut Canvas, spec: &SetSymbol, tree: &usvg::Tree) -> f32 {
     b.x
 }
 
-/// The SVG's shape, scaled to fit, filled with the rarity's colours.
-fn draw_svg(canvas: &mut Canvas, template: &Template, spec: &SetSymbol, tree: &usvg::Tree, rarity: Rarity) -> f32 {
+/// The SVG's shape, scaled to fit, filled with the rarity's colours, in
+/// an outline; `fill` (the SVG without its outline parts), if given, is
+/// the part filled, the rest of the shape drawn in the outline's colour.
+fn draw_svg(
+    canvas: &mut Canvas,
+    template: &Template,
+    spec: &SetSymbol,
+    tree: &usvg::Tree,
+    fill: Option<&usvg::Tree>,
+    rarity: Rarity,
+) -> f32 {
     let s = canvas.s;
     let (b, k) = fit(spec, tree);
     // The silhouette in a small pixmap round it, in physical pixels.
@@ -116,12 +141,20 @@ fn draw_svg(canvas: &mut Canvas, template: &Template, spec: &SetSymbol, tree: &u
     let mut shape = Pixmap::new(cw, ch).expect("the symbol has a size");
     let ts = Transform::from_scale(k * s, k * s).post_translate(b.x * s - ox, b.y * s - oy);
     resvg::render(tree, ts, &mut shape.as_mut());
-    let mask = Mask::from_pixmap(shape.as_ref(), MaskType::Alpha);
+    let mask = match fill {
+        Some(fill) => {
+            let mut filled = Pixmap::new(cw, ch).expect("the symbol has a size");
+            resvg::render(fill, ts, &mut filled.as_mut());
+            Mask::from_pixmap(filled.as_ref(), MaskType::Alpha)
+        }
+        None => Mask::from_pixmap(shape.as_ref(), MaskType::Alpha),
+    };
     let (fill, outline) = rarity_paint(template, rarity, b);
-    // The outline: the silhouette nudged round, in the outline's colour.
+    // The outline: the silhouette nudged round, in the outline's colour
+    // (and the silhouette itself, under the fill: its outline parts).
     let mut spread = Pixmap::new(cw, ch).expect("the symbol has a size");
     let r = (1.8 * s).round() as i32;
-    for (dx, dy) in [(-r, 0), (r, 0), (0, -r), (0, r), (-r, -r), (r, r), (-r, r), (r, -r)] {
+    for (dx, dy) in [(0, 0), (-r, 0), (r, 0), (0, -r), (0, r), (-r, -r), (r, r), (-r, r), (r, -r)] {
         spread.draw_pixmap(dx, dy, shape.as_ref(), &Default::default(), Transform::identity(), None);
     }
     let mut edge = Pixmap::new(cw, ch).expect("the symbol has a size");
@@ -175,6 +208,35 @@ mod tests {
         let p = canvas.pix.pixel((spec.right - spec.height / 2.) as u32, spec.center_y as u32).unwrap();
         // Gold, not the SVG's own blue.
         assert!(p.red() > p.blue() && p.alpha() == 255, "{p:?}");
+    }
+}
+
+#[cfg(test)]
+mod outline_tests {
+    use super::*;
+
+    #[test]
+    fn outline_parts_are_drawn_in_the_outline_colour() {
+        let dir = tempfile::tempdir().unwrap();
+        // A gold rare: a bar across the symbol is outline, not fill.
+        std::fs::write(
+            dir.path().join("symbol.svg"),
+            r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100"><rect x="0" y="0" width="100" height="40" fill="#000"/><rect x="0" y="60" width="100" height="40" fill="#000"/><rect class="outline" x="0" y="40" width="100" height="20" fill="#444"/></svg>"##,
+        )
+        .unwrap();
+        let mut set = SetMeta::default();
+        set.extra.insert("symbol".into(), "symbol.svg".into());
+        let mut card = Card::named("Bolt");
+        card.rarity = Some("rare".into());
+        let spec = crate::Layout::m15().set_symbol.clone();
+        let mut canvas = Canvas::new(744, 1039, 2.);
+        draw(&mut canvas, &Template::builtin(), &spec, &card, &set, dir.path());
+        let x = ((spec.right - spec.height / 2.) * 2.) as u32;
+        let top = spec.center_y - spec.height / 2.;
+        let at = |share: f32| canvas.pix.pixel(x, ((top + spec.height * share) * 2.) as u32).unwrap();
+        let (fill, line) = (at(0.2), at(0.5));
+        assert!(fill.red() > fill.blue() + 40 && fill.alpha() == 255, "gold: {fill:?}");
+        assert!(line.alpha() == 255 && line.red() < 80 && line.green() < 80, "the outline's colour: {line:?}");
     }
 }
 

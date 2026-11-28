@@ -22,12 +22,25 @@ field-by-field mapping and the file format: [mse.md](mse.md).
    - **Art**: copy the card images into `card art/`, named after the
      cards so they show up on them.
 4. Read the report: how many cards and images came in, what was skipped,
-   renamed or overwritten, and warnings for anything that didn't convert
-   cleanly. For a new set, **Open the Set** opens it.
+   renamed or overwritten, the keywords added, the set symbol, and
+   warnings for anything that didn't convert cleanly. For a new set,
+   **Open the Set** opens it.
 
-Each card becomes a TOML file in `card/`. MSE fields the app has no use
-for (notes, frame colours, styling, …) are kept in the card's `[mse]`
-table, so they go back to MSE unchanged when you export.
+Each card becomes a TOML file in `card/`. Along with the cards come:
+
+- **The set symbol**: a new set gets MSE's symbol as `symbol.svg`, drawn
+  in the rarity colours on every card. Into this set, it's saved as
+  `symbol (imported).svg` beside the set's own (which stays); the report
+  says how to switch to it.
+- **Custom keywords**: in `set.toml`'s `[[keywords]]` (into this set,
+  the ones it lacks), listed on the set page's Keywords panel. Cards
+  show their reminder text after them, as MSE does.
+- **Frame colours**: `blue, red, multicolor` and the like draw the same
+  two-colour frame here (Rajang's back in the Monster Hunter set).
+- **Italics** (`<i>` in MSE's text) stay italics.
+
+MSE fields the app has no use for (notes, styling, …) are kept in the
+card's `[mse]` table, so they go back to MSE unchanged when you export.
 
 ## Export a set to MSE
 
@@ -39,6 +52,7 @@ table, so they go back to MSE unchanged when you export.
      saga, token, battle and planeswalker cards get MSE's own frames for
      them whatever you pick.
    - **Art**: include each card's art (the version the card shows).
+   The set symbol, keywords, frame colours and italics always go.
 3. Pick where to save (`export/<Set>.mse-set` by default). The app says
    how many cards and images went out and anything MSE can't show.
 4. Open the file in MSE (File ▸ Open). MSE needs the stylesheet
@@ -56,11 +70,16 @@ You can design in the app, export, tweak in MSE, and import again:
 
 What doesn't survive the trip:
 
-- **MSE → app**: italics and other text formatting, MSE's set symbol,
-  and frame colours the app doesn't draw.
+- **MSE → app**: text formatting other than italics, the vertical,
+  radial and overlay frame blends, and keyword reminder scripts beyond
+  the simple ones (kept for export, not drawn). MSE's set symbol comes
+  in as an SVG; its outer border is the app's own outline.
 - **App → MSE**: art prompts and art styles, archetypes, lore links,
   flags, extra art versions, borderless borders. Meld and class cards
-  have no MSE frame; they go out in the set's frame with a warning.
+  have no MSE frame; they go out in the set's frame with a warning. An
+  SVG set symbol made elsewhere goes out as its filled shapes; strokes,
+  masks and text are left out (a warning), and one too complex isn't
+  exported at all.
 
 All of it is listed in [mse.md](mse.md#whats-lost).
 
@@ -80,8 +99,12 @@ otherwise). Both print the same report as the app. More:
 
 - **A card has no art**: the MSE card had no image, or you unticked
   **Art**. Add one from the card's Commands sidebar (`⌘⇧K`).
-- **Rules text lost its italics**: expected; the app draws reminder text
-  (a paragraph in parentheses) in italics anyway.
+- **A keyword's reminder text shows twice**: the card's text has it
+  written out and the set's keyword draws it too; remove it from the
+  text, or set `auto_reminder = false` on the card.
+- **The set symbol looks different from MSE's**: the app draws it with
+  its own rarity colours and outline; lines inside it are drawn in the
+  outline colour, as MSE draws its borders.
 - **MSE says the stylesheet is missing**: install the Full Magic Pack, or
   export again with a stylesheet you have.
 - **The report lists a card file that didn't parse**: open it in the app

@@ -48,7 +48,7 @@ mtg-ai-set-creator export-mse <set-dir> <file.mse-set> [--stylesheet NAME] [--no
 
 A `.mse-set` is a zip: a `set` file and the files it names, card images
 `image1`, `image2`, … (no extension; MSE reads PNG and JPEG), the set
-symbol (`symbol1.mse-symbol`). MSE can also save it as a folder of those
+symbol (`symbol1.mse-symbol`, [below](#the-set-symbol)). MSE can also save it as a folder of those
 files; import reads either. The `set` file is MSE's indented text format
 (`mse::tree`): `key: value` lines, one tab per level, a key with nothing
 after its colon followed by its block (`card:`) or a multi-line value
@@ -78,6 +78,29 @@ files are read in. Export writes as MSE 2 does: a byte order mark,
 | `image`, `image_2` | `card art/` | The image named after the card (or face) by the art-matching rules ([card-format.md](card-format.md#art-versions)), in its real format (`rajang.png`). A name taken already, or Overwrite, makes the next version and sets `art`. Export writes the art each card shows. |
 | `set_info`: `title`, `set_code`, `description`, `copyright` | `set.toml`: `name`, `code`, `description`, `copyright` | Only for a new set; importing into a set leaves its `set.toml` alone (but for keywords, below). No title: the file's name. No code: one made from the name. |
 | `keyword` blocks: `keyword`, `match`, `reminder`, `rules`, `mode` | `set.toml`'s `[[keywords]]`: `name`, `pattern`, `reminder`, `rules` ([set-format.md](set-format.md#keywords)) | `match`'s parameters by type: `Pack <atom-param>number</atom-param>` ↔ `Pack {N}`, `mana` ↔ `{mana}`, `cost` ↔ `{cost}`, others `{text}` (MSE's `name` on export). The reminder script: `{param1}` ↔ `{N}`, `{english_number(param1)}` ↔ `{N:words}`, `{english_number_a(param1)}` ↔ `{N:a}`, `{for_mana_costs(add:"pay ", param1)}` → `pay {cost}`; other script is kept as written with `auto_reminder = false` (a warning), MSE's own `match` and `reminder` in the keyword's `[keywords.mse]` so they go back out unchanged. Importing into a set adds the keywords it doesn't have (the report lists them). The reminder MSE wrote after such a keyword on a card (`<i-auto>(…)</i-auto>`) is dropped when the keyword ends its line, since the app draws it; MSE adds it again itself. |
+
+### The set symbol
+
+MSE's set symbol (`set_info`'s `symbol`, an `.mse-symbol` file in the
+package) is shapes of control points (lines and Bézier curves),
+symmetries (rotated or reflected copies) and groups, each shape combined
+with those under it: `merge`, `subtract`, `intersection`, `difference`,
+`overlap` (on top, with its own border) and `border` (`mse::symbol`, read
+as MagicSetEditor2's `render/symbol/viewer.cpp` draws it). Import draws
+it as an SVG: MSE's interior is the shape (black), and MSE's border inside
+the symbol (the line round an overlapping shape, `border` shapes) is drawn
+with `class="outline"`, which the app draws in the rarity's outline
+colour ([card-format.md](card-format.md#set-symbols)); MSE's outer border
+is the app's own outline round the shape. The combine modes are SVG masks.
+A new set gets it as `symbol.svg` (`symbol = "symbol.svg"`); importing
+into a set saves it as `symbol (imported).svg` and leaves the set's
+symbol alone (the report says how to use it). The SVG holds MSE's text in
+a `<metadata>` element, so export writes it back byte for byte while the
+SVG is unchanged; an SVG drawn or edited elsewhere goes out as its filled
+paths (each subpath a shape, holes `subtract`, scaled into MSE's box),
+without strokes, masks, clip paths, images or text (a warning), and one
+of more than 4,000 points isn't exported (a warning). MSE takes only its
+own symbol files, not images, as a set symbol.
 
 ### Faces and layouts
 
@@ -124,11 +147,12 @@ were); export writes the styling back when it uses that stylesheet.
 
 - On import: tags' formatting other than `<i>` (MSE's `<i-auto>` reminder
   text loses its tag; the app draws text in parentheses in italics
-  anyway), MSE's set symbol
-  (an `.mse-symbol` file, a warning), keyword reminder scripts beyond the
+  anyway), the set symbol's outer border (the app draws its own outline)
+  and a symmetry's clipping (MSE doesn't draw it either), keyword reminder scripts beyond the
   four functions above (kept for export, not drawn), frame blends the app doesn't draw (vertical, radial, overlay, reversed;
   coloured artifact frames) and borders other than black, white and silver.
-- On export: art prompts, art styles, archetypes, lore links, flags,
+- On export: an SVG set symbol's strokes, masks, clip paths, images and
+  text (one not from MSE), art prompts, art styles, archetypes, lore links, flags,
   `printed_art`, other art versions (only the art shown goes), a whole-card
   `card_image`, more than four faces; meld and class frames (above);
   borderless borders. A card file that doesn't parse is skipped (the

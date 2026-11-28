@@ -29,16 +29,17 @@ fn read_card(path: &Path) -> Card {
 
 #[test]
 fn reads_every_fixture() {
-    for (file, cards, images) in [
+    // Files: the images, and Monster Hunter's set symbol.
+    for (file, cards, files) in [
         ("pirate-set.mse-set", 249, 0),
         ("hunter-x-hunter.mse-set", 41, 0),
-        ("monster-hunter.mse-set", 90, 88),
+        ("monster-hunter.mse-set", 90, 89),
         ("will-wurzel.mse-set", 1, 1),
     ] {
         let package = package(file);
         assert_eq!(package.game(), "magic", "{file}");
         assert_eq!(package.cards().count(), cards, "{file}");
-        assert_eq!(package.files.len(), images, "{file}");
+        assert_eq!(package.files.len(), files, "{file}");
     }
 }
 
@@ -211,6 +212,13 @@ fn imports_into_a_new_set() {
 
     let set = card::project::load_set(&root).unwrap();
     assert_eq!(set.name, "Monster Hunter: Entering New Age");
+    // MSE's set symbol is the new set's symbol.svg.
+    assert_eq!(report.symbol, Some(("symbol.svg".to_string(), true)));
+    assert_eq!(set.extra["symbol"].as_str(), Some("symbol.svg"));
+    let svg = std::fs::read_to_string(root.join("symbol.svg")).unwrap();
+    assert!(svg.starts_with("<svg") && svg.contains("<mask"), "{}", &svg[..200]);
+    let info = set.extra["mse"].get("set_info");
+    assert!(info.and_then(|info| info.get("symbol")).is_none());
     assert_eq!(set.extra["mse"]["stylesheet"].as_str(), Some("m15-altered"));
     assert_eq!(card::cockatrice::load_cards(&root).0.len(), 90);
 
@@ -245,6 +253,10 @@ fn imports_into_an_existing_set_with_conflicts() {
     assert_eq!(skip.imported.len(), 89);
     assert_eq!(read_card(&root.join("card/rajang.toml")).rules_text.as_deref(), Some("Mine."));
     assert!(skip.images.is_empty());
+    // Its symbol is offered beside the set's, not used.
+    assert_eq!(skip.symbol, Some(("symbol (imported).svg".to_string(), false)));
+    assert!(skip.symbol_line().unwrap().contains("to use it"));
+    assert!(root.join("symbol (imported).svg").exists());
     // The set's set.toml stays as it was, but takes the keyword it lacks.
     let text = std::fs::read_to_string(root.join("set.toml")).unwrap();
     assert!(text.starts_with("name = \"Mine\"\ncode = \"MIN\"\n"), "{text}");
@@ -291,7 +303,13 @@ fn round_trips_mse_to_cards_to_mse() {
         let before = package(file);
         let after = Package::read(&out).unwrap();
         assert_eq!(after.cards().count(), before.cards().count(), "{file}");
-        assert_eq!(report.images, before.files.len(), "{file}");
+        let symbols = before.files.keys().filter(|name| name.ends_with(".mse-symbol")).count();
+        assert_eq!(report.images, before.files.len() - symbols, "{file}");
+        // The set symbol goes back as MSE wrote it.
+        if let Some(name) = mse::symbol::package_symbol(&before) {
+            assert_eq!(mse::symbol::package_symbol(&after), Some(mse::export::SYMBOL_FILE), "{file}");
+            assert_eq!(after.files[mse::export::SYMBOL_FILE], before.files[name], "{file}");
+        }
         assert_eq!(after.set.iter().find(|e| e.key == "stylesheet").unwrap().value, options.stylesheet);
 
         // Cards are exported in file order (by name); compare by name.

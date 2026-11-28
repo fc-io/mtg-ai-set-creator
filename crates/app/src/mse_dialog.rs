@@ -365,6 +365,7 @@ pub fn report_lines(report: &ImportReport) -> Vec<Line> {
     );
     list(format!("Overwritten ({})", report.overwritten.len()), report.overwritten.clone(), false);
     list(format!("Keywords added to the set ({})", report.keywords.len()), report.keywords.clone(), false);
+    list("Set symbol".into(), report.symbol_line().into_iter().collect(), false);
     list(
         format!("Warnings ({})", report.warnings.len()),
         report.warnings.iter().map(ToString::to_string).collect(),

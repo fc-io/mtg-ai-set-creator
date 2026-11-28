@@ -1,0 +1,168 @@
+﻿mse_version: 0.3.5
+part:
+	type: symmetry
+	name: Reflection (2)
+	kind: reflection
+	copies: 2
+	center: (0.4995928919,0.4661016949)
+	handle: (0.2000000000,0.0000000000)
+	part:
+		type: shape
+		name: Rectangle
+		combine: merge
+		point:
+			position: (0.2021551724,0.1061197156)
+			lock: free
+			line_after: curve
+			handle_after: (0.0424719138,0.0322618352)
+		point:
+			position: (0.3142655367,0.1973163842)
+			lock: free
+			line_after: curve
+			handle_before: (-0.0739958764,-0.0293578317)
+			handle_after: (0.0496744919,-0.0759631307)
+		point:
+			position: (0.5010410579,0.0460451977)
+			lock: free
+			line_after: line
+			handle_before: (-0.0852165725,0.0433615819)
+		point:
+			position: (0.5000000000,0.3666666667)
+			lock: free
+			line_after: curve
+			handle_after: (-0.1333333333,0.0000000000)
+		point:
+			position: (0.2000000000,0.4333333333)
+			lock: free
+			line_after: line
+			handle_before: (0.0666666667,-0.0333333333)
+	part:
+		type: shape
+		name: Rectangle
+		combine: merge
+		point:
+			position: (0.2000000000,0.5142655367)
+			lock: free
+			line_after: curve
+			handle_after: (0.1000000000,-0.0666666667)
+		point:
+			position: (0.5333333333,0.4475988701)
+			lock: free
+			line_after: line
+			handle_before: (-0.1000000000,-0.0059322034)
+		point:
+			position: (0.5333333333,0.5666666667)
+			lock: free
+			line_after: curve
+			handle_after: (-0.1000000000,0.0000000000)
+		point:
+			position: (0.2000000000,0.6333333333)
+			lock: free
+			line_after: line
+			handle_before: (0.1000000000,-0.0666666667)
+	part:
+		type: shape
+		name: Rectangle
+		combine: merge
+		point:
+			position: (0.4666666667,0.3333333333)
+			lock: free
+			line_after: line
+		point:
+			position: (0.5333333333,0.3333333333)
+			lock: free
+			line_after: line
+		point:
+			position: (0.5333333333,0.4929378531)
+			lock: free
+			line_after: line
+		point:
+			position: (0.4666666667,0.4929378531)
+			lock: free
+			line_after: line
+	part:
+		type: shape
+		name: Rectangle
+		combine: merge
+		point:
+			position: (0.2000000000,0.5666666667)
+			lock: free
+			line_after: line
+		point:
+			position: (0.2645480226,0.5539548023)
+			lock: free
+			line_after: line
+		point:
+			position: (0.2645480226,0.7206214689)
+			lock: free
+			line_after: line
+		point:
+			position: (0.2000000000,0.7333333333)
+			lock: free
+			line_after: line
+	part:
+		type: shape
+		name: Rectangle
+		combine: overlap
+		point:
+			position: (0.0481638418,0.7433615819)
+			lock: free
+			line_after: curve
+			handle_after: (0.0666666667,-0.0666666667)
+		point:
+			position: (0.4481638418,0.6433615819)
+			lock: free
+			line_after: line
+			handle_before: (-0.1000000000,0.0000000000)
+		point:
+			position: (0.4481638418,0.8221751412)
+			lock: free
+			line_after: curve
+			handle_after: (-0.1000000000,0.0000000000)
+		point:
+			position: (0.0481638418,0.9221751412)
+			lock: free
+			line_after: line
+			handle_before: (0.1333333333,-0.0666666667)
+	part:
+		type: shape
+		name: Rectangle
+		combine: border
+		point:
+			position: (0.1752155172,0.3957614943)
+			lock: free
+			line_after: line
+		point:
+			position: (0.5000000000,0.3666666667)
+			lock: free
+			line_after: line
+		point:
+			position: (0.5000000000,0.8946839080)
+			lock: free
+			line_after: line
+		point:
+			position: (0.1752155172,0.8957614943)
+			lock: free
+			line_after: line
+	part:
+		type: shape
+		name: Rectangle
+		combine: border
+		point:
+			position: (0.0312146893,0.8518361582)
+			lock: free
+			line_after: line
+		point:
+			position: (0.5000000000,0.8333333333)
+			lock: free
+			line_after: line
+		point:
+			position: (0.5000000000,0.9878531073)
+			lock: free
+			line_after: curve
+			handle_after: (-0.1666666667,0.0000000000)
+		point:
+			position: (0.0354519774,0.9448409799)
+			lock: free
+			line_after: line
+			handle_before: (0.1354519774,0.0175883986)

@@ -18,10 +18,12 @@ note what's left of it.
   `export-mse`; the `mse` crate, tested with real MSE files (MSE 0.3.8 and
   2.0.2: modal DFCs, sagas, planeswalkers, images) and a golden export of
   the sample set. Fredrik to try with MSE itself (not run here: no macOS
-  build). Left: meld and class cards have no MSE frame; MSE's set symbol
-  (`.mse-symbol`) isn't converted either way; custom keywords are kept
-  for export but not used; export takes only the art shown, not other
-  versions.
+  build). The set symbol, custom keywords (`[[keywords]]`, reminder
+  text drawn on cards, a Keywords panel), two-colour frame colours and
+  `<i>` italics convert both ways. Left: meld and class cards have no MSE
+  frame; export takes only the art shown, not other versions; vertical,
+  radial and overlay frame blends aren't drawn; keyword reminder scripts
+  beyond `{param}` and the number/cost functions aren't run.
 
 - Agent art for cards it creates in the same answer: built
   (`docs/agent.md`, "The protocol"; `docs/art.md`). A `generate_art`

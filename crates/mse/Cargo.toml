@@ -9,6 +9,8 @@ publish.workspace = true
 [dependencies]
 anyhow.workspace = true
 card.workspace = true
+# Set symbols: SVG paths read for export, MSE symbols' SVGs drawn in tests.
+resvg = { version = "0.50", default-features = false }
 toml.workspace = true
 # A .mse-set is a zip of the `set` file and the card images.
 zip = { version = "9.8.1", default-features = false, features = ["deflate-flate2"] }

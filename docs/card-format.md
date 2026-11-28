@@ -105,13 +105,22 @@ the two folders when it opens.
 name = "Sample Set"
 code = "SMP"            # on the collector line
 description = "Classic cards to try the editor on."
-symbol = "symbol.svg"   # the set symbol, an SVG in the folder; left out, a cut gem
+symbol = "symbol.svg"   # the set symbol, an SVG in the folder; left out, a cut gem ([Set symbols](#set-symbols))
 art_style = "classic-painterly"  # the default art style for generated art: an id in art styles/ (docs/art-styles.md), or the style as text
 ```
 
 All fields are optional; unknown fields are kept. A set can also have
-targets (size, rarities, colours, curve, creature share) and draft
-archetypes: see [set-format.md](set-format.md).
+targets (size, rarities, colours, curve, creature share), draft
+archetypes and its own keywords: see [set-format.md](set-format.md).
+
+### Set symbols
+
+The set symbol (`symbol`, or a card's `set_symbol`) is an SVG drawn as a
+silhouette: its shape filled with the rarity's colours inside an outline
+(the template's `[set_symbol.rarity]`), whatever colours the SVG has.
+Parts with `class="outline"` are drawn in the outline's colour instead of
+filled: lines inside the symbol. Magic Set Editor's symbols import this
+way ([mse.md](mse.md#the-set-symbol)).
 
 ## A card
 

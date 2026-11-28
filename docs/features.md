@@ -139,8 +139,11 @@ every subcommand in [cli.md](cli.md).
 
 - Every card is drawn as one finished image of a printed M15-style card by
   `crates/card_render`: our own marble frames per colour, gold and
-  two-colour hybrid frames, tinted land frames, mana symbols, the set
-  symbol in the rarity's colours, the legendary crown, P/T box,
+  two-colour hybrid frames (also picked by `color`: `blue, red`, `blue,
+  red, multicolor`), tinted land frames, mana symbols, the set
+  symbol in the rarity's colours (with outline lines inside it, as MSE
+  symbols have), italics in rules text (`<i>Landfall</i>`), the set's
+  keywords' reminder text, the legendary crown, P/T box,
   planeswalker loyalty abilities and shield, black/white/silver/borderless
   borders. Fonts are bundled, so a card renders the same on every
   machine ([card-rendering.md](card-rendering.md)).
@@ -526,7 +529,9 @@ every subcommand in [cli.md](cli.md).
   ▸ Import ▸ Magic Set Editor Set (.mse-set)… reads one into a new set or
   this one (skip, rename or overwrite cards it has already), with a report
   of what was lossy; also `import-mse` and `export-mse`
-  ([mse.md](mse.md)).
+  ([mse.md](mse.md)). The set symbol (converted to an SVG and back),
+  custom keywords (the set's `[[keywords]]`), two-colour frame colours and
+  italics come across both ways.
 
 ![A contact sheet from card-render](screenshots/sheet.jpg)
 

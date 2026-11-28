@@ -170,3 +170,36 @@ fn round_trips_the_sample_set_through_mse() {
         }
     }
 }
+
+#[test]
+fn exports_the_set_symbol_as_an_mse_symbol() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("set");
+    std::fs::create_dir_all(root.join("card")).unwrap();
+    std::fs::write(root.join("set.toml"), "name = \"Ring\"\nsymbol = \"symbol.svg\"\n").unwrap();
+    std::fs::write(root.join("card/bolt.toml"), "name = \"Bolt\"\n").unwrap();
+    std::fs::write(
+        root.join("symbol.svg"),
+        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path fill="#000" fill-rule="evenodd" d="M10 50 A40 40 0 1 0 90 50 A40 40 0 1 0 10 50 Z M30 50 A20 20 0 1 0 70 50 A20 20 0 1 0 30 50 Z"/></svg>"##,
+    )
+    .unwrap();
+    let out = dir.path().join("ring.mse-set");
+    let report = mse::export(&root, &out, &no_art()).unwrap();
+    assert!(report.warnings.is_empty(), "{:?}", report.warnings);
+    assert_eq!(report.images, 0);
+    let package = Package::read(&out).unwrap();
+    assert_eq!(mse::symbol::package_symbol(&package), Some("symbol1.mse-symbol"));
+    let symbol = mse::symbol::parse(&String::from_utf8_lossy(&package.files["symbol1.mse-symbol"])).unwrap();
+    // The ring: the disc, and the hole cut from it.
+    assert_eq!(symbol.shape_count(), 2);
+
+    // A symbol of strokes only: nothing MSE can draw, and the export says so.
+    std::fs::write(
+        root.join("symbol.svg"),
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 0 L10 10" stroke="black" fill="none"/></svg>"#,
+    )
+    .unwrap();
+    let report = mse::export(&root, &out, &no_art()).unwrap();
+    assert!(report.warnings.iter().any(|w| w.message.contains("not exported")), "{:?}", report.warnings);
+    assert_eq!(mse::symbol::package_symbol(&Package::read(&out).unwrap()), None);
+}
