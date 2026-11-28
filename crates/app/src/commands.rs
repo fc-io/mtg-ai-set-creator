@@ -344,6 +344,16 @@ pub static COMMANDS: &[Command] = &[
     command("Set: Edit Goals", When::Always, || Box::new(EditGoals)).menu(Set, 11),
     command("Set: New Card", When::Always, || Box::new(NewCard)).menu(File, 10),
     command("Set: Go to File or Card…", When::Always, || Box::new(GoToFile)).menu(File, 50),
+    // Magic Set Editor (docs/mse.md)
+    command("File: Import Magic Set Editor Set (.mse-set)…", When::Always, || Box::new(ImportMse))
+        .menu(File, 60)
+        .separated()
+        .submenu("Import")
+        .label("Magic Set Editor Set (.mse-set)…"),
+    command("File: Export Magic Set Editor Set (.mse-set)…", When::Always, || Box::new(ExportMse))
+        .menu(File, 70)
+        .submenu("Export")
+        .label("Magic Set Editor Set (.mse-set)…"),
     command("Set: New Print Run…", When::Always, || Box::new(NewPrintRun)).menu(PrintMenu, 10),
     command("Set: New Boosters…", When::Always, || Box::new(NewBoosters)).menu(PrintMenu, 20),
     command("Set: Open Print Run or Boosters", When::Always, || Box::new(OpenPrintRun))

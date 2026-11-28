@@ -15,6 +15,10 @@
 //! - `bench:<n>` scrolls 120 points down at the mouse and draws, `n` times,
 //!   and prints the draw times (mean, 95th percentile, max),
 //! - `open:<path>` opens a file of the project, relative to its folder,
+//! - `mse-import:<file.mse-set>` shows File ▸ Import ▸ Magic Set Editor
+//!   Set's choices for that file (no file dialog),
+//! - `mse-import-to:<dir>` imports the file shown into the set at `dir`
+//!   (a new set if it has no `set.toml`) and shows the report,
 //! - `type:<text>` types text into the focused input, `_` pressing enter,
 //! - `size:<WxH>` resizes the window, such as `size:1024x768`,
 //! - `info` prints the window's bounds and scale factor,
@@ -177,6 +181,21 @@ pub fn run_script(window: AnyWindowHandle, workspace: Entity<crate::workspace::W
                         workspace.update(cx, |workspace, cx| {
                             let path = workspace.root_path(cx).join(&relative);
                             workspace.open_path(path, window, cx);
+                        })
+                    })
+                    .ok();
+                }
+                ("mse-import" | "mse-import-to", _) => {
+                    let path = std::path::PathBuf::from(arg);
+                    let workspace = workspace.clone();
+                    let import = kind == "mse-import-to";
+                    cx.update_window(window, |_, window, cx| {
+                        workspace.update(cx, |workspace, cx| {
+                            if import {
+                                workspace.screenshot_import_to(path, window, cx);
+                            } else {
+                                workspace.offer_import(path, window, cx);
+                            }
                         })
                     })
                     .ok();

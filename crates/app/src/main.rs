@@ -43,6 +43,8 @@ mod keys;
 mod lint_freshness;
 mod live_image;
 mod menus;
+mod mse_cli;
+mod mse_dialog;
 mod palette;
 mod print_cli;
 mod print_page;
@@ -104,7 +106,14 @@ fn run_subcommand() -> bool {
         "usage: mtg-ai-set-creator [{} | {}",
         "<set-dir> | --version | init <dir> [--name <name>] [--code <code>] | export-cockatrice <set-dir> [out.xml] | render <set-dir>",
         print_cli::USAGE
-    ) + &format!(" | {} | {} | {}]", runs_cli::RUNS_USAGE, runs_cli::BOOSTERS_USAGE, art_cli::USAGE);
+    ) + &format!(
+        " | {} | {} | {} | {} | {}]",
+        runs_cli::RUNS_USAGE,
+        runs_cli::BOOSTERS_USAGE,
+        art_cli::USAGE,
+        mse_cli::IMPORT_USAGE,
+        mse_cli::EXPORT_USAGE
+    );
     match args.first().map(String::as_str) {
         Some("init") => {
             let Some(dir) = args.get(1) else {
@@ -170,6 +179,14 @@ fn run_subcommand() -> bool {
         }
         Some("generate-art") => {
             art_cli::run(&args[1..]);
+            true
+        }
+        Some("import-mse") => {
+            mse_cli::run_import(&args[1..]);
+            true
+        }
+        Some("export-mse") => {
+            mse_cli::run_export(&args[1..]);
             true
         }
         Some("-V" | "--version") => {

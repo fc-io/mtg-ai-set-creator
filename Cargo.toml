@@ -15,6 +15,7 @@ card = { path = "crates/card" }
 card_render = { path = "crates/card_render" }
 sync = { path = "crates/sync" }
 print = { path = "crates/print" }
+mse = { path = "crates/mse" }
 
 anyhow = "1.0"
 futures = "0.3"

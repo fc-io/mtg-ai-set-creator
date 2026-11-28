@@ -361,6 +361,7 @@ impl Render for Workspace {
             self.window_actions(self.sample_actions(self.github_actions(self.pane_actions(root, cx), cx), cx), cx);
         self.take_pending_resolve(window, cx);
         self.push_menu_state(window, cx);
+        let root = self.mse_actions(root, cx);
         self.flag_actions(self.lore_actions(self.filter_actions(self.palette_actions(root, cx), cx), cx), cx)
             .relative()
             .key_context("Workspace")
@@ -477,6 +478,7 @@ impl Render for Workspace {
             .children(self.render_palette(cx))
             .children(self.render_github_dialog(cx))
             .children(self.render_sample_dialog(cx))
+            .children(self.render_mse_dialog(cx))
     }
 }
 

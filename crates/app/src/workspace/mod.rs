@@ -22,6 +22,7 @@ mod goals;
 mod history;
 mod lore;
 mod menu_state;
+mod mse_io;
 mod new_set;
 mod numbering;
 mod overview_cards;
@@ -79,6 +80,7 @@ pub use lore::{
     AgentCheckLoreConsistency, AgentExpandLorePage, AgentLinkToLore, AgentLoreFlavorText, AgentSuggestRelatedLore,
     DraftLore, NewLorePage,
 };
+pub use mse_io::{ExportMse, ImportMse};
 pub use new_set::{EjectTemplate, NewSet};
 pub use palette::{
     AddArtVersion, AgentArtPromptAndArt, AgentBalanceCheck, AgentFixLints, AgentMakeVariant, AgentSuggestArtPrompt,
@@ -297,6 +299,8 @@ pub struct Workspace {
     sync: sync_run::SyncState,
     /// The downloadable sample set and its dialog ([`sample`]).
     sample: sample::SampleState,
+    /// Magic Set Editor import and export, and their dialog ([`mse_io`]).
+    mse: mse_io::MseState,
     /// The set's history ([`history`]) and the pending idle commit.
     history: Option<history::SharedHistory>,
     history_idle: Option<Task<()>>,
@@ -403,6 +407,7 @@ impl Workspace {
             fill: Default::default(),
             sync: Default::default(),
             sample: Default::default(),
+            mse: Default::default(),
             history: None,
             history_idle: None,
             history_first_change: None,

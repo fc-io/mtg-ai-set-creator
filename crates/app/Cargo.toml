@@ -40,6 +40,8 @@ gpui-kit = { workspace = true, features = ["tree-sitter-toml", "test-support"] }
 notify.workspace = true
 # Print PDFs of the set in pick order.
 print.workspace = true
+# Magic Set Editor import and export (src/workspace/mse_io.rs, src/mse_cli.rs).
+mse.workspace = true
 # Sharing sets on GitHub: git, sync, merges, the API (src/github).
 sync.workspace = true
 # The open tabs in .mtg/session.toml (src/workspace/session.rs).
