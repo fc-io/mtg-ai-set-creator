@@ -77,6 +77,7 @@ pub use github::{
     InvitePeople, OpenFromGitHub, OpenOnGitHub, ResolveChanges, ShareOnGitHub, SignInToGitHub, SyncNow, UpdateReadme,
 };
 pub use goals::EditGoals;
+pub use keywords::{NewKeyword, OpenKeywords};
 pub use lore::{
     AgentCheckLoreConsistency, AgentExpandLorePage, AgentLinkToLore, AgentLoreFlavorText, AgentSuggestRelatedLore,
     DraftLore, NewLorePage,
@@ -221,6 +222,8 @@ pub enum TabItem {
     AiPrompts(Entity<crate::ai_prompts::view::AiPromptsView>),
     /// The set's art styles ([`art_styles`]).
     ArtStyles(Entity<crate::art_styles_view::ArtStylesView>),
+    /// The set's keywords ([`keywords`]).
+    Keywords(Entity<crate::keywords_view::KeywordsView>),
     /// What to print, its setup, and Print ([`print_page`]).
     Print(Entity<crate::print_page::PrintPage>),
     /// Connecting an AI or GitHub ([`setup`]).
@@ -240,6 +243,7 @@ impl TabItem {
             TabItem::Resolve(view) => view.read(cx).path(),
             TabItem::AiPrompts(view) => view.read(cx).path(),
             TabItem::ArtStyles(view) => view.read(cx).path(),
+            TabItem::Keywords(view) => view.read(cx).path(),
             TabItem::Print(view) => view.read(cx).path(),
             TabItem::Setup(view) => view.read(cx).path(),
         }
@@ -663,7 +667,8 @@ impl Workspace {
                 OverviewEvent::FillGaps => this.fill_skeleton_gaps(window, cx),
                 OverviewEvent::MissingArt => this.open_missing_art(cx),
                 OverviewEvent::Goals(edit, resolved) => this.edit_goals(edit, resolved, window, cx),
-                OverviewEvent::Keyword(index, keyword) => this.edit_keyword(*index, keyword.as_deref(), window, cx),
+                OverviewEvent::OpenKeywords(select) => this.open_keywords(select.as_deref(), window, cx),
+                OverviewEvent::NewKeyword => this.new_keyword(window, cx),
                 OverviewEvent::Progress(action) => this.progress_action(*action, window, cx),
                 OverviewEvent::ShowFlagged(on) => {
                     let on = *on;

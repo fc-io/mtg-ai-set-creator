@@ -388,6 +388,9 @@ pub static COMMANDS: &[Command] = &[
         .menu(Set, 16)
         .label("Write an Art Style from the Lore (Agent)"),
     command("Set: Copy Default Art Styles into Set", When::Always, || Box::new(CopyDefaultArtStyles)).menu(Set, 32),
+    // Keywords (docs/keywords.md)
+    command("Set: Keywords…", When::Always, || Box::new(OpenKeywords)).menu(Set, 25),
+    command("Set: New Keyword…", When::Always, || Box::new(NewKeyword)).menu(Set, 26),
     command("Set: Switch Set…", When::Always, || Box::new(SwitchSet)).menu(File, 40),
     command("Set: Open Set Folder…", When::Always, || Box::new(OpenFolder)).menu(File, 30).separated(),
     command("Set: New Set…", When::Always, || Box::new(NewSet)).menu(File, 20),

@@ -1,6 +1,6 @@
 //! Files referenced with `@` in the agent's composer. Typing `@` lists the
-//! set's files ([`candidates`]: cards by name and path, lore pages, art
-//! styles, print runs, boosters, `set.toml`, art images), ranked by the
+//! set's files ([`candidates`]: cards and keywords by name and path, lore
+//! pages, art styles, print runs, boosters, `set.toml`, art images), ranked by the
 //! pickers' fuzzy matcher ([`rank`]), so `@serra` finds Serra Angel by a
 //! part of its name. The pick goes in as a token, `@card/serra_angel.toml`.
 //! On sending, each referenced file goes with the request ([`attach`]):
@@ -29,6 +29,7 @@ pub enum RefKind {
     Card,
     Lore,
     ArtStyle,
+    Keyword,
     PrintRun,
     Boosters,
     Set,
@@ -42,6 +43,7 @@ impl RefKind {
             RefKind::Card => "card",
             RefKind::Lore => "lore",
             RefKind::ArtStyle => "art style",
+            RefKind::Keyword => "keyword",
             RefKind::PrintRun => "print run",
             RefKind::Boosters => "boosters",
             RefKind::Set => "set",
@@ -54,7 +56,7 @@ impl RefKind {
     fn boost(self) -> i32 {
         match self {
             RefKind::Card => 20,
-            RefKind::Set | RefKind::Lore | RefKind::ArtStyle => 12,
+            RefKind::Set | RefKind::Lore | RefKind::ArtStyle | RefKind::Keyword => 12,
             RefKind::PrintRun | RefKind::Boosters => 8,
             RefKind::Art => 4,
             RefKind::Other => 0,
@@ -87,6 +89,8 @@ fn kind_of(rel: &str, path: &Path) -> RefKind {
         RefKind::Lore
     } else if top == card::folders::ART_STYLES_DIR && ext == "toml" {
         RefKind::ArtStyle
+    } else if card::keywords::files::is_keyword_file(path) {
+        RefKind::Keyword
     } else if top == card::print_run::Folder::Runs.name() && ext == "toml" {
         RefKind::PrintRun
     } else if top == card::print_run::Folder::Boosters.name() && ext == "toml" {
@@ -111,11 +115,21 @@ pub fn candidates(root: &Path) -> Vec<Candidate> {
             let card = (kind == RefKind::Card)
                 .then(|| card::Card::from_toml(&std::fs::read_to_string(&entry.path).ok()?).ok())
                 .flatten();
-            match card {
-                Some(card) => {
+            let keyword = (kind == RefKind::Keyword)
+                .then(|| card::keywords::Keyword::from_toml(&std::fs::read_to_string(&entry.path).ok()?).ok())
+                .flatten()
+                .filter(|keyword| !keyword.name.trim().is_empty());
+            match (card, keyword) {
+                (Some(card), _) => {
                     Candidate { label: card.name.clone(), detail: card.type_line.unwrap_or_default(), rel, kind }
                 }
-                None => Candidate { label: name, detail: folder, rel, kind },
+                (None, Some(keyword)) => Candidate {
+                    label: keyword.name.trim().to_string(),
+                    detail: format!("{folder} · keyword"),
+                    rel,
+                    kind,
+                },
+                (None, None) => Candidate { label: name, detail: folder, rel, kind },
             }
         })
         .collect();
@@ -353,7 +367,16 @@ mod tests {
     fn set() -> tempfile::TempDir {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
-        for folder in ["card", "card art", "lore/characters", "art styles", "print runs", "boosters", ".mtg"] {
+        for folder in [
+            "card",
+            "card art",
+            "lore/characters",
+            "art styles",
+            "keywords/mechanics",
+            "print runs",
+            "boosters",
+            ".mtg",
+        ] {
             std::fs::create_dir_all(root.join(folder)).unwrap();
         }
         let files = [
@@ -363,6 +386,7 @@ mod tests {
             ("lore/world.md", "# The World\n"),
             ("lore/characters/serra.md", "# Serra\n"),
             ("art styles/ukiyo-e.toml", "name = \"Ukiyo-e\"\n"),
+            ("keywords/mechanics/pack.toml", "name = \"Pack\"\npattern = \"Pack {N}\"\n"),
             ("print runs/rare-sheet.toml", "name = \"Rare sheet\"\n"),
             ("boosters/draft-night.toml", "name = \"Draft night\"\n"),
             (".mtg/secret.toml", "x = 1\n"),
@@ -391,6 +415,7 @@ mod tests {
             ("lore/world.md", RefKind::Lore),
             ("lore/characters/serra.md", RefKind::Lore),
             ("art styles/ukiyo-e.toml", RefKind::ArtStyle),
+            ("keywords/mechanics/pack.toml", RefKind::Keyword),
             ("print runs/rare-sheet.toml", RefKind::PrintRun),
             ("boosters/draft-night.toml", RefKind::Boosters),
             ("card art/serra_angel.png", RefKind::Art),
@@ -400,6 +425,8 @@ mod tests {
         assert!(!kinds.iter().any(|(rel, _)| rel.starts_with(".mtg")), "hidden folders aren't listed");
         assert_eq!(candidates[0].label, "Serra Angel");
         assert_eq!(candidates[0].detail, "Creature — Angel");
+        let pack = candidates.iter().find(|c| c.kind == RefKind::Keyword).unwrap();
+        assert_eq!((pack.label.as_str(), pack.detail.as_str()), ("Pack", "keywords/mechanics · keyword"));
     }
 
     #[test]

@@ -22,6 +22,14 @@ use super::render::file_name;
 use super::*;
 use crate::theme;
 
+/// What a folder's "+" makes.
+#[derive(Clone, Copy)]
+enum Plus {
+    Card,
+    Lore,
+    Keyword,
+}
+
 /// A small glyph for a file tree row.
 fn file_icon(path: &Path, is_dir: bool, open: bool) -> &'static str {
     if is_dir {
@@ -29,6 +37,7 @@ fn file_icon(path: &Path, is_dir: bool, open: bool) -> &'static str {
     }
     match path.extension().and_then(|e| e.to_str()) {
         Some("toml") if files::is_card_file(path) => "▤",
+        Some("toml") if card::keywords::files::is_keyword_file(path) => "✦",
         Some("toml") => "⚙",
         Some("md" | "markdown") => "¶",
         Some("png" | "jpg" | "jpeg" | "webp" | "gif" | "svg") => "◩",
@@ -279,6 +288,7 @@ impl Workspace {
         let set_file = root.join(files::SET_FILE);
         let cards_dir = card::folders::cards_dir(&root);
         let lore_dir = card::folders::lore_dir(&root);
+        let keywords_dir = card::folders::keywords_dir(&root);
         // The overview shows as `set.toml` in the tree.
         let active_path = self.active_item().map(|tab| match tab {
             TabItem::Overview(_) => set_file.clone(),
@@ -294,8 +304,8 @@ impl Workspace {
         let workspace = cx.entity().downgrade();
         // The folder a dragged row would drop into, and its rows.
         let drop_target = self.drop_target.clone().filter(|_| cx.has_active_drag());
-        // "+" on the card folder and `lore/`: what to make there.
-        let plus_menu = |id: (&'static str, usize), lore: bool, folder: PathBuf| {
+        // "+" on the card folder, `lore/` and `keywords/`: what to make there.
+        let plus_menu = |id: (&'static str, usize), kind: Plus, folder: PathBuf| {
             let workspace = workspace.clone();
             div()
                 .flex_none()
@@ -308,9 +318,10 @@ impl Workspace {
                             workspace.update(cx, |this, cx| act(this, folder.clone(), window, cx)).ok();
                         })
                     };
-                    let menu = match lore {
-                        true => menu.item(item("New Lore Page…", |this, _, window, cx| this.new_lore_page(window, cx))),
-                        false => menu.item(item("New Card", Workspace::new_card_in)),
+                    let menu = match kind {
+                        Plus::Lore => menu.item(item("New Lore Page…", |this, _, window, cx| this.new_lore_page(window, cx))),
+                        Plus::Keyword => menu.item(item("New Keyword…", Workspace::new_keyword_in)),
+                        Plus::Card => menu.item(item("New Card", Workspace::new_card_in)),
                     };
                     menu.item(item("New Folder…", Workspace::new_folder))
                 }))
@@ -348,6 +359,7 @@ impl Workspace {
                 let flagged = flag.is_some();
                 let is_cards_dir = path == cards_dir;
                 let is_lore_dir = path == lore_dir;
+                let in_keywords = is_dir && path.starts_with(&keywords_dir);
                 let top_folder = is_dir && tree_moves::is_top_folder(&root, &path);
                 let in_cards = is_dir && path.starts_with(&cards_dir);
                 // What may be dragged: anything in a folder of the set but
@@ -490,8 +502,11 @@ impl Workspace {
                                 .child(format!("{shown} of {total}")),
                         )
                     })
-                    .when(is_cards_dir, |el| el.child(plus_menu(("tree-new-card", ix), false, path.clone())))
-                    .when(is_lore_dir, |el| el.child(plus_menu(("tree-new-lore", ix), true, path.clone())))
+                    .when(is_cards_dir, |el| el.child(plus_menu(("tree-new-card", ix), Plus::Card, path.clone())))
+                    .when(is_lore_dir, |el| el.child(plus_menu(("tree-new-lore", ix), Plus::Lore, path.clone())))
+                    .when(path == keywords_dir, |el| {
+                        el.child(plus_menu(("tree-new-keyword", ix), Plus::Keyword, path.clone()))
+                    })
                     .when(is_card, |el| {
                         let (dup, ren, del) = (path.clone(), path.clone(), path.clone());
                         // Over the end of the name, shown on hover.
@@ -578,11 +593,12 @@ impl Workspace {
                         })
                     };
                     if is_dir {
-                        let menu = match (in_cards, is_lore_dir) {
-                            (true, _) => menu.item(item("New Card", Workspace::new_card_in)),
-                            (_, true) => {
+                        let menu = match (in_cards, is_lore_dir, in_keywords) {
+                            (true, _, _) => menu.item(item("New Card", Workspace::new_card_in)),
+                            (_, true, _) => {
                                 menu.item(item("New Lore Page…", |this, _, window, cx| this.new_lore_page(window, cx)))
                             }
+                            (_, _, true) => menu.item(item("New Keyword…", Workspace::new_keyword_in)),
                             _ => menu,
                         };
                         let menu = menu.item(item("New Folder…", Workspace::new_folder));

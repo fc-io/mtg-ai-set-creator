@@ -184,6 +184,7 @@ impl Workspace {
                 | TabItem::AiPrompts(_)
                 | TabItem::Setup(_) => {}
                 TabItem::ArtStyles(view) => view.update(cx, |view, cx| view.files_changed(&paths, cx)),
+                TabItem::Keywords(view) => view.update(cx, |view, cx| view.files_changed(&paths, window, cx)),
             }
         }
         // The search index (and the filter's facts) in the background.

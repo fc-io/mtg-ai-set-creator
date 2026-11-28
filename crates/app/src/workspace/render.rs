@@ -425,6 +425,8 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &GenerateMissingArt, _, cx| this.open_missing_art(cx)))
             .on_action(cx.listener(|this, _: &DrawAllArtInStyle, _, cx| this.open_style_batch(None, cx)))
             .on_action(cx.listener(|this, _: &OpenArtStyles, window, cx| this.open_art_styles(window, cx)))
+            .on_action(cx.listener(|this, _: &OpenKeywords, window, cx| this.open_keywords(None, window, cx)))
+            .on_action(cx.listener(|this, _: &NewKeyword, window, cx| this.new_keyword(window, cx)))
             .on_action(cx.listener(|this, _: &CopyDefaultArtStyles, _, cx| this.copy_default_art_styles(cx)))
             .on_action(cx.listener(|this, _: &WriteArtStyleFromLore, w, cx| this.write_art_style_from_lore(w, cx)))
             .on_action(cx.listener(|this, _: &OpenHistory, window, cx| this.open_timeline(window, cx)))

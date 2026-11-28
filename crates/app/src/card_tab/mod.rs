@@ -28,6 +28,7 @@ mod editor;
 mod fit;
 mod flag;
 mod history_view;
+mod keyword_preview;
 pub mod kind;
 mod lints;
 mod lore;
@@ -161,6 +162,9 @@ pub struct CardTab {
     /// An art style file as last parsed, and its Preview ([`style_preview`]).
     style_entry: Option<card::art_styles::StyleEntry>,
     style_view: Option<Entity<crate::art_styles_view::ArtStylesView>>,
+    /// A keyword file as last parsed, and its Preview ([`keyword_preview`]).
+    keyword_entry: Option<card::keywords::files::KeywordEntry>,
+    keyword_view: Option<Entity<crate::keywords_view::KeywordsView>>,
     /// The card the style's test image is for.
     style_card: Option<PathBuf>,
     /// Whether the art backend is shown a style's reference images.
@@ -243,6 +247,8 @@ impl CardTab {
             lore_task: None,
             style_entry: None,
             style_view: None,
+            keyword_entry: None,
+            keyword_view: None,
             style_card: None,
             takes_references: true,
             workspace: None,
@@ -367,6 +373,10 @@ impl CardTab {
         }
         if self.kind() == TabKind::ArtStyle {
             self.parse_style(text);
+            return;
+        }
+        if self.kind() == TabKind::Keyword {
+            self.parse_keyword(text);
             return;
         }
         if !self.is_card() {
@@ -758,6 +768,7 @@ impl Render for CardTab {
             CardView::Preview if self.is_run() => self.render_run_list(window, cx),
             CardView::Preview if self.is_markdown() => self.render_markdown(cx),
             CardView::Preview if self.kind() == TabKind::ArtStyle => self.render_style_preview(cx),
+            CardView::Preview if self.kind() == TabKind::Keyword => self.render_keyword_preview(window, cx),
             // A tab renamed to a file with no preview.
             CardView::Preview if !self.kind().has_preview() => {
                 render_code_editor(&self.editor, self.read_only, cx).into_any_element()

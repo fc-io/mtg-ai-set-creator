@@ -246,6 +246,8 @@ impl Workspace {
             self.new_ai_prompts(cx)
         } else if rel == crate::art_styles_view::TAB_FILE {
             self.new_art_styles(window, cx)
+        } else if rel == crate::keywords_view::TAB_FILE {
+            self.new_keywords(None, window, cx)
         } else if rel == crate::setup::TAB_FILE {
             self.new_setup(crate::setup::SetupPage::Ai, window, cx)
         } else if rel == crate::print_page::TAB_FILE {

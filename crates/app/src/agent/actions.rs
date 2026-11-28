@@ -455,6 +455,7 @@ fn parse_action(context: &AgentContext, edits: &Edits, action: &Value) -> anyhow
         "open" => Ok(Some(AgentAction::Open(card_path(context, filename)?))),
         "create_lore" | "update_lore" => super::lore::parse_action(context, kind, action),
         "create_art_style" => super::art_style::parse_action(context, action),
+        "create_keyword" | "update_keyword" => super::keyword::parse_action(context, kind, action),
         "generate_art" => {
             let path = card_path(context, filename)?;
             Ok(Some(AgentAction::GenerateArt { path, n: art_count(action, filename)? }))

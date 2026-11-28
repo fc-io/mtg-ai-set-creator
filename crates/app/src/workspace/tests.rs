@@ -370,3 +370,49 @@ fn dropping_a_card_into_a_subfolder_moves_it_its_tab_and_its_references(cx: &mut
     let run = std::fs::read_to_string(root.join("print runs/r.toml")).unwrap();
     assert!(run.contains("\"cyan/bolt\""), "{run}");
 }
+
+#[gpui_kit::test]
+fn keywords_move_to_files_and_a_keyword_file_previews_it(cx: &mut TestAppContext) {
+    use crate::card_tab::{CardView, TabKind};
+    let (workspace, cx, dir) = workspace(&["alpha"], cx);
+    let root = workspace.read_with(cx, |this, cx| this.root(cx));
+    std::fs::write(
+        root.join("set.toml"),
+        "name = \"Test\"\ncode = \"TST\"\n\n[[keywords]]\nname = \"Pack\"\npattern = \"Pack {N}\"\nreminder = \"Find {N:words}.\"\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("card/alpha.toml"),
+        "name = \"alpha\"\ntype_line = \"Creature\"\nrules_text = \"Pack 2\"\n",
+    )
+    .unwrap();
+    // Opening the set moves the keyword into keywords/pack.toml (as
+    // open_project does, without its file watcher).
+    let told = workspace.update(cx, |this, cx| this.migrate_keywords(&root, cx));
+    assert_eq!(told.as_deref(), Some("Moved 1 keyword from set.toml to keywords/, one file each"));
+    let pack = root.join("keywords/pack.toml");
+    assert!(pack.is_file(), "{:?}", std::fs::read_dir(dir.path()).unwrap().collect::<Vec<_>>());
+    assert!(!std::fs::read_to_string(root.join("set.toml")).unwrap().contains("keywords"));
+    let names = workspace.read_with(cx, |this, cx| {
+        this.project.read(cx).set.keywords.iter().map(|k| k.name.clone()).collect::<Vec<_>>()
+    });
+    assert_eq!(names, ["Pack"]);
+    // Its file opens on its Preview, which follows the text.
+    workspace.update_in(cx, |this, window, cx| this.open_path(pack.clone(), window, cx));
+    cx.update(|window, cx| window.render_frame(cx));
+    cx.run_until_parked();
+    let tab = workspace.read_with(cx, |this, _| this.active_card_tab().cloned()).expect("the keyword's tab");
+    let shown = |cx: &mut VisualTestContext| {
+        tab.read_with(cx, |tab, _| (tab.kind(), tab.view(), tab.keyword().map(|entry| entry.label().to_string())))
+    };
+    assert_eq!(shown(cx), (TabKind::Keyword, CardView::Preview, Some("Pack".into())));
+    let text = tab.read_with(cx, |tab, cx| tab.text(cx));
+    tab.update_in(cx, |tab, window, cx| tab.set_text(&text.replace("\"Pack\"", "\"Herd\""), window, cx));
+    cx.update(|window, cx| window.render_frame(cx));
+    assert_eq!(shown(cx), (TabKind::Keyword, CardView::Preview, Some("Herd".into())));
+    // The Keywords page lists it.
+    workspace.update_in(cx, |this, window, cx| this.open_keywords(Some("pack"), window, cx));
+    cx.update(|window, cx| window.render_frame(cx));
+    let page = workspace.read_with(cx, |this, _| this.active_item().map(|tab| matches!(tab, TabItem::Keywords(_))));
+    assert_eq!(page, Some(true));
+}

@@ -40,6 +40,7 @@ mod github;
 mod history_timeline;
 mod icons;
 mod keys;
+mod keywords_view;
 mod lint_freshness;
 mod live_image;
 mod menus;

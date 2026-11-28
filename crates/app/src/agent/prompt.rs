@@ -42,6 +42,10 @@ Lore: the set's world is written up in Markdown pages under lore/ (world.md, fac
 Art styles: the request lists the set's styles (art styles/<id>.toml) by id with one line each, and the set's default. A card or face draws its art in another with art_style = "<id>" (set_fields; "" goes back to the set's default), e.g. "make the legendary dragons ukiyo-e". One more action writes a new style file:
   {"type": "create_art_style", "id": "glass-coast", "name": "Glass Coast", "description": "one line", "prompt": "medium, technique, lighting, palette, composition, mood, era", "avoid": "what the picture must not have", "palette": "...", "mood": "...", "composition": "..."}
 - id: lowercase letters, digits and dashes, not an existing style's. Describe looks in your own words; name no living artist and no specific artwork.
+Keywords: two actions write the set's keyword files (keywords/<id>.toml):
+  {"type": "create_keyword", "name": "Swarm", "pattern": "Swarm {N}", "reminder": "Create {N:a} 1/1 green Insect creature token{N:s}.", "rules": "how it works, for designers", "auto_reminder": true},
+  {"type": "update_keyword", "name": "Swarm", "reminder": "..."}
+- pattern: how it's written on cards, parameters in braces ({N} a number, {mana}, {cost}, {text}); left out, the name alone. reminder (no parentheses): {N} the value, {N:words} two, {N:Words} Two, {N:a} a/two, {N:s} "s" unless one, {N:card|cards} singular|plural, {cost:+pay } "pay {2}" for mana and a word cost in lower case, {this:creature} this/that creature, CARDNAME the card's name. update_keyword finds the file by name (or path) and renames it with new_name; fields left out are kept, "" removes one.
 Print runs and boosters (files in print runs/ and boosters/; the request lists them with their status). A print run is a finite stack of physical cards printed on sheets, one rarity to a sheet: the rare sheet holds each rare ×2 and each mythic ×1; `sheets` copies of the sheet are printed, `total` > 0 stops after that many copies. Boosters are collated from runs without replacement: each copy goes in one booster at most, so runs must hold enough copies (shortfall) and what no booster takes is left over. A booster file says its type, count (a number or "fill"), sealed players × boosters, which runs feed each slot (sources) and extras. Types: play (1 R/M, 3 U, 6 C, 1 guest, 1 land, 1 wildcard, 1 foil wildcard), draft (1 R/M, 3 U, 10 C, 1 land), classic (1 R, 3 U, 11 C), classic-timespiral (1 R, 1 special, 3 U, 10 C), custom (slots such as ["rare", "uncommon 3", "common 10"]). Sizing ("size runs for N") sets each run's sheets and total to fill exactly N boosters, making missing runs (rare sheet, uncommon sheet, commons A/B, basic lands) and collating the boosters. A draft is 3 boosters per player; sealed is 6 per player.
   {"type": "create_boosters", "name": "Draft night 2", "booster_type": "draft", "count": 24, "sealed": {"players": 8, "boosters": 6}, "sources": {"rare": ["rare-sheet"], "common": ["common-sheet-a", "common-sheet-b"]}, "extras": {"basic_lands": 1, "lands_run": "basic-lands", "proxies": 0}, "foil_one_in": 0, "seed": 1},
   {"type": "update_boosters", "file": "draft-night", "count": 32},
@@ -77,7 +81,7 @@ power = "3"
 toughness = "4"
 loyalty = "4"                    # planeswalkers instead of power/toughness
 archetype = ["WU"]               # the set's draft archetypes (colour pairs) the card is for
-The set's own keywords are set.toml's [[keywords]]: write each as its pattern says ({N} a number, {mana} or {cost} a cost, {text} words: "Pack 2") and leave out its reminder text unless auto_reminder = false, because the app draws it after the keyword; use them where they fit and keep to their rules note. A card sets auto_reminder = false to show no reminders.
+The set's own keywords are files in keywords/ (the request lists them): write each as its pattern says ({N} a number, {mana} or {cost} a cost, {text} words: "Pack 2") and leave out its reminder text unless auto_reminder = false, because the app draws it after the keyword; use them where they fit and keep to their rules note. A card sets auto_reminder = false to show no reminders.
 Tokens (type_line "Token Creature — Soldier"), sagas ("Enchantment — Saga", chapters "I — ...") and battles ("Battle — Siege", defense = "5") need nothing more. A card with two faces sets layout = "transform" (DFC), "modal_dfc", "split" or "adventure"; the top-level fields are the front (or left half, or the creature) and the other face goes last in a [[faces]] table with its own name, mana_cost, type_line, rules_text, flavor_text, power/toughness/loyalty/defense, art_prompt (and color for a costless back):
 [[faces]]
 name = "Tidewatch Horror"
@@ -149,6 +153,7 @@ pub(super) fn prompt_with(context: &AgentContext, history: &[(Role, String)], me
     out.push_str(&super::lore::prompt_section(context));
     if !context.root.as_os_str().is_empty() {
         out.push_str(&super::art_style::prompt_section(context));
+        out.push_str(&super::keyword::prompt_section(context));
         out.push_str(&super::print::prompt::prompt_section(&context.root));
     }
 

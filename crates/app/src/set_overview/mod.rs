@@ -73,9 +73,11 @@ pub enum OverviewEvent {
     ReviewFlagged,
     /// A card's right-click menu ([`card_menu`]).
     Card(CardAction, PathBuf),
-    /// Set keyword `.0` of `set.toml`'s `[[keywords]]` (past the end: add
-    /// it; `None`: delete it), from the Keywords panel ([`keywords`]).
-    Keyword(usize, Option<Box<card::keywords::Keyword>>),
+    /// Opens the Keywords page, the keyword of this name shown, from the
+    /// Keywords panel ([`keywords`]).
+    OpenKeywords(Option<String>),
+    /// Makes a new keyword file in `keywords/` and opens it.
+    NewKeyword,
 }
 
 /// A card as the overview keeps it: parsed, with its lints.
@@ -150,8 +152,6 @@ pub struct SetOverview {
     /// The Goals page is showing instead of the overview.
     goals_open: bool,
     goal_inputs: goals_page::GoalInputs,
-    /// The keyword being edited in the Keywords panel.
-    keyword_editor: Option<keywords::KeywordEditor>,
     /// The set's keywords the cards were last linted with.
     keywords: Vec<card::keywords::Keyword>,
     /// The paths the filter lets through, in collector-number order.
@@ -239,7 +239,6 @@ impl SetOverview {
             applied,
             goals_open: false,
             goal_inputs: Default::default(),
-            keyword_editor: None,
             keywords,
             shown: Vec::new(),
             list: ListState::new(1, ListAlignment::Top, px(600.)),

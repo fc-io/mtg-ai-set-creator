@@ -78,6 +78,7 @@ fn tab_label(item: &TabItem, cx: &App) -> TabLabel {
         TabItem::Resolve(_) => plain("Resolve Changes".into()),
         TabItem::AiPrompts(_) => plain("AI Prompts".into()),
         TabItem::ArtStyles(_) => plain("Art Styles".into()),
+        TabItem::Keywords(_) => plain("Keywords".into()),
         TabItem::Print(_) => plain("Print".into()),
         TabItem::Setup(view) => plain(view.read(cx).page().title().into()),
     }
@@ -235,6 +236,7 @@ impl Workspace {
             TabItem::Resolve(view) => view.clone().into_any_element(),
             TabItem::AiPrompts(view) => view.clone().into_any_element(),
             TabItem::ArtStyles(view) => view.clone().into_any_element(),
+            TabItem::Keywords(view) => view.clone().into_any_element(),
             TabItem::Print(view) => view.clone().into_any_element(),
             TabItem::Setup(view) => view.clone().into_any_element(),
             TabItem::Image(path) => div()

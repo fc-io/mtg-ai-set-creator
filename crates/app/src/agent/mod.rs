@@ -13,6 +13,7 @@ pub mod art_style;
 pub mod claude_cli;
 pub mod codex_cli;
 pub mod fresh;
+pub mod keyword;
 pub mod lore;
 pub mod mana_text;
 pub mod models;

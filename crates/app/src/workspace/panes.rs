@@ -431,6 +431,7 @@ impl Workspace {
             TabItem::Resolve(_) => self.new_resolve(window, cx),
             TabItem::AiPrompts(_) => self.new_ai_prompts(cx),
             TabItem::ArtStyles(_) => self.new_art_styles(window, cx),
+            TabItem::Keywords(_) => self.new_keywords(None, window, cx),
             TabItem::Print(_) => self.new_print_page(self.last_run.clone(), window, cx),
             TabItem::Setup(view) => {
                 let page = view.read(cx).page();
