@@ -4,14 +4,16 @@
 //! animated dots, and Stop cancels it. What the answer changed shows as
 //! chips ("Created card/ember_hound.toml") that open the card. Each set
 //! keeps its chats on disk ([`super::threads`]); the header starts a new
-//! one and lists the past ones ([`chats`]). An answer to a request bigger
-//! than one answer may make has Continue, for the next batch ([`more`]).
+//! one and lists the past ones ([`chats`]). An answer that says part of
+//! its request is left gets follow-up rounds by itself ([`rounds`]); a big
+//! answer is written a batch at a time ([`apply`]).
 
+mod apply;
 mod balance;
 mod chats;
-mod more;
 mod review;
 mod review_print;
+mod rounds;
 mod run;
 mod setup_link;
 #[cfg(test)]
@@ -48,12 +50,10 @@ struct Message {
     review: Vec<super::review::ReviewItem>,
     /// Real cards a balance check found.
     similar: Vec<super::scryfall::RealCard>,
-    /// What is left of the request after this answer, for Continue.
-    rest: Option<super::threads::Rest>,
-    /// This user message is a Continue.
-    continuing: bool,
     /// The message as sent, when the chat shows a shorter one.
     sent: Option<String>,
+    /// The files a user message referenced with `@`, relative to the set.
+    references: Vec<String>,
 }
 
 impl Message {
@@ -67,9 +67,8 @@ impl Message {
             undone: false,
             review: Vec::new(),
             similar: Vec::new(),
-            rest: None,
-            continuing: false,
             sent: None,
+            references: Vec::new(),
         }
     }
 }
@@ -84,15 +83,22 @@ struct Chat {
     messages: Vec<Message>,
     /// The answer being waited for; dropping it cancels the backend.
     run: Option<run::Run>,
+    /// An answer's changes being written a batch at a time.
+    applying: Option<apply::Applying>,
 }
 
 impl Chat {
     fn new(greeting: Message) -> Self {
-        Self { id: None, created: 0, messages: vec![greeting], run: None }
+        Self { id: None, created: 0, messages: vec![greeting], run: None, applying: None }
     }
 
     fn is(&self, id: &str) -> bool {
         self.id.as_deref() == Some(id)
+    }
+
+    /// It waits for an answer or writes one: it stays in memory.
+    fn busy(&self) -> bool {
+        self.run.is_some() || self.applying.is_some()
     }
 }
 
@@ -317,9 +323,7 @@ impl AgentPanel {
         })
     }
 
-    /// Message `ix`; `continue_here` when its Continue is the one to show
-    /// ([`more::continue_target`]).
-    fn render_message(&self, ix: usize, message: &Message, continue_here: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn render_message(&self, ix: usize, message: &Message, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme::colors(cx);
         let chips: Vec<_> = message
             .applied
@@ -358,13 +362,17 @@ impl AgentPanel {
         let similar = self.render_similar(ix, message, cx);
         let copy = self.render_copy(ix, format!("message-{ix}").into(), cx);
         let setup = self.render_reply_setup_link(ix, message, cx);
-        let rest = self.render_rest(ix, message, continue_here, cx);
+        // A big answer carried out directly, while it is written.
+        let applying = self
+            .applying_label(ix)
+            .filter(|_| message.review.is_empty())
+            .map(|label| div().mt_1().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_muted).child(label));
         let el = bubble(ix, message.role, &message.text, Some(copy), cx)
             .when_some(similar, |el, similar| el.child(similar))
             .when_some(review, |el, review| el.child(review))
             .when(!chips.is_empty(), |el| el.child(div().flex().flex_row().flex_wrap().gap_1().mt_1().children(chips)))
             .when_some(undo, |el, undo| el.child(div().flex().mt_1().child(undo)))
-            .children(rest)
+            .children(applying)
             .children(setup);
         text::with_menu(el, ix, cx)
     }
@@ -386,13 +394,15 @@ impl AgentPanel {
             .text_color(colors.text_placeholder)
             .child(dots)
             .child(if run.searching {
-                "Looking for similar real cards on Scryfall"
+                "Looking for similar real cards on Scryfall".to_string()
+            } else if let Some(round) = &run.round {
+                round.clone()
             } else if text.is_empty() && run.streamed.is_empty() {
-                "Thinking"
+                "Thinking".to_string()
             } else if text.len() < run.streamed.trim().len() {
-                "Preparing changes"
+                "Preparing changes".to_string()
             } else {
-                "Writing"
+                "Writing".to_string()
             });
         let el =
             if text.is_empty() { div().id("agent-pending") } else { bubble(usize::MAX, Role::Agent, text, None, cx) };
@@ -455,9 +465,8 @@ impl Render for AgentPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
         let waiting = self.chat.run.is_some();
-        let target = more::continue_target(&self.chat.messages);
         let messages: Vec<_> = (0..self.chat.messages.len())
-            .map(|ix| self.render_message(ix, &self.chat.messages[ix], target == Some(ix), cx).into_any_element())
+            .map(|ix| self.render_message(ix, &self.chat.messages[ix], cx).into_any_element())
             .collect();
         let button = div()
             .id("agent-send")

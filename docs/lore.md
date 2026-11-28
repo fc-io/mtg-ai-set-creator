@@ -99,7 +99,7 @@ The path must be a Markdown file inside `lore/` (`characters/keiga`,
 `characters/keiga.md` and `lore/characters/keiga.md` are the same;
 anything with `..`, an absolute path, a hidden part or another extension
 is refused, `card::lore::checked_path`); `create_lore` only makes a page
-that doesn't exist. A reply writes at most 12 pages. With Settings ▸ Agent
+that doesn't exist. With Settings ▸ Agent
 ▸ Agent changes on **Review first** (the default), each page waits in the
 review list under the answer as its own item, ¶ and its title, with its
 changed lines (`+ line` / `− line`, the first eight; a new page's first

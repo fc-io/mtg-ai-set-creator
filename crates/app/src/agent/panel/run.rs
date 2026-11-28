@@ -9,8 +9,8 @@ use std::time::Duration;
 use futures::StreamExt as _;
 use gpui_kit::*;
 
-use super::{AgentPanel, Chat, Message, balance};
-use crate::agent::{AgentAction, AgentContext, AgentReply, AgentRequest, Role, actions, review, threads};
+use super::{AgentPanel, Chat, Message, apply, balance, rounds};
+use crate::agent::{AgentAction, AgentContext, AgentReply, AgentRequest, Role, actions};
 
 /// How often the thinking dots move.
 const DOTS_INTERVAL: Duration = Duration::from_millis(250);
@@ -24,11 +24,13 @@ pub(super) struct Run {
     pub(super) streamed: String,
     /// The work is a Scryfall lookup, not an answer.
     pub(super) searching: bool,
+    /// A follow-up round's status ("Round 2/5 · 18 cards so far").
+    pub(super) round: Option<String>,
 }
 
 impl Run {
     pub(super) fn new(task: Task<()>) -> Self {
-        Self { _task: task, _stream_task: None, streamed: String::new(), searching: false }
+        Self { _task: task, _stream_task: None, streamed: String::new(), searching: false, round: None }
     }
 }
 
@@ -44,8 +46,10 @@ pub(super) struct Request {
     pub(super) force_review: bool,
     /// The set page follows it ([`super::tracked`]).
     pub(super) track: bool,
-    /// It is Continue under the chat's message at this index ([`super::more`]).
-    pub(super) continues: Option<usize>,
+    /// The files referenced with `@` (relative to the set), sent with it.
+    pub(super) references: Vec<String>,
+    /// It is a follow-up round of an earlier request ([`rounds`]).
+    pub(super) round: Option<rounds::Round>,
 }
 
 /// How an answer is taken in, besides the answer.
@@ -53,7 +57,9 @@ struct Landing {
     /// The backend that answered.
     backend: String,
     force_review: bool,
-    continues: Option<usize>,
+    round: Option<rounds::Round>,
+    /// The request asks for a fresh value of one field: no rounds.
+    fresh: bool,
 }
 
 impl Request {
@@ -69,6 +75,13 @@ impl AgentPanel {
             return Some(&mut self.chat);
         }
         self.background.iter_mut().find(|chat| chat.is(id))
+    }
+
+    pub(super) fn chat_ref(&self, id: &str) -> Option<&Chat> {
+        if self.chat.is(id) {
+            return Some(&self.chat);
+        }
+        self.background.iter().find(|chat| chat.is(id))
     }
 
     /// Whether the chat `id` waits for an answer.
@@ -119,13 +132,19 @@ impl AgentPanel {
             }
         };
         let message = request.message;
-        let mut user = Message::new(Role::User, request.shown.clone().unwrap_or_else(|| message.clone()));
-        user.continuing = request.continues.is_some();
-        // Continue builds its message again from the chat; others may need theirs.
-        if request.shown.is_some() && request.continues.is_none() {
-            user.sent = Some(message.clone());
+        // A follow-up round has no message of the user's in the chat.
+        let round_status = request.round.as_ref().map(|round| {
+            let anchor = chat.messages.get(round.anchor);
+            rounds::status(round.n, anchor.map_or((0, 0), rounds::counts))
+        });
+        if request.round.is_none() {
+            let mut user = Message::new(Role::User, request.shown.clone().unwrap_or_else(|| message.clone()));
+            if request.shown.is_some() {
+                user.sent = Some(message.clone());
+            }
+            user.references = request.references.clone();
+            chat.messages.push(user);
         }
-        chat.messages.push(user);
         let id = super::chats::save(root.as_deref(), chat);
 
         let (stream, mut chunks) = futures::channel::mpsc::unbounded();
@@ -133,7 +152,12 @@ impl AgentPanel {
         // AI prompt: agent-request (the backend adds the system prompt).
         let reply =
             cx.background_spawn(backend.reply(AgentRequest { context, message, history, stream: Some(stream) }));
-        let landing = Landing { backend: name, force_review: request.force_review, continues: request.continues };
+        let landing = Landing {
+            backend: name,
+            force_review: request.force_review,
+            round: request.round,
+            fresh: request.fresh.is_some(),
+        };
         let track = request.track;
         let task = cx.spawn_in(window, {
             let id = id.clone();
@@ -163,7 +187,7 @@ impl AgentPanel {
                 }
             }
         });
-        chat.run = Some(Run { _stream_task: Some(stream_task), ..Run::new(task) });
+        chat.run = Some(Run { _stream_task: Some(stream_task), round: round_status, ..Run::new(task) });
         if track {
             self.track_started(&id);
         }
@@ -203,7 +227,7 @@ impl AgentPanel {
             self.focus(window, cx);
             self.scroll.scroll_to_bottom();
         } else if self.background.iter().any(|chat| chat.is(id)) {
-            self.background.retain(|chat| !chat.is(id) || chat.run.is_some());
+            self.background.retain(|chat| !chat.is(id) || chat.busy());
             self.unread.insert(id.to_string());
         }
         if !self.is_busy() {
@@ -234,6 +258,7 @@ impl AgentPanel {
         for id in ids {
             self.track_end(&id, crate::set_progress::AgentOutcome::Stopped);
         }
+        self.drop_applying();
         let root = self.root.clone();
         stop_chat(root.as_deref(), &mut self.chat);
         for mut chat in self.background.drain(..) {
@@ -254,37 +279,93 @@ impl AgentPanel {
         let Some(chat) = self.chat_mut(id) else { return };
         chat.run = None;
         let root = self.root.clone();
-        let new = match reply {
-            Ok(reply) => {
-                // Continue's answer carries on what is left, unless it made
-                // nothing for errors (cut off, say): then Continue can try again.
-                let made = !reply.actions.is_empty() || reply.errors.is_empty();
-                if let Some(ix) = landing.continues.filter(|_| made) {
-                    let earlier = self.chat_mut(id).and_then(|chat| chat.messages.get_mut(ix));
-                    if let Some(rest) = earlier.and_then(|message| message.rest.as_mut()) {
-                        rest.continued = true;
-                    }
-                }
-                let mut message = Message::new(Role::Agent, reply.text);
-                message.backend = landing.backend;
-                let queued = review::store(&reply.overflow, &root.clone().unwrap_or_default());
-                message.rest = threads::Rest::new(reply.more, queued);
-                self.deliver(message, reply.actions, reply.errors, landing.force_review, window, cx)
+        let reply = match reply {
+            Ok(reply) => reply,
+            Err(err) => {
+                let error = Message::new(Role::Error, format!("The agent failed: {err:#}"));
+                return self.land(id, vec![error], window, cx);
             }
-            Err(err) => vec![Message::new(Role::Error, format!("The agent failed: {err:#}"))],
         };
-        self.track_end(id, super::tracked::outcome(&new));
+        let mut message = Message::new(Role::Agent, reply.text.clone());
+        message.backend = landing.backend.clone();
+        let made = reply.actions.iter().any(|action| !matches!(action, AgentAction::Open(_)));
+        let actions = reply.actions.clone();
+        let delivered = self.deliver(message, actions, reply.errors.clone(), landing.force_review, window, cx);
+        let Some(chat) = self.chat_mut(id) else { return };
+        // A round's answer goes under the first; another's is a message of its own.
+        let anchor = match &landing.round {
+            Some(round) if round.anchor < chat.messages.len() => {
+                rounds::merge(&mut chat.messages[round.anchor], delivered.message);
+                round.anchor
+            }
+            _ => {
+                let at = chat.messages.len();
+                let message = delivered.message;
+                let shows = !message.text.is_empty() || !message.applied.is_empty() || !message.review.is_empty();
+                if shows || !delivered.later.is_empty() {
+                    chat.messages.push(message);
+                }
+                at
+            }
+        };
+        let mut extra = delivered.extra;
+        if !delivered.later.is_empty() && anchor < chat.messages.len() {
+            let total = delivered.later.iter().map(Vec::len).sum::<usize>() + delivered.first;
+            let left = apply::Left::Actions(delivered.later.into());
+            self.start_applying(id, anchor, left, (delivered.first, total), window, cx);
+        }
+        // Something left: the next round, at once, unless the rounds are over.
+        let next = match landing.fresh {
+            true => Err(None),
+            false => self.next_round(id, landing.round.as_ref(), anchor, &reply, made),
+        };
+        match next {
+            Ok(round) => {
+                let message = self.round_message(id, &round, &reply);
+                if let Some(chat) = self.chat_mut(id) {
+                    chat.messages.extend(extra);
+                    super::chats::save(root.as_deref(), chat);
+                }
+                let request = Request {
+                    message,
+                    force_review: landing.force_review,
+                    references: round.references.clone(),
+                    round: Some(round),
+                    ..Default::default()
+                };
+                self.start(Some(id.to_string()), request, window, cx);
+                cx.notify();
+            }
+            Err(note) => {
+                extra.extend(note.map(|note| Message::new(Role::Agent, note)));
+                self.land(id, extra, window, cx);
+            }
+        }
+    }
+
+    /// The end of a request: `new` messages after its answer, the set
+    /// page told and the chat saved.
+    fn land(&mut self, id: &str, new: Vec<Message>, window: &mut Window, cx: &mut Context<Self>) {
+        let root = self.root.clone();
         if let Some(chat) = self.chat_mut(id) {
             chat.messages.extend(new);
             super::chats::save(root.as_deref(), chat);
+        }
+        // What the request's answers did: the messages after the user's last.
+        let outcome = self.chat_ref(id).map(|chat| {
+            let start = chat.messages.iter().rposition(|message| message.role == Role::User).map_or(0, |ix| ix + 1);
+            super::tracked::outcome(&chat.messages[start..])
+        });
+        if let Some(outcome) = outcome {
+            self.track_end(id, outcome);
         }
         self.finished(id, window, cx);
     }
 
     /// Puts `actions` under `message`, in its review list or carried out
-    /// (by the setting, or always to review), and returns it (unless it
-    /// has nothing to show) with `errors` and a failure to apply as
-    /// messages after it.
+    /// (by the setting, or always to review): the first batch at once,
+    /// the rest for [`apply`] ([`Delivered::later`]); `errors` and a
+    /// failure to apply become messages to show after it.
     pub(super) fn deliver(
         &mut self,
         mut message: Message,
@@ -293,13 +374,16 @@ impl AgentPanel {
         force_review: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Vec<Message> {
+    ) -> Delivered {
         let held = actions.iter().any(|action| !matches!(action, AgentAction::Open(_)));
         let actions = match held && self.reviews(force_review) {
             true => self.hold_for_review(&mut message, actions, cx),
             false => actions,
         };
-        let result = self.workspace.update(cx, |workspace, cx| workspace.apply_agent_actions(actions, window, cx));
+        let mut batches = actions::batches(actions).into_iter();
+        let now = batches.next().unwrap_or_default();
+        let first = now.len();
+        let result = self.workspace.update(cx, |workspace, cx| workspace.apply_agent_actions(now, window, cx));
         let failed = match result {
             Ok(Ok(applied)) => {
                 message.applied = applied;
@@ -308,17 +392,23 @@ impl AgentPanel {
             Ok(Err(err)) => Some(err),
             Err(_) => None,
         };
-        let mut new = Vec::new();
-        let shows = !message.text.is_empty() || !message.applied.is_empty() || !message.review.is_empty();
-        if shows || message.rest.is_some() {
-            new.push(message);
-        }
-        new.extend(errors.into_iter().map(|error| Message::new(Role::Error, error)));
+        let mut extra: Vec<Message> = errors.into_iter().map(|error| Message::new(Role::Error, error)).collect();
         if let Some(err) = failed {
-            new.push(Message::new(Role::Error, format!("Couldn't apply that: {err}")));
+            extra.push(Message::new(Role::Error, format!("Couldn't apply that: {err}")));
         }
-        new
+        Delivered { message, extra, first, later: batches.collect() }
     }
+}
+
+/// An answer taken in ([`AgentPanel::deliver`]).
+pub(super) struct Delivered {
+    pub(super) message: Message,
+    /// Errors to show after it.
+    pub(super) extra: Vec<Message>,
+    /// How many actions the first batch had.
+    pub(super) first: usize,
+    /// The batches still to write, after the first.
+    pub(super) later: Vec<Vec<AgentAction>>,
 }
 
 /// Stops `chat`'s answer, keeping what it had written, and saves it.

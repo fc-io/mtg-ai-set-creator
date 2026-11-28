@@ -166,18 +166,19 @@ pub fn all() -> Vec<PromptDoc> {
             },
         },
         PromptDoc {
-            id: "agent-continue",
-            title: "Continue",
-            purpose: "The agent panel's Continue, under an answer that said what is left of a request bigger than one answer may make (its “more”): asks for the next batch. Continue brings an answer's own actions beyond the caps without asking anything.",
-            backend: "The agent backend, as a message with the request context; the chat shows it as “Continue”.",
+            id: "agent-follow-up",
+            title: "Follow-up round",
+            purpose: "Sent by itself after an answer that said part of a request is left (its “remaining” count and “more” note): asks for the rest, up to 5 rounds in all, each round's changes going to the first answer's review list. It replaced Continue.",
+            backend: "The agent backend, as a message with the request context; the chat shows no message for it, only “Round 2/5 · 18 cards so far” while it runs.",
             fixed: || {
-                prompt::continue_request(
+                prompt::follow_up_request(
                     "<the request that started it, in full>",
+                    Some(9),
                     "<the answer's “more”>",
                     &["<card name> (<card file>): new card, waiting for review".into()],
                 )
             },
-            dynamic: "What the last answer said is left; each card (and lore page, art and print change) made for the request so far, with its file and whether it waits for review, was accepted or rejected; the user's message that started the request, in full (the thread cuts long messages); then the request context.",
+            dynamic: "What the last answer said is left (its “more”, with its “remaining” count); each card (and lore page, art and print change) made for the request so far, with its file and whether it waits for review, was accepted or rejected; the user's message that started the request, in full (the thread cuts long messages); then the request context, with the files the request referenced with @.",
             current: None,
             example: |sample| {
                 let made: Vec<String> = sample
@@ -189,8 +190,9 @@ pub fn all() -> Vec<PromptDoc> {
                         format!("{} (card/{}): new card, waiting for review", card.full_name(), prompt::file_name(path))
                     })
                     .collect();
-                let message = prompt::continue_request(
+                let message = prompt::follow_up_request(
                     "Add these 21 cards from my notes: …",
+                    Some(9),
                     "9 more cards from the notes: …",
                     &made,
                 );

@@ -367,87 +367,183 @@ fn titles(panel: &Entity<AgentPanel>, ix: usize, cx: &mut VisualTestContext) -> 
     panel.read_with(cx, |panel, _| panel.chat.messages[ix].review.iter().map(|item| item.title.clone()).collect())
 }
 
-fn click_continue(ix: usize, cx: &mut VisualTestContext) {
-    cx.update(|window, cx| window.render_frame(cx));
-    cx.update(|window, cx| window.click(("agent-continue", ix), cx));
-    cx.run_until_parked();
-}
-
-fn has_continue(ix: usize, cx: &mut VisualTestContext) -> bool {
-    cx.update(|window, cx| window.render_frame(cx));
-    cx.update(|window, _| window.try_find(("agent-continue", ix))).is_some()
+/// A reply making `n` cards from "Card <from>", with `remaining` left.
+fn round_reply(text: &str, from: usize, n: usize, remaining: Option<u32>) -> AgentReply {
+    AgentReply {
+        text: text.into(),
+        actions: new_cards(from, n),
+        remaining,
+        more: remaining.map(|left| format!("{left} more cards from the notes: Card {} on", from + n)),
+        ..Default::default()
+    }
 }
 
 #[gpui_kit::test]
-fn continue_brings_the_overflow_then_asks_for_what_is_left_until_nothing_is(cx: &mut TestAppContext) {
+fn an_answer_with_something_left_gets_rounds_until_nothing_is(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     std::fs::create_dir_all(root.join("card")).unwrap();
     let script = Arc::new(Script::default());
-    // The first answer asks for 15 cards (3 over the cap) and says 6 are left.
-    let mut first = AgentReply { text: "The first cards.".into(), actions: new_cards(1, 15), ..Default::default() };
-    crate::agent::actions::hold_overflow(&mut first);
-    first.more = Some("6 more cards from the notes: Card 16 to Card 21".into());
-    let last = AgentReply { text: "The last six.".into(), actions: new_cards(16, 6), ..Default::default() };
-    script.replies.lock().unwrap().extend([first, last]);
+    script.replies.lock().unwrap().extend([
+        round_reply("The first twelve.", 1, 12, Some(18)),
+        round_reply("Twelve more.", 13, 12, Some(6)),
+        round_reply("The last six.", 25, 6, None),
+    ]);
     let (panel, cx) = panel_with(script.clone(), root, cx);
-    let notes: String = (1..=21).map(|i| format!("{i}. Card {i}: {}\n", "a long design note ".repeat(5))).collect();
+    let notes: String = (1..=30).map(|i| format!("{i}. Card {i}: {}\n", "a long design note ".repeat(5))).collect();
     let request = format!("Add all these cards:\n{notes}");
 
     let id = send(&panel, &request, cx);
     cx.run_until_parked();
-    // [greeting, request, answer, the cap's note]
-    assert_eq!(titles(&panel, 2, cx).len(), 12);
-    assert_eq!(
-        texts(&panel, cx)[2],
-        "The agent asked for more than 12 card changes in one reply; the other 3 wait for Continue"
-    );
-    assert!(has_continue(2, cx));
-
-    // The overflow comes without asking the model again.
-    click_continue(2, cx);
-    assert_eq!(script.got.lock().unwrap().len(), 1);
-    assert_eq!(texts(&panel, cx)[3..], ["Continue", "The next batch of my answer above: 3 cards."]);
-    assert_eq!(titles(&panel, 5, cx), ["Card 13", "Card 14", "Card 15"]);
-    assert!(!has_continue(2, cx) && has_continue(5, cx));
-
-    // It is all on disk: after a restart Continue is still there.
-    panel.update(cx, |panel, cx| panel.new_chat(cx));
-    panel.update(cx, |panel, cx| panel.open_chat(&id, cx));
-    assert!(!has_continue(2, cx) && has_continue(5, cx));
-
-    // Then the model, with the whole request, the note and what was made.
-    click_continue(5, cx);
     let got = script.got.lock().unwrap().clone();
-    let [_, sent] = got.as_slice() else { panic!("{got:?}") };
-    assert!(sent.starts_with(crate::agent::prompt::CONTINUE_REQUEST), "{sent}");
-    assert!(sent.contains("What is left, as your last answer said: 6 more cards from the notes: Card 16 to Card 21"));
-    assert!(sent.contains("- Card 1 (card/card_1.toml): new card, waiting for review"), "{sent}");
-    assert!(sent.contains("- Card 15 (card/card_15.toml): new card, waiting for review"), "{sent}");
-    assert!(sent.ends_with(&format!("The user's request, in full:\n{}\n", request.trim())), "{sent}");
-    assert_eq!(texts(&panel, cx)[5..], ["Continue", "The last six."]);
-    assert_eq!(titles(&panel, 7, cx).len(), 6);
-    // Nothing is left: no Continue anywhere, now or after a restart.
-    assert!((0..8).all(|ix| !has_continue(ix, cx)));
+    assert_eq!(got.len(), 3, "the request and two rounds");
+    // One answer, all rounds in it: one review list of 30.
+    assert_eq!(texts(&panel, cx), [request.clone(), "The first twelve.\n\nTwelve more.\n\nThe last six.".into()]);
+    assert_eq!(titles(&panel, 2, cx), (1..=30).map(|i| format!("Card {i}")).collect::<Vec<_>>());
+    // Each round sends the whole request, what is left and what was made.
+    let round = &got[2];
+    assert!(round.starts_with(crate::agent::prompt::FOLLOW_UP_REQUEST), "{round}");
+    assert!(round.contains("What is left, as your last answer said: 6 more cards from the notes: Card 25 on (6 left)"));
+    assert!(round.contains("Made for it so far (24):"), "{round}");
+    assert!(round.contains("- Card 24 (card/card_24.toml): new card, waiting for review"), "{round}");
+    assert!(round.ends_with(&format!("The user's request, in full:\n{}\n", request.trim())), "{round}");
+    // The rounds' messages aren't in the chat, nor on disk.
     let stored = threads::load(root, &id).unwrap();
-    assert_eq!(stored.messages.iter().filter(|m| m.continuing).count(), 2);
-    assert!(stored.messages.iter().filter_map(|m| m.rest.as_ref()).all(|rest| rest.continued));
+    assert_eq!(stored.messages.len(), 2);
+    assert_eq!(stored.messages[1].review.len(), 30);
 }
 
 #[gpui_kit::test]
-fn a_message_the_user_writes_ends_continue(cx: &mut TestAppContext) {
+fn rounds_stop_at_the_limit_or_when_one_makes_nothing(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
     let script = Arc::new(Script::default());
-    let first = AgentReply { text: "Twelve.".into(), more: Some("9 more cards".into()), ..Default::default() };
-    script.replies.lock().unwrap().push_back(first);
+    script.replies.lock().unwrap().extend((0..8).map(|i| round_reply("One more.", i + 1, 1, Some(50))));
     let (panel, cx) = panel_with(script.clone(), dir.path(), cx);
-    send(&panel, "Add 21 cards", cx);
+    send(&panel, "Add 58 cards", cx);
     cx.run_until_parked();
-    assert!(has_continue(2, cx));
-    send(&panel, "Make them all blue instead", cx);
+    assert_eq!(script.got.lock().unwrap().len(), super::rounds::MAX_ROUNDS as usize);
+    assert_eq!(titles(&panel, 2, cx).len(), 5);
+    let last = texts(&panel, cx).pop().unwrap();
+    assert_eq!(
+        last,
+        "Stopped after 5 rounds; still left: 50 more cards from the notes: Card 6 on. Say “go on” to make the rest."
+    );
+
+    // A round that makes nothing ends them too.
+    let script = Arc::new(Script::default());
+    script.replies.lock().unwrap().extend([
+        round_reply("Two.", 1, 2, Some(3)),
+        AgentReply { text: "Hmm.".into(), remaining: Some(3), ..Default::default() },
+    ]);
+    panel.update(cx, |panel, cx| panel.set_backend(script.clone(), cx));
+    panel.update(cx, |panel, cx| panel.new_chat(cx));
+    send(&panel, "Add 5 cards", cx);
     cx.run_until_parked();
-    assert!(!has_continue(2, cx));
-    // The note stays, muted, so what was left isn't lost from sight.
-    cx.update(|window, _| window.find(("agent-rest", 2usize)));
-    assert_eq!(texts(&panel, cx), ["Add 21 cards", "Twelve.", "Make them all blue instead", "Nothing more."]);
+    assert_eq!(script.got.lock().unwrap().len(), 2);
+    assert!(texts(&panel, cx).last().unwrap().starts_with("The last round made nothing; still left: 3 more."));
+}
+
+/// Answers the first message at once with `first`, and holds the rest
+/// until the test drops it.
+struct Held {
+    first: Mutex<Option<AgentReply>>,
+    got: Mutex<Vec<String>>,
+    waiting: Mutex<Vec<oneshot::Sender<()>>>,
+}
+
+impl AgentBackend for Held {
+    fn name(&self) -> &str {
+        "held"
+    }
+
+    fn reply(&self, request: AgentRequest) -> BoxFuture<'static, anyhow::Result<AgentReply>> {
+        self.got.lock().unwrap().push(request.message);
+        let first = self.first.lock().unwrap().take();
+        let (sender, receiver) = oneshot::channel();
+        self.waiting.lock().unwrap().push(sender);
+        async move {
+            match first {
+                Some(reply) => Ok(reply),
+                None => {
+                    receiver.await?;
+                    Ok(AgentReply::text("late"))
+                }
+            }
+        }
+        .boxed()
+    }
+}
+
+#[gpui_kit::test]
+fn a_round_shows_its_status_and_stop_ends_the_rounds(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let held = Arc::new(Held {
+        first: Mutex::new(Some(round_reply("Twelve.", 1, 12, Some(18)))),
+        got: Mutex::default(),
+        waiting: Mutex::default(),
+    });
+    let (panel, cx) = panel_with(held.clone(), dir.path(), cx);
+    send(&panel, "Add 30 cards", cx);
+    cx.run_until_parked();
+    assert_eq!(held.got.lock().unwrap().len(), 2, "round 2 is on its way");
+    panel.read_with(cx, |panel, _| {
+        let run = panel.chat.run.as_ref().expect("round 2 runs");
+        assert_eq!(run.round.as_deref(), Some("Round 2/5 · 12 cards so far"));
+    });
+    cx.update(|window, cx| window.render_frame(cx));
+    panel.update(cx, |panel, cx| panel.stop(cx));
+    cx.run_until_parked();
+    assert_eq!(held.got.lock().unwrap().len(), 2, "no round after Stop");
+    assert_eq!(texts(&panel, cx), ["Add 30 cards", "Twelve.", "Stopped."]);
+    assert_eq!(titles(&panel, 2, cx).len(), 12, "round 1's cards stay for review");
+}
+
+#[gpui_kit::test]
+fn accept_all_writes_a_long_list_a_batch_at_a_time(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir_all(root.join("card")).unwrap();
+    let script = Arc::new(Script::default());
+    // 30 cards in one answer: well over the old cap of 12, all in the list.
+    script.replies.lock().unwrap().push_back(round_reply("Thirty.", 1, 30, None));
+    let (panel, cx) = panel_with(script.clone(), root, cx);
+    send(&panel, "Add 30 cards", cx);
+    cx.run_until_parked();
+    assert_eq!(titles(&panel, 2, cx).len(), 30);
+    assert_eq!(texts(&panel, cx), ["Add 30 cards", "Thirty."], "no note about a cap");
+
+    panel.update_in(cx, |panel, window, cx| panel.accept(2, None, window, cx));
+    let status = |panel: &Entity<AgentPanel>, cx: &mut VisualTestContext| {
+        panel.read_with(cx, |panel, _| {
+            let accepted = panel.chat.messages[2].review.iter().filter(|item| !item.is_pending()).count();
+            (accepted, panel.applying_label(2))
+        })
+    };
+    // The first batch at once; the list says how far it is.
+    assert_eq!(status(&panel, cx), (12, Some("Applying 12 of 30…".into())));
+    cx.run_until_parked();
+    assert_eq!(status(&panel, cx), (30, None));
+}
+
+#[gpui_kit::test]
+fn no_continue_is_left_in_the_panel(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let script = Arc::new(Script::default());
+    script.replies.lock().unwrap().push_back(AgentReply { text: "Two.".into(), ..Default::default() });
+    let (panel, cx) = panel_with(script.clone(), dir.path(), cx);
+    send(&panel, "Add 2 cards", cx);
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    for ix in 0..4usize {
+        assert!(cx.update(|window, _| window.try_find(("agent-continue", ix))).is_none());
+    }
+    // Nor in the code: no button, no state, no prompt.
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/agent");
+    let button = ["agent-", "continue"].concat();
+    let prompt = ["continue", "_request"].concat();
+    for file in ["panel/mod.rs", "panel/run.rs", "panel/chats.rs", "panel/text.rs", "prompt.rs", "threads.rs"] {
+        let text = std::fs::read_to_string(dir.join(file)).unwrap();
+        assert!(!text.contains(&button) && !text.contains(&prompt) && !text.contains("Continue ▸"), "{file}");
+    }
+    assert!(!dir.join("panel/more.rs").exists());
 }

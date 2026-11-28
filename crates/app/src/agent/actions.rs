@@ -4,12 +4,12 @@
 //! names in the card folder, and every card's TOML must parse with the
 //! card crate.
 //! What doesn't pass becomes an error in the reply, not a write. A reply
-//! writes at most [`MAX_WRITES`] cards and asks for at most
-//! [`MAX_ART_IMAGES`] images ([`batch`]); what an answer asks for beyond
-//! that waits in the reply's overflow for the panel's Continue, as does
-//! what the answer says is left (its `"more"`). Art asked for a card the
-//! reply creates goes with that card's [`AgentAction::CreateCard`]
-//! ([`new_card_art`]), in the same batch.
+//! makes at most [`MAX_ACTIONS`] card, lore and print changes and asks for
+//! at most [`MAX_ART_IMAGES`] images ([`limit`]); the panel takes a big
+//! reply in a few at a time ([`batch`]). What the answer says is left (its
+//! `"remaining"` and `"more"`) the panel asks for in another round. Art
+//! asked for a card the reply creates goes with that card's
+//! [`AgentAction::CreateCard`] ([`new_card_art`]), in the same batch.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -23,10 +23,14 @@ use super::{AgentAction, AgentContext, AgentReply};
 
 const FENCE: &str = "```actions";
 
-/// The most cards one reply may create or change; the rest wait for
-/// Continue.
-pub const MAX_WRITES: usize = 12;
-/// The most images one reply may ask for, and per card.
+/// The most card, lore page and print changes one reply may make, all
+/// together. They go to the review list (or are written) a batch at a
+/// time, so this only stops a runaway answer; what is over it isn't made.
+pub const MAX_ACTIONS: usize = 200;
+/// How many cards one batch writes ([`batch`]).
+pub const BATCH_WRITES: usize = 12;
+/// The most images one reply may ask for (they can cost money), and per
+/// card.
 pub const MAX_ART_IMAGES: u32 = 8;
 pub const MAX_ART_PER_CARD: u32 = 4;
 
@@ -62,6 +66,7 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
         .unwrap_or_default();
     if context.fresh.is_none() {
         reply.more = more_note(&value);
+        reply.remaining = remaining(&value);
     }
     // A fresh value for one field may set only that field.
     if let Some(request) = context.fresh {
@@ -157,7 +162,7 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
         }
         reply.text.push_str(&note);
     }
-    hold_overflow(&mut reply);
+    limit(&mut reply);
     reply
 }
 
@@ -168,24 +173,69 @@ fn more_note(value: &Value) -> Option<String> {
     (!more.is_empty()).then(|| more.to_string())
 }
 
-/// Moves what `reply` asks for beyond one reply's caps ([`batch`]) to
-/// its overflow, for Continue, and says so in its errors, one line per
-/// cap.
-pub fn hold_overflow(reply: &mut AgentReply) {
-    let (now, later) = batch(std::mem::take(&mut reply.actions));
-    reply.errors.extend(overflow_notes(&now, &later));
-    reply.actions = now;
-    reply.overflow.extend(later);
+/// How many items the answer says are left: the actions object's
+/// `"remaining"`, a number (or a string holding one).
+fn remaining(value: &Value) -> Option<u32> {
+    let remaining = value.get("remaining")?;
+    let n = remaining.as_u64().or_else(|| remaining.as_str()?.trim().parse().ok())?;
+    Some(n.min(u32::MAX as u64) as u32)
 }
 
-/// A reply's caps, as [`cost`] counts against them, with what
-/// [`overflow_notes`] calls them.
-const CAPS: [(usize, &str); 4] = [
-    (MAX_WRITES, "card changes"),
-    (MAX_ART_IMAGES as usize, "images"),
-    (super::lore::MAX_LORE_WRITES, "lore pages"),
-    (super::print::MAX_PRINT_ACTIONS, "print run and booster changes"),
-];
+/// Keeps what `reply` asks for within one reply's limits, in order: at
+/// most [`MAX_ACTIONS`] card, lore and print changes and
+/// [`MAX_ART_IMAGES`] images (a new card over the image limit is made
+/// without its art). What is over says so in its errors.
+pub fn limit(reply: &mut AgentReply) {
+    let (mut changes, mut images) = (0, 0);
+    let (mut dropped, mut dropped_images) = (0, 0);
+    let mut kept = Vec::new();
+    for mut action in std::mem::take(&mut reply.actions) {
+        match &mut action {
+            AgentAction::GenerateArt { n, .. } => {
+                if images + *n > MAX_ART_IMAGES {
+                    dropped_images += *n;
+                    continue;
+                }
+                images += *n;
+            }
+            AgentAction::CreateCard { art, .. } if changes < MAX_ACTIONS => {
+                art.retain(|&n| match images + n > MAX_ART_IMAGES {
+                    true => {
+                        dropped_images += n;
+                        false
+                    }
+                    false => {
+                        images += n;
+                        true
+                    }
+                });
+            }
+            _ => {}
+        }
+        if !matches!(action, AgentAction::Open(_) | AgentAction::GenerateArt { .. }) {
+            if changes >= MAX_ACTIONS {
+                dropped += 1;
+                continue;
+            }
+            changes += 1;
+        }
+        kept.push(action);
+    }
+    reply.actions = kept;
+    if dropped > 0 {
+        reply.errors.push(format!(
+            "The agent asked for more than {MAX_ACTIONS} changes in one reply; the other {dropped} weren't made"
+        ));
+    }
+    if dropped_images > 0 {
+        reply.errors.push(format!(
+            "The agent asked for more than {MAX_ART_IMAGES} images in one reply; the other {dropped_images} weren't made"
+        ));
+    }
+}
+
+/// One batch's caps, as [`cost`] counts against them.
+const CAPS: [usize; 4] = [BATCH_WRITES, MAX_ART_IMAGES as usize, super::lore::BATCH_LORE, super::print::BATCH_PRINT];
 
 /// What `action` counts against each of [`CAPS`]: a new card is a card
 /// write and its art's images.
@@ -200,20 +250,21 @@ fn cost(action: &AgentAction) -> [usize; 4] {
     }
 }
 
-/// What one reply may make of `actions`, in their order, and the rest:
-/// at most [`MAX_WRITES`] card writes, [`MAX_ART_IMAGES`] images (a new
-/// card's art too), [`super::lore::MAX_LORE_WRITES`] lore pages and
-/// [`super::print::MAX_PRINT_ACTIONS`] print actions (opening a card
-/// always fits). A new card and its art are one action, so they always
-/// come in the same batch. Once an action waits, the later actions of its
-/// kinds wait too, so each kind keeps its order; each action fits in a
-/// batch of its own, so every batch makes progress.
+/// The first batch of `actions` the panel writes at once, in their order,
+/// and the rest: at most [`BATCH_WRITES`] card writes, [`MAX_ART_IMAGES`]
+/// images (a new card's art too), [`super::lore::BATCH_LORE`] lore pages
+/// and [`super::print::BATCH_PRINT`] print actions (opening a card always
+/// fits). A new card and its art are one action, so they always come in
+/// the same batch. Once an action waits, the later actions of its kinds
+/// wait too, so each kind keeps its order; each action fits in a batch of
+/// its own, so every batch makes progress.
 pub fn batch(actions: Vec<AgentAction>) -> (Vec<AgentAction>, Vec<AgentAction>) {
     let (mut used, mut closed) = ([0; 4], [false; 4]);
     let (mut now, mut later) = (Vec::new(), Vec::new());
     for action in actions {
         let cost = cost(&action);
-        let fits = (0..CAPS.len()).all(|k| cost[k] == 0 || (!closed[k] && used[k] + cost[k] <= CAPS[k].0));
+        let first = now.is_empty();
+        let fits = first || (0..CAPS.len()).all(|k| cost[k] == 0 || (!closed[k] && used[k] + cost[k] <= CAPS[k]));
         for k in (0..CAPS.len()).filter(|&k| cost[k] > 0) {
             match fits {
                 true => used[k] += cost[k],
@@ -228,23 +279,15 @@ pub fn batch(actions: Vec<AgentAction>) -> (Vec<AgentAction>, Vec<AgentAction>) 
     (now, later)
 }
 
-/// The errors that say what of an answer waits for Continue (`later`,
-/// after `now`), one per cap the answer went over.
-fn overflow_notes(now: &[AgentAction], later: &[AgentAction]) -> Vec<String> {
-    let total = |actions: &[AgentAction]| {
-        actions.iter().map(cost).fold([0; 4], |mut sum, cost| {
-            (0..CAPS.len()).for_each(|k| sum[k] += cost[k]);
-            sum
-        })
-    };
-    let (made, waits) = (total(now), total(later));
-    (0..CAPS.len())
-        .filter(|&k| made[k] + waits[k] > CAPS[k].0)
-        .map(|k| {
-            let (max, what) = CAPS[k];
-            format!("The agent asked for more than {max} {what} in one reply; the other {} wait for Continue", waits[k])
-        })
-        .collect()
+/// `actions` in batches ([`batch`]), first to last.
+pub fn batches(mut actions: Vec<AgentAction>) -> Vec<Vec<AgentAction>> {
+    let mut out = Vec::new();
+    while !actions.is_empty() {
+        let (now, later) = batch(actions);
+        out.push(now);
+        actions = later;
+    }
+    out
 }
 
 /// Each `generate_art` in `actions` that names no existing card file but

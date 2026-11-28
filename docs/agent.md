@@ -23,9 +23,10 @@ the card.
   cards go to the set's archive. Each answer that changed files is also a commit in
   the set's history (`docs/development.md`, "History").
 - Chats are saved with the set and survive restarts (see "Chats" below).
-- A request bigger than one answer may make (notes for 21 cards) comes a
-  batch at a time: the answer says what is left, and **Continue** under
-  it brings the next batch ([Continue](#continue)).
+- The agent finishes a whole request in one answer (up to 200 changes,
+  written a batch at a time); a request bigger than that (notes for 60
+  cards) gets follow-up rounds by itself, into the same review list
+  ([Big requests](#big-requests)).
 
 ## Reviewing changes
 
@@ -51,7 +52,9 @@ actions wait in a review list under the answer (`agent/review.rs`,
 
 Each item has **Accept** and **Reject**; with more than one pending,
 **✓ Accept all** and **✕ Reject all** head the list and end it too, so a
-long list needn't be scrolled back up. Accepting writes the
+long list needn't be scrolled back up. Accept all on a long list writes
+it a batch at a time ([Big requests](#big-requests)), the list's header
+saying "Applying 24 of 120…" meanwhile. Accepting writes the
 card's changes as answers always were written (a new card, then its art
 on the file it was written to; rejecting it drops its art): the chip, a commit in the
 set's history (one per accept, or one for Accept all) and "↶ Undo this
@@ -65,49 +68,60 @@ always wait for review, whatever the setting.
 
 On **Apply directly**, answers are written at once, as chips.
 
-## Continue
+## Big requests
 
-One answer may make at most 12 card changes, 8 images, 12 lore pages and
-8 print actions ([the protocol](#the-protocol)). For a bigger request
-("add these 21 cards from my notes"), the system prompt tells the model
-to make the first batch and say what is left in the actions block's
-`"more"`; it must never park card designs on lore pages to get around a
-limit. An answer that asked for more than the caps let through keeps
-the rest too (its overflow, `actions::batch`: each kind in its order, a
-new card always with its art), and an error under it says so ("The
-agent asked for more than 12 card changes in one reply; the other 3
-wait for Continue").
+There is no per-answer cap of a dozen cards any more: the system prompt
+tells the model to finish the whole request in one answer, and the app
+takes up to **200** card, lore page and print changes from one answer
+(`actions::MAX_ACTIONS`); they go to the review list anyway. What is over
+200 isn't made, with an error saying so ("The agent asked for more than
+200 changes in one reply; the other 5 weren't made"). Images stay at 8 an
+answer (`actions::MAX_ART_IMAGES`; they can cost money): a new card over
+that is made without its art.
 
-Either way the answer ends with a box saying what is left ("Still to
-come from this answer: 3 cards.", "Left to do: 9 more cards from the
-notes: …") and **Continue ▸** (`agent/panel/more.rs`):
+**Batches.** A big answer is written a batch at a time
+(`agent/panel/apply.rs`): at most 12 card writes, 8 images, 12 lore pages
+and 8 print actions each (`actions::batch`: each kind in its order, a new
+card always with its art), one batch per turn of the event loop, so the
+window stays responsive. That is an answer's own actions on **Apply
+directly**, and **Accept all** on a long review list (each batch's items
+are accepted as they are written, so switching sets midway leaves the
+rest pending). The first batch opens a card as answers do; the later
+ones only add their chips. Meanwhile the list says "Applying 24 of 120…"
+(under the chips on Apply directly) and Accept all / Reject all wait.
 
-- While the answer's own overflow is left, Continue brings its next
-  batch (within the same caps) without asking the model again: a
-  "Continue" message, then a message with the batch in its review list
-  (or applied, on Apply directly; a batch goes where the answer's went).
-- Once only the note is left, Continue asks the model. The chat shows
-  "Continue", but the model gets everything it needs, since the thread
-  it sees cuts long messages to 1,200 characters
-  (`prompt::continue_request`): the user's message that started the
-  request, in full (as sent, when the chat shows a shorter one, as
-  Review Flagged Cards does), what the last answer said is left, and
-  every card made for the request so far, with its file and whether it
-  waits for review, was accepted or rejected (lore pages, art and print
-  changes too), so nothing is made twice.
-- Each answer can say what is still left, so Continue moves down the
-  chat until nothing is; then there is no button. A message you write
-  ends the request: its box stays, muted ("Not continued."), without
-  the button. Stop, or an answer to Continue that made nothing for
-  errors (cut off, say), leaves Continue where it was, to try again.
-- What is left, the overflow and whether Continue was used are saved
-  with the chat, so Continue survives a restart. Continue's message runs
-  as any other (in the background when another chat is shown, Stop
-  cancels it), and each batch has its own review list (Accept all /
-  Reject all) and "↶ Undo this reply".
+**Rounds.** When a request is too big even for one answer (notes for 60
+cards, a whole set), the model makes as much as it can and says what is
+left in the actions block: `"remaining"` (how many items, a number) and
+`"more"` (what they are). The app then asks for the rest by itself, at
+once (`agent/panel/rounds.rs`): a follow-up round, with no message of
+yours in the chat. Its message (`prompt::follow_up_request`) carries what
+the model needs, since the thread it sees cuts long messages to 1,200
+characters: the user's message that started the request, in full (as
+sent, when the chat shows a shorter one, as Review Flagged Cards does),
+the files it referenced with `@`, what the last answer said is left, and
+everything made for the request so far, with its file and whether it
+waits for review, was accepted or rejected, so nothing is made twice.
 
-The stub makes "make 30 test cards" 20 at a time, so 8 of each batch
-are overflow and the rest its note: Continue, Continue, Continue.
+- Each round's text, review items and chips go under the first answer:
+  one review list (one Accept all, one "↶ Undo this reply") for the whole
+  request.
+- While a round runs, the pending status says **Round 2/5 · 18 cards so
+  far**; **Stop** ends the rounds (what earlier rounds made stays).
+- The rounds end when nothing is left (no `"remaining"`, or 0, and no
+  `"more"`), after **5** rounds in all (`rounds::MAX_ROUNDS`), or when a
+  round makes nothing. The last two leave a note: "Stopped after 5 rounds;
+  still left: …. Say “go on” to make the rest." The note is in the
+  thread, so "go on" is enough.
+- A request for one fresh field value never gets rounds.
+
+This replaced **Continue**, a button under an answer that left part of
+its request (over the old caps of 12 cards, or with a `"more"` note).
+Chats saved with a pending Continue load without it: its saved state is
+ignored and dropped the next time the chat is saved.
+
+The stub makes "make 30 test cards" 12 at a time with `"remaining"`, so
+it runs three rounds.
 
 ## Chats
 
@@ -117,7 +131,7 @@ its first message), when it was started and last used, and each message
 with its time, the backend that answered, the chips of what it changed
 (with the text from before, so "↶ Undo this reply" still works after a
 restart), the review list's decisions, a balance check's real cards and
-what [Continue](#continue) has left.
+the files a message referenced with `@`.
 Paths in it are relative to the set. A chat is saved after every message;
 an empty one isn't saved at all.
 
@@ -191,7 +205,7 @@ no restart). The backend setting (`MTG_AGENT` overrides it):
 | `auto` (default) | The Codex CLI if a `codex` executable is found, else the Claude CLI if `claude` is, else the stub |
 | `codex` | The Codex CLI (falls back to the stub, with a note on stderr, if there is none) |
 | `claude` | The Claude CLI (likewise) |
-| `stub` | The stub: no LLM, understands a few fixed phrasings ("help" lists them; "wait 5" answers after 5 seconds, to try chats waiting in the background; "make 30 test cards" comes a batch at a time, to try [Continue](#continue)) |
+| `stub` | The stub: no LLM, understands a few fixed phrasings ("help" lists them; "wait 5" answers after 5 seconds, to try chats waiting in the background; "make 30 test cards" comes in three rounds, to try [Big requests](#big-requests)) |
 
 While the stub answers, the panel shows a slim banner above the composer,
 "No AI connected — the built-in helper only understands simple commands.
@@ -326,14 +340,15 @@ Every LLM backend shares two modules, so they behave the same:
     {"type": "create_lore", "path": "characters/keiga.md", "markdown": "# Keiga…"},
     {"type": "update_lore", "path": "world.md", "markdown": "<the whole page>"}
   ],
-   "more": "9 more cards from the notes: A Sip of Lampblack, …"}
+   "remaining": 9, "more": "9 more cards from the notes: A Sip of Lampblack, …"}
   ```
   ````
 
-  `"more"` (optional) says what is left of a request bigger than one
-  answer may make; `parse_reply` reads it into `AgentReply::more`
-  (absent, empty or not text: nothing is left) and the panel offers
-  [Continue](#continue).
+  `"remaining"` and `"more"` (optional) say how much and what is left of
+  a request too big for one answer; `parse_reply` reads them into
+  `AgentReply::remaining` (a number, or a string holding one) and
+  `AgentReply::more` (absent, empty or not text: none), and the panel
+  asks for the rest in follow-up rounds ([Big requests](#big-requests)).
 
   `parse_reply` turns the block into `AgentAction`s, and checks each one
   first: file names must be plain names of existing files in `card/` (an
@@ -361,9 +376,8 @@ Every LLM backend shares two modules, so they behave the same:
   whole `update_card` with `[[faces]]` merges face by face. `update_card` merges: fields the model leaves out keep
   their values (models drop the art path, the artist or unknown fields
   when rewriting a card), and only a field set to `""` is removed. A reply
-  makes at most 12 card writes (`actions::MAX_WRITES`); the rest aren't
-  dropped but wait in the reply's overflow for Continue, with an error
-  saying so (`actions::batch`, `hold_overflow`; the other caps likewise). Each update's chip lists the fields it changed, as
+  makes at most 200 changes and 8 images (`actions::limit`); it is
+  written a batch at a time ([Big requests](#big-requests)). Each update's chip lists the fields it changed, as
   `power: 2 → 3` (`actions::field_changes`), a later face's prefixed with
   its name: `Ice: rules_text: … → …`. The card sidebar's quick actions,
   run while its Face switcher is on a back face, ask about that face. While the answer streams, the panel shows only the text
@@ -374,9 +388,8 @@ update: each builds on the one before, and the chip lists every change.
 
 `create_lore` and `update_lore` write a Markdown page inside `lore/`
 (checked with `card::lore::checked_path`: nothing outside `lore/`, only
-`.md`; `create_lore` only for a page that doesn't exist), at most 12 pages
-a reply (`agent::lore::MAX_LORE_WRITES`; more wait for Continue); two
-writes to one page make one.
+`.md`; `create_lore` only for a page that doesn't exist), written 12 pages a
+batch (`agent::lore::BATCH_LORE`); two writes to one page make one.
 Their chips say *Created* (with the line count) or *Updated* (`+12 −3
 lines`), and Undo takes them back ([lore.md](lore.md#the-agent-and-lore)).
 `set_fields` writes a JSON array of strings as a TOML array (a card's
@@ -391,16 +404,14 @@ the agent sets `art_style` on cards with `set_fields`
 
 `generate_art` asks the art backend for 1 to 4 new versions of a card's
 art (at most 8 images per reply, `MAX_ART_IMAGES`, counting art for new
-cards; more wait for Continue); see `docs/art.md`. It may name a card a
+cards; more aren't made); see `docs/art.md`. It may name a card a
 `create_card` of the same answer makes, before or after it: by the
 create's `filename`, or the file the app names the card after
 (`<slug of its name>.toml`); an existing file of that name wins. That
 art goes with the new card (`AgentAction::CreateCard`'s `art`, in the
 review list on the card's item) and starts once the card is written, on
-the file it got. A card and its art always come in the same batch: when
-they don't fit in this one, both wait for [Continue](#continue), the art
-stored after the card in the chat, and one new card gets at most 8
-images. Art for a file that neither exists nor is created is an error
+the file it got. A card and its art always come in the same batch, and
+one new card gets at most 8 images. Art for a file that neither exists nor is created is an error
 ("There is no card file …").
 
 The workspace then carries the actions out (`Workspace::apply_agent_actions`):
@@ -492,9 +503,8 @@ files made.
 - `check` adds "Check boosters/x.toml: ✓ no warnings." or its warnings
   (✗ blocking, • notes) to the answer's text, saying "(once the changes
   above are accepted)" when it checked the answer's changes.
-- At most 8 print actions a reply (`print::MAX_PRINT_ACTIONS`; `check`
-  doesn't count); more wait for [Continue](#continue), worked out on
-  top of the earlier ones.
+- Print actions are written 8 a batch (`print::BATCH_PRINT`; `check`
+  doesn't count), each worked out on top of the earlier ones.
 
 The request lists the cards that print by rarity and every run (template,
 sheet × sheets, copies printed, the booster files using it) and booster
@@ -515,7 +525,7 @@ sealed event for 8 players" (6 each), "add a 4x proxies run", "regenerate
 Help ▸ AI Prompts (also "Help: AI Prompts" in the palette, and a link in
 Settings ▸ Agent and Settings ▸ Art) opens a read-only tab with every
 prompt the app sends to an AI: the agent system prompt and request
-context, Continue's request, the print runs and boosters digest, Suggest a field and Suggest missing fields, the card quick
+context, a follow-up round's request, the print runs and boosters digest, Suggest a field and Suggest missing fields, the card quick
 actions, the balance check verdict, Fill skeleton gaps, the lore actions,
 the art prompt ([art.md](art.md#the-prompt)) with the set's art style and
 its parts and the default style, "Write an Art Style from the Lore" (with

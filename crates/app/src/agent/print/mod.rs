@@ -26,8 +26,9 @@ use serde_json::{Map, Value};
 
 pub use desk::Desk;
 
-/// The most print actions (all but `check`) one answer may make.
-pub const MAX_PRINT_ACTIONS: usize = 8;
+/// How many print actions (all but `check`) one batch writes
+/// ([`super::actions::batch`]).
+pub const BATCH_PRINT: usize = 8;
 
 /// The print actions' types.
 pub const TYPES: [&str; 8] = [

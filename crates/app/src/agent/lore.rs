@@ -13,8 +13,8 @@ use serde_json::Value;
 
 use super::{AgentAction, AgentContext};
 
-/// The most lore pages one reply may create or change.
-pub const MAX_LORE_WRITES: usize = 12;
+/// How many lore pages one batch writes ([`super::actions::batch`]).
+pub const BATCH_LORE: usize = 12;
 /// The most characters of one page an answer may write.
 const MAX_PAGE_CHARS: usize = 40_000;
 
@@ -253,16 +253,17 @@ mod tests {
     }
 
     #[test]
-    fn caps_lore_writes_per_reply() {
+    fn a_reply_writes_more_lore_pages_than_a_batch() {
         let (_dir, context) = project();
-        let creates: Vec<String> = (0..MAX_LORE_WRITES + 2)
+        let creates: Vec<String> = (0..BATCH_LORE + 2)
             .map(|i| format!(r##"{{"type": "create_lore", "path": "characters/c{i}.md", "markdown": "# C{i}"}}"##))
             .collect();
         let answer = format!("```actions\n{{\"actions\": [{}]}}\n```", creates.join(","));
         let reply = parse_reply(&context, &answer);
-        assert_eq!(lore_writes(&reply).len(), MAX_LORE_WRITES);
-        assert_eq!(reply.overflow.len(), 2, "the rest wait for Continue");
-        assert_eq!(reply.errors.len(), 1, "{:?}", reply.errors);
+        assert_eq!(lore_writes(&reply).len(), BATCH_LORE + 2);
+        assert!(reply.errors.is_empty(), "{:?}", reply.errors);
+        let batches = crate::agent::actions::batches(reply.actions);
+        assert_eq!(batches.iter().map(Vec::len).collect::<Vec<_>>(), [BATCH_LORE, 2]);
     }
 
     #[test]

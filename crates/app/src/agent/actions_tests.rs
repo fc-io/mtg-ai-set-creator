@@ -85,9 +85,9 @@ fn update_card_keeps_omitted_fields_unless_emptied() {
 }
 
 #[test]
-fn caps_writes_and_images_per_reply() {
+fn a_reply_makes_all_its_cards_and_caps_only_images() {
     let (_dir, context) = project();
-    let creates: Vec<String> = (0..MAX_WRITES + 3)
+    let creates: Vec<String> = (0..BATCH_WRITES * 3)
         .map(|i| format!(r#"{{"type": "create_card", "filename": "c{i}.toml", "toml": "name = \"Card {i}\"\nart = \"art/x.png\""}}"#))
         .collect();
     let art = r#"{"type": "generate_art", "filename": "ember_hound", "n": 4}"#;
@@ -98,52 +98,57 @@ fn caps_writes_and_images_per_reply() {
     let reply = parse_reply(&context, &answer);
     let created = reply.actions.iter().filter(|a| matches!(a, AgentAction::CreateCard { .. })).count();
     let art = reply.actions.iter().filter(|a| matches!(a, AgentAction::GenerateArt { .. })).count();
-    assert_eq!((created, art), (MAX_WRITES, 2));
-    // The rest isn't dropped: it waits for Continue, in order.
-    let names: Vec<_> = reply
-        .overflow
-        .iter()
-        .map(|action| match action {
-            AgentAction::CreateCard { card, .. } => card.name.clone(),
-            AgentAction::GenerateArt { n, .. } => format!("art {n}"),
-            other => panic!("{other:?}"),
-        })
-        .collect();
-    assert_eq!(names, ["Card 12", "Card 13", "Card 14", "art 4"]);
+    // Every card, well over the old cap of 12; images still stop at 8.
+    assert_eq!((created, art), (BATCH_WRITES * 3, 2));
     assert_eq!(
         reply.errors,
         [
             "generate_art ember_hound: n must be 1 to 4",
-            "The agent asked for more than 12 card changes in one reply; the other 3 wait for Continue",
-            "The agent asked for more than 8 images in one reply; the other 4 wait for Continue",
+            "The agent asked for more than 8 images in one reply; the other 4 weren't made",
         ]
     );
-    assert_eq!(reply.more, None);
+    assert_eq!((reply.more, reply.remaining), (None, None));
 }
 
 #[test]
-fn overflow_comes_in_batches_until_none_is_left() {
+fn a_reply_stops_at_the_hard_limit() {
     let (_dir, context) = project();
-    let creates: Vec<String> = (0..MAX_WRITES * 2 + 5)
+    let creates: Vec<String> = (0..MAX_ACTIONS + 5)
         .map(|i| format!(r#"{{"type": "create_card", "filename": "c{i}.toml", "toml": "name = \"Card {i}\""}}"#))
         .collect();
     let open = r#"{"type": "open", "filename": "ember_hound"}"#;
     let answer = format!("```actions\n{{\"actions\": [{}, {open}]}}\n```", creates.join(","));
     let reply = parse_reply(&context, &answer);
-    // Opening a card always fits in the first batch.
-    assert_eq!(reply.actions.len(), MAX_WRITES + 1);
+    // Opening a card isn't a change: it is kept after the limit too.
+    assert_eq!(reply.actions.len(), MAX_ACTIONS + 1);
     assert!(matches!(reply.actions.last(), Some(AgentAction::Open(_))));
-    assert_eq!(reply.overflow.len(), MAX_WRITES + 5);
+    assert_eq!(reply.errors, ["The agent asked for more than 200 changes in one reply; the other 5 weren't made"]);
+}
+
+#[test]
+fn a_big_reply_comes_in_batches() {
+    let (_dir, context) = project();
+    let creates: Vec<String> = (0..BATCH_WRITES * 2 + 5)
+        .map(|i| format!(r#"{{"type": "create_card", "filename": "c{i}.toml", "toml": "name = \"Card {i}\""}}"#))
+        .collect();
+    let open = r#"{"type": "open", "filename": "ember_hound"}"#;
+    let answer = format!("```actions\n{{\"actions\": [{}, {open}]}}\n```", creates.join(","));
+    let reply = parse_reply(&context, &answer);
+    assert!(reply.errors.is_empty(), "{:?}", reply.errors);
     let name = |action: &AgentAction| match action {
         AgentAction::CreateCard { card, .. } => card.name.clone(),
+        AgentAction::Open(_) => "open".into(),
         other => panic!("{other:?}"),
     };
-    let (second, rest) = batch(reply.overflow);
-    assert_eq!(second.len(), MAX_WRITES);
-    assert_eq!(name(&second[0]), "Card 12");
-    let (third, rest) = batch(rest);
-    assert_eq!(third.iter().map(name).collect::<Vec<_>>(), ["Card 24", "Card 25", "Card 26", "Card 27", "Card 28"]);
-    assert!(rest.is_empty());
+    let batches = batches(reply.actions);
+    assert_eq!(batches.iter().map(Vec::len).collect::<Vec<_>>(), [BATCH_WRITES + 1, BATCH_WRITES, 5]);
+    // Opening a card always fits in the first batch.
+    assert_eq!(name(batches[0].last().unwrap()), "open");
+    assert_eq!(name(&batches[1][0]), "Card 12");
+    assert_eq!(
+        batches[2].iter().map(name).collect::<Vec<_>>(),
+        ["Card 24", "Card 25", "Card 26", "Card 27", "Card 28"]
+    );
 }
 
 #[test]
@@ -151,7 +156,7 @@ fn each_cap_batches_its_own_kind() {
     let dir = tempfile::tempdir().unwrap();
     let lore = |i: usize| AgentAction::WriteLore { path: dir.path().join(format!("lore/p{i}.md")), text: "# P".into() };
     let art = |n: u32| AgentAction::GenerateArt { path: dir.path().join("card/x.toml"), n };
-    let mut actions: Vec<AgentAction> = (0..super::super::lore::MAX_LORE_WRITES + 1).map(lore).collect();
+    let mut actions: Vec<AgentAction> = (0..super::super::lore::BATCH_LORE + 1).map(lore).collect();
     actions.extend([art(4), art(4), art(1), art(1)]);
     actions.push(AgentAction::CreateCard { card: Card::named("After"), art: Vec::new() });
     let (now, later) = batch(actions);
@@ -183,8 +188,9 @@ fn reads_what_is_left_from_more() {
         ),
     );
     assert_eq!(reply.more.as_deref(), Some("9 more cards from the notes: A Sip of Lampblack, Wick Moth"));
-    assert!(reply.errors.is_empty() && reply.overflow.is_empty(), "{reply:?}");
+    assert!(reply.errors.is_empty(), "{reply:?}");
     assert_eq!(reply.actions.len(), 1);
+    assert_eq!(reply.remaining, None);
     // Absent, empty or not text: nothing is left.
     for actions in [format!("{{\"actions\": [{open}]}}"), format!("[{open}]")] {
         assert_eq!(parse_reply(&context, &format!("```actions\n{actions}\n```")).more, None, "{actions}");
@@ -197,6 +203,21 @@ fn reads_what_is_left_from_more() {
     let reply = parse_reply(&context, "Notes read.\n```actions\n{\"actions\": [], \"more\": \"21 cards\"}\n```");
     assert_eq!(reply.more.as_deref(), Some("21 cards"));
     assert_eq!(parse_reply(&context, "No block.").more, None);
+}
+
+#[test]
+fn reads_how_many_are_left_from_remaining() {
+    let (_dir, context) = project();
+    let remaining = |value: &str| {
+        let answer = format!("```actions\n{{\"actions\": [], \"remaining\": {value}, \"more\": \"x\"}}\n```");
+        parse_reply(&context, &answer).remaining
+    };
+    assert_eq!(remaining("9"), Some(9));
+    assert_eq!(remaining("0"), Some(0));
+    assert_eq!(remaining("\" 12 \""), Some(12));
+    assert_eq!(remaining("\"some\""), None);
+    assert_eq!(remaining("null"), None);
+    assert_eq!(parse_reply(&context, "```actions\n{\"actions\": []}\n```").remaining, None);
 }
 
 const KITE: &str = r#""name = \"Sky Kite\"\nmana_cost = \"{U}\"""#;
@@ -249,11 +270,13 @@ fn art_for_no_card_is_an_error_and_new_card_art_counts() {
     );
     let reply = parse_reply(&context, &answer);
     // A new card's art is read just after its card, and counts against
-    // the reply's images: with Ember Hound's 4 they would be 9, so the
-    // card and its art wait for Continue together.
-    let [AgentAction::GenerateArt { n: 4, .. }] = reply.actions.as_slice() else { panic!("{reply:?}") };
-    let [AgentAction::CreateCard { card, art }] = reply.overflow.as_slice() else { panic!("{reply:?}") };
-    assert_eq!((card.name.as_str(), art.as_slice()), ("Sky Kite", &[4, 1][..]));
+    // the reply's images: with Ember Hound's 4, the card's 4 fit and its
+    // last 1 doesn't; the card is made all the same.
+    let [AgentAction::GenerateArt { n: 4, .. }, AgentAction::CreateCard { card, art }] = reply.actions.as_slice()
+    else {
+        panic!("{reply:?}")
+    };
+    assert_eq!((card.name.as_str(), art.as_slice()), ("Sky Kite", &[4][..]));
     assert_eq!(reply.errors.len(), 6, "{:?}", reply.errors);
     assert_eq!(reply.errors[0], "generate_art sky_kite: n must be 1 to 4");
     // One card's art never fits in no batch.
@@ -264,12 +287,11 @@ fn art_for_no_card_is_an_error_and_new_card_art_counts() {
     assert_eq!(reply.errors[2], "There is no card file nobody.toml");
     assert!(reply.errors[3].starts_with("The new card broken.toml isn't valid TOML"), "{:?}", reply.errors);
     assert_eq!(reply.errors[4], "generate_art broken: its new card wasn't made, so neither is its art");
-    assert_eq!(reply.errors[5], "The agent asked for more than 8 images in one reply; the other 5 wait for Continue");
+    assert_eq!(reply.errors[5], "The agent asked for more than 8 images in one reply; the other 1 weren't made");
 }
 
 #[test]
-fn a_new_cards_art_stays_with_it_in_overflow_and_through_continue() {
-    use super::super::review::{ReviewAction, store, stored_actions};
+fn a_new_cards_art_stays_with_it_in_its_batch() {
     let (_dir, context) = project();
     let cards = |actions: &[AgentAction]| -> Vec<String> {
         actions
@@ -285,59 +307,25 @@ fn a_new_cards_art_stays_with_it_in_overflow_and_through_continue() {
     // Art for Ember Hound first, then 14 new cards, with art for Card 12
     // (by the create's file) and Card 13 (by the file of its name), and
     // for a card neither there nor made.
-    for hound in [&[4][..], &[4, 1]] {
-        let mut list: Vec<String> = hound
-            .iter()
-            .map(|n| format!(r#"{{"type": "generate_art", "filename": "ember_hound", "n": {n}}}"#))
-            .collect();
-        list.extend(
-            (1..=14).map(|i| {
-                format!(r#"{{"type": "create_card", "filename": "c{i}.toml", "toml": "name = \"Card {i}\""}}"#)
-            }),
-        );
-        list.push(r#"{"type": "generate_art", "filename": "c12.toml", "n": 4}"#.into());
-        list.push(r#"{"type": "generate_art", "filename": "card/card_13", "n": 2}"#.into());
-        list.push(r#"{"type": "generate_art", "filename": "card_15"}"#.into());
-        let reply = parse_reply(&context, &format!("```actions\n[{}]\n```", list.join(",\n")));
-        let made = cards(&reply.actions);
-        let waiting = cards(&reply.overflow);
-        let (cards_left, images_left) = match hound.len() {
-            // 4 + 4 images fit: Card 12 comes with its art, Card 13 waits with its.
-            1 => {
-                assert_eq!(made, [names(1..=11), vec!["Card 12 [4]".into()]].concat());
-                assert_eq!(waiting, ["Card 13 [2]", "Card 14"]);
-                (2, 2)
-            }
-            // 5 + 4 don't: Card 12 and its art wait together, and the cards after it.
-            _ => {
-                assert_eq!(made, names(1..=11));
-                assert_eq!(waiting, ["Card 12 [4]", "Card 13 [2]", "Card 14"]);
-                (3, 6)
-            }
-        };
-        assert_eq!(
-            reply.errors,
-            [
-                "There is no card file card_15".to_string(),
-                format!(
-                    "The agent asked for more than 12 card changes in one reply; the other {cards_left} wait for Continue"
-                ),
-                format!(
-                    "The agent asked for more than 8 images in one reply; the other {images_left} wait for Continue"
-                ),
-            ]
-        );
-        // Only Ember Hound's art is an action of its own.
-        let art = reply.actions.iter().chain(&reply.overflow).filter(|a| matches!(a, AgentAction::GenerateArt { .. }));
-        assert_eq!(art.count(), hound.len());
-        // Stored with the chat and brought back by Continue, the art stays.
-        let queued = store(&reply.overflow, &context.root);
-        assert!(queued.contains(&ReviewAction::Art { file: String::new(), n: 2 }), "{queued:?}");
-        let queued: Vec<ReviewAction> = serde_json::from_str(&serde_json::to_string(&queued).unwrap()).unwrap();
-        let (next, rest) = batch(stored_actions(&queued, &context.root));
-        assert_eq!(cards(&next), waiting);
-        assert!(rest.is_empty());
-    }
+    let mut list = vec![r#"{"type": "generate_art", "filename": "ember_hound", "n": 2}"#.to_string()];
+    list.extend(
+        (1..=14)
+            .map(|i| format!(r#"{{"type": "create_card", "filename": "c{i}.toml", "toml": "name = \"Card {i}\""}}"#)),
+    );
+    list.push(r#"{"type": "generate_art", "filename": "c12.toml", "n": 4}"#.into());
+    list.push(r#"{"type": "generate_art", "filename": "card/card_13", "n": 2}"#.into());
+    list.push(r#"{"type": "generate_art", "filename": "card_15"}"#.into());
+    let reply = parse_reply(&context, &format!("```actions\n[{}]\n```", list.join(",\n")));
+    assert_eq!(reply.errors, ["There is no card file card_15"]);
+    // Only Ember Hound's art is an action of its own.
+    let art = reply.actions.iter().filter(|a| matches!(a, AgentAction::GenerateArt { .. }));
+    assert_eq!(art.count(), 1);
+    // 2 + 4 images fit in the first batch with Card 12; Card 13's 2 would
+    // too, but the 12 card writes are up, so it comes next with its art.
+    let batches = batches(reply.actions);
+    assert_eq!(batches.len(), 2);
+    assert_eq!(cards(&batches[0]), [names(1..=11), vec!["Card 12 [4]".into()]].concat());
+    assert_eq!(cards(&batches[1]), ["Card 13 [2]", "Card 14"]);
 }
 
 #[test]

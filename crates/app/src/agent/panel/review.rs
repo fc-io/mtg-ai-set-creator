@@ -2,7 +2,8 @@
 //! field diff (before → after; a new card's fields; art asked for), Accept
 //! and Reject, and Accept all / Reject all when there are more. Accepting
 //! writes the card's changes as an answer's always are (chips, a history
-//! commit, Undo).
+//! commit, Undo); Accept all on a long list writes it a batch at a time
+//! ([`super::apply`]).
 
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -46,6 +47,25 @@ impl AgentPanel {
     /// one (`None`).
     pub(super) fn accept(&mut self, ix: usize, item: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(root) = self.root.clone() else { return };
+        if self.chat.applying.is_some() && item.is_none() {
+            return;
+        }
+        let Some(message) = self.chat.messages.get(ix) else { return };
+        // Every pending item of a long list: a batch now, the rest after.
+        if item.is_none() && self.chat.applying.is_none() {
+            let mut batches = super::apply::item_batches(&message.review, &root);
+            if batches.len() > 1 {
+                let total = batches.iter().map(Vec::len).sum();
+                let first = batches.remove(0);
+                let done = first.len();
+                self.accept_items(ix, &first, true, window, cx);
+                if let Some(id) = self.chat.id.clone() {
+                    let left = super::apply::Left::Items(batches.into());
+                    self.start_applying(&id, ix, left, (done, total), window, cx);
+                }
+                return;
+            }
+        }
         let Some(message) = self.chat.messages.get_mut(ix) else { return };
         // A print action takes the earlier ones it builds on with it.
         let chosen = item.map(|item| review::chain(&message.review, item, true));
@@ -75,6 +95,27 @@ impl AgentPanel {
         cx.notify();
     }
 
+    /// Accepts the items `chosen` of message `ix`'s review list in one
+    /// batch, opening the first card when `open`.
+    fn accept_items(&mut self, ix: usize, chosen: &[usize], open: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(root) = self.root.clone() else { return };
+        let Some(message) = self.chat.messages.get_mut(ix) else { return };
+        let actions = review::decide(&mut message.review, &root, |i| chosen.contains(&i), false);
+        let result = self.workspace.update(cx, |workspace, cx| workspace.apply_agent_batch(actions, open, window, cx));
+        match result {
+            Ok(Ok(applied)) => {
+                if let Some(message) = self.chat.messages.get_mut(ix) {
+                    message.applied.extend(applied);
+                    message.undone = false;
+                }
+            }
+            Ok(Err(err)) => self.chat.messages.push(Message::new(Role::Error, format!("Couldn't apply that: {err}"))),
+            Err(_) => {}
+        }
+        self.save_chat();
+        cx.notify();
+    }
+
     /// Rejects item `item` of message `ix`'s review list, or every pending
     /// one (`None`).
     pub(super) fn reject(&mut self, ix: usize, item: Option<usize>, cx: &mut Context<Self>) {
@@ -101,6 +142,8 @@ impl AgentPanel {
         }
         let colors = theme::colors(cx);
         let pending = message.review.iter().filter(|item| item.is_pending()).count();
+        let applying = self.applying_label(ix);
+        let bulk = pending > 1 && applying.is_none();
         let header = div()
             .flex()
             .flex_row()
@@ -109,15 +152,16 @@ impl AgentPanel {
             .gap_2()
             .text_size(theme::TEXT_UI_SM_SIZE)
             .text_color(colors.text_muted)
-            .child(match pending {
-                0 => "Reviewed".to_string(),
-                n => format!("{n} change{} to review", if n == 1 { "" } else { "s" }),
+            .child(match (pending, &applying) {
+                (_, Some(applying)) => applying.clone(),
+                (0, None) => "Reviewed".to_string(),
+                (n, None) => format!("{n} change{} to review", if n == 1 { "" } else { "s" }),
             })
-            .when(pending > 1, |el| el.child(bulk_buttons(ix, "top", cx)));
+            .when(bulk, |el| el.child(bulk_buttons(ix, "top", cx)));
         let items: Vec<_> =
             message.review.iter().enumerate().map(|(i, item)| self.render_item(ix, i, item, cx)).collect();
         // A long list has them at its end too, where the reading stops.
-        let footer = (pending > 1).then(|| div().flex().flex_row().justify_end().child(bulk_buttons(ix, "bottom", cx)));
+        let footer = bulk.then(|| div().flex().flex_row().justify_end().child(bulk_buttons(ix, "bottom", cx)));
         Some(
             div()
                 .flex()
@@ -142,7 +186,8 @@ impl AgentPanel {
             ReviewKind::Print => "▤",
         };
         let what = item.kind.label();
-        let id = ix * 100 + i;
+        // Room for every item of a long list (up to 200 per round).
+        let id = ix * 10_000 + i;
         let decided = match item.status {
             ReviewStatus::Pending => None,
             ReviewStatus::Accepted => Some(("✓ Accepted", colors.border_focused)),

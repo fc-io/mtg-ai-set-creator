@@ -153,9 +153,6 @@ pub(super) fn message_text(message: &Message, root: Option<&Path>) -> String {
             .collect();
         parts.push(chips.join("\n"));
     }
-    if let Some(rest) = message.rest.as_ref().filter(|rest| !rest.continued) {
-        parts.push(super::more::rest_note(rest));
-    }
     parts.join("\n\n")
 }
 

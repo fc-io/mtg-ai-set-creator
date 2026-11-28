@@ -192,9 +192,11 @@ fn agent_action(action: &ReviewAction, root: &Path) -> Option<AgentAction> {
     }
 }
 
-/// `actions` as they are stored with the chat, paths relative to `root`
+/// `actions` as a review item stores them, paths relative to `root`
 /// ([`stored_actions`] brings them back): a new card's art follows its
-/// `Create`, without a file; opening a card isn't stored.
+/// `Create`, without a file; opening a card isn't stored. Only the tests
+/// go this way.
+#[cfg(test)]
 pub fn store(actions: &[AgentAction], root: &Path) -> Vec<ReviewAction> {
     let relative = |path: &Path| path.strip_prefix(root).unwrap_or(path).to_string_lossy().into_owned();
     let mut out = Vec::new();

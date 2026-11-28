@@ -104,11 +104,10 @@ pub struct AgentReply {
     /// doesn't parse), shown in the chat as errors.
     pub errors: Vec<String>,
     /// What the answer says is left of the request (its `"more"`): the
-    /// panel's Continue asks the model for it.
+    /// panel asks the model for it in another round ([`panel`]).
     pub more: Option<String>,
-    /// Actions beyond what one reply may make ([`actions::batch`]), kept
-    /// for Continue to bring in batches without asking the model again.
-    pub overflow: Vec<AgentAction>,
+    /// How many items the answer says are left (its `"remaining"`).
+    pub remaining: Option<u32>,
 }
 
 impl AgentReply {

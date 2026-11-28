@@ -238,15 +238,16 @@ fn updates_regenerate_delete_and_count_hand_edits() {
 }
 
 #[test]
-fn print_actions_are_capped_per_reply() {
+fn a_reply_makes_more_print_actions_than_a_batch() {
     let dir = sample();
     let actions: Vec<String> = (0..10)
         .map(|n| format!(r#"{{"type": "create_print_run", "name": "Run {n}", "template": "custom"}}"#))
         .collect();
     let reply = reply(dir.path(), &actions.join(","));
-    assert_eq!(reply.actions.len(), MAX_PRINT_ACTIONS);
-    assert_eq!(reply.overflow.len(), 2, "the rest wait for Continue");
-    assert_eq!(reply.errors.len(), 1, "{:?}", reply.errors);
+    assert_eq!(reply.actions.len(), 10);
+    assert!(reply.errors.is_empty(), "{:?}", reply.errors);
+    let batches = crate::agent::actions::batches(reply.actions);
+    assert_eq!(batches.iter().map(Vec::len).collect::<Vec<_>>(), [BATCH_PRINT, 2]);
 }
 
 #[test]

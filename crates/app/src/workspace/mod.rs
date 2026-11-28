@@ -728,9 +728,21 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> anyhow::Result<Vec<Applied>> {
+        self.apply_agent_batch(actions, true, window, cx)
+    }
+
+    /// [`Self::apply_agent_actions`], opening the first card and lore page
+    /// only when `open` (a big answer's later batches open none).
+    pub fn apply_agent_batch(
+        &mut self,
+        actions: Vec<AgentAction>,
+        open: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> anyhow::Result<Vec<Applied>> {
         let root = self.root(cx);
         let mut applied = Vec::new();
-        let mut lore_opened = false;
+        let mut lore_opened = !open;
         // Whether a file came: the tree's search index is read again once, after the last.
         let mut created = false;
         // The new cards whose placeholder art is drawn, after the loop.
@@ -738,7 +750,7 @@ impl Workspace {
         // The first card made, changed or given art opens; the rest are
         // chips, as lore pages are (a tab for each of a dozen new cards
         // would crowd the tabs and slow every change after).
-        let mut card_opened = false;
+        let mut card_opened = !open;
         for action in actions {
             match action {
                 AgentAction::CreateCard { card, art } => {

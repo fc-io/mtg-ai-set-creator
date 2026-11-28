@@ -64,9 +64,8 @@ fn store(root: &Path, message: &Message) -> StoredMessage {
         undone: message.undone,
         review: message.review.clone(),
         similar: message.similar.clone(),
-        rest: message.rest.clone(),
-        continuing: message.continuing,
         sent: message.sent.clone(),
+        references: message.references.clone(),
     }
 }
 
@@ -77,9 +76,8 @@ fn unstore(root: &Path, stored: StoredMessage) -> Message {
     message.undone = stored.undone;
     message.review = stored.review;
     message.similar = stored.similar;
-    message.rest = stored.rest;
-    message.continuing = stored.continuing;
     message.sent = stored.sent;
+    message.references = stored.references;
     message.applied = stored
         .applied
         .into_iter()
@@ -107,7 +105,7 @@ impl AgentPanel {
     /// the background, if it was.
     fn show(&mut self, chat: Chat, cx: &mut Context<Self>) {
         let before = std::mem::replace(&mut self.chat, chat);
-        if before.run.is_some() {
+        if before.busy() {
             self.background.push(before);
         }
         if let Some(id) = &self.chat.id {

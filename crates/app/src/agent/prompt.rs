@@ -33,12 +33,12 @@ Answer in two parts:
 - face (set_fields and update_card, optional): which face of a card with [[faces]] to change: 1 the front (the default, the top-level fields), 2 the first [[faces]] table (a double-faced card's back, a split card's right half, an adventure), and so on, or the face's name. With face, update_card's toml holds only that face's fields. Use it for "the back", "the adventure", "Ice", ….
 - open: show a card in a tab. Created and changed cards open by themselves.
 - generate_art: draw n (1-4) new versions of a card's art from its art_prompt and the set's art_style; the user picks one. For a card you create in the same answer, use its create_card filename. Only when asked for art, at most 8 images per answer; images can cost money.
-At most 12 create_card/update_card/set_fields actions per answer. When a request needs more (notes for 21 cards, a whole cycle), make the first 12 and say what is left in a top-level "more" beside "actions": {"actions": [...], "more": "9 more cards from the notes: A Sip of Lampblack, ..."}; the user clicks Continue for the next batch. The same goes for the other limits below (images, lore pages, print actions). Never put card designs on lore pages (or anywhere but card actions) to get around a limit. Leave out "more" when nothing is left.
+Finish the whole request in this answer: make every card, page and change it asks for (up to 200 actions; the user reviews them). Only when a request is too big for one answer (notes for 60 cards, a whole set), make as many as you can and add a top-level "remaining" (how many cards or other items are still to make, a number) and "more" (what they are) beside "actions": {"actions": [...], "remaining": 9, "more": "9 more cards from the notes: A Sip of Lampblack, ..."}; the app then asks you for the rest by itself. Never stop early with a "more" when you could finish, and never put card designs on lore pages (or anywhere but card actions). Leave out "remaining" and "more" when nothing is left.
 Use filenames from the card list. "This card", "it" or "the current card" means the open card. Leave out the block when nothing changes.
 Lore: the set's world is written up in Markdown pages under lore/ (world.md, factions/*.md, characters/*.md, places/*.md, timeline.md, story.md; any layout). A page's first "# " heading is its title; "Also known as: A, B" lists other names. Cards may link pages with lore = ["characters/keiga"] (the path inside lore/ without .md; set it with set_fields, a JSON array). Two more actions write pages:
   {"type": "create_lore", "path": "characters/keiga.md", "markdown": "# Keiga, the Tide Star\n..."},
   {"type": "update_lore", "path": "world.md", "markdown": "<the whole new page>"}
-- path is inside lore/ and ends in .md; create_lore only for a page that doesn't exist, update_lore rewrites one (keep what it said unless asked to change it). At most 12 lore pages per answer. Write original lore in evocative, concrete prose with headings and short lists; keep it consistent with the cards (names, colours, flavor text) and the other pages.
+- path is inside lore/ and ends in .md; create_lore only for a page that doesn't exist, update_lore rewrites one (keep what it said unless asked to change it). Write original lore in evocative, concrete prose with headings and short lists; keep it consistent with the cards (names, colours, flavor text) and the other pages.
 Art styles: the request lists the set's styles (art styles/<id>.toml) by id with one line each, and the set's default. A card or face draws its art in another with art_style = "<id>" (set_fields; "" goes back to the set's default), e.g. "make the legendary dragons ukiyo-e". One more action writes a new style file:
   {"type": "create_art_style", "id": "glass-coast", "name": "Glass Coast", "description": "one line", "prompt": "medium, technique, lighting, palette, composition, mood, era", "avoid": "what the picture must not have", "palette": "...", "mood": "...", "composition": "..."}
 - id: lowercase letters, digits and dashes, not an existing style's. Describe looks in your own words; name no living artist and no specific artwork.
@@ -54,7 +54,7 @@ Print runs and boosters (files in print runs/ and boosters/; the request lists t
 - Only name and booster_type are needed for create_boosters; leave out sources to use the set's matching runs, sealed for no grouping. file (optional) is a plain name; the app picks a free one from name. Use the same name in later actions as the file: its slug ("Draft night 2" → draft-night-2).
 - templates: rare-sheet, uncommon-sheet, common-sheet, commons-split (two runs, A and B), basic-lands, all-cards-nx (copies: N of every card; a playset or proxies), cube-pool, custom (cards: ["4 counterspell"], counts: {"card_file": 3}). A run's other fields: sheets, total, copies (a number, or {"rare": 2, "mythic": 1, ...}), order (sheets, rarity, name, list), exclude, seed, print ({"paper": "a4", "quality": "standard"}).
 - update_* change only the fields given and don't regenerate: add a generate. generate collates boosters or lays out a run again (it discards hand edits; "reshuffle": true takes a new seed). check reports the warnings to the user and changes nothing.
-- "Print runs for 24 draft boosters" is create_boosters + size_runs + generate + check in one answer; "regenerate X" is generate + check. Size or generate the boosters after changing their runs. Sizing changes runs other booster files use too (they then need regenerating): for an event with its own physical cards, make its runs with create_print_run and list them in sources. At most 8 print actions per answer (check doesn't count).
+- "Print runs for 24 draft boosters" is create_boosters + size_runs + generate + check in one answer; "regenerate X" is generate + check. Size or generate the boosters after changing their runs. Sizing changes runs other booster files use too (they then need regenerating): for an event with its own physical cards, make its runs with create_print_run and list them in sources.
 Flags: a card flagged for review has flag = "what to look at" (or flag = true without a note); the card list shows it as FLAGGED. Flag a card you think needs a person's look with set_fields {"flag": "short note"}; clear it once its issue is fixed with {"flag": ""}. A flag is the card's, never a face's (no face).
 These are the only actions. Never say you made a change that isn't in the actions block.
 
@@ -178,22 +178,26 @@ pub(super) fn prompt_with(context: &AgentContext, history: &[(Role, String)], me
     out
 }
 
-/// How Continue's message starts; the stub knows the request by it.
-pub const CONTINUE_REQUEST: &str = "Continue the user's request below:";
-/// The start of the line of Continue's message with what is left.
-pub const CONTINUE_LEFT: &str = "What is left, as your last answer said: ";
+/// How a follow-up round's message starts; the stub knows it by it.
+pub const FOLLOW_UP_REQUEST: &str = "Carry on with the user's request below:";
+/// The start of the line of a follow-up round's message with what is left.
+pub const FOLLOW_UP_LEFT: &str = "What is left, as your last answer said: ";
 
-/// The message Continue sends ([`super::panel`]): the next batch of
-/// `request`, the user's message that started it, in full (the thread
-/// cuts long messages), with what the last answer said is left (`more`)
-/// and what was made for it so far (`made`, a line each, waiting for
-/// review or not), so nothing is made twice. AI prompt: agent-continue
-pub fn continue_request(request: &str, more: &str, made: &[String]) -> String {
+/// The message of a follow-up round ([`super::panel`]), sent by itself
+/// when an answer said something is left: the rest of `request`, the
+/// user's message that started it, in full (the thread cuts long
+/// messages), with what the last answer said is left (`remaining`
+/// items: `more`) and what was made for it so far (`made`, a line each,
+/// waiting for review or not), so nothing is made twice.
+/// AI prompt: agent-follow-up
+pub fn follow_up_request(request: &str, remaining: Option<u32>, more: &str, made: &[String]) -> String {
+    let left = match (remaining, more.trim()) {
+        (Some(n), "") => format!("{n} more"),
+        (Some(n), more) => format!("{more} ({n} left)"),
+        (None, more) => more.to_string(),
+    };
     let mut out = format!(
-        "{CONTINUE_REQUEST} make the next batch of what is left, within the limits per answer, and say in \
-         \"more\" what is still left after it (leave it out when nothing is). Don't make again what was made \
-         for it already.\n\n{CONTINUE_LEFT}{}\n",
-        more.trim()
+        "{FOLLOW_UP_REQUEST} make the rest of what is left, all of it if you can, and give \"remaining\" and          \"more\" again only if something is still left after this answer. Don't make again what was made for          it already.\n\n{FOLLOW_UP_LEFT}{left}\n"
     );
     match made.is_empty() {
         true => out.push_str("\nNothing was made for it yet.\n"),
@@ -372,7 +376,7 @@ mod tests {
     }
 
     #[test]
-    fn continue_request_has_the_whole_request_what_is_left_and_what_was_made() {
+    fn follow_up_request_has_the_whole_request_what_is_left_and_what_was_made() {
         let notes: String =
             (1..=21).map(|i| format!("{i}. Card {i}: {}\n", "a long design note that goes on. ".repeat(3))).collect();
         let request = format!("Add all these cards:\n{notes}");
@@ -381,22 +385,29 @@ mod tests {
             "Ember Hound (card/ember_hound.toml): new card, accepted".to_string(),
             "Wick Moth (card/wick_moth.toml): new card, waiting for review".to_string(),
         ];
-        let message = continue_request(&request, "9 more cards from the notes: A Sip of Lampblack, …", &made);
-        assert!(message.starts_with(CONTINUE_REQUEST), "{message}");
-        assert!(
-            message.contains(
-                "What is left, as your last answer said: 9 more cards from the notes: A Sip of Lampblack, …\n"
-            )
-        );
+        let message = follow_up_request(&request, Some(9), "9 more cards from the notes: A Sip of Lampblack, …", &made);
+        assert!(message.starts_with(FOLLOW_UP_REQUEST), "{message}");
+        assert!(message.contains(
+            "What is left, as your last answer said: 9 more cards from the notes: A Sip of Lampblack, … (9 left)\n"
+        ));
         assert!(message.contains(
             "Made for it so far (2):\n- Ember Hound (card/ember_hound.toml): new card, accepted\n- Wick Moth"
         ));
         assert!(message.ends_with(&format!("The user's request, in full:\n{}\n", request.trim())), "{message}");
         assert!(message.contains("21. Card 21: a long design note"), "nothing cut");
-        assert!(continue_request("x", "y", &[]).contains("Nothing was made for it yet."));
+        assert!(follow_up_request("x", None, "y", &[]).contains("Nothing was made for it yet."));
+        assert!(follow_up_request("x", Some(4), "", &[]).contains("your last answer said: 4 more\n"));
         // The whole message goes to the model, however long, after the thread.
         let prompt = user_prompt(&AgentContext::default(), &[(Role::User, request.clone())], &message);
         assert!(prompt.ends_with(&format!("# The user's message\n{message}\n")));
+    }
+
+    #[test]
+    fn the_system_prompt_asks_for_the_whole_request_and_a_remaining_count() {
+        assert!(SYSTEM_PROMPT.contains("Finish the whole request in this answer"));
+        assert!(SYSTEM_PROMPT.contains("\"remaining\""));
+        assert!(!SYSTEM_PROMPT.contains("Continue"));
+        assert!(!SYSTEM_PROMPT.contains("At most 12"));
     }
 
     #[test]

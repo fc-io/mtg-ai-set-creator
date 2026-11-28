@@ -55,13 +55,12 @@ const HELP: &str = "I'm a stub agent (no LLM yet). Try:\n\
 • create print runs for 24 draft boosters / make a sealed event for 8 players\n\
 • add a 4x proxies run / regenerate draft-night / check draft-night\n\
 • several at once, separated by ; (set power to 5; create a …)\n\
-• make 30 test cards (a batch at a time: try Continue)\n\
+• make 30 test cards (a round at a time: the app asks for the rest)\n\
 • wait 5 (answers after 5 seconds: try another chat meanwhile)";
 
-/// How many test cards one answer of the stub makes: more than a reply's
-/// cap, so some wait for Continue in its overflow, and the rest are its
-/// "more".
-const TEST_BATCH: usize = 20;
+/// How many test cards one answer of the stub makes; the rest are its
+/// "remaining" and "more", for the panel's next round.
+const TEST_BATCH: usize = 12;
 /// The most test cards one request makes.
 const MAX_TEST_CARDS: usize = 60;
 
@@ -114,8 +113,8 @@ pub fn answer(context: &AgentContext, message: &str) -> AgentReply {
     if message.starts_with(super::prompt::MISSING_FIELDS_REQUEST) {
         return fill_missing(context);
     }
-    if message.starts_with(super::prompt::CONTINUE_REQUEST) {
-        return continue_test_cards(context, message);
+    if message.starts_with(super::prompt::FOLLOW_UP_REQUEST) {
+        return more_test_cards(context, message);
     }
     if let Some(n) = test_card_count(&lower) {
         return test_cards(context, 1, n);
@@ -166,8 +165,8 @@ fn test_card_count(lower: &str) -> Option<usize> {
 }
 
 /// Test Card `from` to Test Card `to`, as a model would make a request
-/// bigger than an answer may: [`TEST_BATCH`] of them as actions (the
-/// cap's overflow waits for Continue) and the rest as the answer's "more".
+/// bigger than it can make at once: [`TEST_BATCH`] of them as actions
+/// and the rest as the answer's "remaining" and "more".
 fn test_cards(context: &AgentContext, from: usize, to: usize) -> AgentReply {
     let last = to.min(from + TEST_BATCH - 1);
     let mut reply = AgentReply::text(format!("Made Test Card {from} to Test Card {last} (I'm the stub agent)."));
@@ -183,21 +182,23 @@ fn test_cards(context: &AgentContext, from: usize, to: usize) -> AgentReply {
     }
     if last < to {
         reply.more = Some(format!("{} more test cards: Test Card {} to Test Card {to}", to - last, last + 1));
+        reply.remaining = Some((to - last) as u32);
     }
-    super::actions::hold_overflow(&mut reply);
     reply
 }
 
-/// Continue's message: the test cards its "what is left" line names.
-fn continue_test_cards(context: &AgentContext, message: &str) -> AgentReply {
-    let left = message.lines().find_map(|line| line.strip_prefix(super::prompt::CONTINUE_LEFT)).unwrap_or_default();
+/// A follow-up round's message: the test cards its "what is left" line
+/// names.
+fn more_test_cards(context: &AgentContext, message: &str) -> AgentReply {
+    let left = message.lines().find_map(|line| line.strip_prefix(super::prompt::FOLLOW_UP_LEFT)).unwrap_or_default();
+    let number = |text: &str| text.trim().split(|c: char| !c.is_ascii_digit()).next()?.parse::<usize>().ok();
     let range = left.split_once("Test Card ").and_then(|(_, range)| {
         let (from, to) = range.split_once(" to Test Card ")?;
-        Some((from.trim().parse::<usize>().ok()?, to.trim().parse::<usize>().ok()?))
+        Some((number(from)?, number(to)?))
     });
     match range {
         Some((from, to)) if from <= to && to - from < MAX_TEST_CARDS => test_cards(context, from, to),
-        _ => AgentReply::text("I'm only a stub: I can continue “make 30 test cards”, nothing else."),
+        _ => AgentReply::text("I'm only a stub: I can carry on “make 30 test cards”, nothing else."),
     }
 }
 
@@ -759,7 +760,7 @@ mod tests {
     }
 
     #[test]
-    fn makes_test_cards_a_batch_at_a_time_for_continue() {
+    fn makes_test_cards_a_round_at_a_time_with_what_is_left() {
         let dir = tempfile::tempdir().unwrap();
         let context = context(dir.path());
         let reply = answer(&context, "Make 30 test cards");
@@ -772,15 +773,25 @@ mod tests {
                 })
                 .collect()
         };
-        assert_eq!(names(&reply.actions).len(), super::super::actions::MAX_WRITES);
-        assert_eq!(names(&reply.overflow), (13..=20).map(|i| format!("Test Card {i}")).collect::<Vec<_>>());
-        assert_eq!(reply.more.as_deref(), Some("10 more test cards: Test Card 21 to Test Card 30"));
-        assert_eq!(reply.errors.len(), 1, "the cap's note: {:?}", reply.errors);
-        // Continue's message names what is left; the stub makes that.
-        let request = super::super::prompt::continue_request("Make 30 test cards", reply.more.as_deref().unwrap(), &[]);
+        assert_eq!(names(&reply.actions), (1..=12).map(|i| format!("Test Card {i}")).collect::<Vec<_>>());
+        assert_eq!(reply.more.as_deref(), Some("18 more test cards: Test Card 13 to Test Card 30"));
+        assert_eq!(reply.remaining, Some(18));
+        assert!(reply.errors.is_empty(), "{:?}", reply.errors);
+        // A follow-up round's message names what is left; the stub makes that.
+        let request = super::super::prompt::follow_up_request(
+            "Make 30 test cards",
+            reply.remaining,
+            reply.more.as_deref().unwrap(),
+            &[],
+        );
         let reply = answer(&context, &request);
-        assert_eq!(names(&reply.actions), (21..=30).map(|i| format!("Test Card {i}")).collect::<Vec<_>>());
-        assert!(reply.overflow.is_empty() && reply.more.is_none() && reply.errors.is_empty(), "{reply:?}");
+        assert_eq!(names(&reply.actions), (13..=24).map(|i| format!("Test Card {i}")).collect::<Vec<_>>());
+        assert_eq!(reply.remaining, Some(6));
+        let request =
+            super::super::prompt::follow_up_request("x", reply.remaining, reply.more.as_deref().unwrap(), &[]);
+        let reply = answer(&context, &request);
+        assert_eq!(names(&reply.actions), (25..=30).map(|i| format!("Test Card {i}")).collect::<Vec<_>>());
+        assert!(reply.more.is_none() && reply.remaining.is_none() && reply.errors.is_empty(), "{reply:?}");
         assert!(answer(&context, "make 100 test cards").actions.len() <= 1, "too many isn't a test request");
     }
 

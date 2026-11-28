@@ -1,0 +1,230 @@
+//! Big answers a batch at a time. An answer may make up to
+//! [`actions::MAX_ACTIONS`] changes; writing them all at once would hold
+//! the window for a while, so they go to the workspace in batches
+//! ([`actions::batch`]), one per turn of the event loop, with "Applying
+//! 24 of 120…" in the answer's review list meanwhile. The first batch
+//! opens a card as an answer's changes do; the later ones only add their
+//! chips. That is the answer's own actions when they are carried out
+//! directly, and Accept all on a long review list (accepting each batch's
+//! items as it is written, so a switch of sets leaves the rest pending).
+
+use std::collections::{HashSet, VecDeque};
+use std::task::Poll;
+
+use gpui_kit::*;
+
+use super::{AgentPanel, Message};
+use crate::agent::review::{self, ReviewItem};
+use crate::agent::{AgentAction, Role, actions};
+
+/// What is left to write of an answer.
+pub(super) enum Left {
+    /// Its review list's items to accept, a batch at a time.
+    Items(VecDeque<Vec<usize>>),
+    /// Its actions, carried out directly, by batch.
+    Actions(VecDeque<Vec<AgentAction>>),
+}
+
+/// A chat's answer being written a batch at a time.
+pub(super) struct Applying {
+    /// The chat's message whose changes these are.
+    pub(super) ix: usize,
+    pub(super) left: Left,
+    pub(super) done: usize,
+    pub(super) total: usize,
+}
+
+impl Applying {
+    /// "Applying 24 of 120…".
+    pub(super) fn label(&self) -> String {
+        format!("Applying {} of {}…", self.done, self.total)
+    }
+
+    /// The actions not written yet, when they were to be carried out directly.
+    fn unwritten(&self) -> usize {
+        match &self.left {
+            Left::Items(_) => 0,
+            Left::Actions(batches) => batches.iter().map(Vec::len).sum(),
+        }
+    }
+}
+
+/// The pending items of `items` in batches of what [`actions::batch`]
+/// lets through at once, in order: a batch ends where its actions would
+/// go over.
+pub(super) fn item_batches(items: &[ReviewItem], root: &std::path::Path) -> Vec<Vec<usize>> {
+    let mut out: Vec<Vec<usize>> = Vec::new();
+    let mut current: Vec<usize> = Vec::new();
+    let mut taken: Vec<AgentAction> = Vec::new();
+    for (ix, item) in items.iter().enumerate().filter(|(_, item)| item.is_pending()) {
+        let mut with = taken.clone();
+        with.extend(item.agent_actions(root));
+        let (_, later) = actions::batch(with.clone());
+        if !later.is_empty() && !current.is_empty() {
+            out.push(std::mem::take(&mut current));
+            with = item.agent_actions(root);
+        }
+        current.push(ix);
+        taken = with;
+    }
+    if !current.is_empty() {
+        out.push(current);
+    }
+    out
+}
+
+/// Returns once, letting the event loop draw and take input first.
+async fn yield_now() {
+    let mut yielded = false;
+    futures::future::poll_fn(|cx| match std::mem::replace(&mut yielded, true) {
+        true => Poll::Ready(()),
+        false => {
+            cx.waker().wake_by_ref();
+            Poll::Pending
+        }
+    })
+    .await
+}
+
+impl AgentPanel {
+    /// Writes what is `left` of message `ix` of chat `id` a batch at a
+    /// time, after `done` of `total`.
+    pub(super) fn start_applying(
+        &mut self,
+        id: &str,
+        ix: usize,
+        left: Left,
+        (done, total): (usize, usize),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(chat) = self.chat_mut(id) else { return };
+        chat.applying = Some(Applying { ix, left, done, total });
+        let id = id.to_string();
+        cx.spawn_in(window, async move |this, cx| {
+            loop {
+                yield_now().await;
+                let more = this.update_in(cx, |this, window, cx| this.apply_next(&id, window, cx));
+                if !more.unwrap_or(false) {
+                    break;
+                }
+            }
+        })
+        .detach();
+        cx.notify();
+    }
+
+    /// Writes the next batch of chat `id`'s answer; whether more is left.
+    fn apply_next(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let root = self.root.clone().unwrap_or_default();
+        let Some(chat) = self.chat_mut(id) else { return false };
+        let Some(applying) = chat.applying.as_mut() else { return false };
+        let ix = applying.ix;
+        let (actions, count) = match &mut applying.left {
+            Left::Items(batches) => {
+                let Some(batch) = batches.pop_front() else { return self.done_applying(id, cx) };
+                let chosen: HashSet<usize> = batch.iter().copied().collect();
+                let Some(message) = chat.messages.get_mut(ix) else { return self.done_applying(id, cx) };
+                let actions = review::decide(&mut message.review, &root, |i| chosen.contains(&i), false);
+                (actions, batch.len())
+            }
+            Left::Actions(batches) => {
+                let Some(batch) = batches.pop_front() else { return self.done_applying(id, cx) };
+                let count = batch.len();
+                (batch, count)
+            }
+        };
+        let result = self.workspace.update(cx, |workspace, cx| workspace.apply_agent_batch(actions, false, window, cx));
+        let Some(chat) = self.chat_mut(id) else { return false };
+        match result {
+            Ok(Ok(applied)) => {
+                if let Some(message) = chat.messages.get_mut(ix) {
+                    message.applied.extend(applied);
+                    message.undone = false;
+                }
+            }
+            Ok(Err(err)) => chat.messages.push(Message::new(Role::Error, format!("Couldn't apply that: {err}"))),
+            Err(_) => {}
+        }
+        if let Some(applying) = chat.applying.as_mut() {
+            applying.done += count;
+        }
+        let left = chat.applying.as_ref().is_some_and(|applying| match &applying.left {
+            Left::Items(batches) => !batches.is_empty(),
+            Left::Actions(batches) => !batches.is_empty(),
+        });
+        if !left {
+            return self.done_applying(id, cx);
+        }
+        cx.notify();
+        true
+    }
+
+    /// Chat `id`'s answer is written: saves the chat, and puts it back to
+    /// its file if it isn't shown and waits for nothing else.
+    fn done_applying(&mut self, id: &str, cx: &mut Context<Self>) -> bool {
+        let root = self.root.clone();
+        if let Some(chat) = self.chat_mut(id) {
+            chat.applying = None;
+            super::chats::save(root.as_deref(), chat);
+        }
+        self.background.retain(|chat| !chat.is(id) || chat.busy());
+        cx.notify();
+        false
+    }
+
+    /// The batches still to write of every chat's answers are dropped (the
+    /// set is switched): review items stay pending; actions to carry out
+    /// directly say how many weren't written.
+    pub(super) fn drop_applying(&mut self) {
+        let root = self.root.clone();
+        for chat in std::iter::once(&mut self.chat).chain(&mut self.background) {
+            let Some(applying) = chat.applying.take() else { continue };
+            let unwritten = applying.unwritten();
+            if unwritten > 0 {
+                let note = format!("{unwritten} of the answer's changes weren't written: the set was switched.");
+                chat.messages.push(Message::new(Role::Error, note));
+                super::chats::save(root.as_deref(), chat);
+            }
+        }
+    }
+
+    /// What the review list of message `ix` of the shown chat says while
+    /// it is written.
+    pub(super) fn applying_label(&self, ix: usize) -> Option<String> {
+        self.chat.applying.as_ref().filter(|applying| applying.ix == ix).map(Applying::label)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::item_batches;
+    use crate::agent::actions::BATCH_WRITES;
+    use crate::agent::review::{ReviewAction, ReviewItem, ReviewKind, ReviewStatus};
+
+    fn item(name: &str, status: ReviewStatus) -> ReviewItem {
+        ReviewItem {
+            kind: ReviewKind::Create,
+            title: name.into(),
+            file: String::new(),
+            changes: Vec::new(),
+            art: 0,
+            actions: vec![ReviewAction::Create { toml: format!("name = \"{name}\"\n") }],
+            status,
+        }
+    }
+
+    #[test]
+    fn pending_items_go_in_batches_of_what_one_batch_writes() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut items: Vec<ReviewItem> =
+            (0..BATCH_WRITES * 2 + 3).map(|i| item(&format!("Card {i}"), ReviewStatus::Pending)).collect();
+        items[0].status = ReviewStatus::Rejected;
+        items[5].status = ReviewStatus::Accepted;
+        let batches = item_batches(&items, dir.path());
+        assert_eq!(batches.iter().map(Vec::len).collect::<Vec<_>>(), [BATCH_WRITES, BATCH_WRITES, 1]);
+        assert_eq!(batches[0][0], 1, "decided items are left out");
+        assert!(!batches.concat().contains(&5));
+        assert!(item_batches(&items[..1], dir.path()).is_empty());
+    }
+}
