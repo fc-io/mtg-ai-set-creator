@@ -10,6 +10,12 @@
 //! A style file's tab shows its Preview with the same view on that one
 //! style ([`ArtStylesView::for_file`]): just the detail, following the
 //! editor's text rather than the folder.
+//!
+//! Both follow the workspace's art batch ([`ArtStylesView::watch`]): while
+//! one draws in the style shown, "Draw all art in this style…" is a
+//! spinner and Cancel, and a strip under the style's name shows the batch
+//! ([`crate::art_progress`], as the set page does); a batch in another
+//! style, or the cards without art, shows there too, labelled.
 
 mod render;
 
@@ -31,6 +37,8 @@ pub enum ArtStylesEvent {
     DrawTest(String),
     /// Asks to draw every card's art in this style, as new versions.
     DrawAll(String),
+    /// Cancel, Retry failed, Details or ✕ on the art batch's strip.
+    Progress(crate::set_overview::ProgressAction),
     /// Copies the built-in styles into the set (never over a file).
     CopyDefaults,
     /// Asks the agent for a new style from the lore.
@@ -57,6 +65,9 @@ pub struct ArtStylesView {
     /// A style file's Preview: the one style its tab gives
     /// ([`Self::set_entry`]), no list.
     single: bool,
+    /// The workspace, whose art batch the view shows.
+    workspace: Option<WeakEntity<crate::workspace::Workspace>>,
+    _watch: Option<Subscription>,
 }
 
 impl ArtStylesView {
@@ -72,6 +83,8 @@ impl ArtStylesView {
             message: None,
             scroll: ScrollHandle::new(),
             single: false,
+            workspace: None,
+            _watch: None,
         };
         view.reload();
         view.selected = view.default_id().unwrap_or(art_styles::DEFAULT_ID).to_string();
@@ -91,7 +104,28 @@ impl ArtStylesView {
             message: None,
             scroll: ScrollHandle::new(),
             single: true,
+            workspace: None,
+            _watch: None,
         }
+    }
+
+    /// Follows `workspace`'s art batch: redraws as it moves on.
+    pub fn watch(&mut self, workspace: &Entity<crate::workspace::Workspace>, cx: &mut Context<Self>) {
+        self.workspace = Some(workspace.downgrade());
+        self._watch = Some(cx.observe(workspace, |_, _, cx| cx.notify()));
+    }
+
+    /// The strip's title over the style shown, and whether its "Draw all
+    /// art in this style…" is a spinner.
+    #[cfg(test)]
+    pub fn shown_progress(&self, cx: &App) -> Option<(String, bool)> {
+        let art = self.art_progress(cx)?;
+        Some((art.title(Some(&self.selected)), art.draws_in(&self.selected)))
+    }
+
+    /// The workspace's art batch, running or finished and not dismissed.
+    fn art_progress(&self, cx: &App) -> Option<crate::art_progress::ArtProgress> {
+        self.workspace.as_ref()?.upgrade()?.read(cx).art_progress()
     }
 
     /// Shows `entry` (the style file's text as last parsed) and the set's

@@ -28,6 +28,7 @@ mod app_icon;
 mod archive_view;
 mod art;
 mod art_cli;
+mod art_progress;
 mod art_styles_view;
 mod card_image;
 mod card_tab;

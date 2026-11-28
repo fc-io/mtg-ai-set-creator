@@ -72,8 +72,9 @@ pub struct Running {
     /// The cards left out for having no `art_prompt`.
     pub skipped: Vec<String>,
     pub panel_open: bool,
-    /// A style batch's style ([`Confirm::style`]).
+    /// A style batch's style ([`Confirm::style`]) and its name.
     pub style: Option<String>,
+    style_name: String,
     _agent_watch: Option<Subscription>,
 }
 
@@ -144,6 +145,9 @@ impl Workspace {
             cx.notify();
             return;
         }
+        let style_name = confirm.style.as_deref().map_or_else(String::new, |id| {
+            card::art_styles::find(&self.root(cx), id).map_or_else(|| id.to_string(), |entry| entry.label().to_string())
+        });
         let mut run = Running {
             batch: Batch::new(items, confirm.parallel),
             jobs: HashMap::new(),
@@ -151,6 +155,7 @@ impl Workspace {
             skipped: skipped.into_iter().map(|item| item.name).collect(),
             panel_open: false,
             style: confirm.style.clone(),
+            style_name,
             _agent_watch: None,
         };
         if ask_agent {
@@ -289,10 +294,12 @@ impl Workspace {
         }
     }
 
-    /// The batch and whether it waits for the agent's art prompts, for the
-    /// set page; the status bar and the panel draw the same batch.
-    pub fn batch_progress(&self) -> Option<(&Batch, bool)> {
-        self.batch.run.as_ref().map(|run| (&run.batch, run.waiting_for_agent))
+    /// The batch as the progress strips draw it (the set page's, the Art
+    /// Styles page's), however it was started.
+    pub fn art_progress(&self) -> Option<crate::art_progress::ArtProgress> {
+        let run = self.batch.run.as_ref()?;
+        let style = run.style.clone().map(|id| (id, run.style_name.clone()));
+        Some(crate::art_progress::ArtProgress::new(&run.batch, run.waiting_for_agent, style))
     }
 
     /// The art jobs the batch is running.

@@ -119,6 +119,18 @@ shown or printed art changes, so afterwards you choose card by card in
 the sidebar's Art versions. Progress, Cancel all and Retry failed are the
 batch's.
 
+While it draws, the style's page (and its file's Preview) shows how far
+it is, as the set page does: **Draw all art in this style…** turns into a
+pulsing dot, "Drawing…" and **Cancel**, and a strip under the style's name
+reads "Drawing art in Watercolour 3/12 · Counterspell…" over a filling
+bar and a tick per card (waiting, drawing, done, failed, cancelled), the
+failed count with **Retry failed**, **Cancel all** and **Details** (the
+batch's panel); ✕ hides it once it has ended. It reads the workspace's
+batch, so it shows however the batch was started (the menu, the palette,
+the set page, the page itself) and survives switching tabs. Another
+style's batch shows there too, marked "(another style)", and so does Art
+for cards without art; the button stays as it is for those.
+
 ## Reference images
 
 Put images in `art styles/references/` and list them in `references`.

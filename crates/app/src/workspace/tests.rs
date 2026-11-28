@@ -247,6 +247,58 @@ fn a_style_file_previews_the_style_and_other_toml_has_no_preview(cx: &mut TestAp
 }
 
 #[gpui_kit::test]
+fn the_art_styles_page_shows_the_art_batch_however_it_was_started(cx: &mut TestAppContext) {
+    use crate::art_styles_view::ArtStylesEvent;
+    use crate::set_overview::ProgressAction;
+    let (workspace, cx, _dir) = workspace(&["alpha", "beta", "gamma"], cx);
+    workspace.update(cx, |this, _| this.art_backend = Arc::new(NoArt));
+    workspace.update_in(cx, |this, window, cx| this.open_art_styles(window, cx));
+    let view = workspace
+        .read_with(cx, |this, _| {
+            this.all_items().find_map(|tab| match tab {
+                TabItem::ArtStyles(view) => Some(view.clone()),
+                _ => None,
+            })
+        })
+        .expect("the Art Styles tab");
+    let shown = |cx: &mut VisualTestContext| view.read_with(cx, |view, cx| view.shown_progress(cx));
+    assert_eq!(shown(cx), None);
+    // Drawing in the style shown (asked from anywhere, as the menu does).
+    let draw = |style: &str, workspace: &Entity<Workspace>, cx: &mut VisualTestContext| {
+        workspace.update_in(cx, |this, window, cx| {
+            this.run_art_styles_event(&ArtStylesEvent::DrawAll(style.into()), None, window, cx);
+            this.start_missing_art(window, cx);
+        });
+        cx.run_until_parked();
+    };
+    draw("classic-painterly", &workspace, cx);
+    assert_eq!(shown(cx), Some(("Drawing art in Classic MTG painterly".into(), true)));
+    let progress = workspace.read_with(cx, |this, _| this.art_progress()).unwrap();
+    assert_eq!((progress.line.as_str(), progress.ticks.len()), ("1/3 · alpha…", 3));
+    // Cancel all from the page: the strip stays, the button is itself again.
+    workspace.update_in(cx, |this, window, cx| {
+        this.run_art_styles_event(&ArtStylesEvent::Progress(ProgressAction::CancelArt), None, window, cx)
+    });
+    assert_eq!(shown(cx), Some(("Drawing art in Classic MTG painterly".into(), false)));
+    workspace.update_in(cx, |this, window, cx| {
+        this.run_art_styles_event(&ArtStylesEvent::Progress(ProgressAction::DismissArt), None, window, cx)
+    });
+    assert_eq!(shown(cx), None);
+    // Another style's batch shows, labelled; so does the cards without art.
+    draw("watercolour", &workspace, cx);
+    let (title, drawing) = shown(cx).unwrap();
+    assert!(title.ends_with("(another style)"), "{title}");
+    assert!(!drawing);
+    workspace.update(cx, |this, cx| {
+        this.cancel_batch(cx);
+        this.dismiss_batch(cx);
+        this.open_missing_art(cx);
+    });
+    workspace.update_in(cx, |this, window, cx| this.start_missing_art(window, cx));
+    assert_eq!(shown(cx), Some(("Art for cards without art".into(), false)));
+}
+
+#[gpui_kit::test]
 fn accepting_several_cards_opens_the_first_and_draws_placeholders_in_the_background(cx: &mut TestAppContext) {
     let (workspace, cx, _dir) = workspace(&["alpha"], cx);
     workspace.update(cx, |this, _| this.art_backend = Arc::new(NoArt));

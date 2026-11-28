@@ -171,12 +171,13 @@ impl Batch {
 }
 
 impl Batch {
-    /// For the set page's progress strip: "Drawing art 3/12 ·
-    /// Counterspell…" while running, then the status bar's summary.
-    pub fn progress_line(&self) -> String {
-        match self.status_line().strip_prefix("Art ") {
-            Some(running) => format!("Drawing art {running}"),
-            None => self.status_line(),
+    /// For the progress strips (`crate::art_progress`): "3/12 ·
+    /// Counterspell…" while running, then "11 done, 1 failed".
+    pub fn count_line(&self) -> String {
+        let line = self.status_line();
+        match line.strip_prefix("Art: ").or_else(|| line.strip_prefix("Art ")) {
+            Some(rest) => rest.to_string(),
+            None => line,
         }
     }
 

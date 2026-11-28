@@ -8,6 +8,8 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::{ArtStylesEvent, ArtStylesView};
+use crate::art_progress;
+use crate::set_overview::ProgressAction;
 use crate::theme;
 
 /// The built-ins before this index are general styles, the rest after
@@ -146,6 +148,13 @@ impl ArtStylesView {
                     )
             })
             .collect();
+        let progress = self.art_progress(cx);
+        let drawing = progress.as_ref().is_some_and(|art| art.draws_in(&id));
+        let strip = progress.map(|art| {
+            let title = art.title(Some(&id));
+            let on = |action, cx: &mut Context<Self>| cx.emit(ArtStylesEvent::Progress(action));
+            art_progress::strip(cx).child(art_progress::art_rows(&art, title, true, on, cx))
+        });
         let (test_id, all_id, edit_id, copy_id, reset_id, default_id) =
             (id.clone(), id.clone(), id.clone(), id.clone(), id.clone(), id);
         div()
@@ -165,6 +174,7 @@ impl ArtStylesView {
                             .child(format!("art styles/{}.toml · {origin}", entry.id)),
                     ),
             )
+            .children(strip)
             .when_some(entry.error.clone(), |el, error| {
                 el.child(
                     div()
@@ -219,10 +229,14 @@ impl ArtStylesView {
                             .child("Open a card to draw a test image")
                             .into_any_element(),
                     })
-                    .child(
-                        self.button("style-draw-all", "Draw all art in this style…", false, cx)
+                    .child(match drawing {
+                        true => art_progress::running_button("style-draw-all", "Drawing…", "Cancel", cx).on_click(
+                            cx.listener(|_, _, _, cx| cx.emit(ArtStylesEvent::Progress(ProgressAction::CancelArt))),
+                        ),
+                        false => self
+                            .button("style-draw-all", "Draw all art in this style…", false, cx)
                             .on_click(cx.listener(move |_, _, _, cx| cx.emit(ArtStylesEvent::DrawAll(all_id.clone())))),
-                    ),
+                    }),
             )
             .when_some(self.message.clone(), |el, message| {
                 el.child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_muted).child(message))

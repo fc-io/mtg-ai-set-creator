@@ -35,6 +35,8 @@ impl Workspace {
         let card = self.style_card(cx);
         let takes = self.art_backend.takes_references();
         let view = cx.new(|_| ArtStylesView::new(&root, card, takes));
+        let workspace = cx.entity();
+        view.update(cx, |view, cx| view.watch(&workspace, cx));
         self._subscriptions.push(cx.subscribe_in(&view, window, |this, view, event: &ArtStylesEvent, window, cx| {
             let card = this.style_card(cx).or_else(|| view.read(cx).card());
             this.run_art_styles_event(event, card, window, cx);
@@ -55,6 +57,7 @@ impl Workspace {
             ArtStylesEvent::Open(path) => self.open_path(path.clone(), window, cx),
             ArtStylesEvent::CopyDefaults => self.copy_default_art_styles(cx),
             ArtStylesEvent::DrawAll(style) => self.open_style_batch(Some(style.clone()), cx),
+            ArtStylesEvent::Progress(action) => self.progress_action(*action, window, cx),
             ArtStylesEvent::WriteFromLore => self.write_art_style_from_lore(window, cx),
             ArtStylesEvent::DrawTest(style) => self.draw_style_test(card, style, window, cx),
         }

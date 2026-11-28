@@ -243,7 +243,9 @@ every subcommand in [cli.md](cli.md).
   duplicates and resets them, draws a test image; a style's file opens
   on a Preview of the style that follows its TOML; Set ▸ Draw All Art in
   a Style… draws a new version of every card's art in one, never
-  replacing the art shown; the agent can write one from the lore.
+  replacing the art shown, with the set page's progress on the style's
+  page and Preview too (its button a spinner and Cancel, a strip under the
+  style's name); the agent can write one from the lore.
 - **Generate Art for Cards Without Art…** (Set menu, set overview,
   command palette) draws one image for every card or face with no real
   art, after a confirmation with the count, backend, estimate and
@@ -272,7 +274,8 @@ every subcommand in [cli.md](cli.md).
   agent for 5 cards… (0:12)" with a sliding bar (and the characters the
   answer has streamed so far), then "5 cards ready to review" with **Open
   agent panel →** (its chat and review list), or the error. The art:
-  "Drawing art 3/12 · Counterspell…" with a filling bar and a tick per
+  "Art for cards without art" (or "Drawing art in Watercolour" for a
+  style batch), a filling bar, "3/12 · Counterspell…" and a tick per
   card (waiting, drawing, done, failed, cancelled), the failed count with
   **Retry failed**, **Cancel all** and **Details** (the batch's panel).
   The strip reads the same state as the status bar and the agent panel,

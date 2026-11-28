@@ -1,7 +1,8 @@
 //! An art style file's Preview: the Art Styles page's view of that one
 //! style ([`ArtStylesView::for_file`]), following the editor's text as it
 //! parses; while it doesn't, the error shows above the last style that
-//! did. Its buttons go to the workspace as [`CardCommand::ArtStyle`].
+//! did. Its buttons go to the workspace as [`CardCommand::ArtStyle`], and
+//! it shows the workspace's art batch as the Art Styles page does.
 
 use std::path::PathBuf;
 
@@ -35,6 +36,9 @@ impl CardTab {
             view.update(cx, |view, cx| {
                 view.set_card(self.style_card.clone(), cx);
                 view.set_takes_references(self.takes_references);
+                if let Some(workspace) = self.workspace.as_ref().and_then(WeakEntity::upgrade) {
+                    view.watch(&workspace, cx);
+                }
             });
             self._subscriptions.push(
                 cx.subscribe(&view, |_, _, event: &ArtStylesEvent, cx| cx.emit(CardCommand::ArtStyle(event.clone()))),
@@ -55,6 +59,11 @@ impl CardTab {
             view.update(cx, |view, cx| view.set_card(self.style_card.clone(), cx));
         }
         cx.notify();
+    }
+
+    /// The workspace whose art batch the Preview shows.
+    pub fn set_workspace(&mut self, workspace: WeakEntity<crate::workspace::Workspace>) {
+        self.workspace = Some(workspace);
     }
 
     /// The style as the file's text last parsed.

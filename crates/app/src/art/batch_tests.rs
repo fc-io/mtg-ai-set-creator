@@ -123,16 +123,16 @@ fn the_set_page_strip_says_how_far_the_batch_is() {
     let mut batch = Batch::new(missing(&["A", "B", "C", "D"]), 1);
     assert_eq!(batch.fraction(), 0.);
     assert_eq!(batch.start_next(), Some(0));
-    assert_eq!(batch.progress_line(), "Drawing art 1/4 · A…");
+    assert_eq!(batch.count_line(), "1/4 · A…");
     batch.finish(0, Ok("art/a.png".into()));
     assert_eq!(batch.start_next(), Some(1));
     batch.finish(1, Err("refused".into()));
     assert_eq!(batch.start_next(), Some(2));
-    assert_eq!(batch.progress_line(), "Drawing art 3/4 · C…");
+    assert_eq!(batch.count_line(), "3/4 · C…");
     assert_eq!(batch.fraction(), 0.5);
     batch.cancel_all();
     assert_eq!(batch.fraction(), 1.);
-    assert_eq!(batch.progress_line(), "Art: 1 done, 1 failed, 2 cancelled");
+    assert_eq!(batch.count_line(), "1 done, 1 failed, 2 cancelled");
     assert_eq!(batch.retry_failed(), 3);
     assert_eq!(batch.fraction(), 0.25);
 }

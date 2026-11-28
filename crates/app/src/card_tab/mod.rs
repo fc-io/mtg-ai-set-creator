@@ -165,6 +165,8 @@ pub struct CardTab {
     style_card: Option<PathBuf>,
     /// Whether the art backend is shown a style's reference images.
     takes_references: bool,
+    /// The workspace, whose art batch the style's Preview shows.
+    workspace: Option<WeakEntity<crate::workspace::Workspace>>,
     /// The file's text as last read or written.
     disk_text: String,
     /// The file was deleted outside the app: the tab keeps its text but
@@ -243,6 +245,7 @@ impl CardTab {
             style_view: None,
             style_card: None,
             takes_references: true,
+            workspace: None,
             disk_text: text.clone(),
             deleted: false,
             save: SaveState::Saved,

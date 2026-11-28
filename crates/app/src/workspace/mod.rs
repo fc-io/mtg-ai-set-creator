@@ -594,7 +594,11 @@ impl Workspace {
         if let TabItem::Card(tab) = &item {
             self.watch_card_tab(tab, window, cx);
             let takes = self.art_backend.takes_references();
-            tab.update(cx, |tab, cx| tab.set_takes_references(takes, cx));
+            let workspace = cx.entity().downgrade();
+            tab.update(cx, |tab, cx| {
+                tab.set_takes_references(takes, cx);
+                tab.set_workspace(workspace);
+            });
         }
         Some(item)
     }
