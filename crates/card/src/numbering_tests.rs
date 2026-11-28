@@ -38,6 +38,11 @@ fn sections_follow_the_frame_colour() {
     let mut gold = card("Gold", "{3}", "Artifact");
     gold.color = Some("gold".into());
     assert_eq!(Section::of(&gold), Section::Multicolor);
+    // A coloured artifact frame goes with its colours.
+    gold.color = Some("artifact, blue".into());
+    assert_eq!(Section::of(&gold), Section::Blue);
+    gold.color = Some("artifact, blue, red".into());
+    assert_eq!(Section::of(&gold), Section::Multicolor);
     let mut basic = card("Plains", "", "Basic Land — Plains");
     basic.color = Some("white".into());
     assert_eq!(Section::of(&basic), Section::BasicLand);

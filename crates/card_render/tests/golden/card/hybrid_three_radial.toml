@@ -1,0 +1,6 @@
+name = "Bant Circle"
+mana_cost = "{G/W}{W/U}{G/U}"
+color = "green, white, blue, radial"
+type_line = "Enchantment"
+rarity = "rare"
+rules_text = "Creatures you control get +1/+1."

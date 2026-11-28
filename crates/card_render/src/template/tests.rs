@@ -28,7 +28,13 @@ fn the_default_has_every_file_its_manifest_names() {
     for name in crate::template::OTHER_LAYOUTS {
         assert_eq!(template.layout_named(name).name, name);
     }
-    for rel in [&manifest.loyalty.plus, &manifest.loyalty.minus, &manifest.loyalty.zero, &manifest.frames.split_mask] {
+    for rel in [
+        &manifest.loyalty.plus,
+        &manifest.loyalty.minus,
+        &manifest.loyalty.zero,
+        &manifest.frames.split_mask,
+        &manifest.frames.vertical_mask,
+    ] {
         assert!(template.image(rel).is_some(), "{rel}");
     }
     for face in [&manifest.text.title, &manifest.text.rules, &manifest.text.collector] {

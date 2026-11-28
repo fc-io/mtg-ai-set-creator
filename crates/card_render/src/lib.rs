@@ -19,6 +19,7 @@
 
 mod art;
 pub mod bake;
+mod blend;
 mod cache;
 mod canvas;
 mod class;

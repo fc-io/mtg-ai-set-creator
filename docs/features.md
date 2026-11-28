@@ -139,8 +139,11 @@ every subcommand in [cli.md](cli.md).
 
 - Every card is drawn as one finished image of a printed M15-style card by
   `crates/card_render`: our own marble frames per colour, gold and
-  two-colour hybrid frames (also picked by `color`: `blue, red`, `blue,
-  red, multicolor`), tinted land frames, mana symbols, the set
+  hybrid frames of up to five colours blended left to right, top to
+  bottom, round the card or overlaid, coloured artifact frames (picked by
+  `color`: `blue, red`, `blue, red, multicolor`, `green, white, blue,
+  vertical`, `artifact, blue`; [templates.md](templates.md#colours-lands-and-artifacts)),
+  tinted land frames, mana symbols, the set
   symbol in the rarity's colours (with outline lines inside it, as MSE
   symbols have), italics in rules text (`<i>Landfall</i>`), the set's
   keywords' reminder text, the legendary crown, P/T box,

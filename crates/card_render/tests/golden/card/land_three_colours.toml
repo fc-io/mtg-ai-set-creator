@@ -1,0 +1,5 @@
+name = "Jungle Shrine"
+color = "land, red, green, white"
+type_line = "Land"
+rarity = "uncommon"
+rules_text = "Jungle Shrine enters tapped.\n{T}: Add {R}, {G}, or {W}."

@@ -129,6 +129,14 @@ pub struct NightSpec {
 #[derive(Clone, Debug, Deserialize)]
 pub struct Frames {
     pub split_mask: String,
+    /// Two colours one above the other (`vertical`); without it they meet
+    /// across the middle fifth.
+    #[serde(default = "vertical_mask")]
+    pub vertical_mask: String,
+}
+
+fn vertical_mask() -> String {
+    "masks/vertical.png".into()
 }
 
 /// When a layer is drawn.
@@ -181,6 +189,17 @@ pub struct LayerSpec {
     /// How strongly a land's colour shows over the land frame.
     #[serde(default)]
     pub land_tint: f32,
+    /// On a coloured artifact, drawn from the artifact frame with the
+    /// colours in its pinline. Left out: the `frame` and `window` layers.
+    #[serde(default)]
+    pub trim: Option<bool>,
+}
+
+impl LayerSpec {
+    /// Whether a coloured artifact draws this layer as artifact trim.
+    pub fn is_trim(&self) -> bool {
+        self.trim.unwrap_or(matches!(self.name.as_str(), "frame" | "window"))
+    }
 }
 
 #[derive(Clone, Debug, Deserialize)]

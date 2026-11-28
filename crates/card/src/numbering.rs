@@ -76,9 +76,15 @@ impl Section {
         if land && types.contains("basic") {
             return Section::BasicLand;
         }
-        if let Some((crate::frame_color::FrameColor { frame, .. }, _)) =
+        if let Some((crate::frame_color::FrameColor { frame, colors, .. }, _)) =
             card.color.as_deref().and_then(crate::frame_color::FrameColor::parse_lenient)
         {
+            // A coloured artifact goes with its colours.
+            let frame = match colors.as_slice() {
+                [one] if frame == Frame::Artifact => crate::frame_color::frame_of(*one),
+                [_, _, ..] if frame == Frame::Artifact => Frame::Multicolor,
+                _ => frame,
+            };
             return match frame {
                 Frame::White => Section::White,
                 Frame::Blue => Section::Blue,

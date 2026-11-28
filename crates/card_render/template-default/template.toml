@@ -38,6 +38,10 @@ aftermath_turned = "layouts/aftermath_turned.toml"
 # {frame} layer in both colours through it; gold cards draw their
 # colours' pinlines through it.
 split_mask = "masks/split.png"
+# The same for two colours one above the other (`vertical`): transparent
+# where the top colour shows. More colours, and `radial`, blend in bands
+# drawn at Magic Set Editor's places (docs/templates.md).
+vertical_mask = "masks/vertical.png"
 
 # The layers, bottom to top. In `file`, {frame} is the card's frame key
 # (w u b r g gold colorless artifact land) and {border} its border
@@ -52,13 +56,16 @@ split_mask = "masks/split.png"
 # double-faced card's hint strip), text (the card has rules text, or its
 # layout keeps the text box without: all but tokens). `pinline_mask` is where
 # the pinline is in the image, for two-colour pinlines; `land_tint` how
-# strongly a land's colour shows over the land frame.
+# strongly a land's colour shows over the land frame; `trim = true` that a
+# coloured artifact draws the layer from the artifact frame, its colours
+# only in the pinline (unset: the frame and window layers).
 [[layers]]
 name = "frame"
 file = "frames/{frame}/frame.png"
 # Nine-sliced only on a layout of another shape (a battle).
 slice = [60, 60, 60, 90]
 land_tint = 0.65
+trim = true
 
 [[layers]]
 name = "border"
@@ -80,6 +87,7 @@ slice = [24, 24, 24, 24]
 when = "bordered"
 pinline_mask = "masks/pinline/window.png"
 land_tint = 0.65
+trim = true
 
 [[layers]]
 name = "crown"

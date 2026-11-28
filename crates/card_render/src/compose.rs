@@ -1,15 +1,17 @@
 //! The frame from the template's layers, bottom to top: each layer's
-//! image placed on its layout box, in the card's look (`look.rs`). Two
-//! colours blend through the template's masks: a gold frame's pinlines
-//! through each layer's `pinline_mask` and the split mask, a hybrid
-//! frame's every layer through the split mask; a land's colour shows over
-//! the land frame at the layer's `land_tint`.
+//! image placed on its layout box, in the card's look (`look.rs`). A
+//! card's colours blend (`blend.rs`): a hybrid frame's every layer, a
+//! gold frame's pinlines (through each layer's `pinline_mask`), a
+//! coloured artifact's plates and its trim layers' pinlines; a land's
+//! colour shows over the land frame at the layer's `land_tint`.
 
 use std::sync::Arc;
 
+use card::frame_color::Blend;
 use card::{Border, Card};
 use resvg::tiny_skia::{Pixmap, PixmapPaint, Transform};
 
+use crate::blend::{self, Masks};
 use crate::canvas::Canvas;
 use crate::layout::{Box2, Layout};
 use crate::look::{Look, Scheme};
@@ -87,10 +89,16 @@ impl<'a> Ctx<'a> {
         placed
     }
 
-    /// The split mask over the whole card.
-    fn split(&self) -> Option<Placed> {
+    /// The whole-card masks two colours blend through.
+    fn masks(&self) -> Masks {
         let card = Box2 { x: 0., y: 0., w: self.layout.width as f32, h: self.layout.height as f32 };
-        self.template.place(&self.template.manifest.frames.split_mask, card, [0.; 4], self.s)
+        let frames = &self.template.manifest.frames;
+        let mask = |rel: &str| self.template.place(rel, card, [0.; 4], self.s);
+        Masks {
+            split: mask(&frames.split_mask),
+            vertical: mask(&frames.vertical_mask),
+            size: ((card.w * self.s).round(), (card.h * self.s).round()),
+        }
     }
 
     /// Draws one image layer, darkened on a night side.
@@ -130,35 +138,36 @@ impl<'a> Ctx<'a> {
         }
         let of = |key: &str| file.replace("{frame}", key);
         let pinline = || layer.pinline_mask.as_deref().and_then(|mask| self.place(layer, mask));
-        match self.scheme {
-            Scheme::One(look) => {
-                if let Some(placed) = self.look(layer, &file, look) {
-                    blit(canvas, &placed, 1.);
-                }
+        let scheme = &self.scheme;
+        // A coloured artifact's trim, or gold (or plain land) plates: that
+        // frame's image with the colours only in its pinline.
+        let under = scheme.trim.filter(|_| layer.is_trim()).or(scheme.plates);
+        let Some(under) = under else {
+            if let Some(placed) = self.colors(layer, &file) {
+                blit(canvas, &placed, 1.);
             }
-            Scheme::Gold { left, right } => {
-                if let Some(placed) = self.place(layer, &of("gold")) {
-                    blit(canvas, &placed, 1.);
-                }
-                // The pinline: the left colour's, then the right's
-                // fading in across the middle.
-                if let Some(mask) = pinline() {
-                    let split = self.split();
-                    if let Some(placed) = self.place(layer, &of(left)) {
-                        blit(canvas, &masked(&placed, Some(&mask), None), 1.);
-                    }
-                    if let Some(placed) = self.place(layer, &of(right)) {
-                        blit(canvas, &masked(&placed, Some(&mask), split.as_ref()), 1.);
-                    }
-                }
-            }
-            Scheme::Split { left, right } => {
-                if let Some(placed) = self.look(layer, &file, left) {
-                    blit(canvas, &placed, 1.);
-                }
-                if let (Some(placed), Some(split)) = (self.look(layer, &file, right), self.split()) {
-                    blit(canvas, &masked(&placed, None, Some(&split)), 1.);
-                }
+            return;
+        };
+        if let Some(placed) = self.place(layer, &of(under)) {
+            blit(canvas, &placed, 1.);
+        }
+        if let (Some(mask), Some(colors)) = (pinline(), self.colors(layer, &file)) {
+            blit(canvas, &masked(&colors, &mask), 1.);
+        }
+    }
+
+    /// `file`'s image in the scheme's looks, blended.
+    fn colors(&self, layer: &LayerSpec, file: &str) -> Option<Placed> {
+        let looks = &self.scheme.looks;
+        let images: Vec<Placed> = looks.iter().filter_map(|look| self.look(layer, file, *look)).collect();
+        match images.as_slice() {
+            [] => None,
+            [one] => Some(one.clone()),
+            [a, b] if self.scheme.blend == Blend::Overlay => Some(blend::overlay(a, b)),
+            _ => {
+                let masks = self.masks();
+                let tree = blend::tree(self.scheme.blend, images.len(), &masks);
+                Some(blend::mix_images(&images, &tree, masks.size))
             }
         }
     }
@@ -180,7 +189,7 @@ impl<'a> Ctx<'a> {
                     draw(&mut pix, &over.pix, dx, dy, layer.land_tint);
                 }
                 if let Some(mask) = layer.pinline_mask.as_deref().and_then(|m| self.place(layer, m)) {
-                    draw(&mut pix, &masked(&over, Some(&mask), None).pix, dx, dy, 1.);
+                    draw(&mut pix, &masked(&over, &mask).pix, dx, dy, 1.);
                 }
                 Some(Placed { pix: Arc::new(pix), ..land })
             }
@@ -207,28 +216,15 @@ pub(crate) fn blit(canvas: &mut Canvas, placed: &Placed, opacity: f32) {
     draw(&mut canvas.pix, &placed.pix, placed.x, placed.y, opacity);
 }
 
-/// `placed` with its alpha multiplied by `mask`'s and `split`'s (both
-/// placed on the card too).
-fn masked(placed: &Placed, mask: Option<&Placed>, split: Option<&Placed>) -> Placed {
+/// `placed` with its alpha multiplied by `mask`'s (placed on the card
+/// too).
+fn masked(placed: &Placed, mask: &Placed) -> Placed {
     let mut pix = (*placed.pix).clone();
     let (w, h) = (pix.width() as i32, pix.height() as i32);
-    let alpha_at = |m: &Placed, x: i32, y: i32| -> u32 {
-        let (mx, my) = (placed.x + x - m.x, placed.y + y - m.y);
-        if mx < 0 || my < 0 || mx >= m.pix.width() as i32 || my >= m.pix.height() as i32 {
-            return 0;
-        }
-        m.pix.data()[((my * m.pix.width() as i32 + mx) * 4 + 3) as usize] as u32
-    };
     let data = pix.data_mut();
     for y in 0..h {
         for x in 0..w {
-            let mut k = 255u32;
-            if let Some(m) = mask {
-                k = k * alpha_at(m, x, y) / 255;
-            }
-            if let Some(m) = split {
-                k = k * alpha_at(m, x, y) / 255;
-            }
+            let k = blend::alpha_at(mask, placed.x + x, placed.y + y);
             if k == 255 {
                 continue;
             }

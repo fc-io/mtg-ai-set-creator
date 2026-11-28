@@ -139,6 +139,13 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
         &gradient_alpha((744. * 0.4, 0.), (744. * 0.6, 0.), &[(0., 0xffffff, 0.), (1., 0xffffff, 1.)]),
     );
     out.mask(&manifest.frames.split_mask, &canvas.pix)?;
+    // And top to bottom, for `vertical`.
+    let mut canvas = Canvas::new(744, 1039, S);
+    canvas.fill(
+        &rounded(Box2 { x: 0., y: 0., w: 744., h: 1039. }, 0.),
+        &gradient_alpha((0., 1039. * 0.4), (0., 1039. * 0.6), &[(0., 0xffffff, 0.), (1., 0xffffff, 1.)]),
+    );
+    out.mask(&manifest.frames.vertical_mask, &canvas.pix)?;
 
     // Mana symbols, and bolder ones for small sizes.
     let dir_symbols = &manifest.symbols.dir;

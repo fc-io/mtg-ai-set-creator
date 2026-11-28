@@ -222,13 +222,16 @@ procedurally, it took 34 ms and 200 ms. `card-render <set-dir> <out-dir>
   Lands are tinted toward the colours they make (basic land types and
   the symbols after "Add"; "any color" is gold): the land frame with the
   colour's images over it at each layer's `land_tint`.
-- **Two colours** (`look::Scheme`): a two-colour card is gold with its
-  pinlines blended left → right between the colours (through each part's
-  `masks/pinline/<part>.png` and `masks/split.png`), in wheel order (WU,
-  UB, BR, RG, GW; WB, UR, BG, RW, GU); a card whose coloured symbols
-  are all hybrid, or a land making two colours, gets every frame layer in
-  each colour, the right one over the left through `masks/split.png`,
-  which fades across the middle fifth.
+- **Several colours** (`look::Scheme`, `blend.rs`): a two-colour card is
+  gold with its pinlines blended left → right between the colours
+  (through each part's `masks/pinline/<part>.png` and `masks/split.png`),
+  in wheel order (WU, UB, BR, RG, GW; WB, UR, BG, RW, GU); a card whose
+  coloured symbols are all hybrid, or a land making two colours, gets
+  every frame layer mixed from each colour's through `masks/split.png`,
+  which fades across the middle fifth. A card's `color` can ask for up to
+  five colours, blended `vertical`, `radial` or `overlay`, and for a
+  coloured artifact (artifact trim, coloured plates and pinlines), as
+  Magic Set Editor draws them ([templates.md](templates.md#colours-lands-and-artifacts)).
 - **Text** (`text.rs`): cosmic-text shaping with embedded fonts only, so
   output is the same on every machine. Rules text wraps and shrinks until
   it fits and keeps clear of the P/T box; short text is centred

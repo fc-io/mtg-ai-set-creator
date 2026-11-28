@@ -69,6 +69,7 @@ template/
 ├── borders/               black.png white.png silver.png: the border round the frame
 ├── masks/
 │   ├── split.png          the two-colour blend, left colour → right colour
+│   ├── vertical.png       the same, top colour → bottom colour
 │   └── pinline/<part>.png where each part's pinline is
 ├── symbols/               one SVG per mana symbol (w.svg, 2.svg, wu.svg, …)
 │   └── small/             bolder versions of the line-drawn ones, for small sizes
@@ -209,6 +210,7 @@ modal_dfc = "layouts/modal_dfc.toml"
 
 [frames]
 split_mask = "masks/split.png"
+vertical_mask = "masks/vertical.png"
 ```
 
 `version` is the manifest's format: 2 since the layouts of cards with more
@@ -269,31 +271,61 @@ Each layer has these fields:
   marks the pinline.
 - `land_tint`: how strongly (0 to 1) a land's colour shows over the land
   frame in this layer.
+- `trim = true`: on a coloured artifact, this layer is the artifact
+  frame's, with the colours only in its pinline (the default's `frame`
+  and `window`). Left out, the layers named `frame` and `window` are
+  trim.
 
-### Two colours, and lands
+### Colours, lands and artifacts
 
-How the layers' `{frame}` images combine depends on the card:
+How the layers' `{frame}` images combine depends on the card's colours
+(its `color`, else its mana cost and type line;
+[card-format.md](card-format.md)). They follow Magic Set Editor's M15
+frames, so an imported set looks as it did there.
 
 - **One colour**: the frame key's images.
-- **Gold** (two colours, not hybrid): `gold`'s images. On top of them goes
-  the left colour's image through the layer's `pinline_mask`, and then the
-  right colour's through the pinline mask and `split_mask`. The result is
-  gold plates with pinlines that run from one colour to the other, in the
-  order cards print them (WU, UB, BR, RG, GW; WB, UR, BG, RW, GU).
-- **Hybrid** (every coloured symbol is a hybrid of the two), and lands
-  that make two colours: every `{frame}` layer is drawn in the left
-  colour, and then in the right colour through `split_mask`.
-- A card's `color` can name the two colours and the kind itself
-  (`blue, red` hybrid, `blue, red, multicolor` gold, `land, green`;
-  [card-format.md](card-format.md)), in the order written.
+- **Gold** (two colours, not hybrid, or `multicolor` with colours):
+  `gold`'s images, with the colours blended over them through the
+  layer's `pinline_mask`: gold plates with pinlines that run from one
+  colour to the next, in the order cards print them (WU, UB, BR, RG, GW;
+  WB, UR, BG, RW, GU). Three colours from the mana cost are plain gold;
+  a `color` such as `white, blue, black, multicolor` gives three-colour
+  pinlines.
+- **Hybrid** (every coloured symbol is a hybrid of the two, or a `color`
+  of colours without `multicolor`), and lands that make two colours:
+  every `{frame}` layer mixed from the colours' own.
+- **Coloured artifacts** (`artifact, blue`): the `trim` layers (the
+  frame and the art window) are `artifact`'s with the colours in their
+  pinline, and the plates, text box and P/T box are the colours' (blended
+  if several; gold with `multicolor`), as on Kaladesh-era and later
+  coloured artifacts.
 - **Lands**: `land`'s image, with the colour of mana the land makes over
   it at the layer's `land_tint`, and the colour's pinline through the
   `pinline_mask` at full strength. A land that makes any colour is tinted
-  `gold`, and one that makes only colourless mana is plain `land`.
+  `gold`, and one that makes only colourless mana is plain `land`. A land
+  whose `color` names colours (`land, red, green, white`) blends their
+  tinted frames; with `multicolor` too it is plain `land` with the
+  colours' pinlines.
+
+**Blends.** Colours (up to five) blend:
+
+- `horizontal` (the default): left to right. Two meet through
+  `split_mask`; three, four and five make equal bands whose edges fade
+  where MSE's do (three: 22–40% and 60–78% of the card's width).
+- `vertical`: top to bottom, two through `vertical_mask`, more in the
+  same bands down the card.
+- `radial`: round the card clockwise from the top left, as MSE's radial
+  hybrids: two side by side, a third along the bottom (from 55–77% of
+  the height), four in the corners, five with a middle band.
+- `overlay`: two colours laid over each other (MSE's symmetric overlay).
+  With more it is `horizontal`.
 
 `masks/split.png` is a whole-card alpha mask: transparent where the left
 colour shows and opaque where the right colour does. The default fades
-across the middle fifth.
+across the middle fifth. `masks/vertical.png` is the same from top to
+bottom. A template without one of them blends across the middle fifth;
+the bands of three colours or more and `radial` are drawn at MSE's places,
+not from images.
 
 ### Loyalty
 

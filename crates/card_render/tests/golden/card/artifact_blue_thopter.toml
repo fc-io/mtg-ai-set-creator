@@ -1,0 +1,8 @@
+name = "Aether Thopterist"
+mana_cost = "{1}{U}"
+color = "artifact, blue"
+type_line = "Artifact Creature — Thopter"
+rarity = "common"
+rules_text = "Flying\nWhen Aether Thopterist enters, draw a card, then discard a card."
+power = "1"
+toughness = "1"
