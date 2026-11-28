@@ -96,6 +96,9 @@ File ▸ Open Sample Set downloads the sample set ([docs/sample-set.md](docs/sam
 Every subcommand (export, render, print, print runs, art):
 [docs/cli.md](docs/cli.md).
 
+Coming from Magic Set Editor? File ▸ Import / Export ▸ Magic Set Editor
+Set (.mse-set)… moves sets both ways: [docs/mse-guide.md](docs/mse-guide.md).
+
 ## A card
 
 ```toml

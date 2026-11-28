@@ -4,7 +4,8 @@
 in one `.mse-set` file. The app imports one into a set folder and exports
 a set as one, from the File menu or the command line. The code is the
 `mse` crate (`crates/mse`, no GPUI), tested with real files saved by MSE
-(`crates/mse/tests/fixtures/README.md`).
+(`crates/mse/tests/fixtures/README.md`). Step-by-step how-to:
+[mse-guide.md](mse-guide.md).
 
 ## In the app
 
