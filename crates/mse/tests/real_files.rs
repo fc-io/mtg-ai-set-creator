@@ -371,3 +371,40 @@ fn round_trips_mse_to_cards_to_mse() {
         }
     }
 }
+
+#[test]
+fn reads_sym_tags_mse_saved_the_wrong_way_round() {
+    // MSE saved `Toxic </sym>2…<sym>, Pack 1…` with the `<sym>` never
+    // closed; the text after it isn't symbols.
+    assert_eq!(
+        card_named(&package("monster-hunter.mse-set"), "Altaroth").rules_text.as_deref(),
+        Some(
+            "Toxic 2, Pack 1 (Players dealt combat damage by this creature also get two poison counters. When you cast this creature, you may search your library for 1 of this creature, and put it onto the battlefield tapped, then shuffle. There may be 4 of this creature in a deck.)"
+        )
+    );
+    let parrot = card_named(&package("pirate-set.mse-set"), "Parrot");
+    assert!(
+        parrot.rules_text.as_deref().unwrap().contains("converted mana cost 0. Then mint X, where X is"),
+        "{:?}",
+        parrot.rules_text
+    );
+}
+
+#[test]
+fn imports_no_unknown_symbols() {
+    use card::mana::{Piece, SymbolKind, pieces};
+    for file in ["pirate-set.mse-set", "hunter-x-hunter.mse-set", "monster-hunter.mse-set", "will-wurzel.mse-set"] {
+        let package = package(file);
+        for converted in package.cards().filter_map(|entry| convert_card(entry, &package)) {
+            let card = &converted.card;
+            let texts = std::iter::once(&card.rules_text).chain(card.faces.iter().map(|face| &face.rules_text));
+            for text in texts.flatten() {
+                let unknown: Vec<_> = pieces(text)
+                    .into_iter()
+                    .filter(|piece| matches!(piece, Piece::Symbol(symbol) if symbol.kind() == SymbolKind::Other))
+                    .collect();
+                assert!(unknown.is_empty(), "{file} {}: {unknown:?} in {text:?}", card.name);
+            }
+        }
+    }
+}

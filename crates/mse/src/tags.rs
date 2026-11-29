@@ -8,6 +8,10 @@
 //! Reading keeps the text and drops the tags; the symbols in a `<sym>`
 //! become braces (`<sym-auto>2R</sym-auto>` → `{2}{R}`), and in rules text
 //! `<i>` stays `<i>` (the card format's italics, [`card::rules_markup`]).
+//! MSE sometimes saves `<sym>` tags the wrong way round (`cost </sym>0<sym>.
+//! Then mint`): a `<sym>` ends at the first character that isn't part of a
+//! symbol, at a word, or at another tag, and the rest stays text; a stray
+//! `</sym>` is ignored.
 //! Writing puts symbols in `<sym>`, italics in `<i>` and the card's name
 //! (and `CARDNAME`, `~`) in `<atom-cardname>`; MSE finds keywords itself.
 
@@ -40,10 +44,14 @@ fn read(text: &str, italics: bool) -> String {
         let tag = &rest[open + 1..open + close];
         rest = &rest[open + close + 1..];
         let name = tag.trim_start_matches('/');
+        let sym = name == "sym" || name.starts_with("sym-");
+        if !sym && let Some(symbols) = symbols.take() {
+            out.push_str(&mana::from_mse(&symbols));
+        }
         if italics && name == "i" && symbols.is_none() {
             out.push_str(if tag.starts_with('/') { card::rules_markup::CLOSE } else { card::rules_markup::OPEN });
         }
-        if name == "sym" || name.starts_with("sym-") {
+        if sym {
             if tag.starts_with('/') {
                 if let Some(symbols) = symbols.take() {
                     out.push_str(&mana::from_mse(&symbols));
@@ -65,11 +73,41 @@ fn read(text: &str, italics: bool) -> String {
 }
 
 /// Adds text read to the open `<sym>`, if there is one, else to `out`.
+/// The `<sym>` ends where `text` stops being symbols ([`symbol_run`]).
 fn push(out: &mut String, symbols: &mut Option<String>, text: &str) {
-    match symbols {
-        Some(symbols) => symbols.push_str(text),
-        None => out.push_str(text),
+    let Some(open) = symbols else {
+        out.push_str(text);
+        return;
+    };
+    let run = symbol_run(text);
+    open.push_str(&text[..run]);
+    if run < text.len() {
+        out.push_str(&mana::from_mse(open));
+        out.push_str(&text[run..]);
+        *symbols = None;
     }
+}
+
+/// The length of the symbols `text` starts with, as MSE's mana font has
+/// them: digits, `WUBRG`, `C`, `S`, `X`, `Y`, `Z`, `T`, `Q`, `E`, `H` (a
+/// Phyrexian `H/W`), `/` between them, `.5`, `½` and `∞`. A letter that
+/// starts a word (`Then`, `X is`) or anything else ends it.
+fn symbol_run(text: &str) -> usize {
+    let symbol = |c: char| c.is_ascii_digit() || "WUBRGCSXYZTQEH/½∞".contains(c.to_ascii_uppercase());
+    let mut end = 0;
+    let mut chars = text.char_indices().peekable();
+    while let Some((at, c)) = chars.next() {
+        let half = c == '.' && chars.peek().is_some_and(|&(_, next)| next == '5');
+        if !symbol(c) && !half {
+            if c.is_alphanumeric() {
+                // Not the start of the word it's in.
+                end = text[..at].trim_end_matches(|c: char| c.is_alphanumeric()).len();
+            }
+            return end;
+        }
+        end = at + c.len_utf8();
+    }
+    end
 }
 
 /// [`from_mse`] for a one-line field (types, names): runs of spaces as one,
@@ -177,6 +215,23 @@ mod tests {
         assert_eq!(from_mse("<i-flavor>The sea takes.</i-flavor>"), "The sea takes.");
         assert_eq!(from_mse("a \u{1}b> c"), "a <b> c");
         assert_eq!(from_mse("<sym>H/W</sym>"), "{W/P}");
+    }
+
+    #[test]
+    fn reads_broken_sym_tags() {
+        // Stray `</sym>`, then a `<sym>` around text: ends at the comma.
+        assert_eq!(
+            from_mse("cost </sym>0<sym>. Then mint </sym>X<sym>, where X is"),
+            "cost 0. Then mint X, where X is"
+        );
+        // Never closed: ends at the next tag, or at a word.
+        assert_eq!(from_mse("Toxic </sym>2<sym>, <kw-1>Pack 1</kw-1>"), "Toxic 2, Pack 1");
+        assert_eq!(from_mse("Pay <sym>2R<i>now"), "Pay {2}{R}now");
+        assert_eq!(from_mse("<sym>Then draw"), "Then draw");
+        assert_eq!(from_mse("<sym>WU"), "{W}{U}");
+        // A symbol run before the text that ends it still is symbols.
+        assert_eq!(from_mse("<sym>T: Add G</sym>."), "{T}: Add G.");
+        assert_eq!(from_mse("<sym>1H/W.5</sym>"), "{1}{W/P}{½}");
     }
 
     #[test]
