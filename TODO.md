@@ -11,9 +11,13 @@ note what's left of it.
   Keywords page and each file's Preview (fields edited in place, example
   cards, the cards using it), reminder templates with plurals, numbers in
   words, a/an, costs and `{this:creature}`, MSE's reminder scripts
-  translated both ways, agent actions. Left: a keyword renamed
-  isn't renamed on cards (the lint flags them); `has_pt()` and other
-  MSE tests of the card aren't translated. Fredrik to try.
+  translated both ways, agent actions. Renaming a keyword (its file in
+  the tree, its name on the Preview, the agent's `new_name`) renames it
+  on the set's cards in one history step; the Preview explains
+  `{this:…}` and CARDNAME with examples (a land and an Aura beside the
+  creatures) and ends with the cards using it; its "How it works" and
+  "Example card from the set" fields are gone. Left: `has_pt()` and
+  other MSE tests of the card aren't translated. Fredrik to try.
 - Subfolders in every content folder, with drag and drop in the tree:
   built (`docs/card-format.md`, "Subfolders"; `docs/features.md`,
   Workspace). Left: card ids can't hold spaces (a folder name with spaces

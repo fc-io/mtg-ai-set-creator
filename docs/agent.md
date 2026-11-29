@@ -487,9 +487,10 @@ the agent sets `art_style` on cards with `set_fields`
 `create_keyword` and `update_keyword` write a keyword file in
 `keywords/` (`agent::keyword`: a new `keywords/<slug>.toml`, or the file
 of the keyword named, by name or path, its other fields and comments
-kept; nothing outside the folder), as a review item; the request lists
-every keyword file with how it's written, its reminder text and rules
-note ([keywords.md](keywords.md#the-agent)).
+kept; nothing outside the folder), as a review item; an update's
+`new_name` renames the keyword on the set's cards too, in the same item;
+the request lists every keyword file with how it's written, its reminder
+text and rules note ([keywords.md](keywords.md#the-agent)).
 
 `generate_art` asks the art backend for 1 to 4 new versions of a card's
 art (at most 8 images per reply, `MAX_ART_IMAGES`, counting art for new

@@ -251,11 +251,14 @@ every subcommand in [cli.md](cli.md).
   TOML file each in `keywords/` (subfolders too): how it's written
   (`Pack {N}`), its reminder text, drawn after the keyword on every card
   that has it, with plurals, numbers in words, costs and "this creature"
-  filled in (`{N:a} card{N:s}`), and a note on how it works. Set ▸
-  Keywords… lists them with how many cards use each and shows one: its
-  fields edited in place (saved by themselves), its parameters explained,
-  example cards drawn with sample values (`Pack 1`, `Pack 2`) and the
-  set's cards that use it; a keyword file opens on the same Preview.
+  filled in (`{N:a} card{N:s}`). Set ▸ Keywords… lists them with how
+  many cards use each and shows one: example cards drawn with sample
+  values (`Pack 1`, `Pack 2`; a land and an Aura for "this creature"),
+  its fields edited in place (saved by themselves), its parameters and
+  placeholders explained with examples, and at the end the set's cards
+  that use it; a keyword file opens on the same Preview. Renaming a
+  keyword (its name, or its file in the tree) renames it on the cards
+  too, in one history step.
   Older sets' `[[keywords]]` in `set.toml` move into files when the set
   opens. The agent reads them and writes them (`create_keyword`,
   `update_keyword`); MSE's keywords import and export as them.

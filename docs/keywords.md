@@ -2,9 +2,9 @@
 
 A set's own keywords (Pack, Rally, Tidecall…) are files: one TOML file per
 keyword in the set's `keywords/` folder. Each says how the keyword is
-written on cards, its reminder text, which the app draws after the keyword
-on every card that has it, and a note on how it works. The Keywords page
-and each file's Preview show how a keyword looks on a card.
+written on cards and its reminder text, which the app draws after the
+keyword on every card that has it. The Keywords page and each file's
+Preview show how a keyword looks on a card.
 
 ```
 my-set/
@@ -25,10 +25,9 @@ my-set/
 name = "Pack"
 pattern = "Pack {N}"      # how it's written; left out, the name alone
 reminder = "When you cast this creature, you may search your library for {N:a} card{N:s} named CARDNAME."
-rules = "Pack N: a note for designers and the agent, not printed."
 # auto_reminder = false   # don't draw the reminder on the set's cards
 # example = "Flying\nPack 2"   # the Preview's example card's rules text
-# example_card = "wolf_pack"   # a card of the set the Preview shows first
+# rules = "Pack N: a note for the agent."   # not shown in the app
 ```
 
 - `name`: the keyword's name. The file's name doesn't matter (New
@@ -39,10 +38,15 @@ rules = "Pack N: a note for designers and the agent, not printed."
   symbols, or words: "Discard a card"), `{text}` anything; a digit tells
   two of a kind apart (`Dormant {N}—{mana}`, `{N2}`).
 - `reminder`: without its parentheses; see [Reminder text](#reminder-text).
-- `rules`: how it works, for designers and the agent; not on cards.
 - `auto_reminder`: `false` and cards don't get the reminder drawn (a card
   can say the same for itself, [card-format.md](card-format.md)).
-- `example`, `example_card`: what the Preview shows ([below](#the-keywords-page-and-the-preview)).
+- `example`: the Preview's example card's rules text ([below](#the-keywords-page-and-the-preview)).
+- `rules`: a note on how it works. The app no longer shows or edits it;
+  it's kept in the file and the agent's prompt still has it, so older
+  files (and the agent's `create_keyword`) keep working.
+- `example_card` (older files): no longer used; the Preview shows every
+  card using the keyword. The app drops it from a file when it next
+  writes it.
 - Fields the app doesn't know stay (an MSE import's `[mse]` table, below).
 
 ## Reminder text
@@ -98,15 +102,23 @@ cards use it, and shows the selected one on the right:
   filled in, and an **example card** for each, a 3/3 green creature drawn
   by the real renderer with the reminder text (even when `auto_reminder`
   is off; it says so). With `example`, one card with that rules text.
+  When the reminder says `{this:…}`, a land and an Aura with the first
+  ability follow, so "this creature" and "that creature" show side by
+  side.
 - **The fields**, edited in place: name, how it's written, reminder text,
-  whether cards get it, how it works, the example's rules text and
-  example card. They save themselves half a second after you stop
-  typing, into the file, the rest of it (comments, other fields) as it
-  was.
+  whether cards get it and the example's rules text. They save
+  themselves half a second after you stop typing, into the file, the
+  rest of it (comments, other fields) as it was; the name changes on
+  Enter or leaving the field ([Renaming](#renaming)).
 - **Parameters**: each with what it takes and each form the reminder
-  writes it in, explained.
-- **Used on**: the set's cards that use it, drawn as they are (with the
-  reminder), `example_card` first; click one to open it.
+  writes it in, explained with what it writes for the samples (`{N:a}`:
+  "a" (Pack 1), "two" (Pack 2)). Then the reminder's **other
+  placeholders**: `{this:…}` with what it writes on a creature, a land,
+  an Aura and an instant (and that `{this:type}` writes the card's own
+  type), and `CARDNAME`/`~`.
+- **Used on 24 cards**, at the end: the set's cards that use it, drawn as
+  they are (with the reminder); click one to open it. With none, "No
+  cards use Pack yet."
 
 **New keyword** makes `keywords/new-keyword.toml` and shows it. A keyword
 file's tab opens on the same view (its **Preview**), with **TOML** and
@@ -120,6 +132,29 @@ files and folders move by drag and drop within `keywords/`, go to the
 archive and come back from it, follow the set's history and GitHub sync,
 and are watched like every file: an edit outside the app redraws the
 cards.
+
+## Renaming
+
+A keyword file renames like other files: **Rename…** in the file tree
+(its context menu or the ✎ on its row), or **Keyword: Rename…** in the
+palette for the open keyword file or the Keywords page's keyword. The
+file name is the keyword's id only; the keyword works under any. When
+the name typed isn't the keyword's (`herd` for Pack), the app asks
+whether to rename the keyword to Herd too: **Rename File and Keyword**
+does both, **Rename File Only** the file.
+
+Renaming the keyword, there or with the **Name** field of the Keywords
+page or a Preview (Enter, or leaving the field), changes its `name`, the
+same words in its `pattern` (`Pack {N}` → `Herd {N}`) and the set's
+cards that use it: in a keyword line each ability that starts with the
+old words, in any case, its parameters as they were (`Flying, pack 2` →
+`Flying, Herd 2`); in other text the words as the name writes them
+("creatures with Pack"), or in lower case before a value ("pack 2"),
+never inside the card's own name or another word. The file, the keyword
+and the cards are one history step ("Rename keyword Pack to Herd on 24
+cards"), which the Timeline undoes; the page and the status bar say
+"Renamed Pack to Herd on 24 cards". The agent's `update_keyword` with
+`new_name` does the same in its review item.
 
 ## Older sets: `[[keywords]]` in set.toml
 
@@ -149,7 +184,9 @@ leaving the reminder text to the app. Keyword files are in the composer's
 
 `create_keyword` writes `keywords/<slug>.toml` (or its `path`, inside
 `keywords/`); `update_keyword` finds the file by name or path, changes the
-fields given ("" removes one) and keeps the rest of the file.
+fields given ("" removes one) and keeps the rest of the file. With
+`new_name` it renames the keyword on the set's cards too, in the same
+review item ([Renaming](#renaming)).
 
 ## Magic Set Editor
 
