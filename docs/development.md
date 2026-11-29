@@ -323,34 +323,63 @@ commands run lately float up (`commands::History`, the last 12 in
 overrides it), and in Go to, cards come before art, art before other
 files.
 
-### The set overview
+### The set page, Cards and Issues
 
-The overview tab shows the set's name, code and description, its numbers
-against the set's targets (`docs/set-format.md`): card count, rarities,
-colours, the mana curve of non-land cards and creatures at common, each
-marked ▼ under, ✓ on or ▲ over target. Under them: the **skeleton**, a
-colour × rarity grid of counts against targets (empty slots outlined in
-red), each colour's **common curve** against its target, the
-**archetypes** (a signpost uncommon? how many commons tagged?) and every
-card's **lints**; then every card, small, in collector-number order,
-badged with its lint count in the worst lint's colour; a click on a card
-or a lint opens the card. "✦ Fill skeleton gaps" asks the agent for up to
-five cards for the biggest gaps (`workspace/fill_gaps.rs`), of the
-skeleton's card type when one is picked (`card::type_skeleton`).
+Three tabs show the set's cards, all reading one `set_cards::SetCards`
+that the workspace keeps for the open set (`workspace/set_views.rs`),
+made when one of them (or the tree's Issues count) first asks for it:
 
-The panels flow in columns (`set_overview/flow.rs`): the column count
-comes from the pane's width over the zoom; each panel has an estimated
-height (rows of text), and `flow::place` tries every way of sharing the
-panels out over the columns, keeping their order in each, and takes the
-one whose tallest column is least (the first found of equals, so the
-placement never jumps between frames). Panels stretch to their column's
-width and the last in each column to the tallest column's bottom; the
-mana curve's bars grow with it. The skeleton, common curve and archetypes
-take their own, wider columns (the skeleton beside the archetypes when
-two fit, the common curve across under them).
+- **The set page** (`set_overview/`, `set.toml` in the tree, `⌘⇧O`): the
+  set's name, code and actions with their progress, a summary linking to
+  Cards, Issues and `goals.toml` (`set_overview/summary.rs`), its numbers
+  against the set's goals (`docs/set-format.md`): card count, rarities,
+  colours, card types, the mana curve of non-land cards and creatures at
+  common, each marked ▼ under, ✓ on or ▲ over. Under them: the
+  **skeleton**, a colour × rarity grid of counts against goals (empty
+  slots outlined in red; a cell opens Cards with the filter set to its
+  colour, rarity and type, `set_views::cell_filter`), each colour's
+  **common curve**, the **archetypes** and the **keywords**. "✦ Fill
+  skeleton gaps" asks the agent for up to five cards for the biggest gaps
+  (`workspace/fill_gaps.rs`), of the skeleton's card type when one is
+  picked (`card::type_skeleton`). "Edit set.toml" opens the set's TOML,
+  Edit Goals `goals.toml` (`workspace/goals.rs`), whose Preview is the
+  goal settings (`goals_view/`, `card_tab/goals_preview.rs`): each change
+  is the tab's text with a `card::targets_edit::GoalEdit` applied, saved
+  as any edit is.
+- **Cards** (`cards_view/`, `⌘⇧C`): every card, small, in
+  collector-number order, badged with its lint count in the worst lint's
+  colour, its flag and its back face; the heading's Flagged (n) and ✦
+  Review flagged; the filter row; a card's right-click menu
+  (`cards_view/card_menu.rs`, carried out by `workspace/overview_cards.rs`).
+- **Issues** (`issues_view/`, `⌘⇧I`): every lint grouped by id
+  (`issues_view::groups`: worst severity first, then the biggest groups),
+  the errors / warnings / suggestions filter, when they were checked, ✦
+  Fix all of this kind (`Workspace::fix_lints`, the agent's changes into
+  the review list), and the flagged cards with Edit Note… / Clear Flag
+  and ✦ Review flagged.
+
+Cards and Issues are virtual rows of the file tree, right under
+`set.toml` (`set_views::with_virtual_rows`, drawn by
+`workspace/virtual_rows.rs`): their paths, `.mtg/cards` and
+`.mtg/issues`, name no file, so nothing is written, synced, archived or
+committed for them; `Workspace::new_file_item` opens them, so Open, Open
+in New Tab, the tree's keys and the session (`session.toml` names them by
+those paths) all work as for files, and their menus have only Open and
+Open in New Tab. Issues' row shows the count of errors, else warnings.
+
+The set page's panels flow in columns (`set_overview/flow.rs`): the
+column count comes from the pane's width over the zoom; each panel has
+an estimated height (rows of text), and `flow::place` tries every way of
+sharing the panels out over the columns, keeping their order in each, and
+takes the one whose tallest column is least (the first found of equals,
+so the placement never jumps between frames). Panels stretch to their
+column's width and the last in each column to the tallest column's
+bottom; the mana curve's bars grow with it. The skeleton, common curve
+and archetypes take their own, wider columns (the skeleton beside the
+archetypes when two fit, the common curve across under them).
 
 The heading's progress (`set_overview/progress.rs`) draws state the
-workspace owns, read through a weak handle the overview observes: Fill
+workspace owns, read through a weak handle the set page observes: Fill
 skeleton gaps' `set_progress::FillGaps` (asking, ready, failed, cancelled;
 moved on by the agent panel's tracked request, `agent/panel/tracked.rs`,
 with a one-second tick for the elapsed time) and the art batch
@@ -358,29 +387,27 @@ with a one-second tick for the elapsed time) and the art batch
 draw). So the strip shows however the action started and survives
 closing and opening the tab.
 
-It follows the files as they change, incrementally: the overview keeps
-every card parsed and linted (`set_overview/mod.rs`), and the watcher's
-paths go to `SetOverview::files_changed`, which reads and lints only the
-card files named, on a background thread; a change to `card/` itself
+`SetCards` follows the files as they change, incrementally: it keeps
+every card parsed and linted, and the watcher's paths go to
+`SetCards::files_changed`, which reads and lints only the card files
+named, on a background thread; a change to `card/` itself, or to the art,
 reads the whole set. Reads carry a generation, so a slow older read never
-overwrites a newer one. The numbers (`card::design::Report`) are worked
-out again from the cache, which is cheap. "Edit set.toml" opens
-the set's TOML. Collector numbers keep themselves in order
-(`workspace/numbering.rs` over `card::numbering`; the rules and triggers
-are in [set-format.md](set-format.md#collector-numbers)).
+overwrites a newer one. The numbers (`card::design::Report`) and the
+set-wide art lints are worked out again from the cache, which is cheap.
+Collector numbers keep themselves in order (`workspace/numbering.rs` over
+`card::numbering`; the rules and triggers are in
+[set-format.md](set-format.md#collector-numbers)).
 
-The grid is a GPUI `list` (`set_overview/grid.rs`): item 0 the header and
-panels, item 1 the filter row (`set_overview/filter_row.rs`, drawn again
-pinned over the top, blocking clicks to the cards beneath, once scrolled
-past), then a row of cards per item. When cards change, `resize_rows`
-adds or takes away rows at the end and measures every row again in place;
-it never splices the rows already there, because GPUI's `splice` moves a
-scroll position inside the spliced range to its start, which made the
-overview jump back to its first row after any edit in another tab. When
-the cards per row change (pane width, zoom), the first card in view stays
-at the top. Only a changed filter scrolls, to the filter row. A card's
-right-click menu is `set_overview/card_menu.rs`, carried out by
-`workspace/overview_cards.rs`.
+Cards' grid is a GPUI `list` (`cards_view/grid.rs`): item 0 the heading,
+item 1 the filter row (`cards_view/filter_row.rs`, drawn again pinned over
+the top, blocking clicks to the cards beneath, once scrolled past), then a
+row of cards per item. When cards change, `resize_rows` adds or takes
+away rows at the end and measures every row again in place; it never
+splices the rows already there, because GPUI's `splice` moves a scroll
+position inside the spliced range to its start, which made the grid jump
+back to its first row after any edit in another tab. When the cards per
+row change (pane width, zoom), the first card in view stays at the top.
+Only a changed filter scrolls, to the filter row.
 
 ## Architecture
 

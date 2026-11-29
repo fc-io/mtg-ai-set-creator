@@ -6,6 +6,16 @@ note what's left of it.
 
 ## Now
 
+- The set page split in three, and goals.toml: built (`docs/features.md`,
+  "Set page", "Goals", "Cards", "Issues"; `docs/set-format.md`, "Goals").
+  `set.toml` keeps the numbers against the goals, the skeleton (a cell
+  opens Cards filtered), curves, archetypes and keywords with a summary
+  line; Cards and Issues are virtual rows under `set.toml` in the tree;
+  the goals are `goals.toml` (older sets' `[targets]` move there on open),
+  its Preview the goal settings. Left: the set page's name and code
+  aren't edited in place (Edit set.toml); Issues' Fix all of this kind
+  always asks the agent, even for lints with a one-click fix. Fredrik to
+  try.
 - Keyword files: built (`docs/keywords.md`). One TOML file per keyword
   in `keywords/` (older sets' `[[keywords]]` move there on open), the
   Keywords page and each file's Preview (fields edited in place, example

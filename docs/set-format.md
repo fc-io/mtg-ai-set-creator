@@ -1,29 +1,26 @@
-# Set targets and archetypes
+# Set goals and archetypes
 
-`set.toml` can say what the set aims for: goals for its size, rarities,
-colours, mana curve and card types. The set overview compares the cards
-with them (actual vs goal, the colour × rarity skeleton, the archetype
-panel); its Edit Goals button opens the **Goals page**, where you base
-the goals on another set ("Goals based on") and edit each one; the agent
-sees the
-biggest gaps in its prompt. Everything here is optional; unknown fields
-are kept. (`art_style`, the set's default art style, is in
-[art-styles.md](art-styles.md#picking-a-style).)
+## Goals
+
+A set says what it aims for in `goals.toml`, a file of its own in the
+set's folder beside `set.toml`: goals for its size, rarities, colours,
+mana curve and card types. The set page compares the cards with them
+(actual vs goal, the colour × rarity skeleton); its Edit Goals button
+(and Set ▸ Edit Goals) opens `goals.toml`, whose Preview is the goal
+settings, where you base the goals on another set ("Goals based on")
+and edit each one; the agent sees the biggest gaps in its prompt.
+Everything here is optional; unknown fields are kept.
 
 ```toml
-name = "Sample Set"
-code = "SMP"
-
-[targets]
 preset = "zendikar"       # goals based on: fills in every goal not given; left out: "default"
 # size = 60               # cards when done, basic lands left out; left out:
 #                         # the base set's own size (Zendikar's 229)
 creature_share = 0.6      # creatures among commons, 0 to 1
 
-[targets.rarities]        # counts; any left out come from the base set
+[rarities]                # counts; any left out come from the base set
 mythic = 3
 
-[targets.colors]          # counts: w u b r g (or white, blue, …),
+[colors]                  # counts: w u b r g (or white, blue, …),
 w = 10                    # multicolor, colorless, land
 multicolor = 4
 
@@ -32,12 +29,40 @@ multicolor = 4
 
 curve = [0, 6, 13, 11, 9, 7, 4, 1]   # nonland cards by mana value 0 … 7+
 
-[targets.types]           # creature instant sorcery enchantment artifact
+[types]                   # creature instant sorcery enchantment artifact
 planeswalker = 0          # planeswalker land other
 
-[targets.common_curve]    # each colour's commons by mana value 0, 1, … 6+
+[common_curve]            # each colour's commons by mana value 0, 1, … 6+
 default = [0, 2, 5, 5, 4, 2, 1]   # a shape (relative weights)
 r = [0, 3, 6, 4, 3, 1, 1]         # a colour's own shape instead
+```
+
+- **New sets** get a `goals.toml` with `preset = "default"` and a comment
+  saying what it is. A set **without one** has the default's goals; Edit
+  Goals makes the file from the same template.
+- **Older sets** kept the goals in `set.toml` as a `[targets]` table (the
+  same keys, under `[targets]`, `[targets.rarities]` and so on). When the
+  app opens such a set it moves the table into a new `goals.toml` (its
+  keys, sub-tables and comments as they were) and takes it out of
+  `set.toml`, the rest of that file as it was, as one history step ("Move
+  the set's goals to goals.toml"). If there is a `goals.toml` already it
+  wins, and `[targets]` is only taken out. Until a set is opened in the
+  app (the CLI, a set from before shared on GitHub), `set.toml`'s
+  `[targets]` still counts when there is no `goals.toml`
+  (`card::goals`, `card::project::load_set`).
+- The goals' Preview writes into `goals.toml` only the lines a change
+  names, keeping the rest of the file, comments included
+  (`card::targets_edit::apply_goals`). A `goals.toml` that doesn't parse
+  leaves the set with the goals `set.toml` has (or the default's) until
+  it does; its Preview says so.
+
+`set.toml` keeps the set itself: its name, code, default art style
+(`art_style`, [art-styles.md](art-styles.md#picking-a-style)) and draft
+archetypes:
+
+```toml
+name = "Sample Set"
+code = "SMP"
 
 [[archetypes]]
 pair = "WU"               # two colour letters, any order
@@ -55,27 +80,27 @@ How the goals become counts (`card::targets::Targets::resolve`):
   never scaled: Zendikar is 229 cards (its 20 basics apart) and every
   goal is its real number (101 C / 60 U / 53 R / 15 M, 39 white, 20
   lands, its curve, types and each colour's real common curve); the
-  default is 261. Picking one in the Goals page's "Goals based on" dropdown
+  default is 261. Picking one in the goal settings' "Goals based on" dropdown
   writes `preset = "…"` and removes `size` (and every explicit goal). The
   dropdown reads "Goals based on: Zendikar (229 cards)", its items
   "Zendikar (ZEN, 2009) — 229 cards · goals only", and the size says
   "Zendikar · 229 cards, +20 basics".
-- **A custom size** (`size`, or typing one from 1 to 1000 in the Goals
-  page's size field) sets only the total card goal; the other goals
-  stay the base set's, so the overview notes where they no longer add up
+- **A custom size** (`size`, or typing one from 1 to 1000 in the goal
+  settings' size field) sets only the total card goal; the other goals
+  stay the base set's, so the set page and the goal settings note where they no longer add up
   to it. Typing the base set's own size removes `size`. A `set.toml` from
   when sizes scaled the base set keeps loading: its `size` is now just the
   total.
 - **Explicit goals override the base set**, one value at a time: with
   `rarities = { mythic = 3 }` the other three rarities stay the base set's.
-  Overridden goals no longer have to add up to the size; the overview
-  shows when they don't. The overview calls such targets "Custom (based
+  Overridden goals no longer have to add up to the size; the set page
+  shows when they don't. The goal settings call such goals "Custom (based
   on …)".
-- **The Goals page** writes the same keys: a rarity, colour or type into
+- **The goal settings** (`goals.toml`'s Preview) write the same keys: a rarity, colour or type into
   `rarities`, `colors` or `types` (`{ mythic = 3 }`), the curve as one
   `curve = [...]` list, creatures at common as `creature_share` (55% is
   `0.55`), a colour's common curve as its own row in `common_curve`
-  (`r = [0, 2, 5, 5, 4, 2, 1]`; an older `[targets.curve]` table moves
+  (`r = [0, 2, 5, 5, 4, 2, 1]`; an older `curve` table moves
   there first). Its ↺ takes that one key out again (the whole curve, or
   the colour's row), and Reset All to Base writes `preset` and takes out
   `size` and every explicit goal.
@@ -101,7 +126,7 @@ How the goals become counts (`card::targets::Targets::resolve`):
   and how the card filter's Type matches, so the Card types panel, the
   filter's count, the presets, the skeleton's type picker and the agent's
   goal summary all agree. The types therefore add up to more than the
-  set, and the overview doesn't flag that. Colours are counted apart: a
+  set, and the set page doesn't flag that. Colours are counted apart: a
   red artifact creature is red, an artifact and a creature.
 - **Skeleton** (colour × rarity): a rarity's count times the colour's
   share of the colour goals. With one card type picked on the set page,
@@ -115,7 +140,7 @@ How the goals become counts (`card::targets::Targets::resolve`):
 - **Common curve**: each mono colour's commons (common count × colour
   share) split by a shape: the colour's own list, `default`, or the
   base set's real common curve for that colour. The older form,
-  `[targets.curve]` as a table with `default = [...]`, is read as
+  `curve` as a table with `default = [...]`, is read as
   `common_curve`.
 - **Creature share**: among commons only; left out, the base set's.
 - **Basic lands** count toward no goal (the base sets leave them out too).
@@ -230,7 +255,7 @@ name = "Skyward Lancer"
 archetype = ["WU"]        # or archetype = "WU"
 ```
 
-The overview's archetype panel shows, per pair:
+The set page's archetype panel shows, per pair:
 
 - whether it has a **signpost uncommon**: an uncommon whose mana cost is
   exactly the pair's two colours;
@@ -253,11 +278,11 @@ card format. Every lint has an id, a severity (error, warn, info), a
 message and, where the fix is clear, a fix that changes only the fields it
 names (`card::lint::apply_fix`, which keeps every other line of the file,
 comments included). The card tab shows a card's lints with their fixes;
-the overview badges cards that have any; the agent sees the open card's.
+Cards badges cards that have any and Issues lists them by kind; the agent sees the open card's.
 The art lints read the disk (`card::lint::art`); the last two compare
-cards with each other, so only the set overview shows them. Lints are worked
-out again on every change (a card tab as you type, the overview for each
-file the watcher reports, its set-wide ones on every draw); both say when
+cards with each other, so only Issues shows them. Lints are worked
+out again on every change (a card tab as you type, Issues for each
+file the watcher reports, its set-wide ones with them); both say when
 they last ran, and that they are out of date while a card's TOML doesn't
 parse, keeping the last good text's lints until it does
 (`crate::lint_freshness`).
@@ -289,5 +314,5 @@ parse, keeping the last good text's lints until it does
 | `art-duplicate-version` | warn | Two images are the same version of the card's art (`bolt.png` and `Bolt-1.jpg`) | — |
 | `printed-art-unknown` | warn | `printed_art` names a version with no image | — |
 | `art-extension-mismatch` | warn | An image of the card's isn't in the format its extension says (a JPEG named `.png`); it still renders, read by its content | Rename it to the right extension, and the `art`/`card_image` line naming it |
-| `art-key-shared` | warn | Two cards' names normalise to the same key, so they match the same images (set overview only) | — |
-| `art-unmatched` | info | An image in `card art/` that matches no card and no card's `art` names (set overview only) | — |
+| `art-key-shared` | warn | Two cards' names normalise to the same key, so they match the same images (Issues only) | — |
+| `art-unmatched` | info | An image in `card art/` that matches no card and no card's `art` names (Issues only) | — |

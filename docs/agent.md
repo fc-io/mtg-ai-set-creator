@@ -387,9 +387,10 @@ Every LLM backend shares two modules, so they behave the same:
   and the action protocol (print runs and boosters too: [Print runs and
   boosters](#print-runs-and-boosters)), and that its actions are all the
   agent can do: it never claims a change that isn't in the actions block.
-  `user_prompt` adds `set.toml`, one line per card
+  `user_prompt` adds `set.toml` and `goals.toml` (the goals, from that file
+  or an older `set.toml`'s `[targets]`), one line per card
   (file, name, cost, type, rarity, number, P/T, rules, whether it has
-  flavor text and an art prompt), when `set.toml` has targets or
+  flavor text and an art prompt), when the set has goals or
   archetypes the set's goals as counts (`card::design::goals_summary`:
   which set the goals are based on, rarities, colours, types, curve) and the eight biggest gaps
   against them (`card::design::gap_summary`, e.g. "Red common: 1 of 4
@@ -399,7 +400,7 @@ Every LLM backend shares two modules, so they behave the same:
   open card (or the open lore page) in full ([lore.md](lore.md#the-agent-and-lore),
   `agent/lore.rs`), the print runs and booster files with their status
   (`agent/print/prompt.rs`), and the new message. The card tab's "Fix lint issues" and
-  the overview's "✦ Fill skeleton gaps" (up to five cards for the biggest
+  the set page's "✦ Fill skeleton gaps" (up to five cards for the biggest
   gaps, with the goals; with a card type picked in the skeleton, cards of
   that type for that type's biggest colour × rarity gaps,
   `card::type_skeleton`) are prompts that lean on these. The set page
@@ -521,14 +522,26 @@ it may flag a card that needs a person's look with
 once its issue is fixed with `{"flag": ""}`; a flag is never a face's
 (`card-format.md`, [Flags](card-format.md#flags)).
 
-Review Flagged Cards (Agent ▸ Review Flagged Cards in the palette, the
-set overview's "✦ Review flagged") sends `prompt::REVIEW_FLAGGED` and each
+Review Flagged Cards (Agent ▸ Review Flagged Cards in the palette,
+"✦ Review flagged" on Cards and Issues) sends `prompt::REVIEW_FLAGGED` and each
 flagged card's file, name and note (`prompt::review_flagged_request`, AI
 prompt `review-flagged`): for each card, check the note and propose a fix,
 clearing the flag in the same `set_fields` when the fix settles it, or say
 what a person must decide and leave the flag. Its changes always wait in
 the review list ([Reviewing changes](#reviewing-changes)), whatever the
 Agent changes setting (`AgentPanel::ask_for_review`).
+
+## Fix all lints of a kind
+
+Issues' "✦ Fix all of this kind" (`Workspace::fix_lints`) sends
+`prompt::FIX_LINTS`, the lint's id and each card with it: its file, name
+and the lint's message (`prompt::fix_lints_request`, AI prompt
+`fix-lints`); images that match no card are left out, as the agent can't
+fix them. The agent fixes the lint on each card with `set_fields` (or
+`update_card`), changing only what the lint is about, or says what a
+person must decide. As with flags, its changes always wait in the review
+list. The agent has no action for the goals: they are `goals.toml`'s,
+edited on its Preview or as TOML.
 
 ## Print runs and boosters
 

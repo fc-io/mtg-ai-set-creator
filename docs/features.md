@@ -54,12 +54,16 @@ every subcommand in [cli.md](cli.md).
 - The file tree's Search box (🔍) searches every file (art, cards, template, by
   file name; cards also by name, type line and rules text; art also by its
   card; `art:`, `card:` and `template:` narrow it, `flag:` to the cards
-  flagged for review, matched by their note too); its words narrow the
-  set overview's cards too. The funnel at its end opens the Filters tab
+  flagged for review, matched by their note too); its words narrow
+  Cards' cards too. The funnel at its end opens the Filters tab
   (below). The tree has new, duplicate,
   rename and delete for cards; delete (to the archive) for every other file
   but `set.toml`, and rename for art and part files
-  ([development.md](development.md#the-file-tree)). Every folder can have
+  ([development.md](development.md#the-file-tree)). Under `set.toml`
+  (the set page) are two rows that are no files: **Cards** and
+  **Issues** (with its count of errors, else warnings), each opening its
+  tab; their menus only open them, and nothing of them is written, synced
+  or archived ([development.md](development.md#the-set-page-cards-and-issues)). Every folder can have
   subfolders (`card/red/`, `card art/red/`, `print runs/events/`), read as
   if their files were in the folder; New Folder… (right-click a folder,
   or the "+" menu on `card/` and `lore/`), Rename… and Move to Archive on
@@ -173,7 +177,7 @@ every subcommand in [cli.md](cli.md).
   or `⌘⇧F` goes round both sides, the front alone and the back alone;
   where both don't fit, one side shows and **⇋ Flip** turns to the other.
   Rotation and zoom apply to both. Split, adventure and flip cards are
-  one image. The set overview marks double-faced cards with "⇋".
+  one image. Cards marks double-faced cards with "⇋".
 - A card tab shows that image (Preview: 360 pt wide at 100%, smaller in a
   narrow pane, where the sidebar hides itself) or the card's TOML
   (`⌘E`). The preview follows the TOML as you type; invalid TOML is
@@ -197,7 +201,7 @@ every subcommand in [cli.md](cli.md).
   says when they were checked ("checked just now"; they run on every
   change) or that they are out of date while the TOML doesn't parse
   (they are then the last good text's: "out of date — fix the TOML error
-  to re-check"); the overview's lint list does too, naming the cards
+  to re-check"); Issues does too, naming the cards
   whose TOML doesn't parse (their last cards and lints stay, marked).
 - Rendered images are cached in memory and on disk, so a set opens with
   its cards at once ([development.md](development.md#card-images)).
@@ -276,7 +280,7 @@ every subcommand in [cli.md](cli.md).
   replacing the art shown, with the set page's progress on the style's
   page and Preview too (its button a spinner and Cancel, a strip under the
   style's name); the agent can write one from the lore.
-- **Generate Art for Cards Without Art…** (Set menu, set overview,
+- **Generate Art for Cards Without Art…** (Set menu, set page,
   command palette) draws one image for every card or face with no real
   art, after a confirmation with the count, backend, estimate and
   parallelism; cards without an `art_prompt` can get one from the agent
@@ -288,16 +292,20 @@ every subcommand in [cli.md](cli.md).
 ## Live file watching
 
 - Changes from anywhere (another editor, `git checkout`, the agent,
-  Finder) show up at once: the file tree, open tabs, the set overview,
+  Finder) show up at once: the file tree, open tabs, the set page, Cards, Issues,
   art and thumbnails. A card whose file is deleted keeps its tab, marked,
   with "Restore file" ([development.md](development.md#watching-files)).
 
-## Set overview (`⌘⇧O`)
+## Set page (`⌘⇧O`)
 
-- The heading's buttons: **◎ Edit Goals**, **✦ Fill skeleton gaps**, **✦
-  Art for cards without art** (and Edit set.toml at the right). Booster
-  files and print runs are in the file tree, the Print menu and the
-  palette; printing is File ▸ Print….
+`set.toml` in the file tree opens the set page (Set ▸ Set Overview);
+every card is on Cards, every lint and flag on Issues, and the goals'
+settings on `goals.toml` (below).
+
+- The heading's buttons: **◎ Edit Goals** (opens `goals.toml`), **✦ Fill
+  skeleton gaps**, **✦ Art for cards without art** (and Edit set.toml at
+  the right). Booster files and print runs are in the file tree, the
+  Print menu and the palette; printing is File ▸ Print….
 - **Progress** for the two long actions: while one runs, its button turns
   into a pulsing dot, its state and Stop (Cancel for the art), and a strip
   under the heading says how far it is. Fill skeleton gaps: "Asking the
@@ -311,6 +319,10 @@ every subcommand in [cli.md](cli.md).
   The strip reads the same state as the status bar and the agent panel,
   so it shows however the action started (menu, palette) and survives
   switching tabs; ✕ hides a finished one.
+- A **summary** line each, linking on: CARDS (how many; opens Cards),
+  ISSUES ("0 errors · 137 warnings · 12 suggestions · 4 flagged"; opens
+  Issues) and GOALS (what they're based on and "2 rarities, 3 colours
+  under goal"; opens `goals.toml`).
 - Card count, rarities, colours (multicolour, colourless and lands too),
   card types, the nonland mana curve and creatures at common against the
   goals, each marked under, on or over; the goals are read-only here, your
@@ -318,41 +330,56 @@ every subcommand in [cli.md](cli.md).
   creature is an artifact and a creature), as the note under them and its
   ⓘ tooltip say; colours are counted apart
   ([set-format.md](set-format.md#goals)).
-- **Goals page** (Edit Goals, or Set ▸ Edit Goals): Settings-like, a
-  section per goal group with a line of instructions. "Goals based on"
-  uses another set's card counts as targets for yours (your cards, name
-  and frames are unaffected): Default, or the real numbers of Invasion,
-  Mirrodin, Ravnica, Time Spiral, Zendikar, Rise of the Eldrazi or
-  Bloomburrow, always at full size. Then the size ("Default · 261
-  cards"), rarities, colours, card types, the mana curve, creatures at
-  common (%) and each colour's common curve, every goal a number field
-  (type it, or − / +, ⇧ by 10; Enter or leaving the field writes it, Esc
-  puts it back). Your own goals show in blue with a ↺ that puts the base
-  back; Reset All to Base takes them all out. Everything is written into
-  `[targets]` in `set.toml`, keeping the rest of the file
-  ([set-format.md](set-format.md#goals-based-on-another-set)).
-- A colour × rarity skeleton with empty slots highlighted, each colour's
-  common curve, the draft archetypes (signpost uncommon, commons tagged)
-  and every card's lints. A **Keywords** panel sums up the set's own
-  keywords: click one for the Keywords page on it, + New keyword.
-  The skeleton's **Type** dropdown (All types,
-  Creatures, Instants, Sorceries, Enchantments, Artifacts, Planeswalkers,
-  Lands, Other types) shows only that type's cards per colour × rarity,
-  against the type's goal shared out over the cells
+- A colour × rarity skeleton with empty slots highlighted (a cell opens
+  Cards filtered to its colour, rarity and type), each colour's common
+  curve, the draft archetypes (signpost uncommon, commons tagged) and a
+  **Keywords** panel summing up the set's own keywords: click one for the
+  Keywords page on it, + New keyword. The skeleton's **Type** dropdown
+  (All types, Creatures, Instants, Sorceries, Enchantments, Artifacts,
+  Planeswalkers, Lands, Other types) shows only that type's cards per
+  colour × rarity, against the type's goal shared out over the cells
   ([set-format.md](set-format.md#goals)); the choice is kept per set in
-  `.mtg/session.toml`.
+  `.mtg/session.toml`. "✦ Fill skeleton gaps" asks the agent for cards
+  for the biggest gaps, of the skeleton's type when one is picked ("✦
+  Fill skeleton gaps: Creatures").
 - The panels flow in columns that fill the pane: one to four of the
   number panels by the pane's width at the zoom, shared out so the
   columns end level; the skeleton, common curve and archetypes side by
-  side when there's room; the lints across. A table too wide for its
-  panel scrolls inside it ([development.md](development.md#the-set-overview)).
-- Every card in collector-number order, badged with its lints. The app
-  keeps the numbers in order by itself as cards come, go and change:
-  by colour, then name, basic lands last, tokens `T1`, `T2`, …
-  ([set-format.md](set-format.md#collector-numbers)). "✦ Fill skeleton
-  gaps" asks the agent for cards for the biggest gaps, of the skeleton's
-  type when one is picked ("✦ Fill skeleton gaps: Creatures")
-  ([development.md](development.md#the-set-overview)).
+  side when there's room. A table too wide for its panel scrolls inside
+  it ([development.md](development.md#the-set-page-cards-and-issues)).
+
+## Goals (`goals.toml`)
+
+- The set's goals are a file of their own in the set's folder,
+  `goals.toml` ([set-format.md](set-format.md#goals)): Set ▸ Edit Goals
+  or the set page's Edit Goals opens it (made from a template when the
+  set has none; new sets get one), on its **Preview**, the goal settings,
+  or its TOML (`⌘E`) and History as any file. Older sets' `[targets]` in
+  `set.toml` move there when the set opens, as one history step.
+- The Preview is Settings-like, a section per goal group with a line of
+  instructions. "Goals based on" uses another set's card counts as
+  targets for yours (your cards, name and frames are unaffected): Default,
+  or the real numbers of Invasion, Mirrodin, Ravnica, Time Spiral,
+  Zendikar, Rise of the Eldrazi or Bloomburrow, always at full size. Then
+  the size ("Default · 261 cards"), rarities, colours, card types, the
+  mana curve, creatures at common (%) and each colour's common curve,
+  every goal a number field (type it, or − / +, ⇧ by 10; Enter or leaving
+  the field writes it, Esc puts it back). Your own goals show in blue
+  with a ↺ that puts the base back; Reset All to Base takes them all out.
+  Each change goes into the file's text, keeping the rest of it
+  (comments too), and saves itself; while the TOML doesn't parse, the
+  Preview says so and keeps the last goals that did
+  ([set-format.md](set-format.md#goals-based-on-another-set)).
+
+## Cards (`⌘⇧C`)
+
+- **Cards** in the file tree (under `set.toml`), View ▸ Cards or the set
+  page's summary: every card in collector-number order, badged with its
+  lints, its flag and "⇋" for a back face. The app keeps the numbers in
+  order by itself as cards come, go and change: by colour, then name,
+  basic lands last, tokens `T1`, `T2`, …
+  ([set-format.md](set-format.md#collector-numbers)). The heading has
+  **Flagged (n)** and **✦ Review flagged** ([below](#flags-for-review)).
 - **Filter row** right above the cards, on one line (wrapping in a
   narrow pane): Type ▾ (All, Creature, Instant, Sorcery, Enchantment,
   Artifact, Planeswalker, Land, Battle, Other), the colour toggles W U B
@@ -362,7 +389,7 @@ every subcommand in [cli.md](cli.md).
   count, the file tree and Go to follow it. Scrolled down into the cards,
   the row stays pinned at the top.
 - **Right-click a card**: Open, Open in New Tab (a new tab in the
-  background, as a browser's: the overview stays in front, with the keys
+  background, as a browser's: Cards stays in front, with the keys
   and its scroll, and several open in the order you picked them; in the
   active pane even when another pane shows the card, in a split beside it
   when the active pane already does;
@@ -371,12 +398,28 @@ every subcommand in [cli.md](cli.md).
   Move to Archive…, which asks first, listing what goes: the card with its
   art versions and part overrides, as one archive entry that Restore
   brings back together (art another card uses stays).
-- The card filter and the search narrow the cards shown; the numbers
-  above always count the whole set. The grid draws only the rows in view,
-  so sets of hundreds of cards stay quick
+- The card filter and the search narrow the cards shown; the set page's
+  numbers always count the whole set. The grid draws only the rows in
+  view, so sets of hundreds of cards stay quick
   ([development.md](development.md#card-filters)). It keeps its scroll
   position while cards change (edits in other tabs, art, renumbering)
   until the tab is closed.
+
+## Issues (`⌘⇧I`)
+
+- **Issues** in the file tree (with its count of errors, else warnings),
+  View ▸ Issues or the set page's summary: every card's lints, and the
+  set-wide ones (art names sharing a key, images matching no card),
+  grouped by kind, worst first, each with its count and the cards it is
+  on (the first six, then Show all); a row opens its card. The errors,
+  warnings and suggestions toggles narrow them, and the heading says when
+  they were checked ("checked just now") or which cards' are out of date
+  while their TOML doesn't parse.
+- **✦ Fix all of this kind** asks the agent to fix that lint on every
+  card with it; its changes wait in the review list
+  ([agent.md](agent.md#fix-all-lints-of-a-kind)).
+- **Flagged for review**: each flagged card with its note, Edit Note…
+  and Clear Flag, and ✦ Review flagged ([below](#flags-for-review)).
 
 ## Flags for review
 
@@ -387,21 +430,22 @@ every subcommand in [cli.md](cli.md).
   Clear Flag, the sidebar's Clear Flag or the tree's menu clears it. It
   is the card's `flag` field ([card-format.md](card-format.md#flags)).
 - A flagged card shows a yellow flag in the file tree (its note as the
-  tooltip), on its tab, on its card in the set overview, and at the top
+  tooltip), on its tab, on its card in Cards, in Issues, and at the top
   of the card sidebar with the note, Edit Note… and Clear Flag.
-- The set overview's heading has **Flagged (n)**, which shows only the
+- Cards' heading has **Flagged (n)**, which shows only the
   flagged cards (the card filter's Flagged; click again for every card),
   and **✦ Review flagged**, which asks the agent to look at every flagged
   card's note and propose fixes, clearing a flag when its fix settles it;
   its changes always wait in the review list (also Agent ▸ Review Flagged
-  Cards in the palette; [agent.md](agent.md#flags)). View ▸ Show Flagged
-  Cards opens the overview filtered to them.
+  Cards in the palette; [agent.md](agent.md#flags)); Issues lists the
+  flagged cards with their notes, Edit Note… and Clear Flag. View ▸ Show
+  Flagged Cards opens Cards filtered to them.
 
 ## Filters
 
 - One card filter per set, for every card view: the file tree hides the
   cards it doesn't let through (other files stay; the `cards` folder shows
-  "n of N"), the set overview shows only its cards, and Go to (`⌘T`)
+  "n of N"), Cards shows only its cards, and Go to (`⌘T`)
   lists only its cards. Print runs and printing always use every card.
 - The Filters tab (the funnel in the Search box, or View ▸ Filters…) has a
   section for each part: colour (WUBRG with "including"/"exactly",
@@ -413,7 +457,7 @@ every subcommand in [cli.md](cli.md).
   clears the filter and the search. Each set keeps its filter
   ([development.md](development.md#card-filters)).
 
-![The set overview](screenshots/overview.jpg)
+![The set page](screenshots/overview.jpg)
 
 ## Agent
 
