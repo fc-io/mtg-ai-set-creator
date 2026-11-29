@@ -2,7 +2,7 @@
 //! Flag for Review… asks for an optional note in the palette's prompt and
 //! writes the card's `flag` line, Clear Flag removes it, from the Card
 //! menu, the palette (`⌘⇧L`), the card sidebar and the file tree's menu.
-//! Show Flagged Cards opens the overview with the card filter's Flagged
+//! Show Flagged Cards opens Cards with the card filter's Flagged
 //! on; Review Flagged Cards asks the agent to look at every flagged card's
 //! note and propose fixes. A card open in a tab is changed through it (its
 //! edits aren't lost), any other on disk.
@@ -16,7 +16,7 @@ actions!(workspace, [FlagForReview, ClearFlag, ShowFlaggedCards, ReviewFlaggedCa
 
 /// The flagged cards, as the agent's review request lists them.
 pub(super) fn flagged_cards(root: &Path) -> Vec<(PathBuf, Card)> {
-    crate::set_overview::SetOverview::read_cards(root).into_iter().filter(|(_, card)| card.is_flagged()).collect()
+    crate::set_cards::SetCards::read_cards(root).into_iter().filter(|(_, card)| card.is_flagged()).collect()
 }
 
 impl Workspace {
@@ -116,10 +116,9 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Opens the overview showing only the flagged cards.
+    /// Opens Cards showing only the flagged cards.
     pub(super) fn show_flagged_cards(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.filters.update(cx, |state, cx| state.change(|filter| filter.flagged = true, cx));
-        self.open_overview(window, cx);
+        self.open_cards(crate::set_overview::CardsFocus::Flagged, window, cx);
     }
 
     /// Asks the agent to look at every flagged card's note and propose

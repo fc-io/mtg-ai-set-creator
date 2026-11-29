@@ -1,8 +1,8 @@
-//! The overview's header: the set's name and code with its buttons (Edit
-//! Goals opens the Goals page, [`super::goals_page`]), and its numbers
-//! against its goals: cards, rarities, colours, card types, the mana
-//! curve and creatures at common, each with an over/under mark. The goals
-//! are read-only here.
+//! The set page's header: the set's name and code with its buttons (Edit
+//! Goals opens `goals.toml`), the summary linking to Cards, Issues and the
+//! goals ([`super::summary`]), and its numbers against its goals: cards,
+//! rarities, colours, card types, the mana curve and creatures at common,
+//! each with an over/under mark. The goals are read-only here.
 
 use crate::zoom::pt;
 use card::Rarity;
@@ -36,11 +36,11 @@ pub(super) fn group_color(group: ColorGroup) -> Hsla {
 }
 
 /// A colour group's dot, rimmed so dark ones show on dark panels.
-pub(super) fn group_dot(group: ColorGroup) -> Div {
+pub fn group_dot(group: ColorGroup) -> Div {
     div().flex_none().size(pt(9.)).rounded_full().bg(group_color(group)).border_1().border_color(hsla(0., 0., 1., 0.35))
 }
 
-pub(super) fn rarity_label(rarity: Rarity) -> &'static str {
+pub fn rarity_label(rarity: Rarity) -> &'static str {
     match rarity {
         Rarity::Common => "Common",
         Rarity::Uncommon => "Uncommon",
@@ -50,7 +50,7 @@ pub(super) fn rarity_label(rarity: Rarity) -> &'static str {
     }
 }
 
-pub(super) fn rarity_dot(rarity: Rarity) -> Hsla {
+pub fn rarity_dot(rarity: Rarity) -> Hsla {
     hex(match rarity {
         Rarity::Common => 0x9a9a9a,
         Rarity::Uncommon => 0x9fb4c2,
@@ -60,7 +60,7 @@ pub(super) fn rarity_dot(rarity: Rarity) -> Hsla {
     })
 }
 
-pub(super) fn severity_color(severity: Severity, colors: &theme::ThemeColors) -> Hsla {
+pub fn severity_color(severity: Severity, colors: &theme::ThemeColors) -> Hsla {
     match severity {
         Severity::Error => colors.error,
         Severity::Warn => hex(0xe5c07b),
@@ -171,7 +171,7 @@ impl SetOverview {
                     div()
                         .text_size(theme::TEXT_UI_SM_SIZE)
                         .text_color(colors.text_placeholder)
-                        .child("No [targets] in set.toml: defaults"),
+                        .child("No goals.toml yet: the default's goals"),
                 )
             });
 
@@ -377,7 +377,7 @@ impl SetOverview {
                     })
                     .child(
                         button("overview-edit-goals", "◎ Edit Goals".into())
-                            .on_click(cx.listener(|this, _, _, cx| this.open_goals(cx))),
+                            .on_click(cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::EditGoals))),
                     )
                     .child(match filling {
                         true => self.running_button(
@@ -401,7 +401,6 @@ impl SetOverview {
                         false => button("overview-missing-art", "✦ Art for cards without art".into())
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::MissingArt))),
                     })
-                    .children(self.render_flag_links(cx))
                     .child(div().flex_1())
                     .child(
                         button("overview-edit-set", "Edit set.toml".into())
@@ -409,6 +408,12 @@ impl SetOverview {
                     ),
             )
             .children(progress)
+            .child(self.render_summary(cx))
             .child(super::flow::flow(panels, columns).text_color(colors.text))
     }
+}
+
+/// The colour of a goal met (`✓`).
+pub fn on_color() -> Hsla {
+    hex(ON)
 }

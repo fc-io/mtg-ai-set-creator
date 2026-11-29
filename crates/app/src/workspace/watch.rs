@@ -112,8 +112,9 @@ impl Workspace {
         self.cards_changed(&list, window, cx);
         // The set's keywords are read with set.toml.
         let keywords_dir = card::folders::keywords_dir(&root);
-        let set_changed =
-            paths.contains(&root.join(files::SET_FILE)) || paths.iter().any(|path| path.starts_with(&keywords_dir));
+        let set_changed = paths.contains(&root.join(files::SET_FILE))
+            || paths.contains(&root.join(card::goals::GOALS_FILE))
+            || paths.iter().any(|path| path.starts_with(&keywords_dir));
         if set_changed {
             self.project.update(cx, |project, cx| {
                 project.reload_set();
@@ -146,6 +147,9 @@ impl Workspace {
         let cards_changed = paths
             .iter()
             .any(|path| files::is_card_file(path) || (path.starts_with(&cards_dir) && path.extension().is_none()));
+        if let Some((set_cards, _)) = &self.set_cards {
+            set_cards.update(cx, |set_cards, cx| set_cards.files_changed(&paths, cx));
+        }
         let pages = std::cell::OnceCell::new();
         for tab in self.all_items() {
             match tab {
@@ -168,14 +172,13 @@ impl Workspace {
                         cx.notify();
                     }
                 }),
-                TabItem::Overview(overview) => overview.update(cx, |overview, cx| {
-                    overview.files_changed(&paths, cx);
-                    if template {
-                        cx.notify();
-                    }
-                }),
+                TabItem::Overview(view) if template => view.update(cx, |_, cx| cx.notify()),
+                TabItem::Cards(view) if template => view.update(cx, |_, cx| cx.notify()),
                 TabItem::Print(view) => view.update(cx, |view, cx| view.files_changed(&paths, cx)),
                 TabItem::Image(_)
+                | TabItem::Overview(_)
+                | TabItem::Cards(_)
+                | TabItem::Issues(_)
                 | TabItem::Archive(_)
                 | TabItem::Timeline(_)
                 | TabItem::Settings(_)

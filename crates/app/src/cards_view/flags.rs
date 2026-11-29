@@ -1,4 +1,4 @@
-//! Cards flagged for review on the overview (`card::flags`): a flag on each
+//! Cards flagged for review on Cards (`card::flags`): a flag on each
 //! flagged card in the grid ([`flag_badge`]), and in the heading "Flagged
 //! (n)", which turns the card filter's Flagged on (or off again), and
 //! "Review flagged", which asks the agent about every flagged card's note.
@@ -10,7 +10,8 @@ use gpui_kit::*;
 
 use card::Card;
 
-use super::{OverviewEvent, SetOverview};
+use super::CardsView;
+use crate::set_overview::OverviewEvent;
 use crate::{icons, theme};
 
 /// A flagged card's flag, at the grid card's top left, its note as the
@@ -23,7 +24,7 @@ pub(super) fn flag_badge(card: &Card, ix: usize, colors: &theme::ThemeColors) ->
     };
     Some(
         div()
-            .id(("overview-flag", ix))
+            .id(("cards-flag", ix))
             .absolute()
             .top(pt(-2.))
             .left(pt(-2.))
@@ -40,15 +41,10 @@ pub(super) fn flag_badge(card: &Card, ix: usize, colors: &theme::ThemeColors) ->
     )
 }
 
-impl SetOverview {
-    /// How many of the set's cards are flagged.
-    pub(super) fn flagged_count(&self) -> usize {
-        self.cards.values().filter(|cached| cached.card.is_flagged()).count()
-    }
-
+impl CardsView {
     /// "Flagged (n)" and "Review flagged", while any card is flagged.
     pub(super) fn render_flag_links(&self, cx: &mut Context<Self>) -> Option<Div> {
-        let count = self.flagged_count();
+        let count = self.set_cards.read(cx).flagged_count();
         if count == 0 {
             return None;
         }
@@ -60,7 +56,7 @@ impl SetOverview {
             false => "Show only the cards flagged for review".into(),
         };
         let link = div()
-            .id("overview-flagged")
+            .id("cards-flagged")
             .flex()
             .flex_row()
             .items_center()
@@ -80,7 +76,7 @@ impl SetOverview {
             .child(icons::flag(px(11.)))
             .child(format!("Flagged ({count})"));
         let review = div()
-            .id("overview-review-flagged")
+            .id("cards-review-flagged")
             .px_2()
             .py_0p5()
             .rounded(pt(4.))
@@ -98,5 +94,33 @@ impl SetOverview {
             .on_click(cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::ReviewFlagged)))
             .child("✦ Review flagged");
         Some(div().flex().flex_row().items_center().gap_2().child(link).child(review))
+    }
+}
+
+impl CardsView {
+    /// The heading over the filter row: "Cards", the set's name, and the
+    /// flag links while any card is flagged.
+    pub(super) fn render_heading(&self, cx: &mut Context<Self>) -> Div {
+        let colors = theme::colors(cx);
+        let name = self.set_cards.read(cx).project().read(cx).display_name();
+        div()
+            .flex()
+            .flex_row()
+            .flex_wrap()
+            .items_center()
+            .gap_2()
+            .px_6()
+            .pt_5()
+            .pb_2()
+            .child(
+                div()
+                    .pr_2()
+                    .text_size(pt(22.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(colors.text)
+                    .child("Cards"),
+            )
+            .child(div().text_color(colors.text_muted).child(name))
+            .children(self.render_flag_links(cx))
     }
 }

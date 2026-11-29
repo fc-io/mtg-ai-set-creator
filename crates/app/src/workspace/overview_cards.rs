@@ -1,5 +1,5 @@
-//! Carrying out a card's right-click menu in the set overview
-//! ([`crate::set_overview::CardAction`]), with the same code as the file
+//! Carrying out a card's right-click menu in Cards
+//! ([`crate::cards_view::CardAction`]), with the same code as the file
 //! tree's menu and the card tab's commands.
 
 use std::path::{Path, PathBuf};
@@ -8,7 +8,7 @@ use gpui_kit::*;
 
 use super::Workspace;
 use super::pane_group::SplitDirection;
-use crate::set_overview::CardAction;
+use crate::cards_view::CardAction;
 
 impl Workspace {
     pub(super) fn overview_card_action(
@@ -37,7 +37,7 @@ impl Workspace {
     /// ([`Self::add_background_tab`]). The active pane showing it already
     /// gets a split to its right with the new tab, as one pane holds one
     /// tab per file; the active pane stays active.
-    fn open_in_new_tab(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_in_new_tab(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         let in_active = self.pane().position(|tab| tab.path(cx) == path).is_some();
         let Some(item) = self.new_file_item(path.clone(), window, cx) else {
             self.notice = Some(format!("Can't open {} here", path.display()).into());

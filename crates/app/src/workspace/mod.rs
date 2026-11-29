@@ -39,6 +39,9 @@ mod render;
 pub(crate) mod resize;
 pub(crate) mod sample;
 mod session;
+mod set_views;
+#[cfg(test)]
+mod set_views_tests;
 mod settings;
 mod setup;
 mod switcher;
@@ -49,6 +52,7 @@ mod timeline;
 mod tree_filter;
 mod tree_moves;
 mod tree_nav;
+mod virtual_rows;
 mod watch;
 mod window_menu;
 
@@ -64,7 +68,7 @@ use crate::agent::panel::AgentPanel;
 use crate::agent::{AgentAction, AgentBackend, AgentContext, Applied};
 use crate::card_tab::{CardCommand, CardTab};
 use crate::project::{self, Entry, Project};
-use crate::set_overview::{OverviewEvent, SetOverview};
+use crate::set_overview::SetOverview;
 
 pub use ai_prompts::OpenAiPrompts;
 pub use archive::OpenArchive;
@@ -97,6 +101,7 @@ pub use print_page::Print;
 pub use print_runs::{NewBoosters, NewPrintRun, OpenPrintRun};
 pub use sample::{NewSetFromSample, OpenSampleSet, ResetSampleSet};
 pub use session::{load_card_filter, load_skeleton_type, save_card_filter, save_skeleton_type};
+pub use set_views::{OpenCards, OpenIssues};
 pub use settings::OpenSettings;
 pub use setup::{SetUpAi, SetUpGitHub};
 pub use switcher::{OpenRecentSet, SwitchSet, register_window};
@@ -170,6 +175,9 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("secondary-p", Print, None),
         KeyBinding::new("secondary-shift-r", OpenPrintRun, None),
         KeyBinding::new("secondary-shift-o", OpenSetOverview, None),
+        // Cards and Issues, beside set.toml in the tree (set_views.rs).
+        KeyBinding::new("secondary-shift-c", OpenCards, None),
+        KeyBinding::new("secondary-shift-i", OpenIssues, None),
         // Set history, as Safari's History.
         KeyBinding::new("secondary-y", OpenHistory, None),
         KeyBinding::new("secondary-=", ZoomIn, None),
@@ -208,8 +216,12 @@ pub enum TabItem {
     Card(Entity<CardTab>),
     /// An image, such as a card's art.
     Image(PathBuf),
-    /// The set overview: its numbers and every card.
+    /// The set page (`set.toml` in the tree): its numbers against its goals.
     Overview(Entity<SetOverview>),
+    /// Every card ([`set_views`]).
+    Cards(Entity<crate::cards_view::CardsView>),
+    /// Every lint and flagged card ([`set_views`]).
+    Issues(Entity<crate::issues_view::IssuesView>),
     /// What the app deleted, to restore ([`archive`]).
     Archive(Entity<crate::archive_view::ArchiveView>),
     /// The whole set's history ([`timeline`]).
@@ -238,6 +250,8 @@ impl TabItem {
             TabItem::Card(tab) => tab.read(cx).path(),
             TabItem::Image(path) => path,
             TabItem::Overview(overview) => overview.read(cx).path(),
+            TabItem::Cards(view) => view.read(cx).path(),
+            TabItem::Issues(view) => view.read(cx).path(),
             TabItem::Archive(view) => view.read(cx).path(),
             TabItem::Timeline(view) => view.read(cx).path(),
             TabItem::Settings(view) => view.read(cx).path(),
@@ -315,6 +329,9 @@ pub struct Workspace {
     history_first_change: Option<std::time::Instant>,
     /// How many items the set's archive holds, for the tree's footer.
     archive_count: usize,
+    /// The open set's cards, for the set page, Cards, Issues and the tree's
+    /// Issues count ([`set_views`]); read when first asked for.
+    set_cards: Option<(Entity<crate::set_cards::SetCards>, Subscription)>,
     /// What the menus know of the set's folder.
     menu_facts: menu_state::MenuFacts,
     focus_handle: FocusHandle,
@@ -419,6 +436,7 @@ impl Workspace {
             history_idle: None,
             history_first_change: None,
             archive_count: 0,
+            set_cards: None,
             menu_facts: Default::default(),
             focus_handle: cx.focus_handle(),
             notice: None,
@@ -470,6 +488,7 @@ impl Workspace {
         self.renaming = None;
         self.reset_panes();
         self.project = cx.new(|_| Project::open(root.clone()));
+        self.set_cards = None;
         self.refresh_art_style_choices(cx);
         self.expanded = session::expanded_folders(&root);
         self.tree_selected = None;
@@ -479,10 +498,9 @@ impl Workspace {
         self.github_project_opened(cx);
         let migrated = self.migrate_pick_order(&root, cx);
         let keywords = self.migrate_keywords(&root, cx);
-        let migrated = match (migrated, keywords) {
-            (Some(a), Some(b)) => Some(format!("{a}. {b}")),
-            (a, b) => a.or(b),
-        };
+        let goals = self.migrate_goals(&root, cx);
+        let told: Vec<String> = [migrated, keywords, goals].into_iter().flatten().collect();
+        let migrated = (!told.is_empty()).then(|| told.join(". "));
         self.archive_count = card::archive::Archive::new(&root).list().len();
         self.refresh_menu_facts(cx);
         self.watch(window, cx);
@@ -617,6 +635,9 @@ impl Workspace {
     /// Opens a tab on the file at `path` as [`Self::open_path`] would, not
     /// yet in a pane; None for a file it can't show.
     fn new_file_item(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) -> Option<TabItem> {
+        if let Some(item) = self.new_virtual_item(&path, window, cx) {
+            return Some(item);
+        }
         let ext = path.extension().map(|ext| ext.to_string_lossy().to_lowercase()).unwrap_or_default();
         let item = match ext.as_str() {
             "toml" | "md" | "txt" | "markdown" => {
@@ -644,43 +665,6 @@ impl Workspace {
         self._subscriptions.push(cx.subscribe_in(tab, window, |this, tab, command: &CardCommand, window, cx| {
             this.run_card_command(tab.clone(), command, window, cx)
         }));
-    }
-
-    /// Shows the set overview, opening its tab if it isn't open.
-    pub fn open_overview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.show_existing(|tab, _| matches!(tab, TabItem::Overview(_)), window, cx) {
-            return;
-        }
-        let item = self.new_overview(window, cx);
-        self.add_tab(item, window, cx);
-    }
-
-    fn new_overview(&mut self, window: &mut Window, cx: &mut Context<Self>) -> TabItem {
-        let workspace = cx.entity();
-        let overview =
-            cx.new(|cx| SetOverview::new(self.project.clone(), self.filters.clone(), &workspace, window, cx));
-        self._subscriptions.push(cx.subscribe_in(&overview, window, |this, _, event: &OverviewEvent, window, cx| {
-            match event {
-                OverviewEvent::Open(path) => this.open_path(path.clone(), window, cx),
-                OverviewEvent::EditSet => {
-                    let path = this.root(cx).join(files::SET_FILE);
-                    this.open_path(path, window, cx)
-                }
-                OverviewEvent::FillGaps => this.fill_skeleton_gaps(window, cx),
-                OverviewEvent::MissingArt => this.open_missing_art(cx),
-                OverviewEvent::Goals(edit, resolved) => this.edit_goals(edit, resolved, window, cx),
-                OverviewEvent::OpenKeywords(select) => this.open_keywords(select.as_deref(), window, cx),
-                OverviewEvent::NewKeyword => this.new_keyword(window, cx),
-                OverviewEvent::Progress(action) => this.progress_action(*action, window, cx),
-                OverviewEvent::ShowFlagged(on) => {
-                    let on = *on;
-                    this.filters.update(cx, |state, cx| state.change(|filter| filter.flagged = on, cx));
-                }
-                OverviewEvent::ReviewFlagged => this.review_flagged_cards(window, cx),
-                OverviewEvent::Card(action, path) => this.overview_card_action(*action, path.clone(), window, cx),
-            }
-        }));
-        TabItem::Overview(overview)
     }
 
     fn toggle_expanded(&mut self, path: PathBuf, cx: &mut Context<Self>) {
@@ -726,7 +710,7 @@ impl Workspace {
     fn refresh_tree_rows(&mut self, cx: &App) {
         let root = self.root(cx);
         let expanded = &self.expanded;
-        self.entries = project::entries(&root, &|path| expanded.contains(path));
+        self.entries = set_views::with_virtual_rows(&root, project::entries(&root, &|path| expanded.contains(path)));
     }
 
     /// What the agent knows: the set, its cards and the active card.

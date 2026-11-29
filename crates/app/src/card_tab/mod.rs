@@ -27,6 +27,7 @@ mod card_parts;
 mod editor;
 mod fit;
 mod flag;
+mod goals_preview;
 mod history_view;
 mod keyword_preview;
 pub mod kind;
@@ -165,6 +166,8 @@ pub struct CardTab {
     /// A keyword file as last parsed, and its Preview ([`keyword_preview`]).
     keyword_entry: Option<card::keywords::files::KeywordEntry>,
     keyword_view: Option<Entity<crate::keywords_view::KeywordsView>>,
+    /// `goals.toml`'s Preview, the goal settings ([`goals_preview`]).
+    goals_view: Option<Entity<crate::goals_view::GoalsView>>,
     /// The card the style's test image is for.
     style_card: Option<PathBuf>,
     /// Whether the art backend is shown a style's reference images.
@@ -249,6 +252,7 @@ impl CardTab {
             style_view: None,
             keyword_entry: None,
             keyword_view: None,
+            goals_view: None,
             style_card: None,
             takes_references: true,
             workspace: None,
@@ -377,6 +381,10 @@ impl CardTab {
         }
         if self.kind() == TabKind::Keyword {
             self.parse_keyword(text);
+            return;
+        }
+        if self.kind() == TabKind::Goals {
+            self.parse_error = card::goals::from_toml(text).err().map(|err| describe_error(text, &err));
             return;
         }
         if !self.is_card() {
@@ -769,6 +777,7 @@ impl Render for CardTab {
             CardView::Preview if self.is_markdown() => self.render_markdown(cx),
             CardView::Preview if self.kind() == TabKind::ArtStyle => self.render_style_preview(cx),
             CardView::Preview if self.kind() == TabKind::Keyword => self.render_keyword_preview(window, cx),
+            CardView::Preview if self.kind() == TabKind::Goals => self.render_goals_preview(window, cx),
             // A tab renamed to a file with no preview.
             CardView::Preview if !self.kind().has_preview() => {
                 render_code_editor(&self.editor, self.read_only, cx).into_any_element()

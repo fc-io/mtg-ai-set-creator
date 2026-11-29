@@ -11,7 +11,7 @@ use super::pane::PaneId;
 use super::session::Session;
 use super::{TabItem, Workspace};
 use crate::agent::{AgentAction, AgentBackend};
-use crate::set_overview::CardAction;
+use crate::cards_view::CardAction;
 
 /// A set with a card for each name, the workspace on it in a window
 /// (without the file watcher) and the overview open, the only tab.

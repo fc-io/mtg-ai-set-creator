@@ -443,6 +443,8 @@ pub static COMMANDS: &[Command] = &[
     command("Card: Flag for Review…", When::Card, || Box::new(FlagForReview)).menu(CardMenu, 45).separated(),
     command("Card: Clear Flag", When::Card, || Box::new(ClearFlag)).menu(CardMenu, 46).enabled_if(|s| s.card.flagged),
     command("View: Show Flagged Cards", When::Always, || Box::new(ShowFlaggedCards)).menu(ViewMenu, 37),
+    command("View: Cards", When::Always, || Box::new(OpenCards)).menu(ViewMenu, 32).separated(),
+    command("View: Issues", When::Always, || Box::new(OpenIssues)).menu(ViewMenu, 33),
     command("Agent: Review Flagged Cards", When::Always, || Box::new(ReviewFlaggedCards)),
     command("Card: Suggest Text for Missing Fields", When::Card, || Box::new(SuggestMissingFields))
         .menu(CardMenu, 100)

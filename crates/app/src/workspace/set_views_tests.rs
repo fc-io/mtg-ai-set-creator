@@ -1,0 +1,186 @@
+//! The set page, Cards, Issues and `goals.toml` in a headless workspace:
+//! the tree's virtual rows, their tabs coming back, the goals moving out
+//! of `set.toml` and edited on `goals.toml`'s Preview, and the commands.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use gpui_kit::test::TestWindowExt as _;
+use gpui_kit::{AppContext as _, Entity, TestAppContext, VisualTestContext};
+
+use super::session::Session;
+use super::set_views::Virtual;
+use super::{TabItem, Workspace};
+use crate::agent::AgentBackend;
+use crate::set_overview::CardsFocus;
+
+/// A set folder: `set_toml` and a card per `(name, toml)`.
+fn set_folder(set_toml: &str, cards: &[(&str, &str)]) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("set.toml"), set_toml).unwrap();
+    std::fs::create_dir(dir.path().join("card")).unwrap();
+    for (name, toml) in cards {
+        std::fs::write(dir.path().join("card").join(format!("{name}.toml")), toml).unwrap();
+    }
+    dir
+}
+
+/// The workspace on `root` in a new window, without the file watcher.
+fn open_on<'a>(root: &Path, cx: &'a mut TestAppContext) -> (Entity<Workspace>, &'a mut VisualTestContext) {
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        crate::theme::init(cx);
+    });
+    let root = root.to_path_buf();
+    let mut workspace = None;
+    let window = cx.add_window(|window, cx| {
+        let backend: Arc<dyn AgentBackend> = Arc::new(crate::agent::stub::StubBackend);
+        let view = cx.new(|cx| {
+            let mut this = Workspace::new(root, backend, window, cx);
+            this._watcher = None;
+            this._watch_task = None;
+            this
+        });
+        workspace = Some(view.clone());
+        gpui_kit::base::Root::new(view, window, cx)
+    });
+    let cx = VisualTestContext::from_window(window.into(), cx).into_mut();
+    cx.run_until_parked();
+    (workspace.unwrap(), cx)
+}
+
+/// The active pane's tabs: "set", "cards", "issues", or a file's name.
+fn tabs(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> Vec<String> {
+    workspace.read_with(cx, |this, cx| {
+        this.pane()
+            .items()
+            .map(|tab| match tab {
+                TabItem::Overview(_) => "set".to_string(),
+                TabItem::Cards(_) => "cards".to_string(),
+                TabItem::Issues(_) => "issues".to_string(),
+                tab => tab.path(cx).file_name().unwrap().to_string_lossy().into_owned(),
+            })
+            .collect()
+    })
+}
+
+const ALPHA: &str = "name = \"Alpha\"\ntype_line = \"Creature — Elf\"\nrarity = \"common\"\nmana_cost = \"{G}\"\n\
+                     power = \"1\"\ntoughness = \"1\"\nrules_text = \"When this creature enters the battlefield, draw a card.\"\n";
+const BETA: &str = "name = \"Beta\"\ntype_line = \"Instant\"\nrarity = \"rare\"\nmana_cost = \"{R}\"\n\
+                    rules_text = \"Beta deals 3 damage to any target.\"\nflag = \"Too strong?\"\n";
+
+#[gpui_kit::test]
+fn cards_and_issues_are_tree_rows_with_no_file_whose_tabs_come_back(cx: &mut TestAppContext) {
+    let dir = set_folder("name = \"Test\"\ncode = \"TST\"\n", &[("alpha", ALPHA), ("beta", BETA)]);
+    let root = dir.path().to_path_buf();
+    let (workspace, cx) = open_on(&root, cx);
+    // Right under set.toml, in this order, and no file on disk.
+    let rows: Vec<PathBuf> = workspace.read_with(cx, |this, _| this.entries.iter().map(|e| e.path.clone()).collect());
+    let at = rows.iter().position(|path| *path == root.join("set.toml")).expect("set.toml's row");
+    assert_eq!(rows[at + 1], root.join(".mtg/cards"));
+    assert_eq!(rows[at + 2], root.join(".mtg/issues"));
+    // Their menus only open them.
+    let labels: Vec<&str> = super::virtual_rows::menu_items().iter().map(|(label, _)| *label).collect();
+    assert_eq!(labels, ["Open", "Open in New Tab"]);
+    // Opened from the tree's rows (as a click does) or the commands.
+    workspace.update_in(cx, |this, window, cx| this.open_path(rows[at + 1].clone(), window, cx));
+    workspace.update_in(cx, |this, window, cx| this.open_issues(window, cx));
+    cx.update(|window, cx| window.render_frame(cx));
+    cx.run_until_parked();
+    assert_eq!(tabs(&workspace, cx), ["cards", "issues"]);
+    // Opening Cards again shows the tab it has.
+    workspace.update_in(cx, |this, window, cx| this.open_cards(CardsFocus::Filter, window, cx));
+    assert_eq!(tabs(&workspace, cx), ["cards", "issues"]);
+    for v in Virtual::ALL {
+        assert!(!root.join(v.rel()).exists(), "{} made a file", v.label());
+    }
+    // Issues has the lints by kind, and the tree's count.
+    let issues = workspace.read_with(cx, |this, _| {
+        this.all_items().find_map(|tab| match tab {
+            TabItem::Issues(view) => Some(view.clone()),
+            _ => None,
+        })
+    });
+    let ids: Vec<&str> = issues.unwrap().read_with(cx, |view, cx| view.groups(cx).iter().map(|g| g.id).collect());
+    assert!(ids.contains(&"etb-wording") && ids.contains(&"no-art"), "{ids:?}");
+    let badge = workspace.read_with(cx, |this, cx| this.issue_badge(cx));
+    assert!(matches!(badge, Some((n, card::lint::Severity::Warn)) if n >= 3), "{badge:?}");
+    // Saved by their names, and back when the set opens again.
+    assert_eq!(Session::load(&root).panes[0].tabs, [".mtg/cards", ".mtg/issues"]);
+    let (again, cx) = open_on(&root, cx);
+    assert_eq!(tabs(&again, cx), ["cards", "issues"]);
+}
+
+#[gpui_kit::test]
+fn show_flagged_and_a_skeleton_cell_open_cards_filtered(cx: &mut TestAppContext) {
+    let dir = set_folder("name = \"Test\"\ncode = \"TST\"\n", &[("alpha", ALPHA), ("beta", BETA)]);
+    let (workspace, cx) = open_on(dir.path(), cx);
+    workspace.update_in(cx, |this, window, cx| this.show_flagged_cards(window, cx));
+    cx.run_until_parked();
+    let cards = |cx: &mut VisualTestContext| {
+        workspace.read_with(cx, |this, cx| {
+            let view = this.all_items().find_map(|tab| match tab {
+                TabItem::Cards(view) => Some(view.clone()),
+                _ => None,
+            });
+            view.map(|view| view.read(cx).counts())
+        })
+    };
+    assert_eq!(cards(cx), Some((1, 2)), "only Beta, of two");
+    // The green common cell: Alpha.
+    workspace.update_in(cx, |this, window, cx| {
+        this.open_cards(CardsFocus::Cell { group: 4, rarity: 0, kind: None }, window, cx)
+    });
+    cx.run_until_parked();
+    assert_eq!(cards(cx), Some((1, 2)));
+    let flagged = workspace.read_with(cx, |this, cx| this.filters.read(cx).filter().flagged);
+    assert!(!flagged, "a cell's filter replaces the rest");
+    assert_eq!(tabs(&workspace, cx), ["cards"]);
+}
+
+#[gpui_kit::test]
+fn goals_move_to_goals_toml_and_its_preview_edits_them(cx: &mut TestAppContext) {
+    let set = "name = \"Test\"\ncode = \"TST\"\n\n[targets]\nsize = 60 # small\n\n[[archetypes]]\npair = \"WU\"\nname = \"Fliers\"\n";
+    let dir = set_folder(set, &[("alpha", ALPHA)]);
+    let root = dir.path().to_path_buf();
+    let (workspace, cx) = open_on(&root, cx);
+    // Moved when the set opened, in a history commit of its own.
+    let goals = std::fs::read_to_string(root.join("goals.toml")).expect("goals.toml");
+    assert!(goals.contains("size = 60 # small"), "{goals}");
+    let set_now = std::fs::read_to_string(root.join("set.toml")).unwrap();
+    assert!(!set_now.contains("targets") && set_now.contains("[[archetypes]]"), "{set_now}");
+    let notice = workspace.read_with(cx, |this, _| this.notice.clone().map(|n| n.to_string()));
+    assert!(notice.as_deref().is_some_and(|n| n.contains("Moved the goals from set.toml to goals.toml")), "{notice:?}");
+    let messages: Vec<String> = workspace.read_with(cx, |this, _| {
+        let history = this.history.as_ref().unwrap().lock().unwrap();
+        history.log(0, 10).unwrap().into_iter().map(|c| c.entry.message).collect()
+    });
+    assert!(messages.iter().any(|m| m == "Move the set's goals to goals.toml"), "{messages:?}");
+    let size = workspace.read_with(cx, |this, cx| this.project.read(cx).set.targets.as_ref().and_then(|t| t.size));
+    assert_eq!(size, Some(60));
+    // Edit Goals opens it on its Preview, the goal settings.
+    workspace.update_in(cx, |this, window, cx| this.open_goals(window, cx));
+    cx.update(|window, cx| window.render_frame(cx));
+    cx.run_until_parked();
+    let tab = workspace.read_with(cx, |this, _| this.active_card_tab().cloned()).expect("goals.toml's tab");
+    let kind = tab.read_with(cx, |tab, _| (tab.kind(), tab.view()));
+    assert_eq!(kind, (crate::card_tab::TabKind::Goals, crate::card_tab::CardView::Preview));
+    let view = tab.read_with(cx, |tab, _| tab.goals().cloned()).expect("the goal settings");
+    view.update(cx, |view, cx| view.edit_goal(card::targets_edit::GoalEdit::Rarity(3, 2), cx));
+    cx.run_until_parked();
+    tab.update(cx, |tab, cx| tab.write_now(cx));
+    let goals = std::fs::read_to_string(root.join("goals.toml")).unwrap();
+    assert!(goals.contains("size = 60 # small") && goals.contains("rarities = { mythic = 2 }"), "{goals}");
+    assert!(goals.starts_with(card::goals::HEADER), "{goals}");
+}
+
+#[gpui_kit::test]
+fn edit_goals_makes_goals_toml_in_a_set_without_one(cx: &mut TestAppContext) {
+    let dir = set_folder("name = \"Test\"\n", &[]);
+    let root = dir.path().to_path_buf();
+    let (workspace, cx) = open_on(&root, cx);
+    assert!(!root.join("goals.toml").exists(), "no goals: the default's, no file made on opening");
+    workspace.update_in(cx, |this, window, cx| this.open_goals(window, cx));
+    assert_eq!(std::fs::read_to_string(root.join("goals.toml")).unwrap(), card::goals::template());
+    assert_eq!(tabs(&workspace, cx), ["goals.toml"]);
+}

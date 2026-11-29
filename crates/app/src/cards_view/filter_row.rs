@@ -1,4 +1,4 @@
-//! The compact filter row above the overview's card grid: Type ▾, the
+//! The compact filter row above Cards' grid: Type ▾, the
 //! colour toggles (WUBRG, multicolour, colourless), Mana value ▾, the
 //! rarity toggles, Clear and "n of N cards". It changes the same shared
 //! card filter as the Filters tab ([`crate::filters::FilterState`]), so
@@ -14,7 +14,7 @@ use gpui_kit::component::menu::DropdownMenu as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::SetOverview;
+use super::CardsView;
 use crate::{dropdown, theme};
 
 /// Type ▾'s choices: the type word and its label; "" is all types.
@@ -132,7 +132,7 @@ pub(super) fn toggle_rarity(filter: &mut CardFilter, key: &str) {
     }
 }
 
-impl SetOverview {
+impl CardsView {
     fn change_filter(&mut self, change: impl FnOnce(&mut CardFilter), cx: &mut Context<Self>) {
         self.filters.update(cx, |state, cx| state.change(change, cx));
     }
@@ -225,7 +225,7 @@ impl SetOverview {
         });
         let group = || div().flex().flex_row().items_center().gap_1();
         let filtered = !filter.is_empty();
-        let count = format!("{} of {} cards", self.shown.len(), self.order.len());
+        let count = format!("{} of {} cards", self.shown.len(), self.total);
         let side = crate::zoom::scaled(px(24.), cx);
         div()
             .flex()

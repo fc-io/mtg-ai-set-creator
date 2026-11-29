@@ -112,8 +112,14 @@ pub fn user_prompt(context: &AgentContext, history: &[(Role, String)], message: 
 /// [`user_prompt`]'s text, with the open card's lints or without.
 pub(super) fn prompt_with(context: &AgentContext, history: &[(Role, String)], message: &str, lints: bool) -> String {
     let mut out = String::new();
-    let set = context.set.to_toml();
-    let _ = writeln!(out, "# set.toml\n{}\n", set.trim());
+    // The goals are in goals.toml (or an older set.toml's [targets]).
+    let mut set = context.set.clone();
+    let goals = set.targets.take();
+    let _ = writeln!(out, "# set.toml\n{}\n", set.to_toml().trim());
+    if let Some(goals) = goals {
+        let text = toml::to_string_pretty(&goals).unwrap_or_default();
+        let _ = writeln!(out, "# goals.toml\n{}\n", text.trim());
+    }
 
     let _ = writeln!(
         out,
@@ -218,6 +224,23 @@ pub fn follow_up_request(request: &str, remaining: Option<u32>, more: &str, made
         }
     }
     let _ = write!(out, "\nThe user's request, in full:\n{}\n", request.trim());
+    out
+}
+
+/// Issues' "Fix all of this kind": what it asks of the agent, before the
+/// lint's id and the cards that have it.
+pub const FIX_LINTS: &str = "These cards all have the same lint: a finding of the app's checks against modern \
+     Oracle templating and the card format. Fix it on each card with set_fields (or update_card), changing only \
+     what the lint is about and keeping the card's design. When a card's fix needs a person's decision, say what \
+     the options are and leave that card as it is.";
+
+/// The message Issues' "Fix all of this kind" sends: [`FIX_LINTS`], then
+/// the lint's id and each card's file, name and message. AI prompt: fix-lints
+pub fn fix_lints_request(id: &str, cards: &[(std::path::PathBuf, String, String)]) -> String {
+    let mut out = format!("{FIX_LINTS}\n\nLint {id} ({} cards):\n", cards.len());
+    for (path, name, message) in cards {
+        let _ = writeln!(out, "- {} ({name}): {message}", file_name(path));
+    }
     out
 }
 

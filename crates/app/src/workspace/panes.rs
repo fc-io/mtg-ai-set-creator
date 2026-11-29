@@ -420,6 +420,8 @@ impl Workspace {
             }
             TabItem::Image(path) => TabItem::Image(path.clone()),
             TabItem::Overview(_) => self.new_overview(window, cx),
+            TabItem::Cards(_) => self.new_cards_view(window, cx),
+            TabItem::Issues(_) => self.new_issues_view(window, cx),
             TabItem::Archive(_) => self.new_archive(window, cx),
             TabItem::Timeline(_) => {
                 let item = self.new_timeline(window, cx);

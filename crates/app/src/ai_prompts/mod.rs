@@ -33,7 +33,7 @@ impl Sample {
     /// else the first card in collector-number order.
     pub fn load(root: &Path, card: Option<&Path>) -> Self {
         let set = card::project::load_set(root).unwrap_or_default();
-        let cards = crate::set_overview::SetOverview::read_cards(root);
+        let cards = crate::set_cards::SetCards::read_cards(root);
         Self::of(root, set, cards, card)
     }
 
@@ -155,7 +155,7 @@ pub fn all() -> Vec<PromptDoc> {
             purpose: "The user message of every agent request: the set as it is now and the message typed in the chat (or a button's request).",
             backend: "The agent backend (Codex CLI on stdin, Claude CLI as its prompt).",
             fixed: || prompt::user_prompt(&AgentContext::default(), &[], "<the message>"),
-            dynamic: "set.toml; one line per card (file, name, cost, type, rarity, number, P/T, rules, whether it has flavor text and an art prompt); the set's goals and the 8 biggest gaps (when set.toml has targets or archetypes); a digest of the lore with the pages linked to the open card in full; the print runs and booster files with their status (see Print runs and boosters); the open card's TOML and its lints; the last 12 messages of the thread; the message.",
+            dynamic: "set.toml (and goals.toml); one line per card (file, name, cost, type, rarity, number, P/T, rules, whether it has flavor text and an art prompt); the set's goals and the 8 biggest gaps (when the set has goals or archetypes); a digest of the lore with the pages linked to the open card in full; the print runs and booster files with their status (see Print runs and boosters); the open card's TOML and its lints; the last 12 messages of the thread; the message.",
             current: None,
             example: |sample| {
                 format!(
@@ -340,6 +340,35 @@ pub fn all() -> Vec<PromptDoc> {
                     }
                 }
                 let message = prompt::review_flagged_request(&flagged);
+                let mut out = String::new();
+                part(&mut out, "The message", &message);
+                part(&mut out, "The whole request", &agent_prompt(sample, &message));
+                out
+            },
+        },
+        PromptDoc {
+            id: "fix-lints",
+            title: "Fix all lints of a kind",
+            purpose: "Issues' “✦ Fix all of this kind”: asks the agent to fix one lint on every card that has it; the changes wait in the review list.",
+            backend: "The agent backend, as a message with the request context; its changes always go to the review list.",
+            fixed: || prompt::FIX_LINTS.to_string(),
+            dynamic: "The lint's id, and each card with it: its file, name and the lint's message; the request context.",
+            current: None,
+            example: |sample| {
+                let cards: Vec<(PathBuf, String, String)> = sample
+                    .context
+                    .cards
+                    .iter()
+                    .take(2)
+                    .map(|(path, card)| {
+                        (
+                            path.clone(),
+                            card.name.clone(),
+                            "Uses \"enters the battlefield\"; modern text says \"enters\"".to_string(),
+                        )
+                    })
+                    .collect();
+                let message = prompt::fix_lints_request("etb-wording", &cards);
                 let mut out = String::new();
                 part(&mut out, "The message", &message);
                 part(&mut out, "The whole request", &agent_prompt(sample, &message));

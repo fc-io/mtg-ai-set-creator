@@ -93,7 +93,7 @@ pub fn set_code(name: &str) -> String {
 }
 
 /// Makes `dir` a set project: `set.toml` (named `name`, or after the
-/// folder), `card/`, `card art/`, `lore/` with its README
+/// folder), `goals.toml` ([`card::goals`]), `card/`, `card art/`, `lore/` with its README
 /// ([`card::lore::README`]), the default card
 /// template in `template/` and the built-in art styles in `art styles/`
 /// ([`card::art_styles`]), for the user to change. Files already there are kept.
@@ -110,6 +110,13 @@ pub fn init(dir: &Path, name: Option<&str>, code: Option<&str>) -> anyhow::Resul
             SetMeta { code: code.map(str::to_string).unwrap_or_else(|| set_code(&name)), name, ..Default::default() };
         card::project::atomic_write(&set_file, &set.to_toml())?;
         made.push(set_file);
+    }
+    // The goals, based on the default (an older set's `[targets]` moves
+    // here when the app opens it).
+    let goals_file = dir.join(card::goals::GOALS_FILE);
+    if !goals_file.exists() && !card::goals::needs_migration(dir) {
+        card::project::atomic_write(&goals_file, &card::goals::template())?;
+        made.push(goals_file);
     }
     // An older set keeps its `cards/` and `art/`.
     for path in [card::folders::cards_dir(dir), card::folders::art_dir(dir)] {

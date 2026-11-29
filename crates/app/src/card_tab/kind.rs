@@ -2,13 +2,14 @@
 //! card, a print run or booster file and Markdown have a Preview of their
 //! own, as do an art style (the Art Styles page's view of it,
 //! [`super::style_preview`]) and a keyword (the Keywords page's,
-//! [`super::keyword_preview`]); any other TOML (`set.toml`, `template.toml`,
+//! [`super::keyword_preview`]) and `goals.toml` (the goal settings,
+//! [`super::goals_preview`]); any other TOML (`set.toml`, `template.toml`,
 //! `layouts/*.toml`, an old `pickorder.toml`) and plain text have only
 //! their text and History, never a Preview that can't show anything.
 
 use std::path::Path;
 
-use card::{art_styles, keywords, print_run, project};
+use card::{art_styles, goals, keywords, print_run, project};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TabKind {
@@ -20,6 +21,8 @@ pub enum TabKind {
     ArtStyle,
     /// A keyword in `keywords/`.
     Keyword,
+    /// The set's `goals.toml`.
+    Goals,
     /// A Markdown page (lore, a README).
     Markdown,
     /// Any other TOML.
@@ -39,6 +42,8 @@ impl TabKind {
             TabKind::ArtStyle
         } else if keywords::files::is_keyword_file(path) {
             TabKind::Keyword
+        } else if goals::is_goals_file(path) {
+            TabKind::Goals
         } else if ext == "md" || ext == "markdown" {
             TabKind::Markdown
         } else if ext == "toml" {
@@ -83,6 +88,8 @@ mod tests {
         assert_eq!(kind("keywords/mechanics/pack.toml"), TabKind::Keyword);
         assert_eq!(kind("keywords/README.md"), TabKind::Markdown);
         assert_eq!(kind("lore/world.md"), TabKind::Markdown);
+        assert_eq!(kind("goals.toml"), TabKind::Goals);
+        assert_eq!(kind("template/goals.toml"), TabKind::Toml, "only the set folder's");
         for rel in ["set.toml", "template/template.toml", "template/layouts/m15.toml", "pickorder.toml"] {
             assert_eq!(kind(rel), TabKind::Toml, "{rel}");
             assert!(!kind(rel).has_preview() && !kind(rel).opens_on_preview("name = \"x\""), "{rel}");
@@ -91,7 +98,7 @@ mod tests {
         assert_eq!(kind("art styles/references/x.toml"), TabKind::Toml);
         assert_eq!(kind("notes.txt"), TabKind::Text);
         assert!(!TabKind::Text.has_preview());
-        for kind in [TabKind::Card, TabKind::Run, TabKind::ArtStyle, TabKind::Keyword] {
+        for kind in [TabKind::Card, TabKind::Run, TabKind::ArtStyle, TabKind::Keyword, TabKind::Goals] {
             assert!(kind.has_preview() && kind.opens_on_preview(""), "{kind:?}");
         }
         assert!(TabKind::Markdown.has_preview() && !TabKind::Markdown.opens_on_preview(" \n"));

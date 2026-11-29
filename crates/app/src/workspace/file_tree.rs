@@ -353,6 +353,9 @@ impl Workspace {
                 // highlight (dimmer while the tree hasn't the keys).
                 let key_selected = self.tree_selected.as_deref() == Some(entry.path.as_path());
                 let path = entry.path.clone();
+                if let Some(v) = super::set_views::Virtual::of(&root, &path) {
+                    return self.render_virtual_row(ix, v, path, selected, key_selected, tree_focused, cx);
+                }
                 let is_dir = entry.is_dir;
                 let is_set_file = path == set_file;
                 let is_card = !is_dir && files::is_card_file(&path);

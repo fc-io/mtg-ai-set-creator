@@ -10,7 +10,8 @@ use std::time::{Duration, Instant};
 use gpui_kit::*;
 
 use super::Workspace;
-use crate::set_overview::{ProgressAction, SetOverview};
+use crate::set_cards::SetCards;
+use crate::set_overview::ProgressAction;
 use crate::set_progress::FillGaps;
 
 /// How often the elapsed time moves.
@@ -33,7 +34,7 @@ impl Workspace {
         }
         self.write_all(cx);
         let root = self.root(cx);
-        let cards = SetOverview::read_cards(&root);
+        let cards = SetCards::read_cards(&root);
         let cards: Vec<&card::Card> = cards.iter().map(|(_, card)| card).collect();
         let set = self.project.read(cx).set.clone();
         let report = card::design::Report::of(&set, cards.iter().copied());

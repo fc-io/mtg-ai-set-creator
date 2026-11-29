@@ -1,0 +1,109 @@
+//! Drawing the file tree's virtual rows, Cards and Issues under `set.toml`
+//! ([`super::set_views`]): an icon of their own, Issues' count of errors
+//! (else warnings), no drag and drop, and a menu that only opens them.
+
+use std::path::PathBuf;
+
+use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
+use gpui_kit::component::tooltip::Tooltip;
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::*;
+
+use super::Workspace;
+use super::set_views::Virtual;
+use crate::theme;
+
+/// The menu's items for a virtual row: label and whether it opens in a
+/// new tab. Nothing that would rename, move or delete a file.
+pub(super) fn menu_items() -> [(&'static str, bool); 2] {
+    [("Open", false), ("Open in New Tab", true)]
+}
+
+impl Workspace {
+    pub(super) fn render_virtual_row(
+        &self,
+        ix: usize,
+        v: Virtual,
+        path: PathBuf,
+        selected: bool,
+        key_selected: bool,
+        tree_focused: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let colors = theme::colors(cx);
+        let badge = match v {
+            Virtual::Issues => self.issue_badge(cx),
+            Virtual::Cards => None,
+        };
+        let tip: SharedString = match v {
+            Virtual::Cards => {
+                format!("Every card, with the filter row ({})", crate::keys::label("secondary-shift-c")).into()
+            }
+            Virtual::Issues => {
+                format!("Every lint by kind, and the flagged cards ({})", crate::keys::label("secondary-shift-i"))
+                    .into()
+            }
+        };
+        let workspace = cx.entity().downgrade();
+        div()
+            .id(("tree-virtual", ix))
+            .relative()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap_1p5()
+            .h(px(24.))
+            .pl(px(10.))
+            .pr_2()
+            .text_size(theme::TEXT_UI_SIZE)
+            .text_color(if selected { colors.text } else { colors.text_muted })
+            .when(selected, |el| el.bg(colors.ghost_element_selected).border_l_2().border_color(colors.border_focused))
+            .hover(|el| el.bg(colors.ghost_element_hover))
+            .cursor_pointer()
+            .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+            .when(key_selected, |el| {
+                el.child(div().absolute().top_0().left_0().size_full().border_1().border_color(if tree_focused {
+                    colors.border_focused
+                } else {
+                    colors.border_variant
+                }))
+            })
+            .on_click(cx.listener({
+                let path = path.clone();
+                move |this, _, window, cx| {
+                    this.tree_selected = Some(path.clone());
+                    this.open_path(path.clone(), window, cx);
+                }
+            }))
+            .child(div().w(px(12.)).flex_none().text_color(colors.text_accent).child(v.icon()))
+            .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().child(v.label()))
+            .when_some(badge, |el, (n, severity)| {
+                let color = crate::set_overview::severity_color(severity, &colors);
+                el.child(
+                    div()
+                        .flex_none()
+                        .px_1p5()
+                        .rounded_full()
+                        .bg(color.opacity(0.2))
+                        .text_size(theme::TEXT_UI_SM_SIZE)
+                        .text_color(color)
+                        .child(n.to_string()),
+                )
+            })
+            .context_menu(move |mut menu, _, _| {
+                for (label, new_tab) in menu_items() {
+                    let (workspace, path) = (workspace.clone(), path.clone());
+                    menu = menu.item(PopupMenuItem::new(label).on_click(move |_, window, cx| {
+                        workspace
+                            .update(cx, |this, cx| match new_tab {
+                                true => this.open_in_new_tab(path.clone(), window, cx),
+                                false => this.open_path(path.clone(), window, cx),
+                            })
+                            .ok();
+                    }));
+                }
+                menu
+            })
+            .into_any_element()
+    }
+}

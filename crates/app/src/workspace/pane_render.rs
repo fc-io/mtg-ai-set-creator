@@ -71,6 +71,8 @@ fn tab_label(item: &TabItem, cx: &App) -> TabLabel {
         }
         TabItem::Image(path) => plain(file_name(path).into()),
         TabItem::Overview(_) => plain("Set Overview".into()),
+        TabItem::Cards(_) => plain("Cards".into()),
+        TabItem::Issues(_) => plain("Issues".into()),
         TabItem::Archive(_) => plain("Archive".into()),
         TabItem::Timeline(_) => plain("Set History".into()),
         TabItem::Settings(_) => plain("Settings".into()),
@@ -229,6 +231,8 @@ impl Workspace {
         match item {
             TabItem::Card(tab) => tab.clone().into_any_element(),
             TabItem::Overview(overview) => overview.clone().into_any_element(),
+            TabItem::Cards(view) => view.clone().into_any_element(),
+            TabItem::Issues(view) => view.clone().into_any_element(),
             TabItem::Archive(view) => view.clone().into_any_element(),
             TabItem::Timeline(view) => view.clone().into_any_element(),
             TabItem::Settings(view) => view.clone().into_any_element(),

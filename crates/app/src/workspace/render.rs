@@ -440,6 +440,7 @@ impl Render for Workspace {
                 this.open_setup(crate::setup::SetupPage::GitHub, window, cx)
             }))
             .on_action(cx.listener(|this, _: &EditGoals, window, cx| this.open_goals(window, cx)))
+            .map(|el| self.set_view_actions(el, cx))
             .on_action(cx.listener(|this, _: &OpenSetOverview, window, cx| this.open_overview(window, cx)))
             .on_drag_move(cx.listener(Self::drag_border))
             // A border let go: its width is kept.

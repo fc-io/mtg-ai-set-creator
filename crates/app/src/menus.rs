@@ -301,6 +301,9 @@ View
   Focus Project Panel
   Toggle Agent Panel
   ---
+  Cards
+  Issues
+  ---
   Filters…
   Clear Filters
   Show Flagged Cards

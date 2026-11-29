@@ -1,10 +1,10 @@
-//! The Goals page: the set overview's Edit Goals button opens it in the
-//! overview's tab, Settings-like, a section per goal group with a line of
+//! The goal settings, `goals.toml`'s Preview (the set page's Edit Goals
+//! opens it): Settings-like, a section per goal group with a line of
 //! instructions: what the goals are based on (a preset), the size, the
 //! rarities, colours, card types, mana curve, creatures at common and
 //! each colour's common curve. Every goal is a number field (`− [n] +`,
 //! ⇧ steps by ten): Enter or leaving the field writes a valid number into
-//! `set.toml` ([`card::targets_edit`]), Esc or a bad one puts the goal
+//! `goals.toml` ([`card::targets_edit::apply_goals`]), Esc or a bad one puts the goal
 //! back with a note. Your own goals, set over the base, show in blue with
 //! a ↺ that puts the base back; Reset All to Base takes them all out.
 //! Which fields the page has is data ([`fields`]), tested without a window.
@@ -17,14 +17,15 @@ use card::stats::{self, CardType, ColorGroup};
 use card::targets_edit::{Goal, GoalEdit};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Escape, Input, InputEvent, InputState};
+use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::{Disableable as _, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::SetOverview;
-use super::goals::{GOALS_HINT, size_edit, sum_note};
-use super::header::{group_dot, rarity_dot, rarity_label};
-use crate::theme;
+use super::GoalsView;
+use super::labels::{GOALS_HINT, goals_label, preset_item_label, size_edit};
+use crate::set_overview::{group_dot, rarity_dot, rarity_label, sum_note};
+use crate::{dropdown, theme};
 
 /// Shift-click on − or + steps this much.
 const BIG_STEP: u32 = 10;
@@ -137,25 +138,13 @@ pub(super) struct GoalInputs {
     note: Option<(Goal, String)>,
 }
 
-impl SetOverview {
-    /// Opens the Goals page in the overview's tab.
-    pub fn open_goals(&mut self, cx: &mut Context<Self>) {
-        self.goals_open = true;
-        cx.notify();
-    }
-
-    fn close_goals(&mut self, cx: &mut Context<Self>) {
-        self.goals_open = false;
-        self.goal_inputs.note = None;
-        cx.notify();
-    }
-
+impl GoalsView {
     /// Makes the fields' inputs, and shows the goals in those not being
-    /// typed in (`set.toml` changed, or − / +).
+    /// typed in (`goals.toml` changed, or − / +).
     pub(super) fn sync_goal_inputs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         for goal in all_goals() {
-            let value = goal.value(&self.report.targets).to_string();
-            if !self.goal_inputs.inputs.contains_key(&goal) {
+            let value = goal.value(&self.resolved).to_string();
+            if !self.inputs.inputs.contains_key(&goal) {
                 let input = cx.new(|cx| InputState::new(window, cx).default_value(value.clone()));
                 let sub =
                     cx.subscribe_in(&input, window, move |this: &mut Self, input, event: &InputEvent, window, cx| {
@@ -163,20 +152,19 @@ impl SetOverview {
                             InputEvent::PressEnter { .. } | InputEvent::Blur => this.commit_goal(goal, window, cx),
                             // Typing again clears the note (putting the number back doesn't).
                             InputEvent::Change
-                                if this.goal_inputs.note.as_ref().is_some_and(|(g, _)| *g == goal)
-                                    && input.read(cx).value()
-                                        != goal.value(&this.report.targets).to_string().as_str() =>
+                                if this.inputs.note.as_ref().is_some_and(|(g, _)| *g == goal)
+                                    && input.read(cx).value() != goal.value(&this.resolved).to_string().as_str() =>
                             {
-                                this.goal_inputs.note = None;
+                                this.inputs.note = None;
                                 cx.notify();
                             }
                             _ => {}
                         }
                     });
-                self.goal_inputs.inputs.insert(goal, (input, sub));
+                self.inputs.inputs.insert(goal, (input, sub));
                 continue;
             }
-            let input = &self.goal_inputs.inputs[&goal].0;
+            let input = &self.inputs.inputs[&goal].0;
             let state = input.read(cx);
             if !state.focus_handle(cx).is_focused(window) && state.value() != value.as_str() {
                 input.update(cx, |input, cx| input.set_value(value, window, cx));
@@ -186,10 +174,10 @@ impl SetOverview {
 
     /// What setting `goal` to `n` writes: the size goes back to the
     /// preset's own size by taking `size` out, as typing it does.
-    fn goal_edit(&self, goal: Goal, n: u32, cx: &App) -> Option<GoalEdit> {
-        let resolved = &self.report.targets;
+    fn goal_edit(&self, goal: Goal, n: u32) -> Option<GoalEdit> {
+        let resolved = &self.resolved;
         if goal == Goal::Size {
-            let names_preset = self.project.read(cx).set.targets.as_ref().is_some_and(|t| t.preset.is_some());
+            let names_preset = self.targets.preset.is_some();
             return size_edit(&n.to_string(), resolved.size, resolved.preset.size, names_preset).ok().flatten();
         }
         (n != goal.value(resolved)).then(|| goal.set(n))
@@ -198,33 +186,33 @@ impl SetOverview {
     /// Enter or leaving `goal`'s field: a valid, changed number is written;
     /// a bad one puts the goal back, with a note.
     fn commit_goal(&mut self, goal: Goal, window: &mut Window, cx: &mut Context<Self>) {
-        let Some((input, _)) = self.goal_inputs.inputs.get(&goal) else { return };
+        let Some((input, _)) = self.inputs.inputs.get(&goal) else { return };
         let text = input.read(cx).value().to_string();
         let range = goal.range();
         match text.trim().parse::<u32>().ok().filter(|n| range.contains(n)) {
             Some(n) => {
-                if let Some(edit) = self.goal_edit(goal, n, cx) {
+                if let Some(edit) = self.goal_edit(goal, n) {
                     self.edit_goal(edit, cx);
                 }
             }
             None => {
                 let note = format!("A whole number from {} to {}", range.start(), range.end());
-                self.goal_inputs.note = Some((goal, note));
+                self.inputs.note = Some((goal, note));
                 self.revert_goal(goal, window, cx);
             }
         }
     }
 
     fn revert_goal(&mut self, goal: Goal, window: &mut Window, cx: &mut Context<Self>) {
-        let Some((input, _)) = self.goal_inputs.inputs.get(&goal) else { return };
-        let value = goal.value(&self.report.targets).to_string();
+        let Some((input, _)) = self.inputs.inputs.get(&goal) else { return };
+        let value = goal.value(&self.resolved).to_string();
         input.clone().update(cx, |input, cx| input.set_value(value, window, cx));
         cx.notify();
     }
 
     /// `− [n] +` for `goal`, blue when it's your own.
     fn goal_field(&self, goal: Goal, explicit: bool, cx: &mut Context<Self>) -> AnyElement {
-        let Some((input, _)) = self.goal_inputs.inputs.get(&goal) else { return div().into_any_element() };
+        let Some((input, _)) = self.inputs.inputs.get(&goal) else { return div().into_any_element() };
         let colors = theme::colors(cx);
         let id = format!("{goal:?}");
         let step = |label: &'static str, up: bool| {
@@ -240,13 +228,13 @@ impl SetOverview {
                 .hover(|el| el.bg(colors.ghost_element_hover).text_color(colors.text))
                 .cursor_pointer()
                 .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
-                    let value = goal.value(&this.report.targets);
+                    let value = goal.value(&this.resolved);
                     let by = if event.modifiers().shift { BIG_STEP } else { 1 };
                     let range = goal.range();
                     let new = if up { value.saturating_add(by) } else { value.saturating_sub(by) };
                     let new = new.clamp(*range.start(), *range.end());
-                    this.goal_inputs.note = None;
-                    if let Some(edit) = this.goal_edit(goal, new, cx) {
+                    this.inputs.note = None;
+                    if let Some(edit) = this.goal_edit(goal, new) {
                         this.edit_goal(edit, cx);
                     }
                 }))
@@ -262,7 +250,7 @@ impl SetOverview {
                     .w(pt(if goal == Goal::Size { 52. } else { 40. }))
                     .when(explicit, |el| el.text_color(colors.border_focused).font_weight(FontWeight::SEMIBOLD))
                     .on_action(cx.listener(move |this, _: &Escape, window, cx| {
-                        this.goal_inputs.note = None;
+                        this.inputs.note = None;
                         this.revert_goal(goal, window, cx);
                         window.blur(cx);
                     }))
@@ -286,7 +274,7 @@ impl SetOverview {
 
     fn render_goal_row(&self, ix: usize, row: GoalRow, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme::colors(cx);
-        let targets = self.project.read(cx).set.targets.clone().unwrap_or_default();
+        let targets = self.targets.clone();
         let several = row.goals.len() > 1;
         let reset = row.goals.iter().map(|(_, g)| *g).find(|g| g.is_explicit(&targets));
         let dot = row.dot.map(|dot| match dot {
@@ -313,7 +301,7 @@ impl SetOverview {
             })
             .collect();
         let note = self
-            .goal_inputs
+            .inputs
             .note
             .as_ref()
             .filter(|(g, _)| row.goals.iter().any(|(_, goal)| goal == g))
@@ -373,13 +361,43 @@ impl SetOverview {
             .children(note.map(|n| n.pt_1()))
     }
 
-    /// The Goals page.
-    pub(super) fn render_goals_page(&self, cx: &mut Context<Self>) -> AnyElement {
+    /// "Goals based on": the presets, and Custom.
+    fn render_preset_dropdown(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let resolved = &self.resolved;
+        let preset = resolved.preset;
+        let label = goals_label(self.targets.unknown_preset(), resolved.custom, &preset.name, preset.size);
+        let current = (!resolved.custom).then(|| preset.id.clone());
+        let custom = resolved.custom;
+        let this = cx.entity().downgrade();
+        Button::new("goals-preset").label(label).outline().small().dropdown_caret(true).dropdown_menu(
+            move |menu, _, _| {
+                let emit = |edit: GoalEdit| {
+                    let this = this.clone();
+                    move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+                        this.update(cx, |this, cx| this.edit_goal(edit.clone(), cx)).ok();
+                    }
+                };
+                let mut menu = menu;
+                for preset in card::presets::all() {
+                    let label = preset_item_label(&preset.label(), preset.size);
+                    menu = menu.item(
+                        dropdown::choice(label, current.as_deref() == Some(preset.id.as_str()))
+                            .on_click(emit(GoalEdit::Preset(preset.id.clone()))),
+                    );
+                }
+                menu.item(PopupMenuItem::separator()).item(
+                    dropdown::choice("Custom: keep these goals, written out", custom).on_click(emit(GoalEdit::Freeze)),
+                )
+            },
+        )
+    }
+
+    /// The page.
+    pub(super) fn render_page(&self, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme::colors(cx);
-        let project = self.project.read(cx);
-        let name = project.display_name();
-        let targets = project.set.targets.clone().unwrap_or_default();
-        let resolved = self.report.targets.clone();
+        let name = self.name.clone();
+        let targets = self.targets.clone();
+        let resolved = self.resolved.clone();
         let custom = targets.is_custom() || targets.size.is_some();
 
         let based_on = self.render_goal_section(
@@ -396,7 +414,7 @@ impl SetOverview {
             format!("{} · {} cards", preset.name, preset.size)
         };
         let size_reset = targets.size.is_some().then_some(Goal::Size);
-        let size_error = self.goal_inputs.note.as_ref().filter(|(g, _)| *g == Goal::Size).map(|(_, n)| n.clone());
+        let size_error = self.inputs.note.as_ref().filter(|(g, _)| *g == Goal::Size).map(|(_, n)| n.clone());
         let size_row = div()
             .flex()
             .flex_row()
@@ -463,14 +481,6 @@ impl SetOverview {
                             .gap_2()
                             .child(div().text_xl().text_color(colors.text).child(format!("Goals · {name}")))
                             .child(
-                                Button::new("goals-back")
-                                    .label("Back")
-                                    .outline()
-                                    .small()
-                                    .tooltip("Back to the set overview")
-                                    .on_click(cx.listener(|this, _, _, cx| this.close_goals(cx))),
-                            )
-                            .child(
                                 Button::new("goals-reset-all")
                                     .label("Reset All to Base")
                                     .ghost()
@@ -484,12 +494,29 @@ impl SetOverview {
                     )
                     .child(div().pt_1().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(
                         format!(
-                            "The set overview counts your cards against these goals. Changes save to set.toml \
-                         as you make them. Blue numbers are your own, set over the base; ↺ puts the base back. \
+                            "The set page (set.toml) counts your cards against these goals. Changes save to \
+                         goals.toml as you make them. Blue numbers are your own, set over the base; ↺ puts the base back. \
                          Type a number or use − / + ({} by 10).",
                             crate::keys::label("shift")
                         ),
                     ))
+                    .when_some(self.error.clone(), |el, error| {
+                        el.child(
+                            div()
+                                .mt_3()
+                                .px_3()
+                                .py_1p5()
+                                .rounded(pt(4.))
+                                .bg(colors.error.opacity(0.15))
+                                .text_size(theme::TEXT_UI_SM_SIZE)
+                                .text_color(colors.text)
+                                .child(format!(
+                                    "goals.toml doesn't parse ({error}): these are the last goals that did; fix it \
+                                     in TOML ({}) to change them here.",
+                                    crate::keys::label("secondary-e")
+                                )),
+                        )
+                    })
                     .children(sections)
                     .child(div().h(pt(40.))),
             )

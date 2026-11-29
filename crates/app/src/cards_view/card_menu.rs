@@ -1,4 +1,4 @@
-//! A card's right-click menu in the overview's grid: Open, Open in New
+//! A card's right-click menu in Cards' grid: Open, Open in New
 //! Tab, Duplicate, Rename…, Flag for Review… (or Edit Flag Note… and
 //! Clear Flag), Export as PNG and Move to Archive (the card with its art
 //! and part overrides, after asking). The workspace carries each out
@@ -9,14 +9,15 @@ use std::path::PathBuf;
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
 use gpui_kit::*;
 
-use super::{OverviewEvent, SetOverview};
+use super::CardsView;
+use crate::set_overview::OverviewEvent;
 
 /// What a card's menu asks the workspace for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CardAction {
     /// Show its tab, wherever it is open, else open one.
     Open,
-    /// A tab of its own in the background (the overview stays in front),
+    /// A tab of its own in the background (Cards stays in front),
     /// in the active pane even when another pane shows it; a split beside
     /// the active pane when that pane already does.
     OpenInNewTab,
@@ -53,7 +54,7 @@ pub(super) fn items(flagged: bool) -> Vec<Option<(&'static str, CardAction)>> {
     items
 }
 
-impl SetOverview {
+impl CardsView {
     /// `el` (a card in the grid) with its right-click menu.
     pub(super) fn card_menu(
         &self,
