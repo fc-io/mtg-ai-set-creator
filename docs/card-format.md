@@ -108,7 +108,6 @@ the two folders when it opens.
 name = "Sample Set"
 code = "SMP"            # on the collector line
 description = "Classic cards to try the editor on."
-symbol = "symbol.svg"   # the set symbol, an SVG in the folder; left out, a cut gem ([Set symbols](#set-symbols))
 art_style = "classic-painterly"  # the default art style for generated art: an id in art styles/ (docs/art-styles.md), or the style as text
 ```
 
@@ -119,7 +118,13 @@ files in `keywords/` ([keywords.md](keywords.md)).
 
 ### Set symbols
 
-The set symbol (`symbol`, or a card's `set_symbol`) is an SVG drawn as a
+A set's symbol is `template/set-symbol/symbol.svg`; without one, cards
+show a cut gem per rarity ([templates.md](templates.md#set-symbol)).
+`set.toml` can still name another, `symbol = "symbols/alt.svg"`, which
+then wins; an older set's `symbol = "symbol.svg"` for a file in the
+set's folder moves into the template when the app opens it.
+
+The set symbol (the template's, `set.toml`'s `symbol`, or a card's `set_symbol`) is an SVG drawn as a
 silhouette: its shape filled with the rarity's colours inside an outline
 (the template's `[set_symbol.rarity]`), whatever colours the SVG has.
 Parts with `class="outline"` are drawn in the outline's colour instead of

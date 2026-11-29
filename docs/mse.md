@@ -129,9 +129,13 @@ the symbol (the line round an overlapping shape, `border` shapes) is drawn
 with `class="outline"`, which the app draws in the rarity's outline
 colour ([card-format.md](card-format.md#set-symbols)); MSE's outer border
 is the app's own outline round the shape. The combine modes are SVG masks.
-A new set gets it as `symbol.svg` (`symbol = "symbol.svg"`); importing
-into a set saves it as `symbol (imported).svg` and leaves the set's
-symbol alone (the report says how to use it). The SVG holds MSE's text in
+A new set (or one without a symbol) gets it as
+`template/set-symbol/symbol.svg` ([templates.md](templates.md#set-symbol));
+importing into a set with a symbol saves it as
+`template/set-symbol/symbol (imported).svg` and leaves the set's symbol
+alone (the report says how to use it: rename it to `symbol.svg`). Export
+takes the symbol cards show: `set.toml`'s `symbol` if it has one, else
+the template's. The SVG holds MSE's text in
 a `<metadata>` element, so export writes it back byte for byte while the
 SVG is unchanged; an SVG drawn or edited elsewhere goes out as its filled
 paths (each subpath a shape, holes `subtract`, scaled into MSE's box),

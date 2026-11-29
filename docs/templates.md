@@ -412,11 +412,29 @@ outline = "#0a0a0a"
 ```
 
 The set symbol goes right-aligned on the type line, at the layout's
-`set_symbol` box. The renderer uses the first of these that exists:
+`set_symbol` box. A set keeps its symbol in its template, as
+`template/set-symbol/symbol.svg` beside the rarity gems; nothing of it
+goes in the set's own folder. The renderer uses the first of these that
+exists:
 
 1. a card's own `set_symbol = "x.svg"`,
-2. `symbol = "x.svg"` in `set.toml`,
+2. `symbol = "x.svg"` in `set.toml` (an explicit override, such as
+   `symbol = "symbols/alt.svg"`; older sets had their symbol here),
 3. the template's `set-symbol/symbol.svg`.
+
+A set from before, whose `set.toml` says `symbol = "symbol.svg"` for an
+SVG in the set's folder, has it moved to `template/set-symbol/symbol.svg`
+and the line taken out when the app opens it, in one history commit
+(`card::set_symbol`). If the template had a different `symbol.svg`, that
+one goes to the archive (the set's was what the cards showed); an
+identical one stays and the set's copy goes to the archive. A `symbol`
+naming a file in a subfolder stays as it is.
+
+Opening `template/set-symbol/symbol.svg` (or another SVG there that isn't
+a rarity gem, such as `symbol (imported).svg`) shows its Preview: the
+symbol in each of the five rarities as cards draw it, large and at about
+card size, and whether cards show it. Card images follow the file: the
+template's files, this one too, are part of each card's cache key.
 
 That SVG is drawn as a silhouette, filled with the rarity's `fill`
 gradient (top left to bottom right, at `stops`, which are evenly spread

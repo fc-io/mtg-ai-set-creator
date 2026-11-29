@@ -149,7 +149,8 @@ every subcommand in [cli.md](cli.md).
   vertical`, `artifact, blue`; [templates.md](templates.md#colours-lands-and-artifacts)),
   tinted land frames, mana symbols, the set
   symbol in the rarity's colours (with outline lines inside it, as MSE
-  symbols have), italics in rules text (`<i>Landfall</i>`), the set's
+  symbols have; kept in `template/set-symbol/symbol.svg`, whose Preview
+  shows all five rarities: [templates.md](templates.md#set-symbol)), italics in rules text (`<i>Landfall</i>`), the set's
   keywords' reminder text, the legendary crown, P/T box,
   planeswalker loyalty abilities and shield, black/white/silver/borderless
   borders. Fonts are bundled, so a card renders the same on every

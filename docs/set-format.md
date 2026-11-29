@@ -271,6 +271,16 @@ them in `set.toml` as `[[keywords]]` tables, which are still read and
 move into files when the app opens the set
 ([keywords.md](keywords.md#older-sets-keywords-in-settoml)).
 
+## Set symbol
+
+The set symbol is part of the set's template,
+`template/set-symbol/symbol.svg`, not a file in the set's folder
+([templates.md](templates.md#set-symbol)). Sets from before had it there
+with `symbol = "symbol.svg"` in `set.toml`; it moves into the template
+(and the line out of `set.toml`) when the app opens the set, in one
+history commit. `symbol = "…"` naming a file in a subfolder is still read
+as an override.
+
 ## Lints
 
 `card::lint` checks each card against modern Oracle templating and the

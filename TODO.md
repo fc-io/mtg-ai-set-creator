@@ -6,6 +6,14 @@ note what's left of it.
 
 ## Now
 
+- The set symbol in the template: built (`docs/templates.md`, "Set
+  symbol"). A set's symbol is `template/set-symbol/symbol.svg`; older
+  sets' root `symbol.svg` (named by `set.toml`'s `symbol`) moves there
+  on open in one history commit; MSE import writes it there (or
+  `symbol (imported).svg` beside a set's own), export reads the symbol
+  cards show; opening it shows the five rarities as cards draw them.
+  Left: a card whose own `set_symbol` names the moved root file isn't
+  rewritten. Fredrik to try.
 - The set page split in three, and goals.toml: built (`docs/features.md`,
   "Set page", "Goals", "Cards", "Issues"; `docs/set-format.md`, "Goals").
   `set.toml` keeps the numbers against the goals, the skeleton (a cell

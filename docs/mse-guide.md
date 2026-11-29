@@ -28,10 +28,12 @@ field-by-field mapping and the file format: [mse.md](mse.md).
 
 Each card becomes a TOML file in `card/`. Along with the cards come:
 
-- **The set symbol**: a new set gets MSE's symbol as `symbol.svg`, drawn
-  in the rarity colours on every card. Into this set, it's saved as
-  `symbol (imported).svg` beside the set's own (which stays); the report
-  says how to switch to it.
+- **The set symbol**: a new set gets MSE's symbol as
+  `template/set-symbol/symbol.svg`, drawn in the rarity colours on every
+  card (open it in the tree to see all five rarities). Into a set with a
+  symbol, it's saved as `template/set-symbol/symbol (imported).svg`
+  beside the set's own (which stays); to switch, rename it to
+  `symbol.svg`.
 - **Custom keywords**: one file each in `keywords/` (into this set, the
   ones it lacks), on Set ▸ Keywords… with example cards. Cards show their
   reminder text after them, as MSE does; MSE's reminder scripts (numbers
