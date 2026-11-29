@@ -196,7 +196,7 @@ impl Workspace {
         }));
     }
 
-    fn set_view_event(&mut self, event: &OverviewEvent, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn set_view_event(&mut self, event: &OverviewEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
             OverviewEvent::Open(path) => self.open_path(path.clone(), window, cx),
             OverviewEvent::EditSet => {
@@ -217,6 +217,7 @@ impl Workspace {
             }
             OverviewEvent::ReviewFlagged => self.review_flagged_cards(window, cx),
             OverviewEvent::FixLints(id) => self.fix_lints(id, window, cx),
+            OverviewEvent::QuickFix(id, only) => drop(self.quick_fix_lints(id, only.as_deref(), window, cx)),
             OverviewEvent::Card(action, path) => self.overview_card_action(*action, path.clone(), window, cx),
         }
     }

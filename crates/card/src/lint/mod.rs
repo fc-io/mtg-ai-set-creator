@@ -190,6 +190,38 @@ pub fn apply_rename(root: &std::path::Path, fix: &Fix) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// `text` (a card file of the set at `root`) with every fix of the lint
+/// `id` applied, linted again after each (a card may have one per face,
+/// or fixes of the same field), as Issues' one-click fixes do; renames
+/// the files they rename. None when no lint of that kind on it has a fix
+/// (a fix is per occurrence: `self-name` has none where the name is part
+/// of another word).
+pub fn fix_all_of(
+    root: &std::path::Path,
+    text: &str,
+    id: &str,
+    keywords: &[crate::keywords::Keyword],
+) -> anyhow::Result<Option<String>> {
+    let mut text = text.to_string();
+    let mut fixed = false;
+    // Each pass fixes one; a few fixes per card at most, the cap only
+    // guards against a fix that brings its lint back.
+    for _ in 0..16 {
+        let card = Card::from_toml(&text)?;
+        let mut lints = lint_in_set(&card, keywords);
+        lints.extend(art::card_art_lints(root, &card));
+        let Some(fix) = lints.into_iter().filter(|lint| lint.id == id).find_map(|lint| lint.fix) else { break };
+        apply_rename(root, &fix)?;
+        let next = apply_fix(&text, &fix)?;
+        if next == text {
+            break;
+        }
+        text = next;
+        fixed = true;
+    }
+    Ok(fixed.then_some(text))
+}
+
 /// `value` as a one-line TOML basic string: `"Flying\nVigilance"`.
 fn basic_string(value: &str) -> String {
     let mut out = String::from("\"");

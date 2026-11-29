@@ -1,6 +1,8 @@
 //! Issues: every lint of the set grouped by kind (its id), worst first,
-//! each group with its count and "✦ Fix all of this kind" (the agent
-//! proposes fixes into the review list), with an errors / warnings /
+//! each group with its count and "Fix all (n)" when its lints have
+//! one-click fixes (applied at once, one history commit:
+//! `workspace/quick_fix.rs`), else "✦ Fix all of this kind" (the agent
+//! proposes fixes into the review list), a row's "Fix" for its own, with an errors / warnings /
 //! suggestions filter and when they were checked; then the flagged cards
 //! with their notes, Edit Note… / Clear Flag and ✦ Review flagged. A tab of
 //! its own that the file tree shows as "Issues" beside `set.toml`, with a
@@ -37,6 +39,18 @@ impl Group {
     /// images that match no card).
     pub fn fixable(&self) -> bool {
         self.issues.iter().any(|issue| card::project::is_card_file(&issue.path))
+    }
+
+    /// How many of its cards have a one-click fix (`card::lint::Fix`): with
+    /// any, "Fix all (n)" applies them instead of asking the agent.
+    pub fn quick_fixes(&self) -> usize {
+        let cards: HashSet<&Path> = self
+            .issues
+            .iter()
+            .filter(|issue| issue.lint.fix.is_some() && card::project::is_card_file(&issue.path))
+            .map(|issue| issue.path.as_path())
+            .collect();
+        cards.len()
     }
 }
 
@@ -79,6 +93,8 @@ pub struct IssuesView {
     shown: Vec<Severity>,
     /// The groups showing all their rows.
     expanded: HashSet<&'static str>,
+    /// What the last one-click fix did: "Fixed 11 cards (etb-wording)".
+    message: Option<SharedString>,
     scroll: ScrollHandle,
     _subscription: Subscription,
 }
@@ -94,6 +110,7 @@ impl IssuesView {
             path: root.join(TAB_FILE),
             shown: vec![Severity::Error, Severity::Warn, Severity::Info],
             expanded: HashSet::new(),
+            message: None,
             scroll: ScrollHandle::new(),
             _subscription: subscription,
         }
@@ -110,6 +127,17 @@ impl IssuesView {
             None => self.shown.push(severity),
         }
         cx.notify();
+    }
+
+    /// Shows what a one-click fix did, under the heading.
+    pub fn set_message(&mut self, message: impl Into<SharedString>, cx: &mut Context<Self>) {
+        self.message = Some(message.into());
+        cx.notify();
+    }
+
+    #[cfg(test)]
+    pub fn message(&self) -> Option<&SharedString> {
+        self.message.as_ref()
     }
 
     /// The groups shown now.

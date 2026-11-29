@@ -109,6 +109,7 @@ impl IssuesView {
             .enumerate()
             .map(|(ix, issue)| {
                 let path = issue.path.clone();
+                let on_card = card::project::is_card_file(&issue.path);
                 div()
                     .id(("issue-row", gx * 10_000 + ix))
                     .flex()
@@ -132,9 +133,22 @@ impl IssuesView {
                     .child(
                         div().flex_1().min_w(pt(160.)).text_color(colors.text_muted).child(issue.lint.message.clone()),
                     )
+                    .when_some(issue.lint.fix.as_ref().filter(|_| on_card), |el, fix| {
+                        let tip: SharedString = fix.label.clone().into();
+                        let path = issue.path.clone();
+                        el.child(
+                            button(("issue-row-fix", gx * 10_000 + ix), "Fix", &colors)
+                                .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+                                .on_click(cx.listener(move |_, _, _, cx| {
+                                    cx.stop_propagation();
+                                    cx.emit(OverviewEvent::QuickFix(id, Some(path.clone())));
+                                })),
+                        )
+                    })
             })
             .collect();
         let fixable = group.fixable();
+        let quick = group.quick_fixes();
         div()
             .flex()
             .flex_col()
@@ -155,7 +169,21 @@ impl IssuesView {
                             .text_color(colors.text_placeholder)
                             .child(group_counts(&group)),
                     )
-                    .when(fixable, |el| {
+                    .when(quick > 0, |el| {
+                        let label = group.issues.iter().find_map(|issue| issue.lint.fix.as_ref()).map(|fix| fix.label.clone());
+                        let tip: SharedString = format!(
+                            "Apply the fix{} on the {quick} card{} that have one, in one step you can undo in History",
+                            label.map(|label| format!(" ({label})")).unwrap_or_default(),
+                            if quick == 1 { "" } else { "s" }
+                        )
+                        .into();
+                        el.child(
+                            button(("issue-quick-fix", gx), format!("Fix all ({quick})"), &colors)
+                                .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+                                .on_click(cx.listener(move |_, _, _, cx| cx.emit(OverviewEvent::QuickFix(id, None)))),
+                        )
+                    })
+                    .when(fixable && quick == 0, |el| {
                         let tip: SharedString = format!(
                             "Ask the agent to fix the {cards} card{} with this lint; its changes wait in the review list",
                             if cards == 1 { "" } else { "s" }
@@ -315,6 +343,15 @@ impl Render for IssuesView {
                             .child(filter)
                             .child(freshness.element(cx)),
                     )
+                    .when_some(self.message.clone(), |el, message| {
+                        el.child(
+                            div()
+                                .pt_2()
+                                .text_size(theme::TEXT_UI_SM_SIZE)
+                                .text_color(crate::set_overview::on_color())
+                                .child(message),
+                        )
+                    })
                     .child(section_title(format!("LINTS BY KIND · {shown} SHOWN"), &colors))
                     .children(lints)
                     .children(empty)

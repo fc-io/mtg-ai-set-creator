@@ -184,3 +184,113 @@ fn edit_goals_makes_goals_toml_in_a_set_without_one(cx: &mut TestAppContext) {
     assert_eq!(std::fs::read_to_string(root.join("goals.toml")).unwrap(), card::goals::template());
     assert_eq!(tabs(&workspace, cx), ["goals.toml"]);
 }
+
+#[gpui_kit::test]
+fn issues_one_click_fixes_apply_without_the_agent_in_one_history_commit(cx: &mut TestAppContext) {
+    let creature = |name: &str, cost: &str, rules: &str| {
+        format!(
+            "name = \"{name}\"\ntype_line = \"Creature — Elf\"\nrarity = \"common\"\nmana_cost = \"{cost}\"\n\
+             power = \"1\"\ntoughness = \"1\"\nrules_text = \"{rules}\"\n"
+        )
+    };
+    let etb = "When this creature enters the battlefield, draw a card.";
+    let alpha = creature("Alpha", "1G", etb);
+    // "x" outside braces: a mana-cost-syntax lint with no fix.
+    let beta = creature("Beta", "{G}x", "Flying");
+    let gamma = creature("Gamma", "{G}", etb);
+    let delta =
+        "name = \"Delta\"\ntype_line = \"Creature — Elf\"\nrarity = \"common\"\nmana_cost = \"{G}\"\npower = \"1\"\n";
+    let dir = set_folder(
+        "name = \"Test\"\ncode = \"TST\"\n",
+        &[("alpha", &alpha), ("beta", &beta), ("gamma", &gamma), ("delta", delta)],
+    );
+    let root = dir.path().to_path_buf();
+    let path = |name: &str| root.join("card").join(format!("{name}.toml"));
+    let (workspace, cx) = open_on(&root, cx);
+    workspace.update_in(cx, |this, window, cx| this.open_issues(window, cx));
+    // Gamma open in a tab: its fix goes through the tab.
+    workspace.update_in(cx, |this, window, cx| this.open_path(path("gamma"), window, cx));
+    cx.update(|window, cx| window.render_frame(cx));
+    cx.run_until_parked();
+    let issues = workspace.read_with(cx, |this, _| {
+        this.all_items()
+            .find_map(|tab| match tab {
+                TabItem::Issues(view) => Some(view.clone()),
+                _ => None,
+            })
+            .unwrap()
+    });
+    // (one-click fixes, fixable by the agent) by kind.
+    let kinds = |cx: &mut VisualTestContext| {
+        issues.read_with(cx, |view, cx| {
+            view.groups(cx).iter().map(|g| (g.id, g.quick_fixes(), g.fixable())).collect::<Vec<_>>()
+        })
+    };
+    let before = kinds(cx);
+    assert!(before.contains(&("etb-wording", 2, true)), "{before:?}");
+    assert!(before.contains(&("mana-cost-syntax", 1, true)), "{before:?}");
+    assert!(before.contains(&("pt-missing", 0, true)), "{before:?}");
+    let history = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        workspace.read_with(cx, |this, _| {
+            let history = this.history.as_ref().unwrap().lock().unwrap();
+            history
+                .log(0, 50)
+                .unwrap()
+                .into_iter()
+                .map(|c| (c.entry.message, c.files.into_iter().map(|(_, file)| file).collect::<Vec<_>>()))
+                .collect::<Vec<_>>()
+        })
+    };
+    let commits = history(cx).len();
+    workspace.update(cx, |this, _| this.right_open = false);
+
+    // "Fix all (2)": both cards, one commit, no agent.
+    workspace.update_in(cx, |this, window, cx| {
+        this.set_view_event(&crate::set_overview::OverviewEvent::QuickFix("etb-wording", None), window, cx)
+    });
+    let log = history(cx);
+    assert_eq!(log.len(), commits + 1, "{log:?}");
+    let (message, mut files) = log[0].clone();
+    files.sort();
+    assert_eq!(message, "Fix etb-wording on 2 cards");
+    assert_eq!(files, ["card/alpha.toml", "card/gamma.toml"]);
+    for name in ["alpha", "gamma"] {
+        let text = std::fs::read_to_string(path(name)).unwrap();
+        assert!(text.contains("When this creature enters, draw a card."), "{text}");
+    }
+    let message = issues.read_with(cx, |view, _| view.message().map(|m| m.to_string()));
+    assert_eq!(message.as_deref(), Some("Fixed 2 cards (etb-wording)"));
+    let notice = workspace.read_with(cx, |this, _| this.notice.clone().map(|n| n.to_string()));
+    assert_eq!(notice.as_deref(), Some("Fixed 2 cards (etb-wording)"));
+    assert!(!workspace.read_with(cx, |this, _| this.right_open), "the agent isn't asked");
+
+    // A row's "Fix": that card only; the kind's row without a fix stays.
+    workspace.update_in(cx, |this, window, cx| {
+        let event = crate::set_overview::OverviewEvent::QuickFix("mana-cost-syntax", Some(path("alpha")));
+        this.set_view_event(&event, window, cx)
+    });
+    let log = history(cx);
+    assert_eq!(log[0].0, "Fix mana-cost-syntax on Alpha");
+    assert!(std::fs::read_to_string(path("alpha")).unwrap().contains("mana_cost = \"{1}{G}\""));
+    assert_eq!(std::fs::read_to_string(path("beta")).unwrap(), beta, "a lint without a fix is left as it is");
+    // The lints checked again: etb-wording gone, Beta still listed, now
+    // only the agent's.
+    let after = kinds(cx);
+    assert!(!after.iter().any(|(id, ..)| *id == "etb-wording"), "{after:?}");
+    assert!(after.contains(&("mana-cost-syntax", 0, true)), "{after:?}");
+    // Nothing to fix this time: no commit.
+    let commits = log.len();
+    let summary =
+        workspace.update_in(cx, |this, window, cx| this.quick_fix_lints("mana-cost-syntax", None, window, cx));
+    assert_eq!(summary, "No card's mana-cost-syntax has a one-click fix now");
+    assert_eq!(history(cx).len(), commits);
+
+    // A kind without a fix still goes to the agent, writing nothing.
+    workspace.update_in(cx, |this, window, cx| {
+        this.set_view_event(&crate::set_overview::OverviewEvent::FixLints("pt-missing"), window, cx)
+    });
+    cx.run_until_parked();
+    assert!(workspace.read_with(cx, |this, _| this.right_open), "the agent panel opens");
+    assert_eq!(std::fs::read_to_string(path("delta")).unwrap(), delta);
+}

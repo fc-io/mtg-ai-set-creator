@@ -35,6 +35,7 @@ mod pane_render;
 mod panes;
 mod print_page;
 mod print_runs;
+mod quick_fix;
 mod render;
 pub(crate) mod resize;
 pub(crate) mod sample;

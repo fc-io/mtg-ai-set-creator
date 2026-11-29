@@ -72,6 +72,9 @@ pub enum OverviewEvent {
     ReviewFlagged,
     /// Ask the agent to fix every lint of this id (into the review list).
     FixLints(&'static str),
+    /// Apply the one-click fixes of the lint of this id: every card's, or
+    /// this card's only (Issues' "Fix all (n)" and a row's "Fix").
+    QuickFix(&'static str, Option<PathBuf>),
     /// A card's right-click menu, or a flag's buttons on Issues.
     Card(crate::cards_view::CardAction, PathBuf),
     /// Opens the Keywords page, the keyword of this name shown, from the
