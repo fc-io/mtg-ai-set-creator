@@ -119,3 +119,13 @@ fn edits_fields_keeping_the_rest() {
     assert_eq!(with_fields(text, &keyword), text);
     assert_eq!(Keyword::from_toml(&with_fields("name = ", &keyword)).unwrap().name, "Pack");
 }
+
+#[test]
+fn drops_example_card_from_older_files() {
+    let text = "name = \"Pack\"\nrules = \"A note.\"\nexample_card = \"wolf\"\n";
+    let keyword = Keyword::from_toml(text).unwrap();
+    assert!(keyword.extra.is_empty());
+    assert!(!keyword.to_toml().contains("example_card"));
+    // The rules note stays (the agent reads it); example_card goes.
+    assert_eq!(with_fields(text, &keyword), "name = \"Pack\"\nrules = \"A note.\"\n");
+}

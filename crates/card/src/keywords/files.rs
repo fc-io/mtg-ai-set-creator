@@ -16,14 +16,13 @@ use crate::folders::{KEYWORDS_DIR, keywords_dir};
 pub const README: &str = "README.md";
 
 const README_TEXT: &str = "# Keywords\n\n\
-One TOML file per keyword of the set: how it's written on cards, its\n\
-reminder text (drawn after the keyword on cards) and a note on how it\n\
-works. Subfolders are fine. The format is in the app's docs/keywords.md.\n\n\
+One TOML file per keyword of the set: how it's written on cards and its\n\
+reminder text (drawn after the keyword on cards). Subfolders are fine.\n\
+The format is in the app's docs/keywords.md.\n\n\
 ```toml\n\
 name = \"Pack\"\n\
 pattern = \"Pack {N}\"\n\
 reminder = \"When you cast this creature, you may search your library for {N:words} card{N:s} named CARDNAME.\"\n\
-rules = \"Pack N: a note for designers and the agent.\"\n\
 ```\n";
 
 /// One keyword file.
@@ -44,9 +43,17 @@ impl KeywordEntry {
     }
 }
 
+/// Fields older files have that the app no longer reads or writes:
+/// `example_card` (the Preview shows every card using the keyword).
+pub const DROPPED: &[&str] = &["example_card"];
+
 impl Keyword {
     pub fn from_toml(text: &str) -> Result<Keyword, toml::de::Error> {
-        toml::from_str(text)
+        let mut keyword: Keyword = toml::from_str(text)?;
+        for key in DROPPED {
+            keyword.extra.remove(*key);
+        }
+        Ok(keyword)
     }
 
     pub fn to_toml(&self) -> String {
@@ -242,7 +249,6 @@ pub fn with_fields(text: &str, keyword: &Keyword) -> String {
         ("reminder", &keyword.reminder),
         ("rules", &keyword.rules),
         ("example", &keyword.example),
-        ("example_card", &keyword.example_card),
     ];
     for (key, value) in fields {
         let value = value.trim();
@@ -257,6 +263,9 @@ pub fn with_fields(text: &str, keyword: &Keyword) -> String {
             }
             doc[key] = toml_edit::Item::Value(new);
         }
+    }
+    for key in DROPPED {
+        doc.remove(key);
     }
     if keyword.auto_reminder {
         doc.remove("auto_reminder");

@@ -422,3 +422,95 @@ fn keywords_move_to_files_and_a_keyword_file_previews_it(cx: &mut TestAppContext
     let page = workspace.read_with(cx, |this, _| this.active_item().map(|tab| matches!(tab, TabItem::Keywords(_))));
     assert_eq!(page, Some(true));
 }
+
+#[gpui_kit::test]
+fn renaming_a_keyword_renames_it_on_cards_in_one_history_step(cx: &mut TestAppContext) {
+    let (workspace, cx, _dir) = workspace(&["alpha", "beta"], cx);
+    let root = workspace.read_with(cx, |this, cx| this.root(cx));
+    std::fs::create_dir_all(root.join("keywords")).unwrap();
+    let pack = root.join("keywords/pack.toml");
+    std::fs::write(
+        &pack,
+        "# Pack\nname = \"Pack\"\npattern = \"Pack {N}\"\nreminder = \"When {this:creature} attacks, find {N:a}.\"\nexample_card = \"alpha\"\n",
+    )
+    .unwrap();
+    let alpha = card(&workspace, "alpha", cx);
+    std::fs::write(&alpha, "name = \"alpha\"\ntype_line = \"Creature\"\nrules_text = \"Trample, Pack 2\"\n").unwrap();
+    let last_commit = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        workspace.read_with(cx, |this, _| {
+            let history = this.history.clone().unwrap();
+            let history = history.lock().unwrap();
+            let commit = history.log(0, 1).unwrap().remove(0);
+            (commit.entry.message.clone(), commit.files.iter().map(|(_, path)| path.clone()).collect::<Vec<_>>())
+        })
+    };
+    let notice = |cx: &mut VisualTestContext| {
+        workspace.read_with(cx, |this, _| this.notice.clone().unwrap_or_default().to_string())
+    };
+
+    // The Keywords page: the name field renames it on the cards.
+    workspace.update_in(cx, |this, window, cx| this.open_keywords(Some("Pack"), window, cx));
+    cx.update(|window, cx| window.render_frame(cx));
+    let page = workspace.read_with(cx, |this, _| match this.active_item() {
+        Some(TabItem::Keywords(view)) => view.clone(),
+        _ => panic!("the Keywords page"),
+    });
+    let headings = page.read_with(cx, |view, _| view.used_heading(view.selected_keyword().unwrap()));
+    assert_eq!(headings, ("Used on 1 card".to_string(), "No cards use Pack yet.".to_string()));
+    page.update_in(cx, |view, window, cx| view.rename_to("Herd", window, cx));
+    cx.run_until_parked();
+    assert_eq!(page.read_with(cx, |view, _| view.message()).as_deref(), Some("Renamed Pack to Herd on 1 card"));
+    let headings = page.read_with(cx, |view, _| view.used_heading(view.selected_keyword().unwrap()));
+    assert_eq!(headings.0, "Used on 1 card");
+    assert_eq!(notice(cx), "Renamed Pack to Herd on 1 card");
+    assert!(std::fs::read_to_string(&alpha).unwrap().contains("rules_text = \"Trample, Herd 2\""));
+    let text = std::fs::read_to_string(&pack).unwrap();
+    assert_eq!(
+        text,
+        "# Pack\nname = \"Herd\"\npattern = \"Herd {N}\"\nreminder = \"When {this:creature} attacks, find {N:a}.\"\n"
+    );
+    let (message, mut files) = last_commit(cx);
+    files.sort();
+    assert_eq!(message, "Rename keyword Pack to Herd on 1 card");
+    assert_eq!(files, ["card/alpha.toml", "keywords/pack.toml"]);
+
+    // Its file renamed to the name it has: just the file, the keyword
+    // working as before.
+    workspace.update_in(cx, |this, window, cx| this.rename_keyword_file(&pack, "herd", window, cx));
+    let herd = root.join("keywords/herd.toml");
+    assert!(herd.is_file() && !pack.exists());
+    assert_eq!(last_commit(cx).0, "Rename keywords/pack.toml to keywords/herd.toml");
+    let names: Vec<String> = card::project::load_set(&root).unwrap().keywords.into_iter().map(|k| k.name).collect();
+    assert_eq!(names, ["Herd"]);
+
+    // File and name together (the prompt's first answer), from the
+    // file's Preview: one step.
+    workspace.update_in(cx, |this, window, cx| this.open_path(herd.clone(), window, cx));
+    cx.update(|window, cx| window.render_frame(cx));
+    let old = card::keywords::Keyword::from_toml(&std::fs::read_to_string(&herd).unwrap()).unwrap();
+    let new = card::keywords::rename::renamed(&old, "Swarm");
+    let text = card::keywords::files::with_fields(&std::fs::read_to_string(&herd).unwrap(), &new);
+    let swarm = root.join("keywords/swarm.toml");
+    let summary = workspace.update_in(cx, |this, window, cx| {
+        this.rename_keyword(&herd, &text, &old, &new, Some(swarm.clone()), window, cx)
+    });
+    assert_eq!(summary, "Renamed Herd to Swarm on 1 card");
+    assert!(swarm.is_file() && !herd.exists());
+    assert!(std::fs::read_to_string(&alpha).unwrap().contains("Trample, Swarm 2"));
+    assert_eq!(last_commit(cx).0, "Rename keyword Herd to Swarm on 1 card (keywords/herd.toml to keywords/swarm.toml)");
+    let tab_path =
+        workspace.read_with(cx, |this, cx| this.active_card_tab().map(|tab| tab.read(cx).path().to_path_buf()));
+    assert_eq!(tab_path, Some(swarm.clone()));
+
+    // The Preview's name field: through the tab, to the workspace.
+    let view = workspace
+        .read_with(cx, |this, _| this.active_card_tab().cloned())
+        .and_then(|tab| tab.read_with(cx, |tab, _| tab.keyword_view_for_test()))
+        .expect("the Preview's view");
+    view.update_in(cx, |view, window, cx| view.rename_to("Horde", window, cx));
+    cx.run_until_parked();
+    assert!(std::fs::read_to_string(&alpha).unwrap().contains("Trample, Horde 2"));
+    assert!(std::fs::read_to_string(&swarm).unwrap().contains("name = \"Horde\""));
+    assert_eq!(last_commit(cx).0, "Rename keyword Swarm to Horde on 1 card");
+}

@@ -1,6 +1,7 @@
 //! Draws the Keywords page: a header with New keyword, the keywords
-//! listed on the left, and the selected one on the right: its fields,
-//! parameters, how it reads, example cards and the cards that use it.
+//! listed on the left, and the selected one on the right: how it reads
+//! and example cards, its fields beside its parameters and placeholders
+//! explained, and at the end the set's cards that use it.
 
 use crate::zoom::pt;
 use card::SetMeta;
@@ -107,7 +108,7 @@ impl KeywordsView {
                 .flex_col()
                 .gap_1p5()
                 .text_size(theme::TEXT_UI_SM_SIZE)
-                .child(Self::label("Name", cx))
+                .child(Self::label("Name (Enter renames it on the set's cards too)", cx))
                 .child(Input::new(&fields.name).small())
                 .child(Self::label("Written on cards: {N} a number, {mana} a mana cost, {cost} a cost, {text} words", cx))
                 .child(Input::new(&fields.pattern).small())
@@ -122,21 +123,45 @@ impl KeywordsView {
                         .label("Draw the reminder text after the keyword on the set's cards")
                         .on_click(cx.listener(|this, on: &bool, _, cx| this.set_auto_reminder(*on, cx))),
                 )
-                .child(Self::label("How it works (for designers and the agent, not on cards)", cx))
-                .child(Textarea::new(&fields.rules))
                 .child(Self::label("Example card's rules text", cx))
-                .child(Textarea::new(&fields.example))
-                .child(Self::label("Example card from the set", cx))
-                .child(Input::new(&fields.example_card).small()),
+                .child(Textarea::new(&fields.example)),
         )
     }
 
+    fn render_note(note: preview::ParamNote, cx: &App) -> Div {
+        let colors = theme::colors(cx);
+        let forms: Vec<Div> = match note.uses.is_empty() {
+            true => vec![div().text_color(colors.text_muted).child("not in the reminder text")],
+            false => note
+                .uses
+                .iter()
+                .map(|(form, meaning)| div().text_color(colors.text_muted).child(format!("{form}: {meaning}")))
+                .collect(),
+        };
+        div()
+            .flex()
+            .flex_col()
+            .text_size(theme::TEXT_UI_SM_SIZE)
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .gap_2()
+                    .child(div().font_weight(FontWeight::SEMIBOLD).text_color(colors.text).child(note.placeholder))
+                    .child(div().flex_1().min_w_0().text_color(colors.text).child(note.what)),
+            )
+            .children(forms)
+    }
+
+    /// The pattern's parameters, then the reminder's other placeholders
+    /// (`{this:…}`, CARDNAME), each with examples.
     fn render_params(&self, entry: &KeywordEntry, cx: &App) -> Div {
         let colors = theme::colors(cx);
         let notes = preview::param_notes(&entry.keyword);
+        let others = preview::other_notes(&entry.keyword);
         let mut block = div().flex().flex_col().gap_1().child(Self::label("Parameters", cx));
         if notes.is_empty() {
-            return block.child(
+            block = block.child(
                 div()
                     .text_size(theme::TEXT_UI_SM_SIZE)
                     .text_color(colors.text_muted)
@@ -144,31 +169,13 @@ impl KeywordsView {
             );
         }
         for note in notes {
-            let forms: Vec<Div> = match note.uses.is_empty() {
-                true => vec![div().text_color(colors.text_muted).child("not in the reminder text")],
-                false => note
-                    .uses
-                    .iter()
-                    .map(|(form, meaning)| div().text_color(colors.text_muted).child(format!("{form}: {meaning}")))
-                    .collect(),
-            };
-            block = block.child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .text_size(theme::TEXT_UI_SM_SIZE)
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .gap_2()
-                            .child(
-                                div().font_weight(FontWeight::SEMIBOLD).text_color(colors.text).child(note.placeholder),
-                            )
-                            .child(div().text_color(colors.text).child(note.what)),
-                    )
-                    .children(forms),
-            );
+            block = block.child(Self::render_note(note, cx));
+        }
+        if !others.is_empty() {
+            block = block.child(div().pt_2().child(Self::label("Other placeholders in the reminder text", cx)));
+        }
+        for note in others {
+            block = block.child(Self::render_note(note, cx));
         }
         block
     }
@@ -182,6 +189,12 @@ impl KeywordsView {
         let mut reads = div().flex().flex_col().gap_0p5();
         for card in &cards {
             let text = with_reminders(card, &drawn).rules_text.clone().unwrap_or_default();
+            // The land and the Aura `{this:…}` brings: their keyword line,
+            // after what they are.
+            let text = match preview::example_kind(card) {
+                Some(kind) => format!("On {kind}: {}", text.rsplit('\n').next().unwrap_or_default()),
+                None => text,
+            };
             reads = reads.child(div().text_size(theme::TEXT_UI_SIZE).text_color(colors.text).child(text));
         }
         if keyword.reminder.trim().is_empty() {
@@ -224,10 +237,18 @@ impl KeywordsView {
             .child(div().flex().flex_row().flex_wrap().gap_3().children(images))
     }
 
+    /// The heading of the cards using `entry`'s keyword ("Used on 24
+    /// cards"), and the line under it when none does.
+    pub fn used_heading(&self, entry: &KeywordEntry) -> (String, String) {
+        let n = self.cards_using(&entry.keyword).len();
+        (format!("Used on {n} card{}", if n == 1 { "" } else { "s" }), format!("No cards use {} yet.", entry.label()))
+    }
+
+    /// The set's cards that use the keyword, at the end of the page.
     fn render_used(&self, entry: &KeywordEntry, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let colors = theme::colors(cx);
         let cards = self.cards_using(&entry.keyword);
-        let title = format!("Used on {} card{} of the set", cards.len(), if cards.len() == 1 { "" } else { "s" });
+        let (title, empty) = self.used_heading(entry);
         let thumbs: Vec<AnyElement> = cards
             .iter()
             .enumerate()
@@ -267,9 +288,7 @@ impl KeywordsView {
             .gap_2()
             .child(Self::label(title, cx))
             .when(thumbs.is_empty(), |el| {
-                el.child(
-                    div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_muted).child("No card uses it yet."),
-                )
+                el.child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_muted).child(empty))
             })
             .child(div().flex().flex_row().flex_wrap().gap_3().children(thumbs))
     }

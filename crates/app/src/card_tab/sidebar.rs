@@ -55,6 +55,9 @@ pub enum CardCommand {
     Open(std::path::PathBuf),
     /// A button of an art style file's Preview ([`super::style_preview`]).
     ArtStyle(crate::art_styles_view::ArtStylesEvent),
+    /// A keyword file's Preview renaming the keyword on the set's cards
+    /// ([`crate::keywords_view::KeywordsEvent::Rename`]).
+    Keyword(crate::keywords_view::KeywordsEvent),
     /// Asks for a card to replace a copy of a print run with, or to add.
     PickCard(super::CardPick),
     /// Sends a prompt about the card to the agent.

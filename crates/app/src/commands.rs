@@ -391,6 +391,7 @@ pub static COMMANDS: &[Command] = &[
     // Keywords (docs/keywords.md)
     command("Set: Keywords…", When::Always, || Box::new(OpenKeywords)).menu(Set, 25),
     command("Set: New Keyword…", When::Always, || Box::new(NewKeyword)).menu(Set, 26),
+    command("Keyword: Rename…", When::Always, || Box::new(RenameKeyword)),
     command("Set: Switch Set…", When::Always, || Box::new(SwitchSet)).menu(File, 40),
     command("Set: Open Set Folder…", When::Always, || Box::new(OpenFolder)).menu(File, 30).separated(),
     command("Set: New Set…", When::Always, || Box::new(NewSet)).menu(File, 20),

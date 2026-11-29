@@ -13,6 +13,8 @@
 mod fields;
 mod render;
 
+pub use fields::rename_summary;
+
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -31,6 +33,10 @@ pub enum KeywordsEvent {
     Open(PathBuf),
     /// Writes a keyword file's new text: its tab takes it if one is open.
     Write(PathBuf, String),
+    /// The keyword at `path` renamed from `old` to `new` (its file's new
+    /// text `text`): the workspace writes it and renames it on the set's
+    /// cards, as one history step.
+    Rename { path: PathBuf, text: String, old: Keyword, new: Keyword },
 }
 
 impl EventEmitter<KeywordsEvent> for KeywordsView {}
@@ -170,6 +176,17 @@ impl KeywordsView {
         cx.notify();
     }
 
+    /// The selected keyword, as last read or written.
+    #[cfg(test)]
+    pub fn selected_keyword(&self) -> Option<&KeywordEntry> {
+        self.selected_entry()
+    }
+
+    /// The selected keyword's file.
+    pub fn selected_path(&self) -> Option<PathBuf> {
+        self.selected_entry().map(|entry| entry.path.clone())
+    }
+
     fn selected_entry(&self) -> Option<&KeywordEntry> {
         let id = self.selected.as_ref()?;
         self.entries.iter().find(|entry| entry.id == *id)
@@ -223,16 +240,36 @@ impl KeywordsView {
         cx.notify();
     }
 
-    /// The set's cards that use `keyword`, its `example_card` first.
+    /// The set's cards that use `keyword`.
     fn cards_using(&self, keyword: &Keyword) -> Vec<&SetCard> {
-        let mut cards: Vec<&SetCard> = self.cards.iter().filter(|card| preview::uses(&card.card, keyword)).collect();
-        let example = keyword.example_card.trim();
-        if !example.is_empty()
-            && let Some(card) = self.cards.iter().find(|card| card.id == example)
-        {
-            cards.retain(|other| other.id != example);
-            cards.insert(0, card);
+        self.cards.iter().filter(|card| preview::uses(&card.card, keyword)).collect()
+    }
+
+    /// The set's cards as the page has them with `old` renamed to `new`
+    /// (the workspace writes their files); how many changed.
+    fn rename_cards(&mut self, old: &Keyword, new: &Keyword) -> usize {
+        use card::keywords::rename::rename_in_text;
+        let mut changed = 0;
+        for set_card in &mut self.cards {
+            let card = &mut set_card.card;
+            let name = card.name.clone();
+            let mut renamed = false;
+            if let Some(rules) = card.rules_text.as_deref().and_then(|rules| rename_in_text(rules, old, new, &[&name]))
+            {
+                card.rules_text = Some(rules);
+                renamed = true;
+            }
+            for face in &mut card.faces {
+                let names = [face.name.as_str(), name.as_str()];
+                if let Some(rules) =
+                    face.rules_text.as_deref().and_then(|rules| rename_in_text(rules, old, new, &names))
+                {
+                    face.rules_text = Some(rules);
+                    renamed = true;
+                }
+            }
+            changed += usize::from(renamed);
         }
-        cards
+        changed
     }
 }

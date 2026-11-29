@@ -14,6 +14,7 @@ use crate::lint::{Lint, Severity};
 
 pub mod files;
 pub mod preview;
+pub mod rename;
 pub mod template;
 
 pub use template::Subject;
@@ -34,7 +35,8 @@ pub struct Keyword {
     /// one). `CARDNAME` and `~` are the card's name.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub reminder: String,
-    /// How it works, for designers and the agent; not on cards.
+    /// How it works, for designers and the agent; not on cards, and not
+    /// shown by the app (the agent's prompt has it).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub rules: String,
     /// Whether cards get the reminder text drawn after the keyword by
@@ -46,11 +48,9 @@ pub struct Keyword {
     /// out, the Preview makes its own from the pattern.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub example: String,
-    /// A card of the set (its id: `pack_wolf`, `red/bolt`) the Preview
-    /// shows first among those using the keyword.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub example_card: String,
-    /// Fields this version doesn't know (an import's `[mse]` table).
+    /// Fields this version doesn't know (an import's `[mse]` table); an
+    /// older file's `example_card` is dropped on reading
+    /// ([`files::DROPPED`]).
     #[serde(flatten)]
     pub extra: toml::Table,
 }

@@ -59,6 +59,9 @@ impl Workspace {
                     }
                 }
             },
+            KeywordsEvent::Rename { path, text, old, new } => {
+                self.rename_keyword(path, text, old, new, None, window, cx);
+            }
         }
     }
 

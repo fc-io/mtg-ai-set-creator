@@ -4,7 +4,8 @@
 //! and `update_keyword` actions ([`parse_action`]): a keyword file in
 //! `keywords/` (its path checked with
 //! [`card::keywords::files::validate_path`]), through the review list as a
-//! file write.
+//! file write; an update's `new_name` rewrites the set's cards that use
+//! the keyword too ([`card::keywords::rename`]).
 
 use std::fmt::Write as _;
 
@@ -68,6 +69,7 @@ pub fn parse_action(context: &AgentContext, kind: &str, action: &Value) -> anyho
             (entry.path.clone(), Some(text), entry.keyword)
         }
     };
+    let (base_name, base_pattern) = (base.name.clone(), base.pattern.clone());
     let mut keyword = base;
     for (key, slot) in [
         ("name", &mut keyword.name),
@@ -75,7 +77,6 @@ pub fn parse_action(context: &AgentContext, kind: &str, action: &Value) -> anyho
         ("reminder", &mut keyword.reminder),
         ("rules", &mut keyword.rules),
         ("example", &mut keyword.example),
-        ("example_card", &mut keyword.example_card),
     ] {
         // An update finds the keyword by name; new_name renames it.
         let given = match (key, kind) {
@@ -92,6 +93,20 @@ pub fn parse_action(context: &AgentContext, kind: &str, action: &Value) -> anyho
             *slot = value;
         }
     }
+    // A new name: the pattern's words follow, and the cards with them.
+    let mut writes = Vec::new();
+    if old_text.is_some() && keyword.name.trim() != base_name.trim() {
+        let old = Keyword { name: base_name.clone(), pattern: base_pattern.clone(), ..keyword.clone() };
+        if field("pattern").is_none() {
+            keyword.pattern = card::keywords::rename::renamed(&old, &keyword.name).pattern;
+        }
+        for card in card::card_ids::ids(&context.root) {
+            let Ok(text) = std::fs::read_to_string(&card.path) else { continue };
+            if let Some(renamed) = card::keywords::rename::rename_in_card(&text, &old, &keyword) {
+                writes.push((card.path, Some(renamed)));
+            }
+        }
+    }
     if let Some(on) = action.get("auto_reminder").and_then(Value::as_bool) {
         keyword.auto_reminder = on;
     }
@@ -106,10 +121,17 @@ pub fn parse_action(context: &AgentContext, kind: &str, action: &Value) -> anyho
         summary.insert(0, format!("{} ({})", keyword.written(), keyword.reminder));
     }
     let title = match old_text {
+        Some(_) if !writes.is_empty() => format!(
+            "Rename keyword {base_name} to {} on {} card{}",
+            keyword.name,
+            writes.len(),
+            if writes.len() == 1 { "" } else { "s" }
+        ),
         Some(_) => format!("Change keyword: {}", keyword.name),
         None => format!("New keyword: {}", keyword.name),
     };
-    Ok(Some(AgentAction::PrintFiles(PrintChange { title, summary, writes: vec![(path, Some(text))] })))
+    writes.insert(0, (path, Some(text)));
+    Ok(Some(AgentAction::PrintFiles(PrintChange { title, summary, writes })))
 }
 
 #[cfg(test)]
@@ -157,7 +179,25 @@ mod tests {
         assert!(!text.contains("pattern"));
         let (_, text) = write(json!({"type": "update_keyword", "name": "Pack", "new_name": "Herd"}), &context);
         assert!(text.contains("name = \"Herd\""));
+        assert!(text.contains("pattern = \"Herd {N}\""), "{text}");
         assert!(prompt_section(&context).contains("- Pack (keywords/mechanics/pack.toml): written \"Pack {N}\""));
+    }
+
+    #[test]
+    fn renaming_a_keyword_rewrites_its_cards() {
+        let (dir, context) = context();
+        std::fs::create_dir_all(dir.path().join("card")).unwrap();
+        std::fs::write(dir.path().join("card/wolf.toml"), "name = \"Wolf\"\nrules_text = \"Trample, Pack 2\"\n")
+            .unwrap();
+        std::fs::write(dir.path().join("card/bear.toml"), "name = \"Bear\"\nrules_text = \"Trample\"\n").unwrap();
+        let action = json!({"type": "update_keyword", "name": "Pack", "new_name": "Herd"});
+        let Some(AgentAction::PrintFiles(change)) = parse_action(&context, "update_keyword", &action).unwrap() else {
+            panic!()
+        };
+        assert_eq!(change.title, "Rename keyword Pack to Herd on 1 card");
+        assert_eq!(change.writes.len(), 2);
+        assert_eq!(change.writes[1].0, dir.path().join("card/wolf.toml"));
+        assert_eq!(change.writes[1].1.as_deref(), Some("name = \"Wolf\"\nrules_text = \"Trample, Herd 2\"\n"));
     }
 
     #[test]

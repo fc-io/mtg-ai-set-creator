@@ -20,6 +20,7 @@ mod folders;
 mod github;
 mod goals;
 mod history;
+mod keyword_rename;
 mod keywords;
 mod lore;
 mod menu_state;
@@ -77,6 +78,7 @@ pub use github::{
     InvitePeople, OpenFromGitHub, OpenOnGitHub, ResolveChanges, ShareOnGitHub, SignInToGitHub, SyncNow, UpdateReadme,
 };
 pub use goals::EditGoals;
+pub use keyword_rename::RenameKeyword;
 pub use keywords::{NewKeyword, OpenKeywords};
 pub use lore::{
     AgentCheckLoreConsistency, AgentExpandLorePage, AgentLinkToLore, AgentLoreFlavorText, AgentSuggestRelatedLore,

@@ -149,6 +149,8 @@ impl Workspace {
         let new_name = input.read(cx).value().to_string();
         if commit && path.is_dir() {
             self.rename_folder(&path, &new_name, window, cx);
+        } else if commit && card::keywords::files::is_keyword_file(&path) {
+            self.rename_keyword_file(&path, &new_name, window, cx);
         } else if commit && !new_name.trim().is_empty() && !files::is_card_file(&path) {
             self.rename_project_file(&path, &new_name, window, cx);
         } else if commit && !new_name.trim().is_empty() {
@@ -369,7 +371,9 @@ impl Workspace {
                 let in_drop_target = drop_target.as_deref().is_some_and(|target| path.parent() == Some(target));
                 let deletable = !is_dir && !is_card && file_delete::can_delete(&root, &path);
                 let renamable = deletable
-                    && (file_delete::is_art_or_part(&root, &path) || card::lore::is_page(&root, &path));
+                    && (file_delete::is_art_or_part(&root, &path)
+                        || card::lore::is_page(&root, &path)
+                        || card::keywords::files::is_keyword_file(&path));
                 let renaming = self
                     .renaming
                     .as_ref()

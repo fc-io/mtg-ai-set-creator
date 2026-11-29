@@ -134,7 +134,14 @@ impl Workspace {
     /// Moves or renames `from` to `to` (`verb`: "Move", "Rename"), then
     /// points tabs, the tree and every reference at the new place; one
     /// history commit.
-    fn relocate(&mut self, from: PathBuf, to: PathBuf, verb: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn relocate(
+        &mut self,
+        from: PathBuf,
+        to: PathBuf,
+        verb: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let root = self.root(cx);
         self.write_all(cx);
         self.commit_history_now(None);

@@ -58,3 +58,64 @@ fn finds_cards_using_it() {
     assert!(!uses(&card("Packed lunch"), &pack()));
     assert!(!uses(&card("Flying"), &pack()));
 }
+
+#[test]
+fn explains_forms_with_examples() {
+    let notes = param_notes(&pack());
+    assert_eq!(notes[0].uses[0].1, "in words, a for one: “a” (Pack 1), “two” (Pack 2)");
+    assert_eq!(notes[0].uses[1].1, "s unless it is one: nothing (Pack 1), “s” (Pack 2)");
+    let ward = Keyword {
+        name: "Ward".into(),
+        pattern: "Ward {cost}".into(),
+        reminder: "Unless its controller {cost:+pays }.".into(),
+        ..Default::default()
+    };
+    assert!(
+        param_notes(&ward)[0].uses[0]
+            .1
+            .ends_with("“pays {2}{G}” (Ward {2}{G}), “discard a card” (Ward Discard a card)")
+    );
+}
+
+#[test]
+fn explains_this_and_cardname() {
+    let rally = Keyword {
+        name: "Rally".into(),
+        pattern: "Rally {N}".into(),
+        reminder: "When {this:creature} attacks, CARDNAME gets +{N}/+0.".into(),
+        ..Default::default()
+    };
+    let notes = other_notes(&rally);
+    assert_eq!(notes.len(), 2);
+    assert_eq!(notes[0].placeholder, "{this:creature}");
+    let on: Vec<(&str, &str)> = notes[0].uses.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+    assert_eq!(
+        on,
+        [
+            ("on a creature", "“this creature”"),
+            ("on a land", "“that creature”"),
+            ("on an Aura", "“that creature”"),
+            ("on an instant", "“that creature”"),
+            ("{this:type} instead", "the card's own type, “this land” on a land")
+        ]
+    );
+    assert_eq!((notes[1].placeholder.as_str(), notes[1].uses[0].1.as_str()), ("CARDNAME", "“Rally 1 Example”"));
+    let own = Keyword { reminder: "Sacrifice {this:type}.".into(), ..rally.clone() };
+    assert_eq!(other_notes(&own)[0].uses[1].1, "“this land”");
+    assert_eq!(other_notes(&own)[0].uses.len(), 4);
+    assert!(other_notes(&pack()).iter().all(|note| note.placeholder == "CARDNAME"));
+
+    // The examples: Rally 1 and 2 on creatures, then a land and an Aura.
+    let cards = example_cards(&rally);
+    let names: Vec<&str> = cards.iter().map(|card| card.name.as_str()).collect();
+    assert_eq!(names, ["Rally 1 Example", "Rally 2 Example", "Rally 1 Land", "Rally 1 Aura"]);
+    let drawn: Vec<String> = cards
+        .iter()
+        .map(|card| super::super::with_reminders(card, &[drawn(&rally)]).rules_text.clone().unwrap())
+        .collect();
+    assert!(drawn[0].contains("When this creature attacks"));
+    assert!(drawn[2].contains("When that creature attacks, Rally 1 Land gets"));
+    assert_eq!(example_cards(&pack()).len(), 2);
+    let kinds: Vec<Option<&str>> = cards.iter().map(example_kind).collect();
+    assert_eq!(kinds, [None, None, Some("a land"), Some("an Aura")]);
+}

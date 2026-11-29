@@ -34,10 +34,19 @@ impl CardTab {
                 match event {
                     KeywordsEvent::Open(path) => cx.emit(CardCommand::Open(path.clone())),
                     KeywordsEvent::Write(_, text) => this.set_text(text, window, cx),
+                    // The workspace writes the file and the cards, as one
+                    // history step.
+                    rename @ KeywordsEvent::Rename { .. } => cx.emit(CardCommand::Keyword(rename.clone())),
                 }
             }));
             self.keyword_view = Some(view);
         }
+        self.keyword_view.clone()
+    }
+
+    /// The Preview's view, once it has shown.
+    #[cfg(test)]
+    pub fn keyword_view_for_test(&self) -> Option<Entity<KeywordsView>> {
         self.keyword_view.clone()
     }
 
