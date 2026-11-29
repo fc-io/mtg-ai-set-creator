@@ -59,7 +59,8 @@ own `git pull` / `git push`. For automatic sync, use **Open from GitHub…**.
 
 | Path | What it is |
 | --- | --- |
-| `set.toml` | The set itself: name, code, design targets |
+| `set.toml` | The set itself: name, code, archetypes |
+| `goals.toml` | What the set aims for: size, rarities, colours, curve |
 | `card/` | One TOML file per card (name, cost, type, rules, flavor, art) |
 | `card art/` | Card illustrations. `name-2.png`, `name-3.png`… are alternate versions |
 | `template/` | Card frames, symbols and fonts |

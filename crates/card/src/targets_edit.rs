@@ -133,6 +133,21 @@ pub fn apply(text: &str, edit: &GoalEdit, resolved: &Resolved) -> Result<String,
         doc.insert("targets", Item::Table(table));
     }
     let targets = doc["targets"].as_table_like_mut().ok_or("[targets] isn't a table")?;
+    apply_to(targets, edit, resolved)?;
+    Ok(doc.to_string())
+}
+
+/// `text` (a `goals.toml`, the goals at its top level,
+/// [`crate::goals`]) with `edit` applied, as [`apply`] does to
+/// `set.toml`'s `[targets]`; comments and other lines kept.
+pub fn apply_goals(text: &str, edit: &GoalEdit, resolved: &Resolved) -> Result<String, String> {
+    let mut doc: DocumentMut = text.parse().map_err(|err: toml_edit::TomlError| err.to_string())?;
+    apply_to(doc.as_table_mut(), edit, resolved)?;
+    Ok(doc.to_string())
+}
+
+/// `edit` applied to the goals' table.
+fn apply_to(targets: &mut dyn TableLike, edit: &GoalEdit, resolved: &Resolved) -> Result<(), String> {
     match edit {
         GoalEdit::Preset(id) => {
             set_value(targets, "preset", id.as_str().into());
@@ -182,7 +197,7 @@ pub fn apply(text: &str, edit: &GoalEdit, resolved: &Resolved) -> Result<String,
         }
         GoalEdit::Reset(goal) => reset(targets, *goal),
     }
-    Ok(doc.to_string())
+    Ok(())
 }
 
 /// Takes `goal`'s explicit value out of `[targets]`.
@@ -241,7 +256,11 @@ fn set_value(table: &mut dyn TableLike, key: &str, mut value: Value) {
     if let Some(old) = table.get(key).and_then(Item::as_value) {
         *value.decor_mut() = old.decor().clone();
     }
-    table.insert(key, Item::Value(value));
+    // In place, so the key keeps its decor (a comment above it).
+    match table.get_mut(key) {
+        Some(item) => *item = Item::Value(value),
+        None => drop(table.insert(key, Item::Value(value))),
+    }
 }
 
 /// `table.key.<first of names present, else names[0]> = n`, adding

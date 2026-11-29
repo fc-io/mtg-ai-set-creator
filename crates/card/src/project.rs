@@ -27,7 +27,8 @@ pub struct SetMeta {
     /// the style as text ("oil painting, muted palette").
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub art_style: String,
-    /// What the set aims for (`[targets]`); see [`crate::targets`].
+    /// What the set aims for, from `goals.toml` ([`crate::goals`]; [`load_set`]
+    /// reads it), or an older `set.toml`'s `[targets]`; see [`crate::targets`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub targets: Option<Targets>,
     /// Its draft archetypes (`[[archetypes]]`), one per colour pair.
@@ -52,23 +53,29 @@ impl SetMeta {
     }
 }
 
-/// Reads `<root>/set.toml`; a missing file is an empty set named after the
-/// folder.
+/// Reads `<root>/set.toml`, with its goals from `goals.toml` when there is
+/// one ([`crate::goals`]; it wins over an older `[targets]`; one that
+/// doesn't parse leaves the goals as `set.toml` has them); a missing
+/// `set.toml` is an empty set named after the folder.
 pub fn load_set(root: &Path) -> anyhow::Result<SetMeta> {
     let path = root.join(SET_FILE);
-    match std::fs::read_to_string(&path) {
+    let mut set = match std::fs::read_to_string(&path) {
         Ok(text) => {
             let mut set = SetMeta::from_toml(&text)?;
             set.keywords = crate::keywords::files::merged(root, std::mem::take(&mut set.keywords));
-            Ok(set)
+            set
         }
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(SetMeta {
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => SetMeta {
             name: root.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default(),
             keywords: crate::keywords::files::merged(root, Vec::new()),
             ..Default::default()
-        }),
-        Err(err) => Err(err.into()),
+        },
+        Err(err) => return Err(err.into()),
+    };
+    if let Ok(Some(goals)) = crate::goals::load(root) {
+        set.targets = Some(goals);
     }
+    Ok(set)
 }
 
 /// The card files of the project at `root`, in subfolders of the card
