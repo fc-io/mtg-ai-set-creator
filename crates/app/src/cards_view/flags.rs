@@ -98,7 +98,7 @@ impl CardsView {
 }
 
 impl CardsView {
-    /// The heading over the filter row: "Cards", the set's name, and the
+    /// The heading over the filter row: "Cards overview", the set's name, and the
     /// flag links while any card is flagged.
     pub(super) fn render_heading(&self, cx: &mut Context<Self>) -> Div {
         let colors = theme::colors(cx);
@@ -118,7 +118,7 @@ impl CardsView {
                     .text_size(pt(22.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(colors.text)
-                    .child("Cards"),
+                    .child("Cards overview"),
             )
             .child(div().text_color(colors.text_muted).child(name))
             .children(self.render_flag_links(cx))

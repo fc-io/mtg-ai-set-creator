@@ -301,7 +301,7 @@ View
   Focus Project Panel
   Toggle Agent Panel
   ---
-  Cards
+  Cards Overview
   Issues
   ---
   Filters…

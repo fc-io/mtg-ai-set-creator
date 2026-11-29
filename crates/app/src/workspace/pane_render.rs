@@ -71,7 +71,7 @@ fn tab_label(item: &TabItem, cx: &App) -> TabLabel {
         }
         TabItem::Image(path) => plain(file_name(path).into()),
         TabItem::Overview(_) => plain("Set Overview".into()),
-        TabItem::Cards(_) => plain("Cards".into()),
+        TabItem::Cards(_) => plain("Cards overview".into()),
         TabItem::Issues(_) => plain("Issues".into()),
         TabItem::Archive(_) => plain("Archive".into()),
         TabItem::Timeline(_) => plain("Set History".into()),

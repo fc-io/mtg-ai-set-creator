@@ -60,7 +60,7 @@ every subcommand in [cli.md](cli.md).
   rename and delete for cards; delete (to the archive) for every other file
   but `set.toml`, and rename for art and part files
   ([development.md](development.md#the-file-tree)). Under `set.toml`
-  (the set page) are two rows that are no files: **Cards** and
+  (the set page) are two rows that are no files: **Cards overview** and
   **Issues** (with its count of errors, else warnings), each opening its
   tab; their menus only open them, and nothing of them is written, synced
   or archived ([development.md](development.md#the-set-page-cards-and-issues)). Every folder can have
@@ -319,7 +319,7 @@ settings on `goals.toml` (below).
   The strip reads the same state as the status bar and the agent panel,
   so it shows however the action started (menu, palette) and survives
   switching tabs; ✕ hides a finished one.
-- A **summary** line each, linking on: CARDS (how many; opens Cards),
+- A **summary** line each, linking on: CARDS OVERVIEW (how many; opens Cards overview),
   ISSUES ("0 errors · 137 warnings · 12 suggestions · 4 flagged"; opens
   Issues) and GOALS (what they're based on and "2 rarities, 3 colours
   under goal"; opens `goals.toml`).
@@ -371,9 +371,9 @@ settings on `goals.toml` (below).
   Preview says so and keeps the last goals that did
   ([set-format.md](set-format.md#goals-based-on-another-set)).
 
-## Cards (`⌘⇧C`)
+## Cards overview (`⌘⇧C`)
 
-- **Cards** in the file tree (under `set.toml`), View ▸ Cards or the set
+- **Cards overview** in the file tree (under `set.toml`), View ▸ Cards Overview or the set
   page's summary: every card in collector-number order, badged with its
   lints, its flag and "⇋" for a back face. The app keeps the numbers in
   order by itself as cards come, go and change: by colour, then name,

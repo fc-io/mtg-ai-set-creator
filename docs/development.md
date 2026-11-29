@@ -346,7 +346,7 @@ made when one of them (or the tree's Issues count) first asks for it:
   goal settings (`goals_view/`, `card_tab/goals_preview.rs`): each change
   is the tab's text with a `card::targets_edit::GoalEdit` applied, saved
   as any edit is.
-- **Cards** (`cards_view/`, `⌘⇧C`): every card, small, in
+- **Cards overview** (`cards_view/`, `⌘⇧C`; its tab's persisted path stays `.mtg/cards`): every card, small, in
   collector-number order, badged with its lint count in the worst lint's
   colour, its flag and its back face; the heading's Flagged (n) and ✦
   Review flagged; the filter row; a card's right-click menu
@@ -360,7 +360,7 @@ made when one of them (or the tree's Issues count) first asks for it:
   (`Workspace::fix_lints`, the agent's changes into the review list), and the flagged cards with Edit Note… / Clear Flag
   and ✦ Review flagged.
 
-Cards and Issues are virtual rows of the file tree, right under
+Cards overview and Issues are virtual rows of the file tree, right under
 `set.toml` (`set_views::with_virtual_rows`, drawn by
 `workspace/virtual_rows.rs`): their paths, `.mtg/cards` and
 `.mtg/issues`, name no file, so nothing is written, synced, archived or

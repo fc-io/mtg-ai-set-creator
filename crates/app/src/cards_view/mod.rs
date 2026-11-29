@@ -1,6 +1,6 @@
 //! Cards: every card of the set as a small preview in collector-number
 //! order, badged with its lints, its flag and its back face, in a tab of
-//! its own that the file tree shows as "Cards" beside `set.toml` (no file:
+//! its own that the file tree shows as "Cards overview" beside `set.toml` (no file:
 //! [`TAB_FILE`] is only its name). Clicking a card opens its tab;
 //! right-clicking it shows its menu ([`card_menu`]). The heading has
 //! Flagged (n) and ✦ Review flagged ([`flags`]); the shared card filter
@@ -28,7 +28,7 @@ use crate::set_overview::OverviewEvent;
 use crate::theme;
 use crate::zoom::pt;
 
-/// Cards' tab path: no file, and the file tree's "Cards" row.
+/// Cards' tab path: no file, and the file tree's "Cards overview" row.
 pub const TAB_FILE: &str = ".mtg/cards";
 
 /// How wide each card is drawn in the grid.

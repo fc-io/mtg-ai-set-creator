@@ -93,8 +93,13 @@ impl SetOverview {
             .flex_wrap()
             .gap_2()
             .child(
-                link("summary-cards", "CARDS", cards_line, "Every card, with the filter row: Cards in the file tree")
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::OpenCards(CardsFocus::Filter)))),
+                link(
+                    "summary-cards",
+                    "CARDS OVERVIEW",
+                    cards_line,
+                    "Every card, with the filter row: Cards overview in the file tree",
+                )
+                .on_click(cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::OpenCards(CardsFocus::Filter)))),
             )
             .child(
                 link("summary-issues", "ISSUES", issues_line, "Every lint by kind, and the flagged cards")

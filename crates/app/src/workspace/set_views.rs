@@ -41,7 +41,7 @@ impl Virtual {
 
     pub fn label(self) -> &'static str {
         match self {
-            Virtual::Cards => "Cards",
+            Virtual::Cards => "Cards overview",
             Virtual::Issues => "Issues",
         }
     }
