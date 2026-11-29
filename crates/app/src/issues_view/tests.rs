@@ -53,3 +53,15 @@ fn the_tree_counts_errors_else_warnings() {
     assert_eq!(badge([0, 137, 4]), Some((137, Severity::Warn)));
     assert_eq!(badge([0, 0, 4]), None);
 }
+
+#[test]
+fn a_group_counts_each_severity_it_has() {
+    let all = vec![
+        issue("a.toml", "self-name", Severity::Warn),
+        issue("b.toml", "self-name", Severity::Info),
+        issue("c.toml", "self-name", Severity::Info),
+    ];
+    let shown = groups(&all, &[Severity::Warn, Severity::Info]);
+    assert_eq!(shown[0].severity, Severity::Warn);
+    assert_eq!(super::render::group_counts(&shown[0]), "1 warning · 2 suggestions");
+}

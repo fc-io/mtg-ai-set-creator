@@ -45,6 +45,7 @@ fn targets_move_from_set_toml_into_goals_toml() {
     assert!(set.contains("[[archetypes]]\npair = \"WU\""), "{set}");
     let goals = std::fs::read_to_string(root.join(GOALS_FILE)).unwrap();
     assert!(goals.starts_with(HEADER), "{goals}");
+    assert!(goals.starts_with(&format!("{HEADER}# What we aim for.\npreset")), "{goals}");
     for line in ["preset = \"zendikar\"   # based on Zendikar", "[rarities]", "# Fewer mythics.", "[common_curve]"] {
         assert!(goals.contains(line), "{line} in {goals}");
     }

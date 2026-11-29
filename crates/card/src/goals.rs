@@ -18,7 +18,7 @@ pub const GOALS_FILE: &str = "goals.toml";
 
 /// The comment a new `goals.toml` starts with.
 pub const HEADER: &str = "\
-# The set's goals: what the set overview counts the cards against
+# The set's goals: what the set page counts the cards against
 # (docs/set-format.md). Edit them on this file's Preview, or here.
 # preset: the set the goals are based on (\"default\", \"zendikar\", …);
 # any goal written below overrides that set's number.
@@ -80,8 +80,19 @@ pub fn migrate(root: &Path) -> anyhow::Result<Option<Migrated>> {
     let migrated = if goals_path.exists() {
         Migrated::Dropped
     } else {
+        // A comment above `[targets]` goes with it.
+        let mut comment = String::new();
         let goals = match item {
             Item::Table(mut table) => {
+                let prefix = table.decor().prefix().and_then(|raw| raw.as_str()).unwrap_or_default();
+                comment = prefix.lines().map(str::trim).filter(|line| line.starts_with('#')).fold(
+                    String::new(),
+                    |mut out, line| {
+                        out.push_str(line);
+                        out.push('\n');
+                        out
+                    },
+                );
                 table.set_implicit(false);
                 table.decor_mut().clear();
                 table.set_position(None);
@@ -97,7 +108,7 @@ pub fn migrate(root: &Path) -> anyhow::Result<Option<Migrated>> {
         let check: Targets = from_toml(&body)?;
         let old: Targets = crate::SetMeta::from_toml(&text)?.targets.unwrap_or_default();
         anyhow::ensure!(check == old, "the goals didn't read the same after the move");
-        crate::project::atomic_write(&goals_path, &format!("{HEADER}{body}"))?;
+        crate::project::atomic_write(&goals_path, &format!("{HEADER}{comment}{body}"))?;
         Migrated::Moved
     };
     crate::project::atomic_write(&set_path, &doc.to_string())?;

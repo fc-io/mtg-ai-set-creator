@@ -23,6 +23,19 @@ fn severity_name(severity: Severity, n: usize) -> &'static str {
     }
 }
 
+/// "1 warning · 4 suggestions": a group's lints by severity (`self-name`
+/// is a warning on most cards, a suggestion on instants and sorceries).
+pub(super) fn group_counts(group: &Group) -> String {
+    [Severity::Error, Severity::Warn, Severity::Info]
+        .into_iter()
+        .filter_map(|severity| {
+            let n = group.issues.iter().filter(|issue| issue.lint.severity == severity).count();
+            (n > 0).then(|| format!("{n} {}", severity_name(severity, n)))
+        })
+        .collect::<Vec<_>>()
+        .join(" · ")
+}
+
 /// A small bordered button.
 fn button(id: impl Into<ElementId>, label: impl Into<SharedString>, colors: &theme::ThemeColors) -> Stateful<Div> {
     div()
@@ -136,9 +149,12 @@ impl IssuesView {
                     .gap_2()
                     .child(div().size(pt(9.)).rounded_full().bg(severity_color(group.severity, &colors)))
                     .child(div().text_color(colors.text).font_weight(FontWeight::SEMIBOLD).child(id))
-                    .child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(
-                        format!("{total} {}", severity_name(group.severity, total)),
-                    ))
+                    .child(
+                        div()
+                            .text_size(theme::TEXT_UI_SM_SIZE)
+                            .text_color(colors.text_placeholder)
+                            .child(group_counts(&group)),
+                    )
                     .when(fixable, |el| {
                         let tip: SharedString = format!(
                             "Ask the agent to fix the {cards} card{} with this lint; its changes wait in the review list",
