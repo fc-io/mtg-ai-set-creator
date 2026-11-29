@@ -74,19 +74,28 @@ A number that isn't one (X) is plural and written as it is.
 - `{text:a}`: the value after "a" or "an" ("an Elf"); `{text:lower}` in
   lower case. Any parameter after the word "a" makes it "an" before a
   vowel (`Sacrifice a {text}` → "Sacrifice an Elf"), as MSE does.
-- `{this:creature}`: "this creature" on a creature, "that creature" on a
-  card that gives the keyword to another (an Aura, an instant);
-  `{this:type}` the card's own type ("this artifact", "this spell");
-  `{This:…}` capitalised. MSE's `this_or_that`.
+- `{this:creature}`: "this creature" on a creature, the card's own type
+  on another permanent ("this land", "this artifact", "this
+  enchantment", "this planeswalker", "this battle"), and "that creature"
+  on a card that gives the keyword to another (an Aura, Equipment, an
+  instant or sorcery); `{this:type}` the card's own type ("this
+  artifact", "this spell"); `{this:creature|that}` "that creature" on
+  every card that isn't a creature, as MSE's `this_or_that("creature")`
+  writes it ([mse.md](mse.md#keywords)); `{This:…}` capitalised.
 - `CARDNAME` and `~` are the card's name. Other braces are mana symbols
   (`{T}`, `{2}`) and stay.
 
 **On cards**: a line of keywords (`Pack 2`, `Flying, Pack 2`: parts
 between commas with no `.` or `:`) gets each set keyword's reminder text,
 in parentheses and italics, at the end of the line when it's drawn; the
-card file keeps the keyword alone. Not when the line has text in
-parentheses already, the keyword's `auto_reminder` is `false`, or the card
-says `auto_reminder = false`. The app adds no reminder text for Magic's
+card file keeps the keyword alone. A line with another keyword's reminder
+in parentheses gets it after that one (`Toxic 2, Pack 1 (Players dealt …
+poison counters.)` is drawn with Pack's reminder after it). Not when the
+line has that reminder text already (in any parentheses, in any case),
+when every ability on the line is a set keyword drawn this way and the
+line has parentheses (the card's own reminder text for them), when the
+keyword's `auto_reminder` is `false`, or when the card says
+`auto_reminder = false`. The app adds no reminder text for Magic's
 own keywords. The `keyword-parameters` lint flags a keyword line where a
 set keyword's words start an ability its pattern doesn't match (`Pack`
 with no number; [set-format.md](set-format.md#lints)).
@@ -103,8 +112,8 @@ cards use it, and shows the selected one on the right:
   by the real renderer with the reminder text (even when `auto_reminder`
   is off; it says so). With `example`, one card with that rules text.
   When the reminder says `{this:…}`, a land and an Aura with the first
-  ability follow, so "this creature" and "that creature" show side by
-  side.
+  ability follow, so "this creature", "this land" and "that creature"
+  show side by side.
 - **The fields**, edited in place: name, how it's written, reminder text,
   whether cards get it and the example's rules text. They save
   themselves half a second after you stop typing, into the file, the
@@ -115,7 +124,7 @@ cards use it, and shows the selected one on the right:
   "a" (Pack 1), "two" (Pack 2)). Then the reminder's **other
   placeholders**: `{this:…}` with what it writes on a creature, a land,
   an Aura and an instant (and that `{this:type}` writes the card's own
-  type), and `CARDNAME`/`~`.
+  type, "this enchantment" on the Aura), and `CARDNAME`/`~`.
 - **Used on 24 cards**, at the end: the set's cards that use it, drawn as
   they are (with the reminder); click one to open it. With none, "No
   cards use Pack yet."

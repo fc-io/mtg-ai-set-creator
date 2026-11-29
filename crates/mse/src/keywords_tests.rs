@@ -80,7 +80,7 @@ fn translates_the_scripts_real_keyword_packs_use() {
             "Flying",
             "Flying",
             "{this_or_that(\"creature\", upper:true)} can’t be blocked except by creatures with flying or reach.",
-            "{This:creature} can’t be blocked except by creatures with flying or reach.",
+            "{This:creature|that} can’t be blocked except by creatures with flying or reach.",
             "Flying",
             "(This creature can’t be blocked except by creatures with flying or reach.)",
         ),
@@ -128,7 +128,7 @@ fn translates_the_scripts_real_keyword_packs_use() {
             "Landwalk",
             "<atom-param>name</atom-param>walk",
             "{this_or_that(\"creature\", upper:true)} can’t be blocked as long as defending player controls a {to_lower(param1)}.",
-            "{This:creature} can’t be blocked as long as defending player controls a {text:lower}.",
+            "{This:creature|that} can’t be blocked as long as defending player controls a {text:lower}.",
             "Islandwalk",
             "(This creature can’t be blocked as long as defending player controls an island.)",
         ),
@@ -145,7 +145,32 @@ fn translates_the_scripts_real_keyword_packs_use() {
         let fresh = card::keywords::Keyword { extra: toml::Table::new(), ..keyword.clone() };
         let (again, _) = from_mse(&to_mse(&fresh));
         assert_eq!(again.reminder, keyword.reminder, "{name}: {}", to_mse(&fresh).str("reminder"));
+        if script.contains("this_or_that(\"creature\"") {
+            assert_eq!(to_mse(&fresh).str("reminder"), script, "{name}");
+        }
+        if name == "Flying" {
+            // As MSE writes it on a card that isn't a creature.
+            for type_line in ["Land", "Artifact", "Enchantment — Aura", "Instant"] {
+                assert_eq!(
+                    keyword.reminder_for(&values, Subject { name: "Wolf", type_line }),
+                    "(That creature can’t be blocked except by creatures with flying or reach.)",
+                    "{type_line}"
+                );
+            }
+        }
     }
+    // Our own {this:creature} goes to MSE as a script that writes the
+    // same ("this land"), and comes back.
+    let own = card::keywords::Keyword {
+        name: "Sneak".into(),
+        reminder: "{This:creature} can’t be blocked.".into(),
+        ..Default::default()
+    };
+    let script = to_mse(&own).str("reminder").to_string();
+    assert!(script.starts_with("{if is_creaturish(card.type)") && script.ends_with("} can’t be blocked."), "{script}");
+    assert!(script.contains("this_or_that(\"type\", upper:true)"), "{script}");
+    let fresh = to_mse(&own);
+    assert_eq!(from_mse(&fresh).0.reminder, own.reminder);
 }
 
 #[test]

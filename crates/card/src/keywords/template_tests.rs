@@ -77,6 +77,32 @@ fn this_or_that_follows_the_card() {
 }
 
 #[test]
+fn this_creature_names_the_cards_own_type() {
+    let on = |type_line: &str| fill("{this:creature}", &[], Subject { name: "X", type_line });
+    assert_eq!(on("Creature — Wolf"), "this creature");
+    assert_eq!(on("Artifact Creature — Golem"), "this creature");
+    assert_eq!(on("Artifact — Vehicle"), "this creature");
+    assert_eq!(on("Land"), "this land");
+    assert_eq!(on("Legendary Land — Desert"), "this land");
+    assert_eq!(on("Artifact"), "this artifact");
+    assert_eq!(on("Enchantment"), "this enchantment");
+    assert_eq!(on("Legendary Planeswalker — Jace"), "this planeswalker");
+    assert_eq!(on("Battle — Siege"), "this battle");
+    assert_eq!(on("Enchantment — Aura"), "that creature");
+    assert_eq!(on("Artifact — Equipment"), "that creature");
+    assert_eq!(on("Instant"), "that creature");
+    assert_eq!(on("Sorcery"), "that creature");
+    assert_eq!(on(""), "this creature");
+    assert_eq!(fill("{This:creature}", &[], Subject { name: "X", type_line: "Land" }), "This land");
+    // MSE's this_or_that("creature"): "that creature" on any non-creature.
+    let mse = |type_line: &str| fill("{this:creature|that}", &[], Subject { name: "X", type_line });
+    assert_eq!(mse("Creature — Wolf"), "this creature");
+    assert_eq!(mse("Land"), "that creature");
+    assert_eq!(mse("Enchantment — Aura"), "that creature");
+    assert_eq!(mse("Instant"), "that creature");
+}
+
+#[test]
 fn names_symbols_and_spacing() {
     let text = fill("{T}: CARDNAME and ~ get +{N}/+{N}. {N:multiple} card{N:s} .", &vals(&[("N", "1")]), creature());
     assert_eq!(text, "{T}: Wolf and Wolf get +1/+1. card.");

@@ -267,8 +267,10 @@ fn keyword_abilities(line: &str) -> Option<Vec<&str>> {
 /// `card` with the reminder text of the set's keywords after them, on
 /// each face: a keyword line (`Pack 2`, `Flying, Pack 2`) of a keyword
 /// whose `auto_reminder` is on and has reminder text gets it at the end
-/// of the line, unless the line has text in parentheses already or the
-/// card says `auto_reminder = false`. Borrowed when nothing changes.
+/// of the line, unless the line has that reminder text already (in any
+/// parentheses), its parentheses are the card's own reminder text for
+/// the line's set keywords (every ability on it is one), or the card says
+/// `auto_reminder = false`. Borrowed when nothing changes.
 pub fn with_reminders<'a>(card: &'a Card, keywords: &[Keyword]) -> std::borrow::Cow<'a, Card> {
     if card.auto_reminder == Some(false) || keywords.iter().all(|k| !k.auto_reminder || k.reminder.trim().is_empty()) {
         return std::borrow::Cow::Borrowed(card);
@@ -279,21 +281,32 @@ pub fn with_reminders<'a>(card: &'a Card, keywords: &[Keyword]) -> std::borrow::
         let lines: Vec<String> = text
             .split('\n')
             .map(|line| {
-                if line.contains('(') {
+                let Some(parts) = keyword_abilities(line) else { return line.to_string() };
+                let found: Vec<_> = parts
+                    .iter()
+                    .map(|part| {
+                        keywords
+                            .iter()
+                            .filter(|k| k.auto_reminder && !k.reminder.trim().is_empty())
+                            .find_map(|k| Some((k, k.matches(part)?)))
+                    })
+                    .collect();
+                let written = line.find('(').map(|open| loose(&crate::rules_markup::plain(&line[open..])));
+                // Every ability a set keyword: the parentheses are the
+                // card's own reminder text for them.
+                if written.is_some() && found.iter().all(Option::is_some) {
                     return line.to_string();
                 }
-                let Some(parts) = keyword_abilities(line) else { return line.to_string() };
                 let mut out = line.trim_end().to_string();
-                for part in parts {
-                    let found = keywords
-                        .iter()
-                        .filter(|k| k.auto_reminder && !k.reminder.trim().is_empty())
-                        .find_map(|k| Some((k, k.matches(part)?)));
-                    if let Some((keyword, values)) = found {
-                        out.push(' ');
-                        out.push_str(&keyword.reminder_for(&values, subject));
-                        changed = true;
+                for (keyword, values) in found.into_iter().flatten() {
+                    let reminder = keyword.reminder_for(&values, subject);
+                    let inner = loose(reminder.trim_start_matches('(').trim_end_matches(')'));
+                    if written.as_ref().is_some_and(|written| written.contains(&inner)) {
+                        continue;
                     }
+                    out.push(' ');
+                    out.push_str(&reminder);
+                    changed = true;
                 }
                 out
             })
@@ -321,6 +334,12 @@ pub fn with_reminders<'a>(card: &'a Card, keywords: &[Keyword]) -> std::borrow::
         }
     }
     if changed { std::borrow::Cow::Owned(out) } else { std::borrow::Cow::Borrowed(card) }
+}
+
+/// `text` in lower case with runs of spaces as one, to find a reminder
+/// already on a line.
+fn loose(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
 }
 
 /// The `keyword-parameters` lint: a keyword line where a set keyword's

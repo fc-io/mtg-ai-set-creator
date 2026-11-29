@@ -6,6 +6,14 @@ note what's left of it.
 
 ## Now
 
+- Merged MSE reminders and `{this:creature}` by type: built
+  (`docs/keywords.md`, `docs/mse.md`). Import splits a reminder MSE
+  merged for several keywords (Altaroth, Vespoid) by its reminder atoms,
+  dropping the parts the app draws; a keyword line with another
+  keyword's reminder gets the set keyword's after it, never twice.
+  `{this:creature}` names a non-creature permanent by its type ("this
+  land"); MSE's `this_or_that("creature")` imports as
+  `{this:creature|that}`. Fredrik to try.
 - The set symbol in the template: built (`docs/templates.md`, "Set
   symbol"). A set's symbol is `template/set-symbol/symbol.svg`; older
   sets' root `symbol.svg` (named by `set.toml`'s `symbol`) moves there

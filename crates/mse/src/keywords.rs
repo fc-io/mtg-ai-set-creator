@@ -209,6 +209,12 @@ fn quoted(text: &str) -> Option<&str> {
 /// `if paramN.value == 1`), as our placeholder text; `None` for others.
 fn script_placeholder(script: &str, params: &[String]) -> Option<String> {
     let script = script.trim();
+    if script == this_creature_script(false) {
+        return Some("{this:creature}".into());
+    }
+    if script == this_creature_script(true) {
+        return Some("{This:creature}".into());
+    }
     let param = |text: &str| -> Option<String> {
         let text = text.trim();
         let text = text.strip_suffix(".value").unwrap_or(text);
@@ -268,7 +274,13 @@ fn script_placeholder(script: &str, params: &[String]) -> Option<String> {
                     None => kind = Some(quoted(arg)?),
                 }
             }
-            Some(format!("{{{}:{}}}", if upper { "This" } else { "this" }, kind?))
+            // MSE says "that creature" on every card that isn't one; our
+            // {this:creature} names a land or an artifact by its type.
+            let kind = match kind? {
+                "creature" => "creature|that",
+                kind => kind,
+            };
+            Some(format!("{{{}:{kind}}}", if upper { "This" } else { "this" }))
         }
         _ => None,
     }
@@ -318,8 +330,10 @@ pub fn strip_auto_reminders(text: &str, keywords: &[Keyword]) -> String {
     let drawn = |ability: &str| {
         keywords.iter().any(|k| k.auto_reminder && !k.reminder.trim().is_empty() && k.matches(ability).is_some())
     };
+    let split: Vec<String> = text.split('\n').map(|line| split_merged_reminders(line, &drawn)).collect();
+    let text = split.join("\n");
     let mut out = String::new();
-    let mut rest = text;
+    let mut rest = text.as_str();
     while let Some(open) = rest.find("<kw-") {
         let Some(name_end) = rest[open..].find('>') else { break };
         let tag = &rest[open + 1..open + name_end];
@@ -366,6 +380,118 @@ pub fn strip_auto_reminders(text: &str, keywords: &[Keyword]) -> String {
     }
     out.push_str(rest);
     out
+}
+
+/// Our `{this:creature}` as MSE script: MSE's `this_or_that("creature")`
+/// says "that creature" on every card that isn't one, so a permanent
+/// other than an Aura or Equipment gets `this_or_that("type")` ("this
+/// land"). Read back as `{this:creature}`.
+fn this_creature_script(upper: bool) -> String {
+    let upper = if upper { ", upper:true" } else { "" };
+    format!(
+        "if is_creaturish(card.type) or is_spell(card.type) or contains(card.type, match:\"Aura\") or \
+         contains(card.type, match:\"Equipment\") then this_or_that(\"creature\"{upper}) else \
+         this_or_that(\"type\"{upper})"
+    )
+}
+
+/// A line where MSE merged several keywords' reminders into one
+/// parenthesis (`Toxic 2, Pack 1 (Players dealt … poison counters. When
+/// you cast …)`), split by its `<atom-reminder-*>`s, one per keyword (the
+/// parenthesis opens in the first and closes in the last): on a keyword
+/// line the parts of keywords the app draws are dropped, and the others
+/// follow the line, each in its own parentheses. A line with one reminder,
+/// or with text after its reminders, stays as it is.
+fn split_merged_reminders(line: &str, drawn: &dyn Fn(&str) -> bool) -> String {
+    let atoms = reminder_atoms(line);
+    let blank = |text: &str| tags::plain(text).is_empty();
+    let at_end = atoms.windows(2).all(|pair| blank(&line[pair[0].1..pair[1].0]))
+        && atoms.last().is_some_and(|last| blank(&line[last.1..]));
+    if atoms.len() < 2 || !at_end {
+        return line.to_string();
+    }
+    let mut without = String::new();
+    let mut at = 0;
+    for &(start, end) in &atoms {
+        without.push_str(&line[at..start]);
+        at = end;
+    }
+    without.push_str(&line[at..]);
+    let bare = tags::plain(&without);
+    let keyword_line = bare.split(", ").all(|part| !part.trim().is_empty() && !part.contains(['.', ':']));
+    // Each keyword's reminder, in the order they come.
+    let mut reminders: Vec<(String, String)> = Vec::new();
+    for &(start, end) in &atoms {
+        let ability = owner_ability(line, start, end);
+        let text = tags::from_mse(&line[start..end]);
+        let text = text.trim().trim_start_matches('(').trim_end_matches(')').trim();
+        match reminders.iter_mut().find(|(owner, _)| *owner == ability) {
+            Some((_, kept)) => {
+                kept.push(' ');
+                kept.push_str(text);
+            }
+            None => reminders.push((ability, text.to_string())),
+        }
+    }
+    let mut out = without.trim_end().to_string();
+    for (ability, text) in reminders {
+        if text.is_empty() || (keyword_line && drawn(&ability)) {
+            continue;
+        }
+        out.push_str(&format!(" ({})", text.replace('<', "\u{1}")));
+    }
+    out
+}
+
+/// Where each `<atom-reminder-*>…</atom-reminder-*>` in `line` starts and
+/// ends.
+fn reminder_atoms(line: &str) -> Vec<(usize, usize)> {
+    let mut atoms = Vec::new();
+    let mut from = 0;
+    while let Some(open) = line[from..].find("<atom-reminder").map(|at| from + at) {
+        let Some(close) = line[open..].find("</atom-reminder").map(|at| open + at) else { break };
+        let Some(end) = line[close..].find('>').map(|at| close + at + 1) else { break };
+        atoms.push((open, end));
+        from = end;
+    }
+    atoms
+}
+
+/// The keyword a reminder atom (`start..end` in `line`) belongs to, as
+/// plain text (`Toxic 2`): the `<kw-…>` its end closes, else the innermost
+/// one open around it; the keyword's `<key>`, or its text up to the next
+/// tag of another keyword or reminder.
+fn owner_ability(line: &str, start: usize, end: usize) -> String {
+    let after = line[end..].trim_start();
+    let closed = after
+        .strip_prefix("</")
+        .filter(|rest| rest.starts_with("kw-"))
+        .and_then(|rest| rest.find('>').map(|close| &rest[..close]))
+        .and_then(|name| line[..start].rfind(&format!("<{name}>")));
+    let open = closed.or_else(|| {
+        let mut stack = Vec::new();
+        let mut at = 0;
+        while let Some(tag) = line[at..start].find('<').map(|found| at + found) {
+            let rest = &line[tag..start];
+            if rest.starts_with("<kw-") {
+                stack.push(tag);
+            } else if rest.starts_with("</kw-") {
+                stack.pop();
+            }
+            at = tag + 1;
+        }
+        stack.pop()
+    });
+    let Some(open) = open else { return String::new() };
+    let body = &line[open..start];
+    let body = &body[body.find('>').map_or(0, |close| close + 1)..];
+    if let Some(key) = body.find("<key>")
+        && let Some(close) = body[key..].find("</key>")
+    {
+        return tags::plain(&body[key + "<key>".len()..key + close]);
+    }
+    let stop = ["<kw-", "<atom-reminder"].iter().filter_map(|tag| body.find(tag)).min().unwrap_or(body.len());
+    tags::plain(&body[..stop])
 }
 
 /// A keyword as an MSE `keyword:` block: MSE's own text where the import
@@ -430,8 +556,11 @@ fn reminder_to_mse(reminder: &str, params: &[(String, Param)]) -> String {
         let (name, form) = inner.split_once(':').unwrap_or((inner, ""));
         let script = match params.iter().position(|(param, _)| param == name) {
             Some(ix) => Some(form_to_mse(ix + 1, params[ix].1, form)),
+            None if form == "creature" && (name == "this" || name == "This") => {
+                Some(format!("{{{}}}", this_creature_script(name == "This")))
+            }
             None if name == "this" || name == "This" => {
-                let kind = if form.is_empty() { "type" } else { form };
+                let kind = if form.is_empty() { "type" } else { form.strip_suffix("|that").unwrap_or(form) };
                 let upper = if name == "This" { ", upper:true" } else { "" };
                 Some(format!("{{this_or_that(\"{kind}\"{upper})}}"))
             }

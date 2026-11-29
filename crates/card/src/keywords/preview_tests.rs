@@ -93,10 +93,10 @@ fn explains_this_and_cardname() {
         on,
         [
             ("on a creature", "“this creature”"),
-            ("on a land", "“that creature”"),
+            ("on a land", "“this land”"),
             ("on an Aura", "“that creature”"),
             ("on an instant", "“that creature”"),
-            ("{this:type} instead", "the card's own type, “this land” on a land")
+            ("{this:type} instead", "the card's own type, “this enchantment” on an Aura")
         ]
     );
     assert_eq!((notes[1].placeholder.as_str(), notes[1].uses[0].1.as_str()), ("CARDNAME", "“Rally 1 Example”"));
@@ -114,7 +114,10 @@ fn explains_this_and_cardname() {
         .map(|card| super::super::with_reminders(card, &[drawn(&rally)]).rules_text.clone().unwrap())
         .collect();
     assert!(drawn[0].contains("When this creature attacks"));
-    assert!(drawn[2].contains("When that creature attacks, Rally 1 Land gets"));
+    assert!(drawn[2].contains("When this land attacks, Rally 1 Land gets"));
+    assert!(drawn[3].contains("When that creature attacks, Rally 1 Aura gets"));
+    let mse = Keyword { reminder: "When {this:creature|that} attacks.".into(), ..rally.clone() };
+    assert_eq!(other_notes(&mse)[0].uses[1].1, "“that creature”");
     assert_eq!(example_cards(&pack()).len(), 2);
     let kinds: Vec<Option<&str>> = cards.iter().map(example_kind).collect();
     assert_eq!(kinds, [None, None, Some("a land"), Some("an Aura")]);

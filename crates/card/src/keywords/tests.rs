@@ -70,6 +70,30 @@ fn cards_get_reminders_after_keyword_lines() {
 }
 
 #[test]
+fn reminders_go_after_other_keywords_reminders() {
+    let keywords = vec![keyword("Pack", "Pack {N}", "Find {N:words} more.")];
+    let draw = |rules: &str| {
+        let mut card = Card::named("Wolf");
+        card.rules_text = Some(rules.into());
+        with_reminders(&card, &keywords).rules_text.clone().unwrap()
+    };
+    // Toxic isn't a set keyword: its reminder stays, Pack's follows.
+    assert_eq!(
+        draw("Toxic 2, Pack 1 (Players dealt combat damage by this creature also get two poison counters.)"),
+        "Toxic 2, Pack 1 (Players dealt combat damage by this creature also get two poison counters.) (Find one more.)"
+    );
+    // Pack's reminder already on the line, alone or merged: not twice.
+    for line in [
+        "Toxic 2, Pack 1 (Players get two poison counters.) (Find one more.)",
+        "Toxic 2, Pack 1 (Players get two poison counters. Find one  more.)",
+        "Flying, Pack 1 (<i>find one more.</i>)",
+    ] {
+        assert_eq!(draw(line), line);
+    }
+    assert_eq!(draw("Flying, Pack 2 (It flies.)"), "Flying, Pack 2 (It flies.) (Find two more.)");
+}
+
+#[test]
 fn lints_keywords_written_wrong() {
     let keywords = vec![keyword("Pack", "Pack {N}", ""), keyword("Flood", "", "")];
     let mut card = Card::named("Wolf");

@@ -378,14 +378,49 @@ fn round_trips_mse_to_cards_to_mse() {
 }
 
 #[test]
+fn splits_reminders_mse_merged() {
+    // MSE merged Toxic's and Pack's reminders into one parenthesis on
+    // Altaroth and Vespoid; Pack's is the app's to draw, Toxic's stays.
+    let package = package("monster-hunter.mse-set");
+    let (set, _) = mse::import::convert_set(&package, "MH");
+    let pack = "(When you cast this creature, you may search your library for 1 of this creature, and put it onto the battlefield tapped, then shuffle. There may be 4 of this creature in a deck.)";
+    for (name, rules) in [
+        ("Altaroth", "Toxic 2, Pack 1 (Players dealt combat damage by this creature also get two poison counters.)"),
+        (
+            "Vespoid",
+            "Flying, toxic 1, pack 1 (Players dealt combat damage by this creature also get a poison counter.)",
+        ),
+    ] {
+        let card = card_named(&package, name);
+        assert_eq!(card.rules_text.as_deref(), Some(rules), "{name}");
+        let drawn = card::keywords::with_reminders(&card, &set.keywords).rules_text.clone().unwrap();
+        assert_eq!(drawn, format!("{rules} {pack}"), "{name}");
+        assert_eq!(drawn.matches("poison counter").count(), 1, "{name}");
+        assert_eq!(drawn.matches("When you cast this creature").count(), 1, "{name}");
+    }
+    // Every Pack card's reminder shows once: drawn, or kept in the file
+    // where the app doesn't draw it (Ioprey's `Haste, Pack 2.`).
+    for entry in package.cards() {
+        let Some(converted) = convert_card(entry, &package) else { continue };
+        let drawn = card::keywords::with_reminders(&converted.card, &set.keywords);
+        let rules = drawn.rules_text.as_deref().unwrap_or("");
+        assert!(rules.matches("When you cast this creature").count() <= 1, "{}: {rules}", converted.card.name);
+        let file = converted.card.rules_text.as_deref().unwrap_or("");
+        assert!(
+            !file.contains("When you cast this creature, you may search") || file == rules,
+            "{}: {file}",
+            converted.card.name
+        );
+    }
+}
+
+#[test]
 fn reads_sym_tags_mse_saved_the_wrong_way_round() {
     // MSE saved `Toxic </sym>2…<sym>, Pack 1…` with the `<sym>` never
     // closed; the text after it isn't symbols.
     assert_eq!(
         card_named(&package("monster-hunter.mse-set"), "Altaroth").rules_text.as_deref(),
-        Some(
-            "Toxic 2, Pack 1 (Players dealt combat damage by this creature also get two poison counters. When you cast this creature, you may search your library for 1 of this creature, and put it onto the battlefield tapped, then shuffle. There may be 4 of this creature in a deck.)"
-        )
+        Some("Toxic 2, Pack 1 (Players dealt combat damage by this creature also get two poison counters.)")
     );
     let parrot = card_named(&package("pirate-set.mse-set"), "Parrot");
     assert!(

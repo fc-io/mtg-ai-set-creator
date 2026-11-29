@@ -77,7 +77,7 @@ files are read in. Export writes as MSE 2 does: a byte order mark,
 | `border_color` | `border` | White and silver; MSE has no borderless (exported black, with a warning). |
 | `image`, `image_2` | `card art/` | The image named after the card (or face) by the art-matching rules ([card-format.md](card-format.md#art-versions)), in its real format (`rajang.png`). A name taken already, or Overwrite, makes the next version and sets `art`. Export writes the art each card shows. |
 | `set_info`: `title`, `set_code`, `description`, `copyright` | `set.toml`: `name`, `code`, `description`, `copyright` | Only for a new set; importing into a set leaves its `set.toml` alone (but for keywords, below). No title: the file's name. No code: one made from the name. |
-| `keyword` blocks: `keyword`, `match`, `reminder`, `rules`, `mode` | a file per keyword in `keywords/`: `name`, `pattern`, `reminder`, `rules` ([keywords.md](keywords.md)) | `match`'s parameters by type: `Pack <atom-param>number</atom-param>` ↔ `Pack {N}`, `mana` ↔ `{mana}`, `cost` ↔ `{cost}`, others `{text}` (MSE's `name` on export). The reminder script is translated both ways ([Keywords](#keywords), below); script beyond that is kept as written with `auto_reminder = false` (a warning), MSE's own `match` and `reminder` in the file's `[mse]` table so they go back out unchanged. Importing into a set writes the keywords it doesn't have (by name; the report lists them). The reminder MSE wrote after such a keyword on a card (`<i-auto>(…)</i-auto>`) is dropped when the keyword ends its line, since the app draws it; MSE adds it again itself. |
+| `keyword` blocks: `keyword`, `match`, `reminder`, `rules`, `mode` | a file per keyword in `keywords/`: `name`, `pattern`, `reminder`, `rules` ([keywords.md](keywords.md)) | `match`'s parameters by type: `Pack <atom-param>number</atom-param>` ↔ `Pack {N}`, `mana` ↔ `{mana}`, `cost` ↔ `{cost}`, others `{text}` (MSE's `name` on export). The reminder script is translated both ways ([Keywords](#keywords), below); script beyond that is kept as written with `auto_reminder = false` (a warning), MSE's own `match` and `reminder` in the file's `[mse]` table so they go back out unchanged. Importing into a set writes the keywords it doesn't have (by name; the report lists them). The reminder MSE wrote after such a keyword on a card (`<i-auto>(…)</i-auto>`) is dropped when the keyword ends its line, since the app draws it; MSE adds it again itself. Where MSE merged several keywords' reminders into one parenthesis (`Toxic 2, Pack 1 (Players dealt … two poison counters. When you cast this creature, …)`), its reminder atoms (`<atom-reminder-*>` in each `<kw-…>`) split it per keyword: the part for a keyword the app draws is dropped, the others stay, each in its own parentheses (`Toxic 2, Pack 1 (Players dealt … two poison counters.)`, Pack's drawn after it). |
 
 ### Keywords
 
@@ -98,9 +98,19 @@ on import and written back on export:
 | `<singular>mouse</singular><plural>mice</plural>` | `{N:mouse\|mice}` | mouse / mice |
 | `{if param1.value == "1" then "x" else "y"}` (or `!= 1`, no else) | `{N:x\|y}` | x / y |
 | `{for_mana_costs(add:"pay ", param1)}` | `{cost:+pay }` | pay {2}{G} / discard a card |
-| `{this_or_that("creature", upper:true)}` | `{This:creature}` | This creature (That on an Aura) |
+| `{this_or_that("creature", upper:true)}` | `{This:creature\|that}` | This creature (That on anything else) |
+| `{this_or_that("type")}`, other kinds | `{this:type}`, `{this:artifact}` | this land, this spell |
 | `{to_lower(param1)}` | `{text:lower}` | |
 | `a {param1}` (MSE makes it "an" before a vowel) | the same | an Elf |
+
+MSE's `this_or_that("creature")` says "that creature" on every card
+that isn't a creature (a land too), so it comes in as
+`{this:creature|that}`, which writes the same; the app's own
+`{this:creature}` names another permanent by its type ("this land") and
+goes out as a script that does the same (`{if is_creaturish(card.type) or
+is_spell(card.type) or contains(card.type, match:"Aura") or …
+then this_or_that("creature") else this_or_that("type")}`), read back
+as `{this:creature}`.
 
 Which these are comes from the Full Magic Pack's English keyword list
 (`data/magic.mse-game/keywords_en` in

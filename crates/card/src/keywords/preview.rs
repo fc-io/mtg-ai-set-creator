@@ -97,6 +97,12 @@ pub fn other_notes(keyword: &Keyword) -> Vec<ParamNote> {
             let form = inner.split_once(':').map_or("type", |(_, form)| form);
             let what = match form.trim() {
                 "type" | "" => "the card with the keyword, by its own type".to_string(),
+                "creature" => "the creature with the keyword, another permanent by its own type, or the \
+                               creature an Aura, Equipment or spell gives it to"
+                    .to_string(),
+                "creature|that" => "the creature with the keyword, or “that creature” on any card that isn't \
+                                    one (as MSE writes it)"
+                    .to_string(),
                 kind => format!("the {kind} with the keyword, or the one the card gives it to"),
             };
             let uses: Vec<(String, String)> = SUBJECTS
@@ -108,8 +114,8 @@ pub fn other_notes(keyword: &Keyword) -> Vec<ParamNote> {
                 .collect();
             let mut uses: Vec<(String, String)> = uses;
             if !matches!(form.trim(), "type" | "") {
-                let own = fill("{this:type}", &[], Subject { name: "", type_line: "Land" });
-                uses.push(("{this:type} instead".into(), format!("the card's own type, “{own}” on a land")));
+                let own = fill("{this:type}", &[], Subject { name: "", type_line: "Enchantment — Aura" });
+                uses.push(("{this:type} instead".into(), format!("the card's own type, “{own}” on an Aura")));
             }
             ParamNote { placeholder: format!("{{{inner}}}"), what, uses }
         })
@@ -192,7 +198,7 @@ pub fn example_abilities(keyword: &Keyword) -> Vec<String> {
 /// it), its reminder text drawn even when the set's cards don't get it
 /// (the keyword in it has `auto_reminder` on). When the reminder says
 /// `{this:…}`, a land and an Aura with the first one too, so "this
-/// creature", "this land" and "that creature" show.
+/// creature", "this land" and "that creature" show side by side.
 pub fn example_cards(keyword: &Keyword) -> Vec<Card> {
     let mut cards = creature_examples(keyword);
     let says_this =

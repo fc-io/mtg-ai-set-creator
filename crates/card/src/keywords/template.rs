@@ -15,9 +15,12 @@
 //! - `{text:a}` (not a number) the value after "a" or "an".
 //!
 //! Placeholders that aren't parameters: `{this:creature}` is "this
-//! creature" on a creature and "that creature" on a card that gives the
-//! keyword to another (an Aura, an instant); `{this:type}` is the card's
-//! own type ("this artifact"); `{This:…}` capitalised. Anything else in
+//! creature" on a creature, the card's own type on another permanent
+//! ("this land") and "that creature" on a card that gives the keyword to
+//! another (an Aura, Equipment, an instant); `{this:creature|that}` is
+//! "that creature" on every card that isn't a creature (MSE's
+//! `this_or_that`); `{this:type}` is the card's own type ("this
+//! artifact"); `{This:…}` capitalised. Anything else in
 //! braces (`{T}`, `{2}`) is a symbol and stays. A parameter's value after
 //! the word "a" turns it into "an" before a vowel ("an Elf"), as MSE does.
 //! `CARDNAME` and `~` are the card's name.
@@ -231,31 +234,50 @@ pub fn ordinal(n: u64) -> String {
     format!("{head}{last}")
 }
 
-/// MSE's `this_or_that`: "this creature" on a creature, "that creature"
-/// on a card that gives the keyword to another; `kind` "type" is the
-/// card's own type.
+/// `{this:kind}`: the card with the keyword, or the creature it gives
+/// the keyword to. `kind` "creature" is "this creature" on a creature,
+/// the card's own type on another permanent ("this land"), and "that
+/// creature" on an Aura or Equipment and on an instant or sorcery;
+/// "creature|that" is MSE's `this_or_that("creature")`, "that creature"
+/// on every card that isn't a creature. `kind` "type" is the card's own
+/// type; any other kind is as MSE's `this_or_that` writes it.
 fn this_or_that(type_line: &str, kind: &str, upper: bool) -> String {
-    let types = type_line.split(['—', '-']).next().unwrap_or("").to_lowercase();
+    let (types, subtypes) = type_line.split_once(['—', '-']).unwrap_or((type_line, ""));
+    let types = types.to_lowercase();
     let has = |word: &str| types.split_whitespace().any(|w| w == word);
-    let creaturish = has("creature") || has("vehicle");
+    let creaturish = has("creature") || type_line.to_lowercase().split_whitespace().any(|w| w == "vehicle");
     let spell = has("instant") || has("sorcery");
     let main = ["creature", "planeswalker", "battle", "land", "artifact", "enchantment"]
         .into_iter()
         .find(|word| has(word))
         .unwrap_or(if spell { "spell" } else { "permanent" });
     let kind = kind.trim().to_lowercase();
-    let wanted = match kind.as_str() {
-        "type" => main.to_string(),
-        "card" => kind.clone(),
-        _ if creaturish => "creature".into(),
-        _ => kind.clone(),
-    };
-    let that = (kind == "creature" && !creaturish) || (spell && !matches!(wanted.as_str(), "spell" | "card"));
-    let wanted = match wanted.as_str() {
-        "" => "permanent".to_string(),
-        "artifact" if !that && !has("artifact") => "permanent".into(),
-        "land" if !that && !has("land") => "permanent".into(),
-        _ => wanted,
+    let (wanted, that) = if kind == "creature" {
+        let grants =
+            subtypes.split_whitespace().any(|w| w.eq_ignore_ascii_case("aura") || w.eq_ignore_ascii_case("equipment"));
+        if creaturish || types.trim().is_empty() {
+            ("creature".to_string(), false)
+        } else if grants || spell {
+            ("creature".to_string(), true)
+        } else {
+            (main.to_string(), false)
+        }
+    } else {
+        let kind = kind.strip_suffix("|that").unwrap_or(&kind).to_string();
+        let wanted = match kind.as_str() {
+            "type" => main.to_string(),
+            "card" => kind.clone(),
+            _ if creaturish => "creature".into(),
+            _ => kind.clone(),
+        };
+        let that = (kind == "creature" && !creaturish) || (spell && !matches!(wanted.as_str(), "spell" | "card"));
+        let wanted = match wanted.as_str() {
+            "" => "permanent".to_string(),
+            "artifact" if !that && !has("artifact") => "permanent".into(),
+            "land" if !that && !has("land") => "permanent".into(),
+            _ => wanted,
+        };
+        (wanted, that)
     };
     let this = match (that, upper) {
         (true, true) => "That",

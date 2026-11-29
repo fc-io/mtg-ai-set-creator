@@ -228,7 +228,7 @@ fn round_trips_keyword_files_through_mse() {
     let text = set_text(&out);
     assert!(text.contains("\tkeyword: Swarm\n"), "{text}");
     assert!(
-        text.contains("Create {english_number_a(param1)} Insect{if param1.value == \"1\" then \"\" else \"s\"}. {this_or_that(\"creature\", upper:true)} can't block."),
+        text.contains("Create {english_number_a(param1)} Insect{if param1.value == \"1\" then \"\" else \"s\"}. {if is_creaturish(card.type) or is_spell(card.type) or contains(card.type, match:\"Aura\") or contains(card.type, match:\"Equipment\") then this_or_that(\"creature\", upper:true) else this_or_that(\"type\", upper:true)} can't block."),
         "{text}"
     );
     let again = dir.path().join("Again");
