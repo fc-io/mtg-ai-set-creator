@@ -48,6 +48,7 @@ pub mod presets;
 pub mod print_run;
 pub mod project;
 pub mod rules_markup;
+pub mod set_symbol;
 pub mod stats;
 pub mod targets;
 pub mod targets_edit;

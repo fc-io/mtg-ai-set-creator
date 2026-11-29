@@ -40,6 +40,7 @@ mod render;
 pub(crate) mod resize;
 pub(crate) mod sample;
 mod session;
+mod set_symbol;
 mod set_views;
 #[cfg(test)]
 mod set_views_tests;
@@ -500,7 +501,8 @@ impl Workspace {
         let migrated = self.migrate_pick_order(&root, cx);
         let keywords = self.migrate_keywords(&root, cx);
         let goals = self.migrate_goals(&root, cx);
-        let told: Vec<String> = [migrated, keywords, goals].into_iter().flatten().collect();
+        let symbol = self.migrate_set_symbol(&root, cx);
+        let told: Vec<String> = [migrated, keywords, goals, symbol].into_iter().flatten().collect();
         let migrated = (!told.is_empty()).then(|| told.join(". "));
         self.archive_count = card::archive::Archive::new(&root).list().len();
         self.refresh_menu_facts(cx);

@@ -48,6 +48,7 @@ pub use cache::cache_key;
 pub use class::level_line;
 pub use faces::{chapter, drawn_face};
 pub use layout::Layout;
+pub use set_symbol::preview as set_symbol_preview;
 pub use sheet::{symbol_sheet, symbol_sheet_with};
 pub use symbols::symbol_svg;
 pub use template::{Template, invalidate as invalidate_template};

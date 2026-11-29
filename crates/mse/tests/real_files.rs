@@ -212,10 +212,12 @@ fn imports_into_a_new_set() {
 
     let set = card::project::load_set(&root).unwrap();
     assert_eq!(set.name, "Monster Hunter: Entering New Age");
-    // MSE's set symbol is the new set's symbol.svg.
-    assert_eq!(report.symbol, Some(("symbol.svg".to_string(), true)));
-    assert_eq!(set.extra["symbol"].as_str(), Some("symbol.svg"));
-    let svg = std::fs::read_to_string(root.join("symbol.svg")).unwrap();
+    // MSE's set symbol is the new set's template/set-symbol/symbol.svg,
+    // and nothing of it is in the set's folder or set.toml.
+    assert_eq!(report.symbol, Some(("template/set-symbol/symbol.svg".to_string(), true)));
+    assert!(set.extra.get("symbol").is_none());
+    assert!(!root.join("symbol.svg").exists());
+    let svg = std::fs::read_to_string(root.join("template/set-symbol/symbol.svg")).unwrap();
     assert!(svg.starts_with("<svg") && svg.contains("<mask"), "{}", &svg[..200]);
     let info = set.extra["mse"].get("set_info");
     assert!(info.and_then(|info| info.get("symbol")).is_none());
@@ -243,6 +245,8 @@ fn imports_into_an_existing_set_with_conflicts() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     std::fs::write(root.join("set.toml"), "name = \"Mine\"\ncode = \"MIN\"\n").unwrap();
+    std::fs::create_dir_all(root.join("template/set-symbol")).unwrap();
+    std::fs::write(root.join("template/set-symbol/symbol.svg"), "<svg>mine</svg>").unwrap();
     card::project::create_card(root, &Card { rules_text: Some("Mine.".into()), ..Card::named("Rajang") }).unwrap();
     let file = fixture("monster-hunter.mse-set");
 
@@ -254,9 +258,10 @@ fn imports_into_an_existing_set_with_conflicts() {
     assert_eq!(read_card(&root.join("card/rajang.toml")).rules_text.as_deref(), Some("Mine."));
     assert!(skip.images.is_empty());
     // Its symbol is offered beside the set's, not used.
-    assert_eq!(skip.symbol, Some(("symbol (imported).svg".to_string(), false)));
+    assert_eq!(skip.symbol, Some(("template/set-symbol/symbol (imported).svg".to_string(), false)));
     assert!(skip.symbol_line().unwrap().contains("to use it"));
-    assert!(root.join("symbol (imported).svg").exists());
+    assert!(root.join("template/set-symbol/symbol (imported).svg").exists());
+    assert_eq!(std::fs::read_to_string(root.join("template/set-symbol/symbol.svg")).unwrap(), "<svg>mine</svg>");
     // The set's set.toml stays as it was; the keyword it lacks is a file.
     let text = std::fs::read_to_string(root.join("set.toml")).unwrap();
     assert!(text.starts_with("name = \"Mine\"\ncode = \"MIN\"\n") && !text.contains("Pack"), "{text}");
@@ -407,4 +412,16 @@ fn imports_no_unknown_symbols() {
             }
         }
     }
+}
+
+#[test]
+fn a_set_without_a_symbol_takes_mse_s_into_its_template() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::write(root.join("set.toml"), "name = \"Mine\"\n").unwrap();
+    let options = ImportOptions { conflict: Conflict::Skip, art: false };
+    let report = mse::import(&fixture("monster-hunter.mse-set"), root, options).unwrap();
+    assert_eq!(report.symbol, Some(("template/set-symbol/symbol.svg".to_string(), true)));
+    assert!(root.join("template/set-symbol/symbol.svg").is_file());
+    assert_eq!(std::fs::read_to_string(root.join("set.toml")).unwrap(), "name = \"Mine\"\n");
 }

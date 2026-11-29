@@ -120,6 +120,23 @@ mod tests {
     }
 
     #[test]
+    fn the_template_set_symbol_changes_the_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let card = Card::named("Bolt");
+        let (set, opts) = (SetMeta::default(), RenderOptions::default());
+        let plain = cache_key(&card, &set, dir.path(), &opts);
+        let symbol = dir.path().join(card::set_symbol::TEMPLATE_SYMBOL);
+        std::fs::create_dir_all(symbol.parent().unwrap()).unwrap();
+        std::fs::write(&symbol, b"<svg/>").unwrap();
+        crate::invalidate_template(dir.path());
+        let with_symbol = cache_key(&card, &set, dir.path(), &opts);
+        assert_ne!(plain, with_symbol);
+        std::fs::write(&symbol, b"<svg></svg>").unwrap();
+        crate::invalidate_template(dir.path());
+        assert_ne!(with_symbol, cache_key(&card, &set, dir.path(), &opts));
+    }
+
+    #[test]
     fn part_overrides_and_their_versions_change_the_key() {
         let dir = tempfile::tempdir().unwrap();
         let mut card = Card::named("Island");

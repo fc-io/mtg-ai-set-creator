@@ -76,9 +76,9 @@ pub fn export(root: &Path, out: &Path, options: &ExportOptions) -> anyhow::Resul
     let mut files: Vec<(String, Vec<u8>)> = Vec::new();
     let mut warnings = Vec::new();
     // The set symbol, as MSE's symbol1.mse-symbol.
-    let symbol = set.extra.get("symbol").and_then(toml::Value::as_str).map(str::trim).filter(|s| !s.is_empty());
+    let symbol = card::set_symbol::resolved(root, &set);
     let mut symbol_file = None;
-    if let Some(symbol) = symbol {
+    if let Some(symbol) = &symbol {
         match std::fs::read(root.join(symbol)) {
             Ok(data) => {
                 let (text, lost) = crate::symbol::mse_text_of_svg(&data);

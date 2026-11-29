@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 use anyhow::bail;
+use card::set_symbol::{self, IMPORTED_SYMBOL, TEMPLATE_SYMBOL};
 use card::{Card, art_match, art_versions, image_file, project};
 
 use crate::import::{self, Converted};
@@ -90,8 +91,9 @@ pub struct ImportReport {
     /// The custom keywords written to the set's `keywords/` folder.
     pub keywords: Vec<String>,
     /// MSE's set symbol as an SVG in the set folder (relative to it), and
-    /// whether the set uses it: a new set's `symbol.svg`; into a set,
-    /// `symbol (imported).svg` beside the set's own.
+    /// whether the set uses it: `template/set-symbol/symbol.svg` in a new
+    /// set (or one without a symbol); into a set with one,
+    /// `template/set-symbol/symbol (imported).svg` beside it.
     pub symbol: Option<(String, bool)>,
 }
 
@@ -103,7 +105,7 @@ impl ImportReport {
         Some(if *used {
             format!("The set symbol is MSE's, as {file}.")
         } else {
-            format!("MSE's set symbol is saved as {file}; to use it, set symbol = \"{file}\" in set.toml.")
+            format!("MSE's set symbol is saved as {file}; to use it, rename it to symbol.svg in place of the set's.")
         })
     }
 
@@ -163,21 +165,20 @@ pub fn import_package(
         None => None,
     };
     if let Some(svg) = &symbol {
-        std::fs::create_dir_all(root)?;
-        let new = !set_file.exists();
-        // Into a set: beside its own, which stays.
-        let mut name = if new { "symbol.svg".to_string() } else { "symbol (imported).svg".to_string() };
+        // The template's symbol, unless the set has one: then beside it,
+        // and the set's stays.
+        let used =
+            !set_file.exists() || project::load_set(root).is_ok_and(|set| set_symbol::resolved(root, &set).is_none());
+        let mut name = if used { TEMPLATE_SYMBOL.to_string() } else { IMPORTED_SYMBOL.to_string() };
         let mut n = 1;
-        while !new && root.join(&name).exists() && std::fs::read_to_string(root.join(&name)).ok().as_ref() != Some(svg)
+        while !used && root.join(&name).exists() && std::fs::read_to_string(root.join(&name)).ok().as_ref() != Some(svg)
         {
             n += 1;
-            name = format!("symbol (imported {n}).svg");
+            name = format!("template/set-symbol/symbol (imported {n}).svg");
         }
+        std::fs::create_dir_all(root.join("template/set-symbol"))?;
         project::atomic_write(&root.join(&name), svg)?;
-        if new {
-            set.extra.insert("symbol".into(), toml::Value::String(name.clone()));
-        }
-        report.symbol = Some((name, new));
+        report.symbol = Some((name, used));
     }
     let keywords = std::mem::take(&mut set.keywords);
     if set_file.exists() {

@@ -1,6 +1,7 @@
 //! The set symbol at the right of the type line, as printed: the set's own
-//! symbol (an SVG named by `symbol = "path.svg"` in set.toml, a card's
-//! `set_symbol` ending in `.svg`, or the template's `set-symbol/symbol.svg`)
+//! symbol (a card's `set_symbol` ending in `.svg`, an SVG named by
+//! `symbol = "path.svg"` in set.toml, or the template's
+//! `set-symbol/symbol.svg`, where a set keeps it: `card::set_symbol`)
 //! drawn as a silhouette in the rarity's colours inside an outline (the
 //! template's `[set_symbol.rarity]`), or else the template's gem for the
 //! rarity, drawn as it is. Parts of the SVG with `class="outline"` are
@@ -99,6 +100,25 @@ pub fn draw(
         Some(tree) => draw_tree(canvas, spec, &tree),
         None => spec.right,
     }
+}
+
+/// The SVG at `svg` drawn as a regular card of the set at `root` draws
+/// it for `rarity` (the template's colours and outline), alone on a
+/// transparent image `scale` times the size it has on the card (a card
+/// 744 pixels wide): what the symbol's Preview shows.
+pub fn preview(root: &Path, svg: &Path, rarity: Rarity, scale: f32) -> Option<image::RgbaImage> {
+    let template = Template::for_set(root);
+    let (tree, fill) = load_svg(svg)?;
+    let card = template.layout_named("m15").set_symbol.clone();
+    let size = tree.size();
+    let k = (card.height / size.height()).min(card.max_width / size.width());
+    // Room for the outline round it.
+    let pad = 6.;
+    let (w, h) = (size.width() * k + 2. * pad, size.height() * k + 2. * pad);
+    let spec = SetSymbol { right: w - pad, center_y: h / 2., ..card };
+    let mut canvas = Canvas::new(w.ceil() as u32, h.ceil() as u32, scale);
+    draw_svg(&mut canvas, &template, &spec, &tree, fill.as_ref(), rarity);
+    Some(crate::art::to_image(&canvas.pix))
 }
 
 /// Where an SVG goes: scaled to the symbol's height (or its widest),
@@ -237,6 +257,34 @@ mod outline_tests {
         let (fill, line) = (at(0.2), at(0.5));
         assert!(fill.red() > fill.blue() + 40 && fill.alpha() == 255, "gold: {fill:?}");
         assert!(line.alpha() == 255 && line.red() < 80 && line.green() < 80, "the outline's colour: {line:?}");
+    }
+}
+
+#[cfg(test)]
+mod preview_tests {
+    use super::*;
+
+    #[test]
+    fn the_preview_draws_each_rarity_in_its_colours() {
+        let dir = tempfile::tempdir().unwrap();
+        let svg = dir.path().join("symbol.svg");
+        std::fs::write(
+            &svg,
+            r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100"><circle cx="50" cy="50" r="45" fill="#123456"/></svg>"##,
+        )
+        .unwrap();
+        let centre = |rarity| {
+            let image = preview(dir.path(), &svg, rarity, 3.).unwrap();
+            assert!(image.height() > 120, "{}", image.height());
+            // Transparent round it.
+            assert_eq!(image.get_pixel(0, 0).0[3], 0);
+            image.get_pixel(image.width() / 2, image.height() / 2).0
+        };
+        let (common, rare) = (centre(Rarity::Common), centre(Rarity::Rare));
+        assert!(common[0] < 60 && common[3] == 255, "black: {common:?}");
+        assert!(rare[0] > rare[2] + 40 && rare[3] == 255, "gold: {rare:?}");
+        assert_ne!(centre(Rarity::Mythic), centre(Rarity::Special));
+        assert!(preview(dir.path(), &dir.path().join("none.svg"), Rarity::Common, 1.).is_none());
     }
 }
 

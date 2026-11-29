@@ -243,6 +243,9 @@ impl Workspace {
             TabItem::Keywords(view) => view.clone().into_any_element(),
             TabItem::Print(view) => view.clone().into_any_element(),
             TabItem::Setup(view) => view.clone().into_any_element(),
+            TabItem::Image(path) if crate::symbol_preview::is_symbol_file(&self.root(cx), path) => {
+                crate::symbol_preview::view(&self.root(cx), path, cx)
+            }
             TabItem::Image(path) => div()
                 .size_full()
                 .p_6()

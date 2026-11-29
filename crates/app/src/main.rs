@@ -67,6 +67,7 @@ mod set_switcher;
 mod settings;
 mod settings_view;
 mod setup;
+mod symbol_preview;
 mod theme;
 mod workspace;
 mod zoom;
