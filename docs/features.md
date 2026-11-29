@@ -415,9 +415,17 @@ settings on `goals.toml` (below).
   warnings and suggestions toggles narrow them, and the heading says when
   they were checked ("checked just now") or which cards' are out of date
   while their TOML doesn't parse.
-- **✦ Fix all of this kind** asks the agent to fix that lint on every
-  card with it; its changes wait in the review list
-  ([agent.md](agent.md#fix-all-lints-of-a-kind)).
+- **Fix all (n)**, for a kind whose lints have a one-click fix (the
+  card sidebar's, such as `Use "enters"` or `Use "this spell"`): applies
+  each of the n cards' fixes at once, without the agent, as one history
+  commit ("Fix etb-wording on 11 cards") that History undoes; the
+  heading and status bar say "Fixed 11 cards (etb-wording)" and the
+  lints are checked again. A fix is per card, so a card whose lint has
+  none this time stays listed. A row with a fix has its own **Fix**
+  (its label in the tooltip).
+- **✦ Fix all of this kind**, for a kind without a one-click fix, asks
+  the agent to fix that lint on every card with it; its changes wait in
+  the review list ([agent.md](agent.md#fix-all-lints-of-a-kind)).
 - **Flagged for review**: each flagged card with its note, Edit Note…
   and Clear Flag, and ✦ Review flagged ([below](#flags-for-review)).
 

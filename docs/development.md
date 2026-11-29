@@ -353,9 +353,11 @@ made when one of them (or the tree's Issues count) first asks for it:
   (`cards_view/card_menu.rs`, carried out by `workspace/overview_cards.rs`).
 - **Issues** (`issues_view/`, `⌘⇧I`): every lint grouped by id
   (`issues_view::groups`: worst severity first, then the biggest groups),
-  the errors / warnings / suggestions filter, when they were checked, ✦
-  Fix all of this kind (`Workspace::fix_lints`, the agent's changes into
-  the review list), and the flagged cards with Edit Note… / Clear Flag
+  the errors / warnings / suggestions filter, when they were checked,
+  Fix all (n) and a row's Fix for one-click fixes
+  (`workspace/quick_fix.rs`: `card::lint::fix_all_of` on each card's text,
+  one history commit, the lints read again), else ✦ Fix all of this kind
+  (`Workspace::fix_lints`, the agent's changes into the review list), and the flagged cards with Edit Note… / Clear Flag
   and ✦ Review flagged.
 
 Cards and Issues are virtual rows of the file tree, right under

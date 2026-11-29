@@ -533,7 +533,9 @@ Agent changes setting (`AgentPanel::ask_for_review`).
 
 ## Fix all lints of a kind
 
-Issues' "✦ Fix all of this kind" (`Workspace::fix_lints`) sends
+Issues' "✦ Fix all of this kind" (`Workspace::fix_lints`), shown for a
+kind whose lints have no one-click fix (those with one are applied
+directly, `Workspace::quick_fix_lints`), sends
 `prompt::FIX_LINTS`, the lint's id and each card with it: its file, name
 and the lint's message (`prompt::fix_lints_request`, AI prompt
 `fix-lints`); images that match no card are left out, as the agent can't
