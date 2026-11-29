@@ -186,7 +186,7 @@ pub fn all() -> Vec<PromptDoc> {
             current: None,
             example: |sample| {
                 let Some((path, _)) = sample.card() else { return "No card in the open set to reference.".into() };
-                let rel = path.strip_prefix(&sample.context.root).unwrap_or(&path).to_string_lossy().into_owned();
+                let rel = path.strip_prefix(&sample.context.root).unwrap_or(&path).to_string_lossy().replace('\\', "/");
                 let mut context = sample.context.clone();
                 context.references = refs::attach(&context.root, std::slice::from_ref(&rel));
                 let message = format!("@{rel} make a variant");

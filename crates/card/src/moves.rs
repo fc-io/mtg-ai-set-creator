@@ -79,16 +79,13 @@ pub fn destination(root: &Path, from: &Path, into: &Path) -> Result<PathBuf, Str
     }
     let target = area_of(root, into);
     if target.as_deref() != Some(area.as_path()) {
-        let there = target
-            .as_deref()
-            .and_then(|t| t.strip_prefix(root).ok())
-            .map_or("there".to_string(), |t| format!("into {}/", t.to_string_lossy()));
-        let home = area.strip_prefix(root).unwrap_or(&area).to_string_lossy().into_owned();
+        let there = target.as_deref().and_then(|t| rel(root, t)).map_or("there".to_string(), |t| format!("into {t}/"));
+        let home = rel(root, &area).unwrap_or_default();
         return Err(format!("{} stay in {home}/: {name} can't move {there}", holds(root, &area)));
     }
     let to = into.join(&name);
     if to.exists() {
-        let folder = into.strip_prefix(root).unwrap_or(into).to_string_lossy().into_owned();
+        let folder = rel(root, into).unwrap_or_else(|| into.display().to_string());
         return Err(format!("{folder}/ already has a {name}"));
     }
     Ok(to)

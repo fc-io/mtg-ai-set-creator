@@ -57,8 +57,9 @@ fn migrates_set_toml_keywords_into_files() {
     write(root, "keywords/pack.toml", "name = \"Pack\"\npattern = \"Pack {N}\"\n");
     assert!(needs_migration(root));
     let migrated = migrate(root).unwrap().unwrap();
+    // The files written, as paths in the set with `/` (`keywords\x.toml` on Windows).
     let rel: Vec<String> =
-        migrated.written.iter().map(|p| p.strip_prefix(root).unwrap().to_string_lossy().into_owned()).collect();
+        migrated.written.iter().map(|p| p.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/")).collect();
     assert_eq!(rel, ["keywords/letter-of-marque.toml", "keywords/flood.toml"]);
     assert_eq!(migrated.skipped, ["Pack"]);
     let set_text = std::fs::read_to_string(root.join("set.toml")).unwrap();

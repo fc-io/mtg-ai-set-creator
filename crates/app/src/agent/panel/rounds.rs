@@ -68,7 +68,7 @@ pub(super) fn made_by(message: &Message, root: &Path) -> Vec<String> {
             _ => continue,
         };
         let undone = if message.undone { ", then undone" } else { "" };
-        let file = applied.path.strip_prefix(root).unwrap_or(&applied.path).to_string_lossy();
+        let file = applied.path.strip_prefix(root).unwrap_or(&applied.path).to_string_lossy().replace('\\', "/");
         let card = std::fs::read_to_string(&applied.path).ok().and_then(|text| card::Card::from_toml(&text).ok());
         out.push(match card {
             Some(card) => format!("{} ({file}): {what}{undone}", card.full_name()),

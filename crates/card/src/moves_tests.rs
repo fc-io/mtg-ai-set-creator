@@ -42,16 +42,21 @@ fn drops_stay_inside_their_own_folder() {
     // A folder moves with everything in it.
     std::fs::create_dir_all(root.join("card/blue")).unwrap();
     assert_eq!(destination(root, &root.join("card/blue"), &root.join("card/red")), Ok(root.join("card/red/blue")));
-    // A taken name.
+    // A taken name; the folder named with `/` whatever the platform's
+    // separator (the tree's rows are joined natively).
     write(root, "card/red/bolt.toml", "");
-    assert_eq!(destination(root, &card, &root.join("card/red")), Err("card/red/ already has a bolt.toml".into()));
+    let red = root.join("card").join("red");
+    assert_eq!(destination(root, &card, &red), Err("card/red/ already has a bolt.toml".into()));
     // Part overrides are their own folder, apart from the template.
     std::fs::create_dir_all(root.join("template/cards/lands")).unwrap();
     write(root, "template/cards/textbox-Island.png", "");
     write(root, "template/frame.png", "");
     let part = root.join("template/cards/textbox-Island.png");
     assert!(destination(root, &part, &root.join("template/cards/lands")).is_ok());
-    assert!(destination(root, &part, &root.join("template")).is_err());
+    assert_eq!(
+        destination(root, &part, &root.join("template")),
+        Err("Part overrides stay in template/cards/: textbox-Island.png can't move into template/".into())
+    );
     assert!(destination(root, &root.join("set.toml"), &root.join("card")).is_err());
 }
 
