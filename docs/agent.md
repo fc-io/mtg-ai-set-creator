@@ -22,9 +22,14 @@ theirs where its first answer did.
 - Mana and other symbols in braces (`{2}{W}{U}`, `{T}`) are drawn as the
   card renderer's symbols, in messages and in update diffs
   (`agent/mana_text.rs`); braces that aren't a symbol stay text.
-- While the agent answers, its text streams in with animated dots; **Stop**
-  cancels it (the backend's process is killed). Switching to another chat
-  doesn't: the answer keeps coming in the background ([Chats](#chats)).
+- While the agent answers, its text streams in with animated dots and a
+  status with the time the request has taken, "Thinking… 0:42" (then
+  "Preparing changes…" or "Writing…"; a round's clock goes on from the
+  first), and what Codex art does meanwhile: "Thinking… 0:42 · art is
+  generating (3 images)" ([Art waits for the agent](#art-waits-for-the-agent)).
+  **Stop** cancels it (the backend's process is killed). Switching to
+  another chat doesn't: the answer keeps coming in the background
+  ([Chats](#chats)).
 - Text in the panel can be selected and copied, and the composer takes
   pastes ([Copying text](#copying-text)).
 - An answer whose accepted changes created or updated cards has "↶ Undo this reply": the
@@ -217,6 +222,27 @@ summary line per earlier request of the user (the last 12; the agent's
 earlier answers aren't repeated). Errors are never sent. A request for a
 fresh value of one field sends no chat at all.
 
+## Art waits for the agent
+
+The Codex agent and Codex art use the same signed-in ChatGPT account,
+and art runs going at the same time slow an answer down a lot: a
+one-line edit took over six minutes with four art runs going, 15 seconds
+without. So the agent goes first (`art/gate.rs`): while any chat waits
+for an answer (whichever backend answers, its follow-up rounds
+included), the Codex art backend starts no new run.
+
+- Runs already going finish; the next ones wait, and start as soon as no
+  chat waits any more: after the answer, an error, **Stop**, deleting the
+  chat or switching sets. Waiting doesn't count against a run's 5
+  minutes ([art.md](art.md#codex)).
+- Art the agent asks for itself (`generate_art`) during a request with
+  follow-up rounds starts after the last round.
+- The pending status says what art does: "· art is generating (3
+  images)" for runs going, "· art waits for the answer (2 images)" for
+  runs held back, "(2 images, 1 waiting)" for both (`run::pending_status`).
+- The other art backends (OpenAI, fal.ai, mflux, placeholder) don't wait,
+  nor does `generate-art` without a window (it has no agent).
+
 ## Copying text
 
 Messages (yours, the agent's and errors), the changed fields under a
@@ -289,6 +315,31 @@ saved with the chat (`agent` in its file), so each chat keeps its own;
 it also becomes the default for new chats: the backend and model
 settings in `settings.toml`, as Settings ▸ Agent shows them.
 
+### Reasoning effort
+
+Beside the model, a second button shows the reasoning effort the shown
+chat asks with, "xhigh ▾" (`agent/panel/model_menu.rs`): how long the
+agent thinks; lower answers sooner. Its menu has **Default** and `low`,
+`medium`, `high`, `xhigh` and `max` (`models::EFFORTS`, which both CLIs
+take; Codex's `ultra` is left out: it hands work to sub-agents, which the
+app turns off).
+
+- **Codex CLI**: Default is the `model_reasoning_effort` in Codex's config
+  ("Default: high (your Codex default)"), else `xhigh` ("Default: xhigh
+  (default)"); the button shows the value it is. A pick is passed as `-c
+  model_reasoning_effort="high"`; Default passes nothing when the config
+  names one (Codex reads it), else `xhigh` (`models::codex_effort_arg`).
+- **Claude CLI**: Default is Claude's own (the button says `default`) and
+  passes nothing; a pick adds `--effort <effort>`. A `claude` whose
+  `--help` doesn't name `--effort` (too old for it) gets no button and no
+  flag.
+- **Built-in helper**: no button.
+
+A pick is kept as a model is: for the shown chat from its next request
+on, saved with the chat, and as the default for new chats (the reasoning
+effort setting, `MTG_REASONING_EFFORT`; [settings.md](settings.md#every-setting)).
+Picking another model keeps the effort.
+
 While the stub answers, the panel shows a slim banner above the composer,
 "No AI connected — the built-in helper only understands simple commands.
 Set up an AI →", and each of the stub's replies ends with the same link;
@@ -309,13 +360,13 @@ codex exec --json --skip-git-repo-check --ephemeral --sandbox read-only \
   -c mcp_servers.<each configured server>.enabled=false \
   --disable plugins --disable apps --disable hooks --disable computer_use … \
   -c developer_instructions=<prompt::SYSTEM_PROMPT + "don't use tools"> \
-  -C <set folder> [-m <Codex model>] -
+  -C <set folder> [-m <Codex model>] [-c model_reasoning_effort="<effort>"] -
 ```
 
 with the user prompt on stdin. The system prompt goes in as Codex's
 developer instructions; the user's `~/.codex/config.toml` still applies
-for the model, reasoning effort and sign-in, but the run is isolated from
-the rest of it:
+for the sign-in and, unless the header picks them, the model and
+reasoning effort, but the run is isolated from the rest of it:
 
 - the sandbox is read-only and approvals are never asked for, so Codex
   can't write or run anything that changes files: the app makes the
@@ -344,12 +395,16 @@ last message is the answer.
 - The Codex model setting (`MTG_CODEX_MODEL`) picks the model (default:
   none passed, so Codex's configured default). The header shows it, or
   `default`.
+- The reasoning effort setting (`MTG_REASONING_EFFORT`) picks the effort
+  (default: Codex's configured one, else `xhigh`;
+  [Reasoning effort](#reasoning-effort)).
 - The codex executable setting (`MTG_CODEX_BIN`) points at another
   `codex`.
 
 A message took 6–11 seconds in testing (the configured default model, on
-a fast service tier); a slower model or a higher reasoning effort in
-Codex's config takes longer.
+a fast service tier); a slower model or a higher reasoning effort takes
+longer, and so does Codex art going at the same time, which is why it
+waits ([Art waits for the agent](#art-waits-for-the-agent)).
 
 ### Claude CLI (`agent/claude_cli.rs`)
 
@@ -361,7 +416,7 @@ folder:
 
 ```
 claude -p --output-format stream-json --verbose --include-partial-messages \
-  --model sonnet --system-prompt <prompt::SYSTEM_PROMPT> --tools "" \
+  --model sonnet [--effort <effort>] --system-prompt <prompt::SYSTEM_PROMPT> --tools "" \
   --setting-sources "" --strict-mcp-config --disable-slash-commands \
   --no-session-persistence
 ```
@@ -373,6 +428,9 @@ the window never waits for it.
 
 - The Claude model setting (`MTG_CLAUDE_MODEL`) picks the model (default
   `sonnet`; `haiku` is cheaper and faster, `opus` stronger).
+- The reasoning effort setting (`MTG_REASONING_EFFORT`) adds `--effort`
+  when one is picked (default: none, Claude's own;
+  [Reasoning effort](#reasoning-effort)).
 - The claude executable setting (`MTG_CLAUDE_BIN`) points at another
   `claude`.
 

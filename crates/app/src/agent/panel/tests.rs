@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use futures::FutureExt as _;
 use futures::channel::oneshot;
@@ -75,7 +76,8 @@ impl AgentBackend for Script {
 }
 
 /// The panel in a window under gpui-kit's root, as the app has it (the
-/// root holds the text selection and ⌘C).
+/// root holds the text selection and ⌘C), with an art gate of its own:
+/// tests running at once don't hold the app's ([`crate::art::gate::global`]).
 fn panel<'a>(
     gate: &Arc<Gate>,
     root: &Path,
@@ -102,8 +104,16 @@ fn panel_with<'a>(
     let panel = panel.unwrap();
     let cx = VisualTestContext::from_window(window.into(), cx).into_mut();
     let root = root.to_path_buf();
-    panel.update(cx, |panel, cx| panel.set_project(root, cx));
+    panel.update(cx, |panel, cx| {
+        panel.art_gate = Arc::default();
+        panel.set_project(root, cx);
+    });
     (panel, cx)
+}
+
+/// The panel's art gate.
+fn art_gate(panel: &Entity<AgentPanel>, cx: &mut VisualTestContext) -> Arc<crate::art::gate::ArtGate> {
+    panel.read_with(cx, |panel, _| panel.art_gate.clone())
 }
 
 fn send(panel: &Entity<AgentPanel>, message: &str, cx: &mut VisualTestContext) -> String {
@@ -193,6 +203,62 @@ fn a_running_chat_shown_again_is_the_one_in_memory_and_stop_cancels_only_it(cx: 
     cx.run_until_parked();
     assert_eq!(stored(root, &second), ["second", "answer to second"]);
     assert_eq!(texts(&panel, cx), ["first", "Stopped."]);
+}
+
+#[gpui_kit::test]
+fn a_request_in_flight_holds_art_back_until_answered_or_stopped(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let gate = Arc::new(Gate::default());
+    let (panel, cx) = panel(&gate, dir.path(), cx);
+    let art = art_gate(&panel, cx);
+    assert!(!art.is_held());
+
+    send(&panel, "first", cx);
+    cx.run_until_parked();
+    assert!(art.is_held(), "no new art run while the agent answers");
+    gate.answer("first");
+    cx.run_until_parked();
+    assert_eq!(texts(&panel, cx), ["first", "answer to first"]);
+    assert!(!art.is_held(), "art goes on once the answer is in");
+
+    send(&panel, "second", cx);
+    cx.run_until_parked();
+    assert!(art.is_held());
+    panel.update(cx, |panel, cx| panel.stop(cx));
+    cx.run_until_parked();
+    assert!(!gate.waits("second"));
+    assert!(!art.is_held(), "Stop lets art go on");
+}
+
+#[gpui_kit::test]
+fn the_pending_clock_ticks_while_an_answer_waits_and_stops_after(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let gate = Arc::new(Gate::default());
+    let (panel, cx) = panel(&gate, dir.path(), cx);
+    let ticking = |panel: &Entity<AgentPanel>, cx: &mut VisualTestContext| {
+        panel.read_with(cx, |panel, _| (panel._dots_task.is_some(), panel.dots))
+    };
+    assert!(!ticking(&panel, cx).0, "no ticker while idle");
+
+    // Nothing streams in, yet the panel is drawn again every tick, the
+    // status's clock with it.
+    send(&panel, "first", cx);
+    cx.run_until_parked();
+    let (on, before) = ticking(&panel, cx);
+    assert!(on);
+    cx.executor().advance_clock(Duration::from_secs(1));
+    cx.run_until_parked();
+    let (_, after) = ticking(&panel, cx);
+    assert!(after >= before + 4, "redrawn at least four times a second: {before} → {after}");
+
+    gate.answer("first");
+    cx.run_until_parked();
+    assert!(!ticking(&panel, cx).0, "the ticker goes once nothing waits");
+    send(&panel, "second", cx);
+    cx.run_until_parked();
+    assert!(ticking(&panel, cx).0);
+    panel.update(cx, |panel, cx| panel.stop(cx));
+    assert!(!ticking(&panel, cx).0, "and after Stop");
 }
 
 #[gpui_kit::test]

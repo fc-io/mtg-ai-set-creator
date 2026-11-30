@@ -2,17 +2,24 @@
 //! keeps waiting for it while another chat is shown. The answer lands in
 //! its own chat (and its file); the chat list marks it unread. Only Stop
 //! (or switching sets, or quitting) cancels an answer.
+//!
+//! A request on its way holds the art gate ([`Run::hold`]): it goes with
+//! the run, so whatever ends the run (the answer, an error, Stop, closing
+//! the chat, switching sets, quitting) lets art go on; a follow-up round
+//! takes it over from the round before.
 
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use futures::StreamExt as _;
 use gpui_kit::*;
 
 use super::{AgentPanel, Chat, Message, apply, balance, rounds};
 use crate::agent::{AgentAction, AgentContext, AgentReply, AgentRequest, Role, actions};
+use crate::art::gate::Hold;
 
-/// How often the thinking dots move.
+/// How often the thinking dots move, and so how often the pending
+/// status's clock is drawn again.
 const DOTS_INTERVAL: Duration = Duration::from_millis(250);
 
 /// A chat's answer on its way.
@@ -26,11 +33,24 @@ pub(super) struct Run {
     pub(super) searching: bool,
     /// A follow-up round's status ("Round 2/5 · 18 cards so far").
     pub(super) round: Option<String>,
+    /// When the request started (its first round, for a follow-up round).
+    pub(super) started: Instant,
+    /// Holds new art runs back while an agent request is on its way
+    /// ([`crate::art::gate`]); none for a Scryfall lookup.
+    pub(super) hold: Option<Hold>,
 }
 
 impl Run {
     pub(super) fn new(task: Task<()>) -> Self {
-        Self { _task: task, _stream_task: None, streamed: String::new(), searching: false, round: None }
+        Self {
+            _task: task,
+            _stream_task: None,
+            streamed: String::new(),
+            searching: false,
+            round: None,
+            started: Instant::now(),
+            hold: None,
+        }
     }
 }
 
@@ -97,6 +117,16 @@ impl AgentPanel {
         self.chat.run.is_some() || self.background.iter().any(|chat| chat.run.is_some())
     }
 
+    /// The pending status line: `label` ("Thinking"), the time the
+    /// request has taken and, while it holds art back, what art does.
+    pub(super) fn pending_status(&self, run: &Run, label: &str) -> String {
+        let (going, waiting) = match run.hold {
+            Some(_) => (self.art_gate.runs(), self.art_gate.waiting()),
+            None => (0, 0),
+        };
+        pending_status(label, run.started.elapsed(), going, waiting)
+    }
+
     /// Sends the composer's text in the shown chat.
     pub(super) fn send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let message = self.composer.read(cx).value().trim().to_string();
@@ -131,12 +161,15 @@ impl AgentPanel {
             }
         };
         let shown = id.as_deref().is_none_or(|id| self.chat.is(id));
+        // A round goes on with the request's clock.
+        let started = request.round.as_ref().and_then(|round| round.started).unwrap_or_else(Instant::now);
         // The chat's own pick, else the default backend.
         let choice = match &id {
             Some(id) => self.chat_ref(id).and_then(|chat| chat.choice.clone()),
             None => self.chat.choice.clone(),
         };
         let backend = choice.as_ref().map_or_else(|| self.backend.clone(), crate::agent::models::backend_for);
+        let gate = self.art_gate.clone();
         let chat = match &id {
             Some(id) => self.chat_mut(id),
             None => Some(&mut self.chat),
@@ -209,7 +242,13 @@ impl AgentPanel {
                 }
             }
         });
-        chat.run = Some(Run { _stream_task: Some(stream_task), round: round_status, ..Run::new(task) });
+        chat.run = Some(Run {
+            _stream_task: Some(stream_task),
+            round: round_status,
+            started,
+            hold: Some(gate.hold()),
+            ..Run::new(task)
+        });
         if track {
             self.track_started(&id);
         }
@@ -221,7 +260,11 @@ impl AgentPanel {
         cx.notify();
     }
 
-    /// Moves the thinking dots while any chat waits for an answer.
+    /// Moves the thinking dots while any chat waits for an answer, which
+    /// also ticks the pending status's clock ("Thinking… 0:42") while the
+    /// answer waits silently. One ticker for every chat; it goes when no
+    /// chat waits any more ([`Self::finished`], [`Self::stop`],
+    /// [`Self::stop_all`], deleting a chat).
     pub(super) fn start_dots(&mut self, cx: &mut Context<Self>) {
         if self._dots_task.is_some() {
             return;
@@ -299,7 +342,12 @@ impl AgentPanel {
         cx: &mut Context<Self>,
     ) {
         let Some(chat) = self.chat_mut(id) else { return };
-        chat.run = None;
+        // The hold goes at the end, after a next round took its own: no
+        // art run starts between rounds.
+        let (_hold, started) = match chat.run.take() {
+            Some(run) => (run.hold, Some(run.started)),
+            None => (None, None),
+        };
         let root = self.root.clone();
         let reply = match reply {
             Ok(reply) => reply,
@@ -351,6 +399,7 @@ impl AgentPanel {
         match next {
             Ok(mut round) => {
                 round.folder = Some(landing.folder.clone());
+                round.started = started;
                 let message = self.round_message(id, &round, &reply);
                 if let Some(chat) = self.chat_mut(id) {
                     chat.messages.extend(extra);
@@ -451,4 +500,50 @@ pub(super) fn stop_chat(root: Option<&Path>, chat: &mut Chat) {
     }
     chat.messages.push(Message::new(Role::Error, "Stopped."));
     super::chats::save(root, chat);
+}
+
+/// The pending status: "Thinking… 0:42", with what art does meanwhile
+/// (`going` Codex art runs, one image each, and `waiting` ones held back):
+/// "Thinking… 0:42 · art is generating (3 images)".
+pub(super) fn pending_status(label: &str, elapsed: Duration, going: usize, waiting: usize) -> String {
+    let images = |n: usize| if n == 1 { "1 image".to_string() } else { format!("{n} images") };
+    let art = match (going, waiting) {
+        (0, 0) => String::new(),
+        (0, waiting) => format!(" · art waits for the answer ({})", images(waiting)),
+        (going, 0) => format!(" · art is generating ({})", images(going)),
+        (going, waiting) => format!(" · art is generating ({}, {waiting} waiting)", images(going)),
+    };
+    format!("{label}… {}{art}", clock(elapsed))
+}
+
+/// "0:42", "12:05", "1:02:03".
+fn clock(elapsed: Duration) -> String {
+    let secs = elapsed.as_secs();
+    let (hours, minutes, seconds) = (secs / 3600, secs / 60 % 60, secs % 60);
+    match hours {
+        0 => format!("{minutes}:{seconds:02}"),
+        _ => format!("{hours}:{minutes:02}:{seconds:02}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::pending_status;
+
+    #[test]
+    fn the_pending_status_says_the_time_and_what_art_does() {
+        let secs = Duration::from_secs;
+        assert_eq!(pending_status("Thinking", secs(42), 0, 0), "Thinking… 0:42");
+        assert_eq!(pending_status("Writing", secs(725), 0, 0), "Writing… 12:05");
+        assert_eq!(pending_status("Thinking", secs(3723), 0, 0), "Thinking… 1:02:03");
+        assert_eq!(pending_status("Thinking", secs(42), 3, 0), "Thinking… 0:42 · art is generating (3 images)");
+        assert_eq!(pending_status("Thinking", secs(5), 1, 0), "Thinking… 0:05 · art is generating (1 image)");
+        assert_eq!(pending_status("Thinking", secs(5), 0, 2), "Thinking… 0:05 · art waits for the answer (2 images)");
+        assert_eq!(
+            pending_status("Round 2/5 · 18 cards so far", secs(61), 2, 1),
+            "Round 2/5 · 18 cards so far… 1:01 · art is generating (2 images, 1 waiting)"
+        );
+    }
 }

@@ -275,7 +275,17 @@ a run stopped before that leaves nothing it can name). Each run sends about 50,0
 tokens (mostly cached) to the model that calls the tool, besides the image
 itself; both count against the ChatGPT plan's Codex limits.
 The art section's Codex model setting picks that model (default: Codex's
-configured one).
+configured one), with the reasoning effort in Codex's config.
+
+The agent goes first: while the agent answers in any chat (its follow-up
+rounds included), no new Codex run starts (`art/gate.rs`). Both use the
+same ChatGPT account, and art runs going at the same time slow an answer
+down a lot (a one-line edit took over six minutes with four runs going,
+15 seconds without). Runs already going finish; each next run (a retry
+too) waits for its turn and starts once no chat waits for an answer; the
+wait doesn't count against its 5 minutes, and cancelling the job ends it.
+The agent panel's status says what art does meanwhile ("Thinking… 0:42 ·
+art is generating (3 images)"; [agent.md](agent.md#art-waits-for-the-agent)).
 When Codex makes no image (a refusal, a usage limit), the job fails with
 Codex's message (with every run's, each different one once, when none
 made an image).
@@ -288,7 +298,8 @@ time taken. The card keeps its art.
 `generate-art <set-dir> --missing [--dry-run] [--parallel N]` is the
 batch without a window: it lists the cards (and faces) without art, with
 the backend and the estimate, and unless `--dry-run` draws one image
-each, `N` at a time (the "images at once" setting, else 2), printing each result
+each, `N` at a time (the "images at once" setting, else 2; nothing waits
+for an agent here), printing each result
 as it comes; each image becomes its card's art, as in the app. Cards with
 no `art_prompt` are drawn from their name, type line and flavor text (the
 CLI has no agent). It exits with 1 if any card got no art. Two Codex

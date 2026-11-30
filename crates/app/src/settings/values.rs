@@ -72,6 +72,9 @@ pub enum Kind {
     /// An agent backend's model: a list to pick from, or any id
     /// ([`crate::agent::models`]).
     Model(crate::agent::models::Engine),
+    /// The agent's reasoning effort: "Default" (the CLI's, shown as the
+    /// value it is) or one of [`crate::agent::models::EFFORTS`].
+    Effort,
     /// An executable's path.
     Path,
     Bool,
@@ -87,6 +90,7 @@ pub enum Key {
     AgentBackend,
     CodexModel,
     ClaudeModel,
+    ReasoningEffort,
     AgentChanges,
     ArtBackend,
     ArtParallel,
@@ -130,11 +134,12 @@ const ARTISTS: &[Choice] = &[
 const QUALITIES: &[Choice] = &[choice("low", "Low"), choice("medium", "Medium"), choice("high", "High")];
 
 impl Key {
-    pub const ALL: [Key; 24] = [
+    pub const ALL: [Key; 25] = [
         Key::Zoom,
         Key::AgentBackend,
         Key::CodexModel,
         Key::ClaudeModel,
+        Key::ReasoningEffort,
         Key::AgentChanges,
         Key::ArtBackend,
         Key::ArtParallel,
@@ -161,7 +166,7 @@ impl Key {
         use Key::*;
         match self {
             Zoom => Section::Appearance,
-            AgentBackend | CodexModel | ClaudeModel | AgentChanges => Section::Agent,
+            AgentBackend | CodexModel | ClaudeModel | ReasoningEffort | AgentChanges => Section::Agent,
             ArtBackend | ArtParallel | OpenAiImageModel | ArtQuality | FalModel | CodexArtModel | MfluxModel
             | MfluxSteps => Section::Art,
             RenderLog | LayoutOverlay => Section::Rendering,
@@ -180,6 +185,7 @@ impl Key {
             AgentBackend | ArtBackend => "backend",
             CodexModel => "codex_model",
             ClaudeModel => "claude_model",
+            ReasoningEffort => "reasoning_effort",
             AgentChanges => "changes",
             ArtParallel => "parallel",
             OpenAiImageModel => "openai_model",
@@ -215,6 +221,7 @@ impl Key {
             AgentBackend => "MTG_AGENT",
             CodexModel => "MTG_CODEX_MODEL",
             ClaudeModel => "MTG_CLAUDE_MODEL",
+            ReasoningEffort => "MTG_REASONING_EFFORT",
             AgentChanges => "MTG_AGENT_CHANGES",
             ArtBackend => "MTG_ART",
             ArtParallel => "MTG_ART_PARALLEL",
@@ -245,7 +252,7 @@ impl Key {
         match self {
             Zoom => "100",
             AgentBackend | ArtBackend => "auto",
-            CodexModel | CodexArtModel => "",
+            CodexModel | CodexArtModel | ReasoningEffort => "",
             ClaudeModel => "sonnet",
             AgentChanges => "review",
             ArtParallel => "2",
@@ -283,6 +290,7 @@ impl Key {
             CodexBin | ClaudeBin | MfluxBin => Kind::Path,
             CodexModel => Kind::Model(crate::agent::models::Engine::Codex),
             ClaudeModel => Kind::Model(crate::agent::models::Engine::Claude),
+            ReasoningEffort => Kind::Effort,
             OpenAiImageModel | FalModel | CodexArtModel | MfluxModel | GitHubClientId | SampleRepo => Kind::Text,
         }
     }
@@ -294,6 +302,7 @@ impl Key {
             AgentBackend => "Backend",
             CodexModel => "Codex model",
             ClaudeModel => "Claude model",
+            ReasoningEffort => "Reasoning effort",
             AgentChanges => "Agent changes",
             ArtBackend => "Backend",
             ArtParallel => "Images at once",
@@ -331,6 +340,10 @@ impl Key {
             AgentBackend => "Who answers in the agent panel. Automatic picks the first one installed.",
             CodexModel => "Default: Codex's own (from ~/.codex/config.toml). Custom… takes any model id.",
             ClaudeModel => "An alias (each the latest of its family) or a full model id; Custom… takes any.",
+            ReasoningEffort => {
+                "How long the agent thinks: lower answers sooner. Default: Codex's model_reasoning_effort \
+                 (else xhigh), Claude's own."
+            }
             AgentChanges => "Review first: the agent's changes wait in a list to accept or reject per card.",
             ArtBackend => "Who draws “Generate art”. Automatic picks the first that can run.",
             ArtParallel => "How many images draw at once: a batch’s cards, and Codex runs for several images.",
@@ -366,7 +379,15 @@ impl Key {
 
     /// Whether changing it changes which agent or art backend runs.
     pub fn affects_agent(self) -> bool {
-        matches!(self, Key::AgentBackend | Key::CodexModel | Key::ClaudeModel | Key::CodexBin | Key::ClaudeBin)
+        matches!(
+            self,
+            Key::AgentBackend
+                | Key::CodexModel
+                | Key::ClaudeModel
+                | Key::ReasoningEffort
+                | Key::CodexBin
+                | Key::ClaudeBin
+        )
     }
 
     pub fn affects_art(self) -> bool {
@@ -386,6 +407,13 @@ impl Key {
                 let value = value.trim();
                 if !choices.iter().any(|choice| choice.value == value) {
                     anyhow::bail!("{value} isn't one of the choices");
+                }
+                value.into()
+            }
+            Kind::Effort => {
+                let value = value.trim().to_lowercase();
+                if !crate::agent::models::EFFORTS.contains(&value.as_str()) {
+                    anyhow::bail!("{value} isn't one of {}", crate::agent::models::EFFORTS.join(", "));
                 }
                 value.into()
             }

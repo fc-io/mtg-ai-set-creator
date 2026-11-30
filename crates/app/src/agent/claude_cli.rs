@@ -6,9 +6,11 @@
 //! [`AgentAction`](super::AgentAction)s the workspace carries out. The CLI
 //! itself never writes a file.
 //!
-//! The Claude model setting picks the model (default `sonnet`), the claude
-//! executable setting the executable (`MTG_CLAUDE_MODEL`,
-//! `MTG_CLAUDE_BIN`; [`crate::settings`]).
+//! The Claude model setting picks the model (default `sonnet`), the
+//! reasoning effort setting `--effort` (default: none passed, Claude's
+//! own), the claude executable setting the executable
+//! (`MTG_CLAUDE_MODEL`, `MTG_REASONING_EFFORT`, `MTG_CLAUDE_BIN`;
+//! [`crate::settings`]).
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::path::{Path, PathBuf};
@@ -30,21 +32,31 @@ const KNOWN_PLACES: [&str; 3] = ["/opt/homebrew/bin/claude", "/usr/local/bin/cla
 pub struct ClaudeCliBackend {
     bin: PathBuf,
     model: String,
+    /// `--effort`; `None`: Claude's default.
+    effort: Option<String>,
     name: String,
 }
 
 impl ClaudeCliBackend {
     /// The backend, if a `claude` executable can be found.
     pub fn detect() -> Option<Self> {
-        Self::with_model(None)
+        Self::with_model(None, Some(super::models::effort_setting()))
     }
 
-    /// The backend with `model` (`None`: the Claude model setting), if a
-    /// `claude` executable can be found.
-    pub fn with_model(model: Option<String>) -> Option<Self> {
+    /// The backend with `model` (`None`: the Claude model setting) and
+    /// reasoning `effort` (`None` or empty: Claude's default), if a
+    /// `claude` executable can be found. A `claude` too old for `--effort`
+    /// ([`super::models::Available::claude_effort`]) gets none.
+    pub fn with_model(model: Option<String>, effort: Option<String>) -> Option<Self> {
         let bin = find_claude()?;
         let model = model.unwrap_or_else(|| crate::settings::get(crate::settings::Key::ClaudeModel));
-        Some(Self { name: format!("Claude CLI · {model}"), bin, model })
+        let supported = super::models::cached().is_none_or(|found| found.claude_effort);
+        let effort = effort.filter(|effort| !effort.is_empty() && supported);
+        let mut name = format!("Claude CLI · {model}");
+        if let Some(effort) = &effort {
+            name.push_str(&format!(" · {effort}"));
+        }
+        Some(Self { name, bin, model, effort })
     }
 }
 
@@ -60,10 +72,11 @@ impl AgentBackend for ClaudeCliBackend {
     fn reply(&self, request: AgentRequest) -> BoxFuture<'static, anyhow::Result<AgentReply>> {
         let bin = self.bin.clone();
         let model = self.model.clone();
+        let effort = self.effort.clone();
         async move {
             let AgentRequest { context, message, history, stream } = request;
             let input = prompt::user_prompt(&context, &history, &message);
-            let answer = run(&bin, &model, &context.root, input, stream).await?;
+            let answer = run(&bin, &model, effort.as_deref(), &context.root, input, stream).await?;
             Ok(actions::parse_reply(&context, &answer))
         }
         .boxed()
@@ -108,40 +121,54 @@ impl Drop for KillOnDrop {
     }
 }
 
+/// The command line, without the prompt (which goes on stdin): `effort`
+/// only when one is picked.
+fn args(model: &str, effort: Option<&str>) -> Vec<String> {
+    let mut args: Vec<String> = [
+        "-p",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--include-partial-messages",
+        "--model",
+        model,
+        // AI prompt: agent-system
+        "--system-prompt",
+        prompt::SYSTEM_PROMPT,
+        // No tools at all: the app applies the answer's actions.
+        "--tools",
+        "",
+        // Nothing from the user's or the project's settings, no MCP
+        // servers, no skills, no saved session.
+        "--setting-sources",
+        "",
+        "--strict-mcp-config",
+        "--disable-slash-commands",
+        "--no-session-persistence",
+    ]
+    .map(String::from)
+    .into();
+    if let Some(effort) = effort {
+        args.push("--effort".into());
+        args.push(effort.into());
+    }
+    args
+}
+
 /// Runs the CLI on `input` and returns the whole answer, sending its text
 /// to `stream` as it arrives. The process runs on a thread of its own; the
 /// future only waits for it.
 async fn run(
     bin: &Path,
     model: &str,
+    effort: Option<&str>,
     cwd: &Path,
     input: String,
     stream: Option<UnboundedSender<String>>,
 ) -> anyhow::Result<String> {
     set_folder_there(cwd)?;
     let mut child = crate::find_bin::command(bin)
-        .args([
-            "-p",
-            "--output-format",
-            "stream-json",
-            "--verbose",
-            "--include-partial-messages",
-            "--model",
-            model,
-            // AI prompt: agent-system
-            "--system-prompt",
-            prompt::SYSTEM_PROMPT,
-            // No tools at all: the app applies the answer's actions.
-            "--tools",
-            "",
-            // Nothing from the user's or the project's settings, no MCP
-            // servers, no skills, no saved session.
-            "--setting-sources",
-            "",
-            "--strict-mcp-config",
-            "--disable-slash-commands",
-            "--no-session-persistence",
-        ])
+        .args(args(model, effort))
         .current_dir(cwd)
         .env_remove("CLAUDECODE")
         .stdin(Stdio::piped())
@@ -279,7 +306,16 @@ mod tests {
         let gone = dir.path().join("gone");
         let err = set_folder_there(&gone).unwrap_err().to_string();
         assert!(err.contains("isn't there") && err.contains("gone"), "{err}");
-        let reply = futures::executor::block_on(run(Path::new("/bin/sh"), "sonnet", &gone, String::new(), None));
+        let reply = futures::executor::block_on(run(Path::new("/bin/sh"), "sonnet", None, &gone, String::new(), None));
         assert!(reply.unwrap_err().to_string().contains("isn't there"));
+    }
+
+    #[test]
+    fn passes_the_effort_only_when_picked() {
+        let plain = args("opus", None);
+        assert!(plain.windows(2).any(|pair| pair == ["--model", "opus"]));
+        assert!(!plain.iter().any(|arg| arg == "--effort"));
+        let high = args("opus", Some("high"));
+        assert!(high.windows(2).any(|pair| pair == ["--effort", "high"]), "{high:?}");
     }
 }

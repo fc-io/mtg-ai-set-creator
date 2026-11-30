@@ -486,8 +486,14 @@ settings on `goals.toml` (below).
   local **Codex CLI** (the default), the **Claude Code CLI**, or a
   **stub** that works without either. The panel's header switches the
   backend and model per chat ("Codex · gpt-6.2-sol ▾", each CLI's common
-  models, the rest under More models, or any id); Settings ▸ Agent picks the default, from the same lists
-  ([agent.md](agent.md#switching-models)). `@` in the composer references
+  models, the rest under More models, or any id), and beside it the
+  reasoning effort ("xhigh ▾": Codex's configured one, else xhigh, or
+  low to max); Settings ▸ Agent picks the default, from the same lists
+  ([agent.md](agent.md#switching-models), [reasoning effort](agent.md#reasoning-effort)).
+  While it answers, the status says for how long and what art does
+  ("Thinking… 0:42 · art is generating (3 images)"); Codex art starts
+  no new run until the answer is in, so it doesn't slow the agent down
+  ([agent.md](agent.md#art-waits-for-the-agent)). `@` in the composer references
   a file (a card by part of its name, a lore page, an art style, a print
   run, `set.toml`, an image), sent with the message
   ([agent.md](agent.md#referencing-files)).

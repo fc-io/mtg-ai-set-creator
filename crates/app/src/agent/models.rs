@@ -5,6 +5,10 @@
 //! names for `--model`; a curated list fills in when it can't, and
 //! "Custom…" takes any model id. Asking runs the CLIs, so [`detect`] runs
 //! off the main thread and [`cached`] keeps what it found.
+//!
+//! A choice has a reasoning effort too ([`EFFORTS`]): empty is the CLI's
+//! default, for Codex its config's `model_reasoning_effort`, else
+//! [`CODEX_EFFORT`].
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -85,16 +89,36 @@ impl Model {
     }
 }
 
-/// A backend and its model; an empty model is the CLI's own default.
+/// A backend, its model and its reasoning effort; an empty model or
+/// effort is the CLI's own default.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Choice {
     pub engine: Engine,
     pub model: String,
+    pub effort: String,
 }
 
 impl Choice {
     pub fn new(engine: Engine, model: impl Into<String>) -> Self {
-        Self { engine, model: model.into().trim().to_string() }
+        Self { engine, model: model.into().trim().to_string(), effort: String::new() }
+    }
+
+    /// With reasoning effort `effort` (empty: the default).
+    pub fn with_effort(mut self, effort: impl Into<String>) -> Self {
+        self.effort = valid_effort(&effort.into());
+        self
+    }
+
+    /// The effort the header's button shows: the one picked, else the
+    /// default as the value it is (`codex_config`, Codex's config's, else
+    /// [`CODEX_EFFORT`]), "default" for Claude's; none for the helper.
+    pub fn effort_label(&self, codex_config: Option<&str>) -> Option<String> {
+        Some(match (self.engine, self.effort.as_str()) {
+            (Engine::Stub, _) => return None,
+            (Engine::Codex, "") => codex_config.unwrap_or(CODEX_EFFORT).to_string(),
+            (_, "") => "default".to_string(),
+            (_, effort) => effort.to_string(),
+        })
     }
 
     /// `codex:gpt-6.2-sol`, as a chat's file keeps it.
@@ -117,6 +141,43 @@ impl Choice {
             (_, model, _) => model.to_string(),
         };
         format!("{} · {model}", self.engine.short())
+    }
+}
+
+/// The reasoning efforts both CLIs take, least first: Codex's
+/// `model_reasoning_effort` (its model catalog lists them per model) and
+/// Claude's `--effort`. Codex's `ultra` (on some models) is left out: it
+/// hands work to sub-agents, which the app turns off.
+pub const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
+
+/// Codex's effort when its config names none.
+pub const CODEX_EFFORT: &str = "xhigh";
+
+/// `effort` if it is one of [`EFFORTS`] (any case), else empty: the
+/// default.
+pub fn valid_effort(effort: &str) -> String {
+    let effort = effort.trim().to_lowercase();
+    match EFFORTS.contains(&effort.as_str()) {
+        true => effort,
+        false => String::new(),
+    }
+}
+
+/// The reasoning effort setting (`MTG_REASONING_EFFORT`), empty for the
+/// default or a value no CLI takes.
+pub fn effort_setting() -> String {
+    valid_effort(&settings::get(Key::ReasoningEffort))
+}
+
+/// What `engine`'s default effort is, as its menu entry says it: Codex's
+/// as the value it is, "xhigh (your Codex default)" when its config
+/// (`codex_config`) names it, else "xhigh (default)"; "Claude's default".
+pub fn default_effort_label(engine: Engine, codex_config: Option<&str>) -> String {
+    match (engine, codex_config) {
+        (Engine::Codex, Some(effort)) => format!("{effort} (your Codex default)"),
+        (Engine::Codex, None) => format!("{CODEX_EFFORT} (default)"),
+        (Engine::Claude, _) => "Claude's default".to_string(),
+        (Engine::Stub, _) => "default".to_string(),
     }
 }
 
@@ -196,14 +257,42 @@ pub fn claude_models(aliases: &[String]) -> Vec<Model> {
 /// The `model` in Codex's config (`$CODEX_HOME/config.toml`, else
 /// `~/.codex/config.toml`): what "default" means for Codex.
 pub fn codex_default_model() -> Option<String> {
-    let text = std::fs::read_to_string(codex_home()?.join("config.toml")).ok()?;
-    config_model(&text)
+    config_model(&codex_config()?)
+}
+
+/// The `model_reasoning_effort` in Codex's config, if it names one.
+pub fn codex_config_effort() -> Option<String> {
+    config_effort(&codex_config()?)
+}
+
+/// Codex's config file's text.
+pub fn codex_config() -> Option<String> {
+    std::fs::read_to_string(codex_home()?.join("config.toml")).ok()
 }
 
 fn config_model(config: &str) -> Option<String> {
+    config_string(config, "model")
+}
+
+fn config_effort(config: &str) -> Option<String> {
+    config_string(config, "model_reasoning_effort").map(|effort| effort.to_lowercase())
+}
+
+fn config_string(config: &str, key: &str) -> Option<String> {
     let table = config.parse::<toml::Table>().ok()?;
-    let model = table.get("model")?.as_str()?.trim();
-    (!model.is_empty()).then(|| model.to_string())
+    let value = table.get(key)?.as_str()?.trim();
+    (!value.is_empty()).then(|| value.to_string())
+}
+
+/// The effort a Codex run passes (`-c model_reasoning_effort=…`): the one
+/// picked; with none, nothing when Codex's config names one (Codex reads
+/// it), else [`CODEX_EFFORT`], so the default is what the header says.
+pub fn codex_effort_arg(picked: Option<&str>, configured: Option<&str>) -> Option<String> {
+    match (picked.map(str::trim).filter(|effort| !effort.is_empty()), configured) {
+        (Some(picked), _) => Some(picked.to_string()),
+        (None, Some(_)) => None,
+        (None, None) => Some(CODEX_EFFORT.to_string()),
+    }
 }
 
 fn codex_home() -> Option<PathBuf> {
@@ -217,6 +306,10 @@ pub struct Available {
     pub engines: Vec<(Engine, Vec<Model>)>,
     /// Codex's configured default model.
     pub codex_default: Option<String>,
+    /// Codex's configured reasoning effort.
+    pub codex_effort: Option<String>,
+    /// Whether the installed `claude` takes `--effort` (its help names it).
+    pub claude_effort: bool,
 }
 
 impl Available {
@@ -244,7 +337,16 @@ impl Available {
         if engines.is_empty() {
             engines.push((Engine::Stub, Vec::new()));
         }
-        Self { engines, codex_default: None }
+        Self { engines, codex_default: None, codex_effort: None, claude_effort: claude }
+    }
+
+    /// Whether the header offers a reasoning effort for `engine`.
+    pub fn has_effort(&self, engine: Engine) -> bool {
+        match engine {
+            Engine::Codex => true,
+            Engine::Claude => self.claude_effort,
+            Engine::Stub => false,
+        }
     }
 }
 
@@ -309,16 +411,25 @@ pub fn detect() -> Available {
         let models = catalog.unwrap_or_else(|| CODEX_FALLBACK.iter().map(|id| Model::new(id, id)).collect());
         found.engines.push((Engine::Codex, models));
         found.codex_default = codex_default_model();
+        found.codex_effort = codex_config_effort();
     }
     if let Some(bin) = claude_cli::find_claude() {
-        let aliases = ask(&bin, &["--help"]).map(|help| claude_aliases_from_help(&help)).unwrap_or_default();
+        let help = ask(&bin, &["--help"]);
+        let aliases = help.as_deref().map(claude_aliases_from_help).unwrap_or_default();
         found.engines.push((Engine::Claude, claude_models(&aliases)));
+        // Unknown when the help can't be read: assume a current CLI.
+        found.claude_effort = help.is_none_or(|help| claude_takes_effort(&help));
     }
     if found.engines.is_empty() {
         found.engines.push((Engine::Stub, Vec::new()));
     }
     *CACHE.lock().unwrap_or_else(|e| e.into_inner()) = Some(found.clone());
     found
+}
+
+/// Whether `claude --help` names `--effort`.
+pub fn claude_takes_effort(help: &str) -> bool {
+    help.contains("--effort ")
 }
 
 static CACHE: Mutex<Option<Available>> = Mutex::new(None);
@@ -329,7 +440,8 @@ pub fn cached() -> Option<Available> {
 }
 
 /// The default choice, from Settings ▸ Agent: the backend setting (on
-/// Automatic, the first installed of Codex and Claude) and its model.
+/// Automatic, the first installed of Codex and Claude), its model and the
+/// reasoning effort.
 pub fn default_choice() -> Choice {
     let installed = |engine| match engine {
         Engine::Codex => codex_cli::find_codex().is_some(),
@@ -343,22 +455,27 @@ pub fn default_choice() -> Choice {
         None => [Engine::Codex, Engine::Claude].into_iter().find(|&e| installed(e)).unwrap_or(Engine::Stub),
     };
     let model = engine.model_key().map(settings::get).unwrap_or_default();
-    Choice::new(engine, model)
+    Choice::new(engine, model).with_effort(effort_setting())
 }
 
 /// The backend for `choice`; the stub when its CLI isn't installed.
 pub fn backend_for(choice: &Choice) -> Arc<dyn AgentBackend> {
     let model = Some(choice.model.clone()).filter(|model| !model.is_empty());
+    let effort = Some(choice.effort.clone()).filter(|effort| !effort.is_empty());
     let found: Option<Arc<dyn AgentBackend>> = match choice.engine {
-        Engine::Codex => codex_cli::CodexCliBackend::with_model(model).map(|b| Arc::new(b) as Arc<dyn AgentBackend>),
-        Engine::Claude => claude_cli::ClaudeCliBackend::with_model(model).map(|b| Arc::new(b) as Arc<dyn AgentBackend>),
+        Engine::Codex => {
+            codex_cli::CodexCliBackend::with_model(model, effort).map(|b| Arc::new(b) as Arc<dyn AgentBackend>)
+        }
+        Engine::Claude => {
+            claude_cli::ClaudeCliBackend::with_model(model, effort).map(|b| Arc::new(b) as Arc<dyn AgentBackend>)
+        }
         Engine::Stub => None,
     };
     found.unwrap_or_else(|| Arc::new(stub::StubBackend))
 }
 
 /// Makes `choice` the default in Settings ▸ Agent (`settings.toml`): the
-/// backend and its model.
+/// backend, its model and the reasoning effort.
 pub fn save_default(choice: &Choice) -> anyhow::Result<()> {
     for (key, value) in default_values(choice) {
         settings::set(key, value.as_deref())?;
@@ -366,8 +483,9 @@ pub fn save_default(choice: &Choice) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// The settings `choice` as the default writes: the backend and its model
-/// (`None`: back to the setting's default, out of the file).
+/// The settings `choice` as the default writes: the backend, its model
+/// and (not for the helper) the effort (`None`: back to the setting's
+/// default, out of the file).
 pub fn default_values(choice: &Choice) -> Vec<(Key, Option<String>)> {
     let value = |key: Key, value: &str| {
         let value = value.trim();
@@ -375,6 +493,9 @@ pub fn default_values(choice: &Choice) -> Vec<(Key, Option<String>)> {
     };
     let mut out = vec![(Key::AgentBackend, value(Key::AgentBackend, choice.engine.id()))];
     out.extend(choice.engine.model_key().map(|key| (key, value(key, &choice.model))));
+    if choice.engine != Engine::Stub {
+        out.push((Key::ReasoningEffort, value(Key::ReasoningEffort, &choice.effort)));
+    }
     out
 }
 

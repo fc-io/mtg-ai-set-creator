@@ -7,6 +7,11 @@
 //! one and lists the past ones ([`chats`]). An answer that says part of
 //! its request is left gets follow-up rounds by itself ([`rounds`]); a big
 //! answer is written a batch at a time ([`apply`]).
+//!
+//! Agent first: while any chat waits for an answer, the panel holds the
+//! art gate ([`crate::art::gate`]), so Codex art starts no new runs; the
+//! pending status says how long the answer has taken and what art is
+//! doing meanwhile ([`run::pending_status`]).
 
 mod apply;
 mod balance;
@@ -145,6 +150,8 @@ pub struct AgentPanel {
     open_diffs: HashSet<String>,
     /// The request the set page follows ([`tracked`]).
     tracked: Option<tracked::Tracked>,
+    /// Held while a request is on its way ([`run::Run::hold`]).
+    art_gate: Arc<crate::art::gate::ArtGate>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -208,6 +215,7 @@ impl AgentPanel {
             _copied_task: None,
             open_diffs: HashSet::new(),
             tracked: None,
+            art_gate: crate::art::gate::global(),
             _subscriptions: subscriptions,
         }
     }
@@ -458,6 +466,17 @@ impl AgentPanel {
             let lit = self.dots % 4 == dot;
             div().size(px(6.)).rounded_full().bg(colors.text_muted).opacity(if lit { 1.0 } else { 0.3 })
         }));
+        let label = if run.searching {
+            "Looking for similar real cards on Scryfall"
+        } else if let Some(round) = &run.round {
+            round.as_str()
+        } else if text.is_empty() && run.streamed.is_empty() {
+            "Thinking"
+        } else if text.len() < run.streamed.trim().len() {
+            "Preparing changes"
+        } else {
+            "Writing"
+        };
         let status = div()
             .flex()
             .flex_row()
@@ -466,17 +485,7 @@ impl AgentPanel {
             .text_size(theme::TEXT_UI_SM_SIZE)
             .text_color(colors.text_placeholder)
             .child(dots)
-            .child(if run.searching {
-                "Looking for similar real cards on Scryfall".to_string()
-            } else if let Some(round) = &run.round {
-                round.clone()
-            } else if text.is_empty() && run.streamed.is_empty() {
-                "Thinking".to_string()
-            } else if text.len() < run.streamed.trim().len() {
-                "Preparing changes".to_string()
-            } else {
-                "Writing".to_string()
-            });
+            .child(self.pending_status(run, label));
         let el =
             if text.is_empty() { div().id("agent-pending") } else { bubble(usize::MAX, Role::Agent, text, None, cx) };
         el.child(div().mt_1().child(status))
@@ -595,7 +604,8 @@ impl Render for AgentPanel {
                             .min_w_0()
                             .text_color(colors.text_placeholder)
                             .child(div().size(px(6.)).rounded_full().bg(colors.border_focused))
-                            .child(self.render_model_menu(cx)),
+                            .child(self.render_model_menu(cx))
+                            .children(self.render_effort_menu(cx)),
                     ),
             )
             .children(self.render_custom(cx))

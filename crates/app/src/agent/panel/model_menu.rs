@@ -5,6 +5,11 @@
 //! is saved with the chat; it also becomes the default for new chats
 //! (Settings ▸ Agent, `settings.toml`). An answer under way finishes with
 //! the model it started with.
+//!
+//! Beside it, the reasoning effort ("xhigh ▾"): "Default" (shown as the
+//! value it is, "xhigh (your Codex default)") and each of
+//! [`models::EFFORTS`], picked and remembered the same way. The helper
+//! has none, nor a `claude` too old for `--effort`.
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
@@ -82,7 +87,8 @@ impl AgentPanel {
                 InputEvent::PressEnter { .. } => {
                     let model = input.read(cx).value().trim().to_string();
                     if !model.is_empty() {
-                        this.pick_model(Choice::new(engine, model), cx);
+                        let effort = this.current_choice().map(|choice| choice.effort).unwrap_or_default();
+                        this.pick_model(Choice::new(engine, model).with_effort(effort), cx);
                     }
                     this.focus(window, cx);
                 }
@@ -111,6 +117,59 @@ impl AgentPanel {
                 model_items(menu, &available, current.as_ref(), this.clone(), window, cx)
             })
             .into_any_element()
+    }
+
+    /// Codex's configured reasoning effort, as last asked.
+    fn codex_effort(&self) -> Option<String> {
+        self.models.as_ref().and_then(|models| models.codex_effort.clone())
+    }
+
+    /// The header's effort label ("xhigh"), when the shown chat's backend
+    /// takes an effort.
+    pub(super) fn effort_label(&self) -> Option<String> {
+        let choice = self.current_choice()?;
+        self.available().has_effort(choice.engine).then_some(())?;
+        choice.effort_label(self.codex_effort().as_deref())
+    }
+
+    /// Uses reasoning `effort` (empty: the default) for the shown chat
+    /// from its next request on, and as the default.
+    pub(super) fn pick_effort(&mut self, effort: &str, cx: &mut Context<Self>) {
+        let Some(choice) = self.current_choice() else { return };
+        self.pick_model(choice.with_effort(effort), cx);
+    }
+
+    /// The header's reasoning effort button and its menu, if the shown
+    /// chat's backend takes one.
+    pub(super) fn render_effort_menu(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let label = self.effort_label()?;
+        let choice = self.current_choice()?;
+        let entries = effort_entries(&choice, self.codex_effort().as_deref());
+        let tip = match choice.effort.as_str() {
+            "" => format!("Reasoning effort: {}", entries[0].label.trim_start_matches("Default: ")),
+            effort => format!("Reasoning effort: {effort}"),
+        };
+        let this = cx.entity().downgrade();
+        Some(
+            Button::new("agent-effort")
+                .label(label)
+                .ghost()
+                .xsmall()
+                .dropdown_caret(true)
+                .tooltip(tip)
+                .dropdown_menu(move |mut menu, _, _| {
+                    menu = menu.label("Reasoning effort");
+                    for entry in &entries {
+                        let (this, effort) = (this.clone(), entry.id.clone());
+                        let item = crate::dropdown::choice(entry.label.clone(), entry.checked);
+                        menu = menu.item(item.on_click(move |_, _, cx| {
+                            this.update(cx, |this, cx| this.pick_effort(&effort, cx)).ok();
+                        }));
+                    }
+                    menu
+                })
+                .into_any_element(),
+        )
     }
 
     /// The row under the header to type a custom model id in.
@@ -142,12 +201,23 @@ impl AgentPanel {
 /// "More models".
 const TOP: usize = 4;
 
-/// A model to pick in the menu.
+/// A model (or an effort) to pick in the menu.
 #[derive(Clone, Debug, PartialEq)]
 struct Entry {
     id: String,
     label: String,
     checked: bool,
+}
+
+/// The effort menu's entries: "Default: xhigh (your Codex default)" (id
+/// "", [`models::default_effort_label`]) and each effort, the one `choice`
+/// asks with ticked.
+fn effort_entries(choice: &Choice, codex_config: Option<&str>) -> Vec<Entry> {
+    let default = format!("Default: {}", models::default_effort_label(choice.engine, codex_config));
+    std::iter::once((String::new(), default))
+        .chain(models::EFFORTS.iter().map(|effort| (effort.to_string(), effort.to_string())))
+        .map(|(id, label)| Entry { checked: id == choice.effort, id, label })
+        .collect()
 }
 
 /// A backend's part of the menu.
@@ -212,10 +282,12 @@ fn model_items(
     window: &mut Window,
     cx: &mut Context<PopupMenu>,
 ) -> PopupMenu {
-    let pick = |entry: &Entry, engine: Engine, this: &WeakEntity<AgentPanel>| {
-        let (this, id) = (this.clone(), entry.id.clone());
+    // A model picked keeps the effort picked.
+    let effort = current.map(|choice| choice.effort.clone()).unwrap_or_default();
+    let pick = |entry: &Entry, engine: Engine, this: &WeakEntity<AgentPanel>, effort: &str| {
+        let (this, id, effort) = (this.clone(), entry.id.clone(), effort.to_string());
         crate::dropdown::choice(entry.label.clone(), entry.checked).on_click(move |_, _, cx| {
-            let choice = Choice::new(engine, id.clone());
+            let choice = Choice::new(engine, id.clone()).with_effort(effort.clone());
             this.update(cx, |this, cx| this.pick_model(choice, cx)).ok();
         })
     };
@@ -226,18 +298,18 @@ fn model_items(
         }
         menu = menu.label(engine.label());
         for entry in &section.top {
-            menu = menu.item(pick(entry, engine, &this));
+            menu = menu.item(pick(entry, engine, &this, &effort));
         }
         if engine == Engine::Stub {
             continue;
         }
-        let this = this.clone();
+        let (this, effort) = (this.clone(), effort.clone());
         let label = if section.more.is_empty() { "Custom model" } else { "More models" };
         // Indented as far as the models' tick column (the submenu row has none).
         let label = format!("\u{2002}\u{2002}{label}");
         menu = menu.submenu(label, window, cx, move |mut menu, _, _| {
             for entry in &section.more {
-                menu = menu.item(pick(entry, engine, &this));
+                menu = menu.item(pick(entry, engine, &this, &effort));
             }
             if !section.more.is_empty() {
                 menu = menu.separator();
@@ -255,7 +327,7 @@ fn model_items(
 
 #[cfg(test)]
 mod tests {
-    use super::{Available, Choice, Engine, Entry, Section, TOP, sections};
+    use super::{Available, Choice, Engine, Entry, Section, TOP, effort_entries, sections};
     use crate::agent::models::{CLAUDE_FALLBACK, CODEX_FALLBACK};
 
     fn available() -> Available {
@@ -313,5 +385,25 @@ mod tests {
                 more: Vec::new()
             }]
         );
+    }
+
+    #[test]
+    fn the_effort_menu_names_the_default_and_ticks_the_pick() {
+        let codex = Choice::new(Engine::Codex, "");
+        let entries = effort_entries(&codex, Some("high"));
+        let default = Entry { id: String::new(), label: "Default: high (your Codex default)".into(), checked: true };
+        assert_eq!(entries[0], default);
+        let ids: Vec<&str> = entries[1..].iter().map(|entry| entry.id.as_str()).collect();
+        assert_eq!(ids, ["low", "medium", "high", "xhigh", "max"]);
+        assert_eq!(effort_entries(&codex, None)[0].label, "Default: xhigh (default)");
+        let picked = effort_entries(&Choice::new(Engine::Claude, "opus").with_effort("max"), None);
+        assert_eq!(picked[0].label, "Default: Claude's default");
+        let ticked: Vec<&str> = picked.iter().filter(|entry| entry.checked).map(|entry| entry.id.as_str()).collect();
+        assert_eq!(ticked, ["max"]);
+        // The header shows the default as the value it is.
+        assert_eq!(codex.effort_label(Some("high")).as_deref(), Some("high"));
+        assert_eq!(codex.effort_label(None).as_deref(), Some("xhigh"));
+        assert_eq!(Choice::new(Engine::Claude, "").effort_label(None).as_deref(), Some("default"));
+        assert_eq!(Choice::new(Engine::Stub, "").effort_label(None), None);
     }
 }

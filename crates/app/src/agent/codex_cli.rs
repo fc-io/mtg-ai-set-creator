@@ -10,8 +10,11 @@
 //! streams into the panel when it is done.
 //!
 //! The Codex model setting picks the model (default: Codex's own
-//! configured default), the codex executable setting the executable
-//! (`MTG_CODEX_MODEL`, `MTG_CODEX_BIN`; [`crate::settings`]).
+//! configured default), the reasoning effort setting the effort (default:
+//! Codex's configured `model_reasoning_effort`, else xhigh;
+//! [`super::models::codex_effort_arg`]), the codex executable setting the
+//! executable (`MTG_CODEX_MODEL`, `MTG_REASONING_EFFORT`, `MTG_CODEX_BIN`;
+//! [`crate::settings`]).
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::path::{Path, PathBuf};
@@ -44,20 +47,28 @@ pub fn developer_instructions() -> String {
 pub struct CodexCliBackend {
     bin: PathBuf,
     model: Option<String>,
+    /// The effort picked; `None`: the default.
+    effort: Option<String>,
     name: String,
 }
 
 impl CodexCliBackend {
     /// The backend, if a `codex` executable can be found.
     pub fn detect() -> Option<Self> {
-        Self::with_model(crate::settings::get_opt(crate::settings::Key::CodexModel))
+        let effort = super::models::effort_setting();
+        Self::with_model(crate::settings::get_opt(crate::settings::Key::CodexModel), Some(effort))
     }
 
-    /// The backend with `model` (`None`: Codex's default), if a `codex`
-    /// executable can be found.
-    pub fn with_model(model: Option<String>) -> Option<Self> {
+    /// The backend with `model` and reasoning `effort` (`None` or empty:
+    /// Codex's default), if a `codex` executable can be found.
+    pub fn with_model(model: Option<String>, effort: Option<String>) -> Option<Self> {
         let bin = find_codex()?;
-        Some(Self { name: format!("Codex CLI · {}", model.as_deref().unwrap_or("default")), bin, model })
+        let effort = effort.filter(|effort| !effort.is_empty());
+        let mut name = format!("Codex CLI · {}", model.as_deref().unwrap_or("default"));
+        if let Some(effort) = &effort {
+            name.push_str(&format!(" · {effort}"));
+        }
+        Some(Self { name, bin, model, effort })
     }
 }
 
@@ -73,14 +84,28 @@ impl AgentBackend for CodexCliBackend {
     fn reply(&self, request: AgentRequest) -> BoxFuture<'static, anyhow::Result<AgentReply>> {
         let bin = self.bin.clone();
         let model = self.model.clone();
+        let picked = self.effort.clone();
         async move {
             let AgentRequest { context, message, history, stream } = request;
             let input = prompt::user_prompt(&context, &history, &message);
-            let answer = run(&bin, model.as_deref(), &context.root, input, stream).await?;
+            let configured = super::models::codex_config_effort();
+            let effort = super::models::codex_effort_arg(picked.as_deref(), configured.as_deref());
+            let options = Options { model: model.as_deref(), effort: effort.as_deref() };
+            let answer = run(&bin, options, &context.root, input, stream).await?;
             Ok(actions::parse_reply(&context, &answer))
         }
         .boxed()
     }
+}
+
+/// What a run asks with besides the prompt: `None` leaves it to Codex's
+/// config.
+#[derive(Clone, Copy, Default)]
+struct Options<'a> {
+    model: Option<&'a str>,
+    /// `model_reasoning_effort`, as [`super::models::codex_effort_arg`]
+    /// gives it.
+    effort: Option<&'a str>,
 }
 
 /// Codex features turned off for the app's runs: it only answers with
@@ -140,8 +165,9 @@ pub(crate) fn known_features(bin: &Path) -> &'static [String] {
 }
 
 /// The overrides that isolate a run from the user's Codex setup: no notify
-/// hook, no MCP servers, no plugins or other tools. The sign-in, the model
-/// and the reasoning effort still come from the user's config. A server
+/// hook, no MCP servers, no plugins or other tools. The sign-in and (unless
+/// the app picks them) the model and the reasoning effort still come from
+/// the user's config. A server
 /// whose name needs quoting can't be named in a `-c` path (Codex doesn't
 /// read quoted keys there), so it stays as configured.
 pub(crate) fn isolation_args(mcp_servers: &[String], known_features: &[String]) -> Vec<String> {
@@ -164,7 +190,7 @@ pub(crate) fn isolation_args(mcp_servers: &[String], known_features: &[String]) 
 }
 
 /// The command line, without the prompt (which goes on stdin).
-fn args(model: Option<&str>, cwd: &Path, isolation: Vec<String>) -> Vec<String> {
+fn args(options: Options, cwd: &Path, isolation: Vec<String>) -> Vec<String> {
     let instructions = developer_instructions();
     let mut args: Vec<String> = [
         "exec",
@@ -185,9 +211,13 @@ fn args(model: Option<&str>, cwd: &Path, isolation: Vec<String>) -> Vec<String> 
     args.push(format!("developer_instructions={}", Value::from(instructions)));
     args.push("-C".into());
     args.push(cwd.display().to_string());
-    if let Some(model) = model {
+    if let Some(model) = options.model {
         args.push("-m".into());
         args.push(model.into());
+    }
+    if let Some(effort) = options.effort {
+        args.push("-c".into());
+        args.push(format!("model_reasoning_effort={}", Value::from(effort)));
     }
     args.push("-".into());
     args
@@ -198,14 +228,14 @@ fn args(model: Option<&str>, cwd: &Path, isolation: Vec<String>) -> Vec<String> 
 /// thread of its own; the future only waits for it.
 async fn run(
     bin: &Path,
-    model: Option<&str>,
+    options: Options<'_>,
     cwd: &Path,
     input: String,
     stream: Option<UnboundedSender<String>>,
 ) -> anyhow::Result<String> {
     set_folder_there(cwd)?;
     let mut child = crate::find_bin::command(bin)
-        .args(args(model, cwd, isolation_args(&configured_mcp_servers(), known_features(bin))))
+        .args(args(options, cwd, isolation_args(&configured_mcp_servers(), known_features(bin))))
         .current_dir(cwd)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -327,22 +357,34 @@ mod tests {
 
     #[test]
     fn passes_the_prompt_as_toml_and_the_model_only_when_set() {
-        let args = args(None, Path::new("/tmp/set"), Vec::new());
+        let args = args(Options::default(), Path::new("/tmp/set"), Vec::new());
         assert!(!args.contains(&"-m".to_string()));
+        assert!(!args.iter().any(|arg| arg.starts_with("model_reasoning_effort")));
         assert!(args.windows(2).any(|pair| pair == ["--sandbox", "read-only"]));
         let instructions = args.iter().find_map(|arg| arg.strip_prefix("developer_instructions=")).unwrap();
         let parsed: toml::Value = toml::from_str(&format!("x = {instructions}")).unwrap();
         assert!(parsed["x"].as_str().unwrap().starts_with(prompt::SYSTEM_PROMPT));
-        assert!(
-            super::args(Some("gpt-5"), Path::new("/tmp"), Vec::new()).windows(2).any(|pair| pair == ["-m", "gpt-5"])
-        );
+        let model = Options { model: Some("gpt-5"), ..Options::default() };
+        assert!(super::args(model, Path::new("/tmp"), Vec::new()).windows(2).any(|pair| pair == ["-m", "gpt-5"]));
+    }
+
+    #[test]
+    fn passes_the_reasoning_effort_only_when_set() {
+        let options = Options { effort: Some("high"), ..Options::default() };
+        let args = args(options, Path::new("/tmp/set"), Vec::new());
+        assert!(args.windows(2).any(|pair| pair == ["-c", "model_reasoning_effort=\"high\""]), "{args:?}");
+        // The value is TOML, as `-c` reads it.
+        let value = args.iter().find_map(|arg| arg.strip_prefix("model_reasoning_effort=")).unwrap();
+        let parsed: toml::Value = toml::from_str(&format!("x = {value}")).unwrap();
+        assert_eq!(parsed["x"].as_str(), Some("high"));
     }
 
     #[test]
     fn says_when_the_set_folder_is_missing() {
         let dir = tempfile::tempdir().unwrap();
         let gone = dir.path().join("gone");
-        let reply = futures::executor::block_on(run(Path::new("/bin/sh"), None, &gone, String::new(), None));
+        let reply =
+            futures::executor::block_on(run(Path::new("/bin/sh"), Options::default(), &gone, String::new(), None));
         let err = reply.unwrap_err().to_string();
         assert!(err.contains("isn't there") && !err.contains("couldn't start"), "{err}");
     }

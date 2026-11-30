@@ -188,6 +188,15 @@ note what's left of it.
   Custom… under More models, per chat; Settings
   ▸ Agent has the same lists. Fredrik to try.
 
+- Reasoning effort and art waiting for the agent: built (`docs/agent.md`,
+  "Reasoning effort", "Art waits for the agent"; `docs/art.md`, Codex).
+  The header's "xhigh ▾" beside the model (Codex's configured effort,
+  else xhigh; Claude's `--effort` when picked), the setting
+  `MTG_REASONING_EFFORT`; no new Codex art run starts while the agent
+  answers; the pending status says "Thinking… 0:42 · art is generating
+  (3 images)". Fredrik to try. Left: only the agent panel says art
+  waits; the art job's own status (status bar, sidebar) doesn't.
+
 - Big requests without Continue: built (`docs/agent.md`, "Big
   requests"). One answer takes up to 200 changes (written a batch at a
   time, Accept all too, with "Applying 24 of 120…"), and an answer that

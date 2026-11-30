@@ -19,11 +19,16 @@
 //! "Generate 4" runs two at a time, keeping the images of those that
 //! work, and one stopped after [`TIMEOUT`] is tried once more. The codex executable and art model
 //! settings pick the executable and the model that calls the tool
-//! (`MTG_CODEX_BIN`, `MTG_CODEX_ART_MODEL`; [`crate::settings`]).
+//! (`MTG_CODEX_BIN`, `MTG_CODEX_ART_MODEL`; [`crate::settings`]); the
+//! reasoning effort is the user's Codex config's, as it was.
+//!
+//! Agent first: while the agent answers, no new run starts ([`super::gate`]):
+//! each run, a retry too, waits for its turn; runs going finish.
 
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context as _, anyhow, bail};
@@ -31,6 +36,7 @@ use futures::future::BoxFuture;
 use futures::{FutureExt as _, StreamExt as _};
 use serde_json::Value;
 
+use super::gate::ArtGate;
 use super::{ArtBackend, ArtRequest, Generated, GeneratedImage, process};
 use crate::agent::codex_cli::{configured_mcp_servers, find_codex, isolation_args, known_features};
 
@@ -52,6 +58,8 @@ pub struct CodexArtBackend {
     bin: PathBuf,
     model: Option<String>,
     name: String,
+    /// Where each run waits while the agent answers.
+    gate: Arc<ArtGate>,
 }
 
 impl CodexArtBackend {
@@ -71,7 +79,7 @@ impl CodexArtBackend {
         let login = String::from_utf8_lossy(&login.stdout).to_string() + &String::from_utf8_lossy(&login.stderr);
         let account = if login.contains("ChatGPT") { "ChatGPT" } else { "API key" };
         let model = crate::settings::get_opt(crate::settings::Key::CodexArtModel);
-        Some(Self { name: format!("Codex ({account})"), bin, model })
+        Some(Self { name: format!("Codex ({account})"), bin, model, gate: super::gate::global() })
     }
 }
 
@@ -229,15 +237,32 @@ pub fn cover_fit(bytes: &[u8], aspect: f32) -> anyhow::Result<Vec<u8>> {
 }
 
 /// One image, with a second run if the first took too long: a run that
-/// hangs upstream once usually takes half a minute the next time.
-async fn generate_one(bin: PathBuf, model: Option<String>, request: ArtRequest) -> anyhow::Result<GeneratedImage> {
-    match run_once(&bin, model.as_deref(), &request).await {
-        Err(err) if err.is::<process::TimedOut>() => match run_once(&bin, model.as_deref(), &request).await {
+/// hangs upstream once usually takes half a minute the next time. Each
+/// run waits at `gate` while the agent answers.
+async fn generate_one(
+    bin: PathBuf,
+    model: Option<String>,
+    request: ArtRequest,
+    gate: Arc<ArtGate>,
+) -> anyhow::Result<GeneratedImage> {
+    match run_in_turn(&bin, model.as_deref(), &request, &gate).await {
+        Err(err) if err.is::<process::TimedOut>() => match run_in_turn(&bin, model.as_deref(), &request, &gate).await {
             Err(err) if err.is::<process::TimedOut>() => Err(anyhow!("Codex: {err} (tried twice)")),
             result => result,
         },
         result => result,
     }
+}
+
+/// [`run_once`] when it is its turn: when no agent request is in flight.
+async fn run_in_turn(
+    bin: &Path,
+    model: Option<&str>,
+    request: &ArtRequest,
+    gate: &Arc<ArtGate>,
+) -> anyhow::Result<GeneratedImage> {
+    let _going = gate.turn().await;
+    run_once(bin, model, request).await
 }
 
 /// One run, one image; a [`process::TimedOut`] if it takes too long.
@@ -323,13 +348,13 @@ impl ArtBackend for CodexArtBackend {
     }
 
     fn generate(&self, request: ArtRequest) -> BoxFuture<'static, anyhow::Result<Generated>> {
-        let (bin, model) = (self.bin.clone(), self.model.clone());
+        let (bin, model, gate) = (self.bin.clone(), self.model.clone(), self.gate.clone());
         // Runs at once for several images: the "images at once" setting.
         let parallel = super::batch::parallel_from_settings();
         // Each run on its own, with its image's prompt: one that fails
         // keeps neither the others' images nor the runs still to come.
         futures::stream::iter(0..request.n.max(1) as usize)
-            .map(move |i| generate_one(bin.clone(), model.clone(), request.single(i)))
+            .map(move |i| generate_one(bin.clone(), model.clone(), request.single(i), gate.clone()))
             .buffered(parallel)
             .collect::<Vec<_>>()
             .map(Generated::gather)

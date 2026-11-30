@@ -8,12 +8,14 @@
 //! Flux ([`fal`], `FAL_KEY`), the signed-in Codex CLI's image generation
 //! ([`codex`]), the local `mflux-generate` ([`mflux`]) and placeholder
 //! gradients ([`placeholder`]), picked by [`choose_backend`].
-//! What they are told is [`prompt::art_prompt`]. `docs/art.md` has the details.
+//! What they are told is [`prompt::art_prompt`]. Codex's runs wait while
+//! the agent answers ([`gate`]). `docs/art.md` has the details.
 
 pub mod batch;
 pub mod codex;
 pub mod fal;
 pub mod framing;
+pub mod gate;
 pub mod keys;
 pub mod mflux;
 pub mod openai;

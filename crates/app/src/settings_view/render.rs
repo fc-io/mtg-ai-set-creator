@@ -133,6 +133,7 @@ impl SettingsView {
                     .into_any_element()
             }
             Kind::Model(engine) => self.model_control(key, engine, &value, cx),
+            Kind::Effort => self.effort_control(key, &value, cx),
             Kind::Text | Kind::Path => match self.input(key) {
                 Some(input) => div().w(pt(260.)).child(Input::new(input).small()).into_any_element(),
                 None => div().into_any_element(),
@@ -194,6 +195,35 @@ impl SettingsView {
             });
         let field = custom.then(|| self.input(key).map(|input| div().w(pt(200.)).child(Input::new(input).small())));
         div().flex().flex_row().items_center().gap_2().children(field.flatten()).child(button).into_any_element()
+    }
+
+    /// The reasoning effort row: "Default" (with Codex's as the value it
+    /// is: its config's, else xhigh) and each effort.
+    fn effort_control(&self, key: Key, value: &str, cx: &mut Context<Self>) -> AnyElement {
+        use crate::agent::models::{CODEX_EFFORT, EFFORTS, valid_effort};
+        let default = match self.models.as_ref().and_then(|models| models.codex_effort.as_deref()) {
+            Some(effort) => format!("Default (Codex: {effort}, from its config)"),
+            None => format!("Default (Codex: {CODEX_EFFORT})"),
+        };
+        let current = valid_effort(value);
+        let label = if current.is_empty() { default.clone() } else { current.clone() };
+        let this = cx.entity().downgrade();
+        Button::new(SharedString::from(format!("setting-{}", key.env())))
+            .label(label)
+            .outline()
+            .small()
+            .dropdown_caret(true)
+            .dropdown_menu(move |mut menu, _, _| {
+                for (effort, label) in std::iter::once(("", default.as_str())).chain(EFFORTS.map(|e| (e, e))) {
+                    let this = this.clone();
+                    let item = crate::dropdown::choice(label.to_string(), effort == current);
+                    menu = menu.item(item.on_click(move |_, _, cx| {
+                        this.update(cx, |this, cx| this.write(key, effort, cx)).ok();
+                    }));
+                }
+                menu
+            })
+            .into_any_element()
     }
 
     fn found_line(found: Option<&Found>, checking: bool, cx: &App) -> AnyElement {

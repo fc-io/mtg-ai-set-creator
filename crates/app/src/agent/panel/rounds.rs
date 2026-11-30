@@ -32,6 +32,9 @@ pub(super) struct Round {
     /// The subfolder of `card/` its new cards go in, as the first answer's
     /// did ([`crate::agent::placement`]).
     pub(super) folder: Option<String>,
+    /// When the request's first round started: the pending status's clock
+    /// goes on through the rounds.
+    pub(super) started: Option<std::time::Instant>,
 }
 
 /// Whether `reply` says something of its request is left.
@@ -161,7 +164,7 @@ impl AgentPanel {
                     .map(|ix| &chat.messages[ix]);
                 let request = user.map(|user| user.sent.clone().unwrap_or_else(|| user.text.to_string()));
                 let references = user.map(|user| user.references.clone()).unwrap_or_default();
-                Round { anchor, n: 2, request: request.unwrap_or_default(), references, folder: None }
+                Round { anchor, n: 2, request: request.unwrap_or_default(), references, folder: None, started: None }
             }
         };
         Ok(round)
