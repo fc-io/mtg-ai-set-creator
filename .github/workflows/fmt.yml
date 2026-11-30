@@ -1,12 +1,11 @@
 name: rustfmt
 
-# The cheap check on every push to main and every pull request (Linux, a few
-# seconds). The Linux/Windows/macOS build and tests are in ci.yml, which runs
-# only by hand and on version tags. See docs/development.md, "CI".
+# The formatting check (Linux, a few seconds), only by hand: pushes and pull
+# requests run no Actions (run `cargo fmt --all --check` locally). The
+# Linux/Windows/macOS build and tests are in ci.yml, which runs only by hand
+# and on version tags. See docs/development.md, "CI".
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: fmt-${{ github.ref }}

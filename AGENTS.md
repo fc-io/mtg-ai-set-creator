@@ -157,8 +157,9 @@ TOML) are exempt.
   Fredrik asks for a release. Normal changes just land on `main`.
 - GitHub Actions minutes are limited (macOS counts 10×, Windows 2×). Don't
   start the Linux/Windows/macOS platform check or releases on your own;
-  test locally, and only run CI when a platform-specific change really
-  needs it or Fredrik asks.
+  test locally, and only run CI when Fredrik asks (typically a Windows
+  build). No workflow runs on push or pull requests, and none should be
+  added; run `cargo fmt --all --check` locally before pushing.
 
 ## Landing changes
 

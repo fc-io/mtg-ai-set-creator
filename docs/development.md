@@ -1025,9 +1025,10 @@ click. Positions are in points of the 1440×900 window (the PNGs are 2×).
 
 ### CI
 
-`.github/workflows/fmt.yml` runs on every push to `main` and every pull
-request: `rustfmt` checks formatting (`cargo fmt --all --check`; the
-settings are in `rustfmt.toml`), on Linux, in seconds.
+No workflow runs on a push or a pull request: check formatting locally
+with `cargo fmt --all --check` (the settings are in `rustfmt.toml`).
+`.github/workflows/fmt.yml` runs the same check on Linux, only by hand
+(`gh workflow run fmt.yml`).
 
 The platform check, `.github/workflows/ci.yml`, runs before platform
 builds, not on every push: by hand, and when another workflow calls it:
