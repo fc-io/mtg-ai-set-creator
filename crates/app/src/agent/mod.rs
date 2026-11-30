@@ -10,6 +10,7 @@
 
 pub mod actions;
 pub mod art_style;
+pub mod card_history;
 pub mod claude_cli;
 pub mod codex_cli;
 pub mod fresh;
@@ -73,6 +74,10 @@ pub struct AgentContext {
     /// The files the message referenced with `@`, as the request carries
     /// them ([`refs`]).
     pub references: Vec<refs::Attachment>,
+    /// The earlier versions of the cards the message is about, from the
+    /// set's history ([`card_history`]); the chat fills them in off the
+    /// main thread.
+    pub versions: Vec<card_history::CardVersions>,
 }
 
 impl AgentContext {

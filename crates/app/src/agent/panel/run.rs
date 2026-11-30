@@ -204,8 +204,13 @@ impl AgentPanel {
         let (stream, mut chunks) = futures::channel::mpsc::unbounded();
         let name = backend.name().to_string();
         // AI prompt: agent-request (the backend adds the system prompt).
-        let reply =
-            cx.background_spawn(backend.reply(AgentRequest { context, message, history, stream: Some(stream) }));
+        // The cards' earlier versions are read from the history first (git).
+        let reply = cx.background_spawn(async move {
+            if context.fresh.is_none() {
+                context.versions = crate::agent::card_history::collect(&context, &message);
+            }
+            backend.reply(AgentRequest { context, message, history, stream: Some(stream) }).await
+        });
         let landing = Landing {
             backend: name,
             force_review: request.force_review,

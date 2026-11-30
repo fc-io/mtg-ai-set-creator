@@ -6,6 +6,14 @@ note what's left of it.
 
 ## Now
 
+- The agent sees cards' earlier versions: built (`docs/agent.md`,
+  "Earlier versions"). A chat message carries the open card's last 12
+  versions from the set's history (and those of cards referenced with
+  `@` or named in it), each as the fields it changed, before → after,
+  so "bring back the previous flavor" proposes the old text instead of
+  asking for a paste; a long chat's summary keeps what older answers
+  changed, with values. Fredrik to try on Kilnwick Fanatic. Left: a
+  renamed card file's versions before the rename aren't followed.
 - Varied art framing: built (`docs/art.md`, "Framing"): each image gets
   a random distance, viewpoint, gaze and placement for its card's type,
   not a side profile, the parts its art prompt or style sets left to

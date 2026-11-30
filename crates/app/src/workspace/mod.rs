@@ -746,6 +746,7 @@ impl Workspace {
             fresh: None,
             open_lore,
             references: Vec::new(),
+            versions: Vec::new(),
         }
     }
 

@@ -218,9 +218,40 @@ an empty one isn't saved at all.
 
 What a message sends of its chat is capped (`threads::capped_history`):
 the last 10 messages as they are, and before them, in a long chat, one
-summary line per earlier request of the user (the last 12; the agent's
-earlier answers aren't repeated). Errors are never sent. A request for a
-fresh value of one field sends no chat at all.
+summary: a line per earlier request of the user (the last 12) and the
+fields the older answers changed, with their values before and after and
+whether they were accepted, rejected or undone (the last 30; the
+answers' prose isn't repeated). Each answer goes to the model with its
+changes (`threads::changes_note`: from its review list with whole values
+cut at 300 characters, else from its chips). Errors are never sent. A
+request for a fresh value of one field sends no chat at all.
+
+### Earlier versions
+
+The chat isn't the record of a card's old values; the set's history is
+([development.md](development.md#history)). Each message carries the
+recent versions of the cards it is about (`agent/card_history.rs`): the
+open card, then cards referenced with `@`, then cards whose names it
+mentions, three at most. Per card, its last 12 versions newest first,
+each with when, whether the agent or the user made it and the fields it
+changed, before → after (values cut at 400 characters, 5,000 characters
+a card); versions that change no field are left out. Edits the history
+hasn't committed yet (it commits a burst of edits 5 s after the last,
+`card::history::commit_due`) come first, against the card as its tab
+has it:
+
+```
+# Earlier versions (the set's history, newest first: when, by whom, and each field the version changed, before → after)
+## kilnwick_fanatic.toml
+- 2 h ago, your change: flavor_text: "The kiln remembers every name." → "Burn bright, burn brief."
+- 1 d ago, by the user: its first version in the history
+```
+
+The system prompt tells the model to take an earlier value from there
+("bring back the previous flavor") and propose it as any edit, in the
+review list, rather than ask for it. The panel reads the versions with
+git off the main thread when the message is sent (`panel/run.rs`); a
+request for a fresh value of one field doesn't carry them.
 
 ## Art waits for the agent
 
@@ -453,8 +484,9 @@ Every LLM backend shares two modules, so they behave the same:
   which set the goals are based on, rarities, colours, types, curve) and the eight biggest gaps
   against them (`card::design::gap_summary`, e.g. "Red common: 1 of 4
   (need 3)", "Instants: 2 of 7"), the open card's full TOML and its lints
-  (`card::lint`, one line each with its fix), the last dozen messages of
-  the thread, a digest of the set's lore with the pages linked to the
+  (`card::lint`, one line each with its fix), the earlier versions of
+  the cards the message is about ([Earlier versions](#earlier-versions)),
+  the last dozen messages of the thread, a digest of the set's lore with the pages linked to the
   open card (or the open lore page) in full ([lore.md](lore.md#the-agent-and-lore),
   `agent/lore.rs`), the print runs and booster files with their status
   (`agent/print/prompt.rs`), and the new message. The card tab's "Fix lint issues" and
@@ -688,7 +720,7 @@ sealed event for 8 players" (6 each), "add a 4x proxies run", "regenerate
 Help ▸ AI Prompts (also "Help: AI Prompts" in the palette, and a link in
 Settings ▸ Agent and Settings ▸ Art) opens a read-only tab with every
 prompt the app sends to an AI: the agent system prompt and request
-context, a follow-up round's request, the print runs and boosters digest, Suggest a field and Suggest missing fields, the card quick
+context, the earlier versions of cards, a follow-up round's request, the print runs and boosters digest, Suggest a field and Suggest missing fields, the card quick
 actions, the balance check verdict, Fill skeleton gaps, the lore actions,
 the art prompt ([art.md](art.md#the-prompt)) with the set's art style and
 its parts and the default style, "Write an Art Style from the Lore" (with

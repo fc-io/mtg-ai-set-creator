@@ -15,13 +15,21 @@ use crate::agent::scryfall::{self, Found, RealCard};
 use crate::theme;
 
 /// A message's text as the model gets it in the thread: with a balance
-/// check's real cards, so a follow-up can talk about them.
+/// check's real cards, so a follow-up can talk about them, and an
+/// answer's changes with their values ([`crate::agent::threads::changes_note`]).
 pub(super) fn thread_text(message: &Message) -> String {
     let mut text = message.text.to_string();
     for real in &message.similar {
         let stats = real.stats();
         text.push_str(&format!("\n- {} {} {} {stats} ({})", real.name, real.mana_cost, real.type_line, real.rarity));
     }
+    let applied: Vec<(String, &[String])> = message
+        .applied
+        .iter()
+        .filter(|applied| matches!(applied.verb, "Created" | "Updated"))
+        .map(|applied| (crate::agent::prompt::file_name(&applied.path), applied.changes.as_slice()))
+        .collect();
+    text.push_str(&crate::agent::threads::changes_note(&message.review, &applied, message.undone));
     text
 }
 

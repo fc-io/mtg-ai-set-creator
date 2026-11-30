@@ -125,6 +125,9 @@ every subcommand in [cli.md](cli.md).
   The tab says how many versions the file has ("History 12"), with "•"
   while it has changes not yet recorded and, in its tooltip, how many
   versions came since the tab opened.
+  The agent reads these versions too: ask it to "bring back the previous
+  flavor" and it proposes the old text
+  ([agent.md](agent.md#earlier-versions)).
   The diff is selectable text: drag across lines, double-click a word,
   triple-click a line, `⌘A` in the diff for all of it, `⌘C` or
   right-click Copy. It copies the text without the line numbers and

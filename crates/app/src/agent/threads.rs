@@ -6,7 +6,7 @@
 //! its chats.
 //!
 //! [`capped_history`] is what goes to the model: the last messages, and a
-//! short summary of the ones before them.
+//! short summary of the ones before them, with what their answers changed.
 
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -21,6 +21,10 @@ pub const RECENT_MESSAGES: usize = 10;
 const SUMMARY_ITEMS: usize = 12;
 /// A summarised message's length, in characters.
 const SUMMARY_CHARS: usize = 90;
+/// How many changed fields of older answers the summary keeps.
+const SUMMARY_CHANGES: usize = 30;
+/// A changed field's value in the thread, in characters.
+const CHANGE_CHARS: usize = 300;
 /// A chat's title, from its first message, in characters.
 const TITLE_CHARS: usize = 48;
 
@@ -184,7 +188,9 @@ pub fn verb_from(name: &str) -> &'static str {
 
 /// What goes to the model of `history` (oldest first): the last
 /// [`RECENT_MESSAGES`] as they are, and before them, when there are more,
-/// one message summarising the older ones (what the user asked, briefly).
+/// one message summarising the older ones: what the user asked, briefly,
+/// and the changes the answers made, with their values (the
+/// [`changes_note`] of each, the last [`SUMMARY_CHANGES`] lines).
 /// Errors are left out.
 pub fn capped_history(history: &[(Role, String)]) -> Vec<(Role, String)> {
     let history: Vec<_> = history.iter().filter(|(role, _)| *role != Role::Error).cloned().collect();
@@ -202,10 +208,78 @@ pub fn capped_history(history: &[(Role, String)]) -> Vec<(Role, String)> {
     for text in &asked[skipped..] {
         summary.push_str(&format!("\n- {}", cut(&text.replace('\n', " "), SUMMARY_CHARS)));
     }
+    let changes: Vec<&str> = older
+        .iter()
+        .filter(|(role, _)| *role == Role::Agent)
+        .filter_map(|(_, text)| text.split_once(CHANGES_HEADING).map(|(_, lines)| lines))
+        .flat_map(str::lines)
+        .filter(|line| line.starts_with("- "))
+        .collect();
+    if !changes.is_empty() {
+        let skipped = changes.len().saturating_sub(SUMMARY_CHANGES);
+        summary.push_str("\nYour answers changed, in order:");
+        if skipped > 0 {
+            summary.push_str(&format!(" {skipped} fields, then"));
+        }
+        for line in &changes[skipped..] {
+            summary.push_str(&format!("\n{line}"));
+        }
+    }
     summary.push(')');
     let mut out = vec![(Role::Agent, summary)];
     out.extend(recent.iter().cloned());
     out
+}
+
+/// How an answer's [`changes_note`] starts.
+const CHANGES_HEADING: &str = "\n(Changes in this answer:";
+
+/// What an answer changed, for the thread: a line per field with its
+/// value before and after, from the `review` list's items (with what was
+/// decided), else from the `applied` chips (each card file with its
+/// changes, values shortened); empty when it changed nothing. An `undone`
+/// answer says so.
+pub fn changes_note(review: &[super::review::ReviewItem], applied: &[(String, &[String])], undone: bool) -> String {
+    use super::review::{ReviewKind, ReviewStatus};
+    let mut lines = Vec::new();
+    for item in review.iter().filter(|item| matches!(item.kind, ReviewKind::Create | ReviewKind::Update)) {
+        let status = match item.status {
+            ReviewStatus::Pending => "waiting for review",
+            ReviewStatus::Accepted => "accepted",
+            ReviewStatus::Rejected => "rejected",
+        };
+        let file = item.file.rsplit('/').next().unwrap_or(&item.file);
+        let card = if file.is_empty() { item.title.clone() } else { file.to_string() };
+        if item.kind == ReviewKind::Create {
+            lines.push(format!("- {card}: new card ({status})"));
+            continue;
+        }
+        for change in &item.changes {
+            let value = |value: &Option<String>| match value {
+                Some(text) => serde_json::to_string(&cut(text, CHANGE_CHARS)).unwrap_or_default(),
+                None => "(none)".into(),
+            };
+            lines.push(format!(
+                "- {card} {}: {} → {} ({status})",
+                change.field,
+                value(&change.before),
+                value(&change.after)
+            ));
+        }
+    }
+    if review.is_empty() {
+        for (file, changes) in applied {
+            match changes.is_empty() {
+                true => lines.push(format!("- {file}: created")),
+                false => lines.extend(changes.iter().map(|change| format!("- {file} {change}"))),
+            }
+        }
+    }
+    if lines.is_empty() {
+        return String::new();
+    }
+    let undone = if undone { " The user undid them." } else { "" };
+    format!("{CHANGES_HEADING}{undone}\n{})", lines.join("\n"))
 }
 
 /// "just now", "5 min ago", "3 h ago", "2 d ago".
@@ -330,6 +404,51 @@ mod tests {
         assert!(summary.contains("- ask 0") && summary.contains("- ask 18"), "{summary}");
         assert!(!summary.contains("answer"), "{summary}");
         assert!(!summary.contains("ask 20"), "{summary}");
+    }
+
+    #[test]
+    fn the_summary_keeps_what_older_answers_changed() {
+        use crate::agent::review::{FieldChange, ReviewItem, ReviewKind, ReviewStatus};
+        let item = ReviewItem {
+            kind: ReviewKind::Update,
+            title: "Kilnwick Fanatic".into(),
+            file: "card/kilnwick_fanatic.toml".into(),
+            changes: vec![FieldChange {
+                field: "flavor_text".into(),
+                before: Some("The kiln remembers every name.".into()),
+                after: Some("Burn bright,\nburn brief.".into()),
+            }],
+            art: 0,
+            actions: Vec::new(),
+            status: ReviewStatus::Accepted,
+        };
+        let note = changes_note(&[item], &[], false);
+        assert_eq!(
+            note,
+            "\n(Changes in this answer:\n- kilnwick_fanatic.toml flavor_text: \"The kiln remembers every name.\" → \
+             \"Burn bright,\\nburn brief.\" (accepted))"
+        );
+        let chips = ["power: 2 → 3".to_string()];
+        assert_eq!(
+            changes_note(&[], &[("bolt.toml".into(), &chips[..])], true),
+            "\n(Changes in this answer: The user undid them.\n- bolt.toml power: 2 → 3)"
+        );
+        assert_eq!(changes_note(&[], &[], false), "");
+
+        let mut history = vec![
+            (Role::User, "Write new flavor for Kilnwick Fanatic".to_string()),
+            (Role::Agent, format!("Here is a punchier line.{note}")),
+        ];
+        history.extend((0..RECENT_MESSAGES).map(|i| (Role::User, format!("later {i}"))));
+        let summary = &capped_history(&history)[0].1;
+        assert!(summary.contains("- Write new flavor for Kilnwick Fanatic"), "{summary}");
+        assert!(
+            summary.contains(
+                "Your answers changed, in order:\n- kilnwick_fanatic.toml flavor_text: \"The kiln remembers every \
+                 name.\""
+            ),
+            "{summary}"
+        );
     }
 
     #[test]

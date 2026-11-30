@@ -1,8 +1,8 @@
 //! What an LLM backend tells the model: a system prompt with the card
 //! format and the action protocol ([`SYSTEM_PROMPT`]), and a user prompt
 //! with the set, a compact list of its cards, the biggest gaps against
-//! the set's targets, the open card's TOML and lints, and the thread so
-//! far ([`user_prompt`]). Shared by every LLM backend, so they
+//! the set's targets, the open card's TOML and lints, its earlier versions
+//! ([`super::card_history`]), and the thread so far ([`user_prompt`]). Shared by every LLM backend, so they
 //! all answer in the shape [`super::actions::parse_reply`] reads.
 
 use std::fmt::Write as _;
@@ -59,6 +59,7 @@ Print runs and boosters (files in print runs/ and boosters/; the request lists t
 - templates: rare-sheet, uncommon-sheet, common-sheet, commons-split (two runs, A and B), basic-lands, all-cards-nx (copies: N of every card; a playset or proxies), cube-pool, custom (cards: ["4 counterspell"], counts: {"card_file": 3}). A run's other fields: sheets, total, copies (a number, or {"rare": 2, "mythic": 1, ...}), order (sheets, rarity, name, list), exclude, seed, print ({"paper": "a4", "quality": "standard"}).
 - update_* change only the fields given and don't regenerate: add a generate. generate collates boosters or lays out a run again (it discards hand edits; "reshuffle": true takes a new seed). check reports the warnings to the user and changes nothing.
 - "Print runs for 24 draft boosters" is create_boosters + size_runs + generate + check in one answer; "regenerate X" is generate + check. Size or generate the boosters after changing their runs. Sizing changes runs other booster files use too (they then need regenerating): for an event with its own physical cards, make its runs with create_print_run and list them in sources.
+Earlier versions: the request lists the recent versions of the open card (and of cards referenced with @ or named in the message) from the set's history, each with the fields it changed, before → after, whether you or the user made it. To bring back an earlier value ("the previous flavor", "undo the rename"), take it from there and propose it with set_fields as any edit; don't ask the user to paste it. Only when the value isn't there, say so.
 Flags: a card flagged for review has flag = "what to look at" (or flag = true without a note); the card list shows it as FLAGGED. Flag a card you think needs a person's look with set_fields {"flag": "short note"}; clear it once its issue is fixed with {"flag": ""}. A flag is the card's, never a face's (no face).
 These are the only actions. Never say you made a change that isn't in the actions block.
 
@@ -94,7 +95,7 @@ In JSON, the toml string escapes quotes and newlines (\" and \n)."##;
 /// How many earlier messages of the thread go with a new one.
 const HISTORY_MESSAGES: usize = 12;
 /// Longer earlier messages are cut to this many characters.
-const HISTORY_CHARS: usize = 1200;
+const HISTORY_CHARS: usize = 2000;
 /// Rules text in the card list is cut to this many characters.
 const RULES_CHARS: usize = 160;
 
@@ -179,6 +180,7 @@ pub(super) fn prompt_with(context: &AgentContext, history: &[(Role, String)], me
         }
         None => out.push_str("\n# No card is open.\n"),
     }
+    out.push_str(&super::card_history::prompt_section(&context.versions, super::threads::now() as i64));
 
     let start = history.len().saturating_sub(HISTORY_MESSAGES);
     let recent: Vec<_> = history[start..].iter().filter(|(role, _)| *role != Role::Error).collect();

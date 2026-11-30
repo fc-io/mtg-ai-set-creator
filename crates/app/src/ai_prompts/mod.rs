@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use card::fresh::{FreshField, FreshRequest};
 use card::{Card, SetMeta};
 
-use crate::agent::{AgentContext, codex_cli, fresh, lore, prompt, refs, scryfall};
+use crate::agent::{AgentContext, card_history, codex_cli, fresh, lore, prompt, refs, scryfall};
 use crate::art;
 
 /// The open set and card, as the examples use them.
@@ -155,7 +155,7 @@ pub fn all() -> Vec<PromptDoc> {
             purpose: "The user message of every agent request: the set as it is now and the message typed in the chat (or a button's request).",
             backend: "The agent backend (Codex CLI on stdin, Claude CLI as its prompt).",
             fixed: || prompt::user_prompt(&AgentContext::default(), &[], "<the message>"),
-            dynamic: "set.toml (and goals.toml); one line per card (file, name, cost, type, rarity, number, P/T, rules, whether it has flavor text and an art prompt); the set's goals and the 8 biggest gaps (when the set has goals or archetypes); a digest of the lore with the pages linked to the open card in full; the print runs and booster files with their status (see Print runs and boosters); the open card's TOML and its lints; the last 12 messages of the thread; the message.",
+            dynamic: "set.toml (and goals.toml); one line per card (file, name, cost, type, rarity, number, P/T, rules, whether it has flavor text and an art prompt); the set's goals and the 8 biggest gaps (when the set has goals or archetypes); a digest of the lore with the pages linked to the open card in full; the print runs and booster files with their status (see Print runs and boosters); the open card's TOML and its lints; the earlier versions of the open card and of cards referenced with @ or named in the message (see Earlier versions of cards); the last 12 messages of the thread (older ones as one summary of what the user asked and what the answers changed, with values); the message.",
             current: None,
             example: |sample| {
                 format!(
@@ -191,6 +191,39 @@ pub fn all() -> Vec<PromptDoc> {
                 context.references = refs::attach(&context.root, std::slice::from_ref(&rel));
                 let message = format!("@{rel} make a variant");
                 prompt::user_prompt(&context, &[], &message)
+            },
+        },
+        PromptDoc {
+            id: "agent-card-history",
+            title: "Earlier versions of cards",
+            purpose: "The recent versions of the cards a chat message is about, from the set's history (the versions the card tab's History lists), so “bring back the previous flavor” can restore an old value without the user pasting it.",
+            backend: "The agent backend, as part of the request context after the open card; read from the history (git) off the main thread as the message is sent. Not sent with a request for a fresh value of one field.",
+            fixed: || {
+                card_history::prompt_section(
+                    &[card_history::CardVersions {
+                        file: "<file>.toml".into(),
+                        changes: vec![card_history::Change {
+                            time: None,
+                            author: card::history::Author::You,
+                            first: false,
+                            fields: vec![crate::agent::review::FieldChange {
+                                field: "<field>".into(),
+                                before: Some("<its value before>".into()),
+                                after: Some("<after>".into()),
+                            }],
+                        }],
+                    }],
+                    0,
+                )
+            },
+            dynamic: "For the open card, then cards referenced with @, then cards whose names the message mentions (3 cards at most): its last 12 versions, newest first, each with when, whether the agent or the user made it and the fields it changed, before → after (values cut at 400 characters, 5,000 characters per card); edits not yet committed to the history (it commits a burst of edits after 5 s) come first. Versions that change no field are left out.",
+            current: None,
+            example: |sample| {
+                let section = card_history::section_for(&sample.context, SAMPLE_MESSAGE);
+                match section.is_empty() {
+                    true => format!("{}The card has no earlier versions in the set's history yet.", which_card(sample)),
+                    false => format!("{}{}", which_card(sample), section.trim_start()),
+                }
             },
         },
         PromptDoc {
