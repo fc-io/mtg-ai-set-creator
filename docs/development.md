@@ -357,8 +357,11 @@ made when one of them (or the tree's Issues count) first asks for it:
   Fix all (n) and a row's Fix for one-click fixes
   (`workspace/quick_fix.rs`: `card::lint::fix_all_of` on each card's text,
   one history commit, the lints read again), else ✦ Fix all of this kind
-  (`Workspace::fix_lints`, the agent's changes into the review list), and the flagged cards with Edit Note… / Clear Flag
-  and ✦ Review flagged.
+  (`Workspace::fix_lints`, the agent's changes into the review list); above
+  the lints, the flagged cards as a group of their own
+  (`issues_view::flagged`, from `SetCards::flagged`, so it follows the
+  files) with Edit Note… / Clear Flag and ✦ Review flagged, toggled by
+  the filter's "n flagged" and never counted as lints.
 
 Cards overview and Issues are virtual rows of the file tree, right under
 `set.toml` (`set_views::with_virtual_rows`, drawn by

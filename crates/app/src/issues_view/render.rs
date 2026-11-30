@@ -1,5 +1,6 @@
 //! Drawing Issues: the heading with the severity filter and when the
-//! lints were checked, a section per kind of lint, and the flagged cards.
+//! lints were checked (and the flagged cards' toggle), the cards flagged
+//! for review, and a section per kind of lint.
 
 use crate::zoom::pt;
 use card::lint::Severity;
@@ -7,7 +8,7 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{Group, IssuesView, ROWS_SHOWN};
+use super::{FLAGGED, Flagged, Group, IssuesView, ROWS_SHOWN};
 use crate::cards_view::CardAction;
 use crate::set_overview::{OverviewEvent, severity_color};
 use crate::{icons, theme};
@@ -217,73 +218,123 @@ impl IssuesView {
             })
     }
 
-    fn render_flagged(&self, cx: &mut Context<Self>) -> Div {
+    /// The filter's "n flagged": shows or hides the flagged cards.
+    fn render_flagged_chip(&self, count: usize, cx: &mut Context<Self>) -> Stateful<Div> {
         let colors = theme::colors(cx);
-        let flagged: Vec<(std::path::PathBuf, String, String)> = self
-            .set_cards
-            .read(cx)
-            .flagged()
-            .map(|(path, cached)| {
-                (path.clone(), cached.card.name.clone(), cached.card.flag_note().unwrap_or_default().to_string())
-            })
-            .collect();
-        let count = flagged.len();
-        let mut block = div().flex().flex_col().child(section_title(format!("FLAGGED FOR REVIEW · {count}"), &colors));
-        if flagged.is_empty() {
-            return block.child(
-                div().pt_2().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(format!(
-                    "No card is flagged. Flag one with Card ▸ Flag for Review… ({}).",
-                    crate::keys::label("secondary-shift-l")
-                )),
-            );
-        }
-        block = block.child(
-            div().flex().flex_row().pt_2().child(
-                button("issues-review-flagged", "✦ Review flagged", &colors)
-                    .tooltip(|window, cx| {
-                        Tooltip::new("Ask the agent to look at every flagged card's note and propose fixes to review")
-                            .build(window, cx)
-                    })
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::ReviewFlagged))),
-            ),
-        );
-        let rows = flagged.into_iter().enumerate().map(|(ix, (path, name, note))| {
-            let (open, edit, clear) = (path.clone(), path.clone(), path);
+        let on = self.show_flagged;
+        let color: Hsla = rgb(icons::FLAG_COLOR).into();
+        div()
+            .id("issues-flagged")
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap_1()
+            .px_2()
+            .py_0p5()
+            .rounded(pt(4.))
+            .border_1()
+            .border_color(if on { color.opacity(0.8) } else { colors.border_variant })
+            .when(on, |el| el.bg(color.opacity(0.12)))
+            .text_size(theme::TEXT_UI_SM_SIZE)
+            .text_color(if on { colors.text } else { colors.text_placeholder })
+            .cursor_pointer()
+            .hover(|el| el.bg(colors.ghost_element_hover))
+            .on_click(cx.listener(|this, _, _, cx| this.toggle_flagged(cx)))
+            .child(icons::flag(px(10.)))
+            .child(format!("{count} flagged"))
+    }
+
+    /// The cards flagged for review, as a group like a lint kind's: the
+    /// flag, its count and ✦ Review flagged, then a row per card (its note,
+    /// Edit Note… and Clear Flag) that opens it.
+    fn render_flagged(&self, flagged: Vec<Flagged>, cx: &mut Context<Self>) -> Div {
+        let colors = theme::colors(cx);
+        let total = flagged.len();
+        let all = self.expanded.contains(FLAGGED);
+        let shown = if all { total } else { total.min(ROWS_SHOWN) };
+        let rows = flagged.into_iter().take(shown).enumerate().map(|(ix, card)| {
+            let (open, edit, clear) = (card.path.clone(), card.path.clone(), card.path);
             div()
+                .id(("flagged-row", ix))
                 .flex()
                 .flex_row()
-                .flex_wrap()
                 .items_center()
                 .gap_2()
-                .py_1()
-                .border_b_1()
-                .border_color(colors.border_variant)
+                .px_1()
+                .rounded(pt(3.))
                 .text_size(theme::TEXT_UI_SM_SIZE)
-                .child(icons::flag(px(11.)))
+                .hover(|el| el.bg(colors.ghost_element_hover))
+                .cursor_pointer()
+                .on_click(cx.listener(move |_, _, _, cx| cx.emit(OverviewEvent::Open(open.clone()))))
+                .child(div().w(pt(180.)).flex_none().overflow_hidden().text_color(colors.text).child(card.name))
                 .child(
                     div()
-                        .id(("flagged-name", ix))
-                        .w(pt(180.))
-                        .flex_none()
-                        .overflow_hidden()
-                        .text_color(colors.text)
-                        .cursor_pointer()
-                        .hover(|el| el.text_color(colors.text_accent))
-                        .on_click(cx.listener(move |_, _, _, cx| cx.emit(OverviewEvent::Open(open.clone()))))
-                        .child(name),
+                        .flex_1()
+                        .min_w(pt(160.))
+                        .text_color(if card.note.is_some() { colors.text_muted } else { colors.text_placeholder })
+                        .child(card.note.unwrap_or_else(|| "(no note)".to_string())),
                 )
-                .child(div().flex_1().min_w(pt(160.)).text_color(colors.text_muted).child(match note.trim() {
-                    "" => "(no note)".to_string(),
-                    note => note.to_string(),
-                }))
-                .child(button(("flagged-edit", ix), "Edit Note…", &colors).on_click(
-                    cx.listener(move |_, _, _, cx| cx.emit(OverviewEvent::Card(CardAction::Flag, edit.clone()))),
-                ))
-                .child(button(("flagged-clear", ix), "Clear Flag", &colors).on_click(
-                    cx.listener(move |_, _, _, cx| cx.emit(OverviewEvent::Card(CardAction::ClearFlag, clear.clone()))),
-                ))
+                .child(button(("flagged-edit", ix), "Edit Note…", &colors).on_click(cx.listener(move |_, _, _, cx| {
+                    cx.stop_propagation();
+                    cx.emit(OverviewEvent::Card(CardAction::Flag, edit.clone()));
+                })))
+                .child(button(("flagged-clear", ix), "Clear Flag", &colors).on_click(cx.listener(
+                    move |_, _, _, cx| {
+                        cx.stop_propagation();
+                        cx.emit(OverviewEvent::Card(CardAction::ClearFlag, clear.clone()));
+                    },
+                )))
         });
-        block.children(rows.collect::<Vec<_>>())
+        div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .pt_3()
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .flex_wrap()
+                    .items_center()
+                    .gap_2()
+                    .child(icons::flag(px(11.)))
+                    .child(div().text_color(colors.text).font_weight(FontWeight::SEMIBOLD).child("Flagged for review"))
+                    .child(
+                        div()
+                            .text_size(theme::TEXT_UI_SM_SIZE)
+                            .text_color(colors.text_placeholder)
+                            .child(format!("{total} card{}", if total == 1 { "" } else { "s" })),
+                    )
+                    .child(
+                        button("issues-review-flagged", "✦ Review flagged", &colors)
+                            .tooltip(|window, cx| {
+                                Tooltip::new(
+                                    "Ask the agent to look at every flagged card's note and propose fixes to review",
+                                )
+                                .build(window, cx)
+                            })
+                            .on_click(cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::ReviewFlagged))),
+                    ),
+            )
+            .child(div().flex().flex_col().gap_1().pl_4().children(rows.collect::<Vec<_>>()))
+            .when(total > ROWS_SHOWN, |el| {
+                let label = if all { "Show fewer".to_string() } else { format!("Show all {total}") };
+                el.child(
+                    div()
+                        .id("flagged-more")
+                        .pl_5()
+                        .text_size(theme::TEXT_UI_SM_SIZE)
+                        .text_color(colors.border_focused)
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            if !this.expanded.remove(FLAGGED) {
+                                this.expanded.insert(FLAGGED);
+                            }
+                            cx.notify();
+                        }))
+                        .child(label),
+                )
+            })
     }
 }
 
@@ -308,7 +359,22 @@ impl Render for IssuesView {
             };
             div().pt_2().text_size(theme::TEXT_UI_SM_SIZE).text_color(color).child(text)
         });
-        let flagged = self.render_flagged(cx);
+        let flagged = self.flagged(cx);
+        let flagged_count = flagged.len();
+        let flagged_chip = self.render_flagged_chip(flagged_count, cx);
+        let flagged = (self.show_flagged && flagged_count > 0).then(|| {
+            div()
+                .flex()
+                .flex_col()
+                .child(section_title(format!("FLAGGED FOR REVIEW · {flagged_count}"), &colors))
+                .child(self.render_flagged(flagged, cx))
+        });
+        let no_flags = (self.show_flagged && flagged_count == 0 && loaded).then(|| {
+            div().pt_5().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(format!(
+                "No card is flagged for review. Flag one with Card ▸ Flag for Review… ({}).",
+                crate::keys::label("secondary-shift-l")
+            ))
+        });
         div()
             .id("issues-view")
             .size_full()
@@ -341,6 +407,7 @@ impl Render for IssuesView {
                             .items_center()
                             .gap_3()
                             .child(filter)
+                            .child(flagged_chip)
                             .child(freshness.element(cx)),
                     )
                     .when_some(self.message.clone(), |el, message| {
@@ -352,10 +419,11 @@ impl Render for IssuesView {
                                 .child(message),
                         )
                     })
+                    .children(flagged)
                     .child(section_title(format!("LINTS BY KIND · {shown} SHOWN"), &colors))
                     .children(lints)
                     .children(empty)
-                    .child(flagged)
+                    .children(no_flags)
                     .child(div().h(pt(40.))),
             )
     }

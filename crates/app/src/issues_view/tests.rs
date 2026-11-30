@@ -1,8 +1,9 @@
 use std::path::PathBuf;
 
+use card::Card;
 use card::lint::{Lint, Severity};
 
-use super::{badge, groups};
+use super::{Flagged, badge, flagged, groups};
 use crate::set_cards::Issue;
 
 fn issue(file: &str, id: &'static str, severity: Severity) -> Issue {
@@ -64,4 +65,41 @@ fn a_group_counts_each_severity_it_has() {
     let shown = groups(&all, &[Severity::Warn, Severity::Info]);
     assert_eq!(shown[0].severity, Severity::Warn);
     assert_eq!(super::render::group_counts(&shown[0]), "1 warning · 2 suggestions");
+}
+
+#[test]
+fn flagged_cards_are_listed_in_order_with_their_notes() {
+    let card =
+        |name: &str, flag: Option<&str>| Card { name: name.into(), flag: flag.map(str::to_string), ..Card::default() };
+    let cards = [
+        (PathBuf::from("/set/card/a.toml"), card("Ash Drake", Some("Too strong at 3 mana?"))),
+        (PathBuf::from("/set/card/b.toml"), card("Bog Imp", None)),
+        (PathBuf::from("/set/card/c.toml"), card("Cinder Wisp", Some("  "))),
+    ];
+    let listed = flagged(cards.iter().map(|(path, card)| (path, card)));
+    assert_eq!(
+        listed,
+        [
+            Flagged {
+                path: PathBuf::from("/set/card/a.toml"),
+                name: "Ash Drake".into(),
+                note: Some("Too strong at 3 mana?".into()),
+            },
+            // `flag = true`: flagged, without a note.
+            Flagged { path: PathBuf::from("/set/card/c.toml"), name: "Cinder Wisp".into(), note: None },
+        ]
+    );
+    // Unflagging takes a card off.
+    assert!(flagged(cards[1..2].iter().map(|(path, card)| (path, card))).is_empty());
+}
+
+#[test]
+fn flags_are_not_lints_so_no_count_has_them_twice() {
+    // The flagged group stands apart from the lint groups and the tree's
+    // count, which come from lints only (the set page's summary adds
+    // "n flagged" after them).
+    let all = vec![issue("a.toml", "no-art", Severity::Warn)];
+    let shown = groups(&all, &[Severity::Error, Severity::Warn, Severity::Info]);
+    assert!(shown.iter().all(|g| g.id != super::FLAGGED));
+    assert_eq!(badge([0, 1, 0]), Some((1, Severity::Warn)));
 }

@@ -3,8 +3,10 @@
 //! one-click fixes (applied at once, one history commit:
 //! `workspace/quick_fix.rs`), else "✦ Fix all of this kind" (the agent
 //! proposes fixes into the review list), a row's "Fix" for its own, with an errors / warnings /
-//! suggestions filter and when they were checked; then the flagged cards
-//! with their notes, Edit Note… / Clear Flag and ✦ Review flagged. A tab of
+//! suggestions filter and when they were checked. Above them, the cards
+//! flagged for review as a group of their own ([`flagged`]): each with its
+//! note, Edit Note… / Clear Flag and ✦ Review flagged, shown or hidden by
+//! the filter's "n flagged" (not lints, so never in the lint counts). A tab of
 //! its own that the file tree shows as "Issues" beside `set.toml`, with a
 //! count (no file: [`TAB_FILE`] is only its name). The lints come from the
 //! workspace's [`SetCards`].
@@ -14,6 +16,7 @@ mod render;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+use card::Card;
 use card::lint::Severity;
 use gpui_kit::*;
 
@@ -25,6 +28,30 @@ pub const TAB_FILE: &str = ".mtg/issues";
 
 /// Rows a group shows before "Show all".
 const ROWS_SHOWN: usize = 6;
+
+/// The flagged cards' key in [`IssuesView::expanded`], beside lint ids.
+const FLAGGED: &str = "flagged";
+
+/// A card flagged for review: its file, name and note.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Flagged {
+    pub path: PathBuf,
+    pub name: String,
+    pub note: Option<String>,
+}
+
+/// The flagged ones of `cards`, in the order given (collector numbers).
+pub fn flagged<'a>(cards: impl IntoIterator<Item = (&'a PathBuf, &'a Card)>) -> Vec<Flagged> {
+    cards
+        .into_iter()
+        .filter(|(_, card)| card.is_flagged())
+        .map(|(path, card)| Flagged {
+            path: path.clone(),
+            name: card.name.clone(),
+            note: card.flag_note().map(str::to_string),
+        })
+        .collect()
+}
 
 /// The lints of one kind.
 #[derive(Clone, Debug)]
@@ -91,6 +118,8 @@ pub struct IssuesView {
     path: PathBuf,
     /// The severities shown.
     shown: Vec<Severity>,
+    /// Whether the flagged cards are shown.
+    show_flagged: bool,
     /// The groups showing all their rows.
     expanded: HashSet<&'static str>,
     /// What the last one-click fix did: "Fixed 11 cards (etb-wording)".
@@ -109,6 +138,7 @@ impl IssuesView {
             set_cards,
             path: root.join(TAB_FILE),
             shown: vec![Severity::Error, Severity::Warn, Severity::Info],
+            show_flagged: true,
             expanded: HashSet::new(),
             message: None,
             scroll: ScrollHandle::new(),
@@ -129,6 +159,12 @@ impl IssuesView {
         cx.notify();
     }
 
+    /// Shows or hides the flagged cards.
+    pub fn toggle_flagged(&mut self, cx: &mut Context<Self>) {
+        self.show_flagged = !self.show_flagged;
+        cx.notify();
+    }
+
     /// Shows what a one-click fix did, under the heading.
     pub fn set_message(&mut self, message: impl Into<SharedString>, cx: &mut Context<Self>) {
         self.message = Some(message.into());
@@ -143,6 +179,11 @@ impl IssuesView {
     /// The groups shown now.
     pub fn groups(&self, cx: &App) -> Vec<Group> {
         groups(self.set_cards.read(cx).issues(), &self.shown)
+    }
+
+    /// The flagged cards, in collector-number order.
+    pub fn flagged(&self, cx: &App) -> Vec<Flagged> {
+        flagged(self.set_cards.read(cx).flagged().map(|(path, cached)| (path, &cached.card)))
     }
 }
 

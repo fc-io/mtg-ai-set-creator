@@ -427,8 +427,14 @@ settings on `goals.toml` (below).
 - **✦ Fix all of this kind**, for a kind without a one-click fix, asks
   the agent to fix that lint on every card with it; its changes wait in
   the review list ([agent.md](agent.md#fix-all-lints-of-a-kind)).
-- **Flagged for review**: each flagged card with its note, Edit Note…
-  and Clear Flag, and ✦ Review flagged ([below](#flags-for-review)).
+- **Flagged for review**, above the lints: each flagged card with its
+  note (or "(no note)"), in collector-number order (the first six, then
+  Show all); a row opens its card, with Edit Note… and Clear Flag, and
+  the group has ✦ Review flagged ([below](#flags-for-review)). The
+  filter's **n flagged** shows or hides them; flags aren't lints, so the
+  tree's count and the lint counts leave them out (the set page's
+  summary adds "· 4 flagged"). It follows flags set or cleared anywhere
+  at once.
 
 ## Flags for review
 
