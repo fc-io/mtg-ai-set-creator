@@ -118,11 +118,57 @@ in a style, writing new versions only ([art-styles.md](art-styles.md#draw-all-ar
    "Composition: …" from its notes. An `art_style` that isn't a style id
    (`"Oil painting, dramatic light, muted palette"`, as older sets have)
    is used as the style text itself;
-3. "Wide landscape composition" (or "Tall portrait" for an art window
-   taller than wide), and an instruction to fill the image with one
-   illustration with no text, letters, border, frame or card template,
-   since the renderer draws the frame;
+3. "Wide landscape composition" (or "Tall vertical" for an art window
+   taller than wide) "with a clear focal point that reads when small",
+   and an instruction to fill the image with one illustration with no
+   text, letters, border, frame or card template, since the renderer
+   draws the frame;
 4. the style's avoid line, "Avoid: …".
+
+Between the scene and the style goes a framing ([Framing](#framing)).
+
+### Framing
+
+Left to themselves, image models draw most cards as a figure in side
+profile at mid distance. So `art::framing` picks a framing for each
+image, at random, from short lists: how far the camera is (an extreme
+close-up, a close-up, a medium shot, a full figure, a wide shot with the
+subject small in its world, a distant view), where it looks from (low
+looking up, high looking down, three-quarter, head-on, from behind, over
+a shoulder, a dutch angle), where the subject looks (at the viewer, away,
+up, down at something, mid-motion, at something out of frame) and where
+it sits (off-centre, framed by the foreground, low under a big sky, on a
+diagonal, centred), as "Framing: a wide shot, the subject small in a large
+environment; seen from behind; looking away into the distance; placed
+off-centre on a rule-of-thirds line; not a side-profile view."
+
+- The card's type line picks the lists: creatures and planeswalkers get
+  all four; instants, sorceries, sagas and battles distances for an
+  event, the angles and "any figures turned toward or away from the
+  viewer, not in side profile"; artifacts and enchantments views of a
+  thing; lands views of a place (a wide vista, an aerial view, low to the
+  ground, a foreground detail, one landmark, a path leading in). Only
+  creatures get a gaze.
+- What the scene or the style already says is theirs: an `art_prompt`
+  with "close-up", "wide shot", "vista", "portrait" or "far below" keeps
+  its distance, one with "from behind", "low angle", "head-on" or
+  "profile" its angle (and no "not a side profile"), one with "looking …",
+  "staring" or "facing the viewer" its gaze, one with "centred" or "rule
+  of thirds" its placement; a style's notes do the same (noir's "Dutch
+  angles", Zendikar's "tiny figures"). The other parts are still picked.
+- Choices that clash aren't put together (a close-up from behind, a
+  figure seen from behind looking at the viewer, a small figure filling
+  the frame).
+- The images of one "Generate 4" each get a different distance, angle,
+  gaze and placement as far as the lists go, so they differ. Codex and
+  mflux draw each image with its own prompt; OpenAI and fal.ai, which can
+  draw several images of one prompt in a call, send a call for each
+  different prompt, at the same time.
+
+The prompt `art_prompt` shows (the AI Prompts page, the open card) has
+the framing the card's name picks, so it stays the same; each generation
+picks anew. The agent is asked to vary the framing in the art prompts it
+writes too ([agent.md](agent.md)).
 
 The style's reference images go with the request to backends that take
 images (Codex, OpenAI; [art-styles.md](art-styles.md#reference-images)).
@@ -154,11 +200,12 @@ setting (`MTG_ART` overrides it):
   with `gpt-image-1` (the OpenAI model setting, e.g. `gpt-image-1-mini`),
   `size` `1536x1024` for M15 and planeswalker cards, the OpenAI quality
   setting (`low`, `medium` by default, `high`), PNG, `n` images in
-  one request. At OpenAI's published prices a medium 1536 × 1024 image is
+  one request for each different prompt ([Framing](#framing)). At OpenAI's published prices a medium 1536 × 1024 image is
   about $0.06 (low about $0.02, high about $0.25).
 - **fal.ai** (`art/fal.rs`): `POST https://fal.run/fal-ai/flux/dev`
   (the fal.ai model setting, e.g. `fal-ai/flux/schnell`) with `image_size` 1216 × 896
-  (M15), `num_images` n, PNG, the safety checker on; the images are then
+  (M15), `num_images` n (a request for each different prompt), PNG, the
+  safety checker on; the images are then
   downloaded from the URLs in the answer. Flux dev is about $0.025 per
   megapixel (about 3 cents an image), schnell a tenth of that.
 - **Codex** (`art/codex.rs`): the signed-in Codex CLI's built-in image

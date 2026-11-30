@@ -125,7 +125,8 @@ pub const AGENT_PROMPTS: [(&str, &str); 5] = [
     (
         "Suggest art prompt",
         "Suggest an art prompt for this card: a vivid, specific scene an illustrator could \
-         paint, in the style of Magic art. Update the card's art_prompt.",
+         paint, in the style of Magic art, with a framing that suits it (how close, from where, \
+         where the subject looks) and not a side profile by default. Update the card's art_prompt.",
     ),
     (
         "Art prompt + art",

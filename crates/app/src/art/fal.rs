@@ -2,7 +2,9 @@
 //! `MTG_FAL_MODEL`; default
 //! `fal-ai/flux/dev`; `fal-ai/flux/schnell` is cheaper and faster) with the
 //! art window's shape as a custom `image_size`, then the images fetched
-//! from the URLs in the answer. Needs `FAL_KEY` ([`super::keys`]).
+//! from the URLs in the answer. Needs `FAL_KEY` ([`super::keys`]). Images
+//! with different prompts (each framed its own way) go in calls of their
+//! own, at the same time ([`ArtRequest::by_prompt`]).
 
 use anyhow::{Context as _, anyhow, bail};
 use futures::FutureExt as _;
@@ -28,7 +30,7 @@ impl FalBackend {
 fn body(request: &ArtRequest) -> Value {
     let (width, height) = size_for(request.aspect, 1216);
     json!({
-        "prompt": request.prompt,
+        "prompt": request.prompt(0),
         "image_size": {"width": width, "height": height},
         "num_images": request.n,
         "output_format": "png",
@@ -59,26 +61,29 @@ impl ArtBackend for FalBackend {
     }
 
     fn generate(&self, request: ArtRequest) -> BoxFuture<'static, anyhow::Result<Generated>> {
-        let url = format!("https://fal.run/{}", self.model);
-        let body = body(&request);
-        async move {
-            let key = keys::get("FAL_KEY").ok_or_else(|| anyhow!("FAL_KEY isn't set"))?;
-            let headers = [format!("Authorization: Key {key}")];
-            let response = process::post_json(&url, &headers, &body).await.map_err(|err| anyhow!("fal.ai: {err:#}"))?;
-            let mut images = Vec::new();
-            for url in urls(&response)? {
-                let bytes = if let Some(data) = url.strip_prefix("data:") {
-                    use base64::Engine as _;
-                    let b64 = data.split_once(',').map(|(_, b64)| b64).unwrap_or_default();
-                    base64::engine::general_purpose::STANDARD.decode(b64)?
-                } else {
-                    process::get(&url).await?
-                };
-                images.push(GeneratedImage { bytes });
+        let calls = request.by_prompt().into_iter().map(|part| {
+            let url = format!("https://fal.run/{}", self.model);
+            let body = body(&part);
+            async move {
+                let key = keys::get("FAL_KEY").ok_or_else(|| anyhow!("FAL_KEY isn't set"))?;
+                let headers = [format!("Authorization: Key {key}")];
+                let response =
+                    process::post_json(&url, &headers, &body).await.map_err(|err| anyhow!("fal.ai: {err:#}"))?;
+                let mut images = Vec::new();
+                for url in urls(&response)? {
+                    let bytes = if let Some(data) = url.strip_prefix("data:") {
+                        use base64::Engine as _;
+                        let b64 = data.split_once(',').map(|(_, b64)| b64).unwrap_or_default();
+                        base64::engine::general_purpose::STANDARD.decode(b64)?
+                    } else {
+                        process::get(&url).await?
+                    };
+                    images.push(GeneratedImage { bytes });
+                }
+                Ok(images)
             }
-            Ok(images.into())
-        }
-        .boxed()
+        });
+        futures::future::join_all(calls).map(Generated::gather_calls).boxed()
     }
 }
 
@@ -89,7 +94,7 @@ mod tests {
     #[test]
     fn asks_for_the_art_windows_shape() {
         let request = ArtRequest {
-            prompt: "A forest".into(),
+            prompts: vec!["A forest".into()],
             aspect: 632. / 468.,
             n: 4,
             seed: "Forest".into(),

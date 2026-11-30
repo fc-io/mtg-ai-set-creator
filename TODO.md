@@ -6,6 +6,13 @@ note what's left of it.
 
 ## Now
 
+- Varied art framing: built (`docs/art.md`, "Framing"): each image gets
+  a random distance, viewpoint, gaze and placement for its card's type,
+  not a side profile, the parts its art prompt or style sets left to
+  them; the agent is asked to vary framing too. Fredrik to try. Left: the
+  sample set's `classic-painterly` copy still has the old composition
+  note ("readable as a silhouette"); update it with the sample's next
+  publish.
 - Codex art keeps a partly failed batch: built (`docs/art.md`, Codex).
   "Generate 4" keeps the images of the runs that work and the status
   bar says what didn't ("1 of 4 images failed: …"); a run stopped

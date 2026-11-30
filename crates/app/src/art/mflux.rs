@@ -1,8 +1,9 @@
 //! Local Flux on Apple silicon with [mflux](https://github.com/filipstrand/mflux):
 //! `mflux-generate --model <MTG_MFLUX_MODEL, default schnell> --steps
 //! <MTG_MFLUX_STEPS, default 4> -q 8 --width W --height H --seed S --prompt P
-//! --output <file>`, once per image. Free, but the first run downloads the
-//! model (many GB) and an image takes from seconds to minutes.
+//! --output <file>`, once per image, each with its own prompt (its
+//! framing). Free, but the first run downloads the model (many GB) and an
+//! image takes from seconds to minutes.
 //! `MTG_MFLUX_BIN` points at another executable.
 
 use std::path::PathBuf;
@@ -39,7 +40,7 @@ pub(crate) fn find() -> Option<PathBuf> {
     crate::find_bin::find(crate::settings::Key::MfluxBin, "mflux-generate", &KNOWN_PLACES)
 }
 
-/// The arguments for one image.
+/// The arguments for one image (`request` of one prompt).
 fn args(model: &str, steps: u32, request: &ArtRequest, seed: u64, output: &str) -> Vec<String> {
     let (width, height) = size_for(request.aspect, 1024);
     [
@@ -56,7 +57,7 @@ fn args(model: &str, steps: u32, request: &ArtRequest, seed: u64, output: &str) 
         "--seed",
         &seed.to_string(),
         "--prompt",
-        &request.prompt,
+        request.prompt(0),
         "--output",
         output,
     ]
@@ -84,7 +85,13 @@ impl ArtBackend for MfluxBackend {
             for i in 0..request.n {
                 let file = TempFile::new(".png");
                 let mut command = crate::find_bin::command(&bin);
-                command.args(args(&model, steps, &request, base + i as u64, &file.path().to_string_lossy()));
+                command.args(args(
+                    &model,
+                    steps,
+                    &request.single(i as usize),
+                    base + i as u64,
+                    &file.path().to_string_lossy(),
+                ));
                 process::run(command, Vec::new()).await?;
                 images.push(GeneratedImage { bytes: std::fs::read(file.path())? });
             }
@@ -101,7 +108,7 @@ mod tests {
     #[test]
     fn passes_size_seed_and_output() {
         let request = ArtRequest {
-            prompt: "An island".into(),
+            prompts: vec!["An island".into()],
             aspect: 632. / 468.,
             n: 1,
             seed: "Island".into(),

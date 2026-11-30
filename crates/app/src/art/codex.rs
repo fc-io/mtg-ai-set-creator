@@ -1,6 +1,7 @@
 //! Art from the locally installed, signed-in OpenAI Codex CLI, with its
 //! built-in image generation tool (the `image_generation` feature), so a
-//! ChatGPT sign-in is enough and no API key is needed. One image per run:
+//! ChatGPT sign-in is enough and no API key is needed. One image per run,
+//! each with its own prompt (its framing):
 //!
 //! ```sh
 //! codex exec --json --skip-git-repo-check --ephemeral --sandbox read-only \
@@ -116,13 +117,13 @@ fn shape(aspect: f32) -> &'static str {
     }
 }
 
-/// What an art run is sent on stdin: the shape, then the art prompt (after
+/// What an art run is sent on stdin: the shape, then the (first) art prompt (after
 /// a note on the attached reference images, if any).
 pub fn message(request: &ArtRequest) -> String {
     if request.references.is_empty() {
-        format!("{} {}", shape(request.aspect), request.prompt)
+        format!("{} {}", shape(request.aspect), request.prompt(0))
     } else {
-        format!("{} {} {}", shape(request.aspect), super::prompt::REFERENCES_NOTE, request.prompt)
+        format!("{} {} {}", shape(request.aspect), super::prompt::REFERENCES_NOTE, request.prompt(0))
     }
 }
 
@@ -325,10 +326,10 @@ impl ArtBackend for CodexArtBackend {
         let (bin, model) = (self.bin.clone(), self.model.clone());
         // Runs at once for several images: the "images at once" setting.
         let parallel = super::batch::parallel_from_settings();
-        // Each run on its own: one that fails keeps neither the others'
-        // images nor the runs still to come from the batch.
-        futures::stream::iter(0..request.n.max(1))
-            .map(move |_| generate_one(bin.clone(), model.clone(), request.clone()))
+        // Each run on its own, with its image's prompt: one that fails
+        // keeps neither the others' images nor the runs still to come.
+        futures::stream::iter(0..request.n.max(1) as usize)
+            .map(move |i| generate_one(bin.clone(), model.clone(), request.single(i)))
             .buffered(parallel)
             .collect::<Vec<_>>()
             .map(Generated::gather)
@@ -401,7 +402,7 @@ mod tests {
         all.splice(1..1, image_args(&references));
         assert_eq!(all[..3], ["exec", "--image=/set/art styles/references/a.jpg", "--json"]);
         let request = ArtRequest {
-            prompt: "A myr.".into(),
+            prompts: vec!["A myr.".into()],
             aspect: 1.35,
             n: 1,
             seed: "Myr".into(),

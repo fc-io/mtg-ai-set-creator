@@ -454,16 +454,17 @@ pub fn all() -> Vec<PromptDoc> {
         PromptDoc {
             id: "art-prompt",
             title: "Art prompt",
-            purpose: "What an art backend is asked to draw for a card: the scene, the art style (its prompt, palette, mood and composition notes), the art window's shape, never any text or frame, and the style's avoid line. The style's reference images go with it to backends that take images (Codex, OpenAI).",
-            backend: "The art backend: Codex (with the shape first, see below), OpenAI images, fal or mflux, as the image prompt.",
+            purpose: "What an art backend is asked to draw for a card: the scene, a framing picked at random for each image (so the art isn't always a side-profile medium shot, and the images of Generate 4 differ), the art style (its prompt, palette, mood and composition notes), the art window's shape, never any text or frame, and the style's avoid line. The style's reference images go with it to backends that take images (Codex, OpenAI).",
+            backend: "The art backend: Codex (with the shape first, see below), OpenAI images, fal or mflux, as the image prompt; each image with its own (Codex and mflux run once per image, OpenAI and fal send a request per different prompt).",
             fixed: || {
                 let mut out = String::new();
                 part(&mut out, "The prompt", &art::prompt::template());
+                part(&mut out, "The framing's choices, by the card's type line", &art::framing::describe());
                 part(&mut out, "With reference images, before the prompt", art::prompt::REFERENCES_NOTE);
                 part(&mut out, "The default style (classic-painterly)", &art::prompt::default_style());
                 out
             },
-            dynamic: "The card's art_prompt (else its name, type line and flavor text); the style: a one-off “Generate in style” choice, else the face's or card's art_style, else the set's, else classic-painterly, read from art styles/<id>.toml (else the built-in), or used as it is when it isn't a style id; whether its art window is wide or tall.",
+            dynamic: "The card's art_prompt (else its name, type line and flavor text); the framing: for each image, a distance, angle, gaze (creatures only) and placement at random from the lists for the card's type line, each image a different one, leaving out what the art_prompt or the style already says (close-up, from behind, looking…, centred) and clashing pairs (the example below shows the one the card's name picks); the style: a one-off “Generate in style” choice, else the face's or card's art_style, else the set's, else classic-painterly, read from art styles/<id>.toml (else the built-in), or used as it is when it isn't a style id; whether its art window is wide or tall.",
             current: Some(|sample| current_style(sample)),
             example: |sample| {
                 let Some((_, card)) = sample.card() else { return which_card(sample) };

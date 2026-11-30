@@ -5,6 +5,8 @@
 //! `OPENAI_API_KEY` ([`super::keys`]). The images come back as base64 PNGs.
 //! A style with reference images goes to `POST /v1/images/edits` instead,
 //! the images attached as `image[]` with a note that they show the style.
+//! Images with different prompts (each framed its own way) go in calls of
+//! their own, at the same time ([`ArtRequest::by_prompt`]).
 
 use anyhow::{Context as _, anyhow, bail};
 use base64::Engine as _;
@@ -47,7 +49,7 @@ fn size(aspect: f32) -> &'static str {
 fn body(model: &str, quality: &str, request: &ArtRequest) -> Value {
     json!({
         "model": model,
-        "prompt": request.prompt,
+        "prompt": request.prompt(0),
         "n": request.n,
         "size": size(request.aspect),
         "quality": quality,
@@ -59,7 +61,7 @@ fn body(model: &str, quality: &str, request: &ArtRequest) -> Value {
 fn form(model: &str, quality: &str, request: &ArtRequest) -> Vec<(&'static str, String)> {
     vec![
         ("model", model.to_string()),
-        ("prompt", format!("{} {}", super::prompt::REFERENCES_NOTE, request.prompt)),
+        ("prompt", format!("{} {}", super::prompt::REFERENCES_NOTE, request.prompt(0))),
         ("n", request.n.to_string()),
         ("size", size(request.aspect).to_string()),
         ("quality", quality.to_string()),
@@ -97,22 +99,24 @@ impl ArtBackend for OpenAiBackend {
     }
 
     fn generate(&self, request: ArtRequest) -> BoxFuture<'static, anyhow::Result<Generated>> {
-        let body = body(&self.model, &self.quality, &request);
-        let form = form(&self.model, &self.quality, &request);
-        async move {
-            let key = keys::get("OPENAI_API_KEY").ok_or_else(|| anyhow!("OPENAI_API_KEY isn't set"))?;
-            let headers = [format!("Authorization: Bearer {key}")];
-            let response = if request.references.is_empty() {
-                process::post_json(URL, &headers, &body).await
-            } else {
-                let files: Vec<(&str, &std::path::Path)> =
-                    request.references.iter().map(|path| ("image[]", path.as_path())).collect();
-                process::post_form(EDITS_URL, &headers, &form, &files).await
+        let calls = request.by_prompt().into_iter().map(|part| {
+            let body = body(&self.model, &self.quality, &part);
+            let form = form(&self.model, &self.quality, &part);
+            async move {
+                let key = keys::get("OPENAI_API_KEY").ok_or_else(|| anyhow!("OPENAI_API_KEY isn't set"))?;
+                let headers = [format!("Authorization: Bearer {key}")];
+                let response = if part.references.is_empty() {
+                    process::post_json(URL, &headers, &body).await
+                } else {
+                    let files: Vec<(&str, &std::path::Path)> =
+                        part.references.iter().map(|path| ("image[]", path.as_path())).collect();
+                    process::post_form(EDITS_URL, &headers, &form, &files).await
+                }
+                .map_err(|err| anyhow!("OpenAI: {err:#}"))?;
+                images(&response)
             }
-            .map_err(|err| anyhow!("OpenAI: {err:#}"))?;
-            images(&response).map(Generated::from)
-        }
-        .boxed()
+        });
+        futures::future::join_all(calls).map(Generated::gather_calls).boxed()
     }
 }
 
@@ -122,7 +126,7 @@ mod tests {
 
     fn request() -> ArtRequest {
         ArtRequest {
-            prompt: "A red dragon".into(),
+            prompts: vec!["A red dragon".into()],
             aspect: 632. / 468.,
             n: 2,
             seed: "Dragon".into(),

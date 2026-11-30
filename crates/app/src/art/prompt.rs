@@ -2,16 +2,18 @@
 //! without one, its name, type and flavor text), the art style (a
 //! one-off choice, else the face's or card's `art_style`, else the set's;
 //! [`card::art_styles::resolve`]) with its palette, mood and composition
-//! notes, the art window's shape, never any text, border or card frame
-//! (which the renderer draws), and the style's avoid line. The style's
-//! reference images go with the request for backends that take them.
+//! notes, a framing picked for each image ([`super::framing`]), the art
+//! window's shape, never any text, border or card frame (which the
+//! renderer draws), and the style's avoid line. The style's reference
+//! images go with the request for backends that take them.
 
 use std::path::Path;
 
 use card::art_styles::{self, Resolved};
+use card::print_run::sheets::Rng;
 use card::{Card, SetMeta};
 
-use super::ArtRequest;
+use super::{ArtRequest, framing};
 
 /// The default style's prompt (`classic-painterly`, built in), for sets
 /// that have no `art_style`.
@@ -86,21 +88,39 @@ pub fn resolve(root: &Path, card: &Card, set: &SetMeta, one_off: Option<&str>) -
     art_styles::resolve(root, &set.art_style, &[one_off, card.art_style.as_deref()])
 }
 
-/// The whole prompt for `card` in `set` (at `root`). AI prompt: art-prompt
+/// A whole prompt for `card` in `set` (at `root`), with the framing its
+/// name picks, so it stays the same for the AI Prompts page; generating
+/// picks one at random for each image ([`request`]). AI prompt: art-prompt
 pub fn art_prompt(card: &Card, set: &SetMeta, root: &Path) -> String {
-    prompt_in(card, &resolve(root, card, set, None))
+    let mut rng = Rng::new(name_seed(&card.name));
+    prompts_in(card, &resolve(root, card, set, None), 1, &mut rng).remove(0)
 }
 
-/// The prompt for `card` in the style `resolved`.
-pub fn prompt_in(card: &Card, resolved: &Resolved) -> String {
-    let shape = if aspect(card) >= 1.1 { "Wide landscape" } else { "Tall portrait" };
-    assemble(&scene(card), &style_parts(resolved), shape)
+/// The prompts for `n` images of `card` in the style `resolved`, each with
+/// its own framing from `rng`.
+pub fn prompts_in(card: &Card, resolved: &Resolved, n: usize, rng: &mut Rng) -> Vec<String> {
+    let shape = if aspect(card) >= 1.1 { "Wide landscape" } else { "Tall vertical" };
+    let (scene, parts) = (scene(card), style_parts(resolved));
+    framing::pick(card, &scene, &parts.style, n.max(1), rng)
+        .into_iter()
+        .map(|framing| assemble(&scene, framing.as_deref(), &parts, shape))
+        .collect()
+}
+
+/// A seed from `name` (FNV-1a).
+fn name_seed(name: &str) -> u64 {
+    name.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| (hash ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3))
 }
 
 /// The prompt with its parts in angle brackets, for the AI Prompts page.
 pub fn template() -> String {
     assemble(
         "<scene: the card's art_prompt, else its name, type line and “Mood:” its flavor text>",
+        Some(
+            "<framing, picked at random for each image from the lists below, without the parts the scene or style \
+             already set: “Framing: <distance>; <angle>; <gaze>; <placement>”, and “not a side-profile view” \
+             unless the scene sets the angle>",
+        ),
         &StyleParts {
             style: "<style: the style's prompt (a one-off choice, else the face's or card's art_style, else the \
                     set's, else classic-painterly; text that isn't a style id is used as it is)>. Palette: \
@@ -108,20 +128,24 @@ pub fn template() -> String {
                 .into(),
             avoid: "<the style's avoid line>".into(),
         },
-        "<Wide landscape | Tall portrait>",
+        "<Wide landscape | Tall vertical>",
     )
 }
 
-fn assemble(scene: &str, parts: &StyleParts, shape: &str) -> String {
-    let mut prompt =
-        format!("{scene}. {}. {shape} composition, the subject clearly readable when small. {NO_TEXT}", parts.style);
+fn assemble(scene: &str, framing: Option<&str>, parts: &StyleParts, shape: &str) -> String {
+    let framing = framing.map(|framing| format!("{framing}. ")).unwrap_or_default();
+    let mut prompt = format!(
+        "{scene}. {framing}{}. {shape} composition with a clear focal point that reads when small. {NO_TEXT}",
+        parts.style
+    );
     if !parts.avoid.is_empty() {
         prompt.push_str(&format!(" Avoid: {}.", parts.avoid));
     }
     prompt
 }
 
-/// The request for `n` images of `card`'s art.
+/// The request for `n` images of `card`'s art, each framed differently, at
+/// random.
 pub fn request(card: &Card, set: &SetMeta, root: &Path, n: u32) -> ArtRequest {
     request_in(card, set, root, None, n)
 }
@@ -133,8 +157,10 @@ pub fn request_in(card: &Card, set: &SetMeta, root: &Path, one_off: Option<&str>
         Resolved::Style(entry) => entry.reference_paths(root),
         Resolved::Inline(_) => Vec::new(),
     };
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+    let mut rng = Rng::new(name_seed(&card.name) ^ now.as_nanos() as u64);
     ArtRequest {
-        prompt: prompt_in(card, &resolved),
+        prompts: prompts_in(card, &resolved, n as usize, &mut rng),
         aspect: aspect(card),
         n,
         seed: card.name.clone(),

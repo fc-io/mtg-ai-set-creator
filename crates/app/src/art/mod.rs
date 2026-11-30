@@ -13,6 +13,7 @@
 pub mod batch;
 pub mod codex;
 pub mod fal;
+pub mod framing;
 pub mod keys;
 pub mod mflux;
 pub mod openai;
@@ -28,8 +29,9 @@ use futures::future::BoxFuture;
 /// What to draw.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ArtRequest {
-    /// The whole prompt: the card's scene, the style, no text.
-    pub prompt: String,
+    /// The whole prompt of each image: the card's scene, its framing
+    /// ([`framing`]), the style, no text. One per image, or one for all.
+    pub prompts: Vec<String>,
     /// The art window's width over its height (about 1.35 for M15 cards).
     pub aspect: f32,
     /// How many images, 1 to 4.
@@ -40,6 +42,33 @@ pub struct ArtRequest {
     /// The style's reference images (`art styles/references/…`), for
     /// backends that take images ([`ArtBackend::takes_references`]).
     pub references: Vec<std::path::PathBuf>,
+}
+
+impl ArtRequest {
+    /// Image `i`'s prompt (the last one for images past the list).
+    pub fn prompt(&self, i: usize) -> &str {
+        self.prompts.get(i).or(self.prompts.last()).map_or("", String::as_str)
+    }
+
+    /// Image `i` on its own: one prompt, one image.
+    pub fn single(&self, i: usize) -> Self {
+        Self { prompts: vec![self.prompt(i).to_string()], n: 1, ..self.clone() }
+    }
+
+    /// A request for each different prompt, `n` the images that have it:
+    /// what a backend that draws several images of one prompt per call
+    /// sends (one call when they're all the same).
+    pub fn by_prompt(&self) -> Vec<Self> {
+        let mut parts: Vec<Self> = Vec::new();
+        for i in 0..self.n.max(1) as usize {
+            let prompt = self.prompt(i);
+            match parts.iter_mut().find(|part| part.prompts[0] == prompt) {
+                Some(part) => part.n += 1,
+                None => parts.push(Self { n: 1, ..self.single(i) }),
+            }
+        }
+        parts
+    }
 }
 
 /// One generated image, encoded (PNG, as every backend is asked for).
@@ -84,6 +113,18 @@ impl Generated {
             anyhow::bail!("{}", messages.join("; "));
         }
         Ok(generated)
+    }
+
+    /// [`gather`](Self::gather) for calls that each drew several images.
+    pub fn gather_calls(results: Vec<anyhow::Result<Vec<GeneratedImage>>>) -> anyhow::Result<Self> {
+        let mut each = Vec::new();
+        for result in results {
+            match result {
+                Ok(images) => each.extend(images.into_iter().map(Ok)),
+                Err(err) => each.push(Err(err)),
+            }
+        }
+        Self::gather(each)
     }
 
     /// "1 of 4 images failed: …", if any did.
@@ -192,6 +233,25 @@ mod tests {
         assert_eq!(size_for(632. / 400., 1216), (1216, 768));
         assert_eq!(size_for(0.75, 1024), (768, 1024));
         assert_eq!(size_for(1., 512), (512, 512));
+    }
+
+    #[test]
+    fn splits_a_request_by_prompt() {
+        let request = ArtRequest {
+            prompts: vec!["a".into(), "b".into(), "a".into()],
+            aspect: 1.35,
+            n: 4,
+            seed: "X".into(),
+            frame: Frame::Red,
+            references: Vec::new(),
+        };
+        assert_eq!(request.prompt(3), "a");
+        let parts = request.by_prompt();
+        assert_eq!(
+            parts.iter().map(|p| (p.prompts.clone(), p.n)).collect::<Vec<_>>(),
+            [(vec!["a".to_string()], 3), (vec!["b".to_string()], 1)]
+        );
+        assert_eq!(request.single(1).prompts, ["b"]);
     }
 
     #[test]

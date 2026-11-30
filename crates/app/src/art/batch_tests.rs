@@ -82,7 +82,7 @@ fn runs_a_batch_with_the_placeholder_backend() {
         let fails = item.name == "Fails" && std::mem::take(&mut fail);
         let name = item.name.clone();
         let images = backend.generate(ArtRequest {
-            prompt: name.clone(),
+            prompts: vec![name.clone()],
             aspect: 1.35,
             n: 1,
             seed: name.clone(),
