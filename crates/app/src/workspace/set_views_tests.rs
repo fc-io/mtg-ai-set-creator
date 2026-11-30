@@ -72,8 +72,10 @@ const BETA: &str = "name = \"Beta\"\ntype_line = \"Instant\"\nrarity = \"rare\"\
 #[gpui_kit::test]
 fn cards_and_issues_are_tree_rows_with_no_file_whose_tabs_come_back(cx: &mut TestAppContext) {
     let dir = set_folder("name = \"Test\"\ncode = \"TST\"\n", &[("alpha", ALPHA), ("beta", BETA)]);
-    let root = dir.path().to_path_buf();
-    let (workspace, cx) = open_on(&root, cx);
+    let (workspace, cx) = open_on(dir.path(), cx);
+    // The set's folder as the workspace names its rows: resolved
+    // (`/private/var/…` for a temporary folder on macOS).
+    let root = workspace.read_with(cx, |this, cx| this.root(cx));
     // Right under set.toml, in this order, and no file on disk.
     let rows: Vec<PathBuf> = workspace.read_with(cx, |this, _| this.entries.iter().map(|e| e.path.clone()).collect());
     let at = rows.iter().position(|path| *path == root.join("set.toml")).expect("set.toml's row");
@@ -204,9 +206,11 @@ fn issues_one_click_fixes_apply_without_the_agent_in_one_history_commit(cx: &mut
         "name = \"Test\"\ncode = \"TST\"\n",
         &[("alpha", &alpha), ("beta", &beta), ("gamma", &gamma), ("delta", delta)],
     );
-    let root = dir.path().to_path_buf();
+    let (workspace, cx) = open_on(dir.path(), cx);
+    // The cards as the lints name them, from the set's resolved folder: a
+    // row's Fix names its card by that path.
+    let root = workspace.read_with(cx, |this, cx| this.root(cx));
     let path = |name: &str| root.join("card").join(format!("{name}.toml"));
-    let (workspace, cx) = open_on(&root, cx);
     workspace.update_in(cx, |this, window, cx| this.open_issues(window, cx));
     // Gamma open in a tab: its fix goes through the tab.
     workspace.update_in(cx, |this, window, cx| this.open_path(path("gamma"), window, cx));
