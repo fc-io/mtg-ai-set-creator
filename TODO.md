@@ -6,6 +6,13 @@ note what's left of it.
 
 ## Now
 
+- Codex art keeps a partly failed batch: built (`docs/art.md`, Codex).
+  "Generate 4" keeps the images of the runs that work and the status
+  bar says what didn't ("1 of 4 images failed: …"); a run stopped
+  after 5 minutes is tried once more; a run's
+  `generated_images/<thread>` folder goes even when it fails or is
+  stopped. Fredrik to try. Left: mflux still draws a batch in one go
+  and loses it on a failure.
 - Merged MSE reminders and `{this:creature}` by type: built
   (`docs/keywords.md`, `docs/mse.md`). Import splits a reminder MSE
   merged for several keywords (Altaroth, Vespoid) by its reminder atoms,

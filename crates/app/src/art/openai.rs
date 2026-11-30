@@ -12,7 +12,7 @@ use futures::FutureExt as _;
 use futures::future::BoxFuture;
 use serde_json::{Value, json};
 
-use super::{ArtBackend, ArtRequest, GeneratedImage, keys, process};
+use super::{ArtBackend, ArtRequest, Generated, GeneratedImage, keys, process};
 
 const URL: &str = "https://api.openai.com/v1/images/generations";
 const EDITS_URL: &str = "https://api.openai.com/v1/images/edits";
@@ -96,7 +96,7 @@ impl ArtBackend for OpenAiBackend {
         true
     }
 
-    fn generate(&self, request: ArtRequest) -> BoxFuture<'static, anyhow::Result<Vec<GeneratedImage>>> {
+    fn generate(&self, request: ArtRequest) -> BoxFuture<'static, anyhow::Result<Generated>> {
         let body = body(&self.model, &self.quality, &request);
         let form = form(&self.model, &self.quality, &request);
         async move {
@@ -110,7 +110,7 @@ impl ArtBackend for OpenAiBackend {
                 process::post_form(EDITS_URL, &headers, &form, &files).await
             }
             .map_err(|err| anyhow!("OpenAI: {err:#}"))?;
-            images(&response)
+            images(&response).map(Generated::from)
         }
         .boxed()
     }

@@ -137,7 +137,7 @@ impl crate::art::ArtBackend for NoArt {
     fn generate(
         &self,
         _: crate::art::ArtRequest,
-    ) -> futures::future::BoxFuture<'static, anyhow::Result<Vec<crate::art::GeneratedImage>>> {
+    ) -> futures::future::BoxFuture<'static, anyhow::Result<crate::art::Generated>> {
         Box::pin(futures::future::pending())
     }
 }

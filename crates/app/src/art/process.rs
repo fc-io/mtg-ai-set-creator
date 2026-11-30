@@ -22,7 +22,25 @@ pub async fn run(command: Command, input: Vec<u8>) -> anyhow::Result<Vec<u8>> {
     run_for(command, input, None).await
 }
 
-/// [`run`], killing the process if it runs longer than `timeout`.
+/// A process [`run_for`] stopped for taking too long, with what it wrote
+/// to stdout until then (Codex's thread id, say).
+#[derive(Debug)]
+pub struct TimedOut {
+    pub program: String,
+    pub timeout: Duration,
+    pub out: Vec<u8>,
+}
+
+impl std::fmt::Display for TimedOut {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} took longer than {} s and was stopped", self.program, self.timeout.as_secs())
+    }
+}
+
+impl std::error::Error for TimedOut {}
+
+/// [`run`], killing the process if it runs longer than `timeout` (a
+/// [`TimedOut`] error).
 pub async fn run_for(mut command: Command, input: Vec<u8>, timeout: Option<Duration>) -> anyhow::Result<Vec<u8>> {
     let program = command.get_program().to_string_lossy().into_owned();
     let mut child = command
@@ -77,7 +95,7 @@ pub async fn run_for(mut command: Command, input: Vec<u8>, timeout: Option<Durat
                 child.lock().ok().and_then(|mut child| child.take()).map(|mut child| child.wait()).transpose()?;
             match status {
                 _ if timed_out.load(Ordering::Relaxed) => {
-                    bail!("{program} took longer than {} s and was stopped", timeout.unwrap_or_default().as_secs())
+                    Err(TimedOut { program, timeout: timeout.unwrap_or_default(), out }.into())
                 }
                 Some(status) if status.success() => Ok(out),
                 // Taken by the guard: cancelled.
@@ -232,12 +250,14 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn kills_what_runs_too_long() {
-        let mut slow = Command::new("sleep");
-        slow.arg("30");
+        let mut slow = Command::new("sh");
+        slow.args(["-c", "echo started; exec sleep 30"]);
         let started = Instant::now();
         let err = futures::executor::block_on(run_for(slow, Vec::new(), Some(Duration::from_millis(300)))).unwrap_err();
         assert!(err.to_string().contains("took longer"), "{err}");
         assert!(started.elapsed() < Duration::from_secs(5));
+        let timed_out = err.downcast_ref::<TimedOut>().expect("a TimedOut");
+        assert_eq!(timed_out.out, b"started\n", "what it wrote before it was stopped");
     }
 
     #[test]

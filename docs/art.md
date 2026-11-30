@@ -27,7 +27,10 @@ existing ones; a click on one cancels its job. When the images arrive they
 are written as the next free versions (numbers are taken when the job
 starts, so two jobs for one card don't collide) and the tiles become
 thumbnails. A failure shows its message in red above the tiles, and the
-tiles turn into "Failed"; a click dismisses them.
+tiles turn into "Failed"; a click dismisses them. When only some of a
+job's images fail (Codex draws each in a run of its own), the ones that
+came are kept and the status bar says what didn't: "3 new versions of
+… art; 1 of 4 images failed: Codex: …".
 
 A new version becomes the card's art only when the card has no real art
 yet: no `art` and no image matching its name, a missing file, or placeholder art (`card::art::is_placeholder`:
@@ -215,13 +218,20 @@ PNG.
 
 An image takes 20 to 30 seconds. "Generate 4" runs two Codex processes at a
 time (the "images at once" setting; two images took 26 s together in testing). A run is killed after 5
-minutes, and when the job is cancelled. Each run sends about 50,000 input
+minutes, and when the job is cancelled. A run killed for taking too long
+(one that hangs upstream) is tried once more; the job's error then says
+"(tried twice)". Other failures aren't retried. One failed run doesn't
+stop the others: the images that came are kept. The backend removes a
+run's `generated_images/<thread id>` folder whether it made an image,
+failed or was stopped (it learns the thread id from `thread.started`;
+a run stopped before that leaves nothing it can name). Each run sends about 50,000 input
 tokens (mostly cached) to the model that calls the tool, besides the image
 itself; both count against the ChatGPT plan's Codex limits.
 The art section's Codex model setting picks that model (default: Codex's
 configured one).
 When Codex makes no image (a refusal, a usage limit), the job fails with
-Codex's message.
+Codex's message (with every run's, each different one once, when none
+made an image).
 
 Without a window, `mtg-ai-set-creator generate-art <set-dir> <card.toml>
 [n]` writes `n` new versions of a card's art with the backend the app

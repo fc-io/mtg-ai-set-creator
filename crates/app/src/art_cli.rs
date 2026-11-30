@@ -84,14 +84,17 @@ fn try_run(args: &[String]) -> anyhow::Result<()> {
         eprintln!("{} draws from the prompt alone: the style's reference images are left out", backend.name());
     }
     let started = Instant::now();
-    let images = futures::executor::block_on(backend.generate(request))?;
+    let generated = futures::executor::block_on(backend.generate(request))?;
     let base = art_versions::version_base_at(&root, &card, Some(&path));
     let first = art_versions::next_card_version_at(&root, &card, Some(&path));
-    for (number, image) in (first..).zip(&images) {
+    for (number, image) in (first..).zip(&generated.images) {
         let target = write_art(&root, &art_versions::numbered_path(&base, number, "png"), &image.bytes)?;
         println!("{target}");
     }
-    eprintln!("{} in {:.1} s", images.len(), started.elapsed().as_secs_f32());
+    eprintln!("{} in {:.1} s", generated.images.len(), started.elapsed().as_secs_f32());
+    if let Some(failures) = generated.failures() {
+        eprintln!("{failures}");
+    }
     Ok(())
 }
 
@@ -173,9 +176,9 @@ async fn draw(
     face: usize,
 ) -> Result<String, String> {
     let card = read_face(&path, face).map_err(|err| format!("{err:#}"))?;
-    let images =
+    let generated =
         backend.generate(crate::art::prompt::request(&card, &set, &root, 1)).await.map_err(|err| format!("{err:#}"))?;
-    let image = images.first().ok_or("the art backend sent no images")?;
+    let image = generated.images.first().ok_or("the art backend sent no images")?;
     adopt(&root, &path, face, &image.bytes).map_err(|err| format!("{err:#}"))
 }
 

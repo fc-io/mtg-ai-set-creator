@@ -132,17 +132,19 @@ impl Workspace {
     fn finish_art_job(
         &mut self,
         id: usize,
-        result: anyhow::Result<Vec<crate::art::GeneratedImage>>,
+        result: anyhow::Result<crate::art::Generated>,
         adopt: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let Some(ix) = self.art_jobs.iter().position(|job| job.id == id) else { return };
         let root = self.root(cx);
-        let written = result.and_then(|images| {
+        let mut failures = None;
+        let written = result.and_then(|generated| {
+            failures = generated.failures();
             let job = &self.art_jobs[ix];
             let mut written = Vec::new();
-            for (image, target) in images.iter().zip(&job.targets) {
+            for (image, target) in generated.images.iter().zip(&job.targets) {
                 written.push(crate::art::write_art(&root, target, &image.bytes)?);
             }
             Ok(written)
@@ -155,9 +157,14 @@ impl Workspace {
                 if adopt {
                     self.set_card_art(&job.card, job.face, &written[0], window, cx);
                 }
-                self.notice = Some(match written.len() {
-                    1 => format!("New art for {name}: {}", written[0]).into(),
-                    count => format!("{count} new versions of {name}'s art").into(),
+                let made = match written.len() {
+                    1 => format!("New art for {name}: {}", written[0]),
+                    count => format!("{count} new versions of {name}'s art"),
+                };
+                // The images that came are kept; the notice says what didn't.
+                self.notice = Some(match failures {
+                    Some(failures) => format!("{made}; {failures}").into(),
+                    None => made.into(),
                 });
                 // One step in the history, with the card's new art line.
                 self.write_all(cx);

@@ -97,7 +97,9 @@ fn runs_a_batch_with_the_placeholder_backend() {
             running.fetch_sub(1, SeqCst);
             match images {
                 _ if fails => Err("no image".to_string()),
-                Ok(images) if images.len() == 1 && !images[0].bytes.is_empty() => Ok(format!("art/{name}.png")),
+                Ok(generated) if generated.images.len() == 1 && !generated.images[0].bytes.is_empty() => {
+                    Ok(format!("art/{name}.png"))
+                }
                 Ok(_) => Err("wrong count".into()),
                 Err(err) => Err(err.to_string()),
             }

@@ -9,7 +9,7 @@ use futures::FutureExt as _;
 use futures::future::BoxFuture;
 use serde_json::{Value, json};
 
-use super::{ArtBackend, ArtRequest, GeneratedImage, keys, process, size_for};
+use super::{ArtBackend, ArtRequest, Generated, GeneratedImage, keys, process, size_for};
 
 pub struct FalBackend {
     model: String,
@@ -58,7 +58,7 @@ impl ArtBackend for FalBackend {
         10
     }
 
-    fn generate(&self, request: ArtRequest) -> BoxFuture<'static, anyhow::Result<Vec<GeneratedImage>>> {
+    fn generate(&self, request: ArtRequest) -> BoxFuture<'static, anyhow::Result<Generated>> {
         let url = format!("https://fal.run/{}", self.model);
         let body = body(&request);
         async move {
@@ -76,7 +76,7 @@ impl ArtBackend for FalBackend {
                 };
                 images.push(GeneratedImage { bytes });
             }
-            Ok(images)
+            Ok(images.into())
         }
         .boxed()
     }

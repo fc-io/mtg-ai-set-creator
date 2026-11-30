@@ -11,7 +11,7 @@ use futures::FutureExt as _;
 use futures::future::BoxFuture;
 
 use super::process::{self, TempFile};
-use super::{ArtBackend, ArtRequest, GeneratedImage, size_for};
+use super::{ArtBackend, ArtRequest, Generated, GeneratedImage, size_for};
 
 /// Where `mflux-generate` is often installed (`uv tool install mflux`,
 /// `pipx`, Homebrew), for when the app is started with a short `PATH`.
@@ -73,7 +73,7 @@ impl ArtBackend for MfluxBackend {
         60
     }
 
-    fn generate(&self, request: ArtRequest) -> BoxFuture<'static, anyhow::Result<Vec<GeneratedImage>>> {
+    fn generate(&self, request: ArtRequest) -> BoxFuture<'static, anyhow::Result<Generated>> {
         let (bin, model, steps) = (self.bin.clone(), self.model.clone(), self.steps);
         async move {
             let base = std::time::SystemTime::now()
@@ -88,7 +88,7 @@ impl ArtBackend for MfluxBackend {
                 process::run(command, Vec::new()).await?;
                 images.push(GeneratedImage { bytes: std::fs::read(file.path())? });
             }
-            Ok(images)
+            Ok(images.into())
         }
         .boxed()
     }

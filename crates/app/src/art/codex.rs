@@ -15,7 +15,8 @@
 //! saves it as `$CODEX_HOME/generated_images/<thread id>/*.png` (1536 ×
 //! 1024 for a landscape prompt), where it is read, cover-cropped to the art
 //! window's shape and the folder removed. A run takes about 30 seconds;
-//! "Generate 4" runs two at a time. The codex executable and art model
+//! "Generate 4" runs two at a time, keeping the images of those that
+//! work, and one stopped after [`TIMEOUT`] is tried once more. The codex executable and art model
 //! settings pick the executable and the model that calls the tool
 //! (`MTG_CODEX_BIN`, `MTG_CODEX_ART_MODEL`; [`crate::settings`]).
 
@@ -26,10 +27,10 @@ use std::time::Duration;
 
 use anyhow::{Context as _, anyhow, bail};
 use futures::future::BoxFuture;
-use futures::{FutureExt as _, StreamExt as _, TryStreamExt as _};
+use futures::{FutureExt as _, StreamExt as _};
 use serde_json::Value;
 
-use super::{ArtBackend, ArtRequest, GeneratedImage, process};
+use super::{ArtBackend, ArtRequest, Generated, GeneratedImage, process};
 use crate::agent::codex_cli::{configured_mcp_servers, find_codex, isolation_args, known_features};
 
 /// How long one image may take before its run is stopped.
@@ -226,31 +227,72 @@ pub fn cover_fit(bytes: &[u8], aspect: f32) -> anyhow::Result<Vec<u8>> {
     Ok(png)
 }
 
-/// One run, one image.
+/// One image, with a second run if the first took too long: a run that
+/// hangs upstream once usually takes half a minute the next time.
 async fn generate_one(bin: PathBuf, model: Option<String>, request: ArtRequest) -> anyhow::Result<GeneratedImage> {
+    match run_once(&bin, model.as_deref(), &request).await {
+        Err(err) if err.is::<process::TimedOut>() => match run_once(&bin, model.as_deref(), &request).await {
+            Err(err) if err.is::<process::TimedOut>() => Err(anyhow!("Codex: {err} (tried twice)")),
+            result => result,
+        },
+        result => result,
+    }
+}
+
+/// One run, one image; a [`process::TimedOut`] if it takes too long.
+async fn run_once(bin: &Path, model: Option<&str>, request: &ArtRequest) -> anyhow::Result<GeneratedImage> {
     let dir = tempdir()?;
-    let known = known_features(&bin);
-    let mut all = args(model.as_deref(), &dir.0, isolation_args(&configured_mcp_servers(), known), known);
+    let known = known_features(bin);
+    let mut all = args(model, &dir.0, isolation_args(&configured_mcp_servers(), known), known);
     all.splice(1..1, image_args(&request.references));
-    let mut command = crate::find_bin::command(&bin);
+    let mut command = crate::find_bin::command(bin);
     command.args(all).current_dir(&dir.0);
-    let input = message(&request);
-    let out =
-        process::run_for(command, input.into_bytes(), Some(TIMEOUT)).await.map_err(|err| anyhow!("Codex: {err:#}"))?;
+    let input = message(request);
+    let out = match process::run_for(command, input.into_bytes(), Some(TIMEOUT)).await {
+        Ok(out) => out,
+        Err(err) => {
+            // A stopped run may have saved an image, or will no more.
+            if let Some(timed_out) = err.downcast_ref::<process::TimedOut>() {
+                drop(RemoveImages(
+                    read_events(&timed_out.out).thread.and_then(|thread| images_folder(&codex_home(), &thread)),
+                ));
+                return Err(err);
+            }
+            bail!("Codex: {err:#}");
+        }
+    };
     let events = read_events(&out);
+    // The image is the app's now; Codex keeps no record of an ephemeral run.
+    let folder = RemoveImages(events.thread.as_ref().and_then(|thread| images_folder(&codex_home(), thread)));
     if let Some(error) = &events.error {
         bail!("Codex: {error}");
     }
-    let thread = events.thread.ok_or_else(|| anyhow!("Codex started no thread"))?;
-    let folder = codex_home().join("generated_images").join(&thread);
-    let Some(file) = images_in(&folder).into_iter().next() else {
+    let folder = folder.0.as_deref().ok_or_else(|| anyhow!("Codex started no thread"))?;
+    let Some(file) = images_in(folder).into_iter().next() else {
         let said = events.message.unwrap_or_default();
         bail!("Codex made no image{}", if said.is_empty() { String::new() } else { format!(": {said}") });
     };
     let bytes = std::fs::read(&file).with_context(|| format!("couldn't read {}", file.display()))?;
-    // The image is the app's now; Codex keeps no record of an ephemeral run.
-    std::fs::remove_dir_all(&folder).ok();
     Ok(GeneratedImage { bytes: cover_fit(&bytes, request.aspect)? })
+}
+
+/// Where Codex saves a thread's images, under `home`; none for a thread id
+/// that isn't a plain folder name.
+fn images_folder(home: &Path, thread: &str) -> Option<PathBuf> {
+    let plain = !thread.is_empty() && !thread.contains(['/', '\\', '.']);
+    plain.then(|| home.join("generated_images").join(thread))
+}
+
+/// A run's images folder, removed when dropped, whether the run made an
+/// image, failed or was stopped.
+struct RemoveImages(Option<PathBuf>);
+
+impl Drop for RemoveImages {
+    fn drop(&mut self) {
+        if let Some(folder) = &self.0 {
+            std::fs::remove_dir_all(folder).ok();
+        }
+    }
 }
 
 /// An empty folder for a run to work in, removed when dropped.
@@ -279,14 +321,17 @@ impl ArtBackend for CodexArtBackend {
         true
     }
 
-    fn generate(&self, request: ArtRequest) -> BoxFuture<'static, anyhow::Result<Vec<GeneratedImage>>> {
+    fn generate(&self, request: ArtRequest) -> BoxFuture<'static, anyhow::Result<Generated>> {
         let (bin, model) = (self.bin.clone(), self.model.clone());
         // Runs at once for several images: the "images at once" setting.
         let parallel = super::batch::parallel_from_settings();
+        // Each run on its own: one that fails keeps neither the others'
+        // images nor the runs still to come from the batch.
         futures::stream::iter(0..request.n.max(1))
             .map(move |_| generate_one(bin.clone(), model.clone(), request.clone()))
             .buffered(parallel)
-            .try_collect()
+            .collect::<Vec<_>>()
+            .map(Generated::gather)
             .boxed()
     }
 }
@@ -317,6 +362,22 @@ mod tests {
         assert_eq!(events.error, None);
         let failed = read_events(br#"{"type":"turn.failed","error":{"message":"usage limit"}}"#);
         assert_eq!(failed.error.as_deref(), Some("usage limit"));
+    }
+
+    #[test]
+    fn removes_only_a_threads_own_folder() {
+        let home = std::env::temp_dir().join(format!("mtg-codex-home-{}", std::process::id()));
+        let folder = home.join("generated_images").join("01a1-x");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("exec-1.png"), b"png").unwrap();
+        for thread in ["..", "", "a/b", "../x"] {
+            assert_eq!(images_folder(&home, thread), None, "{thread}");
+        }
+        assert_eq!(images_folder(&home, "01a1-x").as_ref(), Some(&folder));
+        drop(RemoveImages(images_folder(&home, "01a1-x")));
+        assert!(!folder.exists());
+        assert!(home.join("generated_images").exists());
+        std::fs::remove_dir_all(&home).ok();
     }
 
     #[test]

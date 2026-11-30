@@ -48,13 +48,59 @@ pub struct GeneratedImage {
     pub bytes: Vec<u8>,
 }
 
+/// What a backend drew: the images that came, and why the others didn't
+/// (a backend that draws each image on its own, as Codex does, keeps the
+/// images of a batch when some of its runs fail).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Generated {
+    pub images: Vec<GeneratedImage>,
+    pub failed: Vec<String>,
+}
+
+impl From<Vec<GeneratedImage>> for Generated {
+    fn from(images: Vec<GeneratedImage>) -> Self {
+        Self { images, failed: Vec::new() }
+    }
+}
+
+impl Generated {
+    /// The images of runs that each drew one: an error only if none did
+    /// (each different message once), else the images and the failures.
+    pub fn gather(results: Vec<anyhow::Result<GeneratedImage>>) -> anyhow::Result<Self> {
+        let mut generated = Self::default();
+        for result in results {
+            match result {
+                Ok(image) => generated.images.push(image),
+                Err(err) => generated.failed.push(format!("{err:#}")),
+            }
+        }
+        if generated.images.is_empty() && !generated.failed.is_empty() {
+            let mut messages: Vec<String> = Vec::new();
+            for message in generated.failed {
+                if !messages.contains(&message) {
+                    messages.push(message);
+                }
+            }
+            anyhow::bail!("{}", messages.join("; "));
+        }
+        Ok(generated)
+    }
+
+    /// "1 of 4 images failed: …", if any did.
+    pub fn failures(&self) -> Option<String> {
+        let first = self.failed.first()?;
+        let total = self.images.len() + self.failed.len();
+        Some(format!("{} of {total} images failed: {first}", self.failed.len()))
+    }
+}
+
 pub trait ArtBackend: Send + Sync + 'static {
     /// Shown in the card sidebar ("OpenAI gpt-image-1").
     fn name(&self) -> &str;
 
     /// Draws `request.n` images. Runs off the main thread; dropping the
     /// future cancels it.
-    fn generate(&self, request: ArtRequest) -> BoxFuture<'static, anyhow::Result<Vec<GeneratedImage>>>;
+    fn generate(&self, request: ArtRequest) -> BoxFuture<'static, anyhow::Result<Generated>>;
 
     /// Whether it shows the model a style's reference images; the others
     /// draw from the prompt alone.
@@ -146,5 +192,22 @@ mod tests {
         assert_eq!(size_for(632. / 400., 1216), (1216, 768));
         assert_eq!(size_for(0.75, 1024), (768, 1024));
         assert_eq!(size_for(1., 512), (512, 512));
+    }
+
+    #[test]
+    fn keeps_the_images_of_a_partly_failed_batch() {
+        let image = || Ok(GeneratedImage { bytes: vec![1] });
+        let late = || Err(anyhow::anyhow!("Codex: codex took longer than 300 s and was stopped"));
+        let generated = Generated::gather(vec![image(), late(), image(), image()]).unwrap();
+        assert_eq!(generated.images.len(), 3);
+        assert_eq!(
+            generated.failures().as_deref(),
+            Some("1 of 4 images failed: Codex: codex took longer than 300 s and was stopped")
+        );
+        assert_eq!(Generated::gather(vec![image()]).unwrap().failures(), None);
+        let err = Generated::gather(vec![late(), late()]).unwrap_err();
+        assert_eq!(err.to_string(), "Codex: codex took longer than 300 s and was stopped");
+        let mixed = Generated::gather(vec![late(), Err(anyhow::anyhow!("Codex: usage limit"))]).unwrap_err();
+        assert_eq!(mixed.to_string(), "Codex: codex took longer than 300 s and was stopped; Codex: usage limit");
     }
 }

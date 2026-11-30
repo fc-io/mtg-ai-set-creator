@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use futures::FutureExt as _;
 use futures::future::BoxFuture;
 
-use super::{ArtBackend, ArtRequest, GeneratedImage};
+use super::{ArtBackend, ArtRequest, Generated, GeneratedImage};
 
 pub struct PlaceholderBackend;
 
@@ -24,7 +24,7 @@ impl ArtBackend for PlaceholderBackend {
         1
     }
 
-    fn generate(&self, request: ArtRequest) -> BoxFuture<'static, anyhow::Result<Vec<GeneratedImage>>> {
+    fn generate(&self, request: ArtRequest) -> BoxFuture<'static, anyhow::Result<Generated>> {
         async move {
             // A moment's wait, so the pending tiles show as they would.
             futures_timer(std::time::Duration::from_millis(600)).await;
@@ -40,7 +40,8 @@ impl ArtBackend for PlaceholderBackend {
                     image.write_to(&mut Cursor::new(&mut bytes), image::ImageFormat::Png)?;
                     Ok(GeneratedImage { bytes })
                 })
-                .collect()
+                .collect::<anyhow::Result<Vec<_>>>()
+                .map(Generated::from)
         }
         .boxed()
     }
