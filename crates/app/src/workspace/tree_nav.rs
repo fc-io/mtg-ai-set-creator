@@ -6,6 +6,9 @@
 //! tree, `⌘⌫` moves it to the archive as the row's menu does, and `Esc`
 //! goes back to the tab. The tree takes the keys once clicked or after
 //! `⌃0` (View: Focus Project Panel). [`step`] is the state machine.
+//!
+//! The tree also follows the active tab, as VS Code's Auto Reveal:
+//! [`Workspace::reveal_active_tab`].
 
 use std::path::{Path, PathBuf};
 
@@ -106,6 +109,71 @@ impl Workspace {
         (rows, !filtering)
     }
 
+    /// The active tab's row: its file, `set.toml` for the overview, Cards'
+    /// and Issues' own rows; `None` for no tab or one without a row (the
+    /// pages kept under `.mtg/`: Settings, History, Keywords, …).
+    pub(super) fn active_tree_path(&self, cx: &App) -> Option<PathBuf> {
+        let root = self.root(cx);
+        let path = match self.active_item()? {
+            TabItem::Overview(_) => return Some(root.join(files::SET_FILE)),
+            tab => tab.path(cx),
+        };
+        if super::set_views::Virtual::of(&root, path).is_some() {
+            return Some(path.to_path_buf());
+        }
+        // What [`crate::project::entries`] leaves out has no row.
+        let rel = path.strip_prefix(&root).ok().filter(|rel| !rel.as_os_str().is_empty())?;
+        let listed = rel.components().all(|part| {
+            let name = part.as_os_str().to_string_lossy();
+            !name.starts_with('.') && name != "target"
+        });
+        listed.then(|| path.to_path_buf())
+    }
+
+    /// Auto Reveal: once the active tab changes (however it was shown:
+    /// opened, switched to, its pane focused, restored, renamed), opens
+    /// the folders its row is in (kept, as opening one by hand is),
+    /// selects the row and scrolls to it. Run as the workspace draws, so
+    /// it costs a comparison until the tab changes. It never moves the
+    /// tree under the keys: while the tree has them it waits until they
+    /// leave, unless the tab is the row they're on. A tab without a row
+    /// leaves the selection alone; a row the filter hides gets its folders
+    /// opened but isn't selected or scrolled to.
+    pub(super) fn reveal_active_tab(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let active = self.active_tree_path(cx);
+        if active == self.revealed {
+            return;
+        }
+        let Some(path) = active else {
+            self.revealed = None;
+            return;
+        };
+        if self.tree_focus.is_focused(window) && self.tree_selected.as_ref() != Some(&path) {
+            return;
+        }
+        let root = self.root(cx);
+        if super::set_views::Virtual::of(&root, &path).is_none() {
+            let mut opened = false;
+            for folder in path.ancestors().skip(1).take_while(|folder| *folder != root && folder.starts_with(&root)) {
+                opened |= self.expanded.insert(folder.to_path_buf());
+            }
+            if opened {
+                self.save_session(cx);
+                self.refresh_tree_rows(cx);
+            }
+        }
+        // A file the tree hasn't listed yet: tried again as the next frame draws.
+        if !self.entries.iter().any(|entry| entry.path == path) {
+            return;
+        }
+        self.revealed = Some(path.clone());
+        let (rows, _) = self.nav_rows(cx);
+        if let Some(ix) = rows.iter().position(|row| row.path == path) {
+            self.tree_scroll.scroll_to_item(ix);
+            self.tree_selected = Some(path);
+        }
+    }
+
     /// Selects `path`'s row and scrolls it into view.
     pub(super) fn select_tree_row(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         let (rows, _) = self.nav_rows(cx);
@@ -133,7 +201,7 @@ impl Workspace {
 
     /// `Enter` (`keep_focus` false) and `Space`: opens the selected file,
     /// or opens or closes the selected folder.
-    fn open_selected_row(&mut self, keep_focus: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_selected_row(&mut self, keep_focus: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(row) = self.selected_row(cx) else {
             self.move_in_tree(Move::First, cx);
             return;
@@ -187,10 +255,7 @@ impl Workspace {
         self.left_open = true;
         self.tree_focus.focus(window, cx);
         if self.selected_row(cx).is_none() {
-            let active = self.active_item().map(|tab| match tab {
-                TabItem::Overview(_) => self.root(cx).join(files::SET_FILE),
-                tab => tab.path(cx).to_path_buf(),
-            });
+            let active = self.active_tree_path(cx);
             let (rows, _) = self.nav_rows(cx);
             match active.filter(|path| rows.iter().any(|row| row.path == *path)) {
                 Some(path) => self.select_tree_row(path, cx),

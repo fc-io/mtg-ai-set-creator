@@ -514,3 +514,83 @@ fn renaming_a_keyword_renames_it_on_cards_in_one_history_step(cx: &mut TestAppCo
     assert!(std::fs::read_to_string(&swarm).unwrap().contains("name = \"Horde\""));
     assert_eq!(last_commit(cx).0, "Rename keyword Swarm to Horde on 1 card");
 }
+
+/// The tree after a frame is drawn: its selected row and open folders.
+fn tree(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> (Option<PathBuf>, Vec<PathBuf>) {
+    cx.update(|window, cx| window.render_frame(cx));
+    workspace.read_with(cx, |this, _| (this.tree_selected.clone(), this.expanded.iter().cloned().collect()))
+}
+
+#[gpui_kit::test]
+fn showing_a_card_opens_its_folders_and_selects_its_row(cx: &mut TestAppContext) {
+    let (workspace, cx, _dir) = workspace(&["Alpha"], cx);
+    let root = workspace.read_with(cx, |this, cx| this.root(cx));
+    let deep = root.join("card/white/rares/Deep.toml");
+    std::fs::create_dir_all(deep.parent().unwrap()).unwrap();
+    std::fs::write(&deep, "name = \"Deep\"\ntype_line = \"Creature\"\n").unwrap();
+    workspace.update_in(cx, |this, _, cx| this.refresh_entries_from(cx));
+    assert_eq!(tree(&workspace, cx).0, Some(root.join("set.toml")), "the overview's row");
+
+    workspace.update_in(cx, |this, window, cx| this.open_path(deep.clone(), window, cx));
+    cx.run_until_parked();
+    let (selected, expanded) = tree(&workspace, cx);
+    assert_eq!(selected, Some(deep.clone()));
+    for folder in ["card", "card/white", "card/white/rares"] {
+        assert!(expanded.contains(&root.join(folder)), "{folder} opened");
+    }
+    let saved = Session::load(&root).expanded.unwrap();
+    assert!(saved.contains(&"card/white/rares".to_string()), "kept as an open by hand is: {saved:?}");
+    workspace.read_with(cx, |this, _| assert!(this.entries.iter().any(|entry| entry.path == deep)));
+
+    // Closed by hand, the folder stays closed while the tab stays shown.
+    workspace.update_in(cx, |this, _, cx| this.toggle_expanded(root.join("card/white"), cx));
+    assert!(!tree(&workspace, cx).1.contains(&root.join("card/white")));
+
+    // Back to the overview tab, and to the card's: open again.
+    workspace.update_in(cx, |this, window, cx| this.activate(0, window, cx));
+    assert_eq!(tree(&workspace, cx).0, Some(root.join("set.toml")));
+    workspace.update_in(cx, |this, window, cx| this.activate(1, window, cx));
+    let (selected, expanded) = tree(&workspace, cx);
+    assert_eq!(selected, Some(deep));
+    assert!(expanded.contains(&root.join("card/white")));
+}
+
+#[gpui_kit::test]
+fn cards_and_issues_select_their_rows_and_settings_leaves_the_tree(cx: &mut TestAppContext) {
+    let (workspace, cx, _dir) = workspace(&["Alpha"], cx);
+    let root = workspace.read_with(cx, |this, cx| this.root(cx));
+    workspace.update_in(cx, |this, window, cx| this.open_issues(window, cx));
+    assert_eq!(tree(&workspace, cx).0, Some(root.join(crate::issues_view::TAB_FILE)));
+    workspace.update_in(cx, |this, window, cx| this.open_cards(crate::set_overview::CardsFocus::Filter, window, cx));
+    let (selected, expanded) = tree(&workspace, cx);
+    assert_eq!(selected, Some(root.join(crate::cards_view::TAB_FILE)));
+    assert!(!expanded.contains(&root.join(".mtg")), "no hidden folder opened");
+
+    workspace.update_in(cx, |this, window, cx| this.open_settings(window, cx));
+    let (selected, expanded) = tree(&workspace, cx);
+    assert_eq!(selected, Some(root.join(crate::cards_view::TAB_FILE)), "no row: the selection stays");
+    assert!(!expanded.contains(&root.join(".mtg")));
+}
+
+#[gpui_kit::test]
+fn the_tree_with_the_keys_isnt_moved_until_they_leave(cx: &mut TestAppContext) {
+    let (workspace, cx, _dir) = workspace(&["Alpha", "Beta"], cx);
+    let (alpha, beta) = (card(&workspace, "Alpha", cx), card(&workspace, "Beta", cx));
+    workspace.update_in(cx, |this, window, cx| {
+        this.tree_focus.focus(window, cx);
+        this.tree_selected = Some(alpha.clone());
+        this.open_in_new_tab(beta.clone(), window, cx);
+        this.activate(1, window, cx);
+        this.tree_focus.focus(window, cx);
+    });
+    assert_eq!(tree(&workspace, cx).0, Some(alpha.clone()), "the keys' row stays");
+    workspace.update_in(cx, |this, window, cx| this.focus_active_tab(window, cx));
+    assert_eq!(tree(&workspace, cx).0, Some(beta));
+    // Space on a row: the tab is the keys' row, which stays.
+    workspace.update_in(cx, |this, window, cx| {
+        this.tree_focus.focus(window, cx);
+        this.tree_selected = Some(alpha.clone());
+        this.open_selected_row(true, window, cx);
+    });
+    assert_eq!(tree(&workspace, cx).0, Some(alpha));
+}

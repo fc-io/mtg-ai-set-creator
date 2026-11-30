@@ -356,6 +356,7 @@ impl Workspace {
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
+        self.reveal_active_tab(window, cx);
         let root = div().id("workspace");
         let root =
             self.window_actions(self.sample_actions(self.github_actions(self.pane_actions(root, cx), cx), cx), cx);

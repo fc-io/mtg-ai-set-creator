@@ -291,6 +291,8 @@ pub struct Workspace {
     /// The file tree's selected row ([`tree_nav`]), which the keys move;
     /// not the active tab's.
     tree_selected: Option<PathBuf>,
+    /// The active tab's row the tree last showed ([`Self::reveal_active_tab`]).
+    revealed: Option<PathBuf>,
     /// The file tree's rows' focus (they take the keys) and scroll.
     tree_focus: FocusHandle,
     tree_scroll: ScrollHandle,
@@ -415,6 +417,7 @@ impl Workspace {
             expanded: HashSet::new(),
             entries: Vec::new(),
             tree_selected: None,
+            revealed: None,
             tree_focus: cx.focus_handle(),
             tree_scroll: ScrollHandle::new(),
             filter,
@@ -494,6 +497,7 @@ impl Workspace {
         self.refresh_art_style_choices(cx);
         self.expanded = session::expanded_folders(&root);
         self.tree_selected = None;
+        self.revealed = None;
         self.refresh_entries_from(cx);
         self.load_filters(&root, cx);
         self.open_history(&root, cx);

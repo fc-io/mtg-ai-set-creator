@@ -292,10 +292,7 @@ impl Workspace {
         let lore_dir = card::folders::lore_dir(&root);
         let keywords_dir = card::folders::keywords_dir(&root);
         // The overview shows as `set.toml` in the tree.
-        let active_path = self.active_item().map(|tab| match tab {
-            TabItem::Overview(_) => set_file.clone(),
-            tab => tab.path(cx).to_path_buf(),
-        });
+        let active_path = self.active_tree_path(cx);
         let query = self.filter_query(cx);
         let filtering = query.is_some();
         let (entries, matches) = self.visible_entries(query.as_ref(), cx);

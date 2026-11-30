@@ -193,6 +193,21 @@ Folders open and close with a click and stay as they were per set
 (`expanded` in `<set>/.mtg/session.toml`, `workspace/session.rs`); a set
 opened for the first time shows only `card/` open.
 
+The tree follows the active tab (`Workspace::reveal_active_tab` in
+`workspace/tree_nav.rs`): whenever a different tab is shown, however
+(opened from the palette, Issues, Cards or a link, a tab or pane switch,
+the session restored, a renamed file), the folders its row is in open
+(kept as if opened by hand), the row becomes the keys' selection and
+scrolls into view. It runs as the workspace draws, comparing the tab's
+row with the one it showed last, so it costs nothing until the tab
+changes. The overview's row is `set.toml`; Cards overview and Issues
+have their own; tabs with no row (Settings, History, Keywords, Art
+styles, the archive, …) leave the selection as it is. While the tree has
+the keys it waits until they leave it, unless the tab is the row they're
+on (`↵`/`Space`), so it never moves rows under them. A row the Search box
+or the card filter hides gets its folders opened but isn't selected. A
+folder closed by hand stays closed until another tab is shown.
+
 The Search box at the top filters the whole tree: every file
 in every folder (`card art/`, `card/`, `template/` and its subfolders,
 `export/`, `set.toml`, …) by its name, card files also by the card's name,

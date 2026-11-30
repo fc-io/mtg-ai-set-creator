@@ -76,7 +76,11 @@ every subcommand in [cli.md](cli.md).
   keyboard too, as Zed's project panel: `⌃0` or a click, then `↑`/`↓`,
   `→`/`←`, `↵`, `Space`, `⌘⌫` to archive and `Esc`
   ([shortcuts.md](shortcuts.md#file-tree)). A set opens with only `card/`
-  open; each set keeps which folders are open.
+  open; each set keeps which folders are open. The tree follows the tab
+  shown, as VS Code's Auto Reveal: the card, `set.toml` (the set page),
+  Cards overview or Issues is highlighted and selected, the folders it's
+  in open and the tree scrolls to it
+  ([development.md](development.md#the-file-tree)).
 - Cards live in `card/`, their art in `card art/`. Sets made with the older
   `cards/` and `art/` keep working as they are; **Set: Rename Folders to
   card/ and card art/** (command palette) moves one over
