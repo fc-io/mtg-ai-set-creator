@@ -5,6 +5,8 @@
 
 mod ai_prompts;
 mod archive;
+#[cfg(test)]
+mod archive_tests;
 mod art_batch;
 #[cfg(test)]
 mod art_batch_tests;
