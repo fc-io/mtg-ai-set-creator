@@ -149,7 +149,7 @@ fn review_items_summarise_each_action_and_chain_their_decisions() {
         lines(1)[0],
         "Size runs for 24: rare-sheet 24, uncommon-sheet 72, common-sheet-a 120, common-sheet-b 120, basic-lands 24"
     );
-    assert!(lines(1).contains(&"rare-sheet: 2 sheets of 20, stopping at 24".to_string()), "{:?}", lines(1));
+    assert!(lines(1).contains(&"rare-sheet: 2 sheets of 22, stopping at 24".to_string()), "{:?}", lines(1));
     assert!(lines(1).contains(&"Collate: 24 boosters, 360 cards, 43 pages".to_string()), "{:?}", lines(1));
     // The sample's runs are sized for 24 already: draft-night isn't made stale.
     assert!(!lines(1).iter().any(|l| l.contains("uses these runs too")), "{:?}", lines(1));

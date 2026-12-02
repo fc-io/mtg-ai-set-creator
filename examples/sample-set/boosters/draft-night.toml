@@ -38,12 +38,12 @@ split_every = 0     # a PDF per this many boosters; 0: one PDF
 [generated]
 recipe = "bdf40b57"
 edited = false
-runs = { rare-sheet = "49902889", uncommon-sheet = "8c0a1b92", common-sheet-a = "40b1bc1a", common-sheet-b = "faa44eda", basic-lands = "49131db2" }
+runs = { rare-sheet = "65a0987e", uncommon-sheet = "8c0a1b92", common-sheet-a = "40b1bc1a", common-sheet-b = "faa44eda", basic-lands = "49131db2" }
 
 [[generated.group]]
 label = "Booster 1"
 cards = [
-  "gisela_the_broken_blade",
+  "tezzeret_the_seeker",
   "sol_ring",
   "serra_angel",
   "destined_lead",
@@ -63,7 +63,7 @@ cards = [
 [[generated.group]]
 label = "Booster 2"
 cards = [
-  "bitterblossom",
+  "shivan_dragon",
   "druid_class",
   "bushi_tenderfoot",
   "counterspell",
@@ -83,7 +83,7 @@ cards = [
 [[generated.group]]
 label = "Booster 3"
 cards = [
-  "history_of_benalia",
+  "student_of_warfare",
   "avalanche_riders",
   "fire_ice",
   "sol_ring",
@@ -123,7 +123,7 @@ cards = [
 [[generated.group]]
 label = "Booster 5"
 cards = [
-  "bruna_the_fading_light",
+  "cephalid_constable",
   "destined_lead",
   "bushi_tenderfoot",
   "avalanche_riders",
@@ -163,7 +163,7 @@ cards = [
 [[generated.group]]
 label = "Booster 7"
 cards = [
-  "bonecrusher_giant",
+  "keiga_the_tide_star",
   "sol_ring",
   "avalanche_riders",
   "fire_ice",
@@ -183,7 +183,7 @@ cards = [
 [[generated.group]]
 label = "Booster 8"
 cards = [
-  "keiga_the_tide_star",
+  "bruna_the_fading_light",
   "serra_angel",
   "turn_burn",
   "bushi_tenderfoot",
@@ -203,7 +203,7 @@ cards = [
 [[generated.group]]
 label = "Booster 9"
 cards = [
-  "bruna_the_fading_light",
+  "bitterblossom",
   "destined_lead",
   "sol_ring",
   "counterspell",
@@ -223,7 +223,7 @@ cards = [
 [[generated.group]]
 label = "Booster 10"
 cards = [
-  "cephalid_constable",
+  "bonecrusher_giant",
   "avalanche_riders",
   "fire_ice",
   "serra_angel",
@@ -263,7 +263,7 @@ cards = [
 [[generated.group]]
 label = "Booster 12"
 cards = [
-  "keiga_the_tide_star",
+  "bruna_the_fading_light",
   "druid_class",
   "counterspell",
   "sol_ring",
@@ -303,7 +303,7 @@ cards = [
 [[generated.group]]
 label = "Booster 14"
 cards = [
-  "cephalid_constable",
+  "student_of_warfare",
   "bushi_tenderfoot",
   "destined_lead",
   "avalanche_riders",
@@ -343,7 +343,7 @@ cards = [
 [[generated.group]]
 label = "Booster 16"
 cards = [
-  "tezzeret_the_seeker",
+  "gisela_the_broken_blade",
   "serra_angel",
   "turn_burn",
   "bushi_tenderfoot",
@@ -383,7 +383,7 @@ cards = [
 [[generated.group]]
 label = "Booster 18"
 cards = [
-  "jace_the_mind_sculptor",
+  "cephalid_constable",
   "druid_class",
   "fire_ice",
   "sol_ring",
@@ -403,7 +403,7 @@ cards = [
 [[generated.group]]
 label = "Booster 19"
 cards = [
-  "bruna_the_fading_light",
+  "niv_mizzet_parun",
   "turn_burn",
   "serra_angel",
   "destined_lead",
@@ -423,7 +423,7 @@ cards = [
 [[generated.group]]
 label = "Booster 20"
 cards = [
-  "niv_mizzet_parun",
+  "history_of_benalia",
   "bushi_tenderfoot",
   "counterspell",
   "druid_class",
@@ -443,7 +443,7 @@ cards = [
 [[generated.group]]
 label = "Booster 21"
 cards = [
-  "bonecrusher_giant",
+  "keiga_the_tide_star",
   "fire_ice",
   "avalanche_riders",
   "turn_burn",
@@ -463,7 +463,7 @@ cards = [
 [[generated.group]]
 label = "Booster 22"
 cards = [
-  "keiga_the_tide_star",
+  "bruna_the_fading_light",
   "sol_ring",
   "serra_angel",
   "destined_lead",
@@ -483,7 +483,7 @@ cards = [
 [[generated.group]]
 label = "Booster 23"
 cards = [
-  "shivan_dragon",
+  "jace_the_mind_sculptor",
   "bushi_tenderfoot",
   "druid_class",
   "counterspell",
@@ -503,7 +503,7 @@ cards = [
 [[generated.group]]
 label = "Booster 24"
 cards = [
-  "cephalid_constable",
+  "bonecrusher_giant",
   "fire_ice",
   "avalanche_riders",
   "turn_burn",

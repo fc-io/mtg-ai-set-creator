@@ -1,0 +1,17 @@
+name = "Student of Warfare"
+mana_cost = "{W}"
+type_line = "Creature — Human Knight"
+rarity = "rare"
+collector_number = "008"
+art_prompt = "A young knight in a white tabard practising sword forms alone in a sunlit stone courtyard, a battered training dummy and racks of wooden blades behind her, determined expression"
+artist = "Codex (AI)"
+rules_text = """
+Level up {W} ({W}: Put a level counter on this. Level up only as a sorcery.)
+LEVEL 2-6
+3/3
+First strike
+LEVEL 7+
+4/4
+Double strike"""
+power = "1"
+toughness = "1"
