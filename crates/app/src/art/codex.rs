@@ -15,9 +15,15 @@
 //! can't touch the set. `codex exec` reports no event for the image; Codex
 //! saves it as `$CODEX_HOME/generated_images/<thread id>/*.png` (1536 ×
 //! 1024 for a landscape prompt), where it is read, cover-cropped to the art
-//! window's shape and the folder removed. A run takes about 30 seconds;
+//! window's shape and the folder removed. A run takes about a minute;
 //! "Generate 4" runs two at a time, keeping the images of those that
-//! work, and one stopped after [`TIMEOUT`] is tried once more. The codex executable and art model
+//! work.
+//!
+//! A long run is throttled, not broken: the ChatGPT account's image
+//! allowance gives about 5 images per 10 minutes, and once it is spent a
+//! run gets no error, it waits until the window opens again (up to about
+//! 10 minutes). So only a run that goes past [`TIMEOUT`] (20 minutes, a
+//! dead process) is stopped, and tried once more. The codex executable and art model
 //! settings pick the executable and the model that calls the tool
 //! (`MTG_CODEX_BIN`, `MTG_CODEX_ART_MODEL`; [`crate::settings`]); the
 //! reasoning effort is the user's Codex config's, as it was.
@@ -40,8 +46,9 @@ use super::gate::ArtGate;
 use super::{ArtBackend, ArtRequest, Generated, GeneratedImage, process};
 use crate::agent::codex_cli::{configured_mcp_servers, find_codex, isolation_args, known_features};
 
-/// How long one image may take before its run is stopped.
-const TIMEOUT: Duration = Duration::from_secs(300);
+/// How long one image may take before its run is stopped: far past the
+/// longest wait for the image allowance, so only a dead run is stopped.
+const TIMEOUT: Duration = Duration::from_secs(20 * 60);
 /// The saved image's least height: twice the M15 art window (468 px at 1×).
 const MIN_HEIGHT: u32 = 936;
 
@@ -236,9 +243,10 @@ pub fn cover_fit(bytes: &[u8], aspect: f32) -> anyhow::Result<Vec<u8>> {
     Ok(png)
 }
 
-/// One image, with a second run if the first took too long: a run that
-/// hangs upstream once usually takes half a minute the next time. Each
-/// run waits at `gate` while the agent answers.
+/// One image, with a second run if the first went past [`TIMEOUT`]: a run
+/// that hangs upstream once usually takes a minute the next time. A run
+/// that is only slow (waiting for the image allowance) is never stopped.
+/// Each run waits at `gate` while the agent answers.
 async fn generate_one(
     bin: PathBuf,
     model: Option<String>,

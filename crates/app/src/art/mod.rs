@@ -259,17 +259,17 @@ mod tests {
     #[test]
     fn keeps_the_images_of_a_partly_failed_batch() {
         let image = || Ok(GeneratedImage { bytes: vec![1] });
-        let late = || Err(anyhow::anyhow!("Codex: codex took longer than 300 s and was stopped"));
+        let late = || Err(anyhow::anyhow!("Codex: codex took longer than 20 min and was stopped"));
         let generated = Generated::gather(vec![image(), late(), image(), image()]).unwrap();
         assert_eq!(generated.images.len(), 3);
         assert_eq!(
             generated.failures().as_deref(),
-            Some("1 of 4 images failed: Codex: codex took longer than 300 s and was stopped")
+            Some("1 of 4 images failed: Codex: codex took longer than 20 min and was stopped")
         );
         assert_eq!(Generated::gather(vec![image()]).unwrap().failures(), None);
         let err = Generated::gather(vec![late(), late()]).unwrap_err();
-        assert_eq!(err.to_string(), "Codex: codex took longer than 300 s and was stopped");
+        assert_eq!(err.to_string(), "Codex: codex took longer than 20 min and was stopped");
         let mixed = Generated::gather(vec![late(), Err(anyhow::anyhow!("Codex: usage limit"))]).unwrap_err();
-        assert_eq!(mixed.to_string(), "Codex: codex took longer than 300 s and was stopped; Codex: usage limit");
+        assert_eq!(mixed.to_string(), "Codex: codex took longer than 20 min and was stopped; Codex: usage limit");
     }
 }

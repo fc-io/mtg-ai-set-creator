@@ -266,11 +266,22 @@ centre (cover fit: 1536 × 1024 becomes 1383 × 1024 for M15), scales it up
 only if it is under 936 px tall (twice the 468 px window), and returns a
 PNG.
 
-An image takes 20 to 30 seconds. "Generate 4" runs two Codex processes at a
-time (the "images at once" setting; two images took 26 s together in testing). A run is killed after 5
-minutes, and when the job is cancelled. A run killed for taking too long
-(one that hangs upstream) is tried once more; the job's error then says
-"(tried twice)". Other failures aren't retried. One failed run doesn't
+An image takes about a minute (50 to 60 s when nothing holds it back).
+"Generate 4" runs two Codex processes at a time (the "images at once"
+setting).
+
+The ChatGPT account's image allowance is about 5 images per 10 minutes.
+When it is spent, Codex returns no error: the run just waits until the
+window opens again. The arrival times of every image drawn on one day
+showed it plainly: about 5 images, then nothing for about 8 minutes, then
+5 more, the same at 6 at once, at 2 at once and from the app. So a long
+run is throttled, not broken. A run is stopped only after 20 minutes (a
+dead process) or when its job is cancelled; one stopped after 20 minutes
+is tried once more, and the job's error then says "Codex: … took longer
+than 20 min and was stopped (tried twice)". (A 5-minute limit with one
+retry used to turn the wait into failures: at 6 at once, every window
+edge left 6 runs waiting and several were stopped twice, 12 done and 12
+failed in 35 minutes.) Other failures aren't retried. One failed run doesn't
 stop the others: the images that came are kept. The backend removes a
 run's `generated_images/<thread id>` folder whether it made an image,
 failed or was stopped (it learns the thread id from `thread.started`;
@@ -286,7 +297,7 @@ same ChatGPT account, and art runs going at the same time slow an answer
 down a lot (a one-line edit took over six minutes with four runs going,
 15 seconds without). Runs already going finish; each next run (a retry
 too) waits for its turn and starts once no chat waits for an answer; the
-wait doesn't count against its 5 minutes, and cancelling the job ends it.
+wait doesn't count against its 20 minutes, and cancelling the job ends it.
 The agent panel's status says what art does meanwhile ("Thinking… 0:42 ·
 art is generating (3 images)"; [agent.md](agent.md#art-waits-for-the-agent)).
 When Codex makes no image (a refusal, a usage limit), the job fails with

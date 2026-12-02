@@ -33,7 +33,10 @@ pub struct TimedOut {
 
 impl std::fmt::Display for TimedOut {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{} took longer than {} s and was stopped", self.program, self.timeout.as_secs())
+        let seconds = self.timeout.as_secs();
+        let limit =
+            if seconds >= 120 && seconds % 60 == 0 { format!("{} min", seconds / 60) } else { format!("{seconds} s") };
+        write!(f, "{} took longer than {limit} and was stopped", self.program)
     }
 }
 
@@ -258,6 +261,14 @@ mod tests {
         assert!(started.elapsed() < Duration::from_secs(5));
         let timed_out = err.downcast_ref::<TimedOut>().expect("a TimedOut");
         assert_eq!(timed_out.out, b"started\n", "what it wrote before it was stopped");
+    }
+
+    #[test]
+    fn says_a_long_limit_in_minutes() {
+        let stopped =
+            |seconds| TimedOut { program: "codex".into(), timeout: Duration::from_secs(seconds), out: Vec::new() };
+        assert_eq!(stopped(1200).to_string(), "codex took longer than 20 min and was stopped");
+        assert_eq!(stopped(90).to_string(), "codex took longer than 90 s and was stopped");
     }
 
     #[test]
