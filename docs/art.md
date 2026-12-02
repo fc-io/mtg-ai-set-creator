@@ -305,8 +305,14 @@ each, `N` at a time (the "images at once" setting, else 2; nothing waits
 for an agent here), printing each result
 as it comes; each image becomes its card's art, as in the app. Cards with
 no `art_prompt` are drawn from their name, type line and flavor text (the
-CLI has no agent). It exits with 1 if any card got no art. Two Codex
+CLI has no agent). It exits with 1 if any card got no art, printing the
+command that draws just those again (`--only <card files>`). Two Codex
 images at once took 46 s in testing.
+
+`generate-art <set-dir> --all --style <id> [--use] [--filtered]` is Draw
+All Art in a Style… without a window: every card face in the style, the
+card filter's with `--filtered`, each image a new version or, with
+`--use`, the card's art ([cli.md](cli.md#generate-art)).
 
 ### API keys
 

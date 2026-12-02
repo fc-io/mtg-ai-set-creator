@@ -110,6 +110,7 @@ pub use settings::OpenSettings;
 pub use setup::{SetUpAi, SetUpGitHub};
 pub use switcher::{OpenRecentSet, SwitchSet, register_window};
 pub use timeline::OpenHistory;
+pub use tree_filter::hidden_card_files;
 pub use tree_nav::FocusProjectPanel;
 pub use window_menu::{
     BringAllToFront, MinimizeWindow, OpenDocs, OpenShortcutsDoc, ShowAbout, SignOutOfGitHub, ZoomWindow,

@@ -159,14 +159,11 @@ impl Workspace {
     }
 
     /// A style batch's cards: every card face that wants art and the card
-    /// filter shows, and how many it hides.
+    /// filter shows, and how many it hides ([`batch::style_batch_faces`],
+    /// as `generate-art --all --filtered` picks them).
     fn style_batch_cards(&self, cx: &App) -> (Vec<MissingArt>, usize) {
         let hidden = self.search.hidden_cards(self.filters.read(cx).filter());
-        let all = art_missing::all_art_faces(&self.root(cx));
-        let total = all.len();
-        let missing: Vec<MissingArt> = all.into_iter().filter(|item| !hidden.contains(&item.path)).collect();
-        let filtered_out = total - missing.len();
-        (missing, filtered_out)
+        batch::style_batch_faces(art_missing::all_art_faces(&self.root(cx)), &hidden)
     }
 
     /// The confirmation's Clear filter: clears the card filter (as the

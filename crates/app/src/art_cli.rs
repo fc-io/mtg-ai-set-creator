@@ -8,23 +8,38 @@
 //!   in that art style for this run, `docs/art-styles.md`);
 //! - `generate-art <set-dir> --missing [--dry-run] [--parallel N]`: one
 //!   image for every card without art (`card::art_missing`), `N` at a time
-//!   ([`crate::art::batch`]); each new image becomes its card's art.
+//!   ([`crate::art::batch`]); each new image becomes its card's art;
+//! - `generate-art <set-dir> --all --style <id> [--use] [--filtered]`: the
+//!   app's "Draw All Art in a Style…", one image of every card face that
+//!   wants art of its own, with art or without
+//!   ([`card::art_missing::all_art_faces`]), in the style; `--filtered`
+//!   keeps the cards the set's card filter shows (`[filter]` in
+//!   `.mtg/session.toml`), as the app's dialog does
+//!   ([`batch::style_batch_faces`]). Each image is a new version only, or
+//!   with `--use` the card's art too, as "Use the new art right away"
+//!   makes it ([`batch::Adopt`]).
+//!
+//! Both batches take `--only <card files>` (comma-separated) and, when
+//! cards fail, end with the command that draws just those again.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 
-use card::{Card, art_missing, art_versions, project};
+use card::art_missing::{self, MissingArt};
+use card::{Card, art_versions, project};
 
-use crate::art::batch::{self, Batch, BatchItem, Status};
+use crate::art::batch::{self, Adopt, Batch, BatchItem, Status};
 use crate::art::{ArtBackend, write_art};
 
-pub const USAGE: &str = "generate-art <set-dir> <card.toml> [n] [--face N] [--style ID] | generate-art <set-dir> --missing [--dry-run] [--parallel N]";
+pub const USAGE: &str = "generate-art <set-dir> <card.toml> [n] [--face N] [--style ID] | generate-art <set-dir> --missing [--dry-run] [--parallel N] [--only FILES] | generate-art <set-dir> --all --style ID [--use] [--filtered] [--only FILES] [--parallel N] [--dry-run]";
 
 /// Runs the subcommand with the arguments after `generate-art`, and exits
 /// on failure.
 pub fn run(args: &[String]) {
-    let result = if args.iter().any(|arg| arg == "--missing") { run_missing(args) } else { try_run(args) };
+    let batch = args.iter().any(|arg| arg == "--missing" || arg == "--all");
+    let result = if batch { run_batch(args) } else { try_run(args) };
     if let Err(err) = result {
         eprintln!("generate-art: {err:#}");
         std::process::exit(1);
@@ -68,7 +83,7 @@ fn try_run(args: &[String]) -> anyhow::Result<()> {
     let set = project::load_set(&root)?;
     let backend = crate::art::choose_backend();
     if let Some(id) = &style {
-        anyhow::ensure!(card::art_styles::find(&root, id).is_some(), "no art style {id} in the set or built in");
+        check_style(&root, id)?;
     }
     let request = crate::art::prompt::request_in(&card, &set, &root, style.as_deref(), n);
     let style = crate::art::prompt::resolve(&root, &card, &set, style.as_deref());
@@ -98,56 +113,211 @@ fn try_run(args: &[String]) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// `--missing`: art for every card without any.
-fn run_missing(args: &[String]) -> anyhow::Result<()> {
-    let mut root = None;
-    let mut dry_run = false;
-    let mut parallel = batch::parallel_from_settings();
-    let mut args = args.iter();
-    while let Some(arg) = args.next() {
-        match arg.as_str() {
-            "--missing" => {}
-            "--dry-run" => dry_run = true,
-            "--parallel" => {
-                parallel = args
-                    .next()
-                    .and_then(|n| n.parse().ok())
-                    .filter(|n| (1..=batch::MAX_PARALLEL).contains(n))
-                    .ok_or_else(|| anyhow::anyhow!("--parallel is 1 to {}", batch::MAX_PARALLEL))?;
+/// An error unless the set has (or the app builds in) the art style `id`,
+/// naming the styles it has.
+fn check_style(root: &Path, id: &str) -> anyhow::Result<()> {
+    if card::art_styles::find(root, id).is_some() {
+        return Ok(());
+    }
+    let ids: Vec<String> = card::art_styles::list(root).into_iter().map(|entry| entry.id).collect();
+    anyhow::bail!("no art style {id} in the set or built in; the styles are {}", ids.join(", "))
+}
+
+/// What `--missing` or `--all` was asked.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct BatchArgs {
+    root: PathBuf,
+    /// `--all --style ID`: every card face, in this style; `None` for
+    /// `--missing`.
+    style: Option<String>,
+    /// `--use`: each image becomes its card's art, shown and printed.
+    use_now: bool,
+    /// `--filtered`: only the cards the set's card filter shows.
+    filtered: bool,
+    /// `--only a.toml,b.toml`: only these card files.
+    only: Vec<String>,
+    dry_run: bool,
+    parallel: usize,
+}
+
+impl BatchArgs {
+    fn parse(args: &[String]) -> anyhow::Result<BatchArgs> {
+        let usage = || anyhow::anyhow!("usage: mtg-ai-set-creator {USAGE}");
+        let (mut root, mut all, mut missing) = (None, false, false);
+        let mut parsed = BatchArgs {
+            root: PathBuf::new(),
+            style: None,
+            use_now: false,
+            filtered: false,
+            only: Vec::new(),
+            dry_run: false,
+            parallel: batch::parallel_from_settings(),
+        };
+        let mut args = args.iter();
+        while let Some(arg) = args.next() {
+            match arg.as_str() {
+                "--missing" => missing = true,
+                "--all" => all = true,
+                "--dry-run" => parsed.dry_run = true,
+                "--use" => parsed.use_now = true,
+                "--filtered" => parsed.filtered = true,
+                "--style" => {
+                    let id = args.next().filter(|id| !id.starts_with("--"));
+                    parsed.style = Some(id.cloned().ok_or_else(|| anyhow::anyhow!("--style takes a style id"))?);
+                }
+                "--only" => {
+                    let files =
+                        args.next().ok_or_else(|| anyhow::anyhow!("--only takes card files, comma-separated"))?;
+                    parsed.only.extend(files.split(',').map(str::trim).filter(|f| !f.is_empty()).map(String::from));
+                }
+                "--parallel" => {
+                    parsed.parallel = args
+                        .next()
+                        .and_then(|n| n.parse().ok())
+                        .filter(|n| (1..=batch::MAX_PARALLEL).contains(n))
+                        .ok_or_else(|| anyhow::anyhow!("--parallel is 1 to {}", batch::MAX_PARALLEL))?;
+                }
+                other if root.is_none() && !other.starts_with("--") => root = Some(PathBuf::from(other)),
+                _ => return Err(usage()),
             }
-            other if root.is_none() && !other.starts_with("--") => root = Some(PathBuf::from(other)),
-            _ => anyhow::bail!("usage: mtg-ai-set-creator {USAGE}"),
+        }
+        parsed.root = root.ok_or_else(usage)?;
+        anyhow::ensure!(!(all && missing), "--missing and --all are two batches: pick one");
+        if all {
+            anyhow::ensure!(parsed.style.is_some(), "--all takes --style ID, the art style to draw in");
+        } else {
+            anyhow::ensure!(
+                parsed.style.is_none() && !parsed.use_now && !parsed.filtered,
+                "--style, --use and --filtered go with --all (--missing draws in each card's style and uses each image)"
+            );
+        }
+        Ok(parsed)
+    }
+}
+
+/// The cards a batch draws, and for `--all` what the card filter did.
+struct Selection {
+    items: Vec<MissingArt>,
+    /// "filter applied: 50 of 386 cards"; none for `--missing`.
+    filter: Option<String>,
+}
+
+fn plural(n: usize) -> &'static str {
+    if n == 1 { "" } else { "s" }
+}
+
+/// `--missing`: the card faces without art; `--all`: every card face that
+/// wants art, those the set's card filter shows with `--filtered`; then
+/// those `--only` names.
+fn select(args: &BatchArgs) -> anyhow::Result<Selection> {
+    let root = &args.root;
+    let (items, filter) = if args.style.is_none() {
+        (art_missing::cards_without_art(root), None)
+    } else {
+        let all = art_missing::all_art_faces(root);
+        let total = all.len();
+        let saved = crate::workspace::load_card_filter(root);
+        let active = !saved.active_groups().is_empty();
+        let hidden = if active { crate::workspace::hidden_card_files(root, &saved) } else { HashSet::new() };
+        let (shown, _) = batch::style_batch_faces(all.clone(), &hidden);
+        let note = match (args.filtered, active) {
+            (true, true) => format!("filter applied: {} of {total} card{}", shown.len(), plural(total)),
+            (true, false) => format!("the set has no filter: all {total} card{}", plural(total)),
+            (false, true) => {
+                format!("filter not applied: all {total} card{} (--filtered: {})", plural(total), shown.len())
+            }
+            (false, false) => format!("no filter: all {total} card{}", plural(total)),
+        };
+        (if args.filtered { shown } else { all }, Some(note))
+    };
+    Ok(Selection { items: keep_only(root, items, &args.only)?, filter })
+}
+
+/// Of `items`, those of the card files `only` names (relative to the set
+/// as the batch prints them, absolute, or a file name); all of them when
+/// it names none. A name that matches none is an error.
+fn keep_only(root: &Path, items: Vec<MissingArt>, only: &[String]) -> anyhow::Result<Vec<MissingArt>> {
+    if only.is_empty() {
+        return Ok(items);
+    }
+    let named = |item: &MissingArt, name: &str| {
+        let name = Path::new(name);
+        item.path == root.join(name) || item.path == name || item.path.file_name() == Some(name.as_os_str())
+    };
+    if let Some(name) = only.iter().find(|name| !items.iter().any(|item| named(item, name))) {
+        anyhow::bail!("--only: {name} isn't one of the cards to draw (a card file, as `card/x.toml`)");
+    }
+    Ok(items.into_iter().filter(|item| only.iter().any(|name| named(item, name))).collect())
+}
+
+/// The line before a batch draws: the cards, the backend, how many at
+/// once and the estimate; for `--all` the style, whether the cards use
+/// their images and what the filter did.
+fn header(args: &BatchArgs, selection: &Selection, backend: &dyn ArtBackend) -> String {
+    let n = selection.items.len();
+    let estimate = batch::describe_duration(batch::estimate(n, backend.seconds_per_image(), args.parallel));
+    let draw = if args.dry_run { "would draw one image each" } else { "drawing one image each" };
+    let (name, parallel) = (backend.name(), args.parallel);
+    match &args.style {
+        None => format!("{n} card{} without art; {draw} with {name}, {parallel} at a time, {estimate}", plural(n)),
+        Some(style) => {
+            let uses = if args.use_now { "each becomes its card's art (--use)" } else { "new versions only" };
+            let filter = selection.filter.as_deref().unwrap_or_default();
+            let only = if args.only.is_empty() { String::new() } else { format!("; {n} of them named by --only") };
+            format!(
+                "{n} card{} in {style}; {draw} with {name}, {parallel} at a time, {estimate}; {uses}; {filter}{only}",
+                plural(n)
+            )
         }
     }
-    let root = root.ok_or_else(|| anyhow::anyhow!("usage: mtg-ai-set-creator {USAGE}"))?;
-    let set = project::load_set(&root)?;
-    let missing = art_missing::cards_without_art(&root);
-    let backend = crate::art::choose_backend();
-    let estimate = batch::estimate(missing.len(), backend.seconds_per_image(), parallel);
-    eprintln!(
-        "{} card{} without art; {} with {}, {} at a time, {}",
-        missing.len(),
-        if missing.len() == 1 { "" } else { "s" },
-        if dry_run { "would draw one image each" } else { "drawing one image each" },
-        backend.name(),
-        parallel,
-        batch::describe_duration(estimate),
-    );
-    for item in &missing {
-        let file = item.path.strip_prefix(&root).unwrap_or(&item.path).display();
+}
+
+/// `--missing` or `--all`, with the backend the app would pick; exits 1
+/// when any card failed.
+fn run_batch(args: &[String]) -> anyhow::Result<()> {
+    let args = BatchArgs::parse(args)?;
+    let Some(batch) = draw_batch(&args, crate::art::choose_backend())? else { return Ok(()) };
+    let failed = batch.counts().failed;
+    if failed > 0 {
+        anyhow::bail!("{failed} card{} got no art", plural(failed));
+    }
+    Ok(())
+}
+
+/// Lists the batch's cards (stdout) and its header (stderr); unless
+/// `--dry-run`, draws them with `backend`, printing each result as it
+/// comes, and returns the batch as it ended.
+fn draw_batch(args: &BatchArgs, backend: Arc<dyn ArtBackend>) -> anyhow::Result<Option<Batch>> {
+    let root = &args.root;
+    let set = project::load_set(root)?;
+    if let Some(id) = &args.style {
+        check_style(root, id)?;
+    }
+    let selection = select(args)?;
+    for item in &selection.items {
+        let file = item.path.strip_prefix(root).unwrap_or(&item.path).display();
         let note =
             if item.has_prompt { "" } else { " (no art_prompt: drawn from its name, type line and flavor text)" };
         let face = if item.face > 0 { format!(" (face {})", item.face + 1) } else { String::new() };
         println!("{file}\t{}{face}{note}", item.name);
     }
-    if dry_run || missing.is_empty() {
-        return Ok(());
+    eprintln!("{}", header(args, &selection, backend.as_ref()));
+    if args.dry_run || selection.items.is_empty() {
+        return Ok(None);
+    }
+    let references = args.style.as_deref().and_then(|id| card::art_styles::find(root, id));
+    if references.is_some_and(|entry| !entry.reference_paths(root).is_empty()) && !backend.takes_references() {
+        eprintln!("{} draws from the prompt alone: the style's reference images are left out", backend.name());
     }
 
     let started = Instant::now();
-    let mut batch = Batch::new(missing, parallel);
+    let mut batch = Batch::new(selection.items, args.parallel);
     let total = batch.items.len();
-    let job = |item: &BatchItem| draw(backend.clone(), root.clone(), set.clone(), item.card.clone(), item.face);
+    let adopt = Adopt::for_batch(args.style.is_some(), args.use_now);
+    let job = |item: &BatchItem| {
+        let face = Face { root: root.clone(), path: item.card.clone(), face: item.face };
+        draw(backend.clone(), set.clone(), face, args.style.clone(), adopt)
+    };
     futures::executor::block_on(batch::run_all(&mut batch, job, |batch, ix| {
         let item = &batch.items[ix];
         let finished = total - batch.counts().pending - batch.counts().running;
@@ -159,27 +329,86 @@ fn run_missing(args: &[String]) -> anyhow::Result<()> {
     }));
     let counts = batch.counts();
     eprintln!("{} done, {} failed in {:.1} s", counts.done, counts.failed, started.elapsed().as_secs_f32());
-    if counts.failed > 0 {
-        anyhow::bail!("{} card{} got no art", counts.failed, if counts.failed == 1 { "" } else { "s" });
+    if let Some(command) = retry_command(args, &batch) {
+        eprintln!("to draw the failed again:\n{command}");
     }
-    Ok(())
+    Ok(Some(batch))
 }
 
-/// Draws one image for face `face` of the card at `path`, writes it as its
-/// next version and makes it the face's art (shown and printed); returns
-/// its path.
-async fn draw(
-    backend: Arc<dyn ArtBackend>,
+/// The command that draws `batch`'s failed (and cancelled) cards again:
+/// the same batch with `--only` their card files, and the art backend
+/// setting when it names one. `None` when none failed.
+fn retry_command(args: &BatchArgs, batch: &Batch) -> Option<String> {
+    let mut files: Vec<String> = Vec::new();
+    for item in batch.items.iter().filter(|item| matches!(item.status, Status::Failed(_) | Status::Cancelled)) {
+        let file = item.card.strip_prefix(&args.root).unwrap_or(&item.card).display().to_string();
+        if !files.contains(&file) {
+            files.push(file);
+        }
+    }
+    if files.is_empty() {
+        return None;
+    }
+    let mut words = Vec::new();
+    let backend = crate::settings::get(crate::settings::Key::ArtBackend).trim().to_lowercase();
+    if !backend.is_empty() && backend != "auto" {
+        words.push(format!("MTG_ART={backend}"));
+    }
+    // As it was run (`target/debug/mtg-ai-set-creator`, the `-cli.exe`).
+    let program = std::env::args().next().filter(|program| {
+        Path::new(program).file_stem().is_some_and(|stem| stem.to_string_lossy().starts_with("mtg-ai-set-creator"))
+    });
+    words.push(program.unwrap_or_else(|| "mtg-ai-set-creator".into()));
+    words.extend(["generate-art".into(), args.root.display().to_string()]);
+    match &args.style {
+        Some(style) => {
+            words.extend(["--all".into(), "--style".into(), style.clone()]);
+            if args.use_now {
+                words.push("--use".into());
+            }
+        }
+        None => words.push("--missing".into()),
+    }
+    words.extend(["--parallel".into(), args.parallel.to_string(), "--only".into(), files.join(",")]);
+    Some(words.iter().map(|word| shell_quoted(word)).collect::<Vec<_>>().join(" "))
+}
+
+/// `word` as a shell reads it back: as it is when it is plain, else in
+/// single quotes.
+fn shell_quoted(word: &str) -> String {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "-_./,=:@+%".contains(c);
+    if !word.is_empty() && word.chars().all(plain) {
+        word.to_string()
+    } else {
+        format!("'{}'", word.replace('\'', r"'\''"))
+    }
+}
+
+/// A face of a card file in the set at `root`.
+struct Face {
     root: PathBuf,
-    set: card::SetMeta,
     path: PathBuf,
     face: usize,
+}
+
+/// Draws one image of `face` (in the art style `style`, else its own),
+/// writes it as the face's next version and, as `adopt` says, makes it
+/// the face's art (shown and printed); returns its path.
+async fn draw(
+    backend: Arc<dyn ArtBackend>,
+    set: card::SetMeta,
+    face: Face,
+    style: Option<String>,
+    adopt: Adopt,
 ) -> Result<String, String> {
+    let Face { root, path, face } = face;
     let card = read_face(&path, face).map_err(|err| format!("{err:#}"))?;
-    let generated =
-        backend.generate(crate::art::prompt::request(&card, &set, &root, 1)).await.map_err(|err| format!("{err:#}"))?;
+    // As the app's jobs do: by the art it has before the image comes.
+    let adopt = adopt.adopts_face(&root, &card);
+    let request = crate::art::prompt::request_in(&card, &set, &root, style.as_deref(), 1);
+    let generated = backend.generate(request).await.map_err(|err| format!("{err:#}"))?;
     let image = generated.images.first().ok_or("the art backend sent no images")?;
-    adopt(&root, &path, face, &image.bytes).map_err(|err| format!("{err:#}"))
+    write_version(&root, &path, face, &image.bytes, adopt).map_err(|err| format!("{err:#}"))
 }
 
 /// Face `face` of the card at `path`, as a card of its own.
@@ -189,13 +418,21 @@ fn read_face(path: &Path, face: usize) -> anyhow::Result<Card> {
 }
 
 /// Writes `bytes` as the next version of face `face` of the card at
-/// `path` and points the face at it.
-fn adopt(root: &Path, path: &Path, face: usize, bytes: &[u8]) -> anyhow::Result<String> {
-    let text = std::fs::read_to_string(path)?;
+/// `path` (through a temporary file, as the app does, so its watcher never
+/// sees half an image) and, with `adopt`, points the face at it
+/// ([`batch::adopted_text`], written atomically).
+fn write_version(root: &Path, path: &Path, face: usize, bytes: &[u8], adopt: bool) -> anyhow::Result<String> {
     let card = read_face(path, face)?;
     let number = art_versions::next_card_version_at(root, &card, Some(path));
     let target = art_versions::card_version_path_at(root, &card, number, Some(path));
     let target = write_art(root, &target, bytes)?;
-    project::atomic_write(path, &art_versions::adopt_art_text(root, &text, face, &target)?)?;
+    if adopt {
+        let text = std::fs::read_to_string(path)?;
+        project::atomic_write(path, &batch::adopted_text(root, &text, face, &target))?;
+    }
     Ok(target)
 }
+
+#[cfg(test)]
+#[path = "art_cli_tests.rs"]
+mod tests;

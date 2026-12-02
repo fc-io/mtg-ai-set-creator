@@ -10,8 +10,9 @@
 //! ([`print_cli`]), `mtg-ai-set-creator runs <set-dir> …` and `boosters
 //! <set-dir> …` print runs and booster files ([`runs_cli`]),
 //! `mtg-ai-set-creator generate-art <set-dir> <card.toml> [n]` new versions
-//! of a card's art and `generate-art <set-dir> --missing` art for every card
-//! without any ([`art_cli`]), `mtg-ai-set-creator init <dir> [--name <name>] [--code <code>]` a new
+//! of a card's art, `generate-art <set-dir> --missing` art for every card
+//! without any and `generate-art <set-dir> --all --style <id>` every card's
+//! art in a style ([`art_cli`]), `mtg-ai-set-creator init <dir> [--name <name>] [--code <code>]` a new
 //! set project with the default card template in `<dir>/template/`.
 //!
 //! On Windows the release build is a GUI program, so no console window

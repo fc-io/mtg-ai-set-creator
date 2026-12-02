@@ -139,6 +139,12 @@ A card whose image fails keeps the art it had. The switch is remembered
 for the set (`use_new_art` in `.mtg/session.toml`). Progress, Cancel all
 and Retry failed are the batch's.
 
+Without the window, `mtg-ai-set-creator generate-art <set-dir> --all
+--style <id>` runs the same batch: `--filtered` for the cards the card
+filter shows (as the dialog picks them), `--use` for **Use the new art
+right away**, `--dry-run` to list the cards and the estimate first
+([cli.md](cli.md#generate-art)).
+
 While it draws, the style's page (and its file's Preview) shows how far
 it is, as the set page does: **Draw all art in this style…** turns into a
 pulsing dot, "Drawing…" and **Cancel**, and a strip under the style's name

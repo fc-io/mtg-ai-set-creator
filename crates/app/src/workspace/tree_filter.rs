@@ -262,6 +262,13 @@ impl Index {
     }
 }
 
+/// The card files of the set at `root` that `filter` hides, read afresh
+/// ([`Index::hidden_cards`]): for `generate-art --all --filtered`, which
+/// has no workspace and its index.
+pub fn hidden_card_files(root: &Path, filter: &CardFilter) -> HashSet<PathBuf> {
+    Index::build(root).hidden_cards(filter)
+}
+
 /// The byte ranges of `name` that the query's words match as typed,
 /// sorted and merged, for highlighting.
 pub fn highlights(name: &str, query: &Query) -> Vec<Range<usize>> {

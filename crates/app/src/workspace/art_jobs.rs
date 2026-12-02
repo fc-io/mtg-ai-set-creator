@@ -11,7 +11,7 @@
 
 use std::path::{Path, PathBuf};
 
-use card::{Card, art, art_versions, project as files};
+use card::{Card, art_versions, project as files};
 use gpui_kit::*;
 
 use super::{TabItem, Workspace};
@@ -112,9 +112,7 @@ impl Workspace {
         };
         let targets: Vec<String> =
             (first..first + n).map(|number| art_versions::numbered_path(&base, number, "png")).collect();
-        let has_real_art =
-            art_versions::primary_art(&root, &card).is_some_and(|art| !art::is_placeholder(&root.join(art)));
-        let adopt = options.adopt.adopts(has_real_art);
+        let adopt = options.adopt.adopts_face(&root, &card);
 
         let set = self.project.read(cx).set.clone();
         let request = crate::art::prompt::request_in(&card, &set, &root, options.style.as_deref(), n);
@@ -198,15 +196,12 @@ impl Workspace {
     }
 
     /// Makes `art` the art shown and printed of face `face` of the card at
-    /// `path` ([`art_versions::adopt_art_text`]), through its tab if it is
+    /// `path` ([`crate::art::batch::adopted_text`], as `generate-art --use`
+    /// writes it), through its tab if it is
     /// open.
     fn set_card_art(&mut self, path: &Path, face: usize, art: &str, window: &mut Window, cx: &mut Context<Self>) {
         let root = self.root(cx);
-        let adopt = |text: &str| match art_versions::adopt_art_text(&root, text, face, art) {
-            Ok(text) => text,
-            Err(_) if face == 0 => files::set_string_field(text, "art", art),
-            Err(_) => text.to_string(),
-        };
+        let adopt = |text: &str| crate::art::batch::adopted_text(&root, text, face, art);
         match self.card_tab_for(path, cx) {
             Some(tab) => {
                 let text = adopt(&tab.read(cx).text(cx));

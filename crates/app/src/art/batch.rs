@@ -1,16 +1,19 @@
 //! A batch of art jobs, one image per card: "Generate Art for Cards Without
-//! Art…" in the app (`workspace/art_batch.rs`) and `generate-art --missing`
+//! Art…" and "Draw All Art in a Style…" in the app
+//! (`workspace/art_batch.rs`), `generate-art --missing` and `--all`
 //! (`art_cli.rs`). [`Batch`] is the queue's state, with no window and no
 //! backend: each item is pending, running, done, failed or cancelled; at
 //! most `parallel` run at once ([`Batch::start_next`]). [`run_all`] drives
 //! a batch to the end with any async job, as the CLI and the tests do; the
 //! workspace drives it with its own art jobs.
 
+use std::collections::HashSet;
 use std::future::Future;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use card::art_missing::MissingArt;
+use card::{Card, art_versions};
 use futures::FutureExt as _;
 use futures::StreamExt as _;
 use futures::stream::FuturesUnordered;
@@ -223,6 +226,39 @@ impl Adopt {
             (true, false) => Adopt::Never,
         }
     }
+
+    /// [`Adopt::adopts`] for `card` (a face, read as a card) in the set at
+    /// `root`, by whether the art it shows is real (not a placeholder).
+    /// Asked when its job starts, before the new image exists.
+    pub fn adopts_face(self, root: &Path, card: &Card) -> bool {
+        let has_real_art =
+            art_versions::primary_art(root, card).is_some_and(|art| !card::art::is_placeholder(&root.join(art)));
+        self.adopts(has_real_art)
+    }
+}
+
+/// The card file `text` with `art` as the art shown and printed of face
+/// `face` ([`art_versions::adopt_art_text`]): what the app's jobs and
+/// `generate-art` write when an image is adopted. A file that isn't TOML
+/// enough for that gets an `art` line on its front; another face stays
+/// as it was.
+pub fn adopted_text(root: &Path, text: &str, face: usize, art: &str) -> String {
+    match art_versions::adopt_art_text(root, text, face, art) {
+        Ok(text) => text,
+        Err(_) if face == 0 => card::project::set_string_field(text, "art", art),
+        Err(_) => text.to_string(),
+    }
+}
+
+/// A style batch's cards: of `faces` (every card face that wants art,
+/// [`card::art_missing::all_art_faces`]), those whose card file the card
+/// filter doesn't hide (`hidden`), and how many faces it hides. The app's
+/// dialog and `generate-art --all --filtered` pick with it.
+pub fn style_batch_faces(faces: Vec<MissingArt>, hidden: &HashSet<PathBuf>) -> (Vec<MissingArt>, usize) {
+    let total = faces.len();
+    let shown: Vec<MissingArt> = faces.into_iter().filter(|item| !hidden.contains(&item.path)).collect();
+    let hidden = total - shown.len();
+    (shown, hidden)
 }
 
 /// About how long `images` take at `seconds_each` with `parallel` at once.

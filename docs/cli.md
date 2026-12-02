@@ -19,7 +19,8 @@ people designing a set in the window. It's for
 - scripts and batch jobs: rendering or exporting every card (`render`,
   `export-cockatrice`, `export-mse`), importing a Magic Set Editor set
   (`import-mse`), print-ready PDFs (`print`), drawing the art still
-  missing (`generate-art --missing`), and generating or checking boosters
+  missing (`generate-art --missing`) or all of it again in an art style
+  (`generate-art --all --style`), and generating or checking boosters
   (`boosters generate`, `boosters check`);
 - CI and tests, which run these without a window;
 - AI coding agents working in a terminal (Codex or Claude Code on a set
@@ -188,7 +189,8 @@ The `run` and `pickorder` subcommands of earlier versions are gone.
 
 ```bash
 [MTG_ART=codex] mtg-ai-set-creator generate-art <set-dir> <card.toml> [n] [--face <n>] [--style <id>]
-[MTG_ART=codex] mtg-ai-set-creator generate-art <set-dir> --missing [--dry-run] [--parallel N]
+[MTG_ART=codex] mtg-ai-set-creator generate-art <set-dir> --missing [--dry-run] [--parallel N] [--only <files>]
+[MTG_ART=codex] mtg-ai-set-creator generate-art <set-dir> --all --style <id> [--use] [--filtered] [--only <files>] [--parallel N] [--dry-run]
 ```
 
 Draws `n` (1 to 4, default 1) new versions of the card's art with the art
@@ -209,6 +211,35 @@ and their settings: [art.md](art.md).
 and makes each its card's art. `--dry-run` only lists them, with the
 backend and an estimate. Exits with 1 if any card got no art
 ([art.md](art.md#art-for-every-card-without-art)).
+
+`--all --style <id>` is Set ▸ Draw All Art in a Style… without the
+window ([art-styles.md](art-styles.md#draw-all-art-in-a-style)): one
+image of every card face that wants art of its own, with art or without
+(not cards with a `card_image`), in the art style `<id>` (its file's path
+in `art styles/` without `.toml`, or a built-in's id, as for one card's
+`--style`; an unknown id is an error that lists the styles).
+
+- `--filtered` draws only the cards the set's card filter shows (the
+  Filters tab's, kept as `[filter]` in `<set>/.mtg/session.toml`), so it
+  picks exactly what the app's dialog would; without it, every card.
+- `--use` makes each image the card's art, shown and printed, as it
+  arrives (the dialog's "Use the new art right away"); a card whose image
+  fails keeps its art. Without it each image is only a new version, to
+  pick in the card's Art versions.
+- `--parallel N`: 1 to 8 at a time, as for `--missing`.
+- `--dry-run` lists the cards (stdout), then a line with the count, the
+  style, the backend, how many at once, the estimate, whether the cards
+  use their images and the filter: "filter applied: 50 of 386 cards",
+  "filter not applied: all 386 cards (--filtered: 50)", or "no filter".
+
+Both batches print each result as it comes (`[3/50] Name: card
+art/x-3.png`, or `[3/50] Name failed: …`), then "48 done, 2 failed in
+310.2 s", and exit with 1 if any failed, after printing the command that
+draws just those again: the same batch with `--only card/a.toml,card/b.toml`
+(card files, relative to the set as listed, absolute, or file names;
+comma-separated). Images and card files are written as the app writes them
+(through a temporary file), so an open window takes them in through its
+file watcher.
 
 ## Developer binaries
 
