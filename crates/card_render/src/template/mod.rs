@@ -266,7 +266,7 @@ impl Template {
             _ if planeswalker => &self.planeswalker,
             CardLayout::Transform | CardLayout::Meld => self.layout_named("transform"),
             CardLayout::ModalDfc => self.layout_named("modal_dfc"),
-            CardLayout::Normal => &self.regular,
+            CardLayout::Normal | CardLayout::Leveler => &self.regular,
         }
     }
 

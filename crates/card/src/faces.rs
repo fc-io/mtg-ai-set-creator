@@ -89,6 +89,9 @@ pub enum CardLayout {
     /// Level sections (`{2}{G}: Level 2`) in a tall text box, the art on
     /// the left.
     Class,
+    /// Rise of the Eldrazi's level up cards: the text box in bands, each
+    /// `LEVEL 2-6` with its badge and P/T ([`crate::leveler`]).
+    Leveler,
 }
 
 /// What kind of split card: two halves side by side, an aftermath (the
@@ -111,7 +114,7 @@ pub enum MeldHalf {
 }
 
 impl CardLayout {
-    pub const ALL: [CardLayout; 11] = [
+    pub const ALL: [CardLayout; 12] = [
         CardLayout::Normal,
         CardLayout::Token,
         CardLayout::Saga,
@@ -123,6 +126,7 @@ impl CardLayout {
         CardLayout::Flip,
         CardLayout::Meld,
         CardLayout::Class,
+        CardLayout::Leveler,
     ];
 
     /// `"modal_dfc"`, `"split"`, … (aliases: `dfc`, `mdfc`, `aftermath`,
@@ -140,6 +144,7 @@ impl CardLayout {
             "flip" => CardLayout::Flip,
             "meld" => CardLayout::Meld,
             "class" => CardLayout::Class,
+            "leveler" | "level_up" => CardLayout::Leveler,
             _ => return None,
         })
     }
@@ -157,6 +162,7 @@ impl CardLayout {
             CardLayout::Flip => "flip",
             CardLayout::Meld => "meld",
             CardLayout::Class => "class",
+            CardLayout::Leveler => "leveler",
         }
     }
 
@@ -184,7 +190,8 @@ impl CardLayout {
 
 impl Card {
     /// The layout: `layout` if it names one, else a token, saga, battle or
-    /// class by its type line, else normal.
+    /// class by its type line, else a leveler by its rules text
+    /// ([`crate::leveler::is_leveler`]), else normal.
     pub fn card_layout(&self) -> CardLayout {
         if let Some(layout) = self.layout.as_deref().and_then(CardLayout::parse) {
             return layout;
@@ -199,6 +206,8 @@ impl Card {
             CardLayout::Battle
         } else if words.contains(&"class") {
             CardLayout::Class
+        } else if crate::leveler::is_leveler(self.rules_text.as_deref().unwrap_or("")) {
+            CardLayout::Leveler
         } else {
             CardLayout::Normal
         }

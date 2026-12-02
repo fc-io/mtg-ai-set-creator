@@ -212,7 +212,7 @@ fn faces_are_linted_by_name_and_layouts_checked() {
     assert!(ids(&split).contains(&"empty-rules"));
     let lone = card("name = \"Fire\"\nlayout = \"split\"\n");
     assert!(ids(&lone).contains(&"faces-missing"));
-    assert!(ids(&card("name = \"x\"\nlayout = \"leveler\"\n")).contains(&"layout-unknown"));
+    assert!(ids(&card("name = \"x\"\nlayout = \"prototype\"\n")).contains(&"layout-unknown"));
     let meld = ids(&card("name = \"x\"\nlayout = \"meld\"\n"));
     assert!(meld.contains(&"meld-with-missing") && meld.contains(&"melds-into-missing"));
     assert!(ids(&card("name = \"x\"\ntype_line = \"Battle — Siege\"\n")).contains(&"defense-missing"));

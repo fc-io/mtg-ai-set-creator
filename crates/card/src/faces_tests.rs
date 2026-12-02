@@ -68,12 +68,18 @@ fn layouts_parse_and_follow_the_type_line() {
     let layout = |text: &str| Card::from_toml(text).unwrap().card_layout();
     assert_eq!(layout("name = \"x\"\nlayout = \"MDFC\""), CardLayout::ModalDfc);
     assert_eq!(layout("name = \"x\"\nlayout = \"aftermath\""), CardLayout::Split);
-    assert_eq!(layout("name = \"x\"\nlayout = \"leveler\"\ntype_line = \"Token Creature\""), CardLayout::Token);
+    assert_eq!(layout("name = \"x\"\nlayout = \"prototype\"\ntype_line = \"Token Creature\""), CardLayout::Token);
     assert_eq!(layout("name = \"x\"\ntype_line = \"Enchantment — Class\""), CardLayout::Class);
     assert_eq!(layout("name = \"x\"\ntype_line = \"Token Creature — Soldier\""), CardLayout::Token);
     assert_eq!(layout("name = \"x\"\ntype_line = \"Enchantment — Saga\""), CardLayout::Saga);
     assert_eq!(layout("name = \"x\"\ntype_line = \"Battle — Siege\""), CardLayout::Battle);
     assert_eq!(layout("name = \"x\"\ntype_line = \"Creature — Sagittarius\""), CardLayout::Normal);
+    assert_eq!(layout("name = \"x\"\nlayout = \"level up\""), CardLayout::Leveler);
+    let student = "name = \"x\"\ntype_line = \"Creature — Human Soldier\"\nrules_text = \"Level up {W}\\nLEVEL 2-6\\n3/3\\nFirst strike\\nLEVEL 7+\\n4/4\\nDouble strike\"";
+    assert_eq!(layout(student), CardLayout::Leveler);
+    assert_eq!(layout("name = \"x\"\nlayout = \"level up\""), CardLayout::Leveler);
+    let student = "name = \"x\"\ntype_line = \"Creature — Human Soldier\"\nrules_text = \"Level up {W}\\nLEVEL 2-6\\n3/3\\nFirst strike\\nLEVEL 7+\\n4/4\\nDouble strike\"";
+    assert_eq!(layout(student), CardLayout::Leveler);
     for kind in CardLayout::ALL {
         assert_eq!(CardLayout::parse(kind.name()), Some(kind));
     }
