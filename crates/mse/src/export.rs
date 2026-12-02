@@ -276,6 +276,10 @@ fn card_entry(
         let rules = face.rules_text.as_deref().unwrap_or("").trim();
         if layout == CardLayout::Saga && ix == 0 {
             saga_fields(&mut out, rules, &face.name);
+        } else if layout == CardLayout::Leveler && ix == 0 {
+            if let Some(warning) = leveler_fields(&mut out, rules, &face.name) {
+                warn(warning);
+            }
         } else if ix == 0 && fields::stylesheet_for(card).is_some_and(|(style, _)| style == "m15-planeswalker") {
             let mut lines = Vec::new();
             for (n, line) in rules.lines().enumerate() {
@@ -384,6 +388,38 @@ fn saga_fields(out: &mut Vec<Entry>, rules: &str, name: &str) {
     for (n, text) in chapters.iter().enumerate() {
         out.push(Entry::text(&format!("level_{}_text", n + 1), tags::to_mse(text, name)));
     }
+}
+
+/// A leveler's text as MSE's m15-leveler has it: the card's own text in
+/// `rule_text`, the first two levels' ranges in `level_1`, `level_2`,
+/// their P/T in `power_2`/`toughness_2`, `power_3`/`toughness_3` and their
+/// text in `level_2_text`, `level_3_text`. The frame has two level bands:
+/// later levels go in the last band's text as Oracle lines, with a
+/// warning.
+fn leveler_fields(out: &mut Vec<Entry>, rules: &str, name: &str) -> Option<String> {
+    let leveler = card::leveler::parse(rules);
+    out.push(Entry::text("rule_text", tags::to_mse(&leveler.base, name)));
+    for (ix, level) in leveler.levels.iter().take(2).enumerate() {
+        let n = ix + 2;
+        out.push(Entry::text(&format!("level_{}", ix + 1), level.label.clone()));
+        let mut text = level.text.clone();
+        if ix == 1 && leveler.levels.len() > 2 {
+            let rest = card::leveler::Leveler { base: text, levels: leveler.levels[2..].to_vec() };
+            text = card::leveler::to_rules(&rest);
+        }
+        out.push(Entry::text(&format!("level_{n}_text"), tags::to_mse(&text, name)));
+        for (key, value) in [("power", &level.power), ("toughness", &level.toughness)] {
+            if let Some(value) = value {
+                out.push(Entry::text(&format!("{key}_{n}"), value.clone()));
+            }
+        }
+    }
+    (leveler.levels.len() > 2).then(|| {
+        format!(
+            "MSE's leveler frame has two level bands: {} more level(s) are in the last band's text",
+            leveler.levels.len() - 2
+        )
+    })
 }
 
 /// The keys whose value is a block of keys in MSE's Magic files, not text

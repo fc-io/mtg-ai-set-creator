@@ -52,7 +52,9 @@ pub fn rarity_to_mse(rarity: Rarity) -> &'static str {
 pub fn layout_of_stylesheet(stylesheet: &str, dfc_type: &str) -> Option<(CardLayout, Option<SplitKind>)> {
     let style = stylesheet.to_ascii_lowercase();
     let has = |word: &str| style.contains(word);
-    Some(if has("aftermath") {
+    Some(if has("leveler") {
+        (CardLayout::Leveler, None)
+    } else if has("aftermath") {
         (CardLayout::Split, Some(SplitKind::Aftermath))
     } else if has("fuse") || has("fusable") {
         // m15-split-fusable draws plain split cards too; the text says fuse.
@@ -93,6 +95,7 @@ pub fn stylesheet_for(card: &Card) -> Option<(&'static str, Option<&'static str>
         CardLayout::Battle => ("m15-mainframe-battles", None),
         CardLayout::Saga => ("m15-saga", None),
         CardLayout::Token => ("m15-token", None),
+        CardLayout::Leveler => ("m15-leveler", None),
         _ if types.contains("planeswalker") => ("m15-planeswalker", None),
         _ => return None,
     })
@@ -163,6 +166,7 @@ mod tests {
         );
         assert_eq!(layout_of_stylesheet("m15-aftermath", ""), Some((CardLayout::Split, Some(SplitKind::Aftermath))));
         assert_eq!(layout_of_stylesheet("new-flip", ""), Some((CardLayout::Flip, None)));
+        assert_eq!(layout_of_stylesheet("m15-leveler", ""), Some((CardLayout::Leveler, None)));
         assert_eq!(layout_of_stylesheet("m15-altered", ""), None);
     }
 

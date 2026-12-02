@@ -246,3 +246,36 @@ fn round_trips_keyword_files_through_mse() {
     assert_eq!(names(&again), names(&root));
     assert!(again.join("keywords/swarm.toml").is_file());
 }
+
+#[test]
+fn round_trips_a_three_level_leveler_through_mse() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("Levels");
+    std::fs::create_dir_all(root.join("card")).unwrap();
+    std::fs::write(root.join("set.toml"), "name = \"Levels\"\ncode = \"LVL\"\n").unwrap();
+    let rules = "Level up {1}{U}\nLEVEL 1-2\n1/3\nFlying\nLEVEL 3-5\n2/4\nFlying\nLEVEL 6+\n4/5\nFlying, hexproof";
+    let apprentice = Card {
+        name: "Tideline Apprentice".into(),
+        type_line: Some("Creature — Merfolk Wizard".into()),
+        rules_text: Some(rules.into()),
+        power: Some("0".into()),
+        toughness: Some("2".into()),
+        ..Card::named("Tideline Apprentice")
+    };
+    std::fs::write(root.join("card/tideline_apprentice.toml"), apprentice.to_toml()).unwrap();
+    let out = dir.path().join("levels.mse-set");
+    let report = mse::export(&root, &out, &no_art()).unwrap();
+    assert!(report.warnings.iter().any(|w| w.message.contains("two level bands")), "{:?}", report.warnings);
+    let package = Package::read(&out).unwrap();
+    let entry = card(&package, "Tideline Apprentice");
+    assert_eq!(entry.str("stylesheet"), "m15-leveler");
+    assert_eq!((entry.str("level_1"), entry.str("power_2"), entry.str("toughness_3")), ("1-2", "1", "4"));
+    assert!(entry.str("rule_text").starts_with("Level up "), "{}", entry.str("rule_text"));
+    assert!(entry.str("level_3_text").contains("LEVEL 6+"), "{}", entry.str("level_3_text"));
+    let again = dir.path().join("Again");
+    mse::import(&out, &again, ImportOptions::default()).unwrap();
+    let back = card::cockatrice::load_cards(&again).0;
+    assert_eq!(back[0].card_layout(), CardLayout::Leveler);
+    assert_eq!(back[0].rules_text.as_deref(), Some(rules));
+    assert_eq!((back[0].power.as_deref(), back[0].toughness.as_deref()), (Some("0"), Some("2")));
+}

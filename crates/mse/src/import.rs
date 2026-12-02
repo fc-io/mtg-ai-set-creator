@@ -195,6 +195,11 @@ pub fn convert_card(entry: &Entry, package: &Package) -> Option<Converted> {
             used.insert(format!("level_{n}_text"));
         }
     }
+    if layout == Some(CardLayout::Leveler) {
+        for key in ["level_1", "level_2", "level_2_text", "level_3_text"] {
+            used.insert(key.to_string());
+        }
+    }
     if card.loyalty.is_some() || (1..=16).any(|n| !get(&format!("loyalty_cost_{n}")).is_empty()) {
         for n in 1..=16 {
             used.insert(format!("loyalty_cost_{n}"));
@@ -261,6 +266,8 @@ fn read_face(
     let types = fields::join_type_line(&tags::plain(get("super_type")), &tags::plain(get("sub_type")));
     let mut rules = if layout == Some(CardLayout::Saga) {
         saga_text(entry, &s)
+    } else if layout == Some(CardLayout::Leveler) && ix == 0 {
+        leveler_text(entry, keywords)
     } else {
         rules(&crate::keywords::strip_auto_reminders(get("rule_text"), keywords))
     };
@@ -339,6 +346,32 @@ fn saga_text(entry: &Entry, s: &str) -> String {
         if !chapter.is_empty() {
             lines.push(format!("{} — {chapter}", fields::roman(n)));
         }
+    }
+    lines.retain(|line| !line.is_empty());
+    lines.join("\n")
+}
+
+/// A leveler's text as a card file has it (`card::leveler`): MSE's
+/// m15-leveler has the card's own text in `rule_text`, then two level
+/// bands, each its range in `level_1`/`level_2`, its P/T in
+/// `power_2`/`toughness_2`, `power_3`/`toughness_3` and its text in
+/// `level_2_text`/`level_3_text`.
+fn leveler_text(entry: &Entry, keywords: &[card::keywords::Keyword]) -> String {
+    let rules_of = |key: &str| rules(&crate::keywords::strip_auto_reminders(entry.str(key), keywords));
+    let mut lines = vec![rules_of("rule_text")];
+    for n in 2..=3 {
+        let label = tags::plain(entry.str(&format!("level_{}", n - 1)));
+        let text = rules_of(&format!("level_{n}_text"));
+        let (power, toughness) =
+            (tags::plain(entry.str(&format!("power_{n}"))), tags::plain(entry.str(&format!("toughness_{n}"))));
+        if label.is_empty() && text.is_empty() && power.is_empty() && toughness.is_empty() {
+            continue;
+        }
+        lines.push(format!("LEVEL {}", label.trim_start_matches("LEVEL").trim()));
+        if !power.is_empty() || !toughness.is_empty() {
+            lines.push(format!("{power}/{toughness}"));
+        }
+        lines.push(text);
     }
     lines.retain(|line| !line.is_empty());
     lines.join("\n")

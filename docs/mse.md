@@ -171,12 +171,17 @@ The layout comes from the card's stylesheet (else the set's) and its
 | `m15-mainframe-battles` | `battle` | `m15-mainframe-battles` |
 | `m15-saga` | `saga` | `m15-saga`: the text in `special_text`, the reminder in `chapter_text`, each chapter in `level_N_text` |
 | `m15-token` | `token` | `m15-token` |
+| `m15-leveler` (and others with `leveler`) | `leveler` | `m15-leveler`: the card's own text in `rule_text`, the first two levels' ranges in `level_1`, `level_2`, their P/T in `power_2`/`toughness_2`, `power_3`/`toughness_3` and their text in `level_2_text`, `level_3_text` |
 | a planeswalker's type line | — | `m15-planeswalker` |
 | a second face with a one-face stylesheet | `transform` (a warning) | — |
 
 `layout` is written only when the type line wouldn't give it. A saga's
 text is MSE's `special_text` (the chapters as printed), else its
-`chapter_text` and one `I — …` line per `level_N_text`. Meld and class
+`chapter_text` and one `I — …` line per `level_N_text`. A leveler's is
+`rule_text` then a `LEVEL 2-6` line, a P/T line and the text of each
+level band ([card-format.md](card-format.md#leveler-cards)); MSE's frame
+has two level bands, so a third level and on go out in the last band's
+text as those lines (a warning) and come back as levels. Meld and class
 cards have no MSE frame: they go out with the set's stylesheet and a
 warning (a meld card's melded face as its `_2` fields, read back as a
 transform card; `meld_with` and `melds_into` don't survive the trip).
