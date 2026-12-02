@@ -207,7 +207,7 @@ impl Workspace {
             card::art_styles::find(&self.root(cx), id).map_or_else(|| id.to_string(), |entry| entry.label().to_string())
         });
         let mut run = Running {
-            batch: Batch::new(items, confirm.parallel),
+            batch: Batch::new(items, confirm.parallel).timed(self.art_backend.seconds_per_image()),
             jobs: HashMap::new(),
             waiting_for_agent: ask_agent,
             skipped: skipped.into_iter().map(|item| item.name).collect(),
@@ -254,7 +254,9 @@ impl Workspace {
         self.pump_batch(window, cx);
     }
 
-    /// Starts items while fewer than `parallel` draw.
+    /// Starts items while fewer than `parallel` draw and none is stalled
+    /// ([`Batch::start_next`]). Called when the batch starts and after each
+    /// job ends ([`Self::batch_job_ended`]), which is when a stall ends.
     fn pump_batch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         while let Some(run) = self.batch.run.as_mut().filter(|run| !run.waiting_for_agent) {
             let Some(ix) = run.batch.start_next() else { break };

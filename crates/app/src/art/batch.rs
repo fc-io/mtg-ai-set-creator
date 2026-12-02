@@ -6,11 +6,20 @@
 //! most `parallel` run at once ([`Batch::start_next`]). [`run_all`] drives
 //! a batch to the end with any async job, as the CLI and the tests do; the
 //! workspace drives it with its own art jobs.
+//!
+//! A run that takes far longer than the backend's usual image
+//! ([`stall_after`]: 4 × [`crate::art::ArtBackend::seconds_per_image`], at
+//! least 2 minutes) is stalled: Codex's ChatGPT image allowance is spent
+//! and the run waits, with no error, for the window to open. While one is,
+//! no new item starts, since it would only wait too; starts resume (up to
+//! `parallel`) when it finishes. Both drivers try to start items only when
+//! the batch starts and after each finish, which is also when a stall can
+//! end, so the gate needs no timer.
 
 use std::collections::HashSet;
 use std::future::Future;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use card::art_missing::MissingArt;
 use card::{Card, art_versions};
@@ -20,6 +29,19 @@ use futures::stream::FuturesUnordered;
 
 /// The most a batch draws at once.
 pub const MAX_PARALLEL: usize = 8;
+
+/// A run counts as stalled after this many times the backend's seconds
+/// per image ...
+const STALL_FACTOR: u64 = 4;
+/// ... and never before this, so a fast backend's slow image isn't one.
+pub const STALL_FLOOR: Duration = Duration::from_secs(120);
+
+/// How long a run goes before it counts as stalled, for a backend that
+/// takes about `seconds_each` an image: Codex's (30 s) at 2 minutes, a
+/// local mflux render's (60 s) at 4.
+pub fn stall_after(seconds_each: u32) -> Duration {
+    Duration::from_secs(u64::from(seconds_each) * STALL_FACTOR).max(STALL_FLOOR)
+}
 
 /// The "images at once" setting (`MTG_ART_PARALLEL`; 1 to 8, default 2).
 pub fn parallel_from_settings() -> usize {
@@ -46,6 +68,8 @@ pub struct BatchItem {
     /// The face to draw, 0 for the front.
     pub face: usize,
     pub status: Status,
+    /// When it last started running.
+    pub started: Option<Instant>,
 }
 
 /// How many items are in each state.
@@ -62,15 +86,51 @@ pub struct Counts {
 pub struct Batch {
     pub items: Vec<BatchItem>,
     pub parallel: usize,
+    /// The backend's seconds per image ([`Batch::timed`]; 30, the
+    /// default's, until told): the estimate, and when a run stalls.
+    pub seconds_each: u32,
 }
 
 impl Batch {
     pub fn new(missing: impl IntoIterator<Item = MissingArt>, parallel: usize) -> Self {
         let items = missing
             .into_iter()
-            .map(|item| BatchItem { card: item.path, name: item.name, face: item.face, status: Status::Pending })
+            .map(|item| BatchItem {
+                card: item.path,
+                name: item.name,
+                face: item.face,
+                status: Status::Pending,
+                started: None,
+            })
             .collect();
-        Self { items, parallel: parallel.clamp(1, MAX_PARALLEL) }
+        Self { items, parallel: parallel.clamp(1, MAX_PARALLEL), seconds_each: 30 }
+    }
+
+    /// The batch for a backend that takes about `seconds_each` an image
+    /// ([`crate::art::ArtBackend::seconds_per_image`]).
+    pub fn timed(mut self, seconds_each: u32) -> Self {
+        self.seconds_each = seconds_each.max(1);
+        self
+    }
+
+    /// How long a run goes before it counts as stalled ([`stall_after`]).
+    pub fn stall_after(&self) -> Duration {
+        stall_after(self.seconds_each)
+    }
+
+    /// The running items that have run [`Self::stall_after`] or longer at
+    /// `now`, and the longest of those runs; `None` when none has.
+    pub fn stalled_at(&self, now: Instant) -> Option<(usize, Duration)> {
+        let threshold = self.stall_after();
+        let mut stalled = None::<(usize, Duration)>;
+        for item in self.items.iter().filter(|item| item.status == Status::Running) {
+            let ran = item.started.map_or(Duration::ZERO, |started| now.saturating_duration_since(started));
+            if ran >= threshold {
+                let (count, longest) = stalled.unwrap_or_default();
+                stalled = Some((count + 1, longest.max(ran)));
+            }
+        }
+        stalled
     }
 
     pub fn counts(&self) -> Counts {
@@ -88,13 +148,19 @@ impl Batch {
     }
 
     /// Marks the next pending item running and returns it, while fewer
-    /// than `parallel` run.
+    /// than `parallel` run and none is stalled ([`Self::stalled_at`]).
     pub fn start_next(&mut self) -> Option<usize> {
-        if self.counts().running >= self.parallel {
+        self.start_next_at(Instant::now())
+    }
+
+    /// [`Self::start_next`] at `now`.
+    pub fn start_next_at(&mut self, now: Instant) -> Option<usize> {
+        if self.counts().running >= self.parallel || self.stalled_at(now).is_some() {
             return None;
         }
         let ix = self.items.iter().position(|item| item.status == Status::Pending)?;
         self.items[ix].status = Status::Running;
+        self.items[ix].started = Some(now);
         Some(ix)
     }
 

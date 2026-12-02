@@ -56,6 +56,62 @@ fn cancel_all_stops_pending_and_running_and_retry_queues_them_again() {
 }
 
 #[test]
+fn no_new_run_starts_while_one_is_stalled() {
+    let t0 = Instant::now();
+    let mut batch = Batch::new(missing(&["A", "B", "C", "D"]), 3).timed(30);
+    assert_eq!(batch.start_next_at(t0), Some(0));
+    assert_eq!(batch.start_next_at(t0 + Duration::from_secs(50)), Some(1));
+    // A has run 1:59: not stalled yet; B finishes, so C starts.
+    batch.finish(1, Ok("art/b.png".into()));
+    assert_eq!(batch.stalled_at(t0 + Duration::from_secs(119)), None);
+    assert_eq!(batch.start_next_at(t0 + Duration::from_secs(119)), Some(2));
+    // At 2:00 A is stalled: C finishing starts nothing, though there's room.
+    let at = t0 + Duration::from_secs(150);
+    assert_eq!(batch.stalled_at(at), Some((1, Duration::from_secs(150))));
+    batch.finish(2, Ok("art/c.png".into()));
+    assert_eq!(batch.start_next_at(at), None);
+    assert_eq!(batch.counts(), Counts { pending: 1, running: 1, done: 2, ..Counts::default() });
+}
+
+#[test]
+fn starts_resume_when_the_stalled_run_finishes() {
+    let t0 = Instant::now();
+    let mut batch = Batch::new(missing(&["A", "B", "C", "D", "E"]), 2).timed(30);
+    assert_eq!(batch.start_next_at(t0), Some(0));
+    assert_eq!(batch.start_next_at(t0), Some(1));
+    // Both wait on the allowance: two stalled, none starts.
+    let later = t0 + Duration::from_secs(8 * 60);
+    assert_eq!(batch.stalled_at(later), Some((2, Duration::from_secs(8 * 60))));
+    assert_eq!(batch.start_next_at(later), None);
+    // One finishes; the other is still stalled.
+    batch.finish(0, Ok("art/a.png".into()));
+    assert_eq!(batch.start_next_at(later), None);
+    // Both done: up to `parallel` start again.
+    batch.finish(1, Ok("art/b.png".into()));
+    assert_eq!(batch.stalled_at(later), None);
+    assert_eq!(batch.start_next_at(later), Some(2));
+    assert_eq!(batch.start_next_at(later), Some(3));
+    assert_eq!(batch.start_next_at(later), None);
+    assert_eq!(batch.items[2].started, Some(later));
+}
+
+#[test]
+fn the_stall_threshold_scales_with_the_backend_and_floors_at_two_minutes() {
+    assert_eq!(stall_after(30), Duration::from_secs(120));
+    assert_eq!(stall_after(60), Duration::from_secs(240));
+    assert_eq!(stall_after(10), STALL_FLOOR);
+    assert_eq!(stall_after(1), STALL_FLOOR);
+    // A local render (60 s an image) at 3 minutes isn't stalled.
+    let t0 = Instant::now();
+    let mut batch = Batch::new(missing(&["A", "B"]), 2).timed(60);
+    assert_eq!(batch.stall_after(), Duration::from_secs(240));
+    assert_eq!(batch.start_next_at(t0), Some(0));
+    assert_eq!(batch.stalled_at(t0 + Duration::from_secs(180)), None);
+    assert_eq!(batch.start_next_at(t0 + Duration::from_secs(180)), Some(1));
+    assert_eq!(batch.stalled_at(t0 + Duration::from_secs(240)), Some((1, Duration::from_secs(240))));
+}
+
+#[test]
 fn parallel_is_kept_between_one_and_the_maximum() {
     assert_eq!(Batch::new(missing(&["A"]), 0).parallel, 1);
     assert_eq!(Batch::new(missing(&["A"]), 99).parallel, MAX_PARALLEL);

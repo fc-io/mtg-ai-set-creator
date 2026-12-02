@@ -100,6 +100,14 @@ it with a notice ("Stopped the art batch (5 cards not drawn) in the last
 set"), as it does the other jobs. While a batch runs, the command opens
 its panel instead of a second batch.
 
+A run that goes on far longer than the backend's usual image is
+stalled: 4 times its time per image, at least 2 minutes, so a Codex run
+at 2 minutes (its images take about a minute; past that it waits for the
+[image allowance](#codex)) and a local mflux render at 4. While a run is
+stalled the batch starts no new one, which would only wait too; when it
+finishes, starting resumes, up to the chosen number at once. The CLI's
+batch does the same.
+
 The placeholder backend's images are placeholders too (548 × 400), so a
 card given one still counts as without art.
 

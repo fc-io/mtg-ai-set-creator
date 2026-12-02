@@ -311,7 +311,7 @@ fn draw_batch(args: &BatchArgs, backend: Arc<dyn ArtBackend>) -> anyhow::Result<
     }
 
     let started = Instant::now();
-    let mut batch = Batch::new(selection.items, args.parallel);
+    let mut batch = Batch::new(selection.items, args.parallel).timed(backend.seconds_per_image());
     let total = batch.items.len();
     let adopt = Adopt::for_batch(args.style.is_some(), args.use_now);
     let job = |item: &BatchItem| {

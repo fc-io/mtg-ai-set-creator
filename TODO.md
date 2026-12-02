@@ -27,8 +27,10 @@ note what's left of it.
   after 20 minutes (a dead process; a slow run waits for the ChatGPT
   image allowance) is tried once more; a run's
   `generated_images/<thread>` folder goes even when it fails or is
-  stopped. Fredrik to try. Left: mflux still draws a batch in one go
-  and loses it on a failure.
+  stopped; an art batch starts no new run while one has gone 4 times the
+  backend's time per image (2 min for Codex: the allowance is spent).
+  Fredrik to try. Left: mflux still draws a batch in one go and loses it
+  on a failure.
 - Merged MSE reminders and `{this:creature}` by type: built
   (`docs/keywords.md`, `docs/mse.md`). Import splits a reminder MSE
   merged for several keywords (Altaroth, Vespoid) by its reminder atoms,
