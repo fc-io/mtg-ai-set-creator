@@ -31,8 +31,9 @@ art styles/
   file, so it also brings back a style you deleted.
 - **Your own styles**: any other `.toml` file in the folder, or in a
   subfolder of it (not `references/`): `ukiyo/night.toml` is the style
-  `ukiyo/night`, as `art_style` names it; moving it in the file tree
-  points the cards and `set.toml` at its new id
+  `ukiyo/night`, as `art_style` names it; renaming it (Rename in the
+  file tree, as a style id) or moving it there points the cards and
+  `set.toml` at its new id
   ([card-format.md](card-format.md#subfolders)). `references` stay paths
   inside `art styles/`.
 

@@ -384,6 +384,37 @@ fn dropping_a_card_into_a_subfolder_moves_it_its_tab_and_its_references(cx: &mut
 }
 
 #[gpui_kit::test]
+fn renaming_a_style_file_renames_the_style_on_the_cards_and_the_set(cx: &mut TestAppContext) {
+    let (workspace, cx, _dir) = workspace(&["alpha"], cx);
+    let root = workspace.read_with(cx, |this, cx| this.root(cx));
+    let notice = |cx: &mut VisualTestContext| {
+        workspace.read_with(cx, |this, _| this.notice.clone().unwrap_or_default().to_string())
+    };
+    std::fs::create_dir_all(root.join("art styles")).unwrap();
+    let ink = root.join("art styles/ink.toml");
+    std::fs::write(&ink, "name = \"Ink\"\nprompt = \"ink wash\"\n").unwrap();
+    std::fs::write(root.join("set.toml"), "name = \"Test\"\ncode = \"TST\"\nart_style = \"ink\"\n").unwrap();
+    let alpha = card(&workspace, "alpha", cx);
+    std::fs::write(&alpha, "name = \"alpha\"\ntype_line = \"Creature\"\nart_style = \"ink\"\n").unwrap();
+    workspace.update_in(cx, |this, window, cx| this.open_path(ink.clone(), window, cx));
+    // The name typed becomes an id; the card, the set and the tab follow.
+    workspace.update_in(cx, |this, window, cx| this.rename_art_style_file(&ink, "Sea Ink", window, cx));
+    let sea_ink = root.join("art styles/sea-ink.toml");
+    assert!(sea_ink.is_file() && !ink.exists(), "{}", notice(cx));
+    assert!(std::fs::read_to_string(&alpha).unwrap().contains("art_style = \"sea-ink\""));
+    assert!(std::fs::read_to_string(root.join("set.toml")).unwrap().contains("art_style = \"sea-ink\""));
+    let tab_path = workspace.read_with(cx, |this, cx| this.active_item().unwrap().path(cx).to_path_buf());
+    assert_eq!(tab_path, sea_ink);
+    assert_eq!(notice(cx), "Renamed art styles/ink.toml to art styles/sea-ink.toml, updating 2 files");
+    // Not onto a built-in's id, which would replace that style.
+    workspace.update_in(cx, |this, window, cx| {
+        this.rename_art_style_file(&sea_ink, card::art_styles::DEFAULT_ID, window, cx)
+    });
+    assert!(sea_ink.is_file());
+    assert!(notice(cx).contains("is a built-in style's id"), "{}", notice(cx));
+}
+
+#[gpui_kit::test]
 fn keywords_move_to_files_and_a_keyword_file_previews_it(cx: &mut TestAppContext) {
     use crate::card_tab::{CardView, TabKind};
     let (workspace, cx, dir) = workspace(&["alpha"], cx);

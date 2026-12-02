@@ -5,6 +5,8 @@
 //! ([`crate::card_tab::ArtStyleChoices`]), read again when `art styles/`
 //! or `set.toml` changes.
 
+use std::path::Path;
+
 use gpui_kit::*;
 
 use super::*;
@@ -42,6 +44,35 @@ impl Workspace {
             this.run_art_styles_event(event, card, window, cx);
         }));
         TabItem::ArtStyles(view)
+    }
+
+    /// Renames the style file at `path` to `name` (as a style id: lowercase,
+    /// dashes) in its folder; its id changes with it, so the cards and
+    /// `set.toml` that use the style follow ([`Self::relocate`]).
+    pub(super) fn rename_art_style_file(
+        &mut self,
+        path: &Path,
+        name: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let name = name.trim();
+        let id = card::art_styles::slug(name.strip_suffix(".toml").unwrap_or(name));
+        let to = path.with_file_name(format!("{id}.toml"));
+        if to == path {
+            return;
+        }
+        let in_top = path.parent() == Some(card::folders::art_styles_dir(&self.root(cx)).as_path());
+        if to.exists() {
+            self.notice = Some(format!("Couldn't rename: {id}.toml already exists").into());
+        } else if in_top && card::art_styles::is_builtin(&id) {
+            // A file with a built-in's id replaces that style on every card using it.
+            self.notice = Some(format!("Couldn't rename: {id} is a built-in style's id").into());
+        } else {
+            self.relocate(path.to_path_buf(), to, "Rename", window, cx);
+            return;
+        }
+        cx.notify();
     }
 
     /// Does what the Art Styles tab, or a style file's Preview, asks;

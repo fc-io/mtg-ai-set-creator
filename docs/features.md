@@ -58,7 +58,8 @@ every subcommand in [cli.md](cli.md).
   Cards' cards too. The funnel at its end opens the Filters tab
   (below). The tree has new, duplicate,
   rename and delete for cards; delete (to the archive) for every other file
-  but `set.toml`, and rename for art and part files
+  but `set.toml`, and rename for art, part and art style files (a style's
+  cards follow its new id)
   ([development.md](development.md#the-file-tree)). Under `set.toml`
   (the set page) are two rows that are no files: **Cards overview** and
   **Issues** (with its count of errors, else warnings), each opening its

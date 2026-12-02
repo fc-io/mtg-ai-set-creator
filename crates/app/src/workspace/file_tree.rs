@@ -151,6 +151,8 @@ impl Workspace {
             self.rename_folder(&path, &new_name, window, cx);
         } else if commit && card::keywords::files::is_keyword_file(&path) {
             self.rename_keyword_file(&path, &new_name, window, cx);
+        } else if commit && card::art_styles::is_style_file(&path) {
+            self.rename_art_style_file(&path, &new_name, window, cx);
         } else if commit && !new_name.trim().is_empty() && !files::is_card_file(&path) {
             self.rename_project_file(&path, &new_name, window, cx);
         } else if commit && !new_name.trim().is_empty() {
@@ -373,7 +375,8 @@ impl Workspace {
                 let renamable = deletable
                     && (file_delete::is_art_or_part(&root, &path)
                         || card::lore::is_page(&root, &path)
-                        || card::keywords::files::is_keyword_file(&path));
+                        || card::keywords::files::is_keyword_file(&path)
+                        || card::art_styles::is_style_file(&path));
                 let renaming = self
                     .renaming
                     .as_ref()
