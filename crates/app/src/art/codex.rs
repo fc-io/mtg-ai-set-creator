@@ -16,8 +16,9 @@
 //! saves it as `$CODEX_HOME/generated_images/<thread id>/*.png` (1536 ×
 //! 1024 for a landscape prompt), where it is read, cover-cropped to the art
 //! window's shape and the folder removed. A run takes about a minute;
-//! "Generate 4" runs two at a time, keeping the images of those that
-//! work.
+//! "Generate 4" runs two at a time (the "images at once" setting, at most
+//! [`CODEX_MAX_PARALLEL`], in a batch too), keeping the images of those
+//! that work.
 //!
 //! A long run is throttled, not broken: the ChatGPT account's image
 //! allowance gives about 5 images per 10 minutes, and once it is spent a
@@ -45,6 +46,10 @@ use serde_json::Value;
 use super::gate::ArtGate;
 use super::{ArtBackend, ArtRequest, Generated, GeneratedImage, process};
 use crate::agent::codex_cli::{configured_mcp_servers, find_codex, isolation_args, known_features};
+
+/// The most runs at once: more only wait longer for the ChatGPT image
+/// allowance (and once it is spent, each wait leaves more runs stalled).
+pub const CODEX_MAX_PARALLEL: usize = 3;
 
 /// How long one image may take before its run is stopped: far past the
 /// longest wait for the image allowance, so only a dead run is stopped.
@@ -359,10 +364,15 @@ impl ArtBackend for CodexArtBackend {
         true
     }
 
+    fn max_parallel(&self) -> usize {
+        CODEX_MAX_PARALLEL
+    }
+
     fn generate(&self, request: ArtRequest) -> BoxFuture<'static, anyhow::Result<Generated>> {
         let (bin, model, gate) = (self.bin.clone(), self.model.clone(), self.gate.clone());
-        // Runs at once for several images: the "images at once" setting.
-        let parallel = super::batch::parallel_from_settings();
+        // Runs at once for several images: the "images at once" setting,
+        // at most 3.
+        let parallel = super::batch::parallel_from_settings().min(CODEX_MAX_PARALLEL);
         // Each run on its own, with its image's prompt: one that fails
         // keeps neither the others' images nor the runs still to come.
         futures::stream::iter(0..request.n.max(1) as usize)

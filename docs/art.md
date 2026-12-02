@@ -71,7 +71,7 @@ of them, whatever the card filter shows), the backend, the estimate (the
 backend's time per image, about 30 s for Codex, times the rounds at the
 chosen parallelism; with Codex and more than 5 images, a line under it
 says the ChatGPT image allowance may slow a long batch to a few images
-per 10 minutes and that the estimate updates as images arrive), how many draw at once (−/+, 1 to 8; from the "images
+per 10 minutes and that the estimate updates as images arrive), how many draw at once (−/+, 1 to 8, Codex at most 3; from the "images
 at once" setting, [settings.md](settings.md), 2 by default), and, when some cards have no `art_prompt`, what to do
 about them:
 
@@ -289,7 +289,8 @@ PNG.
 
 An image takes about a minute (50 to 60 s when nothing holds it back).
 "Generate 4" runs two Codex processes at a time (the "images at once"
-setting).
+setting). Codex draws at most 3 at once, in a batch too: the allowance
+below doesn't grow with more runs, so more would only wait.
 
 The ChatGPT account's image allowance is about 5 images per 10 minutes.
 When it is spent, Codex returns no error: the run just waits until the

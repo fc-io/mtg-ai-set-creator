@@ -269,7 +269,7 @@ impl Workspace {
         let now = Instant::now();
         let gate_waiting = crate::art::gate::global().waiting();
         let threshold = batch::stall_after(self.art_backend.seconds_per_image());
-        let parallel = batch::parallel_from_settings();
+        let parallel = batch::parallel_from_settings().min(self.art_backend.max_parallel());
         let backend = self.art_backend.name().to_string();
         for tab in self.all_items() {
             let TabItem::Card(tab) = tab else { continue };

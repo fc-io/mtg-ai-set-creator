@@ -141,6 +141,8 @@ struct BatchArgs {
     only: Vec<String>,
     dry_run: bool,
     parallel: usize,
+    /// Whether `--parallel` said it (else it is the setting's).
+    parallel_given: bool,
 }
 
 impl BatchArgs {
@@ -155,6 +157,7 @@ impl BatchArgs {
             only: Vec::new(),
             dry_run: false,
             parallel: batch::parallel_from_settings(),
+            parallel_given: false,
         };
         let mut args = args.iter();
         while let Some(arg) = args.next() {
@@ -179,6 +182,7 @@ impl BatchArgs {
                         .and_then(|n| n.parse().ok())
                         .filter(|n| (1..=batch::MAX_PARALLEL).contains(n))
                         .ok_or_else(|| anyhow::anyhow!("--parallel is 1 to {}", batch::MAX_PARALLEL))?;
+                    parsed.parallel_given = true;
                 }
                 other if root.is_none() && !other.starts_with("--") => root = Some(PathBuf::from(other)),
                 _ => return Err(usage()),
@@ -196,6 +200,20 @@ impl BatchArgs {
         }
         Ok(parsed)
     }
+}
+
+/// Holds `args.parallel` to the most `backend` draws at once (Codex: 3);
+/// when `--parallel` asked for more, the note that says so ("--parallel
+/// 6: Codex draws at most 3 at once; using 3"). The setting's number is
+/// held quietly: the header says how many at a time.
+fn fit_parallel(args: &mut BatchArgs, backend: &dyn ArtBackend) -> Option<String> {
+    let most = backend.max_parallel();
+    if args.parallel <= most {
+        return None;
+    }
+    let asked = std::mem::replace(&mut args.parallel, most);
+    let name = batch::short_name(backend.name());
+    args.parallel_given.then(|| format!("--parallel {asked}: {name} draws at most {most} at once; using {most}"))
 }
 
 /// The cards a batch draws, and for `--all` what the card filter did.
@@ -291,6 +309,11 @@ fn run_batch(args: &[String]) -> anyhow::Result<()> {
 /// `--dry-run`, draws them with `backend`, printing each result as it
 /// comes, and returns the batch as it ended.
 fn draw_batch(args: &BatchArgs, backend: Arc<dyn ArtBackend>) -> anyhow::Result<Option<Batch>> {
+    let mut args = args.clone();
+    if let Some(note) = fit_parallel(&mut args, backend.as_ref()) {
+        eprintln!("{note}");
+    }
+    let args = &args;
     let root = &args.root;
     let set = project::load_set(root)?;
     if let Some(id) = &args.style {

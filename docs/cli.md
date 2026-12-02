@@ -207,7 +207,9 @@ and their settings: [art.md](art.md).
 
 `--missing` draws one image for every card (and face) without real art
 (none, only placeholders, or a missing file; not cards with a
-`card_image`), `N` at a time (1 to 8, default `MTG_ART_PARALLEL` or 2),
+`card_image`), `N` at a time (1 to 8, default `MTG_ART_PARALLEL` or 2;
+Codex draws at most 3, so `--parallel 6` with Codex prints "--parallel 6:
+Codex draws at most 3 at once; using 3" and draws 3 at a time),
 and makes each its card's art. `--dry-run` only lists them, with the
 backend and an estimate. Exits with 1 if any card got no art
 ([art.md](art.md#art-for-every-card-without-art)).
@@ -319,7 +321,7 @@ value an environment variable overrides.
 | `MTG_REASONING_EFFORT` | The agent's reasoning effort: `low`, `medium`, `high`, `xhigh` or `max` (Codex's `model_reasoning_effort`, Claude's `--effort`) | [agent.md](agent.md#reasoning-effort) |
 | `MTG_AGENT_CHANGES` | `review` (the agent's changes wait for Accept) or `apply` | [agent.md](agent.md#reviewing-changes) |
 | `MTG_ART` | Art backend: `auto`, `openai`, `fal`, `codex`, `mflux`, `placeholder` | [art.md](art.md) |
-| `MTG_ART_PARALLEL` | Images drawn at once (a batch's cards, Codex runs) | [settings.md](settings.md#every-setting) |
+| `MTG_ART_PARALLEL` | Images drawn at once (a batch's cards, Codex runs; Codex at most 3) | [settings.md](settings.md#every-setting) |
 | `OPENAI_API_KEY`, `FAL_KEY` | API keys for art (else the Keychain) | [settings.md](settings.md#api-keys) |
 | `MTG_OPENAI_IMAGE_MODEL`, `MTG_ART_QUALITY`, `MTG_FAL_MODEL`, `MTG_CODEX_ART_MODEL`, `MTG_MFLUX_BIN`, `MTG_MFLUX_MODEL`, `MTG_MFLUX_STEPS` | Art backend settings | [art.md](art.md#backends) |
 | `MTG_DEBUG_OVERLAY=1` | Start with the layout overlay on | [development.md](development.md#the-layout-overlay) |

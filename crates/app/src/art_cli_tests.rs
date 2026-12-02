@@ -75,6 +75,7 @@ fn batch_args(root: &Path, style: Option<&str>) -> BatchArgs {
         only: Vec::new(),
         dry_run: false,
         parallel: 2,
+        parallel_given: false,
     }
 }
 
@@ -134,6 +135,46 @@ fn results(batch: &Batch) -> BTreeMap<String, Result<String, String>> {
         .collect()
 }
 
+/// A backend that draws at most 3 at once, as Codex does.
+struct ThreeAtOnce;
+
+impl ArtBackend for ThreeAtOnce {
+    fn name(&self) -> &str {
+        "Codex (ChatGPT)"
+    }
+
+    fn max_parallel(&self) -> usize {
+        3
+    }
+
+    fn generate(
+        &self,
+        request: crate::art::ArtRequest,
+    ) -> futures::future::BoxFuture<'static, anyhow::Result<crate::art::Generated>> {
+        ReadyArt { fails: "" }.generate(request)
+    }
+}
+
+#[test]
+fn parallel_past_codexs_three_is_held_to_three_with_a_note() {
+    let asked = BatchArgs::parse(&strings(&["set", "--missing", "--parallel", "6"])).unwrap();
+    let mut args = asked.clone();
+    assert_eq!(
+        fit_parallel(&mut args, &ThreeAtOnce).as_deref(),
+        Some("--parallel 6: Codex draws at most 3 at once; using 3")
+    );
+    assert_eq!(args.parallel, 3);
+    // Other backends draw up to 8; 3 or fewer is as asked.
+    let mut args = asked.clone();
+    assert_eq!(fit_parallel(&mut args, &PlaceholderBackend), None);
+    assert_eq!(args.parallel, 6);
+    let mut args = BatchArgs::parse(&strings(&["set", "--missing", "--parallel", "2"])).unwrap();
+    assert_eq!((fit_parallel(&mut args, &ThreeAtOnce), args.parallel), (None, 2));
+    // The setting's number is held quietly.
+    let mut args = BatchArgs { parallel: 6, parallel_given: false, ..asked };
+    assert_eq!((fit_parallel(&mut args, &ThreeAtOnce), args.parallel), (None, 3));
+}
+
 #[test]
 fn parses_the_style_batch_and_its_flags() {
     let parsed = BatchArgs::parse(&strings(&[
@@ -158,6 +199,7 @@ fn parses_the_style_batch_and_its_flags() {
         only: strings(&["card/a.toml", "card/b.toml"]),
         dry_run: true,
         parallel: 3,
+        parallel_given: true,
     };
     assert_eq!(parsed, expected);
     let error = |args: &[&str]| format!("{:#}", BatchArgs::parse(&strings(args)).unwrap_err());

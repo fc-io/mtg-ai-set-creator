@@ -128,7 +128,7 @@ impl Workspace {
             return;
         }
         let missing = art_missing::cards_without_art(&self.root(cx));
-        let parallel = self.batch.run.as_ref().map_or_else(batch::parallel_from_settings, |run| run.batch.parallel);
+        let parallel = self.batch_parallel();
         let prompts =
             if missing.iter().any(|item| !item.has_prompt) { PromptChoice::Agent } else { PromptChoice::FromCard };
         self.batch.confirm = Some(Confirm { missing, parallel, prompts, style: None, filtered_out: 0, use_now: false });
@@ -151,7 +151,7 @@ impl Workspace {
             card::art_styles::resolve(&root, &set, &[]).id().unwrap_or(card::art_styles::DEFAULT_ID).to_string()
         });
         let (missing, filtered_out) = self.style_batch_cards(cx);
-        let parallel = self.batch.run.as_ref().map_or_else(batch::parallel_from_settings, |run| run.batch.parallel);
+        let parallel = self.batch_parallel();
         // Most cards drawn again have a scene already; the rest from the card.
         let prompts = PromptChoice::FromCard;
         let use_now = super::session::load_use_new_art(&root);
@@ -383,6 +383,13 @@ impl Workspace {
     /// Whether a run of the batch has stalled: its status moves each second.
     pub(super) fn batch_stalled(&self, now: Instant) -> bool {
         self.batch.run.as_ref().is_some_and(|run| run.batch.stalled_at(now).is_some())
+    }
+
+    /// The confirmation's "at once" to begin with: the last batch's, else
+    /// the "images at once" setting, at most the backend's most (Codex: 3).
+    fn batch_parallel(&self) -> usize {
+        let parallel = self.batch.run.as_ref().map_or_else(batch::parallel_from_settings, |run| run.batch.parallel);
+        parallel.min(self.art_backend.max_parallel())
     }
 
     /// The art jobs the batch is running.

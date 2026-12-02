@@ -130,7 +130,9 @@ impl Workspace {
                 .child(label)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if let Some(confirm) = &mut this.batch.confirm {
-                        confirm.parallel = confirm.parallel.saturating_add_signed(delta).clamp(1, batch::MAX_PARALLEL);
+                        // 1 to 8; Codex at most 3.
+                        let most = this.art_backend.max_parallel();
+                        confirm.parallel = confirm.parallel.saturating_add_signed(delta).clamp(1, most);
                     }
                     cx.notify();
                 }))

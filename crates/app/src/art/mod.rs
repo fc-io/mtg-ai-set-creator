@@ -162,6 +162,12 @@ pub trait ArtBackend: Send + Sync + 'static {
     fn has_image_allowance(&self) -> bool {
         false
     }
+
+    /// The most images it draws at once: what a batch's "at once" and
+    /// several images of one card are held to.
+    fn max_parallel(&self) -> usize {
+        batch::MAX_PARALLEL
+    }
 }
 
 /// Writes an image at `path`, through a temporary file so the watcher never

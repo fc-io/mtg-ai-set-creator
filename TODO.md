@@ -29,7 +29,8 @@ note what's left of it.
   `generated_images/<thread>` folder goes even when it fails or is
   stopped; an art batch starts no new run while one has gone 4 times the
   backend's time per image (2 min for Codex: the allowance is spent),
-  and its status, the card's tile and the CLI say what it waits on.
+  and its status, the card's tile and the CLI say what it waits on;
+  Codex draws at most 3 at once (`--parallel 6` says so and uses 3).
   Fredrik to try. Left: mflux still draws a batch in one go and loses it
   on a failure.
 - Merged MSE reminders and `{this:creature}` by type: built
