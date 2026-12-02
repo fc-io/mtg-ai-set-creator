@@ -84,6 +84,41 @@ fn update_card_keeps_omitted_fields_unless_emptied() {
     assert!(!text.contains("watermark"), "emptied fields go: {text}");
 }
 
+/// An update_card with only the fields that change (no `name`), as the
+/// agent sent for Barbarian Shields: merged, then checked as a card.
+#[test]
+fn update_card_takes_only_the_fields_that_change() {
+    let (dir, context) = project();
+    let answer = r#"```actions
+{"actions": [{"type": "update_card", "filename": "ember_hound.toml", "toml": "auto_reminder = true"}]}
+```"#;
+    let reply = parse_reply(&context, answer);
+    assert!(reply.errors.is_empty(), "{:?}", reply.errors);
+    let [AgentAction::UpdateCard { text, .. }] = reply.actions.as_slice() else { panic!("{reply:?}") };
+    assert!(text.contains("auto_reminder = true") && text.contains("name = \"Ember Hound\""), "{text}");
+    // A file that doesn't parse is replaced whole: then it must be a card.
+    std::fs::write(dir.path().join("card/broken.toml"), "name = ").unwrap();
+    let answer = r#"```actions
+{"actions": [{"type": "update_card", "filename": "broken.toml", "toml": "auto_reminder = true"}]}
+```"#;
+    let reply = parse_reply(&context, answer);
+    assert!(reply.errors[0].starts_with("The new text for broken.toml isn't a valid card"), "{:?}", reply.errors);
+}
+
+/// set_fields keeps true and false as booleans, not the text "true".
+#[test]
+fn set_fields_writes_booleans() {
+    let (_dir, context) = project();
+    let answer = r#"```actions
+{"actions": [{"type": "set_fields", "filename": "ember_hound", "fields": {"auto_reminder": false}}]}
+```"#;
+    let reply = parse_reply(&context, answer);
+    assert!(reply.errors.is_empty(), "{:?}", reply.errors);
+    let [AgentAction::UpdateCard { text, .. }] = reply.actions.as_slice() else { panic!("{reply:?}") };
+    assert!(text.contains("auto_reminder = false"), "{text}");
+    assert_eq!(card::Card::from_toml(text).unwrap().auto_reminder, Some(false));
+}
+
 #[test]
 fn a_reply_makes_all_its_cards_and_caps_only_images() {
     let (_dir, context) = project();

@@ -380,9 +380,8 @@ fn parse_action(context: &AgentContext, edits: &Edits, action: &Value) -> anyhow
                 toml.parse().with_context(|| format!("The new text for {filename} isn't valid TOML"))?;
             let current = current_text(context, edits, &path)?;
             let face = target_face(action, &current, filename)?;
-            if face == 0 {
-                Card::from_toml(toml).with_context(|| format!("The new text for {filename} isn't a valid card"))?;
-            }
+            // The new text may hold only the fields that change (`auto_reminder
+            // = true`): it's checked as a card once merged, not alone.
             // Models drop fields when rewriting a card (the art path, the
             // artist, unknown fields); only those set to "" go.
             let text = match current.parse::<toml::Table>() {
@@ -396,8 +395,12 @@ fn parse_action(context: &AgentContext, edits: &Edits, action: &Value) -> anyhow
                         .with_context(|| format!("The updated {filename} isn't a valid card"))?
                         .to_toml()
                 }
-                // A file that doesn't parse now is replaced whole.
-                Err(_) if face == 0 => format!("{}\n", toml.trim_end()),
+                // A file that doesn't parse now is replaced whole, so the new
+                // text must be a whole card.
+                Err(_) if face == 0 => {
+                    Card::from_toml(toml).with_context(|| format!("The new text for {filename} isn't a valid card"))?;
+                    format!("{}\n", toml.trim_end())
+                }
                 Err(_) => bail!("{filename} doesn't parse now, so its face can't be updated"),
             };
             Ok(changed(context, edits, path, text))
@@ -435,6 +438,12 @@ fn parse_action(context: &AgentContext, edits: &Edits, action: &Value) -> anyhow
                         true => card::face_edit::set_value(table, key, true),
                         false => drop(table.remove(key)),
                     }
+                    continue;
+                }
+                // Other true/false fields (`auto_reminder`) stay booleans, not
+                // the text "true".
+                if let Value::Bool(on) = value {
+                    card::face_edit::set_value(table, key, *on);
                     continue;
                 }
                 let value = match value {
