@@ -268,8 +268,10 @@ note what's left of it.
   panes aren't there.
 
 - Card type follow-ups (`docs/card-format.md`, "Layouts and faces"):
-  case, leveler and prototype layouts aren't drawn (a `layout` we don't
-  know draws as normal, with a lint); a meld card's back uses the
+  case and prototype layouts aren't drawn (a `layout` we don't
+  know draws as normal, with a lint); a leveler's level badges are
+  silver whatever the frame (printed ones take a little of its colour)
+  and MSE's leveler frame holds only two levels; a meld card's back uses the
   transform back frame, not a meld frame of its own, and the melded card
   is a face of one of the two (not exported to Cockatrice for the
   other); a flip card's second half has no legendary crown of its own
