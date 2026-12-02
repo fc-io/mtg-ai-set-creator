@@ -1,8 +1,8 @@
 //! What archiving a file changes in the set's other files, worked out
 //! away from the window: the app archives in the background, with the
 //! open tabs' texts taken before ([`Texts`]). A [`Change`] makes the
-//! [`Fixup`]s the archive records, and is applied again to a tab edited
-//! while the archiving ran, so the edit and the fix-up both stay.
+//! [`Fixup`]s the archive records; a tab edited while the archiving ran
+//! takes the fix-up on top of the edit ([`Change::redo`]), so both stay.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -80,6 +80,17 @@ impl Change {
         }
     }
 
+    /// `now` (the fix-up's file, edited since `fixup.before`) with the
+    /// fix-up too: print runs have the cards taken out again; a card's art
+    /// and part lines (worked out from files gone by now) are carried
+    /// over ([`merge`]). `None`: nothing to change, or it can't be done.
+    pub fn redo(&self, fixup: &Fixup, now: &str) -> Option<String> {
+        match self {
+            Change::RemoveCards(_) => self.apply(now),
+            Change::Art { .. } | Change::Part { .. } => merge(&fixup.before, &fixup.after, now),
+        }
+    }
+
     /// Each file it changes, as it is and as it will be.
     pub fn fixups(&self, root: &Path, texts: &Texts) -> Vec<Fixup> {
         self.files(root)
@@ -92,6 +103,57 @@ impl Change {
             })
             .collect()
     }
+}
+
+/// `now` (`before`, edited) with the change from `before` to `after`
+/// too: each changed stretch of lines is replaced where `now` still has
+/// it as `before` had it (a line added, after the line it followed).
+/// `None` if a stretch was edited in `now` too, or nothing changes.
+pub fn merge(before: &str, after: &str, now: &str) -> Option<String> {
+    use similar::{Algorithm, DiffTag, capture_diff_slices};
+    let lines = |text: &str| text.split_inclusive('\n').map(String::from).collect::<Vec<_>>();
+    let (base, ours, mut theirs) = (lines(before), lines(after), lines(now));
+    // Where each line of `before` is in `now`, if it is unchanged there.
+    let mut at: Vec<Option<usize>> = vec![None; base.len()];
+    for op in capture_diff_slices(Algorithm::Myers, &base, &theirs) {
+        let (tag, old, new) = op.as_tag_tuple();
+        if tag == DiffTag::Equal {
+            for (o, n) in old.zip(new) {
+                at[o] = Some(n);
+            }
+        }
+    }
+    // The edits to `now`, as (start, lines replaced, new lines).
+    let mut edits = Vec::new();
+    for op in capture_diff_slices(Algorithm::Myers, &base, &ours) {
+        let (tag, old, new) = op.as_tag_tuple();
+        if tag == DiffTag::Equal {
+            continue;
+        }
+        let start = if old.is_empty() {
+            // Added after the line before (or at the start).
+            match old.start.checked_sub(1) {
+                Some(line) => at[line]? + 1,
+                None => 0,
+            }
+        } else {
+            let first = at[old.start]?;
+            // The whole stretch unchanged and in one piece in `now`.
+            if old.clone().enumerate().any(|(i, line)| at[line] != Some(first + i)) {
+                return None;
+            }
+            first
+        };
+        edits.push((start, old.len(), ours[new].to_vec()));
+    }
+    if edits.is_empty() {
+        return None;
+    }
+    for (start, len, lines) in edits.into_iter().rev() {
+        theirs.splice(start..start + len, lines);
+    }
+    let merged = theirs.concat();
+    (merged != now).then_some(merged)
 }
 
 /// The path relative to the set, with `/`.
@@ -187,13 +249,33 @@ mod tests {
         assert_eq!(fixups.len(), 1);
         assert_eq!(fixups[0].file, "card/beta.toml");
         assert!(!fixups[0].after.contains("beta-2"), "{}", fixups[0].after);
-        // Applied again to a text edited since: the edit stays.
+        // Once the file has gone: carried over to a text edited since.
+        std::fs::remove_file(root.join("card art/beta-2.png")).unwrap();
         let edited = "name = \"beta\"\nflavor_text = \"New\"\nart = \"card art/beta-2.png\"\n";
-        let again = change.apply(edited).unwrap();
-        assert!(again.contains("flavor_text = \"New\"") && !again.contains("beta-2"), "{again}");
+        let again = change.redo(&fixups[0], edited).unwrap();
+        assert_eq!(again, fixups[0].after.replace("name = \"beta\"\n", "name = \"beta\"\nflavor_text = \"New\"\n"));
 
         assert!(matches!(Change::deleted_file(root, "template/cards/frame-x.png"), Some(Change::Part { .. })));
         assert!(Change::deleted_file(root, "art styles/ink.toml").is_none());
+    }
+
+    #[test]
+    fn merges_a_fixup_into_a_text_edited_since() {
+        let before = "a\nart = \"x\"\nb\nc\n";
+        let after = "a\nart = \"y\"\nb\nc\nprinted = 1\n";
+        // Edited elsewhere: both stay.
+        assert_eq!(
+            merge(before, after, "top\na\nart = \"x\"\nb changed\nc\n").as_deref(),
+            Some("top\na\nart = \"y\"\nb changed\nc\nprinted = 1\n")
+        );
+        assert_eq!(merge(before, after, before).as_deref(), Some(after));
+        // The line the fix-up changes (or adds after) was edited too: the
+        // edit wins.
+        assert_eq!(merge(before, after, "a\nart = \"z\"\nb\nc\n"), None);
+        assert_eq!(merge(before, after, "a\nart = \"x\"\nb\nc changed\n"), None);
+        // A line removed; already there.
+        assert_eq!(merge("a\nart = \"x\"\nb\n", "a\nb\n", "a\nart = \"x\"\nb\nd\n").as_deref(), Some("a\nb\nd\n"));
+        assert_eq!(merge(before, after, after), None);
     }
 
     #[test]
