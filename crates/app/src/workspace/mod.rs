@@ -5,6 +5,7 @@
 
 mod ai_prompts;
 mod archive;
+mod archive_job;
 #[cfg(test)]
 mod archive_tests;
 mod art_batch;
@@ -340,6 +341,8 @@ pub struct Workspace {
     history_first_change: Option<std::time::Instant>,
     /// How many items the set's archive holds, for the tree's footer.
     archive_count: usize,
+    /// Archiving and restoring in the background, one at a time ([`archive_job`]).
+    archive_jobs: archive_job::ArchiveJobs,
     /// The open set's cards, for the set page, Cards, Issues and the tree's
     /// Issues count ([`set_views`]); read when first asked for.
     set_cards: Option<(Entity<crate::set_cards::SetCards>, Subscription)>,
@@ -398,6 +401,7 @@ impl Workspace {
                 crate::agent::claude_cli::kill_all();
                 this.write_all(cx);
                 this.save_session(cx);
+                this.archive_jobs.wait_for_running();
                 this.commit_history_now(None);
                 this.github_quit(cx);
                 async {}
@@ -450,6 +454,7 @@ impl Workspace {
             history_idle: None,
             history_first_change: None,
             archive_count: 0,
+            archive_jobs: Default::default(),
             set_cards: None,
             menu_facts: Default::default(),
             focus_handle: cx.focus_handle(),
@@ -486,6 +491,7 @@ impl Workspace {
         }
         // The last project's edits go in its history before it closes,
         // and to GitHub if it's shared.
+        self.archive_jobs.wait_for_running();
         self.commit_history_now(None);
         self.github_project_closing(cx);
         self.history_idle = None;
@@ -517,7 +523,8 @@ impl Workspace {
         let symbol = self.migrate_set_symbol(&root, cx);
         let told: Vec<String> = [migrated, keywords, goals, symbol].into_iter().flatten().collect();
         let migrated = (!told.is_empty()).then(|| told.join(". "));
-        self.archive_count = card::archive::Archive::new(&root).list().len();
+        self.archive_jobs.clear_queue();
+        self.reload_archive_view(cx);
         self.refresh_menu_facts(cx);
         self.watch(window, cx);
         // A set whose numbers are out of order, shared or missing.

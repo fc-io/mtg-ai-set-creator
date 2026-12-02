@@ -3,16 +3,19 @@
 //! goes to the set's archive ([`super::archive`]), never for good, and
 //! the cards that used it are fixed (`card::deleted`: `art`,
 //! `printed_art`, `[parts]`), recorded with it so restoring undoes them;
-//! the deletion is a commit of its own in the set's history.
+//! the deletion is a commit of its own in the set's history, made in the
+//! background ([`super::archive_job`]).
 
 use std::path::{Path, PathBuf};
 
+use card::archive::Archive;
+use card::archive_fixups::{self, Change};
 use card::art_match;
-use card::card_parts::{self, PartIndex};
-use card::deleted;
+use card::card_parts;
 use gpui_kit::*;
 
 use super::archive::relative;
+use super::archive_job::Commits;
 use super::render::file_name;
 use super::*;
 
@@ -40,80 +43,74 @@ impl Workspace {
         }
     }
 
-    /// The card files' texts as they would be after `rel` goes: each card
-    /// that changes, with its text now and after.
-    fn cards_after_delete(&self, root: &Path, rel: &str, cx: &App) -> Vec<(PathBuf, String, String)> {
-        let is_art = rel.starts_with(&format!("{}/", card::folders::art_dir_name(root)));
-        let is_part = rel.starts_with(&format!("{}/", card_parts::PARTS_DIR));
-        if !is_art && !is_part {
-            return Vec::new();
-        }
-        let parts = is_part.then(|| PartIndex::scan(root));
-        files::card_files(root)
-            .into_iter()
-            .filter_map(|path| {
-                let text = self.current_text(&path, cx)?;
-                let after = match &parts {
-                    Some(index) => deleted::part_deleted_text(index, &text, rel),
-                    None => deleted::art_deleted_text(root, &text, rel),
-                };
-                let after = after.ok()??;
-                Some((path, text, after))
-            })
-            .collect()
+    /// Moves a file that isn't a card to the archive, fixing the cards
+    /// that showed or printed it, and commits that to the history; in the
+    /// background, after the archive job running ([`Self::run_archive_job`]).
+    pub(super) fn delete_project_file(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        self.when_archive_free(move |this, window, cx| this.delete_project_file_now(path, window, cx), window, cx);
     }
 
-    /// Moves a file that isn't a card to the archive, fixing the cards
-    /// that showed or printed it, and commits that to the history.
-    pub(super) fn delete_project_file(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+    fn delete_project_file_now(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         let root = self.root(cx);
         let Some(rel) = relative(&root, &path).filter(|_| can_delete(&root, &path)) else { return };
         self.write_all(cx);
-        self.commit_history_now(None);
-        let fixes = self.cards_after_delete(&root, &rel, cx);
-        let fixups = fixes
-            .iter()
-            .map(|(card, before, after)| card::archive::Fixup {
-                file: relative(&root, card).unwrap_or_default(),
-                before: before.clone(),
-                after: after.clone(),
-            })
-            .collect();
-        // An art file's card, by the first card it changes.
-        let card_name =
-            fixes.first().and_then(|(_, before, _)| card::Card::from_toml(before).ok()).map(|card| card.name);
-        if let Err(err) = self.archive_path(&path, card_name, fixups, window, cx) {
-            self.notice = Some(format!("Couldn't delete: {err:#}").into());
-            cx.notify();
-            return;
-        }
-        for (card, _, text) in &fixes {
-            self.write_text(card, text, window, cx);
-        }
-        if rel.starts_with(card_parts::PARTS_DIR) {
-            card_render::invalidate_template(&root);
-        }
-        for tab in self.all_items() {
-            if let TabItem::Card(tab) = tab {
-                tab.update(cx, |tab, cx| tab.refresh_art_versions(cx));
+        let texts = self.open_texts(cx);
+        self.close_path(&path, window, cx);
+        let work = {
+            let (root, rel) = (root.clone(), rel.clone());
+            move || {
+                let change = Change::deleted_file(&root, &rel);
+                let fixups = change.as_ref().map(|change| change.fixups(&root, &texts)).unwrap_or_default();
+                // An art file's card, by the first card it changes.
+                let card_name =
+                    fixups.first().and_then(|fixup| card::Card::from_toml(&fixup.before).ok()).map(|card| card.name);
+                Archive::new(&root).archive(&rel, card_name, fixups.clone())?;
+                let unwritten = archive_fixups::write(&root, &fixups).err();
+                let message = match fixups.len() {
+                    0 => format!("Archive {rel}"),
+                    1 => format!("Archive {rel}, update {}", fixups[0].file),
+                    n => format!("Archive {rel}, update {n} cards"),
+                };
+                Ok(((change, fixups, unwritten), message))
             }
-        }
-        let message = match fixes.len() {
-            0 => format!("Archive {rel}"),
-            1 => format!("Archive {rel}, update {}", relative(&root, &fixes[0].0).unwrap_or_default()),
-            n => format!("Archive {rel}, update {n} cards"),
         };
-        self.commit_history(Some(message), cx);
-        self.notice = Some(
-            match fixes.len() {
-                0 => format!("Moved {} to the archive", file_name(&path)),
-                1 => format!("Moved {} to the archive and updated 1 card", file_name(&path)),
-                n => format!("Moved {} to the archive and updated {n} cards", file_name(&path)),
-            }
-            .into(),
+        self.run_archive_job(
+            format!("Moving {} to the archive…", file_name(&path)),
+            Commits::Yes,
+            work,
+            move |this, result, window, cx| {
+                let (change, fixups, unwritten) = match result {
+                    Ok(done) => done,
+                    Err(err) => {
+                        this.notice = Some(format!("Couldn't delete: {err:#}").into());
+                        return;
+                    }
+                };
+                // The cards open in tabs (one edited meanwhile keeps the edit).
+                this.sync_fixed_tabs(
+                    &root,
+                    &fixups,
+                    |fixup, now| change.as_ref().and_then(|change| change.redo(fixup, now)),
+                    window,
+                    cx,
+                );
+                if rel.starts_with(card_parts::PARTS_DIR) {
+                    card_render::invalidate_template(&root);
+                }
+                let name = file_name(&path);
+                this.notice = Some(
+                    match (unwritten, fixups.len()) {
+                        (Some(err), _) => format!("Moved {name} to the archive, but {err:#}"),
+                        (None, 0) => format!("Moved {name} to the archive"),
+                        (None, 1) => format!("Moved {name} to the archive and updated 1 card"),
+                        (None, n) => format!("Moved {name} to the archive and updated {n} cards"),
+                    }
+                    .into(),
+                );
+            },
+            window,
+            cx,
         );
-        self.refresh_entries_from(cx);
-        cx.notify();
     }
 
     /// Renames a file that isn't a card to `new_stem` plus its extension,

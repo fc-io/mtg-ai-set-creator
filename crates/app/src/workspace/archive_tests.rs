@@ -76,10 +76,15 @@ fn archiving_a_card_takes_it_out_of_the_runs_and_its_art_out_of_the_cards(cx: &m
     assert_eq!(fixed, ["print runs/extra.toml", "print runs/main.toml"]);
     assert_eq!(entries[0].card.as_deref(), Some("alpha"));
     assert_eq!(workspace.read_with(cx, |this, _| this.archive_count), 1);
+    // The open run's fix-up is in the commit too (it was in the next
+    // edit's when the tab wrote it after the commit).
     assert_eq!(
         commits(&workspace, 2, cx),
         [
-            ("Archive card/alpha.toml".to_string(), strings(&["card/alpha.toml", "print runs/extra.toml"])),
+            (
+                "Archive card/alpha.toml".to_string(),
+                strings(&["card/alpha.toml", "print runs/extra.toml", "print runs/main.toml"])
+            ),
             ("Edit card/gamma.toml".to_string(), strings(&["card/gamma.toml"])),
         ]
     );
@@ -101,6 +106,76 @@ fn archiving_a_card_takes_it_out_of_the_runs_and_its_art_out_of_the_cards(cx: &m
         )
     );
     assert_eq!(card::archive::Archive::new(&root).list().len(), 2);
+}
+
+#[gpui_kit::test]
+fn archiving_waits_its_turn_keeps_edits_typed_meanwhile_and_restores(cx: &mut TestAppContext) {
+    let (workspace, cx, _dir) = workspace(&["alpha", "beta"], cx);
+    let root = workspace.read_with(cx, |this, cx| this.root(cx));
+    std::fs::create_dir_all(root.join("print runs")).unwrap();
+    let main = root.join("print runs/main.toml");
+    std::fs::write(&main, RUN).unwrap();
+    std::fs::create_dir_all(root.join("card art")).unwrap();
+    for file in ["beta.png", "beta-2.png", "beta-3.png"] {
+        std::fs::write(root.join("card art").join(file), b"png").unwrap();
+    }
+    let beta = card(&workspace, "beta", cx);
+    std::fs::write(&beta, "name = \"beta\"\ntype_line = \"Creature\"\nart = \"card art/beta-3.png\"\n").unwrap();
+    workspace.update_in(cx, |this, window, cx| {
+        this.open_path(main.clone(), window, cx);
+        this.open_path(beta.clone(), window, cx);
+    });
+    cx.run_until_parked();
+    workspace.update(cx, |this, _| this.commit_history_now(Some("Set up")));
+
+    // Two deletions at once: the second waits for the first. An edit typed
+    // in beta's tab while they run stays, with the fix-up applied to it.
+    let (second, third) = (root.join("card art/beta-2.png"), root.join("card art/beta-3.png"));
+    workspace.update_in(cx, |this, window, cx| {
+        this.delete_file(third.clone(), window, cx);
+        this.delete_file(second.clone(), window, cx);
+        assert!(this.archive_busy());
+        assert_eq!(this.notice.as_deref(), Some("Moving beta-3.png to the archive…"));
+    });
+    let tab = workspace.read_with(cx, |this, cx| this.card_tab_for(&beta, cx).unwrap());
+    let typed = "name = \"beta\"\ntype_line = \"Creature\"\nflavor_text = \"Typed\"\nart = \"card art/beta-3.png\"\n";
+    tab.update_in(cx, |tab, window, cx| tab.set_text(typed, window, cx));
+    cx.run_until_parked();
+    assert!(!second.exists() && !third.exists());
+    let text = tab_text(&workspace, &beta, cx);
+    assert!(text.contains("flavor_text = \"Typed\"") && !text.contains("beta-3") && !text.contains("beta-2"), "{text}");
+    assert_eq!(std::fs::read_to_string(&beta).unwrap(), text);
+    // Each job commits what changed first: the second, the typed edit.
+    // After the first, beta showed beta-2, so the second updates it too.
+    let messages: Vec<String> = commits(&workspace, 4, cx).into_iter().map(|(message, _)| message).collect();
+    assert_eq!(
+        messages,
+        [
+            "Archive card art/beta-2.png, update card/beta.toml",
+            "Edit card/beta.toml",
+            "Archive card art/beta-3.png, update card/beta.toml",
+            "Set up"
+        ]
+    );
+    assert_eq!(workspace.read_with(cx, |this, _| this.archive_count), 2);
+
+    // A card archived and restored: back in the open run.
+    let alpha = card(&workspace, "alpha", cx);
+    workspace.update_in(cx, |this, window, cx| this.delete_card(alpha.clone(), window, cx));
+    cx.run_until_parked();
+    assert_eq!(tab_text(&workspace, &main, cx), card::print_run::edit::remove_card(RUN, "alpha").unwrap());
+    let id = card::archive::Archive::new(&root).list()[0].id.clone();
+    workspace.update_in(cx, |this, window, cx| this.restore_archived(&id, false, window, cx));
+    cx.run_until_parked();
+    assert!(alpha.is_file());
+    assert_eq!(tab_text(&workspace, &main, cx), RUN);
+    assert_eq!(std::fs::read_to_string(&main).unwrap(), RUN);
+    assert_eq!(notice(&workspace, cx), "Restored card/alpha.toml and updated 1 file(s)");
+    assert_eq!(
+        commits(&workspace, 1, cx)[0],
+        ("Restore card/alpha.toml from the archive".to_string(), strings(&["card/alpha.toml", "print runs/main.toml"]))
+    );
+    assert_eq!(workspace.read_with(cx, |this, _| this.archive_count), 2);
 }
 
 fn strings(items: &[&str]) -> Vec<String> {

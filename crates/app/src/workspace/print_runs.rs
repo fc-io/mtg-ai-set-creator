@@ -375,24 +375,4 @@ impl Workspace {
     pub(super) fn runs_renamed(&mut self, from: &str, to: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.edit_runs(|text| print_run::edit::rename_card(text, from, to), window, cx);
     }
-
-    /// The runs a card's deletion would change, as the archive's fix-ups
-    /// (so restoring the card puts it back).
-    pub(super) fn run_fixups(&self, card: &str, cx: &App) -> Vec<card::archive::Fixup> {
-        let root = self.root(cx);
-        self.run_paths(cx)
-            .into_iter()
-            .filter_map(|path| {
-                let before = self.current_text(&path, cx)?;
-                let after = print_run::edit::remove_card(&before, card)?;
-                let file = super::archive::relative(&root, &path)?;
-                Some(card::archive::Fixup { file, before, after })
-            })
-            .collect()
-    }
-
-    /// After a card file was deleted in the app: it goes from every run.
-    pub(super) fn runs_removed(&mut self, card: &str, window: &mut Window, cx: &mut Context<Self>) {
-        self.edit_runs(|text| print_run::edit::remove_card(text, card), window, cx);
-    }
 }

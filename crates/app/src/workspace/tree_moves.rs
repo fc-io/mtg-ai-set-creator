@@ -8,9 +8,12 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use card::archive::Archive;
+use card::archive_fixups::Change;
 use gpui_kit::*;
 
 use super::archive::relative;
+use super::archive_job::Commits;
 use super::render::file_name;
 use super::*;
 use crate::theme;
@@ -252,46 +255,64 @@ impl Workspace {
     }
 
     fn archive_folder_now(&mut self, path: PathBuf, files: Vec<PathBuf>, window: &mut Window, cx: &mut Context<Self>) {
+        self.when_archive_free(move |this, window, cx| this.archive_folder_job(path, files, window, cx), window, cx);
+    }
+
+    /// [`Self::archive_folder_now`] in the background ([`Self::run_archive_job`]).
+    fn archive_folder_job(&mut self, path: PathBuf, files: Vec<PathBuf>, window: &mut Window, cx: &mut Context<Self>) {
         self.write_all(cx);
-        self.commit_history_now(None);
         let root = self.root(cx);
-        let ids: Vec<String> = card::card_ids::ids(&root)
-            .into_iter()
-            .filter(|card| card.path.starts_with(&path))
-            .map(|card| card.id)
-            .collect();
-        // The runs as they'd be without the folder's cards, so restoring
-        // puts them back.
-        let fixups: Vec<card::archive::Fixup> = card::print_run::all_paths(&root)
-            .into_iter()
-            .filter_map(|run| {
-                let before = self.current_text(&run, cx)?;
-                let after = ids
-                    .iter()
-                    .fold(before.clone(), |text, id| card::print_run::edit::remove_card(&text, id).unwrap_or(text));
-                let file = relative(&root, &run)?;
-                (after != before).then_some(card::archive::Fixup { file, before, after })
-            })
-            .collect();
         let rels: Vec<String> = files.iter().filter_map(|file| relative(&root, file)).collect();
+        let Some((first, rest)) = rels.split_first().map(|(first, rest)| (first.clone(), rest.to_vec())) else {
+            return;
+        };
+        let texts = self.open_texts(cx);
         for file in &files {
             self.close_path(file, window, cx);
         }
-        let Some((first, rest)) = rels.split_first() else { return };
-        match self.archive_path_with(&root.join(first), rest.to_vec(), None, fixups, window, cx) {
-            Ok(_) => {
-                for id in &ids {
-                    self.runs_removed(id, window, cx);
-                }
-                self.remove_folder(&path, cx);
-                let rel = relative(&root, &path).unwrap_or_default();
-                self.notice = Some(format!("Moved {rel}/ to the archive (Set ▸ Archive…)").into());
-                self.commit_history(Some(format!("Archive {rel}/")), cx);
+        let rel = relative(&root, &path).unwrap_or_default();
+        let work = {
+            let (root, path, rel) = (root.clone(), path.clone(), rel.clone());
+            move || {
+                // The runs as they'd be without the folder's cards, so
+                // restoring puts them back.
+                let ids: Vec<String> = card::card_ids::ids(&root)
+                    .into_iter()
+                    .filter(|card| card.path.starts_with(&path))
+                    .map(|card| card.id)
+                    .collect();
+                let change = Change::RemoveCards(ids);
+                let fixups = change.fixups(&root, &texts);
+                Archive::new(&root).archive_with(&first, rest, None, fixups.clone())?;
+                let unwritten = card::archive_fixups::write(&root, &fixups).err();
+                Ok(((change, fixups, unwritten), format!("Archive {rel}/")))
             }
-            Err(err) => self.notice = Some(format!("Couldn't archive: {err:#}").into()),
-        }
-        self.refresh_entries_from(cx);
-        cx.notify();
+        };
+        self.run_archive_job(
+            format!("Moving {rel}/ to the archive…"),
+            Commits::Yes,
+            work,
+            move |this, result, window, cx| {
+                let (change, fixups, unwritten) = match result {
+                    Ok(done) => done,
+                    Err(err) => {
+                        this.notice = Some(format!("Couldn't archive: {err:#}").into());
+                        return;
+                    }
+                };
+                this.sync_fixed_tabs(&root, &fixups, |fixup, now| change.redo(fixup, now), window, cx);
+                if path.starts_with(root.join(card::card_parts::PARTS_DIR)) {
+                    card_render::invalidate_template(&root);
+                }
+                this.remove_folder(&path, cx);
+                this.notice = Some(match unwritten {
+                    Some(err) => format!("Moved {rel}/ to the archive, but {err:#}").into(),
+                    None => format!("Moved {rel}/ to the archive (Set ▸ Archive…)").into(),
+                });
+            },
+            window,
+            cx,
+        );
     }
 
     /// Removes a folder with no files left in it (hidden ones such as
@@ -303,7 +324,7 @@ impl Workspace {
             }
             self.expanded.remove(path);
         }
-        self.refresh_entries_from(cx);
+        self.refresh_entries_soon(cx);
         cx.notify();
     }
 }

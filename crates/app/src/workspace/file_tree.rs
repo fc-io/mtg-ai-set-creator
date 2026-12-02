@@ -9,6 +9,8 @@
 use std::path::{Path, PathBuf};
 
 use card::Card;
+use card::archive::Archive;
+use card::archive_fixups::Change;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
@@ -18,6 +20,7 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use super::archive_job::Commits;
 use super::render::file_name;
 use super::*;
 use crate::theme;
@@ -189,27 +192,36 @@ impl Workspace {
 
     /// Moves the card to the archive with its art versions and part
     /// overrides (`card::card_bundle`), as one entry; asks first, listing
-    /// what goes, when there is more than the card.
+    /// what goes, when there is more than the card. What goes with it is
+    /// worked out in the background (it reads every card).
     pub(super) fn delete_card(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         self.write_all(cx);
         let root = self.root(cx);
-        let card = |this: &Self, path: &Path| this.current_text(path, cx).and_then(|text| Card::from_toml(&text).ok());
-        let with = match card(self, &path) {
-            Some(this_card) => {
-                let others: Vec<Card> = files::card_files(&root)
-                    .into_iter()
-                    .filter(|p| *p != path)
-                    .filter_map(|p| card(self, &p))
-                    .collect();
-                card::card_bundle::files_with(&root, &this_card, &others)
-            }
-            None => Vec::new(),
-        };
+        let texts = self.open_texts(cx);
+        let bundle = cx.background_spawn({
+            let path = path.clone();
+            async move { card::archive_fixups::card_with(&root, &path, &texts) }
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let (card, with) = bundle.await;
+            this.update_in(cx, |this, window, cx| this.confirm_archive_card(path, card, with, window, cx)).ok();
+        })
+        .detach();
+    }
+
+    fn confirm_archive_card(
+        &mut self,
+        path: PathBuf,
+        card: Option<Card>,
+        with: Vec<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if with.is_empty() {
             self.archive_card(path, with, window, cx);
             return;
         }
-        let name = card(self, &path).map(|card| card.name).unwrap_or_else(|| file_name(&path).to_string());
+        let name = card.map(|card| card.name).unwrap_or_else(|| file_name(&path).to_string());
         let detail = format!(
             "Goes to the archive: {}.\n\n{}\n\nRestoring it from Set ▸ Archive… brings it all back together.",
             card::card_bundle::describe(&with),
@@ -232,38 +244,64 @@ impl Workspace {
 
     /// Closes the card's tabs (and those of the files `with` it) and moves
     /// them to the archive as one entry, taking the card out of every print
-    /// run (which restoring undoes); a history commit.
+    /// run (which restoring undoes); a history commit. In the background,
+    /// after the archive job running ([`Self::run_archive_job`]).
     fn archive_card(&mut self, path: PathBuf, with: Vec<String>, window: &mut Window, cx: &mut Context<Self>) {
+        self.when_archive_free(move |this, window, cx| this.archive_card_now(path, with, window, cx), window, cx);
+    }
+
+    fn archive_card_now(&mut self, path: PathBuf, with: Vec<String>, window: &mut Window, cx: &mut Context<Self>) {
         self.write_all(cx);
-        self.commit_history_now(None);
         let root = self.root(cx);
-        let stem = card::card_ids::id_of(&root, &path)
-            .unwrap_or_else(|| file_name(&path).trim_end_matches(".toml").to_string());
-        let name = self.current_text(&path, cx).and_then(|text| Card::from_toml(&text).ok()).map(|card| card.name);
-        let fixups = self.run_fixups(&stem, cx);
+        let Some(rel) = super::archive::relative(&root, &path) else { return };
         let parts = with.iter().any(|file| file.starts_with(card::card_parts::PARTS_DIR));
+        let what = card::card_bundle::describe(&with);
+        let texts = self.open_texts(cx);
+        self.close_path(&path, window, cx);
         for file in &with {
             self.close_path(&root.join(file), window, cx);
         }
-        let what = card::card_bundle::describe(&with);
-        match self.archive_path_with(&path, with, name, fixups, window, cx) {
-            Ok(_) => {
-                self.notice = Some(if what == "the card" {
-                    format!("Moved {} to the archive (Set ▸ Archive…)", file_name(&path)).into()
-                } else {
-                    format!("Moved {} to the archive: {what} (Set ▸ Archive…)", file_name(&path)).into()
-                });
+        let work = {
+            let (root, path, rel) = (root.clone(), path.clone(), rel.clone());
+            move || {
+                let id = card::card_ids::id_of(&root, &path)
+                    .unwrap_or_else(|| file_name(&path).trim_end_matches(".toml").to_string());
+                let name = texts.get(&path).and_then(|text| Card::from_toml(&text).ok()).map(|card| card.name);
+                let change = Change::RemoveCards(vec![id]);
+                let fixups = change.fixups(&root, &texts);
+                Archive::new(&root).archive_with(&rel, with, name, fixups.clone())?;
+                let unwritten = card::archive_fixups::write(&root, &fixups).err();
+                Ok(((change, fixups, unwritten), format!("Archive {rel}")))
+            }
+        };
+        self.run_archive_job(
+            format!("Moving {} to the archive…", file_name(&path)),
+            Commits::Yes,
+            work,
+            move |this, result, window, cx| {
+                let (change, fixups, unwritten) = match result {
+                    Ok(done) => done,
+                    Err(err) => {
+                        this.notice = Some(format!("Couldn't delete: {err:#}").into());
+                        return;
+                    }
+                };
                 if parts {
                     card_render::invalidate_template(&root);
                 }
-                self.runs_removed(&stem, window, cx);
-                let rel = super::archive::relative(&root, &path).unwrap_or_default();
-                self.commit_history(Some(format!("Archive {rel}")), cx);
-            }
-            Err(err) => self.notice = Some(format!("Couldn't delete: {err:#}").into()),
-        }
-        self.refresh_entries_from(cx);
-        cx.notify();
+                // The runs open in tabs (one edited meanwhile keeps the edit).
+                this.sync_fixed_tabs(&root, &fixups, |fixup, now| change.redo(fixup, now), window, cx);
+                this.notice = Some(match unwritten {
+                    Some(err) => format!("Moved {} to the archive, but {err:#}", file_name(&path)).into(),
+                    None if what == "the card" => {
+                        format!("Moved {} to the archive (Set ▸ Archive…)", file_name(&path)).into()
+                    }
+                    None => format!("Moved {} to the archive: {what} (Set ▸ Archive…)", file_name(&path)).into(),
+                });
+            },
+            window,
+            cx,
+        );
     }
 
     /// The filter's query, `None` while it is empty.

@@ -41,6 +41,32 @@ pub struct ArchiveView {
     text: crate::selectable::Pane,
 }
 
+/// What the archive holds: its entries, newest first, and each archived
+/// card parsed, for its thumbnail.
+#[derive(Clone, Default)]
+pub struct Listing {
+    pub entries: Vec<Entry>,
+    pub cards: Vec<Option<Card>>,
+}
+
+impl Listing {
+    /// Reads the set's archive (every entry and archived card).
+    pub fn read(root: &std::path::Path) -> Listing {
+        let archive = Archive::new(root);
+        let entries = archive.list();
+        let cards = entries
+            .iter()
+            .map(|entry| {
+                (entry.kind == Kind::Card)
+                    .then(|| std::fs::read_to_string(archive.file_path(entry)).ok())
+                    .flatten()
+                    .and_then(|text| Card::from_toml(&text).ok())
+            })
+            .collect();
+        Listing { entries, cards }
+    }
+}
+
 impl EventEmitter<ArchiveEvent> for ArchiveView {}
 
 impl ArchiveView {
@@ -58,18 +84,14 @@ impl ArchiveView {
 
     /// Reads the archive again.
     pub fn reload(&mut self, cx: &mut Context<Self>) {
-        let archive = Archive::new(&self.project.read(cx).root);
-        self.entries = archive.list();
-        self.cards = self
-            .entries
-            .iter()
-            .map(|entry| {
-                (entry.kind == Kind::Card)
-                    .then(|| std::fs::read_to_string(archive.file_path(entry)).ok())
-                    .flatten()
-                    .and_then(|text| Card::from_toml(&text).ok())
-            })
-            .collect();
+        let listing = Listing::read(&self.project.read(cx).root);
+        self.set_listing(listing, cx);
+    }
+
+    /// Shows `listing`, read in the background.
+    pub fn set_listing(&mut self, listing: Listing, cx: &mut Context<Self>) {
+        self.entries = listing.entries;
+        self.cards = listing.cards;
         cx.notify();
     }
 

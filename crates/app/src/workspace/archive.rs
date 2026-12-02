@@ -3,14 +3,18 @@
 //! with the card fix-ups it caused, and the Archive tab
 //! ([`crate::archive_view`]) restores it, undoing them. Archiving and
 //! restoring are commits of their own in the set's history. "Delete for
-//! Good" and "Empty Archive…" move entries to the macOS Trash.
+//! Good" and "Empty Archive…" move entries to the macOS Trash. All of it
+//! runs in the background, one job at a time ([`super::archive_job`]).
 
 use std::path::{Path, PathBuf};
 
-use card::archive::{Archive, Fixup};
+use anyhow::Context as _;
+use card::archive::{Archive, Fixup, Rename, reverse_fixup};
+use card::archive_fixups;
 use card::card_parts;
 use gpui_kit::*;
 
+use super::archive_job::Commits;
 use super::file_tree::move_to_trash;
 use super::*;
 use crate::archive_view::{ArchiveEvent, ArchiveView};
@@ -32,7 +36,8 @@ impl Workspace {
     }
 
     /// Moves `path` into the archive with the fix-ups the deletion makes
-    /// (written by the caller, after). Closes its tabs.
+    /// (written by the caller, after), here and now: for an agent's
+    /// changes, which commit once for them all. Closes its tabs.
     pub(super) fn archive_path(
         &mut self,
         path: &Path,
@@ -41,35 +46,12 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> anyhow::Result<card::archive::Entry> {
-        self.archive_path_with(path, Vec::new(), card, fixups, window, cx)
-    }
-
-    /// [`Self::archive_path`] with more files in the same entry (a card's
-    /// art and part files, relative to the set).
-    pub(super) fn archive_path_with(
-        &mut self,
-        path: &Path,
-        with: Vec<String>,
-        card: Option<String>,
-        fixups: Vec<Fixup>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> anyhow::Result<card::archive::Entry> {
         let root = self.root(cx);
         let rel = relative(&root, path).ok_or_else(|| anyhow::anyhow!("{} isn't in the set", path.display()))?;
         self.close_path(path, window, cx);
-        let entry = Archive::new(&root).archive_with(&rel, with, card, fixups)?;
+        let entry = Archive::new(&root).archive(&rel, card, fixups)?;
         self.reload_archive_view(cx);
         Ok(entry)
-    }
-
-    pub(super) fn reload_archive_view(&mut self, cx: &mut Context<Self>) {
-        self.archive_count = Archive::new(&self.root(cx)).list().len();
-        for tab in self.all_items() {
-            if let TabItem::Archive(view) = tab {
-                view.update(cx, |view, cx| view.reload(cx));
-            }
-        }
     }
 
     /// Shows the Archive tab, opening it if it isn't open.
@@ -89,7 +71,7 @@ impl Workspace {
             window,
             |this, _, event: &ArchiveEvent, window, cx| match event {
                 ArchiveEvent::Restore { id, open } => this.restore_archived(id, *open, window, cx),
-                ArchiveEvent::DeleteForGood(id) => this.delete_archived(id, cx),
+                ArchiveEvent::DeleteForGood(id) => this.delete_archived(id, window, cx),
                 ArchiveEvent::Empty => this.empty_archive(window, cx),
             },
         ));
@@ -97,8 +79,14 @@ impl Workspace {
     }
 
     /// Puts entry `id` back at its path (or the next free `name-N`), undoes
-    /// its card fix-ups where they still apply, and commits that.
+    /// its card fix-ups where they still apply, and commits that, in the
+    /// background ([`Self::run_archive_job`]).
     pub(super) fn restore_archived(&mut self, id: &str, open: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let id = id.to_string();
+        self.when_archive_free(move |this, window, cx| this.restore_archived_now(&id, open, window, cx), window, cx);
+    }
+
+    fn restore_archived_now(&mut self, id: &str, open: bool, window: &mut Window, cx: &mut Context<Self>) {
         let root = self.root(cx);
         let archive = Archive::new(&root);
         let Some(entry) = archive.entry(id) else {
@@ -108,63 +96,103 @@ impl Workspace {
             return;
         };
         self.write_all(cx);
-        self.commit_history_now(None);
-        let plan = archive.plan_restore(&entry, |file| self.current_text(&root.join(file), cx));
-        let path = match archive.finish_restore(&plan) {
-            Ok(path) => path,
-            Err(err) => {
-                self.notice = Some(format!("Couldn't restore {}: {err:#}", entry.original).into());
-                cx.notify();
-                return;
+        let texts = self.open_texts(cx);
+        let notice = format!("Restoring {}…", entry.original);
+        let work = {
+            let (root, entry) = (root.clone(), entry.clone());
+            move || {
+                let plan = archive.plan_restore(&entry, |file| texts.get(&root.join(file)));
+                let path =
+                    archive.finish_restore(&plan).with_context(|| format!("Couldn't restore {}", entry.original))?;
+                // The fixes as fix-ups: each file's text before, for its tab.
+                let fixed: Vec<Fixup> = plan
+                    .fixes
+                    .iter()
+                    .map(|(file, after)| Fixup {
+                        file: file.clone(),
+                        before: texts.get(&root.join(file)).unwrap_or_default(),
+                        after: after.clone(),
+                    })
+                    .collect();
+                let unwritten = archive_fixups::write(&root, &fixed).err();
+                let message = format!("Restore {}{} from the archive", entry.original, restored_as(&plan, &entry));
+                Ok(((plan, path, fixed, unwritten), message))
             }
         };
-        for (file, text) in &plan.fixes {
-            self.write_text(&root.join(file), text, window, cx);
-        }
-        if plan.target.starts_with(card_parts::PARTS_DIR)
-            || plan.with.iter().any(|(_, target)| target.starts_with(card_parts::PARTS_DIR))
-        {
-            card_render::invalidate_template(&root);
-        }
-        for tab in self.all_items() {
-            if let TabItem::Card(tab) = tab {
-                tab.update(cx, |tab, cx| tab.refresh_art_versions(cx));
-            }
-        }
-        let mut renamed = plan.renamed(&entry).then(|| format!(" as {}", plan.target)).unwrap_or_default();
-        if !plan.with.is_empty() {
-            let with: Vec<String> = plan.with.iter().map(|(_, target)| target.clone()).collect();
-            renamed = format!("{renamed} with {}", card::card_bundle::describe_files(&with));
-        }
-        self.commit_history(Some(format!("Restore {}{renamed} from the archive", entry.original)), cx);
-        self.notice = Some(
-            match plan.fixes.len() {
-                0 => format!("Restored {}{renamed}", entry.original),
-                n => format!("Restored {}{renamed} and updated {n} file(s)", entry.original),
-            }
-            .into(),
+        self.run_archive_job(
+            notice,
+            Commits::Yes,
+            work,
+            move |this, result, window, cx| {
+                let (plan, path, fixed, unwritten) = match result {
+                    Ok(done) => done,
+                    Err(err) => {
+                        this.notice = Some(format!("{err:#}").into());
+                        return;
+                    }
+                };
+                // A tab edited meanwhile: the fix-up undone on its text.
+                let rename = plan.renamed(&entry).then(|| Rename::new(&entry.original, &plan.target));
+                this.sync_fixed_tabs(
+                    &root,
+                    &fixed,
+                    |fix, now| {
+                        let fixup = entry.fixups.iter().find(|fixup| fixup.file == fix.file)?;
+                        reverse_fixup(now, fixup, rename.as_ref())
+                    },
+                    window,
+                    cx,
+                );
+                if plan.target.starts_with(card_parts::PARTS_DIR)
+                    || plan.with.iter().any(|(_, target)| target.starts_with(card_parts::PARTS_DIR))
+                {
+                    card_render::invalidate_template(&root);
+                }
+                let renamed = restored_as(&plan, &entry);
+                this.notice = Some(match (unwritten, fixed.len()) {
+                    (Some(err), _) => format!("Restored {}{renamed}, but {err:#}", entry.original).into(),
+                    (None, 0) => format!("Restored {}{renamed}", entry.original).into(),
+                    (None, n) => format!("Restored {}{renamed} and updated {n} file(s)", entry.original).into(),
+                });
+                if open {
+                    this.open_path(path, window, cx);
+                }
+            },
+            window,
+            cx,
         );
-        self.refresh_entries_from(cx);
-        self.reload_archive_view(cx);
-        if open {
-            self.open_path(path, window, cx);
-        }
-        cx.notify();
     }
 
-    /// Moves entry `id` to the macOS Trash.
-    fn delete_archived(&mut self, id: &str, cx: &mut Context<Self>) {
-        let archive = Archive::new(&self.root(cx));
-        let name = archive.entry(id).map(|entry| entry.original).unwrap_or_default();
-        self.notice = Some(match move_to_trash(&archive.entry_dir(id)) {
-            Ok(()) => format!("Moved {name} to the Trash").into(),
-            Err(err) => format!("Couldn't delete {name}: {err}").into(),
-        });
-        self.reload_archive_view(cx);
-        cx.notify();
+    /// Moves entry `id` to the macOS Trash, in the background.
+    fn delete_archived(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let id = id.to_string();
+        self.when_archive_free(
+            move |this, window, cx| {
+                let archive = Archive::new(&this.root(cx));
+                let name = archive.entry(&id).map(|entry| entry.original).unwrap_or_default();
+                let dir = archive.entry_dir(&id);
+                this.run_archive_job(
+                    format!("Moving {name} to the Trash…"),
+                    Commits::No,
+                    move || Ok((move_to_trash(&dir).map_err(|err| err.to_string()), String::new())),
+                    move |this, result, _, _| {
+                        this.notice = Some(match result {
+                            Ok(Ok(())) => format!("Moved {name} to the Trash").into(),
+                            Ok(Err(err)) => format!("Couldn't delete {name}: {err}").into(),
+                            Err(err) => format!("Couldn't delete {name}: {err:#}").into(),
+                        });
+                    },
+                    window,
+                    cx,
+                );
+            },
+            window,
+            cx,
+        );
     }
 
-    /// Asks, then moves the whole archive to the macOS Trash.
+    /// Asks, then moves the whole archive to the macOS Trash, in the
+    /// background.
     fn empty_archive(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let archive = Archive::new(&self.root(cx));
         let count = archive.list().len();
@@ -183,16 +211,41 @@ impl Workspace {
             if answer.await.ok() != Some(0) {
                 return;
             }
-            this.update(cx, |this, cx| {
-                this.notice = Some(match move_to_trash(&dir) {
-                    Ok(()) => "Emptied the archive into the Trash".into(),
-                    Err(err) => format!("Couldn't empty the archive: {err}").into(),
-                });
-                this.reload_archive_view(cx);
-                cx.notify();
+            this.update_in(cx, |this, window, cx| {
+                this.when_archive_free(
+                    move |this, window, cx| {
+                        this.run_archive_job(
+                            "Emptying the archive…".into(),
+                            Commits::No,
+                            move || Ok((move_to_trash(&dir).map_err(|err| err.to_string()), String::new())),
+                            |this, result, _, _| {
+                                this.notice = Some(match result {
+                                    Ok(Ok(())) => "Emptied the archive into the Trash".into(),
+                                    Ok(Err(err)) => format!("Couldn't empty the archive: {err}").into(),
+                                    Err(err) => format!("Couldn't empty the archive: {err:#}").into(),
+                                });
+                            },
+                            window,
+                            cx,
+                        );
+                    },
+                    window,
+                    cx,
+                );
             })
             .ok();
         })
         .detach();
     }
+}
+
+/// " as card/x-2.toml with 2 art versions": where a restored entry went
+/// when not back at its path, and the files that came with it.
+fn restored_as(plan: &card::archive::RestorePlan, entry: &card::archive::Entry) -> String {
+    let mut renamed = if plan.renamed(entry) { format!(" as {}", plan.target) } else { String::new() };
+    if !plan.with.is_empty() {
+        let with: Vec<String> = plan.with.iter().map(|(_, target)| target.clone()).collect();
+        renamed = format!("{renamed} with {}", card::card_bundle::describe_files(&with));
+    }
+    renamed
 }
