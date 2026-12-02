@@ -130,6 +130,10 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
     let class = crate::layout::builtin_layout("class").and_then(|l| Some((l.rules.panel, l.class?)));
     let (panel, class) = class.context("the class layout's level bar")?;
     out.png(&faces_spec.level, &faces::level([panel.w, class.bar]))?;
+    let leveler = crate::layout::builtin_layout("leveler").and_then(|l| Some((l.rules.panel, l.leveler?)));
+    let (panel, leveler) = leveler.context("the leveler layout's badge")?;
+    out.png(&faces_spec.level_badge, &faces::level_badge(leveler.badge_size))?;
+    out.png(&faces_spec.level_band, &faces::level_band([panel.w, 40.]))?;
 
     // The two-colour blend: nothing on the left, all on the right, fading
     // across the middle fifth.

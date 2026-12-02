@@ -34,6 +34,7 @@ pub struct Layouts {
     pub modal_dfc: String,
     pub flip: String,
     pub class: String,
+    pub leveler: String,
     pub aftermath: String,
     pub aftermath_turned: String,
 }
@@ -52,6 +53,7 @@ impl Layouts {
             "modal_dfc" => &self.modal_dfc,
             "flip" => &self.flip,
             "class" => &self.class,
+            "leveler" => &self.leveler,
             "aftermath" => &self.aftermath,
             "aftermath_turned" => &self.aftermath_turned,
             _ => &self.regular,
@@ -113,6 +115,10 @@ pub struct FacesSpec {
     pub chapter: String,
     /// A class's level bar, nine-sliced, and a fuse card's fuse bar.
     pub level: String,
+    /// A leveler's `LEVEL 2-6` badge, and the shading over each level's
+    /// band (nine-sliced, stronger for each higher level).
+    pub level_badge: String,
+    pub level_band: String,
     /// A transform or meld card's back, as real ones are: darker.
     pub night: NightSpec,
 }

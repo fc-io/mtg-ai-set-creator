@@ -27,6 +27,7 @@ mod compose;
 mod faces;
 mod flip;
 pub mod layout;
+mod leveler;
 mod look;
 pub mod parallel;
 pub mod parts;

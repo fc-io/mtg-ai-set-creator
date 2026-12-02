@@ -79,7 +79,7 @@ impl Draw<'_> {
     }
 
     /// How tall `paras` are at `size` in `area`'s width.
-    fn height(&mut self, paras: &[Para], area: Box2, rules: &crate::layout::Rules, size: f32) -> f32 {
+    pub(crate) fn height(&mut self, paras: &[Para], area: Box2, rules: &crate::layout::Rules, size: f32) -> f32 {
         if paras.is_empty() {
             return 0.;
         }
@@ -87,7 +87,7 @@ impl Draw<'_> {
         laid.paras.iter().map(|(text, _, _, y)| y + text.height() - area.y).fold(0., f32::max)
     }
 
-    fn draw_laid(&mut self, laid: &RulesLayout, band: Box2) {
+    pub(crate) fn draw_laid(&mut self, laid: &RulesLayout, band: Box2) {
         for (shaped, _, x, y) in &laid.paras {
             self.rich(shaped, *x, *y);
         }

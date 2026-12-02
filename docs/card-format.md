@@ -171,7 +171,7 @@ toughness = "4"
 | `power`, `toughness` | P/T box, bottom right | Strings or numbers; `*` works. The box shows when either is set. |
 | `loyalty` | Loyalty box, bottom right | For planeswalkers; replaces the P/T box. |
 | `defense` | Defense shield, bottom right | For battles. |
-| `layout` | The whole card | `normal`, `token`, `saga`, `adventure`, `transform`, `modal_dfc`, `split` (or `aftermath`, `fuse`), `flip`, `meld`, `class` or `battle` ([Layouts and faces](#layouts-and-faces)). Left out, a type line with Token, Saga, Battle or Class picks that layout, else `normal`. |
+| `layout` | The whole card | `normal`, `token`, `saga`, `adventure`, `transform`, `modal_dfc`, `split` (or `aftermath`, `fuse`), `flip`, `meld`, `class`, `leveler` or `battle` ([Layouts and faces](#layouts-and-faces)). Left out, a type line with Token, Saga, Battle or Class picks that layout, else rules text with a `Level up` line followed by `LEVEL 2-6` lines picks `leveler`, else `normal`. |
 | `split_kind` | — | A split card's kind: `aftermath` or `fuse` (or `plain`). Left out, `layout = "aftermath"` or `"fuse"` says, else the halves' text: a second half starting with "Aftermath", or a line starting with "Fuse" ([Split cards](#split-cards)). |
 | `meld_with`, `melds_into` | — | A meld card's partner and the card the two meld into ([Meld cards](#meld-cards)). |
 | `[[faces]]` | The other faces | A double-faced card's back, a split card's right half, an adventure ([Layouts and faces](#layouts-and-faces)). |
@@ -256,6 +256,7 @@ toughness = "2"
 | `flip` | 2 | Kamigawa's flip cards: the first face at the top (name, text, type line with its P/T), the art in the middle, the second face upside down at the bottom. One art, the first face's. **⇋ Flip** turns the card upside down. |
 | `meld` | 1–2 | A double-faced card that melds with another ([Meld cards](#meld-cards)): its front with a sun mark, and as its back its half of the melded card. |
 | `class` | 1 | The art on the left, the text on the right: the first level's text at the top, then each `{2}{G}: Level 2` line as a bar with its cost and level, and that level's text under it. Picked by the Class subtype. |
+| `leveler` | 1 | A level up card ([Leveler cards](#leveler-cards)): the text box in bands, the card's own text with its P/T first, then each `LEVEL 2-6` level with its badge, abilities and P/T. Picked by rules text with a `Level up` line followed by `LEVEL` lines. |
 | `battle` | 1–2 | A horizontal card, turned sideways on the printed card, with its `defense` in a shield at the bottom right; a second face is the back it transforms into, drawn as a transform card's back. Picked by a type line with "Battle". |
 
 Each face that is a side of its own (double-faced cards and battles) is
@@ -264,9 +265,42 @@ they fit, else one with a **⇋ Flip** button (and `⌘⇧F`, Card ▸ Show
 Back / Front Side, the sidebar's Show back side) to show the back
 ([features.md](features.md#cards-preview-and-rendering)); exports write the back as
 `export/images/<back face>.png`. A flip card has one side; Flip turns
-its preview upside down. Case, leveler and prototype cards aren't drawn
+its preview upside down. Case and prototype cards aren't drawn
 yet: a `layout` this app doesn't know is drawn as `normal` and linted
 (`layout-unknown`).
+
+#### Leveler cards
+
+Rise of the Eldrazi's level up cards are written as their Oracle text,
+so a card copied from Scryfall works as it is: the card's own text with
+its `Level up` line, then for each level a `LEVEL 2-6` (or `LEVEL 7+`)
+line, a line with that level's P/T and that level's abilities. The
+top-level `power` and `toughness` are the card's P/T before any level
+(`card::leveler`).
+
+```toml
+name = "Student of Warfare"
+mana_cost = "{W}"
+type_line = "Creature — Human Knight"
+rules_text = """
+Level up {W} ({W}: Put a level counter on this. Level up only as a sorcery.)
+LEVEL 2-6
+3/3
+First strike
+LEVEL 7+
+4/4
+Double strike"""
+power = "1"
+toughness = "1"
+```
+
+It is drawn in the M15 frame with its text box in bands: the card's own
+text with its P/T box at the right, then one band per level, each a
+little darker, with a `LEVEL 2-6` badge at the left, the level's
+abilities and its own P/T box; there is no P/T box in the corner. Two
+levels is usual; one, three or more lay out the same way, each band at
+least as tall as its badge and the text at one size for all of them. A
+level without a P/T line has no P/T box.
 
 #### Split cards
 

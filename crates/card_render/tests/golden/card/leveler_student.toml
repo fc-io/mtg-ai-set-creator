@@ -1,0 +1,18 @@
+name = "Student of Warfare"
+mana_cost = "{W}"
+type_line = "Creature — Human Knight"
+rarity = "rare"
+collector_number = "034"
+art = "card art/serra_angel.png"
+art_prompt = "A young knight training with a sword"
+artist = "Placeholder"
+rules_text = """
+Level up {W} ({W}: Put a level counter on this. Level up only as a sorcery.)
+LEVEL 2-6
+3/3
+First strike
+LEVEL 7+
+4/4
+Double strike"""
+power = "1"
+toughness = "1"

@@ -30,7 +30,7 @@ pub const DIR: &str = "template";
 pub const MANIFEST: &str = "template.toml";
 
 /// The layouts besides the regular and planeswalker ones, by kind.
-pub const OTHER_LAYOUTS: [&str; 11] = [
+pub const OTHER_LAYOUTS: [&str; 12] = [
     "token",
     "saga",
     "adventure",
@@ -40,6 +40,7 @@ pub const OTHER_LAYOUTS: [&str; 11] = [
     "modal_dfc",
     "flip",
     "class",
+    "leveler",
     "aftermath",
     "aftermath_turned",
 ];
@@ -266,7 +267,8 @@ impl Template {
             _ if planeswalker => &self.planeswalker,
             CardLayout::Transform | CardLayout::Meld => self.layout_named("transform"),
             CardLayout::ModalDfc => self.layout_named("modal_dfc"),
-            CardLayout::Normal | CardLayout::Leveler => &self.regular,
+            CardLayout::Leveler => self.layout_named("leveler"),
+            CardLayout::Normal => &self.regular,
         }
     }
 

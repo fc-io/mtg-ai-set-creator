@@ -57,7 +57,8 @@ template/
 │   ├── planeswalker.toml  the planeswalker frame (used for any Planeswalker)
 │   ├── token.toml         tokens; saga.toml, adventure.toml, split.toml,
 │   └── …                  battle.toml, transform.toml, modal_dfc.toml, flip.toml,
-│                          class.toml, aftermath.toml, aftermath_turned.toml (see Layouts)
+│                          class.toml, leveler.toml, aftermath.toml,
+│                          aftermath_turned.toml (see Layouts)
 ├── frames/<key>/          one folder per frame key, the parts of that frame:
 │   ├── frame.png          the frame body: the whole card, 1488 × 2078
 │   ├── window.png         the art window's edge: bevel, pinline, shadow
@@ -79,7 +80,9 @@ template/
 │                          a double-faced card's name), chapter.png (a saga's
 │                          badge), defense.png (a battle's shield), adventure.png
 │                          (an adventure's page), hint.png (an MDFC's strip),
-│                          level.png (a class's level bar, a fuse card's bar)
+│                          level.png (a class's level bar, a fuse card's bar),
+│                          level-badge.png, level-band.png (a leveler's LEVEL
+│                          badge and the shading of its level bands)
 └── fonts/                 the TTFs and their licences
 ```
 
@@ -351,6 +354,8 @@ mdfc_front = "faces/mdfc-front.png"
 mdfc_back = "faces/mdfc-back.png"
 chapter = "faces/chapter.png"    # a saga's chapter badge
 level = "faces/level.png"        # a class's level bar and a fuse card's bar
+level_badge = "faces/level-badge.png"  # a leveler's LEVEL badge
+level_band = "faces/level-band.png"    # the shading over each of its level bands
 
 # A transform, battle or meld card's back, darker as printed: each layer
 # named here at this brightness (1 as it is), and the title, type line
@@ -367,7 +372,12 @@ row, with the numeral in the `loyalty` text style (a `I, II —` line gets
 two badges). A level bar is nine-sliced to the class layout's bar
 (`[class] bar` tall, the text panel's width), with the level's cost at
 the left and `Level 2` at the right in the `loyalty` text style; a fuse
-card's bar is the same image on `split.toml`'s `[halves.fuse]` plate. How cards get these layouts: [card-format.md, "Layouts and
+card's bar is the same image on `split.toml`'s `[halves.fuse]` plate.
+A leveler's badge is placed on the leveler layout's `badge_size` at
+`badge_x`, centred in its band, with `LEVEL` and the level's range in
+the `pt` text style; the band image is nine-sliced (6 px at the top, 2
+at the bottom) over each level's band, at 1/n, 2/n … n/n of its
+opacity for n levels, so each level is darker than the one before. How cards get these layouts: [card-format.md, "Layouts and
 faces"](card-format.md#layouts-and-faces).
 
 ### Mana symbols
@@ -495,6 +505,7 @@ layouts are the same with what their kind changes. A card's layout
 | `aftermath_turned.toml` | an aftermath's second half | **448 × 779**: a narrow card as read with the card turned clockwise, its frame turned a quarter to the left onto `[halves] second` (`turned = true`) |
 | `flip.toml` | flip cards | the name, text box and type line (with the P/T at its right end) at the top, the art in the middle centred on the frame's middle; the second face is drawn on the same layout and turned upside down over the bottom, from the art window's bottom to the frame's |
 | `class.toml` | classes | the art on the left, the text on the right; `[class]` (`bar`, `cost_diameter`, `text`, `gap`) sizes the level bars, one per `{2}{G}: Level 2` line |
+| `leveler.toml` | level up cards | the M15 regular layout with its text box in bands; `[leveler]` places the badge (`badge_x`, `badge_size`, `badge_label` and `badge_text` sizes), where a level's text starts (`text_x`) and the space before each band's P/T box (`pt_gap`). The `pt` layer is drawn on each band at the `[pt]` plate's x and size, not in the corner |
 | `battle.toml` | a battle's front | **1039 × 744**, landscape, turned sideways on the printed card; `defense` is the shield's box |
 | `transform.toml` | transform sides | `face_icon`, the mark's box, and the title moved right of it |
 | `modal_dfc.toml` | MDFC sides | `face_icon`, and `[hint]` (`plate`, `text`, `size`): the strip at the bottom of the text box |

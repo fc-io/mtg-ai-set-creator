@@ -52,6 +52,13 @@ pub(crate) fn draw_on(
     let ctx = Ctx { parts: Parts::for_card(root, card), layout, night, ..Ctx::new(template, card, s) };
     let mut t = Draw { canvas: &mut canvas, fonts: &mut fonts, template, layout, parts: &ctx.parts, night };
     for layer in &template.manifest.layers {
+        if let Some(leveler) = layout.leveler.as_ref().filter(|_| layer.area.as_deref() == Some("pt")) {
+            // A leveler's P/T boxes: one per band, none in the corner.
+            if card.loyalty.is_none() {
+                t.leveler_plates(card, leveler, &ctx, layer);
+            }
+            continue;
+        }
         if !ctx.wants(layer) {
             continue;
         }
@@ -60,6 +67,10 @@ pub(crate) fn draw_on(
             t.art(card, root, window);
         } else {
             ctx.draw_layer(t.canvas, layer);
+        }
+        if let Some(leveler) = layout.leveler.as_ref().filter(|_| layer.area.as_deref() == Some("rules")) {
+            // Over the text box: the level bands' shading and badges.
+            t.leveler_bands(card, leveler);
         }
     }
     let types = card.type_line.as_deref().unwrap_or("");
@@ -275,6 +286,10 @@ impl Draw<'_> {
             self.class_rules(card, &class);
             return;
         }
+        if let Some(leveler) = layout.leveler.clone() {
+            self.leveler_rules(card, &leveler);
+            return;
+        }
         let mut paras = paragraphs(card.rules_text.as_deref().unwrap_or(""), card.flavor_text.as_deref().unwrap_or(""));
         if layout.saga.is_some() {
             crate::faces::chapters(&mut paras, card.rules_text.as_deref().unwrap_or(""));
@@ -373,7 +388,7 @@ impl Draw<'_> {
             self.line(Face::Loyalty, &label, shield.x + (shield.w - label.width()) / 2., shield);
             return;
         }
-        if !card.has_power_toughness() {
+        if !card.has_power_toughness() || self.layout.leveler.is_some() {
             return;
         }
         let text = format!(

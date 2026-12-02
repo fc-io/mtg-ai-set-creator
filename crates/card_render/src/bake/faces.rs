@@ -1,7 +1,8 @@
 //! The images of the layouts beyond M15 (`faces.rs`): the face marks
 //! double-faced cards show by their name, a saga's chapter badge, a
 //! battle's defense shield, an adventure's page, a modal double-faced
-//! card's hint strip and a class's level bar. Each is drawn at its layout box's size, at 2×.
+//! card's hint strip, a class's level bar and a leveler's level badge
+//! and band shading. Each is drawn at its layout box's size, at 2×.
 
 use resvg::tiny_skia::{PathBuilder, Pixmap};
 
@@ -153,5 +154,38 @@ pub(super) fn level([w, h]: [f32; 2]) -> Pixmap {
     let b = Box2 { x: 1.5, y: 1.5, w: w - 3., h: h - 3. };
     canvas.fill(&rounded(b, 8.), &vertical(0., h, &[(0., 0x4a4642), (0.45, 0x24221f), (1., 0x0f0e0d)]));
     canvas.stroke(&rounded(b, 8.), rgb(RIM), 2.);
+    canvas.pix
+}
+
+/// A leveler's level badge: a silver tab pointed at the right, as the
+/// arrows on Rise of the Eldrazi's level up cards, with a dark rim.
+pub(super) fn level_badge([w, h]: [f32; 2]) -> Pixmap {
+    let mut canvas = canvas(Box2 { x: 0., y: 0., w, h });
+    let (m, point) = (2., h * 0.42);
+    let mut p = PathBuilder::new();
+    p.move_to(m + 6., m);
+    p.line_to(w - m - point, m);
+    p.line_to(w - m, h / 2.);
+    p.line_to(w - m - point, h - m);
+    p.line_to(m + 6., h - m);
+    p.quad_to(m, h - m, m, h - m - 6.);
+    p.line_to(m, m + 6.);
+    p.quad_to(m, m, m + 6., m);
+    p.close();
+    let path = p.finish().expect("the badge is a path");
+    canvas.fill(&path, &vertical(0., h, &[(0., 0xf2f1ee), (0.5, 0xd2d1cc), (1., 0xa9a8a2)]));
+    canvas.stroke(&path, rgba(0xffffff, 0.8), 5.);
+    canvas.stroke(&path, rgb(0x2b2926), 2.);
+    canvas.pix
+}
+
+/// A leveler's level band: see-through dark over the text box, with a
+/// darker line along its top. Drawn more strongly for each higher level,
+/// nine-sliced to the band.
+pub(super) fn level_band([w, h]: [f32; 2]) -> Pixmap {
+    let mut canvas = canvas(Box2 { x: 0., y: 0., w, h });
+    canvas.fill(&rounded(Box2 { x: 0., y: 0., w, h }, 0.), &solid(rgba(0x1a1810, 0.2)));
+    canvas.fill(&rounded(Box2 { x: 0., y: 0., w, h: 2. }, 0.), &solid(rgba(0x000000, 0.35)));
+    canvas.fill(&rounded(Box2 { x: 0., y: 2., w, h: 1.5 }, 0.), &solid(rgba(0xffffff, 0.18)));
     canvas.pix
 }

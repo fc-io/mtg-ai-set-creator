@@ -27,6 +27,7 @@ transform = "layouts/transform.toml"
 modal_dfc = "layouts/modal_dfc.toml"
 flip = "layouts/flip.toml"
 class = "layouts/class.toml"
+leveler = "layouts/leveler.toml"
 # An aftermath card's first half, and its second (turned on the bottom
 # half); both are parts of the card, sized to the part.
 aftermath = "layouts/aftermath.toml"
@@ -185,6 +186,11 @@ mdfc_back = "faces/mdfc-back.png"
 chapter = "faces/chapter.png"
 # A class's level bars and a fuse card's fuse bar, nine-sliced.
 level = "faces/level.png"
+# A leveler's LEVEL badge (on the leveler layout's badge size) and the
+# shading over each level's band (nine-sliced, stronger for each higher
+# level).
+level_badge = "faces/level-badge.png"
+level_band = "faces/level-band.png"
 
 # A transform or meld card's back is darker, as printed: each layer named
 # here drawn at this brightness (1 as it is), and the title, type line

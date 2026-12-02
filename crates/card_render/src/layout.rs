@@ -80,6 +80,9 @@ pub struct Layout {
     /// Classes: the level bars in the text box.
     #[serde(default)]
     pub class: Option<Class>,
+    /// Levelers: the level badges and per-band P/T boxes.
+    #[serde(default)]
+    pub leveler: Option<Leveler>,
     /// Split and aftermath cards: where the halves go on the whole card,
     /// which shares one border and collector line.
     #[serde(default)]
@@ -96,6 +99,20 @@ pub struct Class {
     pub text: f32,
     /// Space above and below a bar.
     pub gap: f32,
+}
+
+/// A leveler's level bands: the badge at the left (its box's left edge
+/// and size, centred in the band), `LEVEL` and `2-6` on it, where a level
+/// band's text starts and the space before each band's P/T box.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct Leveler {
+    pub badge_x: f32,
+    pub badge_size: [f32; 2],
+    /// The `LEVEL` text's size, and the `2-6` text's.
+    pub badge_label: f32,
+    pub badge_text: f32,
+    pub text_x: f32,
+    pub pt_gap: f32,
 }
 
 /// The whole card a split or aftermath card's halves are put on (a split
