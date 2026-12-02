@@ -153,7 +153,15 @@ fn a_style_batch_writes_new_versions_and_keeps_every_cards_art() {
     // Every card, with art or without; a style batch never adopts.
     let mut batch = Batch::new(card::art_missing::all_art_faces(root), 2);
     assert_eq!(batch.items.len(), 2);
-    assert!(!adopts(true, false) && !adopts(true, true) && adopts(false, false) && !adopts(false, true));
+    let style = Adopt::for_batch(true, false);
+    assert_eq!(style, Adopt::Never);
+    assert!(!style.adopts(false) && !style.adopts(true));
+    // "Use the new art right away" adopts over real art too; the cards
+    // without art adopt only where there is none.
+    assert!(Adopt::for_batch(true, true).adopts(true) && Adopt::for_batch(true, true).adopts(false));
+    let missing = Adopt::for_batch(false, true);
+    assert_eq!(missing, Adopt::IfNoArt);
+    assert!(missing.adopts(false) && !missing.adopts(true));
     futures::executor::block_on(run_all(
         &mut batch,
         |item| {

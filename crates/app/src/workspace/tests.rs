@@ -15,7 +15,7 @@ use crate::cards_view::CardAction;
 
 /// A set with a card for each name, the workspace on it in a window
 /// (without the file watcher) and the overview open, the only tab.
-fn workspace<'a>(
+pub(super) fn workspace<'a>(
     cards: &[&str],
     cx: &'a mut TestAppContext,
 ) -> (Entity<Workspace>, &'a mut VisualTestContext, tempfile::TempDir) {
@@ -52,7 +52,7 @@ fn workspace<'a>(
 }
 
 /// The card file `name` in the set as the workspace names it.
-fn card(workspace: &Entity<Workspace>, name: &str, cx: &mut VisualTestContext) -> PathBuf {
+pub(super) fn card(workspace: &Entity<Workspace>, name: &str, cx: &mut VisualTestContext) -> PathBuf {
     workspace.read_with(cx, |this, cx| this.root(cx).join("card").join(format!("{name}.toml")))
 }
 

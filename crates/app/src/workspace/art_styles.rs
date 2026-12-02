@@ -94,7 +94,8 @@ impl Workspace {
             cx.notify();
             return;
         };
-        let options = super::art_jobs::ArtOptions { style: Some(style.to_string()), keep_art: true };
+        let options =
+            super::art_jobs::ArtOptions { style: Some(style.to_string()), adopt: crate::art::batch::Adopt::Never };
         self.notice = Some(match self.generate_face_art_with(&card, 0, 1, options, window, cx) {
             Ok(_) => format!(
                 "Drawing {} in {style}: it arrives as a new art version, not shown",

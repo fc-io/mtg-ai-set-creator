@@ -1,8 +1,11 @@
 //! Draws "Generate Art for Cards Without Art…" and "Draw All Art in a
 //! Style…" ([`super::art_batch`]): the
-//! confirmation over the window, the progress in the status bar, and the
-//! batch's panel above the status bar.
+//! confirmation over the window (with "Filter applied" in the accent
+//! colour while the card filter hides cards, the first few cards, and a
+//! style batch's "Use the new art right away"), the progress in the
+//! status bar, and the batch's panel above the status bar.
 
+use gpui_kit::component::switch::Switch;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -10,9 +13,6 @@ use super::Workspace;
 use super::art_batch::PromptChoice;
 use crate::art::batch::{self, Status};
 use crate::theme;
-
-/// The cards the confirmation names before "and N more".
-const LISTED: usize = 8;
 
 impl Workspace {
     /// A style batch's "Style ▾": the style its images are drawn in.
@@ -77,16 +77,24 @@ impl Workspace {
         let seconds = self.art_backend.seconds_per_image();
         let estimate = batch::describe_duration(batch::estimate(images, seconds, confirm.parallel));
 
-        let mut names: Vec<String> = confirm
-            .missing
-            .iter()
-            .take(LISTED)
-            .map(|item| if item.has_prompt { item.name.clone() } else { format!("{} (no art_prompt)", item.name) })
-            .collect();
-        if count > LISTED {
-            names.push(format!("and {} more", count - LISTED));
-        }
+        let names = confirm.listed();
         let style_picker = confirm.style.clone().map(|style| self.render_style_picker(&style, cx));
+        // Right under the style: the filter leaves cards out.
+        let filter_notice = confirm.filter_notice().map(|notice| {
+            div().flex().flex_row().items_center().gap_2().text_color(colors.text_accent).child(notice).child(
+                div()
+                    .id("batch-clear-filter")
+                    .px_1p5()
+                    .rounded(px(4.))
+                    .border_1()
+                    .border_color(Hsla { a: 0.55, ..colors.text_accent })
+                    .text_size(theme::TEXT_UI_SM_SIZE)
+                    .hover(|el| el.bg(Hsla { a: 0.22, ..colors.text_accent }))
+                    .cursor_pointer()
+                    .child("Clear filter")
+                    .on_click(cx.listener(|this, _, _, cx| this.clear_batch_filter(cx))),
+            )
+        });
         let choice = |id: &'static str, choice: PromptChoice, label: String| {
             let on = confirm.prompts == choice;
             div()
@@ -129,15 +137,10 @@ impl Workspace {
         };
 
         let style = confirm.style.clone();
-        let filtered_out = confirm.filtered_out;
+        let use_now = confirm.use_now;
         let title = if style.is_some() { "Draw All Art in a Style" } else { "Generate Art for Cards Without Art" };
         let plural = if count == 1 { "" } else { "s" };
         let intro = match &style {
-            Some(_) if filtered_out > 0 => {
-                format!(
-                    "{count} card{plural} (faces with art of their own) the card filter shows; {filtered_out} hidden:"
-                )
-            }
             Some(_) => format!("{count} card{plural} (faces with art of their own):"),
             None => format!("{count} card{plural} without art (none, or only placeholder art):"),
         };
@@ -148,6 +151,7 @@ impl Workspace {
             .p_4()
             .child(div().text_size(px(16.)).font_weight(FontWeight::SEMIBOLD).child(title))
             .children(style_picker)
+            .children(filter_notice)
             .when(count == 0, |el| {
                 el.child(muted(if style.is_some() {
                     "No cards to draw: none wants art, or the card filter hides them all.".into()
@@ -157,14 +161,11 @@ impl Workspace {
             })
             .when(count > 0, |el| {
                 el.child(div().child(intro))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .pl_3()
-                            .text_color(colors.text_muted)
-                            .children(names.into_iter().map(|name| div().child(format!("· {name}")))),
-                    )
+                    .child(div().flex().flex_col().pl_3().text_color(colors.text_muted).children(
+                        names.into_iter().map(|name| {
+                            div().overflow_hidden().whitespace_nowrap().text_ellipsis().child(format!("· {name}"))
+                        }),
+                    ))
                     .child(muted(format!("One image each with {}.", self.art_backend.name())))
                     .child(
                         div()
@@ -204,13 +205,25 @@ impl Workspace {
                                 .child(choice("batch-prompts-skip", PromptChoice::Skip, "Skip them".into())),
                         )
                     })
-                    .child(muted(if style.is_some() {
-                        "Each image is a new version only: every card keeps the art it shows and prints; pick a new \
-                     version in the card's Art versions. One step in the history each."
-                            .into()
-                    } else {
-                        "Each image is a new version, the card's art (shown and printed), and one step in the history."
-                            .into()
+                    .when(style.is_some(), |el| {
+                        el.child(
+                            Switch::new("batch-use-now")
+                                .checked(use_now)
+                                .label("Use the new art right away")
+                                .on_click(cx.listener(|this, on: &bool, _, cx| this.set_batch_use_now(*on, cx))),
+                        )
+                    })
+                    .child(muted(match &style {
+                        Some(_) if !use_now => "Each image is a new version only: every card keeps the art it \
+                                                shows and prints; pick a new version in the card's Art versions. \
+                                                One step in the history each."
+                            .into(),
+                        Some(_) => "Each image is a new version and the card's art (shown and printed) as it \
+                                    arrives; a card whose image fails keeps its art. One step in the history each."
+                            .into(),
+                        None => "Each image is a new version, the card's art (shown and printed), and one step in \
+                                 the history."
+                            .into(),
                     }))
             });
         let buttons = div()

@@ -660,7 +660,9 @@ agent still change the file), shown by a lock in the tab.
 "column", `flexes`, `members`, a leaf naming its pane by index) and the
 widths (`[widths]`: `left`, `right`, `card_sidebar`, in points), and
 the card type the set page's skeleton shows (`skeleton_type`, a
-`[targets.types]` key such as `"creature"`; left out for all types). A
+`[targets.types]` key such as `"creature"`; left out for all types) and
+Draw All Art in a Style's "Use the new art right away" (`use_new_art =
+true`; left out when off, [art-styles.md](art-styles.md#draw-all-art-in-a-style)). A
 file from before panes (`tabs` and `active` at the top) opens as one
 pane.
 

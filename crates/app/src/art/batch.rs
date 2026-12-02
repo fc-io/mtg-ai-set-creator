@@ -189,11 +189,40 @@ impl Batch {
     }
 }
 
-/// Whether a finished image becomes its card's art (shown and printed):
-/// never for a style batch's or a test image's (`keep_art`), which are
-/// versions to pick from, else only when the card has no real art yet.
-pub fn adopts(keep_art: bool, has_real_art: bool) -> bool {
-    !keep_art && !has_real_art
+/// Whether a finished image becomes its card's art (shown and printed),
+/// as [`card::art_versions::adopt_art_text`] makes it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Adopt {
+    /// Only when the card has no real art yet: a single "Generate art"
+    /// and "Art for cards without art".
+    #[default]
+    IfNoArt,
+    /// Never: a style batch's or a test image's, versions to pick from.
+    Never,
+    /// Always: a style batch with "Use the new art right away".
+    Always,
+}
+
+impl Adopt {
+    /// Whether the image becomes the art of a card that has real art
+    /// (`has_real_art`) or not.
+    pub fn adopts(self, has_real_art: bool) -> bool {
+        match self {
+            Adopt::IfNoArt => !has_real_art,
+            Adopt::Never => false,
+            Adopt::Always => true,
+        }
+    }
+
+    /// A batch's: "Art for cards without art" (no `style`) adopts as a
+    /// single image does; a style batch only with `use_now`.
+    pub fn for_batch(style: bool, use_now: bool) -> Adopt {
+        match (style, use_now) {
+            (false, _) => Adopt::IfNoArt,
+            (true, true) => Adopt::Always,
+            (true, false) => Adopt::Never,
+        }
+    }
 }
 
 /// About how long `images` take at `seconds_each` with `parallel` at once.

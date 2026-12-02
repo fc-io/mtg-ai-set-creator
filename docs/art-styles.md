@@ -119,10 +119,25 @@ that wants art of its own, with art or without (cards with a
 `card_image` are left out; when the card filter hides cards, only those it
 shows). The confirmation has a **Style ▾** (the set's default to start
 with), the count, the backend, the time estimate and how many draw at
-once. Each image is written as the card's next version only: no card's
-shown or printed art changes, so afterwards you choose card by card in
-the sidebar's Art versions. Progress, Cancel all and Retry failed are the
-batch's.
+once. When the card filter (the Filters tab's, [features.md](features.md))
+hides cards, a line right under the style says so in the accent colour,
+"Filter applied: 24 of 386 cards", with **Clear filter**, which clears
+that filter (as the Filters tab's Clear does, for the Cards view too) and
+counts every card again. The list names the first four cards, then
+"…and N more", so the dialog stays the same size however many there
+are.
+
+Each image is written as the card's next version only: no card's shown
+or printed art changes, so afterwards you choose card by card in the
+sidebar's Art versions. With **Use the new art right away** (off at
+first) each image is also made the card's art, shown and printed, as it
+arrives, the way the cards without art's images are
+([art.md](art.md#art-for-every-card-without-art)): through the card's tab
+when it is open (so Undo there takes it back, as after picking a version),
+in the same history step as the image ("Generate art for card/x.toml: …").
+A card whose image fails keeps the art it had. The switch is remembered
+for the set (`use_new_art` in `.mtg/session.toml`). Progress, Cancel all
+and Retry failed are the batch's.
 
 While it draws, the style's page (and its file's Preview) shows how far
 it is, as the set page does: **Draw all art in this style…** turns into a

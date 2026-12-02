@@ -42,7 +42,7 @@ impl Workspace {
                 cx.notify();
             }
             CardCommand::GenerateArtInStyle(style) => {
-                let options = super::art_jobs::ArtOptions { style: Some(style.clone()), keep_art: false };
+                let options = super::art_jobs::ArtOptions { style: Some(style.clone()), ..Default::default() };
                 if let Err(err) = self.generate_face_art_with(&path, face, 1, options, window, cx) {
                     self.notice = Some(format!("{err:#}").into());
                 }

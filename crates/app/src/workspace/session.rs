@@ -3,8 +3,10 @@
 //! pane's tabs (`[[panes]]`, which are pinned and which read-only) and
 //! how the panes are split (`[layout]`, [`super::pane_group`]); the
 //! docks' and the card sidebar's widths (`[widths]`, [`super::resize`]);
-//! the folders open in the file tree (only the card folder at first) and
-//! the card filter every card view shares (`[filter]`, `card::filter`).
+//! the folders open in the file tree (only the card folder at first),
+//! the card filter every card view shares (`[filter]`, `card::filter`)
+//! and the style batch's "Use the new art right away" (`use_new_art`,
+//! [`super::art_batch`]).
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -49,6 +51,9 @@ pub(super) struct Session {
     /// `[targets.types]` key); none for all types.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skeleton_type: Option<String>,
+    /// "Draw All Art in a Style…" makes each image the card's art.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub use_new_art: bool,
 }
 
 /// A pane's tabs: the first `pinned` are pinned; `read_only` lists those
@@ -90,6 +95,18 @@ pub fn load_skeleton_type(root: &Path) -> Option<card::stats::CardType> {
 pub fn save_skeleton_type(root: &Path, kind: Option<card::stats::CardType>) {
     let mut session = Session::load(root);
     session.skeleton_type = kind.map(|kind| kind.key().to_string());
+    session.save(root);
+}
+
+/// Whether the last style batch used its new art right away.
+pub(super) fn load_use_new_art(root: &Path) -> bool {
+    Session::load(root).use_new_art
+}
+
+/// Keeps the style batch's "Use the new art right away".
+pub(super) fn save_use_new_art(root: &Path, on: bool) {
+    let mut session = Session::load(root);
+    session.use_new_art = on;
     session.save(root);
 }
 
@@ -207,8 +224,9 @@ impl Workspace {
             .map(|rel| rel.to_string_lossy().replace('\\', "/"))
             .collect();
         expanded.sort();
-        // The filter and the skeleton's type are kept as they change.
-        let Session { filter, skeleton_type, .. } = Session::load(&root);
+        // The filter, the skeleton's type and the batch's choice are kept
+        // as they change.
+        let Session { filter, skeleton_type, use_new_art, .. } = Session::load(&root);
         Session {
             active_pane: order.iter().position(|id| *id == self.active_pane).unwrap_or(0),
             layout: (order.len() > 1).then(|| self.center.to_layout(&order)),
@@ -217,6 +235,7 @@ impl Workspace {
             expanded: Some(expanded),
             filter,
             skeleton_type,
+            use_new_art,
             ..Default::default()
         }
     }

@@ -66,7 +66,8 @@ Insectile Aberration gets one image, for the back, written into its
 `[[faces]]` table when it needs an `art` line. The selection is
 `card::art_missing` (`cards_without_art`), shared with the CLI.
 
-A confirmation comes first (Return generates, Escape cancels): the cards, the backend, the estimate (the
+A confirmation comes first (Return generates, Escape cancels): the cards (the first four, then "…and N more"; all
+of them, whatever the card filter shows), the backend, the estimate (the
 backend's time per image, about 30 s for Codex, times the rounds at the
 chosen parallelism), how many draw at once (−/+, 1 to 8; from the "images
 at once" setting, [settings.md](settings.md), 2 by default), and, when some cards have no `art_prompt`, what to do
@@ -102,8 +103,10 @@ its panel instead of a second batch.
 The placeholder backend's images are placeholders too (548 × 400), so a
 card given one still counts as without art.
 
-Set ▸ **Draw All Art in a Style…** runs the same batch over every card,
-in a style, writing new versions only ([art-styles.md](art-styles.md#draw-all-art-in-a-style)).
+Set ▸ **Draw All Art in a Style…** runs the same batch over every card
+the card filter shows, in a style, writing new versions only, or with
+**Use the new art right away** making each the card's art too
+([art-styles.md](art-styles.md#draw-all-art-in-a-style)).
 
 ## The prompt
 

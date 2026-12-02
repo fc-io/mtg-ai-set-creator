@@ -12,9 +12,12 @@
 //! with a notice, as it does the other jobs.
 //!
 //! "Draw All Art in a Style…" is the same batch over every card (the ones
-//! the card filter shows, when it hides some), with a style: each image
-//! is drawn in it and written as a new version only, never shown or
-//! printed, so the sidebar's art versions offer it card by card.
+//! the card filter shows, when it hides some: the confirmation says so in
+//! the accent colour, with Clear filter), with a style: each image is drawn
+//! in it and written as a new version only, never shown or printed, so the
+//! sidebar's art versions offer it card by card; or, with "Use the new art
+//! right away" (kept in the set's `session.toml`), made the card's art as
+//! the cards without art's images are.
 
 use std::collections::HashMap;
 
@@ -25,6 +28,9 @@ use super::Workspace;
 use crate::art::batch::{self, Batch};
 
 actions!(workspace, [GenerateMissingArt, DrawAllArtInStyle]);
+
+/// The cards the confirmation names before "…and N more".
+pub const LISTED: usize = 4;
 
 /// What to do about cards without an `art_prompt`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,9 +52,34 @@ pub struct Confirm {
     pub style: Option<String>,
     /// A style batch: the cards the filter hides, left out.
     pub filtered_out: usize,
+    /// A style batch: each image becomes its card's art (shown and
+    /// printed), not only a version.
+    pub use_now: bool,
 }
 
 impl Confirm {
+    /// "Filter applied: 24 of 386 cards", while the card filter hides some.
+    pub fn filter_notice(&self) -> Option<String> {
+        let total = self.missing.len() + self.filtered_out;
+        (self.filtered_out > 0).then(|| {
+            format!("Filter applied: {} of {total} card{}", self.missing.len(), if total == 1 { "" } else { "s" })
+        })
+    }
+
+    /// The cards the list shows: the first [`LISTED`], then "…and N more".
+    pub fn listed(&self) -> Vec<String> {
+        let mut names: Vec<String> = self
+            .missing
+            .iter()
+            .take(LISTED)
+            .map(|item| if item.has_prompt { item.name.clone() } else { format!("{} (no art_prompt)", item.name) })
+            .collect();
+        if self.missing.len() > LISTED {
+            names.push(format!("…and {} more", self.missing.len() - LISTED));
+        }
+        names
+    }
+
     pub fn without_prompt(&self) -> usize {
         self.missing.iter().filter(|item| !item.has_prompt).count()
     }
@@ -75,6 +106,8 @@ pub struct Running {
     /// A style batch's style ([`Confirm::style`]) and its name.
     pub style: Option<String>,
     style_name: String,
+    /// [`Confirm::use_now`].
+    use_now: bool,
     _agent_watch: Option<Subscription>,
 }
 
@@ -97,7 +130,7 @@ impl Workspace {
         let parallel = self.batch.run.as_ref().map_or_else(batch::parallel_from_settings, |run| run.batch.parallel);
         let prompts =
             if missing.iter().any(|item| !item.has_prompt) { PromptChoice::Agent } else { PromptChoice::FromCard };
-        self.batch.confirm = Some(Confirm { missing, parallel, prompts, style: None, filtered_out: 0 });
+        self.batch.confirm = Some(Confirm { missing, parallel, prompts, style: None, filtered_out: 0, use_now: false });
         cx.notify();
     }
 
@@ -116,15 +149,43 @@ impl Workspace {
             let set = self.project.read(cx).set.art_style.clone();
             card::art_styles::resolve(&root, &set, &[]).id().unwrap_or(card::art_styles::DEFAULT_ID).to_string()
         });
-        let hidden = self.search.hidden_cards(self.filters.read(cx).filter());
-        let all = art_missing::all_art_faces(&root);
-        let total = all.len();
-        let missing: Vec<MissingArt> = all.into_iter().filter(|item| !hidden.contains(&item.path)).collect();
+        let (missing, filtered_out) = self.style_batch_cards(cx);
         let parallel = self.batch.run.as_ref().map_or_else(batch::parallel_from_settings, |run| run.batch.parallel);
         // Most cards drawn again have a scene already; the rest from the card.
         let prompts = PromptChoice::FromCard;
+        let use_now = super::session::load_use_new_art(&root);
+        self.batch.confirm = Some(Confirm { missing, parallel, prompts, style: Some(style), filtered_out, use_now });
+        cx.notify();
+    }
+
+    /// A style batch's cards: every card face that wants art and the card
+    /// filter shows, and how many it hides.
+    fn style_batch_cards(&self, cx: &App) -> (Vec<MissingArt>, usize) {
+        let hidden = self.search.hidden_cards(self.filters.read(cx).filter());
+        let all = art_missing::all_art_faces(&self.root(cx));
+        let total = all.len();
+        let missing: Vec<MissingArt> = all.into_iter().filter(|item| !hidden.contains(&item.path)).collect();
         let filtered_out = total - missing.len();
-        self.batch.confirm = Some(Confirm { missing, parallel, prompts, style: Some(style), filtered_out });
+        (missing, filtered_out)
+    }
+
+    /// The confirmation's Clear filter: clears the card filter (as the
+    /// Filters tab's does) and counts the style batch's cards again.
+    pub(super) fn clear_batch_filter(&mut self, cx: &mut Context<Self>) {
+        self.filters.update(cx, |state, cx| state.clear(cx));
+        let (missing, filtered_out) = self.style_batch_cards(cx);
+        if let Some(confirm) = self.batch.confirm.as_mut().filter(|confirm| confirm.style.is_some()) {
+            confirm.missing = missing;
+            confirm.filtered_out = filtered_out;
+        }
+        cx.notify();
+    }
+
+    /// The confirmation's "Use the new art right away", kept for next time.
+    pub(super) fn set_batch_use_now(&mut self, on: bool, cx: &mut Context<Self>) {
+        let Some(confirm) = self.batch.confirm.as_mut() else { return };
+        confirm.use_now = on;
+        super::session::save_use_new_art(&self.root(cx), on);
         cx.notify();
     }
 
@@ -156,6 +217,7 @@ impl Workspace {
             panel_open: false,
             style: confirm.style.clone(),
             style_name,
+            use_now: confirm.use_now,
             _agent_watch: None,
         };
         if ask_agent {
@@ -200,7 +262,8 @@ impl Workspace {
         while let Some(run) = self.batch.run.as_mut().filter(|run| !run.waiting_for_agent) {
             let Some(ix) = run.batch.start_next() else { break };
             let (path, face) = (run.batch.items[ix].card.clone(), run.batch.items[ix].face);
-            let options = super::art_jobs::ArtOptions { keep_art: run.style.is_some(), style: run.style.clone() };
+            let adopt = batch::Adopt::for_batch(run.style.is_some(), run.use_now);
+            let options = super::art_jobs::ArtOptions { adopt, style: run.style.clone() };
             let started = self.generate_face_art_with(&path, face, 1, options, window, cx);
             let Some(run) = self.batch.run.as_mut() else { break };
             match started {

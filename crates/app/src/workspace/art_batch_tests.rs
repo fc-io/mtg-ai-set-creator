@@ -1,0 +1,225 @@
+//! The art batch's confirmation in a headless workspace ([`super::art_batch`]):
+//! "Filter applied" while the card filter hides cards, Clear filter, the
+//! short list, and a style batch's "Use the new art right away".
+
+use std::path::Path;
+use std::sync::Arc;
+
+use card::art_missing::MissingArt;
+use gpui_kit::test::TestWindowExt as _;
+use gpui_kit::{Entity, TestAppContext, VisualTestContext};
+
+use super::Workspace;
+use super::art_batch::{Confirm, PromptChoice};
+use super::session::Session;
+use super::tests::{card, workspace};
+use crate::art::batch::Status;
+
+fn confirm(names: &[&str], filtered_out: usize) -> Confirm {
+    let missing = names
+        .iter()
+        .map(|name| MissingArt {
+            path: format!("card/{name}.toml").into(),
+            name: name.to_string(),
+            face: 0,
+            has_prompt: *name != "e",
+        })
+        .collect();
+    Confirm {
+        missing,
+        parallel: 2,
+        prompts: PromptChoice::FromCard,
+        style: Some("ink".into()),
+        filtered_out,
+        use_now: false,
+    }
+}
+
+#[test]
+fn the_list_shows_four_cards_and_the_notice_only_a_filter_that_hides_some() {
+    let four = confirm(&["a", "b", "c", "d"], 0);
+    assert_eq!(four.listed(), ["a", "b", "c", "d"]);
+    assert_eq!(four.filter_notice(), None);
+    let six = confirm(&["a", "b", "c", "d", "e", "f"], 380);
+    assert_eq!(six.listed(), ["a", "b", "c", "d", "…and 2 more"]);
+    assert_eq!(six.filter_notice().as_deref(), Some("Filter applied: 6 of 386 cards"));
+    let none = confirm(&[], 1);
+    assert_eq!(none.filter_notice().as_deref(), Some("Filter applied: 0 of 1 card"));
+}
+
+/// The confirmation's (notice, list, cards), after a frame is drawn.
+fn shown(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> (Option<String>, Vec<String>, usize) {
+    cx.update(|window, cx| window.render_frame(cx));
+    workspace.read_with(cx, |this, _| {
+        let confirm = this.batch.confirm.as_ref().expect("the confirmation");
+        (confirm.filter_notice(), confirm.listed(), confirm.missing.len())
+    })
+}
+
+#[gpui_kit::test]
+fn the_style_batch_says_the_filter_is_applied_and_clears_it(cx: &mut TestAppContext) {
+    let (workspace, cx, _dir) = workspace(&["a", "b", "c", "d", "e", "f"], cx);
+    let f = card(&workspace, "f", cx);
+    std::fs::write(&f, "name = \"f\"\ntype_line = \"Instant\"\n").unwrap();
+    workspace.update(cx, |this, cx| this.refresh_entries_from(cx));
+    // No filter: no notice, four cards and the rest counted.
+    workspace.update(cx, |this, cx| this.open_style_batch(None, cx));
+    let (notice, listed, count) = shown(&workspace, cx);
+    assert_eq!((notice, count), (None, 6));
+    assert_eq!(listed.len(), 5);
+    assert_eq!(listed[4], "…and 2 more");
+    // Creatures only: f is left out, and the dialog says so.
+    workspace.update(cx, |this, cx| {
+        this.batch.confirm = None;
+        this.filters.update(cx, |state, cx| state.change(|filter| filter.types = vec!["creature".into()], cx));
+        this.open_style_batch(None, cx);
+    });
+    let (notice, listed, count) = shown(&workspace, cx);
+    assert_eq!(notice.as_deref(), Some("Filter applied: 5 of 6 cards"));
+    assert_eq!((listed[4].as_str(), count), ("…and 1 more", 5));
+    // "Art for cards without art" doesn't follow the filter: no notice.
+    workspace.update(cx, |this, cx| {
+        this.batch.confirm = None;
+        this.open_missing_art(cx);
+    });
+    assert_eq!(shown(&workspace, cx).0, None);
+    // Clear filter: the Filters tab's filter, and every card again.
+    workspace.update(cx, |this, cx| {
+        this.batch.confirm = None;
+        this.open_style_batch(None, cx);
+        this.clear_batch_filter(cx);
+    });
+    let (notice, _, count) = shown(&workspace, cx);
+    assert_eq!((notice, count), (None, 6));
+    assert!(workspace.read_with(cx, |this, cx| this.filters.read(cx).filter().active_groups().is_empty()));
+}
+
+/// Art that comes at once: a small image for every card but `fails`.
+struct ReadyArt {
+    fails: &'static str,
+}
+
+impl crate::art::ArtBackend for ReadyArt {
+    fn name(&self) -> &str {
+        "Ready art"
+    }
+
+    fn generate(
+        &self,
+        request: crate::art::ArtRequest,
+    ) -> futures::future::BoxFuture<'static, anyhow::Result<crate::art::Generated>> {
+        let result = if request.seed == self.fails {
+            Err(anyhow::anyhow!("no luck"))
+        } else {
+            let mut bytes = Vec::new();
+            image::RgbImage::new(40, 30)
+                .write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Png)
+                .map(|()| crate::art::Generated::from(vec![crate::art::GeneratedImage { bytes }]))
+                .map_err(anyhow::Error::from)
+        };
+        Box::pin(futures::future::ready(result))
+    }
+}
+
+/// A set of alpha (with real art), beta (whose image fails) and gamma
+/// (no art); alpha's tab open. Draws them all in the set's style with
+/// "Use the new art right away" `on`, and returns the set's folder.
+fn draw_all(on: bool, cx: &mut TestAppContext) -> (Entity<Workspace>, &mut VisualTestContext, tempfile::TempDir) {
+    let (workspace, cx, dir) = workspace(&["alpha", "beta", "gamma"], cx);
+    let root = workspace.read_with(cx, |this, cx| this.root(cx));
+    std::fs::create_dir_all(root.join("card art")).unwrap();
+    image::RgbImage::new(64, 48).save(root.join("card art/alpha.png")).unwrap();
+    let alpha = card(&workspace, "alpha", cx);
+    std::fs::write(&alpha, "name = \"alpha\"\ntype_line = \"Creature\"\nart = \"card art/alpha.png\"\n").unwrap();
+    workspace.update_in(cx, |this, window, cx| {
+        this.art_backend = Arc::new(ReadyArt { fails: "beta" });
+        this.open_path(alpha, window, cx);
+    });
+    cx.run_until_parked();
+    workspace.update_in(cx, |this, window, cx| {
+        this.open_style_batch(None, cx);
+        this.set_batch_use_now(on, cx);
+        this.start_missing_art(window, cx);
+    });
+    cx.run_until_parked();
+    (workspace, cx, dir)
+}
+
+/// Each card's result in the batch: the art written, or the error.
+fn results(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> Vec<(String, Result<String, String>)> {
+    workspace.read_with(cx, |this, _| {
+        let run = this.batch.run.as_ref().expect("the batch");
+        let result = |status: &Status| match status {
+            Status::Done(art) => Ok(art.clone()),
+            Status::Failed(err) => Err(err.clone()),
+            other => Err(format!("{other:?}")),
+        };
+        run.batch.items.iter().map(|item| (item.name.clone(), result(&item.status))).collect()
+    })
+}
+
+/// The card file `name`, read.
+fn read_card(root: &Path, name: &str) -> card::Card {
+    let text = std::fs::read_to_string(root.join("card").join(format!("{name}.toml"))).unwrap();
+    card::Card::from_toml(&text).unwrap()
+}
+
+/// The art the card file `name` shows.
+fn shown_art(root: &Path, name: &str) -> Option<String> {
+    card::art_versions::primary_art(root, &read_card(root, name))
+}
+
+/// The card file's art lines: `art` and `printed_art`. (Other lines may
+/// change meanwhile, as the set's numbering fills in collector numbers.)
+fn art_lines(root: &Path, name: &str) -> (Option<String>, Vec<u32>) {
+    let card = read_card(root, name);
+    (card.art, card.printed_art)
+}
+
+#[gpui_kit::test]
+fn using_the_new_art_right_away_makes_each_image_the_cards_art(cx: &mut TestAppContext) {
+    let (workspace, cx, _dir) = draw_all(true, cx);
+    let root = workspace.read_with(cx, |this, cx| this.root(cx));
+    let results = results(&workspace, cx);
+    let art = |name: &str| results.iter().find(|(card, _)| card == name).unwrap().1.clone();
+    let (alpha, gamma) = (art("alpha").unwrap(), art("gamma").unwrap());
+    assert!(art("beta").is_err(), "{results:?}");
+    // Over real art too; the failed card keeps its art (none) as it was.
+    assert_eq!(shown_art(&root, "alpha").as_deref(), Some(alpha.as_str()));
+    assert_eq!(shown_art(&root, "gamma").as_deref(), Some(gamma.as_str()));
+    assert_eq!((art_lines(&root, "beta"), shown_art(&root, "beta")), ((None, vec![]), None));
+    // The open tab has it, as a picked version does.
+    let tab = workspace.read_with(cx, |this, _| this.active_card_tab().cloned()).expect("alpha's tab");
+    assert!(tab.read_with(cx, |tab, cx| tab.text(cx)).contains(&alpha));
+    // Each card is one step in the history, with its art line.
+    let commits = workspace.read_with(cx, |this, _| {
+        let history = this.history.clone().unwrap();
+        let history = history.lock().unwrap();
+        history.log(0, 10).unwrap()
+    });
+    let step = commits.iter().find(|commit| commit.entry.message.contains("card/alpha.toml")).expect("alpha's step");
+    let files: Vec<&str> = step.files.iter().map(|(_, path)| path.as_str()).collect();
+    assert!(files.contains(&"card/alpha.toml") && files.contains(&alpha.as_str()), "{files:?}");
+    // Kept for next time.
+    assert!(Session::load(&root).use_new_art);
+    workspace.update(cx, |this, cx| {
+        this.close_batch_panel(cx);
+        this.open_style_batch(None, cx);
+    });
+    assert!(workspace.read_with(cx, |this, _| this.batch.confirm.as_ref().unwrap().use_now));
+}
+
+#[gpui_kit::test]
+fn without_it_a_style_batch_only_adds_versions(cx: &mut TestAppContext) {
+    let (workspace, cx, _dir) = draw_all(false, cx);
+    let root = workspace.read_with(cx, |this, cx| this.root(cx));
+    let results = results(&workspace, cx);
+    let written: Vec<&String> = results.iter().filter_map(|(_, result)| result.as_ref().ok()).collect();
+    assert_eq!(written.len(), 2, "{results:?}");
+    assert!(written.iter().all(|art| root.join(art).is_file()));
+    // The cards' art lines are as they were: alpha shows its art still.
+    assert_eq!(art_lines(&root, "alpha"), (Some("card art/alpha.png".into()), vec![]));
+    assert_eq!(art_lines(&root, "gamma"), (None, vec![]));
+    assert_eq!(shown_art(&root, "alpha").as_deref(), Some("card art/alpha.png"));
+    assert!(!Session::load(&root).use_new_art);
+}

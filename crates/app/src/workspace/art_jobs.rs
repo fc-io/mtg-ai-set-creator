@@ -3,7 +3,8 @@
 //! versions (`card art/<card>-<n>.png`). The numbers are taken when the job
 //! starts, so jobs for the same card don't collide. A new version is made
 //! the card's art only when the card has no real art yet (none, a missing
-//! file or placeholder art); otherwise the user picks it in the sidebar.
+//! file or placeholder art); otherwise the user picks it in the sidebar
+//! (unless the job is told otherwise: [`crate::art::batch::Adopt`]).
 //! Card tabs show the jobs for their card as pending tiles
 //! ([`PendingArt`]); a click on one cancels it, and failures stay there
 //! until dismissed.
@@ -17,12 +18,13 @@ use super::{TabItem, Workspace};
 use crate::card_tab::PendingArt;
 
 /// How a job draws: in a one-off style (an art style id, over the card's
-/// and the set's), and whether to keep the card's art even when it has
-/// none (a style batch's and a test image's versions are only offered).
+/// and the set's), and whether its image becomes the card's art (a style
+/// batch's and a test image's versions are only offered, unless the batch
+/// uses them right away).
 #[derive(Clone, Debug, Default)]
 pub struct ArtOptions {
     pub style: Option<String>,
-    pub keep_art: bool,
+    pub adopt: crate::art::batch::Adopt,
 }
 
 /// A request for art for one card.
@@ -112,7 +114,7 @@ impl Workspace {
             (first..first + n).map(|number| art_versions::numbered_path(&base, number, "png")).collect();
         let has_real_art =
             art_versions::primary_art(&root, &card).is_some_and(|art| !art::is_placeholder(&root.join(art)));
-        let adopt = crate::art::batch::adopts(options.keep_art, has_real_art);
+        let adopt = options.adopt.adopts(has_real_art);
 
         let set = self.project.read(cx).set.clone();
         let request = crate::art::prompt::request_in(&card, &set, &root, options.style.as_deref(), n);

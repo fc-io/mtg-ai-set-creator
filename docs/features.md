@@ -286,8 +286,10 @@ every subcommand in [cli.md](cli.md).
   Art Styles… lists them (edited ones marked), picks the default, edits,
   duplicates and resets them, draws a test image; a style's file opens
   on a Preview of the style that follows its TOML; Set ▸ Draw All Art in
-  a Style… draws a new version of every card's art in one, never
-  replacing the art shown, with the set page's progress on the style's
+  a Style… draws a new version of every card's art in one (those the card
+  filter shows, "Filter applied: 24 of 386 cards" with Clear filter),
+  leaving the art shown unless **Use the new art right away** is on
+  ([art-styles.md](art-styles.md#draw-all-art-in-a-style)), with the set page's progress on the style's
   page and Preview too (its button a spinner and Cancel, a strip under the
   style's name); the agent can write one from the lore.
 - **Generate Art for Cards Without Art…** (Set menu, set page,
