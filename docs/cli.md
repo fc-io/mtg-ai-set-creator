@@ -230,7 +230,8 @@ in `art styles/` without `.toml`, or a built-in's id, as for one card's
   pick in the card's Art versions.
 - `--parallel N`: 1 to 8 at a time, as for `--missing`.
 - `--dry-run` lists the cards (stdout), then a line with the count, the
-  style, the backend, how many at once, the estimate, whether the cards
+  style, the backend and its model, how many at once, the estimate (a
+  range; [art.md](art.md#estimates)), whether the cards
   use their images and the filter: "filter applied: 50 of 386 cards",
   "filter not applied: all 386 cards (--filtered: 50)", or "no filter".
 
@@ -338,5 +339,6 @@ For tests and screenshots only (not settings):
 | `MTG_SETTINGS_FILE` | Use another `settings.toml` (and keep keys in a file beside it, not the Keychain) | [settings.md](settings.md#tests-and-screenshots) |
 | `MTG_KEYS_FILE` | Keep API keys in this file, not the Keychain | [settings.md](settings.md#tests-and-screenshots) |
 | `MTG_RECENT_FILE` | Use another `recent.toml` | [development.md](development.md#switching-sets) |
+| `MTG_ART_TIMINGS_FILE` | Use another `art-timings.toml` (art batches' paces, for estimates) | [art.md](art.md#estimates) |
 | `MTG_SCREENSHOT_STEPS` | Script offscreen screenshots (`screenshot` feature) | [development.md](development.md#tests) |
 | `UPDATE_GOLDEN=1` | Accept new golden images in `cargo test -p card_render` | [development.md](development.md#tests) |

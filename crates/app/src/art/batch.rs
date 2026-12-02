@@ -455,6 +455,15 @@ pub fn style_batch_faces(faces: Vec<MissingArt>, hidden: &HashSet<PathBuf>) -> (
     (shown, hidden)
 }
 
+/// How long `images` should take with `backend`, `parallel` at once: a
+/// range from its recorded batches, else its own guess
+/// ([`super::timing::estimate`]), e.g. "about 2–5 h".
+pub fn describe_estimate(backend: &dyn super::ArtBackend, images: usize, parallel: usize) -> String {
+    let history = super::timing::history(backend.name());
+    super::timing::estimate(images, backend.seconds_per_image(), parallel, backend.images_per_minute(), &history)
+        .describe()
+}
+
 /// About how long `images` take at `seconds_each` with `parallel` at once.
 pub fn estimate(images: usize, seconds_each: u32, parallel: usize) -> Duration {
     let rounds = images.div_ceil(parallel.max(1)) as u64;

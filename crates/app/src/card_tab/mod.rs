@@ -54,7 +54,7 @@ mod toolbar;
 pub mod zoom;
 
 pub use art_style_menu::ArtStyleChoices;
-pub use art_versions::{ArtBackendName, PendingArt};
+pub use art_versions::{ArtBackendInfo, ArtBackendName, PendingArt};
 pub use history_view::ago;
 pub use kind::TabKind;
 /// The print setup's controls, for the Print page ([`crate::print_page`]).

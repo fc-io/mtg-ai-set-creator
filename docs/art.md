@@ -67,9 +67,9 @@ Insectile Aberration gets one image, for the back, written into its
 `card::art_missing` (`cards_without_art`), shared with the CLI.
 
 A confirmation comes first (Return generates, Escape cancels): the cards (the first four, then "…and N more"; all
-of them, whatever the card filter shows), the backend, the estimate (the
-backend's time per image, about 30 s for Codex, times the rounds at the
-chosen parallelism; with Codex and more than 5 images, a line under it
+of them, whatever the card filter shows), the backend and the model that
+draws ([The model line](#the-model-line)), the estimate ([Estimates](#estimates);
+with Codex and more than 5 images, a line under it
 says the ChatGPT image allowance may slow a long batch to a few images
 per 10 minutes and that the estimate updates as images arrive), how many draw at once (−/+, 1 to 8, Codex at most 3; from the "images
 at once" setting, [settings.md](settings.md), 2 by default), and, when some cards have no `art_prompt`, what to do
@@ -128,6 +128,39 @@ Set ▸ **Draw All Art in a Style…** runs the same batch over every card
 the card filter shows, in a style, writing new versions only, or with
 **Use the new art right away** making each the card's art too
 ([art-styles.md](art-styles.md#draw-all-art-in-a-style)).
+
+### Estimates
+
+The dialogs and `generate-art`'s header give a range, not one number:
+"about 2–5 h", "about 40–80 min, from your last 3 batches (112 images)"
+(`art::timing`). Each finished batch (three images or more) records its
+pace per backend (images drawn, how many at once, from its first image's
+start to its end, failed and hung runs included) in `art-timings.toml`
+beside `recent.toml` (`MTG_ART_TIMINGS_FILE` puts it elsewhere; unit tests
+write none), the last 20 each. With some, the estimate is the range of
+the last eight batches' paces, scaled to how many run at once (but taken
+as they were for Codex, whose pace is the account's, not the
+parallelism's). Without, it's the backend's own time per image times the
+rounds, from ¾ to 1½ times that, and for Codex never faster than its
+ChatGPT image allowance allows once it runs low: about 5 images every 10
+minutes, however many run at once (past it a run waits for the window,
+without an error). A fresh allowance is much faster (34 images in 13
+minutes was measured), so the recorded batches are what tell the two
+apart; the dialog says so under the parallelism.
+
+### The model line
+
+The dialogs and `generate-art`'s header name what draws, not only the
+backend (`art::model_line`): "Codex (ChatGPT) · gpt-6.2-astra · xhigh ·
+fast (from your Codex config)". Codex's art runs pass only the Codex art
+model setting, so the effort, the service tier and, with the setting
+empty, the model are Codex's own config's (`$CODEX_HOME/config.toml`,
+else `~/.codex/config.toml`); with the setting, "gpt-image-2 (art model
+setting)". OpenAI adds its quality, mflux its steps; fal's name holds its
+model. It only shows what runs; nothing here changes it. The card
+sidebar's Art versions say it under **Generate art** and **Generate 4**,
+each of which shows its own estimate beside it ("about 6–12 min" for
+four with Codex), with the longer text in its tooltip.
 
 ## The prompt
 

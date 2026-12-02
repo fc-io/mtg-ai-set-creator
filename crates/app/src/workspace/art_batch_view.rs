@@ -74,8 +74,9 @@ impl Workspace {
         let count = confirm.missing.len();
         let images = confirm.images();
         let without_prompt = confirm.without_prompt();
-        let seconds = self.art_backend.seconds_per_image();
-        let estimate = batch::describe_duration(batch::estimate(images, seconds, confirm.parallel));
+        let estimate = batch::describe_estimate(self.art_backend.as_ref(), images, confirm.parallel);
+        // What draws: the backend and the model that decides its pictures.
+        let model_line = crate::art::model_line::for_backend(self.art_backend.as_ref());
 
         let names = confirm.listed();
         let style_picker = confirm.style.clone().map(|style| self.render_style_picker(&style, cx));
@@ -168,7 +169,7 @@ impl Workspace {
                             div().overflow_hidden().whitespace_nowrap().text_ellipsis().child(format!("· {name}"))
                         }),
                     ))
-                    .child(muted(format!("One image each with {}.", self.art_backend.name())))
+                    .child(muted(format!("One image each with {model_line}.")))
                     .child(
                         div()
                             .flex()
@@ -180,10 +181,7 @@ impl Workspace {
                             .child(step("batch-fewer", "−", -1))
                             .child(div().text_color(colors.text).child(confirm.parallel.to_string()))
                             .child(step("batch-more", "+", 1))
-                            .child(format!(
-                                "· {images} image{}, {estimate} (≈{seconds} s an image)",
-                                if images == 1 { "" } else { "s" }
-                            )),
+                            .child(format!("· {images} image{}, {estimate}", if images == 1 { "" } else { "s" })),
                     )
                     .when(self.art_backend.has_image_allowance() && images > batch::ALLOWANCE_NOTE_AFTER, |el| {
                         el.child(muted(batch::ALLOWANCE_NOTE.into()))

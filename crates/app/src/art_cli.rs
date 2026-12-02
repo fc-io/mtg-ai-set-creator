@@ -276,9 +276,9 @@ fn keep_only(root: &Path, items: Vec<MissingArt>, only: &[String]) -> anyhow::Re
 /// their images and what the filter did.
 fn header(args: &BatchArgs, selection: &Selection, backend: &dyn ArtBackend) -> String {
     let n = selection.items.len();
-    let estimate = batch::describe_duration(batch::estimate(n, backend.seconds_per_image(), args.parallel));
+    let estimate = batch::describe_estimate(backend, n, args.parallel);
     let draw = if args.dry_run { "would draw one image each" } else { "drawing one image each" };
-    let (name, parallel) = (backend.name(), args.parallel);
+    let (name, parallel) = (crate::art::model_line::for_backend(backend), args.parallel);
     match &args.style {
         None => format!("{n} card{} without art; {draw} with {name}, {parallel} at a time, {estimate}", plural(n)),
         Some(style) => {
@@ -380,6 +380,8 @@ fn draw_batch(args: &BatchArgs, backend: Arc<dyn ArtBackend>) -> anyhow::Result<
         }
     }));
     eprintln!("{}", summary(&batch, started.elapsed()));
+    // The pace, for the next estimate.
+    crate::art::timing::record(backend.name(), batch.counts().done, args.parallel, started.elapsed());
     if let Some(command) = retry_command(args, &batch) {
         eprintln!("to draw the failed again:\n{command}");
     }

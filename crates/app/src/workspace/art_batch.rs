@@ -109,6 +109,10 @@ pub struct Running {
     style_name: String,
     /// [`Confirm::use_now`].
     use_now: bool,
+    /// When its first image started, and whether its pace was recorded
+    /// for the next estimate ([`crate::art::timing`]).
+    drawing_since: Option<std::time::Instant>,
+    recorded: bool,
     _agent_watch: Option<Subscription>,
 }
 
@@ -216,6 +220,8 @@ impl Workspace {
             style: confirm.style.clone(),
             style_name,
             use_now: confirm.use_now,
+            drawing_since: None,
+            recorded: false,
             _agent_watch: None,
         };
         if ask_agent {
@@ -269,14 +275,21 @@ impl Workspace {
             match started {
                 Ok(job) => {
                     run.jobs.insert(job, ix);
+                    run.drawing_since.get_or_insert_with(std::time::Instant::now);
                 }
                 Err(err) => run.batch.finish(ix, Err(format!("{err:#}"))),
             }
         }
-        if let Some(run) = &self.batch.run
+        let backend = self.art_backend.name().to_string();
+        if let Some(run) = self.batch.run.as_mut()
             && run.batch.is_finished()
             && !run.waiting_for_agent
         {
+            // Its pace, once, for the next estimate.
+            if let Some(since) = run.drawing_since.filter(|_| !run.recorded) {
+                run.recorded = true;
+                crate::art::timing::record(&backend, run.batch.counts().done, run.batch.parallel, since.elapsed());
+            }
             let mut notice = run.batch.status_line();
             if !run.skipped.is_empty() {
                 notice.push_str(&format!(", {} skipped (no art_prompt)", run.skipped.len()));

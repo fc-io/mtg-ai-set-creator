@@ -18,10 +18,12 @@ pub mod framing;
 pub mod gate;
 pub mod keys;
 pub mod mflux;
+pub mod model_line;
 pub mod openai;
 pub mod placeholder;
 mod process;
 pub mod prompt;
+pub mod timing;
 
 use std::sync::Arc;
 
@@ -151,7 +153,8 @@ pub trait ArtBackend: Send + Sync + 'static {
         false
     }
 
-    /// About how long one image takes, for a batch's estimate.
+    /// About how long one image takes, for a batch's estimate
+    /// ([`timing::estimate`]).
     fn seconds_per_image(&self) -> u32 {
         30
     }
@@ -167,6 +170,12 @@ pub trait ArtBackend: Send + Sync + 'static {
     /// several images of one card are held to.
     fn max_parallel(&self) -> usize {
         batch::MAX_PARALLEL
+    }
+
+    /// The most images a minute it draws overall, however many run at
+    /// once (an account's limit), for a batch's estimate; `None`: none.
+    fn images_per_minute(&self) -> Option<f64> {
+        None
     }
 }
 

@@ -270,12 +270,19 @@ pub fn codex_config() -> Option<String> {
     std::fs::read_to_string(codex_home()?.join("config.toml")).ok()
 }
 
-fn config_model(config: &str) -> Option<String> {
+/// The `model` in Codex's config text.
+pub fn config_model(config: &str) -> Option<String> {
     config_string(config, "model")
 }
 
-fn config_effort(config: &str) -> Option<String> {
+/// The `model_reasoning_effort` in Codex's config text, lowercase.
+pub fn config_effort(config: &str) -> Option<String> {
     config_string(config, "model_reasoning_effort").map(|effort| effort.to_lowercase())
+}
+
+/// The `service_tier` in Codex's config text ("fast", "flex"), lowercase.
+pub fn config_service_tier(config: &str) -> Option<String> {
+    config_string(config, "service_tier").map(|tier| tier.to_lowercase())
 }
 
 fn config_string(config: &str, key: &str) -> Option<String> {

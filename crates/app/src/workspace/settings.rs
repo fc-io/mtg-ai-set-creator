@@ -95,6 +95,7 @@ impl Workspace {
                 let backend = task.await;
                 this.update(cx, |this, cx| {
                     cx.set_global(crate::card_tab::ArtBackendName(backend.name().to_string().into()));
+                    cx.set_global(crate::card_tab::ArtBackendInfo::of(backend.as_ref()));
                     let takes = backend.takes_references();
                     this.art_backend = backend;
                     for tab in this.all_items() {

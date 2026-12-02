@@ -368,6 +368,13 @@ impl ArtBackend for CodexArtBackend {
         CODEX_MAX_PARALLEL
     }
 
+    /// The ChatGPT account's image allowance: about 5 images every 10
+    /// minutes; past it a run waits, without an error, for the window to
+    /// open again.
+    fn images_per_minute(&self) -> Option<f64> {
+        Some(0.5)
+    }
+
     fn generate(&self, request: ArtRequest) -> BoxFuture<'static, anyhow::Result<Generated>> {
         let (bin, model, gate) = (self.bin.clone(), self.model.clone(), self.gate.clone());
         // Runs at once for several images: the "images at once" setting,

@@ -268,7 +268,7 @@ fn a_dry_run_lists_the_cards_and_writes_nothing() {
     let line = header(&args, &select(&args).unwrap(), backend.as_ref());
     assert_eq!(
         line,
-        "2 cards in classic-painterly; would draw one image each with Placeholder (no AI), 2 at a time, about 1 s; \
+        "2 cards in classic-painterly; would draw one image each with Placeholder (no AI), 2 at a time, about 1–2 s; \
          each becomes its card's art (--use); filter applied: 2 of 3 cards"
     );
     let only = BatchArgs { only: strings(&["card/beta.toml"]), ..args };

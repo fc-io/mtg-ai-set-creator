@@ -407,6 +407,7 @@ impl Workspace {
         ];
         let art_backend = crate::art::choose_backend();
         cx.set_global(crate::card_tab::ArtBackendName(art_backend.name().to_string().into()));
+        cx.set_global(crate::card_tab::ArtBackendInfo::of(art_backend.as_ref()));
         cx.set_global(crate::card_tab::ArtStyleChoices::read(&root));
         cx.set_global(crate::agent::AgentBackendName(agent.read(cx).backend_name().into()));
         let mut workspace = Self {

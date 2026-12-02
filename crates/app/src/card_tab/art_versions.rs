@@ -31,6 +31,43 @@ pub struct ArtBackendName(pub SharedString);
 
 impl Global for ArtBackendName {}
 
+/// What the sidebar's Generate buttons say about the art backend: what
+/// draws ([`crate::art::model_line`]) and how long their images should
+/// take ([`crate::art::timing`]).
+#[derive(Clone, Debug, Default)]
+pub struct ArtBackendInfo {
+    pub name: SharedString,
+    pub model_line: SharedString,
+    pub seconds_per_image: u32,
+    pub images_per_minute: Option<f64>,
+}
+
+impl Global for ArtBackendInfo {}
+
+impl ArtBackendInfo {
+    pub fn of(backend: &dyn crate::art::ArtBackend) -> Self {
+        Self {
+            name: backend.name().to_string().into(),
+            model_line: crate::art::model_line::for_backend(backend).into(),
+            seconds_per_image: backend.seconds_per_image(),
+            images_per_minute: backend.images_per_minute(),
+        }
+    }
+
+    /// How long `n` images should take, as many at once as the "images
+    /// at once" setting allows: a range, and the longer text for a
+    /// tooltip.
+    pub fn estimate(&self, n: usize) -> (String, String) {
+        let parallel = crate::art::batch::parallel_from_settings().min(n.max(1));
+        let history = crate::art::timing::history(&self.name);
+        let estimate =
+            crate::art::timing::estimate(n, self.seconds_per_image, parallel, self.images_per_minute, &history);
+        let what = if n == 1 { "1 image".to_string() } else { format!("{n} images") };
+        let range = crate::art::timing::describe_range(estimate.low, estimate.high);
+        (range, format!("{what} with {}: {}", self.model_line, estimate.describe()))
+    }
+}
+
 /// A version of the card's art being generated.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PendingArt {
@@ -264,10 +301,20 @@ impl CardTab {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let colors = theme::colors(cx);
+        // How long it should take, beside it, and what draws, in its
+        // tooltip.
+        let images = match &command {
+            CardCommand::GenerateArt(n) => Some(*n as usize),
+            _ => None,
+        };
+        let estimate = images.zip(cx.try_global::<ArtBackendInfo>()).map(|(n, info)| info.estimate(n));
+        let tip = estimate.as_ref().map(|(_, tip)| SharedString::from(tip.clone()));
         div()
             .id(id)
             .flex()
             .items_center()
+            .justify_between()
+            .gap_2()
             .h(pt(24.))
             .px_2()
             .rounded(pt(4.))
@@ -277,6 +324,10 @@ impl CardTab {
             .cursor_pointer()
             .on_click(cx.listener(move |_, _, _, cx| cx.emit(command.clone())))
             .child(label)
+            .children(estimate.map(|(range, _)| {
+                div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(range)
+            }))
+            .when_some(tip, |el, tip| el.tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx)))
     }
 
     /// Reads the versions of the card's art (and its part overrides) from
@@ -361,7 +412,12 @@ impl CardTab {
         let mut errors: Vec<(usize, SharedString)> =
             pending_art.iter().filter_map(|pending| Some((pending.job, pending.error.clone()?))).collect();
         errors.dedup_by_key(|(job, _)| *job);
-        let backend = cx.try_global::<ArtBackendName>().map(|name| name.0.clone()).unwrap_or_default();
+        // What draws: the model line when known, else the backend's name.
+        let backend = cx
+            .try_global::<ArtBackendInfo>()
+            .map(|info| info.model_line.clone())
+            .or_else(|| cx.try_global::<ArtBackendName>().map(|name| name.0.clone()))
+            .unwrap_or_default();
         div()
             .flex()
             .flex_col()
