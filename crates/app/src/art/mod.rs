@@ -155,6 +155,13 @@ pub trait ArtBackend: Send + Sync + 'static {
     fn seconds_per_image(&self) -> u32 {
         30
     }
+
+    /// Whether an account allowance spaces its images out: Codex's ChatGPT
+    /// sign-in draws about 5 per 10 minutes, then waits, with no error.
+    /// A batch's confirmation and the CLI say so.
+    fn has_image_allowance(&self) -> bool {
+        false
+    }
 }
 
 /// Writes an image at `path`, through a temporary file so the watcher never

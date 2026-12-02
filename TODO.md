@@ -28,7 +28,8 @@ note what's left of it.
   image allowance) is tried once more; a run's
   `generated_images/<thread>` folder goes even when it fails or is
   stopped; an art batch starts no new run while one has gone 4 times the
-  backend's time per image (2 min for Codex: the allowance is spent).
+  backend's time per image (2 min for Codex: the allowance is spent),
+  and its status, the card's tile and the CLI say what it waits on.
   Fredrik to try. Left: mflux still draws a batch in one go and loses it
   on a failure.
 - Merged MSE reminders and `{this:creature}` by type: built
@@ -366,7 +367,9 @@ note what's left of it.
 - Art batch follow-ups (`docs/art.md`): its parallelism defaults to
   the "images at once" setting and can be changed in the confirmation; the
   agent's prompt step opens a tab for each card it updates (as any agent
-  update does); the estimate is a fixed time per backend, not measured;
+  update does); the estimate is a fixed time per backend until the batch
+  has measured its pace (3 images, 5 minutes), and the backends' times
+  (Codex's 30 s; its images take 50 to 60 s) are guesses;
   the placeholder backend's images still count as no art; the batch isn't
   resumed after quitting (what it drew is kept).
 - History follow-ups: generated PNGs make `.mtg/history.git` grow (a

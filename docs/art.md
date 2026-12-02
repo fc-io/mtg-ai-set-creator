@@ -69,7 +69,9 @@ Insectile Aberration gets one image, for the back, written into its
 A confirmation comes first (Return generates, Escape cancels): the cards (the first four, then "…and N more"; all
 of them, whatever the card filter shows), the backend, the estimate (the
 backend's time per image, about 30 s for Codex, times the rounds at the
-chosen parallelism), how many draw at once (−/+, 1 to 8; from the "images
+chosen parallelism; with Codex and more than 5 images, a line under it
+says the ChatGPT image allowance may slow a long batch to a few images
+per 10 minutes and that the estimate updates as images arrive), how many draw at once (−/+, 1 to 8; from the "images
 at once" setting, [settings.md](settings.md), 2 by default), and, when some cards have no `art_prompt`, what to do
 about them:
 
@@ -107,6 +109,17 @@ at 2 minutes (its images take about a minute; past that it waits for the
 stalled the batch starts no new one, which would only wait too; when it
 finishes, starting resumes, up to the chosen number at once. The CLI's
 batch does the same.
+
+The time left follows the status bar's count ("Art 3/12 · Counterspell…
+· about 5 min left"), and the set page's strip and the batch panel's
+heading: the rounds still to draw at the backend's time per image, until
+the batch has measured its own pace (3 images done and 5 minutes since
+the first started; a retry measures again), then the images left at that
+pace, so a batch held to 5 images per 10 minutes says so after its first
+window. Once a run is stalled the status says what it waits on instead:
+"waiting on Codex 3:12", or "waiting for the agent" while runs wait for
+the agent's answer ([below](#codex)); the card's "Generating…" tile and
+the run's row in the panel say the same, and the wait moves each second.
 
 The placeholder backend's images are placeholders too (548 × 400), so a
 card given one still counts as without art.

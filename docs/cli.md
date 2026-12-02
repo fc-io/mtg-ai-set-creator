@@ -232,9 +232,20 @@ in `art styles/` without `.toml`, or a built-in's id, as for one card's
   use their images and the filter: "filter applied: 50 of 386 cards",
   "filter not applied: all 386 cards (--filtered: 50)", or "no filter".
 
-Both batches print each result as it comes (`[3/50] Name: card
-art/x-3.png`, or `[3/50] Name failed: …`), then "48 done, 2 failed in
-310.2 s", and exit with 1 if any failed, after printing the command that
+With Codex and more than 5 cards, a note follows the estimate: "Codex's
+ChatGPT image allowance may slow a long batch to a few images per 10
+minutes; the estimate updates as images arrive."
+
+Both batches print each result as it comes, with the time left (`[3/50]
+Name: card art/x-3.png · about 24 min left`, or `[3/50] Name failed: …`;
+from the batch's own pace once 3 images are done and 5 minutes have
+gone), then the total and the pace ("48 done, 2 failed in 2 h 31 min
+(about 5 images per 10 min)"). When runs stall
+([art.md](art.md#art-for-every-card-without-art)), one line says so as it
+begins ("2 runs have waited 2:00 on Codex: the account's image allowance
+is probably spent; no new runs start until one finishes") and one when
+it ends ("a run that waited 8:12 on Codex ended; new runs start
+again"). It exits with 1 if any failed, after printing the command that
 draws just those again: the same batch with `--only card/a.toml,card/b.toml`
 (card files, relative to the set as listed, absolute, or file names;
 comma-separated). Images and card files are written as the app writes them

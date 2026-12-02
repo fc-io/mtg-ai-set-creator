@@ -355,6 +355,10 @@ impl ArtBackend for CodexArtBackend {
         true
     }
 
+    fn has_image_allowance(&self) -> bool {
+        true
+    }
+
     fn generate(&self, request: ArtRequest) -> BoxFuture<'static, anyhow::Result<Generated>> {
         let (bin, model, gate) = (self.bin.clone(), self.model.clone(), self.gate.clone());
         // Runs at once for several images: the "images at once" setting.

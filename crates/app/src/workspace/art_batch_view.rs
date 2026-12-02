@@ -183,6 +183,9 @@ impl Workspace {
                                 if images == 1 { "" } else { "s" }
                             )),
                     )
+                    .when(self.art_backend.has_image_allowance() && images > batch::ALLOWANCE_NOTE_AFTER, |el| {
+                        el.child(muted(batch::ALLOWANCE_NOTE.into()))
+                    })
                     .when(without_prompt > 0, |el| {
                         el.child(div().child(format!(
                             "{without_prompt} of them ha{} no art_prompt:",
@@ -297,7 +300,10 @@ impl Workspace {
         let label = if run.waiting_for_agent {
             "Art: the agent is writing prompts…".to_string()
         } else {
-            run.batch.status_line()
+            match self.batch_note(run, std::time::Instant::now()) {
+                Some(note) => format!("{} · {note}", run.batch.status_line()),
+                None => run.batch.status_line(),
+            }
         };
         let failed = run.batch.counts().failed > 0;
         Some(
@@ -338,13 +344,21 @@ impl Workspace {
                 .cursor_pointer()
                 .child(label)
         };
+        let now = std::time::Instant::now();
+        let gate_waiting = crate::art::gate::global().waiting();
+        let backend = self.art_backend.name();
         let rows = run.batch.items.iter().enumerate().map(|(ix, item)| {
+            // A run that has stalled says what it waits on.
+            let wait = item
+                .started
+                .and_then(|started| batch::Wait::of(now - started, run.batch.stall_after(), gate_waiting))
+                .map_or_else(|| "drawing…".to_string(), |wait| wait.describe(backend));
             let (mark, detail, color) = match &item.status {
                 Status::Pending if run.waiting_for_agent => {
                     ("·", "waiting for its prompt".to_string(), colors.text_placeholder)
                 }
                 Status::Pending => ("·", "waiting".to_string(), colors.text_placeholder),
-                Status::Running => ("◌", "drawing…".to_string(), colors.text_accent),
+                Status::Running => ("◌", wait, colors.text_accent),
                 Status::Done(art) => ("✓", art.clone(), colors.text_muted),
                 Status::Failed(err) => ("✕", err.clone(), colors.error),
                 Status::Cancelled => ("–", "cancelled".to_string(), colors.text_placeholder),
@@ -391,9 +405,19 @@ impl Workspace {
                         .py_2()
                         .border_b_1()
                         .border_color(colors.border_variant)
-                        .child(div().flex_1().font_weight(FontWeight::SEMIBOLD).child(match &run.style {
-                            Some(style) => format!("All art in {style} · {} of {}", counts.done, run.batch.items.len()),
-                            None => format!("Art for cards without art · {} of {}", counts.done, run.batch.items.len()),
+                        .child(div().flex_1().font_weight(FontWeight::SEMIBOLD).child({
+                            let title = match &run.style {
+                                Some(style) => {
+                                    format!("All art in {style} · {} of {}", counts.done, run.batch.items.len())
+                                }
+                                None => {
+                                    format!("Art for cards without art · {} of {}", counts.done, run.batch.items.len())
+                                }
+                            };
+                            match self.batch_note(run, now) {
+                                Some(note) => format!("{title} · {note}"),
+                                None => title,
+                            }
                         }))
                         .when(!finished, |el| {
                             el.child(

@@ -41,6 +41,9 @@ pub struct PendingArt {
     pub target: String,
     /// Why its job failed.
     pub error: Option<SharedString>,
+    /// What it waits on, once it has taken far longer than an image
+    /// should ("waiting on Codex 3:12", "waiting for the agent").
+    pub wait: Option<SharedString>,
 }
 
 impl CardTab {
@@ -78,7 +81,9 @@ impl CardTab {
         } else {
             tile.bg(colors.element_background)
                 .text_color(colors.text_muted)
-                .child("Generating…")
+                .text_center()
+                .px(pt(4.))
+                .child(pending.wait.clone().unwrap_or_else(|| "Generating…".into()))
                 .with_animation(
                     SharedString::from(format!("pending-art-{}", pending.target)),
                     Animation::new(Duration::from_millis(1200)).repeat().with_easing(pulsating_between(0.35, 1.0)),

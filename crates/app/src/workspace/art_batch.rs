@@ -20,6 +20,7 @@
 //! the cards without art's images are.
 
 use std::collections::HashMap;
+use std::time::Instant;
 
 use card::art_missing::{self, MissingArt};
 use gpui_kit::*;
@@ -361,7 +362,27 @@ impl Workspace {
     pub fn art_progress(&self) -> Option<crate::art_progress::ArtProgress> {
         let run = self.batch.run.as_ref()?;
         let style = run.style.clone().map(|id| (id, run.style_name.clone()));
-        Some(crate::art_progress::ArtProgress::new(&run.batch, run.waiting_for_agent, style))
+        let mut progress = crate::art_progress::ArtProgress::new(&run.batch, run.waiting_for_agent, style);
+        if let Some(note) = self.batch_note(run, Instant::now()) {
+            progress.line = format!("{} · {note}", progress.line);
+        }
+        Some(progress)
+    }
+
+    /// While the batch draws, after its count: what it waits on once a run
+    /// has stalled ("waiting on Codex 3:12", "waiting for the agent"),
+    /// else the time left ([`Batch::progress_note_at`]).
+    pub(super) fn batch_note(&self, run: &Running, now: Instant) -> Option<String> {
+        if run.waiting_for_agent {
+            return None;
+        }
+        let wait = run.batch.wait_at(now, crate::art::gate::global().waiting());
+        run.batch.progress_note_at(now, wait, self.art_backend.name())
+    }
+
+    /// Whether a run of the batch has stalled: its status moves each second.
+    pub(super) fn batch_stalled(&self, now: Instant) -> bool {
+        self.batch.run.as_ref().is_some_and(|run| run.batch.stalled_at(now).is_some())
     }
 
     /// The art jobs the batch is running.

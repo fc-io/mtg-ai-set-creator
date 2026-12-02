@@ -10,6 +10,7 @@
 //! until dismissed.
 
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use card::{Card, art_versions, project as files};
 use gpui_kit::*;
@@ -27,6 +28,17 @@ pub struct ArtOptions {
     pub adopt: crate::art::batch::Adopt,
 }
 
+/// How often a stalled run's wait moves.
+const WAIT_TICK: Duration = Duration::from_secs(1);
+
+/// The once-a-second refresh of stalled runs' waits while art jobs run
+/// ([`Workspace::watch_art_waits`]).
+#[derive(Default)]
+pub struct WaitTick {
+    on: bool,
+    _task: Option<Task<()>>,
+}
+
 /// A request for art for one card.
 pub struct ArtJob {
     pub id: usize,
@@ -39,6 +51,9 @@ pub struct ArtJob {
     pub error: Option<SharedString>,
     /// The work; dropping it cancels the backend.
     task: Option<Task<()>>,
+    /// When it started: its tile says what it waits on once it has taken
+    /// far longer than its images should.
+    started: Instant,
 }
 
 impl Workspace {
@@ -124,9 +139,40 @@ impl Workspace {
             let result = generate.await;
             this.update_in(cx, |this, window, cx| this.finish_art_job(id, result, adopt, window, cx)).ok();
         });
-        self.art_jobs.push(ArtJob { id, card: card_path, face, targets, error: None, task: Some(task) });
+        let started = Instant::now();
+        self.art_jobs.push(ArtJob { id, card: card_path, face, targets, error: None, task: Some(task), started });
         self.sync_art_jobs(cx);
+        self.watch_art_waits(cx);
         Ok(id)
+    }
+
+    /// Each second while art jobs run, brings the tiles' and the status
+    /// bar's waits up to date ("waiting on Codex 3:12", once a run has
+    /// passed [`crate::art::batch::stall_after`]); stops when none runs.
+    fn watch_art_waits(&mut self, cx: &mut Context<Self>) {
+        if self.art_tick.on {
+            return;
+        }
+        self.art_tick.on = true;
+        self.art_tick._task = Some(cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(WAIT_TICK).await;
+                let going = this.update(cx, |this, cx| {
+                    if this.running_art_jobs() == 0 {
+                        this.art_tick.on = false;
+                        return false;
+                    }
+                    this.sync_art_jobs(cx);
+                    if this.batch_stalled(Instant::now()) {
+                        cx.notify();
+                    }
+                    true
+                });
+                if !matches!(going, Ok(true)) {
+                    break;
+                }
+            }
+        }));
     }
 
     fn finish_art_job(
@@ -219,6 +265,12 @@ impl Workspace {
 
     /// Shows every card tab the jobs for its card.
     pub(super) fn sync_art_jobs(&mut self, cx: &mut Context<Self>) {
+        use crate::art::batch::{self, Wait};
+        let now = Instant::now();
+        let gate_waiting = crate::art::gate::global().waiting();
+        let threshold = batch::stall_after(self.art_backend.seconds_per_image());
+        let parallel = batch::parallel_from_settings();
+        let backend = self.art_backend.name().to_string();
         for tab in self.all_items() {
             let TabItem::Card(tab) = tab else { continue };
             let path = tab.read(cx).path().to_path_buf();
@@ -229,11 +281,18 @@ impl Workspace {
                 .filter(|job| job.card == path)
                 .flat_map(|job| {
                     let error = job.error.clone();
+                    // Several images draw in rounds of `parallel`.
+                    let rounds = job.targets.len().div_ceil(parallel).max(1) as u32;
+                    let wait = (job.task.is_some() && error.is_none())
+                        .then(|| Wait::of(now.saturating_duration_since(job.started), threshold * rounds, gate_waiting))
+                        .flatten()
+                        .map(|wait| SharedString::from(wait.describe(&backend)));
                     job.targets.iter().map(move |target| PendingArt {
                         job: job.id,
                         face: job.face,
                         target: target.clone(),
                         error: error.clone(),
+                        wait: wait.clone(),
                     })
                 })
                 .collect();

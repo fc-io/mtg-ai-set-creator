@@ -25,15 +25,18 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use card::art_missing::{self, MissingArt};
 use card::{Card, art_versions, project};
 
-use crate::art::batch::{self, Adopt, Batch, BatchItem, Status};
+use crate::art::batch::{self, Adopt, Batch, BatchItem, Progress, Status};
 use crate::art::{ArtBackend, write_art};
 
 pub const USAGE: &str = "generate-art <set-dir> <card.toml> [n] [--face N] [--style ID] | generate-art <set-dir> --missing [--dry-run] [--parallel N] [--only FILES] | generate-art <set-dir> --all --style ID [--use] [--filtered] [--only FILES] [--parallel N] [--dry-run]";
+
+/// How often a batch looks for a stalled run, to say when one begins.
+const STALL_TICK: Duration = Duration::from_secs(1);
 
 /// Runs the subcommand with the arguments after `generate-art`, and exits
 /// on failure.
@@ -302,6 +305,9 @@ fn draw_batch(args: &BatchArgs, backend: Arc<dyn ArtBackend>) -> anyhow::Result<
         println!("{file}\t{}{face}{note}", item.name);
     }
     eprintln!("{}", header(args, &selection, backend.as_ref()));
+    if backend.has_image_allowance() && selection.items.len() > batch::ALLOWANCE_NOTE_AFTER {
+        eprintln!("{}", batch::ALLOWANCE_NOTE);
+    }
     if args.dry_run || selection.items.is_empty() {
         return Ok(None);
     }
@@ -318,21 +324,51 @@ fn draw_batch(args: &BatchArgs, backend: Arc<dyn ArtBackend>) -> anyhow::Result<
         let face = Face { root: root.clone(), path: item.card.clone(), face: item.face };
         draw(backend.clone(), set.clone(), face, args.style.clone(), adopt)
     };
-    futures::executor::block_on(batch::run_all(&mut batch, job, |batch, ix| {
+    let (name, allowance) = (backend.name().to_string(), backend.has_image_allowance());
+    // While runs are stalled: when the one that has waited longest started.
+    let mut stall: Option<Instant> = None;
+    futures::executor::block_on(batch::run_all(&mut batch, job, Some(STALL_TICK), |batch, progress| {
+        let now = Instant::now();
+        let ix = match progress {
+            Progress::Tick => {
+                if stall.is_none()
+                    && let Some((stalled, longest)) = batch.stalled_at(now)
+                {
+                    eprintln!("{}", batch::stall_line(stalled, longest, &name, allowance));
+                    stall = Some(now - longest);
+                }
+                return;
+            }
+            Progress::Finished(ix) => ix,
+        };
         let item = &batch.items[ix];
         let finished = total - batch.counts().pending - batch.counts().running;
+        let left = batch.time_left_at(now).map_or_else(String::new, |left| format!(" · {left}"));
         match &item.status {
-            Status::Done(art) => eprintln!("[{finished}/{total}] {}: {art}", item.name),
-            Status::Failed(err) => eprintln!("[{finished}/{total}] {} failed: {err}", item.name),
+            Status::Done(art) => eprintln!("[{finished}/{total}] {}: {art}{left}", item.name),
+            Status::Failed(err) => eprintln!("[{finished}/{total}] {} failed: {err}{left}", item.name),
             _ => {}
         }
+        if let Some(since) = stall
+            && batch.stalled_at(now).is_none()
+        {
+            eprintln!("{}", batch::stall_over_line(now - since, &name));
+            stall = None;
+        }
     }));
-    let counts = batch.counts();
-    eprintln!("{} done, {} failed in {:.1} s", counts.done, counts.failed, started.elapsed().as_secs_f32());
+    eprintln!("{}", summary(&batch, started.elapsed()));
     if let Some(command) = retry_command(args, &batch) {
         eprintln!("to draw the failed again:\n{command}");
     }
     Ok(Some(batch))
+}
+
+/// The batch's last line: "80 done, 0 failed in 2 h 31 min (about 5
+/// images per 10 min)".
+fn summary(batch: &Batch, took: Duration) -> String {
+    let counts = batch.counts();
+    let rate = batch::describe_rate(counts.done, took).map_or_else(String::new, |rate| format!(" ({rate})"));
+    format!("{} done, {} failed in {}{rate}", counts.done, counts.failed, batch::describe_took(took))
 }
 
 /// The command that draws `batch`'s failed (and cancelled) cards again:

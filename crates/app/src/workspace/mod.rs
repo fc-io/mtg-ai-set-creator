@@ -319,6 +319,8 @@ pub struct Workspace {
     art_backend: Arc<dyn crate::art::ArtBackend>,
     art_jobs: Vec<art_jobs::ArtJob>,
     next_art_job: usize,
+    /// Moves a stalled run's wait each second while art jobs run.
+    art_tick: art_jobs::WaitTick,
     /// "Generate Art for Cards Without Art…" ([`art_batch`]).
     batch: art_batch::BatchState,
     /// "Fill skeleton gaps" and its progress ([`fill_gaps`]).
@@ -435,6 +437,7 @@ impl Workspace {
             art_backend,
             art_jobs: Vec::new(),
             next_art_job: 0,
+            art_tick: Default::default(),
             batch: Default::default(),
             fill: Default::default(),
             sync: Default::default(),

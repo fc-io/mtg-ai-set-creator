@@ -112,6 +112,109 @@ fn the_stall_threshold_scales_with_the_backend_and_floors_at_two_minutes() {
 }
 
 #[test]
+fn the_time_left_is_measured_once_three_images_are_done_and_five_minutes_have_gone() {
+    let t0 = Instant::now();
+    let names: Vec<String> = (0..20).map(|n| format!("C{n}")).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let mut batch = Batch::new(missing(&names), 2).timed(30);
+    assert_eq!(batch.start_next_at(t0), Some(0));
+    assert_eq!(batch.start_next_at(t0), Some(1));
+    // Before anything is measured: 20 left in rounds of 2, 30 s each.
+    assert_eq!(batch.remaining_at(t0), Duration::from_secs(300));
+    assert_eq!(batch.time_left_at(t0).as_deref(), Some("about 5 min left"));
+    // Three done in 1 minute: too soon to measure.
+    for ix in 0..3 {
+        batch.finish(ix, Ok(format!("art/{ix}.png")));
+        batch.start_next_at(t0 + Duration::from_secs(60));
+    }
+    assert_eq!(batch.rate_at(t0 + Duration::from_secs(60)), None);
+    assert_eq!(batch.remaining_at(t0 + Duration::from_secs(60)), Duration::from_secs(270));
+    // Throttled: 5 done in 10 minutes, so 15 left take 30 minutes.
+    for ix in 3..5 {
+        batch.finish(ix, Ok(format!("art/{ix}.png")));
+        batch.start_next_at(t0 + Duration::from_secs(600));
+    }
+    let at = t0 + Duration::from_secs(600);
+    assert_eq!(batch.counts().done, 5);
+    assert_eq!(batch.remaining_at(at), Duration::from_secs(30 * 60));
+    assert_eq!(batch.time_left_at(at).as_deref(), Some("about 30 min left"));
+    // A retry measures again from its own start.
+    batch.cancel_all();
+    assert_eq!(batch.time_left_at(at), None);
+    batch.retry_failed();
+    assert_eq!(batch.rate_at(at + Duration::from_secs(3600)), None);
+}
+
+#[test]
+fn a_stalled_run_says_what_it_waits_on() {
+    let t0 = Instant::now();
+    let mut batch = Batch::new(missing(&["A", "B"]), 2).timed(30);
+    assert_eq!(batch.start_next_at(t0), Some(0));
+    let soon = t0 + Duration::from_secs(60);
+    assert_eq!(batch.wait_at(soon, 0), None);
+    assert_eq!(batch.progress_note_at(soon, None, "Codex (ChatGPT)").as_deref(), Some("about 30 s left"));
+    let late = t0 + Duration::from_secs(192);
+    let wait = batch.wait_at(late, 0);
+    assert_eq!(wait, Some(Wait::Backend(Duration::from_secs(192))));
+    assert_eq!(batch.progress_note_at(late, wait, "Codex (ChatGPT)").as_deref(), Some("waiting on Codex 3:12"));
+    // Runs held at the gate wait for the agent, not Codex.
+    assert_eq!(batch.wait_at(late, 1), Some(Wait::Agent));
+    assert_eq!(Wait::Agent.describe("Codex (ChatGPT)"), "waiting for the agent");
+    assert_eq!(
+        stall_line(2, Duration::from_secs(120), "Codex (ChatGPT)", true),
+        "2 runs have waited 2:00 on Codex: the account's image allowance is probably spent; no new runs start until \
+         one finishes"
+    );
+    assert_eq!(
+        stall_line(1, Duration::from_secs(241), "mflux schnell (local)", false),
+        "1 run has waited 4:01 on mflux; no new runs start until one finishes"
+    );
+    assert_eq!(
+        stall_over_line(Duration::from_secs(492), "Codex (ChatGPT)"),
+        "a run that waited 8:12 on Codex ended; new runs start again"
+    );
+}
+
+#[test]
+fn the_summary_says_how_long_and_at_what_pace() {
+    assert_eq!(describe_took(Duration::from_millis(46_200)), "46.2 s");
+    assert_eq!(describe_took(Duration::from_secs(12 * 60 + 10)), "12 min");
+    assert_eq!(describe_took(Duration::from_secs(151 * 60)), "2 h 31 min");
+    assert_eq!(describe_rate(80, Duration::from_secs(151 * 60)).as_deref(), Some("about 5 images per 10 min"));
+    assert_eq!(describe_rate(1, Duration::from_secs(600)).as_deref(), Some("about 1 image per 10 min"));
+    assert_eq!(describe_rate(0, Duration::from_secs(600)), None);
+    assert_eq!(describe_duration(Duration::from_secs(150 * 60)), "about 2 h 30 min");
+    assert_eq!(describe_duration(Duration::from_secs(120 * 60)), "about 2 h");
+}
+
+/// With `every`, the driver ticks while runs go, so a stall can be told as it
+/// begins.
+#[test]
+fn run_all_reports_ticks_while_runs_go() {
+    let mut batch = Batch::new(missing(&["A"]), 1);
+    let mut events = Vec::new();
+    futures::executor::block_on(run_all(
+        &mut batch,
+        |_| {
+            let (done, wait) = futures::channel::oneshot::channel::<()>();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(200));
+                done.send(()).ok();
+            });
+            async move {
+                wait.await.ok();
+                Ok::<_, String>("art/a.png".to_string())
+            }
+        },
+        Some(Duration::from_millis(1)),
+        |_, progress| events.push(progress),
+    ));
+    assert!(events.contains(&Progress::Tick), "{events:?}");
+    assert_eq!(events.last(), Some(&Progress::Finished(0)));
+    assert_eq!(batch.counts().done, 1);
+}
+
+#[test]
 fn parallel_is_kept_between_one_and_the_maximum() {
     assert_eq!(Batch::new(missing(&["A"]), 0).parallel, 1);
     assert_eq!(Batch::new(missing(&["A"]), 99).parallel, MAX_PARALLEL);
@@ -162,8 +265,10 @@ fn runs_a_batch_with_the_placeholder_backend() {
         }
     };
     let mut reports = Vec::new();
-    futures::executor::block_on(run_all(&mut batch, &mut job, |batch, ix| {
-        reports.push((ix, batch.items[ix].status.clone()))
+    futures::executor::block_on(run_all(&mut batch, &mut job, None, |batch, progress| {
+        if let Progress::Finished(ix) = progress {
+            reports.push((ix, batch.items[ix].status.clone()))
+        }
     }));
     assert_eq!(reports.len(), 4);
     assert_eq!(batch.counts(), Counts { done: 3, failed: 1, ..Counts::default() });
@@ -171,7 +276,7 @@ fn runs_a_batch_with_the_placeholder_backend() {
     assert!(most.load(std::sync::atomic::Ordering::SeqCst) <= 2);
 
     assert_eq!(batch.retry_failed(), 1);
-    futures::executor::block_on(run_all(&mut batch, &mut job, |_, _| {}));
+    futures::executor::block_on(run_all(&mut batch, &mut job, None, |_, _| {}));
     assert_eq!(batch.counts(), Counts { done: 4, ..Counts::default() });
     assert_eq!(batch.items[2].status, Status::Done("art/Fails.png".into()));
 }
@@ -232,6 +337,7 @@ fn a_style_batch_writes_new_versions_and_keeps_every_cards_art() {
             let written = crate::art::write_art(root, &target, &png).map_err(|err| err.to_string());
             async move { written }
         },
+        None,
         |_, _| {},
     ));
     assert_eq!(batch.counts().done, 2);

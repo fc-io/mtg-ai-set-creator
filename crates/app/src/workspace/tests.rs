@@ -278,7 +278,13 @@ fn the_art_styles_page_shows_the_art_batch_however_it_was_started(cx: &mut TestA
     draw("classic-painterly", &workspace, cx);
     assert_eq!(shown(cx), Some(("Drawing art in Classic MTG painterly".into(), true)));
     let progress = workspace.read_with(cx, |this, _| this.art_progress()).unwrap();
-    assert_eq!((progress.line.as_str(), progress.ticks.len()), ("1/3 · alpha…", 3));
+    assert_eq!(progress.ticks.len(), 3);
+    // The count, the card drawing and the time left.
+    assert!(
+        progress.line.starts_with("1/3 · alpha… · about ") && progress.line.ends_with(" left"),
+        "{}",
+        progress.line
+    );
     // Cancel all from the page: the strip stays, the button is itself again.
     workspace.update_in(cx, |this, window, cx| {
         this.run_art_styles_event(&ArtStylesEvent::Progress(ProgressAction::CancelArt), None, window, cx)

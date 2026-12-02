@@ -15,6 +15,12 @@
 //! `parallel`) when it finishes. Both drivers try to start items only when
 //! the batch starts and after each finish, which is also when a stall can
 //! end, so the gate needs no timer.
+//!
+//! The time left is the rounds still to draw at the backend's time per
+//! image until the batch has measured its own pace (3 images done, 5
+//! minutes gone), then the items left at that pace ([`Batch::remaining_at`]).
+//! Past the stall threshold, the status says what the run waits on
+//! ([`Wait`]): the agent, or the backend.
 
 use std::collections::HashSet;
 use std::future::Future;
@@ -42,6 +48,12 @@ pub const STALL_FLOOR: Duration = Duration::from_secs(120);
 pub fn stall_after(seconds_each: u32) -> Duration {
     Duration::from_secs(u64::from(seconds_each) * STALL_FACTOR).max(STALL_FLOOR)
 }
+
+/// The time left comes from the batch's own pace once this many images
+/// are done ...
+const MEASURE_AFTER_IMAGES: usize = 3;
+/// ... and this long has gone since the first started.
+const MEASURE_AFTER: Duration = Duration::from_secs(5 * 60);
 
 /// The "images at once" setting (`MTG_ART_PARALLEL`; 1 to 8, default 2).
 pub fn parallel_from_settings() -> usize {
@@ -89,6 +101,75 @@ pub struct Batch {
     /// The backend's seconds per image ([`Batch::timed`]; 30, the
     /// default's, until told): the estimate, and when a run stalls.
     pub seconds_each: u32,
+    /// When the first item started (since the last retry): the pace
+    /// counts from it.
+    first_start: Option<Instant>,
+    /// The items done before the last retry, which the pace leaves out.
+    done_before: usize,
+}
+
+/// What a run that has passed the stall threshold waits on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Wait {
+    /// Runs wait at the [`crate::art::gate::ArtGate`] while the agent
+    /// answers.
+    Agent,
+    /// Inside the backend, this long: for Codex, its image allowance.
+    Backend(Duration),
+}
+
+impl Wait {
+    /// Of a run that has gone `ran`, when it has passed `threshold`: the
+    /// agent while runs wait at the gate (`gate_waiting`), else the backend.
+    pub fn of(ran: Duration, threshold: Duration, gate_waiting: usize) -> Option<Wait> {
+        (ran >= threshold).then_some(if gate_waiting > 0 { Wait::Agent } else { Wait::Backend(ran) })
+    }
+
+    /// "waiting for the agent", "waiting on Codex 3:12", with `backend`
+    /// the backend's name ([`short_name`]).
+    pub fn describe(self, backend: &str) -> String {
+        match self {
+            Wait::Agent => "waiting for the agent".into(),
+            Wait::Backend(ran) => format!("waiting on {} {}", short_name(backend), clock(ran)),
+        }
+    }
+}
+
+/// Under the estimate, for a backend with an image allowance
+/// ([`crate::art::ArtBackend::has_image_allowance`]) and more than
+/// [`ALLOWANCE_NOTE_AFTER`] images: the confirmation's and the CLI's.
+pub const ALLOWANCE_NOTE: &str = "Codex's ChatGPT image allowance may slow a long batch to a few images per 10 minutes; \
+     the estimate updates as images arrive.";
+pub const ALLOWANCE_NOTE_AFTER: usize = 5;
+
+/// The CLI's line when a stall begins: `stalled` runs have waited
+/// `waited` on `backend` (and, with an image allowance, why).
+pub fn stall_line(stalled: usize, waited: Duration, backend: &str, allowance: bool) -> String {
+    let runs = if stalled == 1 { "1 run has".to_string() } else { format!("{stalled} runs have") };
+    let why = if allowance { ": the account's image allowance is probably spent;" } else { ";" };
+    format!("{runs} waited {} on {}{why} no new runs start until one finishes", clock(waited), short_name(backend))
+}
+
+/// The CLI's line when it ends: the run that had waited longest ended
+/// after `waited`.
+pub fn stall_over_line(waited: Duration, backend: &str) -> String {
+    format!("a run that waited {} on {} ended; new runs start again", clock(waited), short_name(backend))
+}
+
+/// A backend's name without its model or account: "Codex" of "Codex
+/// (ChatGPT)", "mflux" of "mflux schnell (local)".
+pub fn short_name(name: &str) -> &str {
+    name.split_whitespace().next().unwrap_or(name)
+}
+
+/// "0:42", "12:05", "1:02:03".
+pub fn clock(elapsed: Duration) -> String {
+    let secs = elapsed.as_secs();
+    let (hours, minutes, seconds) = (secs / 3600, secs / 60 % 60, secs % 60);
+    match hours {
+        0 => format!("{minutes}:{seconds:02}"),
+        _ => format!("{hours}:{minutes:02}:{seconds:02}"),
+    }
 }
 
 impl Batch {
@@ -103,7 +184,7 @@ impl Batch {
                 started: None,
             })
             .collect();
-        Self { items, parallel: parallel.clamp(1, MAX_PARALLEL), seconds_each: 30 }
+        Self { items, parallel: parallel.clamp(1, MAX_PARALLEL), seconds_each: 30, first_start: None, done_before: 0 }
     }
 
     /// The batch for a backend that takes about `seconds_each` an image
@@ -161,7 +242,48 @@ impl Batch {
         let ix = self.items.iter().position(|item| item.status == Status::Pending)?;
         self.items[ix].status = Status::Running;
         self.items[ix].started = Some(now);
+        self.first_start.get_or_insert(now);
         Some(ix)
+    }
+
+    /// What the batch waits on at `now`, once a run has stalled
+    /// ([`Wait::of`]; `gate_waiting`: the runs waiting at the gate).
+    pub fn wait_at(&self, now: Instant, gate_waiting: usize) -> Option<Wait> {
+        let (_, longest) = self.stalled_at(now)?;
+        Wait::of(longest, self.stall_after(), gate_waiting)
+    }
+
+    /// The images done a second, measured since the first start (the last
+    /// retry's) once 3 are done and 5 minutes have gone; `None` before.
+    pub fn rate_at(&self, now: Instant) -> Option<f64> {
+        let elapsed = now.saturating_duration_since(self.first_start?);
+        let done = self.counts().done.saturating_sub(self.done_before);
+        (done >= MEASURE_AFTER_IMAGES && elapsed >= MEASURE_AFTER).then(|| done as f64 / elapsed.as_secs_f64())
+    }
+
+    /// About how long the items left take: at the measured pace
+    /// ([`Self::rate_at`]), else in rounds at the backend's time per image.
+    pub fn remaining_at(&self, now: Instant) -> Duration {
+        let counts = self.counts();
+        let left = counts.pending + counts.running;
+        match self.rate_at(now) {
+            Some(rate) => Duration::from_secs_f64((left as f64 / rate).min(1e9)),
+            None => estimate(left, self.seconds_each, self.parallel),
+        }
+    }
+
+    /// "about 9 min left" while it runs.
+    pub fn time_left_at(&self, now: Instant) -> Option<String> {
+        (!self.is_finished()).then(|| format!("{} left", describe_duration(self.remaining_at(now))))
+    }
+
+    /// While it runs, after its count: what it waits on (`wait`, "waiting
+    /// on Codex 3:12"), else the time left.
+    pub fn progress_note_at(&self, now: Instant, wait: Option<Wait>, backend: &str) -> Option<String> {
+        match wait {
+            Some(wait) if !self.is_finished() => Some(wait.describe(backend)),
+            _ => self.time_left_at(now),
+        }
     }
 
     /// Records a running item's result: the art written, or the error.
@@ -200,12 +322,18 @@ impl Batch {
 
     /// Queues the failed (and cancelled) items again; returns how many.
     pub fn retry_failed(&mut self) -> usize {
+        let done = self.counts().done;
         let mut retried = 0;
         for item in &mut self.items {
             if matches!(item.status, Status::Failed(_) | Status::Cancelled) {
                 item.status = Status::Pending;
                 retried += 1;
             }
+        }
+        // The pace starts again: the time since the batch ended isn't drawing.
+        if retried > 0 {
+            self.first_start = None;
+            self.done_before = done;
         }
         retried
     }
@@ -333,16 +461,62 @@ pub fn estimate(images: usize, seconds_each: u32, parallel: usize) -> Duration {
     Duration::from_secs(rounds * u64::from(seconds_each))
 }
 
-/// "about 3 min", "about 40 s".
+/// "about 3 min", "about 40 s", "about 2 h 30 min".
 pub fn describe_duration(duration: Duration) -> String {
     let seconds = duration.as_secs();
-    if seconds < 90 { format!("about {seconds} s") } else { format!("about {} min", seconds.div_ceil(60)) }
+    let minutes = seconds.div_ceil(60);
+    match minutes % 60 {
+        _ if seconds < 90 => format!("about {seconds} s"),
+        _ if minutes < 90 => format!("about {minutes} min"),
+        0 => format!("about {} h", minutes / 60),
+        rest => format!("about {} h {rest} min", minutes / 60),
+    }
+}
+
+/// How long a batch took: "46.2 s", "12 min", "2 h 31 min".
+pub fn describe_took(took: Duration) -> String {
+    let (seconds, minutes) = (took.as_secs(), (took.as_secs() + 30) / 60);
+    if seconds < 90 {
+        format!("{:.1} s", took.as_secs_f32())
+    } else if minutes < 60 {
+        format!("{minutes} min")
+    } else {
+        format!("{} h {} min", minutes / 60, minutes % 60)
+    }
+}
+
+/// The pace of `images` drawn in `took`: "about 5 images per 10 min";
+/// `None` for none.
+pub fn describe_rate(images: usize, took: Duration) -> Option<String> {
+    if images == 0 || took.is_zero() {
+        return None;
+    }
+    let per_ten = images as f64 * 600. / took.as_secs_f64();
+    Some(match per_ten.round() as u64 {
+        0 => format!("about 1 image per {} min", (took.as_secs_f64() / 60. / images as f64).round().max(11.)),
+        1 => "about 1 image per 10 min".into(),
+        n => format!("about {n} images per 10 min"),
+    })
+}
+
+/// What [`run_all`] reports.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Progress {
+    /// This item finished: done or failed.
+    Finished(usize),
+    /// `every` passed with runs going: a stall may have begun.
+    Tick,
 }
 
 /// Runs every pending item of `batch` with `job`, `parallel` at a time,
-/// calling `report` after each finishes.
-pub async fn run_all<F, Fut>(batch: &mut Batch, mut job: F, mut report: impl FnMut(&Batch, usize))
-where
+/// reporting each that finishes and, with `every`, a [`Progress::Tick`]
+/// that often while items run, so the CLI can say when a stall begins.
+pub async fn run_all<F, Fut>(
+    batch: &mut Batch,
+    mut job: F,
+    every: Option<Duration>,
+    mut report: impl FnMut(&Batch, Progress),
+) where
     F: FnMut(&BatchItem) -> Fut,
     Fut: Future<Output = Result<String, String>>,
 {
@@ -351,10 +525,32 @@ where
         while let Some(ix) = batch.start_next() {
             running.push(job(&batch.items[ix]).map(move |result| (ix, result)));
         }
-        let Some((ix, result)) = running.next().await else { break };
+        let finished = match every {
+            None => running.next().await,
+            Some(_) if running.is_empty() => None,
+            Some(every) => match futures::future::select(running.next(), sleep(every)).await {
+                futures::future::Either::Left((finished, _)) => finished,
+                futures::future::Either::Right(_) => {
+                    report(batch, Progress::Tick);
+                    continue;
+                }
+            },
+        };
+        let Some((ix, result)) = finished else { break };
         batch.finish(ix, result);
-        report(batch, ix);
+        report(batch, Progress::Finished(ix));
     }
+}
+
+/// Ready after `after`, from a thread of its own: the CLI's batch runs on
+/// a plain executor, with no timer.
+fn sleep(after: Duration) -> futures::channel::oneshot::Receiver<()> {
+    let (done, wait) = futures::channel::oneshot::channel();
+    std::thread::spawn(move || {
+        std::thread::sleep(after);
+        done.send(()).ok();
+    });
+    wait
 }
 
 /// The agent request "Write missing art prompts first" sends, for
