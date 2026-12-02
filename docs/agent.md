@@ -472,7 +472,9 @@ A message costs about one cent with Sonnet and takes 10–40 seconds.
 Every LLM backend shares two modules, so they behave the same:
 
 - `agent/prompt.rs` — what the model is told. `SYSTEM_PROMPT` explains the
-  card TOML (a compact form of `docs/card-format.md`), design guidelines
+  card TOML (a compact form of `docs/card-format.md`: tokens, sagas,
+  battles, level up cards written as their Oracle text, and the layouts
+  with a second face), design guidelines
   and the action protocol (print runs and boosters too: [Print runs and
   boosters](#print-runs-and-boosters)), and that its actions are all the
   agent can do: it never claims a change that isn't in the actions block.
@@ -810,7 +812,7 @@ missing when it is left out or blank, per face (0 the front):
 | `power`, `toughness` | creatures and vehicles |
 | `loyalty` | planeswalkers |
 | `defense` | battles |
-| `flavor_text` | the front and a double-faced card's back, but not planeswalkers, sagas, classes, tokens or basic lands, nor the second half of a split, flip or adventure card |
+| `flavor_text` | the front and a double-faced card's back, but not planeswalkers, sagas, classes, levelers, tokens or basic lands, nor the second half of a split, flip or adventure card |
 | `art_prompt` | every face with art of its own, unless the card is a finished image (`card_image`) |
 
 Set-level fields (`collector_number`, `rarity`, `artist`, `set_symbol`)

@@ -18,7 +18,7 @@
 //! - `power` and `toughness`: creatures and vehicles; `loyalty`:
 //!   planeswalkers; `defense`: battles;
 //! - `flavor_text`: the front, and the back of a double-faced card, but
-//!   not planeswalkers, sagas, classes, tokens or basic lands (they rarely
+//!   not planeswalkers, sagas, classes, levelers, tokens or basic lands (they rarely
 //!   have any), nor the second half of a split, flip or adventure card;
 //! - `art_prompt`: every face with art of its own
 //!   ([`Card::face_wants_art`]), unless the card is a finished image
@@ -117,7 +117,8 @@ fn wants(card: &Card, ix: usize) -> Vec<(&'static str, Option<String>)> {
     let battle = has("battle") || (ix == 0 && layout == CardLayout::Battle);
     let saga = has("saga") || (ix == 0 && layout == CardLayout::Saga);
     let token = has("token") || layout == CardLayout::Token;
-    let class = has("class") || layout == CardLayout::Class;
+    // Classes and levelers: their text box is full of levels.
+    let class = has("class") || matches!(layout, CardLayout::Class | CardLayout::Leveler);
     let land = has("land");
     let basic = land && has("basic");
 

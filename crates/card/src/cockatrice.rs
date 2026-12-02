@@ -412,7 +412,11 @@ mod tests {
             "name = \"Fire\"\nlayout = \"split\"\nmana_cost = \"{1}{R}\"\ntype_line = \"Instant\"\nrules_text = \"Burn.\"\n\n[[faces]]\nname = \"Ice\"\nmana_cost = \"{1}{U}\"\ntype_line = \"Instant\"\nrules_text = \"Tap.\"\n",
         );
         let soldier = card("name = \"Soldier\"\ntype_line = \"Token Creature — Soldier\"\n");
-        let xml = to_xml(&SetMeta::default(), &[delver, fire, soldier], |card| Some(format!("{}.png", card.name)));
+        let student = card(
+            "name = \"Student\"\ntype_line = \"Creature\"\npower = \"1\"\ntoughness = \"1\"\nrules_text = \"Level up {W}\\nLEVEL 2-6\\n3/3\"\n",
+        );
+        let xml =
+            to_xml(&SetMeta::default(), &[delver, fire, soldier, student], |card| Some(format!("{}.png", card.name)));
         assert!(xml.contains("<name>Aberration</name>"));
         assert!(xml.contains("<side>back</side>"));
         assert!(xml.contains("<related attach=\"transform\">Aberration</related>"));
@@ -425,5 +429,8 @@ mod tests {
         assert!(xml.contains("<colors>UR</colors>") || xml.contains("<colors>RU</colors>"));
         assert!(xml.contains("<token>1</token>"));
         assert!(xml.contains("<layout>token</layout>"));
+        // A leveler as Cockatrice's own: its layout, its Oracle text.
+        assert!(xml.contains("<layout>leveler</layout>"));
+        assert!(xml.contains("<text>Level up {W}\nLEVEL 2-6\n3/3</text>"));
     }
 }
