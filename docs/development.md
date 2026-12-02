@@ -259,7 +259,8 @@ over the rows shown, search results included; `→`/`←` open, close or move
 in and out, only move while searching), with its tests; the selected row is
 scrolled into view. `⌘⌫` archives the selected row as its menu would
 (`delete_card` or `delete_file`, no confirmation since the archive restores
-it) and selects the next one.
+it) and selects the next one. Archiving runs in the background ("The
+archive" below).
 
 ### The command palette
 
@@ -448,7 +449,8 @@ crates/
 │           (print_run/: the model, sheets, collation, sizing, edits,
 │           checks, migration), the
 │           set's history (history.rs), line diffs (diff.rs), the archive
-│           of deleted files (archive.rs), the card filter (filter.rs),
+│           of deleted files (archive.rs) and an archiving's fix-ups
+│           (archive_fixups.rs), the card filter (filter.rs),
 │           a card's faces (faces.rs) and edits to one face (face_edit.rs),
 │           and the gen-placeholder-art binary
 ├── sync/   sharing on GitHub, no GPUI (docs/github.md): git.rs (git with
@@ -497,6 +499,7 @@ crates/
     │   ├── history.rs   the set's history: automatic commits, undo, restore
     │   ├── timeline.rs  the whole set's History tab (Set ▸ History…)
     │   ├── archive.rs   deleting to the archive, restoring, the Archive tab
+    │   ├── archive_job.rs archiving and restoring in the background, one at a time
     │   ├── github.rs    GitHub commands, the dialog over the window, the Resolve tab
     │   ├── sync_run.rs  when a shared set syncs, taking in the outcome, the cloud
     │   ├── print_runs.rs New Print Run…, New Boosters…, Size runs, ⌘⇧R, files kept current
@@ -848,6 +851,28 @@ copies in print runs come back the same way (not when it comes back
 renamed). Cards also have **Restore and Open**. **Delete for Good** moves
 one entry to the macOS Trash and **Empty Archive…** all of them, after
 asking. Archiving and restoring are history commits.
+
+Archiving (a card, a file or a folder), restoring, Delete for Good and
+Empty Archive run in the background, so the window doesn't wait on git
+or on reading every card (`workspace/archive_job.rs`,
+`Workspace::run_archive_job`). The window writes the tabs, takes the
+open tabs' texts, closes the tabs of what goes and says "Moving x to the
+archive…"; one background task then commits what changed (the snapshot),
+works out the fix-ups from those texts or the files
+(`card::archive_fixups`), moves the files, writes the fix-ups and makes
+the "Archive …" or "Restore …" commit: the order and messages the
+history always had, so Restore and the Timeline undo as before. Back in
+the window: the notice, the template cache when a part went, the art
+versions, the archive's count and tab (read in the background too) and
+the tree (its search index in the background). An open tab on a fixed
+file takes the new text; one edited while the job ran keeps the edit
+with the fix-up on top (`Change::redo`: print runs have the card taken
+out again, a card's `art`/`[parts]` lines are carried over by a line
+merge, a restore's fix-ups are undone on the edited text), else the edit
+wins. One job runs at a time; another (a second Move to Archive, a
+Restore) waits for it, and quitting or opening another set waits for a
+running job's background work. Agent replies and their undo still
+archive on the main thread, with their one commit for the reply.
 
 ### Card images
 

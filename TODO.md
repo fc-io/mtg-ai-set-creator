@@ -229,8 +229,12 @@ note what's left of it.
   came during a batch is one batch. Left: each batch reloads every open
   card tab on the main thread (1–2 ms per changed tab; a renumbered
   card's reload reads the lore pages again); the one-off refreshes
-  (`refresh_entries_from`: renames, deletes, archive, new files from the
-  menus) still build the search index on the main thread; the overview's
+  (`refresh_entries_from`: renames, new files from the menus) still build
+  the search index on the main thread; archiving, restoring and Delete
+  for Good run in the background now (`docs/development.md`, "The
+  archive"), but moving or renaming a file or folder (`relocate`) still
+  commits and reads every file for its fix-ups on the main thread, as do
+  an agent reply's undo and its print files' archiving; the overview's
   and Print page's background loads drop stale results but don't
   coalesce (one load per batch). A full window draw is 10–25 ms with the
   overview tab, the file tree and a long review list showing (GPUI's

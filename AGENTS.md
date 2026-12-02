@@ -45,7 +45,8 @@ The crates depend one way: `card` ← `card_render` ← `app` (and `card` ←
   `docs/keywords.md`),
   the set's history (`history.rs`, its own git repo in `<set>/.mtg/`),
   line diffs (`diff.rs`), the archive of deleted files (`archive.rs`,
-  `<set>/.mtg/archive/`).
+  `<set>/.mtg/archive/`) and what archiving changes in other files
+  (`archive_fixups.rs`).
   Anything testable without a window goes here, with its unit tests.
 - `crates/card_render`: draws a card as one finished image (no GPUI),
   composed from a card template: the set's `template/` folder over the
