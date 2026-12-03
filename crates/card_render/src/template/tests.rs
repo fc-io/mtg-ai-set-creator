@@ -134,7 +134,10 @@ fn an_older_sets_manifest_gets_the_layers_of_cards_with_more_faces() {
     std::fs::write(tdir.join(MANIFEST), old).unwrap();
     let template = Template::load(Some(tdir));
     let names: Vec<&str> = template.manifest.layers.iter().map(|l| l.name.as_str()).collect();
-    assert_eq!(names, ["frame", "textbox", "adventure", "hint", "level_band", "level_badge", "shield", "defense"]);
+    assert_eq!(
+        names,
+        ["frame", "textbox", "adventure", "hint", "level_band", "level_badge", "level_shade", "shield", "defense"]
+    );
     let textbox = &template.manifest.layers[1];
     assert_eq!(textbox.when, manifest::When::Text);
     assert_ne!(template.manifest.layers[0].slice, [0.; 4]);
@@ -151,12 +154,12 @@ fn a_version_2_manifest_gets_the_leveler_layers() {
     std::fs::write(tdir.join(MANIFEST), old).unwrap();
     let template = Template::load(Some(tdir));
     let names: Vec<&str> = template.manifest.layers.iter().map(|l| l.name.as_str()).collect();
-    assert_eq!(names, ["textbox", "level_band", "level_badge", "pt"]);
+    assert_eq!(names, ["textbox", "level_band", "level_badge", "level_shade", "pt"]);
     assert_eq!(template.manifest.layers[0].when, manifest::When::Always);
     assert_eq!(template.manifest.layers[2].when, manifest::When::Leveler);
     // Its P/T box draws the default's image: the default's placing, in one
     // colour on a hybrid.
-    let pt = &template.manifest.layers[3];
+    let pt = &template.manifest.layers[4];
     assert!(pt.one_color);
     assert_eq!(pt.margin, Template::builtin().manifest.layers.iter().find(|l| l.name == "pt").unwrap().margin);
 }
@@ -176,7 +179,7 @@ fn a_version_3_manifest_keeps_its_own_pt_box() {
     .unwrap();
     let template = Template::load(Some(tdir));
     let names: Vec<&str> = template.manifest.layers.iter().map(|l| l.name.as_str()).collect();
-    assert_eq!(names, ["pt"]);
+    assert_eq!(names, ["pt", "level_shade"]);
     let pt = &template.manifest.layers[0];
     assert_eq!(pt.margin, [2., 2., 2., 6.]);
     assert_eq!(pt.pinline_mask.as_deref(), Some("masks/pinline/pt.png"));

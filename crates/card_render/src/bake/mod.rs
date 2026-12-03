@@ -47,7 +47,7 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
         let other;
         let layout = match layer.area.as_deref() {
             Some("shield") => pw,
-            Some(name @ ("adventure" | "hint" | "defense" | "level_band" | "level_badge")) => {
+            Some(name @ ("adventure" | "hint" | "defense" | "level_band" | "level_badge" | "level_shade")) => {
                 let kind = match name {
                     "adventure" => "adventure",
                     "hint" => "modal_dfc",
@@ -212,7 +212,11 @@ fn part(name: &str, look: &Look, pin: Pin, area: Box2) -> anyhow::Result<Pixmap>
         "textbox" => frame::panel(&mut canvas, area, look, pin, width),
         "pt" => m15box::pt_box(&mut canvas, area, look),
         "level_badge" => m15box::level_badge(&mut canvas, area, look),
-        "level_band" => frame::level_band(&mut canvas, area, look),
+        "level_band" => {
+            let leveler = crate::layout::builtin_layout("leveler").and_then(|l| l.leveler.clone());
+            frame::level_band(&mut canvas, area, look, leveler.context("the leveler layout's bands")?.bands)
+        }
+        "level_shade" => frame::level_shade(&mut canvas, area, look),
         other => bail!("don't know how to bake the frame part {other:?}"),
     }
     Ok(canvas.pix)

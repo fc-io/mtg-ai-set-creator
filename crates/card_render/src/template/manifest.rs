@@ -63,7 +63,8 @@ impl Layouts {
 
 /// The manifest version this app writes: 2 added the layers of cards with
 /// more faces, 3 a leveler's level bands and badges, 4 the M15 P/T box
-/// (one colour on a hybrid, no pinline) ([`Manifest::upgrade`]).
+/// (one colour on a hybrid, no pinline) and a leveler's level shade
+/// ([`Manifest::upgrade`]).
 pub const VERSION: u32 = 4;
 
 impl Manifest {
@@ -75,18 +76,18 @@ impl Manifest {
     /// tokens (`when = "text"`), and the frame and border are nine-sliced
     /// as the default's are, for battles; from version 1 or 2, the
     /// default's `level_band` and `level_badge` layers are added the same
-    /// way; from any older version, the `pt` and `level_badge` layers
-    /// drawn from the default's images (the set has no copy of its own,
-    /// `own` says) take the default's whole: the new images' placing, one
-    /// colour on a hybrid and no pinline.
+    /// way; from any older version, the `level_shade` layer, and the
+    /// `pt` and `level_badge` layers drawn from the default's images (the
+    /// set has no copy of its own, `own` says) take the default's whole:
+    /// the new images' placing, one colour on a hybrid and no pinline.
     pub fn upgrade(&mut self, default: &Manifest, own: impl Fn(&str) -> bool) {
         if self.version >= VERSION {
             return;
         }
         let added: &[&str] = match self.version {
-            ..2 => &["adventure", "hint", "defense", "level_band", "level_badge"],
-            2 => &["level_band", "level_badge"],
-            _ => &[],
+            ..2 => &["adventure", "hint", "defense", "level_band", "level_badge", "level_shade"],
+            2 => &["level_band", "level_badge", "level_shade"],
+            _ => &["level_shade"],
         };
         for &name in added {
             if self.layers.iter().any(|layer| layer.name == name) {
@@ -184,7 +185,8 @@ pub enum When {
     /// without (all but tokens).
     Text,
     /// A leveler: drawn on each level's band (`level_band`) or badge
-    /// (`level_badge`) box.
+    /// (`level_badge`) box, or over each band's badge and P/T box
+    /// (`level_shade`).
     Leveler,
 }
 

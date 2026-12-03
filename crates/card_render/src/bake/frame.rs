@@ -6,7 +6,7 @@
 //! `texture.rs`.
 
 use card::Border;
-use resvg::tiny_skia::{Paint, Path, PathBuilder, Stroke};
+use resvg::tiny_skia::{Color, Paint, Path, PathBuilder, Stroke};
 
 use super::look::Look;
 use super::texture;
@@ -131,27 +131,48 @@ pub fn panel(canvas: &mut Canvas, b: Box2, look: &Look, pin: Pin, width: f32) {
     pin_ring(canvas, b, 3., pin, width);
     inset_bevel(canvas, b, 3., 0.9);
     let path = rounded(b, 0.);
-    canvas.fill(
-        &path,
-        &vertical(b.y, b.bottom(), &[(0., mix(look.panel, 0xffffff, 0.15)), (1., mix(look.panel, 0x000000, 0.06))]),
-    );
+    canvas.fill(&path, &vertical(b.y, b.bottom(), &[(0., panel_at(look, 0.)), (1., panel_at(look, 1.))]));
     canvas.fill(&path, &texture::parchment());
     canvas.stroke(&rounded(b.inset(2.5), 0.), rgba(0x000000, 0.07), 2.);
     canvas.stroke(&rounded(b.inset(0.75), 0.), rgba(0x0a0908, 0.8), 1.5);
 }
 
-/// A leveler's level band: see-through over the text box, so that it
-/// turns the parchment (`look.panel`) into the parchment times
-/// `look.band`.
-pub fn level_band(canvas: &mut Canvas, b: Box2, look: &Look) {
-    // A colour at a fixed opacity that does that to the panel's colour.
-    let alpha = 0.4;
-    let channel = |shift: u32| {
-        let panel = ((look.panel >> shift) & 0xff) as f32;
-        let target = panel * ((look.band >> shift) & 0xff) as f32 / 255.;
-        ((panel - (panel - target) / alpha).round().clamp(0., 255.) as u32) << shift
+/// The text box's parchment `t` of the way down it: a little lighter at
+/// the top and darker at the bottom.
+fn panel_at(look: &Look, t: f32) -> u32 {
+    mix(mix(look.panel, 0xffffff, 0.15), mix(look.panel, 0x000000, 0.06), t)
+}
+
+/// A leveler's level band: see-through over the text box, so that on a
+/// two-level card (`bands`, the leveler layout's) the last band is the
+/// first band's parchment times `look.band`, as printed bands measure
+/// against the first. The text box is darker lower down by itself, so
+/// the shading is made against the parchment where the last band is.
+pub fn level_band(canvas: &mut Canvas, b: Box2, look: &Look, bands: [f32; 3]) {
+    let total: f32 = bands.iter().sum();
+    let (first, last) = (bands[0] / 2. / total, 1. - bands[2] / 2. / total);
+    let (top, under) = (panel_at(look, first), panel_at(look, last));
+    let channel = |shift: u32, k: f32| ((top >> shift) & 0xff) as f32 * k / ((under >> shift) & 0xff).max(1) as f32;
+    let k = [channel(16, look.band[0]), channel(8, look.band[1]), channel(0, look.band[2])];
+    canvas.fill(&rounded(b, 0.), &solid(see_through(under, k)));
+}
+
+/// What a leveler's level band does to the P/T boxes and badges on it:
+/// see-through, turning the P/T face into the face times `look.band_pt`.
+/// Drawn over each, clipped to it.
+pub fn level_shade(canvas: &mut Canvas, b: Box2, look: &Look) {
+    canvas.fill(&rounded(b, 0.), &solid(see_through(look.pt_face(), look.band_pt)));
+}
+
+/// A colour at a fixed opacity that, drawn over `under`, turns it into
+/// `under` times `k`.
+fn see_through(under: u32, k: [f32; 3]) -> Color {
+    let alpha = 0.5;
+    let channel = |shift: u32, k: f32| {
+        let under = ((under >> shift) & 0xff) as f32;
+        ((under - under * (1. - k) / alpha).round().clamp(0., 255.) as u32) << shift
     };
-    canvas.fill(&rounded(b, 0.), &solid(rgba(channel(16) | channel(8) | channel(0), alpha)));
+    rgba(channel(16, k[0]) | channel(8, k[1]) | channel(0, k[2]), alpha)
 }
 
 /// A planeswalker's loyalty: a dark shield with a silver rim filling `b`.

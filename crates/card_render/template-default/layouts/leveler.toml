@@ -1,10 +1,12 @@
-# A level up card (Rise of the Eldrazi's levelers) in the M15 frame: the
-# M15 regular layout, its text box in bands. The top band holds the
-# card's own text with its base P/T box at the right; each `LEVEL 2-6`
-# line starts a band with its badge at the left (the level_badge layer),
-# its abilities in the middle and its own P/T box at the right, each a
-# little darker (the level_band layer). There is no P/T box in the corner.
-# Boxes are [x, y, width, height] on a 744 × 1039 card, as in m15.toml.
+# A level up card in the M15 frame, as printed M15 levelers are (measured
+# on Scryfall's scans of eight; docs/templates.md, "Leveler bands and
+# badges"): the M15 regular layout, its text box in bands. The top band
+# holds the card's own text with its base P/T box at the right; each
+# `LEVEL 2-6` line starts a band with its badge at the left (the
+# level_badge layer), its abilities in the middle and its own P/T box at
+# the right, each a little darker (the level_band and level_shade
+# layers). There is no P/T box in the corner. Boxes are [x, y, width,
+# height] on a 744 × 1039 card, as in m15.toml.
 
 name = "leveler"
 width = 744
@@ -46,14 +48,20 @@ center_y = 613
 height = 43
 max_width = 89
 
+# The printed text box: inside its edge x 55-689, y 654-955. The text is
+# set as printed levelers' is: as large as fits each band (less text is
+# set larger), the same words on each line, the lines 0.925 of the size
+# apart (31 at 33.5, where print has 30; our font's ascenders and
+# descenders are longer), 0.18 more between abilities, close to the
+# band's edges.
 [rules]
-panel = [56, 646, 632, 318]
-text = [64, 655, 616, 299]
-padding = 8
-size = 36
+panel = [53.5, 652.5, 637, 304]
+text = [61, 655, 624, 299]
+padding = 4
+size = 37
 min_size = 12
-line_height = 1.08
-paragraph_gap = 0.32
+line_height = 0.925
+paragraph_gap = 0.18
 flavor_gap = 0.7
 # Planeswalker abilities: the text starts after the loyalty cost.
 loyalty_indent = 70
@@ -69,13 +77,23 @@ size = 16
 
 [leveler]
 # The badge's box: its left edge and size, centred in its band.
-badge_x = 40
-badge_size = [106, 66]
-# "LEVEL" and "2-6" on the badge.
-badge_label = 13
+badge_x = 44
+badge_size = [97.5, 66]
+# "LEVEL" and "2-6" on the badge: their sizes, the x they are centred on
+# and their baselines below the band's middle.
+badge_label = 14
 badge_text = 31
+badge_text_x = 82.5
+label_baseline = -9.5
+text_baseline = 19.5
 # Where a level band's text starts, right of its badge.
-text_x = 154
+text_x = 152
 # Space between a band's text and its P/T box (the layout's [pt] plate
 # size, at its x, centred in the band).
-pt_gap = 10
+pt_gap = 8
+# The bands of a two-level card, as printed: the card's own text, the
+# first level, the last (they meet at y 747.5 and 847.5). The text is
+# set as large as fits each band; if that is under fixed_min (printed
+# levelers' smallest is about 33), the bands share the box by need.
+bands = [95, 100, 109]
+fixed_min = 30

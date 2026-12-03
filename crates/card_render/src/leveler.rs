@@ -1,18 +1,22 @@
-//! A leveler's text box (Rise of the Eldrazi's level up cards): bands,
-//! the card's own text in the first with its base P/T box
-//! at the right, then each `LEVEL 2-6` level (`card::leveler`) with its
-//! badge at the left, its abilities and its own P/T box. The template's
-//! `level_band` layer shades each level's band, more for each level,
-//! its `level_badge` layer is each badge, and the P/T boxes are its `pt`
-//! layer, each moved onto its band.
-//! The text is fitted at one size for every band, each band at least
-//! as tall as its badge and P/T box, and the room left over shared.
+//! A leveler's text box (Rise of the Eldrazi's level up cards, as M15
+//! prints them): bands, the card's own text in the first with its base
+//! P/T box at the right, then each `LEVEL 2-6` level (`card::leveler`)
+//! with its badge at the left, its abilities and its own P/T box. The
+//! template's `level_band` layer shades each level's band, more for each
+//! level, its `level_badge` layer is each badge and the P/T boxes are its
+//! `pt` layer, each moved onto its band; its `level_shade` layer shades
+//! each band's badge and P/T box as the band is shaded.
+//! The bands keep the printed cards' proportions (`[leveler] bands`); the
+//! text is set at one size for every band, the largest at which each
+//! band's text fits its band; if that is smaller than the layout's
+//! `fixed_min`, the bands whose text doesn't fit take room from the
+//! others instead.
 
 use std::sync::Arc;
 
 use card::Card;
 use card::leveler::{self, Level};
-use resvg::tiny_skia::Pixmap;
+use resvg::tiny_skia::{BlendMode, Pixmap, PixmapPaint, Transform};
 
 use crate::canvas::Canvas;
 use crate::compose::Ctx;
@@ -22,18 +26,54 @@ use crate::template::Placed;
 use crate::template::manifest::LayerSpec;
 use crate::text::{Face, Para, paragraphs};
 
-/// The text box's bands, top to bottom, `need` tall each at least, the
-/// room left over shared between them.
-pub(crate) fn bands(panel: Box2, need: &[f32]) -> Vec<Box2> {
-    let extra = ((panel.h - need.iter().sum::<f32>()) / need.len() as f32).max(0.);
+/// The text box's bands, top to bottom: `want` tall (in proportion,
+/// filling the panel), but each at least `need` tall, the bands that
+/// need more taking it from the others in proportion.
+pub(crate) fn bands(panel: Box2, want: &[f32], need: &[f32]) -> Vec<Box2> {
+    let total: f32 = want.iter().sum();
+    let mut heights: Vec<f32> = want.iter().map(|w| w * panel.h / total).collect();
+    let mut grown = vec![false; want.len()];
+    // Each round fixes the bands that need more than their share; at most
+    // one round per band.
+    for _ in 0..want.len() {
+        let fixed: f32 = need.iter().zip(&grown).filter(|(_, g)| **g).map(|(n, _)| n).sum();
+        let free: f32 = want.iter().zip(&grown).filter(|(_, g)| !**g).map(|(w, _)| w).sum();
+        let room = (panel.h - fixed).max(0.);
+        let mut changed = false;
+        for i in 0..want.len() {
+            heights[i] = if grown[i] { need[i] } else { want[i] * room / free.max(f32::EPSILON) };
+            if !grown[i] && heights[i] < need[i] {
+                grown[i] = true;
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
     let mut y = panel.y;
-    need.iter()
+    heights
+        .iter()
         .map(|h| {
-            let band = Box2 { y, h: h + extra, ..panel };
-            y += h + extra;
+            let band = Box2 { y, h: *h, ..panel };
+            y += h;
             band
         })
         .collect()
+}
+
+/// Text sizes from `from` down to `to` in steps of 0.5.
+fn sizes(from: f32, to: f32) -> impl Iterator<Item = f32> {
+    let steps = ((from - to) / 0.5).floor().max(0.) as usize;
+    (0..=steps).map(move |i| from - i as f32 * 0.5)
+}
+
+/// The proportions of a card's bands with `levels` levels, from the
+/// layout's heights of a two-level card.
+fn proportions(spec: &Leveler, levels: usize) -> Vec<f32> {
+    let [first, level, last] = spec.bands;
+    let middle = levels.saturating_sub(1);
+    std::iter::once(first).chain(std::iter::repeat_n(level, middle)).chain((levels > 0).then_some(last)).collect()
 }
 
 /// How a leveler's text box is laid out: its bands, each band's text
@@ -72,8 +112,8 @@ fn levels_of(card: &Card) -> leveler::Leveler {
 }
 
 impl Draw<'_> {
-    /// The bands and the one text size: the largest at which every band's
-    /// text, and its badge and P/T box, fit the text box.
+    /// The bands and the one text size (the module's doc says how), each
+    /// band at least as tall as its badge and P/T box.
     fn plan(&mut self, card: &Card, spec: &Leveler) -> Plan {
         let rules = self.layout.rules.clone();
         let panel = rules.panel;
@@ -107,72 +147,125 @@ impl Draw<'_> {
                 badge.max(plate) + 4.
             })
             .collect();
-        let mut size = rules.size;
-        let need = loop {
-            let need: Vec<f32> = paras
+        let want = proportions(spec, last);
+        let printed = bands(panel, &want, &vec![0.; want.len()]);
+        let need_at = |this: &mut Self, size: f32| -> Vec<f32> {
+            paras
                 .iter()
                 .zip(&widths)
                 .zip(&least)
-                .map(|((p, area), least)| (self.height(p, *area, &rules, size) + 2. * pad).max(*least))
-                .collect();
-            if need.iter().sum::<f32>() <= panel.h || size <= rules.min_size {
-                break need;
-            }
-            size -= 0.5;
+                .map(|((p, area), least)| (this.height(p, *area, &rules, size) + 2. * pad).max(*least))
+                .collect()
         };
-        let bands = bands(panel, &need);
+        // The largest size, down to `fixed_min`, at which each band's text
+        // fits its printed band, as printed levelers set less text larger;
+        // else the largest at which all of it fits, the bands that need
+        // more taking it from the others.
+        let fixed = sizes(rules.size, spec.fixed_min.max(rules.min_size)).find_map(|size| {
+            let need = need_at(self, size);
+            need.iter().zip(&printed).all(|(need, band)| *need <= band.h + 0.01).then_some((size, need))
+        });
+        let (size, need) = fixed.unwrap_or_else(|| {
+            let mut found = None;
+            for size in sizes(rules.size, rules.min_size) {
+                let need = need_at(self, size);
+                let fits = need.iter().sum::<f32>() <= panel.h;
+                found = Some((size, need));
+                if fits {
+                    break;
+                }
+            }
+            found.expect("at least one size")
+        });
+        let bands = bands(panel, &want, &need);
         let areas = widths.iter().zip(&bands).map(|(w, band)| Box2 { y: band.y + pad, h: band.h - 2. * pad, ..*w });
         Plan { areas: areas.collect(), bands, paras, pts, levels: parsed.levels, size }
     }
 
     /// A `level_band` or `level_badge` layer on each level's band: the
     /// layout's text box moved to the band. The band's shading is drawn
-    /// more strongly for each level, 1/n … n/n of it for n levels.
+    /// more strongly for each level, 1/n … n/n of it for n levels, and
+    /// each badge is shaded as its band is. The `level_shade` layer is
+    /// drawn only over the badges and P/T boxes.
     pub(crate) fn leveler_layer(&mut self, card: &Card, spec: &Leveler, ctx: &Ctx, layer: &LayerSpec) {
+        if layer.area.as_deref() == Some("level_shade") {
+            return;
+        }
         let plan = self.plan(card, spec);
         let n = plan.levels.len();
         let shade = layer.area.as_deref() == Some("level_band");
         for (i, band) in plan.bands[1..].iter().enumerate() {
+            let strength = (i + 1) as f32 / n as f32;
             let mut moved = self.layout.clone();
             moved.rules.panel = *band;
             let ctx = Ctx { layout: &moved, parts: ctx.parts.clone(), scheme: ctx.scheme.clone(), ..*ctx };
-            if !shade {
-                ctx.draw_layer(self.canvas, layer);
-                continue;
-            }
-            let (w, h) = (self.canvas.pix.width(), self.canvas.pix.height());
-            let mut lit = Canvas { pix: Pixmap::new(w, h).expect("the card's size"), s: self.canvas.s };
+            let mut lit = self.blank();
             ctx.draw_layer(&mut lit, layer);
+            if !shade {
+                self.shade_box(&mut lit, &ctx, strength);
+            }
             let placed = Placed { pix: Arc::new(lit.pix), x: 0, y: 0 };
-            crate::compose::blit(self.canvas, &placed, (i + 1) as f32 / n as f32);
+            crate::compose::blit(self.canvas, &placed, if shade { strength } else { 1. });
         }
     }
 
-    /// `LEVEL` over `2-6` on a level's badge, centred left of its point.
-    fn badge_text(&mut self, spec: &Leveler, level: &Level, band: Box2) {
-        let badge = spec.badge(band);
-        let [w, h] = spec.badge_size;
-        let room = w * 0.66;
-        let middle = badge.x + 6. + room / 2.;
-        let top = Box2 { y: badge.y + h * 0.1, h: h * 0.26, ..badge };
-        let label = self.fonts.fit_line("LEVEL", Face::Pt, spec.badge_label, 8., room);
-        self.line(Face::Pt, &label, middle - label.width() / 2., top);
-        let bottom = Box2 { y: badge.y + h * 0.38, h: h * 0.52, ..badge };
-        let text = self.fonts.fit_line(&level.label, Face::Pt, spec.badge_text, 12., room);
-        self.line(Face::Pt, &text, middle - text.width() / 2., bottom);
+    /// A clear canvas the card's size.
+    fn blank(&self) -> Canvas {
+        let (w, h) = (self.canvas.pix.width(), self.canvas.pix.height());
+        Canvas { pix: Pixmap::new(w, h).expect("the card's size"), s: self.canvas.s }
     }
 
-    /// The template's `pt` layer on each band that has a P/T.
+    /// The template's `level_shade` layer over what `lit` holds (a badge
+    /// or P/T box on the band `ctx`'s text box is moved to), at
+    /// `strength` of its opacity.
+    fn shade_box(&self, lit: &mut Canvas, ctx: &Ctx, strength: f32) {
+        let Some(layer) = self.template.manifest.layers.iter().find(|l| l.area.as_deref() == Some("level_shade"))
+        else {
+            return;
+        };
+        if !ctx.wants(layer) || strength <= 0. {
+            return;
+        }
+        let mut shade = self.blank();
+        ctx.draw_layer(&mut shade, layer);
+        let atop = PixmapPaint { opacity: strength.min(1.), blend_mode: BlendMode::SourceAtop, ..Default::default() };
+        lit.pix.draw_pixmap(0, 0, shade.pix.as_ref(), &atop, Transform::identity(), None);
+    }
+
+    /// `LEVEL` over `2-6` on a level's badge, each centred on the layout's
+    /// `badge_text_x` at its baseline.
+    fn badge_text(&mut self, spec: &Leveler, level: &Level, band: Box2) {
+        let badge = spec.badge(band);
+        // Up to the point.
+        let room = 2. * (spec.badge_text_x - badge.x - 4.);
+        let label = self.fonts.fit_line("LEVEL", Face::Pt, spec.badge_label, 8., room);
+        let baseline = band.center_y() + spec.label_baseline;
+        self.text(Face::Pt, &label, spec.badge_text_x - label.width() / 2., baseline - label.baseline(), false);
+        let text = self.fonts.fit_line(&level.label, Face::Pt, spec.badge_text, 12., room);
+        let baseline = band.center_y() + spec.text_baseline;
+        self.text(Face::Pt, &text, spec.badge_text_x - text.width() / 2., baseline - text.baseline(), false);
+    }
+
+    /// The template's `pt` layer on each band that has a P/T, each level's
+    /// shaded as its band is.
     pub(crate) fn leveler_plates(&mut self, card: &Card, spec: &Leveler, ctx: &Ctx, layer: &LayerSpec) {
         let plan = self.plan(card, spec);
-        for (band, pt) in plan.bands.iter().zip(&plan.pts) {
+        let n = plan.levels.len();
+        for (i, (band, pt)) in plan.bands.iter().zip(&plan.pts).enumerate() {
             if pt.is_none() {
                 continue;
             }
             let mut moved = self.layout.clone();
             (moved.pt.plate, moved.pt.text) = pt_boxes(self.layout, *band);
+            moved.rules.panel = *band;
             let ctx = Ctx { layout: &moved, parts: ctx.parts.clone(), scheme: ctx.scheme.clone(), ..*ctx };
-            ctx.draw_layer(self.canvas, layer);
+            let mut lit = self.blank();
+            ctx.draw_layer(&mut lit, layer);
+            if i > 0 {
+                self.shade_box(&mut lit, &ctx, i as f32 / n as f32);
+            }
+            let placed = Placed { pix: Arc::new(lit.pix), x: 0, y: 0 };
+            crate::compose::blit(self.canvas, &placed, 1.);
         }
     }
 
@@ -208,16 +301,30 @@ mod tests {
         let layout = crate::layout::builtin_layout("leveler").unwrap();
         let panel = layout.rules.panel;
         // The room left over is shared; a band that needs more gets it.
-        let bands = bands(panel, &[60., 120., 60.]);
+        let spec = layout.leveler.as_ref().unwrap();
+        // Two levels: the printed bands, when their text fits.
+        let want = proportions(spec, 2);
+        assert_eq!(want, spec.bands.to_vec());
+        let bands = bands(panel, &want, &[60., 60., 60.]);
         assert_eq!(bands.len(), 3);
         assert_eq!(bands[0].y, panel.y);
         assert!((bands[2].bottom() - panel.bottom()).abs() < 0.01);
-        assert!((bands[1].h - bands[0].h - 60.).abs() < 0.01);
+        let total: f32 = want.iter().sum();
+        for (band, want) in bands.iter().zip(&want) {
+            assert!((band.h - want * panel.h / total).abs() < 0.01);
+        }
+        // A band whose text needs more takes it from the others.
+        let bands = super::bands(panel, &want, &[60., 160., 60.]);
+        assert!((bands[1].h - 160.).abs() < 0.01);
+        assert!((bands[2].bottom() - panel.bottom()).abs() < 0.01);
+        assert!(bands[0].h / bands[2].h - want[0] / want[2] < 0.01);
+        // One level, and three: the first band, middle levels and last.
+        assert_eq!(proportions(spec, 1), vec![spec.bands[0], spec.bands[2]]);
+        assert_eq!(proportions(spec, 3), vec![spec.bands[0], spec.bands[1], spec.bands[1], spec.bands[2]]);
         // The P/T box is centred in its band.
         let (plate, _) = pt_boxes(&layout, bands[1]);
         assert!((plate.center_y() - bands[1].center_y()).abs() < 0.01);
         // Four bands of the badge's height still fit.
-        let spec = layout.leveler.as_ref().unwrap();
         assert!(4. * (spec.badge_size[1] + 4.) <= panel.h);
     }
 

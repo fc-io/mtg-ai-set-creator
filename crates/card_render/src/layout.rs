@@ -103,7 +103,8 @@ pub struct Class {
 
 /// A leveler's level bands: the badge at the left (its box's left edge
 /// and size, centred in the band), `LEVEL` and `2-6` on it, where a level
-/// band's text starts and the space before each band's P/T box.
+/// band's text starts, the space before each band's P/T box and how tall
+/// the bands are.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct Leveler {
     pub badge_x: f32,
@@ -111,8 +112,46 @@ pub struct Leveler {
     /// The `LEVEL` text's size, and the `2-6` text's.
     pub badge_label: f32,
     pub badge_text: f32,
+    /// Where `LEVEL` and `2-6` are centred across, and their baselines
+    /// below the band's middle (above it if negative).
+    #[serde(default = "badge_text_x")]
+    pub badge_text_x: f32,
+    #[serde(default = "label_baseline")]
+    pub label_baseline: f32,
+    #[serde(default = "text_baseline")]
+    pub text_baseline: f32,
     pub text_x: f32,
     pub pt_gap: f32,
+    /// The bands' heights on a card with two levels: the card's own text,
+    /// a level and the last level. Other cards share the text box in the
+    /// same proportions (each level as the first of two, the last as the
+    /// last); a band whose text doesn't fit gets more.
+    #[serde(default = "band_heights")]
+    pub bands: [f32; 3],
+    /// The smallest text size the bands keep those proportions down to;
+    /// a card whose text needs smaller shares the text box by need.
+    #[serde(default = "fixed_min")]
+    pub fixed_min: f32,
+}
+
+fn fixed_min() -> f32 {
+    30.
+}
+
+fn badge_text_x() -> f32 {
+    83.
+}
+
+fn label_baseline() -> f32 {
+    -9.5
+}
+
+fn text_baseline() -> f32 {
+    19.5
+}
+
+fn band_heights() -> [f32; 3] {
+    [95., 100., 109.]
 }
 
 impl Leveler {
@@ -120,6 +159,13 @@ impl Leveler {
     pub fn badge(&self, band: Box2) -> Box2 {
         let [w, h] = self.badge_size;
         Box2 { x: self.badge_x, y: band.center_y() - h / 2., w, h }
+    }
+
+    /// The shading over the P/T box and badge on `band`: the band across
+    /// the whole frame, `frame` (the badge and P/T box reach past the text
+    /// box).
+    pub fn shade(&self, band: Box2, frame: Box2) -> Box2 {
+        Box2 { x: frame.x, w: frame.w, ..band }
     }
 }
 
@@ -312,7 +358,8 @@ impl Layout {
 
     /// The box a template layer names: `card`, `art`, `title`, `type`,
     /// `rules`, `pt`, `shield`, and where the layout has them `face_icon`,
-    /// `hint`, `defense` and `adventure`.
+    /// `hint`, `defense`, `adventure` and a leveler's `level_band`,
+    /// `level_badge` and `level_shade`.
     pub fn named_box(&self, name: &str) -> Option<Box2> {
         let card = Box2 { x: 0., y: 0., w: self.width as f32, h: self.height as f32 };
         Some(match name {
@@ -331,6 +378,7 @@ impl Layout {
             // its left; drawn on each level's band in its place.
             "level_band" => self.leveler.as_ref().map(|_| self.rules.panel)?,
             "level_badge" => self.leveler.as_ref()?.badge(self.rules.panel),
+            "level_shade" => self.leveler.as_ref()?.shade(self.rules.panel, self.frame),
             _ => return None,
         })
     }

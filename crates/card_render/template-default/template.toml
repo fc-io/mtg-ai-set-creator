@@ -9,8 +9,8 @@ name = "M15 (default)"
 # 2: the layers of cards with more faces (adventure, hint, defense; the
 # text box `when = "text"`, frame and border slices); 3: a leveler's
 # level_band and level_badge layers; 4: the M15 P/T box (one colour on a
-# hybrid, no pinline). A set's template of an older version gets them when
-# it loads (docs/templates.md).
+# hybrid, no pinline) and a leveler's level_shade. A set's template of an
+# older version gets them when it loads (docs/templates.md).
 version = 4
 # The size images are drawn for: a whole card at 2× the canonical
 # 744 × 1039 of the layouts. Part images are this scale too.
@@ -165,6 +165,16 @@ name = "level_badge"
 file = "frames/{frame}/level-badge.png"
 box = "level_badge"
 margin = [14, 4, 14, 22]
+when = "leveler"
+one_color = true
+land_tint = 0.5
+
+# What each level's band does to its badge and P/T box: drawn over them
+# (only them), at 1/n … n/n of its opacity as the level_band layer is.
+[[layers]]
+name = "level_shade"
+file = "frames/{frame}/level-shade.png"
+box = "level_shade"
 when = "leveler"
 one_color = true
 land_tint = 0.5
