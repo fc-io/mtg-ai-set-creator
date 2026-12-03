@@ -7,10 +7,11 @@ note what's left of it.
 ## Now
 
 - Card frames as printed: done (the audit of 36 differences from Scryfall
-  scans; `docs/templates.md`). Left, small: the nyx starfield is dots on
-  a nebula rather than print's painted stars; an MDFC back's text box is
-  a little darker than Valakut Stoneforge's; the see-through devoid
-  frames are tuned on placeholder art only.
+  scans, then its nits, compared with the prints' real art under ours;
+  `docs/templates.md`). Left, small: the nyx starfield is procedural, so
+  its stars aren't where print's are and its grain is a little less
+  colourful; the fuse bar's proportions are checked only against a
+  digital print.
 
 - The agent sees cards' earlier versions: built (`docs/agent.md`,
   "Earlier versions"). A chat message carries the open card's last 12

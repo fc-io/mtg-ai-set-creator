@@ -73,7 +73,7 @@ template/
 │   ├── level-shade.png    the shading of each band's badge and P/T box
 │   ├── mdfc-front.png     a modal double-faced card's mark (and mdfc-back.png)
 │   ├── *-night.png        a double-faced card's back's plates and boxes
-│   └── *-nyx.jpg, *-snow.*, *-devoid.jpg  frame effects (Frame effects)
+│   └── *-nyx.jpg, *-snow.*        frame effects (Frame effects; devoid's in colorless/)
 ├── borders/               black.png white.png silver.png: the border round the frame
 ├── masks/
 │   ├── split.png          the two-colour blend, left colour → right colour
@@ -335,6 +335,13 @@ Each layer has these fields:
   land of two colours `land`'s, with the colours in its pinline.
 - `gold_split = true`: on a two-colour gold card this layer is the two
   colours' own images blended, not gold's (the text box and the crown).
+- `split_file`: the colours' images where a gold card's two are blended
+  (`{frame}`), if the template has them, else `file`'s. The default's
+  text box has `frames/<key>/textbox-split.png`: printed two-colour gold
+  halves are lighter than one colour's text box (a hybrid's aren't) (measured on Niv-Mizzet, Parun, Lightning
+  Helix, Rhythm of the Wild, Kolaghan's Command, Anguished Unmaking,
+  Growth Spiral and Dovin's Veto: white `#f7f6f1`, blue `#e8eef8`, black
+  `#eceae7`, red `#f4e2d8`, green `#e5eeec`).
 - `one_color = true`: on a hybrid, this layer is drawn in the card's last
   colour (the right one) alone, not blended; the default's `level_badge`
   and `level_shade` have it. (The P/T box is `neutral`: printed M15
@@ -397,7 +404,8 @@ frames, so an imported set looks as it did there.
 
 `masks/split.png` is a whole-card alpha mask: transparent where the left
 colour shows and opaque where the right colour does. The default fades
-across the middle fifth. `masks/vertical.png` is the same from top to
+across the middle eighth (about 90 px, as printed two-colour text boxes
+and dual lands do). `masks/vertical.png` is the same from top to
 bottom. A template without one of them blends across the middle fifth;
 the bands of three colours or more and `radial` are drawn at MSE's places,
 not from images.
@@ -421,21 +429,31 @@ files = { frame = "frames/{frame}/frame-snow.jpg", title = "frames/{frame}/title
 
 [effects.devoid]
 full_art = true
-files = { frame = "frames/{frame}/frame-devoid.jpg", type = "frames/colorless/type.png", textbox = "frames/colorless/textbox.png" }
-opacity = { frame = 0.62, textbox = 0.86 }
+files = { frame = "", window = "frames/colorless/window-devoid.png", title = "frames/{frame}/title-devoid.png", type = "frames/colorless/type-devoid.png", textbox = "frames/colorless/textbox-devoid.png" }
 ```
 
-- **Nyx**: the frame body a night sky (soft clouds, no marble veins)
-  with stars, in the colour's darkness as printed (the body's 10th and
-  50th percentile measured on Ghostblade Eidolon, Bident of Thassa,
-  Doomwake Giant, Anax and Noble Quarry); plates and text box as plain.
+An empty file leaves the layer out; a file with no `{frame}` is the same
+for every frame (baked in the colourless frame's look).
+
+- **Nyx**: the frame body a dark night sky in the colour, with a print's
+  coarse colour grain, faint nebula clouds, thousands of pin-point stars
+  (some cyan, magenta or yellow), a few hundred large ones with soft
+  glows leaning to the colour's light, and thin constellation lines
+  between some of them (`bake/nyx.rs`). The sky's 10th, 30th and 60th
+  percentile colours and the stars' brightness are measured beside the
+  art on Ghostblade Eidolon, Bident of Thassa, Doomwake Giant, Anax and
+  Noble Quarry; plates and text box as plain.
 - **Snow**: frost drifting over the colour's marble, about half the frame
   white; the plates, P/T box and text box near white, the colour in their
   bands (Search for Glory, Avalanche Caller, Draugr Necromancer, Tundra
   Fumarole, Blizzard Brawl).
-- **Devoid**: the colour's marble paler, at 62 %, over the art; the type
-  plate and text box grey whatever the colour, the text box at 86 % (Eldrazi Displacer, Benthic Infiltrator, Complete
-  Disregard, Crumble to Dust, Brood Monitor, Thought-Knot Seer).
+- **Devoid**: no frame body: the art shows through it unchanged. The
+  bands round the plates, the art and the text box are cream (`#d3ccae`)
+  whatever the colour, the title plate is the colour's and the type plate
+  and text box light grey, the art showing through them all (their
+  insides 62 % opaque; the bands and lines solid). Tuned on the real art of Eldrazi Displacer, Benthic
+  Infiltrator, Complete Disregard, Crumble to Dust, Brood Monitor,
+  Kozilek's Return and Thought-Knot Seer.
 
 The frame bodies are JPEGs (they are opaque; a tenth of a PNG's size).
 
@@ -566,7 +584,7 @@ is drawn on the badge in the `loyalty` text style.
 [faces]
 sun = "faces/sun.png"            # a transform card's front (and a battle's): a circled triangle
 moon = "faces/moon.png"          # its back: the triangle pointing down
-mdfc_front = "frames/{frame}/mdfc-front.png" # an MDFC's: a tab in the frame's darker colour
+mdfc_front = "frames/{frame}/mdfc-front.png" # an MDFC's: a drop over the plate's end
 mdfc_back = "frames/{frame}/mdfc-back.png"
 chapter = "faces/chapter.png"    # a saga's chapter badge: a light hexagon
 saga_spine = "faces/saga-spine.png" # the ribbon behind a saga's badges
@@ -582,18 +600,28 @@ flavor_bar = "faces/flavor-bar.png" # between the rules and the flavor
 [faces.night]
 text = "#ffffff"
 files = { title = "frames/{frame}/title-night.png", type = "frames/{frame}/type-night.png", pt = "frames/{frame}/pt-night.png", textbox = "frames/{frame}/textbox-night.png", hint = "frames/{frame}/hint-back.png" }
+# A modal double-faced card's back: its text box lighter.
+mdfc = { textbox = "frames/{frame}/textbox-mdfc.png" }
 layers = {}
 ```
 
 The marks are placed on the layout's `face_icon` box, left of the name
 (a back's on `face_icon_back`, at the title's right end, where the
-layout has one; an MDFC's mark is a tab sticking out of the plate, in
-the frame's darker colour holding a light disc, as on Valakut
-Awakening; `{frame}` in a mark's file is the card's frame key). A
+layout has one; an MDFC's mark is a drop pointing left over the plate's
+end, rimmed in the band's colour, then a white ring between thin dark
+lines: the front's light with a dark triangle 27 × 23 px, the back's in
+the frame's darker colour with two white triangles, up then down, as on
+Valakut Awakening and Zendikar Rising's MDFCs; `{frame}` in a mark's
+file is the card's frame key, a one-colour land's its colour's). A
 transform card's disc is 58 px across over the plate's left end, as
 printed (Delver of Secrets, INR). The
 night colours are measured on Innistrad Remastered's and March of the
-Machine's backs. A chapter badge is
+Machine's backs. A modal double-faced card's back has its own lighter
+text box (`[faces.night] mdfc`, over `files`): measured on Kaldheim's
+gods' backs (white `#e9e0dd`, blue `#d4ddf0`, black `#cac5c6`, red
+`#e2c3be`, green `#c8cdcd`, gold `#eee5d7`) and, for a land back, on
+Zendikar Rising's (white `#dcd4d6`, blue `#c1cbe4`, black `#bab6bd`, red
+`#d8c0bd`, green `#b8c0bf`). A chapter badge is
 placed on the saga layout's badge size, centred on `badge_x` and its
 row, with the numeral in the `type` text style (a `I, II —` line gets
 two badges), on the spine, nine-sliced from the first chapter down to
@@ -742,9 +770,9 @@ layouts are the same with what their kind changes. A card's layout
 
 | file | for | what's different |
 | --- | --- | --- |
-| `token.toml` | tokens | full-art (`art.window` is the frame; its own border, no art window edge), a full-width title plate with the name centred in small caps (`title.center`, `title.small_caps`: the `title_sc` text style, `on_dark` on a black token's dark plate, `frames/{frame}/title-token.png`), its rules centred (`rules.center`) on a see-through text box (`frames/{frame}/textbox-glass.png`); `[textless]` moves the type line down for a token with no text (the text box layer, `when = "text"`, is left out) |
-| `saga.toml` | sagas | the art on the right half, the text box on the left with one row per paragraph, the type line at the bottom; `[saga]` places the chapter badges (`badge_x`, `badge_size`, `badge_text`) |
-| `adventure.toml` | adventurers | the creature's text on the right half; `[adventure]` has the `page` and the adventure's own `title`, `cost`, `type_line` and `rules` |
+| `token.toml` | tokens | full-art (`art.window` is the frame; its own border, no art window edge), a full-width title plate with the name centred in small caps (`title.center`, `title.small_caps`: the `title_sc` text style, `on_dark` on a black token's dark plate, `frames/{frame}/title-token.png`), its rules centred (`rules.center`) on a see-through text box (`frames/{frame}/textbox-glass.png`); `[textless]` moves the type line down for a token with no text (the text box layer, `when = "text"`, is left out, unless `[textless] panel` gives the empty strip of text box printed tokens keep under the type line, the P/T box on it, as on Foundations Jumpstart's Soldier) |
+| `saga.toml` | sagas | the art on the right half, the text box on the left with one row per paragraph, the type line at the bottom; `[saga]` places the chapter badges (`badge_x`, `badge_size`, `badge_text`, and `badge_gap` between a `I, II —` line's two); the reminder text runs over the badges' column (`rules.lead_indent`) with room round it (`rules.lead_pad`), and the chapters' rows end well above the box's bottom, so the lines break and the rows fall where History of Benalia's do |
+| `adventure.toml` | adventurers | the creature's text on the right half; `[adventure]` has the `page` and the adventure's own `title`, `cost`, `type_line` and `rules` (smaller and tighter than the creature's, 34 px at 0.9, so Stomp's and Swift End's lines break as printed) |
 | `split.toml` | each half of a split card | **516 × 744**: a narrow M15 card at the printed half's size, its own border (`borders/split/`), its frame and tab put 1:1 at `[halves] first` and `second` on the sideways card (1039 × 744); the card has one border and one collector line (`[halves] collector`, a box on the card turned upright: along its bottom), and a fuse card a bar along the long side (`[halves.fuse]`: `plate`, `text`, `size`, `min_size`), the halves ending above it with a shorter art window |
 | `aftermath.toml` | an aftermath's first half | **744 × 639**: a whole card's top, its frame put on the card 1:1 at `[halves] first`; `[halves]` also places the second half and the collector line |
 | `aftermath_turned.toml` | an aftermath's second half | **448 × 779**: a narrow card as read with the card turned counter-clockwise, its frame turned a quarter to the right onto `[halves] second` (`turned = true`), as printed |
