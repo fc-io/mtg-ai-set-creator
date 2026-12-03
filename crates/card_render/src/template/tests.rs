@@ -23,7 +23,18 @@ fn the_default_has_every_file_its_manifest_names() {
     }
     let faces = &manifest.faces;
     for rel in [&faces.sun, &faces.moon, &faces.mdfc_front, &faces.mdfc_back, &faces.chapter] {
-        assert!(template.image(rel).is_some(), "{rel}");
+        for key in keys {
+            let rel = rel.replace("{frame}", key);
+            assert!(template.image(&rel).is_some(), "{rel}");
+        }
+    }
+    for effect in manifest.effects.values() {
+        for file in effect.files.values() {
+            for key in keys {
+                let rel = file.replace("{frame}", key);
+                assert!(template.image(&rel).is_some(), "{rel}");
+            }
+        }
     }
     for name in crate::template::OTHER_LAYOUTS {
         assert_eq!(template.layout_named(name).name, name);
@@ -189,7 +200,7 @@ fn a_version_2_manifest_gets_the_leveler_layers() {
     // Its P/T box draws the default's image: the default's placing, in one
     // colour on a hybrid.
     let pt = &template.manifest.layers[6];
-    assert!(pt.one_color);
+    assert!(pt.neutral);
     assert_eq!(pt.margin, Template::builtin().manifest.layers.iter().find(|l| l.name == "pt").unwrap().margin);
 }
 
@@ -248,7 +259,7 @@ fn a_sets_old_copy_of_the_defaults_values_takes_the_defaults_now() {
     let names = |t: &Template| t.manifest.layers.iter().map(|l| l.name.clone()).collect::<Vec<_>>();
     assert_eq!(names(&template), names(&builtin));
     let pt = template.manifest.layers.iter().find(|l| l.name == "pt").unwrap();
-    assert!(pt.one_color && pt.pinline_mask.is_none());
+    assert!(pt.neutral && pt.pinline_mask.is_none());
     assert_eq!(template.regular.rules.line_height, builtin.regular.rules.line_height);
     assert_eq!(template.regular.title.size, 30.);
     assert_eq!(template.manifest.version, manifest::VERSION);

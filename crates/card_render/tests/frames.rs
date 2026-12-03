@@ -124,11 +124,12 @@ fn coloured_artifacts_keep_the_artifact_trim() {
 
 #[test]
 fn lands_of_three_colours() {
-    let refs = plain(&["land, red", "land, green", "land, white"], "Land");
-    // The land frame throughout, the text box in the colours' bands.
+    let refs = plain(&["land, red", "land, green", "land, white", "land, multicolor"], "Land");
+    // Gold, as printed (Jungle Shrine): gold plates and a plain text box.
+    let gold = "land, multicolor";
     assert_spots(
         &drawn("land, red, green, white", "Land"),
         &refs,
-        &[(TEXT_LEFT, "land, red"), (TEXT_MIDDLE, "land, green"), (TEXT_RIGHT, "land, white")],
+        &[(TEXT_LEFT, gold), (TEXT_MIDDLE, gold), (TEXT_RIGHT, gold), (TITLE_MIDDLE, gold)],
     );
 }

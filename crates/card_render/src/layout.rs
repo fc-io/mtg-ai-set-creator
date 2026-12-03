@@ -285,6 +285,13 @@ pub struct Rules {
     /// Each line centred (a token's text, as printed).
     #[serde(default)]
     pub center: bool,
+    /// The reminder text before abilities with a badge (a saga's): how
+    /// far left of the text it starts (negative: over the badges' column)
+    /// and the space above and below it, as printed.
+    #[serde(default)]
+    pub lead_indent: f32,
+    #[serde(default)]
+    pub lead_pad: f32,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]

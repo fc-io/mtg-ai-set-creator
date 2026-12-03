@@ -51,10 +51,11 @@ pub(super) fn moon(d: f32) -> Pixmap {
     circled_triangle(d, false)
 }
 
-/// A modal double-faced card's mark, as printed: a light tab pointing
-/// left out of the title plate, a dark outline round it, with a triangle
-/// pointing up on the front, and one down beside one up on the back.
-pub(super) fn triangle([w, h]: [f32; 2], front: bool) -> Pixmap {
+/// A modal double-faced card's mark, as printed (Valakut Awakening): a
+/// tab pointing left in the frame's darker colour (`tab`), a near-black
+/// line round it, holding a light disc with the dark triangle (the
+/// front's) or two (the back's).
+pub(super) fn triangle([w, h]: [f32; 2], front: bool, tab_color: u32) -> Pixmap {
     let mut canvas = canvas(Box2 { x: 0., y: 0., w, h });
     let tab = |inset: f32| {
         let mut p = PathBuilder::new();
@@ -67,7 +68,10 @@ pub(super) fn triangle([w, h]: [f32; 2], front: bool) -> Pixmap {
         p.finish().expect("the tab is a path")
     };
     canvas.fill(&tab(0.), &solid(rgb(0x0d0c0c)));
-    canvas.fill(&tab(1.8), &vertical(0., h, &[(0., 0xf3efe9), (1., 0xd9d3cb)]));
+    canvas.fill(&tab(1.8), &solid(rgb(tab_color)));
+    let (cx, cy, r) = (w * 0.56, h / 2., h * 0.36);
+    canvas.fill(&ellipse(cx, cy, r + 1.4, r + 1.4), &solid(rgb(0x0d0c0c)));
+    canvas.fill(&ellipse(cx, cy, r, r), &vertical(cy - r, cy + r, &[(0., 0xf3efe9), (1., 0xd9d3cb)]));
     let tri = |cx: f32, up: bool, s: f32| {
         let (top, bottom) =
             if up { (h / 2. - s * 0.5, h / 2. + s * 0.42) } else { (h / 2. + s * 0.5, h / 2. - s * 0.42) };
@@ -78,12 +82,12 @@ pub(super) fn triangle([w, h]: [f32; 2], front: bool) -> Pixmap {
         p.close();
         p.finish().expect("a triangle is a path")
     };
-    let ink = solid(rgb(0x3b1c17));
+    let ink = solid(rgb(0x1a1716));
     if front {
-        canvas.fill(&tri(w * 0.5, true, h * 0.42), &ink);
+        canvas.fill(&tri(cx, true, r * 1.05), &ink);
     } else {
-        canvas.fill(&tri(w * 0.4, false, h * 0.36), &ink);
-        canvas.fill(&tri(w * 0.66, true, h * 0.36), &ink);
+        canvas.fill(&tri(cx - r * 0.38, false, r * 0.8), &ink);
+        canvas.fill(&tri(cx + r * 0.38, true, r * 0.8), &ink);
     }
     canvas.pix
 }

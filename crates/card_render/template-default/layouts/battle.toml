@@ -33,7 +33,7 @@ min_size = 22
 right = 968
 center_y = 65
 diameter = 35
-gap = 2
+gap = 5
 shadow = [-1, 3]
 
 [art]

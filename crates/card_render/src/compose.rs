@@ -35,6 +35,25 @@ pub(crate) struct Ctx<'a> {
     pub back_pt: bool,
 }
 
+impl Ctx<'_> {
+    /// The card's frame effect, if the template draws it.
+    pub fn effect(&self) -> Option<&crate::template::manifest::EffectSpec> {
+        self.template.manifest.effects.get(self.card.frame_effect()?.name())
+    }
+
+    /// Whether the art fills the card under a see-through frame: the
+    /// effect says so and draws the frame (not the layout's own or a
+    /// back's), on a bordered card.
+    pub fn full_art(&self) -> bool {
+        let night = self.night && self.template.manifest.faces.night.files.contains_key("frame");
+        self.effect().is_some_and(|effect| {
+            effect.full_art && (effect.files.contains_key("frame") || effect.opacity.contains_key("frame"))
+        }) && !night
+            && !self.layout.layer_files.contains_key("frame")
+            && self.card.border() != Border::Borderless
+    }
+}
+
 impl<'a> Ctx<'a> {
     /// For drawing `card` with `template` at scale `s`, without overrides.
     pub fn new(template: &'a Template, card: &'a Card, s: f32) -> Self {
@@ -133,18 +152,23 @@ impl<'a> Ctx<'a> {
         Some(mask)
     }
 
-    /// Draws one image layer, darkened on a night side.
+    /// Draws one image layer, darkened on a night side, see-through as
+    /// the frame effect has it.
     pub fn draw_layer(&self, canvas: &mut Canvas, layer: &LayerSpec) {
         let brightness = self.night.then(|| self.template.manifest.faces.night.layers.get(&layer.name)).flatten();
-        let Some(&k) = brightness.filter(|&&k| k < 1.) else {
+        let brightness = brightness.copied().filter(|&k| k < 1.);
+        let opacity = self.effect().and_then(|effect| effect.opacity.get(&layer.name)).copied().filter(|&k| k < 1.);
+        if brightness.is_none() && opacity.is_none() {
             self.draw_layer_lit(canvas, layer);
             return;
-        };
+        }
         let mut lit =
             Canvas { pix: Pixmap::new(canvas.pix.width(), canvas.pix.height()).expect("same size"), s: canvas.s };
         self.draw_layer_lit(&mut lit, layer);
-        darken(&mut lit.pix, k);
-        draw(&mut canvas.pix, &lit.pix, 0, 0, 1.);
+        if let Some(k) = brightness {
+            darken(&mut lit.pix, k);
+        }
+        draw(&mut canvas.pix, &lit.pix, 0, 0, opacity.unwrap_or(1.));
     }
 
     fn draw_layer_lit(&self, canvas: &mut Canvas, layer: &LayerSpec) {
@@ -159,11 +183,16 @@ impl<'a> Ctx<'a> {
             self.template.warn(format!("layer {}: {rel} doesn't load", layer.name));
         }
         // The layout's own image for the layer, else a back's, else the
-        // layer's.
+        // frame effect's, else the layer's.
         let own = self.layout.layer_files.get(&layer.name).map(String::as_str);
         let night = self.night.then(|| self.template.manifest.faces.night.files.get(&layer.name)).flatten();
+        let effect = self.effect().and_then(|effect| effect.files.get(&layer.name));
         // An empty file: the layer isn't drawn on this layout.
-        let Some(file) = own.or(night.map(String::as_str)).or(layer.file.as_deref()).filter(|file| !file.is_empty())
+        let Some(file) = own
+            .or(night.map(String::as_str))
+            .or(effect.map(String::as_str))
+            .or(layer.file.as_deref())
+            .filter(|file| !file.is_empty())
         else {
             return;
         };

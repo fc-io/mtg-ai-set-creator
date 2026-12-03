@@ -88,8 +88,10 @@ fn follows_the_cards_frame() {
     );
     let walker = aspect(&card);
     let bolt = aspect(&Card::named("Bolt"));
-    assert!((bolt - 632. / 468.).abs() < 0.01, "{bolt}");
-    assert!(walker > bolt, "{walker}");
+    let window = card_render::Layout::m15().art.window;
+    assert!((bolt - window.w / window.h).abs() < 0.01, "{bolt}");
+    // A planeswalker's art runs down behind its abilities, as printed.
+    assert!(walker < bolt, "{walker}");
 }
 
 fn creature(prompt: &str) -> Card {

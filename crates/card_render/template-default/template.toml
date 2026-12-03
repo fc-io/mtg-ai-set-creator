@@ -72,6 +72,21 @@ vertical_mask = "masks/vertical.png"
 # frames/land/) with the colours in its pinline; `gold_split = true` that
 # a two-colour gold card draws it in its colours, blended, not gold. A
 # land in a colour draws frames/land_<colour>/ where it has the image.
+# Frame effects (a card's `frame_effect`, docs/card-format.md): the layers
+# drawn from other images on such a card (`files`, as a back's are) or
+# see-through (`opacity`); `full_art` that the art fills the card under the
+# frame (softened; as it is in the window).
+[effects.nyx]
+files = { frame = "frames/{frame}/frame-nyx.jpg" }
+
+[effects.snow]
+files = { frame = "frames/{frame}/frame-snow.jpg", title = "frames/{frame}/title-snow.png", type = "frames/{frame}/type-snow.png", textbox = "frames/{frame}/textbox-snow.png", pt = "frames/{frame}/pt-snow.png" }
+
+[effects.devoid]
+full_art = true
+files = { frame = "frames/{frame}/frame-devoid.jpg" }
+opacity = { frame = 0.62, textbox = 0.82 }
+
 [[layers]]
 name = "frame"
 file = "frames/{frame}/frame.png"
@@ -219,8 +234,8 @@ when = "leveler"
 one_color = true
 land_tint = 0.5
 
-# The P/T box, as printed M15 ones: no pinline, and one colour on a
-# hybrid. The margin holds its drop shadow.
+# The P/T box, as printed M15 ones: no pinline, and neutral on a hybrid
+# (Kitchen Finks, Fireborn Knight). The margin holds its drop shadow.
 [[layers]]
 name = "pt"
 file = "frames/{frame}/pt.png"
@@ -228,7 +243,7 @@ box = "pt"
 margin = [14, 4, 14, 22]
 slice = [26, 12, 26, 34]
 when = "pt"
-one_color = true
+neutral = true
 land_tint = 0.5
 
 # A rare's or mythic's holo stamp, as printed: the border showing in an
@@ -276,8 +291,8 @@ badge_margin = [3, 10, 3, 10]
 [faces]
 sun = "faces/sun.png"
 moon = "faces/moon.png"
-mdfc_front = "faces/mdfc-front.png"
-mdfc_back = "faces/mdfc-back.png"
+mdfc_front = "frames/{frame}/mdfc-front.png"
+mdfc_back = "frames/{frame}/mdfc-back.png"
 chapter = "faces/chapter.png"
 # The ribbon down a saga's left edge behind the chapter badges.
 saga_spine = "faces/saga-spine.png"

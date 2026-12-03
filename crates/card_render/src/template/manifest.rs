@@ -13,6 +13,10 @@ pub struct Manifest {
     pub layouts: Layouts,
     pub frames: Frames,
     pub layers: Vec<LayerSpec>,
+    /// Frames drawn otherwise, by effect (`nyx`, `snow`, `devoid`:
+    /// [`card::FrameEffect`]).
+    #[serde(default)]
+    pub effects: std::collections::BTreeMap<String, EffectSpec>,
     pub loyalty: LoyaltySpec,
     /// Marks and badges of cards with more faces.
     pub faces: FacesSpec,
@@ -171,6 +175,19 @@ pub struct NightSpec {
     pub files: std::collections::BTreeMap<String, String>,
     #[serde(default)]
     pub layers: std::collections::BTreeMap<String, f32>,
+}
+
+/// A frame effect: the layers drawn from other images (`files`, as a
+/// back's are) or see-through (`opacity`, 0 to 1), and whether the art
+/// fills the card under the frame.
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct EffectSpec {
+    #[serde(default)]
+    pub files: std::collections::BTreeMap<String, String>,
+    #[serde(default)]
+    pub opacity: std::collections::BTreeMap<String, f32>,
+    #[serde(default)]
+    pub full_art: bool,
 }
 
 #[derive(Clone, Debug, Deserialize)]

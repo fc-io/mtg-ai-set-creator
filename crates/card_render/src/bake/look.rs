@@ -2,12 +2,24 @@
 //! from: one `Look` per frame (the marble, pinline, plates, edges,
 //! parchment, the P/T box and a leveler's band shading).
 
-use card::Frame;
+use card::{Frame, FrameEffect};
+
+/// What the frame body is made of.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Body {
+    /// The marble of plain frames.
+    Marble,
+    /// A night sky with stars (a nyx frame).
+    Nyx,
+    /// The marble under drifts of frost (a snow frame).
+    Snow,
+}
 
 /// One frame's colours, measured on Scryfall's scans of printed M15
 /// cards (docs/templates.md, "The default's colours").
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Look {
+    pub body: Body,
     /// The frame body's marble: its darkest tenth, middle and lightest
     /// tenth.
     pub stone: (u32, u32, u32),
@@ -124,24 +136,30 @@ impl Look {
     /// The look of a one-coloured (or colourless) frame. The frame body,
     /// band, plate and text box colours are the median of six printed
     /// commons per colour (M19, DOM, M20, ELD, KLD, ZNR), the body's at
-    /// its 10th, 50th and 90th percentile of lightness; gold's band, plate
-    /// and text box are a three-colour card's (Korvold, ELD), the land's a
-    /// colourless land's (Reliquary Tower, M19).
+    /// its 10th, 50th and 90th percentile of lightness; gold's band and
+    /// text box are a three-colour card's (Korvold, ELD), the land's a
+    /// colourless land's (Reliquary Tower, M19). Moved since toward the
+    /// audit's current printings (docs/templates.md): blue's body cyan as
+    /// on Counterspell (FDC) and Delver of Secrets (INR), white's a little
+    /// darker and yellower (Serra Angel, FDN), the artifact's bluer (Sol
+    /// Ring, TRC), black's plates darker (Dark Ritual, MSC) and gold's
+    /// plates less saturated (Niv-Mizzet, OTC).
     pub fn of(frame: Frame) -> Look {
         let (stone, grain, pinline, plate, panel) = match frame {
-            Frame::White => ((0xcabf98, 0xd8d0af, 0xe6e0ca), 0.6, 0xe9ebe6, 0xf3f5f3, 0xf5f5f0),
-            Frame::Blue => ((0x246db5, 0x5397d8, 0x8dbeea), 0.5, 0x0a5cb4, 0xbfd4ea, 0xd7e3f1),
-            Frame::Black => ((0x0e0e0e, 0x252927, 0x72827f), 0.25, 0x373631, 0xc2b9bc, 0xe7e5e9),
+            Frame::White => ((0xcabf98, 0xd1c79e, 0xdcd3ae), 0.6, 0xe9ebe6, 0xf3f5f3, 0xf5f5f0),
+            Frame::Blue => ((0x1678b4, 0x43b1e4, 0x69bce5), 0.5, 0x0a5cb4, 0xbfd4ea, 0xd7e3f1),
+            Frame::Black => ((0x0e0e0e, 0x252927, 0x72827f), 0.25, 0x373631, 0xb8afb2, 0xe7e5e9),
             Frame::Red => ((0xa71b1b, 0xbc3e31, 0xe18f76), 0.15, 0xd93e2d, 0xeec8bb, 0xeeddd8),
             Frame::Green => ((0x39694a, 0x5f8568, 0x95ad9a), 0.2, 0x1f6a43, 0xc2d0cd, 0xd5e1df),
-            Frame::Multicolor => ((0xb19948, 0xcdb966, 0xebe092), 0.4, 0xe6cf5f, 0xd8c378, 0xe9e4c5),
-            Frame::Artifact => ((0x5e7e90, 0x8ca4b8, 0xbecddf), 0.3, 0xdadde1, 0xced5e0, 0xd1dae3),
+            Frame::Multicolor => ((0xb19948, 0xcdb966, 0xebe092), 0.4, 0xe6cf5f, 0xd6c493, 0xe9e4c5),
+            Frame::Artifact => ((0x5e7e90, 0x829dae, 0xa0c4da), 0.3, 0xdadde1, 0xced5e0, 0xd1dae3),
             Frame::Colorless => ((0x8a8a8b, 0xb1b1b2, 0xd6d6d7), 0.4, 0xdbdbe0, 0xd0cfd2, 0xe2e1e3),
             Frame::Land => ((0x614e42, 0xa38670, 0xefe0c7), 0.3, 0x9c9387, 0xd2cac8, 0xd2cbc9),
         };
         let edge = super::super::canvas::mix(pinline, 0x000000, 0.85);
         let (night_plate, night_pt, night_panel) = night(frame, panel);
         Look {
+            body: Body::Marble,
             stone,
             grain,
             pinline,
@@ -184,7 +202,7 @@ impl Look {
             Frame::Black => (0x393933, 0xb0abb2, 0xa19a9d),
             Frame::Red => (0xc93834, 0xe5c0b7, 0xdf8c74),
             Frame::Green => (0x2f6844, 0xb7c8cd, 0xb3cdc0),
-            _ => (0xe9cc6d, 0xd3be7e, 0xeee7d0),
+            _ => (0xe9cc6d, 0xd5c18c, 0xeee7d0),
         };
         let own = Look::of(color);
         let edge = super::super::canvas::mix(pinline, 0x000000, 0.85);
@@ -207,6 +225,52 @@ impl Look {
     /// (measured on Fireborn Knight and Kitchen Finks).
     pub fn neutral() -> Look {
         Look { plate: (0xcfcac8, 0xcfcac8), ..Look::of(Frame::Colorless) }
+    }
+
+    /// This look with `effect`, for a card of `frame` (`None`: a land in
+    /// a colour, a hybrid's neutral plates). Measured on Scryfall's scans
+    /// of printed cards, one per colour: nyx on Ghostblade Eidolon, Bident
+    /// of Thassa, Doomwake Giant, Anax and Noble Quarry (the body's 10th
+    /// and 50th percentile, the stars apart); snow on Search for Glory,
+    /// Avalanche Caller, Draugr Necromancer, Tundra Fumarole and Blizzard
+    /// Brawl (plates and text box near white, the colour in the band and
+    /// showing through the frost); devoid (Eldrazi Displacer, Benthic
+    /// Infiltrator, Complete Disregard, Crumble to Dust, Brood Monitor)
+    /// keeps the colour's frame, drawn see-through. The other frames take
+    /// their own colours the way the five's moved.
+    pub fn with_effect(self, effect: FrameEffect, frame: Option<Frame>) -> Look {
+        match effect {
+            FrameEffect::Nyx => {
+                let sky = match frame {
+                    Some(Frame::White) => (0x58514b, 0x9d9886, 0xd0cdb2),
+                    Some(Frame::Blue) => (0x263235, 0x6a7d80, 0x9da29d),
+                    Some(Frame::Black) => (0x1b1025, 0x544368, 0x8c7889),
+                    Some(Frame::Red) => (0x3a1410, 0xb03c2a, 0xd28a60),
+                    Some(Frame::Green) => (0x1b2821, 0x627658, 0x9ca486),
+                    _ => {
+                        (times(self.stone.0, [0.35; 3]), times(self.stone.1, [0.62; 3]), times(self.stone.2, [0.7; 3]))
+                    }
+                };
+                Look { body: Body::Nyx, stone: sky, grain: 0.5, ..self }
+            }
+            FrameEffect::Snow => {
+                let (plate, panel) = match frame {
+                    Some(Frame::White) => (0xf8f5f9, 0xf9f6f9),
+                    Some(Frame::Blue) => (0xeaebf7, 0xfaf9fb),
+                    Some(Frame::Black) => (0xe6dfe4, 0xf8f5f9),
+                    Some(Frame::Red) => (0xf4e5e4, 0xf8f3f7),
+                    Some(Frame::Green) => (0xefeef0, 0xf6f4f7),
+                    _ => (super::super::canvas::mix(self.plate.0, 0xf6f4f8, 0.8), 0xf8f6f9),
+                };
+                Look { body: Body::Snow, plate: (plate, plate), panel, pt: [0.98, 0.98, 0.98], ..self }
+            }
+            // Paler, drawn see-through over the art (template.toml's
+            // opacity), its veins the colour's.
+            FrameEffect::Devoid => {
+                let pale = |c: u32| super::super::canvas::mix(c, 0xcfccc6, 0.5);
+                Look { stone: (pale(self.stone.0), pale(self.stone.1), pale(self.stone.2)), ..self }
+            }
+        }
     }
 
     /// The P/T box's face colour.

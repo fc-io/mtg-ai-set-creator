@@ -129,8 +129,9 @@ pub fn plate(canvas: &mut Canvas, b: Box2, look: &Look, pin: Pin, _width: f32) {
     let band = Box2 { x: b.x - 9., y: b.y - (BAND - 1.), w: b.w + 18., h: b.h + 2. * (BAND - 1.) };
     canvas.fill(&lens(band.inset(-BAND_EDGE), 18.), &solid(rgba(0x000000, 0.7)));
     canvas.fill(&lens(band, 17.), &pin.paint(0.));
-    canvas.fill(&lens(b, 9.), &solid(rgb(look.edge)));
-    let inner = b.inset(1.8);
+    // The line round it: two pixels of near-black, as printed.
+    canvas.fill(&lens(b, 9.), &solid(rgb(0x0a0906)));
+    let inner = b.inset(2.2);
     let path = lens(inner, 8.);
     let grain = texture::grained(look.plate.0, 0.04, 0.35);
     canvas.fill(&path, &texture::card_paint(&grain, 1.));

@@ -115,6 +115,11 @@ pub fn scheme(card: &Card) -> Scheme {
     let keys = || color.colors.iter().map(|color| key_of(*color)).collect::<Vec<_>>();
     match color.frame {
         Frame::Land => {
+            // Lands of three colours or more are gold, as printed
+            // (Jungle Shrine), however their colours are given.
+            if color.colors.len() > 2 && !color.gold {
+                return Scheme::one(Look::Land("gold"));
+            }
             if !color.colors.is_empty() {
                 let looks: Vec<Look> = color.colors.iter().map(|color| Look::Land(key_of(*color))).collect();
                 if color.gold {
@@ -249,7 +254,8 @@ mod tests {
         let mut land = card.clone();
         land.type_line = Some("Land".into());
         land.color = Some("land, red, green, white".into());
-        assert_eq!(scheme(&land).looks, [Look::Land("r"), Look::Land("g"), Look::Land("w")]);
+        // Three colours or more: gold, as printed.
+        assert_eq!(scheme(&land), Scheme::one(Look::Land("gold")));
         land.color = Some("land, red, green, multicolor".into());
         assert_eq!(scheme(&land).plates, Some("land"));
     }

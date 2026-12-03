@@ -629,6 +629,9 @@ impl Fonts {
         let line_height = (size * spec.line_height).round();
         let mut shaped = Vec::new();
         let (mut y, mut rule_y) = (0., None);
+        // Reminder text before abilities with a badge (a saga's).
+        let badged = paras.iter().any(|para| para.loyalty.is_some());
+        let tight: Vec<bool> = paras.iter().map(|para| badged && para.loyalty.is_none() && reminder(para)).collect();
         for (i, para) in paras.iter().enumerate() {
             if i > 0 {
                 let flavor_starts = para.flavor && !paras[i - 1].flavor;
@@ -643,7 +646,11 @@ impl Fonts {
                 }
                 y += gap;
             }
-            let indent = if para.loyalty.is_some() { spec.loyalty_indent } else { 0. };
+            let indent = match () {
+                _ if para.loyalty.is_some() => spec.loyalty_indent,
+                _ if tight[i] => spec.lead_indent,
+                _ => 0.,
+            };
             self.center = spec.center;
             let text = self.shape(&para.spans, face, size, line_height, Some(area.w - indent));
             self.center = false;
@@ -670,16 +677,14 @@ impl Fonts {
             // before abilities with a badge (a saga's) takes only its
             // own height.
             let heights: Vec<f32> = shaped.iter().map(|(text, ..)| text.height()).collect();
-            let badged = paras.iter().any(|para| para.loyalty.is_some());
-            let tight: Vec<bool> =
-                paras.iter().map(|para| badged && para.loyalty.is_none() && reminder(para)).collect();
             let gap = spec.paragraph_gap * size;
+            let lead = gap + 2. * spec.lead_pad;
             let n = tight.iter().filter(|tight| !**tight).count().max(1) as f32;
-            let sum: f32 = heights.iter().sum::<f32>() + tight.iter().filter(|t| **t).count() as f32 * gap;
+            let sum: f32 = heights.iter().sum::<f32>() + tight.iter().filter(|t| **t).count() as f32 * lead;
             let extra = ((area.h - sum) / n).max(gap);
             let mut top = 0.;
             for ((para, h), tight) in shaped.iter_mut().zip(&heights).zip(&tight) {
-                let extra = if *tight { gap } else { extra };
+                let extra = if *tight { lead } else { extra };
                 para.3 = top + extra / 2.;
                 rows.push((area.y + top, area.y + top + h + extra));
                 top += h + extra;

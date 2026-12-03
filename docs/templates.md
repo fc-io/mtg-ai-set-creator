@@ -69,7 +69,10 @@ template/
 │   ├── crown.png          the legendary crown
 │   ├── level-badge.png    a leveler's LEVEL badge, the P/T box pointed
 │   ├── level-band.png     the shading of a leveler's level bands
-│   └── level-shade.png    the shading of each band's badge and P/T box
+│   ├── level-shade.png    the shading of each band's badge and P/T box
+│   ├── mdfc-front.png     a modal double-faced card's mark (and mdfc-back.png)
+│   ├── *-night.png        a double-faced card's back's plates and boxes
+│   └── *-nyx.jpg, *-snow.*, *-devoid.jpg  frame effects (Frame effects)
 ├── borders/               black.png white.png silver.png: the border round the frame
 ├── masks/
 │   ├── split.png          the two-colour blend, left colour → right colour
@@ -79,8 +82,8 @@ template/
 │   └── small/             bolder versions of the line-drawn ones, for small sizes
 ├── set-symbol/            common.svg uncommon.svg rare.svg mythic.svg special.svg
 ├── loyalty/               shield.png plus.png minus.png zero.png
-├── faces/                 sun.png moon.png mdfc-front.png mdfc-back.png (marks by
-│                          a double-faced card's name), chapter.png (a saga's
+├── faces/                 sun.png moon.png (marks by a transform card's
+│                          name), chapter.png (a saga's
 │                          badge), defense.png (a battle's shield), adventure.png
 │                          (an adventure's page), hint.png (an MDFC's strip),
 │                          level.png (a class's level bar), fuse.png (a fuse
@@ -332,10 +335,10 @@ Each layer has these fields:
 - `gold_split = true`: on a two-colour gold card this layer is the two
   colours' own images blended, not gold's (the text box and the crown).
 - `one_color = true`: on a hybrid, this layer is drawn in the card's last
-  colour (the right one) alone, not blended. Printed M15 hybrids draw
-  their P/T box so (Alert Heedbonder, G/W: white; Ashenmoor Gouger, B/R:
-  red; Blessed Ghoul, W/B: black); the default's `pt`, `level_badge` and
-  `level_shade` have it.
+  colour (the right one) alone, not blended; the default's `level_badge`
+  and `level_shade` have it. (The P/T box is `neutral`: printed M15
+  hybrids' are the neutral plate's silver, as on Kitchen Finks, Fireborn
+  Knight, Alert Heedbonder, Ashenmoor Gouger and Blessed Ghoul.)
 
 ### Colours, lands and artifacts
 
@@ -356,10 +359,9 @@ frames, so an imported set looks as it did there.
   bands.
 - **Hybrid** (every coloured symbol is a hybrid of the two, or a `color`
   of colours without `multicolor`): every `{frame}` layer mixed from the
-  colours' own, but the `neutral` layers (the title and type plates)
-  are `neutral`'s with the colours in their bands, and the `one_color`
-  ones (the P/T box, a leveler's badges) in the last colour alone, as
-  printed.
+  colours' own, but the `neutral` layers (the title and type plates
+  and the P/T box) are `neutral`'s with the colours in their bands, and
+  the `one_color` ones (a leveler's badges) in the last colour alone.
 - **Coloured artifacts** (`artifact, blue`): the `trim` layers (the
   frame and the art window) are `artifact`'s with the colours in their
   pinline, and the plates, text box and P/T box are the colours' (blended
@@ -398,6 +400,43 @@ across the middle fifth. `masks/vertical.png` is the same from top to
 bottom. A template without one of them blends across the middle fifth;
 the bands of three colours or more and `radial` are drawn at MSE's places,
 not from images.
+
+### Frame effects
+
+`[effects.<name>]` draws a card with a frame effect (its `frame_effect`,
+or what its type line and rules text give: [card-format.md](card-format.md))
+from other images: `files` maps a layer to the image it is drawn from on
+such a card (after a layout's own and a back's), `opacity` a layer to how
+see-through it is, and `full_art = true` puts the art under the frame:
+softened over the whole card, then as it is in the window, with the frame
+drawn over it. The default's:
+
+```toml
+[effects.nyx]
+files = { frame = "frames/{frame}/frame-nyx.jpg" }
+
+[effects.snow]
+files = { frame = "frames/{frame}/frame-snow.jpg", title = "frames/{frame}/title-snow.png", type = "frames/{frame}/type-snow.png", textbox = "frames/{frame}/textbox-snow.png", pt = "frames/{frame}/pt-snow.png" }
+
+[effects.devoid]
+full_art = true
+files = { frame = "frames/{frame}/frame-devoid.jpg" }
+opacity = { frame = 0.62, textbox = 0.82 }
+```
+
+- **Nyx**: the frame body a night sky (soft clouds, no marble veins)
+  with stars, in the colour's darkness as printed (the body's 10th and
+  50th percentile measured on Ghostblade Eidolon, Bident of Thassa,
+  Doomwake Giant, Anax and Noble Quarry); plates and text box as plain.
+- **Snow**: frost drifting over the colour's marble, about half the frame
+  white; the plates, P/T box and text box near white, the colour in their
+  bands (Search for Glory, Avalanche Caller, Draugr Necromancer, Tundra
+  Fumarole, Blizzard Brawl).
+- **Devoid**: the colour's marble paler, at 62 %, over the art, and the
+  text box at 82 % (Eldrazi Displacer, Benthic Infiltrator, Complete
+  Disregard, Crumble to Dust, Brood Monitor, Thought-Knot Seer).
+
+The frame bodies are JPEGs (they are opaque; a tenth of a PNG's size).
 
 ### The P/T box and level badge
 
@@ -526,8 +565,8 @@ is drawn on the badge in the `loyalty` text style.
 [faces]
 sun = "faces/sun.png"            # a transform card's front (and a battle's): a circled triangle
 moon = "faces/moon.png"          # its back: the triangle pointing down
-mdfc_front = "faces/mdfc-front.png"
-mdfc_back = "faces/mdfc-back.png"
+mdfc_front = "frames/{frame}/mdfc-front.png" # an MDFC's: a tab in the frame's darker colour
+mdfc_back = "frames/{frame}/mdfc-back.png"
 chapter = "faces/chapter.png"    # a saga's chapter badge: a light hexagon
 saga_spine = "faces/saga-spine.png" # the ribbon behind a saga's badges
 level = "faces/level.png"        # a class's level bar: light, its top line dipping in the middle
@@ -547,7 +586,11 @@ layers = {}
 
 The marks are placed on the layout's `face_icon` box, left of the name
 (a back's on `face_icon_back`, at the title's right end, where the
-layout has one; an MDFC's mark is a tab sticking out of the plate). The
+layout has one; an MDFC's mark is a tab sticking out of the plate, in
+the frame's darker colour holding a light disc, as on Valakut
+Awakening; `{frame}` in a mark's file is the card's frame key). A
+transform card's disc is 58 px across over the plate's left end, as
+printed (Delver of Secrets, INR). The
 night colours are measured on Innistrad Remastered's and March of the
 Machine's backs. A chapter badge is
 placed on the saga layout's badge size, centred on `badge_x` and its

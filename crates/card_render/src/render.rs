@@ -55,7 +55,12 @@ pub(crate) fn draw_on(
         && side.other.as_ref().is_some_and(|other| other.has_power_toughness());
     let ctx = Ctx { parts: Parts::for_card(root, card), layout, night, back_pt, ..Ctx::new(template, card, s) };
     let mut t = Draw { canvas: &mut canvas, fonts: &mut fonts, template, layout, parts: &ctx.parts, night };
+    // A see-through frame goes over the art, which fills the card.
+    let full_art = ctx.full_art();
     for layer in &template.manifest.layers {
+        if full_art && layer.name == "frame" {
+            continue;
+        }
         if let Some(leveler) = layout.leveler.as_ref().filter(|_| layer.area.as_deref() == Some("pt")) {
             // A leveler's P/T boxes: one per band, none in the corner.
             if card.loyalty.is_none() {
@@ -74,13 +79,20 @@ pub(crate) fn draw_on(
         if layer.art {
             let window = if card.border() == Border::Borderless { layout.art.borderless } else { layout.art.window };
             let clip = ctx.art_clip(t.canvas);
-            t.art(card, root, window, clip.as_ref());
+            if let Some(frame) = template.manifest.layers.iter().find(|l| l.name == "frame").filter(|_| full_art) {
+                // The art softened over the whole card, so its colours
+                // show through the frame, and as it is in the window.
+                let card_box = Box2 { x: 0., y: 0., w: layout.width as f32, h: layout.height as f32 };
+                t.art(card, root, card_box, clip.as_ref(), true);
+                ctx.draw_layer(t.canvas, frame);
+            }
+            t.art(card, root, window, clip.as_ref(), false);
         } else {
             ctx.draw_layer(t.canvas, layer);
         }
     }
     let types = card.type_line.as_deref().unwrap_or("");
-    t.face_icon(side);
+    t.face_icon(card, side);
     t.title(card);
     t.type_line(card, set, root, types);
     t.rules(card);
@@ -237,31 +249,38 @@ impl Draw<'_> {
     }
 
     /// The art cover-fitted into `window`, or a placeholder with its
-    /// prompt; only where `clip` lets it show.
-    fn art(&mut self, card: &Card, root: &Path, window: Box2, clip: Option<&resvg::tiny_skia::Mask>) {
-        let Some(clip) = clip else { return self.art_in(card, root, window) };
+    /// prompt; only where `clip` lets it show. `soft`: blurred, with no
+    /// prompt (under a see-through frame).
+    fn art(&mut self, card: &Card, root: &Path, window: Box2, clip: Option<&resvg::tiny_skia::Mask>, soft: bool) {
+        let Some(clip) = clip else { return self.art_in(card, root, window, soft) };
         let (w, h) = (self.canvas.pix.width(), self.canvas.pix.height());
         let mut own = Canvas { pix: Pixmap::new(w, h).expect("a size"), s: self.canvas.s };
         let mut t = Draw { canvas: &mut own, fonts: &mut *self.fonts, ..*self };
-        t.art_in(card, root, window);
+        t.art_in(card, root, window, soft);
         self.canvas.blit(&own.pix, 0, 0, Some(clip));
     }
 
-    fn art_in(&mut self, card: &Card, root: &Path, window: Box2) {
+    fn art_in(&mut self, card: &Card, root: &Path, window: Box2, soft: bool) {
         let s = self.canvas.s;
         let (px, py) = ((window.x * s).round() as i32, (window.y * s).round() as i32);
         let (pw, ph) = ((window.w * s).round() as u32, (window.h * s).round() as u32);
         let image = card.art.as_deref().and_then(|art| art::load(&root.join(art)).ok());
         if let Some(image) = image {
-            let fitted = art::to_pixmap(&art::cover(&image, pw, ph));
-            self.canvas.blit(&fitted, px, py, None);
+            let fitted = if soft {
+                // Drawn small and stretched back: a blur.
+                let small = art::cover(&image, (pw / 12).max(1), (ph / 12).max(1));
+                image::imageops::resize(&small, pw, ph, image::imageops::FilterType::Triangle)
+            } else {
+                art::cover(&image, pw, ph)
+            };
+            self.canvas.blit(&art::to_pixmap(&fitted), px, py, None);
             return;
         }
         let frame = card.frame();
         let (light, dark) = card::texture::frame_colors(frame);
         let path = rounded(window, 0.);
         self.canvas.fill(&path, &vertical(window.y, window.bottom(), &[(0., light), (1., dark)]));
-        let Some(prompt) = card.art_prompt.as_deref().filter(|p| !p.trim().is_empty()) else {
+        let Some(prompt) = card.art_prompt.as_deref().filter(|p| !p.trim().is_empty() && !soft) else {
             return;
         };
         let area = window.inset(48.);
@@ -336,7 +355,7 @@ impl Draw<'_> {
                 && card.mana_cost.as_deref().unwrap_or("").trim().is_empty()
                 && !types.to_ascii_lowercase().contains("land")
         });
-        let x = indicator.map_or(text.x, |b| b.right() + 9.);
+        let x = indicator.map_or(text.x, |b| b.right() + 12.);
         let room = left - 10. - x;
         let types = crate::text::typographic(&types.replace(" - ", " — "));
         let shaped = self.fonts.fit_line(&types, Face::Type, spec.size, spec.min_size, room);

@@ -155,7 +155,8 @@ every subcommand in [cli.md](cli.md).
   bottom, round the card or overlaid, coloured artifact frames (picked by
   `color`: `blue, red`, `blue, red, multicolor`, `green, white, blue,
   vertical`, `artifact, blue`; [templates.md](templates.md#colours-lands-and-artifacts)),
-  lands in the land frame with plates and text box in their colour, mana symbols, the set
+  lands in the land frame with plates and text box in their colour, nyx,
+  snow and devoid frames ([templates.md](templates.md#frame-effects)), mana symbols, the set
   symbol in the rarity's colours (with outline lines inside it, as MSE
   symbols have; kept in `template/set-symbol/symbol.svg`, whose Preview
   shows all five rarities: [templates.md](templates.md#set-symbol)), italics in rules text (`<i>Landfall</i>`), the set's

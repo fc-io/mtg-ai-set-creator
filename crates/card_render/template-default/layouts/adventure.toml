@@ -27,7 +27,7 @@ min_size = 22
 right = 688
 center_y = 80
 diameter = 34
-gap = 2
+gap = 5
 shadow = [-1, 3]
 
 [art]
@@ -84,7 +84,7 @@ min_size = 18
 right = 362
 center_y = 675
 diameter = 30
-gap = 2
+gap = 4
 shadow = [-1, 3]
 
 [adventure.type_line]

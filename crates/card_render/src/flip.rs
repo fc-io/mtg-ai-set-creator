@@ -13,7 +13,7 @@ use crate::render::{card_outline, draw, draw_on};
 use crate::template::Template;
 
 /// A flip card: the first face on the flip layout, then the second drawn
-/// on it too and turned upside down about the frame's middle, over the
+/// on it too and turned upside down about the art window's middle, over the
 /// bottom from the art window to the frame's edge. `upside_down` turns
 /// the whole card, as the preview's Flip does.
 pub(crate) fn flip(
@@ -34,7 +34,10 @@ pub(crate) fn flip(
         let bottom = draw_on(layout, &second, set, root, template, s, &side(1));
         let turned = rotate180(&bottom);
         // rotate180 turns about the card's middle; move it to the frame's.
-        let dy = ((2. * layout.frame.center_y() - layout.height as f32) * s).round() as i32;
+        // Turned about the art window's middle, so the second face's
+        // plates mirror the first's round the art, as printed.
+        let art = layout.art.window;
+        let dy = ((art.y + art.bottom() - layout.height as f32) * s).round() as i32;
         let from = layout.art.window.bottom();
         let area = Box2 { x: 0., y: from, w: layout.width as f32, h: layout.frame.bottom() - from };
         let mask: Mask = canvas.mask(&rounded(area, 0.));

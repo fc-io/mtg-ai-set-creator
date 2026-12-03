@@ -22,7 +22,7 @@ use card::{Border, Frame, Rarity};
 use image::{GrayAlphaImage, LumaA};
 use resvg::tiny_skia::{IntRect, Pixmap};
 
-use crate::canvas::{Canvas, gradient_alpha, rounded};
+use crate::canvas::{Canvas, ellipse, gradient_alpha, rgba, rounded, solid};
 use crate::layout::{Box2, Layout};
 use crate::template::{self, Template, border_key, frame_key, rarity_key};
 use frame::Pin;
@@ -95,6 +95,28 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
         }
     }
 
+    // Frame effects: their layers' images in each frame's look with the
+    // effect (a nyx sky, frost and white plates, a see-through body).
+    for (name, effect) in &manifest.effects {
+        let kind = match name.as_str() {
+            "nyx" => card::FrameEffect::Nyx,
+            "snow" => card::FrameEffect::Snow,
+            "devoid" => card::FrameEffect::Devoid,
+            other => bail!("don't know how to bake the frame effect {other:?}"),
+        };
+        for (layer_name, file) in &effect.files {
+            let Some(layer) = manifest.layers.iter().find(|layer| &layer.name == layer_name) else { continue };
+            let (_, area, rect) = placing(layer)?;
+            let part_name = layer_name;
+            for (key, look, frame) in effect_looks(layer) {
+                let look = look.with_effect(kind, frame);
+                let pix = crop(&part(part_name, &look, Pin(look.pinline), area)?, rect);
+                let rel = file.replace("{frame}", key);
+                if rel.ends_with(".jpg") { out.jpg(&rel, &pix)? } else { out.png(&rel, &pix)? }
+            }
+        }
+    }
+
     // The layouts' own borders (a battle's, a split card's half's): their
     // frames cut out.
     // Their own images of other layers (a token's and a planeswalker's
@@ -144,8 +166,13 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
     out.png(&faces_spec.sun, &faces::sun(icon.w))?;
     out.png(&faces_spec.moon, &faces::moon(icon.w))?;
     let tab = crate::layout::builtin_layout("modal_dfc").and_then(|l| l.face_icon).context("an MDFC mark box")?;
-    out.png(&faces_spec.mdfc_front, &faces::triangle([tab.w, tab.h], true))?;
-    out.png(&faces_spec.mdfc_back, &faces::triangle([tab.w, tab.h], false))?;
+    // A modal double-faced card's tab in each frame's darker colour.
+    for &frame in &Frame::ALL {
+        let key = frame_key(frame);
+        let color = Look::of(frame).night_plate;
+        out.png(&faces_spec.mdfc_front.replace("{frame}", key), &faces::triangle([tab.w, tab.h], true, color))?;
+        out.png(&faces_spec.mdfc_back.replace("{frame}", key), &faces::triangle([tab.w, tab.h], false, color))?;
+    }
     let saga = crate::layout::builtin_layout("saga").and_then(|l| l.saga).context("the saga layout's badges")?;
     out.png(&faces_spec.chapter, &faces::chapter(saga.badge_size))?;
     out.png(&faces_spec.saga_spine, &faces::saga_spine([saga.badge_size[0] * 0.55, 120.]))?;
@@ -263,6 +290,15 @@ fn looks(layer: &crate::template::manifest::LayerSpec) -> Vec<(&'static str, Loo
     looks
 }
 
+/// [`looks`] with the frame each is of (`None`: a land's in a colour, a
+/// hybrid's neutral plates).
+fn effect_looks(layer: &crate::template::manifest::LayerSpec) -> Vec<(&'static str, Look, Option<Frame>)> {
+    looks(layer)
+        .into_iter()
+        .map(|(key, look)| (key, look, Frame::ALL.into_iter().find(|&f| frame_key(f) == key)))
+        .collect()
+}
+
 /// `file` for each border colour: the border with `layout`'s frame cut
 /// out, on the layout's card.
 fn borders(out: &mut Out, file: &str, layout: &Layout) -> anyhow::Result<()> {
@@ -300,6 +336,15 @@ fn part(name: &str, look: &Look, pin: Pin, area: Box2) -> anyhow::Result<Pixmap>
         "frame" => {
             let stone = texture::stone(look);
             canvas.fill(&rounded(Box2 { x: 0., y: 0., w: 744., h: 1039. }, 0.), &texture::card_paint(&stone, 1.));
+            if look.body == look::Body::Nyx {
+                for (x, y, r, k) in texture::stars() {
+                    // A soft halo round the larger ones.
+                    if r > 1.2 {
+                        canvas.fill(&ellipse(x, y, r * 3., r * 3.), &solid(rgba(0xffffff, 0.12 * k)));
+                    }
+                    canvas.fill(&ellipse(x, y, r, r), &solid(rgba(0xfffff4, k)));
+                }
+            }
         }
         "window" => frame::art_edge(&mut canvas, area, pin, width),
         "crown" => frame::crown(&mut canvas, m15, look, pin),
@@ -367,6 +412,15 @@ impl Out<'_> {
     fn png(&mut self, rel: &str, pix: &Pixmap) -> anyhow::Result<()> {
         let path = self.path(rel)?;
         save_png(&path, &crate::art::to_image(pix))
+    }
+
+    /// An opaque image as a JPEG (a frame body: a tenth of its PNG's size).
+    fn jpg(&mut self, rel: &str, pix: &Pixmap) -> anyhow::Result<()> {
+        let path = self.path(rel)?;
+        let rgb = image::DynamicImage::ImageRgba8(crate::art::to_image(pix)).into_rgb8();
+        let file = std::io::BufWriter::new(std::fs::File::create(&path)?);
+        image::codecs::jpeg::JpegEncoder::new_with_quality(file, 85).encode_image(&rgb)?;
+        Ok(())
     }
 
     /// An alpha mask: white, its alpha `pix`'s.
