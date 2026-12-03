@@ -40,10 +40,12 @@ pub enum Face {
     BackPt,
     /// The set's legal line in the collector line.
     Legal,
+    /// A modal double-faced card's hint banner's mana ability.
+    Hint,
 }
 
 impl Face {
-    const ALL: [Face; 11] = [
+    const ALL: [Face; 12] = [
         Face::Title,
         Face::Type,
         Face::Pt,
@@ -55,6 +57,7 @@ impl Face {
         Face::Prompt,
         Face::BackPt,
         Face::Legal,
+        Face::Hint,
     ];
 
     pub fn style(self, template: &Template) -> &TextStyle {
@@ -71,6 +74,7 @@ impl Face {
             Face::Prompt => &text.prompt,
             Face::BackPt => &text.back_pt,
             Face::Legal => &text.legal,
+            Face::Hint => &text.hint,
         }
     }
 }
@@ -432,7 +436,7 @@ impl Fonts {
         buffer.set_wrap(if width.is_some() { Wrap::Word } else { Wrap::None });
         buffer.set_size(width, None);
         let italic = match face {
-            Face::Rules | Face::RulesItalic | Face::Prompt => Face::RulesItalic,
+            Face::Rules | Face::RulesItalic | Face::Prompt | Face::Hint => Face::RulesItalic,
             other => other,
         };
         let advance = inline_symbol(size).1 * symbol_scale;

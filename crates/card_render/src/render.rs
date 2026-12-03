@@ -50,7 +50,10 @@ pub(crate) fn draw_on(
     let mut fonts = fonts();
     fonts.use_template(template);
     let night = side.night();
-    let ctx = Ctx { parts: Parts::for_card(root, card), layout, night, ..Ctx::new(template, card, s) };
+    let back_pt = side.ix == 0
+        && side.kind != Some(card::CardLayout::Adventure)
+        && side.other.as_ref().is_some_and(|other| other.has_power_toughness());
+    let ctx = Ctx { parts: Parts::for_card(root, card), layout, night, back_pt, ..Ctx::new(template, card, s) };
     let mut t = Draw { canvas: &mut canvas, fonts: &mut fonts, template, layout, parts: &ctx.parts, night };
     for layer in &template.manifest.layers {
         if let Some(leveler) = layout.leveler.as_ref().filter(|_| layer.area.as_deref() == Some("pt")) {
@@ -194,6 +197,18 @@ impl Draw<'_> {
         self.rich_ringed(face, shaped, x, y, None);
     }
 
+    /// [`Draw::rich_in`] in the style's `on_light` colour when `light`.
+    pub(crate) fn rich_light(&mut self, face: Face, shaped: &crate::text::Shaped, x: f32, y: f32, light: bool) {
+        let cap = self.fonts.cap_height(face) * shaped.size;
+        let diameter = crate::text::inline_symbol(shaped.size).0 * shaped.symbol_scale;
+        let spots = self.text(face, shaped, x, y, light);
+        for spot in spots {
+            let cy = spot.baseline - cap * 0.44;
+            let left = spot.x + (spot.w - diameter) / 2.;
+            self.symbol(&shaped.symbols[spot.index], left, cy - diameter / 2., diameter, false);
+        }
+    }
+
     /// [`Draw::rich_in`], each symbol on a disc `ring` (colour, width)
     /// wider than it, to stand out on a dark ground.
     pub(crate) fn rich_ringed(
@@ -272,7 +287,13 @@ impl Draw<'_> {
             x += spec.diameter + spec.gap;
         }
         let title = &self.layout.title;
-        let text = title.text;
+        let mut text = title.text;
+        if let Some(icon) = self.layout.face_icon_back.filter(|_| self.night) {
+            // The back's mark at the right: the name starts as a regular
+            // card's does.
+            let x = self.template.regular.title.text.x;
+            text = Box2 { x, w: icon.x - 10. - x, ..text };
+        }
         let room = if costs.is_empty() { text.w } else { spec.right - cost_w - 12. - text.x };
         let name = crate::text::typographic(&card.name);
         let shaped = self.fonts.fit_line(&name, Face::Title, title.size, title.min_size, room);
@@ -298,10 +319,17 @@ impl Draw<'_> {
             Some(b) => b.x,
             None => set_symbol::draw(self.canvas, self.template, spec_symbol, card, set, root),
         };
-        let room = left - 10. - text.x;
+        // After a costless back's colour indicator.
+        let indicator = self.layout.indicator.filter(|_| {
+            self.night
+                && card.mana_cost.as_deref().unwrap_or("").trim().is_empty()
+                && !types.to_ascii_lowercase().contains("land")
+        });
+        let x = indicator.map_or(text.x, |b| b.right() + 9.);
+        let room = left - 10. - x;
         let types = crate::text::typographic(&types.replace(" - ", " — "));
         let shaped = self.fonts.fit_line(&types, Face::Type, spec.size, spec.min_size, room);
-        self.line(Face::Type, &shaped, text.x, text);
+        self.line(Face::Type, &shaped, x, text);
     }
 
     /// Rules and flavor text, fitted to the text box, with inline symbols,

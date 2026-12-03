@@ -28,11 +28,16 @@ pub struct Side {
 }
 
 impl Side {
-    /// A transform card's, a battle's or a meld card's back: drawn darker
-    /// (the template's `[faces.night]`). A modal double-faced card's
-    /// isn't.
+    /// A double-faced card's back (transform, modal double-faced, battle
+    /// or meld): its plates, P/T box and text box in night colours, the
+    /// title, type line and P/T in light text (the template's
+    /// `[faces.night]`), as printed.
     pub fn night(&self) -> bool {
-        self.ix > 0 && matches!(self.kind, Some(CardLayout::Transform | CardLayout::Battle | CardLayout::Meld))
+        self.ix > 0
+            && matches!(
+                self.kind,
+                Some(CardLayout::Transform | CardLayout::Battle | CardLayout::Meld | CardLayout::ModalDfc)
+            )
     }
 }
 
@@ -158,7 +163,9 @@ impl Draw<'_> {
     /// A double-faced card's mark by the name: a transform card's sun or
     /// moon, a modal double-faced card's triangle.
     pub(crate) fn face_icon(&mut self, side: &Side) {
-        let Some(rect) = self.layout.face_icon else { return };
+        let back = side.ix > 0 && side.kind != Some(CardLayout::ModalDfc);
+        let rect = if back { self.layout.face_icon_back.or(self.layout.face_icon) } else { self.layout.face_icon };
+        let Some(rect) = rect else { return };
         let spec = &self.template.manifest.faces;
         let rel = match (side.kind, side.ix) {
             (Some(CardLayout::ModalDfc), 0) => spec.mdfc_front.clone(),
@@ -213,14 +220,13 @@ impl Draw<'_> {
         t.rules(&text);
     }
 
-    /// A modal double-faced card's strip naming the other side: its mark,
-    /// its name, and its mana cost (or, for a land, its mana ability).
+    /// A modal double-faced card's hint banner, as printed: the other
+    /// side's card type at the left, and its mana cost (or, for a land,
+    /// its mana ability) at the right; light text on the front's dark
+    /// banner, dark on the back's light one.
     pub(crate) fn hint(&mut self, side: &Side) {
         let (Some(spec), Some(other)) = (self.layout.hint.clone(), side.other.as_ref()) else { return };
-        let faces = &self.template.manifest.faces;
-        let rel = if side.ix == 0 { faces.mdfc_back.clone() } else { faces.mdfc_front.clone() };
-        let d = spec.text.h * 0.8;
-        self.place(&rel, Box2 { x: spec.plate.x + 10., y: spec.plate.center_y() - d / 2., w: d, h: d });
+        let face = if side.ix == 0 { Face::Loyalty } else { Face::Type };
         let cost = other.mana_cost.as_deref().unwrap_or("");
         let right: Vec<Span> = if !card::mana::symbols(cost).is_empty() {
             rich(cost)
@@ -229,18 +235,33 @@ impl Draw<'_> {
         {
             rich(ability.trim())
         } else {
-            vec![Span::Text { text: other.type_line.clone().unwrap_or_default(), italic: false }]
+            Vec::new()
         };
-        // Symbols as big as the bold strip text's, ringed light to read on
-        // the dark plate.
-        let shaped = self.fonts.shape_scaled(&right, Face::Loyalty, spec.size, spec.size * 1.1, None, 1.2);
+        let shaped = self.fonts.shape_scaled(&right, Face::Hint, spec.size, spec.size * 1.1, None, 1.1);
         let right_x = spec.text.right() - shaped.width();
         let top = spec.text.center_y() - shaped.height() / 2.;
-        self.rich_ringed(Face::Loyalty, &shaped, right_x, top, Some((0xe9e4da, 1.5)));
+        self.rich_light(Face::Hint, &shaped, right_x, top, side.ix > 0);
         let room = right_x - 12. - spec.text.x;
-        let name = self.fonts.fit_line(other.name.trim(), Face::Loyalty, spec.size, 12., room);
-        self.line(Face::Loyalty, &name, spec.text.x, spec.text);
+        let kind = card_type(other.type_line.as_deref().unwrap_or(""));
+        let name = self.fonts.fit_line(&kind, face, spec.size, 12., room);
+        // Dark on the back's light banner, not in the back's light text.
+        let night = std::mem::replace(&mut self.night, false);
+        self.line(face, &name, spec.text.x, spec.text);
+        self.night = night;
     }
+}
+
+/// A type line's card types, without supertypes or subtypes: what a
+/// modal double-faced card's hint banner names (`Legendary Creature —
+/// Elf` → `Creature`).
+pub(crate) fn card_type(type_line: &str) -> String {
+    let types = type_line.split(['—', '-']).next().unwrap_or("");
+    let supertypes = ["legendary", "basic", "snow", "world", "token", "ongoing", "elite", "host"];
+    types
+        .split_whitespace()
+        .filter(|word| !supertypes.contains(&word.to_ascii_lowercase().as_str()))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// A face's paragraphs, for tests.
@@ -263,6 +284,13 @@ mod tests {
         let paras = saga_paragraphs("(Reminder.)\nI — One.\nII — Two.");
         assert_eq!(paras[0].loyalty, None);
         assert_eq!(paras[2].loyalty.as_deref(), Some("II"));
+    }
+
+    #[test]
+    fn hints_name_the_card_type() {
+        assert_eq!(card_type("Legendary Creature — Elf Druid"), "Creature");
+        assert_eq!(card_type("Land"), "Land");
+        assert_eq!(card_type("Artifact Creature - Golem"), "Artifact Creature");
     }
 
     #[test]

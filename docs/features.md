@@ -168,7 +168,7 @@ every subcommand in [cli.md](cli.md).
 - More card types, each on a layout of its own: tokens, sagas (chapter
   badges, art on the right), adventures (the adventure on a book page),
   transform and modal double-faced cards (two sides; an MDFC names its
-  other side in a strip; transform and meld backs are darker), split cards (two halves
+  other side's card type in a banner; backs have plates in the frame's darker colour, as printed), split cards (two halves
   one above the other, as printed; aftermath halves turned, fuse cards' fuse bar),
   flip cards (the second half upside down; Flip turns the card), meld
   cards (each back half of the melded card), classes (level bars),

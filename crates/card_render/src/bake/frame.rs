@@ -20,7 +20,7 @@ use crate::render::card_outline;
 pub struct Pin(pub u32);
 
 impl Pin {
-    fn paint(self, _width: f32) -> Paint<'static> {
+    pub(super) fn paint(self, _width: f32) -> Paint<'static> {
         solid(rgb(self.0))
     }
 }
@@ -335,7 +335,7 @@ pub fn stamp(canvas: &mut Canvas, b: Box2, pin: Pin) {
         ),
     );
     let mask = canvas.mask(&oval);
-    let mut scales = Canvas::new(canvas.pix.width() as u32, canvas.pix.height() as u32, 1.);
+    let mut scales = Canvas::new(canvas.pix.width(), canvas.pix.height(), 1.);
     scales.s = canvas.s;
     for row in 0..3 {
         for col in 0..6 {
@@ -364,6 +364,28 @@ pub fn stamp(canvas: &mut Canvas, b: Box2, pin: Pin) {
         Some(&mask),
     );
     canvas.stroke(&oval, rgba(0x000000, 0.8), 1.4);
+}
+
+/// The notch the text box's band makes beside the back face's P/T on a
+/// double-faced card's front, as printed: a point jutting right out of
+/// the band, the parchment inside it. `b` is its box; the text box's
+/// right edge is 5 px into it.
+pub fn back_pt_notch(canvas: &mut Canvas, b: Box2, look: &Look, pin: Pin) {
+    let edge = b.x + 5.;
+    let chevron = |grow: f32| {
+        let mut p = PathBuilder::new();
+        p.move_to(edge - 6., b.y - grow);
+        p.line_to(edge + BAND + grow * 0.5, b.y - grow);
+        p.line_to(b.right() - 2. + grow, b.center_y());
+        p.line_to(edge + BAND + grow * 0.5, b.bottom() + grow);
+        p.line_to(edge - 6., b.bottom() + grow);
+        p.close();
+        p.finish().expect("the notch is a path")
+    };
+    canvas.fill(&chevron(BAND + BAND_EDGE), &solid(rgba(0x000000, 0.7)));
+    canvas.fill(&chevron(BAND), &pin.paint(0.));
+    let grain = texture::grained(look.panel, 0.017, 0.12);
+    canvas.fill(&chevron(0.), &texture::card_paint(&grain, 1.));
 }
 
 /// The crown's outline for a title plate at `plate`.

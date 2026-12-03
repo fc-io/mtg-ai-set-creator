@@ -22,7 +22,10 @@ note what's left of it.
   inset (printed lines break where ours do), curly quotes, attributions
   as printed, the flavor bar fading, P/T digits print's size, the
   collector line in print's format (the set's `copyright` and
-  `language`), the holo stamp on rares. Left: double-faced faces, saga,
+  `language`), the holo stamp on rares; double-faced backs coloured as
+  printed (plates in the frame's darker colour, white text), March of the
+  Machine marks, the back's P/T with its notch, colour indicators, MDFC
+  hint banners. Left: saga,
   class and adventure (and saga's and class's frame shape), tokens and
   planeswalkers, nyx/snow/devoid, the template migration for sets'
   copies.

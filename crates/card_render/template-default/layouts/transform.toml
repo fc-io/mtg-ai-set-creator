@@ -1,6 +1,7 @@
 # A transforming double-faced card's sides: the M15 frame with a mark by
-# the name (the template's faces.sun on the front, faces.moon on the
-# back). Planeswalker sides use planeswalker.toml. Boxes are
+# the name (the template's faces.sun on the front, faces.moon at the
+# right end of the back's title), the back's P/T on the front, and a
+# costless back's colour indicator. Planeswalker sides use planeswalker.toml. Boxes are
 # [x, y, width, height] on a 744 × 1039 card, as in m15.toml.
 
 name = "transform"
@@ -17,13 +18,21 @@ frame_tab = [47.5, 640, 649, 324]
 # A rare's or mythic's holo stamp, cut into the bottom of the text box.
 stamp = [322, 944, 100, 44]
 
-# The face mark, left of the name.
-face_icon = [50, 58, 44, 44]
+# The front's mark, left of the name; the back's at the title plate's
+# right end, as printed since March of the Machine.
+face_icon = [44, 57, 46, 46]
+face_icon_back = [650, 57, 46, 46]
+# A costless back's colour indicator, left of the type line.
+indicator = [46, 606, 20, 20]
+# The back's power and toughness on the front, and the notch in the text
+# box's band beside it.
+back_pt = { text = [598, 878, 86, 26], size = 30 }
+back_pt_notch = [684, 870, 26, 40]
 
 [title]
 plate = [43, 49, 658, 61]
 # Right of the face mark.
-text = [102, 56, 580, 50]
+text = [104, 56, 578, 50]
 size = 36
 min_size = 22
 

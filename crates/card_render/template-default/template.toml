@@ -157,12 +157,32 @@ box = "adventure"
 slice = [20, 20, 20, 20]
 when = "adventure"
 
+# A modal double-faced card's hint banner: on the front in the frame's
+# night colour, on the back (faces.night) in its plate colour.
 [[layers]]
 name = "hint"
-file = "faces/hint.png"
+file = "frames/{frame}/hint.png"
 box = "hint"
-slice = [22, 22, 22, 22]
+slice = [44, 0, 44, 0]
 when = "hint"
+
+# A double-faced card's front whose back has power and toughness: the
+# text box's band juts out beside the back's P/T, as printed.
+[[layers]]
+name = "back_pt_notch"
+file = "frames/{frame}/back-pt-notch.png"
+box = "back_pt_notch"
+margin = [8, 8, 8, 8]
+when = "backpt"
+pinline_mask = "masks/pinline/back-pt-notch.png"
+
+# A costless back's colour indicator, left of its type line.
+[[layers]]
+name = "indicator"
+file = "frames/{frame}/indicator.png"
+box = "indicator"
+when = "indicator"
+pinline_mask = "masks/pinline/indicator.png"
 
 # A leveler's level bands: the text box shaded toward the frame's colour
 # over each level's band, drawn at 1/n, 2/n … n/n of its opacity for n
@@ -264,12 +284,15 @@ brush = "faces/brush.svg"
 # text (4 canonical pixels tall): a thin line fading at both ends.
 flavor_bar = "faces/flavor-bar.png"
 
-# A transform or meld card's back is darker, as printed: each layer named
-# here drawn at this brightness (1 as it is), and the title, type line
-# and P/T in `text` on the darker plates.
+# A double-faced card's back (transform, modal double-faced, battle and
+# meld), as printed: these layers drawn from their night images (the
+# plates and P/T box in the frame's darker colour, the text box a little
+# darker, the hint banner light), and the title, type line and P/T in
+# `text`. `layers` can draw any layer at a brightness (1 as it is).
 [faces.night]
-text = "#f4f0e8"
-layers = { frame = 0.42, window = 0.5, crown = 0.45, title = 0.42, type = 0.42, pt = 0.42, textbox = 0.86 }
+text = "#ffffff"
+files = { title = "frames/{frame}/title-night.png", type = "frames/{frame}/type-night.png", pt = "frames/{frame}/pt-night.png", textbox = "frames/{frame}/textbox-night.png", hint = "frames/{frame}/hint-back.png" }
+layers = {}
 
 # Mana symbols: symbols/<code>.svg, the code in lower case without
 # slashes (w.svg, 2.svg, wu.svg, 2w.svg, wp.svg, t.svg, infinity.svg).
@@ -388,6 +411,14 @@ on_light = "#141414"
 font = "fonts/Spectral-Bold.ttf"
 weight = 700
 color = "#57514f"
+
+# A modal double-faced card's hint banner's mana ability: light on the
+# front's dark banner (on_light on the back's).
+[text.hint]
+font = "fonts/Petrona-wght.ttf"
+weight = 400
+color = "#ffffff"
+on_light = "#111010"
 
 # The art prompt on a card without art.
 [text.prompt]

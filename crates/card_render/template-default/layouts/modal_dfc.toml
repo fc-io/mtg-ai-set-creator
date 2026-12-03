@@ -17,12 +17,14 @@ frame_tab = [47.5, 640, 649, 324]
 # A rare's or mythic's holo stamp, cut into the bottom of the text box.
 stamp = [322, 944, 100, 44]
 
-face_icon = [50, 58, 44, 44]
+face_icon = [24, 58, 76, 44]
+# A costless back's colour indicator, left of the type line.
+indicator = [46, 606, 20, 20]
 
 [title]
 plate = [43, 49, 658, 61]
 # Right of the face mark.
-text = [102, 56, 580, 50]
+text = [120, 56, 562, 50]
 size = 36
 min_size = 22
 
@@ -72,7 +74,8 @@ size = 40
 box = [49, 970, 640, 34]
 size = 18
 
+# The hint banner: pointed, at the text box's bottom left, as printed.
 [hint]
-plate = [44, 922, 500, 44]
-text = [92, 926, 440, 36]
-size = 22
+plate = [25, 923, 318, 42]
+text = [56, 926, 262, 36]
+size = 26

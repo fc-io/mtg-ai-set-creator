@@ -253,7 +253,9 @@ uses the default's.
 | type | `frames/{frame}/type.png` | `type` | always | the type line plate |
 | textbox | `frames/{frame}/textbox.png` | `rules` | text | the rules text box |
 | adventure | `faces/adventure.png` | `adventure` | adventure | an adventure's page |
-| hint | `faces/hint.png` | `hint` | hint | an MDFC's strip naming the other side |
+| hint | `frames/{frame}/hint.png` | `hint` | hint | an MDFC's pointed banner naming the other side (dark; the back's, light, from `[faces.night]`) |
+| back_pt_notch | `frames/{frame}/back-pt-notch.png` | `back_pt_notch` | backpt | the text box's band jutting out beside the back's P/T on a double-faced front |
+| indicator | `frames/{frame}/indicator.png` | `indicator` | indicator | a costless back's colour indicator |
 | level_band | `frames/{frame}/level-band.png` | `level_band` | leveler | the shading over each of a leveler's level bands |
 | level_badge | `frames/{frame}/level-badge.png` | `level_badge` | leveler | a leveler's LEVEL badge on each level's band |
 | level_shade | `frames/{frame}/level-shade.png` | `level_shade` | leveler | what each level's band does to its badge and P/T box, drawn only over them |
@@ -500,8 +502,8 @@ is drawn on the badge in the `loyalty` text style.
 
 ```toml
 [faces]
-sun = "faces/sun.png"            # a transform card's front (and a battle's)
-moon = "faces/moon.png"          # its back
+sun = "faces/sun.png"            # a transform card's front (and a battle's): a circled triangle
+moon = "faces/moon.png"          # its back: the triangle pointing down
 mdfc_front = "faces/mdfc-front.png"
 mdfc_back = "faces/mdfc-back.png"
 chapter = "faces/chapter.png"    # a saga's chapter badge
@@ -510,16 +512,21 @@ fuse = "faces/fuse.png"          # a fuse card's bar
 brush = "faces/brush.svg"        # before the artist's name
 flavor_bar = "faces/flavor-bar.png" # between the rules and the flavor
 
-# A transform, battle or meld card's back, darker as printed: each layer
-# named here at this brightness (1 as it is), and the title, type line
-# and P/T text in `text` on the darker plates. An MDFC's back isn't.
+# A double-faced card's back, as printed: these layers from their night
+# images (plates and P/T box in the frame's darker colour, the text box
+# a little darker, the hint banner light), the title, type line and P/T
+# in `text`; `layers` can draw any layer at a brightness (1 as it is).
 [faces.night]
-text = "#f4f0e8"
-layers = { frame = 0.42, window = 0.5, crown = 0.45, title = 0.42, type = 0.42, pt = 0.42, textbox = 0.86 }
+text = "#ffffff"
+files = { title = "frames/{frame}/title-night.png", type = "frames/{frame}/type-night.png", pt = "frames/{frame}/pt-night.png", textbox = "frames/{frame}/textbox-night.png", hint = "frames/{frame}/hint-back.png" }
+layers = {}
 ```
 
-The marks are placed on the layout's `face_icon` box, left of the name;
-an MDFC's hint strip shows the other side's mark too. A chapter badge is
+The marks are placed on the layout's `face_icon` box, left of the name
+(a back's on `face_icon_back`, at the title's right end, where the
+layout has one; an MDFC's mark is a tab sticking out of the plate). The
+night colours are measured on Innistrad Remastered's and March of the
+Machine's backs. A chapter badge is
 placed on the saga layout's badge size, centred on `badge_x` and its
 row, with the numeral in the `loyalty` text style (a `I, II —` line gets
 two badges). A level bar is nine-sliced to the class layout's bar
@@ -692,6 +699,10 @@ it turned sideways). Boxes in every layout:
 - `layer_files`: the layout's own images for template layers, by layer
   name (`{ border = "borders/battle/{border}.png", window = "" }`; an
   empty file leaves the layer out on this layout).
+- `face_icon_back`: the back's mark at the title plate's right end (the
+  back's name then starts where a regular card's does); `indicator`: a
+  costless back's colour indicator (its type line starts after it);
+  `back_pt_notch`: the notch in the text box's band beside `back_pt`.
 - `stamp`: where a rare's or mythic's holo stamp goes (the bottom
   middle of the text box).
 - `back_pt` (double-faced fronts): `text` and `size`; the back's P/T,

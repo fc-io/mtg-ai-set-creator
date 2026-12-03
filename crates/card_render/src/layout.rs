@@ -72,9 +72,21 @@ pub struct Layout {
     #[serde(default)]
     pub loyalty: Option<Loyalty>,
     pub collector: Collector,
-    /// Double-faced cards: the sun, moon or triangle by the name.
+    /// Double-faced cards: the mark by the name (the front's, and the
+    /// back's where `face_icon_back` doesn't move it).
     #[serde(default)]
     pub face_icon: Option<Box2>,
+    /// The back's mark, at the title plate's right end (the title then
+    /// starts where a regular card's does).
+    #[serde(default)]
+    pub face_icon_back: Option<Box2>,
+    /// A costless back's colour indicator, left of the type line (which
+    /// then starts after it).
+    #[serde(default)]
+    pub indicator: Option<Box2>,
+    /// The notch in the text box's band beside the back's P/T.
+    #[serde(default)]
+    pub back_pt_notch: Option<Box2>,
     /// Modal double-faced cards: the strip naming the other side.
     #[serde(default)]
     pub hint: Option<Hint>,
@@ -426,6 +438,8 @@ impl Layout {
             "hint" => self.hint.as_ref()?.plate,
             "defense" => self.defense?,
             "stamp" => self.stamp?,
+            "indicator" => self.indicator?,
+            "back_pt_notch" => self.back_pt_notch?,
             "adventure" => self.adventure.as_ref()?.page,
             // A leveler's: the text box, and the badge centred in it at
             // its left; drawn on each level's band in its place.

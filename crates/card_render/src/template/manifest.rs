@@ -149,12 +149,17 @@ pub struct FacesSpec {
     pub night: NightSpec,
 }
 
-/// How a transform or meld card's back is darkened: each named layer's
-/// brightness (1 as it is), and the title, type line and P/T text's
-/// colour on the darker plates.
+/// How a double-faced card's back is drawn: the layers drawn from other
+/// images (`files`: the night-coloured plates, P/T box and text box, the
+/// light hint banner), any layer's brightness (1 as it is; older
+/// templates darkened the back this way), and the title, type line and
+/// P/T text's colour on the back's plates.
 #[derive(Clone, Debug, Deserialize)]
 pub struct NightSpec {
     pub text: Rgba,
+    #[serde(default)]
+    pub files: std::collections::BTreeMap<String, String>,
+    #[serde(default)]
     pub layers: std::collections::BTreeMap<String, f32>,
 }
 
@@ -207,6 +212,13 @@ pub enum When {
     /// A rare or mythic card (its holo stamp), where the layout has a
     /// `stamp` box.
     Rare,
+    /// A double-faced card's back with no mana cost (its colour
+    /// indicator), where the layout has an `indicator` box.
+    Indicator,
+    /// A double-faced card's front whose back has power and toughness
+    /// (the notch beside the back's P/T), where the layout has a
+    /// `back_pt_notch` box.
+    Backpt,
     /// A leveler: drawn on each level's band (`level_band`) or badge
     /// (`level_badge`) box, or over each band's badge and P/T box
     /// (`level_shade`).
@@ -341,6 +353,7 @@ pub struct TextStyles {
     pub prompt: TextStyle,
     pub back_pt: TextStyle,
     pub legal: TextStyle,
+    pub hint: TextStyle,
 }
 
 #[derive(Clone, Debug, Deserialize)]

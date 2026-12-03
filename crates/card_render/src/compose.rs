@@ -28,9 +28,11 @@ pub(crate) struct Ctx<'a> {
     pub s: f32,
     /// The card's part overrides; a layer named after one draws it.
     pub parts: Parts,
-    /// A transform or meld card's back: layers darkened as the template's
-    /// `[faces.night]` says.
+    /// A double-faced card's back: layers drawn from the template's
+    /// `[faces.night]` images.
     pub night: bool,
+    /// A double-faced card's front whose back has power and toughness.
+    pub back_pt: bool,
 }
 
 impl<'a> Ctx<'a> {
@@ -44,6 +46,7 @@ impl<'a> Ctx<'a> {
             s,
             parts: Parts::default(),
             night: false,
+            back_pt: false,
         }
     }
 
@@ -68,6 +71,13 @@ impl<'a> Ctx<'a> {
                     || !card.flavor_text.as_deref().unwrap_or("").trim().is_empty()
             }
             When::Leveler => self.layout.leveler.is_some(),
+            When::Indicator => {
+                self.night
+                    && self.layout.indicator.is_some()
+                    && card.mana_cost.as_deref().unwrap_or("").trim().is_empty()
+                    && !types.contains("land")
+            }
+            When::Backpt => self.back_pt && self.layout.back_pt_notch.is_some(),
             When::Rare => {
                 self.layout.stamp.is_some() && matches!(card.rarity(), card::Rarity::Rare | card::Rarity::Mythic)
             }
@@ -148,10 +158,13 @@ impl<'a> Ctx<'a> {
             }
             self.template.warn(format!("layer {}: {rel} doesn't load", layer.name));
         }
-        // The layout's own image for the layer, else the layer's.
+        // The layout's own image for the layer, else a back's, else the
+        // layer's.
         let own = self.layout.layer_files.get(&layer.name).map(String::as_str);
+        let night = self.night.then(|| self.template.manifest.faces.night.files.get(&layer.name)).flatten();
         // An empty file: the layer isn't drawn on this layout.
-        let Some(file) = own.or(layer.file.as_deref()).filter(|file| !file.is_empty()) else {
+        let Some(file) = own.or(night.map(String::as_str)).or(layer.file.as_deref()).filter(|file| !file.is_empty())
+        else {
             return;
         };
         let file = file.replace("{border}", border_key(self.card.border()));

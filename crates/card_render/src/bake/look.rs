@@ -29,6 +29,32 @@ pub struct Look {
     /// The P/T box and badge on a leveler's darkest band: their face
     /// times this.
     pub band_pt: [f32; 3],
+    /// A double-faced card's back (and a modal double-faced card's hint
+    /// banner on the front): its plates, P/T box and text box.
+    pub night_plate: u32,
+    pub night_pt: u32,
+    pub night_panel: u32,
+}
+
+/// A back face's plates, P/T box and text box, measured on Innistrad
+/// Remastered's and March of the Machine's transform backs (white, blue,
+/// black, red, green and gold, two cards each); the artifact, colourless
+/// and land ones, which have no printed sample, take their frame's band
+/// colour darkened as the others are. The text box is the front's about
+/// 0.85 as light.
+fn night(frame: Frame, panel: u32) -> (u32, u32, u32) {
+    let k = |k: f32| times(panel, [k; 3]);
+    match frame {
+        Frame::White => (0xaaa293, 0xa29989, 0xd6d1c5),
+        Frame::Blue => (0x0c83a8, 0x20739a, 0xaac5d8),
+        Frame::Black => (0x575251, 0x575251, 0xa8a6a2),
+        Frame::Red => (0xb3503b, 0xc65a3f, 0xd4b0a2),
+        Frame::Green => (0x2e5d37, 0x486e4b, 0xa7b9ad),
+        Frame::Multicolor => (0xaa8c35, 0xab8d32, k(0.85)),
+        Frame::Artifact => (0x6d8494, 0x6d8494, k(0.85)),
+        Frame::Colorless => (0x858585, 0x858585, k(0.85)),
+        Frame::Land => (0x7a6450, 0x7a6450, k(0.85)),
+    }
 }
 
 /// The P/T box's face over the text box, measured on printed M15 cards
@@ -114,6 +140,7 @@ impl Look {
             Frame::Land => ((0x614e42, 0xa38670, 0xefe0c7), 0.3, 0x9c9387, 0xd2cac8, 0xd2cbc9),
         };
         let edge = super::super::canvas::mix(pinline, 0x000000, 0.85);
+        let (night_plate, night_pt, night_panel) = night(frame, panel);
         Look {
             stone,
             grain,
@@ -124,6 +151,24 @@ impl Look {
             pt: pt(frame),
             band: band(frame),
             band_pt: band_pt(frame),
+            night_plate,
+            night_pt,
+            night_panel,
+        }
+    }
+
+    /// This look on a double-faced card's back: plates, P/T box and text
+    /// box in their night colours.
+    pub fn night(&self) -> Look {
+        let ratio = |c: u32, of: u32| {
+            let ch = |shift: u32| ((c >> shift) & 0xff) as f32 / ((of >> shift) & 0xff).max(1) as f32;
+            [ch(16), ch(8), ch(0)]
+        };
+        Look {
+            plate: (self.night_plate, self.night_plate),
+            panel: self.night_panel,
+            pt: ratio(self.night_pt, self.night_panel),
+            ..*self
         }
     }
 
@@ -143,7 +188,19 @@ impl Look {
         };
         let own = Look::of(color);
         let edge = super::super::canvas::mix(pinline, 0x000000, 0.85);
-        Look { pinline, plate: (plate, plate), panel, edge, ..Look { pt: own.pt, ..Look::of(Frame::Land) } }
+        // A land's back has the colour's spell back's text box, as
+        // printed (Valakut Stoneforge).
+        let night_panel = own.night_panel;
+        Look {
+            pinline,
+            plate: (plate, plate),
+            panel,
+            edge,
+            night_plate: own.night_plate,
+            night_pt: own.night_pt,
+            night_panel,
+            ..Look { pt: own.pt, ..Look::of(Frame::Land) }
+        }
     }
 
     /// The plates of hybrid cards: neutral, the colours in their band

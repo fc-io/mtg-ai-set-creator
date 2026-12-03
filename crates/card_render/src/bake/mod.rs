@@ -45,43 +45,10 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
         let Some(file) = layer.file.as_deref() else {
             continue;
         };
-        let other;
-        let layout = match layer.area.as_deref() {
-            Some("shield") => pw,
-            Some(name @ ("adventure" | "hint" | "defense" | "level_band" | "level_badge" | "level_shade")) => {
-                let kind = match name {
-                    "adventure" => "adventure",
-                    "hint" => "modal_dfc",
-                    "defense" => "battle",
-                    _ => "leveler",
-                };
-                other = crate::layout::builtin_layout(kind).with_context(|| format!("no {kind} layout"))?;
-                &other
-            }
-            _ => m15,
-        };
-        let area = layout
-            .named_box(layer.area.as_deref().unwrap_or("card"))
-            .with_context(|| format!("layer {}: no box {:?}", layer.name, layer.area))?;
-        let rect = Box2 {
-            x: area.x - layer.margin[0],
-            y: area.y - layer.margin[1],
-            w: area.w + layer.margin[0] + layer.margin[2],
-            h: area.h + layer.margin[1] + layer.margin[3],
-        };
+        let (layout, area, rect) = placing(layer)?;
+        let layout = &layout;
         if file.contains("{frame}") {
-            let mut looks: Vec<(&str, Look)> = Frame::ALL.iter().map(|&f| (frame_key(f), Look::of(f))).collect();
-            // A land's in each colour (its body is the land frame's), and
-            // hybrids' neutral plates.
-            if layer.name != "frame" {
-                for color in [Frame::White, Frame::Blue, Frame::Black, Frame::Red, Frame::Green, Frame::Multicolor] {
-                    looks.push((crate::look::land_key(frame_key(color)), Look::land(color)));
-                }
-            }
-            if layer.neutral {
-                looks.push(("neutral", Look::neutral()));
-            }
-            for (key, look) in looks {
+            for (key, look) in looks(layer) {
                 let pix = part(&layer.name, &look, Pin(look.pinline), area)?;
                 out.png(&file.replace("{frame}", key), &crop(&pix, rect))?;
             }
@@ -109,8 +76,6 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
         } else if layer.name == "adventure" {
             let spec = layout.adventure.as_ref().context("the adventure layout has a page")?;
             out.png(file, &faces::adventure_page(spec.page, spec.title.plate, spec.type_line.plate))?;
-        } else if layer.name == "hint" {
-            out.png(file, &faces::hint(area))?;
         } else if layer.name == "defense" {
             out.png(file, &faces::defense(area))?;
         } else if layer.name == "shield" {
@@ -119,6 +84,18 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
             out.png(file, &crop(&canvas.pix, rect))?;
         } else {
             bail!("layer {}: don't know how to bake {file}", layer.name);
+        }
+    }
+
+    // A double-faced card's back: its plates, P/T box and text box in the
+    // night colours; its hint banner light (the front's is dark).
+    for (name, file) in &manifest.faces.night.files {
+        let Some(layer) = manifest.layers.iter().find(|layer| &layer.name == name) else { continue };
+        let (_, area, rect) = placing(layer)?;
+        for (key, look) in looks(layer) {
+            let (part_name, look) = if name == "hint" { ("hint_back", look) } else { (name.as_str(), look.night()) };
+            let pix = part(part_name, &look, Pin(look.pinline), area)?;
+            out.png(&file.replace("{frame}", key), &crop(&pix, rect))?;
         }
     }
 
@@ -149,8 +126,9 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
     let icon = crate::layout::builtin_layout("transform").and_then(|l| l.face_icon).context("a face mark box")?;
     out.png(&faces_spec.sun, &faces::sun(icon.w))?;
     out.png(&faces_spec.moon, &faces::moon(icon.w))?;
-    out.png(&faces_spec.mdfc_front, &faces::triangle(icon.w, true))?;
-    out.png(&faces_spec.mdfc_back, &faces::triangle(icon.w, false))?;
+    let tab = crate::layout::builtin_layout("modal_dfc").and_then(|l| l.face_icon).context("an MDFC mark box")?;
+    out.png(&faces_spec.mdfc_front, &faces::triangle([tab.w, tab.h], true))?;
+    out.png(&faces_spec.mdfc_back, &faces::triangle([tab.w, tab.h], false))?;
     let saga = crate::layout::builtin_layout("saga").and_then(|l| l.saga).context("the saga layout's badges")?;
     out.png(&faces_spec.chapter, &faces::chapter(saga.badge_size))?;
     let class = crate::layout::builtin_layout("class").and_then(|l| Some((l.rules.panel, l.class?)));
@@ -223,6 +201,50 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
     Ok(written)
 }
 
+/// The layout a layer's images are drawn for (the one with its box), the
+/// box, and the rectangle the image covers (its margins added).
+fn placing(layer: &crate::template::manifest::LayerSpec) -> anyhow::Result<(Layout, Box2, Box2)> {
+    let layout = match layer.area.as_deref() {
+        Some("shield") => Layout::planeswalker().clone(),
+        Some(
+            name @ ("adventure" | "hint" | "defense" | "level_band" | "level_badge" | "level_shade" | "indicator"
+            | "back_pt_notch"),
+        ) => {
+            let kind = match name {
+                "adventure" => "adventure",
+                "hint" => "modal_dfc",
+                "defense" => "battle",
+                "indicator" | "back_pt_notch" => "transform",
+                _ => "leveler",
+            };
+            crate::layout::builtin_layout(kind).with_context(|| format!("no {kind} layout"))?
+        }
+        _ => Layout::m15().clone(),
+    };
+    let area = layout
+        .named_box(layer.area.as_deref().unwrap_or("card"))
+        .with_context(|| format!("layer {}: no box {:?}", layer.name, layer.area))?;
+    let m = layer.margin;
+    let rect = Box2 { x: area.x - m[0], y: area.y - m[1], w: area.w + m[0] + m[2], h: area.h + m[1] + m[3] };
+    Ok((layout, area, rect))
+}
+
+/// The frame keys a `{frame}` layer is baked for, each with its look:
+/// every frame, a land's in each colour (not its body, which is the
+/// land frame's), and hybrids' neutral plates for `neutral` layers.
+fn looks(layer: &crate::template::manifest::LayerSpec) -> Vec<(&'static str, Look)> {
+    let mut looks: Vec<(&str, Look)> = Frame::ALL.iter().map(|&f| (frame_key(f), Look::of(f))).collect();
+    if layer.name != "frame" {
+        for color in [Frame::White, Frame::Blue, Frame::Black, Frame::Red, Frame::Green, Frame::Multicolor] {
+            looks.push((crate::look::land_key(frame_key(color)), Look::land(color)));
+        }
+    }
+    if layer.neutral {
+        looks.push(("neutral", Look::neutral()));
+    }
+    looks
+}
+
 /// `file` for each border colour: the border with `layout`'s frame cut
 /// out, on the layout's card.
 fn borders(out: &mut Out, file: &str, layout: &Layout) -> anyhow::Result<()> {
@@ -273,6 +295,10 @@ fn part(name: &str, look: &Look, pin: Pin, area: Box2) -> anyhow::Result<Pixmap>
         }
         "level_shade" => frame::level_shade(&mut canvas, area, look),
         "stamp" => frame::stamp(&mut canvas, area, pin),
+        "hint" => faces::hint(&mut canvas, area, look, true),
+        "hint_back" => faces::hint(&mut canvas, area, look, false),
+        "indicator" => faces::indicator(&mut canvas, area, pin),
+        "back_pt_notch" => frame::back_pt_notch(&mut canvas, area, look, pin),
         other => bail!("don't know how to bake the frame part {other:?}"),
     }
     Ok(canvas.pix)

@@ -250,11 +250,11 @@ toughness = "2"
 | `token` | 1 | A token frame: the name centred over a tall art window; with no rules text the art runs down to the type line. Picked by a type line with "Token" (`Token Creature — Soldier`). |
 | `saga` | 1 | Chapter rows down the left (`I — …`, `II, III — …` lines get a numeral badge), the art on the right half. Picked by the Saga subtype. |
 | `adventure` | 2 | The creature, with the adventure (the second face: name, cost, type line, text) on a book page on the left of the text box. One art, the creature's. |
-| `transform` | 2 | Two sides: the front with a sun mark by the name, the back (a second image) with a moon. A costless back takes the front's colour unless it sets `color` or is a land. |
-| `modal_dfc` | 2 | Two sides with a triangle mark by the name and, at the bottom of the text box, a strip naming the other side with its cost (or, for a land, its mana ability). |
+| `transform` | 2 | Two sides, as printed since March of the Machine: the front with a circled triangle by the name and the back's P/T at the right of its text box, the back (a second image) with the triangle pointing down at the right of its title. A costless back takes the front's colour unless it sets `color` or is a land, and shows a colour indicator by its type line. |
+| `modal_dfc` | 2 | Two sides with a triangle mark in a tab left of the name and, at the bottom left of the text box, a pointed banner naming the other side's card type with its cost (or, for a land, its mana ability): dark on the front, light on the back. |
 | `split` | 2 | Both halves one above the other, each turned sideways (turn the card clockwise to read them), with one border and one collector line along the bottom ([Split cards](#split-cards)). An aftermath's second half is turned on the bottom half; a fuse card gets a fuse bar. |
 | `flip` | 2 | Kamigawa's flip cards: the first face at the top (name, text, type line with its P/T), the art in the middle, the second face upside down at the bottom. One art, the first face's. **⇋ Flip** turns the card upside down. |
-| `meld` | 1–2 | A double-faced card that melds with another ([Meld cards](#meld-cards)): its front with a sun mark, and as its back its half of the melded card. |
+| `meld` | 1–2 | A double-faced card that melds with another ([Meld cards](#meld-cards)): its front with a circled triangle mark, and as its back its half of the melded card. |
 | `class` | 1 | The art on the left, the text on the right: the first level's text at the top, then each `{2}{G}: Level 2` line as a bar with its cost and level, and that level's text under it. Picked by the Class subtype. |
 | `leveler` | 1 | A level up card ([Leveler cards](#leveler-cards)): the text box in bands, the card's own text with its P/T first, then each `LEVEL 2-6` level with its badge, abilities and P/T. Picked by rules text with a `Level up` line followed by `LEVEL` lines. |
 | `battle` | 1–2 | A horizontal card, turned sideways on the printed card: the art fills the frame, the title, type line and text box are over it, its `defense` is in a spiked shield at the bottom right corner and the back's P/T at the text box's right; the collector line runs along the bottom of the card turned upright; a second face is the back it transforms into, drawn as a transform card's back. Picked by a type line with "Battle". |
@@ -360,10 +360,11 @@ matches its name like any face's (`card art/brisela_voice_of_nightmares.jpg`).
 With no melded card in the set, the back is a blank one named after
 `melds_into`. Lints: `meld-with-missing`, `melds-into-missing`.
 
-**Backs** of transform cards, battles and meld cards are darker, as
-printed: the template's `[faces.night]` darkens the frame and plates and
-draws the name, type line and P/T light ([templates.md](templates.md#faces)).
-A modal double-faced card's back isn't.
+**Backs** of transform cards, modal double-faced cards, battles and meld
+cards are drawn as printed: the frame in its colour, the title and type
+plates and the P/T box in the frame's darker colour with white text, the
+text box a little darker (the template's `[faces.night]`;
+[templates.md](templates.md#faces)).
 
 **Art.** A face's art matches its own name, by the same rules as a
 card's ([Art versions](#art-versions)): `card art/insectile_aberration.png`
