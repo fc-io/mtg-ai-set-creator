@@ -95,14 +95,16 @@ slice = [16, 16, 16, 16]
 pinline_mask = "masks/pinline/textbox.png"
 land_tint = 0.6
 
+# The P/T box, as printed M15 ones: no pinline, and one colour on a
+# hybrid. The margin holds its drop shadow.
 [[layers]]
 name = "pt"
 file = "frames/{frame}/pt.png"
 box = "pt"
-margin = [2, 2, 2, 6]
-slice = [18, 18, 18, 18]
+margin = [14, 4, 14, 22]
+slice = [26, 12, 26, 34]
 when = "pt"
-pinline_mask = "masks/pinline/pt.png"
+one_color = true
 land_tint = 0.5
 
 [[layers]]
