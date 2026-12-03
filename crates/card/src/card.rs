@@ -38,6 +38,11 @@ pub struct Card {
     /// The outer border: black (default), white, silver or borderless.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub border: Option<String>,
+    /// The frame's effect: nyx (a starfield, as on Theros's enchantment
+    /// creatures), snow (frosted), devoid (see-through, the art under it)
+    /// or none. Left out, it follows the card ([`Card::frame_effect`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frame_effect: Option<String>,
     /// `Legendary Creature — Angel`: supertypes, types, an em dash (or
     /// `-`), then subtypes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -221,6 +226,28 @@ pub enum Border {
     Borderless,
 }
 
+/// A frame drawn otherwise than its colour's plain one, as printed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FrameEffect {
+    /// A starry night sky in the frame (Theros's enchantment creatures).
+    Nyx,
+    /// Frost over the frame, the plates and text box white (Kaldheim).
+    Snow,
+    /// A see-through frame over the art, which fills the card (devoid
+    /// cards and colourless Eldrazi, Battle for Zendikar).
+    Devoid,
+}
+
+impl FrameEffect {
+    pub fn name(self) -> &'static str {
+        match self {
+            FrameEffect::Nyx => "nyx",
+            FrameEffect::Snow => "snow",
+            FrameEffect::Devoid => "devoid",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Rarity {
     Common,
@@ -275,6 +302,42 @@ impl Card {
             Some(b) if b == "silver" || b == "acorn" => Border::Silver,
             Some(b) if b == "borderless" || b == "none" => Border::Borderless,
             _ => Border::Black,
+        }
+    }
+
+    /// The frame's effect: the `frame_effect` field's (`none` for none),
+    /// else as printed: devoid for a card with devoid (a rules text line
+    /// starting with it) or a colourless frame and a mana cost, snow for a snow card, nyx
+    /// for an enchantment creature or enchantment artifact.
+    pub fn frame_effect(&self) -> Option<FrameEffect> {
+        if let Some(effect) = self.frame_effect.as_deref().map(|e| e.trim().to_ascii_lowercase()) {
+            match effect.as_str() {
+                "nyx" | "nyxtouched" => return Some(FrameEffect::Nyx),
+                "snow" => return Some(FrameEffect::Snow),
+                "devoid" => return Some(FrameEffect::Devoid),
+                "none" => return None,
+                _ => {}
+            }
+        }
+        let rules = self.rules_text.as_deref().unwrap_or("");
+        let devoid = rules.lines().any(|line| {
+            let word: String = line.trim_start().chars().take_while(|c| c.is_alphabetic()).collect();
+            word.eq_ignore_ascii_case("devoid")
+        });
+        // A colourless spell with a cost (an Eldrazi's), not a blank card.
+        let costed = !self.mana_cost.as_deref().unwrap_or("").trim().is_empty();
+        if devoid || (costed && self.frame() == Frame::Colorless) {
+            return Some(FrameEffect::Devoid);
+        }
+        let types = self.type_line.as_deref().unwrap_or("").to_ascii_lowercase();
+        let types = types.split(['—', '-']).next().unwrap_or("");
+        let has = |word: &str| types.split_whitespace().any(|w| w == word);
+        if has("snow") {
+            Some(FrameEffect::Snow)
+        } else if has("enchantment") && (has("creature") || has("artifact")) {
+            Some(FrameEffect::Nyx)
+        } else {
+            None
         }
     }
 
@@ -360,6 +423,32 @@ rules_text = "Lightning Bolt deals 3 damage to any target."
         let mut card = Card::named("x");
         card.color = Some("Gold".into());
         assert_eq!(card.frame(), Frame::Multicolor);
+    }
+
+    #[test]
+    fn frame_effects_follow_the_card_unless_set() {
+        let effect = |types: &str, rules: &str, cost: &str, field: Option<&str>| {
+            let mut card = Card::named("X");
+            card.type_line = Some(types.into());
+            card.rules_text = Some(rules.into());
+            card.mana_cost = Some(cost.into());
+            card.frame_effect = field.map(str::to_string);
+            card.frame_effect()
+        };
+        assert_eq!(effect("Enchantment Creature — Spirit", "", "{1}{W}", None), Some(FrameEffect::Nyx));
+        assert_eq!(effect("Legendary Enchantment Artifact", "", "{2}{U}", None), Some(FrameEffect::Nyx));
+        assert_eq!(effect("Enchantment — Aura", "", "{W}", None), None);
+        assert_eq!(effect("Snow Creature — Bear", "", "{G}", None), Some(FrameEffect::Snow));
+        assert_eq!(effect("Creature — Snowman", "", "{G}", None), None);
+        assert_eq!(
+            effect("Instant", "Devoid (This card has no color.)\nDraw.", "{R}", None),
+            Some(FrameEffect::Devoid)
+        );
+        assert_eq!(effect("Instant", "Creatures without devoid die.", "{R}", None), None);
+        assert_eq!(effect("Creature — Eldrazi", "", "{4}", None), Some(FrameEffect::Devoid));
+        assert_eq!(Card::named("Blank").frame_effect(), None);
+        assert_eq!(effect("Snow Creature — Bear", "", "{G}", Some("none")), None);
+        assert_eq!(effect("Creature — Bear", "", "{G}", Some("Nyx")), Some(FrameEffect::Nyx));
     }
 
     #[test]

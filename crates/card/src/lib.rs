@@ -58,7 +58,7 @@ pub mod texture;
 pub mod type_skeleton;
 pub mod watch;
 
-pub use card::{Border, Card, Frame, Rarity};
+pub use card::{Border, Card, Frame, FrameEffect, Rarity};
 pub use faces::{CardLayout, Face, MeldHalf, SplitKind};
 pub use project::SetMeta;
 
