@@ -1,0 +1,18 @@
+name = "Thornhide Serpent"
+mana_cost = "{G}"
+type_line = "Creature — Snake"
+rarity = "mythic"
+collector_number = "038"
+art = "card art/llanowar_elves.png"
+art_prompt = "A thorny serpent in the jungle"
+artist = "Placeholder"
+rules_text = """
+Level up {1} ({1}: Put a level counter on this. Level up only as a sorcery.)
+LEVEL 3-7
+4/4
+Protection from instants
+LEVEL 8+
+6/6
+Protection from everything"""
+power = "2"
+toughness = "1"

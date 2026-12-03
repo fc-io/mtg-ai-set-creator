@@ -1,0 +1,19 @@
+name = "Ascendant Stormcaller"
+mana_cost = "{1}{U}{R}"
+type_line = "Creature — Human Wizard"
+rarity = "rare"
+collector_number = "039"
+art = "card art/niv_mizzet_parun.png"
+art_prompt = "A wizard calling down lightning"
+artist = "Placeholder"
+rules_text = """
+Level up {U}{R} ({U}{R}: Put a level counter on this. Level up only as a sorcery.)
+LEVEL 1-3
+3/3
+Flying
+LEVEL 4+
+5/5
+Flying
+Whenever you cast an instant or sorcery spell, draw a card."""
+power = "2"
+toughness = "2"

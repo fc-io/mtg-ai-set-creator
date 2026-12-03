@@ -62,8 +62,9 @@ impl Layouts {
 }
 
 /// The manifest version this app writes: 2 added the layers of cards with
-/// more faces ([`Manifest::upgrade`]).
-pub const VERSION: u32 = 2;
+/// more faces, 3 a leveler's level bands and badges
+/// ([`Manifest::upgrade`]).
+pub const VERSION: u32 = 3;
 
 impl Manifest {
     /// Brings a set's manifest written for an older default up to
@@ -72,12 +73,18 @@ impl Manifest {
     /// `defense` layers are added where the default has them (if the set
     /// has no layer of that name), the text box is left out on textless
     /// tokens (`when = "text"`), and the frame and border are nine-sliced
-    /// as the default's are, for battles.
+    /// as the default's are, for battles; from version 1 or 2, the
+    /// default's `level_band` and `level_badge` layers are added the same
+    /// way.
     pub fn upgrade(&mut self, default: &Manifest) {
         if self.version >= VERSION {
             return;
         }
-        for name in ["adventure", "hint", "defense"] {
+        let added: &[&str] = match self.version {
+            ..2 => &["adventure", "hint", "defense", "level_band", "level_badge"],
+            _ => &["level_band", "level_badge"],
+        };
+        for &name in added {
             if self.layers.iter().any(|layer| layer.name == name) {
                 continue;
             }
@@ -90,7 +97,8 @@ impl Manifest {
             let ix = after.map_or(self.layers.len(), |ix| ix + 1);
             self.layers.insert(ix, default.layers[at].clone());
         }
-        for layer in &mut self.layers {
+        let older = self.version < 2;
+        for layer in self.layers.iter_mut().filter(|_| older) {
             let Some(theirs) = default.layers.iter().find(|d| d.name == layer.name) else { continue };
             match layer.name.as_str() {
                 "textbox" if layer.when == When::Always => layer.when = theirs.when,
@@ -115,10 +123,6 @@ pub struct FacesSpec {
     pub chapter: String,
     /// A class's level bar, nine-sliced, and a fuse card's fuse bar.
     pub level: String,
-    /// A leveler's `LEVEL 2-6` badge, and the shading over each level's
-    /// band (nine-sliced, stronger for each higher level).
-    pub level_badge: String,
-    pub level_band: String,
     /// A transform or meld card's back, as real ones are: darker.
     pub night: NightSpec,
 }
@@ -166,6 +170,9 @@ pub enum When {
     /// The card has rules or flavor text, or its layout doesn't change
     /// without (all but tokens).
     Text,
+    /// A leveler: drawn on each level's band (`level_band`) or badge
+    /// (`level_badge`) box.
+    Leveler,
 }
 
 #[derive(Clone, Debug, Deserialize)]

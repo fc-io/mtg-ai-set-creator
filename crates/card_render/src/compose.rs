@@ -66,6 +66,7 @@ impl<'a> Ctx<'a> {
                     || !card.rules_text.as_deref().unwrap_or("").trim().is_empty()
                     || !card.flavor_text.as_deref().unwrap_or("").trim().is_empty()
             }
+            When::Leveler => self.layout.leveler.is_some(),
         }
     }
 

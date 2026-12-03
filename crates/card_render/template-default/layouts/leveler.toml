@@ -1,9 +1,9 @@
 # A level up card (Rise of the Eldrazi's levelers) in the M15 frame: the
 # M15 regular layout, its text box in bands. The top band holds the
 # card's own text with its base P/T box at the right; each `LEVEL 2-6`
-# line starts a band with its badge at the left (faces.level_badge),
+# line starts a band with its badge at the left (the level_badge layer),
 # its abilities in the middle and its own P/T box at the right, each a
-# little darker (faces.level_band). There is no P/T box in the corner.
+# little darker (the level_band layer). There is no P/T box in the corner.
 # Boxes are [x, y, width, height] on a 744 × 1039 card, as in m15.toml.
 
 name = "leveler"

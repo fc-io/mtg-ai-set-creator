@@ -19,6 +19,7 @@ use crate::parts::{self, Parts};
 use crate::set_symbol;
 use crate::symbols;
 use crate::template::Template;
+use crate::template::manifest::When;
 use crate::text::{Face, Fonts, SymbolSpot, fonts, paragraphs};
 
 /// The card's outline: the whole card with rounded corners.
@@ -62,15 +63,16 @@ pub(crate) fn draw_on(
         if !ctx.wants(layer) {
             continue;
         }
+        if let Some(leveler) = layout.leveler.as_ref().filter(|_| layer.when == When::Leveler) {
+            // On each level's band.
+            t.leveler_layer(card, leveler, &ctx, layer);
+            continue;
+        }
         if layer.art {
             let window = if card.border() == Border::Borderless { layout.art.borderless } else { layout.art.window };
             t.art(card, root, window);
         } else {
             ctx.draw_layer(t.canvas, layer);
-        }
-        if let Some(leveler) = layout.leveler.as_ref().filter(|_| layer.area.as_deref() == Some("rules")) {
-            // Over the text box: the level bands' shading and badges.
-            t.leveler_bands(card, leveler);
         }
     }
     let types = card.type_line.as_deref().unwrap_or("");

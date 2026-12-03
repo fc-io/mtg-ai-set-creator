@@ -150,6 +150,69 @@ pub fn pt_plate(canvas: &mut Canvas, b: Box2, look: &Look, pin: Pin, width: f32)
     plate(canvas, b.inset(5.), look, pin, width);
 }
 
+/// A tab `b` big pointed at the right, its point `point` long and its
+/// left corners rounded by `r`.
+fn arrow(b: Box2, point: f32, r: f32) -> Path {
+    let (x0, y0, x1, y1) = (b.x, b.y, b.right(), b.bottom());
+    let mut p = PathBuilder::new();
+    p.move_to(x0 + r, y0);
+    p.line_to(x1 - point, y0);
+    p.line_to(x1, y0 + b.h / 2.);
+    p.line_to(x1 - point, y1);
+    p.line_to(x0 + r, y1);
+    p.quad_to(x0, y1, x0, y1 - r);
+    p.line_to(x0, y0 + r);
+    p.quad_to(x0, y0, x0 + r, y0);
+    p.close();
+    p.finish().expect("the tab is a path")
+}
+
+/// A leveler's LEVEL badge: a tab pointed at the right, made as the P/T
+/// box is (a marble rim round a bevelled plate with the pinline), in
+/// `look`'s colours.
+pub fn level_badge(canvas: &mut Canvas, b: Box2, look: &Look, pin: Pin, width: f32) {
+    let slope = 0.42;
+    let tab = |inset: f32| {
+        let inner = b.inset(inset);
+        arrow(inner, inner.h * slope, (6. - inset).max(1.))
+    };
+    canvas.fill(&arrow(Box2 { y: b.y + 3., ..b }, b.h * slope, 6.), &solid(rgba(0x000000, 0.4)));
+    let outer = tab(0.);
+    let stone = texture::stone(look);
+    canvas.fill(&outer, &texture::card_paint(&stone, 1.));
+    canvas.fill(&outer, &solid(rgba(0x000000, 0.08)));
+    canvas.stroke(&outer, rgb(look.edge), 2.5);
+    let plate = b.inset(5.);
+    let face = tab(5.);
+    canvas.fill(
+        &face,
+        &vertical(
+            plate.y,
+            plate.bottom(),
+            &[(0., look.plate.0), (0.55, mix(look.plate.0, look.plate.1, 0.45)), (1., look.plate.1)],
+        ),
+    );
+    canvas.fill(&face, &texture::plate_grain());
+    canvas.stroke(&tab(9.5), rgba(0xffffff, 0.5), 1.5);
+    stroke(canvas, &tab(6.8), &pin.paint(width), 3.);
+    canvas.stroke(&tab(8.6), rgba(look.edge, 0.35), 0.8);
+    canvas.stroke(&face, rgb(look.edge), 1.6);
+}
+
+/// A leveler's level band: see-through over the text box, so that it
+/// turns the parchment (`look.panel`) into the parchment times
+/// `look.band`.
+pub fn level_band(canvas: &mut Canvas, b: Box2, look: &Look) {
+    // A colour at a fixed opacity that does that to the panel's colour.
+    let alpha = 0.4;
+    let channel = |shift: u32| {
+        let panel = ((look.panel >> shift) & 0xff) as f32;
+        let target = panel * ((look.band >> shift) & 0xff) as f32 / 255.;
+        ((panel - (panel - target) / alpha).round().clamp(0., 255.) as u32) << shift
+    };
+    canvas.fill(&rounded(b, 0.), &solid(rgba(channel(16) | channel(8) | channel(0), alpha)));
+}
+
 /// A planeswalker's loyalty: a dark shield with a silver rim filling `b`.
 /// Returns the box its number is centred in.
 pub fn loyalty_shield(canvas: &mut Canvas, b: Box2) -> Box2 {

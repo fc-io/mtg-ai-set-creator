@@ -1,6 +1,6 @@
 //! The colours of the procedural frames the default template was baked
-//! from: one `Look` per frame (the marble, pinline, plates, edges and
-//! parchment).
+//! from: one `Look` per frame (the marble, pinline, plates, edges,
+//! parchment and a leveler's band tint).
 
 use card::Frame;
 
@@ -17,6 +17,10 @@ pub struct Look {
     pub edge: u32,
     /// The text box's parchment.
     pub panel: u32,
+    /// A leveler's darkest level band: the text box's colour times this
+    /// (each channel over 255), as printed level up cards shade it toward
+    /// the frame's colour.
+    pub band: u32,
 }
 
 impl Look {
@@ -33,6 +37,19 @@ impl Look {
             Frame::Colorless => ((0xdedede, 0x9f9f9f, 0xf6f6f6), 0xeeeeee, (0xf2f2f2, 0xc3c3c3), 0x505050, 0xeeeeee),
             Frame::Land => ((0xae9068, 0x58412a, 0xd8c09b), 0xd8c39c, (0xeee3cf, 0xc2a881), 0x3d2c1b, 0xece3d1),
         };
-        Look { stone, pinline, plate, edge, panel }
+        // Measured on printed M15 levelers (white, blue, green) and Rise
+        // of the Eldrazi's (black, red); the others from their frames.
+        let band = match frame {
+            Frame::White => 0xe3d6c2,
+            Frame::Blue => 0xc2dbe8,
+            Frame::Black => 0xc2bdb8,
+            Frame::Red => 0xebc2a8,
+            Frame::Green => 0xc7d9c7,
+            Frame::Multicolor => 0xedd9ad,
+            Frame::Artifact => 0xd0d8de,
+            Frame::Colorless => 0xdbdbdb,
+            Frame::Land => 0xe0d1bd,
+        };
+        Look { stone, pinline, plate, edge, panel, band }
     }
 }

@@ -1,0 +1,18 @@
+name = "Hedgerow Warden"
+mana_cost = "{G/W}{G/W}"
+type_line = "Creature — Elf Knight"
+rarity = "uncommon"
+collector_number = "041"
+art = "card art/serra_angel.png"
+art_prompt = "An elf knight guarding a hedge"
+artist = "Placeholder"
+rules_text = """
+Level up {G/W} ({G/W}: Put a level counter on this. Level up only as a sorcery.)
+LEVEL 1-3
+3/3
+Vigilance
+LEVEL 4+
+4/5
+Vigilance, lifelink"""
+power = "2"
+toughness = "2"

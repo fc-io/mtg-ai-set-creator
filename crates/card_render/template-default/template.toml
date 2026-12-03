@@ -7,9 +7,10 @@
 
 name = "M15 (default)"
 # 2: the layers of cards with more faces (adventure, hint, defense; the
-# text box `when = "text"`, frame and border slices). A set's template of
-# an older version gets them when it loads (docs/templates.md).
-version = 2
+# text box `when = "text"`, frame and border slices); 3: a leveler's
+# level_band and level_badge layers. A set's template of an older version
+# gets them when it loads (docs/templates.md).
+version = 3
 # The size images are drawn for: a whole card at 2× the canonical
 # 744 × 1039 of the layouts. Part images are this scale too.
 size = [1488, 2078]
@@ -48,14 +49,16 @@ vertical_mask = "masks/vertical.png"
 # (w u b r g gold colorless artifact land) and {border} its border
 # (black white silver). `box` places the image on a box of the layout
 # (card art title type rules pt shield, and on the layouts that have them
-# face_icon hint defense adventure), `margin` [left, top, right,
+# face_icon hint defense adventure; a leveler's level_band and
+# level_badge are on each of its level bands), `margin` [left, top, right,
 # bottom] is how far it reaches past the box, in canonical pixels, and
 # `slice` the edges that keep their size when the box isn't the image's
 # size (nine-slice). `when`: always, bordered, borderless, legendary,
 # pt (power and toughness, no loyalty), loyalty, defense, adventure (the
 # layout has an adventure page), hint (the layout has a modal
 # double-faced card's hint strip), text (the card has rules text, or its
-# layout keeps the text box without: all but tokens). `pinline_mask` is where
+# layout keeps the text box without: all but tokens), leveler (the layout
+# has level bands). `pinline_mask` is where
 # the pinline is in the image, for two-colour pinlines; `land_tint` how
 # strongly a land's colour shows over the land frame; `trim = true` that a
 # coloured artifact draws the layer from the artifact frame, its colours
@@ -142,6 +145,26 @@ box = "hint"
 slice = [22, 22, 22, 22]
 when = "hint"
 
+# A leveler's level bands: the text box shaded toward the frame's colour
+# over each level's band, drawn at 1/n, 2/n … n/n of its opacity for n
+# levels, so each level is darker than the one before.
+[[layers]]
+name = "level_band"
+file = "frames/{frame}/level-band.png"
+box = "level_band"
+when = "leveler"
+land_tint = 0.6
+
+# A leveler's LEVEL badge at the left of each level's band, made as the
+# P/T box is.
+[[layers]]
+name = "level_badge"
+file = "frames/{frame}/level-badge.png"
+box = "level_badge"
+when = "leveler"
+pinline_mask = "masks/pinline/level-badge.png"
+land_tint = 0.5
+
 [[layers]]
 name = "pt"
 file = "frames/{frame}/pt.png"
@@ -186,11 +209,6 @@ mdfc_back = "faces/mdfc-back.png"
 chapter = "faces/chapter.png"
 # A class's level bars and a fuse card's fuse bar, nine-sliced.
 level = "faces/level.png"
-# A leveler's LEVEL badge (on the leveler layout's badge size) and the
-# shading over each level's band (nine-sliced, stronger for each higher
-# level).
-level_badge = "faces/level-badge.png"
-level_band = "faces/level-band.png"
 
 # A transform or meld card's back is darker, as printed: each layer named
 # here drawn at this brightness (1 as it is), and the title, type line

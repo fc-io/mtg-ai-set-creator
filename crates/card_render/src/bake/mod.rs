@@ -46,11 +46,12 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
         let other;
         let layout = match layer.area.as_deref() {
             Some("shield") => pw,
-            Some(name @ ("adventure" | "hint" | "defense")) => {
+            Some(name @ ("adventure" | "hint" | "defense" | "level_band" | "level_badge")) => {
                 let kind = match name {
                     "adventure" => "adventure",
                     "hint" => "modal_dfc",
-                    _ => "battle",
+                    "defense" => "battle",
+                    _ => "leveler",
                 };
                 other = crate::layout::builtin_layout(kind).with_context(|| format!("no {kind} layout"))?;
                 &other
@@ -130,10 +131,6 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
     let class = crate::layout::builtin_layout("class").and_then(|l| Some((l.rules.panel, l.class?)));
     let (panel, class) = class.context("the class layout's level bar")?;
     out.png(&faces_spec.level, &faces::level([panel.w, class.bar]))?;
-    let leveler = crate::layout::builtin_layout("leveler").and_then(|l| Some((l.rules.panel, l.leveler?)));
-    let (panel, leveler) = leveler.context("the leveler layout's badge")?;
-    out.png(&faces_spec.level_badge, &faces::level_badge(leveler.badge_size))?;
-    out.png(&faces_spec.level_band, &faces::level_band([panel.w, 40.]))?;
 
     // The two-colour blend: nothing on the left, all on the right, fading
     // across the middle fifth.
@@ -213,6 +210,8 @@ fn part(name: &str, look: &Look, pin: Pin, area: Box2) -> anyhow::Result<Pixmap>
         "title" | "type" => frame::plate(&mut canvas, area, look, pin, width),
         "textbox" => frame::panel(&mut canvas, area, look, pin, width),
         "pt" => frame::pt_plate(&mut canvas, area, look, pin, width),
+        "level_badge" => frame::level_badge(&mut canvas, area, look, pin, width),
+        "level_band" => frame::level_band(&mut canvas, area, look),
         other => bail!("don't know how to bake the frame part {other:?}"),
     }
     Ok(canvas.pix)

@@ -134,9 +134,24 @@ fn an_older_sets_manifest_gets_the_layers_of_cards_with_more_faces() {
     std::fs::write(tdir.join(MANIFEST), old).unwrap();
     let template = Template::load(Some(tdir));
     let names: Vec<&str> = template.manifest.layers.iter().map(|l| l.name.as_str()).collect();
-    assert_eq!(names, ["frame", "textbox", "adventure", "hint", "shield", "defense"]);
+    assert_eq!(names, ["frame", "textbox", "adventure", "hint", "level_band", "level_badge", "shield", "defense"]);
     let textbox = &template.manifest.layers[1];
     assert_eq!(textbox.when, manifest::When::Text);
     assert_ne!(template.manifest.layers[0].slice, [0.; 4]);
     assert_eq!(template.manifest.version, manifest::VERSION);
+}
+
+#[test]
+fn a_version_2_manifest_gets_the_leveler_layers() {
+    let dir = set_dir();
+    let tdir = dir.path().join(DIR);
+    std::fs::create_dir_all(&tdir).unwrap();
+    // Its own layers, the textbox left always drawn as the set chose.
+    let old = "version = 2\n[[layers]]\nname = \"textbox\"\nfile = \"frames/{frame}/textbox.png\"\nbox = \"rules\"\n\n[[layers]]\nname = \"pt\"\nfile = \"frames/{frame}/pt.png\"\nbox = \"pt\"\nwhen = \"pt\"\n";
+    std::fs::write(tdir.join(MANIFEST), old).unwrap();
+    let template = Template::load(Some(tdir));
+    let names: Vec<&str> = template.manifest.layers.iter().map(|l| l.name.as_str()).collect();
+    assert_eq!(names, ["textbox", "level_band", "level_badge", "pt"]);
+    assert_eq!(template.manifest.layers[0].when, manifest::When::Always);
+    assert_eq!(template.manifest.layers[2].when, manifest::When::Leveler);
 }

@@ -115,6 +115,14 @@ pub struct Leveler {
     pub pt_gap: f32,
 }
 
+impl Leveler {
+    /// The badge on `band`: at `badge_x`, centred in it.
+    pub fn badge(&self, band: Box2) -> Box2 {
+        let [w, h] = self.badge_size;
+        Box2 { x: self.badge_x, y: band.center_y() - h / 2., w, h }
+    }
+}
+
 /// The whole card a split or aftermath card's halves are put on (a split
 /// card's sideways, 1039 × 744; an aftermath's upright): each half's
 /// frame (inside its border, drawn on its own layout) fitted into
@@ -319,6 +327,10 @@ impl Layout {
             "hint" => self.hint.as_ref()?.plate,
             "defense" => self.defense?,
             "adventure" => self.adventure.as_ref()?.page,
+            // A leveler's: the text box, and the badge centred in it at
+            // its left; drawn on each level's band in its place.
+            "level_band" => self.leveler.as_ref().map(|_| self.rules.panel)?,
+            "level_badge" => self.leveler.as_ref()?.badge(self.rules.panel),
             _ => return None,
         })
     }

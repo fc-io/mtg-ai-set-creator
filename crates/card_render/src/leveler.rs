@@ -1,18 +1,24 @@
 //! A leveler's text box (Rise of the Eldrazi's level up cards): bands,
 //! the card's own text in the first with its base P/T box
 //! at the right, then each `LEVEL 2-6` level (`card::leveler`) with its
-//! badge at the left, its abilities and its own P/T box. The bands are
-//! shaded with the template's `faces.level_band`, more for each level,
-//! and the P/T boxes are the template's `pt` layer moved onto each band.
+//! badge at the left, its abilities and its own P/T box. The template's
+//! `level_band` layer shades each level's band, more for each level,
+//! its `level_badge` layer is each badge, and the P/T boxes are its `pt`
+//! layer, each moved onto its band.
 //! The text is fitted at one size for every band, each band at least
 //! as tall as its badge and P/T box, and the room left over shared.
 
+use std::sync::Arc;
+
 use card::Card;
 use card::leveler::{self, Level};
+use resvg::tiny_skia::Pixmap;
 
+use crate::canvas::Canvas;
 use crate::compose::Ctx;
 use crate::layout::{Box2, Layout, Leveler};
 use crate::render::Draw;
+use crate::template::Placed;
 use crate::template::manifest::LayerSpec;
 use crate::text::{Face, Para, paragraphs};
 
@@ -119,33 +125,41 @@ impl Draw<'_> {
         Plan { areas: areas.collect(), bands, paras, pts, levels: parsed.levels, size }
     }
 
-    /// The shading over each level's band, darker for each, and its badge.
-    pub(crate) fn leveler_bands(&mut self, card: &Card, spec: &Leveler) {
+    /// A `level_band` or `level_badge` layer on each level's band: the
+    /// layout's text box moved to the band. The band's shading is drawn
+    /// more strongly for each level, 1/n … n/n of it for n levels.
+    pub(crate) fn leveler_layer(&mut self, card: &Card, spec: &Leveler, ctx: &Ctx, layer: &LayerSpec) {
         let plan = self.plan(card, spec);
         let n = plan.levels.len();
-        let band_file = self.template.manifest.faces.level_band.clone();
-        let badge_file = self.template.manifest.faces.level_badge.clone();
-        for (i, (level, band)) in plan.levels.iter().zip(&plan.bands[1..]).enumerate() {
-            match self.template.place(&band_file, *band, [0., 6., 0., 2.], self.canvas.s) {
-                Some(placed) => crate::compose::blit(self.canvas, &placed, (i + 1) as f32 / n as f32),
-                None => self.template.warn(format!("no {band_file}")),
+        let shade = layer.area.as_deref() == Some("level_band");
+        for (i, band) in plan.bands[1..].iter().enumerate() {
+            let mut moved = self.layout.clone();
+            moved.rules.panel = *band;
+            let ctx = Ctx { layout: &moved, parts: ctx.parts.clone(), scheme: ctx.scheme.clone(), ..*ctx };
+            if !shade {
+                ctx.draw_layer(self.canvas, layer);
+                continue;
             }
-            let [w, h] = spec.badge_size;
-            let badge = Box2 { x: spec.badge_x, y: band.center_y() - h / 2., w, h };
-            match self.template.place(&badge_file, badge, [0.; 4], self.canvas.s) {
-                Some(placed) => crate::compose::blit(self.canvas, &placed, 1.),
-                None => self.template.warn(format!("no {badge_file}")),
-            }
-            // `LEVEL` over `2-6`, centred left of the badge's point.
-            let room = w * 0.66;
-            let middle = badge.x + 6. + room / 2.;
-            let top = Box2 { y: badge.y + h * 0.1, h: h * 0.26, ..badge };
-            let label = self.fonts.fit_line("LEVEL", Face::Pt, spec.badge_label, 8., room);
-            self.line(Face::Pt, &label, middle - label.width() / 2., top);
-            let bottom = Box2 { y: badge.y + h * 0.38, h: h * 0.52, ..badge };
-            let text = self.fonts.fit_line(&level.label, Face::Pt, spec.badge_text, 12., room);
-            self.line(Face::Pt, &text, middle - text.width() / 2., bottom);
+            let (w, h) = (self.canvas.pix.width(), self.canvas.pix.height());
+            let mut lit = Canvas { pix: Pixmap::new(w, h).expect("the card's size"), s: self.canvas.s };
+            ctx.draw_layer(&mut lit, layer);
+            let placed = Placed { pix: Arc::new(lit.pix), x: 0, y: 0 };
+            crate::compose::blit(self.canvas, &placed, (i + 1) as f32 / n as f32);
         }
+    }
+
+    /// `LEVEL` over `2-6` on a level's badge, centred left of its point.
+    fn badge_text(&mut self, spec: &Leveler, level: &Level, band: Box2) {
+        let badge = spec.badge(band);
+        let [w, h] = spec.badge_size;
+        let room = w * 0.66;
+        let middle = badge.x + 6. + room / 2.;
+        let top = Box2 { y: badge.y + h * 0.1, h: h * 0.26, ..badge };
+        let label = self.fonts.fit_line("LEVEL", Face::Pt, spec.badge_label, 8., room);
+        self.line(Face::Pt, &label, middle - label.width() / 2., top);
+        let bottom = Box2 { y: badge.y + h * 0.38, h: h * 0.52, ..badge };
+        let text = self.fonts.fit_line(&level.label, Face::Pt, spec.badge_text, 12., room);
+        self.line(Face::Pt, &text, middle - text.width() / 2., bottom);
     }
 
     /// The template's `pt` layer on each band that has a P/T.
@@ -162,10 +176,14 @@ impl Draw<'_> {
         }
     }
 
-    /// Each band's text and P/T; the flavor text, if any, after the last.
+    /// Each band's text, badge text and P/T; the flavor text, if any,
+    /// after the last.
     pub(crate) fn leveler_rules(&mut self, card: &Card, spec: &Leveler) {
         let rules = self.layout.rules.clone();
         let plan = self.plan(card, spec);
+        for (level, band) in plan.levels.iter().zip(&plan.bands[1..]) {
+            self.badge_text(spec, level, *band);
+        }
         for (i, band) in plan.bands.iter().enumerate() {
             let (paras, area) = (&plan.paras[i], plan.areas[i]);
             if !paras.is_empty() {

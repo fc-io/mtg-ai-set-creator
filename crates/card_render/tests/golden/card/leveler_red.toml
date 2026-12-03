@@ -1,0 +1,18 @@
+name = "Cinderwake Mage"
+mana_cost = "{1}{R}"
+type_line = "Creature — Human Shaman"
+rarity = "uncommon"
+collector_number = "037"
+art = "card art/lightning_bolt.png"
+art_prompt = "A mage hurling sparks"
+artist = "Placeholder"
+rules_text = """
+Level up {3}{R} ({3}{R}: Put a level counter on this. Level up only as a sorcery.)
+LEVEL 1-2
+2/3
+{T}: This creature deals 1 damage to any target.
+LEVEL 3+
+2/4
+{T}: This creature deals 3 damage to any target."""
+power = "2"
+toughness = "2"
