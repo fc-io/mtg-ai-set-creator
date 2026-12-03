@@ -190,7 +190,7 @@ impl Draw<'_> {
         let [w, h] = saga.badge_size;
         // One badge per numeral, stacked when a line has several.
         let numerals: Vec<&str> = numerals.split(',').map(str::trim).collect();
-        let gap = 4.;
+        let gap = saga.badge_gap;
         let total = numerals.len() as f32 * h + (numerals.len() as f32 - 1.) * gap;
         let rel = self.template.manifest.faces.chapter.clone();
         for (i, numeral) in numerals.iter().enumerate() {

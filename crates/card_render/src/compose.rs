@@ -85,7 +85,7 @@ impl<'a> Ctx<'a> {
             When::Adventure => self.layout.adventure.is_some(),
             When::Hint => self.layout.hint.is_some(),
             When::Text => {
-                self.layout.textless.is_none()
+                self.layout.textless.as_ref().is_none_or(|t| t.panel.is_some())
                     || !card.rules_text.as_deref().unwrap_or("").trim().is_empty()
                     || !card.flavor_text.as_deref().unwrap_or("").trim().is_empty()
             }

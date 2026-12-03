@@ -76,7 +76,7 @@ text = [589, 934.5, 108, 44]
 size = 35
 
 [collector]
-box = [49, 970, 640, 34]
+box = [49, 971, 640, 34]
 size = 18
 
 [leveler]

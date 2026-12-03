@@ -66,7 +66,7 @@ text = [589, 930.5, 108, 44]
 size = 40
 
 [collector]
-box = [49, 970, 640, 34]
+box = [49, 971, 640, 34]
 size = 18
 
 [adventure]
@@ -95,11 +95,13 @@ min_size = 16
 
 [adventure.rules]
 panel = [40, 746, 330, 216]
-text = [54, 750, 306, 204]
+# Smaller and tighter than the creature's, as printed (Bonecrusher
+# Giant's Stomp, Murderous Rider's Swift End).
+text = [56, 754, 312, 188]
 padding = 2
-size = 36
+size = 34
 min_size = 12
-line_height = 0.94
+line_height = 0.9
 paragraph_gap = 0.31
 flavor_gap = 0.72
 loyalty_indent = 0

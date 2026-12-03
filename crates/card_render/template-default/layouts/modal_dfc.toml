@@ -72,7 +72,7 @@ text = [589, 930.5, 108, 44]
 size = 40
 
 [collector]
-box = [49, 970, 640, 34]
+box = [49, 971, 640, 34]
 size = 18
 
 # The hint banner: pointed, at the text box's bottom left, as printed.

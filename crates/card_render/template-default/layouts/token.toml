@@ -66,12 +66,15 @@ text = [589, 930.5, 108, 44]
 size = 40
 
 [collector]
-box = [49, 970, 640, 34]
+box = [49, 971, 640, 34]
 size = 18
 
 [textless]
 art = [30, 30, 684, 934]
 set_symbol_center_y = 872
+# The empty text box's strip under the type line, the P/T box on it
+# (Soldier, Foundations Jumpstart).
+panel = [50, 900, 644, 60]
 
 [textless.type_line]
 plate = [43, 842, 658, 60]

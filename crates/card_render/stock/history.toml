@@ -117,6 +117,7 @@ hashes = [
     "165d70c885beaa264f4eb21b3618cede",
     "167de1f282baedf131015f8bb5dd5879",
     "1689f0e8afc9ecb141701820600cb423",
+    "1704ca4211dd1cadc77dbe70b086b03e",
     "171054675cb9b9a3bf4fdc7143f79028",
     "171a28e69ec18b8139533bde2937e699",
     "17550263c8f5f37dfd6bbd8f030f553c",
@@ -298,6 +299,7 @@ hashes = [
     "3e834cb0b00bc3b8109f9b7829a3e1bd",
     "3e94a018960778c8ee6f524868a8e69e",
     "3eb6a5c0e539378e1ee58feba3195209",
+    "3efab0d8b441cfdf1f4def193511110e",
     "3fb0c6adca39b3d579eede44a71d86f8",
     "4001ace8a5263ee3a33ea1107d407389",
     "407fc7f8c128614d7f4c7a5285fd37e4",
@@ -307,6 +309,7 @@ hashes = [
     "41d466292651bf4e1d5641bf0d1cf6c3",
     "42151a5c11cb1af22e509af208115f77",
     "4218a82e6919d065d25f5c3002274b0a",
+    "421f4b64e808ffdeb716fad835dc6722",
     "42260dc982e7ff6d90ee286eb45cf9d8",
     "4271b6de4d3ab5584b766bc17741ef52",
     "42ba13dbd42fc3dc9b030ba2702db856",
@@ -375,6 +378,7 @@ hashes = [
     "4faef91415a574e398f1a6822c58c1fb",
     "4fb4bf591db72d256c45c69e4b6f8b31",
     "5023afeda554fe8f5cdca7232a6e62f4",
+    "5059029ee1b509c1f8a85a9f78216b6e",
     "5063c8941e9a1d301b5274fdc81582a0",
     "507581ba8f8a36666a5f2b1e5c38594e",
     "508a4546457852890538e01fd6550191",
@@ -387,6 +391,7 @@ hashes = [
     "519cc0c2a5879a0f6c2fe25914377926",
     "51b31db2555ae219aead6d8b6f712273",
     "52145733940e28fdfec2c7f6bb9c93bd",
+    "526e5c4c7a12dc3c8f85ff38586c205e",
     "5279ffa13733907d102afa6ef8796325",
     "528ef01ee0d4add1c80d02437cf43137",
     "52c31ebe4b00671fda4b47b55b42918d",
@@ -404,6 +409,7 @@ hashes = [
     "5464b0a2f7894ba304ae8a8729ebe7f5",
     "549ccfaff3e74e12a53d44aa3e2a2421",
     "54b48ac2dd687bea18d38da645e5120e",
+    "5523f8c1bf3b6d400460c62fced44e99",
     "55291197497474401d3d7a7335759438",
     "5559a6dc815348f0b881f34f0bbaddd5",
     "55e67c0cad1dfff6847b82d77ad52da3",
@@ -429,6 +435,7 @@ hashes = [
     "5a1959df773a84073324deb44b108f36",
     "5a3427fc7ae730d8db32b3dce18e4760",
     "5a7550da58ccd6f1920a74be5d845cce",
+    "5b27ec88453f7bf80c878618aebc6fd4",
     "5b3ade2ea97a77e091130218f21cad26",
     "5b8c9c49c125f3588c908cb6f1220997",
     "5b9f887e42974a19baa25e92705dbb43",
@@ -487,6 +494,7 @@ hashes = [
     "6765d33cd03de7e0fcfae06a7cc511d9",
     "678b25f64dc8044506fcfb8b81386550",
     "68590f883cb9dfbd0f7c825f568b0616",
+    "687a811c310a6c40beb1de6c3d2799fc",
     "6896dd056d6d2d079eea22a88d933fda",
     "68cd03e9c5a8dde7280b32e063cc3fb9",
     "69006328fb3bb529acc4a95ea0b2212f",
@@ -581,6 +589,7 @@ hashes = [
     "826b6fb9421b800a271b1671df1a9a60",
     "82f9797b2936ccc72b40049b74bfcfab",
     "832d110d5dbd172bc059bbaa17e690c1",
+    "838ab570949c136a344b7f6e789343ac",
     "83bc0b20826864ccd0231b76e6694198",
     "83da918740d102c52684b37cf65272fd",
     "8444501cfbf14abf92ed0b2c7011dfe1",
@@ -897,6 +906,7 @@ hashes = [
     "cb461dd8cf6ae174ed2b2a1d4b185a41",
     "cb49093dea76e13ffbda1588fdf4a31e",
     "cb4d5cab4b2d2a5dba581f70ef41ac2e",
+    "cb52451ddcc3aa983030186179435de9",
     "cbb190167b9706f7c0ab820334038285",
     "cbb7a88b788879e5960a64613e6f10e3",
     "cbe87e360cb29a3a9da9230df779b3f0",
@@ -987,6 +997,7 @@ hashes = [
     "de1ce6813da5722ef7f8229c5d80ebdb",
     "de565ee1388fa77968547ec2c6ce1c1d",
     "de6e67e1bf85e83c6b0a29cf31a7302e",
+    "df104ce8a8bddc413dc75278065916ed",
     "df5d626f62dda48ecfb06d48630c2053",
     "dfa24d81c833fedd7efcccc43ef0c24a",
     "dfb9170b9dabeb2348ce29106de93b4f",
@@ -1125,6 +1136,7 @@ hashes = [
     "fcf99ebeb4895d9ab1482ccf412fe011",
     "fdf509ebbbc3bdbaeb09a5379f51e130",
     "fdfb23994962bff81d377458129df4d5",
+    "fe0ff780011ff939be9bdd87383bf7c5",
     "fed9077611971350152a15a025b85438",
     "ff02bd7ed0e95badf4c02c0a3345f277",
     "ff128665996ccf1b35b084fdc96a93d8",
@@ -1142,14 +1154,14 @@ hashes = [
 "adventure.cost.shadow" = [[-1, 2], [-1, 3]]
 "adventure.page" = [[58, 648, 318, 314], [40, 650, 330, 312]]
 "adventure.rules.flavor_gap" = [0.6, 0.72]
-"adventure.rules.line_height" = [1.08, 0.94]
+"adventure.rules.line_height" = [1.08, 0.94, 0.9]
 "adventure.rules.loyalty_indent" = [0]
 "adventure.rules.min_size" = [10, 12]
 "adventure.rules.padding" = [4, 2]
 "adventure.rules.panel" = [[66, 734, 302, 222], [40, 746, 330, 216]]
 "adventure.rules.paragraph_gap" = [0.3, 0.31]
-"adventure.rules.size" = [26, 36, 27]
-"adventure.rules.text" = [[70, 736, 294, 218], [54, 750, 306, 204]]
+"adventure.rules.size" = [26, 36, 27, 34]
+"adventure.rules.text" = [[70, 736, 294, 218], [54, 750, 306, 204], [56, 754, 312, 188]]
 "adventure.title.min_size" = [14, 18]
 "adventure.title.plate" = [[66, 656, 302, 40], [40, 650, 330, 50]]
 "adventure.title.size" = [25, 30]
@@ -1160,7 +1172,7 @@ hashes = [
 "adventure.type_line.text" = [[76, 701, 286, 28], [56, 704, 304, 38]]
 "art.borderless" = [[0, 0, 744, 614]]
 "art.window" = [[56, 115, 632, 468], [55, 115, 634, 461]]
-"collector.box" = [[30, 984, 640, 34], [49, 970, 640, 34]]
+"collector.box" = [[30, 984, 640, 34], [49, 970, 640, 34], [49, 971, 640, 34]]
 "collector.size" = [16, 18]
 corner_radius = [37.2]
 "cost.center_y" = [80]
@@ -1351,7 +1363,7 @@ width = [1039]
 "class.cost_diameter" = [28]
 "class.gap" = [10]
 "class.text" = [25]
-"collector.box" = [[30, 984, 640, 34], [49, 970, 640, 34]]
+"collector.box" = [[30, 984, 640, 34], [49, 970, 640, 34], [49, 971, 640, 34]]
 "collector.size" = [16, 18]
 corner_radius = [37.2]
 "cost.center_y" = [80]
@@ -1395,7 +1407,7 @@ width = [744]
 [values."layouts/flip.toml"]
 "art.borderless" = [[0, 0, 744, 1039]]
 "art.window" = [[55, 312, 634, 380], [55, 310, 634, 338], [56, 312, 632, 380]]
-"collector.box" = [[30, 984, 640, 34], [49, 970, 640, 34]]
+"collector.box" = [[30, 984, 640, 34], [49, 970, 640, 34], [49, 971, 640, 34]]
 "collector.size" = [16, 18]
 corner_radius = [37.2]
 "cost.center_y" = [69]
@@ -1436,7 +1448,7 @@ width = [744]
 [values."layouts/leveler.toml"]
 "art.borderless" = [[0, 0, 744, 614]]
 "art.window" = [[55, 115, 634, 461], [56, 115, 632, 468]]
-"collector.box" = [[49, 970, 640, 34], [30, 984, 640, 34]]
+"collector.box" = [[49, 970, 640, 34], [30, 984, 640, 34], [49, 971, 640, 34]]
 "collector.size" = [18, 16]
 corner_radius = [37.2]
 "cost.center_y" = [80]
@@ -1491,7 +1503,7 @@ width = [744]
 [values."layouts/m15.toml"]
 "art.borderless" = [[0, 0, 744, 614]]
 "art.window" = [[56, 115, 632, 468], [55, 115, 634, 461]]
-"collector.box" = [[30, 984, 640, 34], [49, 970, 640, 34]]
+"collector.box" = [[30, 984, 640, 34], [49, 970, 640, 34], [49, 971, 640, 34]]
 "collector.size" = [16, 18]
 corner_radius = [37.2]
 "cost.center_y" = [80]
@@ -1535,7 +1547,7 @@ width = [744]
 [values."layouts/modal_dfc.toml"]
 "art.borderless" = [[0, 0, 744, 614]]
 "art.window" = [[55, 115, 634, 461], [56, 115, 632, 468]]
-"collector.box" = [[49, 970, 640, 34], [30, 984, 640, 34]]
+"collector.box" = [[49, 970, 640, 34], [30, 984, 640, 34], [49, 971, 640, 34]]
 "collector.size" = [18, 16]
 corner_radius = [37.2]
 "cost.center_y" = [80]
@@ -1584,7 +1596,7 @@ width = [744]
 [values."layouts/planeswalker.toml"]
 "art.borderless" = [[0, 0, 744, 546], [0, 0, 744, 1039]]
 "art.window" = [[55, 115, 634, 400], [55, 115, 634, 845], [56, 115, 632, 400]]
-"collector.box" = [[49, 970, 560, 34], [30, 984, 560, 34]]
+"collector.box" = [[49, 970, 560, 34], [30, 984, 560, 34], [49, 971, 560, 34]]
 "collector.size" = [18, 16]
 corner_radius = [37.2]
 "cost.center_y" = [80]
@@ -1634,7 +1646,7 @@ width = [744]
 [values."layouts/saga.toml"]
 "art.borderless" = [[0, 0, 744, 614]]
 "art.window" = [[376, 115, 312, 745], [376, 115, 312, 753]]
-"collector.box" = [[30, 984, 640, 34], [49, 970, 640, 34]]
+"collector.box" = [[30, 984, 640, 34], [49, 970, 640, 34], [49, 971, 640, 34]]
 "collector.size" = [16, 18]
 corner_radius = [37.2]
 "cost.center_y" = [80]
@@ -1652,7 +1664,7 @@ name = ["saga"]
 "pt.size" = [35, 40]
 "pt.text" = [[582, 935, 110, 44], [589, 930.5, 108, 44], [589, 934.5, 108, 44]]
 "rules.flavor_gap" = [0.7]
-"rules.lead_indent" = [-30]
+"rules.lead_indent" = [-30, -34]
 "rules.lead_pad" = [30]
 "rules.line_height" = [1.06, 0.922]
 "rules.loyalty_indent" = [0]
@@ -1662,9 +1674,10 @@ name = ["saga"]
 "rules.paragraph_gap" = [0.5]
 "rules.rows" = [true]
 "rules.size" = [31, 32]
-"rules.text" = [[100, 120, 268, 735], [96, 120, 272, 743]]
-"saga.badge_size" = [[52, 58]]
-"saga.badge_text" = [24]
+"rules.text" = [[100, 120, 268, 735], [96, 120, 272, 743], [96, 120, 272, 691]]
+"saga.badge_gap" = [20]
+"saga.badge_size" = [[52, 58], [54, 60]]
+"saga.badge_text" = [24, 30]
 "saga.badge_x" = [62]
 "set_symbol.center_y" = [895, 906]
 "set_symbol.height" = [43]
@@ -1738,7 +1751,7 @@ width = [516, 744]
 [values."layouts/token.toml"]
 "art.borderless" = [[0, 0, 744, 1039], [0, 0, 744, 614]]
 "art.window" = [[30, 30, 684, 934], [56, 60, 632, 640], [55, 60, 634, 640]]
-"collector.box" = [[49, 970, 640, 34], [30, 984, 640, 34]]
+"collector.box" = [[49, 970, 640, 34], [30, 984, 640, 34], [49, 971, 640, 34]]
 "collector.size" = [18, 16]
 corner_radius = [37.2]
 "cost.center_y" = [80]
@@ -1773,6 +1786,7 @@ name = ["token"]
 "set_symbol.max_width" = [89]
 "set_symbol.right" = [690]
 "textless.art" = [[30, 30, 684, 934], [56, 60, 632, 800]]
+"textless.panel" = [[50, 900, 644, 60]]
 "textless.set_symbol_center_y" = [872, 894]
 "textless.type_line.min_size" = [18]
 "textless.type_line.plate" = [[43, 842, 658, 60], [40, 864, 664, 60], [43, 864, 658, 60]]
@@ -1796,7 +1810,7 @@ width = [744]
 "back_pt.size" = [30]
 "back_pt.text" = [[598, 878, 86, 26]]
 back_pt_notch = [[684, 870, 26, 40]]
-"collector.box" = [[30, 984, 640, 34], [49, 970, 640, 34]]
+"collector.box" = [[30, 984, 640, 34], [49, 970, 640, 34], [49, 971, 640, 34]]
 "collector.size" = [16, 18]
 corner_radius = [37.2]
 "cost.center_y" = [80]
@@ -1841,10 +1855,10 @@ stamp = [[322, 944, 100, 44]]
 width = [744]
 
 [values."template.toml"]
-"effects.devoid.files.frame" = ["frames/{frame}/frame-devoid.jpg", ""]
-"effects.devoid.files.textbox" = ["frames/colorless/textbox.png", "frames/colorless/textbox-devoid.png"]
+"effects.devoid.files.frame" = ["", "frames/{frame}/frame-devoid.jpg"]
+"effects.devoid.files.textbox" = ["frames/colorless/textbox-devoid.png", "frames/colorless/textbox.png"]
 "effects.devoid.files.title" = ["frames/{frame}/title-devoid.png"]
-"effects.devoid.files.type" = ["frames/colorless/type.png", "frames/colorless/type-devoid.png"]
+"effects.devoid.files.type" = ["frames/colorless/type-devoid.png", "frames/colorless/type.png"]
 "effects.devoid.files.window" = ["frames/colorless/window-devoid.png"]
 "effects.devoid.full_art" = [true]
 "effects.devoid.opacity.frame" = [0.62]

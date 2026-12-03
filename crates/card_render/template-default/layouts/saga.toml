@@ -52,8 +52,9 @@ max_width = 89
 
 [rules]
 panel = [55, 115, 317, 753]
-# Right of the chapter badges.
-text = [96, 120, 272, 743]
+# Right of the chapter badges; the chapters' rows end well above the
+# box's bottom, as printed (History of Benalia: III centred at 690).
+text = [96, 120, 272, 691]
 padding = 4
 size = 32
 min_size = 12
@@ -65,7 +66,7 @@ loyalty_indent = 0
 rows = true
 # The reminder text runs from the box's left, over the badges' column,
 # with room above and below it (History of Benalia: its row 115–307).
-lead_indent = -30
+lead_indent = -34
 lead_pad = 30
 
 [pt]
@@ -74,10 +75,12 @@ text = [589, 930.5, 108, 44]
 size = 40
 
 [collector]
-box = [49, 970, 640, 34]
+box = [49, 971, 640, 34]
 size = 18
 
 [saga]
 badge_x = 62
-badge_size = [52, 58]
-badge_text = 24
+badge_size = [54, 60]
+badge_text = 30
+# I and II's badges 80 px apart, as printed.
+badge_gap = 20

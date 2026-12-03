@@ -343,6 +343,13 @@ pub struct Saga {
     pub badge_x: f32,
     pub badge_size: [f32; 2],
     pub badge_text: f32,
+    /// Between the badges of a chapter with several (`I, II —`).
+    #[serde(default = "badge_gap")]
+    pub badge_gap: f32,
+}
+
+fn badge_gap() -> f32 {
+    4.
 }
 
 /// The adventure's half of the text box: a page with its own title (and
@@ -362,6 +369,10 @@ pub struct Textless {
     pub art: Box2,
     pub type_line: Line,
     pub set_symbol_center_y: f32,
+    /// The empty text box left under the type line, if one is drawn (a
+    /// printed token's strip of see-through box beside its P/T).
+    #[serde(default)]
+    pub panel: Option<Box2>,
 }
 
 fn builtin(rel: &str) -> Layout {
@@ -408,7 +419,11 @@ impl Layout {
         layout.art.window = t.art;
         layout.type_line = t.type_line.clone();
         layout.set_symbol.center_y = t.set_symbol_center_y;
-        // Kept, so the text box layer (`when = "text"`) is left out.
+        if let Some(panel) = t.panel {
+            layout.rules.panel = panel;
+        }
+        // Kept, so the text box layer (`when = "text"`) is left out
+        // unless it has a panel.
         Some(layout)
     }
 }
