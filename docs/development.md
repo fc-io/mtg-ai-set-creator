@@ -370,6 +370,10 @@ made when one of them (or the tree's Issues count) first asks for it:
   colour, its flag and its back face; the heading's Flagged (n) and ✦
   Review flagged; the filter row; a card's right-click menu
   (`cards_view/card_menu.rs`, carried out by `workspace/overview_cards.rs`).
+  The grid (`cards_view/grid.rs`) fits as many cards in a row as fit at
+  85% of their size and shares the row's width out among them (up to
+  130%), so at any width or zoom a row ends at the pane's edge instead of
+  leaving most of a card's width empty.
 - **Issues** (`issues_view/`, `⌘⇧I`): every lint grouped by id
   (`issues_view::groups`: worst severity first, then the biggest groups),
   the errors / warnings / suggestions filter, when they were checked,

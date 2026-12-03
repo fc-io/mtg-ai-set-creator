@@ -44,20 +44,29 @@ pub(super) fn resize_rows(list: &ListState, len: usize) {
 /// filter row.
 pub(super) const FIRST_ROW: usize = 2;
 
-/// How many cards fit across `width`.
+/// How small a card may get so one more fits in a row, and how big it
+/// may grow to fill the row, as parts of [`CARD_WIDTH`].
+const MIN_SCALE: f32 = 0.85;
+const MAX_SCALE: f32 = 1.3;
+
+/// How many cards fit across `width`: as many as fit at [`MIN_SCALE`],
+/// so a row doesn't leave most of a card's width empty at its end.
 fn columns_for(width: Pixels) -> usize {
-    let cell = CARD_WIDTH + CARD_PADDING * 2.;
+    let cell = CARD_WIDTH * MIN_SCALE + CARD_PADDING * 2.;
     let usable = width - SIDE * 2. + GAP;
     ((usable / (cell + GAP)).floor() as usize).max(1)
 }
 
-/// A card's width across `width`: [`CARD_WIDTH`], or less when one card
-/// doesn't fit (a narrow pane), down to a thumbnail.
+/// A card's width in rows of [`columns_for`] across `width`: the row's
+/// width shared out (whole pixels, at most [`MAX_SCALE`]), or less when
+/// one card doesn't fit (a narrow pane), down to a thumbnail.
 fn card_width_for(width: Pixels) -> Pixels {
     if width <= px(0.) {
         return CARD_WIDTH;
     }
-    CARD_WIDTH.min(width - SIDE * 2. - CARD_PADDING * 2.).max(px(48.))
+    let columns = columns_for(width) as f32;
+    let shared = (width - SIDE * 2. + GAP) / columns - GAP - CARD_PADDING * 2.;
+    px(f32::from(shared).floor()).min(CARD_WIDTH * MAX_SCALE).max(px(48.))
 }
 
 impl CardsView {
@@ -252,7 +261,7 @@ impl Render for CardsView {
 
 #[cfg(test)]
 mod tests {
-    use super::{CARD_WIDTH, card_width_for, columns_for, px, resize_rows};
+    use super::{CARD_PADDING, CARD_WIDTH, GAP, SIDE, card_width_for, columns_for, px, resize_rows};
     use gpui_kit::{ListAlignment, ListOffset, ListState};
 
     #[test]
@@ -281,25 +290,39 @@ mod tests {
 
     #[test]
     fn columns_fit_the_width() {
-        // 24 + 184 + 24: one card; each more needs 196.
+        // 24 + 157.6 (176 × 0.85, padded) + 24: one card; each more needs 169.6.
         assert_eq!(columns_for(px(100.)), 1);
-        assert_eq!(columns_for(px(232.)), 1);
-        assert_eq!(columns_for(px(428.)), 2);
-        assert_eq!(columns_for(px(427.)), 1);
+        assert_eq!(columns_for(px(375.)), 1);
+        assert_eq!(columns_for(px(376.)), 2);
         assert_eq!(columns_for(px(1000.)), padded(1000.));
     }
 
     #[test]
+    fn cards_grow_to_fill_the_row_instead_of_leaving_a_gap() {
+        // At 100%: the old fixed 176 left up to 195 px empty at a row's end.
+        for width in (400..2400).step_by(7) {
+            let width = px(width as f32);
+            let (columns, card) = (columns_for(width) as f32, card_width_for(width));
+            assert!(card >= CARD_WIDTH * 0.85 - px(1.) && card <= CARD_WIDTH * 1.3, "{width:?}: {card:?}");
+            let left = width - SIDE * 2. - (card + CARD_PADDING * 2.) * columns - GAP * (columns - 1.);
+            // Only a card grown to its most (one or two in a row) leaves a little.
+            let most = left < px(columns + 1.) || (card == CARD_WIDTH * 1.3 && left < px(20.));
+            assert!(left >= px(0.) && most, "{width:?}: {left:?} left over");
+        }
+    }
+
+    #[test]
     fn one_card_shrinks_to_a_narrow_pane() {
-        assert_eq!(card_width_for(px(1000.)), CARD_WIDTH);
-        assert_eq!(card_width_for(px(232.)), CARD_WIDTH);
+        assert_eq!(card_width_for(px(232.)), px(176.));
         assert_eq!(card_width_for(px(200.)), px(144.));
         assert_eq!(card_width_for(px(60.)), px(48.));
         assert_eq!(card_width_for(px(0.)), CARD_WIDTH);
+        // Alone in a wide-ish pane it grows, but only so far.
+        assert_eq!(card_width_for(px(370.)), CARD_WIDTH * 1.3);
     }
 
     fn padded(width: f32) -> usize {
-        ((width - 48. + 12.) / 196.).floor() as usize
+        ((width - 48. + 12.) / (176. * 0.85 + 8. + 12.)).floor() as usize
     }
 }
 
