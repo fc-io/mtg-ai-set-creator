@@ -8,9 +8,10 @@
 name = "M15 (default)"
 # 2: the layers of cards with more faces (adventure, hint, defense; the
 # text box `when = "text"`, frame and border slices); 3: a leveler's
-# level_band and level_badge layers. A set's template of an older version
-# gets them when it loads (docs/templates.md).
-version = 3
+# level_band and level_badge layers; 4: the M15 P/T box (one colour on a
+# hybrid, no pinline). A set's template of an older version gets them when
+# it loads (docs/templates.md).
+version = 4
 # The size images are drawn for: a whole card at 2× the canonical
 # 744 × 1039 of the layouts. Part images are this scale too.
 size = [1488, 2078]
@@ -62,7 +63,9 @@ vertical_mask = "masks/vertical.png"
 # the pinline is in the image, for two-colour pinlines; `land_tint` how
 # strongly a land's colour shows over the land frame; `trim = true` that a
 # coloured artifact draws the layer from the artifact frame, its colours
-# only in the pinline (unset: the frame and window layers).
+# only in the pinline (unset: the frame and window layers); `one_color =
+# true` that a hybrid card draws it in its last (right) colour alone, as
+# printed hybrids draw their P/T box.
 [[layers]]
 name = "frame"
 file = "frames/{frame}/frame.png"
@@ -155,24 +158,27 @@ box = "level_band"
 when = "leveler"
 land_tint = 0.6
 
-# A leveler's LEVEL badge at the left of each level's band, made as the
-# P/T box is.
+# A leveler's LEVEL badge at the left of each level's band: the P/T box's
+# shape pointed, in its colour.
 [[layers]]
 name = "level_badge"
 file = "frames/{frame}/level-badge.png"
 box = "level_badge"
+margin = [14, 4, 14, 22]
 when = "leveler"
-pinline_mask = "masks/pinline/level-badge.png"
+one_color = true
 land_tint = 0.5
 
+# The P/T box, as printed M15 ones: no pinline, and one colour on a
+# hybrid. The margin holds its drop shadow.
 [[layers]]
 name = "pt"
 file = "frames/{frame}/pt.png"
 box = "pt"
-margin = [2, 2, 2, 6]
-slice = [18, 18, 18, 18]
+margin = [14, 4, 14, 22]
+slice = [26, 12, 26, 34]
 when = "pt"
-pinline_mask = "masks/pinline/pt.png"
+one_color = true
 land_tint = 0.5
 
 [[layers]]

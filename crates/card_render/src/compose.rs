@@ -160,6 +160,8 @@ impl<'a> Ctx<'a> {
     /// `file`'s image in the scheme's looks, blended.
     fn colors(&self, layer: &LayerSpec, file: &str) -> Option<Placed> {
         let looks = &self.scheme.looks;
+        // A hybrid's P/T box: its last colour's.
+        let looks = if layer.one_color { &looks[looks.len().saturating_sub(1)..] } else { looks };
         let images: Vec<Placed> = looks.iter().filter_map(|look| self.look(layer, file, *look)).collect();
         match images.as_slice() {
             [] => None,

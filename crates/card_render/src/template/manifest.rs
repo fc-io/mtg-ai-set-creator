@@ -62,9 +62,9 @@ impl Layouts {
 }
 
 /// The manifest version this app writes: 2 added the layers of cards with
-/// more faces, 3 a leveler's level bands and badges
-/// ([`Manifest::upgrade`]).
-pub const VERSION: u32 = 3;
+/// more faces, 3 a leveler's level bands and badges, 4 the M15 P/T box
+/// (one colour on a hybrid, no pinline) ([`Manifest::upgrade`]).
+pub const VERSION: u32 = 4;
 
 impl Manifest {
     /// Brings a set's manifest written for an older default up to
@@ -75,14 +75,18 @@ impl Manifest {
     /// tokens (`when = "text"`), and the frame and border are nine-sliced
     /// as the default's are, for battles; from version 1 or 2, the
     /// default's `level_band` and `level_badge` layers are added the same
-    /// way.
-    pub fn upgrade(&mut self, default: &Manifest) {
+    /// way; from any older version, the `pt` and `level_badge` layers
+    /// drawn from the default's images (the set has no copy of its own,
+    /// `own` says) take the default's whole: the new images' placing, one
+    /// colour on a hybrid and no pinline.
+    pub fn upgrade(&mut self, default: &Manifest, own: impl Fn(&str) -> bool) {
         if self.version >= VERSION {
             return;
         }
         let added: &[&str] = match self.version {
             ..2 => &["adventure", "hint", "defense", "level_band", "level_badge"],
-            _ => &["level_band", "level_badge"],
+            2 => &["level_band", "level_badge"],
+            _ => &[],
         };
         for &name in added {
             if self.layers.iter().any(|layer| layer.name == name) {
@@ -98,16 +102,25 @@ impl Manifest {
             self.layers.insert(ix, default.layers[at].clone());
         }
         let older = self.version < 2;
-        for layer in self.layers.iter_mut().filter(|_| older) {
+        for layer in self.layers.iter_mut() {
             let Some(theirs) = default.layers.iter().find(|d| d.name == layer.name) else { continue };
             match layer.name.as_str() {
-                "textbox" if layer.when == When::Always => layer.when = theirs.when,
-                "frame" | "border" if layer.slice == [0.; 4] => layer.slice = theirs.slice,
+                "textbox" if older && layer.when == When::Always => layer.when = theirs.when,
+                "frame" | "border" if older && layer.slice == [0.; 4] => layer.slice = theirs.slice,
+                // The old default's P/T box and badge: the new images, so
+                // their placing and colouring too.
+                "pt" | "level_badge" if layer.file == theirs.file && !owns_any(layer, &own) => *layer = theirs.clone(),
                 _ => {}
             }
         }
         self.version = VERSION;
     }
+}
+
+/// Whether a set has its own copy of `layer`'s image for any frame.
+fn owns_any(layer: &LayerSpec, own: &impl Fn(&str) -> bool) -> bool {
+    let Some(file) = layer.file.as_deref() else { return false };
+    card::Frame::ALL.iter().any(|&frame| own(&file.replace("{frame}", crate::template::frame_key(frame))))
 }
 
 /// The images of the marks double-faced cards show by their name, and a
@@ -206,6 +219,10 @@ pub struct LayerSpec {
     /// colours in its pinline. Left out: the `frame` and `window` layers.
     #[serde(default)]
     pub trim: Option<bool>,
+    /// On a hybrid card, drawn in its last (right) colour alone, as
+    /// printed hybrids draw their P/T box.
+    #[serde(default)]
+    pub one_color: bool,
 }
 
 impl LayerSpec {

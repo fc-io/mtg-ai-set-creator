@@ -1,6 +1,6 @@
 //! The colours of the procedural frames the default template was baked
 //! from: one `Look` per frame (the marble, pinline, plates, edges,
-//! parchment and a leveler's band tint).
+//! parchment, the P/T box and a leveler's band tint).
 
 use card::Frame;
 
@@ -17,10 +17,33 @@ pub struct Look {
     pub edge: u32,
     /// The text box's parchment.
     pub panel: u32,
+    /// The P/T box's face (and a leveler's badge): the parchment times
+    /// this, per channel.
+    pub pt: [f32; 3],
     /// A leveler's darkest level band: the text box's colour times this
     /// (each channel over 255), as printed level up cards shade it toward
     /// the frame's colour.
     pub band: u32,
+}
+
+/// The P/T box's face over the text box, measured on printed M15 cards
+/// (the median colour of each, on Scryfall's scans; docs/templates.md,
+/// "The P/T box and level badge"): white, blue and green over 7 to 9
+/// cards each, black and red over 2, gold over 3, artifact over 2 and
+/// land over 2. Colourless (the Eldrazi frame) has no clean sample: it is
+/// neutral at the artifact's lightness.
+fn pt(frame: Frame) -> [f32; 3] {
+    match frame {
+        Frame::White => [0.966, 0.932, 0.893],
+        Frame::Blue => [0.736, 0.848, 0.900],
+        Frame::Black => [0.812, 0.782, 0.784],
+        Frame::Red => [0.969, 0.881, 0.845],
+        Frame::Green => [0.893, 0.909, 0.905],
+        Frame::Multicolor => [0.839, 0.759, 0.527],
+        Frame::Artifact => [0.896, 0.910, 0.922],
+        Frame::Colorless => [0.907, 0.907, 0.907],
+        Frame::Land => [1.015, 0.970, 1.014],
+    }
 }
 
 impl Look {
@@ -50,6 +73,28 @@ impl Look {
             Frame::Colorless => 0xdbdbdb,
             Frame::Land => 0xe0d1bd,
         };
-        Look { stone, pinline, plate, edge, panel, band }
+        Look { stone, pinline, plate, edge, panel, pt: pt(frame), band }
+    }
+
+    /// The P/T box's face colour.
+    pub fn pt_face(&self) -> u32 {
+        times(self.panel, self.pt)
+    }
+}
+
+/// `color` times `k` per channel, clamped.
+pub fn times(color: u32, k: [f32; 3]) -> u32 {
+    let channel = |shift: u32, k: f32| ((((color >> shift) & 0xff) as f32 * k).round().clamp(0., 255.) as u32) << shift;
+    channel(16, k[0]) | channel(8, k[1]) | channel(0, k[2])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn times_scales_each_channel() {
+        assert_eq!(times(0x808080, [0.5, 1., 2.]), 0x4080ff);
+        assert_eq!(Look::of(Frame::Blue).pt_face(), times(0xdfeaf4, [0.736, 0.848, 0.900]));
     }
 }

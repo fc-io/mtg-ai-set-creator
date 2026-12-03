@@ -174,7 +174,8 @@ impl Template {
         }
         match template.merged::<Manifest>(MANIFEST) {
             Ok(Some(mut manifest)) => {
-                manifest.upgrade(&builtin_manifest());
+                let dir = template.dir.clone().expect("a set's template");
+                manifest.upgrade(&builtin_manifest(), |rel| dir.join(rel).is_file());
                 template.manifest = manifest;
             }
             Ok(None) => {}

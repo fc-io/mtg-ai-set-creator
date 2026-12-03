@@ -9,6 +9,7 @@ mod faces;
 mod frame;
 mod gem;
 mod look;
+mod m15box;
 mod symbols;
 mod texture;
 
@@ -209,8 +210,8 @@ fn part(name: &str, look: &Look, pin: Pin, area: Box2) -> anyhow::Result<Pixmap>
         "crown" => frame::crown(&mut canvas, m15, look, pin),
         "title" | "type" => frame::plate(&mut canvas, area, look, pin, width),
         "textbox" => frame::panel(&mut canvas, area, look, pin, width),
-        "pt" => frame::pt_plate(&mut canvas, area, look, pin, width),
-        "level_badge" => frame::level_badge(&mut canvas, area, look, pin, width),
+        "pt" => m15box::pt_box(&mut canvas, area, look),
+        "level_badge" => m15box::level_badge(&mut canvas, area, look),
         "level_band" => frame::level_band(&mut canvas, area, look),
         other => bail!("don't know how to bake the frame part {other:?}"),
     }

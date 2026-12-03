@@ -154,4 +154,31 @@ fn a_version_2_manifest_gets_the_leveler_layers() {
     assert_eq!(names, ["textbox", "level_band", "level_badge", "pt"]);
     assert_eq!(template.manifest.layers[0].when, manifest::When::Always);
     assert_eq!(template.manifest.layers[2].when, manifest::When::Leveler);
+    // Its P/T box draws the default's image: the default's placing, in one
+    // colour on a hybrid.
+    let pt = &template.manifest.layers[3];
+    assert!(pt.one_color);
+    assert_eq!(pt.margin, Template::builtin().manifest.layers.iter().find(|l| l.name == "pt").unwrap().margin);
+}
+
+#[test]
+fn a_version_3_manifest_keeps_its_own_pt_box() {
+    let dir = set_dir();
+    let tdir = dir.path().join(DIR);
+    std::fs::create_dir_all(tdir.join("frames/r")).unwrap();
+    // The old default's P/T layer, with the set's own copy of its image.
+    let old = "version = 3\n[[layers]]\nname = \"pt\"\nfile = \"frames/{frame}/pt.png\"\nbox = \"pt\"\nmargin = [2, 2, 2, 6]\nwhen = \"pt\"\npinline_mask = \"masks/pinline/pt.png\"\n";
+    std::fs::write(tdir.join(MANIFEST), old).unwrap();
+    std::fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("template-default/frames/r/pt.png"),
+        tdir.join("frames/r/pt.png"),
+    )
+    .unwrap();
+    let template = Template::load(Some(tdir));
+    let names: Vec<&str> = template.manifest.layers.iter().map(|l| l.name.as_str()).collect();
+    assert_eq!(names, ["pt"]);
+    let pt = &template.manifest.layers[0];
+    assert_eq!(pt.margin, [2., 2., 2., 6.]);
+    assert_eq!(pt.pinline_mask.as_deref(), Some("masks/pinline/pt.png"));
+    assert!(!pt.one_color);
 }

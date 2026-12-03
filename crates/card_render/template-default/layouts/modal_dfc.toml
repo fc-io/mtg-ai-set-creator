@@ -60,8 +60,8 @@ flavor_gap = 0.7
 loyalty_indent = 70
 
 [pt]
-plate = [572, 928, 130, 58]
-text = [582, 935, 110, 44]
+plate = [582.5, 929, 121, 54]
+text = [589, 934.5, 108, 44]
 size = 35
 
 [collector]
