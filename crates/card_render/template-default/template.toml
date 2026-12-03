@@ -92,20 +92,30 @@ art = true
 name = "window"
 file = "frames/{frame}/window.png"
 box = "art"
-margin = [12, 12, 12, 12]
-slice = [24, 24, 24, 24]
+margin = [10, 10, 10, 10]
+slice = [20, 20, 20, 20]
 when = "bordered"
 pinline_mask = "masks/pinline/window.png"
 trim = true
+
+# Where the crown dips, the border shows down to the title plate's band,
+# as printed: the border's colour above the crown's outline.
+[[layers]]
+name = "crown_border"
+file = "borders/crown-{border}.png"
+box = "title"
+margin = [23, 29, 23, 16]
+slice = [80, 0, 80, 0]
+when = "legendary"
 
 [[layers]]
 name = "crown"
 file = "frames/{frame}/crown.png"
 box = "title"
-margin = [0, 46, 0, 0]
-slice = [60, 0, 60, 0]
+# Over the border above the plate and down its sides, as printed.
+margin = [23, 29, 23, 16]
+slice = [80, 0, 80, 0]
 when = "legendary"
-pinline_mask = "masks/pinline/crown.png"
 land_tint = 0.65
 gold_split = true
 
@@ -113,8 +123,8 @@ gold_split = true
 name = "title"
 file = "frames/{frame}/title.png"
 box = "title"
-margin = [2, 2, 2, 6]
-slice = [28, 14, 28, 14]
+margin = [12, 8, 12, 8]
+slice = [44, 24, 44, 24]
 pinline_mask = "masks/pinline/title.png"
 land_tint = 0.5
 neutral = true
@@ -123,8 +133,8 @@ neutral = true
 name = "type"
 file = "frames/{frame}/type.png"
 box = "type"
-margin = [2, 2, 2, 6]
-slice = [28, 14, 28, 14]
+margin = [12, 8, 12, 8]
+slice = [44, 24, 44, 24]
 pinline_mask = "masks/pinline/type.png"
 land_tint = 0.5
 neutral = true
@@ -133,7 +143,7 @@ neutral = true
 name = "textbox"
 file = "frames/{frame}/textbox.png"
 box = "rules"
-margin = [10, 10, 10, 10]
+margin = [8, 8, 8, 8]
 slice = [16, 16, 16, 16]
 pinline_mask = "masks/pinline/textbox.png"
 land_tint = 0.6

@@ -1,7 +1,8 @@
 # An aftermath card's second half, as read with the card turned
-# counter-clockwise: a narrow card (frame 392 × 688) drawn on its own and turned
-# onto the bottom of the card (aftermath.toml, [halves] second). Boxes
-# are [x, y, width, height] on this 448 × 779 layout.
+# counter-clockwise: a narrow card (frame 377 × 684, measured on Destined
+# // Lead) drawn on its own and turned onto the bottom of the card
+# (aftermath.toml, [halves] second). Its art runs almost to the frame's
+# sides. Boxes are [x, y, width, height] on this 448 × 779 layout.
 
 name = "aftermath_turned"
 width = 448
@@ -9,41 +10,43 @@ height = 779
 corner_radius = 22
 
 # The coloured frame inside the border.
-frame = [28, 28, 392, 688]
-frame_radius = 12
+frame = [28, 30, 377, 684]
+frame_radius = 10
+frame_corners = [10, 10, 30, 30]
+layer_files = { border = "borders/aftermath_turned/{border}.png" }
 
 [title]
-plate = [36, 40, 376, 54]
-text = [52, 45, 344, 44]
+plate = [33, 55, 367, 57]
+text = [48, 61, 330, 46]
 size = 32
 min_size = 18
 
 [cost]
-right = 404
-center_y = 67
-diameter = 30
+right = 393
+center_y = 84
+diameter = 31
 gap = 2
 shadow = [-1, 3]
 
 [art]
-window = [46, 98, 356, 230]
-borderless = [0, 0, 448, 330]
+window = [36, 118, 361, 218]
+borderless = [0, 0, 448, 340]
 
 [type_line]
-plate = [36, 330, 376, 50]
-text = [52, 334, 330, 42]
-size = 27
+plate = [33, 341, 367, 56]
+text = [46, 346, 330, 46]
+size = 28
 min_size = 14
 
 [set_symbol]
-right = 402
-center_y = 355
+right = 390
+center_y = 369
 height = 32
 max_width = 56
 
 [rules]
-panel = [46, 384, 356, 326]
-text = [52, 388, 344, 318]
+panel = [36, 409, 361, 281]
+text = [42, 413, 349, 273]
 padding = 6
 size = 32
 min_size = 12
@@ -53,8 +56,8 @@ flavor_gap = 0.6
 loyalty_indent = 60
 
 [pt]
-plate = [312, 656, 96, 50]
-text = [318, 660, 84, 42]
+plate = [300, 660, 96, 48]
+text = [306, 664, 84, 40]
 size = 30
 
 [collector]

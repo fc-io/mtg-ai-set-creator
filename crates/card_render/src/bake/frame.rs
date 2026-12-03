@@ -11,7 +11,7 @@ use resvg::tiny_skia::{Color, Paint, Path, PathBuilder, Stroke};
 use super::look::Look;
 use super::outline::frame_outline;
 use super::texture;
-use crate::canvas::{Canvas, gradient, gradient_alpha, mix, rgb, rgba, rounded, solid, vertical};
+use crate::canvas::{Canvas, gradient, gradient_alpha, rgb, rgba, rounded, solid, vertical};
 use crate::layout::{Box2, Layout};
 use crate::render::card_outline;
 
@@ -68,94 +68,101 @@ fn body_edge(canvas: &mut Canvas, hole: &Path) {
     canvas.stroke(hole, rgba(0x000000, 0.6), 2.);
 }
 
-/// A sunken bevel `w` wide round `b`, as if `b` were set into the frame:
-/// shadowed above and to the left, lit below and to the right.
-pub fn inset_bevel(canvas: &mut Canvas, b: Box2, w: f32, depth: f32) {
-    let (x0, y0, x1, y1) = (b.x, b.y, b.right(), b.bottom());
-    let band = |points: [(f32, f32); 4]| {
-        let mut p = PathBuilder::new();
-        p.move_to(points[0].0, points[0].1);
-        for (x, y) in &points[1..] {
-            p.line_to(*x, *y);
+/// A box with ends rounded as half ellipses `rx` wide (the full height
+/// tall), as printed plates are.
+fn lens(b: Box2, rx: f32) -> Path {
+    let rx = rx.min(b.w / 2.).max(0.);
+    let (x0, y0, x1, y1, cy, ry) = (b.x, b.y, b.right(), b.bottom(), b.center_y(), b.h / 2.);
+    let (kx, ky) = (rx * 0.552_284_8, ry * 0.552_284_8);
+    let mut p = PathBuilder::new();
+    p.move_to(x0 + rx, y0);
+    p.line_to(x1 - rx, y0);
+    p.cubic_to(x1 - rx + kx, y0, x1, cy - ky, x1, cy);
+    p.cubic_to(x1, cy + ky, x1 - rx + kx, y1, x1 - rx, y1);
+    p.line_to(x0 + rx, y1);
+    p.cubic_to(x0 + rx - kx, y1, x0, cy + ky, x0, cy);
+    p.cubic_to(x0, cy - ky, x0 + rx - kx, y0, x0 + rx, y0);
+    p.close();
+    p.finish().expect("a lens is a path")
+}
+
+/// The region between two boxes (`outer` round `inner`), for rings.
+fn ring(outer: Box2, inner: Box2) -> Path {
+    let mut p = PathBuilder::new();
+    for (b, clockwise) in [(outer, true), (inner, false)] {
+        let (x0, y0, x1, y1) = (b.x, b.y, b.right(), b.bottom());
+        p.move_to(x0, y0);
+        if clockwise {
+            p.line_to(x1, y0);
+            p.line_to(x1, y1);
+            p.line_to(x0, y1);
+        } else {
+            p.line_to(x0, y1);
+            p.line_to(x1, y1);
+            p.line_to(x1, y0);
         }
         p.close();
-        p.finish().expect("a bevel band is a path")
-    };
-    let top = band([(x0 - w, y0 - w), (x1 + w, y0 - w), (x1, y0), (x0, y0)]);
-    let left = band([(x0 - w, y0 - w), (x0, y0), (x0, y1), (x0 - w, y1 + w)]);
-    let bottom = band([(x0 - w, y1 + w), (x0, y1), (x1, y1), (x1 + w, y1 + w)]);
-    let right = band([(x1 + w, y0 - w), (x1 + w, y1 + w), (x1, y1), (x1, y0)]);
-    canvas.fill(&top, &solid(rgba(0x000000, 0.5 * depth)));
-    canvas.fill(&left, &solid(rgba(0x000000, 0.35 * depth)));
-    canvas.fill(&bottom, &solid(rgba(0xffffff, 0.45 * depth)));
-    canvas.fill(&right, &solid(rgba(0xffffff, 0.3 * depth)));
+    }
+    p.finish().expect("a ring is a path")
 }
 
-/// A pinline ring just outside the bevel round `b`, with a dark line on
-/// its outer side.
-fn pin_ring(canvas: &mut Canvas, b: Box2, bevel: f32, pin: Pin, width: f32) {
-    let ring = b.inset(-(bevel + 1.6));
-    stroke(canvas, &rounded(ring, 0.), &pin.paint(width), 3.2);
-    canvas.stroke(&rounded(ring.inset(-2.2), 0.), rgba(0x000000, 0.45), 1.2);
+/// How far the coloured band reaches round a plate, the art and the text
+/// box, and the dark line on its outer side, as printed (6 px and 1.5).
+const BAND: f32 = 6.;
+const BAND_EDGE: f32 = 1.5;
+
+/// The art window's edge, as printed: a 2 px near-black line round the
+/// art, the coloured band round that, and a dark line on its outer side.
+pub fn art_edge(canvas: &mut Canvas, window: Box2, pin: Pin, _width: f32) {
+    let line = window.inset(-2.);
+    let band = line.inset(-BAND);
+    canvas.fill(&ring(band.inset(-BAND_EDGE), band), &solid(rgba(0x000000, 0.7)));
+    canvas.fill(&ring(band, line), &pin.paint(0.));
+    canvas.fill(&ring(line, window), &solid(rgb(0x0b0a09)));
 }
 
-/// The art window's edge: the pinline, a sunken bevel, a thin dark line
-/// round the art and a soft shadow cast on the art's top.
-pub fn art_edge(canvas: &mut Canvas, window: Box2, pin: Pin, width: f32) {
-    pin_ring(canvas, window, 4., pin, width);
-    inset_bevel(canvas, window, 4., 1.);
-    canvas.fill(
-        &rounded(Box2 { h: 10., ..window }, 0.),
-        &gradient_alpha((0., window.y), (0., window.y + 10.), &[(0., 0x000000, 0.45), (1., 0x000000, 0.)]),
-    );
-    canvas.stroke(&rounded(window.inset(-0.75), 0.), rgba(0x0a0908, 0.95), 1.5);
-}
-
-/// A bevelled plate: the title and type bars, ends gently rounded, in
-/// `look`'s plate colours with the marble's grain, edged by the pinline.
-pub fn plate(canvas: &mut Canvas, b: Box2, look: &Look, pin: Pin, width: f32) {
-    let radius = b.h * 0.32;
-    let path = rounded(b, radius);
-    // A soft shadow under the plate.
-    canvas.fill(&rounded(Box2 { y: b.y + 3., ..b }, radius), &solid(rgba(0x000000, 0.35)));
-    // Flat and finely grained, as printed plates are.
+/// A title or type plate, as printed: flat and finely grained in
+/// `look`'s plate colour, its ends rounded, a light rim along its top and
+/// a dark one along its bottom, a near-black line round it, and the
+/// coloured band round that.
+pub fn plate(canvas: &mut Canvas, b: Box2, look: &Look, pin: Pin, _width: f32) {
+    let band = Box2 { x: b.x - 9., y: b.y - (BAND - 1.), w: b.w + 18., h: b.h + 2. * (BAND - 1.) };
+    canvas.fill(&lens(band.inset(-BAND_EDGE), 18.), &solid(rgba(0x000000, 0.7)));
+    canvas.fill(&lens(band, 17.), &pin.paint(0.));
+    canvas.fill(&lens(b, 9.), &solid(rgb(look.edge)));
+    let inner = b.inset(1.8);
+    let path = lens(inner, 8.);
     let grain = texture::grained(look.plate.0, 0.04, 0.35);
     canvas.fill(&path, &texture::card_paint(&grain, 1.));
-    canvas.stroke(&rounded(b.inset(4.5), radius - 4.5), rgba(0xffffff, 0.5), 1.5);
-    stroke(canvas, &rounded(b.inset(1.8), radius - 1.8), &pin.paint(width), 3.);
-    canvas.stroke(&rounded(b.inset(3.6), radius - 3.6), rgba(look.edge, 0.35), 0.8);
-    canvas.stroke(&path, rgb(look.edge), 1.6);
+    // The bevel: lit along the top, shaded along the bottom and the ends.
+    canvas.stroke(&lens(inner.inset(1.5), 6.5), rgba(0x000000, 0.12), 3.);
+    let lit = gradient_alpha(
+        (0., inner.y),
+        (0., inner.bottom()),
+        &[(0., 0xffffff, 0.55), (0.1, 0xffffff, 0.3), (0.2, 0xffffff, 0.), (0.86, 0x000000, 0.), (1., 0x000000, 0.5)],
+    );
+    stroke(canvas, &lens(inner.inset(1.5), 6.5), &lit, 3.);
 }
 
-/// The text box: parchment in `look`'s panel colour, sunk into the frame
-/// with a bevel, a thin dark edge and the pinline round it.
-pub fn panel(canvas: &mut Canvas, b: Box2, look: &Look, pin: Pin, width: f32) {
-    pin_ring(canvas, b, 3., pin, width);
-    inset_bevel(canvas, b, 3., 0.9);
+/// The text box, as printed: flat, finely grained parchment in `look`'s
+/// panel colour with a thin dark line round it, the coloured band round
+/// that and a dark line on its outer side.
+pub fn panel(canvas: &mut Canvas, b: Box2, look: &Look, pin: Pin, _width: f32) {
+    let band = b.inset(-BAND);
+    canvas.fill(&ring(band.inset(-BAND_EDGE), band), &solid(rgba(0x000000, 0.7)));
+    canvas.fill(&ring(band, b), &pin.paint(0.));
     let path = rounded(b, 0.);
     let grain = texture::grained(look.panel, 0.017, 0.12);
     canvas.fill(&path, &texture::card_paint(&grain, 1.));
-    canvas.stroke(&rounded(b.inset(2.5), 0.), rgba(0x000000, 0.07), 2.);
-    canvas.stroke(&rounded(b.inset(0.75), 0.), rgba(0x0a0908, 0.8), 1.5);
-}
-
-/// The text box's parchment `t` of the way down it: flat, as printed.
-fn panel_at(look: &Look, _t: f32) -> u32 {
-    look.panel
+    canvas.stroke(&rounded(b.inset(0.6), 0.), rgba(0x000000, 0.35), 1.2);
 }
 
 /// A leveler's level band: see-through over the text box, so that on a
-/// two-level card (`bands`, the leveler layout's) the last band is the
-/// first band's parchment times `look.band`, as printed bands measure
-/// against the first. The text box is darker lower down by itself, so
-/// the shading is made against the parchment where the last band is.
-pub fn level_band(canvas: &mut Canvas, b: Box2, look: &Look, bands: [f32; 3]) {
-    let total: f32 = bands.iter().sum();
-    let (first, last) = (bands[0] / 2. / total, 1. - bands[2] / 2. / total);
-    let (top, under) = (panel_at(look, first), panel_at(look, last));
-    let channel = |shift: u32, k: f32| ((top >> shift) & 0xff) as f32 * k / ((under >> shift) & 0xff).max(1) as f32;
-    let k = [channel(16, look.band[0]), channel(8, look.band[1]), channel(0, look.band[2])];
-    canvas.fill(&rounded(b, 0.), &solid(see_through(under, k)));
+/// two-level card the last band is the parchment times `look.band`, as
+/// printed bands measure against the first. (The parchment is flat, as
+/// printed, so `_bands`, the leveler layout's, don't change it.)
+pub fn level_band(canvas: &mut Canvas, b: Box2, look: &Look, _bands: [f32; 3]) {
+    canvas.fill(&rounded(b, 0.), &solid(see_through(look.panel, look.band)));
 }
 
 /// What a leveler's level band does to the P/T boxes and badges on it:
@@ -225,48 +232,104 @@ pub fn loyalty_badge(canvas: &mut Canvas, cx: f32, cy: f32, size: [f32; 2], cost
     Box2 { x: x0, y: y0, w, h }
 }
 
-/// The legendary crown: a band over the title plate, reaching up into
-/// the border, with a raised arch in the middle.
-pub fn crown(canvas: &mut Canvas, layout: &Layout, look: &Look, pin: Pin) {
-    let plate = layout.title.plate;
-    let (x0, x1) = (plate.x + 6., plate.right() - 6.);
-    let cx = (x0 + x1) / 2.;
-    let (base, top, peak) = (plate.y + 16., plate.y - 26., plate.y - 42.);
-    let outline = |inset: f32| {
-        let (x0, x1, top, peak) = (x0 + inset, x1 - inset, top + inset, peak + inset);
-        let mut p = PathBuilder::new();
-        p.move_to(x0, base);
-        p.line_to(x0, top + 14.);
-        p.quad_to(x0, top, x0 + 16., top);
-        p.line_to(cx - 190., top);
-        p.cubic_to(cx - 150., top, cx - 140., peak, cx - 90., peak);
-        p.line_to(cx + 90., peak);
-        p.cubic_to(cx + 140., peak, cx + 150., top, cx + 190., top);
-        p.line_to(x1 - 16., top);
-        p.quad_to(x1, top, x1, top + 14.);
-        p.line_to(x1, base);
-        p.close();
-        p.finish().expect("the crown is a path")
+/// The printed legendary crown's outline, left half, on a 744-wide card
+/// whose title plate is 43–701 across and 49–110 down: its scalloped
+/// top (traced on Scryfall's scans of Niv-Mizzet, Parun; Squee, Dubious
+/// Monarch; Bruna, the Fading Light), then down its lobed left side.
+const CROWN_TOP: [(f32, f32); 30] = [
+    (40., 32.),
+    (44., 30.),
+    (48., 33.),
+    (56., 37.),
+    (64., 40.),
+    (74., 43.),
+    (90., 45.),
+    (118., 45.),
+    (120., 41.),
+    (124., 36.),
+    (128., 32.),
+    (132., 29.),
+    (136., 26.),
+    (140., 28.),
+    (150., 33.),
+    (160., 37.),
+    (170., 40.),
+    (180., 42.),
+    (192., 44.),
+    (202., 45.),
+    (224., 45.),
+    (236., 43.),
+    (260., 39.),
+    (280., 34.),
+    (298., 28.),
+    (302., 31.),
+    (307., 35.),
+    (316., 31.),
+    (340., 24.),
+    (360., 21.),
+];
+const CROWN_SIDE: [(f32, f32); 13] = [
+    (33., 41.),
+    (29., 47.),
+    (26., 53.),
+    (23., 62.),
+    (23., 68.),
+    (25., 74.),
+    (29., 83.),
+    (23., 89.),
+    (21., 93.),
+    (23., 101.),
+    (27., 113.),
+    (31., 119.),
+    (35., 125.),
+];
+
+/// The crown's outline for a title plate at `plate`.
+fn crown_outline(plate: Box2) -> Path {
+    // The traced crown's plate is 43–701; the shape is placed on ours.
+    let (left, right, top) = (plate.x - 43., plate.right() + 43., plate.y - 49.);
+    let mid = (plate.x + plate.right()) / 2.;
+    let at = |(x, y): (f32, f32), mirror: bool| {
+        let x = left + x;
+        if mirror { (2. * mid - x, y + top) } else { (x, y + top) }
     };
-    let path = outline(0.);
-    canvas.fill(&outline(-2.), &solid(rgba(0x000000, 0.5)));
+    let mut p = PathBuilder::new();
+    let (x, y) = at(CROWN_SIDE[CROWN_SIDE.len() - 1], false);
+    p.move_to(x, y);
+    let points = CROWN_SIDE
+        .iter()
+        .rev()
+        .map(|&pt| at(pt, false))
+        .chain(CROWN_TOP.iter().map(|&pt| at(pt, false)))
+        .chain(CROWN_TOP.iter().rev().map(|&pt| at(pt, true)))
+        .chain(CROWN_SIDE.iter().map(|&pt| at(pt, true)));
+    for (x, y) in points {
+        p.line_to(x, y);
+    }
+    // Under the plate (and its band): closed along its middle.
+    p.line_to(right - 50., plate.y + 40.);
+    p.line_to(left + 50., plate.y + 40.);
+    p.close();
+    p.finish().expect("the crown is a path")
+}
+
+/// The border's colour above the crown's outline, down to the title
+/// plate's band: where the crown dips, the border shows.
+pub fn crown_border(canvas: &mut Canvas, layout: &Layout, border: Border) {
+    self::border(canvas, layout, border);
+    let clear = Paint { blend_mode: resvg::tiny_skia::BlendMode::Clear, ..Paint::default() };
+    let plate = layout.title.plate;
+    canvas.fill(&crown_outline(plate), &clear);
+    let below = Box2 { x: 0., y: plate.y - 4., w: layout.width as f32, h: layout.height as f32 };
+    canvas.fill(&rounded(below, 0.), &clear);
+}
+
+/// The legendary crown, as printed: the frame's stone in a scalloped band
+/// over the title plate, reaching up into the border and down its sides,
+/// with a dark outline. Drawn for a plate at `layout.title.plate`.
+pub fn crown(canvas: &mut Canvas, layout: &Layout, look: &Look, _pin: Pin) {
+    let path = crown_outline(layout.title.plate);
     let stone = texture::stone(look);
     canvas.fill(&path, &texture::card_paint(&stone, 1.));
-    let sheen = vertical(peak, base, &[(0., mix(look.plate.0, 0xffffff, 0.3)), (1., look.plate.1)]);
-    canvas.fill(&path, &sheen.with_opacity(0.45));
-    canvas.stroke(&outline(5.), rgba(0x000000, 0.35), 1.5);
-    canvas.stroke(&outline(6.5), rgba(0xffffff, 0.35), 1.);
-    stroke(canvas, &outline(2.), &pin.paint(layout.width as f32), 2.5);
-    canvas.stroke(&path, rgb(look.edge), 2.);
-}
-
-trait WithOpacity {
-    fn with_opacity(self, opacity: f32) -> Self;
-}
-
-impl WithOpacity for Paint<'static> {
-    fn with_opacity(mut self, opacity: f32) -> Self {
-        self.shader.apply_opacity(opacity);
-        self
-    }
+    canvas.stroke(&path, rgba(0x000000, 0.85), 1.6);
 }

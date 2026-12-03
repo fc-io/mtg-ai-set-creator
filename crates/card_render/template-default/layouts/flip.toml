@@ -12,11 +12,11 @@ height = 1039
 corner_radius = 37.2
 
 # The coloured frame inside the border.
-frame = [28, 28, 688, 948]
+frame = [30, 30, 684, 946]
 frame_radius = 12
 
 [title]
-plate = [40, 40, 664, 58]
+plate = [43, 40, 658, 58]
 text = [62, 45, 620, 48]
 size = 34
 min_size = 20
@@ -29,12 +29,12 @@ gap = 2
 shadow = [-1, 3]
 
 [art]
-window = [56, 312, 632, 380]
+window = [55, 312, 634, 380]
 # Borderless cards: the art runs to the card's sides and under the plates.
 borderless = [0, 0, 744, 1039]
 
 [type_line]
-plate = [40, 254, 664, 52]
+plate = [43, 254, 658, 52]
 text = [62, 258, 500, 44]
 size = 29
 min_size = 16
@@ -47,7 +47,7 @@ height = 36
 max_width = 70
 
 [rules]
-panel = [56, 102, 632, 148]
+panel = [55, 102, 634, 148]
 text = [64, 106, 616, 140]
 padding = 6
 size = 32

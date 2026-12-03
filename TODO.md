@@ -15,9 +15,12 @@ note what's left of it.
   is a light plate; the frames' colours and textures are print's
   (measured), two-colour gold cards' text boxes split, hybrids' plates
   neutral, lands keep the land frame with plates and text box in their
-  colour, basic lands show the emblem. Left: the frame's bottom and
-  crown, text and info line, double-faced faces, saga, class,
-  adventure, tokens, nyx/snow/devoid, the template migration for sets'
+  colour, basic lands show the emblem; the frame's bottom curves in to
+  the text box, plates and boxes have print's dark lines and bands, the
+  crown is print's (over the border); aftermath halves have print's
+  proportions. Left: text and info line, double-faced faces, saga,
+  class and adventure (and saga's and class's frame shape), tokens and
+  planeswalkers, nyx/snow/devoid, the template migration for sets'
   copies.
 
 - The agent sees cards' earlier versions: built (`docs/agent.md`,

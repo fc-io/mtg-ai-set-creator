@@ -92,6 +92,12 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
                 let cyan = crop(&part(&layer.name, &look, Pin(0x00ffff), area)?, rect);
                 out.mask(mask, &difference(&red, &cyan))?;
             }
+        } else if layer.name == "crown_border" {
+            for border in [Border::Black, Border::White, Border::Silver] {
+                let mut canvas = Canvas::new(744, 1039, S);
+                frame::crown_border(&mut canvas, m15, border);
+                out.png(&file.replace("{border}", border_key(border)), &crop(&canvas.pix, rect))?;
+            }
         } else if file.contains("{border}") {
             borders(&mut out, file, m15)?;
         } else if layer.name == "adventure" {

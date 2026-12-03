@@ -244,11 +244,12 @@ uses the default's.
 | name | file | box | when | what it is |
 |---|---|---|---|---|
 | frame | `frames/{frame}/frame.png` | whole card | always | the marble body (nine-sliced on a battle) |
-| border | `borders/{border}.png` | whole card | bordered | the border, with the frame's inner bevel |
+| border | `borders/{border}.png` | whole card | bordered | the border, the frame's outline cut out of it (the layout's `frame_corners` and `frame_tab`) |
 | art | (the card's art) | `art` | always | cover-fitted into the art window |
-| window | `frames/{frame}/window.png` | `art` | bordered | the art window's sunken edge and pinline |
-| crown | `frames/{frame}/crown.png` | `title` | legendary | the legendary crown |
-| title | `frames/{frame}/title.png` | `title` | always | the title plate |
+| window | `frames/{frame}/window.png` | `art` | bordered | the art window's edge: a near-black line round the art and the coloured band round that |
+| crown_border | `borders/crown-{border}.png` | `title` | legendary | the border above the crown's outline, where the crown dips to the plate |
+| crown | `frames/{frame}/crown.png` | `title` | legendary | the legendary crown: the frame's stone in a scalloped band over the border above the title plate and down its sides, as printed |
+| title | `frames/{frame}/title.png` | `title` | always | the title plate: flat, its ends rounded, lit along the top and shaded along the bottom, a near-black line and the coloured band round it |
 | type | `frames/{frame}/type.png` | `type` | always | the type line plate |
 | textbox | `frames/{frame}/textbox.png` | `rules` | text | the rules text box |
 | adventure | `faces/adventure.png` | `adventure` | adventure | an adventure's page |
@@ -755,6 +756,12 @@ the text box. Gold's band, plates and text box are a three-colour
 card's (Korvold), the land's a colourless land's (Reliquary Tower);
 lands in a colour are measured on the Dominaria United basics and dual
 lands, hybrids' neutral plates on Fireborn Knight and Kitchen Finks.
+
+The shapes are measured the same way: the frame starts 30 px in, its
+bottom corners curve in (58 px) to the text box, which stands on the
+border with its band; every plate, the art and the text box have a 2 px
+near-black line and a 6 px band of the colour round them; the crown is
+traced from three printed legends.
 
 The frame body is a procedural marble (mottling and veins, our own)
 graded through its three colours, so it is as dark, light and contrasty
