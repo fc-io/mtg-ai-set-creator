@@ -355,6 +355,13 @@ font = "fonts/Spectral-Bold.ttf"
 weight = 700
 color = "#111010"
 
+# A token's name, in small caps, as printed.
+[text.title_sc]
+font = "fonts/SpectralSC-Bold.ttf"
+weight = 700
+color = "#111010"
+on_dark = "#f6f2ec"
+
 [text.type]
 font = "fonts/Spectral-Bold.ttf"
 weight = 700

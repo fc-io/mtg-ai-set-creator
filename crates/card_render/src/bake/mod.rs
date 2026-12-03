@@ -97,10 +97,31 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
 
     // The layouts' own borders (a battle's, a split card's half's): their
     // frames cut out.
-    for name in crate::template::OTHER_LAYOUTS {
+    // Their own images of other layers (a token's and a planeswalker's
+    // see-through text box), in every frame's look.
+    for name in crate::template::OTHER_LAYOUTS.iter().chain(&["planeswalker"]) {
         let layout = crate::layout::builtin_layout(name).with_context(|| format!("no {name} layout"))?;
-        if let Some(file) = layout.layer_files.get("border") {
-            borders(&mut out, file, &layout)?;
+        for (layer_name, file) in &layout.layer_files {
+            if layer_name == "border" {
+                borders(&mut out, file, &layout)?;
+                continue;
+            }
+            let Some(layer) = manifest.layers.iter().find(|layer| &layer.name == layer_name) else { continue };
+            if !file.contains("{frame}") {
+                continue;
+            }
+            let area = layout.named_box(layer.area.as_deref().unwrap_or("card")).context("the layer's box")?;
+            let m = layer.margin;
+            let rect = Box2 { x: area.x - m[0], y: area.y - m[1], w: area.w + m[0] + m[2], h: area.h + m[1] + m[3] };
+            let part_name = if file.contains("-glass") { format!("{layer_name}_glass") } else { layer_name.clone() };
+            for (key, mut look) in looks(layer) {
+                // A black token's name plate is dark, as printed.
+                if file.contains("-token") && key == "b" {
+                    look.plate = (0x2e2c2b, 0x2e2c2b);
+                }
+                let pix = part(&part_name, &look, Pin(look.pinline), area)?;
+                out.png(&file.replace("{frame}", key), &crop(&pix, rect))?;
+            }
         }
     }
 
@@ -284,6 +305,7 @@ fn part(name: &str, look: &Look, pin: Pin, area: Box2) -> anyhow::Result<Pixmap>
         "crown" => frame::crown(&mut canvas, m15, look, pin),
         "title" | "type" => frame::plate(&mut canvas, area, look, pin, width),
         "textbox" => frame::panel(&mut canvas, area, look, pin, width),
+        "textbox_glass" => frame::glass_panel(&mut canvas, area, look, pin),
         "pt" => m15box::pt_box(&mut canvas, area, look),
         "level_badge" => m15box::level_badge(&mut canvas, area, look),
         "level_band" => {

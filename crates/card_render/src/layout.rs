@@ -232,6 +232,9 @@ pub struct Line {
     /// Centred in `text`, not from its left (a token's name).
     #[serde(default)]
     pub center: bool,
+    /// In the `title_sc` text style's small caps (a token's name).
+    #[serde(default)]
+    pub small_caps: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -279,6 +282,9 @@ pub struct Rules {
     /// shaded in turn), instead of the text centred as a block.
     #[serde(default)]
     pub rows: bool,
+    /// Each line centred (a token's text, as printed).
+    #[serde(default)]
+    pub center: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -481,7 +487,8 @@ mod tests {
     fn planeswalkers_get_their_own_layout() {
         let pw = Layout::planeswalker();
         assert!(pw.loyalty.is_some() && pw.rules.rows);
-        assert!(pw.art.window.bottom() <= pw.type_line.plate.y);
+        // The art runs down behind the see-through ability box.
+        assert!(pw.art.window.bottom() >= pw.rules.panel.bottom() - 20.);
         assert!(pw.type_line.plate.bottom() <= pw.rules.panel.y);
         assert!(pw.rules.panel.h > Layout::m15().rules.panel.h + 50.);
         assert_eq!(pw.named_box("shield"), Some(pw.loyalty.as_ref().unwrap().shield));

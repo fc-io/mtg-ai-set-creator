@@ -42,10 +42,12 @@ pub enum Face {
     Legal,
     /// A modal double-faced card's hint banner's mana ability.
     Hint,
+    /// A token's name, in small caps.
+    TitleSc,
 }
 
 impl Face {
-    const ALL: [Face; 12] = [
+    const ALL: [Face; 13] = [
         Face::Title,
         Face::Type,
         Face::Pt,
@@ -58,6 +60,7 @@ impl Face {
         Face::BackPt,
         Face::Legal,
         Face::Hint,
+        Face::TitleSc,
     ];
 
     pub fn style(self, template: &Template) -> &TextStyle {
@@ -75,6 +78,7 @@ impl Face {
             Face::BackPt => &text.back_pt,
             Face::Legal => &text.legal,
             Face::Hint => &text.hint,
+            Face::TitleSc => &text.title_sc,
         }
     }
 }
@@ -102,6 +106,8 @@ pub struct Fonts {
     faces: HashMap<Face, FontRef>,
     /// The template `faces` is for.
     template: Option<blake3::Hash>,
+    /// Shape lines centred (a token's rules text) while set.
+    center: bool,
 }
 
 /// Font systems not in use. Each render takes one for itself
@@ -123,6 +129,7 @@ fn new_fonts() -> Fonts {
         loaded: HashMap::new(),
         faces: HashMap::new(),
         template: None,
+        center: false,
     };
     fonts.use_template(&Template::builtin());
     fonts
@@ -456,6 +463,11 @@ impl Fonts {
             .collect();
         let default = self.attrs(face);
         buffer.set_rich_text(rich, &default, Shaping::Advanced, None);
+        if self.center {
+            for line in buffer.lines.iter_mut() {
+                line.set_align(Some(cosmic_text::Align::Center));
+            }
+        }
         buffer.shape_until_scroll(&mut self.system, false);
         Shaped { buffer, size, symbols, symbol_scale }
     }
@@ -632,7 +644,9 @@ impl Fonts {
                 y += gap;
             }
             let indent = if para.loyalty.is_some() { spec.loyalty_indent } else { 0. };
+            self.center = spec.center;
             let text = self.shape(&para.spans, face, size, line_height, Some(area.w - indent));
+            self.center = false;
             let h = text.height();
             shaped.push((text, para.loyalty.clone(), indent, y));
             y += h;

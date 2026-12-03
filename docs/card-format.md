@@ -247,7 +247,7 @@ toughness = "2"
 | `layout` | Faces | Drawn as |
 | --- | --- | --- |
 | `normal` | 1 | The M15 frame (planeswalkers get theirs). |
-| `token` | 1 | A token frame: the name centred over a tall art window; with no rules text the art runs down to the type line. Picked by a type line with "Token" (`Token Creature — Soldier`). |
+| `token` | 1 | A token as printed: the art fills the frame inside the border, the name in small caps centred on a full-width plate (dark on black tokens), its rules centred on a see-through text box over the art; with no rules text the type line sits at the bottom. Picked by a type line with "Token" (`Token Creature — Soldier`). |
 | `saga` | 1 | Chapter rows down the left (`I — …`, `II, III — …` lines get a light hexagon badge with the numeral, on a ribbon down the frame's edge, the chapters ruled apart), the art on the right half. Picked by the Saga subtype. |
 | `adventure` | 2 | The creature, with the adventure (the second face: name, cost, type line, text) on a book page on the left of the text box, its name and type line in white on bars in the frame's darker colour, as printed. One art, the creature's. |
 | `transform` | 2 | Two sides, as printed since March of the Machine: the front with a circled triangle by the name and the back's P/T at the right of its text box, the back (a second image) with the triangle pointing down at the right of its title. A costless back takes the front's colour unless it sets `color` or is a land, and shows a colour indicator by its type line. |

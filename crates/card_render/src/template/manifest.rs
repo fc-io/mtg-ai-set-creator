@@ -361,6 +361,7 @@ pub struct TextStyles {
     pub back_pt: TextStyle,
     pub legal: TextStyle,
     pub hint: TextStyle,
+    pub title_sc: TextStyle,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -371,6 +372,9 @@ pub struct TextStyle {
     pub color: Rgba,
     #[serde(default)]
     pub on_light: Option<Rgba>,
+    /// The colour on a dark plate (a black token's name).
+    #[serde(default)]
+    pub on_dark: Option<Rgba>,
     #[serde(default)]
     pub shadow: Option<Shadow>,
     /// Extra space after each letter, in ems; negative sets it tighter

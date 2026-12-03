@@ -155,7 +155,9 @@ impl Draw<'_> {
         let style = face.style(self.template);
         let color = if light { style.on_light.unwrap_or(style.color) } else { style.color };
         let color = match face {
-            Face::Title | Face::Type | Face::Pt if self.night => self.template.manifest.faces.night.text,
+            Face::Title | Face::TitleSc | Face::Type | Face::Pt if self.night => {
+                self.template.manifest.faces.night.text
+            }
             _ => color,
         };
         if let Some(shadow) = style.shadow {
@@ -296,9 +298,18 @@ impl Draw<'_> {
         }
         let room = if costs.is_empty() { text.w } else { spec.right - cost_w - 12. - text.x };
         let name = crate::text::typographic(&card.name);
-        let shaped = self.fonts.fit_line(&name, Face::Title, title.size, title.min_size, room);
+        let face = if title.small_caps { Face::TitleSc } else { Face::Title };
+        let shaped = self.fonts.fit_line(&name, face, title.size, title.min_size, room);
         let x = if title.center { text.x + (room - shaped.width()).max(0.) / 2. } else { text.x };
-        self.line(Face::Title, &shaped, x, text);
+        // A black token's name is light on its dark plate, as printed.
+        let on_dark = face.style(self.template).on_dark.filter(|_| title.small_caps && card.frame() == Frame::Black);
+        match on_dark {
+            Some(color) if !self.night => {
+                let baseline = text.center_y() + self.fonts.cap_height(face) * shaped.size / 2.;
+                self.fonts.draw(self.canvas, &shaped, x, baseline - shaped.baseline(), color.rgb, color.alpha);
+            }
+            _ => self.line(face, &shaped, x, text),
+        }
     }
 
     /// The set symbol at the right, then the type line.

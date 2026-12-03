@@ -157,6 +157,18 @@ pub fn panel(canvas: &mut Canvas, b: Box2, look: &Look, pin: Pin, _width: f32) {
     canvas.stroke(&rounded(b.inset(0.6), 0.), rgba(0x000000, 0.35), 1.2);
 }
 
+/// A see-through text box over the art, as printed tokens and
+/// planeswalkers have: the parchment at three quarters, with the band
+/// and its lines round it.
+pub fn glass_panel(canvas: &mut Canvas, b: Box2, look: &Look, pin: Pin) {
+    let band = b.inset(-BAND);
+    canvas.fill(&ring(band.inset(-BAND_EDGE), band), &solid(rgba(0x000000, 0.7)));
+    canvas.fill(&ring(band, b), &pin.paint(0.));
+    let grain = texture::grained(look.panel, 0.017, 0.12);
+    canvas.fill(&rounded(b, 0.), &texture::card_paint(&grain, 0.78));
+    canvas.stroke(&rounded(b.inset(0.6), 0.), rgba(0x000000, 0.35), 1.2);
+}
+
 /// A leveler's level band: see-through over the text box, so that on a
 /// two-level card the last band is the parchment times `look.band`, as
 /// printed bands measure against the first. (The parchment is flat, as

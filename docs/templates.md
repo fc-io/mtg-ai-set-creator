@@ -676,7 +676,7 @@ layouts are the same with what their kind changes. A card's layout
 
 | file | for | what's different |
 | --- | --- | --- |
-| `token.toml` | tokens | a short centred title plate (`title.center = true`), a tall art window, a small text box; `[textless]` moves the art's bottom and the type line down for a token with no text (the text box layer, `when = "text"`, is left out) |
+| `token.toml` | tokens | full-art (`art.window` is the frame; its own border, no art window edge), a full-width title plate with the name centred in small caps (`title.center`, `title.small_caps`: the `title_sc` text style, `on_dark` on a black token's dark plate, `frames/{frame}/title-token.png`), its rules centred (`rules.center`) on a see-through text box (`frames/{frame}/textbox-glass.png`); `[textless]` moves the type line down for a token with no text (the text box layer, `when = "text"`, is left out) |
 | `saga.toml` | sagas | the art on the right half, the text box on the left with one row per paragraph, the type line at the bottom; `[saga]` places the chapter badges (`badge_x`, `badge_size`, `badge_text`) |
 | `adventure.toml` | adventurers | the creature's text on the right half; `[adventure]` has the `page` and the adventure's own `title`, `cost`, `type_line` and `rules` |
 | `split.toml` | each half of a split card | **516 × 744**: a narrow M15 card at the printed half's size, its own border (`borders/split/`), its frame and tab put 1:1 at `[halves] first` and `second` on the sideways card (1039 × 744); the card has one border and one collector line (`[halves] collector`, a box on the card turned upright: along its bottom), and a fuse card a bar along the long side (`[halves.fuse]`: `plate`, `text`, `size`, `min_size`), the halves ending above it with a shorter art window |
@@ -688,6 +688,11 @@ layouts are the same with what their kind changes. A card's layout
 | `battle.toml` | a battle's front | **1039 × 744**, landscape, turned sideways on the printed card: the art fills the frame (`art.window` is the frame), its own border with a wide left side (`borders/battle/`, no art window edge), `defense` the spiked shield's box at the bottom right corner, `face_icon` the front's mark, `back_pt` the back's P/T, and the collector line `upright` |
 | `transform.toml` | transform sides | `face_icon`, the mark's box, and the title moved right of it |
 | `modal_dfc.toml` | MDFC sides | `face_icon`, and `[hint]` (`plate`, `text`, `size`): the strip at the bottom of the text box |
+
+`planeswalker.toml` is as printed (Jace, the Mind Sculptor 2XM): the art
+runs down behind the abilities, which sit on a see-through text box
+(`frames/{frame}/textbox-glass.png`) standing on the border, and the
+starting loyalty's shield is tucked into the bottom right corner.
 
 A double-faced card's planeswalker side uses `planeswalker.toml`, and a
 battle's back and both sides of a meld card `transform.toml` (a meld
@@ -712,7 +717,7 @@ it turned sideways). Boxes in every layout:
 - `back_pt` (double-faced fronts): `text` and `size`; the back's P/T,
   right-aligned, in the `back_pt` text style.
 - `title`, `type_line`: each has a `plate`, a `text` box, a `size` and a
-  `min_size`.
+  `min_size` (and `center`, `small_caps`).
 - `cost`: the mana cost's right edge, centre line, symbol diameter, gap
   and shadow.
 - `art`: `window`, and `borderless` (the window on borderless cards).

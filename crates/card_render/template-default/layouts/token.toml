@@ -1,24 +1,28 @@
-# A token: the name centred on a short plate over a tall art window, a
-# small text box. With no rules text ([textless]) the art runs down to the
-# type line and the text box isn't drawn. Boxes are [x, y, width, height]
-# on a 744 × 1039 card, as in m15.toml.
+# A token, as modern printed tokens are (measured on Faerie Rogue WOC and
+# Soldier TFRC): the art fills the frame inside the border, the name in
+# small caps centred on a full-width plate, the type line on a full-width
+# plate, and the rules on a see-through text box over the art. With no
+# rules text the art runs down to the type line at the bottom. Boxes are
+# [x, y, width, height] on a 744 × 1039 card, as in m15.toml.
 
 name = "token"
 width = 744
 height = 1039
-# 0.05 × width, as Cockatrice clips cards.
 corner_radius = 37.2
 
-# The coloured frame inside the border.
-frame = [30, 30, 684, 946]
+# The frame is the art's: no art window edge, a see-through text box.
+frame = [30, 30, 684, 934]
 frame_radius = 12
+frame_corners = [12, 12, 40, 40]
+layer_files = { border = "borders/token/{border}.png", window = "", textbox = "frames/{frame}/textbox-glass.png", title = "frames/{frame}/title-token.png" }
 
 [title]
-plate = [140, 49, 464, 62]
-text = [160, 56, 424, 50]
-size = 36
+plate = [43, 47, 658, 62]
+text = [70, 53, 604, 50]
+size = 38
 min_size = 22
 center = true
+small_caps = true
 
 [cost]
 right = 688
@@ -28,33 +32,33 @@ gap = 2
 shadow = [-1, 3]
 
 [art]
-window = [55, 60, 634, 640]
-# Borderless cards: the art runs to the card's sides and under the plates.
-borderless = [0, 0, 744, 614]
+window = [30, 30, 684, 934]
+borderless = [0, 0, 744, 1039]
 
 [type_line]
-plate = [43, 704, 658, 60]
-text = [62, 710, 620, 48]
+plate = [43, 690, 658, 60]
+text = [62, 696, 620, 48]
 size = 31
 min_size = 18
 
 [set_symbol]
 right = 690
-center_y = 734
+center_y = 720
 height = 43
 max_width = 89
 
 [rules]
-panel = [55, 768, 634, 196]
-text = [64, 776, 616, 180]
-padding = 8
-size = 37
+panel = [55, 760, 634, 196]
+text = [64, 764, 616, 186]
+padding = 2
+size = 38
 min_size = 12
 line_height = 0.94
-paragraph_gap = 0.32
-flavor_gap = 0.7
-# Planeswalker abilities: the text starts after the loyalty cost.
+paragraph_gap = 0.31
+flavor_gap = 0.72
 loyalty_indent = 70
+# Centred, as printed tokens' text is.
+center = true
 
 [pt]
 plate = [582.5, 929, 121, 54]
@@ -66,11 +70,11 @@ box = [49, 970, 640, 34]
 size = 18
 
 [textless]
-art = [56, 60, 632, 800]
-set_symbol_center_y = 894
+art = [30, 30, 684, 934]
+set_symbol_center_y = 872
 
 [textless.type_line]
-plate = [43, 864, 658, 60]
-text = [62, 870, 620, 48]
+plate = [43, 842, 658, 60]
+text = [62, 848, 620, 48]
 size = 31
 min_size = 18
