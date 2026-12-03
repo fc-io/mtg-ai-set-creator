@@ -103,13 +103,26 @@ pub(crate) fn draw_card(
     let other = card.face(if ix == 0 { 1 } else { 0 }).filter(|_| card.face_count() > 1);
     let side = Side { ix, kind: Some(kind), other };
     let pix = draw(&drawn, set, root, template, s, &side);
-    if pix.width() > pix.height() { turn(&pix) } else { pix }
+    if pix.width() <= pix.height() {
+        return pix;
+    }
+    let collector = &template.layout_for(&drawn).collector;
+    let upright = turn(&pix);
+    if !collector.upright {
+        return upright;
+    }
+    crate::render::with_upright_collector(upright, collector, &drawn, set, template, s)
 }
 
 /// A landscape image turned a quarter to the left, so the printed card is
 /// read by turning it clockwise.
 pub(crate) fn turn(pix: &Pixmap) -> Pixmap {
     crate::art::to_pixmap(&image::imageops::rotate270(&crate::art::to_image(pix)))
+}
+
+/// An image turned a quarter to the right.
+pub(crate) fn turn_right(pix: &Pixmap) -> Pixmap {
+    crate::art::to_pixmap(&image::imageops::rotate90(&crate::art::to_image(pix)))
 }
 
 /// A saga's chapter lines, `I — …` or `II, III — …`: their numerals as

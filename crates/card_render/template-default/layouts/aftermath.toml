@@ -2,9 +2,9 @@
 # with a shorter art window and text box. It is drawn on its own (744 ×
 # 639, the border as on a whole card) and its frame put on the card at
 # [halves] first; the second half, aftermath_turned.toml, is turned a
-# quarter to the left onto [halves] second, so the card is read turned
-# clockwise. The card has one border and collector line, [halves]
-# collector. Boxes are [x, y, width, height].
+# quarter to the right onto [halves] second, so it's read with the card
+# turned counter-clockwise, as printed. The card has one border and
+# collector line, [halves] collector. Boxes are [x, y, width, height].
 
 name = "aftermath"
 width = 744

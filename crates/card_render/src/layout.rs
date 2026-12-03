@@ -48,6 +48,19 @@ pub struct Layout {
     pub corner_radius: f32,
     pub frame: Box2,
     pub frame_radius: f32,
+    /// The frame's corners, top left, top right, bottom right and bottom
+    /// left, where they aren't all `frame_radius`.
+    #[serde(default)]
+    pub frame_corners: Option<[f32; 4]>,
+    /// A box joined to the frame below it: the text box with its edge,
+    /// standing on the border where the frame's bottom corners curve in,
+    /// as on printed M15 cards.
+    #[serde(default)]
+    pub frame_tab: Option<Box2>,
+    /// This layout's own images for template layers, by layer name (a
+    /// battle's border, with its hole the battle's frame).
+    #[serde(default)]
+    pub layer_files: std::collections::BTreeMap<String, String>,
     pub title: Line,
     pub cost: Cost,
     pub art: Art,
@@ -74,6 +87,10 @@ pub struct Layout {
     /// Battles: the defense shield.
     #[serde(default)]
     pub defense: Option<Box2>,
+    /// Double-faced cards' fronts: the back's P/T, right-aligned in the
+    /// box's text.
+    #[serde(default)]
+    pub back_pt: Option<BackPt>,
     /// Tokens with no rules text: the art runs down to the type line.
     #[serde(default)]
     pub textless: Option<Textless>,
@@ -179,9 +196,11 @@ pub struct Halves {
     pub height: u32,
     pub first: Box2,
     pub second: Box2,
-    /// The second half turned a quarter to the left (an aftermath).
+    /// The second half turned a quarter to the right, so it's read by
+    /// turning the card to the left (an aftermath).
     #[serde(default)]
     pub turned: bool,
+    /// On the upright (portrait) card.
     pub collector: Collector,
     /// A fuse card's bar; the halves end above it.
     #[serde(default)]
@@ -255,6 +274,12 @@ pub struct Pt {
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct BackPt {
+    pub text: Box2,
+    pub size: f32,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct Loyalty {
     /// The centre x of the ability cost badges.
     pub badge_x: f32,
@@ -270,6 +295,11 @@ pub struct Collector {
     #[serde(rename = "box")]
     pub area: Box2,
     pub size: f32,
+    /// On a landscape layout (a battle): the box is on the card turned
+    /// upright, and the line is drawn after turning it, along the
+    /// portrait card's bottom as printed.
+    #[serde(default)]
+    pub upright: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -323,6 +353,25 @@ pub fn builtin_layout(name: &str) -> Option<Layout> {
 }
 
 impl Layout {
+    /// The frame's corner radii: top left, top right, bottom right,
+    /// bottom left.
+    pub fn corners(&self) -> [f32; 4] {
+        self.frame_corners.unwrap_or([self.frame_radius; 4])
+    }
+
+    /// The box round the frame and its tab.
+    pub fn frame_bounds(&self) -> Box2 {
+        let Some(tab) = self.frame_tab else { return self.frame };
+        let f = self.frame;
+        let (x, y) = (f.x.min(tab.x), f.y.min(tab.y));
+        Box2 { x, y, w: f.right().max(tab.right()) - x, h: f.bottom().max(tab.bottom()) - y }
+    }
+
+    /// Whether the card is drawn sideways (a battle).
+    pub fn landscape(&self) -> bool {
+        self.width > self.height
+    }
+
     /// This layout as it is for a card with no rules text, if it changes
     /// then (a token's).
     pub fn without_text(&self) -> Option<Layout> {

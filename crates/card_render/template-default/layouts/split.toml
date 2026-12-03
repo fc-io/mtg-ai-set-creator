@@ -1,82 +1,86 @@
-# One half of a split card, drawn as a whole 744 × 1039 card and then
-# shrunk to half of the sideways card (0.7×), so its text is larger here
-# than in m15.toml to print at a readable size. Boxes are
-# [x, y, width, height].
+# One half of a split card, drawn on its own at the card's scale and put
+# on the whole card (`[halves]`): an M15 frame 456 wide, as printed split
+# cards' halves are (measured on Fire // Ice, Dominaria Remastered).
+# Boxes are [x, y, width, height] on this 516 × 744 layout.
 
 name = "split"
-width = 744
-height = 1039
-# 0.05 × width, as Cockatrice clips cards.
-corner_radius = 37.2
+width = 516
+height = 744
+corner_radius = 25.8
 
-# The coloured frame inside the border.
-frame = [28, 28, 688, 948]
-frame_radius = 12
+# The coloured frame inside the border; the text box stands on the border
+# below it, where the frame's bottom corners curve in.
+frame = [30, 30, 456, 649]
+frame_radius = 9
+frame_corners = [9, 9, 58, 58]
+frame_tab = [51, 440, 414, 275]
+# The half's border, its hole this frame.
+layer_files = { border = "borders/split/{border}.png" }
 
 [title]
-plate = [40, 49, 664, 62]
-text = [62, 56, 620, 50]
-size = 44
-min_size = 26
+plate = [41, 51, 433, 58]
+text = [57, 57, 400, 46]
+size = 33
+min_size = 20
 
 [cost]
-right = 692
-center_y = 80
-diameter = 42
+right = 468
+center_y = 81
+diameter = 31
 gap = 2
 shadow = [-1, 3]
 
 [art]
-window = [56, 115, 632, 468]
+window = [55, 114, 405, 284]
 # Borderless cards: the art runs to the card's sides and under the plates.
-borderless = [0, 0, 744, 614]
+borderless = [0, 0, 516, 420]
 
 [type_line]
-plate = [40, 583, 664, 60]
-text = [62, 589, 620, 48]
-size = 38
-min_size = 22
+plate = [45, 402, 426, 40]
+text = [58, 406, 390, 32]
+size = 27
+min_size = 16
 
 [set_symbol]
-right = 690
-center_y = 613
-height = 43
-max_width = 89
+right = 463
+center_y = 422
+height = 29
+max_width = 60
 
 [rules]
-panel = [56, 646, 632, 318]
-text = [64, 655, 616, 299]
-padding = 8
-size = 46
-min_size = 14
-line_height = 1.08
-paragraph_gap = 0.32
-flavor_gap = 0.7
-# Planeswalker abilities: the text starts after the loyalty cost.
-loyalty_indent = 70
+panel = [55, 451, 405, 262]
+text = [61, 456, 393, 252]
+padding = 6
+size = 33
+min_size = 12
+line_height = 1.0
+paragraph_gap = 0.3
+flavor_gap = 0.6
+loyalty_indent = 60
 
 [pt]
-plate = [582.5, 929, 121, 54]
-text = [589, 934.5, 108, 44]
-size = 35
+plate = [372, 666, 94, 44]
+text = [377, 670, 84, 36]
+size = 30
 
 [collector]
-box = [30, 980, 640, 40]
-size = 21
+box = [30, 716, 400, 24]
+size = 14
 
 # The whole card, sideways (1039 × 744; turned upright when drawn): each
-# half's frame shrunk into `first` and `second`, one border and one
-# collector line for both, and a fuse card's bar across the bottom (the
-# halves end above it).
+# half's frame and tab in `first` and `second`, on one border; the
+# collector line along the bottom of the card turned upright (its box is
+# on the 744 × 1039 card), and a fuse card's bar along the side, the
+# halves ending above it.
 [halves]
 width = 1039
 height = 744
-first = [28, 28, 484, 653]
-second = [526, 28, 485, 653]
-collector = { box = [36, 689, 960, 34], size = 16 }
+first = [74, 30, 456, 685]
+second = [552, 30, 456, 685]
+collector = { box = [30, 984, 640, 34], size = 16 }
 
 [halves.fuse]
-plate = [36, 626, 967, 52]
-text = [60, 631, 919, 42]
+plate = [74, 664, 935, 48]
+text = [92, 668, 891, 40]
 size = 26
-min_size = 14
+min_size = 16

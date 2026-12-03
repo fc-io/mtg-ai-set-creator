@@ -167,11 +167,11 @@ every subcommand in [cli.md](cli.md).
   badges, art on the right), adventures (the adventure on a book page),
   transform and modal double-faced cards (two sides; an MDFC names its
   other side in a strip; transform and meld backs are darker), split cards (two halves
-  on one sideways card; aftermath halves turned, fuse cards' fuse bar),
+  one above the other, as printed; aftermath halves turned, fuse cards' fuse bar),
   flip cards (the second half upside down; Flip turns the card), meld
   cards (each back half of the melded card), classes (level bars),
   level up cards (bands with LEVEL badges and a P/T box each, as printed
-  M15 levelers, from Oracle text) and battles (horizontal, with a defense shield). A card's other faces are
+  M15 levelers, from Oracle text) and battles (horizontal and full-art, with a spiked defense shield, as printed). A card's other faces are
   `[[faces]]` tables, each with its own art by name; the sidebar's
   **Face** switcher (following Flip) puts its art versions, Generate art,
   print toggles and card parts on a back face; lints, counts,

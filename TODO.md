@@ -6,6 +6,17 @@ note what's left of it.
 
 ## Now
 
+- Card frames as printed (an audit against Scryfall scans of 36 ways our
+  M15 frames differ; `docs/templates.md`): in progress, package by
+  package. Done: planeswalkers have no crown; split cards' halves sit one
+  above the other at the printed size, the collector line along the
+  bottom; aftermath halves turn the printed way; battles are full-art
+  with the spiked defense shield and the back's P/T; a fuse card's bar
+  is a light plate. Left: the palette and colour schemes (gold, hybrid,
+  land), the frame's bottom and crown, text and info line, double-faced
+  faces, saga, class, adventure, tokens, nyx/snow/devoid, the template
+  migration for sets' copies.
+
 - The agent sees cards' earlier versions: built (`docs/agent.md`,
   "Earlier versions"). A chat message carries the open card's last 12
   versions from the set's history (and those of cards referenced with

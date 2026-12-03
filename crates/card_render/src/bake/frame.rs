@@ -9,6 +9,7 @@ use card::Border;
 use resvg::tiny_skia::{Color, Paint, Path, PathBuilder, Stroke};
 
 use super::look::Look;
+use super::outline::frame_outline;
 use super::texture;
 use crate::canvas::{Canvas, gradient, gradient_alpha, mix, rgb, rgba, rounded, solid, vertical};
 use crate::layout::{Box2, Layout};
@@ -52,12 +53,19 @@ pub fn border(canvas: &mut Canvas, layout: &Layout, border: Border) {
     }
 }
 
-/// The frame body's bevel: thin lines just inside the border.
-pub fn body_edge(canvas: &mut Canvas, layout: &Layout) {
-    let (b, radius) = (layout.frame, layout.frame_radius);
-    canvas.stroke(&rounded(b, radius), rgba(0x000000, 0.6), 2.);
-    canvas.stroke(&rounded(b.inset(2.), radius - 2.), rgba(0xffffff, 0.22), 1.5);
-    canvas.stroke(&rounded(b.inset(4.), radius - 4.), rgba(0x000000, 0.12), 1.5);
+/// The border with the layout's frame (its outline, `outline.rs`) cut
+/// out of it, and the frame body's bevel just inside.
+pub fn border_with_hole(canvas: &mut Canvas, layout: &Layout, border: Border) {
+    self::border(canvas, layout, border);
+    let clear = Paint { blend_mode: resvg::tiny_skia::BlendMode::Clear, ..Paint::default() };
+    let hole = frame_outline(layout);
+    canvas.fill(&hole, &clear);
+    body_edge(canvas, &hole);
+}
+
+/// The frame body's bevel: a dark line along the border's edge.
+fn body_edge(canvas: &mut Canvas, hole: &Path) {
+    canvas.stroke(hole, rgba(0x000000, 0.6), 2.);
 }
 
 /// A sunken bevel `w` wide round `b`, as if `b` were set into the frame:

@@ -252,12 +252,12 @@ toughness = "2"
 | `adventure` | 2 | The creature, with the adventure (the second face: name, cost, type line, text) on a book page on the left of the text box. One art, the creature's. |
 | `transform` | 2 | Two sides: the front with a sun mark by the name, the back (a second image) with a moon. A costless back takes the front's colour unless it sets `color` or is a land. |
 | `modal_dfc` | 2 | Two sides with a triangle mark by the name and, at the bottom of the text box, a strip naming the other side with its cost (or, for a land, its mana ability). |
-| `split` | 2 | Both halves side by side, turned sideways on one card (turn it clockwise to read), with one border and one collector line ([Split cards](#split-cards)). An aftermath's second half is turned on the bottom half; a fuse card gets a fuse bar. |
+| `split` | 2 | Both halves one above the other, each turned sideways (turn the card clockwise to read them), with one border and one collector line along the bottom ([Split cards](#split-cards)). An aftermath's second half is turned on the bottom half; a fuse card gets a fuse bar. |
 | `flip` | 2 | Kamigawa's flip cards: the first face at the top (name, text, type line with its P/T), the art in the middle, the second face upside down at the bottom. One art, the first face's. **⇋ Flip** turns the card upside down. |
 | `meld` | 1–2 | A double-faced card that melds with another ([Meld cards](#meld-cards)): its front with a sun mark, and as its back its half of the melded card. |
 | `class` | 1 | The art on the left, the text on the right: the first level's text at the top, then each `{2}{G}: Level 2` line as a bar with its cost and level, and that level's text under it. Picked by the Class subtype. |
 | `leveler` | 1 | A level up card ([Leveler cards](#leveler-cards)): the text box in bands, the card's own text with its P/T first, then each `LEVEL 2-6` level with its badge, abilities and P/T. Picked by rules text with a `Level up` line followed by `LEVEL` lines. |
-| `battle` | 1–2 | A horizontal card, turned sideways on the printed card, with its `defense` in a shield at the bottom right; a second face is the back it transforms into, drawn as a transform card's back. Picked by a type line with "Battle". |
+| `battle` | 1–2 | A horizontal card, turned sideways on the printed card: the art fills the frame, the title, type line and text box are over it, its `defense` is in a spiked shield at the bottom right corner and the back's P/T at the text box's right; the collector line runs along the bottom of the card turned upright; a second face is the back it transforms into, drawn as a transform card's back. Picked by a type line with "Battle". |
 
 Each face that is a side of its own (double-faced cards and battles) is
 a separate image: the card tab's preview shows both side by side when
@@ -313,16 +313,18 @@ line has no P/T box.
 collector line (the artists of both halves, joined with `&` when they
 differ). Three kinds (`Card::split_kind`):
 
-- **plain**: the halves side by side, turned sideways (Fire // Ice);
+- **plain**: the halves side by side on the card turned sideways, so
+  one above the other on the upright card, the collector line along its
+  bottom, as printed (Fire // Ice);
 - **aftermath** (`layout = "aftermath"`, `split_kind = "aftermath"`, or
   a second half whose text starts with "Aftermath"): the first half
   upright on the top of the card, the second turned a quarter on the
-  bottom, read with the card turned clockwise (Destined // Lead);
+  bottom, read with the card turned **counter-clockwise** (its name at
+  the top right, reading down; Destined // Lead);
 - **fuse** (`layout = "fuse"`, `split_kind = "fuse"`, or a half with a
-  line starting with "Fuse"): side by side with a bar across the bottom
-  saying "Fuse (You may cast one or both halves of this card from your
-  hand.)"; the halves' own `Fuse …` lines aren't drawn, since the bar
-  says it (Turn // Burn).
+  line starting with "Fuse"): as plain, with a light bar along the long
+  side saying "Fuse"; the halves' own `Fuse …` lines aren't drawn, since
+  the bar says it (Turn // Burn).
 
 #### Meld cards
 

@@ -70,7 +70,8 @@ pub(crate) fn draw_on(
         }
         if layer.art {
             let window = if card.border() == Border::Borderless { layout.art.borderless } else { layout.art.window };
-            t.art(card, root, window);
+            let clip = ctx.art_clip(t.canvas);
+            t.art(card, root, window, clip.as_ref());
         } else {
             ctx.draw_layer(t.canvas, layer);
         }
@@ -83,10 +84,34 @@ pub(crate) fn draw_on(
     t.adventure(side);
     t.hint(side);
     t.corner(card);
-    t.collector(card, set);
+    t.back_pt(side);
+    if !layout.collector.upright {
+        t.collector(card, set);
+    }
 
     let mask = canvas.mask(&card_outline(layout));
     canvas.pix.apply_mask(&mask);
+    canvas.pix
+}
+
+/// `pix`, a landscape card turned upright, with `card`'s collector line
+/// drawn on it in `collector`'s box (on the upright card), as printed
+/// battles and split cards have it along the portrait card's bottom.
+pub(crate) fn with_upright_collector(
+    mut pix: Pixmap,
+    collector: &crate::layout::Collector,
+    card: &Card,
+    set: &SetMeta,
+    template: &Template,
+    s: f32,
+) -> Pixmap {
+    let layout = Layout { collector: collector.clone(), ..template.regular.clone() };
+    let mut canvas = Canvas { pix: std::mem::replace(&mut pix, Pixmap::new(1, 1).expect("a size")), s };
+    let mut fonts = fonts();
+    fonts.use_template(template);
+    let parts = Parts::default();
+    let mut t = Draw { canvas: &mut canvas, fonts: &mut fonts, template, layout: &layout, parts: &parts, night: false };
+    t.collector(card, set);
     canvas.pix
 }
 
@@ -194,8 +219,18 @@ impl Draw<'_> {
         }
     }
 
-    /// The art cover-fitted into `window`, or a placeholder with its prompt.
-    fn art(&mut self, card: &Card, root: &Path, window: Box2) {
+    /// The art cover-fitted into `window`, or a placeholder with its
+    /// prompt; only where `clip` lets it show.
+    fn art(&mut self, card: &Card, root: &Path, window: Box2, clip: Option<&resvg::tiny_skia::Mask>) {
+        let Some(clip) = clip else { return self.art_in(card, root, window) };
+        let (w, h) = (self.canvas.pix.width(), self.canvas.pix.height());
+        let mut own = Canvas { pix: Pixmap::new(w, h).expect("a size"), s: self.canvas.s };
+        let mut t = Draw { canvas: &mut own, fonts: &mut *self.fonts, ..*self };
+        t.art_in(card, root, window);
+        self.canvas.blit(&own.pix, 0, 0, Some(clip));
+    }
+
+    fn art_in(&mut self, card: &Card, root: &Path, window: Box2) {
         let s = self.canvas.s;
         let (px, py) = ((window.x * s).round() as i32, (window.y * s).round() as i32);
         let (pw, ph) = ((window.w * s).round() as u32, (window.h * s).round() as u32);
@@ -402,6 +437,18 @@ impl Draw<'_> {
         let middle = spec.plate.x + spec.plate.w / 2.;
         let text_box = spec.text;
         self.line(Face::Pt, &label, middle - label.width() / 2., text_box);
+    }
+
+    /// The back face's P/T on a double-faced card's front, as printed.
+    fn back_pt(&mut self, side: &Side) {
+        let (Some(spec), Some(other)) = (self.layout.back_pt.clone(), side.other.as_ref()) else { return };
+        if side.ix != 0 || !other.has_power_toughness() || side.kind == Some(card::CardLayout::Adventure) {
+            return;
+        }
+        let pt = |v: &Option<String>| v.as_deref().unwrap_or("").trim().to_string();
+        let text = format!("{}/{}", pt(&other.power), pt(&other.toughness));
+        let label = self.fonts.fit_line(&text, Face::BackPt, spec.size, 12., spec.text.w);
+        self.line(Face::BackPt, &label, spec.text.right() - label.width(), spec.text);
     }
 
     /// "001 · SMP · R" and "Illus. Artist" on the bottom border.

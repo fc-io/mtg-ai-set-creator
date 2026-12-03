@@ -96,21 +96,28 @@ pub(super) fn chapter([w, h]: [f32; 2]) -> Pixmap {
     canvas.pix
 }
 
-/// A battle's defense shield: a heater shield, dark red, with a rim.
+/// A battle's defense shield, as printed: a black eight-pointed burst,
+/// its corners the longest points, with a silver rim.
 pub(super) fn defense(b: Box2) -> Pixmap {
     let mut canvas = canvas(b);
-    let (w, h, m) = (b.w, b.h, 3.);
-    let cx = w / 2.;
+    let (cx, cy) = (b.w / 2., b.h / 2.);
+    let half = b.w.min(b.h) / 2. - 4.;
     let mut p = PathBuilder::new();
-    p.move_to(m, m + h * 0.08);
-    p.quad_to(cx, m - h * 0.04, w - m, m + h * 0.08);
-    p.line_to(w - m, h * 0.5);
-    p.quad_to(w - m, h * 0.82, cx, h - m);
-    p.quad_to(m, h * 0.82, m, h * 0.5);
+    for i in 0..16 {
+        let a = i as f32 * std::f32::consts::PI / 8. - std::f32::consts::FRAC_PI_2;
+        let r = match i % 4 {
+            0 => half * 0.95,
+            2 => half * 0.9 * std::f32::consts::SQRT_2,
+            _ => half * 0.62,
+        };
+        let (x, y) = (cx + r * a.cos(), cy + r * a.sin());
+        if i == 0 { p.move_to(x, y) } else { p.line_to(x, y) }
+    }
     p.close();
-    let path = p.finish().expect("the shield is a path");
-    canvas.fill(&path, &vertical(0., h, &[(0., 0x6a2a22), (1., 0x200b08)]));
-    canvas.stroke(&path, rgb(RIM), 3.);
+    let path = p.finish().expect("the burst is a path");
+    canvas.stroke(&path, rgb(0x6d7073), 6.);
+    canvas.fill(&path, &vertical(0., b.h, &[(0., 0x1d1d1e), (1., 0x0b0b0c)]));
+    canvas.stroke(&path, rgb(0xe4e6e8), 3.);
     canvas.pix
 }
 

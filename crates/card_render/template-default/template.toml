@@ -223,8 +223,9 @@ moon = "faces/moon.png"
 mdfc_front = "faces/mdfc-front.png"
 mdfc_back = "faces/mdfc-back.png"
 chapter = "faces/chapter.png"
-# A class's level bars and a fuse card's fuse bar, nine-sliced.
+# A class's level bars, and a fuse card's fuse bar, nine-sliced.
 level = "faces/level.png"
+fuse = "faces/fuse.png"
 
 # A transform or meld card's back is darker, as printed: each layer named
 # here drawn at this brightness (1 as it is), and the title, type line
@@ -325,6 +326,13 @@ font = "fonts/SourceSans3-wght.ttf"
 weight = 500
 color = "#f2efe9"
 on_light = "#141414"
+
+# The back face's power and toughness on a double-faced card's front,
+# at the right of its text box.
+[text.back_pt]
+font = "fonts/Spectral-Bold.ttf"
+weight = 700
+color = "#57514f"
 
 # The art prompt on a card without art.
 [text.prompt]

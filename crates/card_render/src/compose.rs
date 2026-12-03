@@ -55,7 +55,8 @@ impl<'a> Ctx<'a> {
             When::Always => true,
             When::Bordered => card.border() != Border::Borderless,
             When::Borderless => card.border() == Border::Borderless,
-            When::Legendary => types.contains("legendary"),
+            // Printed planeswalker frames have no crown.
+            When::Legendary => types.contains("legendary") && self.layout.loyalty.is_none(),
             When::Pt => card.has_power_toughness() && card.loyalty.is_none(),
             When::Loyalty => card.loyalty.is_some(),
             When::Defense => card.defense.is_some() && self.layout.defense.is_some(),
@@ -102,6 +103,23 @@ impl<'a> Ctx<'a> {
         }
     }
 
+    /// Where the art may show: everywhere but under the border (the
+    /// border layer's image, as this card draws it), so a frame of any
+    /// shape clips the art.
+    pub fn art_clip(&self, canvas: &Canvas) -> Option<resvg::tiny_skia::Mask> {
+        let layer = self.template.manifest.layers.iter().find(|l| l.name == "border" && self.wants(l))?;
+        let own = self.layout.layer_files.get(&layer.name).map(String::as_str);
+        let file = own.or(layer.file.as_deref())?.replace("{border}", border_key(self.card.border()));
+        let placed = self.place(layer, &file)?;
+        let mut mask = resvg::tiny_skia::Mask::new(canvas.pix.width(), canvas.pix.height())?;
+        let w = canvas.pix.width() as i32;
+        for (i, m) in mask.data_mut().iter_mut().enumerate() {
+            let (x, y) = (i as i32 % w, i as i32 / w);
+            *m = 255 - blend::alpha_at(&placed, x, y) as u8;
+        }
+        Some(mask)
+    }
+
     /// Draws one image layer, darkened on a night side.
     pub fn draw_layer(&self, canvas: &mut Canvas, layer: &LayerSpec) {
         let brightness = self.night.then(|| self.template.manifest.faces.night.layers.get(&layer.name)).flatten();
@@ -127,7 +145,10 @@ impl<'a> Ctx<'a> {
             }
             self.template.warn(format!("layer {}: {rel} doesn't load", layer.name));
         }
-        let Some(file) = layer.file.as_deref() else {
+        // The layout's own image for the layer, else the layer's.
+        let own = self.layout.layer_files.get(&layer.name).map(String::as_str);
+        // An empty file: the layer isn't drawn on this layout.
+        let Some(file) = own.or(layer.file.as_deref()).filter(|file| !file.is_empty()) else {
             return;
         };
         let file = file.replace("{border}", border_key(self.card.border()));

@@ -45,11 +45,12 @@ pub const OTHER_LAYOUTS: [&str; 12] = [
     "aftermath_turned",
 ];
 
-/// The size a layout of kind `name` must have: a battle is sideways, an
-/// aftermath's halves are parts of a card.
+/// The size a layout of kind `name` must have: a battle is sideways, a
+/// split card's and an aftermath's halves are parts of a card.
 fn layout_size(name: &str) -> (u32, u32) {
     match name {
         "battle" => (1039, 744),
+        "split" => (516, 744),
         "aftermath" => (744, 639),
         "aftermath_turned" => (448, 779),
         _ => (744, 1039),

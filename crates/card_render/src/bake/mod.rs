@@ -10,6 +10,7 @@ mod frame;
 mod gem;
 mod look;
 mod m15box;
+mod outline;
 mod symbols;
 mod texture;
 
@@ -19,7 +20,7 @@ use anyhow::{Context, bail};
 use card::mana::Symbol;
 use card::{Border, Frame, Rarity};
 use image::{GrayAlphaImage, LumaA};
-use resvg::tiny_skia::{BlendMode, IntRect, Paint, Pixmap};
+use resvg::tiny_skia::{IntRect, Pixmap};
 
 use crate::canvas::{Canvas, gradient_alpha, rounded};
 use crate::layout::{Box2, Layout};
@@ -82,15 +83,7 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
                 out.mask(mask, &difference(&red, &cyan))?;
             }
         } else if file.contains("{border}") {
-            for border in [Border::Black, Border::White, Border::Silver] {
-                let mut canvas = Canvas::new(744, 1039, S);
-                frame::border(&mut canvas, m15, border);
-                let mut clear = Paint::default();
-                clear.blend_mode = BlendMode::Clear;
-                canvas.fill(&rounded(m15.frame, m15.frame_radius), &clear);
-                frame::body_edge(&mut canvas, m15);
-                out.png(&file.replace("{border}", border_key(border)), &canvas.pix)?;
-            }
+            borders(&mut out, file, m15)?;
         } else if layer.name == "adventure" {
             let spec = layout.adventure.as_ref().context("the adventure layout has a page")?;
             out.png(file, &faces::adventure_page(spec.page, spec.title.plate, spec.type_line.plate))?;
@@ -104,6 +97,15 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
             out.png(file, &crop(&canvas.pix, rect))?;
         } else {
             bail!("layer {}: don't know how to bake {file}", layer.name);
+        }
+    }
+
+    // The layouts' own borders (a battle's, a split card's half's): their
+    // frames cut out.
+    for name in crate::template::OTHER_LAYOUTS {
+        let layout = crate::layout::builtin_layout(name).with_context(|| format!("no {name} layout"))?;
+        if let Some(file) = layout.layer_files.get("border") {
+            borders(&mut out, file, &layout)?;
         }
     }
 
@@ -132,6 +134,12 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
     let class = crate::layout::builtin_layout("class").and_then(|l| Some((l.rules.panel, l.class?)));
     let (panel, class) = class.context("the class layout's level bar")?;
     out.png(&faces_spec.level, &faces::level([panel.w, class.bar]))?;
+    // A fuse card's bar: a light plate, as the halves' plates.
+    let fuse = crate::layout::builtin_layout("split").and_then(|l| l.halves?.fuse).context("the fuse bar")?;
+    let mut canvas = Canvas::new(744, 1039, S);
+    let (look, plate) = (Look::of(Frame::Colorless), Box2 { x: 10., y: 10., ..fuse.plate });
+    frame::plate(&mut canvas, plate, &look, Pin(look.pinline), 744.);
+    out.png(&faces_spec.fuse, &crop(&canvas.pix, Box2 { x: 8., y: 8., w: plate.w + 4., h: plate.h + 8. }))?;
 
     // The two-colour blend: nothing on the left, all on the right, fading
     // across the middle fifth.
@@ -177,6 +185,17 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
         out.text(&file, &gem::gem_svg(paint, m15.set_symbol.height))?;
     }
     Ok(written)
+}
+
+/// `file` for each border colour: the border with `layout`'s frame cut
+/// out, on the layout's card.
+fn borders(out: &mut Out, file: &str, layout: &Layout) -> anyhow::Result<()> {
+    for border in [Border::Black, Border::White, Border::Silver] {
+        let mut canvas = Canvas::new(layout.width, layout.height, S);
+        frame::border_with_hole(&mut canvas, layout, border);
+        out.png(&file.replace("{border}", border_key(border)), &canvas.pix)?;
+    }
+    Ok(())
 }
 
 /// Every symbol code the default template has a file for.

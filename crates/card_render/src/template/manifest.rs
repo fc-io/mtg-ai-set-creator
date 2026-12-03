@@ -135,8 +135,10 @@ pub struct FacesSpec {
     pub mdfc_front: String,
     pub mdfc_back: String,
     pub chapter: String,
-    /// A class's level bar, nine-sliced, and a fuse card's fuse bar.
+    /// A class's level bar, nine-sliced.
     pub level: String,
+    /// A fuse card's fuse bar, nine-sliced.
+    pub fuse: String,
     /// A transform or meld card's back, as real ones are: darker.
     pub night: NightSpec,
 }
@@ -304,6 +306,7 @@ pub struct TextStyles {
     pub collector: TextStyle,
     pub artist: TextStyle,
     pub prompt: TextStyle,
+    pub back_pt: TextStyle,
 }
 
 #[derive(Clone, Debug, Deserialize)]

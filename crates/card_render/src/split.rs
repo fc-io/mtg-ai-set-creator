@@ -11,11 +11,11 @@ use card::{Card, CardLayout, SetMeta, SplitKind};
 use resvg::tiny_skia::{IntRect, Pixmap};
 
 use crate::canvas::{Canvas, rgba, solid};
-use crate::faces::{Side, turn, with_art};
+use crate::faces::{Side, turn, turn_right, with_art};
 use crate::layout::{Box2, Halves, Layout};
-use crate::render::{Draw, card_outline, draw_on};
+use crate::render::{Draw, card_outline, draw_on, with_upright_collector};
 use crate::template::{Template, border_key};
-use crate::text::{Face, Span};
+use crate::text::Face;
 
 /// Draws a split card: its halves, the bar of a fuse card, the shared
 /// border and collector line; upright.
@@ -36,6 +36,8 @@ pub(crate) fn split(
     let halves = halves(layouts[0], first);
     let mut canvas = Canvas::new(halves.width, halves.height, s);
     let whole = Box2 { x: 0., y: 0., w: halves.width as f32, h: halves.height as f32 };
+    // The border under the halves: each half's frame, cut out of its own
+    // border, sits on it.
     fill_border(&mut canvas, template, card, whole);
     let fuse = halves.fuse.as_ref().filter(|_| kind == SplitKind::Fuse);
     for (ix, layout) in layouts.into_iter().enumerate() {
@@ -52,18 +54,17 @@ pub(crate) fn split(
         // A slot squatter than the half's frame (a fuse card's): a shorter
         // art window, rather than a smaller half.
         let (sw, sh) = if turned { (slot.h, slot.w) } else { (slot.w, slot.h) };
-        let layout = shortened(layout, layout.frame.h - layout.frame.w * sh / sw);
+        let bounds = layout.frame_bounds();
+        let layout = shortened(layout, bounds.h - bounds.w * sh / sw);
         let side = Side { ix, kind: Some(CardLayout::Split), other: None };
         let pix = draw_on(&layout, &face, set, root, template, s, &side);
-        let mut frame = crop(&pix, layout.frame, s);
+        let mut frame = crop(&pix, layout.frame_bounds(), s);
         if turned {
-            frame = turn(&frame);
+            // Read by turning the card a quarter to the left, as printed
+            // aftermath halves are.
+            frame = turn_right(&frame);
         }
         fit_into(&mut canvas, &frame, slot);
-    }
-    let border = format!("borders/{}.png", border_key(card.border()));
-    if let Some(placed) = template.place(&border, whole, [60., 60., 60., 90.], s) {
-        crate::compose::blit(&mut canvas, &placed, 1.);
     }
     let layout = Layout {
         width: halves.width,
@@ -88,11 +89,18 @@ pub(crate) fn split(
     }))
     .map(|all| all.join(" & "))
     .filter(|all| !all.is_empty());
-    t.collector(&credit, set);
+    let sideways = layout.landscape();
+    if !sideways {
+        t.collector(&credit, set);
+    }
     drop(fonts);
     let mask = canvas.mask(&card_outline(&layout));
     canvas.pix.apply_mask(&mask);
-    if canvas.pix.width() > canvas.pix.height() { turn(&canvas.pix) } else { canvas.pix }
+    if !sideways {
+        return canvas.pix;
+    }
+    // Along the bottom of the card turned upright, as printed.
+    with_upright_collector(turn(&canvas.pix), &halves.collector, &credit, set, template, s)
 }
 
 /// The `[halves]` of layout `name`, or the default's if a set's layout
@@ -126,6 +134,9 @@ fn shortened(layout: &Layout, by: f32) -> Layout {
     up(&mut layout.pt.plate);
     up(&mut layout.pt.text);
     up(&mut layout.collector.area);
+    if let Some(tab) = layout.frame_tab.as_mut() {
+        up(tab);
+    }
     layout.set_symbol.center_y -= by;
     layout.art.window.h -= by;
     layout.art.borderless.h -= by;
@@ -176,31 +187,17 @@ pub(crate) fn fill_border(canvas: &mut Canvas, template: &Template, card: &Card,
 }
 
 impl Draw<'_> {
-    /// A fuse card's bar: the template's level bar, "Fuse" and the
-    /// reminder text, centred.
+    /// A fuse card's bar: the template's fuse bar with "Fuse" at its
+    /// start, as printed.
     fn fuse_bar(&mut self, spec: &crate::layout::Line) {
-        let rel = self.template.manifest.faces.level.clone();
-        match self.template.place(&rel, spec.plate, [22.; 4], self.canvas.s) {
+        let rel = self.template.manifest.faces.fuse.clone();
+        let rect = Box2 { x: spec.plate.x - 2., y: spec.plate.y - 2., w: spec.plate.w + 4., h: spec.plate.h + 8. };
+        match self.template.place(&rel, rect, [28., 14., 28., 14.], self.canvas.s) {
             Some(placed) => crate::compose::blit(self.canvas, &placed, 1.),
             None => self.template.warn(format!("no {rel}")),
         }
-        let word = self.fonts.line("Fuse", Face::Loyalty, spec.size);
-        let gap = spec.size * 0.4;
-        let reminder = "(You may cast one or both halves of this card from your hand.)";
-        let room = spec.text.w - word.width() - gap;
-        let spans = [Span::Text { text: reminder.into(), italic: true }];
-        let mut size = spec.size * 0.85;
-        let mut note = self.fonts.shape(&spans, Face::Rules, size, size, None);
-        while note.width() > room && size > spec.min_size {
-            size -= 0.5;
-            note = self.fonts.shape(&spans, Face::Rules, size, size, None);
-        }
-        let x = spec.text.x + (spec.text.w - word.width() - gap - note.width()).max(0.) / 2.;
-        self.line(Face::Loyalty, &word, x, spec.text);
-        let white = Face::Loyalty.style(self.template).color;
-        let baseline = spec.text.center_y() + self.fonts.cap_height(Face::Rules) * size / 2.;
-        let (nx, ny) = (x + word.width() + gap, baseline - note.baseline());
-        self.fonts.draw(self.canvas, &note, nx, ny, white.rgb, white.alpha);
+        let word = self.fonts.fit_line("Fuse", Face::Type, spec.size, spec.min_size, spec.text.w);
+        self.line(Face::Type, &word, spec.text.x, spec.text);
     }
 }
 

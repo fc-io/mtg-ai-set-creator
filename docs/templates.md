@@ -83,7 +83,8 @@ template/
 │                          a double-faced card's name), chapter.png (a saga's
 │                          badge), defense.png (a battle's shield), adventure.png
 │                          (an adventure's page), hint.png (an MDFC's strip),
-│                          level.png (a class's level bar, a fuse card's bar)
+│                          level.png (a class's level bar), fuse.png (a fuse
+│                          card's bar)
 └── fonts/                 the TTFs and their licences
 ```
 
@@ -484,7 +485,8 @@ moon = "faces/moon.png"          # its back
 mdfc_front = "faces/mdfc-front.png"
 mdfc_back = "faces/mdfc-back.png"
 chapter = "faces/chapter.png"    # a saga's chapter badge
-level = "faces/level.png"        # a class's level bar and a fuse card's bar
+level = "faces/level.png"        # a class's level bar
+fuse = "faces/fuse.png"          # a fuse card's bar
 
 # A transform, battle or meld card's back, darker as printed: each layer
 # named here at this brightness (1 as it is), and the title, type line
@@ -500,8 +502,9 @@ placed on the saga layout's badge size, centred on `badge_x` and its
 row, with the numeral in the `loyalty` text style (a `I, II —` line gets
 two badges). A level bar is nine-sliced to the class layout's bar
 (`[class] bar` tall, the text panel's width), with the level's cost at
-the left and `Level 2` at the right in the `loyalty` text style; a fuse
-card's bar is the same image on `split.toml`'s `[halves.fuse]` plate.
+the left and `Level 2` at the right in the `loyalty` text style. A fuse
+card's bar is nine-sliced to `split.toml`'s `[halves.fuse]` plate, with
+"Fuse" at its start in the `type` text style.
 A leveler's badges and band shading are frame layers, in the frame's
 colours ([Leveler bands and badges](#leveler-bands-and-badges)). How cards get these layouts: [card-format.md, "Layouts and
 faces"](card-format.md#layouts-and-faces).
@@ -601,6 +604,8 @@ There is one style per text element:
 - `collector`: the first collector line (number, set code, rarity).
 - `artist`: the illustrator line.
 - `prompt`: the art prompt shown on a card without art.
+- `back_pt`: the back face's P/T on a double-faced card's front, grey as
+  printed.
 
 A style's fields:
 
@@ -626,13 +631,13 @@ layouts are the same with what their kind changes. A card's layout
 | `token.toml` | tokens | a short centred title plate (`title.center = true`), a tall art window, a small text box; `[textless]` moves the art's bottom and the type line down for a token with no text (the text box layer, `when = "text"`, is left out) |
 | `saga.toml` | sagas | the art on the right half, the text box on the left with one row per paragraph, the type line at the bottom; `[saga]` places the chapter badges (`badge_x`, `badge_size`, `badge_text`) |
 | `adventure.toml` | adventurers | the creature's text on the right half; `[adventure]` has the `page` and the adventure's own `title`, `cost`, `type_line` and `rules` |
-| `split.toml` | each half of a split card | drawn as a whole card and its frame (inside the border) shrunk about 0.7× into `[halves] first` and `second` on the sideways card (1039 × 744), so its text sizes are larger; the card has one border and one collector line (`[halves] collector`), and a fuse card a bar across the bottom (`[halves.fuse]`: `plate`, `text`, `size`, `min_size`), the halves ending above it with a shorter art window |
+| `split.toml` | each half of a split card | **516 × 744**: a narrow M15 card at the printed half's size, its own border (`borders/split/`), its frame and tab put 1:1 at `[halves] first` and `second` on the sideways card (1039 × 744); the card has one border and one collector line (`[halves] collector`, a box on the card turned upright: along its bottom), and a fuse card a bar along the long side (`[halves.fuse]`: `plate`, `text`, `size`, `min_size`), the halves ending above it with a shorter art window |
 | `aftermath.toml` | an aftermath's first half | **744 × 639**: a whole card's top, its frame put on the card 1:1 at `[halves] first`; `[halves]` also places the second half and the collector line |
-| `aftermath_turned.toml` | an aftermath's second half | **448 × 779**: a narrow card as read with the card turned clockwise, its frame turned a quarter to the left onto `[halves] second` (`turned = true`) |
+| `aftermath_turned.toml` | an aftermath's second half | **448 × 779**: a narrow card as read with the card turned counter-clockwise, its frame turned a quarter to the right onto `[halves] second` (`turned = true`), as printed |
 | `flip.toml` | flip cards | the name, text box and type line (with the P/T at its right end) at the top, the art in the middle centred on the frame's middle; the second face is drawn on the same layout and turned upside down over the bottom, from the art window's bottom to the frame's |
 | `class.toml` | classes | the art on the left, the text on the right; `[class]` (`bar`, `cost_diameter`, `text`, `gap`) sizes the level bars, one per `{2}{G}: Level 2` line |
 | `leveler.toml` | level up cards | the M15 regular layout with its text box in bands, as printed ([Leveler bands and badges](#leveler-bands-and-badges)); `[leveler]` places the badge (`badge_x`, `badge_size`), `LEVEL` and the range on it (`badge_label` and `badge_text` sizes, centred on `badge_text_x`, baselines `label_baseline` and `text_baseline` from the band's middle), where a level's text starts (`text_x`), the space before each band's P/T box (`pt_gap`), the bands of a two-level card (`bands`) and the smallest text they keep those proportions for (`fixed_min`). The `pt` layer is drawn on each band at the `[pt]` plate's x and size, not in the corner |
-| `battle.toml` | a battle's front | **1039 × 744**, landscape, turned sideways on the printed card; `defense` is the shield's box |
+| `battle.toml` | a battle's front | **1039 × 744**, landscape, turned sideways on the printed card: the art fills the frame (`art.window` is the frame), its own border with a wide left side (`borders/battle/`, no art window edge), `defense` the spiked shield's box at the bottom right corner, `face_icon` the front's mark, `back_pt` the back's P/T, and the collector line `upright` |
 | `transform.toml` | transform sides | `face_icon`, the mark's box, and the title moved right of it |
 | `modal_dfc.toml` | MDFC sides | `face_icon`, and `[hint]` (`plate`, `text`, `size`): the strip at the bottom of the text box |
 
@@ -641,7 +646,17 @@ battle's back and both sides of a meld card `transform.toml` (a meld
 card's back is the melded card drawn twice the size, this card's half of
 it turned sideways). Boxes in every layout:
 
-- `frame`: the frame inside the border.
+- `frame`: the frame inside the border; `frame_radius` its corners, or
+  `frame_corners` [top left, top right, bottom right, bottom left]; and
+  `frame_tab`, a box joined to it below: the text box standing on the
+  border where the frame's bottom corners curve in, as printed. The
+  baker cuts this outline out of the layout's border; the card's art
+  never shows outside it.
+- `layer_files`: the layout's own images for template layers, by layer
+  name (`{ border = "borders/battle/{border}.png", window = "" }`; an
+  empty file leaves the layer out on this layout).
+- `back_pt` (double-faced fronts): `text` and `size`; the back's P/T,
+  right-aligned, in the `back_pt` text style.
 - `title`, `type_line`: each has a `plate`, a `text` box, a `size` and a
   `min_size`.
 - `cost`: the mana cost's right edge, centre line, symbol diameter, gap
@@ -654,10 +669,11 @@ it turned sideways). Boxes in every layout:
 - `pt`: the plate, the text box and the size.
 - `loyalty` (planeswalkers): `badge_x`, `badge_size`, `badge_text` and
   the `shield` box.
-- `collector`: its `box` and `size`.
+- `collector`: its `box` and `size`; `upright = true` on a landscape
+  layout puts the box on the card turned upright.
 
-Layouts must stay 744 × 1039 (the battle's 1039 × 744, the aftermath
-halves' 744 × 639 and 448 × 779); a file of
+Layouts must stay 744 × 1039 (the battle's 1039 × 744, a split half's
+516 × 744, the aftermath halves' 744 × 639 and 448 × 779); a file of
 another size is warned about and the default used. If you move a box, the layers placed on it
 move with it. The layout overlay (⌥⌘⇧L, `docs/development.md`) outlines
 the boxes of the card's layout in the set's template.

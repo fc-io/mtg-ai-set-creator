@@ -36,10 +36,12 @@ pub enum Face {
     Collector,
     Artist,
     Prompt,
+    /// The other face's P/T on a double-faced card's front.
+    BackPt,
 }
 
 impl Face {
-    const ALL: [Face; 9] = [
+    const ALL: [Face; 10] = [
         Face::Title,
         Face::Type,
         Face::Pt,
@@ -49,6 +51,7 @@ impl Face {
         Face::Collector,
         Face::Artist,
         Face::Prompt,
+        Face::BackPt,
     ];
 
     pub fn style(self, template: &Template) -> &TextStyle {
@@ -63,6 +66,7 @@ impl Face {
             Face::Collector => &text.collector,
             Face::Artist => &text.artist,
             Face::Prompt => &text.prompt,
+            Face::BackPt => &text.back_pt,
         }
     }
 }
