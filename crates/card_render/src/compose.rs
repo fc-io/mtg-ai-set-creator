@@ -185,7 +185,11 @@ impl<'a> Ctx<'a> {
         // The layout's own image for the layer, else a back's, else the
         // frame effect's, else the layer's.
         let own = self.layout.layer_files.get(&layer.name).map(String::as_str);
-        let night = self.night.then(|| self.template.manifest.faces.night.files.get(&layer.name)).flatten();
+        // (A modal double-faced card's back, whose layout has a hint
+        // banner, has images of its own.)
+        let spec = &self.template.manifest.faces.night;
+        let mdfc = self.layout.hint.is_some().then(|| spec.mdfc.get(&layer.name)).flatten();
+        let night = self.night.then(|| mdfc.or(spec.files.get(&layer.name))).flatten();
         let effect = self.effect().and_then(|effect| effect.files.get(&layer.name));
         // An empty file: the layer isn't drawn on this layout.
         let Some(file) = own
@@ -235,7 +239,19 @@ impl<'a> Ctx<'a> {
         let looks = &self.scheme.looks;
         // A hybrid's P/T box: its last colour's.
         let looks = if layer.one_color { &looks[looks.len().saturating_sub(1)..] } else { looks };
-        let images: Vec<Placed> = looks.iter().filter_map(|look| self.look(layer, file, *look)).collect();
+        // A gold card's two colours' own images blended: their split
+        // images, if any (a hybrid's halves are the colours' own).
+        let gold = self.scheme.plates == Some("gold");
+        let split = layer.split_file.as_deref().filter(|_| gold && looks.len() > 1);
+        let images: Vec<Placed> = looks
+            .iter()
+            .filter_map(|look| match (look, split) {
+                (Look::Plain(key), Some(split)) if self.template.has(&split.replace("{frame}", key)) => {
+                    self.look(layer, split, *look)
+                }
+                _ => self.look(layer, file, *look),
+            })
+            .collect();
         match images.as_slice() {
             [] => None,
             [one] => Some(one.clone()),

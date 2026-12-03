@@ -143,6 +143,21 @@ pub fn plate(canvas: &mut Canvas, b: Box2, look: &Look, pin: Pin, _width: f32) {
         &[(0., 0xffffff, 0.55), (0.1, 0xffffff, 0.3), (0.2, 0xffffff, 0.), (0.86, 0x000000, 0.), (1., 0x000000, 0.5)],
     );
     stroke(canvas, &lens(inner.inset(1.5), 6.5), &lit, 3.);
+    show_through(canvas, &path, look.inside);
+}
+
+/// Makes what's drawn inside `path` `opacity` as opaque (1: as it is).
+fn show_through(canvas: &mut Canvas, path: &Path, opacity: f32) {
+    if opacity >= 1. {
+        return;
+    }
+    let mask = canvas.mask(path);
+    for (px, m) in canvas.pix.data_mut().as_chunks_mut::<4>().0.iter_mut().zip(mask.data()) {
+        let k = 1. - *m as f32 / 255. * (1. - opacity);
+        for c in px.iter_mut() {
+            *c = (*c as f32 * k).round() as u8;
+        }
+    }
 }
 
 /// The text box, as printed: flat, finely grained parchment in `look`'s
@@ -156,6 +171,7 @@ pub fn panel(canvas: &mut Canvas, b: Box2, look: &Look, pin: Pin, _width: f32) {
     let grain = texture::grained(look.panel, 0.017, 0.12);
     canvas.fill(&path, &texture::card_paint(&grain, 1.));
     canvas.stroke(&rounded(b.inset(0.6), 0.), rgba(0x000000, 0.35), 1.2);
+    show_through(canvas, &rounded(b.inset(1.2), 0.), look.inside);
 }
 
 /// A see-through text box over the art, as printed tokens and

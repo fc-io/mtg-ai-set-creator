@@ -17,7 +17,8 @@ frame_tab = [47.5, 640, 649, 324]
 # A rare's or mythic's holo stamp, cut into the bottom of the text box.
 stamp = [322, 944, 100, 44]
 
-face_icon = [24, 58, 76, 44]
+# The mark: a drop over the title plate's left end, as printed.
+face_icon = [26, 52, 73, 56]
 # A costless back's colour indicator, left of the type line.
 indicator = [60, 601, 27, 27]
 

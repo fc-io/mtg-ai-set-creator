@@ -51,6 +51,12 @@ pub struct Look {
     pub night_plate: u32,
     pub night_pt: u32,
     pub night_panel: u32,
+    /// A modal double-faced card's back's text box: lighter than a
+    /// transform back's, as printed.
+    pub mdfc_panel: u32,
+    /// How opaque the plates' and text box's insides are (1: as they
+    /// are; a devoid frame's show the art through them).
+    pub inside: f32,
 }
 
 /// A back face's plates, P/T box and text box, measured on Innistrad
@@ -58,19 +64,22 @@ pub struct Look {
 /// black, red, green and gold, two cards each); the artifact, colourless
 /// and land ones, which have no printed sample, take their frame's band
 /// colour darkened as the others are. The text box is the front's about
-/// 0.85 as light.
-fn night(frame: Frame, panel: u32) -> (u32, u32, u32) {
+/// 0.85 as light. The last is a modal double-faced card's back's text
+/// box, lighter: measured on Kaldheim's gods' backs (Sword of the Realms,
+/// Hakka, Throne of Death, Toralf's Hammer, The Ringhart Crest, The
+/// Prismatic Bridge); the frames with none, the front's 0.92 as light.
+fn night(frame: Frame, panel: u32) -> (u32, u32, u32, u32) {
     let k = |k: f32| times(panel, [k; 3]);
     match frame {
-        Frame::White => (0xaaa293, 0xa29989, 0xd6d1c5),
-        Frame::Blue => (0x0c83a8, 0x20739a, 0xaac5d8),
-        Frame::Black => (0x575251, 0x575251, 0xa8a6a2),
-        Frame::Red => (0xb3503b, 0xc65a3f, 0xd4b0a2),
-        Frame::Green => (0x2e5d37, 0x486e4b, 0xa7b9ad),
-        Frame::Multicolor => (0xaa8c35, 0xab8d32, k(0.85)),
-        Frame::Artifact => (0x6d8494, 0x6d8494, k(0.85)),
-        Frame::Colorless => (0x858585, 0x858585, k(0.85)),
-        Frame::Land => (0x7a6450, 0x7a6450, k(0.85)),
+        Frame::White => (0xaaa293, 0xa29989, 0xd6d1c5, 0xe9e0dd),
+        Frame::Blue => (0x0c83a8, 0x20739a, 0xaac5d8, 0xd4ddf0),
+        Frame::Black => (0x575251, 0x575251, 0xa8a6a2, 0xcac5c6),
+        Frame::Red => (0xb3503b, 0xc65a3f, 0xd4b0a2, 0xe2c3be),
+        Frame::Green => (0x2e5d37, 0x486e4b, 0xa7b9ad, 0xc8cdcd),
+        Frame::Multicolor => (0xaa8c35, 0xab8d32, k(0.85), 0xeee5d7),
+        Frame::Artifact => (0x6d8494, 0x6d8494, k(0.85), k(0.92)),
+        Frame::Colorless => (0x858585, 0x858585, k(0.85), k(0.92)),
+        Frame::Land => (0x7a6450, 0x7a6450, k(0.85), k(0.92)),
     }
 }
 
@@ -162,7 +171,7 @@ impl Look {
             Frame::Land => ((0x614e42, 0xa38670, 0xefe0c7), 0.3, 0x9c9387, 0xd2cac8, 0xd2cbc9),
         };
         let edge = super::super::canvas::mix(pinline, 0x000000, 0.85);
-        let (night_plate, night_pt, night_panel) = night(frame, panel);
+        let (night_plate, night_pt, night_panel, mdfc_panel) = night(frame, panel);
         let body = match frame {
             Frame::Artifact => Body::Etched,
             Frame::Black => Body::Beaded,
@@ -182,7 +191,20 @@ impl Look {
             night_plate,
             night_pt,
             night_panel,
+            mdfc_panel,
+            inside: 1.,
         }
+    }
+
+    /// This look on a modal double-faced card's back: a transform back's,
+    /// its text box lighter.
+    pub fn mdfc_night(&self) -> Look {
+        let night = self.night();
+        let ratio = |c: u32, of: u32| {
+            let ch = |shift: u32| ((c >> shift) & 0xff) as f32 / ((of >> shift) & 0xff).max(1) as f32;
+            [ch(16), ch(8), ch(0)]
+        };
+        Look { panel: self.mdfc_panel, pt: ratio(self.night_pt, self.mdfc_panel), ..night }
     }
 
     /// This look on a double-faced card's back: plates, P/T box and text
@@ -206,18 +228,20 @@ impl Look {
     /// and Dominaria's and Core 2019's dual lands; gold's on Jungle
     /// Shrine).
     pub fn land(color: Frame) -> Look {
-        let (pinline, plate, panel) = match color {
-            Frame::White => (0xe2dfe4, 0xeae9ef, 0xecdbb1),
-            Frame::Blue => (0x2b63ae, 0xbacfee, 0xa9c1ea),
-            Frame::Black => (0x393933, 0xb0abb2, 0xa19a9d),
-            Frame::Red => (0xc93834, 0xe5c0b7, 0xdf8c74),
-            Frame::Green => (0x2f6844, 0xb7c8cd, 0xb3cdc0),
-            _ => (0xe9cc6d, 0xd5c18c, 0xeee7d0),
+        // The last: a modal double-faced card's land back's text box,
+        // measured on Zendikar Rising's (Emeria, Sea Gate, Agadeem,
+        // Valakut, Turntimber).
+        let (pinline, plate, panel, mdfc_panel) = match color {
+            Frame::White => (0xe2dfe4, 0xeae9ef, 0xecdbb1, 0xdcd4d6),
+            Frame::Blue => (0x2b63ae, 0xbacfee, 0xa9c1ea, 0xc1cbe4),
+            Frame::Black => (0x393933, 0xb0abb2, 0xa19a9d, 0xbab6bd),
+            Frame::Red => (0xc93834, 0xe5c0b7, 0xdf8c74, 0xd8c0bd),
+            Frame::Green => (0x2f6844, 0xb7c8cd, 0xb3cdc0, 0xb8c0bf),
+            _ => (0xe9cc6d, 0xd5c18c, 0xeee7d0, times(0xeee7d0, [0.92; 3])),
         };
         let own = Look::of(color);
         let edge = super::super::canvas::mix(pinline, 0x000000, 0.85);
-        // A land's back has the colour's spell back's text box, as
-        // printed (Valakut Stoneforge).
+        // A land's transform back has the colour's spell back's text box.
         let night_panel = own.night_panel;
         Look {
             pinline,
@@ -227,6 +251,7 @@ impl Look {
             night_plate: own.night_plate,
             night_pt: own.night_pt,
             night_panel,
+            mdfc_panel,
             ..Look { pt: own.pt, ..Look::of(Frame::Land) }
         }
     }
@@ -252,11 +277,11 @@ impl Look {
         match effect {
             FrameEffect::Nyx => {
                 let sky = match frame {
-                    Some(Frame::White) => (0x58514b, 0x9d9886, 0xd0cdb2),
-                    Some(Frame::Blue) => (0x263235, 0x6a7d80, 0x9da29d),
-                    Some(Frame::Black) => (0x1b1025, 0x544368, 0x8c7889),
-                    Some(Frame::Red) => (0x3a1410, 0xb03c2a, 0xd28a60),
-                    Some(Frame::Green) => (0x1b2821, 0x627658, 0x9ca486),
+                    Some(Frame::White) => (0x69635e, 0x7a786a, 0x8f8d78),
+                    Some(Frame::Blue) => (0x2d3e42, 0x455a5e, 0x718082),
+                    Some(Frame::Black) => (0x1e102f, 0x312146, 0x534465),
+                    Some(Frame::Red) => (0x9b2117, 0xbf331f, 0xcb4f32),
+                    Some(Frame::Green) => (0x213028, 0x3d543f, 0x6c7a63),
                     _ => {
                         (times(self.stone.0, [0.35; 3]), times(self.stone.1, [0.62; 3]), times(self.stone.2, [0.7; 3]))
                     }
@@ -274,13 +299,31 @@ impl Look {
                 };
                 Look { body: Body::Snow, plate: (plate, plate), panel, pt: [0.98, 0.98, 0.98], ..self }
             }
-            // Paler, drawn see-through over the art (template.toml's
-            // opacity), its veins the colour's.
-            FrameEffect::Devoid => {
-                let pale = |c: u32| super::super::canvas::mix(c, 0xcfccc6, 0.5);
-                Look { stone: (pale(self.stone.0), pale(self.stone.1), pale(self.stone.2)), ..self }
-            }
+            // The art showing through the frame, as printed: no frame body
+            // (template.toml leaves it out), cream bands whatever the
+            // colour, a title plate in the colour's and the type plate and
+            // text box light grey (template.toml's colourless files), the
+            // art showing through them all (Eldrazi Displacer, Benthic
+            // Infiltrator, Complete Disregard, Crumble to Dust, Brood
+            // Monitor: the band #d3ccae, the insides about 62 % opaque).
+            FrameEffect::Devoid => Look { pinline: 0xd3ccae, panel: 0xebe8e2, inside: 0.62, ..self },
         }
+    }
+
+    /// This look as one half of a two-colour card's text box: lighter
+    /// than its own, as printed. Measured on Niv-Mizzet, Parun, Lightning
+    /// Helix, Rhythm of the Wild, Kolaghan's Command, Anguished Unmaking,
+    /// Growth Spiral and Dovin's Veto (two to four halves a colour).
+    pub fn split_half(self, frame: Frame) -> Option<Look> {
+        let panel = match frame {
+            Frame::White => 0xf7f6f1,
+            Frame::Blue => 0xe8eef8,
+            Frame::Black => 0xeceae7,
+            Frame::Red => 0xf4e2d8,
+            Frame::Green => 0xe5eeec,
+            _ => return None,
+        };
+        Some(Look { panel, ..self })
     }
 
     /// The P/T box's face colour.

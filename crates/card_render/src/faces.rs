@@ -162,7 +162,8 @@ impl Draw<'_> {
 
     /// A double-faced card's mark by the name: a transform card's sun or
     /// moon, a modal double-faced card's triangle (`{frame}` in its file:
-    /// the card's frame key, its tab in the frame's colour).
+    /// the card's frame key, a one-colour land's its colour's; the mark in
+    /// the frame's colours).
     pub(crate) fn face_icon(&mut self, card: &Card, side: &Side) {
         let back = side.ix > 0 && side.kind != Some(CardLayout::ModalDfc);
         let rect = if back { self.layout.face_icon_back.or(self.layout.face_icon) } else { self.layout.face_icon };
@@ -174,7 +175,12 @@ impl Draw<'_> {
             (_, 0) => spec.sun.clone(),
             _ => spec.moon.clone(),
         };
-        let rel = rel.replace("{frame}", crate::template::frame_key(card.frame()));
+        // A land of one colour (Valakut Stoneforge) has that colour's.
+        let frame = match (card.frame(), crate::look::land_colors(card).as_deref()) {
+            (card::Frame::Land, Some([color])) => card::frame_color::frame_of(*color),
+            (frame, _) => frame,
+        };
+        let rel = rel.replace("{frame}", crate::template::frame_key(frame));
         self.place(&rel, rect);
     }
 

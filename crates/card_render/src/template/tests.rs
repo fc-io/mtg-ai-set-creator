@@ -28,8 +28,22 @@ fn the_default_has_every_file_its_manifest_names() {
             assert!(template.image(&rel).is_some(), "{rel}");
         }
     }
+    for file in manifest.faces.night.files.values().chain(manifest.faces.night.mdfc.values()) {
+        for key in keys {
+            let rel = file.replace("{frame}", key);
+            assert!(template.image(&rel).is_some(), "{rel}");
+        }
+    }
+    // Two colours' halves: the five colours'.
+    for file in manifest.layers.iter().filter_map(|layer| layer.split_file.as_ref()) {
+        for key in ["w", "u", "b", "r", "g"] {
+            let rel = file.replace("{frame}", key);
+            assert!(template.image(&rel).is_some(), "{rel}");
+        }
+    }
     for effect in manifest.effects.values() {
-        for file in effect.files.values() {
+        // An empty file leaves the layer out.
+        for file in effect.files.values().filter(|file| !file.is_empty()) {
             for key in keys {
                 let rel = file.replace("{frame}", key);
                 assert!(template.image(&rel).is_some(), "{rel}");

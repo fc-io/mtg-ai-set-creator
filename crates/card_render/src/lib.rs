@@ -55,7 +55,7 @@ pub use symbols::symbol_svg;
 pub use template::{Template, invalidate as invalidate_template};
 
 /// Part of every cache key: bump it when the output changes.
-pub const RENDERER_VERSION: u32 = 14;
+pub const RENDERER_VERSION: u32 = 15;
 
 #[derive(Clone, Debug)]
 pub struct RenderOptions {

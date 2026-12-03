@@ -10,6 +10,7 @@ mod frame;
 mod gem;
 mod look;
 mod m15box;
+mod nyx;
 mod outline;
 mod symbols;
 mod texture;
@@ -22,7 +23,7 @@ use card::{Border, Frame, Rarity};
 use image::{GrayAlphaImage, LumaA};
 use resvg::tiny_skia::{IntRect, Pixmap};
 
-use crate::canvas::{Canvas, ellipse, gradient_alpha, rgba, rounded, solid};
+use crate::canvas::{Canvas, gradient_alpha, rounded};
 use crate::layout::{Box2, Layout};
 use crate::template::{self, Template, border_key, frame_key, rarity_key};
 use frame::Pin;
@@ -64,6 +65,9 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
                 frame::stamp_notch(&mut canvas, m15, area, border);
                 out.png(&file.replace("{border}", border_key(border)), &crop(&canvas.pix, rect))?;
             }
+            // A borderless card has no border to cut: nothing.
+            let none = Canvas::new(744, 1039, S);
+            out.png(&file.replace("{border}", border_key(Border::Borderless)), &crop(&none.pix, rect))?;
         } else if layer.name == "crown_border" {
             for border in [Border::Black, Border::White, Border::Silver] {
                 let mut canvas = Canvas::new(744, 1039, S);
@@ -94,6 +98,27 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
             out.png(&file.replace("{frame}", key), &crop(&pix, rect))?;
         }
     }
+    // A modal double-faced card's back's own images (its lighter text box).
+    for (name, file) in &manifest.faces.night.mdfc {
+        let Some(layer) = manifest.layers.iter().find(|layer| &layer.name == name) else { continue };
+        let (_, area, rect) = placing(layer)?;
+        for (key, look) in looks(layer) {
+            let look = look.mdfc_night();
+            let pix = part(name, &look, Pin(look.pinline), area)?;
+            out.png(&file.replace("{frame}", key), &crop(&pix, rect))?;
+        }
+    }
+
+    // A two-colour card's halves: each colour's lighter text box.
+    for layer in manifest.layers.iter().filter(|layer| layer.split_file.is_some()) {
+        let file = layer.split_file.as_deref().unwrap_or_default();
+        let (_, area, rect) = placing(layer)?;
+        for frame in [Frame::White, Frame::Blue, Frame::Black, Frame::Red, Frame::Green] {
+            let Some(look) = Look::of(frame).split_half(frame) else { continue };
+            let pix = part(&layer.name, &look, Pin(look.pinline), area)?;
+            out.png(&file.replace("{frame}", frame_key(frame)), &crop(&pix, rect))?;
+        }
+    }
 
     // Frame effects: their layers' images in each frame's look with the
     // effect (a nyx sky, frost and white plates, a see-through body).
@@ -108,7 +133,14 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
             let Some(layer) = manifest.layers.iter().find(|layer| &layer.name == layer_name) else { continue };
             let (_, area, rect) = placing(layer)?;
             let part_name = layer_name;
-            for (key, look, frame) in effect_looks(layer) {
+            // An empty file: the layer isn't drawn. One with no {frame}:
+            // the same for every frame, in the colourless frame's look.
+            let looks = match file.as_str() {
+                "" => Vec::new(),
+                f if !f.contains("{frame}") => vec![("colorless", Look::of(Frame::Colorless), Some(Frame::Colorless))],
+                _ => effect_looks(layer),
+            };
+            for (key, look, frame) in looks {
                 let look = look.with_effect(kind, frame);
                 let pix = crop(&part(part_name, &look, Pin(look.pinline), area)?, rect);
                 let rel = file.replace("{frame}", key);
@@ -166,12 +198,14 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
     out.png(&faces_spec.sun, &faces::sun(icon.w))?;
     out.png(&faces_spec.moon, &faces::moon(icon.w))?;
     let tab = crate::layout::builtin_layout("modal_dfc").and_then(|l| l.face_icon).context("an MDFC mark box")?;
-    // A modal double-faced card's tab in each frame's darker colour.
+    // A modal double-faced card's mark in each frame's colours.
     for &frame in &Frame::ALL {
         let key = frame_key(frame);
-        let color = Look::of(frame).night_plate;
-        out.png(&faces_spec.mdfc_front.replace("{frame}", key), &faces::triangle([tab.w, tab.h], true, color))?;
-        out.png(&faces_spec.mdfc_back.replace("{frame}", key), &faces::triangle([tab.w, tab.h], false, color))?;
+        let look = Look::of(frame);
+        let (rim, fill) = (look.pinline, look.night_plate);
+        let size = [tab.w, tab.h];
+        out.png(&faces_spec.mdfc_front.replace("{frame}", key), &faces::triangle(size, true, rim, fill))?;
+        out.png(&faces_spec.mdfc_back.replace("{frame}", key), &faces::triangle(size, false, rim, fill))?;
     }
     let saga = crate::layout::builtin_layout("saga").and_then(|l| l.saga).context("the saga layout's badges")?;
     out.png(&faces_spec.chapter, &faces::chapter(saga.badge_size))?;
@@ -181,12 +215,13 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
     out.png(&faces_spec.level, &faces::level([panel.w, class.bar]))?;
     // The brush before the artist's name.
     out.text(&faces_spec.brush, faces::BRUSH)?;
-    // The flavor bar: a thin dark line fading in and out, as printed.
+    // The flavor bar: a thin dark line fading in and out, as printed
+    // (about 2.5 px of a fifth's darkness on Lightning Bolt).
     let rules = m15.rules.text.inset(m15.rules.padding);
     let mut canvas = Canvas::new(rules.w.round() as u32, 4, S);
-    let line = Box2 { x: 0., y: 1.25, w: rules.w, h: 1.5 };
+    let line = Box2 { x: 0., y: 0.8, w: rules.w, h: 2.4 };
     let fade = |a: f32| [(0., 0x000000, 0.), (0.12, 0x000000, a), (0.88, 0x000000, a), (1., 0x000000, 0.)];
-    canvas.fill(&rounded(line, 0.), &gradient_alpha((0., 0.), (rules.w, 0.), &fade(0.42)));
+    canvas.fill(&rounded(line, 0.), &gradient_alpha((0., 0.), (rules.w, 0.), &fade(0.22)));
     out.png(&faces_spec.flavor_bar, &canvas.pix)?;
     // A fuse card's bar: a light plate, as the halves' plates.
     let fuse = crate::layout::builtin_layout("split").and_then(|l| l.halves?.fuse).context("the fuse bar")?;
@@ -196,11 +231,11 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
     out.png(&faces_spec.fuse, &crop(&canvas.pix, Box2 { x: 8., y: 8., w: plate.w + 4., h: plate.h + 8. }))?;
 
     // The two-colour blend: nothing on the left, all on the right, fading
-    // across the middle fifth.
+    // across the middle eighth (about 90 px, as printed).
     let mut canvas = Canvas::new(744, 1039, S);
     canvas.fill(
         &rounded(Box2 { x: 0., y: 0., w: 744., h: 1039. }, 0.),
-        &gradient_alpha((744. * 0.4, 0.), (744. * 0.6, 0.), &[(0., 0xffffff, 0.), (1., 0xffffff, 1.)]),
+        &gradient_alpha((744. * 0.44, 0.), (744. * 0.56, 0.), &[(0., 0xffffff, 0.), (1., 0xffffff, 1.)]),
     );
     out.mask(&manifest.frames.split_mask, &canvas.pix)?;
     // And top to bottom, for `vertical`.
@@ -337,13 +372,7 @@ fn part(name: &str, look: &Look, pin: Pin, area: Box2) -> anyhow::Result<Pixmap>
             let stone = texture::stone(look);
             canvas.fill(&rounded(Box2 { x: 0., y: 0., w: 744., h: 1039. }, 0.), &texture::card_paint(&stone, 1.));
             if look.body == look::Body::Nyx {
-                for (x, y, r, k) in texture::stars() {
-                    // A soft halo round the larger ones.
-                    if r > 1.2 {
-                        canvas.fill(&ellipse(x, y, r * 3., r * 3.), &solid(rgba(0xffffff, 0.12 * k)));
-                    }
-                    canvas.fill(&ellipse(x, y, r, r), &solid(rgba(0xfffff4, k)));
-                }
+                nyx::draw_stars(&mut canvas.pix, S, look);
             }
         }
         "window" => frame::art_edge(&mut canvas, area, pin, width),

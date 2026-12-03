@@ -165,7 +165,8 @@ pub struct FacesSpec {
 
 /// How a double-faced card's back is drawn: the layers drawn from other
 /// images (`files`: the night-coloured plates, P/T box and text box, the
-/// light hint banner), any layer's brightness (1 as it is; older
+/// light hint banner; `mdfc`: a modal double-faced card's back's own),
+/// any layer's brightness (1 as it is; older
 /// templates darkened the back this way), and the title, type line and
 /// P/T text's colour on the back's plates.
 #[derive(Clone, Debug, Deserialize)]
@@ -175,6 +176,10 @@ pub struct NightSpec {
     pub files: std::collections::BTreeMap<String, String>,
     #[serde(default)]
     pub layers: std::collections::BTreeMap<String, f32>,
+    /// A modal double-faced card's back's own images, over `files` (its
+    /// text box lighter than a transform back's, as printed).
+    #[serde(default)]
+    pub mdfc: std::collections::BTreeMap<String, String>,
 }
 
 /// A frame effect: the layers drawn from other images (`files`, as a
@@ -194,7 +199,7 @@ pub struct EffectSpec {
 pub struct Frames {
     pub split_mask: String,
     /// Two colours one above the other (`vertical`); without it they meet
-    /// across the middle fifth.
+    /// across the middle eighth.
     #[serde(default = "vertical_mask")]
     pub vertical_mask: String,
 }
@@ -300,6 +305,11 @@ pub struct LayerSpec {
     /// gold with their pinlines), as printed text boxes and crowns are.
     #[serde(default)]
     pub gold_split: bool,
+    /// The colours' images when a gold card's are blended (`{frame}`),
+    /// else `file`'s: a two-colour gold card's halves are lighter than one
+    /// colour's text box, as printed (a hybrid's aren't).
+    #[serde(default)]
+    pub split_file: Option<String>,
 }
 
 impl LayerSpec {

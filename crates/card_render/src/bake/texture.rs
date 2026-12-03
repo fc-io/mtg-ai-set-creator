@@ -20,7 +20,7 @@ const CW: f32 = 744.;
 const CH: f32 = 1039.;
 
 /// A hash of a lattice point to 0..1.
-fn lattice(x: i32, y: i32, seed: u32) -> f32 {
+pub(super) fn lattice(x: i32, y: i32, seed: u32) -> f32 {
     let mut h = (x as u32)
         .wrapping_mul(0x8da6_b343)
         .wrapping_add((y as u32).wrapping_mul(0xd816_3841))
@@ -181,10 +181,11 @@ static STONES: LazyLock<Mutex<HashMap<Key, Pixmap>>> = LazyLock::new(Default::de
 
 /// `look`'s frame body over the whole card (canonical pixels): its
 /// marble, or the marble under frost. (A nyx sky's stars
-/// are drawn over it at full size: `stars`.)
+/// are drawn over it at full size: `nyx::draw_stars`.)
 pub fn stone(look: &Look) -> Pixmap {
     match look.body {
-        Body::Marble | Body::Nyx | Body::Etched => graded_as(look.stone, look.grain, look.body),
+        Body::Marble | Body::Etched => graded_as(look.stone, look.grain, look.body),
+        Body::Nyx => super::nyx::sky(look),
         Body::Snow => snow(look),
         Body::Beaded => beaded(look),
     }
@@ -256,20 +257,6 @@ fn beaded(look: &Look) -> Pixmap {
     pixmap
 }
 
-/// A nyx sky's stars, at canonical positions: (x, y, radius, brightness);
-/// a few large and soft, most pin-points.
-pub fn stars() -> Vec<(f32, f32, f32, f32)> {
-    (0..3200)
-        .map(|i| {
-            let x = lattice(i, 1, 71) * CW;
-            let y = lattice(i, 2, 71) * CH;
-            let size = lattice(i, 3, 71);
-            let r = 0.4 + size.powi(5) * 3.2;
-            (x, y, r, 0.45 + 0.55 * lattice(i, 4, 71))
-        })
-        .collect()
-}
-
 /// A plain colour's texture: `color` in the middle, `k` of it darker and
 /// lighter at the 10th and 90th percentiles, as printed plates and text
 /// boxes vary.
@@ -281,7 +268,7 @@ fn graded(stone: (u32, u32, u32), grain: f32) -> Pixmap {
     graded_as(stone, grain, Body::Marble)
 }
 
-fn graded_as(stone: (u32, u32, u32), grain: f32, body: Body) -> Pixmap {
+pub(super) fn graded_as(stone: (u32, u32, u32), grain: f32, body: Body) -> Pixmap {
     let key = [stone.0, stone.1, stone.2, grain.to_bits(), body as u32];
     let mut cache = STONES.lock().unwrap();
     // Land tints and pairs make more looks than frames; keep a few.

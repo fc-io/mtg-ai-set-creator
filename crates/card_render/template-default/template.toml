@@ -84,9 +84,10 @@ files = { frame = "frames/{frame}/frame-snow.jpg", title = "frames/{frame}/title
 
 [effects.devoid]
 full_art = true
-# The type plate and text box grey whatever the colour, as printed.
-files = { frame = "frames/{frame}/frame-devoid.jpg", type = "frames/colorless/type.png", textbox = "frames/colorless/textbox.png" }
-opacity = { frame = 0.62, textbox = 0.86 }
+# No frame body: the art shows through it, as printed. The bands cream
+# whatever the colour, the title plate the colour's and the type plate
+# and text box light grey, the art showing through them.
+files = { frame = "", window = "frames/colorless/window-devoid.png", title = "frames/{frame}/title-devoid.png", type = "frames/colorless/type-devoid.png", textbox = "frames/colorless/textbox-devoid.png" }
 
 [[layers]]
 name = "frame"
@@ -167,6 +168,8 @@ pinline_mask = "masks/pinline/textbox.png"
 land_tint = 0.6
 when = "text"
 gold_split = true
+# A two-colour gold card's halves: lighter than one colour's text box.
+split_file = "frames/{frame}/textbox-split.png"
 
 # An adventure's page: its name's and type line's bars in the frame's
 # night colour, as printed.
@@ -314,6 +317,9 @@ flavor_bar = "faces/flavor-bar.png"
 [faces.night]
 text = "#ffffff"
 files = { title = "frames/{frame}/title-night.png", type = "frames/{frame}/type-night.png", pt = "frames/{frame}/pt-night.png", textbox = "frames/{frame}/textbox-night.png", hint = "frames/{frame}/hint-back.png" }
+# A modal double-faced card's back: its text box lighter than a
+# transform back's, as printed (Zendikar Rising, Kaldheim).
+mdfc = { textbox = "frames/{frame}/textbox-mdfc.png" }
 layers = {}
 
 # Mana symbols: symbols/<code>.svg, the code in lower case without

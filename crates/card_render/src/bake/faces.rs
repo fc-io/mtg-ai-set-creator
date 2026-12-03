@@ -51,43 +51,88 @@ pub(super) fn moon(d: f32) -> Pixmap {
     circled_triangle(d, false)
 }
 
-/// A modal double-faced card's mark, as printed (Valakut Awakening): a
-/// tab pointing left in the frame's darker colour (`tab`), a near-black
-/// line round it, holding a light disc with the dark triangle (the
-/// front's) or two (the back's).
-pub(super) fn triangle([w, h]: [f32; 2], front: bool, tab_color: u32) -> Pixmap {
+/// A modal double-faced card's mark, as printed (Valakut Awakening,
+/// Zendikar Rising's and Kaldheim's): a drop pointing left over the
+/// title plate's end, rimmed in the frame's band colour (`rim`) inside a
+/// near-black line, then a white ring between two thin dark lines; the
+/// front's light with a dark triangle, the back's in the frame's darker
+/// colour (`fill`) with two white triangles, one pointing up and one down.
+pub(super) fn triangle([w, h]: [f32; 2], front: bool, rim: u32, fill: u32) -> Pixmap {
     let mut canvas = canvas(Box2 { x: 0., y: 0., w, h });
-    let tab = |inset: f32| {
+    // The drop inset by `d`: round at the right, its sides tangent to the
+    // circle from the point at the left.
+    let (cx, cy, r, tip) = (w - h / 2., h / 2., h / 2. - 0.5, 0.5);
+    let drop = |d: f32| {
+        let r = r - d;
+        let sin = (h / 2. - 0.5) / (cx - tip);
+        let px = tip + d / sin;
+        let a = (r / (cx - px)).clamp(-1., 1.).asin();
+        let (tx, ty) = (cx - r * a.sin(), r * a.cos());
         let mut p = PathBuilder::new();
-        p.move_to(w - 1., 1. + inset);
-        p.line_to(h * 0.5 + inset * 0.4, 1. + inset);
-        p.line_to(1. + inset * 1.4, h / 2.);
-        p.line_to(h * 0.5 + inset * 0.4, h - 1. - inset);
-        p.line_to(w - 1., h - 1. - inset);
+        p.move_to(px, cy);
+        p.line_to(tx, cy - ty);
+        // The round end as four cubic arcs from the upper tangent point.
+        let start = std::f32::consts::PI / 2. + a;
+        let sweep = -(std::f32::consts::PI + 2. * a);
+        let steps = 4;
+        let step = sweep / steps as f32;
+        let k = 4. / 3. * (step / 4.).tan();
+        for i in 0..steps {
+            let (a0, a1) = (start + step * i as f32, start + step * (i + 1) as f32);
+            let (x0, y0) = (cx + r * a0.cos(), cy - r * a0.sin());
+            let (x1, y1) = (cx + r * a1.cos(), cy - r * a1.sin());
+            p.cubic_to(
+                x0 - k * r * a0.sin(),
+                y0 - k * r * a0.cos(),
+                x1 + k * r * a1.sin(),
+                y1 + k * r * a1.cos(),
+                x1,
+                y1,
+            );
+        }
         p.close();
-        p.finish().expect("the tab is a path")
+        p.finish().expect("the drop is a path")
     };
-    canvas.fill(&tab(0.), &solid(rgb(0x0d0c0c)));
-    canvas.fill(&tab(1.8), &solid(rgb(tab_color)));
-    let (cx, cy, r) = (w * 0.56, h / 2., h * 0.36);
-    canvas.fill(&ellipse(cx, cy, r + 1.4, r + 1.4), &solid(rgb(0x0d0c0c)));
-    canvas.fill(&ellipse(cx, cy, r, r), &vertical(cy - r, cy + r, &[(0., 0xf3efe9), (1., 0xd9d3cb)]));
-    let tri = |cx: f32, up: bool, s: f32| {
-        let (top, bottom) =
-            if up { (h / 2. - s * 0.5, h / 2. + s * 0.42) } else { (h / 2. + s * 0.5, h / 2. - s * 0.42) };
+    let dark = 0x0d0c0c;
+    let face = if front { 0xf1e9e4 } else { fill };
+    for (inset, color) in [(0., dark), (1.6, rim), (5.4, dark), (6.8, 0xfbf9f7), (10., dark), (11., face)] {
+        canvas.fill(&drop(inset), &solid(rgb(color)));
+    }
+    if front {
+        // A light face shaded toward the bottom, as printed.
+        let face = drop(11.);
+        canvas.fill(&face, &vertical(10., h - 10., &[(0., 0xf3ede9), (1., 0xd8cbc6)]));
+    }
+    // A triangle with its corners rounded, as printed.
+    let tri = |x: f32, up: bool, tw: f32, th: f32| {
+        let (apex, base) = if up { (cy - th * 0.55, cy + th * 0.45) } else { (cy + th * 0.55, cy - th * 0.45) };
+        let corners = [(x, apex), (x + tw / 2., base), (x - tw / 2., base)];
+        let toward = |(ax, ay): (f32, f32), (bx, by): (f32, f32)| {
+            let d = (bx - ax).hypot(by - ay);
+            (ax + (bx - ax) * 2.2 / d, ay + (by - ay) * 2.2 / d)
+        };
         let mut p = PathBuilder::new();
-        p.move_to(cx, top);
-        p.line_to(cx + s * 0.58, bottom);
-        p.line_to(cx - s * 0.58, bottom);
+        for i in 0..3 {
+            let (c, prev, next) = (corners[i], corners[(i + 2) % 3], corners[(i + 1) % 3]);
+            let (a, b) = (toward(c, prev), toward(c, next));
+            if i == 0 {
+                p.move_to(a.0, a.1)
+            } else {
+                p.line_to(a.0, a.1)
+            }
+            p.quad_to(c.0, c.1, b.0, b.1);
+        }
         p.close();
         p.finish().expect("a triangle is a path")
     };
-    let ink = solid(rgb(0x1a1716));
+    let mid = w * 0.58;
     if front {
-        canvas.fill(&tri(cx, true, r * 1.05), &ink);
+        canvas.fill(&tri(mid, true, 27., 23.), &solid(rgb(0x1a1716)));
     } else {
-        canvas.fill(&tri(cx - r * 0.38, false, r * 0.8), &ink);
-        canvas.fill(&tri(cx + r * 0.38, true, r * 0.8), &ink);
+        // Up on the left, down on the right.
+        let ink = solid(rgb(0xfbf9f7));
+        canvas.fill(&tri(mid - 10., true, 21., 17.), &ink);
+        canvas.fill(&tri(mid + 10., false, 21., 17.), &ink);
     }
     canvas.pix
 }
