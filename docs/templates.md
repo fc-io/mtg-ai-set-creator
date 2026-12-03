@@ -22,7 +22,8 @@ replacing one file.
   file in `template/`). PNG and SVG files open in image tabs from the file
   tree.
 
-`examples/sample-set/template/` is a full copy to experiment on.
+`examples/sample-set/template/` holds only what the sample changes (a
+per-card part); copy the default into a set to experiment on it.
 
 ## How a file is found
 
@@ -805,7 +806,7 @@ the boxes of the card's layout in the set's template.
 ## Making your own frame
 
 1. Copy the default into your set (Set ▸ Copy Default Card Template into
-   Set), or start from `examples/sample-set/template/`.
+   Set).
 2. Open `template/frames/r/frame.png` (1488 × 2078) in an image editor and
    paint over it. Keep the size. Areas under the art, the plates and the
    text box don't show on regular cards, but they do show on borderless
