@@ -65,10 +65,11 @@ template/
 │   ├── title.png          the title plate
 │   ├── type.png           the type line plate
 │   ├── textbox.png        the rules text box
-│   ├── pt.png             the power/toughness plate
+│   ├── pt.png             the power/toughness box
 │   ├── crown.png          the legendary crown
-│   ├── level-badge.png    a leveler's LEVEL badge, made as the P/T plate is
-│   └── level-band.png     the shading of a leveler's level bands
+│   ├── level-badge.png    a leveler's LEVEL badge, the P/T box pointed
+│   ├── level-band.png     the shading of a leveler's level bands
+│   └── level-shade.png    the shading of each band's badge and P/T box
 ├── borders/               black.png white.png silver.png: the border round the frame
 ├── masks/
 │   ├── split.png          the two-colour blend, left colour → right colour
@@ -217,15 +218,21 @@ vertical_mask = "masks/vertical.png"
 ```
 
 `version` is the manifest's format: 2 since the layouts of cards with more
-faces, 3 since a leveler's band and badge layers. A set's template of an
-older version (copied from an older default) is brought up to date when
-it loads, since its `[[layers]]` replace the default's whole: the
-`level_band` and `level_badge` layers are added where the default has
-them (unless it has layers of those names), and from version 1 the
-`adventure`, `hint` and `defense` layers too, its `textbox` gets
-`when = "text"` and its frame and border the default's slices. The files
-on disk aren't changed; a set's template without its own
-`frames/<key>/level-*.png` uses the default's.
+faces, 3 since a leveler's band and badge layers, 4 since the printed M15
+P/T box (no pinline, one colour on a hybrid, a drop shadow in its margin)
+and a leveler's `level_shade` layer. A set's template of an older version
+(copied from an older default) is brought up to date when it loads, since
+its `[[layers]]` replace the default's whole: the `level_shade` layer is
+added where the default has it (unless it has a layer of that name), from
+version 1 or 2 the `level_band` and `level_badge` layers too, and from
+version 1 the `adventure`, `hint` and `defense` layers, its `textbox` gets
+`when = "text"` and its frame and border the default's slices. Its `pt`
+and `level_badge` layers take the default's whole when they draw the
+default's images (the set has no copy of `frames/<key>/pt.png` or
+`level-badge.png`); a set with its own copies keeps its layers as they
+are, so its images stay placed as they were made. The files on disk
+aren't changed; a set's template without its own `frames/<key>/level-*.png`
+uses the default's.
 
 ### Layers
 
@@ -245,7 +252,8 @@ on disk aren't changed; a set's template without its own
 | hint | `faces/hint.png` | `hint` | hint | an MDFC's strip naming the other side |
 | level_band | `frames/{frame}/level-band.png` | `level_band` | leveler | the shading over each of a leveler's level bands |
 | level_badge | `frames/{frame}/level-badge.png` | `level_badge` | leveler | a leveler's LEVEL badge on each level's band |
-| pt | `frames/{frame}/pt.png` | `pt` | pt | the P/T plate |
+| level_shade | `frames/{frame}/level-shade.png` | `level_shade` | leveler | what each level's band does to its badge and P/T box, drawn only over them |
+| pt | `frames/{frame}/pt.png` | `pt` | pt | the P/T box (on a leveler, one on each band) |
 | shield | `loyalty/shield.png` | `shield` | loyalty | the starting loyalty's shield |
 | defense | `faces/defense.png` | `defense` | defense | a battle's defense shield |
 
@@ -263,9 +271,9 @@ Each layer has these fields:
   `pt` (`pt.plate`), `shield` (`loyalty.shield`, or over the P/T box),
   and on the layouts that have them `face_icon`, `hint` (`hint.plate`),
   `defense` and `adventure` (`adventure.page`), and on a leveler
-  `level_band` (each level's band of the text box) and `level_badge`
-  (the `[leveler]` badge in each band). If you leave it out, the image
-  covers the whole card.
+  `level_band` (each level's band of the text box), `level_badge` (the
+  `[leveler]` badge in each band) and `level_shade` (each band across
+  the whole frame). If you leave it out, the image covers the whole card.
 - `margin = [left, top, right, bottom]`: how far, in canonical pixels, the
   image reaches past the box, for shadows, bevels and the crown's arch.
 - `slice = [left, top, right, bottom]`: the edges, in canonical pixels,
@@ -278,7 +286,8 @@ Each layer has these fields:
   flavor text, or its layout keeps the text box without it: every layout
   but a token's), or `leveler` (the layout has level bands: drawn once on
   each level's band, the `level_band` box's layer at 1/n, 2/n … n/n of
-  its opacity for n levels).
+  its opacity for n levels, the `level_shade` box's the same way but
+  only over that band's badge and P/T box).
 - `pinline_mask`: an image the size of this layer's images whose alpha
   marks the pinline.
 - `land_tint`: how strongly (0 to 1) a land's colour shows over the land
@@ -287,6 +296,11 @@ Each layer has these fields:
   frame's, with the colours only in its pinline (the default's `frame`
   and `window`). Left out, the layers named `frame` and `window` are
   trim.
+- `one_color = true`: on a hybrid, this layer is drawn in the card's last
+  colour (the right one) alone, not blended. Printed M15 hybrids draw
+  their P/T box so (Alert Heedbonder, G/W: white; Ashenmoor Gouger, B/R:
+  red; Blessed Ghoul, W/B: black); the default's `pt`, `level_badge` and
+  `level_shade` have it.
 
 ### Colours, lands and artifacts
 
@@ -305,7 +319,8 @@ frames, so an imported set looks as it did there.
   pinlines.
 - **Hybrid** (every coloured symbol is a hybrid of the two, or a `color`
   of colours without `multicolor`), and lands that make two colours:
-  every `{frame}` layer mixed from the colours' own.
+  every `{frame}` layer mixed from the colours' own, but the `one_color`
+  ones (the P/T box, a leveler's badges) in the last colour alone.
 - **Coloured artifacts** (`artifact, blue`): the `trim` layers (the
   frame and the art window) are `artifact`'s with the colours in their
   pinline, and the plates, text box and P/T box are the colours' (blended
@@ -339,28 +354,110 @@ bottom. A template without one of them blends across the middle fifth;
 the bands of three colours or more and `radial` are drawn at MSE's places,
 not from images.
 
+### The P/T box and level badge
+
+The P/T box (`frames/<key>/pt.png`) and a leveler's badge
+(`level-badge.png`) are one element on printed M15 cards, the badge only
+pointed, and the default makes both the same way (`src/bake/m15box.rs`),
+from an average of 16 printed boxes and badges (8 M15 levelers on
+Scryfall, both level bands), each pixel over its face's colour:
+
+- **The box**: x 582.5–703.5, 54 tall (`[pt] plate = [582.5, 929, 121,
+  54]` on a regular card; a leveler centres it in each band), straight
+  top and bottom, its ends bowed out 1.5, the top corners nearly square
+  and the bottom ones rounder. No pinline: gold cards have a gold box.
+- **The badge**: x 44–141.5, 66 tall, centred in its band; square on the
+  left, its point 0.48 of its height long (sides near 45°).
+- **Light**: a flat face in the frame's P/T colour inside a rim 1.05
+  (top) to 1.17 (bottom) times as light (the badge's to 1.2); a soft
+  shadow inside the face's top edge (6 wide, down to 0.4 of the face on
+  the box, 0.35 on the badge's top) and inside its right edge or the
+  point's upper side; the lower side of the point stays lit. A drop
+  shadow falls below and a little left: the shape grown by 5, moved 4
+  left and 7 down, blurred (σ 2.5) at 0.76 black; nothing above. The
+  layer's margin (`[14, 4, 14, 22]`) holds it.
+- **Colour**: the face is the text box's colour times the frame's
+  measured ratio (median colours on the scans, P/T face over text box):
+  white 0.966 0.932 0.893, blue 0.736 0.848 0.900, black 0.812 0.782
+  0.784, red 0.969 0.881 0.845, green 0.893 0.909 0.905, gold 0.839
+  0.759 0.527, artifact 0.896 0.910 0.922, land 1.015 0.970 1.014;
+  colourless (no clean sample) neutral at the artifact's lightness.
+- **The numbers**: the `pt` text style (Spectral Bold), as tall as
+  printed (30 px for the digits) and centred as printed. The printed
+  font's digits are about 20% wider.
+
 ### Leveler bands and badges
 
-A leveler (a level up card, `leveler.toml`) draws two frame layers on
-each level's band, so they take the frame's colours as the other parts
-do, by the rules above: one colour's own images, gold's on a gold card
-(the badge with the colours' pinlines through
-`masks/pinline/level-badge.png`, as its P/T boxes), a hybrid's blended,
-a coloured artifact's colours (they aren't trim), a land's tinted at
-`land_tint`.
+A leveler (a level up card, `leveler.toml`) is laid out as printed M15
+levelers are (Caravan Escort, Kabira Vindicator, Knight of Cliffhaven,
+Hada Spy Patrol, Coralhelm Commander, Hexdrinker, Kazandu Tuskcaller,
+Beastbreaker of Bala Ged; all measured on Scryfall's scans):
+
+- **Bands**: the text box (inside its edge x 55–689, y 654–955) in
+  fixed bands, which on a two-level card meet at y 747.5 and 847.5
+  (`[leveler] bands = [95, 100, 109]`); a card with one level or more
+  than two shares the box in the same proportions. No lines between
+  bands: each is a flat tint.
+- **Text**: set as large as fits each band (printed levelers set little
+  text larger: Caravan Escort's lines are 33 apart, Hada Spy Patrol's
+  30), from 37 px down; below `fixed_min` (30) the bands that need more
+  take it from the others instead. Lines 0.925 of the size apart (print
+  is about 0.9; our rules font's ascenders and descenders are longer, so
+  they would touch), 0.18 more between abilities. The card's own text
+  starts at x 65, a level's at 152 (after its badge), and stops 8 before
+  the P/T box. The same words end each line as on the printed cards.
+- **Badge text**: `LEVEL` (14 px) and the range (`2-6`, 31 px) in the
+  `pt` style, centred on x 82.5 with baselines 9.5 above and 19.5 below
+  the band's middle, as printed.
+
+Each level's band draws three frame layers, so they take the frame's
+colours as the other parts do, by the rules above (gold's on a gold card,
+a coloured artifact's colours, a land's tinted at `land_tint`; on a
+hybrid the band shading blended as the text box is, the badge and shade
+in the last colour as its P/T boxes are):
 
 - `frames/<key>/level-band.png`: see-through colour stretched over each
-  level's band, at 1/n, 2/n … n/n of its opacity for n levels, so each
-  level is darker than the one before and the first band (the card's
-  own text) is the plain text box. The default's turn the text box
-  toward the frame's colour as printed level up cards do: warm tan on
-  white, blue on blue, grey on black, peach on red, green on green.
-- `frames/<key>/level-badge.png`: the `LEVEL` tab pointed at the right,
-  made as that frame's P/T plate, placed on the leveler layout's
-  `badge_size` at `badge_x`, centred in its band, with `LEVEL` and the
-  level's range on it in the `pt` text style.
+  level's band, at 1/n, 2/n … n/n of its opacity for n levels, so the
+  first band (the card's own text) is the plain text box and the last is
+  the darkest. On a two-level card the last band is the first band's
+  colour times the frame's ratio (the text box shades darker lower down
+  by itself, so the image is made against the colour where the last band
+  is).
+- `frames/<key>/level-badge.png`: the badge, in the P/T box's colour.
+- `frames/<key>/level-shade.png`: see-through colour drawn over each
+  band's badge and P/T box only, at 1/n … n/n of its opacity: on printed
+  levelers they darken with their band.
 
-A set's template overrides them per frame key like any frame part
+**The darkest band**, over the text box:
+
+| frame | band | P/T box and badge on it | how |
+|---|---|---|---|
+| white | 0.897 0.836 0.764 | 0.880 0.830 0.794 | measured (3 cards) |
+| blue | 0.755 0.853 0.904 | 0.624 0.811 0.875 | measured (2) |
+| green | 0.773 0.831 0.767 | 0.770 0.833 0.774 | measured (3) |
+| black | 0.783 0.754 0.755 | as the band | derived |
+| red | 0.930 0.720 0.613 | as the band | derived |
+| gold, artifact, colourless, land | the P/T box's ratio at luminance 0.803 | as the band | derived |
+
+The middle band of a printed two-level card is about half as dark (0.35
+to 0.51 of the way), which 1/n … n/n draws.
+
+Black and red levelers were printed only in Rise of the Eldrazi's old
+frame. The same cards exist in both frames for white, blue and green, and
+M15 kept each colour's Rise of the Eldrazi darkness (darkest band
+luminance 0.85, 0.83, 0.81 against 0.87, 0.83, 0.76) while moving its hue
+as far as that colour's P/T box moved between the frames; that predicts
+M15 blue to 0.005 and green to 0.02 a channel. Black and red are made the
+same way from their Rise of the Eldrazi bands (black 0.806 0.749 0.713,
+red 0.926 0.725 0.601) and P/T boxes (0.813 0.756 0.719 and 0.976 0.899
+0.842) and their M15 P/T boxes. Gold, artifact, colourless and land
+have no leveler in any frame: they take the five's mean darkness
+(luminance 0.803) in the hue of their own M15 P/T box, as black's band,
+whose hue didn't move, has. On white and green the P/T boxes and badges
+darken exactly as their band; blue's go darker (printed), the derived
+frames' as their band.
+
+A set's template overrides the images per frame key like any frame part
 (`template/frames/r/level-badge.png`), and one card can have its own
 (`template/cards/level_badge-<Card Name>.png`, see Per-card overrides).
 
@@ -534,7 +631,7 @@ layouts are the same with what their kind changes. A card's layout
 | `aftermath_turned.toml` | an aftermath's second half | **448 × 779**: a narrow card as read with the card turned clockwise, its frame turned a quarter to the left onto `[halves] second` (`turned = true`) |
 | `flip.toml` | flip cards | the name, text box and type line (with the P/T at its right end) at the top, the art in the middle centred on the frame's middle; the second face is drawn on the same layout and turned upside down over the bottom, from the art window's bottom to the frame's |
 | `class.toml` | classes | the art on the left, the text on the right; `[class]` (`bar`, `cost_diameter`, `text`, `gap`) sizes the level bars, one per `{2}{G}: Level 2` line |
-| `leveler.toml` | level up cards | the M15 regular layout with its text box in bands; `[leveler]` places the badge (`badge_x`, `badge_size`, `badge_label` and `badge_text` sizes), where a level's text starts (`text_x`) and the space before each band's P/T box (`pt_gap`). The `pt` layer is drawn on each band at the `[pt]` plate's x and size, not in the corner |
+| `leveler.toml` | level up cards | the M15 regular layout with its text box in bands, as printed ([Leveler bands and badges](#leveler-bands-and-badges)); `[leveler]` places the badge (`badge_x`, `badge_size`), `LEVEL` and the range on it (`badge_label` and `badge_text` sizes, centred on `badge_text_x`, baselines `label_baseline` and `text_baseline` from the band's middle), where a level's text starts (`text_x`), the space before each band's P/T box (`pt_gap`), the bands of a two-level card (`bands`) and the smallest text they keep those proportions for (`fixed_min`). The `pt` layer is drawn on each band at the `[pt]` plate's x and size, not in the corner |
 | `battle.toml` | a battle's front | **1039 × 744**, landscape, turned sideways on the printed card; `defense` is the shield's box |
 | `transform.toml` | transform sides | `face_icon`, the mark's box, and the title moved right of it |
 | `modal_dfc.toml` | MDFC sides | `face_icon`, and `[hint]` (`plate`, `text`, `size`): the strip at the bottom of the text box |

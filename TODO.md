@@ -398,6 +398,15 @@ note what's left of it.
   template is 14 MB (an opaque `frame.png` per colour), which could
   shrink if the parts under the art and text box were left flat; a
   template picker (several templates per set, per-card `template =`).
+- Printed M15 follow-ups (`docs/templates.md`, "Leveler bands and
+  badges"): the leveler layout follows the printed cards, the regular
+  one (`m15.toml`) doesn't yet: its text box reaches 8 px higher and
+  6 px lower than print's (inside edge x 55–689, y 654–955), its
+  parchment shades lighter to darker where print's is flat (which also
+  leaves a leveler's middle band 0.01–0.02 darker than printed), and its
+  rules lines are 1.08 of the size apart where print's are about 0.9. The
+  P/T and badge digits (Spectral Bold) are as tall as printed but about
+  20% narrower than the printed font's.
 - Per-card part override follow-ups (`docs/templates.md`, "Per-card
   overrides"): layer overrides replace the whole composite, so they
   aren't split or tinted on gold, hybrid and land cards; renamed layers

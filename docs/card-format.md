@@ -294,15 +294,18 @@ power = "1"
 toughness = "1"
 ```
 
-It is drawn in the M15 frame with its text box in bands: the card's own
-text with its P/T box at the right, then one band per level, each a
-little darker in the frame's colour, with a `LEVEL 2-6` badge at the
-left (made as the frame's P/T box), the level's abilities and its own
-P/T box; there is no P/T box in the corner
-([templates.md](templates.md#leveler-bands-and-badges)). Two
-levels is usual; one, three or more lay out the same way, each band at
-least as tall as its badge and the text at one size for all of them. A
-level without a P/T line has no P/T box.
+It is drawn as printed M15 levelers are, its text box in fixed bands:
+the card's own text with its P/T box at the right, then one band per
+level, each a little darker in the frame's colour, with a `LEVEL 2-6`
+badge at the left (the frame's P/T box, pointed), the level's abilities
+and its own P/T box, the badge and P/T box shaded with their band; there
+is no P/T box in the corner
+([templates.md](templates.md#leveler-bands-and-badges)). Two levels is
+usual; one, three or more share the text box in the same proportions.
+The text is at one size for every band, as large as fits (less text is
+set larger, as printed), and a band whose text needs more room than its
+share at a small size takes it from the others. A level without a P/T
+line has no P/T box.
 
 #### Split cards
 

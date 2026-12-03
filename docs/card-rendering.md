@@ -196,7 +196,8 @@ procedurally, it took 34 ms and 200 ms. `card-render <set-dir> <out-dir>
 - **Layout**: the template's `layouts/m15.toml`, the table above tuned against printed
   M15 cards (Serra Angel DOM, Lightning Bolt A25): a 28 px border, plates
   from x 40 to 704, title 36 px, type line 31 px, rules 36 px shrinking in
-  0.5 px steps to 12 px, a smaller P/T box (572, 928, 130 × 58).
+  0.5 px steps to 12 px, and the printed M15 P/T box (582.5, 929, 121 × 54;
+  measured with its light, [templates.md](templates.md#the-pt-box-and-level-badge)).
 - **Planeswalkers**: the template's `layouts/planeswalker.toml`, picked by
   `Template::layout_for` for any card whose type line says Planeswalker: a shorter art window (400 px), a text box 392 px tall
   with one row per paragraph (`rows = true`; the space left over shared
