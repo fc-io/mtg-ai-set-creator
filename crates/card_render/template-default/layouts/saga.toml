@@ -49,9 +49,9 @@ panel = [56, 115, 316, 745]
 # Right of the chapter badges.
 text = [100, 120, 268, 735]
 padding = 4
-size = 31
+size = 32
 min_size = 12
-line_height = 1.06
+line_height = 0.922
 paragraph_gap = 0.5
 flavor_gap = 0.7
 # Planeswalker abilities: the text starts after the loyalty cost.
@@ -60,12 +60,12 @@ rows = true
 
 [pt]
 plate = [582.5, 929, 121, 54]
-text = [589, 934.5, 108, 44]
-size = 35
+text = [589, 930.5, 108, 44]
+size = 40
 
 [collector]
-box = [30, 984, 640, 34]
-size = 16
+box = [49, 970, 640, 34]
+size = 18
 
 [saga]
 badge_x = 62

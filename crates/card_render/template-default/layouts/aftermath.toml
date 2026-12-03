@@ -53,9 +53,9 @@ max_width = 89
 panel = [55, 424, 634, 130]
 text = [64, 428, 616, 122]
 padding = 6
-size = 34
+size = 35
 min_size = 12
-line_height = 1.06
+line_height = 0.922
 paragraph_gap = 0.3
 flavor_gap = 0.6
 loyalty_indent = 70
@@ -76,4 +76,4 @@ height = 1039
 first = [30, 30, 684, 530]
 second = [30, 578, 684, 377]
 turned = true
-collector = { box = [30, 984, 640, 34], size = 16 }
+collector = { box = [49, 970, 640, 34], size = 18 }

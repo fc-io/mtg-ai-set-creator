@@ -274,7 +274,8 @@ impl Draw<'_> {
         let title = &self.layout.title;
         let text = title.text;
         let room = if costs.is_empty() { text.w } else { spec.right - cost_w - 12. - text.x };
-        let shaped = self.fonts.fit_line(&card.name, Face::Title, title.size, title.min_size, room);
+        let name = crate::text::typographic(&card.name);
+        let shaped = self.fonts.fit_line(&name, Face::Title, title.size, title.min_size, room);
         let x = if title.center { text.x + (room - shaped.width()).max(0.) / 2. } else { text.x };
         self.line(Face::Title, &shaped, x, text);
     }
@@ -298,7 +299,7 @@ impl Draw<'_> {
             None => set_symbol::draw(self.canvas, self.template, spec_symbol, card, set, root),
         };
         let room = left - 10. - text.x;
-        let types = types.replace(" - ", " — ");
+        let types = crate::text::typographic(&types.replace(" - ", " — "));
         let shaped = self.fonts.fit_line(&types, Face::Type, spec.size, spec.min_size, room);
         self.line(Face::Type, &shaped, text.x, text);
     }
@@ -382,11 +383,12 @@ impl Draw<'_> {
             self.line(Face::Loyalty, &label, badge.x + (badge.w - label.width()) / 2., badge);
         }
         if let Some(y) = laid.rule_y {
-            let mut p = PathBuilder::new();
-            p.move_to(area.x + 24., y);
-            p.line_to(area.right() - 24., y);
-            if let Some(path) = p.finish() {
-                self.canvas.stroke(&path, rgba(0x000000, 0.45), 1.5);
+            // The template's bar, fading at both ends, across the text.
+            let rel = self.template.manifest.faces.flavor_bar.clone();
+            let bar = Box2 { x: area.x, y: y - 2., w: area.w, h: 4. };
+            match self.template.place(&rel, bar, [0.; 4], self.canvas.s) {
+                Some(placed) => compose::blit(self.canvas, &placed, 1.),
+                None => self.template.warn(format!("no {rel}")),
             }
         }
     }
@@ -457,9 +459,13 @@ impl Draw<'_> {
         self.line(Face::BackPt, &label, spec.text.right() - label.width(), spec.text);
     }
 
-    /// "001 · SMP · R" and "Illus. Artist" on the bottom border.
+    /// The collector line on the bottom border, as printed: the rarity's
+    /// letter and the number (`U 0740`), then the set code and language
+    /// (`FDN • EN`), a brush and the artist in small caps; the set's
+    /// `copyright` at the right.
     pub(crate) fn collector(&mut self, card: &Card, set: &SetMeta) {
         let spec = self.layout.collector.clone();
+        let area = spec.area;
         let rarity = match card.rarity() {
             Rarity::Common => "C",
             Rarity::Uncommon => "U",
@@ -467,26 +473,46 @@ impl Draw<'_> {
             Rarity::Mythic => "M",
             Rarity::Special => "S",
         };
+        let number = card.collector_number.as_deref().unwrap_or("").trim();
+        // Numbers are four digits, as printed.
+        let number = match number.parse::<u32>() {
+            Ok(n) if number.chars().all(|c| c.is_ascii_digit()) => format!("{n:04}"),
+            _ => number.to_string(),
+        };
         // A card's own set code; a symbol file isn't one.
         let code = card
             .set_symbol
             .clone()
             .filter(|code| !code.to_ascii_lowercase().ends_with(".svg"))
             .unwrap_or_else(|| set.code.clone());
-        let first: Vec<&str> = [card.collector_number.as_deref().unwrap_or(""), code.trim(), rarity]
-            .into_iter()
-            .filter(|part| !part.trim().is_empty())
-            .collect();
         let light = light_under_collector(card);
-        let half = spec.area.h / 2.;
-        let line1 = self.fonts.fit_line(&first.join(" · "), Face::Collector, spec.size, 9., spec.area.w);
-        let y1 = spec.area.y + half / 2. - line1.height() / 2.;
-        self.text(Face::Collector, &line1, spec.area.x, y1, light);
+        let (first, second) = (area.y + area.h * 0.4, area.y + area.h * 0.92);
+        let size = spec.size;
+        let line1 = [rarity, number.as_str()].iter().filter(|p| !p.is_empty()).copied().collect::<Vec<_>>().join(" ");
+        let shaped = self.fonts.fit_line(&line1, Face::Collector, size, 9., area.w);
+        self.text(Face::Collector, &shaped, area.x, first - shaped.baseline(), light);
+        let language = if set.language.trim().is_empty() { "EN" } else { set.language.trim() };
+        let code = code.trim().to_ascii_uppercase();
+        let line2 = if code.is_empty() { language.to_string() } else { format!("{code} • {language}") };
+        let shaped = self.fonts.fit_line(&line2, Face::Collector, size, 9., area.w);
+        self.text(Face::Collector, &shaped, area.x, second - shaped.baseline(), light);
+        let mut x = area.x + shaped.width() + size * 0.6;
         if let Some(artist) = card.artist.as_deref().filter(|a| !a.trim().is_empty()) {
-            let line2 =
-                self.fonts.fit_line(&format!("Illus. {}", artist.trim()), Face::Artist, spec.size, 9., spec.area.w);
-            let y2 = spec.area.y + half * 1.5 - line2.height() / 2.;
-            self.text(Face::Artist, &line2, spec.area.x, y2, light);
+            let cap = self.fonts.cap_height(Face::Collector) * size;
+            let rel = self.template.manifest.faces.brush.clone();
+            let brush = Box2 { x, y: second - cap * 1.05, w: cap * 2.2, h: cap * 1.1 };
+            if let Some(b) = parts::draw_contained(self.canvas, self.template, &rel, brush, false) {
+                x = b.right() + size * 0.3;
+            }
+            let room = area.right() - x;
+            let name = self.fonts.fit_line(artist.trim(), Face::Artist, size * 1.12, 9., room);
+            self.text(Face::Artist, &name, x, second - name.baseline(), light);
+        }
+        let legal = set.copyright.trim();
+        if !legal.is_empty() {
+            let right = self.layout.frame.right() - 18.;
+            let shaped = self.fonts.fit_line(legal, Face::Legal, size * 1.05, 9., right - x - 20.);
+            self.text(Face::Legal, &shaped, right - shaped.width(), second - shaped.baseline(), light);
         }
     }
 }

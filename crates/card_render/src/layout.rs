@@ -87,6 +87,9 @@ pub struct Layout {
     /// Battles: the defense shield.
     #[serde(default)]
     pub defense: Option<Box2>,
+    /// Rares and mythics: the holo stamp at the bottom of the text box.
+    #[serde(default)]
+    pub stamp: Option<Box2>,
     /// Double-faced cards' fronts: the back's P/T, right-aligned in the
     /// box's text.
     #[serde(default)]
@@ -422,6 +425,7 @@ impl Layout {
             "face_icon" => self.face_icon?,
             "hint" => self.hint.as_ref()?.plate,
             "defense" => self.defense?,
+            "stamp" => self.stamp?,
             "adventure" => self.adventure.as_ref()?.page,
             // A leveler's: the text box, and the badge centred in it at
             // its left; drawn on each level's band in its place.

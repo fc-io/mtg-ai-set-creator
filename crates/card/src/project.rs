@@ -27,6 +27,13 @@ pub struct SetMeta {
     /// the style as text ("oil painting, muted palette").
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub art_style: String,
+    /// The legal line printed at the bottom right of every card (`™ & ©
+    /// 2026 …`); none if empty.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub copyright: String,
+    /// The language code in every card's collector line (`EN` if empty).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub language: String,
     /// What the set aims for, from `goals.toml` ([`crate::goals`]; [`load_set`]
     /// reads it), or an older `set.toml`'s `[targets]`; see [`crate::targets`].
     #[serde(default, skip_serializing_if = "Option::is_none")]

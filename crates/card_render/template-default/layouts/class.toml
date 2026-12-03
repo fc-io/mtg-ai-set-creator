@@ -49,9 +49,9 @@ max_width = 89
 panel = [376, 115, 312, 745]
 text = [382, 120, 300, 735]
 padding = 6
-size = 30
+size = 31
 min_size = 12
-line_height = 1.06
+line_height = 0.922
 paragraph_gap = 0.35
 flavor_gap = 0.6
 # Planeswalker abilities: the text starts after the loyalty cost.
@@ -59,12 +59,12 @@ loyalty_indent = 0
 
 [pt]
 plate = [582.5, 929, 121, 54]
-text = [589, 934.5, 108, 44]
-size = 35
+text = [589, 930.5, 108, 44]
+size = 40
 
 [collector]
-box = [30, 984, 640, 34]
-size = 16
+box = [49, 970, 640, 34]
+size = 18
 
 [class]
 bar = 50

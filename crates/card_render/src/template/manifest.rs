@@ -139,6 +139,12 @@ pub struct FacesSpec {
     pub level: String,
     /// A fuse card's fuse bar, nine-sliced.
     pub fuse: String,
+    /// The brush before the artist's name in the collector line.
+    #[serde(default = "brush")]
+    pub brush: String,
+    /// The bar between rules and flavor text, stretched across the text.
+    #[serde(default = "flavor_bar")]
+    pub flavor_bar: String,
     /// A transform or meld card's back, as real ones are: darker.
     pub night: NightSpec,
 }
@@ -159,6 +165,14 @@ pub struct Frames {
     /// across the middle fifth.
     #[serde(default = "vertical_mask")]
     pub vertical_mask: String,
+}
+
+fn brush() -> String {
+    "faces/brush.svg".into()
+}
+
+fn flavor_bar() -> String {
+    "faces/flavor-bar.png".into()
 }
 
 fn land_symbol() -> String {
@@ -190,6 +204,9 @@ pub enum When {
     /// The card has rules or flavor text, or its layout doesn't change
     /// without (all but tokens).
     Text,
+    /// A rare or mythic card (its holo stamp), where the layout has a
+    /// `stamp` box.
+    Rare,
     /// A leveler: drawn on each level's band (`level_band`) or badge
     /// (`level_badge`) box, or over each band's badge and P/T box
     /// (`level_shade`).
@@ -323,6 +340,7 @@ pub struct TextStyles {
     pub artist: TextStyle,
     pub prompt: TextStyle,
     pub back_pt: TextStyle,
+    pub legal: TextStyle,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -335,6 +353,10 @@ pub struct TextStyle {
     pub on_light: Option<Rgba>,
     #[serde(default)]
     pub shadow: Option<Shadow>,
+    /// Extra space after each letter, in ems; negative sets it tighter
+    /// (to match a printed font's width).
+    #[serde(default)]
+    pub tracking: f32,
 }
 
 fn normal_weight() -> u16 {

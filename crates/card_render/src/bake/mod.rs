@@ -92,6 +92,12 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
                 let cyan = crop(&part(&layer.name, &look, Pin(0x00ffff), area)?, rect);
                 out.mask(mask, &difference(&red, &cyan))?;
             }
+        } else if layer.name == "stamp_notch" {
+            for border in [Border::Black, Border::White, Border::Silver] {
+                let mut canvas = Canvas::new(744, 1039, S);
+                frame::stamp_notch(&mut canvas, m15, area, border);
+                out.png(&file.replace("{border}", border_key(border)), &crop(&canvas.pix, rect))?;
+            }
         } else if layer.name == "crown_border" {
             for border in [Border::Black, Border::White, Border::Silver] {
                 let mut canvas = Canvas::new(744, 1039, S);
@@ -150,6 +156,15 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
     let class = crate::layout::builtin_layout("class").and_then(|l| Some((l.rules.panel, l.class?)));
     let (panel, class) = class.context("the class layout's level bar")?;
     out.png(&faces_spec.level, &faces::level([panel.w, class.bar]))?;
+    // The brush before the artist's name.
+    out.text(&faces_spec.brush, faces::BRUSH)?;
+    // The flavor bar: a thin dark line fading in and out, as printed.
+    let rules = m15.rules.text.inset(m15.rules.padding);
+    let mut canvas = Canvas::new(rules.w.round() as u32, 4, S);
+    let line = Box2 { x: 0., y: 1.25, w: rules.w, h: 1.5 };
+    let fade = |a: f32| [(0., 0x000000, 0.), (0.12, 0x000000, a), (0.88, 0x000000, a), (1., 0x000000, 0.)];
+    canvas.fill(&rounded(line, 0.), &gradient_alpha((0., 0.), (rules.w, 0.), &fade(0.42)));
+    out.png(&faces_spec.flavor_bar, &canvas.pix)?;
     // A fuse card's bar: a light plate, as the halves' plates.
     let fuse = crate::layout::builtin_layout("split").and_then(|l| l.halves?.fuse).context("the fuse bar")?;
     let mut canvas = Canvas::new(744, 1039, S);
@@ -257,6 +272,7 @@ fn part(name: &str, look: &Look, pin: Pin, area: Box2) -> anyhow::Result<Pixmap>
             frame::level_band(&mut canvas, area, look, leveler.context("the leveler layout's bands")?.bands)
         }
         "level_shade" => frame::level_shade(&mut canvas, area, look),
+        "stamp" => frame::stamp(&mut canvas, area, pin),
         other => bail!("don't know how to bake the frame part {other:?}"),
     }
     Ok(canvas.pix)

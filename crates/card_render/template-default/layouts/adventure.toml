@@ -14,6 +14,8 @@ frame = [30, 30, 684, 900]
 frame_radius = 12
 frame_corners = [12, 12, 58, 58]
 frame_tab = [47.5, 640, 649, 324]
+# A rare's or mythic's holo stamp, cut into the bottom of the text box.
+stamp = [322, 944, 100, 44]
 
 [title]
 plate = [43, 49, 658, 61]
@@ -50,9 +52,9 @@ panel = [55, 654, 634, 302]
 # The creature's text: the right half.
 text = [384, 655, 300, 299]
 padding = 6
-size = 32
+size = 33
 min_size = 12
-line_height = 1.08
+line_height = 0.94
 paragraph_gap = 0.32
 flavor_gap = 0.7
 # Planeswalker abilities: the text starts after the loyalty cost.
@@ -60,12 +62,12 @@ loyalty_indent = 70
 
 [pt]
 plate = [582.5, 929, 121, 54]
-text = [589, 934.5, 108, 44]
-size = 35
+text = [589, 930.5, 108, 44]
+size = 40
 
 [collector]
-box = [30, 984, 640, 34]
-size = 16
+box = [49, 970, 640, 34]
+size = 18
 
 [adventure]
 page = [58, 648, 318, 314]
@@ -93,9 +95,9 @@ min_size = 12
 panel = [66, 734, 302, 222]
 text = [70, 736, 294, 218]
 padding = 4
-size = 26
+size = 27
 min_size = 10
-line_height = 1.08
+line_height = 0.94
 paragraph_gap = 0.3
 flavor_gap = 0.6
 loyalty_indent = 0

@@ -207,6 +207,22 @@ when = "pt"
 one_color = true
 land_tint = 0.5
 
+# A rare's or mythic's holo stamp, as printed: the border showing in an
+# arch cut into the bottom of the text box, the band round it, and a
+# silver oval in it.
+[[layers]]
+name = "stamp_notch"
+file = "borders/stamp-{border}.png"
+box = "stamp"
+when = "rare"
+
+[[layers]]
+name = "stamp"
+file = "frames/{frame}/stamp.png"
+box = "stamp"
+when = "rare"
+pinline_mask = "masks/pinline/stamp.png"
+
 [[layers]]
 name = "shield"
 file = "loyalty/shield.png"
@@ -242,6 +258,11 @@ chapter = "faces/chapter.png"
 # A class's level bars, and a fuse card's fuse bar, nine-sliced.
 level = "faces/level.png"
 fuse = "faces/fuse.png"
+# The brush before the artist's name in the collector line.
+brush = "faces/brush.svg"
+# The bar between the rules and the flavor text, stretched across the
+# text (4 canonical pixels tall): a thin line fading at both ends.
+flavor_bar = "faces/flavor-bar.png"
 
 # A transform or meld card's back is darker, as printed: each layer named
 # here drawn at this brightness (1 as it is), and the title, type line
@@ -298,8 +319,8 @@ stops = [0, 0.45, 0.55, 1]
 outline = "#0a0a0a"
 
 # Text: the font file (italic if the font is), its weight (for variable
-# fonts), the colour, and an optional shadow ({ color, offset = [x, y] } in canonical
-# pixels). Sizes are in the layout files. `on_light` is the colour on a
+# fonts), the colour, an optional shadow ({ color, offset = [x, y] } in
+# canonical pixels) and tracking (extra space after each letter, in ems). Sizes are in the layout files. `on_light` is the colour on a
 # light background (white or silver borders, light borderless frames,
 # light art placeholders).
 [text.title]
@@ -316,32 +337,48 @@ color = "#111010"
 font = "fonts/Spectral-Bold.ttf"
 weight = 700
 color = "#111010"
+tracking = 0.02
 
 [text.loyalty]
 font = "fonts/Spectral-Bold.ttf"
 weight = 700
 color = "#ffffff"
 
+# Petrona, as wide and tall for its size as print's MPlantin, a little
+# lighter and set a little tighter to match its weight and width.
 [text.rules]
-font = "fonts/CrimsonPro-wght.ttf"
-weight = 400
+font = "fonts/Petrona-wght.ttf"
+weight = 380
 color = "#111010"
+tracking = -0.004
 
 # Reminder and flavor text (in the rules text's colour).
 [text.rules_italic]
-font = "fonts/CrimsonPro-Italic-wght.ttf"
-weight = 400
+font = "fonts/Petrona-Italic-wght.ttf"
+weight = 380
 color = "#111010"
+tracking = -0.011
 
+# The collector line: the rarity and number, the set code and language
+# set wide, as printed; the artist in small caps after a brush; the set's
+# copyright at the right.
 [text.collector]
 font = "fonts/SourceSans3-wght.ttf"
+weight = 600
+color = "#f2efe9"
+on_light = "#141414"
+tracking = 0.14
+
+[text.artist]
+font = "fonts/SpectralSC-Bold.ttf"
 weight = 700
+tracking = -0.03
 color = "#f2efe9"
 on_light = "#141414"
 
-[text.artist]
-font = "fonts/SourceSans3-wght.ttf"
-weight = 500
+[text.legal]
+font = "fonts/Petrona-wght.ttf"
+weight = 400
 color = "#f2efe9"
 on_light = "#141414"
 
@@ -354,7 +391,7 @@ color = "#57514f"
 
 # The art prompt on a card without art.
 [text.prompt]
-font = "fonts/CrimsonPro-wght.ttf"
+font = "fonts/Petrona-wght.ttf"
 weight = 400
 color = "#f4efe6"
 on_light = "#2a2520"

@@ -284,6 +284,88 @@ const CROWN_SIDE: [(f32, f32); 13] = [
     (35., 125.),
 ];
 
+/// The arch a holo stamp's box `b` cuts into the text box: half an
+/// ellipse standing on the text box's band (the box's bottom less 24),
+/// as wide as the box, its top 2 px below the box's.
+fn stamp_arch(b: Box2, grow: f32) -> Path {
+    let (cx, base) = (b.x + b.w / 2., b.bottom() - 24.);
+    let (rx, ry) = (b.w / 2. - 2. + grow, base - b.y - 2. + grow);
+    let k = 0.552_284_8;
+    let mut p = PathBuilder::new();
+    p.move_to(cx - rx, base);
+    p.cubic_to(cx - rx, base - ry * k, cx - rx * k, base - ry, cx, base - ry);
+    p.cubic_to(cx + rx * k, base - ry, cx + rx, base - ry * k, cx + rx, base);
+    p.close();
+    p.finish().expect("an arch is a path")
+}
+
+/// The border showing in a holo stamp's arch (`b`, the layout's stamp
+/// box), over the text box.
+pub fn stamp_notch(canvas: &mut Canvas, layout: &Layout, b: Box2, border: Border) {
+    let mut full = Canvas::new(layout.width, layout.height, canvas.s);
+    self::border(&mut full, layout, border);
+    let mask = canvas.mask(&stamp_arch(b, 0.));
+    canvas.pix.draw_pixmap(
+        0,
+        0,
+        full.pix.as_ref(),
+        &Default::default(),
+        resvg::tiny_skia::Transform::identity(),
+        Some(&mask),
+    );
+}
+
+/// A holo stamp, as printed: the coloured band round its arch (`b`, the
+/// layout's stamp box) with a dark line outside it, and a silver oval,
+/// our own foil pattern of overlapping scales, in the arch.
+pub fn stamp(canvas: &mut Canvas, b: Box2, pin: Pin) {
+    let arch = stamp_arch(b, 0.);
+    canvas.fill(&stamp_arch(b, 4. + BAND_EDGE), &solid(rgba(0x000000, 0.7)));
+    canvas.fill(&stamp_arch(b, 4.), &pin.paint(0.));
+    canvas.fill(&arch, &solid(rgb(0x0c0b0b)));
+    let (cx, cy) = (b.x + b.w / 2., b.bottom() - 20.);
+    let (rx, ry) = (b.w * 0.31, 15.);
+    let oval = crate::canvas::ellipse(cx, cy, rx, ry);
+    canvas.fill(
+        &oval,
+        &gradient(
+            (cx - rx, cy - ry),
+            (cx + rx, cy + ry),
+            &[(0., 0xd8dade), (0.35, 0x8d9096), (0.6, 0xe7e9ec), (1., 0x6f7277)],
+        ),
+    );
+    let mask = canvas.mask(&oval);
+    let mut scales = Canvas::new(canvas.pix.width() as u32, canvas.pix.height() as u32, 1.);
+    scales.s = canvas.s;
+    for row in 0..3 {
+        for col in 0..6 {
+            let x = cx - rx + col as f32 * 12. + if row % 2 == 1 { 6. } else { 0. };
+            let y = cy - ry + 6. + row as f32 * 10.;
+            let mut p = PathBuilder::new();
+            p.move_to(x - 7., y + 6.);
+            p.quad_to(x, y - 7., x + 7., y + 6.);
+            if let Some(path) = p.finish() {
+                scales.stroke(&path, rgba(0xffffff, 0.55), 1.2);
+                let mut q = PathBuilder::new();
+                q.move_to(x - 7., y + 7.2);
+                q.quad_to(x, y - 5.8, x + 7., y + 7.2);
+                if let Some(shade) = q.finish() {
+                    scales.stroke(&shade, rgba(0x2a2c30, 0.35), 1.);
+                }
+            }
+        }
+    }
+    canvas.pix.draw_pixmap(
+        0,
+        0,
+        scales.pix.as_ref(),
+        &Default::default(),
+        resvg::tiny_skia::Transform::identity(),
+        Some(&mask),
+    );
+    canvas.stroke(&oval, rgba(0x000000, 0.8), 1.4);
+}
+
 /// The crown's outline for a title plate at `plate`.
 fn crown_outline(plate: Box2) -> Path {
     // The traced crown's plate is 43–701; the shape is placed on ours.

@@ -140,8 +140,8 @@ pub fn set_text(
     if !set.description.trim().is_empty() {
         info.push(Entry::text("description", set.description.trim().to_string()));
     }
-    if let Some(copyright) = set.extra.get("copyright").map(value_text) {
-        info.push(Entry::text("copyright", copyright));
+    if !set.copyright.is_empty() {
+        info.push(Entry::text("copyright", set.copyright.clone()));
     }
     info.push(Entry::text("set_code", cockatrice::set_code(set)));
     if let Some(symbol) = symbol {

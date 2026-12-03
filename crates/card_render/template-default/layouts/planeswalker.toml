@@ -46,9 +46,9 @@ panel = [55, 580, 634, 392]
 # Right of the cost badges.
 text = [104, 584, 580, 384]
 padding = 6
-size = 33
+size = 34
 min_size = 14
-line_height = 1.06
+line_height = 0.922
 paragraph_gap = 0.5
 flavor_gap = 0.7
 loyalty_indent = 0
@@ -69,5 +69,5 @@ badge_text = 30
 shield = [602, 922, 100, 82]
 
 [collector]
-box = [30, 984, 560, 34]
-size = 16
+box = [49, 970, 560, 34]
+size = 18

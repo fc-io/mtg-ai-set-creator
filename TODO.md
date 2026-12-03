@@ -18,7 +18,11 @@ note what's left of it.
   colour, basic lands show the emblem; the frame's bottom curves in to
   the text box, plates and boxes have print's dark lines and bands, the
   crown is print's (over the border); aftermath halves have print's
-  proportions. Left: text and info line, double-faced faces, saga,
+  proportions; rules text in Petrona at print's size, leading and
+  inset (printed lines break where ours do), curly quotes, attributions
+  as printed, the flavor bar fading, P/T digits print's size, the
+  collector line in print's format (the set's `copyright` and
+  `language`), the holo stamp on rares. Left: double-faced faces, saga,
   class and adventure (and saga's and class's frame shape), tokens and
   planeswalkers, nyx/snow/devoid, the template migration for sets'
   copies.

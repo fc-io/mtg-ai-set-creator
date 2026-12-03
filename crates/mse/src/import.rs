@@ -416,10 +416,7 @@ pub fn convert_set(package: &Package, fallback_name: &str) -> (SetMeta, Vec<Stri
     if set.code.is_empty() {
         set.code = card::cockatrice::set_code(&set);
     }
-    let copyright = tags::plain(info.str("copyright"));
-    if !copyright.is_empty() {
-        set.extra.insert("copyright".into(), toml::Value::String(copyright));
-    }
+    set.copyright = tags::plain(info.str("copyright"));
     let mut stash = toml::Table::new();
     let mut info_stash = toml::Table::new();
     for field in &info.nested {

@@ -38,10 +38,12 @@ pub enum Face {
     Prompt,
     /// The other face's P/T on a double-faced card's front.
     BackPt,
+    /// The set's legal line in the collector line.
+    Legal,
 }
 
 impl Face {
-    const ALL: [Face; 10] = [
+    const ALL: [Face; 11] = [
         Face::Title,
         Face::Type,
         Face::Pt,
@@ -52,6 +54,7 @@ impl Face {
         Face::Artist,
         Face::Prompt,
         Face::BackPt,
+        Face::Legal,
     ];
 
     pub fn style(self, template: &Template) -> &TextStyle {
@@ -67,6 +70,7 @@ impl Face {
             Face::Artist => &text.artist,
             Face::Prompt => &text.prompt,
             Face::BackPt => &text.back_pt,
+            Face::Legal => &text.legal,
         }
     }
 }
@@ -79,6 +83,8 @@ struct FontRef {
     style: Style,
     /// Cap height, in ems.
     cap: f32,
+    /// Extra space after each letter, in ems (negative: tighter).
+    tracking: f32,
 }
 
 pub struct Fonts {
@@ -165,7 +171,7 @@ impl Fonts {
             let style = face.style(template);
             let font = self.load(template, &style.font).or_else(|| self.load(&builtin, &face.style(&builtin).font));
             if let Some(font) = font {
-                self.faces.insert(face, FontRef { weight: Weight(style.weight), ..font });
+                self.faces.insert(face, FontRef { weight: Weight(style.weight), tracking: style.tracking, ..font });
             }
         }
         self.template = Some(template.fingerprint);
@@ -202,7 +208,8 @@ impl Fonts {
             db.remove_face(id);
         }
         self.loaded.retain(|_, font| font.family != family || font.style != style);
-        let font = FontRef { family: Box::leak(family.into_boxed_str()), weight: Weight(weight.0), style, cap };
+        let font =
+            FontRef { family: Box::leak(family.into_boxed_str()), weight: Weight(weight.0), style, cap, tracking: 0. };
         self.loaded.insert(hash, font);
         Some(font)
     }
@@ -217,7 +224,8 @@ impl Fonts {
 
     fn attrs(&self, face: Face) -> Attrs<'static> {
         let font = self.font(face);
-        Attrs::new().family(Family::Name(font.family)).weight(font.weight).style(font.style)
+        let attrs = Attrs::new().family(Family::Name(font.family)).weight(font.weight).style(font.style);
+        if font.tracking != 0. { attrs.letter_spacing(font.tracking) } else { attrs }
     }
 
     /// `face`'s cap height, in ems.
@@ -240,7 +248,8 @@ pub struct Para {
     /// A planeswalker ability's cost: `+2`, `−1`, `0`.
     pub loyalty: Option<String>,
     pub flavor: bool,
-    /// The flavor's attribution (`—Name`), right-aligned as printed.
+    /// The flavor's attribution (`—Name`): the quote's next line, at the
+    /// left, as printed.
     pub attribution: bool,
 }
 
@@ -273,7 +282,7 @@ pub fn paragraphs(rules: &str, flavor: &str) -> Vec<Para> {
     let lines: Vec<&str> = flavor.lines().map(str::trim).filter(|line| !line.is_empty()).collect();
     for (i, line) in lines.iter().enumerate() {
         let name = attribution(line).filter(|_| i + 1 == lines.len() && i > 0);
-        let text = name.map_or_else(|| line.to_string(), |name| format!("—{name}"));
+        let text = typographic(&name.map_or_else(|| line.to_string(), |name| format!("—{name}")));
         out.push(Para {
             spans: vec![Span::Text { text, italic: true }],
             loyalty: None,
@@ -289,6 +298,31 @@ fn attribution(line: &str) -> Option<&str> {
     let rest = line.strip_prefix(['—', '–', '-'])?;
     let name = rest.trim_start_matches(['—', '–', '-']).trim_start();
     (!name.is_empty()).then_some(name)
+}
+
+/// Text as printed cards set it: curly quotes and apostrophes (an opening
+/// one at the start or after a space or bracket), and a hyphenated word
+/// (`Niv-Mizzet`, `thin-skinned`) kept on one line with a word joiner
+/// after its hyphen.
+pub fn typographic(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len() + 8);
+    for (i, &ch) in chars.iter().enumerate() {
+        let opens = i == 0 || chars[i - 1].is_whitespace() || matches!(chars[i - 1], '(' | '[' | '—' | '“' | '‘');
+        match ch {
+            '\'' => out.push(if opens { '‘' } else { '’' }),
+            '"' => out.push(if opens { '“' } else { '”' }),
+            '-' => {
+                out.push('-');
+                let word = |c: Option<&char>| c.is_some_and(|c| c.is_alphabetic());
+                if i > 0 && word(chars.get(i - 1)) && word(chars.get(i + 1)) {
+                    out.push('\u{2060}');
+                }
+            }
+            other => out.push(other),
+        }
+    }
+    out
 }
 
 /// `+1/+0` and `2/2` stay on one line: a word joiner after each slash
@@ -314,7 +348,7 @@ pub fn rich(text: &str) -> Vec<Span> {
     for (run, marked) in card::rules_markup::italic_runs(text) {
         for piece in mana::pieces(&run) {
             let piece = match piece {
-                Piece::Text(text) => Piece::Text(keep_slashes(&text)),
+                Piece::Text(text) => Piece::Text(keep_slashes(&typographic(&text))),
                 symbol => symbol,
             };
             match piece {
@@ -582,7 +616,12 @@ impl Fonts {
         for (i, para) in paras.iter().enumerate() {
             if i > 0 {
                 let flavor_starts = para.flavor && !paras[i - 1].flavor;
-                let gap = if flavor_starts { spec.flavor_gap } else { spec.paragraph_gap } * size;
+                // The attribution is the quote's next line, as printed.
+                let gap = match (flavor_starts, para.attribution) {
+                    (true, _) => spec.flavor_gap,
+                    (false, true) => 0.,
+                    (false, false) => spec.paragraph_gap,
+                } * size;
                 if flavor_starts {
                     rule_y = Some(y + gap / 2.);
                 }
@@ -591,7 +630,6 @@ impl Fonts {
             let indent = if para.loyalty.is_some() { spec.loyalty_indent } else { 0. };
             let text = self.shape(&para.spans, face, size, line_height, Some(area.w - indent));
             let h = text.height();
-            let indent = if para.attribution { (area.w - text.width()).max(0.) } else { indent };
             shaped.push((text, para.loyalty.clone(), indent, y));
             y += h;
         }
@@ -673,7 +711,7 @@ mod tests {
         let fonts = fonts();
         let families: Vec<String> =
             fonts.system.db().faces().flat_map(|face| face.families.iter().map(|(name, _)| name.clone())).collect();
-        for name in ["Spectral", "Crimson Pro", "Source Sans 3", "Mana"] {
+        for name in ["Spectral", "Spectral SC", "Petrona", "Source Sans 3", "Mana"] {
             assert!(families.iter().any(|f| f == name), "{name} not in {families:?}");
         }
     }

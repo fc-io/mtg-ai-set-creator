@@ -255,17 +255,21 @@ procedurally, it took 34 ms and 200 ms. `card-render <set-dir> <out-dir>
 - **Fonts**: the template's text styles (`[text.*]`: font file, weight,
   colour, shadow), loaded into the font system once per file. The default:
   Spectral Bold for title, type and P/T (its wedge serifs are the nearest
-  OFL match to Beleren that has lower case; Cinzel is caps only), Crimson
-  Pro regular and italic for rules and flavor (closer to Plantin's weight
-  than EB Garamond), Source Sans 3 for the collector line.
+  OFL match to Beleren that has lower case; Cinzel is caps only), Petrona
+  regular and italic for rules and flavor (of the OFL serifs measured,
+  the nearest to print's MPlantin in cap height, x-height and width:
+  printed lines break where ours do; set a little lighter, and tracked
+  in a little, the italic more, to match), Source Sans 3 for the
+  collector line (set wide, as printed) and Spectral SC Bold for the
+  artist's name in small caps.
 - **`card_image`**: shown cover-fitted to the canonical size with the
   corners clipped; a missing file falls back to the drawn card.
 
 Bundled assets and their licences: the default template
 (`crates/card_render/template-default/`, `LICENSE.md` there and
 `docs/templates.md`, "Licences"): the frame images, masks, badges and
-gems are our own, baked by our code; Spectral, Crimson Pro and Source
-Sans 3 are SIL OFL 1.1 (`fonts/OFL-*.txt`); the symbol SVGs use glyph
+gems are our own, baked by our code; Spectral, Spectral SC, Petrona and
+Source Sans 3 are SIL OFL 1.1 (`fonts/OFL-*.txt`); the symbol SVGs use glyph
 outlines of the Mana font by Andrew Gioia, SIL OFL 1.1
 (`assets/mana/LICENSE.md`; the symbol shapes themselves are Wizards of
 the Coast's, used under the Fan Content Policy). `assets/mana/mana.ttf`

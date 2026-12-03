@@ -10,6 +10,10 @@ use super::S;
 use crate::canvas::{Canvas, ellipse, rgb, rgba, rounded, solid, vertical};
 use crate::layout::Box2;
 
+/// The brush before the artist's name, as printed: a forked handle end
+/// and a body tapering to a point on the right, a dark line along it.
+pub(super) const BRUSH: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 30" width="64" height="30"><path fill="#ffffff" d="M1 4 L14 11 Q24 3 40 5 Q54 8 63 15 Q54 22 40 25 Q24 27 14 19 L1 26 L7 15 Z"/><path fill="none" stroke="#000000" stroke-opacity="0.85" stroke-width="2.2" stroke-linecap="round" d="M20 15 Q38 11 58 15"/></svg>"##;
+
 /// The rim every mark and badge has, light on dark.
 const RIM: u32 = 0xc8ccd0;
 

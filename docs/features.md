@@ -155,13 +155,15 @@ every subcommand in [cli.md](cli.md).
   bottom, round the card or overlaid, coloured artifact frames (picked by
   `color`: `blue, red`, `blue, red, multicolor`, `green, white, blue,
   vertical`, `artifact, blue`; [templates.md](templates.md#colours-lands-and-artifacts)),
-  tinted land frames, mana symbols, the set
+  lands in the land frame with plates and text box in their colour, mana symbols, the set
   symbol in the rarity's colours (with outline lines inside it, as MSE
   symbols have; kept in `template/set-symbol/symbol.svg`, whose Preview
   shows all five rarities: [templates.md](templates.md#set-symbol)), italics in rules text (`<i>Landfall</i>`), the set's
-  keywords' reminder text, the legendary crown, P/T box,
+  keywords' reminder text, the legendary crown, P/T box, the holo stamp
+  on rares, the collector line as printed (with the set's `copyright`),
   planeswalker loyalty abilities and shield, black/white/silver/borderless
-  borders. Fonts are bundled, so a card renders the same on every
+  borders. Colours, shapes, fonts and line breaks are measured against
+  printed cards ([templates.md](templates.md#the-defaults-colours)). Fonts are bundled, so a card renders the same on every
   machine ([card-rendering.md](card-rendering.md)).
 - More card types, each on a layout of its own: tokens, sagas (chapter
   badges, art on the right), adventures (the adventure on a book page),

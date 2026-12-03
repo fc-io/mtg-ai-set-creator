@@ -189,6 +189,19 @@ The sets' official sizes include their 20 basics: Mirrodin and Ravnica
 | Land | 9 | 12 | 9 | 12 | 13 | 20 | 2 | 10 |
 | Creatures at common | 60% | 51% (56/110) | 51% (56/110) | 55% (61/110) | 63% (76/121) | 54% (55/101) | 55% (55/100) | 60% (49/81) |
 
+## Printed lines
+
+`set.toml` can say what every card's collector line prints besides its
+number and rarity (`docs/templates.md`, "Text styles"):
+
+```toml
+copyright = "™ & © 2026 Example Games"   # the legal line at the right; none if left out
+language = "EN"                          # after the set code; EN if left out
+```
+
+Magic Set Editor's `copyright` comes in as `copyright` and goes back out
+on export.
+
 ## Collector numbers
 
 The app keeps every card's `collector_number` in order by itself; there is

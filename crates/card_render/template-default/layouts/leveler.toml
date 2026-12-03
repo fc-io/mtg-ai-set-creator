@@ -19,6 +19,8 @@ frame = [30, 30, 684, 900]
 frame_radius = 12
 frame_corners = [12, 12, 58, 58]
 frame_tab = [47.5, 640, 649, 324]
+# A rare's or mythic's holo stamp, cut into the bottom of the text box.
+stamp = [322, 944, 100, 44]
 
 [title]
 plate = [43, 49, 658, 61]
@@ -60,9 +62,9 @@ max_width = 89
 panel = [53.5, 652.5, 637, 304]
 text = [61, 655, 624, 299]
 padding = 4
-size = 37
+size = 34.3
 min_size = 12
-line_height = 0.925
+line_height = 1.0
 paragraph_gap = 0.18
 flavor_gap = 0.7
 # Planeswalker abilities: the text starts after the loyalty cost.
@@ -74,8 +76,8 @@ text = [589, 934.5, 108, 44]
 size = 35
 
 [collector]
-box = [30, 984, 640, 34]
-size = 16
+box = [49, 970, 640, 34]
+size = 18
 
 [leveler]
 # The badge's box: its left edge and size, centred in its band.

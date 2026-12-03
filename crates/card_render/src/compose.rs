@@ -68,6 +68,9 @@ impl<'a> Ctx<'a> {
                     || !card.flavor_text.as_deref().unwrap_or("").trim().is_empty()
             }
             When::Leveler => self.layout.leveler.is_some(),
+            When::Rare => {
+                self.layout.stamp.is_some() && matches!(card.rarity(), card::Rarity::Rare | card::Rarity::Mythic)
+            }
         }
     }
 
