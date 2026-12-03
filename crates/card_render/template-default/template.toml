@@ -84,8 +84,9 @@ files = { frame = "frames/{frame}/frame-snow.jpg", title = "frames/{frame}/title
 
 [effects.devoid]
 full_art = true
-files = { frame = "frames/{frame}/frame-devoid.jpg" }
-opacity = { frame = 0.62, textbox = 0.82 }
+# The type plate and text box grey whatever the colour, as printed.
+files = { frame = "frames/{frame}/frame-devoid.jpg", type = "frames/colorless/type.png", textbox = "frames/colorless/textbox.png" }
+opacity = { frame = 0.62, textbox = 0.86 }
 
 [[layers]]
 name = "frame"

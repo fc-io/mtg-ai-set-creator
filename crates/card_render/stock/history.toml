@@ -608,6 +608,7 @@ hashes = [
     "903cd2b0096c429f1ea8a911b48c7f19",
     "9047d0d915fb3185c691823e67615c45",
     "9070a33fb1b9d068c571af5bf56e09ab",
+    "907d2fd739abd95f7b8f3a9f060855a9",
     "90a7a5d19d75c3b066cc1ec5c76bdd1e",
     "90b607829e44c1cc5895f86e8374522d",
     "90d6f29b35bc378b87b32bad3a7e95d2",
@@ -1770,9 +1771,11 @@ width = [744]
 
 [values."template.toml"]
 "effects.devoid.files.frame" = ["frames/{frame}/frame-devoid.jpg"]
+"effects.devoid.files.textbox" = ["frames/colorless/textbox.png"]
+"effects.devoid.files.type" = ["frames/colorless/type.png"]
 "effects.devoid.full_art" = [true]
 "effects.devoid.opacity.frame" = [0.62]
-"effects.devoid.opacity.textbox" = [0.82]
+"effects.devoid.opacity.textbox" = [0.82, 0.86]
 "effects.nyx.files.frame" = ["frames/{frame}/frame-nyx.jpg"]
 "effects.snow.files.frame" = ["frames/{frame}/frame-snow.jpg"]
 "effects.snow.files.pt" = ["frames/{frame}/pt-snow.png"]

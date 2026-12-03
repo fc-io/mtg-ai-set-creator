@@ -421,8 +421,8 @@ files = { frame = "frames/{frame}/frame-snow.jpg", title = "frames/{frame}/title
 
 [effects.devoid]
 full_art = true
-files = { frame = "frames/{frame}/frame-devoid.jpg" }
-opacity = { frame = 0.62, textbox = 0.82 }
+files = { frame = "frames/{frame}/frame-devoid.jpg", type = "frames/colorless/type.png", textbox = "frames/colorless/textbox.png" }
+opacity = { frame = 0.62, textbox = 0.86 }
 ```
 
 - **Nyx**: the frame body a night sky (soft clouds, no marble veins)
@@ -433,8 +433,8 @@ opacity = { frame = 0.62, textbox = 0.82 }
   white; the plates, P/T box and text box near white, the colour in their
   bands (Search for Glory, Avalanche Caller, Draugr Necromancer, Tundra
   Fumarole, Blizzard Brawl).
-- **Devoid**: the colour's marble paler, at 62 %, over the art, and the
-  text box at 82 % (Eldrazi Displacer, Benthic Infiltrator, Complete
+- **Devoid**: the colour's marble paler, at 62 %, over the art; the type
+  plate and text box grey whatever the colour, the text box at 86 % (Eldrazi Displacer, Benthic Infiltrator, Complete
   Disregard, Crumble to Dust, Brood Monitor, Thought-Knot Seer).
 
 The frame bodies are JPEGs (they are opaque; a tenth of a PNG's size).

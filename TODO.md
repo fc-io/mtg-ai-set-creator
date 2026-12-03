@@ -6,32 +6,11 @@ note what's left of it.
 
 ## Now
 
-- Card frames as printed (an audit against Scryfall scans of 36 ways our
-  M15 frames differ; `docs/templates.md`): in progress, package by
-  package. Done: planeswalkers have no crown; split cards' halves sit one
-  above the other at the printed size, the collector line along the
-  bottom; aftermath halves turn the printed way; battles are full-art
-  with the spiked defense shield and the back's P/T; a fuse card's bar
-  is a light plate; the frames' colours and textures are print's
-  (measured), two-colour gold cards' text boxes split, hybrids' plates
-  neutral, lands keep the land frame with plates and text box in their
-  colour, basic lands show the emblem; the frame's bottom curves in to
-  the text box, plates and boxes have print's dark lines and bands, the
-  crown is print's (over the border); aftermath halves have print's
-  proportions; rules text in Petrona at print's size, leading and
-  inset (printed lines break where ours do), curly quotes, attributions
-  as printed, the flavor bar fading, P/T digits print's size, the
-  collector line in print's format (the set's `copyright` and
-  `language`), the holo stamp on rares; double-faced backs coloured as
-  printed (plates in the frame's darker colour, white text), March of the
-  Machine marks, the back's P/T with its notch, colour indicators, MDFC
-  hint banners; sagas (light badges on a spine, ruled chapters), classes
-  (light level bars), adventures (frame-coloured bars) and their frames
-  as printed; tokens full-art with small-caps names and see-through text
-  boxes, planeswalkers' abilities on a see-through box over the art with
-  a smaller shield; sets' templates no longer keep old copies of the
-  default (files and values the default once had are the default's now).
-  Left: nyx/snow/devoid.
+- Card frames as printed: done (the audit of 36 differences from Scryfall
+  scans; `docs/templates.md`). Left, small: the nyx starfield is dots on
+  a nebula rather than print's painted stars; an MDFC back's text box is
+  a little darker than Valakut Stoneforge's; the see-through devoid
+  frames are tuned on placeholder art only.
 
 - The agent sees cards' earlier versions: built (`docs/agent.md`,
   "Earlier versions"). A chat message carries the open card's last 12
