@@ -66,7 +66,9 @@ template/
 │   ├── type.png           the type line plate
 │   ├── textbox.png        the rules text box
 │   ├── pt.png             the power/toughness plate
-│   └── crown.png          the legendary crown
+│   ├── crown.png          the legendary crown
+│   ├── level-badge.png    a leveler's LEVEL badge, made as the P/T plate is
+│   └── level-band.png     the shading of a leveler's level bands
 ├── borders/               black.png white.png silver.png: the border round the frame
 ├── masks/
 │   ├── split.png          the two-colour blend, left colour → right colour
@@ -80,9 +82,7 @@ template/
 │                          a double-faced card's name), chapter.png (a saga's
 │                          badge), defense.png (a battle's shield), adventure.png
 │                          (an adventure's page), hint.png (an MDFC's strip),
-│                          level.png (a class's level bar, a fuse card's bar),
-│                          level-badge.png, level-band.png (a leveler's LEVEL
-│                          badge and the shading of its level bands)
+│                          level.png (a class's level bar, a fuse card's bar)
 └── fonts/                 the TTFs and their licences
 ```
 
@@ -217,12 +217,15 @@ vertical_mask = "masks/vertical.png"
 ```
 
 `version` is the manifest's format: 2 since the layouts of cards with more
-faces. A set's template of version 1 (copied from an older default) is
-brought up to date when it loads, since its `[[layers]]` replace the
-default's whole: the `adventure`, `hint` and `defense` layers are added
-where the default has them (unless it has layers of those names), its
-`textbox` gets `when = "text"` and its frame and border the default's
-slices. The files on disk aren't changed.
+faces, 3 since a leveler's band and badge layers. A set's template of an
+older version (copied from an older default) is brought up to date when
+it loads, since its `[[layers]]` replace the default's whole: the
+`level_band` and `level_badge` layers are added where the default has
+them (unless it has layers of those names), and from version 1 the
+`adventure`, `hint` and `defense` layers too, its `textbox` gets
+`when = "text"` and its frame and border the default's slices. The files
+on disk aren't changed; a set's template without its own
+`frames/<key>/level-*.png` uses the default's.
 
 ### Layers
 
@@ -240,6 +243,8 @@ slices. The files on disk aren't changed.
 | textbox | `frames/{frame}/textbox.png` | `rules` | text | the rules text box |
 | adventure | `faces/adventure.png` | `adventure` | adventure | an adventure's page |
 | hint | `faces/hint.png` | `hint` | hint | an MDFC's strip naming the other side |
+| level_band | `frames/{frame}/level-band.png` | `level_band` | leveler | the shading over each of a leveler's level bands |
+| level_badge | `frames/{frame}/level-badge.png` | `level_badge` | leveler | a leveler's LEVEL badge on each level's band |
 | pt | `frames/{frame}/pt.png` | `pt` | pt | the P/T plate |
 | shield | `loyalty/shield.png` | `shield` | loyalty | the starting loyalty's shield |
 | defense | `faces/defense.png` | `defense` | defense | a battle's defense shield |
@@ -257,8 +262,10 @@ Each layer has these fields:
   (`title.plate`), `type` (`type_line.plate`), `rules` (`rules.panel`),
   `pt` (`pt.plate`), `shield` (`loyalty.shield`, or over the P/T box),
   and on the layouts that have them `face_icon`, `hint` (`hint.plate`),
-  `defense` and `adventure` (`adventure.page`). If you leave it out, the
-  image covers the whole card.
+  `defense` and `adventure` (`adventure.page`), and on a leveler
+  `level_band` (each level's band of the text box) and `level_badge`
+  (the `[leveler]` badge in each band). If you leave it out, the image
+  covers the whole card.
 - `margin = [left, top, right, bottom]`: how far, in canonical pixels, the
   image reaches past the box, for shadows, bevels and the crown's arch.
 - `slice = [left, top, right, bottom]`: the edges, in canonical pixels,
@@ -269,7 +276,9 @@ Each layer has these fields:
   `defense` (a battle's), `adventure` or `hint` (the layout has an
   adventure page or an MDFC hint strip), or `text` (the card has rules or
   flavor text, or its layout keeps the text box without it: every layout
-  but a token's).
+  but a token's), or `leveler` (the layout has level bands: drawn once on
+  each level's band, the `level_band` box's layer at 1/n, 2/n … n/n of
+  its opacity for n levels).
 - `pinline_mask`: an image the size of this layer's images whose alpha
   marks the pinline.
 - `land_tint`: how strongly (0 to 1) a land's colour shows over the land
@@ -330,6 +339,31 @@ bottom. A template without one of them blends across the middle fifth;
 the bands of three colours or more and `radial` are drawn at MSE's places,
 not from images.
 
+### Leveler bands and badges
+
+A leveler (a level up card, `leveler.toml`) draws two frame layers on
+each level's band, so they take the frame's colours as the other parts
+do, by the rules above: one colour's own images, gold's on a gold card
+(the badge with the colours' pinlines through
+`masks/pinline/level-badge.png`, as its P/T boxes), a hybrid's blended,
+a coloured artifact's colours (they aren't trim), a land's tinted at
+`land_tint`.
+
+- `frames/<key>/level-band.png`: see-through colour stretched over each
+  level's band, at 1/n, 2/n … n/n of its opacity for n levels, so each
+  level is darker than the one before and the first band (the card's
+  own text) is the plain text box. The default's turn the text box
+  toward the frame's colour as printed level up cards do: warm tan on
+  white, blue on blue, grey on black, peach on red, green on green.
+- `frames/<key>/level-badge.png`: the `LEVEL` tab pointed at the right,
+  made as that frame's P/T plate, placed on the leveler layout's
+  `badge_size` at `badge_x`, centred in its band, with `LEVEL` and the
+  level's range on it in the `pt` text style.
+
+A set's template overrides them per frame key like any frame part
+(`template/frames/r/level-badge.png`), and one card can have its own
+(`template/cards/level_badge-<Card Name>.png`, see Per-card overrides).
+
 ### Loyalty
 
 ```toml
@@ -354,8 +388,6 @@ mdfc_front = "faces/mdfc-front.png"
 mdfc_back = "faces/mdfc-back.png"
 chapter = "faces/chapter.png"    # a saga's chapter badge
 level = "faces/level.png"        # a class's level bar and a fuse card's bar
-level_badge = "faces/level-badge.png"  # a leveler's LEVEL badge
-level_band = "faces/level-band.png"    # the shading over each of its level bands
 
 # A transform, battle or meld card's back, darker as printed: each layer
 # named here at this brightness (1 as it is), and the title, type line
@@ -373,11 +405,8 @@ two badges). A level bar is nine-sliced to the class layout's bar
 (`[class] bar` tall, the text panel's width), with the level's cost at
 the left and `Level 2` at the right in the `loyalty` text style; a fuse
 card's bar is the same image on `split.toml`'s `[halves.fuse]` plate.
-A leveler's badge is placed on the leveler layout's `badge_size` at
-`badge_x`, centred in its band, with `LEVEL` and the level's range in
-the `pt` text style; the band image is nine-sliced (6 px at the top, 2
-at the bottom) over each level's band, at 1/n, 2/n … n/n of its
-opacity for n levels, so each level is darker than the one before. How cards get these layouts: [card-format.md, "Layouts and
+A leveler's badges and band shading are frame layers, in the frame's
+colours ([Leveler bands and badges](#leveler-bands-and-badges)). How cards get these layouts: [card-format.md, "Layouts and
 faces"](card-format.md#layouts-and-faces).
 
 ### Mana symbols

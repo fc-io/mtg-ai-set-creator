@@ -296,8 +296,10 @@ toughness = "1"
 
 It is drawn in the M15 frame with its text box in bands: the card's own
 text with its P/T box at the right, then one band per level, each a
-little darker, with a `LEVEL 2-6` badge at the left, the level's
-abilities and its own P/T box; there is no P/T box in the corner. Two
+little darker in the frame's colour, with a `LEVEL 2-6` badge at the
+left (made as the frame's P/T box), the level's abilities and its own
+P/T box; there is no P/T box in the corner
+([templates.md](templates.md#leveler-bands-and-badges)). Two
 levels is usual; one, three or more lay out the same way, each band at
 least as tall as its badge and the text at one size for all of them. A
 level without a P/T line has no P/T box.
