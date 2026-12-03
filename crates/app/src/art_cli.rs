@@ -402,7 +402,8 @@ fn summary(batch: &Batch, took: Duration) -> String {
 fn retry_command(args: &BatchArgs, batch: &Batch) -> Option<String> {
     let mut files: Vec<String> = Vec::new();
     for item in batch.items.iter().filter(|item| matches!(item.status, Status::Failed(_) | Status::Cancelled)) {
-        let file = item.card.strip_prefix(&args.root).unwrap_or(&item.card).display().to_string();
+        // With `/`, as `--only` takes them and the history names them.
+        let file = item.card.strip_prefix(&args.root).unwrap_or(&item.card).to_string_lossy().replace('\\', "/");
         if !files.contains(&file) {
             files.push(file);
         }
