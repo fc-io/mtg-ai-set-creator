@@ -201,7 +201,7 @@ whole-card size the images are drawn for.
 
 ```toml
 name = "M15 (default)"
-version = 1
+version = 5
 size = [1488, 2078]
 
 [layouts]
@@ -223,10 +223,32 @@ vertical_mask = "masks/vertical.png"
 `version` is the manifest's format: 2 since the layouts of cards with more
 faces, 3 since a leveler's band and badge layers, 4 since the printed M15
 P/T box (no pinline, one colour on a hybrid, a drop shadow in its margin)
-and a leveler's `level_shade` layer. A set's template of an older version
-(copied from an older default) is brought up to date when it loads, since
-its `[[layers]]` replace the default's whole: the `level_shade` layer is
-added where the default has it (unless it has a layer of that name), from
+and a leveler's `level_shade` layer, 5 since the frames as printed (the
+`crown_border`, `back_pt_notch`, `indicator`, `stamp_notch` and `stamp`
+layers).
+
+**Old copies of the default.** A set's template starts as a copy of the
+default, so when the default changes, the set still has the old files and
+values. Each time a template loads, a file or TOML value that the default
+has had at some point (in any version) counts as an old copy, not as the
+set's own choice, so the current default's is used instead. Only what the
+set really changed stays. The renderer knows every file and value the
+default has had from `crates/card_render/stock/history.toml`, made from the
+repository's history by `card-render stock-history . crates/card_render/stock/history.toml`
+(run it after changing `template-default/`; a test fails if a default file
+is missing from it). Images are known by their pixels, so a copy that was
+saved again or optimised still counts. In `[[layers]]`, an entry the
+default once had becomes the current default's layer of that name. If every
+entry is the default's, the default's whole list is used, new layers
+included. Files on disk aren't changed. A side effect: an image or value
+that you set back to exactly what an older default had is treated as the
+default's.
+
+A set's template of an older version is also brought up to date when it
+loads, since its `[[layers]]` replace the default's whole: from version 4
+or older, the `crown_border`, `back_pt_notch`, `indicator`, `stamp_notch`
+and `stamp` layers are added where the default has them (unless it has a
+layer of that name); from version 3 or older the `level_shade` layer, from
 version 1 or 2 the `level_band` and `level_badge` layers too, and from
 version 1 the `adventure`, `hint` and `defense` layers, its `textbox` gets
 `when = "text"` and its frame and border the default's slices. Its `pt`

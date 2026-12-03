@@ -16,6 +16,12 @@
 //! 2× (how `template-default/` is made), and the hand-written files where
 //! `<dir>` lacks them. Then optimise the PNGs: `oxipng -o max --strip
 //! safe -r <dir>`.
+//!
+//! `card-render stock-history <repo> <file>` writes every file and TOML
+//! value the default template has had in the repository's history (and
+//! has now) to `<file>`: `crates/card_render/stock/history.toml`, by which
+//! sets' old copies of the default are recognised. Run it after changing
+//! `template-default/`.
 
 use std::path::PathBuf;
 use std::time::Instant;
@@ -23,7 +29,7 @@ use std::time::Instant;
 use anyhow::{Context, bail};
 use card_render::RenderOptions;
 
-const USAGE: &str = "usage: card-render <set-dir> <out-dir> [--scale 1|2] [--sheet <file.png>] [--columns <n>] [--symbols <file.png>] [--repeat <n>] [--art <path>] [card-file-stem …]\n       card-render bake-template <dir>";
+const USAGE: &str = "usage: card-render <set-dir> <out-dir> [--scale 1|2] [--sheet <file.png>] [--columns <n>] [--symbols <file.png>] [--repeat <n>] [--art <path>] [card-file-stem …]\n       card-render bake-template <dir>\n       card-render stock-history <repo> <file>";
 
 fn main() -> anyhow::Result<()> {
     if std::env::args().nth(1).as_deref() == Some("bake-template") {
@@ -31,6 +37,13 @@ fn main() -> anyhow::Result<()> {
         let start = Instant::now();
         let written = card_render::bake::bake(&dir)?;
         println!("{} files in {} ({} ms)", written.len(), dir.display(), start.elapsed().as_millis());
+        return Ok(());
+    }
+    if std::env::args().nth(1).as_deref() == Some("stock-history") {
+        let repo = PathBuf::from(std::env::args().nth(2).context(USAGE)?);
+        let out = PathBuf::from(std::env::args().nth(3).context(USAGE)?);
+        std::fs::write(&out, card_render::template::stock::history(&repo)?)?;
+        println!("{}", out.display());
         return Ok(());
     }
     let mut args = std::env::args().skip(1);

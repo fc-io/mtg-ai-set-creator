@@ -63,9 +63,10 @@ impl Layouts {
 
 /// The manifest version this app writes: 2 added the layers of cards with
 /// more faces, 3 a leveler's level bands and badges, 4 the M15 P/T box
-/// (one colour on a hybrid, no pinline) and a leveler's level shade
-/// ([`Manifest::upgrade`]).
-pub const VERSION: u32 = 4;
+/// (one colour on a hybrid, no pinline) and a leveler's level shade, 5
+/// the frames as printed: the crown's border, the back's P/T notch, the
+/// colour indicator and the holo stamp ([`Manifest::upgrade`]).
+pub const VERSION: u32 = 5;
 
 impl Manifest {
     /// Brings a set's manifest written for an older default up to
@@ -79,17 +80,23 @@ impl Manifest {
     /// way; from any older version, the `level_shade` layer, and the
     /// `pt` and `level_badge` layers drawn from the default's images (the
     /// set has no copy of its own, `own` says) take the default's whole:
-    /// the new images' placing, one colour on a hybrid and no pinline.
+    /// the new images' placing, one colour on a hybrid and no pinline;
+    /// from any older version, the `crown_border`, `back_pt_notch`,
+    /// `indicator`, `stamp_notch` and `stamp` layers are added. (Layers
+    /// the set kept as an old default had them are the default's now:
+    /// [`super::stock::strip`].)
     pub fn upgrade(&mut self, default: &Manifest, own: impl Fn(&str) -> bool) {
         if self.version >= VERSION {
             return;
         }
-        let added: &[&str] = match self.version {
+        let older: &[&str] = match self.version {
             ..2 => &["adventure", "hint", "defense", "level_band", "level_badge", "level_shade"],
             2 => &["level_band", "level_badge", "level_shade"],
-            _ => &["level_shade"],
+            3 => &["level_shade"],
+            _ => &[],
         };
-        for &name in added {
+        let printed = ["crown_border", "back_pt_notch", "indicator", "stamp_notch", "stamp"];
+        for &name in older.iter().chain(&printed) {
             if self.layers.iter().any(|layer| layer.name == name) {
                 continue;
             }

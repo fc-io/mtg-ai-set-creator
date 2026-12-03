@@ -29,8 +29,9 @@ note what's left of it.
   (light level bars), adventures (frame-coloured bars) and their frames
   as printed; tokens full-art with small-caps names and see-through text
   boxes, planeswalkers' abilities on a see-through box over the art with
-  a smaller shield. Left: nyx/snow/devoid, the template migration for
-  sets' copies.
+  a smaller shield; sets' templates no longer keep old copies of the
+  default (files and values the default once had are the default's now).
+  Left: nyx/snow/devoid.
 
 - The agent sees cards' earlier versions: built (`docs/agent.md`,
   "Earlier versions"). A chat message carries the open card's last 12

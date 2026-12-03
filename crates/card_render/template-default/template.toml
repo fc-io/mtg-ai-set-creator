@@ -9,9 +9,11 @@ name = "M15 (default)"
 # 2: the layers of cards with more faces (adventure, hint, defense; the
 # text box `when = "text"`, frame and border slices); 3: a leveler's
 # level_band and level_badge layers; 4: the M15 P/T box (one colour on a
-# hybrid, no pinline) and a leveler's level_shade. A set's template of an
-# older version gets them when it loads (docs/templates.md).
-version = 4
+# hybrid, no pinline) and a leveler's level_shade; 5: the frames as
+# printed (crown_border, back_pt_notch, indicator, stamp_notch, stamp). A
+# set's template of an older version gets them when it loads, and what it
+# kept as an older default had it is the default's (docs/templates.md).
+version = 5
 # The size images are drawn for: a whole card at 2× the canonical
 # 744 × 1039 of the layouts. Part images are this scale too.
 size = [1488, 2078]

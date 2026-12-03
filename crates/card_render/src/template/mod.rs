@@ -4,11 +4,14 @@
 //! the default template built into the binary (`template-default/`), and
 //! its `template.toml` and layout files are merged over the default's key
 //! by key. So a user can replace one frame, one symbol or one colour.
+//! A file or value the default once had is an old copy of it, not the
+//! user's, and the current default's is used ([`stock`]).
 //! Folder structure: `docs/templates.md`.
 
 mod files;
 pub mod manifest;
 mod place;
+pub mod stock;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -176,7 +179,9 @@ impl Template {
         match template.merged::<Manifest>(MANIFEST) {
             Ok(Some(mut manifest)) => {
                 let dir = template.dir.clone().expect("a set's template");
-                manifest.upgrade(&builtin_manifest(), |rel| dir.join(rel).is_file());
+                manifest.upgrade(&builtin_manifest(), |rel| {
+                    std::fs::read(dir.join(rel)).is_ok_and(|bytes| !stock::is_stock(&bytes))
+                });
                 template.manifest = manifest;
             }
             Ok(None) => {}
@@ -230,16 +235,18 @@ impl Template {
     }
 
     /// The user's TOML file `rel` merged over the default's (or over an
-    /// empty table when the default has no such file), if the user has it.
+    /// empty table when the default has no such file), if the user has it,
+    /// without the values the default once had ([`stock::strip`]).
     fn merged<T: serde::de::DeserializeOwned>(&self, rel: &str) -> anyhow::Result<Option<T>> {
         let Some(user) = self.user_bytes(rel) else {
             return Ok(None);
         };
-        let user: toml::Table = toml::from_str(std::str::from_utf8(&user)?)?;
+        let mut user: toml::Table = toml::from_str(std::str::from_utf8(&user)?)?;
         let mut base: toml::Table = files::builtin(rel)
             .and_then(|bytes| std::str::from_utf8(bytes).ok())
             .and_then(|text| toml::from_str(text).ok())
             .unwrap_or_default();
+        stock::strip(rel, &mut user, &base);
         merge(&mut base, user);
         Ok(Some(base.try_into()?))
     }
@@ -294,17 +301,20 @@ impl Template {
     }
 
     /// Tries the user's file `rel` with `decode`, then the default's. A
-    /// user file that doesn't decode is warned about.
-    fn resolve<T>(&self, rel: &str, decode: impl Fn(&[u8]) -> anyhow::Result<T>) -> Option<T> {
+    /// user file that doesn't decode is warned about; one the default once
+    /// had (an old copy of it: `decode` is told it's the user's and says
+    /// `None`) is passed over while the default has `rel`.
+    fn resolve<T>(&self, rel: &str, decode: impl Fn(&[u8], bool) -> anyhow::Result<Option<T>>) -> Option<T> {
         if let Some(bytes) = self.user_bytes(rel) {
-            match decode(&bytes) {
-                Ok(value) => return Some(value),
+            match decode(&bytes, files::builtin(rel).is_some()) {
+                Ok(Some(value)) => return Some(value),
+                Ok(None) => {}
                 Err(err) => self.warn(format!("{rel}: {err:#}; using the default")),
             }
         }
         let bytes = files::builtin(rel)?;
-        match decode(bytes) {
-            Ok(value) => Some(value),
+        match decode(bytes, false) {
+            Ok(value) => value,
             Err(err) => {
                 self.warn(format!("built-in {rel}: {err:#}"));
                 None
@@ -317,9 +327,10 @@ impl Template {
         if let Some(hit) = self.images.lock().unwrap().get(rel) {
             return hit.clone();
         }
-        let image = self.resolve(rel, |bytes| {
+        let image = self.resolve(rel, |bytes, user| {
             let image = image::load_from_memory(bytes)?.into_rgba8();
-            Ok(Arc::new(crate::art::to_pixmap(&image)))
+            let old_copy = user && stock::is_stock_image(&image);
+            Ok((!old_copy).then(|| Arc::new(crate::art::to_pixmap(&image))))
         });
         self.images.lock().unwrap().insert(rel.to_string(), image.clone());
         image
@@ -330,7 +341,12 @@ impl Template {
         if let Some(hit) = self.svgs.lock().unwrap().get(rel) {
             return hit.clone();
         }
-        let tree = self.resolve(rel, |bytes| Ok(Arc::new(usvg::Tree::from_data(bytes, &Default::default())?)));
+        let tree = self.resolve(rel, |bytes, user| {
+            if user && stock::is_stock(bytes) {
+                return Ok(None);
+            }
+            Ok(Some(Arc::new(usvg::Tree::from_data(bytes, &Default::default())?)))
+        });
         self.svgs.lock().unwrap().insert(rel.to_string(), tree.clone());
         tree
     }
@@ -342,9 +358,12 @@ impl Template {
 
     /// The font file `rel`'s bytes, if it parses as a font.
     pub(crate) fn font(&self, rel: &str) -> Option<Vec<u8>> {
-        self.resolve(rel, |bytes| {
+        self.resolve(rel, |bytes, user| {
+            if user && stock::is_stock(bytes) {
+                return Ok(None);
+            }
             ttf_parser::Face::parse(bytes, 0)?;
-            Ok(bytes.to_vec())
+            Ok(Some(bytes.to_vec()))
         })
     }
 }

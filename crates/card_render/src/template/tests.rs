@@ -136,9 +136,24 @@ fn an_older_sets_manifest_gets_the_layers_of_cards_with_more_faces() {
     let names: Vec<&str> = template.manifest.layers.iter().map(|l| l.name.as_str()).collect();
     assert_eq!(
         names,
-        ["frame", "textbox", "adventure", "hint", "level_band", "level_badge", "level_shade", "shield", "defense"]
+        [
+            "frame",
+            "crown_border",
+            "textbox",
+            "adventure",
+            "hint",
+            "back_pt_notch",
+            "indicator",
+            "level_band",
+            "level_badge",
+            "level_shade",
+            "stamp_notch",
+            "stamp",
+            "shield",
+            "defense"
+        ]
     );
-    let textbox = &template.manifest.layers[1];
+    let textbox = &template.manifest.layers[2];
     assert_eq!(textbox.when, manifest::When::Text);
     assert_ne!(template.manifest.layers[0].slice, [0.; 4]);
     assert_eq!(template.manifest.version, manifest::VERSION);
@@ -154,12 +169,26 @@ fn a_version_2_manifest_gets_the_leveler_layers() {
     std::fs::write(tdir.join(MANIFEST), old).unwrap();
     let template = Template::load(Some(tdir));
     let names: Vec<&str> = template.manifest.layers.iter().map(|l| l.name.as_str()).collect();
-    assert_eq!(names, ["textbox", "level_band", "level_badge", "level_shade", "pt"]);
+    assert_eq!(
+        names,
+        [
+            "textbox",
+            "back_pt_notch",
+            "indicator",
+            "level_band",
+            "level_badge",
+            "level_shade",
+            "pt",
+            "stamp_notch",
+            "stamp",
+            "crown_border"
+        ]
+    );
     assert_eq!(template.manifest.layers[0].when, manifest::When::Always);
-    assert_eq!(template.manifest.layers[2].when, manifest::When::Leveler);
+    assert_eq!(template.manifest.layers[4].when, manifest::When::Leveler);
     // Its P/T box draws the default's image: the default's placing, in one
     // colour on a hybrid.
-    let pt = &template.manifest.layers[4];
+    let pt = &template.manifest.layers[6];
     assert!(pt.one_color);
     assert_eq!(pt.margin, Template::builtin().manifest.layers.iter().find(|l| l.name == "pt").unwrap().margin);
 }
@@ -172,16 +201,64 @@ fn a_version_3_manifest_keeps_its_own_pt_box() {
     // The old default's P/T layer, with the set's own copy of its image.
     let old = "version = 3\n[[layers]]\nname = \"pt\"\nfile = \"frames/{frame}/pt.png\"\nbox = \"pt\"\nmargin = [2, 2, 2, 6]\nwhen = \"pt\"\npinline_mask = \"masks/pinline/pt.png\"\n";
     std::fs::write(tdir.join(MANIFEST), old).unwrap();
-    std::fs::copy(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("template-default/frames/r/pt.png"),
-        tdir.join("frames/r/pt.png"),
-    )
-    .unwrap();
+    image::RgbaImage::from_pixel(40, 20, image::Rgba([200, 190, 170, 255])).save(tdir.join("frames/r/pt.png")).unwrap();
     let template = Template::load(Some(tdir));
     let names: Vec<&str> = template.manifest.layers.iter().map(|l| l.name.as_str()).collect();
-    assert_eq!(names, ["pt", "level_shade"]);
+    assert_eq!(names, ["pt", "stamp_notch", "stamp", "level_shade", "crown_border", "back_pt_notch", "indicator"]);
     let pt = &template.manifest.layers[0];
     assert_eq!(pt.margin, [2., 2., 2., 6.]);
     assert_eq!(pt.pinline_mask.as_deref(), Some("masks/pinline/pt.png"));
     assert!(!pt.one_color);
+}
+
+#[test]
+fn a_sets_old_copy_of_a_default_image_is_the_defaults_now() {
+    let dir = set_dir();
+    let frames = dir.path().join("template/frames/w");
+    std::fs::create_dir_all(&frames).unwrap();
+    // The default's white level band before the frames were measured.
+    let old = include_bytes!("../../tests/fixtures/old-default-level-band.png");
+    std::fs::write(frames.join("level-band.png"), old).unwrap();
+    // A set's own image, and an old copy the default no longer has.
+    image::RgbaImage::from_pixel(8, 8, image::Rgba([0, 255, 0, 255])).save(frames.join("level-shade.png")).unwrap();
+    std::fs::write(frames.join("gone.png"), old).unwrap();
+    let template = Template::for_set(dir.path());
+    let band = template.image("frames/w/level-band.png").unwrap();
+    let builtin = Template::builtin().image("frames/w/level-band.png").unwrap();
+    assert_eq!(band.data(), builtin.data());
+    assert_eq!(template.image("frames/w/level-shade.png").unwrap().width(), 8);
+    assert!(template.image("frames/w/gone.png").is_some());
+}
+
+#[test]
+fn a_sets_old_copy_of_the_defaults_values_takes_the_defaults_now() {
+    let dir = set_dir();
+    let tdir = dir.path().join(DIR);
+    std::fs::create_dir_all(tdir.join("layouts")).unwrap();
+    // Version 1's rules font and P/T layer (the default's then), the set's
+    // own title colour, and every layer as version 1 had it.
+    let old = "version = 1\n[text.rules]\nfont = \"fonts/CrimsonPro-wght.ttf\"\nweight = 400\ncolor = \"#111010\"\n[text.title]\ncolor = \"#ff0000\"\n\n[[layers]]\nname = \"pt\"\nfile = \"frames/{frame}/pt.png\"\nbox = \"pt\"\nmargin = [2, 2, 2, 6]\nslice = [18, 18, 18, 18]\nwhen = \"pt\"\npinline_mask = \"masks/pinline/pt.png\"\nland_tint = 0.5\n";
+    std::fs::write(tdir.join(MANIFEST), old).unwrap();
+    // An old layout value, and one of the set's own.
+    std::fs::write(tdir.join("layouts/m15.toml"), "[rules]\nline_height = 1.08\n[title]\nsize = 30\n").unwrap();
+    let template = Template::load(Some(tdir));
+    let builtin = Template::builtin();
+    assert_eq!(template.manifest.text.rules.font, builtin.manifest.text.rules.font);
+    assert_eq!(template.manifest.text.title.color.rgb, 0xff0000);
+    let names = |t: &Template| t.manifest.layers.iter().map(|l| l.name.clone()).collect::<Vec<_>>();
+    assert_eq!(names(&template), names(&builtin));
+    let pt = template.manifest.layers.iter().find(|l| l.name == "pt").unwrap();
+    assert!(pt.one_color && pt.pinline_mask.is_none());
+    assert_eq!(template.regular.rules.line_height, builtin.regular.rules.line_height);
+    assert_eq!(template.regular.title.size, 30.);
+    assert_eq!(template.manifest.version, manifest::VERSION);
+}
+
+#[test]
+fn the_stock_history_has_every_default_file() {
+    // Else a set's copy of it isn't recognised once it changes: run
+    // `card-render stock-history . crates/card_render/stock/history.toml`.
+    for (rel, bytes) in builtin_files() {
+        assert!(stock::is_stock(bytes), "{} isn't in stock/history.toml", rel.display());
+    }
 }
