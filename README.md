@@ -24,9 +24,21 @@ shortcuts, the CLI, the card and set formats, templates, the agent and art.
 
 ## Download & install
 
-The links always fetch the newest release. The repository is private for
-now, so they need a GitHub account with access to it, signed in in the
-browser.
+There are two channels:
+
+- **Stable** (v0.1.2, the links below): the newest tested release. The
+  links always fetch the newest stable release.
+- **Beta** ([v0.1.4-beta.1](https://github.com/fc-io/mtg-ai-set-creator/releases/tag/v0.1.4-beta.1)):
+  the newest features before they're stable: card frames drawn as
+  printed M15 cards (every layout and colour, nyx, snow and devoid),
+  level up cards, art style renaming and archiving without freezes.
+  [macOS](https://github.com/fc-io/mtg-ai-set-creator/releases/download/v0.1.4-beta.1/mtg-ai-set-creator-macos-arm64.dmg) ·
+  [Windows](https://github.com/fc-io/mtg-ai-set-creator/releases/download/v0.1.4-beta.1/mtg-ai-set-creator-windows-x86_64.zip) ·
+  [Linux](https://github.com/fc-io/mtg-ai-set-creator/releases/download/v0.1.4-beta.1/mtg-ai-set-creator-linux-x86_64.tar.gz).
+  It installs like stable (below) and replaces it; sets work in both.
+
+The repository is private for now, so the links need a GitHub account
+with access to it, signed in in the browser.
 
 ### Windows
 
