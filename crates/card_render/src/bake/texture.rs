@@ -111,6 +111,25 @@ fn nebula(scale: f32) -> Vec<f32> {
     field
 }
 
+/// Grainy metal at feature scale `scale`: a fine crackle, broad
+/// mottling, and long thin scratches running diagonally, darker.
+fn etched(scale: f32) -> Vec<f32> {
+    let mut field = Vec::with_capacity((W * H) as usize);
+    let unit = 100. * R * scale;
+    for y in 0..H {
+        for x in 0..W {
+            let (u, v) = (x as f32 / unit, y as f32 / unit);
+            let mottle = fbm(u * 0.7, v * 0.7, 17, 4);
+            let crackle = fbm(u * 9., v * 9., 19, 3);
+            // Noise stretched along a diagonal: long streaks.
+            let streak = fbm((u + v * 0.35) * 0.6, (v - u * 0.35) * 16., 31, 3);
+            let scratch = ((streak - 0.68) / 0.08).clamp(0., 1.);
+            field.push(mottle * 0.55 + crackle * 0.45 - scratch * 0.35);
+        }
+    }
+    field
+}
+
 /// The field's values at its 10th, 50th and 90th percentiles where the
 /// frame body shows on a regular card (its sides and top), the parts
 /// print was measured on.
@@ -138,7 +157,11 @@ fn percentiles(field: &[f32]) -> [f32; 3] {
 /// (and beyond) them, so the texture is as light, dark and contrasty as
 /// print's.
 fn colour_stone(stone: (u32, u32, u32), grain: f32, body: Body) -> Pixmap {
-    let field = if body == Body::Nyx { nebula(grain) } else { marble(grain) };
+    let field = match body {
+        Body::Nyx => nebula(grain),
+        Body::Etched => etched(grain),
+        _ => marble(grain),
+    };
     let q = percentiles(&field);
     let c = [channels(stone.0), channels(stone.1), channels(stone.2)];
     let mut pixmap = Pixmap::new(W, H).expect("the texture has a size");
@@ -161,8 +184,9 @@ static STONES: LazyLock<Mutex<HashMap<Key, Pixmap>>> = LazyLock::new(Default::de
 /// are drawn over it at full size: `stars`.)
 pub fn stone(look: &Look) -> Pixmap {
     match look.body {
-        Body::Marble | Body::Nyx => graded_as(look.stone, look.grain, look.body),
+        Body::Marble | Body::Nyx | Body::Etched => graded_as(look.stone, look.grain, look.body),
         Body::Snow => snow(look),
+        Body::Beaded => beaded(look),
     }
 }
 
@@ -184,6 +208,49 @@ fn snow(look: &Look) -> Pixmap {
         for ch in 0..3 {
             let frost = lo[ch] + (hi[ch] - lo[ch]) * tone;
             px[ch] = (px[ch] as f32 + (frost - px[ch] as f32) * cover).round() as u8;
+        }
+    }
+    pixmap
+}
+
+/// Clouded dark stone (no veins) set with glossy beads, as printed black
+/// frames are: in cells about 16 px across, a bead of 4 to 8 px in about
+/// two thirds of them, near-black with a highlight up and to the left and
+/// a faint rim.
+fn beaded(look: &Look) -> Pixmap {
+    let mut pixmap = graded_as(look.stone, look.grain, Body::Nyx);
+    let cell = 16. * R;
+    let bead = |cx: i32, cy: i32| -> Option<(f32, f32, f32)> {
+        if lattice(cx, cy, 83) > 0.65 {
+            return None;
+        }
+        let x = (cx as f32 + 0.2 + 0.6 * lattice(cx, cy, 89)) * cell;
+        let y = (cy as f32 + 0.2 + 0.6 * lattice(cx, cy, 97)) * cell;
+        Some((x, y, (4. + 4. * lattice(cx, cy, 101)) * R))
+    };
+    let shine = channels(0xd8dde0);
+    for (i, px) in pixmap.data_mut().as_chunks_mut::<4>().0.iter_mut().enumerate() {
+        let (x, y) = ((i as u32 % W) as f32, (i as u32 / W) as f32);
+        let (gx, gy) = ((x / cell) as i32, (y / cell) as i32);
+        for (cx, cy) in (gx - 1..=gx + 1).flat_map(|cx| (gy - 1..=gy + 1).map(move |cy| (cx, cy))) {
+            let Some((bx, by, r)) = bead(cx, cy) else { continue };
+            let (dx, dy) = ((x - bx) / r, (y - by) / r);
+            let d2 = dx * dx + dy * dy;
+            if d2 > 1. {
+                continue;
+            }
+            // A sphere lit from the upper left: dark body, a sharp
+            // highlight, a lighter rim.
+            let nz = (1. - d2).sqrt();
+            let light = ((-dx * 0.5 - dy * 0.6 + nz * 0.62) / 1.).max(0.);
+            let spec = light.powi(16);
+            let rim = d2.powi(3) * 0.3;
+            let k = (0.06 + 0.8 * spec + rim).min(1.);
+            for ch in 0..3 {
+                let base = 10. + 8. * nz;
+                px[ch] = (base + (shine[ch] - base) * k).round().clamp(0., 255.) as u8;
+            }
+            break;
         }
     }
     pixmap

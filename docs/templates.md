@@ -857,7 +857,12 @@ lightness, the band round the plates, art and text box, the plates and
 the text box. Gold's band, plates and text box are a three-colour
 card's (Korvold), the land's a colourless land's (Reliquary Tower);
 lands in a colour are measured on the Dominaria United basics and dual
-lands, hybrids' neutral plates on Fireborn Knight and Kitchen Finks.
+lands, hybrids' neutral plates (and P/T box) on Fireborn Knight and
+Kitchen Finks. Some were moved since toward the audit's current
+printings: blue's body is cyan as on Counterspell (FDC) and Delver of
+Secrets (INR), white's a little darker and yellower (Serra Angel, FDN),
+the artifact's bluer (Sol Ring, TRC), black's plates darker (Dark
+Ritual, MSC) and gold's plates less saturated (Niv-Mizzet, OTC).
 
 The shapes are measured the same way: the frame starts 30 px in, its
 bottom corners curve in (58 px) to the text box, which stands on the
@@ -868,7 +873,9 @@ traced from three printed legends.
 The frame body is a procedural marble (mottling and veins, our own)
 graded through its three colours, so it is as dark, light and contrasty
 as print's (each colour's grain is its own size: red's fine, blue's
-broad). Plates and the text box are flat, as printed, with a fainter
+broad). The artifact frame is grainy metal with long diagonal scratches
+instead, and black's clouded dark stone set with glossy beads, as
+printed (Sol Ring, Dark Ritual). Plates and the text box are flat, as printed, with a fainter
 grain of their own colour.
 
 ## Licences

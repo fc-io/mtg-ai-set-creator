@@ -13,6 +13,11 @@ pub enum Body {
     Nyx,
     /// The marble under drifts of frost (a snow frame).
     Snow,
+    /// Grainy metal with long scratches (the artifact frame, as printed).
+    Etched,
+    /// Dark stone set with glossy black beads (the black frame, as
+    /// printed).
+    Beaded,
 }
 
 /// One frame's colours, measured on Scryfall's scans of printed M15
@@ -158,8 +163,13 @@ impl Look {
         };
         let edge = super::super::canvas::mix(pinline, 0x000000, 0.85);
         let (night_plate, night_pt, night_panel) = night(frame, panel);
+        let body = match frame {
+            Frame::Artifact => Body::Etched,
+            Frame::Black => Body::Beaded,
+            _ => Body::Marble,
+        };
         Look {
-            body: Body::Marble,
+            body,
             stone,
             grain,
             pinline,
