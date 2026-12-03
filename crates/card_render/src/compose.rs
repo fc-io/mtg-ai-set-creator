@@ -161,9 +161,16 @@ impl<'a> Ctx<'a> {
         let of = |key: &str| file.replace("{frame}", key);
         let pinline = || layer.pinline_mask.as_deref().and_then(|mask| self.place(layer, mask));
         let scheme = &self.scheme;
-        // A coloured artifact's trim, or gold (or plain land) plates: that
-        // frame's image with the colours only in its pinline.
-        let under = scheme.trim.filter(|_| layer.is_trim()).or(scheme.plates);
+        // A coloured artifact's trim, gold (or plain land) plates, or a
+        // hybrid's neutral plates: that frame's image with the colours
+        // only in its pinline. A two-colour gold card's text box and crown
+        // are its colours' own, blended.
+        let blended = layer.gold_split && scheme.looks.len() > 1;
+        let under = scheme
+            .trim
+            .filter(|_| layer.is_trim())
+            .or(scheme.plates.filter(|_| !blended))
+            .or(scheme.neutral.filter(|_| layer.neutral));
         let Some(under) = under else {
             if let Some(placed) = self.colors(layer, &file) {
                 blit(canvas, &placed, 1.);
@@ -203,6 +210,11 @@ impl<'a> Ctx<'a> {
         match look {
             Look::Plain(key) => self.place(layer, &of(key)),
             Look::Land(color) => {
+                // The template's land in the colour, if it has one.
+                let own = of(crate::look::land_key(color));
+                if self.template.has(&own) {
+                    return self.place(layer, &own);
+                }
                 let land = self.place(layer, &of("land"))?;
                 let Some(over) = self.place(layer, &of(color)) else {
                     return Some(land);

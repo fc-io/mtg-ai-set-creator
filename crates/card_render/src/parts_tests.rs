@@ -39,8 +39,8 @@ fn override_then_set_template_then_default() {
     let root = dir.path();
     let mut card = island();
     let default = middle(&card, root);
-    // The set's template replaces the default's symbol...
-    svg_disc(&root.join("template/symbols/u.svg"), "#ff0000");
+    // The set's template replaces the default's big symbol...
+    svg_disc(&root.join("template/symbols/land/u.svg"), "#ff0000");
     assert_eq!(middle(&card, root), [255, 0, 0, 255]);
     // ...the card's own override replaces the set's...
     solid(&root.join("template/cards/landsymbol-Island.png"), [0, 255, 0, 255]);
@@ -61,9 +61,13 @@ fn override_then_set_template_then_default() {
 fn a_mana_override_draws_wherever_the_symbol_does() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    let card = island();
-    svg_disc(&root.join("template/cards/mana-u-Island.svg"), "#0000ff");
-    assert_eq!(middle(&card, root), [0, 0, 255, 255]);
+    let card = Card::from_toml("name = \"Opt\"\nmana_cost = \"{U}\"\ntype_line = \"Instant\"\n").unwrap();
+    svg_disc(&root.join("template/cards/mana-u-Opt.svg"), "#0000ff");
+    invalidate_template(root);
+    let image = render(&card, &SetMeta::default(), root, &RenderOptions::default()).unwrap();
+    let cost = &Layout::m15().cost;
+    let (x, y) = (cost.right - cost.diameter / 2., cost.center_y);
+    assert_eq!(image.get_pixel(x as u32, y as u32).0, [0, 0, 255, 255]);
 }
 
 #[test]

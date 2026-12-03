@@ -193,6 +193,44 @@ pub fn symbol_svg(symbol: &Symbol, bold: f32) -> String {
     format!(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">{body}</svg>"#)
 }
 
+/// A basic land's big symbol, as printed: the colour's emblem alone, in
+/// the colour (white, blue, black, red, green, measured on the Dominaria
+/// United basics), with a soft shadow below it. The SVG is the emblem's
+/// shape: 100 units tall.
+pub fn land_symbol_svg(color: ManaColor) -> String {
+    let (fill, rim) = match color {
+        ManaColor::White => ("#f4f3f8", "#9a958c"),
+        ManaColor::Blue => ("#3a62b8", "#2b4f9c"),
+        ManaColor::Black => ("#1b1916", "#0d0c0a"),
+        ManaColor::Red => ("#c92a2f", "#8f1d22"),
+        ManaColor::Green => ("#317349", "#245a38"),
+    };
+    let code = color.letter().to_string();
+    let Some(outline) = glyph(&code).and_then(outline) else { return String::new() };
+    let b = outline.bbox;
+    let (w, h) = ((b.x_max - b.x_min) as f32, (b.y_max - b.y_min) as f32);
+    // The emblem 86 units tall, room round it for the shadow.
+    let k = 86. / h;
+    let width = (w * k + 14.).round();
+    let (cx, cy) = (width / 2. - 1., 49.);
+    let glyph = |dx: f32, dy: f32, attrs: &str| {
+        format!(
+            r#"<path {attrs} d="{}" transform="translate({} {}) scale({k} {}) translate({} {})"/>"#,
+            outline.path,
+            cx + dx,
+            cy + dy,
+            -k,
+            -(b.x_min as f32 + w / 2.),
+            -(b.y_min as f32 + h / 2.)
+        )
+    };
+    let shadow = glyph(2.5, 3.5, r##"fill="#000000" fill-opacity="0.45" filter="url(#s)""##);
+    let body = glyph(0., 0., &format!(r#"fill="{fill}" stroke="{rim}" stroke-width="{}""#, 0.8 / k));
+    format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} 100" width="{width}" height="100"><defs><filter id="s" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="1.6"/></filter></defs>{shadow}{body}</svg>"#
+    )
+}
+
 /// Whether `symbol`'s SVG changes with `bold`.
 pub fn has_thin_glyph(symbol: &Symbol) -> bool {
     symbol_svg(symbol, 0.) != symbol_svg(symbol, 3.)

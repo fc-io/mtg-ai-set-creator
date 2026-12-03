@@ -65,13 +65,16 @@ vertical_mask = "masks/vertical.png"
 # coloured artifact draws the layer from the artifact frame, its colours
 # only in the pinline (unset: the frame and window layers); `one_color =
 # true` that a hybrid card draws it in its last (right) colour alone, as
-# printed hybrids draw their P/T box.
+# printed hybrids draw their P/T box; `neutral = true` that it's a plate,
+# drawn on hybrids from frames/neutral/ (on two-colour lands from
+# frames/land/) with the colours in its pinline; `gold_split = true` that
+# a two-colour gold card draws it in its colours, blended, not gold. A
+# land in a colour draws frames/land_<colour>/ where it has the image.
 [[layers]]
 name = "frame"
 file = "frames/{frame}/frame.png"
 # Nine-sliced only on a layout of another shape (a battle).
 slice = [60, 60, 60, 90]
-land_tint = 0.65
 trim = true
 
 [[layers]]
@@ -93,7 +96,6 @@ margin = [12, 12, 12, 12]
 slice = [24, 24, 24, 24]
 when = "bordered"
 pinline_mask = "masks/pinline/window.png"
-land_tint = 0.65
 trim = true
 
 [[layers]]
@@ -105,6 +107,7 @@ slice = [60, 0, 60, 0]
 when = "legendary"
 pinline_mask = "masks/pinline/crown.png"
 land_tint = 0.65
+gold_split = true
 
 [[layers]]
 name = "title"
@@ -114,6 +117,7 @@ margin = [2, 2, 2, 6]
 slice = [28, 14, 28, 14]
 pinline_mask = "masks/pinline/title.png"
 land_tint = 0.5
+neutral = true
 
 [[layers]]
 name = "type"
@@ -123,6 +127,7 @@ margin = [2, 2, 2, 6]
 slice = [28, 14, 28, 14]
 pinline_mask = "masks/pinline/type.png"
 land_tint = 0.5
+neutral = true
 
 [[layers]]
 name = "textbox"
@@ -133,6 +138,7 @@ slice = [16, 16, 16, 16]
 pinline_mask = "masks/pinline/textbox.png"
 land_tint = 0.6
 when = "text"
+gold_split = true
 
 [[layers]]
 name = "adventure"
@@ -241,6 +247,8 @@ layers = { frame = 0.42, window = 0.5, crown = 0.45, title = 0.42, type = 0.42, 
 [symbols]
 dir = "symbols"
 small_below = 42
+# A basic land's big symbol in its text box ({color}: w u b r g).
+land = "symbols/land/{color}.svg"
 # Costs: a shadow of the symbol's shape, offset by this share of its
 # size.
 cost_shadow = { color = "#000000", offset = [-0.03, 0.08] }

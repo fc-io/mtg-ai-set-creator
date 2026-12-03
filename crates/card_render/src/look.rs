@@ -32,21 +32,40 @@ pub struct Scheme {
     /// The frame key of the trim layers (`artifact`), the looks in their
     /// pinlines.
     pub trim: Option<&'static str>,
+    /// The frame key the `neutral` layers (the plates) are drawn from,
+    /// the looks in their pinlines: a hybrid's `neutral`, a two-colour
+    /// land's `land`.
+    pub neutral: Option<&'static str>,
 }
 
 impl Scheme {
     pub fn one(look: Look) -> Scheme {
-        Scheme { looks: vec![look], blend: Blend::Horizontal, plates: None, trim: None }
+        Scheme { looks: vec![look], blend: Blend::Horizontal, plates: None, trim: None, neutral: None }
     }
 
     /// The colours' own frames blended.
     pub fn colors(looks: Vec<Look>, blend: Blend) -> Scheme {
-        Scheme { looks, blend, plates: None, trim: None }
+        let neutral = (looks.len() > 1).then_some("neutral");
+        Scheme { looks, blend, plates: None, trim: None, neutral }
     }
 
     /// Gold plates with the colours' pinlines.
     pub fn gold(keys: &[&'static str], blend: Blend) -> Scheme {
-        Scheme { plates: Some("gold"), ..Scheme::colors(keys.iter().map(|key| Look::Plain(key)).collect(), blend) }
+        let looks = keys.iter().map(|key| Look::Plain(key)).collect();
+        Scheme { plates: Some("gold"), neutral: None, ..Scheme::colors(looks, blend) }
+    }
+}
+
+/// The frame key of a land in the colour of frame key `color` (`gold`
+/// too): `land_u`, its plates, band and text box the colour's.
+pub fn land_key(color: &str) -> &'static str {
+    match color {
+        "w" => "land_w",
+        "u" => "land_u",
+        "b" => "land_b",
+        "r" => "land_r",
+        "g" => "land_g",
+        _ => "land_gold",
     }
 }
 
@@ -97,9 +116,12 @@ pub fn scheme(card: &Card) -> Scheme {
     match color.frame {
         Frame::Land => {
             if !color.colors.is_empty() {
-                let looks = color.colors.iter().map(|color| Look::Land(key_of(*color))).collect();
-                let plates = color.gold.then_some("land");
-                return Scheme { plates, ..Scheme::colors(looks, color.blend) };
+                let looks: Vec<Look> = color.colors.iter().map(|color| Look::Land(key_of(*color))).collect();
+                if color.gold {
+                    return Scheme { plates: Some("land"), neutral: None, ..Scheme::colors(looks, color.blend) };
+                }
+                let neutral = (looks.len() > 1).then_some("land");
+                return Scheme { neutral, ..Scheme::colors(looks, color.blend) };
             }
             let colors = if color.gold {
                 None
@@ -113,8 +135,13 @@ pub fn scheme(card: &Card) -> Scheme {
                 })
             };
             match colors.as_deref() {
+                // Lands of three colours or more are gold, as printed.
+                Some(many) if many.len() > 2 => Scheme::one(Look::Land("gold")),
                 Some([one]) => Scheme::one(Look::Land(key_of(*one))),
-                Some([a, b]) => Scheme::colors(vec![Look::Land(key_of(*a)), Look::Land(key_of(*b))], Blend::Horizontal),
+                Some([a, b]) => Scheme {
+                    neutral: Some("land"),
+                    ..Scheme::colors(vec![Look::Land(key_of(*a)), Look::Land(key_of(*b))], Blend::Horizontal)
+                },
                 Some([]) => Scheme::one(Look::Plain("land")),
                 _ => Scheme::one(Look::Land("gold")),
             }
@@ -167,7 +194,11 @@ mod tests {
         assert_eq!(land_colors(&island), Some(vec![Blue]));
         let dual = card("", "Land", "{T}: Add {G} or {W}.");
         assert_eq!(land_colors(&dual), Some(vec![White, Green]));
-        assert_eq!(scheme(&dual), Scheme::colors(vec![Look::Land("g"), Look::Land("w")], Blend::Horizontal));
+        let colors = Scheme::colors(vec![Look::Land("g"), Look::Land("w")], Blend::Horizontal);
+        // Its plates the land's, its colours in their bands.
+        assert_eq!(scheme(&dual), Scheme { neutral: Some("land"), ..colors });
+        let shrine = card("", "Land", "{T}: Add {R}, {G}, or {W}.");
+        assert_eq!(scheme(&shrine), Scheme::one(Look::Land("gold")));
         let any = card("", "Land", "{T}: Add one mana of any color.");
         assert_eq!(land_colors(&any), None);
         let plain = card("", "Land", "{T}: Add {C}.");
@@ -180,6 +211,8 @@ mod tests {
         assert_eq!(scheme(&gold), Scheme::gold(&["u", "r"], Blend::Horizontal));
         let hybrid = card("{2}{R/G}{R/G}", "Creature", "");
         assert_eq!(scheme(&hybrid).looks, [Look::Plain("r"), Look::Plain("g")]);
+        assert_eq!(scheme(&hybrid).neutral, Some("neutral"));
+        assert_eq!(scheme(&gold).neutral, None);
         let three = card("{U}{B}{R}", "Creature", "");
         assert_eq!(scheme(&three), Scheme::one(Look::Plain("gold")));
     }

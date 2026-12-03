@@ -161,6 +161,10 @@ pub struct Frames {
     pub vertical_mask: String,
 }
 
+fn land_symbol() -> String {
+    "symbols/land/{color}.svg".into()
+}
+
 fn vertical_mask() -> String {
     "masks/vertical.png".into()
 }
@@ -227,6 +231,15 @@ pub struct LayerSpec {
     /// printed hybrids draw their P/T box.
     #[serde(default)]
     pub one_color: bool,
+    /// A plate: on a hybrid card (or a land of two colours) drawn from the
+    /// `neutral` frame (the land's) with the colours in its pinline, as
+    /// printed.
+    #[serde(default)]
+    pub neutral: bool,
+    /// On a two-colour gold card, the colours' own images blended (not
+    /// gold with their pinlines), as printed text boxes and crowns are.
+    #[serde(default)]
+    pub gold_split: bool,
 }
 
 impl LayerSpec {
@@ -248,6 +261,9 @@ pub struct LoyaltySpec {
 #[derive(Clone, Debug, Deserialize)]
 pub struct SymbolsSpec {
     pub dir: String,
+    /// A basic land's big symbol, `{color}` its letter in lower case.
+    #[serde(default = "land_symbol")]
+    pub land: String,
     #[serde(default)]
     pub small_below: f32,
     pub cost_shadow: Option<Shadow>,

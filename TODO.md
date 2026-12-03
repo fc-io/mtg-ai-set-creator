@@ -12,10 +12,13 @@ note what's left of it.
   above the other at the printed size, the collector line along the
   bottom; aftermath halves turn the printed way; battles are full-art
   with the spiked defense shield and the back's P/T; a fuse card's bar
-  is a light plate. Left: the palette and colour schemes (gold, hybrid,
-  land), the frame's bottom and crown, text and info line, double-faced
-  faces, saga, class, adventure, tokens, nyx/snow/devoid, the template
-  migration for sets' copies.
+  is a light plate; the frames' colours and textures are print's
+  (measured), two-colour gold cards' text boxes split, hybrids' plates
+  neutral, lands keep the land frame with plates and text box in their
+  colour, basic lands show the emblem. Left: the frame's bottom and
+  crown, text and info line, double-faced faces, saga, class,
+  adventure, tokens, nyx/snow/devoid, the template migration for sets'
+  copies.
 
 - The agent sees cards' earlier versions: built (`docs/agent.md`,
   "Earlier versions"). A chat message carries the open card's last 12
@@ -406,7 +409,7 @@ note what's left of it.
   white/silver-border frame art and a borderless frame of its own (today
   borderless cards show `frame.png` to the edge); the planeswalker row
   shading and the flavor rule are still drawn in code; the default
-  template is 14 MB (an opaque `frame.png` per colour), which could
+  template is 27 MB (an opaque, textured `frame.png` per colour), which could
   shrink if the parts under the art and text box were left flat; a
   template picker (several templates per set, per-card `template =`).
 - Printed M15 follow-ups (`docs/templates.md`, "Leveler bands and

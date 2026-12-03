@@ -4,12 +4,16 @@
 
 use card::Frame;
 
-/// One frame's colours.
+/// One frame's colours, measured on Scryfall's scans of printed M15
+/// cards (docs/templates.md, "The default's colours").
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Look {
-    /// The frame body's marble: light, dark and the veins.
+    /// The frame body's marble: its darkest tenth, middle and lightest
+    /// tenth.
     pub stone: (u32, u32, u32),
-    /// The thin coloured line round the plates, the art and the text box.
+    /// The size of the marble's features (1: about 100 canonical pixels).
+    pub grain: f32,
+    /// The coloured band round the plates, the art and the text box.
     pub pinline: u32,
     /// The title and type plates, top and bottom of their gradient.
     pub plate: (u32, u32),
@@ -91,20 +95,61 @@ fn band_pt(frame: Frame) -> [f32; 3] {
 }
 
 impl Look {
-    /// The look of a one-coloured (or colourless) frame.
+    /// The look of a one-coloured (or colourless) frame. The frame body,
+    /// band, plate and text box colours are the median of six printed
+    /// commons per colour (M19, DOM, M20, ELD, KLD, ZNR), the body's at
+    /// its 10th, 50th and 90th percentile of lightness; gold's band, plate
+    /// and text box are a three-colour card's (Korvold, ELD), the land's a
+    /// colourless land's (Reliquary Tower, M19).
     pub fn of(frame: Frame) -> Look {
-        let (stone, pinline, plate, edge, panel) = match frame {
-            Frame::White => ((0xf2eedf, 0xc9c0a1, 0xfffcf2), 0xb4a782, (0xfbf8ee, 0xdcd3b9), 0x6f6550, 0xf6f0de),
-            Frame::Blue => ((0x2f86cc, 0x0b4580, 0x86bfec), 0x7cb9e6, (0xd8e7f3, 0x95bbd8), 0x123a5e, 0xdfeaf4),
-            Frame::Black => ((0x4d4745, 0x110f10, 0x857c79), 0x9c938e, (0xd8d2cd, 0x9b928c), 0x0d0b0b, 0xdad5d1),
-            Frame::Red => ((0xe56c3d, 0x962811, 0xf8ad87), 0xf3a37c, (0xf7dbcc, 0xdc9b7f), 0x5e1d0c, 0xf4e0d5),
-            Frame::Green => ((0x3f8f53, 0x113f22, 0x8ac795), 0x86c290, (0xd7e8d0, 0x94bd8b), 0x173b22, 0xdfeada),
-            Frame::Multicolor => ((0xe9c86e, 0x9c7322, 0xfdeeb6), 0xf4dd90, (0xf9edc2, 0xd6b263), 0x5e4613, 0xf6edd2),
-            Frame::Artifact => ((0xb4c0c9, 0x5f6d78, 0xe3eaef), 0xd3dde4, (0xe6ebef, 0xa8b4be), 0x36404a, 0xe1e7eb),
-            Frame::Colorless => ((0xdedede, 0x9f9f9f, 0xf6f6f6), 0xeeeeee, (0xf2f2f2, 0xc3c3c3), 0x505050, 0xeeeeee),
-            Frame::Land => ((0xae9068, 0x58412a, 0xd8c09b), 0xd8c39c, (0xeee3cf, 0xc2a881), 0x3d2c1b, 0xece3d1),
+        let (stone, grain, pinline, plate, panel) = match frame {
+            Frame::White => ((0xcabf98, 0xd8d0af, 0xe6e0ca), 0.6, 0xe9ebe6, 0xf3f5f3, 0xf5f5f0),
+            Frame::Blue => ((0x246db5, 0x5397d8, 0x8dbeea), 0.5, 0x0a5cb4, 0xbfd4ea, 0xd7e3f1),
+            Frame::Black => ((0x0e0e0e, 0x252927, 0x72827f), 0.25, 0x373631, 0xc2b9bc, 0xe7e5e9),
+            Frame::Red => ((0xa71b1b, 0xbc3e31, 0xe18f76), 0.15, 0xd93e2d, 0xeec8bb, 0xeeddd8),
+            Frame::Green => ((0x39694a, 0x5f8568, 0x95ad9a), 0.2, 0x1f6a43, 0xc2d0cd, 0xd5e1df),
+            Frame::Multicolor => ((0xb19948, 0xcdb966, 0xebe092), 0.4, 0xe6cf5f, 0xd8c378, 0xe9e4c5),
+            Frame::Artifact => ((0x5e7e90, 0x8ca4b8, 0xbecddf), 0.3, 0xdadde1, 0xced5e0, 0xd1dae3),
+            Frame::Colorless => ((0x8a8a8b, 0xb1b1b2, 0xd6d6d7), 0.4, 0xdbdbe0, 0xd0cfd2, 0xe2e1e3),
+            Frame::Land => ((0x614e42, 0xa38670, 0xefe0c7), 0.3, 0x9c9387, 0xd2cac8, 0xd2cbc9),
         };
-        Look { stone, pinline, plate, edge, panel, pt: pt(frame), band: band(frame), band_pt: band_pt(frame) }
+        let edge = super::super::canvas::mix(pinline, 0x000000, 0.85);
+        Look {
+            stone,
+            grain,
+            pinline,
+            plate: (plate, plate),
+            edge,
+            panel,
+            pt: pt(frame),
+            band: band(frame),
+            band_pt: band_pt(frame),
+        }
+    }
+
+    /// A land's look in a colour's (or gold's): the land frame's body
+    /// with the colour's band, plates and P/T box and a text box of its
+    /// own, as printed lands have (measured on the Dominaria United basics
+    /// and Dominaria's and Core 2019's dual lands; gold's on Jungle
+    /// Shrine).
+    pub fn land(color: Frame) -> Look {
+        let (pinline, plate, panel) = match color {
+            Frame::White => (0xe2dfe4, 0xeae9ef, 0xecdbb1),
+            Frame::Blue => (0x2b63ae, 0xbacfee, 0xa9c1ea),
+            Frame::Black => (0x393933, 0xb0abb2, 0xa19a9d),
+            Frame::Red => (0xc93834, 0xe5c0b7, 0xdf8c74),
+            Frame::Green => (0x2f6844, 0xb7c8cd, 0xb3cdc0),
+            _ => (0xe9cc6d, 0xd3be7e, 0xeee7d0),
+        };
+        let own = Look::of(color);
+        let edge = super::super::canvas::mix(pinline, 0x000000, 0.85);
+        Look { pinline, plate: (plate, plate), panel, edge, ..Look { pt: own.pt, ..Look::of(Frame::Land) } }
+    }
+
+    /// The plates of hybrid cards: neutral, the colours in their band
+    /// (measured on Fireborn Knight and Kitchen Finks).
+    pub fn neutral() -> Look {
+        Look { plate: (0xcfcac8, 0xcfcac8), ..Look::of(Frame::Colorless) }
     }
 
     /// The P/T box's face colour.

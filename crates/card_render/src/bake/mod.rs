@@ -17,7 +17,7 @@ mod texture;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, bail};
-use card::mana::Symbol;
+use card::mana::{ManaColor, Symbol};
 use card::{Border, Frame, Rarity};
 use image::{GrayAlphaImage, LumaA};
 use resvg::tiny_skia::{IntRect, Pixmap};
@@ -70,10 +70,20 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
             h: area.h + layer.margin[1] + layer.margin[3],
         };
         if file.contains("{frame}") {
-            for frame in Frame::ALL {
-                let look = Look::of(frame);
+            let mut looks: Vec<(&str, Look)> = Frame::ALL.iter().map(|&f| (frame_key(f), Look::of(f))).collect();
+            // A land's in each colour (its body is the land frame's), and
+            // hybrids' neutral plates.
+            if layer.name != "frame" {
+                for color in [Frame::White, Frame::Blue, Frame::Black, Frame::Red, Frame::Green, Frame::Multicolor] {
+                    looks.push((crate::look::land_key(frame_key(color)), Look::land(color)));
+                }
+            }
+            if layer.neutral {
+                looks.push(("neutral", Look::neutral()));
+            }
+            for (key, look) in looks {
                 let pix = part(&layer.name, &look, Pin(look.pinline), area)?;
-                out.png(&file.replace("{frame}", frame_key(frame)), &crop(&pix, rect))?;
+                out.png(&file.replace("{frame}", key), &crop(&pix, rect))?;
             }
             if let Some(mask) = &layer.pinline_mask {
                 // Where the pinline is: what changes with its colour.
@@ -166,6 +176,11 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
         if symbols::has_thin_glyph(&symbol) {
             out.text(&format!("{dir_symbols}/small/{stem}.svg"), &symbols::symbol_svg(&symbol, 3.))?;
         }
+    }
+    // A basic land's big symbol per colour.
+    for color in [ManaColor::White, ManaColor::Blue, ManaColor::Black, ManaColor::Red, ManaColor::Green] {
+        let file = manifest.symbols.land.replace("{color}", &color.letter().to_ascii_lowercase().to_string());
+        out.text(&file, &symbols::land_symbol_svg(color))?;
     }
     out.text(
         &format!("{dir_symbols}/blank.svg"),

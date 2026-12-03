@@ -309,13 +309,19 @@ impl Draw<'_> {
         let layout = self.layout;
         let spec = &layout.rules;
         if let Some(symbol) = basic_land_symbol(card) {
-            // As printed on basic lands: the mana symbol, large.
-            let d = (spec.panel.h * 0.42).min(120.);
-            let (cx, cy) = (spec.panel.x + spec.panel.w / 2., spec.panel.center_y());
-            let rect = Box2 { x: cx - d / 2., y: cy - d / 2., w: d, h: d };
-            let own = self.parts.get("landsymbol");
-            if own.is_none_or(|rel| parts::draw_contained(self.canvas, self.template, rel, rect, false).is_none()) {
-                self.symbol(&symbol, rect.x, rect.y, d, false);
+            // As printed on basic lands: the colour's emblem, large, about
+            // three quarters of the text box's height.
+            let h = spec.panel.h * 0.76;
+            let rect = Box2 { x: spec.panel.x, y: spec.panel.center_y() - h / 2., w: spec.panel.w, h };
+            let own = self.parts.get("landsymbol").map(str::to_string);
+            let rel = self.template.manifest.symbols.land.replace("{color}", &symbol.0.to_ascii_lowercase());
+            let drawn = [own, Some(rel)]
+                .into_iter()
+                .flatten()
+                .any(|rel| parts::draw_contained(self.canvas, self.template, &rel, rect, false).is_some());
+            if !drawn {
+                let d = h.min(120.);
+                self.symbol(&symbol, rect.x + (rect.w - d) / 2., rect.center_y() - d / 2., d, false);
             }
             return;
         }

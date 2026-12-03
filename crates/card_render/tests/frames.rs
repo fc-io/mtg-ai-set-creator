@@ -48,12 +48,19 @@ fn plain(colors: &[&'static str], types: &str) -> Vec<(&'static str, RgbaImage)>
     colors.iter().map(|color| (*color, drawn(color, types))).collect()
 }
 
-// Spots on the title plate (left, middle, right) and the text box (top,
-// bottom), and the frame's trim at the left edge.
-const TITLE_LEFT: (u32, u32) = (55, 100);
+// Spots on the frame (left, top middle, right, high up and low down), the
+// title plate and the text box (left, middle, right, bottom); the frame's
+// trim at the left edge.
+const FRAME_LEFT: (u32, u32) = (36, 200);
+const FRAME_TOP: (u32, u32) = (372, 36);
+const FRAME_RIGHT: (u32, u32) = (708, 200);
+const FRAME_LOW_LEFT: (u32, u32) = (36, 780);
+const FRAME_LOW_RIGHT: (u32, u32) = (708, 780);
+const TITLE_LEFT: (u32, u32) = (90, 100);
 const TITLE_MIDDLE: (u32, u32) = (372, 70);
-const TITLE_RIGHT: (u32, u32) = (680, 80);
+const TITLE_RIGHT: (u32, u32) = (640, 100);
 const TEXT_LEFT: (u32, u32) = (90, 900);
+const TEXT_MIDDLE: (u32, u32) = (372, 900);
 const TEXT_RIGHT: (u32, u32) = (660, 900);
 const TEXT_BOTTOM: (u32, u32) = (372, 930);
 const TRIM: (u32, u32) = (36, 500);
@@ -61,21 +68,27 @@ const TRIM: (u32, u32) = (36, 500);
 #[test]
 fn two_colours_left_and_right_or_top_and_bottom() {
     let refs = plain(&["white", "blue"], "Creature");
+    let hybrid = drawn("white, blue", "Creature");
     assert_spots(
-        &drawn("white, blue", "Creature"),
+        &hybrid,
         &refs,
-        &[(TITLE_LEFT, "white"), (TITLE_RIGHT, "blue"), (TEXT_LEFT, "white"), (TEXT_RIGHT, "blue")],
+        &[(FRAME_LEFT, "white"), (FRAME_RIGHT, "blue"), (TEXT_LEFT, "white"), (TEXT_RIGHT, "blue")],
     );
+    // Its plates neutral, as printed: the same at both ends, and neither
+    // colour's.
+    assert!(refs.iter().all(|(_, image)| distance(&hybrid, image, TITLE_MIDDLE) > 12));
+    let (left, right) = (hybrid.get_pixel(TITLE_LEFT.0, TITLE_LEFT.1), hybrid.get_pixel(TITLE_RIGHT.0, TITLE_RIGHT.1));
+    assert!(left.0.iter().zip(right.0).all(|(a, b)| a.abs_diff(b) < 24), "{left:?} {right:?}");
     assert_spots(
         &drawn("white, blue, vertical", "Creature"),
         &refs,
-        &[(TITLE_LEFT, "white"), (TITLE_RIGHT, "white"), (TEXT_LEFT, "blue"), (TEXT_RIGHT, "blue")],
+        &[(FRAME_LEFT, "white"), (FRAME_RIGHT, "white"), (TEXT_LEFT, "blue"), (TEXT_RIGHT, "blue")],
     );
-    assert_spots(&drawn("white, blue, reversed", "Creature"), &refs, &[(TITLE_LEFT, "blue"), (TITLE_RIGHT, "white")]);
+    assert_spots(&drawn("white, blue, reversed", "Creature"), &refs, &[(FRAME_LEFT, "blue"), (FRAME_RIGHT, "white")]);
     // Overlaid, it is neither.
     let overlay = drawn("white, blue, overlay", "Creature");
     for (_, image) in &refs {
-        assert!(distance(&overlay, image, TITLE_MIDDLE) > 12);
+        assert!(distance(&overlay, image, FRAME_TOP) > 12);
     }
 }
 
@@ -85,17 +98,17 @@ fn three_colours_in_bands_and_round_the_card() {
     assert_spots(
         &drawn("green, white, blue", "Creature"),
         &refs,
-        &[(TITLE_LEFT, "green"), (TITLE_MIDDLE, "white"), (TITLE_RIGHT, "blue"), (TEXT_BOTTOM, "white")],
+        &[(FRAME_LEFT, "green"), (FRAME_TOP, "white"), (FRAME_RIGHT, "blue"), (TEXT_BOTTOM, "white")],
     );
     assert_spots(
         &drawn("green, white, blue, vertical", "Creature"),
         &refs,
-        &[(TITLE_LEFT, "green"), (TITLE_RIGHT, "green"), (TEXT_BOTTOM, "blue")],
+        &[(FRAME_LEFT, "green"), (FRAME_RIGHT, "green"), (TEXT_BOTTOM, "blue")],
     );
     assert_spots(
         &drawn("green, white, blue, radial", "Creature"),
         &refs,
-        &[(TITLE_LEFT, "green"), (TITLE_RIGHT, "white"), (TEXT_BOTTOM, "blue")],
+        &[(FRAME_LEFT, "green"), (FRAME_RIGHT, "white"), (FRAME_LOW_LEFT, "blue"), (FRAME_LOW_RIGHT, "blue")],
     );
 }
 
@@ -112,9 +125,10 @@ fn coloured_artifacts_keep_the_artifact_trim() {
 #[test]
 fn lands_of_three_colours() {
     let refs = plain(&["land, red", "land, green", "land, white"], "Land");
+    // The land frame throughout, the text box in the colours' bands.
     assert_spots(
         &drawn("land, red, green, white", "Land"),
         &refs,
-        &[(TITLE_LEFT, "land, red"), (TITLE_MIDDLE, "land, green"), (TITLE_RIGHT, "land, white")],
+        &[(TEXT_LEFT, "land, red"), (TEXT_MIDDLE, "land, green"), (TEXT_RIGHT, "land, white")],
     );
 }

@@ -118,15 +118,9 @@ pub fn plate(canvas: &mut Canvas, b: Box2, look: &Look, pin: Pin, width: f32) {
     let path = rounded(b, radius);
     // A soft shadow under the plate.
     canvas.fill(&rounded(Box2 { y: b.y + 3., ..b }, radius), &solid(rgba(0x000000, 0.35)));
-    canvas.fill(
-        &path,
-        &vertical(
-            b.y,
-            b.bottom(),
-            &[(0., look.plate.0), (0.55, mix(look.plate.0, look.plate.1, 0.45)), (1., look.plate.1)],
-        ),
-    );
-    canvas.fill(&path, &texture::plate_grain());
+    // Flat and finely grained, as printed plates are.
+    let grain = texture::grained(look.plate.0, 0.04, 0.35);
+    canvas.fill(&path, &texture::card_paint(&grain, 1.));
     canvas.stroke(&rounded(b.inset(4.5), radius - 4.5), rgba(0xffffff, 0.5), 1.5);
     stroke(canvas, &rounded(b.inset(1.8), radius - 1.8), &pin.paint(width), 3.);
     canvas.stroke(&rounded(b.inset(3.6), radius - 3.6), rgba(look.edge, 0.35), 0.8);
@@ -139,16 +133,15 @@ pub fn panel(canvas: &mut Canvas, b: Box2, look: &Look, pin: Pin, width: f32) {
     pin_ring(canvas, b, 3., pin, width);
     inset_bevel(canvas, b, 3., 0.9);
     let path = rounded(b, 0.);
-    canvas.fill(&path, &vertical(b.y, b.bottom(), &[(0., panel_at(look, 0.)), (1., panel_at(look, 1.))]));
-    canvas.fill(&path, &texture::parchment());
+    let grain = texture::grained(look.panel, 0.017, 0.12);
+    canvas.fill(&path, &texture::card_paint(&grain, 1.));
     canvas.stroke(&rounded(b.inset(2.5), 0.), rgba(0x000000, 0.07), 2.);
     canvas.stroke(&rounded(b.inset(0.75), 0.), rgba(0x0a0908, 0.8), 1.5);
 }
 
-/// The text box's parchment `t` of the way down it: a little lighter at
-/// the top and darker at the bottom.
-fn panel_at(look: &Look, t: f32) -> u32 {
-    mix(mix(look.panel, 0xffffff, 0.15), mix(look.panel, 0x000000, 0.06), t)
+/// The text box's parchment `t` of the way down it: flat, as printed.
+fn panel_at(look: &Look, _t: f32) -> u32 {
+    look.panel
 }
 
 /// A leveler's level band: see-through over the text box, so that on a

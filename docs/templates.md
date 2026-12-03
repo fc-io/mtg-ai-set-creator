@@ -89,8 +89,10 @@ template/
 ```
 
 **Frame keys** (`frames/<key>/`): `w u b r g` (the five colours), `gold`
-(multicolour), `colorless`, `artifact`, `land`. A card's key is its
-frame: its `color` field if it has one, else `land` for lands, otherwise
+(multicolour), `colorless`, `artifact`, `land`; `land_w land_u land_b
+land_r land_g land_gold`, a land in a colour (every part but the body,
+which is `land`'s), and `neutral`, hybrid cards' plates. A card's key is
+its frame: its `color` field if it has one, else `land` for lands, otherwise
 the colours of its mana cost (see `Card::frame`). Borders: `black`,
 `white`, `silver`. A `borderless` card has no border layer, and the frame
 reaches to the card's edge.
@@ -140,7 +142,7 @@ left alone. The file tree's filter finds them by name (type `island`).
 | `shield` | a planeswalker's loyalty shield | the `shield` layer's box |
 | `loyaltyplus`, `loyaltyminus`, `loyaltyzero` | the +N, −N and 0 loyalty badges | each badge |
 | `setsymbol` | the set symbol | right-aligned in the set symbol's box, drawn as it is (no rarity colours) |
-| `landsymbol` | the big mana symbol in a basic land's text box | the symbol's square, centred in the text box |
+| `landsymbol` | the big emblem in a basic land's text box | three quarters of the text box's height, centred in it |
 | `mana-<code>` | one mana symbol, wherever the card shows it (cost, rules text, a basic land's big symbol) | the symbol's square |
 
 The layer keywords are the default template's layer names
@@ -297,6 +299,10 @@ Each layer has these fields:
   frame's, with the colours only in its pinline (the default's `frame`
   and `window`). Left out, the layers named `frame` and `window` are
   trim.
+- `neutral = true`: a plate. On a hybrid it is `neutral`'s image, on a
+  land of two colours `land`'s, with the colours in its pinline.
+- `gold_split = true`: on a two-colour gold card this layer is the two
+  colours' own images blended, not gold's (the text box and the crown).
 - `one_color = true`: on a hybrid, this layer is drawn in the card's last
   colour (the right one) alone, not blended. Printed M15 hybrids draw
   their P/T box so (Alert Heedbonder, G/W: white; Ashenmoor Gouger, B/R:
@@ -313,27 +319,37 @@ frames, so an imported set looks as it did there.
 - **One colour**: the frame key's images.
 - **Gold** (two colours, not hybrid, or `multicolor` with colours):
   `gold`'s images, with the colours blended over them through the
-  layer's `pinline_mask`: gold plates with pinlines that run from one
+  layer's `pinline_mask`: gold plates with bands that run from one
   colour to the next, in the order cards print them (WU, UB, BR, RG, GW;
-  WB, UR, BG, RW, GU). Three colours from the mana cost are plain gold;
-  a `color` such as `white, blue, black, multicolor` gives three-colour
-  pinlines.
+  WB, UR, BG, RW, GU). The `gold_split` layers (the text box and the
+  crown) are the two colours' own, blended, as printed two-colour gold
+  cards have them. Three colours from the mana cost are plain gold; a
+  `color` such as `white, blue, black, multicolor` gives three-colour
+  bands.
 - **Hybrid** (every coloured symbol is a hybrid of the two, or a `color`
-  of colours without `multicolor`), and lands that make two colours:
-  every `{frame}` layer mixed from the colours' own, but the `one_color`
-  ones (the P/T box, a leveler's badges) in the last colour alone.
+  of colours without `multicolor`): every `{frame}` layer mixed from the
+  colours' own, but the `neutral` layers (the title and type plates)
+  are `neutral`'s with the colours in their bands, and the `one_color`
+  ones (the P/T box, a leveler's badges) in the last colour alone, as
+  printed.
 - **Coloured artifacts** (`artifact, blue`): the `trim` layers (the
   frame and the art window) are `artifact`'s with the colours in their
   pinline, and the plates, text box and P/T box are the colours' (blended
   if several; gold with `multicolor`), as on Kaladesh-era and later
   coloured artifacts.
-- **Lands**: `land`'s image, with the colour of mana the land makes over
-  it at the layer's `land_tint`, and the colour's pinline through the
-  `pinline_mask` at full strength. A land that makes any colour is tinted
-  `gold`, and one that makes only colourless mana is plain `land`. A land
-  whose `color` names colours (`land, red, green, white`) blends their
-  tinted frames; with `multicolor` too it is plain `land` with the
-  colours' pinlines.
+- **Lands**: the land frame's body, and the rest in the colour of mana
+  the land makes: `land_<colour>`'s images (the colour's band, plates and
+  P/T box, and a land's text box, more strongly tinted than a spell's, as
+  printed lands have). A land of two colours blends theirs, with
+  `land`'s plates and the colours in their bands; one of three colours
+  or more, or that makes any colour, is `land_gold`; one that makes only
+  colourless mana is plain `land`. A land whose `color` names colours
+  (`land, red, green, white`) blends theirs; with `multicolor` too it is
+  plain `land` with the colours' bands. A template without
+  `land_<colour>` images tints `land`'s toward the colour's at the
+  layer's `land_tint`, with the colour's pinline at full strength.
+  A basic land's text box shows the colour's emblem, large
+  (`[symbols] land`).
 
 **Blends.** Colours (up to five) blend:
 
@@ -515,6 +531,7 @@ faces"](card-format.md#layouts-and-faces).
 [symbols]
 dir = "symbols"
 small_below = 42
+land = "symbols/land/{color}.svg"
 cost_shadow = { color = "#000000", offset = [-0.03, 0.08] }
 text_rim = { color = "#00000073", width = 0.03 }
 ```
@@ -536,6 +553,11 @@ larger side is the symbol's diameter.
   symbol's size, inside the shape's edge.
 
 Leave out `cost_shadow` or `text_rim` to turn the effect off.
+
+A basic land's text box shows `land` with `{color}` its colour's letter
+(`symbols/land/u.svg`): the default's are the colour's emblem alone, in
+the colour, with a soft shadow, as printed basics have, drawn three
+quarters of the text box's height.
 
 ### Set symbol
 
@@ -717,12 +739,28 @@ Card Template into Set again.
 
 `template-default/` is the frame the renderer used to draw procedurally,
 drawn into files by `card-render bake-template`
-(`crates/card_render/src/bake/`). The marble, plate grain and parchment
-textures are computed at 2×, so 2× renders have real texture detail. The
-procedural code lives only in the baker. The PNGs were then optimised with
-`oxipng -o 4 --strip safe -r` (14 MB in all: frames about 11 MB, fonts
-1.4 MB, symbols 0.5 MB). The default is built into the binary
-(`include_dir!`) as the fallback.
+(`crates/card_render/src/bake/`). The procedural code lives only in the
+baker. The PNGs were then optimised with `oxipng -o 4 --strip safe -r`
+(27 MB in all, most of it the textured `frame.png` of each colour). The
+default is built into the binary (`include_dir!`) as the fallback.
+
+### The default's colours
+
+The colours are measured on Scryfall's scans of printed M15 cards
+(`bake/look.rs`): six commons per colour from Core 2019, Dominaria, Core
+2020, Throne of Eldraine, Kaladesh and Zendikar Rising, the median of
+each part: the frame body at its 10th, 50th and 90th percentile of
+lightness, the band round the plates, art and text box, the plates and
+the text box. Gold's band, plates and text box are a three-colour
+card's (Korvold), the land's a colourless land's (Reliquary Tower);
+lands in a colour are measured on the Dominaria United basics and dual
+lands, hybrids' neutral plates on Fireborn Knight and Kitchen Finks.
+
+The frame body is a procedural marble (mottling and veins, our own)
+graded through its three colours, so it is as dark, light and contrasty
+as print's (each colour's grain is its own size: red's fine, blue's
+broad). Plates and the text box are flat, as printed, with a fainter
+grain of their own colour.
 
 ## Licences
 
