@@ -181,8 +181,11 @@ jobs:
           cd artifacts
           # Version-less copies too, so releases/latest/download/<name> (the
           # README's links) is always the newest release's.
+          # The files carry Cargo's version: v0.1.4-beta.1's are 0.1.4's.
+          version=${TAG#v}
+          version=${version%%-*}
           for f in mtg-ai-set-creator-*; do
-            cp -- "$f" "${f/-${TAG#v}-/-}"
+            cp -- "$f" "${f/-${version}-/-}"
           done
           sha256sum -- * > SHA256SUMS
           cat SHA256SUMS
