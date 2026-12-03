@@ -25,10 +25,10 @@ note what's left of it.
   `language`), the holo stamp on rares; double-faced backs coloured as
   printed (plates in the frame's darker colour, white text), March of the
   Machine marks, the back's P/T with its notch, colour indicators, MDFC
-  hint banners. Left: saga,
-  class and adventure (and saga's and class's frame shape), tokens and
-  planeswalkers, nyx/snow/devoid, the template migration for sets'
-  copies.
+  hint banners; sagas (light badges on a spine, ruled chapters), classes
+  (light level bars), adventures (frame-coloured bars) and their frames
+  as printed. Left: tokens and planeswalkers, nyx/snow/devoid, the
+  template migration for sets' copies.
 
 - The agent sees cards' earlier versions: built (`docs/agent.md`,
   "Earlier versions"). A chat message carries the open card's last 12

@@ -373,16 +373,35 @@ impl Draw<'_> {
         let avoid =
             (card.has_power_toughness() || card.loyalty.is_some() || card.defense.is_some()).then_some(layout.pt.plate);
         let laid = self.fonts.fit_rules(&paras, area, avoid, spec);
-        // Planeswalker rows: shaded in turn, running the panel's width.
+        // Planeswalker rows: shaded in turn, running the panel's width. A
+        // saga's chapters are only ruled apart, as printed, with the spine
+        // down the frame's edge behind their badges.
         let panel = spec.panel;
+        if let Some(saga) = layout.saga.as_ref().filter(|_| laid.rows.len() > 1) {
+            let first = laid.paras.iter().position(|(_, cost, _, _)| cost.is_some()).unwrap_or(1);
+            let top = laid.rows.get(first).map_or(panel.y, |row| row.0);
+            let rel = self.template.manifest.faces.saga_spine.clone();
+            let w = saga.badge_size[0] * 0.55;
+            let spine = Box2 { x: saga.badge_x - w / 2., y: top, w, h: panel.bottom() - 6. - top };
+            match self.template.place(&rel, spine, [0., 8., 0., 30.], self.canvas.s) {
+                Some(placed) => compose::blit(self.canvas, &placed, 1.),
+                None => self.template.warn(format!("no {rel}")),
+            }
+        }
         for (i, &(top, bottom)) in laid.rows.iter().enumerate() {
             let top = if i == 0 { panel.y } else { top };
             let bottom = if i + 1 == laid.rows.len() { panel.bottom() } else { bottom };
             let row = Box2 { x: panel.x, y: top, w: panel.w, h: bottom - top };
-            if i % 2 == 1 {
+            if i % 2 == 1 && layout.saga.is_none() {
                 self.canvas.fill(&rounded(row, 0.), &solid(rgba(0x000000, 0.07)));
             }
-            if i > 0 {
+            if i > 0 && layout.saga.is_some() {
+                let rel = self.template.manifest.faces.flavor_bar.clone();
+                let rule = Box2 { x: panel.x + 6., y: top - 2., w: panel.w - 12., h: 4. };
+                if let Some(placed) = self.template.place(&rel, rule, [0.; 4], self.canvas.s) {
+                    compose::blit(self.canvas, &placed, 0.6);
+                }
+            } else if i > 0 {
                 let mut p = PathBuilder::new();
                 p.move_to(panel.x + 2., top);
                 p.line_to(panel.right() - 2., top);

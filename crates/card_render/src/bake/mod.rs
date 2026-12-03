@@ -45,8 +45,7 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
         let Some(file) = layer.file.as_deref() else {
             continue;
         };
-        let (layout, area, rect) = placing(layer)?;
-        let layout = &layout;
+        let (_, area, rect) = placing(layer)?;
         if file.contains("{frame}") {
             for (key, look) in looks(layer) {
                 let pix = part(&layer.name, &look, Pin(look.pinline), area)?;
@@ -73,9 +72,6 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
             }
         } else if file.contains("{border}") {
             borders(&mut out, file, m15)?;
-        } else if layer.name == "adventure" {
-            let spec = layout.adventure.as_ref().context("the adventure layout has a page")?;
-            out.png(file, &faces::adventure_page(spec.page, spec.title.plate, spec.type_line.plate))?;
         } else if layer.name == "defense" {
             out.png(file, &faces::defense(area))?;
         } else if layer.name == "shield" {
@@ -131,6 +127,7 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
     out.png(&faces_spec.mdfc_back, &faces::triangle([tab.w, tab.h], false))?;
     let saga = crate::layout::builtin_layout("saga").and_then(|l| l.saga).context("the saga layout's badges")?;
     out.png(&faces_spec.chapter, &faces::chapter(saga.badge_size))?;
+    out.png(&faces_spec.saga_spine, &faces::saga_spine([saga.badge_size[0] * 0.55, 120.]))?;
     let class = crate::layout::builtin_layout("class").and_then(|l| Some((l.rules.panel, l.class?)));
     let (panel, class) = class.context("the class layout's level bar")?;
     out.png(&faces_spec.level, &faces::level([panel.w, class.bar]))?;
@@ -299,6 +296,11 @@ fn part(name: &str, look: &Look, pin: Pin, area: Box2) -> anyhow::Result<Pixmap>
         "hint_back" => faces::hint(&mut canvas, area, look, false),
         "indicator" => faces::indicator(&mut canvas, area, pin),
         "back_pt_notch" => frame::back_pt_notch(&mut canvas, area, look, pin),
+        "adventure" => {
+            let adventure = crate::layout::builtin_layout("adventure").and_then(|l| l.adventure);
+            let spec = adventure.context("the adventure layout has a page")?;
+            faces::adventure_page(&mut canvas, area, spec.title.plate, spec.type_line.plate, look)
+        }
         other => bail!("don't know how to bake the frame part {other:?}"),
     }
     Ok(canvas.pix)

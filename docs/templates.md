@@ -252,7 +252,7 @@ uses the default's.
 | title | `frames/{frame}/title.png` | `title` | always | the title plate: flat, its ends rounded, lit along the top and shaded along the bottom, a near-black line and the coloured band round it |
 | type | `frames/{frame}/type.png` | `type` | always | the type line plate |
 | textbox | `frames/{frame}/textbox.png` | `rules` | text | the rules text box |
-| adventure | `faces/adventure.png` | `adventure` | adventure | an adventure's page |
+| adventure | `frames/{frame}/adventure.png` | `adventure` | adventure | an adventure's page, its name's and type line's bars in the frame's night colour (white text), as printed |
 | hint | `frames/{frame}/hint.png` | `hint` | hint | an MDFC's pointed banner naming the other side (dark; the back's, light, from `[faces.night]`) |
 | back_pt_notch | `frames/{frame}/back-pt-notch.png` | `back_pt_notch` | backpt | the text box's band jutting out beside the back's P/T on a double-faced front |
 | indicator | `frames/{frame}/indicator.png` | `indicator` | indicator | a costless back's colour indicator |
@@ -506,8 +506,9 @@ sun = "faces/sun.png"            # a transform card's front (and a battle's): a 
 moon = "faces/moon.png"          # its back: the triangle pointing down
 mdfc_front = "faces/mdfc-front.png"
 mdfc_back = "faces/mdfc-back.png"
-chapter = "faces/chapter.png"    # a saga's chapter badge
-level = "faces/level.png"        # a class's level bar
+chapter = "faces/chapter.png"    # a saga's chapter badge: a light hexagon
+saga_spine = "faces/saga-spine.png" # the ribbon behind a saga's badges
+level = "faces/level.png"        # a class's level bar: light, its top line dipping in the middle
 fuse = "faces/fuse.png"          # a fuse card's bar
 brush = "faces/brush.svg"        # before the artist's name
 flavor_bar = "faces/flavor-bar.png" # between the rules and the flavor
@@ -528,10 +529,13 @@ layout has one; an MDFC's mark is a tab sticking out of the plate). The
 night colours are measured on Innistrad Remastered's and March of the
 Machine's backs. A chapter badge is
 placed on the saga layout's badge size, centred on `badge_x` and its
-row, with the numeral in the `loyalty` text style (a `I, II —` line gets
-two badges). A level bar is nine-sliced to the class layout's bar
-(`[class] bar` tall, the text panel's width), with the level's cost at
-the left and `Level 2` at the right in the `loyalty` text style. A fuse
+row, with the numeral in the `type` text style (a `I, II —` line gets
+two badges), on the spine, nine-sliced from the first chapter down to
+the text box's bottom; the chapters are ruled apart with the flavor
+bar, as printed. A level bar is nine-sliced to the class layout's bar
+(`[class] bar` tall, the text panel's width), with the level's cost and
+a colon at the left in the rules text and `Level 2` at the right in the
+`type` text style, as printed. A fuse
 card's bar is nine-sliced to `split.toml`'s `[halves.fuse]` plate, with
 "Fuse" at its start in the `type` text style.
 A leveler's badges and band shading are frame layers, in the frame's

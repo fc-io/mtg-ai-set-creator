@@ -15,9 +15,6 @@ use crate::layout::Box2;
 /// and a body tapering to a point on the right, a dark line along it.
 pub(super) const BRUSH: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 30" width="64" height="30"><path fill="#ffffff" d="M1 4 L14 11 Q24 3 40 5 Q54 8 63 15 Q54 22 40 25 Q24 27 14 19 L1 26 L7 15 Z"/><path fill="none" stroke="#000000" stroke-opacity="0.85" stroke-width="2.2" stroke-linecap="round" d="M20 15 Q38 11 58 15"/></svg>"##;
 
-/// The rim every mark and badge has, light on dark.
-const RIM: u32 = 0xc8ccd0;
-
 /// A canvas the size of `b` (canonical pixels), at 2×.
 fn canvas(b: Box2) -> Canvas {
     Canvas::new(b.w.round() as u32, b.h.round() as u32, S)
@@ -91,22 +88,48 @@ pub(super) fn triangle([w, h]: [f32; 2], front: bool) -> Pixmap {
     canvas.pix
 }
 
-/// A saga's chapter badge: a dark hexagon, pointed at the top and
-/// bottom, with a light rim.
+/// A saga's chapter badge, as printed: a light hexagon, pointed at the
+/// top and bottom, with a dark outline and a lit rim.
 pub(super) fn chapter([w, h]: [f32; 2]) -> Pixmap {
     let mut canvas = canvas(Box2 { x: 0., y: 0., w, h });
-    let (cx, m) = (w / 2., 2.);
-    let mut p = PathBuilder::new();
-    p.move_to(cx, m);
-    p.line_to(w - m, h * 0.25);
-    p.line_to(w - m, h * 0.75);
-    p.line_to(cx, h - m);
-    p.line_to(m, h * 0.75);
-    p.line_to(m, h * 0.25);
-    p.close();
-    let path = p.finish().expect("the hexagon is a path");
-    canvas.fill(&path, &vertical(0., h, &[(0., 0x3a3836), (1., 0x0d0c0c)]));
-    canvas.stroke(&path, rgb(RIM), 2.5);
+    let hexagon = |m: f32| {
+        let cx = w / 2.;
+        let mut p = PathBuilder::new();
+        p.move_to(cx, m);
+        p.line_to(w - m, h * 0.25 + m * 0.3);
+        p.line_to(w - m, h * 0.75 - m * 0.3);
+        p.line_to(cx, h - m);
+        p.line_to(m, h * 0.75 - m * 0.3);
+        p.line_to(m, h * 0.25 + m * 0.3);
+        p.close();
+        p.finish().expect("the hexagon is a path")
+    };
+    canvas.fill(&hexagon(1.), &solid(rgb(0x1a1612)));
+    canvas.fill(&hexagon(3.), &vertical(0., h, &[(0., 0xf4efe2), (0.6, 0xe4dcc7), (1., 0xc9bc9c)]));
+    canvas.stroke(&hexagon(5.), rgba(0xffffff, 0.45), 1.2);
+    canvas.pix
+}
+
+/// A saga's spine, as printed: a tan ribbon down the frame's left edge
+/// behind the chapter badges, pointed at the bottom. Nine-sliced to the
+/// chapters' height.
+pub(super) fn saga_spine([w, h]: [f32; 2]) -> Pixmap {
+    let mut canvas = canvas(Box2 { x: 0., y: 0., w, h });
+    let ribbon = |m: f32| {
+        let mut p = PathBuilder::new();
+        p.move_to(m, m);
+        p.line_to(w - m, m);
+        p.line_to(w - m, h - w * 0.9);
+        p.line_to(w / 2., h - m * 1.5);
+        p.line_to(m, h - w * 0.9);
+        p.close();
+        p.finish().expect("the ribbon is a path")
+    };
+    canvas.fill(&ribbon(0.5), &solid(rgb(0x2a2216)));
+    canvas.fill(
+        &ribbon(2.),
+        &crate::canvas::gradient((0., 0.), (w, 0.), &[(0., 0xc9ad6c), (0.45, 0xeedcaa), (1., 0xb3955a)]),
+    );
     canvas.pix
 }
 
@@ -135,26 +158,30 @@ pub(super) fn defense(b: Box2) -> Pixmap {
     canvas.pix
 }
 
-/// An adventure's page: parchment with a darker strip under the name and
-/// one under the type line (at the adventure layout's `title` and
-/// `type_line` plates), a fold shadow on the spine side.
-pub(super) fn adventure_page(page: Box2, title: Box2, type_line: Box2) -> Pixmap {
-    let mut canvas = canvas(page);
-    let local = |b: Box2| Box2 { x: b.x - page.x, y: b.y - page.y, ..b };
-    let whole = Box2 { x: 1., y: 1., w: page.w - 2., h: page.h - 2. };
-    canvas.fill(&rounded(whole, 8.), &vertical(0., page.h, &[(0., 0xf3ead6), (1., 0xe6d8b8)]));
-    // The spine: a shadow along the right edge.
-    let spine = Box2 { x: page.w - 22., y: 1., w: 21., h: page.h - 2. };
+/// An adventure's page, as printed: parchment a little darker than the
+/// text box, its right edge curling to the book's spine, with the name's
+/// bar and the type line's bar across its top in the frame's night
+/// colour (the type line's darker), each with a dark edge.
+pub(super) fn adventure_page(canvas: &mut Canvas, page: Box2, title: Box2, type_line: Box2, look: &Look) {
+    let body = super::look::times(look.panel, [0.95, 0.95, 0.95]);
+    let grain = super::texture::grained(body, 0.017, 0.12);
+    canvas.fill(&rounded(page, 0.), &super::texture::card_paint(&grain, 1.));
+    // The curl at the spine: shaded toward the right edge.
+    let spine = Box2 { x: page.right() - 16., w: 16., ..page };
     canvas.fill(
         &rounded(spine, 0.),
-        &crate::canvas::gradient_alpha((spine.x, 0.), (spine.right(), 0.), &[(0., 0x000000, 0.), (1., 0x3a2a14, 0.35)]),
+        &crate::canvas::gradient_alpha((spine.x, 0.), (spine.right(), 0.), &[(0., 0x000000, 0.), (1., 0x3a2414, 0.4)]),
     );
-    for strip in [local(title), local(type_line)] {
-        canvas.fill(&rounded(strip, 5.), &solid(rgba(0x9c7f52, 0.35)));
-        canvas.stroke(&rounded(strip, 5.), rgba(0x5a4224, 0.55), 1.2);
+    canvas.stroke(&rounded(page.inset(0.75), 0.), rgba(0x1a1210, 0.85), 1.5);
+    let night = look.night_plate;
+    for (bar, top, bottom) in [
+        (title, crate::canvas::mix(night, 0xffffff, 0.12), night),
+        (type_line, crate::canvas::mix(night, 0x000000, 0.12), crate::canvas::mix(night, 0x000000, 0.22)),
+    ] {
+        canvas.fill(&rounded(bar, 0.), &vertical(bar.y, bar.bottom(), &[(0., top), (1., bottom)]));
+        let edge = Box2 { y: bar.bottom() - 2., h: 2., ..bar };
+        canvas.fill(&rounded(edge, 0.), &solid(rgba(0x1a0c08, 0.75)));
     }
-    canvas.stroke(&rounded(whole, 8.), rgb(0x5a4224), 2.);
-    canvas.pix
 }
 
 /// A modal double-faced card's hint banner, as printed: pointed at the
@@ -210,13 +237,25 @@ pub(super) fn indicator(canvas: &mut Canvas, b: Box2, pin: super::frame::Pin) {
     canvas.fill(&ellipse(cx, cy, r - 2.2, r - 2.2), &pin.paint(0.));
 }
 
-/// A class's level bar (and a fuse card's fuse bar): dark, a little
-/// lighter at the top, with the light rim the marks have. Nine-sliced to
-/// the bar's length.
+/// A class's level bar, as printed: a light band across the text with a
+/// dark line along its top that dips in a point at the middle, and a
+/// lighter line under it. Nine-sliced to the bar's length (the point
+/// stays in the middle's slice).
 pub(super) fn level([w, h]: [f32; 2]) -> Pixmap {
     let mut canvas = canvas(Box2 { x: 0., y: 0., w, h });
-    let b = Box2 { x: 1.5, y: 1.5, w: w - 3., h: h - 3. };
-    canvas.fill(&rounded(b, 8.), &vertical(0., h, &[(0., 0x4a4642), (0.45, 0x24221f), (1., 0x0f0e0d)]));
-    canvas.stroke(&rounded(b, 8.), rgb(RIM), 2.);
+    let b = Box2 { x: 0., y: 0., w, h };
+    canvas.fill(&rounded(b, 0.), &vertical(0., h, &[(0., 0xe4e0d6), (1., 0xd6d1c4)]));
+    let (cx, dip) = (w / 2., 9.);
+    let mut p = PathBuilder::new();
+    p.move_to(0., 1.);
+    p.line_to(cx - dip, 1.);
+    p.line_to(cx, 1. + dip);
+    p.line_to(cx + dip, 1.);
+    p.line_to(w, 1.);
+    if let Some(path) = p.finish() {
+        canvas.stroke(&path, rgba(0x15110e, 0.9), 2.);
+    }
+    let bottom = Box2 { y: h - 1.5, h: 1.5, ..b };
+    canvas.fill(&rounded(bottom, 0.), &solid(rgba(0x000000, 0.18)));
     canvas.pix
 }

@@ -188,8 +188,8 @@ impl Draw<'_> {
         for (i, numeral) in numerals.iter().enumerate() {
             let b = Box2 { x: saga.badge_x - w / 2., y: cy - total / 2. + i as f32 * (h + gap), w, h };
             self.place(&rel, b);
-            let label = self.fonts.fit_line(numeral, Face::Loyalty, saga.badge_text, 12., w - 10.);
-            self.line(Face::Loyalty, &label, b.x + (b.w - label.width()) / 2., b);
+            let label = self.fonts.fit_line(numeral, Face::Type, saga.badge_text, 12., w - 10.);
+            self.line(Face::Type, &label, b.x + (b.w - label.width()) / 2., b);
         }
     }
 
@@ -211,11 +211,14 @@ impl Draw<'_> {
             parts: self.parts,
             night: self.night,
         };
+        // The name and type line light on the page's bars, as a back's.
+        t.night = true;
         t.title(adventure);
-        let types = adventure.type_line.as_deref().unwrap_or("").replace(" - ", " — ");
+        let types = crate::text::typographic(&adventure.type_line.as_deref().unwrap_or("").replace(" - ", " — "));
         let line = &spec.type_line;
         let shaped = t.fonts.fit_line(&types, Face::Type, line.size, line.min_size, line.text.w);
         t.line(Face::Type, &shaped, line.text.x, line.text);
+        t.night = false;
         let text = Card { power: None, toughness: None, loyalty: None, defense: None, ..adventure.clone() };
         t.rules(&text);
     }

@@ -11,9 +11,15 @@ height = 1039
 # 0.05 × width, as Cockatrice clips cards.
 corner_radius = 37.2
 
-# The coloured frame inside the border.
-frame = [30, 30, 684, 946]
+# The coloured frame inside the border: on printed sagas and classes it
+# reaches round the type line at the bottom, its corners rounded (measured
+# on History of Benalia and Druid Class).
+frame = [30, 30, 684, 924]
 frame_radius = 12
+frame_corners = [12, 12, 40, 40]
+layer_files = { border = "borders/class/{border}.png" }
+# A rare's or mythic's holo stamp, cut into the frame's bottom.
+stamp = [322, 935, 100, 44]
 
 [title]
 plate = [43, 49, 658, 62]
@@ -29,25 +35,25 @@ gap = 2
 shadow = [-1, 3]
 
 [art]
-window = [56, 115, 316, 745]
+window = [55, 115, 317, 753]
 # Borderless cards: the art runs to the card's sides and under the plates.
 borderless = [0, 0, 744, 614]
 
 [type_line]
-plate = [43, 866, 658, 58]
-text = [62, 871, 620, 48]
+plate = [43, 876, 658, 60]
+text = [62, 882, 620, 48]
 size = 31
 min_size = 18
 
 [set_symbol]
 right = 690
-center_y = 895
+center_y = 906
 height = 43
 max_width = 89
 
 [rules]
-panel = [376, 115, 312, 745]
-text = [382, 120, 300, 735]
+panel = [376, 115, 312, 753]
+text = [380, 120, 304, 743]
 padding = 6
 size = 31
 min_size = 12

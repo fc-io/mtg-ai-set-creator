@@ -137,6 +137,9 @@ pub struct FacesSpec {
     pub chapter: String,
     /// A class's level bar, nine-sliced.
     pub level: String,
+    /// A saga's spine behind its chapter badges, nine-sliced down them.
+    #[serde(default = "saga_spine")]
+    pub saga_spine: String,
     /// A fuse card's fuse bar, nine-sliced.
     pub fuse: String,
     /// The brush before the artist's name in the collector line.
@@ -170,6 +173,10 @@ pub struct Frames {
     /// across the middle fifth.
     #[serde(default = "vertical_mask")]
     pub vertical_mask: String,
+}
+
+fn saga_spine() -> String {
+    "faces/saga-spine.png".into()
 }
 
 fn brush() -> String {

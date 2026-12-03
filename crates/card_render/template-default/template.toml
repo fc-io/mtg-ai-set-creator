@@ -150,11 +150,13 @@ land_tint = 0.6
 when = "text"
 gold_split = true
 
+# An adventure's page: its name's and type line's bars in the frame's
+# night colour, as printed.
 [[layers]]
 name = "adventure"
-file = "faces/adventure.png"
+file = "frames/{frame}/adventure.png"
 box = "adventure"
-slice = [20, 20, 20, 20]
+slice = [20, 110, 20, 20]
 when = "adventure"
 
 # A modal double-faced card's hint banner: on the front in the frame's
@@ -275,6 +277,8 @@ moon = "faces/moon.png"
 mdfc_front = "faces/mdfc-front.png"
 mdfc_back = "faces/mdfc-back.png"
 chapter = "faces/chapter.png"
+# The ribbon down a saga's left edge behind the chapter badges.
+saga_spine = "faces/saga-spine.png"
 # A class's level bars, and a fuse card's fuse bar, nine-sliced.
 level = "faces/level.png"
 fuse = "faces/fuse.png"

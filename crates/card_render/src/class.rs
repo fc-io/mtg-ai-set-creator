@@ -109,15 +109,15 @@ impl Draw<'_> {
             Some(placed) => crate::compose::blit(self.canvas, &placed, 1.),
             None => self.template.warn(format!("no {rel}")),
         }
-        let d = spec.cost_diameter;
-        let mut x = b.x + 14.;
-        for symbol in card::mana::symbols(cost) {
-            self.symbol(&symbol, x, b.center_y() - d / 2., d, true);
-            x += d + 2.;
-        }
-        let room = b.right() - 14. - x - 10.;
-        let text = self.fonts.fit_line(label, Face::Loyalty, spec.text, 12., room);
-        self.line(Face::Loyalty, &text, b.right() - 14. - text.width(), b);
+        // The cost with its colon, as printed, and `Level 2` in bold.
+        let spans = crate::text::rich(&format!("{cost}:"));
+        let shaped = self.fonts.shape_scaled(&spans, Face::Rules, spec.text, spec.text, None, 1.0);
+        let top = b.center_y() + 3. - shaped.height() / 2.;
+        self.rich(&shaped, b.x + 10., top);
+        let x = b.x + 10. + shaped.width();
+        let room = b.right() - 10. - x - 10.;
+        let text = self.fonts.fit_line(label, Face::Type, spec.text, 12., room);
+        self.line(Face::Type, &text, b.right() - 10. - text.width(), Box2 { y: b.y + 3., ..b });
     }
 }
 
