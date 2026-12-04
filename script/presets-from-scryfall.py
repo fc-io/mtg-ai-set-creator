@@ -26,6 +26,14 @@ How the numbers are counted (docs/set-format.md, "Presets"):
   (`card::stats::CardType::all_of`); a card with none of them (a battle)
   is `other`. So the types add up to more than `size`.
 - Common curve per colour: mono-coloured nonland commons by mana value.
+- Cards (`<key>.cards.csv`, beside the preset): one row per card counted
+  in `size`, numbers only, no names, for the Creature and Mana cost
+  overviews (`card::reference`): rarity letter (c u r m s), colour group
+  (W U B R G M C L, as above), the types it counts as (C creature,
+  I instant, S sorcery, E enchantment, A artifact, P planeswalker, L land;
+  `-` for none), mana value, the front face's mana cost (a split card's
+  left half; empty for none) and, for a creature, power and toughness
+  (`*` for anything not a plain number: `*`, `1+*`, X).
 
 Text data only, one request per page with a User-Agent, well under
 Scryfall's 10 requests a second. Not run by `cargo test`.
@@ -119,6 +127,46 @@ def tally(cards):
                 common_curve=common_curve, commons=commons, common_creatures=common_creatures)
 
 
+TYPE_LETTERS = dict(zip(TYPES, "CISEAPL"))
+
+
+def pt(value):
+    return value if value is not None and value.isdigit() else "*"
+
+
+def card_rows(cards):
+    """The `<key>.cards.csv` rows, one per non-basic card."""
+    rows = []
+    for card in cards:
+        type_line = face(card, "type_line") or ""
+        if "Basic" in type_line and "Land" in type_line:
+            continue
+        land = "Land" in type_line
+        colors = card.get("colors")
+        if colors is None:
+            colors = sorted({c for f in card.get("card_faces", []) for c in f.get("colors", [])})
+        group = "L" if land else "C" if not colors else colors[0] if len(colors) == 1 else "M"
+        words = type_line.split("—")[0].split(" // ")[0].split()
+        kinds = "".join(TYPE_LETTERS[t] for t in TYPES if t.capitalize() in words) or "-"
+        cost = (face(card, "mana_cost") or "").split(" // ")[0]
+        power, toughness = "", ""
+        if "C" in kinds:
+            power, toughness = pt(face(card, "power")), pt(face(card, "toughness"))
+        rarity = card["rarity"][0] if card["rarity"] in RARITIES else "s"
+        rows.append(f"{rarity},{group},{kinds},{int(card.get('cmc', 0))},{cost},{power},{toughness}")
+    return rows
+
+
+def to_csv(key, rows):
+    slug, name, code, year = SETS[key]
+    head = [
+        f"# {name} ({code}, {year}): every booster card but the basics, one per",
+        "# Oracle card, numbers only; written by script/presets-from-scryfall.py.",
+        "rarity,color,types,mv,cost,power,toughness",
+    ]
+    return "\n".join(head + rows) + "\n"
+
+
 def to_toml(key, t):
     slug, name, code, year = SETS[key]
     inline = lambda d: "{ " + ", ".join(f"{k} = {v}" for k, v in d.items()) + " }"
@@ -149,12 +197,15 @@ def main():
     keys = sys.argv[1:] or list(SETS)
     OUT.mkdir(parents=True, exist_ok=True)
     for key in keys:
-        t = tally(fetch(f"set:{key} is:booster"))
+        cards = fetch(f"set:{key} is:booster")
+        t = tally(cards)
+        (OUT / f"{key}.cards.csv").write_text(to_csv(key, card_rows(cards)))
         # One Oracle card per basic land type; count their printed arts.
         # (Zendikar's 230a–249a, the non-full-art intro pack versions, aren't.)
         prints = fetch(f"set:{key} is:booster t:basic -is:boosterfun", unique="prints")
         t["basics"] = sum(p["collector_number"].isdigit() for p in prints)
         (OUT / f"{key}.toml").write_text(to_toml(key, t))
+        time.sleep(0.5)
         print(key, t["size"], t["rarity"], t["color"], t["curve"], t["types"], "basics", t["basics"])
 
 
