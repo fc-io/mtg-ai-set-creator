@@ -39,6 +39,11 @@ pub(super) fn save(root: Option<&Path>, chat: &mut Chat) -> String {
         updated: threads::now(),
         agent: chat.choice.as_ref().map(models::Choice::key),
         messages: chat.messages.iter().skip(1).map(|message| store(root, message)).collect(),
+        // Its anchor counts the stored messages: without the greeting.
+        job: chat.job.clone().map(|mut job| {
+            job.anchor = job.anchor.and_then(|anchor| anchor.checked_sub(1));
+            job
+        }),
     };
     if let Err(err) = threads::save(root, &stored) {
         eprintln!("couldn't save the agent chat: {err:#}");
@@ -151,6 +156,11 @@ impl AgentPanel {
                 chat.id = Some(stored.id);
                 chat.created = stored.created;
                 chat.choice = stored.agent.as_deref().and_then(models::Choice::parse);
+                // A job not stopped was running when the app quit: interrupted.
+                chat.job = stored.job.map(|mut job| {
+                    job.anchor = job.anchor.map(|anchor| anchor + 1);
+                    job
+                });
                 self.show(chat, cx);
             }
             Err(err) => {

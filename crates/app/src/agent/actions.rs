@@ -53,8 +53,12 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
     };
     let value = match value {
         Ok(value) => value,
-        Err(err) => {
+        Err((err, cut)) => {
             reply.errors.push(err);
+            // Cut off: how many actions it had begun.
+            if cut {
+                reply.cut_off = Some(answer[answer.rfind(FENCE).unwrap_or(0)..].matches("\"type\"").count());
+            }
             return reply;
         }
     };
@@ -179,18 +183,31 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
 }
 
 /// The answer's note of what is left of the request after it: the
-/// actions object's `"more"`, when it isn't empty.
+/// actions object's `"more"`, when it isn't empty, else a `"remaining"`
+/// that says more than its count ("312 cards left: the rest of card/").
 fn more_note(value: &Value) -> Option<String> {
-    let more = value.get("more")?.as_str()?.trim();
-    (!more.is_empty()).then(|| more.to_string())
+    let more = value.get("more").and_then(Value::as_str).map(str::trim).filter(|more| !more.is_empty());
+    let said = || {
+        let said = value.get("remaining")?.as_str()?.trim();
+        (said.parse::<u64>().is_err() && first_number(said).is_some()).then_some(said)
+    };
+    more.or_else(said).map(String::from)
 }
 
 /// How many items the answer says are left: the actions object's
-/// `"remaining"`, a number (or a string holding one).
+/// `"remaining_count"` or `"remaining"`, a number or a string starting
+/// with one ("312 cards left: …").
 fn remaining(value: &Value) -> Option<u32> {
-    let remaining = value.get("remaining")?;
-    let n = remaining.as_u64().or_else(|| remaining.as_str()?.trim().parse().ok())?;
+    let count = |value: &Value| value.as_u64().or_else(|| first_number(value.as_str()?));
+    let n = value.get("remaining_count").and_then(count).or_else(|| value.get("remaining").and_then(count))?;
     Some(n.min(u32::MAX as u64) as u32)
+}
+
+/// The first whole number in `text`: 312 in "about 312 cards left".
+fn first_number(text: &str) -> Option<u64> {
+    let start = text.find(|c: char| c.is_ascii_digit())?;
+    let digits: String = text[start..].chars().take_while(char::is_ascii_digit).collect();
+    digits.parse().ok()
 }
 
 /// Keeps what `reply` asks for within one reply's limits, in order: at
@@ -246,6 +263,7 @@ pub fn limit(reply: &mut AgentReply) {
     }
     reply.actions = kept;
     if dropped > 0 {
+        reply.cut_off = Some(changes + dropped);
         reply.errors.push(format!(
             "The agent asked for more than {MAX_ACTIONS} changes in one reply; the other {dropped} weren't made"
         ));
@@ -391,15 +409,19 @@ fn reading_order(len: usize, new_art: &BTreeMap<usize, usize>) -> Vec<usize> {
 /// block, and what follows the value (the closing fence, more text) is
 /// ignored. A block cut off at the end (no closing fence) still counts
 /// when its JSON is whole.
-fn actions_value(answer: &str) -> Option<Result<Value, String>> {
+/// The error says whether the block was cut off (its JSON breaks off).
+fn actions_value(answer: &str) -> Option<Result<Value, (String, bool)>> {
     let start = answer.rfind(FENCE)? + FENCE.len();
     let mut json = serde_json::Deserializer::from_str(answer[start..].trim_start());
     Some(Value::deserialize(&mut json).map_err(|err| match err.is_eof() {
-        true => format!(
-            "The agent's answer looks cut off: its actions stop partway through, so none were made; \
-             try asking again, perhaps for fewer changes at once ({err})"
+        true => (
+            format!(
+                "The agent's answer looks cut off: its actions stop partway through, so none were made; \
+                 try asking again, perhaps for fewer changes at once ({err})"
+            ),
+            true,
         ),
-        false => format!("The agent's actions aren't valid JSON: {err}"),
+        false => (format!("The agent's actions aren't valid JSON: {err}"), false),
     }))
 }
 

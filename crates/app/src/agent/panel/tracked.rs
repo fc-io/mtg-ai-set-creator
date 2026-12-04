@@ -63,7 +63,7 @@ impl AgentPanel {
         if self.chat.is(&id) {
             self.stop(cx);
         } else if let Some(chat) = self.background.iter_mut().find(|chat| chat.is(&id)) {
-            super::run::stop_chat(self.root.as_deref(), chat);
+            super::run::stop_chat(self.root.as_deref(), chat, crate::agent::job::Stop::Stopped);
             self.background.retain(|chat| !chat.is(&id));
             self.track_end(&id, AgentOutcome::Stopped);
             cx.notify();

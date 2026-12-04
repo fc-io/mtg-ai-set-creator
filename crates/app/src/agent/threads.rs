@@ -41,6 +41,11 @@ pub struct StoredChat {
     pub agent: Option<String>,
     #[serde(default)]
     pub messages: Vec<StoredMessage>,
+    /// Its big job, running or stopped, so it can go on after a restart
+    /// ([`super::job`]); its anchor counts these messages. A chat saved
+    /// while a round ran (the app quit) has one not stopped.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub job: Option<super::job::Job>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -325,6 +330,7 @@ mod tests {
             created: updated,
             updated,
             agent: None,
+            job: None,
             messages: vec![
                 StoredMessage { role: "user".into(), text: first.into(), time: updated, ..Default::default() },
                 StoredMessage {
@@ -384,6 +390,24 @@ mod tests {
         let text = std::fs::read_to_string(super::dir(root).join("1.json")).unwrap();
         assert!(!text.contains("\"rest\"") && !text.contains("continuing") && !text.contains("queued"), "{text}");
         assert_eq!(load(root, "1").unwrap(), loaded);
+        assert_eq!(loaded.job, None, "no job");
+    }
+
+    #[test]
+    fn a_chat_keeps_its_big_job() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let mut stored = chat("5", 5, "Translate every card to Swedish");
+        let mut job = super::super::job::Job::new("Translate every card to Swedish".into(), Vec::new(), String::new());
+        job.round = 7;
+        job.remaining = Some(312);
+        job.anchor = Some(1);
+        stored.job = Some(job);
+        save(root, &stored).unwrap();
+        let loaded = load(root, "5").unwrap();
+        let job = loaded.job.expect("the job");
+        assert_eq!((job.round, job.remaining, job.anchor, job.stopped), (7, Some(312), Some(1), None));
+        assert_eq!(job.started, None, "its clock starts again");
     }
 
     #[test]

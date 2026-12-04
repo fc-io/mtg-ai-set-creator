@@ -5,8 +5,9 @@
 //! chips ("Created card/ember_hound.toml") that open the card. Each set
 //! keeps its chats on disk ([`super::threads`]); the header starts a new
 //! one and lists the past ones ([`chats`]). An answer that says part of
-//! its request is left gets follow-up rounds by itself ([`rounds`]); a big
-//! answer is written a batch at a time ([`apply`]).
+//! its request is left starts a big job, which goes on in rounds by
+//! itself until it is done, with safeguards and Continue ([`rounds`]); a
+//! big answer is written a batch at a time ([`apply`]).
 //!
 //! Agent first: while any chat waits for an answer, the panel holds the
 //! art gate ([`crate::art::gate`]), so Codex art starts no new runs; the
@@ -16,6 +17,8 @@
 mod apply;
 mod balance;
 mod chats;
+#[cfg(test)]
+mod job_tests;
 mod mention;
 mod model_menu;
 mod review;
@@ -92,13 +95,29 @@ struct Chat {
     run: Option<run::Run>,
     /// An answer's changes being written a batch at a time.
     applying: Option<apply::Applying>,
+    /// More answers' changes to write after those.
+    apply_queue: Vec<apply::Applying>,
     /// The backend and model its header picked; `None`: the default.
     choice: Option<super::models::Choice>,
+    /// Its big job: running in rounds, or stopped for Continue ([`rounds`]).
+    job: Option<super::job::Job>,
+    /// The job's next round, once the last one's changes are written.
+    deferred: Option<rounds::Deferred>,
 }
 
 impl Chat {
     fn new(greeting: Message) -> Self {
-        Self { id: None, created: 0, messages: vec![greeting], run: None, applying: None, choice: None }
+        Self {
+            id: None,
+            created: 0,
+            messages: vec![greeting],
+            run: None,
+            applying: None,
+            apply_queue: Vec::new(),
+            choice: None,
+            job: None,
+            deferred: None,
+        }
     }
 
     fn is(&self, id: &str) -> bool {
@@ -107,7 +126,7 @@ impl Chat {
 
     /// It waits for an answer or writes one: it stays in memory.
     fn busy(&self) -> bool {
-        self.run.is_some() || self.applying.is_some()
+        self.run.is_some() || self.applying.is_some() || self.deferred.is_some()
     }
 }
 
@@ -152,6 +171,8 @@ pub struct AgentPanel {
     tracked: Option<tracked::Tracked>,
     /// Held while a request is on its way ([`run::Run::hold`]).
     art_gate: Arc<crate::art::gate::ArtGate>,
+    /// The rounds a run makes, set by tests; `None`: `agent.max_rounds`.
+    round_limit: Option<u32>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -216,6 +237,7 @@ impl AgentPanel {
             open_diffs: HashSet::new(),
             tracked: None,
             art_gate: crate::art::gate::global(),
+            round_limit: None,
             _subscriptions: subscriptions,
         }
     }
@@ -489,7 +511,8 @@ impl AgentPanel {
             .text_size(theme::TEXT_UI_SM_SIZE)
             .text_color(colors.text_placeholder)
             .child(dots)
-            .child(self.pending_status(run, label));
+            // A round's status is in the run's strip, above the composer.
+            .when(run.round.is_none(), |el| el.child(self.pending_status(run, label)));
         let el =
             if text.is_empty() { div().id("agent-pending") } else { bubble(usize::MAX, Role::Agent, text, None, cx) };
         el.child(div().mt_1().child(status))
@@ -550,7 +573,7 @@ fn bubble(ix: usize, role: Role, text: &str, copy: Option<Stateful<Div>>, cx: &A
 impl Render for AgentPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
-        let waiting = self.chat.run.is_some();
+        let waiting = self.chat.run.is_some() || self.chat.deferred.is_some();
         let messages: Vec<_> = (0..self.chat.messages.len())
             .map(|ix| self.render_message(ix, &self.chat.messages[ix], cx).into_any_element())
             .collect();
@@ -567,7 +590,7 @@ impl Render for AgentPanel {
             .hover(|el| el.bg(colors.ghost_element_hover))
             .child(if waiting { "■ Stop" } else { "Send ⏎" })
             .on_click(cx.listener(|this, _, window, cx| {
-                if this.chat.run.is_some() {
+                if this.chat.run.is_some() || this.chat.deferred.is_some() {
                     this.stop(cx);
                 } else {
                     this.send(window, cx);
@@ -641,6 +664,7 @@ impl Render for AgentPanel {
                     .children(messages)
                     .when_some(self.chat.run.as_ref(), |el, run| el.child(self.render_pending(run, cx))),
             )
+            .children(self.render_job(cx))
             .children(self.render_setup_banner(cx))
             .child(
                 div()

@@ -2,8 +2,9 @@
 //! creature named Ember Hound with haste, 3/2"), edits the active card
 //! ("make it blue", "set power to 5", "add flying", "rename it to X",
 //! "flavor: …", "back flavor: …" for a back face), lists and reviews cards, makes print runs and
-//! boosters ([`super::print::stub`]), makes "30 test cards" a batch at a time (to try
-//! Continue), and otherwise says what it can do. New cards get placeholder art.
+//! boosters ([`super::print::stub`]), makes "30 test cards" (up to 400) a round at a
+//! time (to try big jobs), and otherwise says what it can do. New cards get placeholder
+//! art. Tests script a big job's rounds with [`super::stub_script`].
 
 use card::{Card, Frame, mana, project};
 use futures::FutureExt as _;
@@ -59,14 +60,14 @@ const HELP: &str = "I'm a stub agent (no LLM yet). Try:\n\
 • create print runs for 24 draft boosters / make a sealed event for 8 players\n\
 • add a 4x proxies run / regenerate draft-night / check draft-night\n\
 • several at once, separated by ; (set power to 5; create a …)\n\
-• make 30 test cards (a round at a time: the app asks for the rest)\n\
+• make 30 test cards (up to 400, 12 a round: the app asks for the rest by itself)\n\
 • wait 5 (answers after 5 seconds: try another chat meanwhile)";
 
 /// How many test cards one answer of the stub makes; the rest are its
 /// "remaining" and "more", for the panel's next round.
 const TEST_BATCH: usize = 12;
-/// The most test cards one request makes.
-const MAX_TEST_CARDS: usize = 60;
+/// The most test cards one request makes: a job of 34 rounds.
+const MAX_TEST_CARDS: usize = 400;
 
 /// The seconds in "wait 5" (at most a minute).
 fn wait_seconds(message: &str) -> Option<u64> {
@@ -121,7 +122,7 @@ pub fn answer(context: &AgentContext, message: &str) -> AgentReply {
         return more_test_cards(context, message);
     }
     if let Some(n) = test_card_count(&lower) {
-        return test_cards(context, 1, n);
+        return test_cards(context, 1, n, TEST_BATCH);
     }
     if !message.contains('\n') && message.contains("; ") {
         return several(context, message);
@@ -169,23 +170,12 @@ fn test_card_count(lower: &str) -> Option<usize> {
 }
 
 /// Test Card `from` to Test Card `to`, as a model would make a request
-/// bigger than it can make at once: [`TEST_BATCH`] of them as actions
-/// and the rest as the answer's "remaining" and "more".
-fn test_cards(context: &AgentContext, from: usize, to: usize) -> AgentReply {
-    let last = to.min(from + TEST_BATCH - 1);
+/// bigger than it can make at once: `batch` of them as actions and the
+/// rest as the answer's "remaining" and "more".
+pub(super) fn test_cards(context: &AgentContext, from: usize, to: usize, batch: usize) -> AgentReply {
+    let last = to.min(from + batch.max(1) - 1);
     let mut reply = AgentReply::text(format!("Made Test Card {from} to Test Card {last} (I'm the stub agent)."));
-    for i in from..=last {
-        let (color, _) = COLORS[i % COLORS.len()];
-        let sentence = format!("create a {color} creature named Test Card {i}, {}/{}", 1 + i % 4, 1 + i % 3);
-        for action in create(context, &sentence).actions {
-            if let AgentAction::CreateCard { mut card, art, folder } = action {
-                // By its number in the request: a later round's cards follow
-                // the earlier ones', which wait for review, not on disk.
-                card.collector_number = Some(format!("{:03}", context.cards.len() + i));
-                reply.actions.push(AgentAction::CreateCard { card, art, folder });
-            }
-        }
-    }
+    reply.actions = (from..=last).filter_map(|i| test_card(context, i)).collect();
     if last < to {
         reply.more = Some(format!("{} more test cards: Test Card {} to Test Card {to}", to - last, last + 1));
         reply.remaining = Some((to - last) as u32);
@@ -193,8 +183,30 @@ fn test_cards(context: &AgentContext, from: usize, to: usize) -> AgentReply {
     reply
 }
 
+/// Test Card `i`, a new card.
+fn test_card(context: &AgentContext, i: usize) -> Option<AgentAction> {
+    let (color, _) = COLORS[i % COLORS.len()];
+    let sentence = format!("create a {color} creature named Test Card {i}, {}/{}", 1 + i % 4, 1 + i % 3);
+    create(context, &sentence).actions.into_iter().find_map(|action| match action {
+        AgentAction::CreateCard { mut card, art, folder } => {
+            // By its number in the request: a later round's cards follow
+            // the earlier ones', which wait for review, not on disk.
+            card.collector_number = Some(format!("{:03}", context.cards.len() + i));
+            Some(AgentAction::CreateCard { card, art, folder })
+        }
+        _ => None,
+    })
+}
+
+/// The most items a follow-up round's `message` asks for, after an answer
+/// was cut off ("Do at most 6 items").
+pub(super) fn at_most(message: &str) -> Option<usize> {
+    let (_, rest) = message.split_once(super::prompt::FOLLOW_UP_AT_MOST)?;
+    rest.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok()
+}
+
 /// A follow-up round's message: the test cards its "what is left" line
-/// names.
+/// names, at most as many as it asks for.
 fn more_test_cards(context: &AgentContext, message: &str) -> AgentReply {
     let left = message.lines().find_map(|line| line.strip_prefix(super::prompt::FOLLOW_UP_LEFT)).unwrap_or_default();
     let number = |text: &str| text.trim().split(|c: char| !c.is_ascii_digit()).next()?.parse::<usize>().ok();
@@ -202,8 +214,9 @@ fn more_test_cards(context: &AgentContext, message: &str) -> AgentReply {
         let (from, to) = range.split_once(" to Test Card ")?;
         Some((number(from)?, number(to)?))
     });
+    let batch = at_most(message).unwrap_or(TEST_BATCH).min(TEST_BATCH);
     match range {
-        Some((from, to)) if from <= to && to - from < MAX_TEST_CARDS => test_cards(context, from, to),
+        Some((from, to)) if from <= to && to - from < MAX_TEST_CARDS => test_cards(context, from, to, batch),
         _ => AgentReply::text("I'm only a stub: I can carry on “make 30 test cards”, nothing else."),
     }
 }
@@ -788,21 +801,22 @@ mod tests {
         assert_eq!(reply.remaining, Some(18));
         assert!(reply.errors.is_empty(), "{:?}", reply.errors);
         // A follow-up round's message names what is left; the stub makes that.
-        let request = super::super::prompt::follow_up_request(
-            "Make 30 test cards",
-            reply.remaining,
-            reply.more.as_deref().unwrap(),
-            &[],
-        );
-        let reply = answer(&context, &request);
+        use super::super::prompt::{FollowUp, follow_up_request};
+        fn next(reply: &AgentReply, batch: Option<u32>) -> String {
+            let more = reply.more.as_deref().unwrap_or("");
+            follow_up_request("x", &FollowUp { remaining: reply.remaining, more, batch, ..Default::default() })
+        }
+        let reply = answer(&context, &next(&reply, None));
         assert_eq!(names(&reply.actions), (13..=24).map(|i| format!("Test Card {i}")).collect::<Vec<_>>());
         assert_eq!(reply.remaining, Some(6));
-        let request =
-            super::super::prompt::follow_up_request("x", reply.remaining, reply.more.as_deref().unwrap(), &[]);
-        let reply = answer(&context, &request);
+        // At most as many as a round asks for.
+        let fewer = answer(&context, &next(&reply, Some(4)));
+        assert_eq!(names(&fewer.actions), (25..=28).map(|i| format!("Test Card {i}")).collect::<Vec<_>>());
+        let reply = answer(&context, &next(&reply, None));
         assert_eq!(names(&reply.actions), (25..=30).map(|i| format!("Test Card {i}")).collect::<Vec<_>>());
         assert!(reply.more.is_none() && reply.remaining.is_none() && reply.errors.is_empty(), "{reply:?}");
-        assert!(answer(&context, "make 100 test cards").actions.len() <= 1, "too many isn't a test request");
+        assert_eq!(answer(&context, "make 380 test cards").remaining, Some(368), "a job of 32 rounds");
+        assert!(answer(&context, "make 500 test cards").actions.len() <= 1, "too many isn't a test request");
     }
 
     #[test]

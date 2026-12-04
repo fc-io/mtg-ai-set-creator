@@ -6,7 +6,10 @@
 //! opens a card as an answer's changes do; the later ones only add their
 //! chips. That is the answer's own actions when they are carried out
 //! directly, and Accept all on a long review list (accepting each batch's
-//! items as it is written, so a switch of sets leaves the rest pending).
+//! items as it is written, so a switch of sets leaves the rest pending),
+//! which a big job's rounds use to apply each round as it comes. A
+//! chat's answers are written one after another; a job's next round
+//! waits until its last round's are ([`super::rounds`]).
 
 use std::collections::{HashSet, VecDeque};
 use std::task::Poll;
@@ -109,7 +112,17 @@ impl AgentPanel {
         cx: &mut Context<Self>,
     ) {
         let Some(chat) = self.chat_mut(id) else { return };
+        // Another answer's changes are written first.
+        if chat.applying.is_some() {
+            chat.apply_queue.push(Applying { ix, left, done, total });
+            return;
+        }
         chat.applying = Some(Applying { ix, left, done, total });
+        self.spawn_applying(id, window, cx);
+    }
+
+    /// Writes chat `id`'s `applying` a batch per turn of the event loop.
+    fn spawn_applying(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         let id = id.to_string();
         cx.spawn_in(window, async move |this, cx| {
             loop {
@@ -132,14 +145,14 @@ impl AgentPanel {
         let ix = applying.ix;
         let (actions, count) = match &mut applying.left {
             Left::Items(batches) => {
-                let Some(batch) = batches.pop_front() else { return self.done_applying(id, cx) };
+                let Some(batch) = batches.pop_front() else { return self.done_applying(id, window, cx) };
                 let chosen: HashSet<usize> = batch.iter().copied().collect();
-                let Some(message) = chat.messages.get_mut(ix) else { return self.done_applying(id, cx) };
+                let Some(message) = chat.messages.get_mut(ix) else { return self.done_applying(id, window, cx) };
                 let actions = review::decide(&mut message.review, &root, |i| chosen.contains(&i), false);
                 (actions, batch.len())
             }
             Left::Actions(batches) => {
-                let Some(batch) = batches.pop_front() else { return self.done_applying(id, cx) };
+                let Some(batch) = batches.pop_front() else { return self.done_applying(id, window, cx) };
                 let count = batch.len();
                 (batch, count)
             }
@@ -164,23 +177,47 @@ impl AgentPanel {
             Left::Actions(batches) => !batches.is_empty(),
         });
         if !left {
-            return self.done_applying(id, cx);
+            return self.done_applying(id, window, cx);
         }
         cx.notify();
         true
     }
 
-    /// Chat `id`'s answer is written: saves the chat, and puts it back to
-    /// its file if it isn't shown and waits for nothing else.
-    fn done_applying(&mut self, id: &str, cx: &mut Context<Self>) -> bool {
+    /// Chat `id`'s answer is written: saves the chat; writes the next
+    /// answer's changes, or starts the job's next round that waited for
+    /// these, or puts the chat back to its file if it isn't shown and
+    /// waits for nothing else.
+    fn done_applying(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let root = self.root.clone();
+        let mut next_round = None;
         if let Some(chat) = self.chat_mut(id) {
             chat.applying = None;
             super::chats::save(root.as_deref(), chat);
+            if !chat.apply_queue.is_empty() {
+                chat.applying = Some(chat.apply_queue.remove(0));
+                self.spawn_applying(id, window, cx);
+                return false;
+            }
+            next_round = chat.deferred.as_ref().map(|deferred| deferred.delay);
+        }
+        if let Some(delay) = next_round {
+            self.start_round(id, delay, window, cx);
         }
         self.background.retain(|chat| !chat.is(id) || chat.busy());
         cx.notify();
         false
+    }
+
+    /// Accepts every pending item of message `ix` of chat `id`, shown or
+    /// not, a batch per turn ("Apply each round as it comes").
+    pub(super) fn accept_all_in(&mut self, id: &str, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let root = self.root.clone().unwrap_or_default();
+        let Some(message) = self.chat_ref(id).and_then(|chat| chat.messages.get(ix)) else { return };
+        let batches = item_batches(&message.review, &root);
+        let total = batches.iter().map(Vec::len).sum();
+        if total > 0 {
+            self.start_applying(id, ix, Left::Items(batches.into()), (0, total), window, cx);
+        }
     }
 
     /// The batches still to write of every chat's answers are dropped (the
@@ -189,8 +226,9 @@ impl AgentPanel {
     pub(super) fn drop_applying(&mut self) {
         let root = self.root.clone();
         for chat in std::iter::once(&mut self.chat).chain(&mut self.background) {
+            let queued = std::mem::take(&mut chat.apply_queue);
             let Some(applying) = chat.applying.take() else { continue };
-            let unwritten = applying.unwritten();
+            let unwritten = applying.unwritten() + queued.iter().map(Applying::unwritten).sum::<usize>();
             if unwritten > 0 {
                 let note = format!("{unwritten} of the answer's changes weren't written: the set was switched.");
                 chat.messages.push(Message::new(Role::Error, note));

@@ -158,6 +158,7 @@ fn a_reply_stops_at_the_hard_limit() {
     assert_eq!(reply.actions.len(), MAX_ACTIONS + 1);
     assert!(matches!(reply.actions.last(), Some(AgentAction::Open(_))));
     assert_eq!(reply.errors, ["The agent asked for more than 200 changes in one reply; the other 5 weren't made"]);
+    assert_eq!(reply.cut_off, Some(MAX_ACTIONS + 5), "a big job's next round asks for fewer");
 }
 
 #[test]
@@ -253,6 +254,17 @@ fn reads_how_many_are_left_from_remaining() {
     assert_eq!(remaining("\"some\""), None);
     assert_eq!(remaining("null"), None);
     assert_eq!(parse_reply(&context, "```actions\n{\"actions\": []}\n```").remaining, None);
+    // A count with what is left, in one: the count, and the text as "more".
+    let reply = parse_reply(
+        &context,
+        "```actions\n{\"actions\": [], \"remaining\": \"312 cards left: card/m to card/z\"}\n```",
+    );
+    assert_eq!((reply.remaining, reply.more.as_deref()), (Some(312), Some("312 cards left: card/m to card/z")));
+    // "remaining_count" beside "more".
+    let answer =
+        "```actions\n{\"actions\": [], \"remaining_count\": 40, \"remaining\": \"x\", \"more\": \"the rest\"}\n```";
+    let reply = parse_reply(&context, answer);
+    assert_eq!((reply.remaining, reply.more.as_deref()), (Some(40), Some("the rest")));
 }
 
 const KITE: &str = r#""name = \"Sky Kite\"\nmana_cost = \"{U}\"""#;
@@ -535,7 +547,17 @@ fn a_block_without_its_closing_fence_counts_when_whole() {
         let [error] = reply.errors.as_slice() else { panic!("{reply:?}") };
         assert!(error.starts_with("The agent's answer looks cut off"), "{error}");
         assert!(error.contains("EOF while parsing"), "{error}");
+        assert!(reply.cut_off.is_some(), "a big job's round tries it again, smaller");
     }
+    // How many actions it had begun: the batch to halve.
+    let begun = format!(
+        "```actions\n{{\"actions\": [{0}, {0}, {{\"type\": \"create_card\", \"toml\": \"na",
+        r#"{"type": "open", "filename": "x"}"#
+    );
+    assert_eq!(parse_reply(&context, &begun).cut_off, Some(3));
+    // Invalid JSON that isn't cut off isn't.
+    assert_eq!(parse_reply(&context, "```actions\n{nope}\n```").cut_off, None);
+    assert_eq!(parse_reply(&context, &format!("Done.\n```actions\n{LORE_WITH_CODE}")).cut_off, None);
 }
 
 #[test]

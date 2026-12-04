@@ -278,7 +278,7 @@ impl Key {
             CodexModel | CodexArtModel | ReasoningEffort => "",
             ClaudeModel => "sonnet",
             AgentChanges => "review",
-            AgentMaxRounds => "40",
+            AgentMaxRounds => crate::agent::job::DEFAULT_MAX_ROUNDS,
             ArtParallel => "2",
             OpenAiImageModel => "gpt-image-1",
             ArtQuality => "medium",

@@ -229,34 +229,44 @@ pub fn all() -> Vec<PromptDoc> {
         PromptDoc {
             id: "agent-follow-up",
             title: "Follow-up round",
-            purpose: "Sent by itself after an answer that said part of a request is left (its “remaining” count and “more” note): asks for the rest, up to 5 rounds in all, each round's changes going to the first answer's review list. It replaced Continue.",
-            backend: "The agent backend, as a message with the request context; the chat shows no message for it, only “Round 2/5 · 18 cards so far” while it runs.",
+            purpose: "Sent by itself after an answer that said part of a request is left (its “remaining” count and what): asks for the next batch, round after round until nothing is left, up to Settings ▸ Agent ▸ Rounds per run (40), stopping early when rounds make no progress. After an answer that was cut off it asks for a smaller batch (“Do at most 6 items this round”).",
+            backend: "The agent backend, as a message with the request context; the chat shows no message for it, only “Round 7 · 68 done · about 312 left · 14:32” while it runs.",
             fixed: || {
                 prompt::follow_up_request(
                     "<the request that started it, in full>",
-                    Some(9),
-                    "<the answer's “more”>",
-                    &["<card name> (<card file>): new card, waiting for review".into()],
+                    &prompt::FollowUp {
+                        remaining: Some(9),
+                        more: "<the answer's “more”>",
+                        done: "Done for it so far (<count>: <counts per kind>; the last 50, after <n> more):\n- <card \
+                               name> (<card file>): new card, waiting for review",
+                        ..Default::default()
+                    },
                 )
             },
-            dynamic: "What the last answer said is left (its “more”, with its “remaining” count); each card (and lore page, art and print change) made for the request so far, with its file and whether it waits for review, was accepted or rejected; the user's message that started the request, in full (the thread cuts long messages); then the request context, with the files the request referenced with @.",
+            dynamic: "What the last answer said is left (its “remaining” count and what); what the run did so far: counts per kind (new cards, cards changed, art, lore pages, print changes) and the last 50 files with what each is and whether it waits for review, was accepted or rejected; after a cut-off answer, the most items to do; the user's message that started the request, in full (the thread cuts long messages); then the request context, with the files the request referenced with @.",
             current: None,
             example: |sample| {
-                let made: Vec<String> = sample
+                let mut job = crate::agent::job::Job::default();
+                let made: Vec<crate::agent::AgentAction> = sample
                     .context
                     .cards
                     .iter()
                     .take(2)
-                    .map(|(path, card)| {
-                        format!("{} (card/{}): new card, waiting for review", card.full_name(), prompt::file_name(path))
+                    .map(|(_, card)| crate::agent::AgentAction::CreateCard {
+                        card: card.clone(),
+                        art: Vec::new(),
+                        folder: String::new(),
                     })
                     .collect();
-                let message = prompt::follow_up_request(
-                    "Add these 21 cards from my notes: …",
-                    Some(9),
-                    "9 more cards from the notes: …",
-                    &made,
-                );
+                job.record(crate::agent::job::done_items(&made, &sample.context.root, ""));
+                let done = job.done_note(|_| Some("waiting for review"));
+                let follow = prompt::FollowUp {
+                    remaining: Some(9),
+                    more: "9 more cards from the notes: …",
+                    done: &done,
+                    ..Default::default()
+                };
+                let message = prompt::follow_up_request("Add these 21 cards from my notes: …", &follow);
                 let mut out = String::new();
                 part(&mut out, "The message (the set's first cards stand in for what was made)", &message);
                 part(&mut out, "The whole request", &agent_prompt(sample, &message));

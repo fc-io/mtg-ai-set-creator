@@ -5,8 +5,8 @@
 //!
 //! A request on its way holds the art gate ([`Run::hold`]): it goes with
 //! the run, so whatever ends the run (the answer, an error, Stop, closing
-//! the chat, switching sets, quitting) lets art go on; a follow-up round
-//! takes it over from the round before.
+//! the chat, switching sets, quitting) lets art go on; a big job's next
+//! round ([`rounds`]) takes it over from the round before.
 
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -15,6 +15,7 @@ use futures::StreamExt as _;
 use gpui_kit::*;
 
 use super::{AgentPanel, Chat, Message, apply, balance, rounds};
+use crate::agent::job::{Next, Stop};
 use crate::agent::{AgentAction, AgentContext, AgentReply, AgentRequest, Role, actions};
 use crate::art::gate::Hold;
 
@@ -31,7 +32,7 @@ pub(super) struct Run {
     pub(super) streamed: String,
     /// The work is a Scryfall lookup, not an answer.
     pub(super) searching: bool,
-    /// A follow-up round's status ("Round 2/5 · 18 cards so far").
+    /// A big job's round's status ("Round 7 · 68 done · about 312 left").
     pub(super) round: Option<String>,
     /// When the request started (its first round, for a follow-up round).
     pub(super) started: Instant,
@@ -68,8 +69,10 @@ pub(super) struct Request {
     pub(super) track: bool,
     /// The files referenced with `@` (relative to the set), sent with it.
     pub(super) references: Vec<String>,
-    /// It is a follow-up round of an earlier request ([`rounds`]).
-    pub(super) round: Option<rounds::Round>,
+    /// It is a round of the chat's big job ([`rounds`]).
+    pub(super) round: bool,
+    /// It waits this long before it goes (a failed round tried again).
+    pub(super) delay: Option<Duration>,
 }
 
 /// How an answer is taken in, besides the answer.
@@ -77,7 +80,8 @@ struct Landing {
     /// The backend that answered.
     backend: String,
     force_review: bool,
-    round: Option<rounds::Round>,
+    /// It answers a round of the chat's job.
+    round: bool,
     /// The request asks for a fresh value of one field: no rounds.
     fresh: bool,
     /// The subfolder of `card/` the answer's new cards go in.
@@ -117,24 +121,30 @@ impl AgentPanel {
         self.chat.run.is_some() || self.background.iter().any(|chat| chat.run.is_some())
     }
 
-    /// The pending status line: `label` ("Thinking"), the time the
-    /// request has taken and, while it holds art back, what art does.
+    /// The pending status line: `label` ("Thinking", or a round's
+    /// status), the time the request has taken and, while it holds art
+    /// back, what art does.
     pub(super) fn pending_status(&self, run: &Run, label: &str) -> String {
         let (going, waiting) = match run.hold {
             Some(_) => (self.art_gate.runs(), self.art_gate.waiting()),
             None => (0, 0),
         };
-        pending_status(label, run.started.elapsed(), going, waiting)
+        match &run.round {
+            Some(round) if round == label => round_status(label, run.started.elapsed(), going, waiting),
+            _ => pending_status(label, run.started.elapsed(), going, waiting),
+        }
     }
 
     /// Sends the composer's text in the shown chat.
     pub(super) fn send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let message = self.composer.read(cx).value().trim().to_string();
-        if message.is_empty() || self.chat.run.is_some() {
+        if message.is_empty() || self.chat.run.is_some() || self.chat.deferred.is_some() {
             return;
         }
         let references = self.composer_references(&message, cx);
         self.mention = None;
+        // A message of the user's own ends a stopped run's Continue.
+        self.chat.job = None;
         self.composer.update(cx, |composer, cx| composer.set_value("", window, cx));
         self.start(None, Request { references, ..Request::new(&message) }, window, cx);
     }
@@ -152,17 +162,23 @@ impl AgentPanel {
             context.references = crate::agent::refs::attach(root, &request.references);
         }
         let root = self.root.clone();
+        // A round of the chat's big job: its folder, clock and status.
+        let job = match (&id, request.round) {
+            (Some(id), true) => self.chat_ref(id).and_then(|chat| chat.job.as_ref()),
+            _ => None,
+        };
         // Where new cards go: as the first answer's, for a round.
-        let folder = match request.round.as_ref().and_then(|round| round.folder.clone()) {
-            Some(folder) => folder,
+        let folder = match job {
+            Some(job) => job.folder.clone(),
             None => {
                 let active = context.active.as_ref().map(|(path, _)| path.as_path());
                 crate::agent::placement::new_card_folder(&context.root, active, &request.message, &request.references)
             }
         };
         let shown = id.as_deref().is_none_or(|id| self.chat.is(id));
-        // A round goes on with the request's clock.
-        let started = request.round.as_ref().and_then(|round| round.started).unwrap_or_else(Instant::now);
+        // A round goes on with the run's clock.
+        let started = job.and_then(|job| job.started).unwrap_or_else(Instant::now);
+        let round_status = job.map(|job| job.status(false));
         // The chat's own pick, else the default backend.
         let choice = match &id {
             Some(id) => self.chat_ref(id).and_then(|chat| chat.choice.clone()),
@@ -186,12 +202,8 @@ impl AgentPanel {
             }
         };
         let message = request.message;
-        // A follow-up round has no message of the user's in the chat.
-        let round_status = request.round.as_ref().map(|round| {
-            let anchor = chat.messages.get(round.anchor);
-            rounds::status(round.n, anchor.map_or((0, 0), rounds::counts))
-        });
-        if request.round.is_none() {
+        // A job's round has no message of the user's in the chat.
+        if !request.round {
             let mut user = Message::new(Role::User, request.shown.clone().unwrap_or_else(|| message.clone()));
             if request.shown.is_some() {
                 user.sent = Some(message.clone());
@@ -205,7 +217,11 @@ impl AgentPanel {
         let name = backend.name().to_string();
         // AI prompt: agent-request (the backend adds the system prompt).
         // The cards' earlier versions are read from the history first (git).
+        let delay = request.delay.map(|delay| cx.background_executor().timer(delay));
         let reply = cx.background_spawn(async move {
+            if let Some(delay) = delay {
+                delay.await;
+            }
             if context.fresh.is_none() {
                 context.versions = crate::agent::card_history::collect(&context, &message);
             }
@@ -307,18 +323,20 @@ impl AgentPanel {
     }
 
     /// Stops the shown chat's answer; dropping its task stops the backend.
+    /// A big job's run stops with it, for Continue.
     pub(super) fn stop(&mut self, cx: &mut Context<Self>) {
         if let Some(id) = self.chat.id.clone().filter(|_| self.chat.run.is_some()) {
             self.track_end(&id, crate::set_progress::AgentOutcome::Stopped);
         }
-        stop_chat(self.root.as_deref(), &mut self.chat);
+        stop_chat(self.root.as_deref(), &mut self.chat, Stop::Stopped);
         if !self.is_busy() {
             self._dots_task = None;
         }
         cx.notify();
     }
 
-    /// Stops every chat's answer (switching sets, quitting).
+    /// Stops every chat's answer (switching sets, quitting); their runs
+    /// are interrupted, for Continue.
     pub fn stop_all(&mut self, cx: &mut Context<Self>) {
         let ids: Vec<String> = std::iter::once(&self.chat)
             .chain(&self.background)
@@ -330,9 +348,9 @@ impl AgentPanel {
         }
         self.drop_applying();
         let root = self.root.clone();
-        stop_chat(root.as_deref(), &mut self.chat);
+        stop_chat(root.as_deref(), &mut self.chat, Stop::Interrupted);
         for mut chat in self.background.drain(..) {
-            stop_chat(root.as_deref(), &mut chat);
+            stop_chat(root.as_deref(), &mut chat, Stop::Interrupted);
         }
         self._dots_task = None;
         cx.notify();
@@ -349,21 +367,28 @@ impl AgentPanel {
         let Some(chat) = self.chat_mut(id) else { return };
         // The hold goes at the end, after a next round took its own: no
         // art run starts between rounds.
-        let (_hold, started) = match chat.run.take() {
+        let (hold, started) = match chat.run.take() {
             Some(run) => (run.hold, Some(run.started)),
             None => (None, None),
         };
         let root = self.root.clone();
+        let job = (landing.round, landing.folder.as_str(), landing.force_review);
         let reply = match reply {
             Ok(reply) => reply,
+            // A job's round is tried again once.
+            Err(err) if landing.round && self.round_failed(id, &err, hold, window, cx) => return,
             Err(err) => {
                 let error = Message::new(Role::Error, format!("The agent failed: {err:#}"));
                 return self.land(id, vec![error], window, cx);
             }
         };
+        let made = reply.actions.iter().any(|action| !matches!(action, AgentAction::Open(_)));
+        // Cut off before any change: the round again, asking for fewer.
+        if !landing.fresh && reply.cut_off.is_some() && !made {
+            return self.cut_off_answer(id, &reply, job, started, hold, window, cx);
+        }
         let mut message = Message::new(Role::Agent, reply.text.clone());
         message.backend = landing.backend.clone();
-        let made = reply.actions.iter().any(|action| !matches!(action, AgentAction::Open(_)));
         let mut actions = reply.actions.clone();
         for action in &mut actions {
             if let AgentAction::CreateCard { folder, .. } = action
@@ -372,64 +397,64 @@ impl AgentPanel {
                 folder.clone_from(&landing.folder);
             }
         }
-        let delivered = self.deliver(message, actions, reply.errors.clone(), landing.force_review, window, cx);
+        let items = match landing.fresh {
+            true => Vec::new(),
+            false => crate::agent::job::done_items(&actions, root.as_deref().unwrap_or(Path::new("")), &landing.folder),
+        };
+        let placing = self.placing(id, landing.round, landing.force_review);
+        let delivered = self.deliver(message, actions, reply.errors.clone(), placing.review, window, cx);
         let Some(chat) = self.chat_mut(id) else { return };
-        // A round's answer goes under the first; another's is a message of its own.
-        let anchor = match &landing.round {
-            Some(round) if round.anchor < chat.messages.len() => {
-                rounds::merge(&mut chat.messages[round.anchor], delivered.message);
-                round.anchor
+        // A round's answer goes under the job's list; another's is a message of its own.
+        let at = match placing.merge_into {
+            Some(anchor) if anchor < chat.messages.len() => {
+                rounds::merge(&mut chat.messages[anchor], delivered.message);
+                Some(anchor)
             }
             _ => {
                 let at = chat.messages.len();
                 let message = delivered.message;
                 let shows = !message.text.is_empty() || !message.applied.is_empty() || !message.review.is_empty();
-                if shows || !delivered.later.is_empty() {
+                (shows || !delivered.later.is_empty()).then(|| {
                     chat.messages.push(message);
-                }
-                at
+                    at
+                })
             }
         };
         let mut extra = delivered.extra;
-        if !delivered.later.is_empty() && anchor < chat.messages.len() {
+        if let Some(at) = at.filter(|_| !delivered.later.is_empty()) {
             let total = delivered.later.iter().map(Vec::len).sum::<usize>() + delivered.first;
             let left = apply::Left::Actions(delivered.later.into());
-            self.start_applying(id, anchor, left, (delivered.first, total), window, cx);
+            self.start_applying(id, at, left, (delivered.first, total), window, cx);
         }
-        // Something left: the next round, at once, unless the rounds are over.
+        // Apply each round as it comes: accepted at once, through Accept all.
+        if let Some(at) = at.filter(|_| placing.accept_all) {
+            self.accept_all_in(id, at, window, cx);
+        }
+        // Something left: the next round, at once, unless the run stops.
         let next = match landing.fresh {
-            true => Err(None),
-            false => self.next_round(id, landing.round.as_ref(), anchor, &reply, made),
+            true => None,
+            false => self.job_after(id, &reply, items, at, job, started),
         };
         match next {
-            Ok(mut round) => {
-                round.folder = Some(landing.folder.clone());
-                round.started = started;
-                let message = self.round_message(id, &round, &reply);
+            Some(Next::Round) => {
                 if let Some(chat) = self.chat_mut(id) {
                     chat.messages.extend(extra);
                     super::chats::save(root.as_deref(), chat);
                 }
-                let request = Request {
-                    message,
-                    force_review: landing.force_review,
-                    references: round.references.clone(),
-                    round: Some(round),
-                    ..Default::default()
-                };
-                self.start(Some(id.to_string()), request, window, cx);
+                self.next_round(id, hold, None, window, cx);
                 cx.notify();
             }
-            Err(note) => {
-                extra.extend(note.map(|note| Message::new(Role::Agent, note)));
+            Some(Next::Stop(note)) => {
+                extra.push(Message::new(Role::Agent, note));
                 self.land(id, extra, window, cx);
             }
+            Some(Next::Done) | None => self.land(id, extra, window, cx),
         }
     }
 
     /// The end of a request: `new` messages after its answer, the set
     /// page told and the chat saved.
-    fn land(&mut self, id: &str, new: Vec<Message>, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn land(&mut self, id: &str, new: Vec<Message>, window: &mut Window, cx: &mut Context<Self>) {
         let root = self.root.clone();
         if let Some(chat) = self.chat_mut(id) {
             chat.messages.extend(new);
@@ -446,21 +471,21 @@ impl AgentPanel {
         self.finished(id, window, cx);
     }
 
-    /// Puts `actions` under `message`, in its review list or carried out
-    /// (by the setting, or always to review): the first batch at once,
-    /// the rest for [`apply`] ([`Delivered::later`]); `errors` and a
-    /// failure to apply become messages to show after it.
+    /// Puts `actions` under `message`, in its review list (`review`) or
+    /// carried out: the first batch at once, the rest for [`apply`]
+    /// ([`Delivered::later`]); `errors` and a failure to apply become
+    /// messages to show after it.
     pub(super) fn deliver(
         &mut self,
         mut message: Message,
         actions: Vec<AgentAction>,
         errors: Vec<String>,
-        force_review: bool,
+        review: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Delivered {
         let held = actions.iter().any(|action| !matches!(action, AgentAction::Open(_)));
-        let actions = match held && self.reviews(force_review) {
+        let actions = match held && review {
             true => self.hold_for_review(&mut message, actions, cx),
             false => actions,
         };
@@ -495,13 +520,26 @@ pub(super) struct Delivered {
     pub(super) later: Vec<Vec<AgentAction>>,
 }
 
-/// Stops `chat`'s answer, keeping what it had written, and saves it.
-pub(super) fn stop_chat(root: Option<&Path>, chat: &mut Chat) {
-    let Some(run) = chat.run.take() else { return };
+/// Stops `chat`'s answer, keeping what it had written, and its big job's
+/// run (`why`: Stop, or interrupted), and saves it.
+pub(super) fn stop_chat(root: Option<&Path>, chat: &mut Chat, why: Stop) {
+    let deferred = chat.deferred.take().is_some();
+    let Some(run) = chat.run.take() else {
+        // Between rounds, while the last one's changes are written.
+        if deferred && let Some(job) = chat.job.as_mut() {
+            job.stopped = Some(why);
+            chat.messages.push(Message::new(Role::Error, "Stopped."));
+            super::chats::save(root, chat);
+        }
+        return;
+    };
     let partial = actions::visible_text(&run.streamed).to_string();
     drop(run);
     if !partial.is_empty() {
         chat.messages.push(Message::new(Role::Agent, partial));
+    }
+    if let Some(job) = chat.job.as_mut().filter(|job| job.stopped.is_none()) {
+        job.stopped = Some(why);
     }
     chat.messages.push(Message::new(Role::Error, "Stopped."));
     super::chats::save(root, chat);
@@ -511,14 +549,24 @@ pub(super) fn stop_chat(root: Option<&Path>, chat: &mut Chat) {
 /// (`going` Codex art runs, one image each, and `waiting` ones held back):
 /// "Thinking… 0:42 · art is generating (3 images)".
 pub(super) fn pending_status(label: &str, elapsed: Duration, going: usize, waiting: usize) -> String {
+    format!("{label}… {}{}", clock(elapsed), art_status(going, waiting))
+}
+
+/// A big job's round's pending status: "Round 7 · 68 done · about 312
+/// left · 14:32", the run's time, with what art does.
+pub(super) fn round_status(label: &str, elapsed: Duration, going: usize, waiting: usize) -> String {
+    format!("{label} · {}{}", clock(elapsed), art_status(going, waiting))
+}
+
+/// " · art is generating (3 images)", or nothing.
+fn art_status(going: usize, waiting: usize) -> String {
     let images = |n: usize| if n == 1 { "1 image".to_string() } else { format!("{n} images") };
-    let art = match (going, waiting) {
+    match (going, waiting) {
         (0, 0) => String::new(),
         (0, waiting) => format!(" · art waits for the answer ({})", images(waiting)),
         (going, 0) => format!(" · art is generating ({})", images(going)),
         (going, waiting) => format!(" · art is generating ({}, {waiting} waiting)", images(going)),
-    };
-    format!("{label}… {}{art}", clock(elapsed))
+    }
 }
 
 /// "0:42", "12:05", "1:02:03".
@@ -535,7 +583,7 @@ fn clock(elapsed: Duration) -> String {
 mod tests {
     use std::time::Duration;
 
-    use super::pending_status;
+    use super::{pending_status, round_status};
 
     #[test]
     fn the_pending_status_says_the_time_and_what_art_does() {
@@ -547,8 +595,12 @@ mod tests {
         assert_eq!(pending_status("Thinking", secs(5), 1, 0), "Thinking… 0:05 · art is generating (1 image)");
         assert_eq!(pending_status("Thinking", secs(5), 0, 2), "Thinking… 0:05 · art waits for the answer (2 images)");
         assert_eq!(
-            pending_status("Round 2/5 · 18 cards so far", secs(61), 2, 1),
-            "Round 2/5 · 18 cards so far… 1:01 · art is generating (2 images, 1 waiting)"
+            round_status("Round 7 · 68 done · about 312 left", secs(872), 0, 0),
+            "Round 7 · 68 done · about 312 left · 14:32"
+        );
+        assert_eq!(
+            round_status("Round 2 · 12 done", secs(61), 2, 1),
+            "Round 2 · 12 done · 1:01 · art is generating (2 images, 1 waiting)"
         );
     }
 }

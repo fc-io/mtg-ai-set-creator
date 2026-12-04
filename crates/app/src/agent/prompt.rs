@@ -201,32 +201,58 @@ pub(super) fn prompt_with(context: &AgentContext, history: &[(Role, String)], me
 pub const FOLLOW_UP_REQUEST: &str = "Carry on with the user's request below:";
 /// The start of the line of a follow-up round's message with what is left.
 pub const FOLLOW_UP_LEFT: &str = "What is left, as your last answer said: ";
+/// Before the most items a round may do, after an answer was cut off.
+pub const FOLLOW_UP_AT_MOST: &str = "Do at most ";
 
-/// The message of a follow-up round ([`super::panel`]), sent by itself
-/// when an answer said something is left: the rest of `request`, the
-/// user's message that started it, in full (the thread cuts long
-/// messages), with what the last answer said is left (`remaining`
-/// items: `more`) and what was made for it so far (`made`, a line each,
-/// waiting for review or not), so nothing is made twice.
+/// What a follow-up round says besides the request ([`follow_up_request`]).
+#[derive(Clone, Debug, Default)]
+pub struct FollowUp<'a> {
+    /// What the last answer said is left (`remaining` items: `more`).
+    pub remaining: Option<u32>,
+    pub more: &'a str,
+    /// What was done for the request so far: counts per kind and the
+    /// last files ([`super::job::Job::done_note`]).
+    pub done: &'a str,
+    /// The most items to do this round, after an answer was cut off.
+    pub batch: Option<u32>,
+    /// The last answer was cut off.
+    pub cut_off: bool,
+}
+
+/// The message of a big job's follow-up round ([`super::job`]), sent by
+/// itself when an answer said something is left: the rest of `request`,
+/// the user's message that started it, in full (the thread cuts long
+/// messages), with what the last answer said is left and what was done
+/// for it so far, so nothing is done twice; after a cut-off answer, a
+/// smaller batch.
 /// AI prompt: agent-follow-up
-pub fn follow_up_request(request: &str, remaining: Option<u32>, more: &str, made: &[String]) -> String {
-    let left = match (remaining, more.trim()) {
+pub fn follow_up_request(request: &str, follow: &FollowUp) -> String {
+    let left = match (follow.remaining, follow.more.trim()) {
         (Some(n), "") => format!("{n} more"),
+        (Some(n), more) if more.contains(&n.to_string()) => more.to_string(),
         (Some(n), more) => format!("{more} ({n} left)"),
+        (None, "") => "(your last answer didn't say)".to_string(),
         (None, more) => more.to_string(),
     };
     let mut out = format!(
-        "{FOLLOW_UP_REQUEST} make the rest of what is left, all of it if you can, and give \"remaining\" and          \"more\" again only if something is still left after this answer. Don't make again what was made for          it already.\n\n{FOLLOW_UP_LEFT}{left}\n"
+        "{FOLLOW_UP_REQUEST} do the next batch of what is left, as much as fits in one answer, and give \
+         \"remaining\" (the count of items still left, with what they are) again unless nothing is left after \
+         this answer. Don't do again what was done for it already.\n"
     );
-    match made.is_empty() {
-        true => out.push_str("\nNothing was made for it yet.\n"),
-        false => {
-            let _ = writeln!(out, "\nMade for it so far ({}):", made.len());
-            for line in made {
-                let _ = writeln!(out, "- {line}");
-            }
+    match (follow.cut_off, follow.batch) {
+        (true, Some(n)) => {
+            let _ = writeln!(
+                out,
+                "Your last answer was cut off: what it held past the list of what is done below wasn't made. \
+                 {FOLLOW_UP_AT_MOST}{n} items this round."
+            );
         }
+        (false, Some(n)) => {
+            let _ = writeln!(out, "{FOLLOW_UP_AT_MOST}{n} items a round (bigger answers were cut off).");
+        }
+        _ => {}
     }
+    let _ = write!(out, "\n{FOLLOW_UP_LEFT}{left}\n\n{}\n", follow.done.trim());
     let _ = write!(out, "\nThe user's request, in full:\n{}\n", request.trim());
     out
 }
@@ -419,28 +445,42 @@ mod tests {
     }
 
     #[test]
-    fn follow_up_request_has_the_whole_request_what_is_left_and_what_was_made() {
+    fn follow_up_request_has_the_whole_request_what_is_left_and_what_was_done() {
         let notes: String =
             (1..=21).map(|i| format!("{i}. Card {i}: {}\n", "a long design note that goes on. ".repeat(3))).collect();
         let request = format!("Add all these cards:\n{notes}");
         assert!(request.chars().count() > HISTORY_CHARS, "longer than the thread keeps");
-        let made = vec![
-            "Ember Hound (card/ember_hound.toml): new card, accepted".to_string(),
-            "Wick Moth (card/wick_moth.toml): new card, waiting for review".to_string(),
-        ];
-        let message = follow_up_request(&request, Some(9), "9 more cards from the notes: A Sip of Lampblack, …", &made);
+        let done = "Done for it so far (2: 2 new cards):\n- Ember Hound (card/ember_hound.toml): new card, accepted\n\
+                    - Wick Moth (card/wick_moth.toml): new card, waiting for review";
+        let follow = FollowUp {
+            remaining: Some(9),
+            more: "9 more cards from the notes: A Sip of Lampblack, …",
+            done,
+            ..Default::default()
+        };
+        let message = follow_up_request(&request, &follow);
         assert!(message.starts_with(FOLLOW_UP_REQUEST), "{message}");
-        assert!(message.contains(
-            "What is left, as your last answer said: 9 more cards from the notes: A Sip of Lampblack, … (9 left)\n"
-        ));
-        assert!(message.contains(
-            "Made for it so far (2):\n- Ember Hound (card/ember_hound.toml): new card, accepted\n- Wick Moth"
-        ));
+        assert!(
+            message.contains(
+                "What is left, as your last answer said: 9 more cards from the notes: A Sip of Lampblack, …\n"
+            )
+        );
+        assert!(message.contains(&format!("\n\n{done}\n")), "{message}");
+        assert!(!message.contains(FOLLOW_UP_AT_MOST), "no batch asked for");
         assert!(message.ends_with(&format!("The user's request, in full:\n{}\n", request.trim())), "{message}");
         assert!(message.contains("21. Card 21: a long design note"), "nothing cut");
-        assert!(follow_up_request("x", None, "y", &[]).contains("Nothing was made for it yet."));
-        assert!(follow_up_request("x", Some(4), "", &[]).contains("your last answer said: 4 more\n"));
+        let left = |remaining, more| follow_up_request("x", &FollowUp { remaining, more, ..Default::default() });
+        assert!(left(Some(4), "").contains("your last answer said: 4 more\n"));
+        assert!(left(Some(4), "the blue ones").contains("your last answer said: the blue ones (4 left)\n"));
+        // After a cut-off answer: a smaller batch, and why.
+        let cut = FollowUp { remaining: Some(30), batch: Some(6), cut_off: true, ..Default::default() };
+        let message = follow_up_request("x", &cut);
+        assert!(message.contains("Your last answer was cut off"), "{message}");
+        assert!(message.contains("Do at most 6 items this round."), "{message}");
+        let later = follow_up_request("x", &FollowUp { batch: Some(6), ..Default::default() });
+        assert!(later.contains("Do at most 6 items a round (bigger answers were cut off)."), "{later}");
         // The whole message goes to the model, however long, after the thread.
+        let message = follow_up_request(&request, &follow);
         let prompt = user_prompt(&AgentContext::default(), &[(Role::User, request.clone())], &message);
         assert!(prompt.ends_with(&format!("# The user's message\n{message}\n")));
     }

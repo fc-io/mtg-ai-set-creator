@@ -14,6 +14,7 @@ pub mod card_history;
 pub mod claude_cli;
 pub mod codex_cli;
 pub mod fresh;
+pub mod job;
 pub mod keyword;
 pub mod lore;
 pub mod mana_text;
@@ -28,6 +29,8 @@ pub mod rename;
 pub mod review;
 pub mod scryfall;
 pub mod stub;
+#[cfg(test)]
+pub mod stub_script;
 pub mod threads;
 
 use std::path::PathBuf;
@@ -139,6 +142,11 @@ pub struct AgentReply {
     pub more: Option<String>,
     /// How many items the answer says are left (its `"remaining"`).
     pub remaining: Option<u32>,
+    /// The answer was cut off: its actions block breaks off (none were
+    /// made), or it asked for more than [`actions::MAX_ACTIONS`] changes
+    /// (the first were made). How many actions it tried, as far as can
+    /// be told; a big job's round goes on with a smaller batch ([`job`]).
+    pub cut_off: Option<usize>,
 }
 
 impl AgentReply {

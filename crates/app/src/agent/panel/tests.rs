@@ -86,7 +86,7 @@ fn panel<'a>(
     panel_with(gate.clone(), root, cx)
 }
 
-fn panel_with<'a>(
+pub(super) fn panel_with<'a>(
     backend: Arc<dyn AgentBackend>,
     root: &Path,
     cx: &'a mut TestAppContext,
@@ -116,14 +116,14 @@ fn art_gate(panel: &Entity<AgentPanel>, cx: &mut VisualTestContext) -> Arc<crate
     panel.read_with(cx, |panel, _| panel.art_gate.clone())
 }
 
-fn send(panel: &Entity<AgentPanel>, message: &str, cx: &mut VisualTestContext) -> String {
+pub(super) fn send(panel: &Entity<AgentPanel>, message: &str, cx: &mut VisualTestContext) -> String {
     panel.update_in(cx, |panel, window, cx| {
         panel.start(None, Request::new(message), window, cx);
         panel.chat.id.clone().unwrap()
     })
 }
 
-fn texts(panel: &Entity<AgentPanel>, cx: &mut VisualTestContext) -> Vec<String> {
+pub(super) fn texts(panel: &Entity<AgentPanel>, cx: &mut VisualTestContext) -> Vec<String> {
     panel.read_with(cx, |panel, _| panel.chat.messages.iter().skip(1).map(|m| m.text.to_string()).collect())
 }
 
@@ -434,7 +434,7 @@ fn new_cards(from: usize, n: usize) -> Vec<crate::agent::AgentAction> {
         .collect()
 }
 
-fn titles(panel: &Entity<AgentPanel>, ix: usize, cx: &mut VisualTestContext) -> Vec<String> {
+pub(super) fn titles(panel: &Entity<AgentPanel>, ix: usize, cx: &mut VisualTestContext) -> Vec<String> {
     panel.read_with(cx, |panel, _| panel.chat.messages[ix].review.iter().map(|item| item.title.clone()).collect())
 }
 
@@ -471,47 +471,17 @@ fn an_answer_with_something_left_gets_rounds_until_nothing_is(cx: &mut TestAppCo
     // One answer, all rounds in it: one review list of 30.
     assert_eq!(texts(&panel, cx), [request.clone(), "The first twelve.\n\nTwelve more.\n\nThe last six.".into()]);
     assert_eq!(titles(&panel, 2, cx), (1..=30).map(|i| format!("Card {i}")).collect::<Vec<_>>());
-    // Each round sends the whole request, what is left and what was made.
+    // Each round sends the whole request, what is left and what was done.
     let round = &got[2];
     assert!(round.starts_with(crate::agent::prompt::FOLLOW_UP_REQUEST), "{round}");
-    assert!(round.contains("What is left, as your last answer said: 6 more cards from the notes: Card 25 on (6 left)"));
-    assert!(round.contains("Made for it so far (24):"), "{round}");
+    assert!(round.contains("What is left, as your last answer said: 6 more cards from the notes: Card 25 on\n"));
+    assert!(round.contains("Done for it so far (24: 24 new cards):"), "{round}");
     assert!(round.contains("- Card 24 (card/card_24.toml): new card, waiting for review"), "{round}");
     assert!(round.ends_with(&format!("The user's request, in full:\n{}\n", request.trim())), "{round}");
     // The rounds' messages aren't in the chat, nor on disk.
     let stored = threads::load(root, &id).unwrap();
     assert_eq!(stored.messages.len(), 2);
     assert_eq!(stored.messages[1].review.len(), 30);
-}
-
-#[gpui_kit::test]
-fn rounds_stop_at_the_limit_or_when_one_makes_nothing(cx: &mut TestAppContext) {
-    let dir = tempfile::tempdir().unwrap();
-    let script = Arc::new(Script::default());
-    script.replies.lock().unwrap().extend((0..8).map(|i| round_reply("One more.", i + 1, 1, Some(50))));
-    let (panel, cx) = panel_with(script.clone(), dir.path(), cx);
-    send(&panel, "Add 58 cards", cx);
-    cx.run_until_parked();
-    assert_eq!(script.got.lock().unwrap().len(), super::rounds::MAX_ROUNDS as usize);
-    assert_eq!(titles(&panel, 2, cx).len(), 5);
-    let last = texts(&panel, cx).pop().unwrap();
-    assert_eq!(
-        last,
-        "Stopped after 5 rounds; still left: 50 more cards from the notes: Card 6 on. Say “go on” to make the rest."
-    );
-
-    // A round that makes nothing ends them too.
-    let script = Arc::new(Script::default());
-    script.replies.lock().unwrap().extend([
-        round_reply("Two.", 1, 2, Some(3)),
-        AgentReply { text: "Hmm.".into(), remaining: Some(3), ..Default::default() },
-    ]);
-    panel.update(cx, |panel, cx| panel.set_backend(script.clone(), None, cx));
-    panel.update(cx, |panel, cx| panel.new_chat(cx));
-    send(&panel, "Add 5 cards", cx);
-    cx.run_until_parked();
-    assert_eq!(script.got.lock().unwrap().len(), 2);
-    assert!(texts(&panel, cx).last().unwrap().starts_with("The last round made nothing; still left: 3 more."));
 }
 
 /// Answers the first message at once with `first`, and holds the rest
@@ -559,14 +529,25 @@ fn a_round_shows_its_status_and_stop_ends_the_rounds(cx: &mut TestAppContext) {
     assert_eq!(held.got.lock().unwrap().len(), 2, "round 2 is on its way");
     panel.read_with(cx, |panel, _| {
         let run = panel.chat.run.as_ref().expect("round 2 runs");
-        assert_eq!(run.round.as_deref(), Some("Round 2/5 · 12 cards so far"));
+        assert_eq!(run.round.as_deref(), Some("Round 2 · 12 done · about 18 left"));
+        let status = panel.pending_status(run, run.round.as_deref().unwrap());
+        assert!(status.starts_with("Round 2 · 12 done · about 18 left · 0:0"), "{status}");
     });
+    // While it runs: the switch, not Continue.
     cx.update(|window, cx| window.render_frame(cx));
+    assert!(cx.update(|window, _| window.try_find("agent-job-apply").is_some()));
+    assert!(cx.update(|window, _| window.try_find("agent-job-continue").is_none()));
     panel.update(cx, |panel, cx| panel.stop(cx));
     cx.run_until_parked();
     assert_eq!(held.got.lock().unwrap().len(), 2, "no round after Stop");
     assert_eq!(texts(&panel, cx), ["Add 30 cards", "Twelve.", "Stopped."]);
     assert_eq!(titles(&panel, 2, cx).len(), 12, "round 1's cards stay for review");
+    // The run waits for Continue.
+    panel.read_with(cx, |panel, _| {
+        assert_eq!(panel.chat.job.as_ref().and_then(|job| job.stopped), Some(crate::agent::job::Stop::Stopped));
+    });
+    cx.update(|window, cx| window.render_frame(cx));
+    assert!(cx.update(|window, _| window.try_find("agent-job-continue").is_some()));
 }
 
 #[gpui_kit::test]
@@ -597,7 +578,7 @@ fn accept_all_writes_a_long_list_a_batch_at_a_time(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn no_continue_is_left_in_the_panel(cx: &mut TestAppContext) {
+fn a_finished_answer_offers_no_continue(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
     let script = Arc::new(Script::default());
     script.replies.lock().unwrap().push_back(AgentReply { text: "Two.".into(), ..Default::default() });
@@ -605,16 +586,16 @@ fn no_continue_is_left_in_the_panel(cx: &mut TestAppContext) {
     send(&panel, "Add 2 cards", cx);
     cx.run_until_parked();
     cx.update(|window, cx| window.render_frame(cx));
-    for ix in 0..4usize {
-        assert!(cx.update(|window, _| window.try_find(("agent-continue", ix))).is_none());
-    }
-    // Nor in the code: no button, no state, no prompt.
+    // Continue is a stopped big job's only, under the chat.
+    assert!(cx.update(|window, _| window.try_find("agent-job-continue")).is_none());
+    assert!(cx.update(|window, _| window.try_find("agent-job")).is_none());
+    // The old Continue under an answer is gone: no button, no prompt.
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/agent");
-    let button = ["agent-", "continue"].concat();
+    let button = ["\"agent-", "continue\""].concat();
     let prompt = ["continue", "_request"].concat();
     for file in ["panel/mod.rs", "panel/run.rs", "panel/chats.rs", "panel/text.rs", "prompt.rs", "threads.rs"] {
         let text = std::fs::read_to_string(dir.join(file)).unwrap();
-        assert!(!text.contains(&button) && !text.contains(&prompt) && !text.contains("Continue ▸"), "{file}");
+        assert!(!text.contains(&button) && !text.contains(&prompt), "{file}");
     }
     assert!(!dir.join("panel/more.rs").exists());
 }
