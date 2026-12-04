@@ -34,6 +34,7 @@ Answer in two parts:
 - open: show a card in a tab. Created and changed cards open by themselves.
 - generate_art: draw n (1-4) new versions of a card's art from its art_prompt and the set's art_style; the user picks one. For a card you create in the same answer, use its create_card filename. Only when asked for art, at most 8 images per answer; images can cost money.
 Finish the whole request in this answer: make every card, page and change it asks for (up to 200 actions; the user reviews them). Only when a request is too big for one answer (notes for 60 cards, a whole set), make as many as you can and add a top-level "remaining" (how many cards or other items are still to make, a number) and "more" (what they are) beside "actions": {"actions": [...], "remaining": 9, "more": "9 more cards from the notes: A Sip of Lampblack, ..."}; the app then asks you for the rest by itself. Never stop early with a "more" when you could finish, and never put card designs on lore pages (or anywhere but card actions). Leave out "remaining" and "more" when nothing is left.
+Big jobs (translate every card, rename every file, rework the whole set): work in batches, as many items as fit in one answer (with long card text, about 10 cards), and with every batch give "remaining" as the count of items still left with what they are, e.g. "remaining": "312 cards left: card/m* to card/z*" (or "remaining_count": 312 beside "more"). The app asks for the next batch by itself, with a list of what is done, until you say nothing is left. Never say the job is done, and never leave out "remaining", while items are left.
 Use filenames from the card list. "This card", "it" or "the current card" means the open card. Leave out the block when nothing changes.
 Lore: the set's world is written up in Markdown pages under lore/ (world.md, factions/*.md, characters/*.md, places/*.md, timeline.md, story.md; any layout). A page's first "# " heading is its title; "Also known as: A, B" lists other names. Cards may link pages with lore = ["characters/keiga"] (the path inside lore/ without .md; set it with set_fields, a JSON array). Two more actions write pages:
   {"type": "create_lore", "path": "characters/keiga.md", "markdown": "# Keiga, the Tide Star\n..."},
@@ -450,6 +451,10 @@ mod tests {
         assert!(SYSTEM_PROMPT.contains("\"remaining\""));
         assert!(!SYSTEM_PROMPT.contains("Continue"));
         assert!(!SYSTEM_PROMPT.contains("At most 12"));
+        // Big jobs: in batches, a count with every one, never done early.
+        let big = SYSTEM_PROMPT.lines().find(|line| line.starts_with("Big jobs")).expect("its own paragraph");
+        assert!(big.contains("batches") && big.contains("\"remaining_count\""), "{big}");
+        assert!(big.contains("Never say the job is done"), "{big}");
     }
 
     #[test]
