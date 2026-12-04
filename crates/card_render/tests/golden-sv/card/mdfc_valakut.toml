@@ -1,0 +1,28 @@
+name = "Valakut Awakening"
+layout = "modal_dfc"
+mana_cost = "{2}{R}"
+type_line = "Instant"
+rarity = "rare"
+collector_number = "008"
+art = "../golden/card art/lightning_bolt.png"
+art_prompt = "A forge"
+artist = "Placeholder"
+rules_text = "Put any number of cards from your hand on the bottom of your library, then draw that many cards plus one."
+
+[lang.sv]
+name = "Valakuts uppvaknande"
+rules_text = "Lägg valfritt antal kort från din hand längst ner i din lek, dra sedan lika många kort plus ett."
+
+[[faces]]
+name = "Valakut Stoneforge"
+type_line = "Land"
+art_prompt = "A mountain forge"
+rules_text = """
+This land enters tapped.
+{T}: Add {R}."""
+
+[faces.lang.sv]
+name = "Valakuts stensmedja"
+rules_text = """
+Detta land kommer in vänt.
+{T}: Lägg till {R}."""

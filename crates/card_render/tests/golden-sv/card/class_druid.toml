@@ -1,0 +1,25 @@
+name = "Druid Class"
+mana_cost = "{1}{G}"
+type_line = "Enchantment — Class"
+rarity = "uncommon"
+collector_number = "009"
+art = "../golden/card art/llanowar_elves.png"
+art_prompt = "A druid"
+artist = "Placeholder"
+rules_text = """
+(Gain the next level as a sorcery to add its ability.)
+Landfall — Whenever a land you control enters, you gain 1 life.
+{2}{G}: Level 2
+You may play an additional land on each of your turns.
+{4}{G}: Level 3
+When this Class becomes level 3, target land you control becomes a creature with haste. It's still a land."""
+
+[lang.sv]
+name = "Druidklass"
+rules_text = """
+(Få nästa nivå som en trolldom för att lägga till dess förmåga.)
+<i>Landfall</i> — När ett land du kontrollerar kommer in får du 1 liv.
+{2}{G}: Nivå 2
+Du får spela ytterligare ett land under var och en av dina turer.
+{4}{G}: Nivå 3
+När denna klass blir nivå 3 blir ett land du kontrollerar som är mål en varelse med brådska. Det är fortfarande ett land."""
