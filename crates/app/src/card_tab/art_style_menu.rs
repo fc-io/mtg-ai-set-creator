@@ -14,9 +14,10 @@ use crate::{dropdown, theme};
 
 /// The set's styles for the menus, kept by the workspace from
 /// `art styles/` and the built-ins (`card::art_styles::list`). The menus
-/// offer the set's own and edited styles and the one its default resolves
-/// to, not the built-in examples (nor unchanged copies of them): those are
-/// for starting a new style on the Art Styles tab.
+/// offer the styles with a file in the set's `art styles/` (copies of the
+/// built-ins too) and the one its default resolves to, not a built-in
+/// whose file was removed: those are for starting a new style on the Art
+/// Styles tab.
 #[derive(Clone, Debug, Default)]
 pub struct ArtStyleChoices {
     /// Id and name, in menu order.
@@ -47,9 +48,7 @@ impl ArtStyleChoices {
         };
         let styles = all
             .iter()
-            .filter(|entry| {
-                entry.origin != card::art_styles::Origin::BuiltIn || default_id.as_deref() == Some(entry.id.as_str())
-            })
+            .filter(|entry| entry.path.is_some() || default_id.as_deref() == Some(entry.id.as_str()))
             .map(pair)
             .collect();
         let names = all.iter().map(pair).collect();
@@ -153,21 +152,23 @@ mod tests {
     }
 
     #[test]
-    fn the_menus_offer_the_sets_own_styles_not_the_built_in_examples() {
+    fn the_menus_offer_the_styles_in_the_folder_not_removed_built_ins() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
         std::fs::write(root.join("set.toml"), "name = \"T\"\ncode = \"TST\"\n").unwrap();
-        // Copies of every built-in, as new sets get, and one of our own.
-        card::art_styles::copy_default(root).unwrap();
         let styles = card::folders::art_styles_dir(root);
+        // No files: only the built-in the set's default resolves to.
+        assert_eq!(ids(&ArtStyleChoices::read(root)), [card::art_styles::DEFAULT_ID]);
+        // Copies of every built-in, as new sets get, and one of our own:
+        // all of them, in the folder.
+        card::art_styles::copy_default(root).unwrap();
         std::fs::write(styles.join("sea-ink.toml"), "name = \"Sea Ink\"\nprompt = \"ink\"\n").unwrap();
-        let choices = ArtStyleChoices::read(root);
-        // Ours, and the built-in the set's default resolves to; no examples.
-        assert_eq!(ids(&choices), [card::art_styles::DEFAULT_ID, "sea-ink"]);
-        // An edited built-in is the set's own now.
-        std::fs::write(styles.join("noir.toml"), "name = \"Our Noir\"\nprompt = \"dark\"\n").unwrap();
-        assert!(ids(&ArtStyleChoices::read(root)).contains(&"noir".to_string()));
+        let all = ids(&ArtStyleChoices::read(root));
+        assert!(all.contains(&"noir".to_string()) && all.contains(&"sea-ink".to_string()), "{all:?}");
+        // A built-in's file removed: off the menus.
+        std::fs::remove_file(styles.join("noir.toml")).unwrap();
+        assert!(!ids(&ArtStyleChoices::read(root)).contains(&"noir".to_string()));
         // A built-in a card uses is still named.
-        assert_eq!(ArtStyleChoices::read(root).label("ukiyo-e"), "Ink and wash / ukiyo-e woodblock");
+        assert_eq!(ArtStyleChoices::read(root).label("noir"), card::art_styles::find(root, "noir").unwrap().label());
     }
 }
