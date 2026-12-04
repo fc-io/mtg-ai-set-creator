@@ -8,7 +8,12 @@ name: Release
 # releases never do; script/publish-sample), each app also under a
 # version-less name (mtg-ai-set-creator-windows-x86_64.zip, …) for the
 # README's releases/latest/download links. By hand without a tag it's a
-# dry run: the apps are only workflow artifacts. See docs/production-builds.md.
+# dry run: the apps are only workflow artifacts. The macOS and Windows jobs
+# also pack the app with Velopack (script/pack-velopack): the update feeds,
+# packages and Setup installers go into the release beside the others, for
+# the app's automatic updates, which the app only uses when built with the
+# MTG_UPDATES_ENABLED repository variable set to 1. See
+# docs/production-builds.md.
 on:
   push:
     tags: ['v*']
@@ -29,6 +34,12 @@ env:
   CARGO_TERM_COLOR: always
   # The tag being released, empty on a dry run.
   TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+  # 1 turns on automatic updates in the apps built (crates/app/src/updates):
+  # set once the releases are public and signed (docs/production-builds.md,
+  # "Automatic updates").
+  MTG_UPDATES_ENABLED: ${{ vars.MTG_UPDATES_ENABLED }}
+  # Velopack's packer, the same version as the velopack crate.
+  VPK_VERSION: 1.2.161
 
 jobs:
   check:
@@ -58,6 +69,8 @@ jobs:
       - name: Check the tag matches the version
         if: env.TAG != ''
         run: script/check-version "$TAG"
+      - name: Install vpk
+        run: dotnet tool install -g vpk --version "$VPK_VERSION"
       - name: Write the App Store Connect API key
         if: env.HAS_APPLE_API_KEY_P8 == 'true'
         env:
@@ -70,6 +83,7 @@ jobs:
       - name: Build, sign and bundle
         env:
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_INSTALLER_IDENTITY: ${{ secrets.APPLE_INSTALLER_IDENTITY }}
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
@@ -77,7 +91,7 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: script/bundle-mac --dist
+        run: script/bundle-mac --dist --velopack
       - name: Check whether the .dmg is notarised
         id: notarized
         run: |
@@ -90,6 +104,15 @@ jobs:
         with:
           name: macos-arm64
           path: target/packages/*.dmg
+          if-no-files-found: error
+      # The update feed, the package and the .pkg installer (not the
+      # portable copy: the .dmg is the manual install).
+      - uses: actions/upload-artifact@v7
+        with:
+          name: velopack-macos-arm64
+          path: |
+            target/velopack/*
+            !target/velopack/*-Portable.zip
           if-no-files-found: error
 
   windows:
@@ -109,7 +132,9 @@ jobs:
       - name: Check the tag matches the version
         if: env.TAG != ''
         run: script/check-version "$TAG"
-      # Unsigned. TODO: code signing (docs/production-builds.md).
+      # The zip is unsigned; the Velopack package and Setup.exe are signed
+      # below when the secrets are set (docs/production-builds.md,
+      # "Signing setup (Windows)").
       - run: script/bundle-windows
       # The zip being released: its subcommands, and the app started and
       # running with a window (docs/production-builds.md, "Windows").
@@ -127,6 +152,44 @@ jobs:
         with:
           name: windows-x64
           path: target/packages/*.zip
+          if-no-files-found: error
+      - name: Install vpk
+        run: dotnet tool install -g vpk --version "$VPK_VERSION"
+      - name: Write the signing settings
+        env:
+          AZURE_TRUSTED_SIGNING_ENDPOINT: ${{ secrets.AZURE_TRUSTED_SIGNING_ENDPOINT }}
+          AZURE_TRUSTED_SIGNING_ACCOUNT: ${{ secrets.AZURE_TRUSTED_SIGNING_ACCOUNT }}
+          AZURE_TRUSTED_SIGNING_PROFILE: ${{ secrets.AZURE_TRUSTED_SIGNING_PROFILE }}
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+        run: |
+          if [ -n "$AZURE_TRUSTED_SIGNING_ACCOUNT" ]; then
+            printf '{"Endpoint":"%s","CodeSigningAccountName":"%s","CertificateProfileName":"%s"}\n' \
+              "$AZURE_TRUSTED_SIGNING_ENDPOINT" "$AZURE_TRUSTED_SIGNING_ACCOUNT" "$AZURE_TRUSTED_SIGNING_PROFILE" \
+              > "$RUNNER_TEMP/trusted-signing.json"
+            echo "AZURE_TRUSTED_SIGNING_FILE=$RUNNER_TEMP/trusted-signing.json" >> "$GITHUB_ENV"
+          elif [ -n "$WINDOWS_CERTIFICATE" ]; then
+            printf '%s' "$WINDOWS_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.pfx"
+            echo "WINDOWS_CERTIFICATE_PATH=$RUNNER_TEMP/certificate.pfx" >> "$GITHUB_ENV"
+          fi
+      # Setup.exe (a per-user install with a Start menu entry), the update
+      # feed and package; signed with Azure Artifact Signing (its service
+      # principal in AZURE_*) or the .pfx when set up, else unsigned.
+      - name: Pack with Velopack
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          script/pack-velopack "target/packager/mtg-ai-set-creator-$version-windows-x86_64"
+          rm -f "$RUNNER_TEMP/certificate.pfx"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: velopack-windows-x64
+          path: |
+            target/velopack/*
+            !target/velopack/*-Portable.zip
           if-no-files-found: error
 
   linux:
@@ -203,11 +266,12 @@ jobs:
           else
             signing="The macOS app isn't signed yet: right-click the app ▸ Open (or System Settings ▸ Privacy & Security ▸ Open Anyway)."
           fi
+          setup="Windows also has \`MtgAiSetCreator-win-*-Setup.exe\`, an installer (per user, no admin rights; a Start menu entry, uninstall in Settings ▸ Apps), and macOS \`MtgAiSetCreator-osx-*-Setup.pkg\`. The \`.nupkg\` and \`releases.*.json\` files are the apps' update feed."
           windows="Windows (10 or 11, x64; DirectX 11 or its software renderer, WARP): unzip, double-click \`MTG AI Set Creator.exe\` — that's the app; on \"Windows protected your PC\" click More info ▸ Run anyway (it isn't signed yet). The other file, \`mtg-ai-set-creator-cli.exe\`, is only for running commands from a terminal or scripts ([docs/cli.md](https://github.com/${GH_REPO}/blob/${TAG}/docs/cli.md)); you don't need it, and double-clicking it just flashes a console window."
           cat > notes.md <<EOF
           Downloads: macOS (Apple silicon) \`.dmg\`, Windows (x64) \`.zip\`, Linux (x64) \`.tar.gz\`; checksums in \`SHA256SUMS\`.
 
-          $signing $windows See [docs/production-builds.md](https://github.com/${GH_REPO}/blob/${TAG}/docs/production-builds.md).
+          $signing $windows $setup See [docs/production-builds.md](https://github.com/${GH_REPO}/blob/${TAG}/docs/production-builds.md).
           EOF
           # Without a previous app release GitHub would compare with the
           # newest release of any kind, a sample set; the first says so instead.
@@ -219,4 +283,4 @@ jobs:
           fi
           gh release create "$TAG" --verify-tag --title "MTG AI Set Creator $TAG" \
             --notes-file notes.md "${notes[@]}" "${kind[@]}" \
-            -- *.dmg *.zip *.tar.gz SHA256SUMS
+            -- *.dmg *.zip *.tar.gz *.nupkg *Setup.exe *Setup.pkg releases.*.json assets.*.json RELEASES-* SHA256SUMS

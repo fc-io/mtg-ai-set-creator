@@ -6,6 +6,8 @@
 #   script/bundle-mac                # release build → target/MTG AI Set Creator.app
 #   script/bundle-mac --dist         # dist build (LTO, stripped), and the .app in
 #                                    # target/packages/mtg-ai-set-creator-<version>-macos-arm64.dmg
+#   script/bundle-mac --dist --velopack   # and the Velopack update package and
+#                                    # installer in target/velopack (script/pack-velopack)
 #   open "target/MTG AI Set Creator.app"
 #
 # Without signing variables the bundle is ad hoc signed, as cargo's binaries
@@ -32,7 +34,14 @@ bin="mtg-ai-set-creator"
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 
 profile=release
-if [ "${1:-}" = "--dist" ]; then profile=dist; fi
+velopack=
+for arg in "$@"; do
+  case "$arg" in
+    --dist) profile=dist ;;
+    --velopack) velopack=1 ;;
+    *) echo "usage: script/bundle-mac [--dist] [--velopack]" >&2; exit 2 ;;
+  esac
+done
 
 identity=${APPLE_SIGNING_IDENTITY:-}
 keychain=
@@ -107,6 +116,9 @@ else
   codesign --verify --strict --verbose=2 "$app"
 fi
 echo "$app"
+
+# While the signing keychain is open (cleanup deletes it).
+if [ -n "$velopack" ]; then script/pack-velopack "$app"; fi
 
 [ "$profile" = dist ] || exit 0
 

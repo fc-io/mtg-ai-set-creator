@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# Packs the built app with Velopack's vpk (docs/production-builds.md,
+# "Automatic updates"), after script/bundle-mac or script/bundle-windows:
+# the update feed (releases.<channel>.json, assets.<channel>.json), the full
+# package (.nupkg) and the installer (Windows: …-Setup.exe, a per-user
+# install in %LocalAppData% with a Start menu entry and an uninstaller;
+# macOS: …-Setup.pkg) and a portable copy (…-Portable.zip, not released),
+# into target/velopack/.
+#
+# The channel is the OS and the tag's kind: osx-stable, win-beta (a tag
+# with a "-" is a pre-release, so beta), as crates/app/src/updates expects.
+# No delta packages: each release's feed holds only its own full package.
+#
+# Signing, when the secrets are set (else unsigned):
+#   macOS: APPLE_SIGNING_IDENTITY (the app), APPLE_INSTALLER_IDENTITY (the
+#     .pkg), notarised with APPLE_API_KEY/APPLE_API_ISSUER/APPLE_API_KEY_PATH
+#     or APPLE_ID/APPLE_PASSWORD/APPLE_TEAM_ID. Run it from script/bundle-mac
+#     --velopack, which has the certificate's keychain open.
+#   Windows: AZURE_TRUSTED_SIGNING_FILE (Azure Artifact Signing's metadata
+#     JSON; the Azure login comes from the AZURE_* environment), else
+#     WINDOWS_CERTIFICATE_PATH (a .pfx) and WINDOWS_CERTIFICATE_PASSWORD.
+#
+# For tests: MTG_PACK_ID (default MtgAiSetCreator), MTG_PACK_VERSION (default
+# the tag's, else Cargo's), MTG_PACK_CHANNEL, MTG_PACK_OUT.
+#
+# Usage: script/pack-velopack <app>   (the .app on macOS, the folder on Windows)
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+export PATH="$HOME/.dotnet/tools:$PATH"
+
+dir=${1:?usage: script/pack-velopack <the .app or the app folder>}
+name="MTG AI Set Creator"
+id=${MTG_PACK_ID:-MtgAiSetCreator}
+out=${MTG_PACK_OUT:-target/velopack}
+tag=${TAG:-}
+version=${MTG_PACK_VERSION:-}
+if [ -z "$version" ]; then
+  if [ -n "$tag" ]; then version=${tag#v}; else version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1); fi
+fi
+case "$tag" in *-*) kind=beta ;; *) kind=stable ;; esac
+
+args=(pack --packId "$id" --packVersion "$version" --packDir "$dir" --packTitle "$name"
+  --packAuthors fc-io --outputDir "$out" --delta None --yes)
+case "$(uname -s)" in
+  Darwin)
+    channel=${MTG_PACK_CHANNEL:-osx-$kind}
+    args+=(--mainExe mtg-ai-set-creator --icon resources/icon/AppIcon.icns
+      --bundleId com.fc-io.mtg-ai-set-creator)
+    if [ -n "${APPLE_SIGNING_IDENTITY:-}" ]; then
+      args+=(--signAppIdentity "$APPLE_SIGNING_IDENTITY")
+      if [ -n "${APPLE_INSTALLER_IDENTITY:-}" ]; then
+        args+=(--signInstallIdentity "$APPLE_INSTALLER_IDENTITY")
+      fi
+      # vpk notarises with a notarytool keychain profile.
+      profile=mtg-ai-set-creator-notary
+      if [ -n "${APPLE_API_KEY:-}" ] && [ -n "${APPLE_API_ISSUER:-}" ] && [ -n "${APPLE_API_KEY_PATH:-}" ]; then
+        xcrun notarytool store-credentials "$profile" --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" \
+          --issuer "$APPLE_API_ISSUER" >/dev/null
+        args+=(--notaryProfile "$profile")
+      elif [ -n "${APPLE_ID:-}" ] && [ -n "${APPLE_PASSWORD:-}" ] && [ -n "${APPLE_TEAM_ID:-}" ]; then
+        xcrun notarytool store-credentials "$profile" --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" \
+          --team-id "$APPLE_TEAM_ID" >/dev/null
+        args+=(--notaryProfile "$profile")
+      fi
+    fi
+    ;;
+  MINGW* | MSYS* | CYGWIN*)
+    channel=${MTG_PACK_CHANNEL:-win-$kind}
+    args+=(--mainExe "$name.exe" --icon resources/icon/icon.ico --shortcuts StartMenuRoot)
+    if [ -n "${AZURE_TRUSTED_SIGNING_FILE:-}" ]; then
+      args+=(--azureTrustedSignFile "$(cygpath -w "$AZURE_TRUSTED_SIGNING_FILE")")
+    elif [ -n "${WINDOWS_CERTIFICATE_PATH:-}" ]; then
+      args+=(--signParams "/fd sha256 /td sha256 /tr http://timestamp.digicert.com /f \"$(cygpath -w "$WINDOWS_CERTIFICATE_PATH")\" /p \"${WINDOWS_CERTIFICATE_PASSWORD:-}\"")
+    fi
+    ;;
+  *)
+    echo "error: script/pack-velopack packs macOS and Windows only" >&2
+    exit 1
+    ;;
+esac
+args+=(--channel "$channel")
+
+# target/velopack starts empty; a test feed (MTG_PACK_OUT) collects
+# versions, as a feed folder does.
+if [ -z "${MTG_PACK_OUT:-}" ]; then rm -rf "$out"; fi
+mkdir -p "$out"
+vpk "${args[@]}"
+ls -1 "$out"
