@@ -486,7 +486,9 @@ crates/
 ├── sync/   sharing on GitHub, no GPUI (docs/github.md): git.rs (git with
 │           the token in the environment), setup.rs (history into .git,
 │           cloning), engine.rs (sync by merge, merge-tree in memory,
-│           finishing a merge), merge.rs (TOML 3-way field merge),
+│           finishing a merge), held.rs (files held back while a
+│           conflict waits), unfinished.rs (a git merge or rebase left
+│           half-done by hand), merge.rs (TOML 3-way field merge),
 │           conflict.rs (what to ask, in words), ai.rs (the AI merge
 │           request), github.rs (the API through curl), sample/ (the
 │           downloadable sample set: zip, releases, download, cache;
@@ -534,6 +536,7 @@ crates/
     │   ├── archive_job.rs archiving and restoring in the background, one at a time
     │   ├── github.rs    GitHub commands, the dialog over the window, the Resolve tab
     │   ├── sync_run.rs  when a shared set syncs, taking in the outcome, the cloud
+    │   ├── sync_notice.rs a waiting conflict's banner and words, an unfinished git merge's buttons
     │   ├── print_runs.rs New Print Run…, New Boosters…, Size runs, ⌘⇧R, files kept current
     │   ├── print_page.rs the Print page's tab: ⌘P, printing in the background, Cancel
     │   ├── watch.rs     the file watcher: batching events, taking them in

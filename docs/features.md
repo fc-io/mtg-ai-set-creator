@@ -707,7 +707,8 @@ error shows above the last values that did.
   two people changed the same field, **Resolve changes** says so in words
   and offers Keep Mine / Keep Theirs per field, or ✦ Let AI Merge (a
   preview to accept, edit or reject); images keep mine, theirs or both.
-  The set is a normal Git repository for those who'd rather use their own
+  Only those files wait (yours here, theirs on GitHub) while everything
+  else keeps syncing; the status bar says how long they've waited. The set is a normal Git repository for those who'd rather use their own
   tools ([github.md](github.md)).
 
 ## The sample set

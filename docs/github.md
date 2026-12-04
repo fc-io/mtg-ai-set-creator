@@ -113,7 +113,8 @@ The status bar says how things stand:
 | **✓ Synced 2 min ago** | Up to date with GitHub |
 | **↑ 3 changes** | Your changes not yet uploaded |
 | **↓ 2 incoming** | Others' changes not yet brought in |
-| **⚠ Needs attention** | You and someone else changed the same file: click to choose |
+| **⚠ 1 conflict waiting · 2 days** | You and someone else changed the same file, and how long it has waited: click to choose ([When you both changed the same thing](#when-you-both-changed-the-same-thing)) |
+| **⚠ A git merge in this folder isn't finished** | Someone ran `git merge` or `git pull` (or a rebase: "git rebase") in the set's folder and left it half-done: click for what to do ([Merging with your own tools](#merging-with-your-own-tools)) |
 | **☁ Offline · ↑ 1** | GitHub can't be reached; your edits are kept and go up later |
 | **⚠ Sign in to sync** | GitHub refused the sign-in: sign in again |
 | **👁 Read-only · ask the owner to invite you** | You can pull but not push: your changes stay here until the owner invites you ([Opening a set you can't edit](#opening-a-set-you-cant-edit)) |
@@ -127,8 +128,8 @@ card/serra_angel.toml", so History (`⌘Y`) shows who did what.
 
 Most of the time nothing needs doing: if you changed a card's rules text
 and Anna changed its flavor text, both changes are kept. Only when you
-both changed **the same field** (or the same image) does the app stop and
-open **Resolve changes**:
+both changed **the same field** (or the same image) does the app ask,
+in **Resolve changes**, which opens by itself:
 
 > **Serra Angel**: you changed the rules text and the toughness, Anna
 > changed the rules text, the flavor text and the power
@@ -151,9 +152,21 @@ open **Resolve changes**:
   the changes) or delete it.
 
 Each choice is saved at once. **Finish and Sync** (once every file says
-✓ settled) makes the merge and uploads it. **Resolve Later** closes the
-page: you can keep working, and nothing is uploaded until you finish
-(the status bar keeps saying ⚠ Needs attention; click it to come back).
+✓ settled) saves your choices and uploads them. **Resolve Later** closes
+the page, and only the files in conflict wait:
+
+- **Everything else keeps syncing both ways**: your other edits go up,
+  others' come in, as usual.
+- **Each file in conflict keeps your version here and theirs on
+  GitHub** until you choose. Nobody gets a half-merged file, and your
+  version doesn't overwrite theirs. You can keep editing yours.
+- If they change that file again meanwhile, the page shows their newest
+  version (choices for that file start over). If another file comes into
+  conflict, it joins the same page. If you change yours to match theirs,
+  it settles by itself.
+- The status bar says how long it has waited (**⚠ 1 conflict waiting ·
+  2 days**); click it to come back. A set that opens with a conflict
+  waiting says so in a bar above the status bar, with **Resolve Now**.
 
 ## The sample set
 
@@ -277,7 +290,7 @@ config or a command line. Your own `git` uses your own credentials
      `[[faces]]` element by element when both have as many; other arrays
      whole; the merged file is yours with their fields put in, so
      comments and layout stay); what can't merge by itself waits in
-     `.mtg/sync/merge.json` for the Resolve page.
+     `.mtg/sync/merge.json` for the Resolve page (below).
 4. `git push origin HEAD:main`; if someone pushed meanwhile, fetch, merge
    and push again. A push refused for want of write access ends as
    `Outcome::ReadOnly` (what came in stays in); while the set is known to
@@ -286,36 +299,59 @@ config or a command line. Your own `git` uses your own credentials
 The merge commit is "Merge changes from Anna", with your commit and
 theirs as parents.
 
+**Files waiting for a person** (`sync::held`): the merge doesn't wait for
+them. It goes ahead, and is pushed, with **their** version of each such
+file, so GitHub (and everyone who pulls) keeps theirs, never a
+half-merged file nor yours unsettled. In the folder each keeps **your**
+version, listed in `.mtg/sync/held`, which the history leaves out of
+every commit (`card::history::HELD`), so it can't go up by accident.
+`merge.json` keeps each file's base, mine and theirs blobs for the page;
+each sync refreshes "theirs" from `HEAD` (their newer changes come in as
+for any file) and "mine" from the folder. **Finish and Sync** writes the
+chosen versions into the folder and commits them on top ("Settle changes
+from Anna in card/x.toml"), then syncs. A waiting merge saved by an older
+version of the app (which held everything back) is made again this way
+on the next sync, its choices kept.
+
+Before anything, a sync looks for a `git merge` or `git rebase` left
+half-done by hand (`MERGE_HEAD`, `rebase-merge`, `rebase-apply`;
+`sync::unfinished`): the app's own merges are made in memory and never
+leave one. While there is one it doesn't sync (`Outcome::Unfinished`)
+and the history doesn't commit.
+
 ### Merging with your own tools
 
-On the Resolve page, **Resolve Later**, then in a terminal (**Open in
-Terminal**):
+While a file waits, yours is the file in the folder and theirs is in
+`HEAD` (`git show HEAD:card/x.toml`; **Open in Terminal** on the Resolve
+page). Edit the file to what you want with any tool, then choose **Keep
+Mine** (**Keep All Mine** for a card): it keeps the file as you left it.
 
-```bash
-cd <set>
-git merge origin/main      # conflict markers in the files
-# fix them in your editor or merge tool
-git commit
-```
-
-The app doesn't commit while a merge (or rebase) is under way in the
-repository, and on its next sync sees that their commits are in and drops
-its own merge state. You can also push and pull from a terminal at any
-time; the app takes in what it finds.
+You can also push and pull from a terminal at any time; the app takes in
+what it finds. If a `git merge`, `git pull` or `git rebase` stops
+half-way (a conflict, an editor left open) and isn't finished, the app
+doesn't sync or save versions until it is: the status bar says **⚠ A git
+merge in this folder isn't finished** (or rebase), and its click
+explains, with **I've Finished It** (finish it where it started, e.g.
+`git commit` or `git rebase --continue`, then click: the app looks again
+and syncs) and **Abort That Merge** (after a confirmation, `git merge
+--abort` or `git rebase --abort`: the files go back as they were before
+it began).
 
 ### Where the code is
 
 - `crates/sync` (no GPUI, tested with a local bare repository standing in
   for GitHub): `git.rs` (running git, the auth header), `setup.rs`
   (sharing, cloning, the `.gitignore`), `engine.rs` (syncing, merging,
-  finishing a merge), `merge.rs` (the TOML field merge), `conflict.rs`
+  finishing a merge), `held.rs` (the files held back while they wait),
+  `unfinished.rs` (a merge or rebase left half-done by hand), `merge.rs` (the TOML field merge), `conflict.rs`
   (what to ask, how to say it, "Keep Both" naming), `ai.rs` (the AI merge
   request and its checks), `github.rs` (the API through `curl`: device
   flow, repositories, GraphQL listing, collaborators, invitations).
 - `crates/app/src/github/`: the account, the dialog (sign in, share,
   open, invite), the Resolve page and the AI merge request;
   `workspace/github.rs` and `workspace/sync_run.rs`: the commands, when
-  syncs run, the status bar's cloud.
+  syncs run, the status bar's cloud; `workspace/sync_notice.rs`: the
+  waiting-conflict banner and status words, the unfinished-merge buttons.
 
 ### Testing it with two people on one Mac
 

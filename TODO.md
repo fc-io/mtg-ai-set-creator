@@ -201,7 +201,12 @@ note what's left of it.
 - GitHub sharing and sync: built (`docs/github.md`). Fredrik to register
   the OAuth App under fc-io (Settings ▸ Developer settings ▸ OAuth Apps,
   Device Flow on) and give its client ID, to build in as the default;
-  until then sign in with a pasted token.
+  until then sign in with a pasted token. Conflicts now hold back only
+  their own files (everything else keeps syncing; GitHub keeps theirs
+  until settled), the status bar says how long they've waited, a set
+  opening with one shows a Resolve Now banner, and a git merge or rebase
+  left half-done by hand has its own status and dialog (Abort, I've
+  Finished It). Fredrik to try with two people.
 
 - Print runs and collated boosters: built (`docs/print-runs.md`): print
   runs in `print runs/`, booster files in `boosters/` collated from them
@@ -458,7 +463,11 @@ note what's left of it.
   side; renames on one side and edits on the other show as a delete and
   an add; a set shared with a branch other than `main` is refused; no
   "Unshare" (remove `.git` by hand); Keep Both doesn't add the new
-  version to the card's `printed_art`.
+  version to the card's `printed_art`. While a conflict waits: the
+  Resolve page's "yours" follows edits to the file on the next sync, not
+  at once; when their newer change to a held file comes in, the file
+  shows theirs for a moment before yours is put back; a held file isn't
+  marked in the file tree.
 - An agent diff preview before changes are written.
 - Replace the real sample cards with original ones before distributing.
 - UX rough edges:
