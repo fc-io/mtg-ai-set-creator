@@ -1,12 +1,12 @@
-//! The set's views of its cards: the set page (`set.toml` in the
-//! tree, [`crate::set_overview`]), Cards ([`crate::cards_view`]), the
+//! The set's views of its cards: the set page (Set overview,
+//! [`crate::set_overview`]), Cards ([`crate::cards_view`]), the
 //! Creature and Mana cost overviews ([`crate::compare_view`]) and
 //! Issues ([`crate::issues_view`]), all reading one [`SetCards`] the
-//! workspace keeps for the open set. All but the set page are "virtual"
-//! entries of the file tree, right under `set.toml`: no file on disk
-//! (their paths, `.mtg/cards`, `.mtg/issues`, …, are only names, as the
-//! other pages' are), so never synced, archived or in the history; their
-//! menus only open them. Each opens as one tab, kept in `session.toml`.
+//! workspace keeps for the open set. They are "virtual" entries of the
+//! file tree, right under `set.toml`: no file on disk (their paths,
+//! `.set-overview`, `.mtg/cards`, …, are only names, as the other pages'
+//! are), so never synced, archived or in the history; their menus only
+//! open them. Each opens as one tab, kept in `session.toml`.
 
 use std::path::{Path, PathBuf};
 
@@ -27,6 +27,8 @@ actions!(workspace, [OpenCards, OpenCreatures, OpenManaCosts, OpenIssues]);
 /// A virtual entry of the file tree.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Virtual {
+    /// The set page.
+    Overview,
     Cards,
     Creatures,
     ManaCosts,
@@ -34,10 +36,12 @@ pub(super) enum Virtual {
 }
 
 impl Virtual {
-    pub const ALL: [Virtual; 4] = [Virtual::Cards, Virtual::Creatures, Virtual::ManaCosts, Virtual::Issues];
+    pub const ALL: [Virtual; 5] =
+        [Virtual::Overview, Virtual::Cards, Virtual::Creatures, Virtual::ManaCosts, Virtual::Issues];
 
     pub fn rel(self) -> &'static str {
         match self {
+            Virtual::Overview => crate::set_overview::TAB_FILE,
             Virtual::Cards => cards_view::TAB_FILE,
             Virtual::Creatures => Kind::Creatures.tab_file(),
             Virtual::ManaCosts => Kind::ManaCosts.tab_file(),
@@ -47,6 +51,7 @@ impl Virtual {
 
     pub fn label(self) -> &'static str {
         match self {
+            Virtual::Overview => "Set overview",
             Virtual::Cards => "Cards overview",
             Virtual::Creatures => Kind::Creatures.title(),
             Virtual::ManaCosts => Kind::ManaCosts.title(),
@@ -56,6 +61,8 @@ impl Virtual {
 
     pub fn icon(self) -> &'static str {
         match self {
+            // As `set.toml`'s row had it, when it opened the set page.
+            Virtual::Overview => "⚙",
             Virtual::Cards => "▦",
             Virtual::Creatures => "⚔",
             Virtual::ManaCosts => "◈",
@@ -136,6 +143,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Option<TabItem> {
         Some(match Virtual::of(&self.root(cx), path)? {
+            Virtual::Overview => self.new_overview(window, cx),
             Virtual::Cards => self.new_cards_view(window, cx),
             Virtual::Creatures => self.new_compare_view(Kind::Creatures, window, cx),
             Virtual::ManaCosts => self.new_compare_view(Kind::ManaCosts, window, cx),
@@ -294,7 +302,7 @@ mod tests {
     use super::{ColorMode, Entry, Path, Virtual, cell_filter, with_virtual_rows};
 
     #[test]
-    fn cards_and_issues_sit_right_under_set_toml() {
+    fn the_overviews_sit_right_under_set_toml() {
         let root = Path::new("/set");
         let row = |rel: &str, is_dir| Entry { path: root.join(rel), depth: 0, is_dir };
         let rows = with_virtual_rows(
@@ -309,6 +317,7 @@ mod tests {
                 "card",
                 "goals.toml",
                 "set.toml",
+                ".set-overview",
                 ".mtg/cards",
                 ".mtg/creatures",
                 ".mtg/mana-costs",
@@ -316,12 +325,13 @@ mod tests {
                 "z.md"
             ]
         );
+        assert_eq!(Virtual::of(root, &root.join(".set-overview")), Some(Virtual::Overview));
         assert_eq!(Virtual::of(root, &root.join(".mtg/cards")), Some(Virtual::Cards));
         assert_eq!(Virtual::of(root, &root.join(".mtg/issues")), Some(Virtual::Issues));
         assert_eq!(Virtual::of(root, &root.join("set.toml")), None);
         // No set.toml listed: at the end.
         let rows = with_virtual_rows(root, vec![row("card", true)]);
-        assert_eq!(rows.len(), 5);
+        assert_eq!(rows.len(), 6);
         assert!(rows[1..].iter().all(|e| Virtual::of(root, &e.path).is_some() && !e.is_dir));
     }
 

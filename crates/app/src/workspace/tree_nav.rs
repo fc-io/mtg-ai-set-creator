@@ -109,15 +109,12 @@ impl Workspace {
         (rows, !filtering)
     }
 
-    /// The active tab's row: its file, `set.toml` for the overview, Cards'
-    /// and Issues' own rows; `None` for no tab or one without a row (the
+    /// The active tab's row: its file, the set page's, Cards' and Issues'
+    /// own rows; `None` for no tab or one without a row (the
     /// pages kept under `.mtg/`: Settings, History, Keywords, …).
     pub(super) fn active_tree_path(&self, cx: &App) -> Option<PathBuf> {
         let root = self.root(cx);
-        let path = match self.active_item()? {
-            TabItem::Overview(_) => return Some(root.join(files::SET_FILE)),
-            tab => tab.path(cx),
-        };
+        let path = self.active_item()?.path(cx);
         if super::set_views::Virtual::of(&root, path).is_some() {
             return Some(path.to_path_buf());
         }
@@ -212,11 +209,7 @@ impl Workspace {
             }
             return;
         }
-        if row.path == self.root(cx).join(files::SET_FILE) {
-            self.open_overview(window, cx);
-        } else {
-            self.open_path(row.path, window, cx);
-        }
+        self.open_path(row.path, window, cx);
         if keep_focus {
             self.tree_focus.focus(window, cx);
         }

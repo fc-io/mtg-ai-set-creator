@@ -121,7 +121,7 @@ impl Index {
     /// Reads the project at `root`: its files, its cards and which card
     /// each image in `card art/` belongs to.
     pub fn build(root: &Path) -> Index {
-        let entries = project::entries(root, &|_| true);
+        let entries = super::set_views::with_virtual_rows(root, project::entries(root, &|_| true));
         let cards: Vec<(PathBuf, Card)> = files::card_files(root)
             .into_iter()
             .filter_map(|path| {
@@ -145,7 +145,11 @@ impl Index {
             .filter(|entry| !entry.is_dir)
             .map(|entry| {
                 let path = &entry.path;
-                let name = file_name(path);
+                // Set overview, Cards overview, …: found by their names.
+                let name = match super::set_views::Virtual::of(root, path) {
+                    Some(v) => v.label().to_string(),
+                    None => file_name(path),
+                };
                 let mut text = name.clone();
                 let mut flagged = false;
                 let scope = if files::is_card_file(path) {

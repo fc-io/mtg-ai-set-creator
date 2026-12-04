@@ -80,15 +80,16 @@ fn cards_and_issues_are_tree_rows_with_no_file_whose_tabs_come_back(cx: &mut Tes
     // Right under set.toml, in this order, and no file on disk.
     let rows: Vec<PathBuf> = workspace.read_with(cx, |this, _| this.entries.iter().map(|e| e.path.clone()).collect());
     let at = rows.iter().position(|path| *path == root.join("set.toml")).expect("set.toml's row");
-    assert_eq!(rows[at + 1], root.join(".mtg/cards"));
-    assert_eq!(rows[at + 2], root.join(".mtg/creatures"));
-    assert_eq!(rows[at + 3], root.join(".mtg/mana-costs"));
-    assert_eq!(rows[at + 4], root.join(".mtg/issues"));
+    assert_eq!(rows[at + 1], root.join(".set-overview"));
+    assert_eq!(rows[at + 2], root.join(".mtg/cards"));
+    assert_eq!(rows[at + 3], root.join(".mtg/creatures"));
+    assert_eq!(rows[at + 4], root.join(".mtg/mana-costs"));
+    assert_eq!(rows[at + 5], root.join(".mtg/issues"));
     // Their menus only open them.
     let labels: Vec<&str> = super::virtual_rows::menu_items().iter().map(|(label, _)| *label).collect();
     assert_eq!(labels, ["Open", "Open in New Tab"]);
     // Opened from the tree's rows (as a click does) or the commands.
-    workspace.update_in(cx, |this, window, cx| this.open_path(rows[at + 1].clone(), window, cx));
+    workspace.update_in(cx, |this, window, cx| this.open_path(rows[at + 2].clone(), window, cx));
     workspace.update_in(cx, |this, window, cx| this.open_issues(window, cx));
     cx.update(|window, cx| window.render_frame(cx));
     cx.run_until_parked();
@@ -114,6 +115,45 @@ fn cards_and_issues_are_tree_rows_with_no_file_whose_tabs_come_back(cx: &mut Tes
     assert_eq!(Session::load(&root).panes[0].tabs, [".mtg/cards", ".mtg/issues"]);
     let (again, cx) = open_on(&root, cx);
     assert_eq!(tabs(&again, cx), ["cards", "issues"]);
+}
+
+#[gpui_kit::test]
+fn set_toml_and_set_overview_are_two_rows_with_tabs_of_their_own(cx: &mut TestAppContext) {
+    let dir = set_folder("name = \"Test\"\ncode = \"TST\"\n", &[("alpha", ALPHA)]);
+    let (workspace, cx) = open_on(dir.path(), cx);
+    let root = workspace.read_with(cx, |this, cx| this.root(cx));
+    let (set_toml, overview) = (root.join("set.toml"), root.join(".set-overview"));
+    let rows: Vec<PathBuf> = workspace.read_with(cx, |this, _| this.entries.iter().map(|e| e.path.clone()).collect());
+    let at = rows.iter().position(|path| *path == set_toml).expect("set.toml's row");
+    assert_eq!(rows[at + 1], overview);
+    assert_eq!(Virtual::of(&root, &overview).map(Virtual::label), Some("Set overview"));
+    // The tree's search finds both by "set", and the overviews by theirs.
+    let search = |query: &str| {
+        let query = super::tree_filter::Query::parse(query).unwrap();
+        let index = super::tree_filter::Index::build(&root);
+        index.rows(&query, &Default::default()).0.into_iter().map(|e| e.path).collect::<Vec<_>>()
+    };
+    let found = search("set");
+    assert!(found.contains(&set_toml) && found.contains(&overview), "{found:?}");
+    let found = search("overview");
+    for v in [Virtual::Overview, Virtual::Cards, Virtual::Creatures, Virtual::ManaCosts] {
+        assert!(found.contains(&root.join(v.rel())), "{} not found: {found:?}", v.label());
+    }
+    // set.toml's row (as a click) opens the file;
+    // Set overview's the set page.
+    workspace.update_in(cx, |this, window, cx| this.open_path(set_toml.clone(), window, cx));
+    workspace.update_in(cx, |this, window, cx| this.open_path(overview.clone(), window, cx));
+    cx.update(|window, cx| window.render_frame(cx));
+    cx.run_until_parked();
+    assert_eq!(tabs(&workspace, cx), ["set.toml", "set"]);
+    // The page's selected row is its own; ⌘⇧O shows the same tab.
+    assert_eq!(workspace.read_with(cx, |this, cx| this.active_tree_path(cx)), Some(overview.clone()));
+    workspace.update_in(cx, |this, window, cx| this.open_overview(window, cx));
+    assert_eq!(tabs(&workspace, cx), ["set.toml", "set"]);
+    // Both kept in session.toml, and back when the set opens again.
+    assert_eq!(Session::load(&root).panes[0].tabs, ["set.toml", ".set-overview"]);
+    let (again, cx) = open_on(&root, cx);
+    assert_eq!(tabs(&again, cx), ["set.toml", "set"]);
 }
 
 #[gpui_kit::test]

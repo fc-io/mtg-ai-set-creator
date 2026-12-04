@@ -109,7 +109,7 @@ fn open_in_new_tab_keeps_the_active_tab_and_its_focus(cx: &mut TestAppContext) {
     assert_eq!(focused(cx), before, "the keys stay with the overview");
     assert!(workspace.read_with(cx, |this, _| matches!(this.active_item(), Some(TabItem::Overview(_)))));
     // Saved like any tab.
-    assert_eq!(saved(&workspace, cx), (vec![(strings(&["set.toml", "card/alpha.toml"]), 0)], 0));
+    assert_eq!(saved(&workspace, cx), (vec![(strings(&[".set-overview", "card/alpha.toml"]), 0)], 0));
     // Shown later, it has its card and draws.
     workspace.update_in(cx, |this, window, cx| this.activate(1, window, cx));
     cx.update(|window, cx| window.render_frame(cx));
@@ -206,7 +206,7 @@ fn open_in_new_tab_on_a_card_the_pane_shows_splits_and_keeps_the_pane_active(cx:
     assert_eq!(focused(cx), before);
     assert_eq!(
         saved(&workspace, cx),
-        (vec![(strings(&["set.toml", "card/alpha.toml"]), 0), (strings(&["card/alpha.toml"]), 0)], 0)
+        (vec![(strings(&[".set-overview", "card/alpha.toml"]), 0), (strings(&["card/alpha.toml"]), 0)], 0)
     );
 }
 
@@ -566,7 +566,7 @@ fn showing_a_card_opens_its_folders_and_selects_its_row(cx: &mut TestAppContext)
     std::fs::create_dir_all(deep.parent().unwrap()).unwrap();
     std::fs::write(&deep, "name = \"Deep\"\ntype_line = \"Creature\"\n").unwrap();
     workspace.update_in(cx, |this, _, cx| this.refresh_entries_from(cx));
-    assert_eq!(tree(&workspace, cx).0, Some(root.join("set.toml")), "the overview's row");
+    assert_eq!(tree(&workspace, cx).0, Some(root.join(".set-overview")), "the overview's row");
 
     workspace.update_in(cx, |this, window, cx| this.open_path(deep.clone(), window, cx));
     cx.run_until_parked();
@@ -585,7 +585,7 @@ fn showing_a_card_opens_its_folders_and_selects_its_row(cx: &mut TestAppContext)
 
     // Back to the overview tab, and to the card's: open again.
     workspace.update_in(cx, |this, window, cx| this.activate(0, window, cx));
-    assert_eq!(tree(&workspace, cx).0, Some(root.join("set.toml")));
+    assert_eq!(tree(&workspace, cx).0, Some(root.join(".set-overview")));
     workspace.update_in(cx, |this, window, cx| this.activate(1, window, cx));
     let (selected, expanded) = tree(&workspace, cx);
     assert_eq!(selected, Some(deep));

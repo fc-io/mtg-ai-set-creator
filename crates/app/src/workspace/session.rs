@@ -191,10 +191,7 @@ fn renamed(rel: &str, renames: &[(&str, &str)]) -> String {
 impl Workspace {
     /// A tab's path as `session.toml` names it.
     fn session_name(&self, tab: &TabItem, root: &Path, cx: &App) -> String {
-        let path = match tab {
-            TabItem::Overview(_) => Path::new(files::SET_FILE),
-            tab => tab.path(cx).strip_prefix(root).unwrap_or(tab.path(cx)),
-        };
+        let path = tab.path(cx).strip_prefix(root).unwrap_or(tab.path(cx));
         path.to_string_lossy().replace('\\', "/")
     }
 
@@ -251,7 +248,9 @@ impl Workspace {
     /// A new tab on what `rel` names in `session.toml`, if it is there.
     fn restore_item(&mut self, rel: &str, window: &mut Window, cx: &mut Context<Self>) -> Option<TabItem> {
         let path = self.root(cx).join(rel);
-        Some(if rel == files::SET_FILE {
+        // The set page (an older session's `set.toml` named it; that is
+        // the file's own tab now).
+        Some(if rel == crate::set_overview::TAB_FILE {
             self.new_overview(window, cx)
         } else if rel == crate::cards_view::TAB_FILE {
             self.new_cards_view(window, cx)

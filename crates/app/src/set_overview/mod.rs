@@ -33,7 +33,7 @@ use crate::set_cards::SetCards;
 use crate::theme;
 
 /// The set page's tab path: no file, a name of its own beside `set.toml`.
-const TAB_FILE: &str = ".set-overview";
+pub const TAB_FILE: &str = ".set-overview";
 
 /// What Cards should show when it opens ([`OverviewEvent::OpenCards`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

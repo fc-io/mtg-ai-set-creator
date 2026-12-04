@@ -73,9 +73,6 @@ pub(super) fn new_filter(window: &mut Window, cx: &mut Context<Workspace>) -> (E
     (filter, subscription)
 }
 
-/// The file tree's name for `set.toml`'s row, which opens the set page.
-pub(super) const SET_ROW: &str = "Set overview";
-
 impl Workspace {
     /// Makes a card from the template, with the next collector number, and
     /// opens it in the TOML view.
@@ -334,7 +331,6 @@ impl Workspace {
         let cards_dir = card::folders::cards_dir(&root);
         let lore_dir = card::folders::lore_dir(&root);
         let keywords_dir = card::folders::keywords_dir(&root);
-        // The overview shows as `set.toml` in the tree.
         let active_path = self.active_tree_path(cx);
         let query = self.filter_query(cx);
         let filtering = query.is_some();
@@ -430,9 +426,7 @@ impl Workspace {
                         .child(Input::new(&input).small())
                         .into_any_element(),
                     None => {
-                        // set.toml opens the set page: the row is named for it, as
-                        // Cards overview and Issues are.
-                        let name = if is_set_file { SET_ROW.to_string() } else { file_name(&entry.path) };
+                        let name = file_name(&entry.path);
                         let ranges = query.as_ref().map(|q| tree_filter::highlights(&name, q)).unwrap_or_default();
                         let highlight = HighlightStyle {
                             color: Some(colors.text_accent),
@@ -515,8 +509,6 @@ impl Workspace {
                             this.tree_selected = Some(path.clone());
                             if is_dir {
                                 this.toggle_expanded(path.clone(), cx);
-                            } else if is_set_file {
-                                this.open_overview(window, cx);
                             } else {
                                 this.open_path(path.clone(), window, cx);
                             }

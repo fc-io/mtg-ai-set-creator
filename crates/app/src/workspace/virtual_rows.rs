@@ -1,6 +1,7 @@
-//! Drawing the file tree's virtual rows, Cards and Issues under `set.toml`
-//! ([`super::set_views`]): an icon of their own, Issues' count of errors
-//! (else warnings), no drag and drop, and a menu that only opens them.
+//! Drawing the file tree's virtual rows, Set overview, Cards and Issues
+//! under `set.toml` ([`super::set_views`]): an icon of their own, Issues'
+//! count of errors (else warnings), no drag and drop, and a menu that only
+//! opens them.
 
 use std::path::PathBuf;
 
@@ -33,24 +34,29 @@ impl Workspace {
         let colors = theme::colors(cx);
         let badge = match v {
             Virtual::Issues => self.issue_badge(cx),
-            Virtual::Cards | Virtual::Creatures | Virtual::ManaCosts => None,
+            Virtual::Overview | Virtual::Cards | Virtual::Creatures | Virtual::ManaCosts => None,
         };
-        let tip: SharedString = match v {
+        // Set overview looks as it did as `set.toml`'s row: no tooltip, a
+        // muted icon.
+        let tip: Option<SharedString> = match v {
+            Virtual::Overview => None,
             Virtual::Cards => {
-                format!("Every card, with the filter row ({})", crate::keys::label("secondary-shift-c")).into()
+                Some(format!("Every card, with the filter row ({})", crate::keys::label("secondary-shift-c")).into())
             }
-            Virtual::Creatures => format!(
-                "Creatures' power and toughness against the goal set's ({})",
-                crate::keys::label("alt-secondary-c")
-            )
-            .into(),
+            Virtual::Creatures => Some(
+                format!(
+                    "Creatures' power and toughness against the goal set's ({})",
+                    crate::keys::label("alt-secondary-c")
+                )
+                .into(),
+            ),
             Virtual::ManaCosts => {
-                format!("Mana costs against the goal set's ({})", crate::keys::label("alt-secondary-m")).into()
+                Some(format!("Mana costs against the goal set's ({})", crate::keys::label("alt-secondary-m")).into())
             }
-            Virtual::Issues => {
+            Virtual::Issues => Some(
                 format!("Every lint by kind, and the flagged cards ({})", crate::keys::label("secondary-shift-i"))
-                    .into()
-            }
+                    .into(),
+            ),
         };
         let workspace = cx.entity().downgrade();
         div()
@@ -68,7 +74,7 @@ impl Workspace {
             .when(selected, |el| el.bg(colors.ghost_element_selected).border_l_2().border_color(colors.border_focused))
             .hover(|el| el.bg(colors.ghost_element_hover))
             .cursor_pointer()
-            .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+            .when_some(tip, |el, tip| el.tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx)))
             .when(key_selected, |el| {
                 el.child(div().absolute().top_0().left_0().size_full().border_1().border_color(if tree_focused {
                     colors.border_focused
@@ -83,7 +89,13 @@ impl Workspace {
                     this.open_path(path.clone(), window, cx);
                 }
             }))
-            .child(div().w(px(12.)).flex_none().text_color(colors.text_accent).child(v.icon()))
+            .child(
+                div()
+                    .w(px(12.))
+                    .flex_none()
+                    .text_color(if v == Virtual::Overview { colors.icon_muted } else { colors.text_accent })
+                    .child(v.icon()),
+            )
             .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().child(v.label()))
             .when_some(badge, |el, (n, severity)| {
                 let color = crate::set_overview::severity_color(severity, &colors);
