@@ -30,6 +30,72 @@ pub fn bucket_label(bucket: usize) -> String {
     }
 }
 
+/// A P/T combination's power or toughness value: 0 to 5, 6 for 6 and
+/// up ([`COMBO_TOP`]), [`COMBO_VARIABLE`] for `*`.
+pub const COMBO_TOP: u32 = 6;
+pub const COMBO_VARIABLE: u32 = u32::MAX;
+
+/// A stat folded for the P/T chart: 6 and up in one.
+pub fn combo_value(stat: Option<Stat>) -> Option<u32> {
+    Some(match stat? {
+        Stat::Fixed(n) => n.min(COMBO_TOP),
+        Stat::Variable => COMBO_VARIABLE,
+    })
+}
+
+/// A creature's P/T combination, folded ([`combo_value`]).
+pub fn combo(sample: &Sample) -> Option<(u32, u32)> {
+    Some((combo_value(sample.power)?, combo_value(sample.toughness)?))
+}
+
+/// `"2/2"`, `"6+/3"`, `"*/*"`.
+pub fn combo_label((power, toughness): (u32, u32)) -> String {
+    let side = |v: u32| match v {
+        COMBO_VARIABLE => "*".to_string(),
+        COMBO_TOP => format!("{COMBO_TOP}+"),
+        v => v.to_string(),
+    };
+    format!("{}/{}", side(power), side(toughness))
+}
+
+/// One bar of the P/T chart.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ComboBar {
+    pub combo: (u32, u32),
+    pub count: Pair,
+}
+
+/// The P/T chart's bars: one per combination among the goal's creatures,
+/// none filled in between, plus any only the set has (with a goal of 0),
+/// so its creatures don't vanish. Sorted by power, then toughness; those
+/// with a `*` last, sorted the same way.
+pub fn combos(comparison: &Comparison) -> Vec<ComboBar> {
+    let mut bars: Vec<ComboBar> = Vec::new();
+    let mut add = |sample: &Sample, ours: f32, goal: f32| {
+        let Some(combo) = combo(sample).filter(|_| sample.is_creature()) else { return };
+        let bar = match bars.iter_mut().find(|b| b.combo == combo) {
+            Some(bar) => bar,
+            None => {
+                bars.push(ComboBar { combo, count: Pair::default() });
+                bars.last_mut().unwrap()
+            }
+        };
+        bar.count.ours += ours;
+        bar.count.goal += goal;
+    };
+    for s in comparison.goal.iter().filter(|s| s.weight > 0.) {
+        add(s, 0., comparison.goal_weight(s));
+    }
+    for s in &comparison.ours {
+        add(s, s.weight, 0.);
+    }
+    bars.sort_by_key(|b| {
+        let (p, t) = b.combo;
+        (p == COMBO_VARIABLE || t == COMBO_VARIABLE, p, t)
+    });
+    bars
+}
+
 /// A creature's mana value column: 0 to [`CURVE_MAX`]+.
 pub fn mv_column(sample: &Sample) -> usize {
     (sample.mana_value as usize).min(CURVE_MAX)

@@ -164,3 +164,68 @@ fn a_selection_lists_its_cards() {
     assert_eq!(Selection::Shape(ColorGroup::Red, "R".into()).ours(&cmp), [4]);
     assert_eq!(Selection::Cell(2, 2).label(), "2/2 creatures");
 }
+
+fn creature(id: Option<usize>, p: Stat, t: Stat) -> Sample {
+    Sample {
+        id,
+        rarity: Rarity::Common,
+        group: ColorGroup::Green,
+        types: vec![CardType::Creature],
+        mana_value: 2,
+        cost: "{1}{G}".into(),
+        power: Some(p),
+        toughness: Some(t),
+        weight: 1.,
+    }
+}
+
+fn hand_made(ours: &[(Stat, Stat)], goal: &[(Stat, Stat)]) -> Comparison {
+    Comparison {
+        ours: ours.iter().enumerate().map(|(i, &(p, t))| creature(Some(i), p, t)).collect(),
+        goal: goal.iter().map(|&(p, t)| creature(None, p, t)).collect(),
+        scale: 0.5,
+        size: 60,
+        goal_name: "Test".into(),
+        typical: false,
+        unfiltered: vec![],
+    }
+}
+
+#[test]
+fn pt_combos_fold_six_and_up() {
+    use super::creatures::{COMBO_TOP, COMBO_VARIABLE, combo_label, combo_value};
+    use Stat::{Fixed as F, Variable as V};
+    assert_eq!(combo_value(Some(F(5))), Some(5));
+    assert_eq!(combo_value(Some(F(6))), Some(COMBO_TOP));
+    assert_eq!(combo_value(Some(F(11))), Some(COMBO_TOP));
+    assert_eq!(combo_value(Some(V)), Some(COMBO_VARIABLE));
+    assert_eq!(combo_value(None), None);
+    assert_eq!(combo_label((6, 3)), "6+/3");
+    assert_eq!(combo_label((COMBO_VARIABLE, 3)), "*/3");
+    let cmp = hand_made(&[], &[(F(7), F(7)), (F(6), F(8)), (F(6), F(3))]);
+    let bars = super::creatures::combos(&cmp);
+    let labels: Vec<String> = bars.iter().map(|b| combo_label(b.combo)).collect();
+    assert_eq!(labels, ["6+/3", "6+/6+"]);
+    assert_eq!(bars[1].count.goal, 1.);
+}
+
+#[test]
+fn pt_combos_are_the_goals_plus_ours_sorted() {
+    use super::creatures::{combo_label, combos};
+    use Stat::{Fixed as F, Variable as V};
+    let goal = [(F(2), F(2)), (F(2), F(2)), (V, F(3)), (F(1), F(4)), (V, V), (F(10), F(1)), (F(2), V)];
+    // 3/3 isn't the goal's; 1/1 isn't anyone's and gets no bar.
+    let ours = [(F(3), F(3)), (F(2), F(2)), (V, V)];
+    let cmp = hand_made(&ours, &goal);
+    let bars = combos(&cmp);
+    let labels: Vec<String> = bars.iter().map(|b| combo_label(b.combo)).collect();
+    assert_eq!(labels, ["1/4", "2/2", "3/3", "6+/1", "2/*", "*/3", "*/*"]);
+    let at = |l: &str| bars[labels.iter().position(|x| x == l).unwrap()].count;
+    assert_eq!(at("2/2"), Pair { ours: 1., goal: 1. });
+    assert_eq!(at("3/3"), Pair { ours: 1., goal: 0. });
+    assert_eq!(at("3/3").verdict(0.5), Verdict::Over);
+    assert_eq!(at("*/*"), Pair { ours: 1., goal: 0.5 });
+    let sel = Selection::Combo(bars[2].combo.0, bars[2].combo.1);
+    assert_eq!(sel.ours(&cmp), vec![0]);
+    assert_eq!(sel.label(), "3/3 creatures");
+}
