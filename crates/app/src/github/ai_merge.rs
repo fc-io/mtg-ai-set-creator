@@ -1,4 +1,5 @@
-//! "Let AI merge" on the Resolve page: one request to the agent backend in
+//! "Let AI merge" on the Resolve page (offered only with an AI connected,
+//! `ResolveView::ai_on`): one request to the agent backend in
 //! use (Codex, Claude or the stub, `crate::agent::choose_backend`) with the
 //! file's three versions (`sync::ai::request`), answered with the merged
 //! file, which must parse (as a card, for a card file) before the page

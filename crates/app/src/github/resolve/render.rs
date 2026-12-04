@@ -194,11 +194,9 @@ impl ResolveView {
         let pick = |id: &'static str, label: &'static str, wanted: Resolution, cx: &mut Context<Self>| {
             let chosen = is(wanted.clone());
             choice((id, ix), label, chosen)
-                .on_click(cx.listener(move |this, _, _, cx| this.choose(ix, wanted.clone(), cx)))
+                .on_click(cx.listener(move |this, _, window, cx| this.choose(ix, wanted.clone(), window, cx)))
         };
-        let ai_ok = matches!(file.kind, Kind::Fields | Kind::Text)
-            && file.path.to_lowercase().ends_with(".toml")
-            && !matches!(file.ai, Ai::Running(_));
+        let ai_ok = Self::ai_on(cx) && self.ai_mergeable(ix) && !matches!(file.ai, Ai::Running(_));
         match file.kind {
             Kind::Fields | Kind::Text => row()
                 .child(pick(
@@ -266,7 +264,7 @@ impl ResolveView {
                                     .label("Accept")
                                     .primary()
                                     .xsmall()
-                                    .on_click(cx.listener(move |this, _, _, cx| this.accept_ai(ix, cx))),
+                                    .on_click(cx.listener(move |this, _, window, cx| this.accept_ai(ix, window, cx))),
                             )
                             .child(
                                 Button::new(("resolve-ai-reject", ix))
@@ -277,6 +275,42 @@ impl ResolveView {
                             ),
                     ),
             ),
+        }
+    }
+
+    /// "✦ Let AI Merge All", or its progress with Cancel.
+    fn render_merge_all(&self, cx: &mut Context<Self>) -> Div {
+        let colors = theme::colors(cx);
+        match &self.merge_all {
+            Some(all) => row().child(small(all.label(), colors.text_accent)).child(
+                Button::new("resolve-ai-all-cancel")
+                    .label("Cancel")
+                    .ghost()
+                    .xsmall()
+                    .on_click(cx.listener(|this, _, _, cx| this.cancel_merge_all(cx))),
+            ),
+            None => {
+                let left = self.merge_all_queue().len();
+                row()
+                    .child(
+                        Button::new("resolve-ai-all")
+                            .label("✦ Let AI Merge All")
+                            .outline()
+                            .xsmall()
+                            .disabled(left == 0)
+                            .on_click(cx.listener(|this, _, window, cx| this.merge_all(window, cx))),
+                    )
+                    .child(small(
+                        match left {
+                            0 => "Every card file is settled or has a merge to review.".to_string(),
+                            1 => "Asks the AI to merge the 1 card file left; you review it.".to_string(),
+                            n => {
+                                format!("Asks the AI to merge the {n} card files left, two at a time; you review each.")
+                            }
+                        },
+                        colors.text_muted,
+                    ))
+            }
         }
     }
 
@@ -396,6 +430,7 @@ impl Render for ResolveView {
                         colors.text_muted,
                     ))
                     .when_some(self.error.clone(), |el, error| el.child(small(error, colors.error)))
+                    .when(self.shows_merge_all(cx), |el| el.child(self.render_merge_all(cx)))
                     .child(self.text.region(div().id("resolve-files").flex().flex_col().gap_3().children(files)))
                     .child(
                         div()
