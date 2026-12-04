@@ -25,13 +25,13 @@
 
 mod agent;
 mod ai_prompts;
-mod build_info;
 mod app_icon;
 mod archive_view;
 mod art;
 mod art_cli;
 mod art_progress;
 mod art_styles_view;
+mod build_info;
 mod card_image;
 mod card_tab;
 mod cards_view;
