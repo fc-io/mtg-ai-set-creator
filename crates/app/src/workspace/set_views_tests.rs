@@ -416,7 +416,15 @@ fn issues_one_click_fixes_apply_without_the_agent_in_one_history_commit(cx: &mut
     let log = history(cx);
     assert_eq!(log[0].0, "Fix mana-cost-syntax on Alpha");
     assert!(std::fs::read_to_string(path("alpha")).unwrap().contains("mana_cost = \"{1}{G}\""));
-    assert_eq!(std::fs::read_to_string(path("beta")).unwrap(), beta, "a lint without a fix is left as it is");
+    // Less its collector number: the set may have been numbered meanwhile
+    // (once it is still, a real-time wait a slow machine can reach here).
+    let unnumbered =
+        |text: String| text.lines().filter(|l| !l.starts_with("collector_number")).collect::<Vec<_>>().join("\n");
+    assert_eq!(
+        unnumbered(std::fs::read_to_string(path("beta")).unwrap()),
+        unnumbered(beta.clone()),
+        "a lint without a fix is left as it is"
+    );
     // The lints checked again: etb-wording gone, Beta still listed, now
     // only the agent's.
     let after = kinds(cx);
