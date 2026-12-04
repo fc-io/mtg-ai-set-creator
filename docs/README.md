@@ -69,6 +69,9 @@ Installing and running: the [README](../README.md).
 - [production-builds.md](production-builds.md): the downloadable apps
   (macOS `.dmg`, Windows `.zip`, Linux `.tar.gz`), cutting a release from
   a version tag, opening the unsigned apps, signing TODOs
+- [auto-updates.md](auto-updates.md): automatic updates' status and
+  rollout: what's built, what's left (public releases, signing), turning
+  them on, releasing once they're on
 
 The crates depend one way, `card` ← `card_render` ← `print` ← `app` (and
 `card` ← `sync` ← `app`): the model, the renderer, the PDF writer and the

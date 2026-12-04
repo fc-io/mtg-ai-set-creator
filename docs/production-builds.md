@@ -228,6 +228,8 @@ library, vpk 1.3 directly.
 
 ## Automatic updates
 
+Status, what's left and the rollout checklist: [auto-updates.md](auto-updates.md).
+
 The app updates itself with [Velopack](https://docs.velopack.io): the
 `velopack` crate in the app (`crates/app/src/updates/`) and its `vpk`
 packer in the release (`script/pack-velopack`).
