@@ -83,8 +83,9 @@ note what's left of it.
   opens Cards filtered), curves, archetypes and keywords with a summary
   line; Cards and Issues are virtual rows under `set.toml` in the tree;
   the goals are `goals.toml` (older sets' `[targets]` move there on open),
-  its Preview the goal settings. Left: the set page's name and code
-  aren't edited in place (Edit set.toml). Issues' Fix all (n) and a
+  its Preview the goal settings. `set.toml` has its own row again, with
+  a Preview of its settings edited in place (`docs/features.md`,
+  "set.toml"); Set overview is a virtual row under it. Issues' Fix all (n) and a
   row's Fix apply one-click fixes directly (one history commit); only
   kinds without one go to the agent. Fredrik to try.
 - Keyword files: built (`docs/keywords.md`). One TOML file per keyword

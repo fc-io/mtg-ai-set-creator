@@ -58,7 +58,9 @@ r = [0, 3, 6, 4, 3, 1, 1]         # a colour's own shape instead
 
 `set.toml` keeps the set itself: its name, code, default art style
 (`art_style`, [art-styles.md](art-styles.md#picking-a-style)) and draft
-archetypes:
+archetypes. Its tab's Preview edits all of these in place
+([features.md](features.md#settoml)), keeping the file's comments and
+any settings it doesn't show:
 
 ```toml
 name = "Sample Set"

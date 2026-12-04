@@ -200,8 +200,9 @@ the session restored, a renamed file), the folders its row is in open
 (kept as if opened by hand), the row becomes the keys' selection and
 scrolls into view. It runs as the workspace draws, comparing the tab's
 row with the one it showed last, so it costs nothing until the tab
-changes. The overview's row is `set.toml`, named Set overview (`file_tree::SET_ROW`; searching `set.toml` still finds it); Cards overview and Issues
-have their own; tabs with no row (Settings, History, Keywords, Art
+changes. The set page, Cards overview, the other overviews and Issues have rows
+of their own (virtual, below; the tree's search finds them by their
+labels); tabs with no row (Settings, History, Keywords, Art
 styles, the archive, …) leave the selection as it is. While the tree has
 the keys it waits until they leave it, unless the tab is the row they're
 on (`↵`/`Space`), so it never moves rows under them. A row the Search box
@@ -348,7 +349,7 @@ Three tabs show the set's cards, all reading one `set_cards::SetCards`
 that the workspace keeps for the open set (`workspace/set_views.rs`),
 made when one of them (or the tree's Issues count) first asks for it:
 
-- **The set page** (`set_overview/`, `set.toml` in the tree, `⌘⇧O`): the
+- **The set page** (`set_overview/`, Set overview in the tree, `⌘⇧O`): the
   set's name, code and actions with their progress, a summary linking to
   Cards, Issues and `goals.toml` (`set_overview/summary.rs`), its numbers
   against the set's goals (`docs/set-format.md`): card count, rarities,
@@ -360,7 +361,12 @@ made when one of them (or the tree's Issues count) first asks for it:
   **common curve**, the **archetypes** and the **keywords**. "✦ Fill
   skeleton gaps" asks the agent for up to five cards for the biggest gaps
   (`workspace/fill_gaps.rs`), of the skeleton's card type when one is
-  picked (`card::type_skeleton`). "Edit set.toml" opens the set's TOML,
+  picked (`card::type_skeleton`). "Edit set.toml" opens `set.toml`'s tab, whose
+  Preview is the set's settings (`set_toml_view/`,
+  `card_tab/set_preview.rs`): each field edit is the tab's text with
+  `card::set_edit` applied (only that line, or that `[[archetypes]]`
+  entry; unknown settings and comments stay), autosaved 500 ms after
+  the last keystroke;
   Edit Goals `goals.toml` (`workspace/goals.rs`), whose Preview is the
   goal settings (`goals_view/`, `card_tab/goals_preview.rs`): each change
   is the tab's text with a `card::targets_edit::GoalEdit` applied, saved
@@ -393,10 +399,11 @@ made when one of them (or the tree's Issues count) first asks for it:
   files) with Edit Note… / Clear Flag and ✦ Review flagged, toggled by
   the filter's "n flagged" and never counted as lints.
 
-Cards overview and Issues are virtual rows of the file tree, right under
-`set.toml` (`set_views::with_virtual_rows`, drawn by
-`workspace/virtual_rows.rs`): their paths, `.mtg/cards` and
-`.mtg/issues`, name no file, so nothing is written, synced, archived or
+Set overview, Cards overview, the Creature and Mana cost overviews and
+Issues are virtual rows of the file tree, right under `set.toml`
+(`set_views::with_virtual_rows`, drawn by `workspace/virtual_rows.rs`;
+Set overview drawn as `set.toml`'s row was when it opened the set page):
+their paths, `.set-overview`, `.mtg/cards`, …, name no file, so nothing is written, synced, archived or
 committed for them; `Workspace::new_file_item` opens them, so Open, Open
 in New Tab, the tree's keys and the session (`session.toml` names them by
 those paths) all work as for files, and their menus have only Open and
@@ -556,6 +563,7 @@ crates/
     │                    panels in flowing columns (flow.rs, tested), the
     │                    virtualised grid (grid.rs), the Goals page (goals_page.rs),
     │                    the running actions' strip and buttons (progress.rs)
+    ├── set_toml_view/   set.toml's Preview: its settings edited in place (render.rs)
     ├── set_progress.rs  Fill skeleton gaps' progress, no window (tested)
     ├── print_page/      the Print page: what can print (sources.rs, tested), its
     │                    summary, setup and preview strip

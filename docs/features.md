@@ -61,11 +61,13 @@ every subcommand in [cli.md](cli.md).
   rename and delete for cards; delete (to the archive) for every other file
   but `set.toml`, and rename for art, part and art style files (a style's
   cards follow its new id)
-  ([development.md](development.md#the-file-tree)). `set.toml`'s row is
-  named **Set overview**, as it opens the set page (the file itself is
-  edited from there: Edit set.toml). Under it are rows that are no files: **Cards overview** and
-  **Issues** (with its count of errors, else warnings), each opening its
-  tab; their menus only open them, and nothing of them is written, synced
+  ([development.md](development.md#the-file-tree)). `set.toml`'s row
+  opens the file, on its Preview ([below](#settoml)). Under it are rows
+  that are no files: **Set overview** (the set page), **Cards overview**,
+  **Creature overview**, **Mana cost overview** and **Issues** (with its
+  count of errors, else warnings), each opening its tab; searching finds
+  them by name ("set" finds `set.toml` and Set overview, "overview" the
+  overviews); their menus only open them, and nothing of them is written, synced
   or archived ([development.md](development.md#the-set-page-cards-and-issues)). Every folder can have
   subfolders (`card/red/`, `card art/red/`, `print runs/events/`), read as
   if their files were in the folder; New Folder… (right-click a folder,
@@ -317,13 +319,13 @@ every subcommand in [cli.md](cli.md).
 
 ## Set page (`⌘⇧O`)
 
-**Set overview** (`set.toml`) in the file tree opens the set page (Set ▸ Set Overview);
+**Set overview** in the file tree (right under `set.toml`) opens the set page (Set ▸ Set Overview);
 every card is on Cards, every lint and flag on Issues, and the goals'
 settings on `goals.toml` (below).
 
 - The heading's buttons: **◎ Edit Goals** (opens `goals.toml`), **✦ Fill
   skeleton gaps**, **✦ Art for cards without art** (and Edit set.toml at
-  the right). Booster files and print runs are in the file tree, the
+  the right, which opens [`set.toml`'s tab](#settoml) on its Preview). Booster files and print runs are in the file tree, the
   Print menu and the palette; printing is File ▸ Print….
 - **Progress** for the two long actions: while one runs, its button turns
   into a pulsing dot, its state and Stop (Cancel for the art), and a strip
@@ -390,9 +392,31 @@ settings on `goals.toml` (below).
   Preview says so and keeps the last goals that did
   ([set-format.md](set-format.md#goals-based-on-another-set)).
 
+## `set.toml`
+
+`set.toml`'s row in the file tree (or Edit set.toml on the set page)
+opens the file in a tab with Preview, TOML and History, on its Preview
+(`⌘E` switches to the TOML and back). The Preview shows only what the
+file holds and a person edits, each edited in place: the set's
+**name**, **code** and **description**; the **default art style** (a
+picker over the set's styles, or the built-in default); the **set
+symbol** (drawn in each rarity, with a link that opens its SVG to
+change it, and a field for `set.toml`'s own `symbol` if it has one);
+the collector line's **copyright** and **language**; and the draft
+**archetypes** (pair, name and description; add and remove). Nothing
+computed: the goals are on `goals.toml`'s Preview, the numbers and
+skeleton on the set page. Edits save themselves half a second after
+the last keystroke, into the file with only their lines changed
+(comments and order stay); the Preview follows the file as it changes
+outside. Settings it doesn't show (an older set's `[targets]`, anything
+unknown) stay as they are, counted in a note ("2 more settings in the
+TOML") that links to the TOML view. While the TOML doesn't parse, the
+error shows above the last values that did.
+([set-format.md](set-format.md))
+
 ## Cards overview (`⌘⇧C`)
 
-- **Cards overview** in the file tree (under Set overview), View ▸ Cards Overview or the set
+- **Cards overview** in the file tree (after Set overview), View ▸ Cards Overview or the set
   page's summary: every card in collector-number order, badged with its
   lints, its flag and "⇋" for a back face. The app keeps the numbers in
   order by itself as cards come, go and change: by colour, then name,
@@ -427,7 +451,7 @@ settings on `goals.toml` (below).
 ## Creature and Mana cost overviews (`⌥⌘C`, `⌥⌘M`)
 
 - **Creature overview** and **Mana cost overview** in the file tree
-  (under Set overview, after Cards overview) or View ▸ Creature Overview and
+  (after Cards overview) or View ▸ Creature Overview and
   View ▸ Mana Cost Overview. Each puts the set's cards beside the real
   cards of the set its goals are based on, for example "Compared with
   Zendikar (ZEN), 229 cards". The goal's counts are its real ones, not
