@@ -374,6 +374,13 @@ made when one of them (or the tree's Issues count) first asks for it:
   85% of their size and shares the row's width out among them (up to
   130%), so at any width or zoom a row ends at the pane's edge instead of
   leaving most of a card's width empty.
+- **Creature and Mana cost overviews** (`compare_view/`, `⌥⌘C` and
+  `⌥⌘M`; tabs `.mtg/creatures` and `.mtg/mana-costs`): one `CompareView`
+  per kind, drawing `card::compare` (the set's filtered cards beside the
+  goal preset's `card::reference` cards, scaled to the goals' size).
+  `charts.rs` has the paired bars and share rows, `creatures.rs` and
+  `mana.rs` the pages. The filter row is `cards_view::filter_row::render`
+  on the shared `FilterState`.
 - **Issues** (`issues_view/`, `⌘⇧I`): every lint grouped by id
   (`issues_view::groups`: worst severity first, then the biggest groups),
   the errors / warnings / suggestions filter, when they were checked,

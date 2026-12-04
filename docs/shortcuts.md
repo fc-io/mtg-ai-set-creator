@@ -61,6 +61,8 @@ exports; printing itself is File ▸ Print…), GitHub, Window and Help (these d
 | `⌃R` / `⌥⌘O` | Switch set: the recent sets picker (also the set's name in the title bar) |
 | `⌘⇧O` | Set overview, the set page (also "Set: Overview" in the command palette, or `set.toml` in the tree) |
 | `⌘⇧C` | Cards overview: every card, with the filter row (View ▸ Cards Overview, or Cards overview under `set.toml` in the tree) |
+| `⌥⌘C` | Creature overview: the set's creatures (P/T, the P/T grid, stats by mana value) beside the goal set's (View ▸ Creature Overview, or under `set.toml` in the tree) |
+| `⌥⌘M` | Mana cost overview: the set's mana costs (curve, pips, X, cost shapes) beside the goal set's (View ▸ Mana Cost Overview, or under `set.toml` in the tree) |
 | `⌘⇧I` | Issues: every lint by kind, and the flagged cards (View ▸ Issues, or Issues in the tree) |
 | `⌘Y` | Set history (Set ▸ History…): every commit and its files |
 | `⌘,` | Settings (the app menu's Settings…; [settings.md](settings.md)) |

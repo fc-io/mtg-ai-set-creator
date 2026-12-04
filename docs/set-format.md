@@ -157,6 +157,18 @@ reprints count once), with basic lands counted apart. Time Spiral is its
 (Scryfall's TSB) and are left out. The default is written by hand: a
 play-booster-era set of 261 with a small gold section.
 
+The script also writes each set's cards beside its numbers,
+`crates/card/presets/<code>.cards.csv`: one row per card counted in
+its size, with only numbers and no names. Each row has the rarity, colour
+group, the main types it counts as, mana value, the front face's mana
+cost, and a creature's power and toughness (`*` for anything but a plain
+number). The Creature and Mana cost overviews compare against these
+([features.md](features.md#creature-and-mana-cost-overviews-c-m)). The
+default has no cards of its own, so it compares with a **typical set**:
+the seven real sets' cards together, each set weighted as one seventh, so
+they add up to an average set of about 272 cards. Like any goal set, it
+is scaled to the goals' size.
+
 A card with two or more colours is multicolour, hybrid included (Ravnica's
 64 are 52 gold and 12 hybrid). Colourless means no colour and not a land,
 so Mirrodin's artifact creatures are colourless by colour and both
