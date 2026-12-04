@@ -4,14 +4,14 @@
 
 use std::rc::Rc;
 
-use card::compare::creatures::{BUCKETS, CreatureStats, GRID, bucket_label};
+use card::compare::creatures::{BUCKETS, CreatureStats, GRID, bucket_label, combo_label, combos};
 use card::compare::{Comparison, Pair, Selection};
 use card::stats::CURVE_MAX;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::CompareView;
-use super::charts::{self, OnBar, average, count, count_color, note, paired_bars, panel, percent, row};
+use super::charts::{self, OnBar, average, count, count_color, note, paired_bars, panel, percent, row, wrapped_bars};
 use crate::theme;
 use crate::zoom::pt;
 
@@ -57,6 +57,7 @@ impl CompareView {
                 cx,
             ))
             .children(self.render_selection(|s| matches!(s, Selection::Toughness(_)), cx));
+        let combos = self.render_combos(comparison, cx);
         let grid = self.render_grid(&stats, cx);
         let by_mv = self.render_by_mana_value(&stats, cx);
         div()
@@ -67,6 +68,7 @@ impl CompareView {
             })
             .child(row().child(summary))
             .child(row().child(power).child(toughness))
+            .child(row().child(combos))
             .child(row().child(grid).child(by_mv))
     }
 
@@ -126,6 +128,34 @@ impl CompareView {
                     sum_tint,
                 )),
         )
+    }
+
+    /// A bar pair per P/T combination the goal has (6 and up folded into
+    /// 6+), plus any only the set has; `*` ones last.
+    fn render_combos(&self, comparison: &Comparison, cx: &mut Context<Self>) -> Div {
+        let colors = theme::colors(cx);
+        let bars = combos(comparison);
+        let labels: Vec<String> = bars.iter().map(|b| combo_label(b.combo)).collect();
+        let pairs: Vec<Pair> = bars.iter().map(|b| b.count).collect();
+        let current = match &self.selection {
+            Some(Selection::Combo(p, t)) => Some((*p, *t)),
+            _ => None,
+        };
+        let keys: Vec<(u32, u32)> = bars.iter().map(|b| b.combo).collect();
+        let selected = {
+            let keys = keys.clone();
+            move |ix: usize| current == Some(keys[ix])
+        };
+        let on_click: OnBar = Rc::new(move |this, ix, cx| {
+            let (p, t) = keys[ix];
+            this.select(Selection::Combo(p, t), cx)
+        });
+        panel("P/T", 300., &colors)
+            .child(wrapped_bars("creature-pt", &labels, &pairs, 38., selected, on_click, cx))
+            .when(pairs.iter().any(|p| p.goal == 0.), |el| {
+                el.child(note("A combination the goal doesn't have shows with a goal of 0.", &colors))
+            })
+            .children(self.render_selection(|s| matches!(s, Selection::Combo(..)), cx))
     }
 
     /// Power down, toughness across: each cell the set's count over the

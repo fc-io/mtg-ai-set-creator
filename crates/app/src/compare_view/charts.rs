@@ -97,44 +97,79 @@ pub(super) fn paired_bars(
     on_click: OnBar,
     cx: &mut Context<CompareView>,
 ) -> Div {
-    let colors = theme::colors(cx);
     let tallest = pairs.iter().map(|p| p.ours.max(p.goal)).fold(0., f32::max).max(1.);
-    let columns = pairs.iter().enumerate().map(|(ix, &pair)| {
-        let bar = |n: f32, color: Hsla| {
-            div().w(pt(11.)).h(relative(n / tallest)).when(n > 0., |el| el.min_h(pt(2.))).rounded_t(pt(2.)).bg(color)
-        };
-        let on_click = on_click.clone();
-        div()
-            .id((id, ix))
-            .flex()
-            .flex_col()
-            .items_center()
-            .gap_0p5()
-            .flex_1()
-            .min_w(pt(30.))
-            .py_0p5()
-            .rounded(pt(4.))
-            .cursor_pointer()
-            .border_1()
-            .border_color(if selected(ix) { colors.text_accent } else { colors.border_variant.opacity(0.) })
-            .hover(|el| el.bg(colors.ghost_element_hover))
-            .on_click(cx.listener(move |this, _, _, cx| on_click(this, ix, cx)))
-            .text_size(theme::TEXT_UI_SM_SIZE)
-            .child(div().text_color(colors.text).child(count(pair.ours)))
-            .child(
-                div()
-                    .h(pt(84.))
-                    .flex()
-                    .flex_row()
-                    .items_end()
-                    .gap(pt(2.))
-                    .child(bar(pair.ours, count_color(pair).opacity(0.8)))
-                    .child(bar(pair.goal, goal_color(&colors))),
-            )
-            .child(div().text_color(colors.text_muted).child(labels[ix].clone()))
-            .child(div().text_color(colors.text_placeholder).child(count(pair.goal)))
-    });
-    div().flex().flex_row().gap_0p5().children(columns)
+    let columns: Vec<_> = (0..pairs.len())
+        .map(|ix| bar_column((id, ix), &labels[ix], pairs[ix], tallest, selected(ix), on_click.clone(), cx))
+        .collect();
+    div().flex().flex_row().gap_0p5().children(columns.into_iter().map(|c| c.flex_1().min_w(pt(30.))))
+}
+
+/// [`paired_bars`] for many columns: each `width` wide, wrapping onto
+/// more lines rather than squeezing the labels.
+pub(super) fn wrapped_bars(
+    id: &'static str,
+    labels: &[String],
+    pairs: &[Pair],
+    width: f32,
+    selected: impl Fn(usize) -> bool,
+    on_click: OnBar,
+    cx: &mut Context<CompareView>,
+) -> Div {
+    let tallest = pairs.iter().map(|p| p.ours.max(p.goal)).fold(0., f32::max).max(1.);
+    let columns: Vec<_> = (0..pairs.len())
+        .map(|ix| bar_column((id, ix), &labels[ix], pairs[ix], tallest, selected(ix), on_click.clone(), cx))
+        .collect();
+    div()
+        .flex()
+        .flex_row()
+        .flex_wrap()
+        .gap_0p5()
+        .gap_y_2()
+        .children(columns.into_iter().map(|c| c.w(pt(width)).flex_none()))
+}
+
+/// One column of [`paired_bars`], `tallest` its bars' full height.
+fn bar_column(
+    id: (&'static str, usize),
+    label: &str,
+    pair: Pair,
+    tallest: f32,
+    selected: bool,
+    on_click: OnBar,
+    cx: &mut Context<CompareView>,
+) -> Stateful<Div> {
+    let colors = theme::colors(cx);
+    let bar = |n: f32, color: Hsla| {
+        div().w(pt(11.)).h(relative(n / tallest)).when(n > 0., |el| el.min_h(pt(2.))).rounded_t(pt(2.)).bg(color)
+    };
+    let ix = id.1;
+    div()
+        .id(id)
+        .flex()
+        .flex_col()
+        .items_center()
+        .gap_0p5()
+        .py_0p5()
+        .rounded(pt(4.))
+        .cursor_pointer()
+        .border_1()
+        .border_color(if selected { colors.text_accent } else { colors.border_variant.opacity(0.) })
+        .hover(|el| el.bg(colors.ghost_element_hover))
+        .on_click(cx.listener(move |this, _, _, cx| on_click(this, ix, cx)))
+        .text_size(theme::TEXT_UI_SM_SIZE)
+        .child(div().text_color(colors.text).child(count(pair.ours)))
+        .child(
+            div()
+                .h(pt(84.))
+                .flex()
+                .flex_row()
+                .items_end()
+                .gap(pt(2.))
+                .child(bar(pair.ours, count_color(pair).opacity(0.8)))
+                .child(bar(pair.goal, goal_color(&colors))),
+        )
+        .child(div().text_color(colors.text_muted).whitespace_nowrap().child(label.to_string()))
+        .child(div().text_color(colors.text_placeholder).child(count(pair.goal)))
 }
 
 /// A row of shares: the label, the set's bar over the goal's (each its
