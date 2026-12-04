@@ -35,8 +35,13 @@ fn the_github_menu_lists_sync_and_the_set_folder(cx: &mut TestAppContext) {
     assert_eq!(copied.as_deref(), Some(root.to_string_lossy().as_ref()));
     assert_eq!(workspace.read_with(cx, |this, _| this.menu_bar.open), None);
 
+    // A click a moment later, not the press that closed it: a press on a
+    // title within 300 ms of its menu closing is ignored (that press
+    // closed it), so a fast run would click into that window.
+    workspace.update(cx, |this, _| this.menu_bar.closed = None);
     cx.update(|window, cx| window.click("menu-bar-GitHub", cx));
     cx.run_until_parked();
+    assert_eq!(workspace.read_with(cx, |this, _| this.menu_bar.open), Some(Open::Menu(MenuBar::GitHub)));
     // Hovering another title while one is open opens it instead (over a
     // drawn frame: the hover hits what was drawn last).
     cx.update(|window, cx| window.render_frame(cx));
@@ -50,4 +55,40 @@ fn the_github_menu_lists_sync_and_the_set_folder(cx: &mut TestAppContext) {
     cx.update(|window, cx| window.press("escape", cx));
     cx.run_until_parked();
     assert_eq!(workspace.read_with(cx, |this, _| this.menu_bar.open), None);
+}
+
+/// The press that closes a menu by its title doesn't open it again: a
+/// press on that title within 300 ms of it closing is ignored, a later one
+/// opens it, and another title opens at once. Timestamps are set, so it
+/// doesn't depend on how fast the test runs.
+#[gpui_kit::test]
+fn a_title_pressed_just_after_its_menu_closed_stays_closed(cx: &mut TestAppContext) {
+    use std::time::{Duration, Instant};
+    let (workspace, cx, _dir) = workspace(&["Bitterblossom"], cx);
+    cx.update(|_, cx| super::bind_keys(cx));
+    workspace.update(cx, |this, cx| {
+        this.sync.remote = Some("https://github.com/fc-io/my-set.git".into());
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let github = Open::Menu(MenuBar::GitHub);
+    let open = |cx: &mut gpui_kit::VisualTestContext| workspace.read_with(cx, |this, _| this.menu_bar.open);
+
+    // Closed just now: the press is the one that closed it.
+    workspace.update(cx, |this, _| this.menu_bar.closed = Some((github, Instant::now())));
+    cx.update(|window, cx| window.click("menu-bar-GitHub", cx));
+    cx.run_until_parked();
+    assert_eq!(open(cx), None);
+    // Another title isn't held back.
+    cx.update(|window, cx| window.click("menu-bar-File", cx));
+    cx.run_until_parked();
+    assert_eq!(open(cx), Some(Open::Menu(MenuBar::File)));
+    cx.update(|window, cx| window.press("escape", cx));
+    cx.run_until_parked();
+    // Closed a second ago: a new press opens it.
+    let earlier = Instant::now().checked_sub(Duration::from_secs(1)).expect("a second ago");
+    workspace.update(cx, |this, _| this.menu_bar.closed = Some((github, earlier)));
+    cx.update(|window, cx| window.click("menu-bar-GitHub", cx));
+    cx.run_until_parked();
+    assert_eq!(open(cx), Some(github));
 }

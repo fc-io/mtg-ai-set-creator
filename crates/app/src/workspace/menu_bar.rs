@@ -57,8 +57,9 @@ pub(super) struct MenuBarState {
     /// Alt is down: the titles underline their letter.
     alt_held: bool,
     /// The dropdown a press closed, so the same press on its title doesn't
-    /// open it again.
-    closed: Option<(Open, Instant)>,
+    /// open it again (within 300 ms; the tests set it to stand for a
+    /// later click).
+    pub(super) closed: Option<(Open, Instant)>,
 }
 
 impl MenuBarState {
