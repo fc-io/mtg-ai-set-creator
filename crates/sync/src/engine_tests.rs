@@ -32,6 +32,16 @@ impl Person {
     }
 }
 
+fn conflicts(count: usize, pulled: &[&str], pushed: bool) -> Outcome {
+    Outcome::Conflicts { count, pulled: pulled.iter().map(|file| file.to_string()).collect(), pushed }
+}
+
+/// `file` on GitHub (the bare repository's `main`), empty if it has none.
+fn on_remote(person: &Person, file: &str) -> String {
+    let remote = person.repo.config("remote.origin.url").unwrap();
+    person.repo.git(&[&format!("--git-dir={remote}"), "show", &format!("main:{file}")]).unwrap_or_default()
+}
+
 /// Fredrik's set, shared to a bare repository, and Anna's clone of it.
 fn two_people(dir: &Path) -> (Person, Person) {
     let remote = dir.join("remote.git");
@@ -82,7 +92,10 @@ fn sharing_keeps_the_history_and_ignores_the_app_folder() {
     assert!(tracked.contains(".gitignore") && tracked.contains("card/serra_angel.toml"));
     assert!(!tracked.contains(".mtg/"));
     assert_eq!(fredrik.repo.config("user.name").as_deref(), Some("Fredrik"));
-    assert_eq!(status(&fredrik.repo), Status { outgoing: 0, incoming: 0, conflicts: 0, shared: true });
+    assert_eq!(
+        status(&fredrik.repo),
+        Status { outgoing: 0, incoming: 0, conflicts: 0, shared: true, ..Default::default() }
+    );
 }
 
 #[test]
@@ -129,13 +142,13 @@ fn a_field_both_changed_waits_for_a_person() {
     anna.sync();
     let mine = ANGEL.replace("vigilance", "lifelink");
     fredrik.write("card/serra_angel.toml", &mine);
-    assert_eq!(fredrik.sync(), Outcome::Conflicts(1));
-    // Nothing on disk changed, nothing was pushed, and syncing again waits.
+    assert_eq!(fredrik.sync(), conflicts(1, &[], true));
+    // Mine stays here, out of commits; the merge pushed keeps hers.
     assert_eq!(fredrik.read("card/serra_angel.toml"), mine);
     assert_eq!(status(&fredrik.repo).conflicts, 1);
-    assert_eq!(fredrik.sync(), Outcome::Conflicts(1));
-    let remote_head = anna.repo.git(&["ls-remote", "origin", "main"]).unwrap();
-    assert!(remote_head.starts_with(&anna.repo.rev("HEAD").unwrap()), "Fredrik pushed nothing");
+    assert_eq!(status(&fredrik.repo).outgoing, 0);
+    assert_eq!(fredrik.sync(), conflicts(1, &[], false));
+    assert!(on_remote(&fredrik, "card/serra_angel.toml").contains("first strike"));
 
     let mut state = MergeState::load(&fredrik.root).unwrap();
     let file = &state.files[0];
@@ -151,6 +164,7 @@ fn a_field_both_changed_waits_for_a_person() {
     state.files[0].fields.insert("rules_text".into(), crate::merge::Side::Theirs);
     assert!(matches!(finish(&fredrik.repo, &fredrik.history, &state).unwrap(), Integrated::Updated(_)));
     assert_eq!(MergeState::load(&fredrik.root), None);
+    assert!(card::history::held(&fredrik.root).is_empty());
     let card = fredrik.read("card/serra_angel.toml");
     assert!(card.contains("first strike") && card.contains("Light."), "{card}");
     assert!(fredrik.root.join("card/new.toml").is_file());
@@ -171,7 +185,7 @@ fn images_can_keep_both() {
     anna.write("card art/serra_angel.png", png(2));
     anna.sync();
     fredrik.write("card art/serra_angel.png", png(3));
-    assert_eq!(fredrik.sync(), Outcome::Conflicts(1));
+    assert_eq!(fredrik.sync(), conflicts(1, &[], true));
     let mut state = MergeState::load(&fredrik.root).unwrap();
     assert_eq!(state.files[0].kind, Kind::Binary);
     state.files[0].resolution = Some(Resolution::KeepBoth);
@@ -187,7 +201,10 @@ fn deleted_on_one_side_and_edited_on_the_other() {
     std::fs::remove_file(anna.root.join("card/serra_angel.toml")).unwrap();
     anna.sync();
     fredrik.write("card/serra_angel.toml", ANGEL.replace("Wings.", "Light."));
-    assert_eq!(fredrik.sync(), Outcome::Conflicts(1));
+    assert_eq!(fredrik.sync(), conflicts(1, &[], true));
+    // Deleted on GitHub still; here it's kept, uncommitted.
+    assert!(!on_remote(&fredrik, "card/serra_angel.toml").contains("Light."));
+    assert!(fredrik.read("card/serra_angel.toml").contains("Light."));
     let mut state = MergeState::load(&fredrik.root).unwrap();
     assert_eq!(state.files[0].kind, Kind::DeletedByThem);
     state.files[0].resolution = Some(Resolution::Restore);
@@ -359,16 +376,128 @@ fn shares_a_copy_of_a_set_inside_another_repository() {
 }
 
 #[test]
-fn a_merge_finished_by_hand_clears_the_conflicts() {
+fn an_older_waiting_merge_merged_by_hand_clears() {
     let dir = tempfile::tempdir().unwrap();
     let (fredrik, anna) = two_people(dir.path());
     anna.write("card/serra_angel.toml", ANGEL.replace("vigilance", "first strike"));
     anna.sync();
     fredrik.write("card/serra_angel.toml", ANGEL.replace("vigilance", "lifelink"));
-    assert_eq!(fredrik.sync(), Outcome::Conflicts(1));
-    // A power user merges in a terminal, keeping theirs.
+    commit_local(&fredrik.history.lock().unwrap()).unwrap();
+    fredrik.repo.git(&["fetch", "-q", "origin", "+refs/heads/main:refs/remotes/origin/main"]).unwrap();
+    // A merge an older version saved (it waited whole), then merged in a
+    // terminal, keeping theirs.
+    let theirs = fredrik.repo.rev("refs/remotes/origin/main").unwrap();
+    let ours = fredrik.repo.rev("HEAD").unwrap();
+    MergeState { ours, theirs, files: vec![], ..Default::default() }.save(&fredrik.root).unwrap();
     fredrik.repo.git(&["merge", "-q", "-X", "theirs", "-m", "Merge by hand", "refs/remotes/origin/main"]).unwrap();
     assert!(matches!(fredrik.sync(), Outcome::Synced { pushed: true, .. }));
     assert_eq!(MergeState::load(&fredrik.root), None);
     assert!(fredrik.read("card/serra_angel.toml").contains("first strike"));
+}
+
+#[test]
+fn other_files_keep_flowing_while_a_conflict_waits() {
+    let dir = tempfile::tempdir().unwrap();
+    let (fredrik, anna) = two_people(dir.path());
+    let card = "card/serra_angel.toml";
+    anna.write(card, ANGEL.replace("vigilance", "first strike"));
+    anna.sync();
+    let mine = ANGEL.replace("vigilance", "lifelink");
+    fredrik.write(card, &mine);
+    fredrik.write("card/mine.toml", "name = \"Mine\"\n");
+    assert_eq!(fredrik.sync(), conflicts(1, &[], true));
+    let theirs_before = MergeState::load(&fredrik.root).unwrap().files[0].theirs.clone();
+
+    // Unrelated edits go both ways; neither side's version of the card is
+    // clobbered.
+    assert!(matches!(anna.sync(), Outcome::Synced { .. }));
+    assert!(anna.read("card/mine.toml").contains("Mine"));
+    assert!(anna.read(card).contains("first strike"), "Anna keeps hers");
+    anna.write("card/hers.toml", "name = \"Hers\"\n");
+    // A third change to the card while it waits.
+    anna.write(card, ANGEL.replace("vigilance", "first strike").replace("Wings.", "Light."));
+    anna.sync();
+    fredrik.write("card/later.toml", "name = \"Later\"\n");
+    assert_eq!(fredrik.sync(), conflicts(1, &["card/hers.toml"], true));
+    assert_eq!(fredrik.read(card), mine, "mine stays here");
+    assert!(on_remote(&fredrik, card).contains("Light."));
+    assert!(!on_remote(&fredrik, card).contains("lifelink"), "GitHub never gets mine unsettled");
+    anna.sync();
+    assert!(anna.read("card/later.toml").contains("Later"));
+
+    // The Resolve page's "theirs" is her newest.
+    let mut state = MergeState::load(&fredrik.root).unwrap();
+    let file = &state.files[0];
+    assert_ne!(file.theirs, theirs_before);
+    assert!(text_of(&fredrik.repo, file.theirs.as_ref()).unwrap().contains("Light."));
+    assert_eq!(file.who, "Anna");
+
+    // Settled: both sides end up with the same card.
+    state.files[0].fields.insert("rules_text".into(), crate::merge::Side::Mine);
+    finish(&fredrik.repo, &fredrik.history, &state).unwrap();
+    assert!(matches!(fredrik.sync(), Outcome::Synced { pushed: true, .. }));
+    anna.sync();
+    let settled = fredrik.read(card);
+    assert!(settled.contains("lifelink") && settled.contains("Light."), "{settled}");
+    assert_eq!(anna.read(card), settled);
+    assert_eq!(status(&fredrik.repo).outgoing, 0);
+}
+
+#[test]
+fn a_second_conflict_joins_the_waiting_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let (fredrik, anna) = two_people(dir.path());
+    anna.write("card/serra_angel.toml", ANGEL.replace("vigilance", "first strike"));
+    anna.sync();
+    fredrik.write("card/serra_angel.toml", ANGEL.replace("vigilance", "lifelink"));
+    assert_eq!(fredrik.sync(), conflicts(1, &[], true));
+    anna.sync();
+    anna.write("notes.md", "Hers\n");
+    anna.sync();
+    fredrik.write("notes.md", "Mine\n");
+    assert_eq!(fredrik.sync(), conflicts(2, &[], true));
+    assert_eq!(fredrik.read("notes.md"), "Mine\n");
+    assert_eq!(on_remote(&fredrik, "notes.md"), "Hers\n");
+    let held = card::history::held(&fredrik.root);
+    assert_eq!(held, ["card/serra_angel.toml", "notes.md"]);
+    // Choosing mine here matches what she has: it settles by itself.
+    fredrik.write("card/serra_angel.toml", ANGEL.replace("vigilance", "first strike"));
+    assert_eq!(fredrik.sync(), conflicts(1, &["card/serra_angel.toml"], false));
+}
+
+#[test]
+fn a_merge_left_half_done_by_hand_waits_and_aborts() {
+    let dir = tempfile::tempdir().unwrap();
+    let (fredrik, anna) = two_people(dir.path());
+    anna.write("card/serra_angel.toml", ANGEL.replace("vigilance", "first strike"));
+    anna.sync();
+    fredrik.write("card/serra_angel.toml", ANGEL.replace("vigilance", "lifelink"));
+    commit_local(&fredrik.history.lock().unwrap()).unwrap();
+    fredrik.repo.git(&["fetch", "-q", "origin", "+refs/heads/main:refs/remotes/origin/main"]).unwrap();
+    // `git merge` in a terminal stops on the conflict.
+    assert!(fredrik.repo.git(&["merge", "-q", "refs/remotes/origin/main"]).is_err());
+    assert_eq!(crate::unfinished::detect(&fredrik.repo), Some(HandOp::Merge));
+    assert_eq!(fredrik.sync(), Outcome::Unfinished(HandOp::Merge));
+    assert_eq!(status(&fredrik.repo).unfinished, Some(HandOp::Merge));
+    crate::unfinished::abort(&fredrik.repo, &fredrik.history).unwrap();
+    assert_eq!(crate::unfinished::detect(&fredrik.repo), None);
+    assert!(fredrik.read("card/serra_angel.toml").contains("lifelink"), "back as before");
+    assert_eq!(fredrik.sync(), conflicts(1, &[], true));
+}
+
+#[test]
+fn a_rebase_left_half_done_by_hand_waits_and_aborts() {
+    let dir = tempfile::tempdir().unwrap();
+    let (fredrik, anna) = two_people(dir.path());
+    anna.write("card/serra_angel.toml", ANGEL.replace("vigilance", "first strike"));
+    anna.sync();
+    fredrik.write("card/serra_angel.toml", ANGEL.replace("vigilance", "lifelink"));
+    commit_local(&fredrik.history.lock().unwrap()).unwrap();
+    fredrik.repo.git(&["fetch", "-q", "origin", "+refs/heads/main:refs/remotes/origin/main"]).unwrap();
+    assert!(fredrik.repo.git(&["rebase", "-q", "refs/remotes/origin/main"]).is_err());
+    assert_eq!(crate::unfinished::detect(&fredrik.repo), Some(HandOp::Rebase));
+    assert_eq!(fredrik.sync(), Outcome::Unfinished(HandOp::Rebase));
+    crate::unfinished::abort(&fredrik.repo, &fredrik.history).unwrap();
+    assert_eq!(crate::unfinished::detect(&fredrik.repo), None);
+    assert!(fredrik.read("card/serra_angel.toml").contains("lifelink"));
 }

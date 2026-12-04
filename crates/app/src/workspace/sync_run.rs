@@ -201,19 +201,27 @@ impl Workspace {
                     self.check_access(cx);
                 }
             }
-            // New conflicts (not the ones left for later) open the page.
-            Outcome::Conflicts(count) if self.sync.status.conflicts == 0 => {
-                self.notice = Some(
-                    format!(
-                        "{count} file{} changed on both sides: choose what to keep (the ⚠ in the status bar)",
-                        if count == 1 { "" } else { "s" }
-                    )
-                    .into(),
-                );
+            // Everything else synced. New conflicts (not only the ones left
+            // for later) open the page.
+            Outcome::Conflicts { count, pulled, pushed } => {
+                if pushed {
+                    self.sync.read_only = None;
+                }
+                self.took_in(&pulled, cx);
+                if count > self.sync.status.conflicts {
+                    self.notice = Some(
+                        format!(
+                            "{count} file{} changed on both sides: kept as yours here until you choose (the ⚠ in \
+                             the status bar); everything else synced",
+                            if count == 1 { "" } else { "s" }
+                        )
+                        .into(),
+                    );
+                    self.sync.pending_resolve = true;
+                }
                 self.reload_resolve(cx);
-                self.sync.pending_resolve = true;
             }
-            Outcome::Conflicts(_) => self.reload_resolve(cx),
+            Outcome::Unfinished(_) => {}
             Outcome::Offline(_) => self.sync.problem = Some(Problem::Offline),
             Outcome::Refused(err) => self.sync.problem = Some(Problem::SignIn(err)),
             Outcome::Failed(err) => self.sync.problem = Some(Problem::Failed(err)),

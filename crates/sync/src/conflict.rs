@@ -88,14 +88,25 @@ impl FileConflict {
     }
 }
 
-/// The conflicts of one merge, and what it merges.
+/// The files waiting for a person, and what they merge. While they wait
+/// the sync goes on around them ([`crate::engine`]): `HEAD` and GitHub
+/// hold their version of each, the files here keep mine (held back from
+/// commits, [`card::history::HELD`]) until [`crate::engine::finish`].
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct MergeState {
-    /// My commit and theirs.
+    /// My commit and theirs, when the first conflict came up.
     pub ours: String,
     pub theirs: String,
     /// The merge's tree as git left it (conflicted files to be replaced).
     pub tree: String,
+    /// The merge went ahead with their version of these files (`false`: a
+    /// merge saved by an older version, which waited whole).
+    #[serde(default)]
+    pub held: bool,
+    /// When the first of these files came up, in seconds since the Unix
+    /// epoch (0: unknown).
+    #[serde(default)]
+    pub since: u64,
     /// Who made their changes, for the descriptions ("Anna").
     pub their_name: String,
     pub files: Vec<FileConflict>,
@@ -121,14 +132,24 @@ impl MergeState {
         let tmp = path.with_extension("json.partial");
         std::fs::write(&tmp, serde_json::to_string_pretty(self)?)?;
         std::fs::rename(tmp, path)?;
+        let held: String = self.files.iter().filter(|_| self.held).map(|file| format!("{}\n", file.path)).collect();
+        std::fs::write(root.join(card::history::HELD), held)?;
         Ok(())
     }
 
     pub fn clear(root: &Path) -> anyhow::Result<()> {
-        match std::fs::remove_file(Self::path(root)) {
-            Err(err) if err.kind() != std::io::ErrorKind::NotFound => Err(err.into()),
-            _ => Ok(()),
+        for path in [Self::path(root), root.join(card::history::HELD)] {
+            match std::fs::remove_file(path) {
+                Err(err) if err.kind() != std::io::ErrorKind::NotFound => return Err(err.into()),
+                _ => {}
+            }
         }
+        Ok(())
+    }
+
+    /// How long the oldest file has waited, in seconds (0: unknown).
+    pub fn waited(&self, now: u64) -> u64 {
+        if self.since == 0 { 0 } else { now.saturating_sub(self.since) }
     }
 
     pub fn file_mut(&mut self, path: &str) -> Option<&mut FileConflict> {

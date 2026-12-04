@@ -5,9 +5,15 @@
 //! merge made in memory with `git merge-tree`, so the files on disk only
 //! change once the merge is whole. Files both sides changed merge field by
 //! field when they can ([`crate::conflict::classify`]); the rest wait in a
-//! [`MergeState`] for a person ([`finish`]), and nothing is pushed until
-//! then. The set stays usable meanwhile: edits keep being committed
-//! locally.
+//! [`MergeState`] for a person ([`finish`]).
+//!
+//! A conflict holds back only its own files ([`crate::held`]): the merge
+//! goes ahead and is pushed with *their* version of each conflicted file,
+//! so GitHub never gets a half-merged file nor loses theirs, while the
+//! file here keeps mine, out of commits, until settled. Everything else
+//! keeps syncing both ways meanwhile; newer changes of theirs to a held
+//! file refresh its "theirs", new conflicts join the same state. Settling
+//! is a commit of its own on top, with the chosen versions.
 //!
 //! The history (`card::history::History`) commits to the same repository
 //! from other threads; everything that changes the index, `HEAD` or the
@@ -22,7 +28,9 @@ use card::history::History;
 
 use crate::conflict::{Classified, FileConflict, Kind, MergeState, Resolution, classify, keep_both_path};
 use crate::git::{self, Auth, Repo};
+use crate::held;
 use crate::merge::FieldMerge;
+use crate::unfinished::{self, HandOp};
 
 /// The branch a set syncs (`main`).
 pub const BRANCH: &str = "main";
@@ -37,6 +45,10 @@ pub struct Status {
     pub incoming: usize,
     /// Files waiting in an unsettled merge.
     pub conflicts: usize,
+    /// Since when (seconds since the Unix epoch; 0: unknown).
+    pub conflicts_since: u64,
+    /// A merge or rebase started by hand and not finished.
+    pub unfinished: Option<HandOp>,
     /// Whether there is a remote at all.
     pub shared: bool,
 }
@@ -50,8 +62,16 @@ pub enum Outcome {
         pulled: Vec<String>,
         pushed: bool,
     },
-    /// Files to settle ([`MergeState`]); nothing was pushed.
-    Conflicts(usize),
+    /// Synced as [`Outcome::Synced`], with `count` files waiting to be
+    /// settled ([`MergeState`]), held back meanwhile.
+    Conflicts {
+        count: usize,
+        pulled: Vec<String>,
+        pushed: bool,
+    },
+    /// A merge or rebase started by hand in the set's folder isn't
+    /// finished: nothing synced ([`crate::unfinished`]).
+    Unfinished(HandOp),
     /// No network: try again later.
     Offline(String),
     /// GitHub refused the token or the repository.
@@ -69,9 +89,8 @@ pub enum Outcome {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Integrated {
     Nothing,
-    /// The files that changed here.
+    /// The files that changed here (held files aside: they keep mine).
     Updated(Vec<String>),
-    Conflicts(usize),
 }
 
 fn lock(history: &Mutex<History>) -> anyhow::Result<std::sync::MutexGuard<'_, History>> {
@@ -90,7 +109,10 @@ pub fn commit_local(history: &History) -> anyhow::Result<()> {
 /// The status, from the last fetch (no network).
 pub fn status(repo: &Repo) -> Status {
     let shared = repo.config("remote.origin.url").is_some();
-    let conflicts = MergeState::load(&repo.root).map(|state| state.files.len()).unwrap_or(0);
+    let state = MergeState::load(&repo.root);
+    let conflicts = state.as_ref().map_or(0, |state| state.files.len());
+    let conflicts_since = state.as_ref().map_or(0, |state| state.since);
+    let held = card::history::held(&repo.root);
     let uncommitted = repo
         .git(&["status", "--porcelain", "-z", "--untracked-files=all"])
         .map(|out| {
@@ -98,6 +120,7 @@ pub fn status(repo: &Repo) -> Status {
                 .filter(|entry| !entry.is_empty())
                 .filter(|entry| entry.len() > 3 && !entry.starts_with('R'))
                 .map(|entry| entry[3..].to_string())
+                .filter(|file| !held.contains(file))
                 .collect::<Vec<_>>()
         })
         .unwrap_or_default();
@@ -121,7 +144,14 @@ pub fn status(repo: &Repo) -> Status {
             outgoing.push(file);
         }
     }
-    Status { outgoing: outgoing.len(), incoming, conflicts, shared }
+    Status {
+        outgoing: outgoing.len(),
+        incoming,
+        conflicts,
+        conflicts_since,
+        unfinished: unfinished::detect(repo),
+        shared,
+    }
 }
 
 /// Fetches `main`; `Ok(false)` when the repository has no `main` yet
@@ -163,6 +193,9 @@ fn sync_inner(repo: &Repo, history: &Mutex<History>, auth: Option<&Auth>, push: 
     if repo.config("remote.origin.url").is_none() {
         bail!("this set isn't shared yet");
     }
+    if let Some(op) = unfinished::detect(repo) {
+        return Ok(Outcome::Unfinished(op));
+    }
     {
         let guard = lock(history)?;
         // The README's generated part follows the set's name and remote.
@@ -174,27 +207,18 @@ fn sync_inner(repo: &Repo, history: &Mutex<History>, auth: Option<&Auth>, push: 
     let mut pulled = Vec::new();
     for _attempt in 0..3 {
         let has_remote = fetch(repo, auth)?;
-        if let Some(state) = MergeState::load(&repo.root) {
-            // Merged by hand meanwhile (`git merge` in a terminal): done.
-            if repo.rev("HEAD").is_some_and(|head| repo.is_ancestor(&state.theirs, &head)) {
-                MergeState::clear(&repo.root)?;
-            } else {
-                return Ok(Outcome::Conflicts(state.files.len()));
-            }
+        if let Some(op) = unfinished::detect(repo) {
+            return Ok(Outcome::Unfinished(op));
         }
-        if repo.git_dir().join("MERGE_HEAD").exists() {
-            bail!("a merge started in another tool isn't finished: finish it there (git commit) or abort it");
+        if has_remote
+            && let Some(theirs) = repo.rev(REMOTE_REF)
+            && let Integrated::Updated(files) = integrate(repo, history, &theirs)?
+        {
+            pulled.extend(files);
         }
-        if has_remote && let Some(theirs) = repo.rev(REMOTE_REF) {
-            match integrate(repo, history, &theirs)? {
-                Integrated::Nothing => {}
-                Integrated::Updated(files) => pulled.extend(files),
-                Integrated::Conflicts(count) => return Ok(Outcome::Conflicts(count)),
-            }
-        }
-        let Some(head) = repo.rev("HEAD") else { return Ok(Outcome::Synced { pulled, pushed: false }) };
+        let Some(head) = repo.rev("HEAD") else { return Ok(synced(repo, pulled, false)) };
         if repo.rev(REMOTE_REF).as_deref() == Some(head.as_str()) {
-            return Ok(Outcome::Synced { pulled, pushed: false });
+            return Ok(synced(repo, pulled, false));
         }
         if !push {
             return Ok(Outcome::ReadOnly { pulled });
@@ -203,7 +227,7 @@ fn sync_inner(repo: &Repo, history: &Mutex<History>, auth: Option<&Auth>, push: 
         match pushed {
             Ok(_) => {
                 repo.git(&["update-ref", REMOTE_REF, &head])?;
-                return Ok(Outcome::Synced { pulled, pushed: true });
+                return Ok(synced(repo, pulled, true));
             }
             // Someone pushed since the fetch: fetch and merge again.
             Err(err) if is_forbidden(&err.to_string()) => return Ok(Outcome::ReadOnly { pulled }),
@@ -212,6 +236,15 @@ fn sync_inner(repo: &Repo, history: &Mutex<History>, auth: Option<&Auth>, push: 
         }
     }
     bail!("others kept pushing while this synced; try again")
+}
+
+/// A sync that went through: [`Outcome::Synced`], or
+/// [`Outcome::Conflicts`] while files wait.
+fn synced(repo: &Repo, pulled: Vec<String>, pushed: bool) -> Outcome {
+    match MergeState::load(&repo.root).map_or(0, |state| state.files.len()) {
+        0 => Outcome::Synced { pulled, pushed },
+        count => Outcome::Conflicts { count, pulled, pushed },
+    }
 }
 
 /// A push GitHub refused for want of write access: its own words, or a
@@ -227,10 +260,22 @@ fn is_rejected(message: &str) -> bool {
     ["rejected", "fetch first", "non-fast-forward"].iter().any(|needle| message.contains(needle))
 }
 
-/// Brings commit `theirs` into `HEAD`: nothing, a fast-forward, a merge
-/// made in memory, or conflicts saved for a person.
+/// Brings commit `theirs` into `HEAD`: nothing, a fast-forward or a merge
+/// made in memory; files both changed that need a person join the
+/// [`MergeState`] and are held back ([`crate::held`]).
 pub fn integrate(repo: &Repo, history: &Mutex<History>, theirs: &str) -> anyhow::Result<Integrated> {
     let guard = lock(history)?;
+    let mut state = MergeState::load(&repo.root);
+    // A merge saved by an older version waited whole: merged by hand
+    // meanwhile (`git merge` in a terminal), it's done; else it's made
+    // again below, its choices kept.
+    let mut older = None;
+    if let Some(old) = state.take_if(|state| !state.held) {
+        if !repo.rev("HEAD").is_some_and(|head| repo.is_ancestor(&old.theirs, &head)) {
+            older = Some(old);
+        }
+        MergeState::clear(&repo.root)?;
+    }
     commit_local(&guard)?;
     let Some(head) = repo.rev("HEAD") else {
         // Nothing here yet: take theirs.
@@ -238,28 +283,67 @@ pub fn integrate(repo: &Repo, history: &Mutex<History>, theirs: &str) -> anyhow:
         repo.git(&["reset", "-q", "--hard", theirs])?;
         return Ok(Integrated::Updated(names_in(repo, theirs)?));
     };
-    if repo.is_ancestor(theirs, &head) {
-        return Ok(Integrated::Nothing);
+    let (target, new_files) = if repo.is_ancestor(theirs, &head) {
+        (None, Vec::new())
+    } else if repo.is_ancestor(&head, theirs) {
+        (Some(theirs.to_string()), Vec::new())
+    } else {
+        let (merge, files) = merge(repo, &head, theirs)?;
+        (Some(merge), files)
+    };
+    let mut state = state.unwrap_or_else(|| MergeState {
+        ours: head.clone(),
+        theirs: theirs.to_string(),
+        their_name: their_name(repo, &head, theirs, None),
+        held: true,
+        since: now(),
+        ..Default::default()
+    });
+    for mut file in new_files {
+        if state.files.iter().any(|held| held.path == file.path) {
+            continue;
+        }
+        let same = |old: &&FileConflict| (&old.path, &old.mine, &old.theirs) == (&file.path, &file.mine, &file.theirs);
+        if let Some(old) = older.as_ref().and_then(|older| older.files.iter().find(same)) {
+            (file.fields, file.resolution) = (old.fields.clone(), old.resolution.clone());
+        }
+        state.files.push(file);
     }
-    if repo.is_ancestor(&head, theirs) {
-        return fast_forward(repo, &head, theirs).map(Integrated::Updated);
+    let paths: Vec<String> = state.files.iter().map(|file| file.path.clone()).collect();
+    let saved = held::read(&repo.root, &paths);
+    let mut changed = match &target {
+        Some(target) => held::move_to(repo, &head, target, &saved)?,
+        None => Vec::new(),
+    };
+    changed.retain(|path| !saved.contains_key(path));
+    changed.extend(held::refresh(repo, &mut state, &saved)?);
+    if state.files.is_empty() {
+        MergeState::clear(&repo.root)?;
+    } else {
+        if target.is_some() {
+            state.theirs = theirs.to_string();
+        }
+        state.save(&repo.root)?;
     }
-    let unrelated = repo.run(&["merge-base", &head, theirs])?.stdout.is_empty();
+    Ok(if changed.is_empty() && target.is_none() { Integrated::Nothing } else { Integrated::Updated(changed) })
+}
+
+/// Merges `theirs` into `head` in memory: the merge commit, with their
+/// version of each file a person has to settle, and those files.
+fn merge(repo: &Repo, head: &str, theirs: &str) -> anyhow::Result<(String, Vec<FileConflict>)> {
+    let unrelated = repo.run(&["merge-base", head, theirs])?.stdout.is_empty();
     let mut args = vec!["merge-tree", "--write-tree", "-z", "--no-messages"];
     if unrelated {
         args.push("--allow-unrelated-histories");
     }
-    args.extend([head.as_str(), theirs]);
+    args.extend([head, theirs]);
     let output = repo.run(&args)?;
     let out = String::from_utf8_lossy(&output.stdout).into_owned();
     let mut fields = out.split('\0');
     let tree = fields.next().unwrap_or_default().trim().to_string();
-    let them = their_name(repo, &head, theirs, None);
+    let message = format!("Merge changes from {}", their_name(repo, head, theirs, None));
     match output.status.code() {
-        Some(0) => {
-            let merge = commit_tree(repo, &tree, &[&head, theirs], &format!("Merge changes from {them}"))?;
-            fast_forward(repo, &head, &merge).map(Integrated::Updated)
-        }
+        Some(0) => Ok((commit_tree(repo, &tree, &[head, theirs], &message)?, Vec::new())),
         Some(1) => {
             // `<mode> <oid> <stage>\t<path>` for each conflicted file.
             let mut stages: BTreeMap<String, [Option<String>; 3]> = BTreeMap::new();
@@ -282,37 +366,34 @@ pub fn integrate(repo: &Repo, history: &Mutex<History>, theirs: &str) -> anyhow:
                 match classify(&path, b.as_deref(), m.as_deref(), t.as_deref()) {
                     Classified::Auto(Some(merged)) => index.put(&path, &repo.write_blob(&merged)?)?,
                     Classified::Auto(None) => index.remove(&path)?,
-                    Classified::Ask(kind) => files.push(FileConflict {
-                        who: their_name(repo, &head, theirs, Some(&path)),
-                        path,
-                        base,
-                        mine,
-                        theirs: theirs_blob,
-                        kind,
-                        fields: Default::default(),
-                        resolution: None,
-                    }),
+                    Classified::Ask(kind) => {
+                        // Theirs goes ahead; mine waits here.
+                        match &theirs_blob {
+                            Some(oid) => index.put(&path, oid)?,
+                            None => index.remove(&path)?,
+                        }
+                        files.push(FileConflict {
+                            who: their_name(repo, head, theirs, Some(&path)),
+                            path,
+                            base,
+                            mine,
+                            theirs: theirs_blob,
+                            kind,
+                            fields: Default::default(),
+                            resolution: None,
+                        });
+                    }
                 }
             }
             let tree = index.write()?;
-            if files.is_empty() {
-                let merge = commit_tree(repo, &tree, &[&head, theirs], &format!("Merge changes from {them}"))?;
-                return fast_forward(repo, &head, &merge).map(Integrated::Updated);
-            }
-            let count = files.len();
-            MergeState { ours: head, theirs: theirs.to_string(), tree, their_name: them, files }.save(&repo.root)?;
-            Ok(Integrated::Conflicts(count))
+            Ok((commit_tree(repo, &tree, &[head, theirs], &message)?, files))
         }
         _ => bail!("git merge-tree failed: {}", String::from_utf8_lossy(&output.stderr).trim()),
     }
 }
 
-/// Moves `HEAD` and the files from `head` to its descendant `to`; the
-/// files that changed.
-fn fast_forward(repo: &Repo, head: &str, to: &str) -> anyhow::Result<Vec<String>> {
-    let changed = repo.git(&["diff", "--name-only", "-z", "--no-renames", head, to])?;
-    repo.git(&["merge", "--ff-only", "--quiet", to])?;
-    Ok(changed.split('\0').filter(|name| !name.is_empty()).map(String::from).collect())
+fn now() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |since| since.as_secs())
 }
 
 fn names_in(repo: &Repo, rev: &str) -> anyhow::Result<Vec<String>> {
@@ -393,20 +474,24 @@ pub fn field_merge(repo: &Repo, file: &FileConflict) -> Option<FieldMerge> {
     FieldMerge::new(base.as_deref(), &text_of(repo, file.mine.as_ref())?, &text_of(repo, file.theirs.as_ref())?).ok()
 }
 
-/// Ends a merge whose files are all settled: its commit (mine and theirs
-/// as parents), brought into `HEAD` as any of their commits is (`HEAD`
-/// may have moved on since: edits made meanwhile merge in, and may
-/// conflict again). The merge state is cleared.
+/// Settles the waiting files with the choices made: the chosen versions
+/// here, committed on top of `HEAD` (which holds theirs) and no longer
+/// held back; the merge state is cleared. The files written.
 pub fn finish(repo: &Repo, history: &Mutex<History>, state: &MergeState) -> anyhow::Result<Integrated> {
-    let index = TempIndex::new(repo, &state.tree)?;
-    let mut paths = names_in(repo, &state.tree)?;
+    let mut state = state.clone();
+    if !state.held {
+        // Saved by an older version: merge it as this one does first.
+        state.save(&repo.root)?;
+        integrate(repo, history, &state.theirs.clone())?;
+        let Some(again) = MergeState::load(&repo.root) else { return Ok(Integrated::Nothing) };
+        state = again;
+    }
+    let guard = lock(history)?;
+    let mut existing = names_in(repo, "HEAD")?;
+    let mut written = Vec::new();
     for file in &state.files {
-        let blob = |oid: &Option<String>| -> anyhow::Result<()> {
-            match oid {
-                Some(oid) => index.put(&file.path, oid),
-                None => index.remove(&file.path),
-            }
-        };
+        let bytes = |oid: &Option<String>| oid.as_ref().map(|oid| repo.blob(oid)).transpose();
+        let put = |path: &str, bytes: Option<Vec<u8>>| held::write(&repo.root, path, bytes.as_deref());
         let resolution = match &file.resolution {
             Some(resolution) => resolution.clone(),
             None if file.kind == Kind::Fields => {
@@ -420,30 +505,28 @@ pub fn finish(repo: &Repo, history: &Mutex<History>, state: &MergeState) -> anyh
             }
             None => bail!("{} isn't settled yet", file.path),
         };
+        // Mine is the file here as it is (edits since included).
+        written.push(file.path.clone());
         match resolution {
-            Resolution::Mine => blob(&file.mine)?,
-            Resolution::Theirs => blob(&file.theirs)?,
-            Resolution::Restore => blob(if file.mine.is_some() { &file.mine } else { &file.theirs })?,
-            Resolution::Delete => index.remove(&file.path)?,
-            Resolution::Merged(text) => index.put(&file.path, &repo.write_blob(text.as_bytes())?)?,
+            Resolution::Mine => {}
+            Resolution::Restore if file.mine.is_some() => {}
+            Resolution::Theirs | Resolution::Restore => put(&file.path, bytes(&file.theirs)?)?,
+            Resolution::Delete => put(&file.path, None)?,
+            Resolution::Merged(text) => put(&file.path, Some(text.into_bytes()))?,
             Resolution::KeepBoth => {
-                blob(&file.mine)?;
-                if let Some(theirs) = &file.theirs {
-                    let mut existing = paths.clone();
-                    existing.extend(names_in(repo, &state.ours).unwrap_or_default());
+                if file.theirs.is_some() {
                     let other = keep_both_path(&file.path, &existing);
-                    index.put(&other, theirs)?;
-                    paths.push(other);
+                    put(&other, bytes(&file.theirs)?)?;
+                    written.push(other.clone());
+                    existing.push(other);
                 }
             }
         }
     }
-    let tree = index.write()?;
-    drop(index);
-    let message = format!("Merge changes from {}", state.their_name);
-    let merge = commit_tree(repo, &tree, &[&state.ours, &state.theirs], &message)?;
     MergeState::clear(&repo.root)?;
-    integrate(repo, history, &merge)
+    let paths: Vec<String> = state.files.iter().map(|file| file.path.clone()).collect();
+    guard.commit(&card::history::describe(&format!("Settle changes from {} in", state.their_name), &paths))?;
+    Ok(Integrated::Updated(written))
 }
 
 #[cfg(test)]

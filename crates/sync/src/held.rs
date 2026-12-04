@@ -1,0 +1,98 @@
+//! The files held back while their conflict waits ([`MergeState`]): the
+//! sync merges everything else and goes ahead with their version of these
+//! in `HEAD` (so GitHub keeps theirs, never a half-merged file), while the
+//! files here keep mine, out of commits (`card::history::HELD`), until a
+//! person settles them ([`crate::engine::finish`]).
+
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use crate::conflict::{Classified, MergeState, classify};
+use crate::git::Repo;
+
+/// Each held file's bytes here (`None`: no such file).
+pub(crate) type Saved = BTreeMap<String, Option<Vec<u8>>>;
+
+/// The bytes of `paths` in the set's folder.
+pub(crate) fn read(root: &Path, paths: &[String]) -> Saved {
+    paths.iter().map(|path| (path.clone(), std::fs::read(root.join(path)).ok())).collect()
+}
+
+/// Writes `bytes` to `path` in the set's folder (`None`: removes it).
+pub(crate) fn write(root: &Path, path: &str, bytes: Option<&[u8]>) -> anyhow::Result<()> {
+    let file = root.join(path);
+    match bytes {
+        Some(bytes) => {
+            if std::fs::read(&file).ok().as_deref() != Some(bytes) {
+                if let Some(dir) = file.parent() {
+                    std::fs::create_dir_all(dir)?;
+                }
+                std::fs::write(&file, bytes)?;
+            }
+        }
+        None => match std::fs::remove_file(&file) {
+            Err(err) if err.kind() != std::io::ErrorKind::NotFound => return Err(err.into()),
+            _ => {}
+        },
+    }
+    Ok(())
+}
+
+/// Moves `HEAD` and the files from `head` to its descendant `to`, keeping
+/// the held files as they are here (`saved`); the files that changed.
+pub(crate) fn move_to(repo: &Repo, head: &str, to: &str, saved: &Saved) -> anyhow::Result<Vec<String>> {
+    let out = repo.git(&["diff", "--name-only", "-z", "--no-renames", head, to])?;
+    let changed: Vec<String> = out.split('\0').filter(|name| !name.is_empty()).map(String::from).collect();
+    let touched: Vec<&String> = changed.iter().filter(|path| saved.contains_key(*path)).collect();
+    // A held file `to` changes: its committed version first, so the
+    // fast-forward doesn't see a local change in the way.
+    for path in &touched {
+        let committed = repo.blob_at(head, path).map(|oid| repo.blob(&oid)).transpose()?;
+        write(&repo.root, path, committed.as_deref())?;
+    }
+    let moved = repo.git(&["merge", "--ff-only", "--quiet", to]);
+    for path in &touched {
+        write(&repo.root, path, saved.get(*path).and_then(Option::as_deref))?;
+    }
+    moved?;
+    Ok(changed)
+}
+
+/// Brings each held file's versions up to date: theirs is what `HEAD`
+/// holds (newer changes of theirs came in), mine what the folder holds
+/// (edited meanwhile). A file whose versions changed is classified again,
+/// its choices cleared; one that now merges by itself is written here and
+/// no longer held. The files settled so.
+pub(crate) fn refresh(repo: &Repo, state: &mut MergeState, saved: &Saved) -> anyhow::Result<Vec<String>> {
+    let mut settled = Vec::new();
+    for file in &mut state.files {
+        let theirs = repo.blob_at("HEAD", &file.path);
+        let mine = match saved.get(&file.path) {
+            Some(Some(bytes)) => Some(repo.write_blob(bytes)?),
+            _ => None,
+        };
+        if theirs == file.theirs && mine == file.mine {
+            continue;
+        }
+        if theirs != file.theirs {
+            let who = repo.git(&["log", "-1", "--no-merges", "--format=%an", "HEAD", "--", &file.path]);
+            if let Some(who) = who.ok().map(|who| who.trim().to_string()).filter(|who| !who.is_empty()) {
+                file.who = who;
+            }
+        }
+        (file.theirs, file.mine) = (theirs, mine);
+        file.fields.clear();
+        file.resolution = None;
+        let bytes = |oid: &Option<String>| oid.as_ref().map(|oid| repo.blob(oid)).transpose();
+        let (base, mine, theirs) = (bytes(&file.base)?, bytes(&file.mine)?, bytes(&file.theirs)?);
+        match classify(&file.path, base.as_deref(), mine.as_deref(), theirs.as_deref()) {
+            Classified::Auto(merged) => {
+                write(&repo.root, &file.path, merged.as_deref())?;
+                settled.push(file.path.clone());
+            }
+            Classified::Ask(kind) => file.kind = kind,
+        }
+    }
+    state.files.retain(|file| !settled.contains(&file.path));
+    Ok(settled)
+}

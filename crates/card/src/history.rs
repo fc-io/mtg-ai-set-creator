@@ -9,7 +9,9 @@
 //! A set shared on GitHub (`crates/sync`, `docs/github.md`) keeps its
 //! history in a normal `<set>/.git` instead, marked `mtg.sync = true` in
 //! its config, so any git tool can use it; its commits carry the name and
-//! email in that config (the GitHub account's), not the app's.
+//! email in that config (the GitHub account's), not the app's. Files a
+//! sync holds back while a conflict waits ([`HELD`]) aren't committed:
+//! their version here waits for the person to settle it.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -20,6 +22,17 @@ use anyhow::{Context as _, bail};
 pub const APP_DIR: &str = ".mtg";
 /// What the history doesn't record (`info/exclude`).
 pub const EXCLUDE: &str = ".mtg/\nexport/\n.DS_Store\n*.partial\n";
+
+/// The files a shared set's sync holds back while their conflict waits
+/// (`crates/sync`, one path per line): never committed until settled.
+pub const HELD: &str = ".mtg/sync/held";
+
+/// The files held back in the set at `root` ([`HELD`]).
+pub fn held(root: &Path) -> Vec<String> {
+    std::fs::read_to_string(root.join(HELD))
+        .map(|text| text.lines().filter(|line| !line.is_empty()).map(String::from).collect())
+        .unwrap_or_default()
+}
 
 /// One commit that touched a file.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -195,11 +208,14 @@ impl History {
     /// The files that changed since the last commit, relative to the set.
     pub fn changed_files(&self) -> anyhow::Result<Vec<String>> {
         let out = self.git(&["status", "--porcelain", "-z", "--untracked-files=all"])?;
+        let held = self.held();
         let mut files = Vec::new();
         let mut entries = out.split('\0').filter(|entry| !entry.is_empty());
         while let Some(entry) = entries.next() {
             let (status, path) = entry.split_at(entry.len().min(3));
-            files.push(path.to_string());
+            if !held.iter().any(|file| file == path) {
+                files.push(path.to_string());
+            }
             // A rename is followed by its old name.
             if status.starts_with('R') {
                 entries.next();
@@ -221,7 +237,10 @@ impl History {
         if self.shared && ["MERGE_HEAD", "rebase-merge", "rebase-apply"].iter().any(|f| self.git_dir.join(f).exists()) {
             return Ok(None);
         }
-        self.git(&["add", "-A", "."])?;
+        let exclude: Vec<String> = self.held().iter().map(|file| format!(":(exclude,literal){file}")).collect();
+        let mut add = vec!["add", "-A", "--", "."];
+        add.extend(exclude.iter().map(String::as_str));
+        self.git(&add)?;
         let staged = self.run(&["diff", "--cached", "--quiet"])?;
         let has_head = self.run(&["rev-parse", "-q", "--verify", "HEAD"])?.status.success();
         if staged.status.success() && has_head {
@@ -234,6 +253,11 @@ impl History {
         }
         self.git(&args)?;
         Ok(Some(self.git(&["rev-parse", "HEAD"])?.trim().to_string()))
+    }
+
+    /// The held-back files ([`HELD`]); none outside a shared set.
+    fn held(&self) -> Vec<String> {
+        if self.shared { held(&self.root) } else { Vec::new() }
     }
 
     fn has_head(&self) -> anyhow::Result<bool> {
