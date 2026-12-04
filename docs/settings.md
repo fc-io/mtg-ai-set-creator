@@ -84,6 +84,7 @@ lists them as developer overrides.
 | `agent` | `claude_model` | `sonnet` | `MTG_CLAUDE_MODEL` | The Claude CLI's model: its aliases and model ids, or Custom… for any id |
 | `agent` | `reasoning_effort` | (the CLI's own) | `MTG_REASONING_EFFORT` | How long the agent thinks: `low`, `medium`, `high`, `xhigh` or `max`. Default: Codex's `model_reasoning_effort` (else `xhigh`), Claude's own (no `--effort`) ([agent.md](agent.md#reasoning-effort)) |
 | `agent` | `changes` | `review` | `MTG_AGENT_CHANGES` | `review`: the agent's changes wait in a list to accept or reject per card; `apply`: written at once ([agent.md](agent.md#reviewing-changes)) |
+| `agent` | `max_rounds` | `40` | `MTG_AGENT_MAX_ROUNDS` | Rounds per run: a big job goes on in rounds by itself until it is done; after this many (1–1000) it stops, and Continue ▸ goes on ([agent.md](agent.md#big-requests)) |
 | `art` | `backend` | `auto` | `MTG_ART` | `auto`, `codex`, `openai`, `fal`, `mflux` or `placeholder` ([art.md](art.md#backends)) |
 | `art` | `parallel` | `2` | `MTG_ART_PARALLEL` | Images drawn at once: a batch's cards ("Generate art for cards without art"), and Codex runs for several images (1–8; Codex uses at most 3, [art.md](art.md#codex)) |
 | `art` | `openai_model` | `gpt-image-1` | `MTG_OPENAI_IMAGE_MODEL` | The OpenAI Images API's model |

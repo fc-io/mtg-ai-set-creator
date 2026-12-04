@@ -96,6 +96,7 @@ pub enum Key {
     ClaudeModel,
     ReasoningEffort,
     AgentChanges,
+    AgentMaxRounds,
     ArtBackend,
     ArtParallel,
     OpenAiImageModel,
@@ -143,13 +144,14 @@ const UPDATE_CHANNELS: &[Choice] = &[choice("stable", "Stable"), choice("beta", 
 const QUALITIES: &[Choice] = &[choice("low", "Low"), choice("medium", "Medium"), choice("high", "High")];
 
 impl Key {
-    pub const ALL: [Key; 28] = [
+    pub const ALL: [Key; 29] = [
         Key::Zoom,
         Key::AgentBackend,
         Key::CodexModel,
         Key::ClaudeModel,
         Key::ReasoningEffort,
         Key::AgentChanges,
+        Key::AgentMaxRounds,
         Key::ArtBackend,
         Key::ArtParallel,
         Key::OpenAiImageModel,
@@ -178,7 +180,7 @@ impl Key {
         use Key::*;
         match self {
             Zoom => Section::Appearance,
-            AgentBackend | CodexModel | ClaudeModel | ReasoningEffort | AgentChanges => Section::Agent,
+            AgentBackend | CodexModel | ClaudeModel | ReasoningEffort | AgentChanges | AgentMaxRounds => Section::Agent,
             ArtBackend | ArtParallel | OpenAiImageModel | ArtQuality | FalModel | CodexArtModel | MfluxModel
             | MfluxSteps => Section::Art,
             RenderLog | LayoutOverlay => Section::Rendering,
@@ -200,6 +202,7 @@ impl Key {
             ClaudeModel => "claude_model",
             ReasoningEffort => "reasoning_effort",
             AgentChanges => "changes",
+            AgentMaxRounds => "max_rounds",
             ArtParallel => "parallel",
             OpenAiImageModel => "openai_model",
             ArtQuality => "openai_quality",
@@ -239,6 +242,7 @@ impl Key {
             ClaudeModel => "MTG_CLAUDE_MODEL",
             ReasoningEffort => "MTG_REASONING_EFFORT",
             AgentChanges => "MTG_AGENT_CHANGES",
+            AgentMaxRounds => "MTG_AGENT_MAX_ROUNDS",
             ArtBackend => "MTG_ART",
             ArtParallel => "MTG_ART_PARALLEL",
             OpenAiImageModel => "MTG_OPENAI_IMAGE_MODEL",
@@ -274,6 +278,7 @@ impl Key {
             CodexModel | CodexArtModel | ReasoningEffort => "",
             ClaudeModel => "sonnet",
             AgentChanges => "review",
+            AgentMaxRounds => "40",
             ArtParallel => "2",
             OpenAiImageModel => "gpt-image-1",
             ArtQuality => "medium",
@@ -306,6 +311,7 @@ impl Key {
             ArtQuality => Kind::Choice(QUALITIES),
             UpdateChannel => Kind::Choice(UPDATE_CHANNELS),
             Zoom => Kind::Number { min: crate::zoom::MIN, max: crate::zoom::MAX },
+            AgentMaxRounds => Kind::Number { min: 1, max: 1000 },
             ArtParallel => Kind::Number { min: 1, max: 8 },
             MfluxSteps => Kind::Number { min: 1, max: 50 },
             RecentMax => Kind::Number { min: 1, max: 100 },
@@ -330,6 +336,7 @@ impl Key {
             ClaudeModel => "Claude model",
             ReasoningEffort => "Reasoning effort",
             AgentChanges => "Agent changes",
+            AgentMaxRounds => "Rounds per run",
             ArtBackend => "Backend",
             ArtParallel => "Images at once",
             OpenAiImageModel => "OpenAI model",
@@ -374,6 +381,10 @@ impl Key {
                  (else xhigh), Claude's own."
             }
             AgentChanges => "Review first: the agent's changes wait in a list to accept or reject per card.",
+            AgentMaxRounds => {
+                "A request too big for one answer goes on in rounds by itself until done; after this many it \
+                 stops, and Continue goes on."
+            }
             ArtBackend => "Who draws “Generate art”. Automatic picks the first that can run.",
             ArtParallel => "How many images draw at once: a batch’s cards, and Codex runs for several images.",
             OpenAiImageModel => "gpt-image-1, or gpt-image-1-mini (cheaper).",
