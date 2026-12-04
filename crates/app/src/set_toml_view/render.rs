@@ -95,11 +95,15 @@ impl SetTomlView {
             .child(self.render_art_style(cx))
             .child(heading("Set symbol", cx))
             .child(self.render_symbol(cx))
+            .child(heading("Language", cx))
+            .child(label(
+                "What the cards are drawn and shown in: their [lang.sv] text over the English, which stays the card (docs/languages.md)",
+                cx,
+            ))
+            .child(self.render_language(cx))
             .child(heading("Collector line", cx))
             .child(label("Copyright: the legal line at the bottom right", cx))
             .child(Input::new(&inputs.copyright).small())
-            .child(label("Language, after the set code", cx))
-            .child(div().w(px(160.)).child(Input::new(&inputs.language).small()))
             .child(heading("Archetypes", cx))
             .child(label("Draft archetypes, one per colour pair; cards say which they are for with archetype", cx))
             .children(self.render_archetypes(cx))
@@ -121,6 +125,33 @@ impl SetTomlView {
             .p_6()
             .child(page)
             .into_any_element()
+    }
+
+    /// The set's language: English, Svenska, and any other code the file
+    /// names; the collector line prints its code (`EN`, `SV`).
+    fn render_language(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let current = card::lang::code(&self.set.language);
+        let mut choices: Vec<(String, String)> =
+            card::lang::LANGUAGES.iter().map(|(code, name)| (code.to_string(), name.to_string())).collect();
+        if !choices.iter().any(|(code, _)| *code == current) {
+            choices.push((current.clone(), card::lang::display_name(&current)));
+        }
+        let label: SharedString = card::lang::display_name(&current).into();
+        let this = cx.entity().downgrade();
+        Button::new("set-language").label(label).outline().small().dropdown_caret(true).dropdown_menu(
+            move |mut menu, _, _| {
+                for (code, name) in &choices {
+                    let this = this.clone();
+                    let pick = code.clone();
+                    menu = menu.item(dropdown::choice(name.clone(), *code == current).on_click(
+                        move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+                            this.update(cx, |this, cx| this.pick_language(&pick, cx)).ok();
+                        },
+                    ));
+                }
+                menu
+            },
+        )
     }
 
     fn render_art_style(&self, cx: &mut Context<Self>) -> impl IntoElement {

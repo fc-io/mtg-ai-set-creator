@@ -110,6 +110,14 @@ fn text_matches_every_word_as_typed_or_as_a_name_key() {
 }
 
 #[test]
+fn text_matches_a_translation_too() {
+    let card = Card::from_toml("name = \"Bird\"\n\n[lang.sv]\nname = \"Fågel\"\nrules_text = \"Flygande\"\n").unwrap();
+    let matches = |text: &str| CardFilter { text: text.into(), ..Default::default() }.matches(&card, Facts::default());
+    assert!(matches("fågel") && matches("bird") && matches("flygande"));
+    assert!(!matches("angel"));
+}
+
+#[test]
 fn round_trips_through_toml_leaving_defaults_and_text_out() {
     assert_eq!(toml::to_string(&CardFilter::default()).unwrap(), "");
     let filter = CardFilter {

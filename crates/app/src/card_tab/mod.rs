@@ -109,6 +109,9 @@ pub struct CardTab {
     /// How far the preview is turned, in quarter turns clockwise
     /// ([`rotation`]); the tab's own, not saved.
     turns: u8,
+    /// The preview drawn in English though the set is in another
+    /// language (the toolbar's EN/SV toggle); the tab's own, not saved.
+    english: bool,
     /// The face the sidebar's art versions and card parts are for, on a
     /// card whose faces aren't sides (a split card's halves); a
     /// double-faced card's follows [`Self::side`] ([`CardTab::sidebar_face`]).
@@ -226,6 +229,7 @@ impl CardTab {
             side: 0,
             sides_state: Default::default(),
             turns: 0,
+            english: false,
             art_face: 0,
             preview_task: None,
             parse_error: None,
@@ -656,13 +660,29 @@ impl CardTab {
         self.card.as_ref()?.face(self.sidebar_face())
     }
 
+    /// The set the preview draws with: the project's, in English when the
+    /// tab's EN toggle is on.
+    pub(super) fn preview_set(&self, cx: &App) -> card::SetMeta {
+        let set = &self.project.read(cx).set;
+        if self.english && !set.locale.is_english() { set.in_english() } else { set.clone() }
+    }
+
+    /// Whether the set is in another language than English, so the
+    /// preview can be switched to English.
+    pub(super) fn translated_set(&self, cx: &App) -> bool {
+        !self.project.read(cx).set.locale.is_english()
+    }
+
+    /// Draws the preview in English, or in the set's language again.
+    pub(super) fn toggle_english(&mut self, cx: &mut Context<Self>) {
+        self.english = !self.english;
+        cx.notify();
+    }
+
     fn render_preview(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme::colors(cx);
         let width = self.preview_width(cx);
-        let (set, root) = {
-            let project = self.project.read(cx);
-            (project.set.clone(), project.root.clone())
-        };
+        let (set, root) = (self.preview_set(cx), self.project.read(cx).root.clone());
         let both = self.both_layout(cx);
         let body = match (&self.preview_card, both) {
             (Some(card), Some(both)) => self.render_both(card, both, window, cx),

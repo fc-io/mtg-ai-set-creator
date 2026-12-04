@@ -178,6 +178,29 @@ impl CardTab {
                         }),
                 )
             })
+            .when(self.view == CardView::Preview && self.is_card() && self.translated_set(cx), |el| {
+                // The set's language or English: the code of the one shown.
+                let english = self.english;
+                let code = card::lang::code(&self.project.read(cx).set.language).to_uppercase();
+                let other = if english { code.clone() } else { "EN".to_string() };
+                el.child(
+                    div()
+                        .id("preview-language")
+                        .flex_none()
+                        .whitespace_nowrap()
+                        .px_1p5()
+                        .py(px(1.))
+                        .rounded(pt(4.))
+                        .text_size(theme::TEXT_UI_SM_SIZE)
+                        .text_color(if english { colors.text } else { colors.text_muted })
+                        .when(english, |el| el.bg(colors.ghost_element_selected))
+                        .hover(|el| el.bg(colors.ghost_element_hover))
+                        .cursor_pointer()
+                        .tooltip(move |window, cx| Tooltip::new(format!("Show the card in {other}")).build(window, cx))
+                        .on_click(cx.listener(|this, _, _, cx| this.toggle_english(cx)))
+                        .child(if english { "EN".to_string() } else { code }),
+                )
+            })
             .when(self.view == CardView::Preview && (self.is_card() || self.is_lore(cx)), |el| {
                 let open = self.shows_sidebar(cx);
                 el.child(

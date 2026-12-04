@@ -40,7 +40,6 @@ struct Inputs {
     code: Entity<InputState>,
     description: Entity<TextareaState>,
     copyright: Entity<InputState>,
-    language: Entity<InputState>,
     symbol: Entity<InputState>,
     _subscriptions: Vec<Subscription>,
 }
@@ -151,7 +150,6 @@ impl SetTomlView {
             let name = input(&self.set.name, "The set's name", window, cx);
             let code = input(&self.set.code, "SMP", window, cx);
             let copyright = input(&self.set.copyright, "™ & © 2026 … (none if left empty)", window, cx);
-            let language = input(&self.set.language, "EN", window, cx);
             let symbol = input(self.symbol(), "symbols/alt.svg", window, cx);
             let description = cx.new(|cx| {
                 let mut state = TextareaState::new(window, cx).placeholder("What the set is about").auto_grow(2, 8);
@@ -160,8 +158,7 @@ impl SetTomlView {
             });
             subscriptions
                 .push(cx.subscribe(&description, |this, _, event: &InputEvent, cx| this.field_event(event, cx)));
-            self.inputs =
-                Some(Inputs { name, code, description, copyright, language, symbol, _subscriptions: subscriptions });
+            self.inputs = Some(Inputs { name, code, description, copyright, symbol, _subscriptions: subscriptions });
         }
         if self.archetypes.len() != self.set.archetypes.len() {
             self.archetypes = self
@@ -208,7 +205,6 @@ impl SetTomlView {
             set_input(&inputs.code, &self.set.code, window, cx);
             set_area(&inputs.description, &self.set.description, window, cx);
             set_input(&inputs.copyright, &self.set.copyright, window, cx);
-            set_input(&inputs.language, &self.set.language, window, cx);
             set_input(&inputs.symbol, self.symbol(), window, cx);
         }
         if self.archetypes.len() == self.set.archetypes.len() {
@@ -246,7 +242,6 @@ impl SetTomlView {
                 (SetField::Code, inputs.code.read(cx).value().to_string()),
                 (SetField::Description, inputs.description.read(cx).value().to_string()),
                 (SetField::Copyright, inputs.copyright.read(cx).value().to_string()),
-                (SetField::Language, inputs.language.read(cx).value().to_string()),
             ];
             if self.has_symbol_line() {
                 fields.push((SetField::Symbol, inputs.symbol.read(cx).value().to_string()));
@@ -302,6 +297,13 @@ impl SetTomlView {
         if let Ok(text) = edit(&self.text) {
             self.write(text, cx);
         }
+    }
+
+    /// Sets the set's language (`sv`; "" for English, which takes the
+    /// line out).
+    pub(crate) fn pick_language(&mut self, code: &str, cx: &mut Context<Self>) {
+        let code = if card::lang::is_english(code) { "" } else { code };
+        self.apply(|text| set_edit::with_field(text, SetField::Language, code), cx);
     }
 
     pub(crate) fn pick_art_style(&mut self, id: Option<String>, cx: &mut Context<Self>) {

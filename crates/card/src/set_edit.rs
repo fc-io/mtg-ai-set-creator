@@ -15,7 +15,7 @@ pub enum SetField {
     ArtStyle,
     /// The legal line on the collector line.
     Copyright,
-    /// The language code on the collector line.
+    /// The set's language (`sv`), also the code on the collector line.
     Language,
     /// The set symbol override, `symbol = "symbols/alt.svg"`.
     Symbol,

@@ -171,10 +171,7 @@ impl CardTab {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let colors = theme::colors(cx);
-        let (set, root) = {
-            let project = self.project.read(cx);
-            (project.set.clone(), project.root.clone())
-        };
+        let (set, root) = (self.preview_set(cx), self.project.read(cx).root.clone());
         let labels = labels(card, self.meld_name(card, &root).as_ref());
         let active = self.side % card.sides().max(1);
         let sides = [0, 1].map(|side| {

@@ -91,14 +91,14 @@ pub struct Facts {
 impl Facts {
     /// Lints the card (its art too) and looks for its art in `root`.
     pub fn of(root: &Path, card: &Card) -> Facts {
-        let keywords = crate::project::load_set(root).map(|set| set.keywords).unwrap_or_default();
-        Facts::of_in(&crate::art_match::ArtFolders::new(root), card, &keywords)
+        let set = crate::project::load_set(root).unwrap_or_default();
+        Facts::of_in(&crate::art_match::ArtFolders::new(root), card, &set)
     }
 
-    /// [`Facts::of`] with the art folders (and the set's keywords) read
-    /// once for many cards.
-    pub fn of_in(art: &crate::art_match::ArtFolders, card: &Card, keywords: &[crate::keywords::Keyword]) -> Facts {
-        let mut lints = crate::lint::lint_in_set(card, keywords);
+    /// [`Facts::of`] with the art folders (and the set: its keywords and
+    /// language) read once for many cards.
+    pub fn of_in(art: &crate::art_match::ArtFolders, card: &Card, set: &crate::SetMeta) -> Facts {
+        let mut lints = crate::lint::lint_for_set(card, set);
         lints.extend(crate::lint::art::card_art_lints_in(art, card));
         Facts {
             worst: lints.iter().map(|lint| lint.severity).min(),
@@ -350,9 +350,15 @@ impl CardFilter {
             .faces
             .iter()
             .flat_map(|face| [Some(face.name.as_str()), face.type_line.as_deref(), face.rules_text.as_deref()]);
+        // The card's translations too (`[lang.sv]`): a Swedish name finds it.
+        let langs = std::iter::once(&card.lang).chain(card.faces.iter().map(|face| &face.lang));
+        let translated = langs
+            .flat_map(|lang| lang.values())
+            .flat_map(|t| [t.name.as_deref(), t.type_line.as_deref(), t.rules_text.as_deref()]);
         let text = [Some(card.name.as_str()), card.type_line.as_deref(), card.rules_text.as_deref()]
             .into_iter()
             .chain(faces)
+            .chain(translated)
             .flatten()
             .collect::<Vec<_>>()
             .join("\n");

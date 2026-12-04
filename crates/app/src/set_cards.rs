@@ -250,7 +250,7 @@ impl SetCards {
             };
             // The art folder (and the set's keywords) read once for all of them.
             let art = card::art_match::ArtFolders::new(&root);
-            let keywords = card::project::load_set(&root).map(|set| set.keywords).unwrap_or_default();
+            let set = card::project::load_set(&root).unwrap_or_default();
             paths
                 .into_iter()
                 .map(|path| {
@@ -258,7 +258,7 @@ impl SetCards {
                         Err(_) => Read::Gone,
                         Ok(Err(_)) => Read::Unparsed,
                         Ok(Ok(card)) => {
-                            let mut lints = lint::lint_in_set(&card, &keywords);
+                            let mut lints = lint::lint_for_set(&card, &set);
                             lints.extend(lint::art::card_art_lints_in(&art, &card));
                             lints.sort_by_key(|lint| lint.severity);
                             let needs_art = card::art_missing::needs_art_in(&art, &card);
