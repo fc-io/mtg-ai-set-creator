@@ -266,13 +266,62 @@ impl CardFilter {
             && self.matches_text(card)
     }
 
+    /// Whether a goal preset's card ([`crate::compare::Sample`]) passes
+    /// the parts it can be filtered by: colour, rarity, main type and mana
+    /// value (a type word that isn't a main type, such as "token", and
+    /// lints, art, flags and the search, only filter the set's own cards;
+    /// [`CardFilter::goal_unfiltered`]).
+    pub fn matches_sample(&self, sample: &crate::compare::Sample) -> bool {
+        let has = |word: &str| {
+            if word == OTHER_TYPE {
+                return sample.types == [stats::CardType::Other];
+            }
+            stats::CardType::from_key(word).is_none_or(|kind| sample.types.contains(&kind))
+        };
+        let land = sample.types.contains(&stats::CardType::Land);
+        let value = mana::mana_value(&sample.cost);
+        self.matches_color_list(&mana::colors(&sample.cost), land)
+            && (self.rarities.is_empty() || self.rarities.iter().any(|r| r == rarity_key(sample.rarity)))
+            && (self.types.is_empty() || self.types.iter().any(|word| has(word)))
+            && self.mana_min.is_none_or(|min| value >= min)
+            && self.mana_max.is_none_or(|max| value <= max)
+    }
+
+    /// The parts [`CardFilter::matches_sample`] can't apply to a goal
+    /// preset's cards, as "Card type: token", "Search".
+    pub fn goal_unfiltered(&self) -> Vec<String> {
+        let mut parts = Vec::new();
+        let other: Vec<&str> = self
+            .types
+            .iter()
+            .map(String::as_str)
+            .filter(|word| *word != OTHER_TYPE && stats::CardType::from_key(word).is_none())
+            .collect();
+        if !other.is_empty() {
+            parts.push(format!("Card type: {}", other.join(", ").replace('_', " ")));
+        }
+        for (on, name) in [
+            (self.lints != LintFilter::Any, "Lints"),
+            (self.art != ArtFilter::Any, "Art"),
+            (self.flagged, "Review"),
+            (!self.text.trim().is_empty(), "Search"),
+        ] {
+            if on {
+                parts.push(name.to_string());
+            }
+        }
+        parts
+    }
+
     fn matches_colors(&self, card: &Card) -> bool {
+        self.matches_color_list(&colors_of(card), stats::is_land(card))
+    }
+
+    fn matches_color_list(&self, colors: &[ManaColor], land: bool) -> bool {
         let chosen: Vec<ManaColor> = self.colors.chars().filter_map(ManaColor::of_letter).collect();
         if chosen.is_empty() && !self.multicolor && !self.colorless && !self.land {
             return true;
         }
-        let land = stats::is_land(card);
-        let colors = colors_of(card);
         let by_letters = !chosen.is_empty()
             && match self.color_mode {
                 ColorMode::Including => colors.iter().any(|c| chosen.contains(c)),
