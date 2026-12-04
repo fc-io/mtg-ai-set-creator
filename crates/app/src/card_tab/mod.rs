@@ -46,6 +46,7 @@ mod run_menu;
 mod run_preview;
 mod run_read;
 mod run_state;
+mod set_preview;
 pub mod sheet_zoom;
 pub mod sidebar;
 mod sides;
@@ -168,6 +169,8 @@ pub struct CardTab {
     keyword_view: Option<Entity<crate::keywords_view::KeywordsView>>,
     /// `goals.toml`'s Preview, the goal settings ([`goals_preview`]).
     goals_view: Option<Entity<crate::goals_view::GoalsView>>,
+    /// `set.toml`'s Preview, made the first time it shows.
+    set_toml_view: Option<Entity<crate::set_toml_view::SetTomlView>>,
     /// The card the style's test image is for.
     style_card: Option<PathBuf>,
     /// Whether the art backend is shown a style's reference images.
@@ -253,6 +256,7 @@ impl CardTab {
             keyword_entry: None,
             keyword_view: None,
             goals_view: None,
+            set_toml_view: None,
             style_card: None,
             takes_references: true,
             workspace: None,
@@ -778,6 +782,7 @@ impl Render for CardTab {
             CardView::Preview if self.kind() == TabKind::ArtStyle => self.render_style_preview(cx),
             CardView::Preview if self.kind() == TabKind::Keyword => self.render_keyword_preview(window, cx),
             CardView::Preview if self.kind() == TabKind::Goals => self.render_goals_preview(window, cx),
+            CardView::Preview if self.kind() == TabKind::Set => self.render_set_preview(window, cx),
             // A tab renamed to a file with no preview.
             CardView::Preview if !self.kind().has_preview() => {
                 render_code_editor(&self.editor, self.read_only, cx).into_any_element()

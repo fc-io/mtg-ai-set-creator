@@ -55,7 +55,7 @@ fn render_image(mut image: image::RgbaImage) -> Arc<RenderImage> {
 
 /// The five rarities' images of `path`, drawn again if it or the template
 /// changed; empty when the SVG doesn't load.
-fn images(root: &Path, path: &Path, cx: &mut App) -> Vec<Arc<RenderImage>> {
+pub(crate) fn images(root: &Path, path: &Path, cx: &mut App) -> Vec<Arc<RenderImage>> {
     if cx.try_global::<Drawn>().is_none() {
         cx.set_global(Drawn::default());
     }

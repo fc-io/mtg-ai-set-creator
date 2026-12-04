@@ -67,6 +67,7 @@ mod set_cards;
 mod set_overview;
 mod set_progress;
 mod set_switcher;
+mod set_toml_view;
 mod settings;
 mod settings_view;
 mod setup;

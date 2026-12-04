@@ -51,7 +51,7 @@ pub enum CardsFocus {
 pub enum OverviewEvent {
     /// Open this card's tab.
     Open(PathBuf),
-    /// Open `set.toml` in the TOML editor.
+    /// Open `set.toml`'s tab (on its Preview, the settings).
     EditSet,
     /// Open `goals.toml` (made if the set has none yet).
     EditGoals,

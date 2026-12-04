@@ -3,7 +3,8 @@
 //! own, as do an art style (the Art Styles page's view of it,
 //! [`super::style_preview`]) and a keyword (the Keywords page's,
 //! [`super::keyword_preview`]) and `goals.toml` (the goal settings,
-//! [`super::goals_preview`]); any other TOML (`set.toml`, `template.toml`,
+//! [`super::goals_preview`]) and `set.toml` (its settings,
+//! [`super::set_preview`]); any other TOML (`template.toml`,
 //! `layouts/*.toml`, an old `pickorder.toml`) and plain text have only
 //! their text and History, never a Preview that can't show anything.
 
@@ -23,6 +24,8 @@ pub enum TabKind {
     Keyword,
     /// The set's `goals.toml`.
     Goals,
+    /// The set's `set.toml`.
+    Set,
     /// A Markdown page (lore, a README).
     Markdown,
     /// Any other TOML.
@@ -44,6 +47,8 @@ impl TabKind {
             TabKind::Keyword
         } else if goals::is_goals_file(path) {
             TabKind::Goals
+        } else if path.file_name().is_some_and(|name| name == project::SET_FILE) {
+            TabKind::Set
         } else if ext == "md" || ext == "markdown" {
             TabKind::Markdown
         } else if ext == "toml" {
@@ -90,7 +95,8 @@ mod tests {
         assert_eq!(kind("lore/world.md"), TabKind::Markdown);
         assert_eq!(kind("goals.toml"), TabKind::Goals);
         assert_eq!(kind("template/goals.toml"), TabKind::Toml, "only the set folder's");
-        for rel in ["set.toml", "template/template.toml", "template/layouts/m15.toml", "pickorder.toml"] {
+        assert_eq!(kind("set.toml"), TabKind::Set);
+        for rel in ["template/template.toml", "template/layouts/m15.toml", "pickorder.toml"] {
             assert_eq!(kind(rel), TabKind::Toml, "{rel}");
             assert!(!kind(rel).has_preview() && !kind(rel).opens_on_preview("name = \"x\""), "{rel}");
         }
@@ -98,7 +104,7 @@ mod tests {
         assert_eq!(kind("art styles/references/x.toml"), TabKind::Toml);
         assert_eq!(kind("notes.txt"), TabKind::Text);
         assert!(!TabKind::Text.has_preview());
-        for kind in [TabKind::Card, TabKind::Run, TabKind::ArtStyle, TabKind::Keyword, TabKind::Goals] {
+        for kind in [TabKind::Card, TabKind::Run, TabKind::ArtStyle, TabKind::Keyword, TabKind::Goals, TabKind::Set] {
             assert!(kind.has_preview() && kind.opens_on_preview(""), "{kind:?}");
         }
         assert!(TabKind::Markdown.has_preview() && !TabKind::Markdown.opens_on_preview(" \n"));

@@ -139,13 +139,20 @@ fn set_toml_and_set_overview_are_two_rows_with_tabs_of_their_own(cx: &mut TestAp
     for v in [Virtual::Overview, Virtual::Cards, Virtual::Creatures, Virtual::ManaCosts] {
         assert!(found.contains(&root.join(v.rel())), "{} not found: {found:?}", v.label());
     }
-    // set.toml's row (as a click) opens the file;
+    // set.toml's row (as a click) opens the file, on its Preview;
     // Set overview's the set page.
     workspace.update_in(cx, |this, window, cx| this.open_path(set_toml.clone(), window, cx));
     workspace.update_in(cx, |this, window, cx| this.open_path(overview.clone(), window, cx));
     cx.update(|window, cx| window.render_frame(cx));
     cx.run_until_parked();
     assert_eq!(tabs(&workspace, cx), ["set.toml", "set"]);
+    let view = workspace.read_with(cx, |this, cx| {
+        this.all_items().find_map(|tab| match tab {
+            TabItem::Card(tab) => Some(tab.read(cx).view()),
+            _ => None,
+        })
+    });
+    assert_eq!(view, Some(crate::card_tab::CardView::Preview));
     // The page's selected row is its own; ⌘⇧O shows the same tab.
     assert_eq!(workspace.read_with(cx, |this, cx| this.active_tree_path(cx)), Some(overview.clone()));
     workspace.update_in(cx, |this, window, cx| this.open_overview(window, cx));
@@ -154,6 +161,58 @@ fn set_toml_and_set_overview_are_two_rows_with_tabs_of_their_own(cx: &mut TestAp
     assert_eq!(Session::load(&root).panes[0].tabs, ["set.toml", ".set-overview"]);
     let (again, cx) = open_on(&root, cx);
     assert_eq!(tabs(&again, cx), ["set.toml", "set"]);
+}
+
+const SET_TOML: &str = "# Our set\nname = \"Test\"   # the title\ncode = \"TST\"\nmystery = 3\n\n\
+                        [[archetypes]]\npair = \"WU\"\nname = \"Skies\"\n";
+
+#[gpui_kit::test]
+fn set_toml_preview_edits_in_place_and_follows_the_text(cx: &mut TestAppContext) {
+    let dir = set_folder(SET_TOML, &[("alpha", ALPHA)]);
+    let (workspace, cx) = open_on(dir.path(), cx);
+    let root = workspace.read_with(cx, |this, cx| this.root(cx));
+    // The set page's "Edit set.toml" opens the file's tab, on its Preview.
+    workspace.update_in(cx, |this, window, cx| {
+        this.set_view_event(&crate::set_overview::OverviewEvent::EditSet, window, cx)
+    });
+    cx.update(|window, cx| window.render_frame(cx));
+    cx.run_until_parked();
+    let tab = workspace.read_with(cx, |this, _| this.active_card_tab().cloned()).expect("set.toml's tab");
+    let view = tab.read_with(cx, |tab, _| tab.set_view_for_test()).expect("its Preview drew");
+    let (name, other) = view.read_with(cx, |view, _| (view.settings().name.clone(), view.other_settings().to_vec()));
+    assert_eq!((name.as_str(), other), ("Test", vec!["mystery".to_string()]));
+
+    // A field typed into: the tab's text, only that line changed, and the file.
+    view.update_in(cx, |view, window, cx| {
+        view.type_name("Skyward", window, cx);
+        view.write_now(cx);
+    });
+    let text = tab.read_with(cx, |tab, cx| tab.text(cx));
+    assert_eq!(text, SET_TOML.replace("\"Test\"", "\"Skyward\""));
+    tab.update(cx, |tab, cx| tab.write_now(cx));
+    cx.run_until_parked();
+    assert_eq!(std::fs::read_to_string(root.join("set.toml")).unwrap(), text);
+
+    // An archetype added and the first removed; comments and the unknown setting stay.
+    view.update_in(cx, |view, _, cx| {
+        view.add_archetype(cx);
+        view.remove_archetype(0, cx);
+    });
+    let text = tab.read_with(cx, |tab, cx| tab.text(cx));
+    for kept in ["# Our set", "# the title", "mystery = 3", "pair = \"UB\""] {
+        assert!(text.contains(kept), "{kept} lost:\n{text}");
+    }
+    assert!(!text.contains("Skies"));
+
+    // The TOML edited: the fields follow; broken, the last values stay.
+    tab.update_in(cx, |tab, window, cx| tab.set_text(&text.replace("Skyward", "Outside"), window, cx));
+    cx.update(|window, cx| window.render_frame(cx));
+    assert_eq!(view.read_with(cx, |view, cx| view.name_field(cx)).as_deref(), Some("Outside"));
+    tab.update_in(cx, |tab, window, cx| tab.set_text("name = ", window, cx));
+    cx.update(|window, cx| window.render_frame(cx));
+    let (error, name) = view.read_with(cx, |view, cx| (view.error().map(str::to_string), view.name_field(cx)));
+    assert!(error.is_some());
+    assert_eq!(name.as_deref(), Some("Outside"));
 }
 
 #[gpui_kit::test]
