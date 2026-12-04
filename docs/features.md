@@ -47,7 +47,8 @@ every subcommand in [cli.md](cli.md).
   (Show Back Side on a single-faced card, Suggest ▸ Power/Toughness on a
   non-creature), as in the card's sidebar. GitHub shows Sign In… or
   Sign Out (*you*), Share on GitHub… or Open on GitHub, and Sync Now,
-  Update README, Invite People… and Resolve Changes… only when they apply, and Reset
+  Update README, Invite People… and Resolve Changes… only when they apply
+  (Show Set Folder in Finder and Copy Set Folder Path always), and Reset
   Sample Set… only for a sample copy. Printing is File ▸ Print… (`⌘P`), as
   on macOS. The palette
   leaves out the same commands ([development.md](development.md#the-command-palette)).

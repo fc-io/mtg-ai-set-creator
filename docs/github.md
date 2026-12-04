@@ -32,6 +32,9 @@ The GitHub menu shows what applies: **Sign In…** when signed out, **Sign
 Out (*you*)** when signed in; **Share on GitHub…** for a set not shared
 yet, **Open on GitHub**, **Invite People…**, **Sync Now** and **Update
 README** for one that is; **Resolve Changes…** while a merge waits for you.
+Last, for any set: **Show Set Folder in Finder** (Explorer on Windows) and
+**Copy Set Folder Path**, to look at the set's git yourself
+(`git status`, `git log origin/main..HEAD` for what isn't uploaded yet).
 
 ### Share a set
 

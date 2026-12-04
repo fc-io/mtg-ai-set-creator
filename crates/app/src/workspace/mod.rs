@@ -86,7 +86,8 @@ pub use filters::{ClearFilters, FocusSearch, OpenFilters};
 pub use flags::{ClearFlag, FlagForReview, ReviewFlaggedCards, ShowFlaggedCards};
 pub use folders::RenameLegacyFolders;
 pub use github::{
-    InvitePeople, OpenFromGitHub, OpenOnGitHub, ResolveChanges, ShareOnGitHub, SignInToGitHub, SyncNow, UpdateReadme,
+    CopySetFolderPath, InvitePeople, OpenFromGitHub, OpenOnGitHub, REVEAL_LABEL, ResolveChanges, RevealSetFolder,
+    ShareOnGitHub, SignInToGitHub, SyncNow, UpdateReadme,
 };
 pub use goals::EditGoals;
 pub use keyword_rename::RenameKeyword;

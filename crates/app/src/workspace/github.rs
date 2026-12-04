@@ -16,8 +16,28 @@ use crate::github::resolve::{ResolveEvent, ResolveView};
 
 actions!(
     workspace,
-    [ShareOnGitHub, OpenOnGitHub, OpenFromGitHub, InvitePeople, SyncNow, UpdateReadme, ResolveChanges, SignInToGitHub]
+    [
+        ShareOnGitHub,
+        OpenOnGitHub,
+        OpenFromGitHub,
+        InvitePeople,
+        SyncNow,
+        UpdateReadme,
+        ResolveChanges,
+        SignInToGitHub,
+        RevealSetFolder,
+        CopySetFolderPath
+    ]
 );
+
+/// The menu's name for showing a folder in the system's file manager.
+pub const REVEAL_LABEL: &str = if cfg!(target_os = "macos") {
+    "Show Set Folder in Finder"
+} else if cfg!(target_os = "windows") {
+    "Show Set Folder in Explorer"
+} else {
+    "Show Set Folder"
+};
 
 impl Workspace {
     /// What the dialog needs to know of the open set.
@@ -306,7 +326,18 @@ impl Workspace {
         )
         .on_action(cx.listener(|this, _: &SyncNow, window, cx| this.sync_now_or_share(window, cx)))
         .on_action(cx.listener(|this, _: &UpdateReadme, _, cx| this.update_readme(cx)))
+        .on_action(cx.listener(|this, _: &RevealSetFolder, _, cx| cx.reveal_path(&this.root(cx))))
+        .on_action(cx.listener(|this, _: &CopySetFolderPath, _, cx| this.copy_set_folder_path(cx)))
         .on_action(cx.listener(|this, _: &ResolveChanges, window, cx| this.open_resolve(window, cx)))
+    }
+
+    /// GitHub ▸ Copy Set Folder Path: the set's folder on the clipboard, to
+    /// `cd` into it (git, scripts).
+    fn copy_set_folder_path(&mut self, cx: &mut Context<Self>) {
+        let path = self.root(cx).display().to_string();
+        cx.write_to_clipboard(ClipboardItem::new_string(path.clone()));
+        self.notice = Some(format!("Copied {path}").into());
+        cx.notify();
     }
 
     /// GitHub ▸ Update README: writes the shared set's README if it has

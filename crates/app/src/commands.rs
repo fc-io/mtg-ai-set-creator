@@ -420,6 +420,12 @@ pub static COMMANDS: &[Command] = &[
         .separated()
         .shown_if(|s| s.shared()),
     command("GitHub: Update README", When::Always, || Box::new(UpdateReadme)).menu(GitHub, 65).shown_if(|s| s.shared()),
+    // Beside Sync Now for whoever checks the set's git by hand (docs/github.md).
+    command("Set: Show Set Folder", When::Always, || Box::new(RevealSetFolder))
+        .menu(GitHub, 80)
+        .separated()
+        .label(crate::workspace::REVEAL_LABEL),
+    command("Set: Copy Set Folder Path", When::Always, || Box::new(CopySetFolderPath)).menu(GitHub, 81),
     command("GitHub: Resolve Changes…", When::Always, || Box::new(ResolveChanges))
         .menu(GitHub, 70)
         .shown_if(|s| s.conflicts),

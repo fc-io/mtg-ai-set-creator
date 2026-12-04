@@ -67,7 +67,10 @@ pub fn tree(state: &MenuState) -> Vec<(MenuBar, Vec<Entry>)> {
                         carried |= separated;
                         return None;
                     }
-                    let separated = separated || std::mem::take(&mut carried);
+                    // Taken either way: an item with its own separator
+                    // uses up a hidden item's too.
+                    let hidden = std::mem::take(&mut carried);
+                    let separated = separated || hidden;
                     Some((order, separated, entry))
                 })
                 .collect();
@@ -387,6 +390,9 @@ GitHub
   ---
   Open from GitHub…
   Share on GitHub…
+  ---
+  Show Set Folder in Finder
+  Copy Set Folder Path
 Window
   Minimize
   Zoom
@@ -406,7 +412,8 @@ Help
     fn menus_keep_their_items_and_order() {
         let dump = dump(&creature_tab());
         println!("{dump}");
-        assert_eq!(dump, MENUS.replace("MTG AI Set Creator", crate::APP_NAME));
+        let menus = MENUS.replace("MTG AI Set Creator", crate::APP_NAME);
+        assert_eq!(dump, menus.replace("Show Set Folder in Finder", crate::workspace::REVEAL_LABEL));
     }
 
     /// The menu `title`'s lines in `dump`.
@@ -457,12 +464,14 @@ Help
 
     #[test]
     fn github_shows_only_what_applies() {
+        // The set's folder, last whatever else shows.
+        let folder = format!("---\n{}\nCopy Set Folder Path\n", crate::workspace::REVEAL_LABEL);
         let signed_out = menu(&dump(&creature_tab()), "GitHub");
-        assert_eq!(signed_out, "Sign In…\n---\nOpen from GitHub…\nShare on GitHub…\n");
+        assert_eq!(signed_out, format!("Sign In…\n---\nOpen from GitHub…\nShare on GitHub…\n{folder}"));
 
         let signed_in = MenuState { github_user: Some("fclawbot".into()), ..creature_tab() };
         let github = menu(&dump(&signed_in), "GitHub");
-        assert_eq!(github, "Sign Out (fclawbot)\n---\nOpen from GitHub…\nShare on GitHub…\n");
+        assert_eq!(github, format!("Sign Out (fclawbot)\n---\nOpen from GitHub…\nShare on GitHub…\n{folder}"));
         // Before the name is looked up.
         let unnamed = MenuState { github_user: Some(String::new()), ..creature_tab() };
         assert!(menu(&dump(&unnamed), "GitHub").starts_with("Sign Out\n"));
@@ -472,16 +481,21 @@ Help
         let github = menu(&dump(&shared), "GitHub");
         assert_eq!(
             github,
-            "Sign Out (fclawbot)\n---\nOpen from GitHub…\nOpen on GitHub\nInvite People…\n---\nSync Now\nUpdate README\n"
+            format!(
+                "Sign Out (fclawbot)\n---\nOpen from GitHub…\nOpen on GitHub\nInvite People…\n---\nSync Now\nUpdate README\n{folder}"
+            )
         );
         let conflicts = MenuState { conflicts: true, ..shared };
-        assert!(menu(&dump(&conflicts), "GitHub").ends_with("---\nSync Now\nUpdate README\nResolve Changes…\n"));
+        assert!(
+            menu(&dump(&conflicts), "GitHub")
+                .ends_with(&format!("---\nSync Now\nUpdate README\nResolve Changes…\n{folder}"))
+        );
 
         // Shared with a remote not on GitHub: no page, no invitations.
         let elsewhere = MenuState { remote: Some("/tmp/remote.git".into()), ..signed_in };
         assert_eq!(
             menu(&dump(&elsewhere), "GitHub"),
-            "Sign Out (fclawbot)\n---\nOpen from GitHub…\n---\nSync Now\nUpdate README\n"
+            format!("Sign Out (fclawbot)\n---\nOpen from GitHub…\n---\nSync Now\nUpdate README\n{folder}")
         );
     }
 
