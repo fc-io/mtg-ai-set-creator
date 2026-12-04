@@ -73,6 +73,29 @@ other repository (a set linked to a repository made elsewhere, or
 something that isn't a set at all) show only with "Show all
 repositories".
 
+### Opening a set you can't edit
+
+Before downloading, **Open…** asks GitHub whether you may push to the
+repository. If not (you aren't invited, or only have read access), it
+says "You can open it read-only: your changes won't upload until the
+owner invites you", and **Open Read-Only…** goes on.
+
+A read-only set still syncs one way: others' changes keep coming in.
+Yours are saved and committed on this computer (**↑ N** counts them),
+but nothing is pushed. The status bar shows **👁 Read-only · ask the
+owner to invite you**; clicking it explains this, names the owner, links
+to the repository on GitHub and has **Check Again**. Signing in again
+doesn't help: the owner invites you with **GitHub ▸ Invite People…**.
+Once you've accepted, the next check finds you can push, your waiting
+changes go up and the status is back to normal.
+
+The app asks GitHub (`can_push`) when the set opens, after a push is
+refused, on each sync while it's read-only (pushing only once it may)
+and when you click the status; the answer is kept for the session. A
+push GitHub turns away with "Permission to owner/repo.git denied to you"
+or "Write access to repository not granted" (a 403) counts as read-only,
+not as a refused sign-in (`sync::git::is_no_write_access`).
+
 ### Syncing
 
 A shared set syncs by itself:
@@ -93,6 +116,7 @@ The status bar says how things stand:
 | **⚠ Needs attention** | You and someone else changed the same file: click to choose |
 | **☁ Offline · ↑ 1** | GitHub can't be reached; your edits are kept and go up later |
 | **⚠ Sign in to sync** | GitHub refused the sign-in: sign in again |
+| **👁 Read-only · ask the owner to invite you** | You can pull but not push: your changes stay here until the owner invites you ([Opening a set you can't edit](#opening-a-set-you-cant-edit)) |
 | **☁ Share** | Not shared yet: click to share |
 
 Changes that come in show at once in the open tabs. Each change you make
@@ -255,7 +279,9 @@ config or a command line. Your own `git` uses your own credentials
      comments and layout stay); what can't merge by itself waits in
      `.mtg/sync/merge.json` for the Resolve page.
 4. `git push origin HEAD:main`; if someone pushed meanwhile, fetch, merge
-   and push again.
+   and push again. A push refused for want of write access ends as
+   `Outcome::ReadOnly` (what came in stays in); while the set is known to
+   be read-only, `sync_with(…, push: false)` skips this step.
 
 The merge commit is "Merge changes from Anna", with your commit and
 theirs as parents.

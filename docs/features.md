@@ -686,6 +686,10 @@ error shows above the last values that did.
   minutes after edits stop, every five minutes) and on a click on the
   status bar's cloud, which says how things stand: ✓ Synced, ↑ changes,
   ↓ incoming, ⚠ needs attention, offline.
+- A set you can open but not push to (not invited yet) opens read-only,
+  after a warning: others' changes keep coming in, yours wait on this
+  computer, and the status bar says 👁 Read-only until the owner invites
+  you ([github.md](github.md#opening-a-set-you-cant-edit)).
 - Changes to different fields of the same card merge by themselves. When
   two people changed the same field, **Resolve changes** says so in words
   and offers Keep Mine / Keep Theirs per field, or ✦ Let AI Merge (a
