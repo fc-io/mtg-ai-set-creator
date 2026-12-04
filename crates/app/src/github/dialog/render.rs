@@ -41,6 +41,8 @@ impl GithubDialog {
             Mode::Open => "Open from GitHub",
             Mode::Invite => "Invite people",
             Mode::ReadOnly => "Read-only",
+            Mode::Unfinished(sync::unfinished::HandOp::Merge) => "Unfinished git merge",
+            Mode::Unfinished(sync::unfinished::HandOp::Rebase) => "Unfinished git rebase",
         }
     }
 
@@ -504,6 +506,71 @@ impl GithubDialog {
 
 impl GithubDialog {
     /// Why the open set's changes don't upload, and what helps.
+    fn render_unfinished(&self, op: sync::unfinished::HandOp, cx: &mut Context<Self>) -> AnyElement {
+        let colors = theme::colors(cx);
+        let (name, how, abort) = match op {
+            sync::unfinished::HandOp::Merge => ("merge", "git merge or git pull", "git merge --abort"),
+            sync::unfinished::HandOp::Rebase => ("rebase", "git rebase or git pull --rebase", "git rebase --abort"),
+        };
+        let confirm = self.confirm_abort;
+        let title = if name == "merge" { "Merge" } else { "Rebase" };
+        div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(div().text_color(colors.text).child(format!("A git {name} in this set's folder isn't finished.")))
+            .child(note(
+                format!(
+                    "Someone ran {how} in the set's folder (in a terminal or another Git app) and didn't finish \
+                     it. Until it's finished or aborted, the app doesn't sync or save versions: your edits are \
+                     kept in the files, and go up once it's done."
+                ),
+                cx,
+            ))
+            .child(note(
+                format!(
+                    "Finish it where it was started, then click I've Finished It. Or abort it: `{abort}` puts the \
+                     files back as they were before the {name} began (changes it brought in are dropped)."
+                ),
+                cx,
+            ))
+            .children(confirm.then(|| {
+                div().text_color(rgb(0xdec184)).child(format!(
+                    "Abort the {name}? What it has done so far is discarded, and so may edits made since it began."
+                ))
+            }))
+            .child(
+                row()
+                    .child(
+                        Button::new("github-unfinished-abort")
+                            .label(if confirm {
+                                format!("Yes, Abort the {title}")
+                            } else {
+                                format!("Abort That {title}")
+                            })
+                            .outline()
+                            .small()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                if this.confirm_abort {
+                                    this.confirm_abort = false;
+                                    cx.emit(DialogEvent::AbortUnfinished);
+                                } else {
+                                    this.confirm_abort = true;
+                                    this.error = None;
+                                    cx.notify();
+                                }
+                            })),
+                    )
+                    .child(Button::new("github-unfinished-done").label("I've Finished It").primary().small().on_click(
+                        cx.listener(|this, _, _, cx| {
+                            this.error = None;
+                            cx.emit(DialogEvent::RecheckUnfinished);
+                        }),
+                    )),
+            )
+            .into_any_element()
+    }
+
     fn render_read_only(&self, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme::colors(cx);
         let busy = self.busy.is_some();
@@ -558,6 +625,7 @@ impl Render for GithubDialog {
             Mode::Open => self.render_open(cx),
             Mode::Invite => self.render_invite(cx),
             Mode::ReadOnly => self.render_read_only(cx),
+            Mode::Unfinished(op) => self.render_unfinished(op, cx),
         };
         div()
             .id("github-dialog")

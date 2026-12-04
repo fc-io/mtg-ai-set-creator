@@ -7,8 +7,9 @@
 //! merge (a preview to accept, edit or reject). Images keep mine, theirs
 //! or both (theirs as the next art version); a file deleted on one side is
 //! restored or deleted. Every choice is saved at once; **Finish and Sync**
-//! makes the merge once all are settled, **Resolve later** leaves the set
-//! as it is (nothing is pushed meanwhile). [`render`] draws it.
+//! commits the choices once all are settled, **Resolve later** leaves the
+//! files as they are (yours here, theirs on GitHub; everything else keeps
+//! syncing, `sync::engine`). [`render`] draws it.
 
 mod render;
 

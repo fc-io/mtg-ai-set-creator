@@ -56,6 +56,7 @@ mod settings;
 mod setup;
 mod switcher;
 mod sync_access;
+mod sync_notice;
 mod sync_run;
 #[cfg(test)]
 mod tests;

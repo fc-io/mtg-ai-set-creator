@@ -5,7 +5,9 @@
 //! repositories that hold a set, and invitations to accept; cloned into a
 //! folder chosen; one the account can't push to opens read-only, after
 //! a warning), **Invite people…** (collaborators by GitHub name) and
-//! **Read-only** (why a set's changes don't upload, from the status bar).
+//! **Read-only** (why a set's changes don't upload, from the status bar)
+//! and **Unfinished** (a git merge or rebase left half-done by hand in the
+//! set's folder: abort it, or say it's finished).
 //! The network runs in the background; the workspace carries out what it
 //! emits ([`DialogEvent`]): sharing the set, opening a clone. [`render`]
 //! draws it.
@@ -30,6 +32,9 @@ pub enum Mode {
     Invite,
     /// The open set's repository is read-only to the account.
     ReadOnly,
+    /// A git merge or rebase started by hand in the set's folder isn't
+    /// finished.
+    Unfinished(sync::unfinished::HandOp),
 }
 
 pub enum DialogEvent {
@@ -45,6 +50,10 @@ pub enum DialogEvent {
     Open(PathBuf),
     /// Ask GitHub again whether the open set may push, and sync.
     CheckAccess,
+    /// Abort the unfinished merge or rebase (confirmed).
+    AbortUnfinished,
+    /// It's finished by hand: look again, and sync.
+    RecheckUnfinished,
 }
 
 /// What the open set is to GitHub.
@@ -90,6 +99,8 @@ pub struct GithubDialog {
     invite_input: Entity<InputState>,
     collaborators: Vec<String>,
     pending: Vec<Invitation>,
+    // An unfinished merge: Abort clicked once, waiting for the confirmation.
+    confirm_abort: bool,
     focus: FocusHandle,
     _subscriptions: Vec<Subscription>,
 }
@@ -125,7 +136,7 @@ impl GithubDialog {
                         Mode::Share => this.link(cx),
                         Mode::Open => this.open_typed(window, cx),
                         Mode::Invite => this.invite(cx),
-                        Mode::ReadOnly => {}
+                        Mode::ReadOnly | Mode::Unfinished(_) => {}
                     }
                 }
             }));
@@ -152,6 +163,7 @@ impl GithubDialog {
             invite_input,
             collaborators: Vec::new(),
             pending: Vec::new(),
+            confirm_abort: false,
             focus: cx.focus_handle(),
             _subscriptions: subscriptions,
         };
@@ -164,7 +176,7 @@ impl GithubDialog {
         self.error = None;
         self.info = None;
         let needs_account = match mode {
-            Mode::SignIn | Mode::ReadOnly => false,
+            Mode::SignIn | Mode::ReadOnly | Mode::Unfinished(_) => false,
             // A set inside another repository needs none until its copy
             // is to be shared.
             Mode::Share => self.set.remote.is_none() && (self.set.enclosing.is_none() || self.copy_to.is_some()),
@@ -189,8 +201,15 @@ impl GithubDialog {
                 self.invite_input.update(cx, |input, cx| input.focus(window, cx));
                 self.load_people(cx);
             }
-            Mode::ReadOnly => {}
+            Mode::ReadOnly | Mode::Unfinished(_) => {}
         }
+        cx.notify();
+    }
+
+    /// Aborting or rechecking an unfinished merge didn't go: why.
+    pub fn unfinished_failed(&mut self, error: String, cx: &mut Context<Self>) {
+        self.confirm_abort = false;
+        self.error = Some(error);
         cx.notify();
     }
 

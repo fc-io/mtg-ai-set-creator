@@ -12,6 +12,7 @@ use sync::engine::{self, Outcome, Status};
 use sync::git::{Auth, Repo};
 
 use super::sync_access::{self, ReadOnly};
+use super::sync_notice;
 use super::*;
 use crate::github::dialog::{GithubDialog, Mode};
 use crate::github::{POLL, account};
@@ -46,6 +47,9 @@ pub(super) struct SyncState {
     /// Known this session: the account may only read the repository
     /// (`sync_access`), so syncs don't push.
     pub(super) read_only: Option<ReadOnly>,
+    /// The set opened with a conflict waiting: the banner offering
+    /// Resolve Now (`sync_notice`), until it's opened or dismissed.
+    pub(super) banner: bool,
 }
 
 /// The token, for a remote on github.com.
@@ -65,6 +69,7 @@ impl Workspace {
     /// A set opened: its status, and a sync soon if it's shared.
     pub(super) fn github_project_opened(&mut self, cx: &mut Context<Self>) {
         self.sync = SyncState::default();
+        self.sync.banner = sync::conflict::MergeState::load(&self.root(cx)).is_some();
         self.refresh_sync_status(cx);
         if self.is_shared(cx) {
             self.check_access(cx);
@@ -221,6 +226,7 @@ impl Workspace {
                 }
                 self.reload_resolve(cx);
             }
+            // The status says so (`sync_notice`); its click explains.
             Outcome::Unfinished(_) => {}
             Outcome::Offline(_) => self.sync.problem = Some(Problem::Offline),
             Outcome::Refused(err) => self.sync.problem = Some(Problem::SignIn(err)),
@@ -265,11 +271,21 @@ impl Workspace {
             ("☁ Share".into(), colors.text_placeholder, "Share this set on GitHub to work on it with others".into())
         } else if self.sync.running {
             ("⟳ Syncing…".into(), colors.text_muted, "Syncing with GitHub".into())
+        } else if let Some(op) = status.unfinished {
+            (
+                sync_notice::unfinished_label(op),
+                warn,
+                format!("Someone ran git {} in the set's folder and didn't finish it: click for what to do", op.name()),
+            )
         } else if status.conflicts > 0 {
             (
-                "⚠ Needs attention".into(),
+                sync_notice::conflict_label(status.conflicts, status.conflicts_since, sync_notice::now()),
                 warn,
-                format!("{} file(s) changed on both sides: click to choose what to keep", status.conflicts),
+                format!(
+                    "{} file(s) changed on both sides: yours stay here, theirs on GitHub, and everything else keeps \
+                     syncing. Click to choose what to keep",
+                    status.conflicts
+                ),
             )
         } else if let Some(problem) = &self.sync.problem {
             match problem {
@@ -305,6 +321,7 @@ impl Workspace {
                 .unwrap_or_default();
             (format!("✓ Synced{ago}"), ok, "Up to date with GitHub: click to sync now".into())
         };
+        let unfinished = status.unfinished;
         let conflicts = status.conflicts > 0;
         let sign_in = matches!(self.sync.problem, Some(Problem::SignIn(_)));
         let read_only = self.sync.problem.is_none() && self.sync.read_only.is_some();
@@ -318,7 +335,10 @@ impl Workspace {
                 .cursor_pointer()
                 .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(window, cx))
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    if conflicts {
+                    if let Some(op) = unfinished {
+                        this.open_github_dialog(Mode::Unfinished(op), window, cx);
+                    } else if conflicts {
+                        this.sync.banner = false;
                         this.open_resolve(window, cx);
                     } else if sign_in {
                         this.open_github_dialog(Mode::SignIn, window, cx);

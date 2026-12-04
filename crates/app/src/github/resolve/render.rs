@@ -343,79 +343,87 @@ impl Render for ResolveView {
         let them = self.state.as_ref().map(|state| state.their_name.clone()).unwrap_or_else(|| "they".into());
         let files: Vec<AnyElement> = (0..total).map(|ix| self.render_file(ix, cx)).collect();
         let root = self.root.display().to_string();
-        div().id("resolve").size_full().overflow_y_scroll().track_scroll(&self.scroll).bg(colors.editor_background).child(
-            div()
-                .flex()
-                .flex_col()
-                .gap_3()
-                .max_w(pt(900.))
-                .mx_auto()
-                .px_8()
-                .py_6()
-                .child(
-                    row()
-                        .child(div().flex_1().text_xl().text_color(colors.text).child("Resolve changes"))
-                        .child(
-                            Button::new("resolve-later")
-                                .label("Resolve Later")
-                                .ghost()
-                                .small()
-                                .on_click(cx.listener(|_, _, _, cx| cx.emit(ResolveEvent::Later))),
-                        )
-                        .child(
-                            Button::new("resolve-finish")
-                                .label(if self.finishing { "Syncing…" } else { "Finish and Sync" })
-                                .primary()
-                                .small()
-                                .disabled(self.finishing || total == 0 || settled < total)
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.finishing = true;
-                                    cx.emit(ResolveEvent::Finish);
-                                    cx.notify();
-                                })),
-                        ),
-                )
-                .child(small(
-                    if total == 0 {
-                        "Nothing to resolve: everything merged.".to_string()
-                    } else {
-                        format!(
-                            "You and {them} changed the same {} at the same time. Choose what to keep: \
-                             {settled} of {total} settled. Nothing goes to GitHub until all are; \
-                             until then you can keep working (Resolve Later).",
-                            if total == 1 { "file" } else { "files" }
-                        )
-                    },
-                    colors.text_muted,
-                ))
-                .when_some(self.error.clone(), |el, error| el.child(small(error, colors.error)))
-                .child(self.text.region(div().id("resolve-files").flex().flex_col().gap_3().children(files)))
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap_1()
-                        .pt_4()
-                        .border_t_1()
-                        .border_color(colors.border_variant)
-                        .child(small("Rather use your own tools?", colors.text_muted))
-                        .child(small(
-                            format!(
-                                "The set is a normal Git repository. Click Resolve Later, then in {root}: \
-                                 git merge origin/main, fix the files, git commit. The app picks it up on its next sync."
-                            ),
-                            colors.text_placeholder,
-                        ))
-                        .child(
-                            row().child(
-                                Button::new("resolve-terminal")
-                                    .label("Open in Terminal")
+        div()
+            .id("resolve")
+            .size_full()
+            .overflow_y_scroll()
+            .track_scroll(&self.scroll)
+            .bg(colors.editor_background)
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_3()
+                    .max_w(pt(900.))
+                    .mx_auto()
+                    .px_8()
+                    .py_6()
+                    .child(
+                        row()
+                            .child(div().flex_1().text_xl().text_color(colors.text).child("Resolve changes"))
+                            .child(
+                                Button::new("resolve-later")
+                                    .label("Resolve Later")
                                     .ghost()
-                                    .xsmall()
-                                    .on_click(cx.listener(|this, _, _, _| this.open_terminal())),
+                                    .small()
+                                    .on_click(cx.listener(|_, _, _, cx| cx.emit(ResolveEvent::Later))),
+                            )
+                            .child(
+                                Button::new("resolve-finish")
+                                    .label(if self.finishing { "Syncing…" } else { "Finish and Sync" })
+                                    .primary()
+                                    .small()
+                                    .disabled(self.finishing || total == 0 || settled < total)
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.finishing = true;
+                                        cx.emit(ResolveEvent::Finish);
+                                        cx.notify();
+                                    })),
                             ),
-                        ),
-                ),
-        )
+                    )
+                    .child(small(
+                        if total == 0 {
+                            "Nothing to resolve: everything merged.".to_string()
+                        } else {
+                            format!(
+                                "You and {them} changed the same {} at the same time. Choose what to keep: \
+                             {settled} of {total} settled. Until then {} your version here and \
+                             theirs on GitHub, and everything else keeps syncing (Resolve Later).",
+                                if total == 1 { "file" } else { "files" },
+                                if total == 1 { "it keeps" } else { "they keep" }
+                            )
+                        },
+                        colors.text_muted,
+                    ))
+                    .when_some(self.error.clone(), |el, error| el.child(small(error, colors.error)))
+                    .child(self.text.region(div().id("resolve-files").flex().flex_col().gap_3().children(files)))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap_1()
+                            .pt_4()
+                            .border_t_1()
+                            .border_color(colors.border_variant)
+                            .child(small("Rather use your own tools?", colors.text_muted))
+                            .child(small(
+                                format!(
+                                    "The set is a normal Git repository: in {root}, yours is the file as it is, theirs \
+                                 is in HEAD (git show HEAD:<file>). Edit the file to what you want, then choose Keep \
+                                 (All) Mine here: it keeps the file as you left it."
+                                ),
+                                colors.text_placeholder,
+                            ))
+                            .child(
+                                row().child(
+                                    Button::new("resolve-terminal")
+                                        .label("Open in Terminal")
+                                        .ghost()
+                                        .xsmall()
+                                        .on_click(cx.listener(|this, _, _, _| this.open_terminal())),
+                                ),
+                            ),
+                    ),
+            )
     }
 }

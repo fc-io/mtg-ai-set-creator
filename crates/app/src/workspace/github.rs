@@ -68,6 +68,8 @@ impl Workspace {
                     this.sync.dialog = None;
                     this.switch_to(path.clone(), window, cx);
                 }
+                DialogEvent::AbortUnfinished => this.abort_unfinished(dialog.clone(), cx),
+                DialogEvent::RecheckUnfinished => this.recheck_unfinished(dialog.clone(), cx),
                 DialogEvent::CheckAccess => {
                     this.sync.dialog = None;
                     this.focus_handle.focus(window, cx);
