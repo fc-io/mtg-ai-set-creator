@@ -83,6 +83,10 @@ pub struct StoredApplied {
     pub changes: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub before: Option<String>,
+    /// A rename's files, `(from, to)` relative to the set, the renamed
+    /// file first (`Applied::moved`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub moved: Vec<(String, String)>,
 }
 
 /// A past chat in the list: newest first.
@@ -182,6 +186,8 @@ pub fn verb_from(name: &str) -> &'static str {
         "Created" => "Created",
         "Updated" => "Updated",
         "Generating art for" => "Generating art for",
+        "Renamed" => "Renamed",
+        "Archived" => "Archived",
         _ => "Opened",
     }
 }
@@ -242,12 +248,18 @@ const CHANGES_HEADING: &str = "\n(Changes in this answer:";
 pub fn changes_note(review: &[super::review::ReviewItem], applied: &[(String, &[String])], undone: bool) -> String {
     use super::review::{ReviewKind, ReviewStatus};
     let mut lines = Vec::new();
-    for item in review.iter().filter(|item| matches!(item.kind, ReviewKind::Create | ReviewKind::Update)) {
+    for item in
+        review.iter().filter(|item| matches!(item.kind, ReviewKind::Create | ReviewKind::Update | ReviewKind::Rename))
+    {
         let status = match item.status {
             ReviewStatus::Pending => "waiting for review",
             ReviewStatus::Accepted => "accepted",
             ReviewStatus::Rejected => "rejected",
         };
+        if let Some((from, to)) = item.rename() {
+            lines.push(format!("- {from}: renamed to {to} ({status})"));
+            continue;
+        }
         let file = item.file.rsplit('/').next().unwrap_or(&item.file);
         let card = if file.is_empty() { item.title.clone() } else { file.to_string() };
         if item.kind == ReviewKind::Create {
@@ -325,6 +337,7 @@ mod tests {
                         path: "card/serra_angel.toml".into(),
                         changes: vec!["power: 4 → 5".into()],
                         before: Some("name = \"Serra Angel\"\n".into()),
+                        ..Default::default()
                     }],
                     ..Default::default()
                 },

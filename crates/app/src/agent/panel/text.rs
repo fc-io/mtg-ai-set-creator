@@ -114,7 +114,11 @@ pub(super) fn message_text(message: &Message, root: Option<&Path>) -> String {
                     ReviewStatus::Accepted => " (accepted)",
                     ReviewStatus::Rejected => " (rejected)",
                 };
-                let file = if item.file.is_empty() { String::new() } else { format!(" ({})", item.file) };
+                let file = match (item.rename(), item.file.is_empty()) {
+                    (Some((from, to)), _) => format!(" ({from} → {to})"),
+                    (None, true) => String::new(),
+                    (None, false) => format!(" ({})", item.file),
+                };
                 let mut lines = vec![format!("{what}: {}{file}{status}", item.title)];
                 for change in &item.changes {
                     let value = |text: &Option<String>| text.clone().unwrap_or_else(|| "—".into()).replace('\n', " / ");

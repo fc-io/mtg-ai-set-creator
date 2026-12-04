@@ -3,6 +3,9 @@
 //! dock and the status bar ([`render`] draws them). It watches the project
 //! folder, so files changed outside the app (or by the agent) show at once.
 
+mod agent_rename;
+#[cfg(test)]
+mod agent_rename_tests;
 mod ai_prompts;
 mod archive;
 mod archive_job;
@@ -821,7 +824,18 @@ impl Workspace {
         // chips, as lore pages are (a tab for each of a dozen new cards
         // would crowd the tabs and slow every change after).
         let mut card_opened = !open;
-        for action in actions {
+        // With renames: the changes to files first, by their old paths,
+        // then the renames together, then new cards, art and tabs.
+        let mut unmade = std::collections::HashMap::new();
+        for step in crate::agent::rename::order(actions) {
+            let mut action = match step {
+                crate::agent::rename::Step::Renames(renames) => {
+                    unmade = self.apply_agent_renames(renames, &mut applied, window, cx);
+                    continue;
+                }
+                crate::agent::rename::Step::Action(action) => action,
+            };
+            crate::agent::rename::repath(&mut action, &|path| unmade.get(path).cloned());
             match action {
                 AgentAction::CreateCard { card, art, folder } => {
                     let path = files::create_card_in(&root, &folder, &card)?;
@@ -843,6 +857,8 @@ impl Workspace {
                         Some(tab) => tab.read(cx).text(cx),
                         None => std::fs::read_to_string(&path).unwrap_or_default(),
                     };
+                    // Worked out before a rename moved its art: keeps it.
+                    let text = card::rename::keep_art(&root, &old, &text);
                     match open {
                         Some(tab) => tab.update(cx, |tab, cx| tab.set_text(&text, window, cx)),
                         None => files::atomic_write(&path, &text)?,
@@ -870,6 +886,7 @@ impl Workspace {
                     let open = !std::mem::replace(&mut card_opened, true);
                     applied.push(self.generate_agent_art(&path, n, open, window, cx)?);
                 }
+                AgentAction::Rename { .. } => {}
             }
         }
         if created {

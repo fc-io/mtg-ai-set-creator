@@ -42,10 +42,16 @@ pub(super) fn commit(history: &SharedHistory, message: Option<&str>) -> anyhow::
 pub fn describe_reply(applied: &[Applied], root: &Path) -> Option<String> {
     let parts: Vec<String> = applied
         .iter()
-        .filter(|applied| matches!(applied.verb, "Created" | "Updated" | "Archived"))
+        .filter(|applied| matches!(applied.verb, "Created" | "Updated" | "Archived" | "Renamed"))
         .map(|applied| {
             let file = applied.path.strip_prefix(root).unwrap_or(&applied.path);
-            format!("{} {}", applied.verb.to_lowercase(), file.display())
+            match applied.renamed_from() {
+                Some(from) => {
+                    let from = from.strip_prefix(root).unwrap_or(from);
+                    format!("renamed {} to {}", from.display(), file.display())
+                }
+                None => format!("{} {}", applied.verb.to_lowercase(), file.display()),
+            }
         })
         .collect();
     match parts.len() {
@@ -241,14 +247,23 @@ impl Workspace {
         }
     }
 
-    /// Undoes what an agent reply changed: updated cards get their text
-    /// from before the reply back, created cards go to the archive. Changes
+    /// Undoes what an agent reply changed, last first: updated cards get
+    /// their text from before the reply back, created cards go to the
+    /// archive, renamed files go back (a run of renames together). Changes
     /// made since are committed first, so nothing is lost.
     pub fn undo_agent_reply(&mut self, applied: &[Applied], window: &mut Window, cx: &mut Context<Self>) -> usize {
         self.write_all(cx);
         self.commit_history_now(None);
         let mut undone = 0;
+        let mut renamed: Vec<&Applied> = Vec::new();
         for change in applied.iter().rev() {
+            if change.verb == "Renamed" {
+                renamed.push(change);
+                continue;
+            }
+            if !renamed.is_empty() {
+                undone += self.undo_agent_renames(&std::mem::take(&mut renamed), window, cx);
+            }
             match (change.verb, &change.before) {
                 ("Updated" | "Archived", Some(before)) => {
                     self.write_text(&change.path, before, window, cx);
@@ -269,6 +284,9 @@ impl Workspace {
                 }
                 _ => {}
             }
+        }
+        if !renamed.is_empty() {
+            undone += self.undo_agent_renames(&renamed, window, cx);
         }
         self.refresh_entries_from(cx);
         let root = self.root(cx);

@@ -81,12 +81,22 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
     let mut edits = Edits::new();
     let mut desk: Option<super::print::Desk> = None;
     let mut notes: Vec<String> = Vec::new();
-    let new_art = new_card_art(context, &actions);
+    // Renames first: the other actions may name a card by either name.
+    let (renames, mut renamed) = super::rename::scan(context, &actions);
+    let new_art = new_card_art(context, &renames, &actions);
     // The reply's CreateCard for each create_card made: index → index.
     let mut made: BTreeMap<usize, usize> = BTreeMap::new();
     for ix in reading_order(actions.len(), &new_art) {
         let action = &actions[ix];
         let kind = action.get("type").and_then(Value::as_str).unwrap_or_default();
+        if let Some(rename) = renamed.remove(&ix) {
+            match rename {
+                Ok(Some(rename)) => reply.actions.push(rename),
+                Ok(None) => {}
+                Err(err) => reply.errors.push(format!("{err:#}")),
+            }
+            continue;
+        }
         if super::print::TYPES.contains(&kind) {
             let desk = desk.get_or_insert_with(|| super::print::Desk::new(&context.root));
             match super::print::parse_action(desk, kind, action) {
@@ -120,7 +130,7 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
             }
             continue;
         }
-        match parse_action(context, &edits, action) {
+        match parse_action(context, &edits, &renames, action) {
             Ok(Some(action)) => {
                 // A later action on a file already changed (another face's
                 // set_fields) builds on that change, in the same update.
@@ -155,6 +165,8 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
             Err(err) => reply.errors.push(format!("{err:#}")),
         }
     }
+    // Each action names its file as the renames leave it.
+    renames.finish(&mut reply.actions);
     // A check's warnings follow the answer's text.
     for note in notes {
         if !reply.text.is_empty() {
@@ -182,15 +194,26 @@ fn remaining(value: &Value) -> Option<u32> {
 }
 
 /// Keeps what `reply` asks for within one reply's limits, in order: at
-/// most [`MAX_ACTIONS`] card, lore and print changes and
-/// [`MAX_ART_IMAGES`] images (a new card over the image limit is made
-/// without its art). What is over says so in its errors.
+/// most [`MAX_ACTIONS`] card, lore and print changes,
+/// [`super::rename::MAX_RENAMES`] renames and [`MAX_ART_IMAGES`] images (a
+/// new card over the image limit is made without its art). What is over
+/// says so in its errors.
 pub fn limit(reply: &mut AgentReply) {
-    let (mut changes, mut images) = (0, 0);
-    let (mut dropped, mut dropped_images) = (0, 0);
+    let (mut changes, mut images, mut renames) = (0, 0, 0);
+    let (mut dropped, mut dropped_images, mut dropped_renames) = (0, 0, 0);
     let mut kept = Vec::new();
     for mut action in std::mem::take(&mut reply.actions) {
         match &mut action {
+            AgentAction::Rename { .. } => {
+                match renames < super::rename::MAX_RENAMES {
+                    true => {
+                        renames += 1;
+                        kept.push(action);
+                    }
+                    false => dropped_renames += 1,
+                }
+                continue;
+            }
             AgentAction::GenerateArt { n, .. } => {
                 if images + *n > MAX_ART_IMAGES {
                     dropped_images += *n;
@@ -232,6 +255,12 @@ pub fn limit(reply: &mut AgentReply) {
             "The agent asked for more than {MAX_ART_IMAGES} images in one reply; the other {dropped_images} weren't made"
         ));
     }
+    if dropped_renames > 0 {
+        let max = super::rename::MAX_RENAMES;
+        reply.errors.push(format!(
+            "The agent asked for more than {max} renames in one reply; the other {dropped_renames} weren't made"
+        ));
+    }
 }
 
 /// One batch's caps, as [`cost`] counts against them.
@@ -246,15 +275,16 @@ fn cost(action: &AgentAction) -> [usize; 4] {
         AgentAction::GenerateArt { n, .. } => [0, *n as usize, 0, 0],
         AgentAction::WriteLore { .. } => [0, 0, 1, 0],
         AgentAction::PrintFiles(_) => [0, 0, 0, 1],
-        AgentAction::Open(_) => [0; 4],
+        // Renames always fit ([`batches`] puts them in the last batch).
+        AgentAction::Open(_) | AgentAction::Rename { .. } => [0; 4],
     }
 }
 
 /// The first batch of `actions` the panel writes at once, in their order,
 /// and the rest: at most [`BATCH_WRITES`] card writes, [`MAX_ART_IMAGES`]
 /// images (a new card's art too), [`super::lore::BATCH_LORE`] lore pages
-/// and [`super::print::BATCH_PRINT`] print actions (opening a card always
-/// fits). A new card and its art are one action, so they always come in
+/// and [`super::print::BATCH_PRINT`] print actions (opening a card and
+/// renames always fit). A new card and its art are one action, so they always come in
 /// the same batch. Once an action waits, the later actions of its kinds
 /// wait too, so each kind keeps its order; each action fits in a batch of
 /// its own, so every batch makes progress.
@@ -279,22 +309,40 @@ pub fn batch(actions: Vec<AgentAction>) -> (Vec<AgentAction>, Vec<AgentAction>) 
     (now, later)
 }
 
-/// `actions` in batches ([`batch`]), first to last.
-pub fn batches(mut actions: Vec<AgentAction>) -> Vec<Vec<AgentAction>> {
+/// `actions` in batches ([`batch`]), first to last. The renames all go
+/// in the last batch, made together after every other change of the
+/// answer ([`super::rename::order`]); the batches before name the files
+/// as they are until then.
+pub fn batches(actions: Vec<AgentAction>) -> Vec<Vec<AgentAction>> {
+    let (renames, mut actions): (Vec<_>, Vec<_>) =
+        actions.into_iter().partition(|action| matches!(action, AgentAction::Rename { .. }));
     let mut out = Vec::new();
     while !actions.is_empty() {
         let (now, later) = batch(actions);
         out.push(now);
         actions = later;
     }
+    if renames.is_empty() {
+        return out;
+    }
+    let back = super::rename::back_map(&renames);
+    let last = out.len().saturating_sub(1);
+    for action in out[..last].iter_mut().flatten() {
+        super::rename::repath(action, &|path| back.get(path).cloned());
+    }
+    match out.last_mut() {
+        Some(batch) => batch.extend(renames),
+        None => out.push(renames),
+    }
     out
 }
 
-/// Each `generate_art` in `actions` that names no existing card file but
-/// a card a `create_card` of them makes, before or after it (by the
-/// create's `filename`, or the file the app names the card after,
-/// `<slug of its name>.toml`), with that create's index.
-fn new_card_art(context: &AgentContext, actions: &[Value]) -> BTreeMap<usize, usize> {
+/// Each `generate_art` in `actions` that names no existing card file (nor
+/// a new name `renames` gives one) but a card a `create_card` of them
+/// makes, before or after it (by the create's `filename`, or the file the
+/// app names the card after, `<slug of its name>.toml`), with that
+/// create's index.
+fn new_card_art(context: &AgentContext, renames: &super::rename::Renames, actions: &[Value]) -> BTreeMap<usize, usize> {
     let field = |action: &Value, key: &str| action.get(key).and_then(Value::as_str).unwrap_or_default().to_string();
     let creates: Vec<(usize, Vec<String>)> = actions
         .iter()
@@ -315,7 +363,7 @@ fn new_card_art(context: &AgentContext, actions: &[Value]) -> BTreeMap<usize, us
         .filter(|(_, action)| field(action, "type") == "generate_art")
         .filter_map(|(ix, action)| {
             let filename = field(action, "filename");
-            if card_path(context, &filename).is_ok() {
+            if renames.card_path(context, &filename).is_ok() {
                 return None;
             }
             let file = card_file_name(&filename).ok()?;
@@ -358,10 +406,18 @@ fn actions_value(answer: &str) -> Option<Result<Value, String>> {
 /// The texts the reply's earlier actions gave card files.
 type Edits = std::collections::HashMap<PathBuf, String>;
 
-fn parse_action(context: &AgentContext, edits: &Edits, action: &Value) -> anyhow::Result<Option<AgentAction>> {
+/// One action, checked; `renames` resolves card names (the old one or the
+/// new one of a card the answer renames) to the files as they are now.
+fn parse_action(
+    context: &AgentContext,
+    edits: &Edits,
+    renames: &super::rename::Renames,
+    action: &Value,
+) -> anyhow::Result<Option<AgentAction>> {
     let kind = action.get("type").and_then(Value::as_str).unwrap_or_default();
     let filename = action.get("filename").and_then(Value::as_str).unwrap_or_default();
     let toml = action.get("toml").and_then(Value::as_str);
+    let card_path = |context: &AgentContext, filename: &str| renames.card_path(context, filename);
     match kind {
         "create_card" => {
             let toml = toml.ok_or_else(|| anyhow!("create_card without toml"))?;
@@ -462,7 +518,18 @@ fn parse_action(context: &AgentContext, edits: &Edits, action: &Value) -> anyhow
             Ok(changed(context, edits, path, text))
         }
         "open" => Ok(Some(AgentAction::Open(card_path(context, filename)?))),
-        "create_lore" | "update_lore" => super::lore::parse_action(context, kind, action),
+        "create_lore" | "update_lore" => {
+            // A page the answer renames, by its new name: the page as it is now.
+            let path = action.get("path").and_then(Value::as_str).unwrap_or_default();
+            match renames.lore_by_new_name(context, path) {
+                Some(now) => {
+                    let mut action = action.clone();
+                    action["path"] = Value::String(now);
+                    super::lore::parse_action(context, kind, &action)
+                }
+                None => super::lore::parse_action(context, kind, action),
+            }
+        }
         "create_art_style" => super::art_style::parse_action(context, action),
         "create_keyword" | "update_keyword" => super::keyword::parse_action(context, kind, action),
         "generate_art" => {
@@ -541,7 +608,7 @@ fn changed(context: &AgentContext, edits: &Edits, path: PathBuf, text: String) -
 /// `card/x.toml` are all `x.toml`; `red/x.toml` is in the subfolder
 /// `red/`). Only paths inside the card folder are allowed (no `..`, no
 /// hidden parts), so an answer can't write elsewhere.
-fn card_file_name(filename: &str) -> anyhow::Result<String> {
+pub(super) fn card_file_name(filename: &str) -> anyhow::Result<String> {
     let name = filename.trim();
     let name = folders::strip_cards_dir(name).unwrap_or(name);
     if name.is_empty() || name.contains('\\') || name.split('/').any(|part| part.is_empty() || part.starts_with('.')) {
@@ -553,7 +620,7 @@ fn card_file_name(filename: &str) -> anyhow::Result<String> {
 /// The existing card file named `filename` in the card folder
 /// ([`card_file_name`]), or, for a plain name, the one card in a subfolder
 /// with that name ([`card::card_ids`]).
-fn card_path(context: &AgentContext, filename: &str) -> anyhow::Result<PathBuf> {
+pub(super) fn card_path(context: &AgentContext, filename: &str) -> anyhow::Result<PathBuf> {
     let file = card_file_name(filename)?;
     let path = folders::cards_dir(&context.root).join(&file);
     if path.exists() {

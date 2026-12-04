@@ -24,6 +24,7 @@ pub mod placement;
 pub mod print;
 pub mod prompt;
 pub mod refs;
+pub mod rename;
 pub mod review;
 pub mod scryfall;
 pub mod stub;
@@ -39,18 +40,29 @@ use futures::future::BoxFuture;
 /// A change the workspace made for the agent, shown as a chip in the chat.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Applied {
-    /// "Created", "Updated", "Opened" or "Generating art for".
+    /// "Created", "Updated", "Renamed", "Archived", "Opened" or
+    /// "Generating art for".
     pub verb: &'static str,
+    /// The file (for a rename, its new path).
     pub path: PathBuf,
     /// For updates, the fields that changed ("power: 2 → 3").
     pub changes: Vec<String>,
     /// For updates, the file's text before, so the reply can be undone.
     pub before: Option<String>,
+    /// For a rename, every file it moved, `(from, to)`, the renamed file
+    /// first, then its art versions and part overrides: Undo moves them
+    /// back ([`rename`]).
+    pub moved: Vec<(PathBuf, PathBuf)>,
 }
 
 impl Applied {
     pub fn new(verb: &'static str, path: PathBuf) -> Self {
-        Self { verb, path, changes: Vec::new(), before: None }
+        Self { verb, path, changes: Vec::new(), before: None, moved: Vec::new() }
+    }
+
+    /// Where a renamed file was.
+    pub fn renamed_from(&self) -> Option<&std::path::Path> {
+        self.moved.first().map(|(from, _)| from.as_path())
     }
 }
 
@@ -108,6 +120,11 @@ pub enum AgentAction {
     /// Write (or archive) print runs and booster files, as one print
     /// action worked them out ([`print`]).
     PrintFiles(print::PrintChange),
+    /// Rename the card file (or lore page) `from` to `to`, its art and
+    /// the references to it following ([`rename`], `card::rename`). An
+    /// answer's other actions name the card by `to`; the workspace
+    /// carries out a batch's renames before the rest of it.
+    Rename { from: PathBuf, to: PathBuf },
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

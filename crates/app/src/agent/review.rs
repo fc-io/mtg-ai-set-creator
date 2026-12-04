@@ -39,6 +39,8 @@ pub enum ReviewKind {
     /// Print runs and booster files made, changed, sized, generated or
     /// archived by one print action ([`super::print`]).
     Print,
+    /// A card file (with its art) or lore page renamed ([`super::rename`]).
+    Rename,
 }
 
 impl ReviewKind {
@@ -50,6 +52,7 @@ impl ReviewKind {
             ReviewKind::Art => "Art",
             ReviewKind::Lore => "Lore",
             ReviewKind::Print => "Print",
+            ReviewKind::Rename => "Rename",
         }
     }
 }
@@ -106,6 +109,11 @@ pub enum ReviewAction {
         summary: Vec<String>,
         writes: Vec<PrintWrite>,
     },
+    /// A file renamed: `card/singe.toml` → `card/sveda.toml`.
+    Rename {
+        from: String,
+        to: String,
+    },
 }
 
 /// A card's changes in the review list.
@@ -140,6 +148,14 @@ impl ReviewItem {
     /// card's art goes with its [`AgentAction::CreateCard`].
     pub fn agent_actions(&self, root: &Path) -> Vec<AgentAction> {
         stored_actions(&self.actions, root)
+    }
+
+    /// The rename the item makes, `(from, to)` relative to the set.
+    pub fn rename(&self) -> Option<(&str, &str)> {
+        self.actions.iter().find_map(|action| match action {
+            ReviewAction::Rename { from, to } => Some((from.as_str(), to.as_str())),
+            _ => None,
+        })
     }
 
     /// The print files the item writes, relative to the set.
@@ -194,6 +210,7 @@ fn agent_action(action: &ReviewAction, root: &Path) -> Option<AgentAction> {
             summary: summary.clone(),
             writes: writes.iter().map(|w| (root.join(&w.file), w.text.clone())).collect(),
         })),
+        ReviewAction::Rename { from, to } => Some(AgentAction::Rename { from: root.join(from), to: root.join(to) }),
     }
 }
 
@@ -225,6 +242,7 @@ pub fn store(actions: &[AgentAction], root: &Path) -> Vec<ReviewAction> {
                     .map(|(path, text)| PrintWrite { file: relative(path), text: text.clone() })
                     .collect(),
             },
+            AgentAction::Rename { from, to } => ReviewAction::Rename { from: relative(from), to: relative(to) },
         };
         out.push(stored);
     }
@@ -260,9 +278,11 @@ pub fn chain(items: &[ReviewItem], ix: usize, accept: bool) -> Vec<usize> {
 }
 
 /// Splits an answer's `actions` into those carried out at once (opening a
-/// card) and the review list, one item per card, in the answer's order.
-/// `current` gives a card file's text now (its tab's, else the file's),
-/// to diff updates against.
+/// card) and the review list, one item per card, in the answer's order;
+/// a rename is an item of its own. `current` gives a card file's text now
+/// (its tab's, else the file's), to diff updates against; an action on a
+/// card the answer renames names its new path ([`super::rename`]), so its
+/// text is read from the old one.
 pub fn split(
     actions: Vec<AgentAction>,
     root: &Path,
@@ -271,9 +291,20 @@ pub fn split(
     let mut now = Vec::new();
     let mut items: Vec<ReviewItem> = Vec::new();
     let relative = |path: &Path| path.strip_prefix(root).unwrap_or(path).to_string_lossy().into_owned();
+    // New path → the file as it is now, while the renames wait.
+    let back: std::collections::HashMap<PathBuf, PathBuf> = actions
+        .iter()
+        .filter_map(|action| match action {
+            AgentAction::Rename { from, to } => Some((to.clone(), from.clone())),
+            _ => None,
+        })
+        .collect();
+    let now_at = |path: &Path| back.get(path).cloned().unwrap_or_else(|| path.to_path_buf());
+    let current = |path: &Path| current(&now_at(path));
     let item_for = |items: &mut Vec<ReviewItem>, path: &PathBuf, kind: ReviewKind| -> usize {
         let file = relative(path);
-        if let Some(ix) = items.iter().position(|item| item.kind != ReviewKind::Create && item.file == file) {
+        let own = |item: &ReviewItem| !matches!(item.kind, ReviewKind::Create | ReviewKind::Rename);
+        if let Some(ix) = items.iter().position(|item| own(item) && item.file == file) {
             return ix;
         }
         let text = current(path);
@@ -293,7 +324,11 @@ pub fn split(
     };
     for action in actions {
         match action {
-            AgentAction::Open(_) => now.push(action),
+            // Opened at once: before the renames are accepted.
+            AgentAction::Open(path) => now.push(AgentAction::Open(now_at(&path))),
+            AgentAction::Rename { from, to } => {
+                items.push(rename_item(relative(&from), relative(&to), &current(&from)))
+            }
             // Its art, after it, is for the file it will be written to.
             AgentAction::CreateCard { card, art, folder } => items.push(ReviewItem {
                 kind: ReviewKind::Create,
@@ -330,6 +365,25 @@ pub fn split(
     (now, items)
 }
 
+/// A rename's item: the card's name (a lore page's title, else the file's
+/// name) as its title, `text` being the file's text now.
+fn rename_item(from: String, to: String, text: &str) -> ReviewItem {
+    let stem = || Path::new(&from).file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default();
+    let title = match from.ends_with(".md") {
+        true => text.lines().find_map(|line| line.strip_prefix("# ")).map(|title| title.trim().to_string()),
+        false => card::Card::from_toml(text).ok().map(|card| card.full_name()),
+    };
+    ReviewItem {
+        kind: ReviewKind::Rename,
+        title: title.filter(|title| !title.is_empty()).unwrap_or_else(stem),
+        file: from.clone(),
+        changes: Vec::new(),
+        art: 0,
+        actions: vec![ReviewAction::Rename { from, to }],
+        status: ReviewStatus::Pending,
+    }
+}
+
 /// A print action's item: its title, its summary as the lines, its files.
 fn print_item(change: super::print::PrintChange, root: &Path) -> ReviewItem {
     let writes: Vec<PrintWrite> = change
@@ -357,20 +411,35 @@ fn print_item(change: super::print::PrintChange, root: &Path) -> ReviewItem {
 
 /// Marks the pending items `chosen` picks as accepted, the others it
 /// rejects as rejected (when `reject_rest`), and returns the accepted
-/// items' actions, paths under `root`, in the list's order.
+/// items' actions, paths under `root`, in the list's order. A change to a
+/// card whose rename isn't accepted (yet) goes to the card's old name;
+/// renames accepted with it are carried out first (as a batch's are).
 pub fn decide(
     items: &mut [ReviewItem],
     root: &Path,
     chosen: impl Fn(usize) -> bool,
     reject_rest: bool,
 ) -> Vec<AgentAction> {
-    let mut actions = Vec::new();
+    let mut accepted = Vec::new();
     for (ix, item) in items.iter_mut().enumerate().filter(|(_, item)| item.is_pending()) {
         if chosen(ix) {
             item.status = ReviewStatus::Accepted;
-            actions.extend(item.agent_actions(root));
+            accepted.push(ix);
         } else if reject_rest {
             item.status = ReviewStatus::Rejected;
+        }
+    }
+    let waiting: std::collections::HashMap<PathBuf, PathBuf> = items
+        .iter()
+        .filter(|item| item.status != ReviewStatus::Accepted)
+        .filter_map(|item| item.rename())
+        .map(|(from, to)| (root.join(to), root.join(from)))
+        .collect();
+    let mut actions = Vec::new();
+    for ix in accepted {
+        for mut action in items[ix].agent_actions(root) {
+            super::rename::repath(&mut action, &|path| waiting.get(path).cloned());
+            actions.push(action);
         }
     }
     actions
@@ -485,6 +554,9 @@ mod tests {
                 AgentAction::Open(_) => done.push("open".into()),
                 AgentAction::WriteLore { path, .. } => done.push(format!("lore {}", path.display())),
                 AgentAction::PrintFiles(change) => done.push(change.title),
+                AgentAction::Rename { to, .. } => {
+                    done.push(format!("renamed to {}", to.file_name().unwrap().to_string_lossy()))
+                }
             }
         }
         done

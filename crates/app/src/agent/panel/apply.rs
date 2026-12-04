@@ -14,7 +14,7 @@ use std::task::Poll;
 use gpui_kit::*;
 
 use super::{AgentPanel, Message};
-use crate::agent::review::{self, ReviewItem};
+use crate::agent::review::{self, ReviewItem, ReviewKind};
 use crate::agent::{AgentAction, Role, actions};
 
 /// What is left to write of an answer.
@@ -51,12 +51,16 @@ impl Applying {
 
 /// The pending items of `items` in batches of what [`actions::batch`]
 /// lets through at once, in order: a batch ends where its actions would
-/// go over.
+/// go over. Every rename is in the last batch, made together after the
+/// list's other changes (one pass over the references, one history
+/// commit; `actions::batches`).
 pub(super) fn item_batches(items: &[ReviewItem], root: &std::path::Path) -> Vec<Vec<usize>> {
     let mut out: Vec<Vec<usize>> = Vec::new();
     let mut current: Vec<usize> = Vec::new();
     let mut taken: Vec<AgentAction> = Vec::new();
-    for (ix, item) in items.iter().enumerate().filter(|(_, item)| item.is_pending()) {
+    let pending = items.iter().enumerate().filter(|(_, item)| item.is_pending());
+    let (renames, others): (Vec<_>, Vec<_>) = pending.partition(|(_, item)| item.kind == ReviewKind::Rename);
+    for (ix, item) in others {
         let mut with = taken.clone();
         with.extend(item.agent_actions(root));
         let (_, later) = actions::batch(with.clone());
@@ -69,6 +73,12 @@ pub(super) fn item_batches(items: &[ReviewItem], root: &std::path::Path) -> Vec<
     }
     if !current.is_empty() {
         out.push(current);
+    }
+    let renames: Vec<usize> = renames.into_iter().map(|(ix, _)| ix).collect();
+    match out.last_mut() {
+        _ if renames.is_empty() => {}
+        Some(last) => last.extend(renames),
+        None => out.push(renames),
     }
     out
 }
@@ -226,5 +236,29 @@ mod tests {
         assert_eq!(batches[0][0], 1, "decided items are left out");
         assert!(!batches.concat().contains(&5));
         assert!(item_batches(&items[..1], dir.path()).is_empty());
+    }
+
+    fn rename(n: usize) -> ReviewItem {
+        let action = ReviewAction::Rename { from: format!("card/c{n}.toml"), to: format!("card/k{n}.toml") };
+        ReviewItem { kind: ReviewKind::Rename, actions: vec![action], ..item(&format!("C{n}"), ReviewStatus::Pending) }
+    }
+
+    #[test]
+    fn renames_go_in_the_last_batch_together() {
+        let dir = tempfile::tempdir().unwrap();
+        // Renames among new cards, at the start, the middle and the end.
+        let mut items: Vec<ReviewItem> =
+            (0..BATCH_WRITES * 2).map(|i| item(&format!("Card {i}"), ReviewStatus::Pending)).collect();
+        for at in [0, BATCH_WRITES, items.len()] {
+            items.insert(at, rename(at));
+        }
+        let renames: Vec<usize> =
+            items.iter().enumerate().filter(|(_, i)| i.kind == ReviewKind::Rename).map(|(ix, _)| ix).collect();
+        let batches = item_batches(&items, dir.path());
+        let (last, earlier) = batches.split_last().unwrap();
+        assert!(renames.iter().all(|ix| last.contains(ix)), "{batches:?}");
+        assert!(earlier.iter().flatten().all(|ix| !renames.contains(ix)), "{batches:?}");
+        // Only renames: one batch.
+        assert_eq!(item_batches(&[rename(1), rename(2)], dir.path()), [vec![0, 1]]);
     }
 }

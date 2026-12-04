@@ -58,6 +58,10 @@ pub(super) fn made_by(message: &Message, root: &Path) -> Vec<String> {
                 ReviewStatus::Accepted => "accepted",
                 ReviewStatus::Rejected => "rejected by the user",
             };
+            if let Some((from, to)) = item.rename() {
+                out.push(format!("{} ({from} → {to}): rename, {status}", item.title));
+                continue;
+            }
             let what = item.kind.label().to_lowercase();
             out.push(format!("{} ({}): {what}, {status}", item.title, item_file(item, root)));
         }
@@ -68,6 +72,7 @@ pub(super) fn made_by(message: &Message, root: &Path) -> Vec<String> {
             "Created" => "created",
             "Updated" => "updated",
             "Generating art for" => "art asked for",
+            "Renamed" => "renamed (its new name)",
             _ => continue,
         };
         let undone = if message.undone { ", then undone" } else { "" };

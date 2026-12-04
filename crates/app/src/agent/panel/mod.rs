@@ -346,6 +346,7 @@ impl AgentPanel {
                 "Created" => "+",
                 "Updated" => "✎",
                 "Generating art for" => "✦",
+                "Renamed" => "⇄",
                 _ => "→",
             }))
             .child(format!("{} {}", applied.verb, self.relative(&applied.path)))
@@ -373,7 +374,10 @@ impl AgentPanel {
     }
 
     fn render_undo(&self, ix: usize, message: &Message, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let undoable = message.applied.iter().any(|applied| applied.verb == "Created" || applied.before.is_some());
+        let undoable = message
+            .applied
+            .iter()
+            .any(|applied| applied.verb == "Created" || applied.before.is_some() || !applied.moved.is_empty());
         if !undoable {
             return None;
         }

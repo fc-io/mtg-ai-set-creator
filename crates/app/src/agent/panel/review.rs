@@ -195,8 +195,24 @@ impl AgentPanel {
             ReviewKind::Art => "✦",
             ReviewKind::Lore => "¶",
             ReviewKind::Print => "▤",
+            ReviewKind::Rename => "⇄",
         };
         let what = item.kind.label();
+        // A rename reads "Rename singe.toml → sveda.toml", the card's name after.
+        let (head, detail) = match item.rename() {
+            Some((from, to)) => {
+                let short = |file: &str| file.strip_prefix("card/").unwrap_or(file).to_string();
+                (format!("{what} {} → {}", short(from), short(to)), item.title.clone())
+            }
+            None => (
+                item.title.clone(),
+                match item.file.is_empty() {
+                    true => what.to_string(),
+                    false if item.kind == ReviewKind::Print => what.to_string(),
+                    false => format!("{what} · {}", item.file.trim_start_matches("card/")),
+                },
+            ),
+        };
         // Room for every item of a long list (up to 200 per round).
         let id = ix * 10_000 + i;
         let decided = match item.status {
@@ -235,7 +251,7 @@ impl AgentPanel {
                     .flex_1()
                     .min_w_0()
                     .child(div().flex_none().text_color(colors.border_focused).child(icon))
-                    .child(div().flex_none().text_color(colors.text).child(item.title.clone()))
+                    .child(div().flex_none().text_color(colors.text).child(head))
                     .child(
                         div()
                             .min_w_0()
@@ -243,11 +259,7 @@ impl AgentPanel {
                             .whitespace_nowrap()
                             .text_ellipsis()
                             .text_color(colors.text_placeholder)
-                            .child(match item.file.is_empty() {
-                                true => what.to_string(),
-                                false if item.kind == ReviewKind::Print => what.to_string(),
-                                false => format!("{what} · {}", item.file.trim_start_matches("card/")),
-                            }),
+                            .child(detail),
                     ),
             )
             .child(actions.flex_none().text_size(theme::TEXT_UI_SM_SIZE));

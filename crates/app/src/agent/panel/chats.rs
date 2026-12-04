@@ -60,6 +60,7 @@ fn store(root: &Path, message: &Message) -> StoredMessage {
                 path: applied.path.strip_prefix(root).unwrap_or(&applied.path).to_string_lossy().into_owned(),
                 changes: applied.changes.clone(),
                 before: applied.before.clone(),
+                moved: applied.moved.iter().map(|(from, to)| (relative(root, from), relative(root, to))).collect(),
             })
             .collect(),
         undone: message.undone,
@@ -87,9 +88,15 @@ fn unstore(root: &Path, stored: StoredMessage) -> Message {
             path: root.join(applied.path),
             changes: applied.changes,
             before: applied.before,
+            moved: applied.moved.into_iter().map(|(from, to)| (root.join(from), root.join(to))).collect(),
         })
         .collect();
     message
+}
+
+/// `path` relative to the set, with `/`.
+fn relative(root: &Path, path: &Path) -> String {
+    path.strip_prefix(root).unwrap_or(path).to_string_lossy().replace('\\', "/")
 }
 
 impl AgentPanel {
