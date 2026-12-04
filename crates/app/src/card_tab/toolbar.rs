@@ -181,8 +181,9 @@ impl CardTab {
             .when(self.view == CardView::Preview && self.is_card() && self.translated_set(cx), |el| {
                 // The set's language or English: the code of the one shown.
                 let english = self.english;
-                let code = card::lang::code(&self.project.read(cx).set.language).to_uppercase();
-                let other = if english { code.clone() } else { "EN".to_string() };
+                let language = self.project.read(cx).set.language.clone();
+                let code = card::lang::code(&language).to_uppercase();
+                let other = if english { card::lang::english_name(&language) } else { "English".to_string() };
                 el.child(
                     div()
                         .id("preview-language")
