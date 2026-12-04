@@ -108,7 +108,8 @@ pub struct Comparison {
 }
 
 impl Comparison {
-    /// `ours`: the set's cards that pass the filter, each with the
+    /// `ours`: the set's cards that pass the filter (basic lands are
+    /// left out here), each with the
     /// caller's id; `preset` and `size`: the resolved goals'.
     pub fn new<'a>(
         ours: impl IntoIterator<Item = (usize, &'a Card)>,
@@ -124,7 +125,12 @@ impl Comparison {
             .filter(|sample| filter.matches_sample(sample))
             .collect();
         Comparison {
-            ours: ours.into_iter().map(|(id, card)| Sample::of_card(id, card)).collect(),
+            // Basic lands are left out, as the goals leave them out.
+            ours: ours
+                .into_iter()
+                .filter(|(_, card)| !crate::stats::is_basic_land(card))
+                .map(|(id, card)| Sample::of_card(id, card))
+                .collect(),
             goal,
             scale: if pool_size > 0. { size as f32 / pool_size } else { 0. },
             size,

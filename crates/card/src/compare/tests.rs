@@ -22,6 +22,7 @@ fn set() -> Vec<Card> {
         card("{2}{R}", "Artifact Creature — Golem", Some(("3", "1")), "common"),
         card("{R}", "Instant", None, "common"),
         card("", "Land", None, "common"),
+        card("", "Basic Land — Forest", None, "common"),
     ]
 }
 
@@ -38,6 +39,7 @@ fn the_goal_is_scaled_to_the_goals_size() {
     assert!((cmp.scale - 60. / zen.size as f32).abs() < 1e-6);
     assert_eq!(cmp.heading(), "Compared with Zendikar (ZEN), scaled to 60 cards");
     let all = cmp.count(|_| true);
+    // The basic Forest isn't counted.
     assert_eq!(all.ours, 6.);
     assert!((all.goal - 60.).abs() < 0.01, "{}", all.goal);
     // Zendikar's 112 creatures, scaled to 60 cards.
