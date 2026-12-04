@@ -203,6 +203,9 @@ impl Workspace {
             Outcome::Conflicts(_) => self.reload_resolve(cx),
             Outcome::Offline(_) => self.sync.problem = Some(Problem::Offline),
             Outcome::Refused(err) => self.sync.problem = Some(Problem::SignIn(err)),
+            Outcome::ReadOnly { .. } => {
+                self.sync.problem = Some(Problem::Failed("you can't push to this repository".into()))
+            }
             Outcome::Failed(err) => self.sync.problem = Some(Problem::Failed(err)),
         }
         self.refresh_sync_status(cx);

@@ -56,6 +56,12 @@ pub enum Outcome {
     Offline(String),
     /// GitHub refused the token or the repository.
     Refused(String),
+    /// The account may only read the repository: their commits came in
+    /// (`pulled`), mine stay here until the owner invites it. Also when
+    /// pushing was skipped ([`sync_with`]) with commits waiting.
+    ReadOnly {
+        pulled: Vec<String>,
+    },
     Failed(String),
 }
 
@@ -132,7 +138,13 @@ fn fetch(repo: &Repo, auth: Option<&Auth>) -> anyhow::Result<bool> {
 /// Syncs once: commit, fetch, bring their commits in, push (again, if
 /// someone pushed in between).
 pub fn sync(repo: &Repo, history: &Mutex<History>, auth: Option<&Auth>) -> Outcome {
-    match sync_inner(repo, history, auth) {
+    sync_with(repo, history, auth, true)
+}
+
+/// [`sync`], pushing only if `push` (not while the set is known to be
+/// read-only, so a refused push isn't tried every few minutes).
+pub fn sync_with(repo: &Repo, history: &Mutex<History>, auth: Option<&Auth>, push: bool) -> Outcome {
+    match sync_inner(repo, history, auth, push) {
         Ok(outcome) => outcome,
         Err(err) => {
             let message = format!("{err:#}");
@@ -147,7 +159,7 @@ pub fn sync(repo: &Repo, history: &Mutex<History>, auth: Option<&Auth>) -> Outco
     }
 }
 
-fn sync_inner(repo: &Repo, history: &Mutex<History>, auth: Option<&Auth>) -> anyhow::Result<Outcome> {
+fn sync_inner(repo: &Repo, history: &Mutex<History>, auth: Option<&Auth>, push: bool) -> anyhow::Result<Outcome> {
     if repo.config("remote.origin.url").is_none() {
         bail!("this set isn't shared yet");
     }
@@ -184,18 +196,31 @@ fn sync_inner(repo: &Repo, history: &Mutex<History>, auth: Option<&Auth>) -> any
         if repo.rev(REMOTE_REF).as_deref() == Some(head.as_str()) {
             return Ok(Outcome::Synced { pulled, pushed: false });
         }
-        let push = repo.git_auth(auth, &["push", "--quiet", "origin", &format!("HEAD:refs/heads/{BRANCH}")]);
-        match push {
+        if !push {
+            return Ok(Outcome::ReadOnly { pulled });
+        }
+        let pushed = repo.git_auth(auth, &["push", "--quiet", "origin", &format!("HEAD:refs/heads/{BRANCH}")]);
+        match pushed {
             Ok(_) => {
                 repo.git(&["update-ref", REMOTE_REF, &head])?;
                 return Ok(Outcome::Synced { pulled, pushed: true });
             }
             // Someone pushed since the fetch: fetch and merge again.
+            Err(err) if is_forbidden(&err.to_string()) => return Ok(Outcome::ReadOnly { pulled }),
             Err(err) if is_rejected(&err.to_string()) => continue,
             Err(err) => return Err(err),
         }
     }
     bail!("others kept pushing while this synced; try again")
+}
+
+/// A push GitHub refused for want of write access: its own words, or a
+/// bare 403 with no sign of a bad token.
+fn is_forbidden(message: &str) -> bool {
+    git::is_no_write_access(message)
+        || (message.contains("error: 403")
+            && !message.to_lowercase().contains("authentication failed")
+            && !message.to_lowercase().contains("invalid username or token"))
 }
 
 fn is_rejected(message: &str) -> bool {

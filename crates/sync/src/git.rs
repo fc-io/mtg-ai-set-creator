@@ -256,14 +256,35 @@ pub fn is_offline(message: &str) -> bool {
     .iter()
     .any(|needle| message.contains(needle))
         && !is_auth_error(&message)
+        && !is_no_write_access(&message)
 }
 
-/// Whether `stderr` says the token was refused.
+/// Whether `stderr` says the token was refused: a bad, expired or missing
+/// one, which signing in again fixes. Not [`is_no_write_access`].
 pub fn is_auth_error(message: &str) -> bool {
     let message = message.to_lowercase();
-    ["authentication failed", "could not read username", "403", "401", "permission to", "denied"]
+    !is_no_write_access(&message)
+        && [
+            "authentication failed",
+            "could not read username",
+            "invalid username or token",
+            "bad credentials",
+            "403",
+            "401",
+            "permission to",
+            "denied",
+        ]
         .iter()
         .any(|needle| message.contains(needle))
+}
+
+/// Whether `stderr` says GitHub knows the account but it may only read
+/// the repository ("Permission to owner/repo.git denied to anna", a 403
+/// on push): only an invitation from the owner helps, not signing in.
+pub fn is_no_write_access(message: &str) -> bool {
+    let message = message.to_lowercase();
+    (message.contains("permission to") && message.contains("denied to"))
+        || message.contains("write access to repository not granted")
 }
 
 #[cfg(test)]
@@ -287,5 +308,33 @@ mod tests {
         ));
         assert!(!is_offline("remote: Permission to a/b.git denied to x. fatal: unable to access …: 403"));
         assert!(is_auth_error("fatal: Authentication failed for 'https://github.com/a/b.git/'"));
+    }
+
+    // What git prints when GitHub turns a token or a push away.
+    const NO_WRITE_HTTPS: &str = "git push failed: remote: Permission to fc-io/draft-night.git denied to anna.\n\
+        fatal: unable to access 'https://github.com/fc-io/draft-night.git/': The requested URL returned error: 403";
+    const NO_WRITE_FINE_GRAINED: &str = "git push failed: remote: Write access to repository not granted.\n\
+        fatal: unable to access 'https://github.com/fc-io/draft-night.git/': The requested URL returned error: 403";
+    const NO_WRITE_SSH: &str = "git push failed: ERROR: Permission to fc-io/draft-night.git denied to anna.\n\
+        fatal: Could not read from remote repository.";
+    const BAD_TOKEN: &str = "git fetch failed: remote: Invalid username or token. Password authentication is not \
+        supported for Git operations.\nfatal: Authentication failed for 'https://github.com/fc-io/draft-night.git/'";
+    const NO_TOKEN: &str =
+        "git fetch failed: fatal: could not read Username for 'https://github.com': terminal prompts disabled";
+    const UNAUTHORIZED: &str = "git fetch failed: fatal: unable to access 'https://github.com/fc-io/draft-night.git/': \
+        The requested URL returned error: 401";
+
+    #[test]
+    fn tells_no_write_access_from_a_refused_token() {
+        for message in [NO_WRITE_HTTPS, NO_WRITE_FINE_GRAINED, NO_WRITE_SSH] {
+            assert!(is_no_write_access(message), "{message}");
+            assert!(!is_auth_error(message), "{message}");
+            assert!(!is_offline(message), "{message}");
+        }
+        for message in [BAD_TOKEN, NO_TOKEN, UNAUTHORIZED] {
+            assert!(is_auth_error(message), "{message}");
+            assert!(!is_no_write_access(message), "{message}");
+            assert!(!is_offline(message), "{message}");
+        }
     }
 }

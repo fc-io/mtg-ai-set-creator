@@ -212,6 +212,57 @@ fn a_push_race_merges_and_pushes_again() {
     assert_eq!(anna.read("b.txt"), "b");
 }
 
+/// Makes `person`'s pushes fail as GitHub's do without write access (a
+/// `receive-pack` that says so), or work again.
+#[cfg(unix)]
+fn refuse_pushes(person: &Person, dir: &Path, refuse: bool) {
+    if !refuse {
+        person.repo.git(&["config", "--unset", "remote.origin.receivepack"]).unwrap();
+        return;
+    }
+    use std::os::unix::fs::PermissionsExt as _;
+    let script = dir.join("refuse-push");
+    std::fs::write(&script, "#!/bin/sh\necho 'ERROR: Permission to fc-io/test.git denied to anna.' >&2\nexit 1\n")
+        .unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    person.repo.set_config("remote.origin.receivepack", &script.to_string_lossy()).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn without_write_access_pulls_keep_coming_and_edits_wait() {
+    let dir = tempfile::tempdir().unwrap();
+    let (fredrik, anna) = two_people(dir.path());
+    refuse_pushes(&anna, dir.path(), true);
+
+    // Nothing of hers to push: an ordinary sync.
+    fredrik.write("card/a.toml", "name = \"A\"\n");
+    assert_eq!(fredrik.sync(), Outcome::Synced { pulled: vec![], pushed: true });
+    assert_eq!(anna.sync(), Outcome::Synced { pulled: vec!["card/a.toml".into()], pushed: false });
+
+    // Her edit can't go up, but his still come in.
+    anna.write("card/b.toml", "name = \"B\"\n");
+    fredrik.write("card/c.toml", "name = \"C\"\n");
+    assert_eq!(fredrik.sync(), Outcome::Synced { pulled: vec![], pushed: true });
+    assert_eq!(anna.sync(), Outcome::ReadOnly { pulled: vec!["card/c.toml".into()] });
+    assert_eq!(status(&anna.repo).outgoing, 1);
+    assert!(anna.read("card/c.toml").contains('C'));
+
+    // Known read-only: no push tried, pulls still come.
+    fredrik.write("card/d.toml", "name = \"D\"\n");
+    assert_eq!(fredrik.sync(), Outcome::Synced { pulled: vec![], pushed: true });
+    assert_eq!(
+        sync_with(&anna.repo, &anna.history, None, false),
+        Outcome::ReadOnly { pulled: vec!["card/d.toml".into()] }
+    );
+
+    // Invited: the waiting commit goes up.
+    refuse_pushes(&anna, dir.path(), false);
+    assert_eq!(anna.sync(), Outcome::Synced { pulled: vec![], pushed: true });
+    assert_eq!(status(&anna.repo).outgoing, 0);
+    assert_eq!(fredrik.sync(), Outcome::Synced { pulled: vec!["card/b.toml".into()], pushed: false });
+}
+
 #[test]
 fn an_unreachable_remote_is_offline_or_failed_not_a_panic() {
     let dir = tempfile::tempdir().unwrap();
