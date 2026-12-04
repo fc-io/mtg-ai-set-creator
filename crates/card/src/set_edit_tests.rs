@@ -39,6 +39,10 @@ fn a_new_field_goes_among_the_settings_and_an_empty_one_goes_away() {
     assert_eq!(text, SET);
     let text = with_field(SET, SetField::ArtStyle, "").unwrap();
     assert!(!text.contains("art_style"));
+    // The name keeps its place while it is retyped.
+    let text = with_field(SET, SetField::Name, "").unwrap();
+    assert!(text.starts_with("# The set itself\nname = \"\"   # shown in the title\ncode"), "{text}");
+    assert_eq!(with_field(&text, SetField::Name, "Sample Set").unwrap(), SET);
 }
 
 #[test]

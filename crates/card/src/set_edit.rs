@@ -77,10 +77,10 @@ pub fn other_keys(text: &str) -> Vec<String> {
 }
 
 /// Sets `table`'s `key` to `value`, keeping the line's comment; an empty
-/// value takes the line out.
-fn set_str(table: &mut Table, key: &str, value: &str) {
+/// value takes the line out unless it is to `keep` its place.
+fn set_str(table: &mut Table, key: &str, value: &str, keep: bool) {
     let value = value.trim();
-    if value.is_empty() {
+    if value.is_empty() && !keep {
         table.remove(key);
         return;
     }
@@ -100,10 +100,12 @@ fn parse(text: &str) -> anyhow::Result<DocumentMut> {
     Ok(text.parse::<DocumentMut>()?)
 }
 
-/// `text` with `field` set to `value` (taken out if empty).
+/// `text` with `field` set to `value`; taken out if empty, but for the
+/// name and code, which keep their lines (as `""`), and so their place.
 pub fn with_field(text: &str, field: SetField, value: &str) -> anyhow::Result<String> {
     let mut doc = parse(text)?;
-    set_str(doc.as_table_mut(), field.key(), value);
+    let keep = matches!(field, SetField::Name | SetField::Code) && doc.contains_key(field.key());
+    set_str(doc.as_table_mut(), field.key(), value, keep);
     Ok(doc.to_string())
 }
 
@@ -132,7 +134,7 @@ pub fn with_archetype_field(text: &str, ix: usize, field: ArchetypeField, value:
                 }
             }
         }
-        field => set_str(table, field.key(), value),
+        field => set_str(table, field.key(), value, false),
     }
     Ok(doc.to_string())
 }
@@ -162,10 +164,12 @@ pub fn with_archetype_removed(text: &str, ix: usize) -> anyhow::Result<String> {
     Ok(doc.to_string())
 }
 
+/// The ten two-colour pairs: the allied, then the enemy ones.
+pub const PAIRS: [&str; 10] = ["WU", "UB", "BR", "RG", "GW", "WB", "UR", "BG", "RW", "GU"];
+
 /// A pair the set has no archetype for yet, for a new one: the ten
 /// two-colour pairs in the usual order, `WU` if all are taken.
 pub fn free_pair(taken: &[crate::targets::Archetype]) -> &'static str {
-    const PAIRS: [&str; 10] = ["WU", "UB", "BR", "RG", "GW", "WB", "UR", "BG", "RW", "GU"];
     PAIRS
         .into_iter()
         .find(|pair| !taken.iter().any(|a| crate::targets::pair_colors(&a.pair) == crate::targets::pair_colors(pair)))
