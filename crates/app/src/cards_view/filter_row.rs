@@ -15,6 +15,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::CardsView;
+use crate::filters::FilterState;
 use crate::{dropdown, theme};
 
 /// Type ▾'s choices: the type word and its label; "" is all types.
@@ -133,20 +134,38 @@ pub(super) fn toggle_rarity(filter: &mut CardFilter, key: &str) {
 }
 
 impl CardsView {
-    fn change_filter(&mut self, change: impl FnOnce(&mut CardFilter), cx: &mut Context<Self>) {
-        self.filters.update(cx, |state, cx| state.change(change, cx));
-    }
-
     /// The row; `id` keeps the pinned copy's elements apart from the
     /// list's.
     pub(super) fn render_filter_row(&self, id: &'static str, cx: &mut Context<Self>) -> Div {
+        render(id, &self.filters, self.shown.len(), self.total, cx)
+    }
+}
+
+/// The filter row on `filters`, saying "`shown` of `total` cards": Cards'
+/// and the Creature and Mana cost overviews' ([`crate::compare_view`]);
+/// `id` keeps a page's elements apart.
+pub fn render<V: 'static>(
+    id: &'static str,
+    filters: &Entity<FilterState>,
+    shown: usize,
+    total: usize,
+    cx: &mut Context<V>,
+) -> Div {
+    {
         let colors = theme::colors(cx);
-        let filter = self.filters.read(cx).filter().clone();
-        let this = cx.entity().downgrade();
-        let menu_pick = move |change: Box<dyn Fn(&mut CardFilter)>| {
-            let this = this.clone();
-            move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
-                this.update(cx, |this, cx| this.change_filter(|filter| change(filter), cx)).ok();
+        let filter = filters.read(cx).filter().clone();
+        let searching = !filters.read(cx).with_search().text.trim().is_empty();
+        let change = {
+            let filters = filters.clone();
+            move |change: &dyn Fn(&mut CardFilter), cx: &mut App| {
+                filters.update(cx, |state, cx| state.change(|filter| change(filter), cx))
+            }
+        };
+        let menu_pick = {
+            let change = change.clone();
+            move |pick: Box<dyn Fn(&mut CardFilter)>| {
+                let change = change.clone();
+                move |_: &ClickEvent, _: &mut Window, cx: &mut App| change(&*pick, cx)
             }
         };
         let types = {
@@ -199,7 +218,10 @@ impl CardsView {
                         .hover(|el| el.bg(colors.ghost_element_hover))
                 })
                 .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(name).build(window, cx))
-                .on_click(cx.listener(move |this, _, _, cx| this.change_filter(|f| toggle_colour(f, key), cx)))
+                .on_click({
+                    let change = change.clone();
+                    move |_, _, cx| change(&|f| toggle_colour(f, key), cx)
+                })
                 .child(key.to_string())
         });
         let rarity_toggles = RARITIES.iter().enumerate().map(|(ix, &(letter, key, name))| {
@@ -220,12 +242,15 @@ impl CardsView {
                 .when(!on, |el| el.border_color(colors.border_variant).hover(|el| el.bg(colors.ghost_element_hover)))
                 .text_color(if on { colors.text } else { colors.text_muted })
                 .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(name).build(window, cx))
-                .on_click(cx.listener(move |this, _, _, cx| this.change_filter(|f| toggle_rarity(f, key), cx)))
+                .on_click({
+                    let change = change.clone();
+                    move |_, _, cx| change(&|f| toggle_rarity(f, key), cx)
+                })
                 .child(letter)
         });
         let group = || div().flex().flex_row().items_center().gap_1();
         let filtered = !filter.is_empty();
-        let count = format!("{} of {} cards", self.shown.len(), self.total);
+        let count = format!("{shown} of {total} cards");
         let side = crate::zoom::scaled(px(24.), cx);
         div()
             .flex()
@@ -242,13 +267,10 @@ impl CardsView {
             .child(mana)
             .child(group().children(rarity_toggles))
             .when(filtered, |el| {
-                el.child(
-                    Button::new((id, 2usize))
-                        .label("Clear")
-                        .ghost()
-                        .xsmall()
-                        .on_click(cx.listener(|this, _, _, cx| this.filters.update(cx, |state, cx| state.clear(cx)))),
-                )
+                el.child(Button::new((id, 2usize)).label("Clear").ghost().xsmall().on_click({
+                    let filters = filters.clone();
+                    move |_, _, cx| filters.update(cx, |state, cx| state.clear(cx))
+                }))
             })
             .child(
                 div()
@@ -256,11 +278,7 @@ impl CardsView {
                     .flex()
                     .justify_end()
                     .text_size(theme::TEXT_UI_SM_SIZE)
-                    .text_color(if filtered || !self.applied.text.trim().is_empty() {
-                        colors.text
-                    } else {
-                        colors.text_placeholder
-                    })
+                    .text_color(if filtered || searching { colors.text } else { colors.text_placeholder })
                     .child(count),
             )
     }

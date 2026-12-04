@@ -18,7 +18,7 @@ mod progress;
 mod summary;
 
 pub use goals::sum_note;
-pub use header::{group_dot, on_color, rarity_dot, rarity_label, severity_color};
+pub use header::{ON, OVER, UNDER, group_dot, hex, on_color, rarity_dot, rarity_label, severity_color, stat_block};
 pub use progress::ProgressAction;
 
 use std::path::{Path, PathBuf};

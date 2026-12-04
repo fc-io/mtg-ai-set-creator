@@ -58,6 +58,7 @@ fn tabs(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> Vec<String
                 TabItem::Overview(_) => "set".to_string(),
                 TabItem::Cards(_) => "cards".to_string(),
                 TabItem::Issues(_) => "issues".to_string(),
+                TabItem::Compare(view) => view.read(cx).kind().title().to_string(),
                 tab => tab.path(cx).file_name().unwrap().to_string_lossy().into_owned(),
             })
             .collect()
@@ -80,7 +81,9 @@ fn cards_and_issues_are_tree_rows_with_no_file_whose_tabs_come_back(cx: &mut Tes
     let rows: Vec<PathBuf> = workspace.read_with(cx, |this, _| this.entries.iter().map(|e| e.path.clone()).collect());
     let at = rows.iter().position(|path| *path == root.join("set.toml")).expect("set.toml's row");
     assert_eq!(rows[at + 1], root.join(".mtg/cards"));
-    assert_eq!(rows[at + 2], root.join(".mtg/issues"));
+    assert_eq!(rows[at + 2], root.join(".mtg/creatures"));
+    assert_eq!(rows[at + 3], root.join(".mtg/mana-costs"));
+    assert_eq!(rows[at + 4], root.join(".mtg/issues"));
     // Their menus only open them.
     let labels: Vec<&str> = super::virtual_rows::menu_items().iter().map(|(label, _)| *label).collect();
     assert_eq!(labels, ["Open", "Open in New Tab"]);
@@ -111,6 +114,43 @@ fn cards_and_issues_are_tree_rows_with_no_file_whose_tabs_come_back(cx: &mut Tes
     assert_eq!(Session::load(&root).panes[0].tabs, [".mtg/cards", ".mtg/issues"]);
     let (again, cx) = open_on(&root, cx);
     assert_eq!(tabs(&again, cx), ["cards", "issues"]);
+}
+
+#[gpui_kit::test]
+fn the_creature_and_mana_cost_overviews_follow_the_shared_filter(cx: &mut TestAppContext) {
+    use crate::compare_view::Kind;
+    let dir = set_folder("name = \"Test\"\ncode = \"TST\"\n", &[("alpha", ALPHA), ("beta", BETA)]);
+    std::fs::write(dir.path().join("goals.toml"), "preset = \"zendikar\"\nsize = 60\n").unwrap();
+    let (workspace, cx) = open_on(dir.path(), cx);
+    let root = workspace.read_with(cx, |this, cx| this.root(cx));
+    workspace.update_in(cx, |this, window, cx| this.open_compare(Kind::Creatures, window, cx));
+    workspace.update_in(cx, |this, window, cx| this.open_compare(Kind::ManaCosts, window, cx));
+    cx.update(|window, cx| window.render_frame(cx));
+    cx.run_until_parked();
+    assert_eq!(tabs(&workspace, cx), ["Creature overview", "Mana cost overview"]);
+    let creatures = workspace.read_with(cx, |this, _| {
+        this.all_items().find_map(|tab| match tab {
+            TabItem::Compare(view) => Some(view.clone()),
+            _ => None,
+        })
+    });
+    let creatures = creatures.unwrap();
+    let heading = creatures.read_with(cx, |view, _| view.comparison().unwrap().heading());
+    assert_eq!(heading, "Compared with Zendikar (ZEN), scaled to 60 cards");
+    assert_eq!(creatures.read_with(cx, |view, _| view.counts()), (2, 2));
+    // Red only, as the filter row's R does on any of the pages.
+    workspace.update(cx, |this, cx| this.filters.update(cx, |state, cx| state.change(|f| f.colors = "R".into(), cx)));
+    cx.run_until_parked();
+    assert_eq!(creatures.read_with(cx, |view, _| view.counts()), (1, 2));
+    let goal_red = creatures.read_with(cx, |view, _| {
+        let goal = &view.comparison().unwrap().goal;
+        goal.iter().all(|s| card::mana::colors(&s.cost).contains(&card::mana::ManaColor::Red)) && !goal.is_empty()
+    });
+    assert!(goal_red, "the goal is filtered to red too");
+    // Saved by their names, and back when the set opens again.
+    assert_eq!(Session::load(&root).panes[0].tabs, [".mtg/creatures", ".mtg/mana-costs"]);
+    let (again, cx) = open_on(&root, cx);
+    assert_eq!(tabs(&again, cx), ["Creature overview", "Mana cost overview"]);
 }
 
 #[gpui_kit::test]

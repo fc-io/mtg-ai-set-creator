@@ -257,6 +257,8 @@ impl Workspace {
             self.new_cards_view(window, cx)
         } else if rel == crate::issues_view::TAB_FILE {
             self.new_issues_view(window, cx)
+        } else if let Some(kind) = crate::compare_view::Kind::of_tab_file(rel) {
+            self.new_compare_view(kind, window, cx)
         } else if rel == crate::archive_view::TAB_FILE {
             self.new_archive(window, cx)
         } else if rel == crate::history_timeline::TAB_FILE {

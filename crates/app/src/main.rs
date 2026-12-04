@@ -36,6 +36,7 @@ mod card_image;
 mod card_tab;
 mod cards_view;
 mod commands;
+mod compare_view;
 mod dropdown;
 mod filters;
 mod find_bin;

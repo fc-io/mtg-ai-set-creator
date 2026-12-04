@@ -179,6 +179,7 @@ impl Workspace {
                 | TabItem::Overview(_)
                 | TabItem::Cards(_)
                 | TabItem::Issues(_)
+                | TabItem::Compare(_)
                 | TabItem::Archive(_)
                 | TabItem::Timeline(_)
                 | TabItem::Settings(_)

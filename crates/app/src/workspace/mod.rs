@@ -109,7 +109,7 @@ pub use print_page::Print;
 pub use print_runs::{NewBoosters, NewPrintRun, OpenPrintRun};
 pub use sample::{NewSetFromSample, OpenSampleSet, ResetSampleSet};
 pub use session::{load_card_filter, load_skeleton_type, save_card_filter, save_skeleton_type};
-pub use set_views::{OpenCards, OpenIssues};
+pub use set_views::{OpenCards, OpenCreatures, OpenIssues, OpenManaCosts};
 pub use settings::OpenSettings;
 pub use setup::{SetUpAi, SetUpGitHub};
 pub use switcher::{OpenRecentSet, SwitchSet, register_window};
@@ -187,6 +187,8 @@ pub fn bind_keys(cx: &mut App) {
         // Cards and Issues, beside set.toml in the tree (set_views.rs).
         KeyBinding::new("secondary-shift-c", OpenCards, None),
         KeyBinding::new("secondary-shift-i", OpenIssues, None),
+        KeyBinding::new("alt-secondary-c", OpenCreatures, None),
+        KeyBinding::new("alt-secondary-m", OpenManaCosts, None),
         // Set history, as Safari's History.
         KeyBinding::new("secondary-y", OpenHistory, None),
         KeyBinding::new("secondary-=", ZoomIn, None),
@@ -231,6 +233,8 @@ pub enum TabItem {
     Cards(Entity<crate::cards_view::CardsView>),
     /// Every lint and flagged card ([`set_views`]).
     Issues(Entity<crate::issues_view::IssuesView>),
+    /// The Creature or Mana cost overview ([`set_views`]).
+    Compare(Entity<crate::compare_view::CompareView>),
     /// What the app deleted, to restore ([`archive`]).
     Archive(Entity<crate::archive_view::ArchiveView>),
     /// The whole set's history ([`timeline`]).
@@ -261,6 +265,7 @@ impl TabItem {
             TabItem::Overview(overview) => overview.read(cx).path(),
             TabItem::Cards(view) => view.read(cx).path(),
             TabItem::Issues(view) => view.read(cx).path(),
+            TabItem::Compare(view) => view.read(cx).path(),
             TabItem::Archive(view) => view.read(cx).path(),
             TabItem::Timeline(view) => view.read(cx).path(),
             TabItem::Settings(view) => view.read(cx).path(),

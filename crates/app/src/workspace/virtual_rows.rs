@@ -33,11 +33,19 @@ impl Workspace {
         let colors = theme::colors(cx);
         let badge = match v {
             Virtual::Issues => self.issue_badge(cx),
-            Virtual::Cards => None,
+            Virtual::Cards | Virtual::Creatures | Virtual::ManaCosts => None,
         };
         let tip: SharedString = match v {
             Virtual::Cards => {
                 format!("Every card, with the filter row ({})", crate::keys::label("secondary-shift-c")).into()
+            }
+            Virtual::Creatures => format!(
+                "Creatures' power and toughness against the goal set's ({})",
+                crate::keys::label("alt-secondary-c")
+            )
+            .into(),
+            Virtual::ManaCosts => {
+                format!("Mana costs against the goal set's ({})", crate::keys::label("alt-secondary-m")).into()
             }
             Virtual::Issues => {
                 format!("Every lint by kind, and the flagged cards ({})", crate::keys::label("secondary-shift-i"))

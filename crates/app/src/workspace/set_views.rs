@@ -1,9 +1,10 @@
-//! The set's three views of its cards: the set page (`set.toml` in the
-//! tree, [`crate::set_overview`]), Cards ([`crate::cards_view`]) and
+//! The set's views of its cards: the set page (`set.toml` in the
+//! tree, [`crate::set_overview`]), Cards ([`crate::cards_view`]), the
+//! Creature and Mana cost overviews ([`crate::compare_view`]) and
 //! Issues ([`crate::issues_view`]), all reading one [`SetCards`] the
-//! workspace keeps for the open set. Cards and Issues are "virtual"
+//! workspace keeps for the open set. All but the set page are "virtual"
 //! entries of the file tree, right under `set.toml`: no file on disk
-//! (their paths, `.mtg/cards` and `.mtg/issues`, are only names, as the
+//! (their paths, `.mtg/cards`, `.mtg/issues`, …, are only names, as the
 //! other pages' are), so never synced, archived or in the history; their
 //! menus only open them. Each opens as one tab, kept in `session.toml`.
 
@@ -15,26 +16,31 @@ use gpui_kit::*;
 
 use super::{TabItem, Workspace};
 use crate::cards_view::{self, CardsView};
+use crate::compare_view::{CompareView, Kind};
 use crate::issues_view::{self, IssuesView};
 use crate::project::Entry;
 use crate::set_cards::SetCards;
 use crate::set_overview::{CardsFocus, OverviewEvent, SetOverview};
 
-actions!(workspace, [OpenCards, OpenIssues]);
+actions!(workspace, [OpenCards, OpenCreatures, OpenManaCosts, OpenIssues]);
 
 /// A virtual entry of the file tree.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Virtual {
     Cards,
+    Creatures,
+    ManaCosts,
     Issues,
 }
 
 impl Virtual {
-    pub const ALL: [Virtual; 2] = [Virtual::Cards, Virtual::Issues];
+    pub const ALL: [Virtual; 4] = [Virtual::Cards, Virtual::Creatures, Virtual::ManaCosts, Virtual::Issues];
 
     pub fn rel(self) -> &'static str {
         match self {
             Virtual::Cards => cards_view::TAB_FILE,
+            Virtual::Creatures => Kind::Creatures.tab_file(),
+            Virtual::ManaCosts => Kind::ManaCosts.tab_file(),
             Virtual::Issues => issues_view::TAB_FILE,
         }
     }
@@ -42,6 +48,8 @@ impl Virtual {
     pub fn label(self) -> &'static str {
         match self {
             Virtual::Cards => "Cards overview",
+            Virtual::Creatures => Kind::Creatures.title(),
+            Virtual::ManaCosts => Kind::ManaCosts.title(),
             Virtual::Issues => "Issues",
         }
     }
@@ -49,6 +57,8 @@ impl Virtual {
     pub fn icon(self) -> &'static str {
         match self {
             Virtual::Cards => "▦",
+            Virtual::Creatures => "⚔",
+            Virtual::ManaCosts => "◈",
             Virtual::Issues => "⚠",
         }
     }
@@ -59,7 +69,7 @@ impl Virtual {
     }
 }
 
-/// The tree's rows with Cards and Issues right under `set.toml` (at the
+/// The tree's rows with the virtual entries right under `set.toml` (at the
 /// end, if there is no `set.toml` among them).
 pub(super) fn with_virtual_rows(root: &Path, mut entries: Vec<Entry>) -> Vec<Entry> {
     let set_file = root.join(card::project::SET_FILE);
@@ -127,6 +137,8 @@ impl Workspace {
     ) -> Option<TabItem> {
         Some(match Virtual::of(&self.root(cx), path)? {
             Virtual::Cards => self.new_cards_view(window, cx),
+            Virtual::Creatures => self.new_compare_view(Kind::Creatures, window, cx),
+            Virtual::ManaCosts => self.new_compare_view(Kind::ManaCosts, window, cx),
             Virtual::Issues => self.new_issues_view(window, cx),
         })
     }
@@ -156,6 +168,13 @@ impl Workspace {
         self.open_path(path, window, cx);
     }
 
+    /// Shows the Creature or Mana cost overview, opening its tab if it
+    /// isn't open.
+    pub(super) fn open_compare(&mut self, kind: Kind, window: &mut Window, cx: &mut Context<Self>) {
+        let path = self.root(cx).join(kind.tab_file());
+        self.open_path(path, window, cx);
+    }
+
     pub(super) fn open_issues(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let path = self.root(cx).join(issues_view::TAB_FILE);
         self.open_path(path, window, cx);
@@ -175,6 +194,14 @@ impl Workspace {
         let view = cx.new(|cx| CardsView::new(set_cards, filters, cx));
         self.follow_set_view(&view, window, cx);
         TabItem::Cards(view)
+    }
+
+    pub(super) fn new_compare_view(&mut self, kind: Kind, window: &mut Window, cx: &mut Context<Self>) -> TabItem {
+        let set_cards = self.set_cards(cx);
+        let filters = self.filters.clone();
+        let view = cx.new(|cx| CompareView::new(kind, set_cards, filters, cx));
+        self.follow_set_view(&view, window, cx);
+        TabItem::Compare(view)
     }
 
     pub(super) fn new_issues_view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> TabItem {
@@ -253,6 +280,12 @@ impl Workspace {
     pub(super) fn set_view_actions(&self, el: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
         el.on_action(cx.listener(|this, _: &OpenCards, window, cx| this.open_cards(CardsFocus::Filter, window, cx)))
             .on_action(cx.listener(|this, _: &OpenIssues, window, cx| this.open_issues(window, cx)))
+            .on_action(
+                cx.listener(|this, _: &OpenCreatures, window, cx| this.open_compare(Kind::Creatures, window, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &OpenManaCosts, window, cx| this.open_compare(Kind::ManaCosts, window, cx)),
+            )
     }
 }
 
@@ -270,13 +303,25 @@ mod tests {
         );
         let names: Vec<String> =
             rows.iter().map(|e| e.path.strip_prefix(root).unwrap().to_string_lossy().into_owned()).collect();
-        assert_eq!(names, ["card", "goals.toml", "set.toml", ".mtg/cards", ".mtg/issues", "z.md"]);
+        assert_eq!(
+            names,
+            [
+                "card",
+                "goals.toml",
+                "set.toml",
+                ".mtg/cards",
+                ".mtg/creatures",
+                ".mtg/mana-costs",
+                ".mtg/issues",
+                "z.md"
+            ]
+        );
         assert_eq!(Virtual::of(root, &root.join(".mtg/cards")), Some(Virtual::Cards));
         assert_eq!(Virtual::of(root, &root.join(".mtg/issues")), Some(Virtual::Issues));
         assert_eq!(Virtual::of(root, &root.join("set.toml")), None);
         // No set.toml listed: at the end.
         let rows = with_virtual_rows(root, vec![row("card", true)]);
-        assert_eq!(rows.len(), 3);
+        assert_eq!(rows.len(), 5);
         assert!(rows[1..].iter().all(|e| Virtual::of(root, &e.path).is_some() && !e.is_dir));
     }
 

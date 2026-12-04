@@ -10,7 +10,7 @@
 //! while cards change. The cards come from the workspace's [`SetCards`].
 
 mod card_menu;
-mod filter_row;
+pub mod filter_row;
 mod flags;
 mod grid;
 

@@ -16,7 +16,7 @@ use super::goals::{goal_value, sum_note};
 use super::{OverviewEvent, ProgressAction, SetOverview};
 use crate::theme;
 
-pub(super) fn hex(rgb: u32) -> Hsla {
+pub fn hex(rgb: u32) -> Hsla {
     rgba(rgb << 8 | 0xff).into()
 }
 
@@ -69,9 +69,9 @@ pub fn severity_color(severity: Severity, colors: &theme::ThemeColors) -> Hsla {
 }
 
 /// Under target, on target and over target.
-pub(super) const UNDER: u32 = 0xe06c75;
-pub(super) const ON: u32 = 0x98c379;
-pub(super) const OVER: u32 = 0xd19a66;
+pub const UNDER: u32 = 0xe06c75;
+pub const ON: u32 = 0x98c379;
+pub const OVER: u32 = 0xd19a66;
 
 /// `▼ 5` under, `✓` on, `▲ 2` over target.
 pub(super) fn mark(actual: u32, target: u32) -> Div {
@@ -84,7 +84,7 @@ pub(super) fn mark(actual: u32, target: u32) -> Div {
 }
 
 /// A labelled block of the stats row.
-pub(super) fn stat_block(title: impl Into<SharedString>, colors: &theme::ThemeColors) -> Div {
+pub fn stat_block(title: impl Into<SharedString>, colors: &theme::ThemeColors) -> Div {
     div()
         .flex()
         .flex_col()

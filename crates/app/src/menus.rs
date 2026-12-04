@@ -305,6 +305,8 @@ View
   Toggle Agent Panel
   ---
   Cards Overview
+  Creature Overview
+  Mana Cost Overview
   Issues
   ---
   Filters…
