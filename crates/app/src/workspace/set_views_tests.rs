@@ -136,7 +136,7 @@ fn the_creature_and_mana_cost_overviews_follow_the_shared_filter(cx: &mut TestAp
     });
     let creatures = creatures.unwrap();
     let heading = creatures.read_with(cx, |view, _| view.comparison().unwrap().heading());
-    assert_eq!(heading, "Compared with Zendikar (ZEN), scaled to 60 cards");
+    assert_eq!(heading, "Compared with Zendikar (ZEN), 229 cards");
     assert_eq!(creatures.read_with(cx, |view, _| view.counts()), (2, 2));
     // Red only, as the filter row's R does on any of the pages.
     workspace.update(cx, |this, cx| this.filters.update(cx, |state, cx| state.change(|f| f.colors = "R".into(), cx)));

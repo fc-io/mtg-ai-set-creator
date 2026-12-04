@@ -84,7 +84,7 @@ pub fn combos(comparison: &Comparison) -> Vec<ComboBar> {
         bar.count.goal += goal;
     };
     for s in comparison.goal.iter().filter(|s| s.weight > 0.) {
-        add(s, 0., comparison.goal_weight(s));
+        add(s, 0., s.weight);
     }
     for s in &comparison.ours {
         add(s, s.weight, 0.);
@@ -121,7 +121,7 @@ pub struct MvRow {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct CreatureStats {
-    /// How many creatures (the goal's scaled).
+    /// How many creatures.
     pub creatures: Pair,
     /// Per [`bucket`].
     pub power: [Pair; BUCKETS],
@@ -137,7 +137,7 @@ impl CreatureStats {
     pub fn of(comparison: &Comparison) -> CreatureStats {
         let mut stats = CreatureStats::default();
         let ours: Vec<(&Sample, f32)> = comparison.ours.iter().map(|s| (s, s.weight)).collect();
-        let goal: Vec<(&Sample, f32)> = comparison.goal.iter().map(|s| (s, comparison.goal_weight(s))).collect();
+        let goal: Vec<(&Sample, f32)> = comparison.goal.iter().map(|s| (s, s.weight)).collect();
         for (side, samples) in [(Side::Ours, &ours), (Side::Goal, &goal)] {
             for &(s, w) in samples.iter().filter(|(s, _)| s.is_creature()) {
                 *side.of(&mut stats.creatures) += w;

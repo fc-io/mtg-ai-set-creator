@@ -85,7 +85,7 @@ pub struct ShapeRow {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ManaCostStats {
-    /// Nonland cards (the goal's scaled).
+    /// Nonland cards.
     pub cards: Pair,
     /// Nonland cards by mana value 0 to [`CURVE_MAX`]+.
     pub curve: [Pair; CURVE_MAX + 1],
@@ -108,7 +108,7 @@ impl ManaCostStats {
         let mut stats = ManaCostStats::default();
         let mut shapes: Vec<ShapeRow> = Vec::new();
         let ours = comparison.ours.iter().map(|s| (s, s.weight, true));
-        let goal = comparison.goal.iter().map(|s| (s, comparison.goal_weight(s), false));
+        let goal = comparison.goal.iter().map(|s| (s, s.weight, false));
         let mut value_sum = Pair::default();
         for (s, w, is_ours) in ours.chain(goal).filter(|(s, _, _)| !s.is_land()) {
             let add = |pair: &mut Pair, n: f32| *if is_ours { &mut pair.ours } else { &mut pair.goal } += n;

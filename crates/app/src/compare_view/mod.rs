@@ -1,8 +1,8 @@
 //! The Creature overview and the Mana cost overview: the set's creatures
 //! (power, toughness, the P/T grid, stats by mana value) or its mana
 //! costs (curve, pip intensity, generic against coloured mana, X, cost
-//! shapes) beside its goal preset's real cards (`card::compare`), scaled
-//! to the goals' size. Each is a virtual row of the file tree under
+//! shapes) beside its goal preset's real cards (`card::compare`), at
+//! their real counts. Each is a virtual row of the file tree under
 //! `set.toml`, beside Cards overview and Issues, with a tab of its own;
 //! no file ([`Kind::tab_file`] is only a name). The filter row at the top
 //! is Cards overview's, on the same shared card filter
@@ -143,7 +143,7 @@ impl CompareView {
         let set_cards = self.set_cards.read(cx);
         let report = set_cards.report();
         self.has_goals = report.has_targets;
-        let (preset, size) = (report.targets.preset, report.targets.size);
+        let preset = report.targets.preset;
         let mut listed = Vec::new();
         let mut cards = Vec::new();
         self.total = 0;
@@ -155,7 +155,7 @@ impl CompareView {
             }
         }
         self.shown = listed.len();
-        self.comparison = Some(Comparison::new(cards, &self.applied, preset, size));
+        self.comparison = Some(Comparison::new(cards, &self.applied, preset));
         self.listed = listed;
         cx.notify();
     }

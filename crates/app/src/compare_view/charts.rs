@@ -40,8 +40,8 @@ pub(super) fn goal_color(colors: &theme::ThemeColors) -> Hsla {
     colors.text_muted.opacity(0.45)
 }
 
-/// A count: whole numbers as they are, a scaled goal to one decimal under
-/// ten, else rounded.
+/// A count: whole numbers as they are, a typical set's average to one
+/// decimal under ten, else rounded.
 pub(super) fn count(n: f32) -> String {
     if (n - n.round()).abs() < 0.05 || n >= 10. { format!("{:.0}", n) } else { format!("{n:.1}") }
 }
@@ -76,7 +76,7 @@ pub(super) fn legend(colors: &theme::ThemeColors) -> Div {
             vec![swatch(hex(UNDER)), swatch(hex(ON)), swatch(hex(OVER))],
             "Your cards: under, on or over the goal",
         ))
-        .child(item(vec![swatch(goal_color(colors))], "The goal set, scaled"))
+        .child(item(vec![swatch(goal_color(colors))], "The goal set"))
 }
 
 /// A chart's panel, as the set page's (`stat_block`), filling its share

@@ -5,9 +5,10 @@
 //! filter, and the preset's cards ([`crate::reference`]) that pass the
 //! parts of it a preset's cards can be filtered by (colour, rarity, main
 //! type, mana value; [`CardFilter::matches_sample`]). The goal's counts
-//! are scaled to the goals' size ([`Comparison::scale`]: a 229-card
-//! Zendikar against a 60-card goal counts each of its cards as 60/229),
-//! so the two sides' counts compare; each side's shares are its own.
+//! are its real ones, not scaled to the goals' size: the aim is a set
+//! that looks like the goal set, and real counts are easier to reason
+//! about (a typical set's are the real sets' average). Each side's
+//! shares are its own.
 //!
 //! Faces count as the set page's numbers do (`crate::stats`): the
 //! colour group is [`ColorGroup::of`] (a split or adventure card's costs
@@ -93,10 +94,8 @@ impl Sample {
 pub struct Comparison {
     pub ours: Vec<Sample>,
     pub goal: Vec<Sample>,
-    /// What the goal's counts are multiplied by: the goals' size over the
-    /// goal preset's (its weights summed).
-    pub scale: f32,
-    /// The goals' size, which the goal is scaled to.
+    /// The goal set's size: its cards' weights summed (basic lands are
+    /// left out, as the presets count them).
     pub size: u32,
     /// `"Zendikar (ZEN)"` ([`reference::goal_name`]).
     pub goal_name: String,
@@ -110,12 +109,11 @@ pub struct Comparison {
 impl Comparison {
     /// `ours`: the set's cards that pass the filter (basic lands are
     /// left out here), each with the
-    /// caller's id; `preset` and `size`: the resolved goals'.
+    /// caller's id; `preset`: the resolved goals'.
     pub fn new<'a>(
         ours: impl IntoIterator<Item = (usize, &'a Card)>,
         filter: &CardFilter,
         preset: &Preset,
-        size: u32,
     ) -> Comparison {
         let pool = reference::cards(preset);
         let pool_size: f32 = pool.iter().map(|(_, w)| w).sum();
@@ -132,34 +130,28 @@ impl Comparison {
                 .map(|(id, card)| Sample::of_card(id, card))
                 .collect(),
             goal,
-            scale: if pool_size > 0. { size as f32 / pool_size } else { 0. },
-            size,
+            size: pool_size.round() as u32,
             goal_name: reference::goal_name(preset),
             typical: reference::is_typical(preset),
             unfiltered: filter.goal_unfiltered(),
         }
     }
 
-    /// "Compared with Zendikar (ZEN), scaled to 60 cards".
+    /// "Compared with Zendikar (ZEN), 229 cards".
     pub fn heading(&self) -> String {
-        format!("Compared with {}, scaled to {} cards", self.goal_name, self.size)
+        format!("Compared with {}, {} cards", self.goal_name, self.size)
     }
 
-    /// A goal card's count once scaled.
-    pub fn goal_weight(&self, sample: &Sample) -> f32 {
-        sample.weight * self.scale
-    }
-
-    /// The set's count and the goal's (scaled) of the cards `pick` takes.
+    /// The set's count and the goal's of the cards `pick` takes.
     pub fn count(&self, pick: impl Fn(&Sample) -> bool) -> Pair {
         Pair {
             ours: self.ours.iter().filter(|s| pick(s)).map(|s| s.weight).sum(),
-            goal: self.goal.iter().filter(|s| pick(s)).map(|s| self.goal_weight(s)).sum(),
+            goal: self.goal.iter().filter(|s| pick(s)).map(|s| s.weight).sum(),
         }
     }
 }
 
-/// A number for the set and the goal's, scaled.
+/// A number for the set and the goal's.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Pair {
     pub ours: f32,

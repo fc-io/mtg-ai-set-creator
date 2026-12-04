@@ -26,25 +26,24 @@ fn set() -> Vec<Card> {
     ]
 }
 
-fn compare(cards: &[Card], filter: &CardFilter, preset: &str, size: u32) -> Comparison {
+fn compare(cards: &[Card], filter: &CardFilter, preset: &str) -> Comparison {
     let preset = presets::find(preset).unwrap();
     let ours = cards.iter().enumerate().filter(|(_, c)| filter.matches(c, Default::default()));
-    Comparison::new(ours, filter, preset, size)
+    Comparison::new(ours, filter, preset)
 }
 
 #[test]
-fn the_goal_is_scaled_to_the_goals_size() {
-    let zen = presets::find("zendikar").unwrap();
-    let cmp = compare(&set(), &CardFilter::default(), "zendikar", 60);
-    assert!((cmp.scale - 60. / zen.size as f32).abs() < 1e-6);
-    assert_eq!(cmp.heading(), "Compared with Zendikar (ZEN), scaled to 60 cards");
+fn the_goal_counts_are_real() {
+    let cmp = compare(&set(), &CardFilter::default(), "zendikar");
+    assert_eq!(cmp.size, 229);
+    assert_eq!(cmp.heading(), "Compared with Zendikar (ZEN), 229 cards");
     let all = cmp.count(|_| true);
     // The basic Forest isn't counted.
     assert_eq!(all.ours, 6.);
-    assert!((all.goal - 60.).abs() < 0.01, "{}", all.goal);
-    // Zendikar's 112 creatures, scaled to 60 cards.
+    assert!((all.goal - 229.).abs() < 0.01, "{}", all.goal);
+    // Zendikar's 112 creatures, not scaled.
     let creatures = cmp.count(Sample::is_creature);
-    assert!((creatures.goal - 112. * 60. / 229.).abs() < 0.01);
+    assert!((creatures.goal - 112.).abs() < 0.01);
     assert_eq!(creatures.ours, 4.);
     let shares = creatures.shares(all);
     assert!((shares.ours - 4. / 6.).abs() < 1e-6 && (shares.goal - 112. / 229.).abs() < 1e-4);
@@ -53,7 +52,7 @@ fn the_goal_is_scaled_to_the_goals_size() {
 #[test]
 fn the_filter_applies_to_both_sides() {
     let filter = CardFilter { colors: "W".into(), rarities: vec!["common".into()], ..Default::default() };
-    let cmp = compare(&set(), &filter, "zendikar", 229);
+    let cmp = compare(&set(), &filter, "zendikar");
     assert_eq!(cmp.ours.len(), 1);
     let zen = crate::reference::own_cards("zendikar");
     let white_commons = zen
@@ -67,7 +66,7 @@ fn the_filter_applies_to_both_sides() {
     // Types and mana value filter the goal too; the search doesn't.
     let filter =
         CardFilter { types: vec!["creature".into()], mana_min: Some(7), text: "angel".into(), ..Default::default() };
-    let cmp = compare(&set(), &filter, "zendikar", 229);
+    let cmp = compare(&set(), &filter, "zendikar");
     assert!(cmp.goal.iter().all(|s| s.is_creature() && crate::mana::mana_value(&s.cost) >= 7));
     assert_eq!(cmp.unfiltered, ["Search"]);
     let filter = CardFilter { types: vec!["token".into()], ..Default::default() };
@@ -76,15 +75,21 @@ fn the_filter_applies_to_both_sides() {
 
 #[test]
 fn the_default_compares_with_a_typical_set() {
-    let cmp = compare(&set(), &CardFilter::default(), "default", 261);
+    let cmp = compare(&set(), &CardFilter::default(), "default");
     assert!(cmp.typical);
-    assert!((cmp.count(|_| true).goal - 261.).abs() < 0.01);
+    // The real sets' average, not scaled to the goals' size.
+    let real: Vec<usize> =
+        presets::all().iter().map(|p| crate::reference::own_cards(&p.id).len()).filter(|&n| n > 0).collect();
+    let average = real.iter().sum::<usize>() as f32 / real.len() as f32;
+    assert!((cmp.count(|_| true).goal - average).abs() < 0.01);
+    assert_eq!(cmp.size, average.round() as u32);
     assert!(cmp.heading().starts_with("Compared with a typical set"));
+    assert!(cmp.heading().ends_with(&format!(", {} cards", cmp.size)));
 }
 
 #[test]
 fn creature_stats() {
-    let cmp = compare(&set(), &CardFilter::default(), "zendikar", 60);
+    let cmp = compare(&set(), &CardFilter::default(), "zendikar");
     let stats = CreatureStats::of(&cmp);
     assert_eq!(stats.creatures.ours, 4.);
     assert_eq!(stats.power[2].ours, 1.);
@@ -103,7 +108,7 @@ fn creature_stats() {
 
 #[test]
 fn creature_goal_numbers_add_up() {
-    let cmp = compare(&[], &CardFilter::default(), "zendikar", 229);
+    let cmp = compare(&[], &CardFilter::default(), "zendikar");
     let stats = CreatureStats::of(&cmp);
     assert!((stats.creatures.goal - 112.).abs() < 0.01);
     let by_power: f32 = stats.power.iter().map(|p| p.goal).sum();
@@ -119,7 +124,7 @@ fn creature_goal_numbers_add_up() {
 
 #[test]
 fn mana_cost_stats() {
-    let cmp = compare(&set(), &CardFilter::default(), "zendikar", 229);
+    let cmp = compare(&set(), &CardFilter::default(), "zendikar");
     let stats = ManaCostStats::of(&cmp);
     // Five nonland cards; the land isn't counted.
     assert_eq!(stats.cards.ours, 5.);
@@ -155,7 +160,7 @@ fn cost_helpers() {
 
 #[test]
 fn a_selection_lists_its_cards() {
-    let cmp = compare(&set(), &CardFilter::default(), "zendikar", 60);
+    let cmp = compare(&set(), &CardFilter::default(), "zendikar");
     assert_eq!(Selection::Cell(2, 2).ours(&cmp), [0]);
     assert_eq!(Selection::Power(VARIABLE).ours(&cmp), [2]);
     assert_eq!(Selection::CreatureMv(1).ours(&cmp), [2]);
@@ -183,8 +188,7 @@ fn hand_made(ours: &[(Stat, Stat)], goal: &[(Stat, Stat)]) -> Comparison {
     Comparison {
         ours: ours.iter().enumerate().map(|(i, &(p, t))| creature(Some(i), p, t)).collect(),
         goal: goal.iter().map(|&(p, t)| creature(None, p, t)).collect(),
-        scale: 0.5,
-        size: 60,
+        size: 7,
         goal_name: "Test".into(),
         typical: false,
         unfiltered: vec![],
@@ -206,7 +210,7 @@ fn pt_combos_fold_six_and_up() {
     let bars = super::creatures::combos(&cmp);
     let labels: Vec<String> = bars.iter().map(|b| combo_label(b.combo)).collect();
     assert_eq!(labels, ["6+/3", "6+/6+"]);
-    assert_eq!(bars[1].count.goal, 1.);
+    assert_eq!(bars[1].count.goal, 2.);
 }
 
 #[test]
@@ -221,10 +225,10 @@ fn pt_combos_are_the_goals_plus_ours_sorted() {
     let labels: Vec<String> = bars.iter().map(|b| combo_label(b.combo)).collect();
     assert_eq!(labels, ["1/4", "2/2", "3/3", "6+/1", "2/*", "*/3", "*/*"]);
     let at = |l: &str| bars[labels.iter().position(|x| x == l).unwrap()].count;
-    assert_eq!(at("2/2"), Pair { ours: 1., goal: 1. });
+    assert_eq!(at("2/2"), Pair { ours: 1., goal: 2. });
     assert_eq!(at("3/3"), Pair { ours: 1., goal: 0. });
     assert_eq!(at("3/3").verdict(0.5), Verdict::Over);
-    assert_eq!(at("*/*"), Pair { ours: 1., goal: 0.5 });
+    assert_eq!(at("*/*"), Pair { ours: 1., goal: 1. });
     let sel = Selection::Combo(bars[2].combo.0, bars[2].combo.1);
     assert_eq!(sel.ours(&cmp), vec![0]);
     assert_eq!(sel.label(), "3/3 creatures");

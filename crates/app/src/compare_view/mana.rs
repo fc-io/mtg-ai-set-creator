@@ -98,7 +98,7 @@ impl CompareView {
     }
 
     /// Each colour group's most common cost shapes, yours beside the
-    /// goal's (scaled).
+    /// goal's.
     fn render_shapes(&self, stats: &ManaCostStats, cx: &mut Context<Self>) -> Div {
         let colors = theme::colors(cx);
         let groups = SHAPE_GROUPS.iter().copied().filter(|g| stats.shapes_of(*g).next().is_some()).map(|group| {
@@ -189,7 +189,7 @@ impl CompareView {
             .child(div().flex().flex_row().flex_wrap().gap_x_5().gap_y_3().children(groups))
             .child(note(
                 format!(
-                    "{} of your nonland cards, {} of the goal's (scaled). A shape lists its cards.",
+                    "{} of your nonland cards, {} of the goal's. A shape lists its cards.",
                     count(shown.ours),
                     count(shown.goal)
                 ),
