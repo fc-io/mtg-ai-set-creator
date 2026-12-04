@@ -25,11 +25,12 @@ building. The run:
    Windows and macOS; [development.md](development.md#ci)). A tag runs it
    only this way; `ci.yml` has no tag trigger of its own.
 2. **macOS (arm64)**, **Windows (x64)** and **Linux (x64)**, once the check
-   passes: `script/bundle-mac --dist` (signed and notarised when the Apple
+   passes: `script/bundle-mac --dist --velopack` (signed and notarised when the Apple
    secrets are set; [Signing](#signing)), `script/bundle-windows` and
    `script/bundle-linux` with the `dist` profile (thin LTO, stripped; in
-   `Cargo.toml`).
-3. **GitHub Release**: the three files and `SHA256SUMS`, titled "MTG AI
+   `Cargo.toml`). The macOS and Windows jobs also pack the app with
+   Velopack (`script/pack-velopack`; [Automatic updates](#automatic-updates)).
+3. **GitHub Release**: the three files, the Velopack files and `SHA256SUMS`, titled "MTG AI
    Set Creator v0.2.0", with the install notes below (saying whether the
    `.dmg` came out notarised) and notes generated
    from the pull requests and commits since the last `v*` release (not
@@ -59,7 +60,10 @@ reruns only the failed jobs).
 | `mtg-ai-set-creator-<version>-windows-x86_64.zip` | a folder with `MTG AI Set Creator.exe` (the app, the icon and version info embedded by `crates/app/build.rs`) and `mtg-ai-set-creator-cli.exe` (the same program for the subcommands); unpack it anywhere and run it ([Windows](#windows)) |
 | `mtg-ai-set-creator-<version>-linux-x86_64.tar.gz` | a folder with the binary, `mtg-ai-set-creator.desktop`, the icon (512 px) and `install.sh`, which copies them to `~/.local` (no root); built on Ubuntu 22.04, so it runs on glibc 2.35 and newer |
 | `mtg-ai-set-creator-macos-arm64.dmg`, `…-windows-x86_64.zip`, `…-linux-x86_64.tar.gz` | the same three under version-less names, so `releases/latest/download/<name>` (the README's download links) is always the newest release's; pre-releases and `sample-set-v*` releases are never "latest" |
-| `SHA256SUMS` | `sha256sum` of all six (`sha256sum -c SHA256SUMS`, or `shasum -a 256 -c` on macOS) |
+| `MtgAiSetCreator-win-<channel>-Setup.exe` | the Windows installer (Velopack): installs for the user only (no admin rights) in `%LocalAppData%\MtgAiSetCreator`, adds a Start menu entry and an uninstaller (Settings ▸ Apps); the installed app updates itself ([Automatic updates](#automatic-updates)) |
+| `MtgAiSetCreator-osx-<channel>-Setup.pkg` | the macOS installer (Velopack): the same `.app` as the `.dmg`'s, plus Velopack's updater |
+| `MtgAiSetCreator-<version>-<os>-<channel>-full.nupkg`, `releases.<os>-<channel>.json`, `assets.<os>-<channel>.json`, `RELEASES-<os>-<channel>` | the update feed and package the installed apps download (`<os>` is `osx` or `win`, `<channel>` `stable` or `beta`) |
+| `SHA256SUMS` | `sha256sum` of all of them (`sha256sum -c SHA256SUMS`, or `shasum -a 256 -c` on macOS) |
 
 The icons come from `resources/icon/` (`AppIcon.icns`, `icon.ico`,
 `icon-512.png`, all made by `script/make-icon.py`;
@@ -81,34 +85,62 @@ minutes) and staples the ticket to it (`xcrun stapler staple`).
 | Secret | Value |
 | --- | --- |
 | `APPLE_SIGNING_IDENTITY` | `Developer ID Application: <Name> (<TEAMID>)`, as `security find-identity -v -p codesigning` prints it |
+| `APPLE_INSTALLER_IDENTITY` | `Developer ID Installer: <Name> (<TEAMID>)`: signs the Velopack `.pkg` (its certificate in the same `.p12`) |
 | `APPLE_CERTIFICATE` | the certificate and its private key exported as a `.p12`, base64 |
 | `APPLE_CERTIFICATE_PASSWORD` | the `.p12`'s export password |
 | `APPLE_API_KEY`, `APPLE_API_ISSUER`, `APPLE_API_KEY_P8` | notarising with an App Store Connect API key: its key ID, the issuer ID and the `.p8` file's contents (locally `APPLE_API_KEY_PATH`, the `.p8`'s path, instead of `_P8`) |
 | `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID` | or with an Apple ID: the Apple ID, an app-specific password and the team ID |
 
-Setting it up, once:
+Setting it up, once: [Signing setup (macOS)](#signing-setup-macos). To
+check it locally, with the certificate in the login keychain:
 
-1. **The certificate.** In the company's Apple Developer account, the
-   Account Holder (on many teams the only one allowed) creates a
-   "Developer ID Application" certificate: Xcode ▸ Settings ▸ Accounts ▸
-   the team ▸ Manage Certificates… ▸ + ▸ Developer ID Application; or
-   developer.apple.com ▸ Certificates ▸ + ▸ Developer ID Application,
-   uploading a request made with Keychain Access ▸ Certificate Assistant ▸
-   Request a Certificate From a Certificate Authority… (saved to disk),
-   then opening the downloaded `.cer`. The private key stays in the
-   keychain of the Mac that made it.
-2. **The `.p12`.** On that Mac: Keychain Access ▸ login ▸ My Certificates,
-   right-click "Developer ID Application: …" ▸ Export… as a `.p12` with a
-   password. Keep it safe: anyone with it can sign as the company.
-3. **The API key.** App Store Connect ▸ Users and Access ▸ Integrations ▸
-   App Store Connect API ▸ Team Keys ▸ + (an Admin or the Account Holder),
-   with Developer access. Download the `.p8` (it can be downloaded only
-   once) and note its key ID and the issuer ID above the list.
-4. **The secrets:**
+```bash
+APPLE_SIGNING_IDENTITY="Developer ID Application: <Name> (<TEAMID>)" \
+APPLE_API_KEY=<key ID> APPLE_API_ISSUER=<issuer ID> APPLE_API_KEY_PATH=~/AuthKey_<key ID>.p8 \
+  script/bundle-mac --dist
+xcrun stapler validate target/packages/*.dmg                 # "The validate action worked!"
+spctl -a -vvv -t exec "target/MTG AI Set Creator.app"        # "source=Notarized Developer ID"
+```
+
+then in CI with a dry run of the release (`gh workflow run release.yml
+-R fc-io/mtg-ai-set-creator`).
+
+A signed app is also the same app to the Keychain from one release to
+the next (it is tied to the team, not to the build), so the installed app
+asks for its saved keys once, not after every update
+([settings.md](settings.md#api-keys)).
+
+## Signing setup (macOS)
+
+A checklist for signing and notarising the macOS app, the `.dmg` and the
+Velopack `.pkg`. Until it's done, the release builds unsigned (ad hoc
+signed) apps.
+
+1. **Join the Apple Developer Program** (developer.apple.com/programs,
+   99 USD a year), as an organisation (needs a D-U-N-S number) or as an
+   individual. Note the **team ID** (Membership details).
+2. **Two certificates**, made by the Account Holder: Xcode ▸ Settings ▸
+   Accounts ▸ the team ▸ Manage Certificates… ▸ + ▸ **Developer ID
+   Application** (signs the app and the `.dmg`), and again ▸ **Developer
+   ID Installer** (signs the `.pkg`). Or on developer.apple.com ▸
+   Certificates ▸ +, uploading a request from Keychain Access ▸
+   Certificate Assistant ▸ Request a Certificate From a Certificate
+   Authority… (saved to disk), then opening each downloaded `.cer`.
+3. **One `.p12` with both**: Keychain Access ▸ login ▸ My Certificates,
+   select "Developer ID Application: …" and "Developer ID Installer: …"
+   (with their keys) ▸ right-click ▸ Export 2 items… as a `.p12` with a
+   password. Keep it safe: it signs as you.
+4. **An App Store Connect API key** for notarising: App Store Connect ▸
+   Users and Access ▸ Integrations ▸ App Store Connect API ▸ Team Keys ▸
+   + (Admin or Account Holder), access "Developer". Download the `.p8`
+   (only once) and note its **key ID** and the **issuer ID** above the list.
+5. **The repository secrets** (Settings ▸ Secrets and variables ▸
+   Actions, or `gh`):
 
    ```bash
    repo=fc-io/mtg-ai-set-creator
    gh secret set APPLE_SIGNING_IDENTITY -R $repo --body "Developer ID Application: <Name> (<TEAMID>)"
+   gh secret set APPLE_INSTALLER_IDENTITY -R $repo --body "Developer ID Installer: <Name> (<TEAMID>)"
    base64 -i DeveloperID.p12 | gh secret set APPLE_CERTIFICATE -R $repo
    gh secret set APPLE_CERTIFICATE_PASSWORD -R $repo     # asks for it
    gh secret set APPLE_API_KEY -R $repo --body <key ID>
@@ -116,23 +148,169 @@ Setting it up, once:
    gh secret set APPLE_API_KEY_P8 -R $repo < AuthKey_<key ID>.p8
    ```
 
-5. **Check it**, locally with the certificate in the login keychain:
+   The identities are written exactly as `security find-identity -v`
+   prints them. Instead of the API key, `APPLE_ID`, `APPLE_PASSWORD` (an
+   app-specific password) and `APPLE_TEAM_ID` work too.
+6. **Check it** with a dry run of the release (`gh workflow run
+   release.yml -R fc-io/mtg-ai-set-creator`): the macOS job's log says
+   the `.dmg` is notarised, and vpk logs signing and notarising the app
+   and the `.pkg`. Locally, with the certificates in the login keychain,
+   [Signing](#signing) shows how to check the `.dmg`.
+
+## Signing setup (Windows)
+
+A checklist for signing `Setup.exe` and the app's `.exe` in the Velopack
+package (vpk signs both; the `.zip` stays unsigned). Until it's done,
+they are unsigned and SmartScreen warns. Pick one way:
+
+**A. Azure Artifact Signing** (formerly Trusted Signing; recommended:
+about 10 USD a month, no hardware, instant SmartScreen reputation):
+
+1. **An Azure account with a subscription** (azure.microsoft.com, pay as
+   you go).
+2. **Register the resource provider** `Microsoft.CodeSigning` (portal ▸
+   Subscriptions ▸ the subscription ▸ Resource providers).
+3. **Create an Artifact Signing account** (portal ▸ Create a resource ▸
+   "Artifact Signing"/"Trusted Signing" account, Basic tier). Note its
+   **name** and its region's **endpoint** (e.g.
+   `https://weu.codesigning.azure.net/`).
+4. **Identity validation** (the account ▸ Identity validations ▸ New):
+   as an organisation (registered at least 3 years ago in the US,
+   Canada, the EU or the UK) or as an individual developer. Microsoft
+   checks the documents; it can take days.
+5. **A certificate profile** (the account ▸ Certificate profiles ▸
+   Create ▸ **Public Trust**) on the validated identity. Note its **name**.
+6. **A service principal for CI**: portal ▸ Microsoft Entra ID ▸ App
+   registrations ▸ New registration ("mtg-ai-set-creator-signing") ▸
+   Certificates & secrets ▸ New client secret. Note the **tenant ID**,
+   **client ID** and the secret's **value**. Then on the signing account
+   ▸ Access control (IAM) ▸ Add role assignment ▸ **Artifact Signing
+   Certificate Profile Signer** (formerly Trusted Signing Certificate
+   Profile Signer) ▸ that app.
+7. **The repository secrets**:
 
    ```bash
-   APPLE_SIGNING_IDENTITY="Developer ID Application: <Name> (<TEAMID>)" \
-   APPLE_API_KEY=<key ID> APPLE_API_ISSUER=<issuer ID> APPLE_API_KEY_PATH=~/AuthKey_<key ID>.p8 \
-     script/bundle-mac --dist
-   xcrun stapler validate target/packages/*.dmg                 # "The validate action worked!"
-   spctl -a -vvv -t exec "target/MTG AI Set Creator.app"        # "source=Notarized Developer ID"
+   repo=fc-io/mtg-ai-set-creator
+   gh secret set AZURE_TRUSTED_SIGNING_ENDPOINT -R $repo --body https://weu.codesigning.azure.net/
+   gh secret set AZURE_TRUSTED_SIGNING_ACCOUNT -R $repo --body <account name>
+   gh secret set AZURE_TRUSTED_SIGNING_PROFILE -R $repo --body <certificate profile name>
+   gh secret set AZURE_TENANT_ID -R $repo --body <tenant ID>
+   gh secret set AZURE_CLIENT_ID -R $repo --body <client ID>
+   gh secret set AZURE_CLIENT_SECRET -R $repo        # asks for the secret's value
    ```
 
-   then in CI with a dry run of the release (`gh workflow run release.yml
-   -R fc-io/mtg-ai-set-creator`).
+   The release writes the first three into vpk's `--azureTrustedSignFile`
+   JSON; vpk logs in with the other three (Azure's
+   `DefaultAzureCredential` reads them from the environment).
 
-A signed app is also the same app to the Keychain from one release to
-the next (it is tied to the team, not to the build), so the installed app
-asks for its saved keys once, not after every update
-([settings.md](settings.md#api-keys)).
+**B. An OV or EV code-signing certificate** from a CA (Certum, SSL.com,
+DigiCert, Sectigo, …; an OV certificate builds SmartScreen reputation
+over time, an EV one has it at once). Since 2023 their keys live on a
+hardware token or in the CA's cloud HSM, so most can't simply be
+exported; one that comes as a `.pfx` can be used here:
+
+```bash
+base64 -i codesign.pfx | gh secret set WINDOWS_CERTIFICATE -R fc-io/mtg-ai-set-creator
+gh secret set WINDOWS_CERTIFICATE_PASSWORD -R fc-io/mtg-ai-set-creator
+```
+
+vpk then signs with `signtool` (`/fd sha256 /tr http://timestamp.digicert.com`).
+A cloud-HSM certificate needs the CA's own signing tool, through vpk's
+`--signTemplate` in `script/pack-velopack`.
+
+**Check it** with a dry run of the release: the Windows job's "Pack with
+Velopack" step logs each file signed; on Windows, right-click
+`Setup.exe` ▸ Properties ▸ Digital Signatures.
+
+Signing with Azure Artifact Signing hasn't been tried here yet (no
+account); vpk 1.2 signs through `signtool.exe` and Microsoft's signing
+library, vpk 1.3 directly.
+
+## Automatic updates
+
+The app updates itself with [Velopack](https://docs.velopack.io): the
+`velopack` crate in the app (`crates/app/src/updates/`) and its `vpk`
+packer in the release (`script/pack-velopack`).
+
+- **Packing.** The release's macOS and Windows jobs run `vpk pack` on
+  the app they built: the update package (`…-full.nupkg`, the whole app;
+  no delta packages yet), the feed that lists it (`releases.<channel>.json`)
+  and the installers (`Setup.exe`, `Setup.pkg`), uploaded to the GitHub
+  release with the rest. The `.zip`, `.dmg` and `.tar.gz` stay for manual
+  installs; those copies don't update themselves, and Linux has no
+  updates.
+- **Channels** come from the tag, with the OS in the name, since one
+  release holds both OSes' feeds: `osx-stable` and `win-stable` for
+  `v0.2.0`, `osx-beta` and `win-beta` for `v0.2.0-rc.1`. The Velopack
+  version is the tag's (`0.2.0-rc.1`), so a beta is older than its
+  stable release. Settings ▸ Updates ▸ Channel: Stable looks in the
+  stable channel of the latest non-pre-releases; Beta in both, taking
+  the newer. A pre-release that is later marked as the latest release on
+  GitHub stays in the beta channel: release a stable version with its
+  own tag (`v0.2.0`) to reach stable users.
+- **In the app**: Velopack's startup hook runs first in `main`. An app
+  installed by the installer looks at launch and every 6 hours; with
+  "Install updates automatically" on (the default) it downloads the
+  update in the background, and when the app quits (after the tabs are
+  written, as always) Velopack's updater replaces it. It never restarts
+  by itself; the status bar's "Update ready: vX · installs on restart"
+  offers a restart into it, reopening the same set. With it off, the
+  status bar says "Update available" and a click downloads it. Help ▸
+  Check for Updates… looks now. An app not installed by Velopack
+  (`cargo run`, the zip, the `.dmg`, a dev build) skips all of this; its
+  About says "not installed by the installer: updates off".
+- **The feed** is the GitHub releases of Settings ▸ Updates ▸ Releases
+  from (`https://github.com/fc-io/mtg-ai-set-creator`). Velopack reads
+  them through GitHub's API without a token (60 requests an hour per
+  address; each check makes one or two); `MTG_UPDATE_TOKEN` passes one,
+  for a private repository.
+
+### Turning updates on
+
+They are off in every build so far: nothing changes for users but About
+and Settings ▸ Updates, which says "Automatic updates start with the
+first public release". When the releases are public and signed:
+
+1. Make the repository public (or move the releases to a public one and
+   set its address as the default, `DEFAULT_REPO` in
+   `crates/app/src/updates/feed.rs`).
+2. Set up signing ([macOS](#signing-setup-macos),
+   [Windows](#signing-setup-windows)).
+3. Flip the switch, a repository variable that the release workflow
+   passes to the build:
+
+   ```bash
+   gh variable set MTG_UPDATES_ENABLED -R fc-io/mtg-ai-set-creator --body 1
+   ```
+
+4. Cut a release. Its apps check for updates; users of earlier releases
+   install it by hand once (with `Setup.exe` or the `.pkg`), and from
+   then on it updates itself.
+
+Locally, `MTG_UPDATES_ENABLED=1 cargo build` builds the same way.
+
+### Testing updates
+
+`MTG_UPDATE_FEED` turns updates on in any build and points them at a
+feed folder (or a URL, or a GitHub repository's address), so the whole
+loop can be run on one Mac without a release:
+
+```bash
+feed=/tmp/mtg-feed; mkdir -p $feed
+script/bundle-mac                                      # version A
+MTG_PACK_ID=MtgAiSetCreatorTest MTG_PACK_OUT=$feed script/pack-velopack "target/MTG AI Set Creator.app"
+mkdir -p /tmp/mtg-a && ditto -x -k $feed/MtgAiSetCreatorTest-osx-stable-Portable.zip /tmp/mtg-a
+# bump the version in Cargo.toml (don't commit it), cargo check, then version B:
+script/bundle-mac
+MTG_PACK_ID=MtgAiSetCreatorTest MTG_PACK_OUT=$feed MTG_PACK_VERSION=0.1.5-test.1 script/pack-velopack "target/MTG AI Set Creator.app"
+MTG_UPDATE_FEED=$feed MTG_SETTINGS_FILE=/tmp/mtg-a/settings.toml MTG_RECENT_FILE=/tmp/mtg-a/recent.toml \
+  "/tmp/mtg-a/MTG AI Set Creator.app/Contents/MacOS/mtg-ai-set-creator"
+```
+
+A finds B, downloads it (to `~/Library/Caches/velopack/MtgAiSetCreatorTest`)
+and shows "Update ready"; quit it, and `/tmp/mtg-a` holds B. The test
+package ID keeps it apart from a real install, and the portable copy
+runs where it's unpacked, so nothing in `/Applications` changes.
 
 ## Opening the unsigned apps
 
@@ -231,12 +409,14 @@ libraries; CI builds each on its own runner.
 
 ## TODO
 
-- **Windows code signing**: a code-signing certificate (or Azure Artifact
-  Signing) to sign the `.exe`, which quiets SmartScreen; and perhaps an
-  installer (cargo-packager's NSIS/MSI, as `native-forska.ai` builds),
-  with a Start menu shortcut.
+- **Signing**: the certificates and secrets ([macOS](#signing-setup-macos),
+  [Windows](#signing-setup-windows)); the Windows `.zip`'s `.exe` stays
+  unsigned even then (only the Velopack package is signed).
+- **Updates**: delta packages (`vpk download` of the previous release
+  before packing); the `.dmg`'s app updating itself too (the Velopack
+  portable `.app` in the `.dmg`).
 - **Windows on ARM64** (`aarch64-pc-windows-msvc`); x64 runs there
   emulated.
 - **Linux**: an AppImage or `.deb` (cargo-packager makes both).
 - **macOS Intel** (`x86_64`) or a universal binary, if anyone needs it.
-- Updates inside the app (checking the latest release).
+- Linux updates (Velopack can pack an AppImage).

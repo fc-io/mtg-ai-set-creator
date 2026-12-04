@@ -4,7 +4,19 @@ The app's binary, `mtg-ai-set-creator`, opens a window unless its first
 argument names a subcommand; the subcommands work without a window.
 Arguments are parsed in `crates/app/src/main.rs` and the `*_cli.rs` files
 beside it. `mtg-ai-set-creator help` (or `-h`, `--help`) prints the usage
-line; `--version` (or `-V`) prints `mtg-ai-set-creator <version>`.
+line; `--version` (or `-V`) prints what the build is, on one line, as
+App ▸ About's Copy button copies it for bug reports:
+
+```
+MTG AI Set Creator 0.1.4 (v0.1.4-beta.2, commit 4fc31b18, built 2026-12-04, beta channel, macos aarch64; not installed by the installer: updates off)
+```
+
+the version from `Cargo.toml`; the release tag it was built from (`dev`
+for a local build); the commit; the build date (UTC); the channel
+(`stable`, `beta` for a tag with a "-", or `dev`); the OS and
+architecture; and whether the app updates itself
+([production-builds.md](production-builds.md#automatic-updates)).
+`crates/app/build.rs` records them (`src/build_info.rs`).
 
 On Windows the app is a GUI program, which prints nothing to a console:
 run the subcommands with `mtg-ai-set-creator-cli.exe`, next to `MTG AI Set
@@ -330,6 +342,7 @@ value an environment variable overrides.
 | `MTG_GITHUB_TOKEN` | The GitHub sign-in (else the Keychain) | [github.md](github.md#sign-in) |
 | `MTG_GITHUB_CLIENT_ID`, `MTG_AUTO_SYNC=0`, `MTG_SYNC_DELAY` | The OAuth App's client ID (built in; also read at build time, as the default, for a fork's own), syncing by itself, minutes after the last edit | [github.md](github.md#settings) |
 | `MTG_SAMPLE_REPO` | Where File ▸ Open Sample Set downloads from, and where `script/publish-sample` publishes (`owner/name`) | [sample-set.md](sample-set.md#the-source-repository) |
+| `MTG_UPDATE_CHANNEL`, `MTG_AUTO_UPDATE=0`, `MTG_UPDATE_REPO` | The update channel (`stable` or `beta`), installing updates by itself, the repository whose releases they come from | [production-builds.md](production-builds.md#automatic-updates) |
 | `MTG_REOPEN_LAST=0`, `MTG_RECENT_MAX` | Reopening the last set; how many recent sets are kept | [settings.md](settings.md#every-setting) |
 
 For tests and screenshots only (not settings):
@@ -340,5 +353,7 @@ For tests and screenshots only (not settings):
 | `MTG_KEYS_FILE` | Keep API keys in this file, not the Keychain | [settings.md](settings.md#tests-and-screenshots) |
 | `MTG_RECENT_FILE` | Use another `recent.toml` | [development.md](development.md#switching-sets) |
 | `MTG_ART_TIMINGS_FILE` | Use another `art-timings.toml` (art batches' paces, for estimates) | [art.md](art.md#estimates) |
+| `MTG_UPDATE_FEED` | Turn on automatic updates in any build (even one made without `MTG_UPDATES_ENABLED`) and take them from this feed: a folder `script/pack-velopack` wrote into, a URL serving one, or a GitHub repository's address. Only an app installed by Velopack updates | [production-builds.md](production-builds.md#testing-updates) |
+| `MTG_UPDATE_TOKEN` | A GitHub token for reading the update feed from a private repository's releases | [production-builds.md](production-builds.md#testing-updates) |
 | `MTG_SCREENSHOT_STEPS` | Script offscreen screenshots (`screenshot` feature) | [development.md](development.md#tests) |
 | `UPDATE_GOLDEN=1` | Accept new golden images in `cargo test -p card_render` | [development.md](development.md#tests) |

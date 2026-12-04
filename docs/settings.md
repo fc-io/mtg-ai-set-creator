@@ -100,6 +100,9 @@ lists them as developer overrides.
 | `github` | `auto_sync` | `true` | `MTG_AUTO_SYNC` | Sync shared sets by themselves: on opening and closing, after edits, every five minutes ([github.md](github.md#syncing)) |
 | `github` | `sync_delay` | `2` | `MTG_SYNC_DELAY` | Minutes after the last edit a shared set syncs (1–60) |
 | `sample` | `repo` | `fc-io/mtg-ai-set-creator` | `MTG_SAMPLE_REPO` | The GitHub repository (`owner/name`) whose `sample-set-v<N>` releases File ▸ Open Sample Set downloads ([sample-set.md](sample-set.md#the-source-repository)) |
+| `updates` | `channel` | `stable` (`beta` in a beta build) | `MTG_UPDATE_CHANNEL` | `stable`: releases only; `beta`: pre-releases too, whichever is newer ([production-builds.md](production-builds.md#automatic-updates)) |
+| `updates` | `auto_install` | `true` | `MTG_AUTO_UPDATE` | Download updates in the background and install them when the app quits; off: the status bar says when one is out, and a click downloads it |
+| `updates` | `repo` | `https://github.com/fc-io/mtg-ai-set-creator` | `MTG_UPDATE_REPO` | The GitHub repository whose releases the updates come from |
 | `advanced` | `codex_bin` | (looked for) | `MTG_CODEX_BIN` | The `codex` executable |
 | `advanced` | `claude_bin` | (looked for) | `MTG_CLAUDE_BIN` | The `claude` executable |
 | `advanced` | `mflux_bin` | (looked for) | `MTG_MFLUX_BIN` | The `mflux-generate` executable |

@@ -423,6 +423,45 @@ settings on `goals.toml` (below).
   position while cards change (edits in other tabs, art, renumbering)
   until the tab is closed.
 
+## Creature and Mana cost overviews (`⌥⌘C`, `⌥⌘M`)
+
+- **Creature overview** and **Mana cost overview** in the file tree
+  (under `set.toml`, after Cards overview) or View ▸ Creature Overview and
+  View ▸ Mana Cost Overview. Each puts the set's cards beside the real
+  cards of the set its goals are based on, for example "Compared with
+  Zendikar (ZEN), scaled to 60 cards". The goal's counts are scaled to
+  the goals' size, so at 60 cards each of Zendikar's 229 counts as 60/229
+  of a card. Shares are each side's own. With the default goals you're
+  compared with a typical set: the seven real sets' cards, averaged
+  ([set-format.md](set-format.md#goals-based-on-another-set)). A set
+  without goals says so and offers Edit Goals.
+- **The filter row** is Cards overview's, on the same shared filter, so
+  W, U, B, R, G or a rarity there filters every page. Colour, rarity, main
+  type and mana value filter both sides. Lints, art, flags, the search and
+  other type words ("token") filter only your cards, and the page says
+  so. Basic lands are left out, as the goals leave them out.
+- **Creature overview**: how many creatures, their share of the cards
+  shown, average power/toughness and P+T. Below that: bars of power and
+  of toughness (0 to 6, 7+, and `*` for a variable stat), the P/T grid
+  (power down, toughness across, your count over the goal's), and a table
+  by mana value with each one's creatures, average power, toughness and
+  P+T, plus bars of P+T at each mana value (the "vanilla test").
+- **Mana cost overview**, for nonland cards: the mana value curve and
+  average; coloured pip intensity (the most pips of one colour: none,
+  single `2W`, double `1WW`, triple or more); generic against coloured
+  mana (a hybrid or `{2/W}` is one pip) and X costs; and each colour
+  group's cost shapes (`2W`, `1WW`, …), its eight most common.
+- Your bars and numbers are coloured as the set page colours goals: green
+  within half a card (or 15%) of the goal, red under, orange over. A mana
+  value bar, or a row of the creature table, opens Cards overview filtered
+  to that mana value (creatures only, from the Creature overview). Any
+  other bar, cell or shape lists your cards under its chart; click one to
+  open it.
+- Faces count as the set page counts them. A split or adventure card's
+  colour group comes from both halves. Its types, power and toughness come
+  from the front face, and its cost shape from the front face's cost. A
+  split card's mana value is both halves added together.
+
 ## Issues (`⌘⇧I`)
 
 - **Issues** in the file tree (with its count of errors, else warnings),
@@ -575,6 +614,23 @@ settings on `goals.toml` (below).
   ([settings.md](settings.md)).
 
 ![The Settings tab](screenshots/settings.jpg)
+
+## About and updates
+
+- App ▸ About shows what the build is: the version, the release tag it
+  was built from (`dev` for a local build), the commit, the build date,
+  the channel (stable or beta), the OS and architecture, and whether the
+  app updates itself; **Copy** puts all of it on one line for a bug
+  report (the same line as `--version`, [cli.md](cli.md)).
+- Automatic updates (Velopack; not yet on, they start with the first
+  public release): an app installed with the installer looks for a new
+  release at launch and every 6 hours, downloads it in the background
+  and installs it when you quit, after every tab is saved. It never
+  restarts on its own: "Update ready: vX · installs on restart" in the
+  status bar offers a restart that reopens the same set. Help ▸ Check
+  for Updates…; Settings ▸ Updates picks the channel (Stable or Beta)
+  and whether updates install by themselves
+  ([production-builds.md](production-builds.md#automatic-updates)).
 
 ## GitHub
 
