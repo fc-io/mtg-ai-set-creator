@@ -37,7 +37,9 @@ fn the_github_menu_lists_sync_and_the_set_folder(cx: &mut TestAppContext) {
 
     cx.update(|window, cx| window.click("menu-bar-GitHub", cx));
     cx.run_until_parked();
-    // Hovering another title while one is open opens it instead.
+    // Hovering another title while one is open opens it instead (over a
+    // drawn frame: the hover hits what was drawn last).
+    cx.update(|window, cx| window.render_frame(cx));
     cx.update(|window, cx| window.hover("menu-bar-File", cx));
     cx.run_until_parked();
     assert_eq!(workspace.read_with(cx, |this, _| this.menu_bar.open), Some(Open::Menu(MenuBar::File)));
