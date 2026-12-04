@@ -74,8 +74,11 @@ fn a_title_pressed_just_after_its_menu_closed_stays_closed(cx: &mut TestAppConte
     let github = Open::Menu(MenuBar::GitHub);
     let open = |cx: &mut gpui_kit::VisualTestContext| workspace.read_with(cx, |this, _| this.menu_bar.open);
 
-    // Closed just now: the press is the one that closed it.
-    workspace.update(cx, |this, _| this.menu_bar.closed = Some((github, Instant::now())));
+    // Closed just now: the press is the one that closed it. (Set a minute
+    // ahead: `elapsed` is zero until then, so a slow, busy run still
+    // presses within the 300 ms.)
+    let just_now = Instant::now() + Duration::from_secs(60);
+    workspace.update(cx, |this, _| this.menu_bar.closed = Some((github, just_now)));
     cx.update(|window, cx| window.click("menu-bar-GitHub", cx));
     cx.run_until_parked();
     assert_eq!(open(cx), None);
