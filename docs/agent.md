@@ -38,8 +38,9 @@ theirs where its first answer did.
   the set's history (`docs/development.md`, "History").
 - Chats are saved with the set and survive restarts (see "Chats" below).
 - The agent finishes a whole request in one answer (up to 200 changes,
-  written a batch at a time); a request bigger than that (notes for 60
-  cards) gets follow-up rounds by itself, into the same review list
+  written a batch at a time); a job bigger than that ("translate all 380
+  cards") goes on in rounds by itself until it is done, with safeguards
+  that stop a run going nowhere and Continue ▸ to go on
   ([Big requests](#big-requests)).
 
 ## Referencing files
@@ -147,38 +148,95 @@ rest pending). The first batch opens a card as answers do; the later
 ones only add their chips. Meanwhile the list says "Applying 24 of 120…"
 (under the chips on Apply directly) and Accept all / Reject all wait.
 
-**Rounds.** When a request is too big even for one answer (notes for 60
-cards, a whole set), the model makes as much as it can and says what is
-left in the actions block: `"remaining"` (how many items, a number) and
-`"more"` (what they are). The app then asks for the rest by itself, at
-once (`agent/panel/rounds.rs`): a follow-up round, with no message of
-yours in the chat. Its message (`prompt::follow_up_request`) carries what
-the model needs, since the thread it sees cuts long messages to 1,200
-characters: the user's message that started the request, in full (as
-sent, when the chat shows a shorter one, as Review Flagged Cards does),
-the files it referenced with `@`, what the last answer said is left, and
-everything made for the request so far, with its file and whether it
-waits for review, was accepted or rejected, so nothing is made twice.
+**Big jobs, in rounds.** When a request is too big even for one answer
+("translate all 380 cards to Swedish", notes for 60 cards, a whole set),
+the model works through it in batches: each answer makes as much as fits
+and says what is left in the actions block, `"remaining"` (a count, or
+a text starting with one: `"312 cards left: card/m* to card/z*"`, or
+`"remaining_count": 312`) and `"more"` (what they are). The system prompt
+has a paragraph on big jobs: batches, a count with every one, never
+"done" while items are left. The app then asks for the next batch by
+itself, round after round, until nothing is left
+(`agent/panel/rounds.rs`, the job's model in `agent/job.rs`): a
+follow-up round, with no message of yours in the chat. Its message
+(`prompt::follow_up_request`) carries what the model needs, since the
+thread it sees cuts long messages to 1,200 characters:
 
-- Each round's text, review items and chips go under the first answer:
-  one review list (one Accept all, one "↶ Undo this reply") for the whole
-  request.
-- While a round runs, the pending status says **Round 2/5 · 18 cards so
-  far**; **Stop** ends the rounds (what earlier rounds made stays).
-- The rounds end when nothing is left (no `"remaining"`, or 0, and no
-  `"more"`), after **5** rounds in all (`rounds::MAX_ROUNDS`), or when a
-  round makes nothing. The last two leave a note: "Stopped after 5 rounds;
-  still left: …. Say “go on” to make the rest." The note is in the
-  thread, so "go on" is enough.
-- A request for one fresh field value never gets rounds.
+- the user's message that started the request, in full (as sent, when
+  the chat shows a shorter one, as Review Flagged Cards does), and the
+  files it referenced with `@`;
+- what the last answer said is left;
+- what the run has done, kept short however big it gets: counts per kind
+  ("Done for it so far (110: 98 cards changed, 12 new cards); the last
+  50, after 60 more:") and the last 50 files, each with what it is and
+  whether it waits for review, was accepted or rejected. The run keeps
+  one entry per file changed (at most 2,000, the rest counted), not the
+  answers;
+- after an answer that was cut off, the most items to do ("Do at most 6
+  items this round").
 
-This replaced **Continue**, a button under an answer that left part of
-its request (over the old caps of 12 cards, or with a `"more"` note).
-Chats saved with a pending Continue load without it: its saved state is
-ignored and dropped the next time the chat is saved.
+Below the chat, above the composer, where it shows however long the
+review list is:
 
-The stub makes "make 30 test cards" 12 at a time with `"remaining"`, so
-it runs three rounds.
+- while a round runs, its status: **Round 7 · 68 done · about 312 left ·
+  14:32** (the run's time; the round's answer streams into the chat with
+  the dots as any answer). **Stop** ends the run (what earlier rounds
+  made stays);
+- **Apply each round as it comes** (a switch for this run; on by default
+  when Settings ▸ Agent ▸ Agent changes is Apply directly). Off, every
+  round's changes join one review list, the first answer's (one Accept
+  all, one "↶ Undo this reply"). On, each round is an answer of its own,
+  accepted at once through Accept all (written directly on Apply
+  directly), so a 400-card job builds no 400-item list and each round
+  has its own Undo (and its own commit in the set's history); the next
+  round waits until the last one's changes are written, so the model
+  sees them. Turning it on mid-run accepts what the run has waiting too;
+- when the run has stopped with something left: where it got to ("Round
+  7 · 68 done · about 312 left") and **Continue ▸**, which goes on from
+  what is left and what was done, with a new allowance of rounds.
+
+The run ends by itself when an answer says nothing is left (no
+`"remaining"`, or 0, and no `"more"`). Otherwise it stops with a note
+and Continue when a safeguard trips:
+
+- **No progress**: two rounds in a row without a new change (no actions,
+  or only changes the run already made, with the same result): "Stopped:
+  the last 2 rounds made no progress. Continue ▸ to try again."
+- **Nothing goes down**: the remaining count isn't below the lowest so
+  far for 3 rounds in a row.
+- **The round limit**: Settings ▸ Agent ▸ **Rounds per run**
+  (`agent.max_rounds`, `MTG_AGENT_MAX_ROUNDS`, default 40, enough for a
+  380-card job at about 10 cards a round): "Stopped after 40 rounds, the
+  limit (Settings ▸ Agent ▸ Rounds per run). Still left: …. Continue ▸ to
+  go on." Continue gives it as many again.
+- **Cut-off answers**: an answer whose actions block breaks off (the
+  "looks cut off" error) is tried again at once, asking for half as many
+  items as it had begun ("Your last answer was cut off… Do at most 10
+  items this round"), and the batch stays smaller after; it doesn't count
+  as a round. One over the 200-change cap keeps its first 200 and the
+  next round asks for half. Three cut-off answers in a row stop the run.
+- **A failed round** (the backend's error) is tried again once, after 5
+  seconds ("Round 3 (trying again after an error)"); failing again, the
+  run stops with the error and Continue.
+
+The job is saved with the chat (`job` in its file, `agent/threads.rs`):
+quitting (or switching sets) mid-run stops the answer, and the chat
+opens again with "Interrupted (the app quit or the set was switched) ·
+Round 7 · …" and Continue ▸; a chat saved while a round ran (a crash)
+reads the same. A message you type yourself ends a stopped run's
+Continue. Chats saved before jobs load as they were. A request for one
+fresh field value never gets rounds.
+
+This replaced **Continue** under an answer that left part of its
+request (over the old caps of 12 cards, or with a `"more"` note), and
+then a fixed 5 rounds. Chats saved with that old Continue load without
+it: its saved state is ignored and dropped the next time the chat is
+saved.
+
+The stub makes "make 30 test cards" (up to 400) 12 at a time with
+`"remaining"`, so 30 runs three rounds and 380 runs 32; tests script
+rounds (progress, the same again, nothing, cut off, failing, paused)
+with `agent/stub_script.rs`.
 
 ## Chats
 
@@ -269,7 +327,9 @@ included), the Codex art backend starts no new run.
   chat or switching sets. Waiting doesn't count against a run's 5
   minutes ([art.md](art.md#codex)).
 - Art the agent asks for itself (`generate_art`) during a request with
-  follow-up rounds starts after the last round.
+  follow-up rounds starts after the last round (with Apply each round as
+  it comes, the hold is kept while a round's changes are written, before
+  the next).
 - The pending status says what art does: "· art is generating (3
   images)" for runs going, "· art waits for the answer (2 images)" for
   runs held back, "(2 images, 1 waiting)" for both (`run::pending_status`).
@@ -317,7 +377,7 @@ backend setting (`MTG_AGENT` overrides it):
 | `auto` (default) | The Codex CLI if a `codex` executable is found, else the Claude CLI if `claude` is, else the stub |
 | `codex` | The Codex CLI (falls back to the stub, with a note on stderr, if there is none) |
 | `claude` | The Claude CLI (likewise) |
-| `stub` | The stub: no LLM, understands a few fixed phrasings ("help" lists them; "wait 5" answers after 5 seconds, to try chats waiting in the background; "make 30 test cards" comes in three rounds, to try [Big requests](#big-requests)) |
+| `stub` | The stub: no LLM, understands a few fixed phrasings ("help" lists them; "wait 5" answers after 5 seconds, to try chats waiting in the background; "make 30 test cards" comes in three rounds and "make 380 test cards" in 32, to try [Big requests](#big-requests)) |
 
 ### Switching models
 
@@ -524,9 +584,13 @@ Every LLM backend shares two modules, so they behave the same:
 
   `"remaining"` and `"more"` (optional) say how much and what is left of
   a request too big for one answer; `parse_reply` reads them into
-  `AgentReply::remaining` (a number, or a string holding one) and
-  `AgentReply::more` (absent, empty or not text: none), and the panel
-  asks for the rest in follow-up rounds ([Big requests](#big-requests)).
+  `AgentReply::remaining` (`"remaining_count"`, else `"remaining"`: a
+  number, or a string starting with one, "312 cards left: …", which is
+  then the `"more"` too when there is none) and `AgentReply::more`
+  (absent, empty or not text: none), and the panel asks for the rest in
+  follow-up rounds ([Big requests](#big-requests)). An answer cut off
+  (its block breaks off, or over the 200-change cap) sets
+  `AgentReply::cut_off`, how many actions it had begun.
 
   `parse_reply` turns the block into `AgentAction`s, and checks each one
   first: file names must be plain names of existing files in `card/` (an

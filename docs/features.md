@@ -602,9 +602,14 @@ error shows above the last values that did.
   after) with Accept / Reject and Accept all / Reject all (at the top and
   the bottom of a long list) ([agent.md](agent.md#reviewing-changes)).
   The agent finishes a whole request in one answer (up to 200 changes,
-  written a batch at a time); one too big even for that gets follow-up
-  rounds by itself ("Round 2/5 · 18 cards so far", into the same review
-  list) ([agent.md](agent.md#big-requests)).
+  written a batch at a time); a big job ("translate all 380 cards to
+  Swedish") goes on in rounds by itself until it is done ("Round 7 · 68
+  done · about 312 left · 14:32"), each round's changes in one review
+  list or, with **Apply each round as it comes**, accepted as they come.
+  A run that makes no progress, hits Settings ▸ Agent ▸ Rounds per run
+  (40), keeps getting cut off or fails twice stops with a note and
+  **Continue ▸**, as does one stopped or interrupted by quitting
+  ([agent.md](agent.md#big-requests)).
   Each set keeps its chats on disk (in `.mtg/`, not synced): **+ New
   chat** and a list of past chats in the panel's header; a chat keeps
   waiting for its answer while another is shown, and the list marks the

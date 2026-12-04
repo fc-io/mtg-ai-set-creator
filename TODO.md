@@ -257,12 +257,18 @@ note what's left of it.
   (3 images)". Fredrik to try. Left: only the agent panel says art
   waits; the art job's own status (status bar, sidebar) doesn't.
 
-- Big requests without Continue: built (`docs/agent.md`, "Big
-  requests"). One answer takes up to 200 changes (written a batch at a
-  time, Accept all too, with "Applying 24 of 120…"), and an answer that
-  says `"remaining"` gets up to 5 follow-up rounds into the same review
-  list ("Round 2/5 · 18 cards so far", Stop). Fredrik to try (the stub's
-  "make 30 test cards" too). Left: the card designs earlier answers left
+- Big jobs until done: built (`docs/agent.md`, "Big requests"). One
+  answer takes up to 200 changes (written a batch at a time, Accept all
+  too, with "Applying 24 of 120…"), and an answer that says
+  `"remaining"` starts a run of rounds that goes on by itself until
+  nothing is left ("Round 7 · 68 done · about 312 left · 14:32", Stop),
+  with a compact record of what is done in each round's message, the
+  switch "Apply each round as it comes", safeguards (no progress, a
+  count that doesn't go down, `agent.max_rounds` = 40, cut-off answers
+  retried smaller, a failed round retried once) and Continue ▸, saved
+  with the chat so a run the app quit during goes on. Fredrik to try
+  with a real model on a big set (the stub's "make 380 test cards" too).
+  Left: the card designs earlier answers left
   on `lore/design/*.md` pages aren't turned into cards (ask the agent, a
   page at a time); a round's print actions don't chain to an earlier
   round's in the review list (`review::chain` works within one answer's
