@@ -11,8 +11,9 @@ use std::time::{Duration, SystemTime};
 use sync::engine::{self, Outcome, Status};
 use sync::git::{Auth, Repo};
 
+use super::sync_access::{self, ReadOnly};
 use super::*;
-use crate::github::dialog::GithubDialog;
+use crate::github::dialog::{GithubDialog, Mode};
 use crate::github::{POLL, account};
 use crate::settings::{self as app_settings, Key};
 use crate::theme;
@@ -42,6 +43,9 @@ pub(super) struct SyncState {
     pending_resolve: bool,
     /// The repository the set syncs with, when shared (for the menus).
     pub(super) remote: Option<String>,
+    /// Known this session: the account may only read the repository
+    /// (`sync_access`), so syncs don't push.
+    pub(super) read_only: Option<ReadOnly>,
 }
 
 /// The token, for a remote on github.com.
@@ -62,8 +66,11 @@ impl Workspace {
     pub(super) fn github_project_opened(&mut self, cx: &mut Context<Self>) {
         self.sync = SyncState::default();
         self.refresh_sync_status(cx);
-        if self.is_shared(cx) && auto_sync() {
-            self.schedule_sync(Duration::from_secs(3), cx);
+        if self.is_shared(cx) {
+            self.check_access(cx);
+            if auto_sync() {
+                self.schedule_sync(Duration::from_secs(3), cx);
+            }
         }
     }
 
@@ -72,8 +79,9 @@ impl Workspace {
     pub(super) fn github_project_closing(&mut self, cx: &mut Context<Self>) {
         let (Some(history), true) = (self.history.clone(), self.is_shared(cx) && auto_sync()) else { return };
         let root = self.root(cx);
+        let push = self.sync.read_only.is_none();
         cx.background_spawn(async move {
-            let outcome = engine::sync(&Repo::new(&root), &history, auth().as_ref());
+            let outcome = engine::sync_with(&Repo::new(&root), &history, auth().as_ref(), push);
             if !matches!(outcome, Outcome::Synced { .. }) {
                 eprintln!("mtg-ai-set-creator: sync on closing {}: {outcome:?}", root.display());
             }
@@ -85,9 +93,10 @@ impl Workspace {
     pub(super) fn github_quit(&mut self, cx: &App) {
         let (Some(history), true) = (self.history.clone(), self.is_shared(cx) && auto_sync()) else { return };
         let root = self.root(cx);
+        let push = self.sync.read_only.is_none();
         let (done, wait) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            engine::sync(&Repo::new(&root), &history, auth().as_ref());
+            engine::sync_with(&Repo::new(&root), &history, auth().as_ref(), push);
             done.send(()).ok();
         });
         wait.recv_timeout(Duration::from_secs(5)).ok();
@@ -144,6 +153,8 @@ impl Workspace {
         self.write_all(cx);
         let root = self.root(cx);
         let identity = account::get(cx).identity();
+        // Read-only: ask GitHub again first, and push only once it may.
+        let known_read_only = self.sync.read_only.is_some();
         self.sync.running = true;
         self.sync.timer = None;
         cx.notify();
@@ -152,12 +163,17 @@ impl Workspace {
             if let Some(identity) = identity {
                 sync::setup::set_identity(&repo, &identity).ok();
             }
-            engine::sync(&repo, &history, auth().as_ref())
+            let checked = known_read_only.then(|| sync_access::check(&root)).flatten();
+            let push = sync_access::may_push(known_read_only, checked.as_ref());
+            (engine::sync_with(&repo, &history, auth().as_ref(), push), checked)
         });
         cx.spawn(async move |this, cx| {
-            let outcome = task.await;
+            let (outcome, checked) = task.await;
             this.update(cx, |this, cx| {
                 this.sync.running = false;
+                if known_read_only {
+                    this.sync.read_only = sync_access::after_check(this.sync.read_only.take(), checked);
+                }
                 this.sync_finished(outcome, cx);
             })
             .ok();
@@ -170,23 +186,20 @@ impl Workspace {
         self.sync.problem = None;
         match outcome {
             Outcome::Synced { pulled, pushed } => {
-                self.sync.last_sync = Some(SystemTime::now());
-                if !pulled.is_empty() {
-                    let cards = pulled.iter().filter(|file| file.ends_with(".toml")).count();
-                    self.notice = Some(
-                        match (pulled.len(), cards) {
-                            (1, _) => format!("Synced: {} came in from GitHub", pulled[0]),
-                            (n, 0) => format!("Synced: {n} files came in from GitHub"),
-                            (n, c) => format!("Synced: {n} files came in from GitHub ({c} cards or settings)"),
-                        }
-                        .into(),
-                    );
-                    self.refresh_entries_from(cx);
-                } else if pushed {
+                if pushed {
+                    self.sync.read_only = None;
+                }
+                if !self.took_in(&pulled, cx) && pushed {
                     self.notice = Some("Synced with GitHub".into());
                 }
-                self.sync_history(cx);
-                self.load_timeline(cx);
+            }
+            // Theirs came in, mine stay here: ask GitHub to be sure.
+            Outcome::ReadOnly { pulled } => {
+                self.took_in(&pulled, cx);
+                if self.sync.read_only.is_none() {
+                    self.sync.read_only = Some(ReadOnly::from_remote(self.sync.remote.as_deref()));
+                    self.check_access(cx);
+                }
             }
             // New conflicts (not the ones left for later) open the page.
             Outcome::Conflicts(count) if self.sync.status.conflicts == 0 => {
@@ -203,9 +216,6 @@ impl Workspace {
             Outcome::Conflicts(_) => self.reload_resolve(cx),
             Outcome::Offline(_) => self.sync.problem = Some(Problem::Offline),
             Outcome::Refused(err) => self.sync.problem = Some(Problem::SignIn(err)),
-            Outcome::ReadOnly { .. } => {
-                self.sync.problem = Some(Problem::Failed("you can't push to this repository".into()))
-            }
             Outcome::Failed(err) => self.sync.problem = Some(Problem::Failed(err)),
         }
         self.refresh_sync_status(cx);
@@ -213,6 +223,27 @@ impl Workspace {
             self.schedule_sync(POLL, cx);
         }
         cx.notify();
+    }
+
+    /// A sync went through (pushing or not): its time, and a notice of
+    /// what came in; whether anything did.
+    fn took_in(&mut self, pulled: &[String], cx: &mut Context<Self>) -> bool {
+        self.sync.last_sync = Some(SystemTime::now());
+        if !pulled.is_empty() {
+            let cards = pulled.iter().filter(|file| file.ends_with(".toml")).count();
+            self.notice = Some(
+                match (pulled.len(), cards) {
+                    (1, _) => format!("Synced: {} came in from GitHub", pulled[0]),
+                    (n, 0) => format!("Synced: {n} files came in from GitHub"),
+                    (n, c) => format!("Synced: {n} files came in from GitHub ({c} cards or settings)"),
+                }
+                .into(),
+            );
+            self.refresh_entries_from(cx);
+        }
+        self.sync_history(cx);
+        self.load_timeline(cx);
+        !pulled.is_empty()
     }
 
     /// The cloud: how the set stands with GitHub, and what clicking does.
@@ -245,6 +276,9 @@ impl Workspace {
                 Problem::SignIn(err) => ("⚠ Sign in to sync".into(), warn, format!("GitHub refused: {err}")),
                 Problem::Failed(err) => ("⚠ Sync failed".into(), warn, format!("{err} (click to try again)")),
             }
+        } else if let Some(read_only) = &self.sync.read_only {
+            let (label, tip) = read_only.label(status.outgoing);
+            (label, colors.text_muted, tip)
         } else if status.outgoing > 0 || status.incoming > 0 {
             let mut parts = Vec::new();
             if status.outgoing > 0 {
@@ -265,6 +299,7 @@ impl Workspace {
         };
         let conflicts = status.conflicts > 0;
         let sign_in = matches!(self.sync.problem, Some(Problem::SignIn(_)));
+        let read_only = self.sync.problem.is_none() && self.sync.read_only.is_some();
         Some(
             div()
                 .id("sync-status")
@@ -278,7 +313,10 @@ impl Workspace {
                     if conflicts {
                         this.open_resolve(window, cx);
                     } else if sign_in {
-                        this.open_github_dialog(crate::github::dialog::Mode::SignIn, window, cx);
+                        this.open_github_dialog(Mode::SignIn, window, cx);
+                    } else if read_only {
+                        this.open_github_dialog(Mode::ReadOnly, window, cx);
+                        this.check_access(cx);
                     } else {
                         this.sync_now_or_share(window, cx);
                     }

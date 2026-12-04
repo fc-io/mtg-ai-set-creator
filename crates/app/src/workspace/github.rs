@@ -68,6 +68,11 @@ impl Workspace {
                     this.sync.dialog = None;
                     this.switch_to(path.clone(), window, cx);
                 }
+                DialogEvent::CheckAccess => {
+                    this.sync.dialog = None;
+                    this.focus_handle.focus(window, cx);
+                    this.sync_now(cx);
+                }
             }
             cx.notify();
         }));

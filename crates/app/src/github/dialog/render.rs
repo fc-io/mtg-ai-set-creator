@@ -40,6 +40,7 @@ impl GithubDialog {
             Mode::Share => "Share on GitHub",
             Mode::Open => "Open from GitHub",
             Mode::Invite => "Invite people",
+            Mode::ReadOnly => "Read-only",
         }
     }
 
@@ -339,7 +340,7 @@ impl GithubDialog {
                             .xsmall()
                             .disabled(busy)
                             .on_click(cx.listener(move |this, _, window, cx| {
-                                this.pick_folder(owner.clone(), name.clone(), window, cx)
+                                this.check_then_open(owner.clone(), name.clone(), window, cx)
                             })),
                     )
                     .into_any_element()
@@ -350,6 +351,43 @@ impl GithubDialog {
             .flex()
             .flex_col()
             .gap_2()
+            .when_some(self.read_only_open.clone(), |el, (owner, name)| {
+                el.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_2()
+                        .p_2()
+                        .rounded(px(4.))
+                        .border_1()
+                        .border_color(rgb(WARN))
+                        .child(div().text_color(colors.text).child(format!(
+                            "{owner}/{name} is read-only to you. You can open it read-only: your changes won't \
+                             upload until the owner invites you."
+                        )))
+                        .child(
+                            row()
+                                .child(
+                                    Button::new("github-open-read-only")
+                                        .label("Open Read-Only…")
+                                        .primary()
+                                        .small()
+                                        .disabled(busy)
+                                        .on_click(cx.listener(|this, _, window, cx| this.open_read_only(window, cx))),
+                                )
+                                .child(
+                                    Button::new("github-open-read-only-cancel")
+                                        .label("Cancel")
+                                        .ghost()
+                                        .small()
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.read_only_open = None;
+                                            cx.notify();
+                                        })),
+                                ),
+                        ),
+                )
+            })
             .when(!invitations.is_empty(), |el| el.child(heading("Invitations", cx)).children(invitations))
             .child(row().child(div().flex_1().child(heading("Your sets on GitHub", cx))).child(
                 Switch::new("github-open-all").checked(self.show_all).label("Show all repositories").on_click(
@@ -464,6 +502,53 @@ impl GithubDialog {
     }
 }
 
+impl GithubDialog {
+    /// Why the open set's changes don't upload, and what helps.
+    fn render_read_only(&self, cx: &mut Context<Self>) -> AnyElement {
+        let colors = theme::colors(cx);
+        let busy = self.busy.is_some();
+        let slug = self.slug();
+        let (repo, owner) = match &slug {
+            Some((owner, name)) => (format!("{owner}/{name}"), owner.clone()),
+            None => ("this set's repository".into(), "its owner".into()),
+        };
+        div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(div().text_color(colors.text).child(format!("You can't upload to {repo}.")))
+            .child(note(
+                format!(
+                    "You can see this set and pull others' changes: they keep coming in. Your own changes are kept \
+                     on this computer, but don't upload until {owner} invites you (GitHub ▸ Invite People… on \
+                     their side). Once you've accepted the invitation, they upload on the next sync."
+                ),
+                cx,
+            ))
+            .child(
+                row()
+                    .when_some(slug, |el, (owner, name)| {
+                        el.child(
+                            Button::new("github-read-only-page")
+                                .label("Open on GitHub")
+                                .outline()
+                                .small()
+                                .on_click(move |_, _, cx| cx.open_url(&format!("https://github.com/{owner}/{name}"))),
+                        )
+                    })
+                    .child(
+                        Button::new("github-read-only-check")
+                            .label("Check Again")
+                            .primary()
+                            .small()
+                            .disabled(busy)
+                            .on_click(cx.listener(|_, _, _, cx| cx.emit(DialogEvent::CheckAccess))),
+                    ),
+            )
+            .into_any_element()
+    }
+}
+
 impl Render for GithubDialog {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
@@ -472,6 +557,7 @@ impl Render for GithubDialog {
             Mode::Share => self.render_share(cx),
             Mode::Open => self.render_open(cx),
             Mode::Invite => self.render_invite(cx),
+            Mode::ReadOnly => self.render_read_only(cx),
         };
         div()
             .id("github-dialog")

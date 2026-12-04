@@ -3,7 +3,9 @@
 //! token), **Share on GitHub…** (a new private repository named after the
 //! set, or one the account has), **Open from GitHub…** (the account's
 //! repositories that hold a set, and invitations to accept; cloned into a
-//! folder chosen) and **Invite people…** (collaborators by GitHub name).
+//! folder chosen; one the account can't push to opens read-only, after
+//! a warning), **Invite people…** (collaborators by GitHub name) and
+//! **Read-only** (why a set's changes don't upload, from the status bar).
 //! The network runs in the background; the workspace carries out what it
 //! emits ([`DialogEvent`]): sharing the set, opening a clone. [`render`]
 //! draws it.
@@ -26,6 +28,8 @@ pub enum Mode {
     Share,
     Open,
     Invite,
+    /// The open set's repository is read-only to the account.
+    ReadOnly,
 }
 
 pub enum DialogEvent {
@@ -39,6 +43,8 @@ pub enum DialogEvent {
     ShareCopy,
     /// A set was cloned here: open it.
     Open(PathBuf),
+    /// Ask GitHub again whether the open set may push, and sync.
+    CheckAccess,
 }
 
 /// What the open set is to GitHub.
@@ -77,6 +83,9 @@ pub struct GithubDialog {
     show_all: bool,
     invitations: Vec<Invitation>,
     open_input: Entity<InputState>,
+    /// The repository chosen to open, which the account can't push to:
+    /// waiting for "Open Read-Only…".
+    read_only_open: Option<(String, String)>,
     // Inviting.
     invite_input: Entity<InputState>,
     collaborators: Vec<String>,
@@ -116,6 +125,7 @@ impl GithubDialog {
                         Mode::Share => this.link(cx),
                         Mode::Open => this.open_typed(window, cx),
                         Mode::Invite => this.invite(cx),
+                        Mode::ReadOnly => {}
                     }
                 }
             }));
@@ -138,6 +148,7 @@ impl GithubDialog {
             show_all: false,
             invitations: Vec::new(),
             open_input,
+            read_only_open: None,
             invite_input,
             collaborators: Vec::new(),
             pending: Vec::new(),
@@ -153,7 +164,7 @@ impl GithubDialog {
         self.error = None;
         self.info = None;
         let needs_account = match mode {
-            Mode::SignIn => false,
+            Mode::SignIn | Mode::ReadOnly => false,
             // A set inside another repository needs none until its copy
             // is to be shared.
             Mode::Share => self.set.remote.is_none() && (self.set.enclosing.is_none() || self.copy_to.is_some()),
@@ -178,6 +189,7 @@ impl GithubDialog {
                 self.invite_input.update(cx, |input, cx| input.focus(window, cx));
                 self.load_people(cx);
             }
+            Mode::ReadOnly => {}
         }
         cx.notify();
     }
@@ -484,11 +496,39 @@ impl GithubDialog {
     fn open_typed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let typed = self.open_input.read(cx).value().trim().to_string();
         match parse_repo(&typed) {
-            Some((owner, name)) => self.pick_folder(owner, name, window, cx),
+            Some((owner, name)) => self.check_then_open(owner, name, window, cx),
             None => {
                 self.error = Some("Type the repository as owner/name, or paste its GitHub address".into());
                 cx.notify();
             }
+        }
+    }
+
+    /// Opens `owner/name` once GitHub says the account may push to it;
+    /// else warns first ([`read_only_warning`]), and "Open Read-Only…"
+    /// goes on.
+    fn check_then_open(&mut self, owner: String, name: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.read_only_open = None;
+        let (o, n) = (owner.clone(), name.clone());
+        self.run(
+            &format!("Checking your access to {owner}/{name}…"),
+            move |token| github::get_repo(token, &o, &n),
+            move |this, repo, window, cx| {
+                if read_only_warning(&repo).is_some() {
+                    this.read_only_open = Some((owner, name));
+                } else {
+                    this.pick_folder(owner, name, window, cx);
+                }
+            },
+            window,
+            cx,
+        );
+    }
+
+    /// "Open Read-Only…": the warned-about repository, opened anyway.
+    fn open_read_only(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some((owner, name)) = self.read_only_open.take() {
+            self.pick_folder(owner, name, window, cx);
         }
     }
 
@@ -628,6 +668,19 @@ impl GithubDialog {
     }
 }
 
+/// What Open from GitHub says before downloading a repository the account
+/// can't push to; `None` if it can.
+pub fn read_only_warning(repo: &RepoInfo) -> Option<String> {
+    (!repo.can_push).then(|| {
+        format!(
+            "{} is read-only to you. You can open it read-only: your changes won't upload until the owner ({}) \
+             invites you.",
+            repo.full_name(),
+            repo.owner
+        )
+    })
+}
+
 /// `owner/name`, or a GitHub address, as `(owner, name)`.
 pub fn parse_repo(typed: &str) -> Option<(String, String)> {
     let typed = typed.trim();
@@ -648,7 +701,24 @@ impl Focusable for GithubDialog {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_repo;
+    use super::{RepoInfo, parse_repo, read_only_warning};
+
+    #[test]
+    fn warns_before_opening_a_repository_it_cant_push_to() {
+        let mut repo = RepoInfo {
+            owner: "fc-io".into(),
+            name: "draft-night".into(),
+            private: false,
+            html_url: "https://github.com/fc-io/draft-night".into(),
+            can_push: true,
+            can_admin: false,
+        };
+        assert_eq!(read_only_warning(&repo), None);
+        repo.can_push = false;
+        let warning = read_only_warning(&repo).unwrap();
+        assert!(warning.contains("fc-io/draft-night"), "{warning}");
+        assert!(warning.contains("You can open it read-only: your changes won't upload until the owner"), "{warning}");
+    }
 
     #[test]
     fn reads_typed_repositories() {
