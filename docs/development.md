@@ -200,7 +200,7 @@ the session restored, a renamed file), the folders its row is in open
 (kept as if opened by hand), the row becomes the keys' selection and
 scrolls into view. It runs as the workspace draws, comparing the tab's
 row with the one it showed last, so it costs nothing until the tab
-changes. The overview's row is `set.toml`; Cards overview and Issues
+changes. The overview's row is `set.toml`, named Set overview (`file_tree::SET_ROW`; searching `set.toml` still finds it); Cards overview and Issues
 have their own; tabs with no row (Settings, History, Keywords, Art
 styles, the archive, …) leave the selection as it is. While the tree has
 the keys it waits until they leave it, unless the tab is the row they're

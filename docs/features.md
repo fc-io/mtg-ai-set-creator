@@ -61,8 +61,9 @@ every subcommand in [cli.md](cli.md).
   rename and delete for cards; delete (to the archive) for every other file
   but `set.toml`, and rename for art, part and art style files (a style's
   cards follow its new id)
-  ([development.md](development.md#the-file-tree)). Under `set.toml`
-  (the set page) are two rows that are no files: **Cards overview** and
+  ([development.md](development.md#the-file-tree)). `set.toml`'s row is
+  named **Set overview**, as it opens the set page (the file itself is
+  edited from there: Edit set.toml). Under it are rows that are no files: **Cards overview** and
   **Issues** (with its count of errors, else warnings), each opening its
   tab; their menus only open them, and nothing of them is written, synced
   or archived ([development.md](development.md#the-set-page-cards-and-issues)). Every folder can have
@@ -316,7 +317,7 @@ every subcommand in [cli.md](cli.md).
 
 ## Set page (`⌘⇧O`)
 
-`set.toml` in the file tree opens the set page (Set ▸ Set Overview);
+**Set overview** (`set.toml`) in the file tree opens the set page (Set ▸ Set Overview);
 every card is on Cards, every lint and flag on Issues, and the goals'
 settings on `goals.toml` (below).
 
@@ -391,7 +392,7 @@ settings on `goals.toml` (below).
 
 ## Cards overview (`⌘⇧C`)
 
-- **Cards overview** in the file tree (under `set.toml`), View ▸ Cards Overview or the set
+- **Cards overview** in the file tree (under Set overview), View ▸ Cards Overview or the set
   page's summary: every card in collector-number order, badged with its
   lints, its flag and "⇋" for a back face. The app keeps the numbers in
   order by itself as cards come, go and change: by colour, then name,
@@ -426,7 +427,7 @@ settings on `goals.toml` (below).
 ## Creature and Mana cost overviews (`⌥⌘C`, `⌥⌘M`)
 
 - **Creature overview** and **Mana cost overview** in the file tree
-  (under `set.toml`, after Cards overview) or View ▸ Creature Overview and
+  (under Set overview, after Cards overview) or View ▸ Creature Overview and
   View ▸ Mana Cost Overview. Each puts the set's cards beside the real
   cards of the set its goals are based on, for example "Compared with
   Zendikar (ZEN), 229 cards". The goal's counts are its real ones, not

@@ -73,6 +73,9 @@ pub(super) fn new_filter(window: &mut Window, cx: &mut Context<Workspace>) -> (E
     (filter, subscription)
 }
 
+/// The file tree's name for `set.toml`'s row, which opens the set page.
+pub(super) const SET_ROW: &str = "Set overview";
+
 impl Workspace {
     /// Makes a card from the template, with the next collector number, and
     /// opens it in the TOML view.
@@ -427,7 +430,9 @@ impl Workspace {
                         .child(Input::new(&input).small())
                         .into_any_element(),
                     None => {
-                        let name = file_name(&entry.path);
+                        // set.toml opens the set page: the row is named for it, as
+                        // Cards overview and Issues are.
+                        let name = if is_set_file { SET_ROW.to_string() } else { file_name(&entry.path) };
                         let ranges = query.as_ref().map(|q| tree_filter::highlights(&name, q)).unwrap_or_default();
                         let highlight = HighlightStyle {
                             color: Some(colors.text_accent),
