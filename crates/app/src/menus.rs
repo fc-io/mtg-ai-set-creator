@@ -149,8 +149,9 @@ pub fn refresh(cx: &mut App) {
     cx.set_menus(menus(&RecentSets::load(), &state));
 }
 
-fn open_recent(recent: &RecentSets) -> Menu {
-    let mut items: Vec<MenuItem> = recent
+/// File ▸ Open Recent's sets: each one's label and folder.
+pub fn recent_sets(recent: &RecentSets) -> Vec<(String, std::path::PathBuf)> {
+    recent
         .sets
         .iter()
         .filter(|set| set.exists())
@@ -162,9 +163,14 @@ fn open_recent(recent: &RecentSets) -> Menu {
                 set.name.clone()
             };
             let label = if set.code.is_empty() { name } else { format!("{name} ({})", set.code) };
-            MenuItem::action(label, OpenRecentSet { path: set.path.clone() })
+            (label, set.path.clone())
         })
-        .collect();
+        .collect()
+}
+
+fn open_recent(recent: &RecentSets) -> Menu {
+    let mut items: Vec<MenuItem> =
+        recent_sets(recent).into_iter().map(|(label, path)| MenuItem::action(label, OpenRecentSet { path })).collect();
     if !items.is_empty() {
         items.push(MenuItem::separator());
     }

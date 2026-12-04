@@ -49,6 +49,7 @@ mod keys;
 mod keywords_view;
 mod lint_freshness;
 mod live_image;
+mod menu_bar;
 mod menus;
 mod mse_cli;
 mod mse_dialog;

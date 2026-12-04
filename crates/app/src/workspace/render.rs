@@ -81,8 +81,10 @@ pub(super) fn file_name(path: &Path) -> String {
 }
 
 impl Workspace {
-    fn render_title_bar(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_title_bar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
+        // File, Edit, … where the system draws no menu bar (Windows, Linux).
+        let menu_bar = crate::menu_bar::SHOWN.then(|| self.render_menu_bar(window, cx));
         let project = self.project.read(cx);
         let code = project.set.code.clone();
         div()
@@ -119,6 +121,7 @@ impl Workspace {
                 Some(TitleBarDoubleClick::Zoom) => window.zoom_window(),
                 None => {}
             })
+            .children(menu_bar)
             .child(
                 div()
                     .id("titlebar-switch-set")
@@ -365,7 +368,9 @@ impl Render for Workspace {
         self.take_pending_resolve(window, cx);
         self.push_menu_state(window, cx);
         let root = self.mse_actions(root, cx);
-        self.flag_actions(self.lore_actions(self.filter_actions(self.palette_actions(root, cx), cx), cx), cx)
+        let root =
+            self.flag_actions(self.lore_actions(self.filter_actions(self.palette_actions(root, cx), cx), cx), cx);
+        self.menu_bar_keys(root, cx)
             .relative()
             .key_context("Workspace")
             .track_focus(&self.focus_handle)

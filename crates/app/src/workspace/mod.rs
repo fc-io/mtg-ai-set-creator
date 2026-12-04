@@ -28,6 +28,9 @@ mod history;
 mod keyword_rename;
 mod keywords;
 mod lore;
+mod menu_bar;
+#[cfg(test)]
+mod menu_bar_tests;
 mod menu_state;
 mod mse_io;
 mod new_set;
@@ -372,6 +375,8 @@ pub struct Workspace {
     /// A press on empty title bar that moves the window once the mouse
     /// moves (as Zed and forska do).
     title_bar_should_move: bool,
+    /// The in-window menu bar on Windows and Linux ([`menu_bar`]).
+    menu_bar: menu_bar::MenuBarState,
     /// The set switcher, while it's open ([`switcher`]).
     switcher: Option<Entity<crate::set_switcher::SetSwitcher>>,
     /// The command palette or the go-to picker, while one is open.
@@ -474,6 +479,7 @@ impl Workspace {
             print_job: None,
             restoring_session: false,
             title_bar_should_move: false,
+            menu_bar: menu_bar::MenuBarState::new(cx),
             switcher: None,
             palette: None,
             agent_fingerprint: settings::fingerprint(crate::settings::Key::affects_agent, false),

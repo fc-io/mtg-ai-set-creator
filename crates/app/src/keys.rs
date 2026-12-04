@@ -17,6 +17,19 @@ pub fn keystroke(modifiers: &Modifiers, key: &str) -> String {
     parts(modifiers, key, cfg!(target_os = "macos"))
 }
 
+/// A keymap binding's keystroke as Windows and Linux show it, wherever the
+/// app runs: the in-window menu bar's ([`crate::menu_bar`]), which macOS
+/// draws only in tests. There `secondary` is bound to ⌘, which reads as
+/// the Ctrl it is bound to elsewhere.
+pub fn keystroke_off_mac(modifiers: &Modifiers, key: &str) -> String {
+    let mut modifiers = *modifiers;
+    if cfg!(target_os = "macos") && modifiers.platform {
+        modifiers.platform = false;
+        modifiers.control = true;
+    }
+    parts(&modifiers, key, false)
+}
+
 /// `spec` for macOS (`mac`) or Windows and Linux.
 fn format(spec: &str, mac: bool) -> String {
     spec.split(' ').filter(|chord| !chord.is_empty()).map(|chord| chord_label(chord, mac)).collect::<Vec<_>>().join(" ")
