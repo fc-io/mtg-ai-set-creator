@@ -31,9 +31,14 @@ There are two channels:
   frames drawn as printed M15 cards (every layout and colour, nyx, snow
   and devoid), level up cards, art style renaming, archiving without
   freezes and a Cards overview whose rows fill the pane.
-- **Beta**: none right now. When there is one, it's a pre-release on the
-  [releases page](https://github.com/fc-io/mtg-ai-set-creator/releases),
-  installs like stable (below) and replaces it.
+- **Beta** ([v0.1.5-beta.1](https://github.com/fc-io/mtg-ai-set-creator/releases/tag/v0.1.5-beta.1)):
+  the newest features before they're stable: the Creature overview and
+  Mana cost overview (your set against the goal set), Show Set Folder and
+  Copy Set Folder Path in the GitHub menu, and the build in About.
+  [macOS](https://github.com/fc-io/mtg-ai-set-creator/releases/download/v0.1.5-beta.1/mtg-ai-set-creator-macos-arm64.dmg) ·
+  [Windows](https://github.com/fc-io/mtg-ai-set-creator/releases/download/v0.1.5-beta.1/mtg-ai-set-creator-windows-x86_64.zip) ·
+  [Linux](https://github.com/fc-io/mtg-ai-set-creator/releases/download/v0.1.5-beta.1/mtg-ai-set-creator-linux-x86_64.tar.gz).
+  It installs like stable (below) and replaces it.
 
 The repository is private for now, so the links need a GitHub account
 with access to it, signed in in the browser.
