@@ -42,6 +42,15 @@ every subcommand in [cli.md](cli.md).
   boosters, printing, exports), GitHub (sign in and out, share, sync),
   Window and Help ([shortcuts.md](shortcuts.md)). Every command is also
   in the command palette (`⌘⇧P`).
+- On Windows and Linux, which have no menu bar of their own, the window
+  draws the same menus in its title bar, left of the set switcher, as Zed
+  does: File, Edit, View, Card, Set, Print, GitHub, Window and Help, with
+  About last in Help and Settings… and Exit last in File (no app menu),
+  each item's keys as Ctrl+…, and greyed-out items as on macOS. Click a
+  title (then hover the others) or press Alt, or Alt and a title's first
+  letter (Alt+G is GitHub); Escape or a click elsewhere closes it. In a
+  narrow window the titles fold into one ☰ button. Empty title bar still
+  moves the window.
 - The menus follow what's open: the Card menu shows only while a card
   tab is active, and its items that don't fit the card are greyed out
   (Show Back Side on a single-faced card, Suggest ▸ Power/Toughness on a

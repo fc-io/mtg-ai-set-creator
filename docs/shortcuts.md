@@ -10,6 +10,18 @@ On Windows and Linux, `⌘` is Ctrl (the bindings say `secondary`), so
 (the set switcher is Ctrl+Alt+O there). The app itself shows each
 platform's keys (Ctrl+Shift+F on Windows and Linux; `crates/app/src/keys.rs`).
 
+On Windows and Linux the menu bar is in the window's title bar
+([features.md](features.md)), and the keyboard reaches it as in other
+Windows apps:
+
+| Keys | Action |
+| --- | --- |
+| Alt (alone) | Put the keyboard on the menu bar (again: leave it) |
+| Alt+F, Alt+E, Alt+V, Alt+C, Alt+S, Alt+P, Alt+G, Alt+W, Alt+H | Open File, Edit, View, Card, Set, Print, GitHub, Window or Help |
+| ← / → | The previous or next menu (on the bar, or in an open menu) |
+| ↓ / Enter | Open the menu the keyboard is on; in a menu, move or run the item |
+| Esc | Close the menu |
+
 ## Window and tabs
 
 | Keys | Action |

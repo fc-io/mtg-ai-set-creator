@@ -176,6 +176,25 @@ gui() {
     "key:secondary-shift-o"
     "wait:4000"
     "shot:$(native "$out/windows-gui-3-overview.png")"
+    # The in-window menu bar: File by Alt+F, GitHub by Alt+G, and at 760
+    # points wide the one ☰ button (a click; File's submenu by hover).
+    "key:alt-f"
+    "wait:800"
+    "shot:$(native "$out/windows-gui-4-menu-file.png")"
+    "key:escape"
+    "wait:300"
+    "key:alt-g"
+    "wait:800"
+    "shot:$(native "$out/windows-gui-5-menu-github.png")"
+    "key:escape"
+    "size:760x600"
+    "wait:1000"
+    "shot:$(native "$out/windows-gui-6-narrow.png")"
+    "click:24x17"
+    "wait:500"
+    "move:60x47"
+    "wait:500"
+    "shot:$(native "$out/windows-gui-6-menu-narrow.png")"
     "quit"
   )
   local steps
@@ -185,7 +204,7 @@ gui() {
   MTG_SCREENSHOT_STEPS="$steps" timeout 180 "$exe" "$(native "$set")" >"$log" 2>&1 || code=$?
   sed 's/^/   | /' "$log" | tail -60
   [ "$code" = 0 ] || fail "the scripted run exited with $code (124: timed out)"
-  for shot in 1-start 1-start-1024 2-card 2-card-sidebar 3-overview; do
+  for shot in 1-start 1-start-1024 2-card 2-card-sidebar 3-overview 4-menu-file 5-menu-github 6-menu-narrow; do
     nonempty "$out/windows-gui-$shot.png"
   done
   step "gui: passed"

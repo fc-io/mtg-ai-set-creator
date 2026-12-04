@@ -285,8 +285,8 @@ note what's left of it.
 - Windows gaps (`docs/production-builds.md`, "Windows"): code signing
   (SmartScreen warns until then) and an installer with a Start menu
   shortcut; an ARM64 build; nobody has used it on a real Windows PC yet,
-  only CI's smoke test; the macOS menu bar's items have no Windows menu bar (the
-  command palette has them all); `generate-art` with mflux is Apple
+  only CI's smoke test; the in-window menu bar (`docs/features.md`) is
+  checked by CI's screenshots, not by hand on a real PC; `generate-art` with mflux is Apple
   silicon only.
 
 - Tabs and panes follow-ups (`docs/development.md`, "Tabs and panes"):

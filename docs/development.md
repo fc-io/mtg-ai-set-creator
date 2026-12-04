@@ -327,6 +327,18 @@ in parentheses), so a moved item shows up there; others check the
 rules (card or not, signed in or out, shared or not) and that every menu
 command is in its menu once, in order.
 
+Windows and Linux have no menu bar, so the window draws the same tree in
+its title bar: `menu_bar.rs` lays it out as Windows apps do
+(`menu_bar::layout`: the app menu's About goes last in Help, Settings…
+and Exit last in File; keys as Ctrl+… through `keys::keystroke_off_mac`)
+and `workspace/menu_bar.rs` draws it (titles that occlude the title bar's
+drag area, gpui-component `PopupMenu` dropdowns built from the window's
+`MenuState` when they open, Alt and Alt+letter, the ☰ fold when the
+titles don't fit). macOS doesn't draw it (`menu_bar::SHOWN`), but the
+tests do: `menu_bar.rs` checks the mapping and the Ctrl labels against
+the macOS dump, and `workspace/menu_bar_tests.rs` opens GitHub with a
+click and checks its items, a hover to File and Escape.
+
 Keys come from the keymap (`workspace::bind_keys`): the palette shows the
 action's shortcut and the native menu its key equivalent, so a key
 binding added there shows up in both by itself. A test checks the names
@@ -488,6 +500,8 @@ crates/
 └── app/    the GPUI binary `mtg-ai-set-creator`
     ├── main.rs          startup, windows
     ├── menus.rs         the menu bar, built from COMMANDS; File ▸ Open Recent
+    ├── menu_bar.rs      that menu bar laid out for Windows and Linux, which draw
+    │                    it in the title bar (workspace/menu_bar.rs)
     ├── recent.rs        recent.toml, the sets opened lately (no GPUI, tested)
     ├── set_switcher.rs  the set switcher (recent sets picker)
     ├── commands.rs      every command, for the command palette (COMMANDS)
@@ -1091,8 +1105,9 @@ but only warns. Linux gets GPUI's headers from `script/install-linux-deps`.
 The macOS job also runs `script/bundle-mac` and uploads the zipped `.app`
 as the `mtg-ai-set-creator-macos-arm64` artifact, kept 14 days (`gh run
 download <run-id>` fetches it). The Windows job then smoke-tests the app
-(`script/smoke-windows`): in-app screenshots of a card and the set
-overview from a `screenshot` build, and the release zip's subcommands and
+(`script/smoke-windows`): in-app screenshots of a card, the set
+overview and the in-window menu bar (File, GitHub, the ☰ fold) from a
+`screenshot` build, and the release zip's subcommands and
 the app started as a person would; its screenshots, logs and zip are the
 `windows-smoke` artifact ([production-builds.md](production-builds.md#how-windows-is-tested)).
 
