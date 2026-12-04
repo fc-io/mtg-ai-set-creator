@@ -1,0 +1,30 @@
+name = "Fire"
+layout = "split"
+mana_cost = "{1}{R}"
+type_line = "Instant"
+rarity = "uncommon"
+collector_number = "004"
+art = "../golden/card art/lightning_bolt.png"
+art_prompt = "Fire"
+artist = "Placeholder"
+rules_text = "Fire deals 2 damage divided as you choose among one or two targets."
+
+[lang.sv]
+name = "Eld"
+rules_text = "Eld gör 2 skada fördelat som du väljer mellan ett eller två mål."
+
+[[faces]]
+name = "Ice"
+mana_cost = "{1}{U}"
+type_line = "Instant"
+art = "../golden/card art/island.png"
+art_prompt = "Ice"
+rules_text = """
+Tap target permanent.
+Draw a card."""
+
+[faces.lang.sv]
+name = "Is"
+rules_text = """
+Vänd ett bestående kort som är mål.
+Dra ett kort."""

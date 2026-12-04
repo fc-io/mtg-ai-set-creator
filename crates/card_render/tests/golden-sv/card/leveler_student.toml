@@ -1,0 +1,29 @@
+name = "Student of Warfare"
+mana_cost = "{W}"
+type_line = "Creature — Human Knight"
+rarity = "rare"
+collector_number = "005"
+art = "../golden/card art/serra_angel.png"
+art_prompt = "A young knight training with a sword"
+artist = "Placeholder"
+rules_text = """
+Level up {W} ({W}: Put a level counter on this. Level up only as a sorcery.)
+LEVEL 2-6
+3/3
+First strike
+LEVEL 7+
+4/4
+Double strike"""
+power = "1"
+toughness = "1"
+
+[lang.sv]
+name = "Krigskonstens elev"
+rules_text = """
+Nivå upp {W} ({W}: Lägg en nivåmarkör på denna. Nivå upp bara som en trolldom.)
+NIVÅ 2-6
+3/3
+Första slag
+NIVÅ 7+
+4/4
+Dubbelslag"""

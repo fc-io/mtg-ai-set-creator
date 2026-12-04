@@ -29,6 +29,10 @@ pub fn cache_key(card: &Card, set: &SetMeta, root: &Path, opts: &RenderOptions) 
     field(Template::for_set(root).fingerprint.as_bytes());
     field(card.to_toml().as_bytes());
     field(set.to_toml().as_bytes());
+    // The language's dictionary: the built-in one and the set's
+    // `locales/<code>.toml` (the translations are in the card's TOML).
+    field(set.locale.code.as_bytes());
+    field(set.locale.fingerprint.as_bytes());
     // The set's keywords live in their own files, not in set.toml.
     for keyword in &set.keywords {
         field(keyword.to_toml().as_bytes());
@@ -81,6 +85,22 @@ mod tests {
         assert_ne!(with_art, cache_key(&card, &set, dir.path(), &opts));
         let big = RenderOptions { scale: 2, ..Default::default() };
         assert_ne!(cache_key(&card, &set, dir.path(), &opts), cache_key(&card, &set, dir.path(), &big));
+    }
+
+    #[test]
+    fn key_follows_the_language_its_dictionary_and_translations() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut card = Card::named("Bolt");
+        let opts = RenderOptions::default();
+        let english = SetMeta::default();
+        let swedish = SetMeta { language: "sv".into(), locale: card::lang::Locale::built_in("sv"), ..english.clone() };
+        let key = |card: &Card, set: &SetMeta| cache_key(card, set, dir.path(), &opts);
+        let sv = key(&card, &swedish);
+        assert_ne!(key(&card, &english), sv);
+        let own = card::lang::Locale::from_texts("sv", Some("[types]\nInstant = \"Snabb\"\n")).unwrap();
+        assert_ne!(sv, key(&card, &SetMeta { locale: own, ..swedish.clone() }), "the set's dictionary");
+        card.lang.entry("sv".into()).or_default().name = Some("Blixt".into());
+        assert_ne!(sv, key(&card, &swedish), "the card's translation");
     }
 
     #[test]

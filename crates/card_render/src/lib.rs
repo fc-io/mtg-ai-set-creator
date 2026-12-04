@@ -133,7 +133,10 @@ pub fn render_with(
         canvas.pix.apply_mask(&mask);
         return Ok(art::to_image(&canvas.pix));
     }
-    // The set's keywords' reminder text, drawn after them.
+    // The rules text in the set's language with its reminders (before
+    // the English reminders go into the English text), then the set's
+    // keywords' reminder text after them.
+    let card = &*card::lang::shown::with_shown_rules(card, set);
     let card = &*card::keywords::with_reminders(card, &set.keywords);
     let pixmap = faces::draw_card(card, set, root, template, s, opts.face, opts.art_override.as_deref());
     Ok(art::to_image(&pixmap))

@@ -1,0 +1,17 @@
+name = "Shield Knight"
+mana_cost = "{2}{W}"
+type_line = "Creature — Human Knight"
+rarity = "common"
+collector_number = "001"
+art = "../golden/card art/serra_angel.png"
+art_prompt = "A knight with a great shield"
+artist = "Placeholder"
+rules_text = "Flying, shield 2\nWhen this creature enters, you gain 2 life."
+flavor_text = "Her shield has never cracked."
+power = "2"
+toughness = "2"
+
+[lang.sv]
+name = "Sköldkämpe"
+rules_text = "Flygande, sköld 2\nNär denna varelse kommer in får du 2 liv."
+flavor_text = "Hennes sköld har aldrig spruckit."

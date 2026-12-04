@@ -1,0 +1,7 @@
+name = "Shield"
+pattern = "Shield {N}"
+reminder = "This creature enters with {N:a} shield counter{N:s} on it."
+
+[lang.sv]
+name = "Sköld"
+reminder = "{This:creature} kommer in med {N:a} sköldmarkör{N:|er} på sig."

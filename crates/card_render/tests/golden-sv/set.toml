@@ -1,0 +1,4 @@
+name = "Golden Fixtures in Swedish"
+code = "GLD"
+description = "Cards the renderer's golden tests draw in Swedish (crates/card_render/tests/golden.rs); their art is the English fixtures'."
+language = "sv"

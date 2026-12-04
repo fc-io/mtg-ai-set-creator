@@ -44,7 +44,9 @@ pub fn symbol_sheet_with(template: &Template, scale: u32) -> RgbaImage {
     let x0 = (744. - columns as f32 * cell) / 2.;
     let mut fonts = fonts();
     fonts.use_template(template);
+    let english = card::lang::Locale::english();
     let mut draw = Draw {
+        locale: &english,
         canvas: &mut canvas,
         fonts: &mut fonts,
         template,

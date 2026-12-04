@@ -13,19 +13,26 @@ use crate::text::{Face, Para, RulesLayout, paragraphs};
 
 /// `{2}{G}: Level 2` → (`{2}{G}`, `Level 2`).
 pub fn level_line(line: &str) -> Option<(&str, &str)> {
+    level_line_with(line, "Level")
+}
+
+/// [`level_line`] with `word` for Level as well (another language's:
+/// `{2}{G}: Nivå 2`).
+pub fn level_line_with<'a>(line: &'a str, word: &str) -> Option<(&'a str, &'a str)> {
     let (cost, level) = line.trim().split_once(':')?;
     let (cost, level) = (cost.trim(), level.trim());
-    let number = level.strip_prefix("Level")?.trim();
+    let word = word.trim();
+    let number = level.strip_prefix("Level").or_else(|| level.strip_prefix(word).filter(|_| !word.is_empty()))?.trim();
     let is_cost = cost.starts_with('{') && cost.ends_with('}') && !card::mana::symbols(cost).is_empty();
     (is_cost && !number.is_empty() && number.chars().all(|ch| ch.is_ascii_digit())).then_some((cost, level))
 }
 
 /// The levels: the first's text, then each bar's cost and label with the
 /// text under it.
-fn levels(rules: &str) -> Vec<(Option<(String, String)>, String)> {
+fn levels(rules: &str, word: &str) -> Vec<(Option<(String, String)>, String)> {
     let mut levels = vec![(None, String::new())];
     for line in rules.lines() {
-        if let Some((cost, label)) = level_line(line) {
+        if let Some((cost, label)) = level_line_with(line, word) {
             levels.push((Some((cost.to_string(), label.to_string())), String::new()));
         } else if let Some((_, text)) = levels.last_mut() {
             if !text.is_empty() {
@@ -42,15 +49,13 @@ impl Draw<'_> {
     pub(crate) fn class_rules(&mut self, card: &Card, spec: &Class) {
         let rules = self.layout.rules.clone();
         let area = rules.text.inset(rules.padding);
-        let levels = levels(card.rules_text.as_deref().unwrap_or(""));
+        let levels = levels(self.locale.rules(card), self.locale.text("class_level", "Level"));
         let last = levels.len() - 1;
+        let flavor = self.locale.flavor(card);
         let paras: Vec<Vec<Para>> = levels
             .iter()
             .enumerate()
-            .map(|(i, (_, text))| {
-                let flavor = if i == last { card.flavor_text.as_deref().unwrap_or("") } else { "" };
-                paragraphs(text, flavor)
-            })
+            .map(|(i, (_, text))| paragraphs(text, if i == last { flavor } else { "" }))
             .collect();
         let bars = levels.iter().filter(|(bar, _)| bar.is_some()).count() as f32;
         let room = area.h - bars * (spec.bar + 2. * spec.gap);
@@ -130,7 +135,8 @@ mod tests {
         assert_eq!(level_line("{2}{G}: Level 2"), Some(("{2}{G}", "Level 2")));
         assert_eq!(level_line("{T}: Add {G}."), None);
         assert_eq!(level_line("Level up {2}"), None);
-        let levels = levels("(Reminder.)\nGain 1 life.\n{2}{G}: Level 2\nDraw.\n{4}{G}: Level 3\nWin.");
+        assert_eq!(level_line_with("{2}{G}: Nivå 2", "Nivå"), Some(("{2}{G}", "Nivå 2")));
+        let levels = levels("(Reminder.)\nGain 1 life.\n{2}{G}: Level 2\nDraw.\n{4}{G}: Level 3\nWin.", "Level");
         assert_eq!(levels.len(), 3);
         assert_eq!(levels[0].1, "(Reminder.)\nGain 1 life.");
         assert_eq!(levels[2].0.as_ref().unwrap().1, "Level 3");

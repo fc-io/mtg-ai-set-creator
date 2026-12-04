@@ -107,8 +107,10 @@ fn pt_boxes(layout: &Layout, band: Box2) -> (Box2, Box2) {
     (Box2 { y: plate.y + dy, ..plate }, Box2 { y: layout.pt.text.y + dy, ..layout.pt.text })
 }
 
-fn levels_of(card: &Card) -> leveler::Leveler {
-    leveler::parse(card.rules_text.as_deref().unwrap_or(""))
+/// The levels of the rules text drawn, its LEVEL lines in English or in
+/// the language drawn.
+fn levels_of(card: &Card, locale: &card::lang::Locale) -> leveler::Leveler {
+    leveler::parse_with(locale.rules(card), locale.text("level", "LEVEL"))
 }
 
 impl Draw<'_> {
@@ -117,13 +119,12 @@ impl Draw<'_> {
     fn plan(&mut self, card: &Card, spec: &Leveler) -> Plan {
         let rules = self.layout.rules.clone();
         let panel = rules.panel;
-        let parsed = levels_of(card);
+        let parsed = levels_of(card, self.locale);
         let last = parsed.levels.len();
+        let flavor = self.locale.flavor(card);
         let texts = std::iter::once(parsed.base.as_str()).chain(parsed.levels.iter().map(|l| l.text.as_str()));
-        let paras: Vec<Vec<Para>> = texts
-            .enumerate()
-            .map(|(i, text)| paragraphs(text, if i == last { card.flavor_text.as_deref().unwrap_or("") } else { "" }))
-            .collect();
+        let paras: Vec<Vec<Para>> =
+            texts.enumerate().map(|(i, text)| paragraphs(text, if i == last { flavor } else { "" })).collect();
         let pts = pts(card, &parsed.levels);
         // Each band's text: from the text box's left (or after the badge)
         // to before the P/T box.
@@ -238,7 +239,8 @@ impl Draw<'_> {
         let badge = spec.badge(band);
         // Up to the point.
         let room = 2. * (spec.badge_text_x - badge.x - 4.);
-        let label = self.fonts.fit_line("LEVEL", Face::Pt, spec.badge_label, 8., room);
+        let word = self.locale.text("level", "LEVEL").to_string();
+        let label = self.fonts.fit_line(&word, Face::Pt, spec.badge_label, 8., room);
         let baseline = band.center_y() + spec.label_baseline;
         self.text(Face::Pt, &label, spec.badge_text_x - label.width() / 2., baseline - label.baseline(), false);
         let text = self.fonts.fit_line(&level.label, Face::Pt, spec.badge_text, 12., room);
@@ -334,7 +336,7 @@ mod tests {
             "name = \"x\"\npower = \"1\"\ntoughness = \"1\"\nrules_text = \"Level up {W}\\nLEVEL 2-6\\n3/3\\nLEVEL 7+\\nFlying\"",
         )
         .unwrap();
-        let levels = levels_of(&card).levels;
+        let levels = levels_of(&card, &card::lang::Locale::english()).levels;
         assert_eq!(pts(&card, &levels), vec![Some("1/1".into()), Some("3/3".into()), None]);
     }
 }

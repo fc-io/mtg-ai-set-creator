@@ -44,7 +44,11 @@ pub(crate) fn split(
         let Some(mut face) = card.face(ix) else { continue };
         face = with_art(face, root, if ix == 0 { art_override } else { None });
         if fuse.is_some() {
-            face.rules_text = face.rules_text.map(|text| without_fuse(&text));
+            let word = set.locale.text("fuse", "Fuse");
+            face.rules_text = face.rules_text.map(|text| without_fuse(&text, word));
+            for own in face.lang.values_mut() {
+                own.rules_text = own.rules_text.take().map(|text| without_fuse(&text, word));
+            }
         }
         let mut slot = if ix == 0 { halves.first } else { halves.second };
         if let Some(fuse) = fuse {
@@ -75,7 +79,9 @@ pub(crate) fn split(
     let mut fonts = crate::text::fonts();
     fonts.use_template(template);
     let parts = crate::parts::Parts::default();
-    let mut t = Draw { canvas: &mut canvas, fonts: &mut fonts, template, layout: &layout, parts: &parts, night: false };
+    let locale = &set.locale;
+    let mut t =
+        Draw { canvas: &mut canvas, fonts: &mut fonts, template, layout: &layout, parts: &parts, night: false, locale };
     if let Some(fuse) = fuse {
         t.fuse_bar(fuse);
     }
@@ -145,9 +151,14 @@ fn shortened(layout: &Layout, by: f32) -> Layout {
     layout
 }
 
-/// `text` without its `Fuse …` lines: the fuse bar says it once.
-fn without_fuse(text: &str) -> String {
-    text.lines().filter(|line| !line.trim_start().starts_with("Fuse")).collect::<Vec<_>>().join("\n")
+/// `text` without its `Fuse …` lines (or `word …`, the language's): the
+/// fuse bar says it once.
+fn without_fuse(text: &str, word: &str) -> String {
+    let fuse = |line: &str| {
+        let line = line.trim_start();
+        line.starts_with("Fuse") || (!word.trim().is_empty() && line.starts_with(word.trim()))
+    };
+    text.lines().filter(|line| !fuse(line)).collect::<Vec<_>>().join("\n")
 }
 
 /// The part of `pix` in canonical `b`.
@@ -196,7 +207,8 @@ impl Draw<'_> {
             Some(placed) => crate::compose::blit(self.canvas, &placed, 1.),
             None => self.template.warn(format!("no {rel}")),
         }
-        let word = self.fonts.fit_line("Fuse", Face::Type, spec.size, spec.min_size, spec.text.w);
+        let fuse = self.locale.text("fuse", "Fuse").to_string();
+        let word = self.fonts.fit_line(&fuse, Face::Type, spec.size, spec.min_size, spec.text.w);
         self.line(Face::Type, &word, spec.text.x, spec.text);
     }
 }
@@ -207,6 +219,7 @@ mod tests {
 
     #[test]
     fn fuse_lines_go() {
-        assert_eq!(without_fuse("Turn deals 3.\nFuse (You may cast…)"), "Turn deals 3.");
+        assert_eq!(without_fuse("Turn deals 3.\nFuse (You may cast…)", "Fuse"), "Turn deals 3.");
+        assert_eq!(without_fuse("Vänd.\nSammanfoga (Du får…)", "Sammanfoga"), "Vänd.");
     }
 }

@@ -1,0 +1,14 @@
+# No [lang.sv]: the type line from the dictionary, the keywords translated,
+# the rest in English.
+name = "Serra Angel"
+mana_cost = "{3}{W}{W}"
+type_line = "Creature — Angel"
+rarity = "uncommon"
+collector_number = "002"
+art = "../golden/card art/serra_angel.png"
+art_prompt = "An angel"
+artist = "Placeholder"
+rules_text = "Flying, vigilance"
+flavor_text = "Born with wings of light and a sword of faith."
+power = "4"
+toughness = "4"

@@ -218,11 +218,12 @@ impl Draw<'_> {
             layout: &page,
             parts: self.parts,
             night: self.night,
+            locale: self.locale,
         };
         // The name and type line light on the page's bars, as a back's.
         t.night = true;
         t.title(adventure);
-        let types = crate::text::typographic(&adventure.type_line.as_deref().unwrap_or("").replace(" - ", " — "));
+        let types = crate::text::typographic(&t.locale.type_line(adventure).replace(" - ", " — "));
         let line = &spec.type_line;
         let shaped = t.fonts.fit_line(&types, Face::Type, line.size, line.min_size, line.text.w);
         t.line(Face::Type, &shaped, line.text.x, line.text);
@@ -241,9 +242,7 @@ impl Draw<'_> {
         let cost = other.mana_cost.as_deref().unwrap_or("");
         let right: Vec<Span> = if !card::mana::symbols(cost).is_empty() {
             rich(cost)
-        } else if let Some(ability) =
-            other.rules_text.as_deref().unwrap_or("").lines().find(|line| line.contains("Add {"))
-        {
+        } else if let Some(ability) = mana_ability(other, self.locale) {
             rich(ability.trim())
         } else {
             Vec::new()
@@ -254,12 +253,23 @@ impl Draw<'_> {
         self.rich_light(Face::Hint, &shaped, right_x, top, side.ix > 0);
         let room = right_x - 12. - spec.text.x;
         let kind = card_type(other.type_line.as_deref().unwrap_or(""));
+        let kind = if self.locale.is_english() { kind } else { self.locale.dict.type_line(&kind) };
         let name = self.fonts.fit_line(&kind, face, spec.size, 12., room);
         // Dark on the back's light banner, not in the back's light text.
         let night = std::mem::replace(&mut self.night, false);
         self.line(face, &name, spec.text.x, spec.text);
         self.night = night;
     }
+}
+
+/// A land's mana ability, for a modal double-faced card's hint: its
+/// English line with "Add {", or the line at the same place in the
+/// language drawn when that has a symbol too.
+fn mana_ability<'a>(card: &'a Card, locale: &'a card::lang::Locale) -> Option<&'a str> {
+    let english = card.rules_text.as_deref().unwrap_or("");
+    let at = english.lines().position(|line| line.contains("Add {"))?;
+    let shown = locale.rules(card).lines().nth(at).filter(|line| line.contains('{'));
+    shown.or_else(|| english.lines().nth(at))
 }
 
 /// A type line's card types, without supertypes or subtypes: what a

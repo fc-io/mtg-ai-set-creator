@@ -54,7 +54,8 @@ pub(crate) fn draw_on(
         && side.kind != Some(card::CardLayout::Adventure)
         && side.other.as_ref().is_some_and(|other| other.has_power_toughness());
     let ctx = Ctx { parts: Parts::for_card(root, card), layout, night, back_pt, ..Ctx::new(template, card, s) };
-    let mut t = Draw { canvas: &mut canvas, fonts: &mut fonts, template, layout, parts: &ctx.parts, night };
+    let locale = &set.locale;
+    let mut t = Draw { canvas: &mut canvas, fonts: &mut fonts, template, layout, parts: &ctx.parts, night, locale };
     // A see-through frame goes over the art, which fills the card.
     let full_art = ctx.full_art();
     for layer in &template.manifest.layers {
@@ -91,10 +92,9 @@ pub(crate) fn draw_on(
             ctx.draw_layer(t.canvas, layer);
         }
     }
-    let types = card.type_line.as_deref().unwrap_or("");
     t.face_icon(card, side);
     t.title(card);
-    t.type_line(card, set, root, types);
+    t.type_line(card, set, root);
     t.rules(card);
     t.adventure(side);
     t.hint(side);
@@ -125,7 +125,9 @@ pub(crate) fn with_upright_collector(
     let mut fonts = fonts();
     fonts.use_template(template);
     let parts = Parts::default();
-    let mut t = Draw { canvas: &mut canvas, fonts: &mut fonts, template, layout: &layout, parts: &parts, night: false };
+    let locale = &set.locale;
+    let mut t =
+        Draw { canvas: &mut canvas, fonts: &mut fonts, template, layout: &layout, parts: &parts, night: false, locale };
     t.collector(card, set);
     canvas.pix
 }
@@ -140,6 +142,10 @@ pub(crate) struct Draw<'a> {
     /// A transform or meld card's back: the title, type line and P/T in
     /// the template's night text colour.
     pub night: bool,
+    /// The language drawn in: the name, type line, rules and flavor text
+    /// and the fixed words (`card::lang`; the cards' English fields
+    /// decide everything else).
+    pub locale: &'a card::lang::Locale,
 }
 
 /// Whether the background under the collector line is light.
@@ -316,7 +322,7 @@ impl Draw<'_> {
             text = Box2 { x, w: icon.x - 10. - x, ..text };
         }
         let room = if costs.is_empty() { text.w } else { spec.right - cost_w - 12. - text.x };
-        let name = crate::text::typographic(&card.name);
+        let name = crate::text::typographic(self.locale.name(card));
         let face = if title.small_caps { Face::TitleSc } else { Face::Title };
         let shaped = self.fonts.fit_line(&name, face, title.size, title.min_size, room);
         let x = if title.center { text.x + (room - shaped.width()).max(0.) / 2. } else { text.x };
@@ -331,8 +337,10 @@ impl Draw<'_> {
         }
     }
 
-    /// The set symbol at the right, then the type line.
-    fn type_line(&mut self, card: &Card, set: &SetMeta, root: &Path, types: &str) {
+    /// The set symbol at the right, then the type line (in the set's
+    /// language).
+    fn type_line(&mut self, card: &Card, set: &SetMeta, root: &Path) {
+        let types = card.type_line.as_deref().unwrap_or("");
         let spec = &self.layout.type_line;
         let text = spec.text;
         let spec_symbol = &self.layout.set_symbol;
@@ -357,7 +365,8 @@ impl Draw<'_> {
         });
         let x = indicator.map_or(text.x, |b| b.right() + 12.);
         let room = left - 10. - x;
-        let types = crate::text::typographic(&types.replace(" - ", " — "));
+        let shown = self.locale.type_line(card);
+        let types = crate::text::typographic(&shown.replace(" - ", " — "));
         let shaped = self.fonts.fit_line(&types, Face::Type, spec.size, spec.min_size, room);
         self.line(Face::Type, &shaped, x, text);
     }
@@ -392,9 +401,10 @@ impl Draw<'_> {
             self.leveler_rules(card, &leveler);
             return;
         }
-        let mut paras = paragraphs(card.rules_text.as_deref().unwrap_or(""), card.flavor_text.as_deref().unwrap_or(""));
+        let rules = self.locale.rules(card);
+        let mut paras = paragraphs(rules, self.locale.flavor(card));
         if layout.saga.is_some() {
-            crate::faces::chapters(&mut paras, card.rules_text.as_deref().unwrap_or(""));
+            crate::faces::chapters(&mut paras, rules);
         }
         if paras.is_empty() {
             return;
@@ -568,9 +578,9 @@ impl Draw<'_> {
         let line1 = [rarity, number.as_str()].iter().filter(|p| !p.is_empty()).copied().collect::<Vec<_>>().join(" ");
         let shaped = self.fonts.fit_line(&line1, Face::Collector, size, 9., area.w);
         self.text(Face::Collector, &shaped, area.x, first - shaped.baseline(), light);
-        let language = if set.language.trim().is_empty() { "EN" } else { set.language.trim() };
+        let language = self.locale.collector_code(&set.language);
         let code = code.trim().to_ascii_uppercase();
-        let line2 = if code.is_empty() { language.to_string() } else { format!("{code} • {language}") };
+        let line2 = if code.is_empty() { language } else { format!("{code} • {language}") };
         let shaped = self.fonts.fit_line(&line2, Face::Collector, size, 9., area.w);
         self.text(Face::Collector, &shaped, area.x, second - shaped.baseline(), light);
         let mut x = area.x + shaped.width() + size * 0.6;

@@ -659,6 +659,9 @@ impl Fonts {
             y += h;
         }
         let total = y;
+        // A word longer than the line (a long compound, as Swedish has)
+        // doesn't wrap: a smaller size has to make room for it.
+        let narrow = shaped.iter().all(|(text, _, indent, _)| text.width() <= area.w - indent + 0.5);
         let clear = |shaped: &[(Shaped, Option<String>, f32, f32)]| {
             let Some(avoid) = avoid else { return true };
             shaped.iter().all(|(text, _, indent, y)| {
@@ -689,7 +692,7 @@ impl Fonts {
                 rows.push((area.y + top, area.y + top + h + extra));
                 top += h + extra;
             }
-            fits = top <= area.h + 0.01 && clear(&shaped);
+            fits = top <= area.h + 0.01 && narrow && clear(&shaped);
         } else {
             let centred = ((area.h - total) / 2.).max(0.);
             let shift = |shaped: &mut Vec<(Shaped, Option<String>, f32, f32)>, by: f32| {
@@ -701,7 +704,7 @@ impl Fonts {
             if !clear(&shaped) {
                 shift(&mut shaped, -centred);
             }
-            fits = total <= area.h && clear(&shaped);
+            fits = total <= area.h && narrow && clear(&shaped);
         }
         let rule_y = if spec.rows {
             // Between the rows of the rules and the flavor.

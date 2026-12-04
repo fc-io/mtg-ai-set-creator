@@ -1,0 +1,19 @@
+name = "History of Benalia"
+mana_cost = "{1}{W}{W}"
+type_line = "Enchantment — Saga"
+rarity = "mythic"
+collector_number = "003"
+art = "../golden/card art/serra_angel.png"
+art_prompt = "Knights"
+artist = "Placeholder"
+rules_text = """
+(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)
+I, II — Create a 2/2 white Knight creature token with vigilance.
+III — Knights you control get +2/+1 until end of turn."""
+
+[lang.sv]
+name = "Benalias historia"
+rules_text = """
+(När denna saga kommer in och efter ditt dragsteg, lägg en kunskapsmarkör på den. Offra den efter III.)
+I, II — Skapa en 2/2 vit Kämpe-varelsespelmarker med vaksamhet.
+III — Kämpar du kontrollerar får +2/+1 till och med turens slut."""

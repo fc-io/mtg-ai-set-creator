@@ -26,12 +26,31 @@ pub struct Leveler {
 
 /// `LEVEL 2-6` → `2-6`, `Level 7+` → `7+`; else `None`.
 pub fn level_line(line: &str) -> Option<&str> {
+    level_line_with(line, "LEVEL")
+}
+
+/// [`level_line`] with `word` for LEVEL as well (another language's,
+/// `NIVÅ 2-6`), compared without case.
+pub fn level_line_with<'a>(line: &'a str, word: &str) -> Option<&'a str> {
     let line = line.trim();
-    let head = line.get(..5)?;
-    if !head.eq_ignore_ascii_case("level") {
+    ["LEVEL", word].into_iter().find_map(|word| range_after(line, word))
+}
+
+/// The `2-6` of `line` after `word` and a space.
+fn range_after<'a>(line: &'a str, word: &str) -> Option<&'a str> {
+    let word = word.trim();
+    let mut rest = line;
+    for want in word.chars() {
+        let got = rest.chars().next()?;
+        if !got.to_lowercase().eq(want.to_lowercase()) {
+            return None;
+        }
+        rest = &rest[got.len_utf8()..];
+    }
+    if word.is_empty() || !rest.starts_with(char::is_whitespace) {
         return None;
     }
-    let range = line[5..].trim();
+    let range = rest.trim();
     let digits = |s: &str| !s.is_empty() && s.chars().all(|ch| ch.is_ascii_digit());
     let ok = match range.strip_suffix('+') {
         Some(from) => digits(from),
@@ -40,7 +59,7 @@ pub fn level_line(line: &str) -> Option<&str> {
             None => digits(range),
         },
     };
-    (ok && line[5..].starts_with(char::is_whitespace)).then_some(range)
+    ok.then_some(range)
 }
 
 /// `3/3`, `*/4`, `1+*/2` → the power and toughness; else `None`.
@@ -64,6 +83,11 @@ pub fn is_leveler(rules: &str) -> bool {
 /// `rules` split at its `LEVEL` lines; each level's first line is its
 /// P/T if it reads as one. Text with no `LEVEL` line is all `base`.
 pub fn parse(rules: &str) -> Leveler {
+    parse_with(rules, "LEVEL")
+}
+
+/// [`parse`] with `word` for LEVEL as well ([`level_line_with`]).
+pub fn parse_with(rules: &str, word: &str) -> Leveler {
     let mut leveler = Leveler::default();
     let push = |text: &mut String, line: &str| {
         if !text.is_empty() {
@@ -72,7 +96,7 @@ pub fn parse(rules: &str) -> Leveler {
         text.push_str(line);
     };
     for line in rules.lines() {
-        if let Some(label) = level_line(line) {
+        if let Some(label) = level_line_with(line, word) {
             leveler.levels.push(Level { label: label.to_string(), ..Level::default() });
             continue;
         }
@@ -122,6 +146,10 @@ mod tests {
         assert_eq!(level_line("Level up {1}"), None);
         assert_eq!(level_line("LEVEL"), None);
         assert_eq!(level_line("Levels 2"), None);
+        assert_eq!(level_line_with("NIVÅ 2-6", "Nivå"), Some("2-6"));
+        assert_eq!(level_line_with("LEVEL 7+", "Nivå"), Some("7+"));
+        assert_eq!(level_line_with("Nivå upp {W}", "Nivå"), None);
+        assert_eq!(parse_with("Nivå upp {W}\nNIVÅ 2-6\n3/3\nFörsta slag", "NIVÅ").levels[0].text, "Första slag");
         assert_eq!(pt_line("3/3"), Some(("3", "3")));
         assert_eq!(pt_line("1+*/2"), Some(("1+*", "2")));
         assert_eq!(pt_line("Flying/haste"), None);

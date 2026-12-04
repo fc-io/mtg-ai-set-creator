@@ -57,7 +57,11 @@ fn rotate180(pix: &Pixmap) -> Pixmap {
 /// back named after `melds_into`.
 pub(crate) fn meld_back(card: &Card, set: &SetMeta, root: &Path, template: &Template, s: f32) -> Pixmap {
     let (melded, half) = card::faces::meld_result(root, card).unwrap_or_else(|| {
-        let name = card.melds_into.clone().filter(|n| !n.trim().is_empty()).unwrap_or_else(|| "Melded card".into());
+        let name = card
+            .melds_into
+            .clone()
+            .filter(|n| !n.trim().is_empty())
+            .unwrap_or_else(|| set.locale.text("melded_card", "Melded card").into());
         let placeholder = Card {
             name,
             layout: card.layout.clone(),
