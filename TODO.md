@@ -206,7 +206,9 @@ note what's left of it.
   until settled), the status bar says how long they've waited, a set
   opening with one shows a Resolve Now banner, and a git merge or rebase
   left half-done by hand has its own status and dialog (Abort, I've
-  Finished It). Fredrik to try with two people.
+  Finished It). The AI merge shows only with an AI connected, plus Let AI
+  Merge All (two at a time, each left to review). Fredrik to try with two
+  people.
 
 - Print runs and collated boosters: built (`docs/print-runs.md`): print
   runs in `print runs/`, booster files in `boosters/` collated from them

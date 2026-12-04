@@ -568,7 +568,8 @@ crates/
     │   └── store.rs     full renders in memory and on disk, downscaling
     ├── github/          GitHub (docs/github.md): account.rs (the token, who it is),
     │                    dialog/ (sign in, share, open, invite), resolve/ (the
-    │                    Resolve changes page), ai_merge.rs (Let AI merge)
+    │                    Resolve changes page, merge_all.rs: Let AI Merge All),
+    │                    ai_merge.rs (Let AI merge)
     ├── archive_view.rs  the Archive tab: archived files, Restore, Delete for Good
     ├── ai_prompts/      every prompt sent to an AI (all(), tested) and the AI Prompts tab (view.rs)
     ├── setup/           getting started: the empty centre's welcome (welcome.rs) and the

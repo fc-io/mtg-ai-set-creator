@@ -141,10 +141,18 @@ in **Resolve changes**, which opens by itself:
   when you both renumbered differently yours stand until the merged set
   is renumbered ([set-format.md](set-format.md#collector-numbers)).
 - Or for the whole card: **Keep All Mine**, **Keep All Theirs**, or **✦
-  Let AI Merge**: the agent (Codex, Claude or the stub, as in the agent
-  panel) gets the three versions and writes one card that keeps what
-  each of you meant. Its card is shown first: edit it if you like, then
-  **Accept** or **Reject**. It must be a valid card to be accepted.
+  Let AI Merge**: the agent (Codex or Claude, as in the agent panel)
+  gets the three versions and writes one card that keeps what each of
+  you meant. Its card is shown first: edit it if you like, then
+  **Accept** or **Reject**. It must be a valid card to be accepted. The
+  AI buttons show only with an AI connected (as the welcome and the
+  agent panel say); with just the built-in helper there are none.
+- **✦ Let AI Merge All**, at the top when two files or more can be
+  merged by the AI: asks it about each card or TOML file not settled
+  yet, two at a time ("Merging 2 of 5…", with **Cancel**). Each answer
+  waits on its file to accept, edit or reject; nothing is accepted for
+  you, and a file the AI couldn't merge says so while the rest go on.
+  Images and deleted files keep their own choices.
 - An image both changed: **Keep Mine**, **Keep Theirs** or **Keep Both**
   (theirs becomes the card's next art version, `serra_angel-2.png`, so
   nothing is lost).

@@ -705,8 +705,9 @@ error shows above the last values that did.
   you ([github.md](github.md#opening-a-set-you-cant-edit)).
 - Changes to different fields of the same card merge by themselves. When
   two people changed the same field, **Resolve changes** says so in words
-  and offers Keep Mine / Keep Theirs per field, or ✦ Let AI Merge (a
-  preview to accept, edit or reject); images keep mine, theirs or both.
+  and offers Keep Mine / Keep Theirs per field, or, with an AI
+  connected, ✦ Let AI Merge (a preview to accept, edit or reject) and ✦
+  Let AI Merge All; images keep mine, theirs or both.
   Only those files wait (yours here, theirs on GitHub) while everything
   else keeps syncing; the status bar says how long they've waited. The set is a normal Git repository for those who'd rather use their own
   tools ([github.md](github.md)).
