@@ -83,18 +83,16 @@ impl BuildInfo {
         )
     }
 
-    /// About's text, a fact a line.
-    pub fn detail(&self, updates: &str) -> String {
-        format!(
-            "Version {}\nBuilt from: {}\nCommit: {}\nBuilt on: {}\nChannel: {}\nPlatform: {} {}\nUpdates: {updates}",
-            self.version,
-            self.tag_or_dev(),
-            self.commit_or_unknown(),
-            self.date,
-            self.channel().name(),
-            self.os,
-            self.arch,
-        )
+    /// About's rows under the version: a label and its value each.
+    pub fn rows(&self, updates: &str) -> Vec<(&'static str, String)> {
+        vec![
+            ("Release", self.tag_or_dev().to_string()),
+            ("Commit", self.commit_or_unknown().to_string()),
+            ("Built", self.date.to_string()),
+            ("Channel", self.channel().name().to_string()),
+            ("Platform", format!("{} {}", self.os, self.arch)),
+            ("Updates", updates.to_string()),
+        ]
     }
 }
 
@@ -120,15 +118,16 @@ mod tests {
             "MTG AI Set Creator 0.1.4 (dev, commit 4fc31b1a, built 2026-12-04, dev channel, macos aarch64; updates off)"
         );
         assert_eq!(info("", "").tag_or_dev(), "dev");
-        assert!(info("", "").detail("x").contains("Commit: unknown"));
+        assert!(info("", "").rows("x").contains(&("Commit", "unknown".into())));
     }
 
     #[test]
     fn a_release_shows_its_tag() {
-        let detail = info("v0.1.4-beta.2", "abcdef12").detail("on");
-        assert!(detail.contains("Built from: v0.1.4-beta.2"), "{detail}");
-        assert!(detail.contains("Channel: beta"), "{detail}");
-        assert!(detail.contains("Platform: macos aarch64"), "{detail}");
+        let rows = info("v0.1.4-beta.2", "abcdef12").rows("on");
+        assert!(rows.contains(&("Release", "v0.1.4-beta.2".into())), "{rows:?}");
+        assert!(rows.contains(&("Channel", "beta".into())), "{rows:?}");
+        assert!(rows.contains(&("Platform", "macos aarch64".into())), "{rows:?}");
+        assert!(rows.contains(&("Updates", "on".into())), "{rows:?}");
     }
 
     #[test]

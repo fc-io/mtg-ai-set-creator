@@ -631,3 +631,17 @@ fn the_tree_with_the_keys_isnt_moved_until_they_leave(cx: &mut TestAppContext) {
     });
     assert_eq!(tree(&workspace, cx).0, Some(alpha));
 }
+
+/// App ▸ About (the menus' and the palette's action) opens About in the
+/// window, not a native alert; Esc closes it.
+#[gpui_kit::test]
+fn about_opens_in_the_window_and_escape_closes_it(cx: &mut TestAppContext) {
+    let (workspace, cx, _dir) = workspace(&["Alpha"], cx);
+    workspace.update_in(cx, |this, window, cx| this.focus_handle.focus(window, cx));
+    cx.dispatch_action(super::ShowAbout);
+    cx.run_until_parked();
+    assert!(!cx.has_pending_prompt());
+    assert!(workspace.read_with(cx, |this, _| this.about.is_some()));
+    cx.simulate_keystrokes("escape");
+    assert!(workspace.read_with(cx, |this, _| this.about.is_none()));
+}

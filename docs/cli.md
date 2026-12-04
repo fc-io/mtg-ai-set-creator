@@ -5,7 +5,7 @@ argument names a subcommand; the subcommands work without a window.
 Arguments are parsed in `crates/app/src/main.rs` and the `*_cli.rs` files
 beside it. `mtg-ai-set-creator help` (or `-h`, `--help`) prints the usage
 line; `--version` (or `-V`) prints what the build is, on one line, as
-App ▸ About's Copy button copies it for bug reports:
+App ▸ About's Copy details button copies it for bug reports:
 
 ```
 MTG AI Set Creator 0.1.4 (v0.1.4-beta.2, commit 4fc31b18, built 2026-12-04, beta channel, macos aarch64; not installed by the installer: updates off)

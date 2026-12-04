@@ -10,7 +10,7 @@ is the checklist.
 Built and in `main`, **switched off** in every build so far:
 
 - **About** (and `--version`) shows the version, the release tag, commit,
-  build date, channel, platform and whether updates are on; Copy puts it
+  build date, channel, platform and whether updates are on; Copy details puts it
   on the clipboard as one line for bug reports.
 - **Updates** with [Velopack](https://docs.velopack.io): the app checks at
   launch and every 6 hours, downloads in the background, and installs when
@@ -102,7 +102,7 @@ In this order:
   click it to restart now). Settings ▸ Updates switches to Beta or turns
   automatic installing off (then the status bar says "Update available"
   and a click downloads it).
-- **Bug reports**: About ▸ Copy, and paste the line.
+- **Bug reports**: About ▸ Copy details, and paste the line.
 
 ## Testing without a release
 

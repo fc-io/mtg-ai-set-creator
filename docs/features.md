@@ -661,11 +661,15 @@ error shows above the last values that did.
 
 ## About and updates
 
-- App ▸ About shows what the build is: the version, the release tag it
-  was built from (`dev` for a local build), the commit, the build date,
-  the channel (stable or beta), the OS and architecture, and whether the
-  app updates itself; **Copy** puts all of it on one line for a bug
-  report (the same line as `--version`, [cli.md](cli.md)).
+- App ▸ About (Help ▸ About on Windows and Linux, or "App: About" in
+  the command palette) opens a dialog over the window, in the app's
+  theme: the icon, name and version, then what the build is: the release
+  tag it was built from (`dev` for a local build), the commit, the build
+  date, the channel (stable or beta), the OS and architecture, and
+  whether the app updates itself, with links to the GitHub repository and
+  the docs. **Copy details** puts all of it on one line for a bug report
+  (the same line as `--version`, [cli.md](cli.md)). Esc, a click outside
+  or Close closes it.
 - Automatic updates (Velopack; not yet on, they start with the first
   public release): an app installed with the installer looks for a new
   release at launch and every 6 hours, downloads it in the background

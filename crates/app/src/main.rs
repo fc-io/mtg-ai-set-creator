@@ -23,6 +23,7 @@
 // Debug builds keep the console, for the log.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod about_dialog;
 mod agent;
 mod ai_prompts;
 mod app_icon;

@@ -121,7 +121,7 @@ pub use timeline::OpenHistory;
 pub use tree_filter::hidden_card_files;
 pub use tree_nav::FocusProjectPanel;
 pub use window_menu::{
-    BringAllToFront, MinimizeWindow, OpenDocs, OpenShortcutsDoc, ShowAbout, SignOutOfGitHub, ZoomWindow,
+    BringAllToFront, DOCS_URL, MinimizeWindow, OpenDocs, OpenShortcutsDoc, ShowAbout, SignOutOfGitHub, ZoomWindow,
     init as init_window_menu,
 };
 
@@ -344,6 +344,8 @@ pub struct Workspace {
     sample: sample::SampleState,
     /// Magic Set Editor import and export, and their dialog ([`mse_io`]).
     mse: mse_io::MseState,
+    /// App ▸ About's dialog while it shows ([`window_menu`]).
+    about: Option<Entity<crate::about_dialog::AboutDialog>>,
     /// The set's history ([`history`]) and the pending idle commit.
     history: Option<history::SharedHistory>,
     history_idle: Option<Task<()>>,
@@ -462,6 +464,7 @@ impl Workspace {
             sync: Default::default(),
             sample: Default::default(),
             mse: Default::default(),
+            about: None,
             history: None,
             history_idle: None,
             history_first_change: None,

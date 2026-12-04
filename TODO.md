@@ -9,7 +9,7 @@ note what's left of it.
 - Automatic updates (Velopack) and About's build info: built
   (`docs/auto-updates.md`: status, what's left, rollout; `docs/production-builds.md`, "Automatic updates"; `docs/features.md`,
   "About and updates"). About and `--version` show the version, tag,
-  commit, date, channel and platform (Copy for bug reports); the release
+  commit, date, channel and platform (Copy details for bug reports); the release
   packs Setup.exe/.pkg and the update feeds; the app checks every 6 hours
   and installs on quit, tried end to end on macOS with a local feed. Off
   until the releases are public and signed. Fredrik: signing setup
