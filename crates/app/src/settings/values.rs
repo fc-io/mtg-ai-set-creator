@@ -11,11 +11,12 @@ pub enum Section {
     Recent,
     GitHub,
     Sample,
+    Updates,
     Advanced,
 }
 
 impl Section {
-    pub const ALL: [Section; 8] = [
+    pub const ALL: [Section; 9] = [
         Section::Appearance,
         Section::Agent,
         Section::Art,
@@ -23,6 +24,7 @@ impl Section {
         Section::Recent,
         Section::GitHub,
         Section::Sample,
+        Section::Updates,
         Section::Advanced,
     ];
 
@@ -35,6 +37,7 @@ impl Section {
             Section::Recent => "Recent Sets",
             Section::GitHub => "GitHub",
             Section::Sample => "Sample Set",
+            Section::Updates => "Updates",
             Section::Advanced => "Advanced",
         }
     }
@@ -48,6 +51,7 @@ impl Section {
             Section::Recent => "recent",
             Section::GitHub => "github",
             Section::Sample => "sample",
+            Section::Updates => "updates",
             Section::Advanced => "advanced",
         }
     }
@@ -108,6 +112,9 @@ pub enum Key {
     AutoSync,
     SyncDelay,
     SampleRepo,
+    UpdateChannel,
+    AutoUpdate,
+    UpdateRepo,
     CodexBin,
     ClaudeBin,
     MfluxBin,
@@ -131,10 +138,12 @@ const ARTISTS: &[Choice] = &[
     choice("placeholder", "Placeholder gradients"),
 ];
 
+const UPDATE_CHANNELS: &[Choice] = &[choice("stable", "Stable"), choice("beta", "Beta (pre-releases too)")];
+
 const QUALITIES: &[Choice] = &[choice("low", "Low"), choice("medium", "Medium"), choice("high", "High")];
 
 impl Key {
-    pub const ALL: [Key; 25] = [
+    pub const ALL: [Key; 28] = [
         Key::Zoom,
         Key::AgentBackend,
         Key::CodexModel,
@@ -157,6 +166,9 @@ impl Key {
         Key::AutoSync,
         Key::SyncDelay,
         Key::SampleRepo,
+        Key::UpdateChannel,
+        Key::AutoUpdate,
+        Key::UpdateRepo,
         Key::CodexBin,
         Key::ClaudeBin,
         Key::MfluxBin,
@@ -173,6 +185,7 @@ impl Key {
             ReopenLast | RecentMax => Section::Recent,
             GitHubClientId | AutoSync | SyncDelay => Section::GitHub,
             SampleRepo => Section::Sample,
+            UpdateChannel | AutoUpdate | UpdateRepo => Section::Updates,
             CodexBin | ClaudeBin | MfluxBin => Section::Advanced,
         }
     }
@@ -202,6 +215,9 @@ impl Key {
             AutoSync => "auto_sync",
             SyncDelay => "sync_delay",
             SampleRepo => "repo",
+            UpdateChannel => "channel",
+            AutoUpdate => "auto_install",
+            UpdateRepo => "repo",
             CodexBin => "codex_bin",
             ClaudeBin => "claude_bin",
             MfluxBin => "mflux_bin",
@@ -239,6 +255,9 @@ impl Key {
             AutoSync => "MTG_AUTO_SYNC",
             SyncDelay => "MTG_SYNC_DELAY",
             SampleRepo => "MTG_SAMPLE_REPO",
+            UpdateChannel => "MTG_UPDATE_CHANNEL",
+            AutoUpdate => "MTG_AUTO_UPDATE",
+            UpdateRepo => "MTG_UPDATE_REPO",
             CodexBin => "MTG_CODEX_BIN",
             ClaudeBin => "MTG_CLAUDE_BIN",
             MfluxBin => "MTG_MFLUX_BIN",
@@ -270,6 +289,10 @@ impl Key {
             AutoSync => "true",
             SyncDelay => "2",
             SampleRepo => sync::sample::DEFAULT_REPO,
+            // A beta build starts on the beta channel.
+            UpdateChannel => crate::updates::default_channel(),
+            AutoUpdate => "true",
+            UpdateRepo => crate::updates::DEFAULT_REPO,
             CodexBin | ClaudeBin | MfluxBin => "",
         }
     }
@@ -281,17 +304,20 @@ impl Key {
             AgentChanges => Kind::Choice(CHANGES),
             ArtBackend => Kind::Choice(ARTISTS),
             ArtQuality => Kind::Choice(QUALITIES),
+            UpdateChannel => Kind::Choice(UPDATE_CHANNELS),
             Zoom => Kind::Number { min: crate::zoom::MIN, max: crate::zoom::MAX },
             ArtParallel => Kind::Number { min: 1, max: 8 },
             MfluxSteps => Kind::Number { min: 1, max: 50 },
             RecentMax => Kind::Number { min: 1, max: 100 },
             SyncDelay => Kind::Number { min: 1, max: 60 },
-            RenderLog | LayoutOverlay | ReopenLast | AutoSync => Kind::Bool,
+            RenderLog | LayoutOverlay | ReopenLast | AutoSync | AutoUpdate => Kind::Bool,
             CodexBin | ClaudeBin | MfluxBin => Kind::Path,
             CodexModel => Kind::Model(crate::agent::models::Engine::Codex),
             ClaudeModel => Kind::Model(crate::agent::models::Engine::Claude),
             ReasoningEffort => Kind::Effort,
-            OpenAiImageModel | FalModel | CodexArtModel | MfluxModel | GitHubClientId | SampleRepo => Kind::Text,
+            OpenAiImageModel | FalModel | CodexArtModel | MfluxModel | GitHubClientId | SampleRepo | UpdateRepo => {
+                Kind::Text
+            }
         }
     }
 
@@ -320,6 +346,9 @@ impl Key {
             AutoSync => "Sync automatically",
             SyncDelay => "Minutes after the last edit",
             SampleRepo => "Repository",
+            UpdateChannel => "Channel",
+            AutoUpdate => "Install updates automatically",
+            UpdateRepo => "Releases from",
             CodexBin => "codex executable",
             ClaudeBin => "claude executable",
             MfluxBin => "mflux-generate executable",
@@ -370,6 +399,12 @@ impl Key {
             SampleRepo => {
                 "The GitHub repository (owner/name) whose sample-set-v… releases File ▸ Open Sample Set downloads."
             }
+            UpdateChannel => "Stable: releases only. Beta: pre-releases as well, whichever is newer.",
+            AutoUpdate => {
+                "Download updates in the background and install them when the app quits. Off: the status bar \
+                 says when one is out."
+            }
+            UpdateRepo => "The GitHub repository whose releases the updates come from.",
             CodexBin => "Empty: looked for on PATH and in the usual places.",
             ClaudeBin => "Empty: looked for on PATH and in the usual places.",
             MfluxBin => "Empty: looked for on PATH and in the usual places.",

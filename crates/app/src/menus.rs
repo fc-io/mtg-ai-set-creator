@@ -547,6 +547,7 @@ Help
             remote: Some("https://github.com/fc-io/my-set.git".into()),
             conflicts: true,
             sample_copy: true,
+            updates: true,
             scope: Scope { legacy_folders: true, ..creature_tab().scope },
             ..creature_tab()
         };

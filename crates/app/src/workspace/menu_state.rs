@@ -44,6 +44,7 @@ impl Workspace {
             sample_copy: self.menu_facts.sample_copy,
             lore_page: tab.is_some_and(|tab| card::lore::is_page(&self.root(cx), tab.path())),
             zoom: crate::zoom::percent(cx),
+            updates: crate::updates::active(),
         }
     }
 

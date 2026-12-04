@@ -25,6 +25,8 @@
 //! - `type:<text>` types text into the focused input, `_` pressing enter,
 //! - `size:<WxH>` resizes the window, such as `size:1024x768`,
 //! - `info` prints the window's bounds and scale factor,
+//! - `inline-prompts` draws later prompts (About, confirmations) in the
+//!   window instead of as macOS alerts, so `shot:` shows them,
 //! - `quit` exits.
 //!
 //! For example:
@@ -245,6 +247,9 @@ pub fn run_script(window: AnyWindowHandle, workspace: Entity<crate::workspace::W
                         );
                     })
                     .ok();
+                }
+                ("inline-prompts", _) => {
+                    cx.update(|cx| cx.set_prompt_builder(fallback_prompt_renderer));
                 }
                 ("quit", _) => {
                     cx.update(|cx| cx.quit());

@@ -129,6 +129,8 @@ pub struct MenuState {
     pub lore_page: bool,
     /// The window's zoom in percent (`crate::zoom`; 0 before it is known).
     pub zoom: u32,
+    /// The app updates itself (Help ▸ Check for Updates…; `crate::updates`).
+    pub updates: bool,
 }
 
 impl MenuState {
@@ -585,6 +587,12 @@ pub static COMMANDS: &[Command] = &[
     command("Help: Set Up AI", When::Always, || Box::new(SetUpAi)).menu(Help, 25).separated().label("Set Up AI…"),
     command("Help: Set Up GitHub", When::Always, || Box::new(SetUpGitHub)).menu(Help, 26).label("Set Up GitHub…"),
     command("Help: AI Prompts", When::Always, || Box::new(OpenAiPrompts)).menu(Help, 30).separated(),
+    // Only in an app that updates itself (crate::updates).
+    command("Help: Check for Updates", When::Always, || Box::new(crate::updates::CheckForUpdates))
+        .menu(Help, 40)
+        .separated()
+        .shown_if(|state| state.updates)
+        .label("Check for Updates…"),
 ];
 
 /// The keys bound to `action`, as the palette shows them ([`crate::keys`]); the

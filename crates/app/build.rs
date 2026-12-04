@@ -1,14 +1,69 @@
-//! On Windows, embeds the app icon (resources/icon/icon.ico) and version
+//! Records what the build is for App ▸ About and `--version`
+//! (`src/build_info.rs`): the release tag (`MTG_BUILD_TAG`, else the
+//! release workflow's `TAG`, else none: a dev build), the git commit and
+//! the build date.
+//!
+//! On Windows, also embeds the app icon (resources/icon/icon.ico) and version
 //! info into the .exe: Explorer shows the icon, and GPUI loads icon
-//! resource 1 as the window and taskbar icon. Elsewhere it does nothing.
+//! resource 1 as the window and taskbar icon.
 //! Follows native-forska.ai's resources/windows/build.rs.
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
+    build_info();
     #[cfg(windows)]
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         windows::embed_resources();
     }
+}
+
+fn build_info() {
+    use std::{env, path::PathBuf, process::Command};
+
+    println!("cargo:rerun-if-env-changed=MTG_BUILD_TAG");
+    println!("cargo:rerun-if-env-changed=TAG");
+    // Only a version tag counts: TAG is a common name.
+    let tag = ["MTG_BUILD_TAG", "TAG"]
+        .into_iter()
+        .filter_map(|name| env::var(name).ok())
+        .find(|tag| tag.starts_with('v'))
+        .unwrap_or_default();
+    println!("cargo:rustc-env=MTG_BUILD_TAG={tag}");
+
+    // A new commit (or checkout) changes HEAD or the branch it names.
+    let root = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap()).join("../..");
+    for path in [".git/HEAD", ".git/refs/heads", ".git/packed-refs"] {
+        if root.join(path).exists() {
+            println!("cargo:rerun-if-changed={}", root.join(path).display());
+        }
+    }
+    let commit = Command::new("git")
+        .args(["rev-parse", "--short=8", "HEAD"])
+        .current_dir(&root)
+        .output()
+        .ok()
+        .filter(|out| out.status.success())
+        .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_string())
+        .unwrap_or_default();
+    println!("cargo:rustc-env=MTG_BUILD_COMMIT={commit}");
+
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    println!("cargo:rustc-env=MTG_BUILD_DATE={}", civil_date(secs / 86_400));
+}
+
+/// `YYYY-MM-DD` of a day since 1970-01-01 (UTC), by Howard Hinnant's
+/// `civil_from_days`, so the build script needs no date crate.
+fn civil_date(days: u64) -> String {
+    let z = days as i64 + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!("{year:04}-{month:02}-{day:02}")
 }
 
 #[cfg(windows)]

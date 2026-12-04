@@ -25,6 +25,7 @@
 
 mod agent;
 mod ai_prompts;
+mod build_info;
 mod app_icon;
 mod archive_view;
 mod art;
@@ -70,6 +71,7 @@ mod settings_view;
 mod setup;
 mod symbol_preview;
 mod theme;
+mod updates;
 mod workspace;
 mod zoom;
 
@@ -197,7 +199,7 @@ fn run_subcommand() -> bool {
             true
         }
         Some("-V" | "--version") => {
-            println!("mtg-ai-set-creator {}", env!("CARGO_PKG_VERSION"));
+            println!("{}", build_info::current().line(&updates::describe_gate()));
             true
         }
         Some("-h" | "--help" | "help") => {
@@ -209,6 +211,9 @@ fn run_subcommand() -> bool {
 }
 
 fn main() {
+    // Velopack's install, update and uninstall hooks: first, before
+    // anything else runs (they may exit the process).
+    updates::startup_hook();
     if run_subcommand() {
         return;
     }
@@ -225,6 +230,7 @@ fn main() {
         setup::refresh(cx);
         card_image::init(cx);
         card_tab::overlay::init(cx);
+        updates::init(cx);
         workspace::bind_keys(cx);
         cx.on_action(|_: &Quit, cx| cx.quit());
         workspace::init_window_menu(cx);

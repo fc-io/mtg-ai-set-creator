@@ -50,6 +50,11 @@ serde_json.workspace = true
 toml.workspace = true
 # settings.toml edited in place, its comments kept (src/settings).
 toml_edit.workspace = true
+# Comparing update versions (src/updates); already in the tree via velopack.
+semver = "1"
+# Automatic updates: checking, downloading and installing (src/updates;
+# docs/production-builds.md, "Automatic updates").
+velopack = "1.2.161"
 # Deleting a card moves its file to the Trash.
 trash = "5"
 # Today's date in the old sample copy's name (src/workspace/sample.rs).

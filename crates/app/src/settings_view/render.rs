@@ -257,6 +257,7 @@ impl SettingsView {
                 vec![self.report.codex.as_ref(), self.report.mflux.as_ref()],
             ),
             Section::GitHub => return Some(self.github_status(cx)),
+            Section::Updates => return Some(Self::updates_status(cx)),
             _ => return None,
         };
         let checking = self.checking;
@@ -282,6 +283,21 @@ impl SettingsView {
                 )
                 .into_any_element(),
         )
+    }
+
+    /// Whether this app updates itself ([`crate::updates`]).
+    fn updates_status(cx: &mut Context<Self>) -> AnyElement {
+        let colors = theme::colors(cx);
+        let line = match crate::updates::gate() {
+            Err(crate::updates::Off::NotYet) => "Automatic updates start with the first public release.".to_string(),
+            Err(crate::updates::Off::NotInstalled) => {
+                "This copy wasn't installed by the installer (a dev build, cargo run or the zip), so it doesn't \
+                 update itself."
+                    .to_string()
+            }
+            Ok(_) => crate::updates::describe(cx),
+        };
+        div().py_2().text_size(theme::TEXT_UI_SIZE).text_color(colors.text_muted).child(line).into_any_element()
     }
 
     /// Who is signed in to GitHub, and the buttons to sign in or out.

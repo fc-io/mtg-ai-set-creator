@@ -37,6 +37,19 @@ pub fn settings_file() -> Option<PathBuf> {
     Some(dirs::config_dir()?.join("mtg-ai-set-creator").join("settings.toml"))
 }
 
+/// `MTG_UPDATE_FEED`: a test feed for updates (a folder `vpk pack`
+/// wrote into, a URL, or a GitHub repository's address), which turns
+/// them on in any build (`crate::updates`, `docs/cli.md`).
+pub fn update_feed() -> Option<String> {
+    std::env::var("MTG_UPDATE_FEED").ok().filter(|feed| !feed.trim().is_empty())
+}
+
+/// `MTG_UPDATE_TOKEN`: a GitHub token for reading a private repository's
+/// releases (testing updates before the releases are public).
+pub fn update_token() -> Option<String> {
+    std::env::var("MTG_UPDATE_TOKEN").ok().filter(|token| !token.trim().is_empty())
+}
+
 /// The settings file as read: each changed value as its TOML text, by key.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Settings {

@@ -166,6 +166,7 @@ impl Workspace {
         };
         let project = self.project.read(cx);
         let cards = files::card_files(&project.root).len();
+        let update = crate::updates::status_item(&project.root, cx);
         let (message, error) = match self.active_card_tab().map(|tab| tab.read(cx)) {
             Some(tab) if tab.is_deleted() => (format!("{} was deleted outside the app", file_name(tab.path())), true),
             Some(tab) if tab.parse_error().is_some() => {
@@ -214,6 +215,7 @@ impl Workspace {
             .children(self.render_print_status(cx))
             .children(self.render_batch_status(cx))
             .children(self.render_sync_status(cx))
+            .children(update)
             .child(self.render_zoom_status(cx))
             .child(
                 button("toggle-right", "✦ Agent", self.right_open)

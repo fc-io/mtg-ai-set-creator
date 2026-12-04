@@ -1,6 +1,6 @@
 //! The Window and Help menus' commands, App ▸ About and GitHub ▸ Sign Out:
 //! macOS's standard Minimize, Zoom and Bring All to Front, links to the
-//! docs, and the app's version.
+//! docs, and what the build is (with a Copy button for bug reports).
 
 use gpui_kit::*;
 
@@ -28,9 +28,17 @@ impl Workspace {
         root.on_action(|_: &MinimizeWindow, window, _| window.minimize_window())
             .on_action(|_: &ZoomWindow, window, _| window.zoom_window())
             .on_action(|_: &ShowAbout, window, cx| {
-                // The version is the workspace's, from Cargo.toml.
-                let detail = format!("Version {}", env!("CARGO_PKG_VERSION"));
-                drop(window.prompt(PromptLevel::Info, crate::APP_NAME, Some(&detail), &["OK"], cx));
+                // What the build is, for bug reports (crate::build_info).
+                let info = crate::build_info::current();
+                let updates = crate::updates::describe(cx);
+                let (detail, line) = (info.detail(&updates), info.line(&updates));
+                let answer = window.prompt(PromptLevel::Info, crate::APP_NAME, Some(&detail), &["OK", "Copy"], cx);
+                cx.spawn(async move |cx| {
+                    if answer.await.ok() == Some(1) {
+                        cx.update(|cx| cx.write_to_clipboard(ClipboardItem::new_string(line)));
+                    }
+                })
+                .detach();
             })
     }
 }
