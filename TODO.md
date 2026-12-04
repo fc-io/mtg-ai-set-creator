@@ -6,6 +6,17 @@ note what's left of it.
 
 ## Now
 
+- The agent renames card files: built (`docs/agent.md`, "Renaming
+  files"). `rename_card` (and `rename_lore`) as review items: the card's
+  art versions and part overrides named after the old file move with it,
+  print runs, boosters, `art` paths, lore links and open tabs follow, up
+  to 500 an answer in one history commit, Undo moves them back. Fredrik
+  to try ("rename all card files to the Swedish names"). Left: the file
+  tree's Rename… of a card still moves only the file (it could use
+  `card::rename`); Markdown links in lore pages to a renamed file aren't
+  rewritten; a print action accepted from the review list after a rename
+  still names the card by its old id; `slug` (new cards' file names) drops
+  å/ä/ö where the rename folds them to a/o.
 - Automatic updates (Velopack) and About's build info: built
   (`docs/auto-updates.md`: status, what's left, rollout; `docs/production-builds.md`, "Automatic updates"; `docs/features.md`,
   "About and updates"). About and `--version` show the version, tag,

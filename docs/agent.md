@@ -32,9 +32,9 @@ theirs where its first answer did.
   ([Chats](#chats)).
 - Text in the panel can be selected and copied, and the composer takes
   pastes ([Copying text](#copying-text)).
-- An answer whose accepted changes created or updated cards has "↶ Undo this reply": the
-  updated cards get their text from before the answer back and created
-  cards go to the set's archive. Each answer that changed files is also a commit in
+- An answer whose accepted changes created, updated or renamed cards has "↶ Undo this reply": the
+  updated cards get their text from before the answer back, created
+  cards go to the set's archive and renamed files get their names back. Each answer that changed files is also a commit in
   the set's history (`docs/development.md`, "History").
 - Chats are saved with the set and survive restarts (see "Chats" below).
 - The agent finishes a whole request in one answer (up to 200 changes,
@@ -99,6 +99,8 @@ actions wait in a review list under the answer (`agent/review.rs`,
   update or new card when the answer changes or creates it too);
 - a lore page (¶, made or rewritten): its title and changed lines, `+ line`
   / `− line`, the first eight ([lore.md](lore.md#the-agent-and-lore)).
+- a rename (⇄): "Rename singe.toml → sveda.toml" and the card's name
+  ([Renaming files](#renaming-files));
 - a print action (▤): what it does in a few lines ("New boosters: Draft
   night 2" with its type and sources, "Size runs for 24" with each run's
   copies and sheets, "Collate: 24 boosters, 360 cards, 43 pages", "⚠ will
@@ -513,7 +515,8 @@ Every LLM backend shares two modules, so they behave the same:
     {"type": "open",        "filename": "serra_angel.toml"},
     {"type": "generate_art", "filename": "serra_angel.toml", "n": 1},
     {"type": "create_lore", "path": "characters/keiga.md", "markdown": "# Keiga…"},
-    {"type": "update_lore", "path": "world.md", "markdown": "<the whole page>"}
+    {"type": "update_lore", "path": "world.md", "markdown": "<the whole page>"},
+    {"type": "rename_card", "filename": "singe.toml", "to": "sveda.toml"}
   ],
    "remaining": 9, "more": "9 more cards from the notes: A Sip of Lampblack, …"}
   ```
@@ -604,6 +607,82 @@ autosave, undo and the watcher behave as for typing) or straight to the
 file. The first card a reply creates, updates or asks art for opens; the
 rest are chips, as lore pages after the first are (a tab for each of a
 dozen new cards would crowd the tabs and slow every change after).
+
+## Renaming files
+
+The agent renames card files, and lore pages (`agent/rename.rs`,
+`card::rename`, `workspace/agent_rename.rs`), so "rename all card files to
+the Swedish names" renames them in the set's folder, and for a set shared
+on GitHub in its repository too, where git sees them as renames:
+
+````
+```actions
+{"actions": [
+  {"type": "rename_card", "filename": "singe.toml", "to": "sveda.toml"},
+  {"type": "rename_lore", "path": "characters/keiga.md", "to": "keiga-tidvatten.md"}
+]}
+```
+````
+
+- **The new name.** `to` alone (`sveda.toml`, `.toml` optional) stays in
+  the card's folder; with a folder (`red/sveda.toml`, `card/` in front
+  optional) it is a path in `card/`, the folder made if needed. It is
+  made a file name: accented letters plain (`å`, `ä` → `a`, `ö` → `o`,
+  `ß` → `ss`), then snake_case (`Häxans kittel` → `haxans_kittel.toml`,
+  `card::rename::file_slug`). Refused, with an error in the chat: a name
+  outside `card/`, hidden, without letters, a file the set has (also one
+  another rename of the same answer frees), or another rename's new name
+  in the answer. A rename to the file's own name changes nothing; a card
+  renamed twice (`a → b`, then `b → c`) is renamed once, `a → c`. A lore
+  page's `to` keeps its folder the same way and must be a free `.md` in
+  `lore/`. The system prompt tells the model to name files with the
+  snake_case of each card's name in the set's language when asked for
+  translated file names.
+- **What moves with a card** (`card::rename::plan`): its art versions
+  named after the old file, every image in `card art/` (any subfolder)
+  whose name matches it and the versions beside the card's own `art`
+  (`singe.png`, `singe-2.png` → `sveda.png`, `sveda-2.png`; folder,
+  number and format kept); not when the card is still named after its
+  old file (`Singe` in `singe.toml` renamed to `brand.toml`), since that
+  art is the name's ([card-format.md](card-format.md#art-versions)). Its
+  part overrides in `template/cards/` named after the old file move when
+  the card's name matches the new one (`frame-Singe.png` →
+  `frame-Sveda.png`); the others match by the name and stay. A file
+  another card uses (by its name or `art`) stays, and so does one whose
+  new name is taken.
+- **What follows**, as for a move in the file tree
+  (`card::moves::fixups`): the print runs' and booster files' card ids,
+  the cards' `art` and `card_image` paths (`printed_art` names version
+  numbers, which stay), the cards' `lore` links to a renamed page, open
+  tabs, the tree's selection and art being drawn for the card. Links
+  inside lore pages' Markdown aren't rewritten.
+- **Order.** The renames are read before the answer's other actions, so
+  those may name a renamed card by its old or its new file name, before
+  or after the rename. The renames are made after the answer's other
+  changes to files (updates, lore pages, print files, written to the old
+  paths), all together, then new cards, art and tabs follow at the new
+  paths (`rename::order`): a card's new name is written before its file
+  follows it. In a big answer they are all in its last batch.
+- **Review.** Each rename is an item; a change to the card accepted while
+  its rename waits (or after it is rejected) goes to the old file, one
+  accepted with or after it to the new one, and an update worked out
+  before the rename keeps the art path the rename gave the card
+  (`card::rename::keep_art`). Accept all makes the renames in its last
+  batch.
+- **Many at once.** Up to 500 renames an answer (`rename::MAX_RENAMES`),
+  apart from the 200 other changes; more are refused with an error. They
+  are made together: one pass over the set's files for the references,
+  one history commit ("Agent: renamed card/singe.toml to
+  card/sveda.toml, renamed …, and 298 more"), one burst for the watcher
+  and the renumbering. 300 renames, each card with its art, took 0.16 to
+  0.3 s in a debug build's test (`workspace/agent_rename_tests.rs`).
+- Each rename's chip reads "⇄ Renamed card/sveda.toml", "from
+  card/singe.toml, with 2 art versions". "↶ Undo this reply" moves every
+  file back, the references following; the chat's file keeps what moved
+  (`moved`).
+
+The file tree's own Rename… of a card still moves only its file and
+follows the print runs.
 
 ## Flags
 

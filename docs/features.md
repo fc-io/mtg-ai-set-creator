@@ -592,7 +592,9 @@ error shows above the last values that did.
   run, `set.toml`, an image), sent with the message
   ([agent.md](agent.md#referencing-files)).
   The agent answers with actions (create, update, open a card, generate
-  art) that the app applies and lists as chips under the reply (new
+  art, rename card files with their art: "rename the card files to the
+  Swedish names", [agent.md](agent.md#renaming-files)) that the app
+  applies and lists as chips under the reply (new
   cards in `card/`, or the subfolder the open card or an `@card/red/`
   points to; [agent.md](agent.md)); a reply
   that changed cards can be undone ([agent.md](agent.md)). By default its
