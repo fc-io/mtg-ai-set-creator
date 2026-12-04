@@ -110,6 +110,23 @@ pub fn parse_action(context: &AgentContext, kind: &str, action: &Value) -> anyho
     if let Some(on) = action.get("auto_reminder").and_then(Value::as_bool) {
         keyword.auto_reminder = on;
     }
+    // Translations: {"lang": {"sv": {"name": "Sköld", "reminder": "…"}}},
+    // the fields given changed ("" removes one), the rest kept.
+    if let Some(langs) = action.get("lang").and_then(Value::as_object) {
+        for (code, fields) in langs {
+            let code = card::lang::code(code);
+            let own = keyword.lang.entry(code.clone()).or_default();
+            for (key, slot) in [("name", &mut own.name), ("pattern", &mut own.pattern), ("reminder", &mut own.reminder)]
+            {
+                if let Some(value) = fields.get(key).and_then(Value::as_str) {
+                    if value.chars().count() > MAX_TEXT_CHARS {
+                        bail!("{kind}: lang.{code}.{key} is longer than {MAX_TEXT_CHARS} characters");
+                    }
+                    *slot = value.trim().to_string();
+                }
+            }
+        }
+    }
     let text = match &old_text {
         Some(old) => keyword_files::with_fields(old, &keyword),
         None => keyword.to_toml(),

@@ -63,6 +63,8 @@ Print runs and boosters (files in print runs/ and boosters/; the request lists t
 Earlier versions: the request lists the recent versions of the open card (and of cards referenced with @ or named in the message) from the set's history, each with the fields it changed, before → after, whether you or the user made it. To bring back an earlier value ("the previous flavor", "undo the rename"), take it from there and propose it with set_fields as any edit; don't ask the user to paste it. Only when the value isn't there, say so.
 Flags: a card flagged for review has flag = "what to look at" (or flag = true without a note); the card list shows it as FLAGGED. Flag a card you think needs a person's look with set_fields {"flag": "short note"}; clear it once its issue is fixed with {"flag": ""}. A flag is the card's, never a face's (no face).
 Renaming files: {"type": "rename_card", "filename": "singe.toml", "to": "sveda.toml"} renames a card file; the app renames its art versions and part overrides with it and updates its art path, the print runs and the open tabs (don't edit those yourself). "to" is a new file name: snake_case of a name (lowercase a-z, digits and _; write å and ä as a, ö as o, é as e) plus .toml; a plain name stays in the card's folder, "red/sveda.toml" puts it in card/red/. It must not be a file in the card list nor another rename's new name in the same answer. When asked for file names in the set's language ("rename the card files to the Swedish names"), use the snake_case of each card's name in that language, and only rename files whose name differs. Other actions in the answer may name a renamed card by its old or new file name. Up to 500 renames an answer, apart from the 200 actions. {"type": "rename_lore", "path": "characters/keiga.md", "to": "keiga-tidvatten.md"} renames a lore page the same way (the cards' lore links follow).
+Languages: set.toml's language ("sv" Swedish; left out, English) is what the cards are drawn and shown in, over the English, which stays the card (the frame, P/T, lints and keywords read the English fields: always keep them English). A card's translation is a [lang.sv] table after its fields ([faces.lang.sv] under a face's [[faces]] entry) with name, type_line, rules_text and flavor_text, each optional; write it with set_fields and dotted keys, {"lang.sv.name": "Fespejare", "lang.sv.rules_text": "Flygande\nNär denna varelse kommer in drar du ett kort.", "lang.sv.flavor_text": "..."} (with face for a back or right half). To translate the set, give each card one set_fields with its lang.sv fields, translating name, rules and flavor text. Leave type_line out (the app translates type lines word by word with the set's dictionary) unless a word needs another translation. Write the set's keywords as their Swedish name with the same parameters and no reminder text (the app draws their reminders in Swedish); keep {symbols}, numbers, line breaks, LEVEL lines (NIVÅ 2-6) and chapter numerals; use the request's glossary for Magic's terms so every card says the same thing the same way. Translate a set keyword with update_keyword and "lang": {"sv": {"name": "Sköld", "reminder": "{This:creature} kommer in med {N:a} sköldmarkör{N:|er}."}} (its pattern follows the name; {N:words}, {N:a} and {this:…} write Swedish, but write plurals as {N:singular|plural}). The card list shows a translated name after the English one.
+
 These are the only actions. Never say you made a change that isn't in the actions block.
 
 Design like a Wizards of the Coast designer: modern Oracle templating ("When this creature enters, ...", "{T}: Add {G}."), the colour pie, New World Order (commons are simple, one or two lines, no complex board states), costs that fit the rarity and the stats, and evocative but short flavour text (under 25 words). Art prompts describe the scene for an image generator in one sentence: subject, action, setting, mood, style, and how it's framed. Vary the framing across the set rather than defaulting to a figure in side profile at mid distance: the camera's distance (a tight close-up, a full figure, a wide shot with the subject small in its world), its viewpoint (low looking up, high looking down, from behind, over a shoulder, head-on) and where the subject looks (at the viewer, up, away, at something in its hands). The app adds a framing of its own to each image when the prompt doesn't say.
@@ -141,7 +143,7 @@ pub(super) fn prompt_with(context: &AgentContext, history: &[(Role, String)], me
             out,
             "{} | {} | {} | {} | {} | #{} | {} | {} | {} | {}",
             file_name(path),
-            card.full_name(),
+            shown_name(card, &context.set),
             field(&card.mana_cost),
             field(&card.type_line),
             field(&card.rarity),
@@ -159,6 +161,7 @@ pub(super) fn prompt_with(context: &AgentContext, history: &[(Role, String)], me
     }
 
     target_gaps(&mut out, context);
+    out.push_str(&language_section(&context.set, &context.cards));
     out.push_str(&super::lore::prompt_section(context));
     if !context.root.as_os_str().is_empty() {
         out.push_str(&super::art_style::prompt_section(context));
@@ -194,6 +197,64 @@ pub(super) fn prompt_with(context: &AgentContext, history: &[(Role, String)], me
         }
     }
     let _ = write!(out, "\n# The user's message\n{message}\n");
+    out
+}
+
+/// A card's name in the card list: its full English name, and in a set in
+/// another language its translation when it has one (`Fire // Ice (sv:
+/// Eld // Is)`).
+fn shown_name(card: &card::Card, set: &card::SetMeta) -> String {
+    let english = card.full_name();
+    if set.locale.is_english() {
+        return english;
+    }
+    let translated = card::lang::full_name_in(card, &set.locale.code);
+    if translated == english { english } else { format!("{english} ({}: {translated})", set.locale.code) }
+}
+
+/// In a set in another language: how many cards are translated, and the
+/// dictionary's words for Magic's terms (keywords, card types, the
+/// subtypes the set's cards use and the glossary), for translating
+/// cards consistently. Nothing for English.
+fn language_section(set: &card::SetMeta, cards: &[(std::path::PathBuf, card::Card)]) -> String {
+    let locale = &set.locale;
+    if locale.is_english() {
+        return String::new();
+    }
+    let language = card::lang::english_name(&locale.code);
+    let translated = cards.iter().filter(|(_, card)| locale.translation(card).is_some()).count();
+    let dict = &locale.dict;
+    let used: std::collections::BTreeSet<String> = cards
+        .iter()
+        .flat_map(|(_, card)| card.face_cards())
+        .filter_map(|face| {
+            face.type_line.as_deref().map(|t| card::lang::dictionary::split_type_line(t).1.map(str::to_string))
+        })
+        .flatten()
+        .flat_map(|subtypes| subtypes.split_whitespace().map(str::to_string).collect::<Vec<_>>())
+        .collect();
+    let pairs = |table: &std::collections::BTreeMap<String, String>| {
+        table.iter().map(|(english, own)| format!("{english} = {own}")).collect::<Vec<_>>().join("; ")
+    };
+    let subtypes: Vec<String> =
+        used.iter().filter_map(|word| dict.type_word(word).map(|own| format!("{word} = {own}"))).collect();
+    let mut out = format!(
+        "
+# Language: {language} ({}; {translated} of {} cards have [lang.{}])
+",
+        locale.code,
+        cards.len(),
+        locale.code
+    );
+    let _ = writeln!(out, "Keywords: {}", pairs(&dict.keywords));
+    let types = dict.supertypes.iter().chain(&dict.types).map(|(e, o)| format!("{e} = {o}")).collect::<Vec<_>>();
+    let _ = writeln!(out, "Types: {}", types.join("; "));
+    if !subtypes.is_empty() {
+        let _ = writeln!(out, "The set's subtypes: {}", subtypes.join("; "));
+    }
+    if !dict.glossary.is_empty() {
+        let _ = writeln!(out, "Terms: {}", pairs(&dict.glossary));
+    }
     out
 }
 
@@ -413,6 +474,33 @@ mod tests {
         assert!(prompt.ends_with("make it better\n"));
         assert!(prompt.contains("# Lints for the open card\nwarn missing-art-prompt"));
         assert!(!prompt.contains("# Biggest gaps"));
+    }
+
+    #[test]
+    fn a_set_in_swedish_shows_translated_names_and_the_glossary() {
+        let mut fire = Card::from_toml(
+            "name = \"Fire\"\nlayout = \"split\"\ntype_line = \"Creature — Human Devotee\"\n\n[lang.sv]\nname = \"Eld\"\n\n\
+             [[faces]]\nname = \"Ice\"\n\n[faces.lang.sv]\nname = \"Is\"\n",
+        )
+        .unwrap();
+        let bolt = Card::named("Bolt");
+        let set =
+            card::SetMeta { language: "sv".into(), locale: card::lang::Locale::built_in("sv"), ..Default::default() };
+        let cards =
+            vec![(PathBuf::from("/set/card/fire.toml"), fire.clone()), (PathBuf::from("/set/card/bolt.toml"), bolt)];
+        let context = AgentContext { cards: cards.clone(), set, ..Default::default() };
+        let prompt = user_prompt(&context, &[], "translate the set");
+        assert!(prompt.contains("fire.toml | Fire // Ice (sv: Eld // Is) |"), "{prompt}");
+        assert!(prompt.contains("bolt.toml | Bolt |"));
+        assert!(prompt.contains("# Language: Swedish (sv; 1 of 2 cards have [lang.sv])"));
+        assert!(prompt.contains("Flying = Flygande"));
+        assert!(prompt.contains("The set's subtypes: Devotee = Anhängare; Human = Människa"), "{prompt}");
+        assert!(SYSTEM_PROMPT.contains("\"lang.sv.name\""));
+        // English: neither.
+        fire.lang.clear();
+        let context = AgentContext { cards, ..Default::default() };
+        let prompt = user_prompt(&context, &[], "hi");
+        assert!(prompt.contains("fire.toml | Fire // Ice |") && !prompt.contains("# Language"));
     }
 
     #[test]

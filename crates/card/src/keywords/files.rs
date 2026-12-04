@@ -264,6 +264,18 @@ pub fn with_fields(text: &str, keyword: &Keyword) -> String {
             doc[key] = toml_edit::Item::Value(new);
         }
     }
+    // Each language's name, pattern and reminder (`[lang.sv]`), in place.
+    for (code, own) in &keyword.lang {
+        for (key, value) in [("name", &own.name), ("pattern", &own.pattern), ("reminder", &own.reminder)] {
+            let path = format!("lang.{code}.{key}");
+            let current = doc.get("lang").and_then(|l| l.get(code)).and_then(|t| t.get(key)).and_then(|v| v.as_str());
+            if value.trim().is_empty() {
+                crate::face_edit::remove_path(doc.as_table_mut(), &path);
+            } else if current != Some(value.trim()) {
+                let _ = crate::face_edit::set_path(doc.as_table_mut(), &path, value.trim());
+            }
+        }
+    }
     for key in DROPPED {
         doc.remove(key);
     }
@@ -293,6 +305,14 @@ pub fn summary(root: &Path) -> String {
             }
             if !keyword.rules.trim().is_empty() {
                 line.push_str(&format!("; rules: {}", keyword.rules.split_whitespace().collect::<Vec<_>>().join(" ")));
+            }
+            for (code, own) in &keyword.lang {
+                if let Some(local) = keyword.localized(code) {
+                    line.push_str(&format!("; in {code}: written \"{}\"", local.written()));
+                    if !own.reminder.trim().is_empty() {
+                        line.push_str(&format!(", reminder \"{}\"", own.reminder.trim()));
+                    }
+                }
             }
             line
         })

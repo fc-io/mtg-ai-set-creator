@@ -496,6 +496,12 @@ fn parse_action(
                 current.parse().with_context(|| format!("{filename} doesn't parse now, so it can't be edited"))?;
             let table = card::face_edit::table_mut(&mut doc, face)?;
             for (key, value) in fields {
+                // A dotted key is a field in a table: `lang.sv.name` in the
+                // face's `[lang.sv]` (`[faces.lang.sv]`), made if missing.
+                if key.contains('.') {
+                    set_dotted(table, key, value).with_context(|| format!("set_fields {filename}: {key}"))?;
+                    continue;
+                }
                 // A list of strings (`lore`, `archetype`) is a TOML array.
                 if let Value::Array(items) = value
                     && items.iter().all(Value::is_string)
@@ -561,6 +567,21 @@ fn parse_action(
         "" => bail!("The agent asked for an action without a type"),
         other => bail!("The agent asked for an action the app doesn't have: {other}"),
     }
+}
+
+/// Sets the dotted `key` (`lang.sv.rules_text`) of a face's `table` to a
+/// set_fields value: a string (`""` or null takes it out, and a table it
+/// leaves empty), a boolean or a number.
+fn set_dotted(table: &mut toml_edit::Table, key: &str, value: &Value) -> anyhow::Result<()> {
+    match value {
+        Value::Null => drop(card::face_edit::remove_path(table, key)),
+        Value::String(text) if text.is_empty() => drop(card::face_edit::remove_path(table, key)),
+        Value::String(text) => card::face_edit::set_path(table, key, text.as_str())?,
+        Value::Bool(on) => card::face_edit::set_path(table, key, *on)?,
+        Value::Number(n) if n.is_i64() => card::face_edit::set_path(table, key, n.as_i64().unwrap_or_default())?,
+        other => card::face_edit::set_path(table, key, other.to_string())?,
+    }
+    Ok(())
 }
 
 /// A generate_art's `n`: 1 (the default) to [`MAX_ART_PER_CARD`].
@@ -702,7 +723,12 @@ pub fn field_changes(old: &str, new: &str) -> Vec<String> {
     changes
 }
 
-/// [`field_changes`] of one table (`faces` aside), each line after `prefix`.
+fn as_table(value: Option<&toml::Value>) -> Option<&toml::Table> {
+    value.and_then(toml::Value::as_table)
+}
+
+/// [`field_changes`] of one table (`faces` aside), each line after `prefix`;
+/// a table within it field by field (`lang.sv.name`).
 fn table_changes(old: &toml::Table, new: &toml::Table, prefix: &str) -> Vec<String> {
     let show = |value: Option<&toml::Value>| match value {
         None => "—".to_string(),
@@ -711,9 +737,17 @@ fn table_changes(old: &toml::Table, new: &toml::Table, prefix: &str) -> Vec<Stri
     };
     let mut keys: Vec<&String> = new.keys().collect();
     keys.extend(old.keys().filter(|key| !new.contains_key(*key)));
+    let empty = toml::Table::new();
     keys.into_iter()
         .filter(|key| *key != "faces" && old.get(*key) != new.get(*key))
-        .map(|key| format!("{prefix}{key}: {} → {}", show(old.get(key)), show(new.get(key))))
+        .flat_map(|key| match (as_table(old.get(key)), as_table(new.get(key))) {
+            // A table's fields one by one: `lang.sv.name: — → Fespejare`.
+            (Some(_), _) | (_, Some(_)) => {
+                let (old, new) = (as_table(old.get(key)).unwrap_or(&empty), as_table(new.get(key)).unwrap_or(&empty));
+                table_changes(old, new, &format!("{prefix}{key}."))
+            }
+            _ => vec![format!("{prefix}{key}: {} → {}", show(old.get(key)), show(new.get(key)))],
+        })
         .collect()
 }
 

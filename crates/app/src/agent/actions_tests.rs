@@ -570,3 +570,47 @@ fn an_unknown_action_is_named_in_an_error() {
     assert_eq!(reply.errors, ["The agent asked for an action the app doesn't have: create_spoiler"]);
     assert!(matches!(reply.actions.as_slice(), [AgentAction::Open(_)]), "{reply:?}");
 }
+
+#[test]
+fn set_fields_writes_translations_in_lang_tables() {
+    let (_dir, context) = delver();
+    let answer = r#"```actions
+{"actions": [{"type": "set_fields", "filename": "delver_of_secrets", "fields": {"lang.sv.name": "Hemlighetsdykare", "lang.sv.rules_text": "Underhåll.\nDra."}},
+             {"type": "set_fields", "filename": "delver_of_secrets", "face": 2, "fields": {"lang.sv.name": "Insektsavart", "lang.sv.flavor_text": "Bzz."}}]}
+```"#;
+    let reply = parse_reply(&context, answer);
+    assert!(reply.errors.is_empty(), "{:?}", reply.errors);
+    let text = only_update(&reply);
+    // The front's comment and order stay; [lang.sv] goes before the faces.
+    assert_eq!(
+        text,
+        "name = \"Delver of Secrets\" # the front\nlayout = \"transform\"\nrules_text = \"Upkeep.\"\n\n[lang.sv]\n\
+         name = \"Hemlighetsdykare\"\nrules_text = \"\"\"\nUnderhåll.\nDra.\"\"\"\n\n[[faces]]\nname = \"Insectile Aberration\"\n\
+         rules_text = \"Flying\"\npower = \"3\"\n\n[faces.lang.sv]\nname = \"Insektsavart\"\nflavor_text = \"Bzz.\"\n"
+    );
+    let card = Card::from_toml(text).unwrap();
+    assert_eq!(card.lang["sv"].rules_text.as_deref(), Some("Underhåll.\nDra."));
+    assert_eq!(card.faces[0].lang["sv"].name.as_deref(), Some("Insektsavart"));
+    assert_eq!(
+        field_changes(DELVER, text),
+        [
+            "lang.sv.name: — → Hemlighetsdykare",
+            "lang.sv.rules_text: — → Underhåll. / Dra.",
+            "Insectile Aberration: lang.sv.name: — → Insektsavart",
+            "Insectile Aberration: lang.sv.flavor_text: — → Bzz.",
+        ]
+    );
+    // "" takes a field out, and the table with its last one.
+    std::fs::write(context.root.join("card/delver_of_secrets.toml"), text).unwrap();
+    let answer = r#"```actions
+{"actions": [{"type": "set_fields", "filename": "delver_of_secrets", "face": "back", "fields": {"lang.sv.name": "", "lang.sv.flavor_text": null}}]}
+```"#;
+    let reply = parse_reply(&context, answer);
+    assert!(!only_update(&reply).contains("[faces.lang.sv]"), "{reply:?}");
+    assert!(only_update(&reply).contains("[lang.sv]"));
+    // A dotted key through a field that isn't a table is an error.
+    let answer = r#"```actions
+{"actions": [{"type": "set_fields", "filename": "delver_of_secrets", "fields": {"name.sv": "x"}}]}
+```"#;
+    assert_eq!(parse_reply(&context, answer).errors.len(), 1);
+}
