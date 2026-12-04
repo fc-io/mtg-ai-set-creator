@@ -31,9 +31,16 @@ pub struct SetMeta {
     /// 2026 …`); none if empty.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub copyright: String,
-    /// The language code in every card's collector line (`EN` if empty).
+    /// The set's language, a code (`sv`; English when empty or `EN`):
+    /// what its cards are drawn and shown in (their `[lang.sv]` text over
+    /// the English, [`crate::lang`]), and the code on every card's
+    /// collector line (`EN`, or the dictionary's, `SV`).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub language: String,
+    /// The language with its dictionary ([`crate::lang::Locale`]):
+    /// [`load_set`] reads it for `language`. Not in set.toml.
+    #[serde(skip)]
+    pub locale: crate::lang::Locale,
     /// What the set aims for, from `goals.toml` ([`crate::goals`]; [`load_set`]
     /// reads it), or an older `set.toml`'s `[targets]`; see [`crate::targets`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -57,6 +64,12 @@ impl SetMeta {
 
     pub fn to_toml(&self) -> String {
         toml::to_string_pretty(self).expect("set metadata always serialises")
+    }
+
+    /// The set drawn in English: `language` and its locale cleared (the
+    /// card tab's EN preview of a set in another language).
+    pub fn in_english(&self) -> SetMeta {
+        SetMeta { language: String::new(), locale: crate::lang::Locale::english(), ..self.clone() }
     }
 }
 
@@ -82,6 +95,7 @@ pub fn load_set(root: &Path) -> anyhow::Result<SetMeta> {
     if let Ok(Some(goals)) = crate::goals::load(root) {
         set.targets = Some(goals);
     }
+    set.locale = crate::lang::Locale::load(root, &set.language);
     Ok(set)
 }
 

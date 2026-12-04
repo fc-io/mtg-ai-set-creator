@@ -48,9 +48,29 @@ pub struct Keyword {
     /// out, the Preview makes its own from the pattern.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub example: String,
+    /// The keyword in other languages, by language code: `[lang.sv]` with
+    /// its `name`, `pattern` and `reminder` there ([`KeywordTranslation`],
+    /// `docs/languages.md`).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub lang: std::collections::BTreeMap<String, KeywordTranslation>,
     /// Fields this version doesn't know (an import's `[mse]` table); an
     /// older file's `example_card` is dropped on reading
     /// ([`files::DROPPED`]).
+    #[serde(flatten)]
+    pub extra: toml::Table,
+}
+
+/// A keyword in another language: `[lang.sv]` in its file. Left out, a
+/// field is the English one's (a pattern from `name`: the English
+/// pattern with its words before the parameters replaced).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct KeywordTranslation {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub pattern: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub reminder: String,
     #[serde(flatten)]
     pub extra: toml::Table,
 }
@@ -159,8 +179,39 @@ impl Keyword {
     /// The reminder text for an ability matched with `values`, in
     /// parentheses, filled in for `subject` ([`template`]).
     pub fn reminder_for(&self, values: &[(String, String)], subject: Subject) -> String {
-        let text = template::fill(&self.reminder, values, subject);
+        self.reminder_in(values, subject, None)
+    }
+
+    /// [`Keyword::reminder_for`] with another language's `words` for
+    /// numbers and `{this:…}` ([`template::fill_in`]).
+    pub fn reminder_in(
+        &self,
+        values: &[(String, String)],
+        subject: Subject,
+        words: Option<&crate::lang::dictionary::ReminderWords>,
+    ) -> String {
+        let text = template::fill_in(&self.reminder, values, subject, words);
         if text.starts_with('(') { text } else { format!("({text})") }
+    }
+
+    /// The keyword in language `code` (its `[lang.<code>]`), if it has
+    /// one: its name, pattern and reminder there, each left out the
+    /// English one's (a pattern from the name: `Shield {N}` with the name
+    /// "Sköld" is `Sköld {N}`).
+    pub fn localized(&self, code: &str) -> Option<Keyword> {
+        let own = self.lang.iter().find(|(key, _)| key.eq_ignore_ascii_case(code)).map(|(_, own)| own)?;
+        let name = if own.name.trim().is_empty() { self.name.clone() } else { own.name.trim().to_string() };
+        let pattern = if !own.pattern.trim().is_empty() {
+            own.pattern.trim().to_string()
+        } else if own.name.trim().is_empty() || self.pattern.trim().is_empty() {
+            self.pattern.clone()
+        } else {
+            let written = self.written();
+            let head = self.head();
+            format!("{name}{}", &written[head.len().min(written.len())..])
+        };
+        let reminder = if own.reminder.trim().is_empty() { self.reminder.clone() } else { own.reminder.clone() };
+        Some(Keyword { name, pattern, reminder, lang: Default::default(), ..self.clone() })
     }
 }
 
@@ -255,7 +306,7 @@ fn candidates(kind: Param, text: &str) -> Vec<usize> {
 /// A line's abilities when it is a keyword line (`Flying, Pack 2`): its
 /// parts between commas, each with no sentence in it (no `.` or `:`);
 /// `None` for a line of other text. Text in parentheses is left out.
-fn keyword_abilities(line: &str) -> Option<Vec<&str>> {
+pub(crate) fn keyword_abilities(line: &str) -> Option<Vec<&str>> {
     let bare = line.split('(').next().unwrap_or("").trim();
     if bare.is_empty() {
         return None;
@@ -275,65 +326,71 @@ pub fn with_reminders<'a>(card: &'a Card, keywords: &[Keyword]) -> std::borrow::
     if card.auto_reminder == Some(false) || keywords.iter().all(|k| !k.auto_reminder || k.reminder.trim().is_empty()) {
         return std::borrow::Cow::Borrowed(card);
     }
-    let expand = |rules: &Option<String>, subject: Subject| -> Option<String> {
-        let text = rules.as_deref()?;
-        let mut changed = false;
-        let lines: Vec<String> = text
-            .split('\n')
-            .map(|line| {
-                let Some(parts) = keyword_abilities(line) else { return line.to_string() };
-                let found: Vec<_> = parts
-                    .iter()
-                    .map(|part| {
-                        keywords
-                            .iter()
-                            .filter(|k| k.auto_reminder && !k.reminder.trim().is_empty())
-                            .find_map(|k| Some((k, k.matches(part)?)))
-                    })
-                    .collect();
-                let written = line.find('(').map(|open| loose(&crate::rules_markup::plain(&line[open..])));
-                // Every ability a set keyword: the parentheses are the
-                // card's own reminder text for them.
-                if written.is_some() && found.iter().all(Option::is_some) {
-                    return line.to_string();
-                }
-                let mut out = line.trim_end().to_string();
-                for (keyword, values) in found.into_iter().flatten() {
-                    let reminder = keyword.reminder_for(&values, subject);
-                    let inner = loose(reminder.trim_start_matches('(').trim_end_matches(')'));
-                    if written.as_ref().is_some_and(|written| written.contains(&inner)) {
-                        continue;
-                    }
-                    out.push(' ');
-                    out.push_str(&reminder);
-                    changed = true;
-                }
-                out
-            })
-            .collect();
-        changed.then(|| lines.join("\n"))
-    };
     let mut out = card.clone();
     let mut changed = false;
-    if let Some(text) =
-        expand(&card.rules_text, Subject { name: &card.name, type_line: card.type_line.as_deref().unwrap_or("") })
-    {
+    let front = Subject { name: &card.name, type_line: card.type_line.as_deref().unwrap_or("") };
+    if let Some(text) = card.rules_text.as_deref().and_then(|text| expand_reminders(text, keywords, front, None)) {
         out.rules_text = Some(text);
         changed = true;
     }
     for face in &mut out.faces {
-        if let Some(text) = expand(
-            &face.rules_text,
-            Subject {
-                name: &face.name,
-                type_line: face.type_line.as_deref().unwrap_or(card.type_line.as_deref().unwrap_or("")),
-            },
-        ) {
+        let subject = Subject {
+            name: &face.name,
+            type_line: face.type_line.as_deref().unwrap_or(card.type_line.as_deref().unwrap_or("")),
+        };
+        if let Some(text) = face.rules_text.as_deref().and_then(|text| expand_reminders(text, keywords, subject, None))
+        {
             face.rules_text = Some(text);
             changed = true;
         }
     }
     if changed { std::borrow::Cow::Owned(out) } else { std::borrow::Cow::Borrowed(card) }
+}
+
+/// `text` (rules text) with the reminder text of `keywords` after them,
+/// by the rules of [`with_reminders`], filled in for `subject` (in another
+/// language's `words`, [`template::fill_in`]); `None` when nothing changes.
+pub(crate) fn expand_reminders(
+    text: &str,
+    keywords: &[Keyword],
+    subject: Subject,
+    words: Option<&crate::lang::dictionary::ReminderWords>,
+) -> Option<String> {
+    let mut changed = false;
+    let lines: Vec<String> = text
+        .split('\n')
+        .map(|line| {
+            let Some(parts) = keyword_abilities(line) else { return line.to_string() };
+            let found: Vec<_> = parts
+                .iter()
+                .map(|part| {
+                    keywords
+                        .iter()
+                        .filter(|k| k.auto_reminder && !k.reminder.trim().is_empty())
+                        .find_map(|k| Some((k, k.matches(part)?)))
+                })
+                .collect();
+            let written = line.find('(').map(|open| loose(&crate::rules_markup::plain(&line[open..])));
+            // Every ability a set keyword: the parentheses are the
+            // card's own reminder text for them.
+            if written.is_some() && found.iter().all(Option::is_some) {
+                return line.to_string();
+            }
+            let mut out = line.trim_end().to_string();
+            for (keyword, values) in found.into_iter().flatten() {
+                let reminder = keyword.reminder_in(&values, subject, words);
+                let inner = loose(reminder.trim_start_matches('(').trim_end_matches(')'));
+                if written.as_ref().is_some_and(|written| written.contains(&inner)) {
+                    continue;
+                }
+                out.push(' ');
+                out.push_str(&reminder);
+                changed = true;
+            }
+            out
+        })
+        .collect();
+    changed.then(|| lines.join("\n"))
 }
 
 /// `text` in lower case with runs of spaces as one, to find a reminder

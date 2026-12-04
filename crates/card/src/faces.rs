@@ -54,6 +54,10 @@ pub struct Face {
     /// (`[faces.parts]` under its `[[faces]]`).
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub parts: std::collections::BTreeMap<String, u32>,
+    /// The face's text in other languages (`[faces.lang.sv]` under its
+    /// `[[faces]]`), as the card's `[lang.sv]` ([`crate::lang`]).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub lang: std::collections::BTreeMap<String, crate::lang::Translation>,
     /// Fields this version doesn't know, kept as they were.
     #[serde(flatten)]
     pub extra: toml::Table,
@@ -318,6 +322,7 @@ impl Card {
             loyalty: face.loyalty.clone(),
             defense: face.defense.clone(),
             parts: face.parts.clone(),
+            lang: face.lang.clone(),
             faces: Vec::new(),
             meld_with: None,
             melds_into: None,

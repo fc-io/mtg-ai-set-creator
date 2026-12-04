@@ -121,6 +121,12 @@ pub struct Card {
     /// version (`card_parts`, `docs/templates.md`).
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub parts: std::collections::BTreeMap<String, u32>,
+    /// The card's text in other languages, by language code: `[lang.sv]`
+    /// with `name`, `type_line`, `rules_text` and `flavor_text`, each
+    /// optional ([`crate::lang`], `docs/languages.md`). The English fields
+    /// stay the card; these are only drawn and shown.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub lang: std::collections::BTreeMap<String, crate::lang::Translation>,
     /// The faces after the first (`[[faces]]`): a double-faced card's back,
     /// a split card's right half, an adventure (`faces.rs`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

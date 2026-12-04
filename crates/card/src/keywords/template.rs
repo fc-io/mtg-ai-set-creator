@@ -24,8 +24,15 @@
 //! braces (`{T}`, `{2}`) is a symbol and stays. A parameter's value after
 //! the word "a" turns it into "an" before a vowel ("an Elf"), as MSE does.
 //! `CARDNAME` and `~` are the card's name.
+//!
+//! In another language ([`fill_in`] with the dictionary's
+//! [`ReminderWords`]), numbers and ordinals in words are that language's,
+//! `{this:…}` writes its words for the English phrase, a cost's parts are
+//! joined with its `and`, and no "a" becomes "an" (`{text:a}` is the
+//! value alone: the reminder writes its own article).
 
 use super::Param;
+use crate::lang::dictionary::ReminderWords;
 
 /// The card a reminder is filled in for.
 #[derive(Clone, Copy, Debug, Default)]
@@ -37,6 +44,11 @@ pub struct Subject<'a> {
 /// `reminder` with `values` (the parameters' values by placeholder name)
 /// filled in for `subject`, without parentheses.
 pub fn fill(reminder: &str, values: &[(String, String)], subject: Subject) -> String {
+    fill_in(reminder, values, subject, None)
+}
+
+/// [`fill`] in the language of `words` (English when `None`).
+pub fn fill_in(reminder: &str, values: &[(String, String)], subject: Subject, words: Option<&ReminderWords>) -> String {
     let mut out = String::new();
     let mut rest = reminder.trim();
     while let Some(open) = rest.find('{') {
@@ -47,17 +59,21 @@ pub fn fill(reminder: &str, values: &[(String, String)], subject: Subject) -> St
         match values.iter().find(|(key, _)| key == name) {
             Some((_, value)) => {
                 let kind = Param::of(name);
-                let text = form_of(kind, value, form);
-                if kind != Param::Number && value.trim().parse::<u64>().is_err() {
+                let text = form_of(kind, value, form, words);
+                if words.is_none() && kind != Param::Number && value.trim().parse::<u64>().is_err() {
                     fix_article(&mut out, &text);
                 }
                 out.push_str(&text);
             }
-            None if name == "this" || name == "This" => out.push_str(&this_or_that(
-                subject.type_line,
-                if form.is_empty() { "type" } else { form },
-                name == "This",
-            )),
+            None if name == "this" || name == "This" => {
+                let upper = name == "This";
+                let english = this_or_that(subject.type_line, if form.is_empty() { "type" } else { form }, false);
+                let text = match words.and_then(|words| words.this_phrase(&english)) {
+                    Some(own) => own.to_string(),
+                    None => english,
+                };
+                out.push_str(&if upper { capitalise(&text) } else { text });
+            }
             // Not a parameter: a mana symbol, kept.
             None => out.push_str(&rest[open..=open + close]),
         }
@@ -73,18 +89,20 @@ pub fn fill(reminder: &str, values: &[(String, String)], subject: Subject) -> St
 }
 
 /// A parameter's `value` written in `form`.
-fn form_of(kind: Param, value: &str, form: &str) -> String {
+fn form_of(kind: Param, value: &str, form: &str, words: Option<&ReminderWords>) -> String {
     let number = value.trim().parse::<u64>().ok();
     let one = number == Some(1);
     if let Some((singular, plural)) = form.split_once('|') {
         return if one { singular } else { plural }.to_string();
     }
     if let Some(prefix) = form.strip_prefix('+') {
-        return cost_with(value, prefix);
+        let and = words.map(|w| w.and.trim()).filter(|and| !and.is_empty()).unwrap_or("and");
+        return cost_with(value, prefix, and);
     }
     match form {
         "s" => if one { "" } else { "s" }.into(),
         "lower" => value.to_lowercase(),
+        "a" | "A" if number.is_none() && kind != Param::Number && words.is_some() => value.to_string(),
         "a" | "A" if number.is_none() && kind != Param::Number => {
             let article = article_for(value);
             let article = if form == "A" { capitalise(article) } else { article.to_string() };
@@ -92,10 +110,12 @@ fn form_of(kind: Param, value: &str, form: &str) -> String {
         }
         "words" | "Words" | "a" | "A" | "multiple" | "ordinal" | "Ordinal" => {
             let Some(n) = number else { return value.to_string() };
-            let text = match form {
-                "a" | "A" if n == 1 => "a".to_string(),
-                "multiple" if n == 1 => String::new(),
-                "ordinal" | "Ordinal" => ordinal(n),
+            let text = match (form, words) {
+                ("multiple", _) if n == 1 => String::new(),
+                ("ordinal" | "Ordinal", Some(words)) => words.ordinal(n).map_or_else(|| n.to_string(), str::to_string),
+                (_, Some(words)) => words.number(n).map_or_else(|| n.to_string(), str::to_string),
+                ("a" | "A", None) if n == 1 => "a".to_string(),
+                ("ordinal" | "Ordinal", None) => ordinal(n),
                 _ => english_number(n),
             };
             if form.starts_with(char::is_uppercase) { capitalise(&text) } else { text }
@@ -107,7 +127,7 @@ fn form_of(kind: Param, value: &str, form: &str) -> String {
 /// MSE's `for_mana_costs`: a mana cost after `prefix` ("pay {2}{G}"); a
 /// cost in words with its first letter in lower case, its parts joined
 /// with "and" ("discard a card and pay 2 life").
-fn cost_with(value: &str, prefix: &str) -> String {
+fn cost_with(value: &str, prefix: &str, and: &str) -> String {
     let value = value.trim();
     if is_mana_cost(value) {
         return format!("{prefix}{value}");
@@ -116,7 +136,7 @@ fn cost_with(value: &str, prefix: &str) -> String {
     match parts.as_slice() {
         [] => String::new(),
         [one] => one.clone(),
-        [init @ .., last] => format!("{} and {last}", init.join(", ")),
+        [init @ .., last] => format!("{} {and} {last}", init.join(", ")),
     }
 }
 

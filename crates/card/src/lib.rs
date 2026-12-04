@@ -38,6 +38,7 @@ pub mod goals;
 pub mod history;
 pub mod image_file;
 pub mod keywords;
+pub mod lang;
 pub mod leveler;
 pub mod lint;
 pub mod lore;
