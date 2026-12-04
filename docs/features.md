@@ -429,9 +429,10 @@ settings on `goals.toml` (below).
   (under `set.toml`, after Cards overview) or View ▸ Creature Overview and
   View ▸ Mana Cost Overview. Each puts the set's cards beside the real
   cards of the set its goals are based on, for example "Compared with
-  Zendikar (ZEN), scaled to 60 cards". The goal's counts are scaled to
-  the goals' size, so at 60 cards each of Zendikar's 229 counts as 60/229
-  of a card. Shares are each side's own. With the default goals you're
+  Zendikar (ZEN), 229 cards". The goal's counts are its real ones, not
+  scaled to the goals' size: the aim is a set that looks like Zendikar,
+  and real counts are easier to reason about. Shares (percentages) are
+  each side's own, the size-free view. With the default goals you're
   compared with a typical set: the seven real sets' cards, averaged
   ([set-format.md](set-format.md#goals-based-on-another-set)). A set
   without goals says so and offers Edit Goals.
@@ -443,9 +444,18 @@ settings on `goals.toml` (below).
 - **Creature overview**: how many creatures, their share of the cards
   shown, average power/toughness and P+T. Below that: bars of power and
   of toughness (0 to 6, 7+, and `*` for a variable stat), the P/T grid
-  (power down, toughness across, your count over the goal's), and a table
+  (power down, toughness across, your count over the goal's), a P/T bar
+  chart, and a table
   by mana value with each one's creatures, average power, toughness and
   P+T, plus bars of P+T at each mana value (the "vanilla test").
+- **The P/T chart** has a bar pair per P/T combination ("2/2", "3/1"),
+  with any power or toughness of 6 or more folded into 6+ (7/7 and 6/8
+  are both 6+/6+). It has bars only for the combinations among the goal
+  set's creatures (after the filter), none filled in between, sorted by
+  power, then toughness, with `*` ones last. The exception: a combination
+  only your cards have still gets a bar, with a goal of 0, so your
+  creatures don't vanish; it shows as over. The bars wrap onto more lines
+  when there are many.
 - **Mana cost overview**, for nonland cards: the mana value curve and
   average; coloured pip intensity (the most pips of one colour: none,
   single `2W`, double `1WW`, triple or more); generic against coloured

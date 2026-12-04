@@ -377,7 +377,7 @@ made when one of them (or the tree's Issues count) first asks for it:
 - **Creature and Mana cost overviews** (`compare_view/`, `⌥⌘C` and
   `⌥⌘M`; tabs `.mtg/creatures` and `.mtg/mana-costs`): one `CompareView`
   per kind, drawing `card::compare` (the set's filtered cards beside the
-  goal preset's `card::reference` cards, scaled to the goals' size).
+  goal preset's `card::reference` cards at their real counts).
   `charts.rs` has the paired bars and share rows, `creatures.rs` and
   `mana.rs` the pages. The filter row is `cards_view::filter_row::render`
   on the shared `FilterState`.

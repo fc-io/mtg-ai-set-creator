@@ -167,7 +167,8 @@ number). The Creature and Mana cost overviews compare against these
 default has no cards of its own, so it compares with a **typical set**:
 the seven real sets' cards together, each set weighted as one seventh, so
 they add up to an average set of about 272 cards. Like any goal set, it
-is scaled to the goals' size.
+shows its real counts (here the seven sets' average), not counts scaled
+to the goals' size.
 
 A card with two or more colours is multicolour, hybrid included (Ravnica's
 64 are 52 gold and 12 hybrid). Colourless means no colour and not a land,
