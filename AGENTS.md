@@ -42,7 +42,9 @@ The crates depend one way: `card` ← `card_render` ← `app` (and `card` ←
   `art_versions.rs`) and which cards have none yet (`art_missing.rs`),
   the set's keywords (`keywords/`: the files in a set's `keywords/`,
   reminder text templates, what a keyword's Preview shows;
-  `docs/keywords.md`),
+  `docs/keywords.md`), cards in other languages (`lang/`: `[lang.sv]`
+  translations, the dictionaries in `locales/` and a set's own, the
+  rules text drawn; `docs/languages.md`),
   the set's history (`history.rs`, its own git repo in `<set>/.mtg/`),
   line diffs (`diff.rs`), the archive of deleted files (`archive.rs`,
   `<set>/.mtg/archive/`) and what archiving changes in other files

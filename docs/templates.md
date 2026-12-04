@@ -737,7 +737,11 @@ There is one style per text element:
   italics; the colour is the rules text's.
 - `collector`: the collector line as printed: the rarity's letter and
   the number (`U 0740`, four digits) above the set code and language
-  (`FDN • EN`, the set's `language`, else EN), set wide.
+  (`FDN • EN`, the set's `language`, else EN; in another language its
+  dictionary's `language_code`, `SV`: [languages.md](languages.md)), set
+  wide. The fixed words the renderer writes in another language (a
+  leveler's `NIVÅ`, the fuse bar's word) come from the language's
+  dictionary, not the template.
 - `artist`: the artist's name, after the brush (`[faces] brush`), in
   small caps.
 - `legal`: the set's `copyright` line at the right of the collector line

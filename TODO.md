@@ -17,6 +17,25 @@ note what's left of it.
   rewritten; a print action accepted from the review list after a rename
   still names the card by its old id; `slug` (new cards' file names) drops
   å/ä/ö where the rename folds them to a/o.
+
+- Languages, Swedish first: built (`docs/languages.md`): `language = "sv"`,
+  cards' `[lang.sv]`, the dictionary (`crates/card/locales/sv.toml` and a
+  set's `locales/sv.toml`), Swedish keyword reminders, the renderer, the
+  EN/SV preview toggle, `translation-missing`, the agent's `set_fields
+  lang.sv.*`, Cockatrice in the set's language. Left, open questions:
+  - Magic Set Editor export writes the English and drops `[lang.sv]` (MSE
+    has no place for it; keep it in the card's `[mse]` extras?).
+  - Lists show English names: the file tree, Cards' table, Issues, tab
+    titles; only the images are Swedish. Show translated names there too?
+  - Swedish typography: quotes are drawn English-style (“…”, Swedish
+    uses ”…”); long compounds shrink the text rather than hyphenate.
+  - Reminder templates: `{N:s}` is an English plural and `{text:a}` has no
+    article in Swedish (en/ett); `{N:singular|plural}` works. Rarity
+    letters on the collector line stay C/U/R/M.
+  - The Swedish terms are first choices (Magic was never printed in
+    Swedish): have Swedish players review `locales/sv.toml`.
+  - A Translate quick action in the card sidebar (today: ask the agent).
+
 - Automatic updates (Velopack) and About's build info: built
   (`docs/auto-updates.md`: status, what's left, rollout; `docs/production-builds.md`, "Automatic updates"; `docs/features.md`,
   "About and updates"). About and `--version` show the version, tag,

@@ -49,6 +49,10 @@ Installing and running: the [README](../README.md).
   the agent and MSE
 - [lore.md](lore.md): the set's lore in `lore/`: Markdown pages, the
   Preview, links between pages and cards, templates, and the agent's help
+- [languages.md](languages.md): a set in Swedish (or another language):
+  `language` in `set.toml`, cards' `[lang.sv]` translations, the
+  dictionary (`locales/sv.toml`), Swedish keyword reminders, what stays
+  English, the agent translating the set
 
 ## AI
 

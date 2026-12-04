@@ -1,0 +1,224 @@
+# Languages: a set in Swedish
+
+A set can be drawn and shown in another language than English: Swedish
+first. English stays the card, and a translation layer on top is what
+the cards show:
+
+- **English is the card.** The type line decides the frame, the P/T box,
+  nyx and snow frames, the layout (sagas, tokens, battles, classes), the
+  overviews, goals, filters and print runs; the rules text the lints,
+  keywords, levelers and split kinds. None of that reads a translation.
+- **A translation is text over it.** Each card (and each face) can have a
+  `[lang.sv]` table with its name, type line, rules text and flavor text
+  in Swedish. What it leaves out falls back: the type line to the
+  dictionary's word-by-word translation, the rest to English.
+- **A dictionary** has the words the app writes by itself: type line
+  words, Magic's keywords, the renderer's fixed text (the collector
+  line's `SV`, a leveler's `NIVÅ`) and reminder text's numbers.
+
+Magic has never been printed in Swedish, so the Swedish terms are this
+app's own choices ([below](#the-dictionary)). Change any of them for your
+set in its `locales/sv.toml`.
+
+## The set's language
+
+```toml
+# set.toml
+language = "sv"     # left out (or "EN"): English
+```
+
+`language` is the language the cards are drawn and shown in, and its
+code is on every card's collector line (`GLD • SV`). Pick it on
+`set.toml`'s Preview, under **Language** (English, Svenska; any other
+code a file names is listed too). Every card image follows it: the card
+tabs, Cards, the set page, the Keywords page, print previews and PDFs,
+`render` and the exports ([Exports](#exports)).
+
+A card tab's preview has an **SV** button in its toolbar while the set
+is in Swedish: click it (**EN**) to see the card in English, and again
+for Swedish. It's the tab's own and isn't saved.
+
+## Translating a card
+
+```toml
+name = "Faerie Scout"
+mana_cost = "{1}{U}"
+type_line = "Creature — Faerie Scout"
+rules_text = "Flying\nShield 2"
+flavor_text = "Quick."
+power = "1"
+toughness = "1"
+
+[lang.sv]
+name = "Fespejare"
+rules_text = "Flygande\nSköld 2"
+flavor_text = "Snabb."
+# type_line = "Varelse — Fe Spejare"   # left out: the dictionary's
+```
+
+- `name`, `type_line`, `rules_text`, `flavor_text`: each optional. Left
+  out, the type line is the English one translated word by word
+  ([Type lines](#type-lines)); the name, rules and flavor text are the
+  English (a rules text of only keywords translates by itself:
+  [Keyword lines](#keyword-lines)).
+- A face's translation is a `[faces.lang.sv]` table under its `[[faces]]`
+  entry (a TOML sub-table of the array entry above it):
+
+  ```toml
+  [[faces]]
+  name = "Insectile Aberration"
+  rules_text = "Flying"
+
+  [faces.lang.sv]
+  name = "Insektsavart"
+  ```
+
+- Write the rules text as the card would be printed in Swedish, keeping
+  `{symbols}`, line breaks, a saga's chapter numerals (`I, II — …`) and
+  a leveler's lines: `Nivå upp {W}` and `NIVÅ 2-6` (`LEVEL 2-6` works
+  too). The set's keywords go in their Swedish names with no reminder
+  text: the app adds it in Swedish ([Keywords](#keywords)).
+- Unknown fields in a translation are kept, as everywhere.
+- The art goes by the English name (`card art/faerie_scout.png`), as do
+  print runs, ids and file names.
+
+### Type lines
+
+A type line is translated word by word through the dictionary, keeping
+the em dash (a ` - ` becomes one): `Legendary Creature — Human Wizard`
+is drawn `Legendarisk Varelse — Människa Trollkarl`. Several words the
+dictionary has together win (`Basic Land` → `Basland`, `Artifact
+Creature` → `Artefaktvarelse`). A word it doesn't have stays as it is,
+and the `translation-missing` lint names the card; add the word to your
+`locales/sv.toml` or give the card its own `type_line`.
+
+### Keyword lines
+
+When a card has no Swedish `rules_text`, a line of only keywords
+(`Flying, vigilance`) is drawn with the dictionary's words (`Flygande,
+vaksamhet`), parameters kept (`Ward {2}` → `Värn {2}`), and the set's
+own keywords with their Swedish names. Any other line stays English.
+So a vanilla flier needs only its name translated.
+
+## Keywords
+
+A keyword file can have its Swedish name, pattern and reminder:
+
+```toml
+# keywords/shield.toml
+name = "Shield"
+pattern = "Shield {N}"
+reminder = "This creature enters with {N:a} shield counter{N:s} on it."
+
+[lang.sv]
+name = "Sköld"              # the pattern follows: "Sköld {N}"
+# pattern = "Sköld {N}"     # when it isn't the name and the parameters
+reminder = "{This:creature} kommer in med {N:a} sköldmarkör{N:|er} på sig."
+```
+
+Cards drawn in Swedish get the Swedish reminder after the keyword,
+filled in as in English ([keywords.md](keywords.md#reminder-text)), with
+the dictionary's words: `{N:words}` and `{N:a}` write Swedish numbers
+(`två`, `en`), `{N:ordinal}` Swedish ordinals (`andra`), `{this:…}` the
+dictionary's phrase for the English one (`this creature` → `denna
+varelse`, `that creature` → `den varelsen`), and a cost's parts are
+joined with `och`. `{N:s}` is still an English plural s: write Swedish
+plurals as `{N:singular|plural}` (`markör{N:|er}`), and articles
+yourself (`{text:a}` writes the value alone). The English pattern still
+matches the English rules text (lints, the Keywords page); a keyword
+left in English in a Swedish text gets the Swedish reminder too. Without
+a Swedish reminder, the English one is drawn. A card's `auto_reminder =
+false` turns both off.
+
+## The dictionary
+
+The built-in dictionary is `crates/card/locales/sv.toml`, shipped in the
+app. A set changes or adds words in its own `locales/sv.toml`, merged
+over it key by key (as a template's `template.toml` is): write only what
+changes, under the same tables. A list (`numbers`) is replaced whole. A
+file that doesn't parse is skipped with a warning; the built-in words
+are used. Any other language works the same way with only the set's
+file: `language = "de"` and `locales/de.toml`.
+
+```toml
+# <set>/locales/sv.toml
+[subtypes]
+Devotee = "Trogen"          # instead of "Anhängare"
+Keiga = "Keiga"             # a word of the set's own
+
+[text]
+language_code = "SE"
+```
+
+| Table | What | Examples |
+| --- | --- | --- |
+| `[text]` | Fixed text the renderer writes | `language_code = "SV"` (the collector line), `level = "NIVÅ"` (a leveler's badge and LEVEL lines), `level_up = "Nivå upp"`, `class_level = "Nivå"` (a class's `{2}{G}: Nivå 2`), `fuse = "Sammanfoga"` (the fuse bar), `melded_card` |
+| `[supertypes]` | Type line words | Legendary → Legendarisk, Basic → Bas, Snow → Snö, Token → Spelmarker, Kindred → Släkt |
+| `[types]` | Card types and compounds | Creature → Varelse, Instant → Omedelbar, Sorcery → Trolldom, Enchantment → Förtrollning, Artifact → Artefakt, Land → Land, Planeswalker → Planeswalker, Battle → Fältslag; `"Basic Land"` → Basland, `"Artifact Creature"` → Artefaktvarelse |
+| `[subtypes]` | Creature and other subtypes | Human → Människa, Elf → Alv, Goblin → Vätte, Wizard → Trollkarl, Spirit → Ande, Devotee → Anhängare, Sliver → Skärva, Aura → Aura, Equipment → Utrustning, Forest → Skog, Island → Ö |
+| `[keywords]` | Magic's keyword abilities | Flying → Flygande, Vigilance → Vaksamhet, Trample → Nedtrampning, Haste → Brådska, Reach → Räckvidd, Deathtouch → Dödsberöring, Lifelink → Livslänk, First strike → Första slag, Double strike → Dubbelslag, Menace → Hot, Defender → Försvarare, Hexproof → Förhäxningsskydd, Indestructible → Oförstörbar, Flash → Blixt, Ward → Värn |
+| `[reminder]` | Reminder text's words | `numbers` (noll, en, två, …), `ordinals` (nollte, första, andra, …), `and = "och"`, `[reminder.this]` (`"this creature" = "denna varelse"`) |
+| `[glossary]` | Terms for the agent | battlefield → slagfältet, graveyard → kyrkogården, library → leken, exile → förvisa, sacrifice → offra, cast → frammana, discard → slänga, mana value → manavärde, token → spelmarker, until end of turn → till och med turens slut |
+
+Keys are English, matched without case. The renderer and the agent read
+the dictionary; editing `locales/sv.toml` redraws every card.
+
+## What stays English
+
+- The card's own fields: everything the app works out from a card (its
+  frame and frame effect, layout, P/T, colours, mana value, card types
+  for goals and overviews, print runs, numbering) reads the English.
+- **Lints** check the English rules text, as before. One lint is about
+  the translation: `translation-missing` (info), on a card (or face) of a
+  set in another language with English text in a field and no
+  translation of it in `[lang.<code>]`. The type line counts only when
+  the dictionary leaves a word of it untranslated; the rules text not
+  when it is only keywords the dictionary translates.
+- **Art** matches the English name; per-card template parts too.
+- **Search** finds a card by its English or translated name and text.
+- **Magic Set Editor** exports the English ([Exports](#exports)).
+
+## The agent
+
+The agent's prompt says what a set's language means, and when the set
+isn't in English its request lists each card's translated name beside
+the English one (`Fire // Ice (sv: Eld // Is)`), how many cards are
+translated, and the dictionary's words for keywords, card types, the
+subtypes the set uses and its glossary. It translates with `set_fields`
+and dotted keys, which write into `[lang.sv]` (or `[faces.lang.sv]` with
+`face`), changing only those lines, comments kept:
+
+```json
+{"type": "set_fields", "filename": "faerie_scout.toml",
+ "fields": {"lang.sv.name": "Fespejare", "lang.sv.rules_text": "Flygande\nSköld 2"}}
+{"type": "set_fields", "filename": "delver_of_secrets.toml", "face": 2,
+ "fields": {"lang.sv.name": "Insektsavart"}}
+{"type": "update_keyword", "name": "Shield",
+ "lang": {"sv": {"name": "Sköld", "reminder": "…"}}}
+```
+
+`""` (or `null`) takes a field out, and its table once empty. So
+"translate the set to Swedish" is a `set_fields` with `lang.sv.*` for each
+card ([agent.md](agent.md)). Review shows each field (`lang.sv.name: — →
+Fespejare`).
+
+## Exports
+
+- **Card images** (the export's `export/images/`, `render`, the print
+  PDFs) are drawn in the set's language.
+- **Cockatrice** (`export/<CODE>.xml`): names, types and texts in the
+  set's language; the main type and table row from the English, the
+  images by their English names.
+- **Magic Set Editor** export writes the English card: MSE has no place
+  for a translation, and an export it reimports would lose the English.
+  The `[lang.sv]` tables aren't exported ([TODO](../TODO.md)).
+
+## In code
+
+`card::lang` (the `Translation` on `Card::lang` and `Face::lang`, the
+`Locale` on `SetMeta::locale`, read by `load_set`), `card::lang::dictionary`
+(type lines, keyword lines, merging), `card::lang::shown` (the rules text
+drawn, with Swedish reminders), `card::lang::missing` (the lint),
+`card::face_edit::set_path` (dotted keys). The renderer draws through
+`Locale::name`, `type_line`, `rules`, `flavor` and `text`; its Swedish
+goldens are `crates/card_render/tests/golden-sv/`.

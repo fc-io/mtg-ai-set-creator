@@ -179,6 +179,7 @@ toughness = "4"
 | `parts` | — | A table: which version of each per-card template part override to show, `[parts]` `landsymbol = 2`. Left out, a part shows its lowest version. The overrides are images in `template/cards/` named `<part>-<Card Name>[-N].<ext>`, matched to the card by name as art is ([templates.md](templates.md#per-card-overrides)). |
 | `lore` | — | The lore pages the card is about, as ids (paths inside `lore/` without `.md`): `["characters/keiga"]` or `"world"` ([lore.md](lore.md)). |
 | `archetype` | — | The draft archetypes the card is for, as colour pairs: `["WU"]` or `"WU"` ([set-format.md](set-format.md)). |
+| `[lang.sv]` | Title, type line, text box | The card in another language: `name`, `type_line`, `rules_text`, `flavor_text`, each optional, drawn when the set's `language` is that one (`sv`); left out, the type line is translated by the dictionary and the rest is the English. A face's is `[faces.lang.sv]` under its `[[faces]]`. The English fields stay the card ([languages.md](languages.md)). |
 | `flag` | — | Flagged for later review: what to look at, `flag = "Too strong at 3 mana?"`, or `flag = true` without a note (`false` or left out: not flagged). The whole card's, never a face's ([Flags](#flags)). |
 
 Multi-line text can use TOML's multi-line strings:
@@ -214,8 +215,9 @@ double-faced card, the left half of a split card, the creature of an
 adventure) and the others in `[[faces]]` tables at the end of the file,
 each with its own `name`, `mana_cost`, `color`, `type_line`,
 `rules_text`, `flavor_text`, `power`/`toughness`, `loyalty`, `defense`,
-`art`, `printed_art`, `art_prompt`, `art_style` and `artist`, and its own part
-override versions in a `[faces.parts]` table under it. The card's
+`art`, `printed_art`, `art_prompt`, `art_style` and `artist`, its own part
+override versions in a `[faces.parts]` table under it and its
+translations in `[faces.lang.sv]` ([languages.md](languages.md)). The card's
 rarity, border, set symbol, collector number, artist and archetypes are
 shared. Unknown fields in a face are kept, as at the top level. The
 model is `card::faces`; edits to one face's lines (the sidebar's, the

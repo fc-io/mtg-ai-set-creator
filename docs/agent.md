@@ -628,6 +628,18 @@ Every LLM backend shares two modules, so they behave the same:
 Several actions on one file (a `set_fields` per face, say) make one
 update: each builds on the one before, and the chip lists every change.
 
+`set_fields` takes dotted keys for a field in a table: `"lang.sv.name"`
+writes `name` in the card's `[lang.sv]` (in `[faces.lang.sv]` with
+`face`), making the table before the `[[faces]]` if it's missing and
+changing only that line otherwise; `""` or `null` takes the field out,
+and the table once empty (`face_edit::set_path`). The chip lists such a
+field by its path (`lang.sv.name: — → Fespejare`), and a table changed
+by `update_card` field by field too. `update_keyword` and
+`create_keyword` take `"lang": {"sv": {"name", "pattern", "reminder"}}`.
+In a set in another language, the request lists translated names beside
+the English and the dictionary's words; the system prompt says how to
+translate ([languages.md](languages.md#the-agent)).
+
 `create_lore` and `update_lore` write a Markdown page inside `lore/`
 (checked with `card::lore::checked_path`: nothing outside `lore/`, only
 `.md`; `create_lore` only for a page that doesn't exist), written 12 pages a

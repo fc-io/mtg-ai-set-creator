@@ -411,7 +411,9 @@ file holds and a person edits, each edited in place: the set's
 picker over the set's styles, or the built-in default); the **set
 symbol** (drawn in each rarity, with a link that opens its SVG to
 change it, and a field for `set.toml`'s own `symbol` if it has one);
-the collector line's **copyright** and **language**; and the draft
+the set's **language** (English, Svenska: what the cards are drawn and
+shown in, [languages.md](languages.md)), the collector line's
+**copyright**; and the draft
 **archetypes** (pair, name and description; add and remove). Nothing
 computed: the goals are on `goals.toml`'s Preview, the numbers and
 skeleton on the set page. Edits save themselves half a second after
@@ -422,6 +424,19 @@ unknown) stay as they are, counted in a note ("2 more settings in the
 TOML") that links to the TOML view. While the TOML doesn't parse, the
 error shows above the last values that did.
 ([set-format.md](set-format.md))
+
+## Languages
+
+A set can be in Swedish: `language = "sv"` (set.toml's Preview,
+Language). Cards keep their English fields, which decide everything about
+them, and a `[lang.sv]` table each with their Swedish name, type line,
+rules and flavor text; every card image is drawn in Swedish, type lines
+translated word by word and keyword reminders in Swedish where the card
+leaves them out. A card tab's **SV**/**EN** button shows the preview in
+English. `translation-missing` lints untranslated cards, search finds
+Swedish names, and the agent translates with `set_fields`
+(`lang.sv.name`). The words are in a dictionary a set can change
+(`locales/sv.toml`). ([languages.md](languages.md))
 
 ## Cards overview (`⌘⇧C`)
 
@@ -736,7 +751,8 @@ error shows above the last values that did.
 - A Cockatrice custom card database (`export/<CODE>.xml`, `⌘⇧E`) and
   print-size card images (744 × 1039 PNG, about 300 dpi, transparent
   corners) in `export/images/`, from the Print menu or the command line
-  ([cli.md](cli.md#export-cockatrice), [development.md](development.md#exporting)).
+  ([cli.md](cli.md#export-cockatrice), [development.md](development.md#exporting)),
+  in the set's language ([languages.md](languages.md#exports)).
 - `card-render`, the renderer's own CLI, draws cards and contact sheets
   without the app ([cli.md](cli.md#card-render)).
 - Magic Set Editor: File ▸ Export ▸ Magic Set Editor Set (.mse-set)… writes

@@ -211,8 +211,13 @@ number and rarity (`docs/templates.md`, "Text styles"):
 
 ```toml
 copyright = "™ & © 2026 Example Games"   # the legal line at the right; none if left out
-language = "EN"                          # after the set code; EN if left out
+language = "sv"                          # the set's language; its code after the set code (EN if left out)
 ```
+
+`language` is also the language the cards are drawn and shown in: `sv`
+draws them in Swedish, from their `[lang.sv]` tables and the dictionary,
+and prints `SV` ([languages.md](languages.md)). `EN` or left out is
+English.
 
 Magic Set Editor's `copyright` comes in as `copyright` and goes back out
 on export.
@@ -353,4 +358,5 @@ parse, keeping the last good text's lints until it does
 | `printed-art-unknown` | warn | `printed_art` names a version with no image | — |
 | `art-extension-mismatch` | warn | An image of the card's isn't in the format its extension says (a JPEG named `.png`); it still renders, read by its content | Rename it to the right extension, and the `art`/`card_image` line naming it |
 | `art-key-shared` | warn | Two cards' names normalise to the same key, so they match the same images (Issues only) | — |
+| `translation-missing` | info | In a set whose `language` isn't English: a card (or face) with English text in a field and no translation of it in `[lang.sv]`; the type line only when the dictionary leaves a word untranslated, the rules text not when it is only keywords it translates ([languages.md](languages.md#what-stays-english)) | — |
 | `art-unmatched` | info | An image in `card art/` that matches no card and no card's `art` names (Issues only) | — |

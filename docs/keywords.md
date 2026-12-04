@@ -44,6 +44,8 @@ reminder = "When you cast this creature, you may search your library for {N:a} c
 - `rules`: a note on how it works. The app no longer shows or edits it;
   it's kept in the file and the agent's prompt still has it, so older
   files (and the agent's `create_keyword`) keep working.
+- `[lang.sv]`: the keyword in Swedish (`name`, `pattern`, `reminder`),
+  for cards drawn in Swedish ([languages.md](languages.md#keywords)).
 - `example_card` (older files): no longer used; the Preview shows every
   card using the keyword. The app drops it from a file when it next
   writes it.
