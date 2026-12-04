@@ -86,6 +86,13 @@ its TOML and History.
 3. The set's `art_style` in `set.toml` ([set-format.md](set-format.md)).
 4. Nothing anywhere: `classic-painterly`.
 
+The card sidebar's **Style ▾** and **Generate in style ▾** and set.toml's
+Preview list the set's own styles: files of its own, built-ins it has
+edited, and the one its default is (plus a card's current style, so it
+stays checked). The built-in examples, and unchanged copies of them, stay
+off those menus; they're for starting a new style on the Art Styles tab
+(Duplicate, New style).
+
 Text that isn't a style id is used as the style itself, as sets made
 before styles were files wrote it (`art_style = "Oil painting, muted
 palette"`): it is the style text, with no avoid line.
