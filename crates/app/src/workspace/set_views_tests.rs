@@ -445,3 +445,41 @@ fn issues_one_click_fixes_apply_without_the_agent_in_one_history_commit(cx: &mut
     assert!(workspace.read_with(cx, |this, _| this.right_open), "the agent panel opens");
     assert_eq!(std::fs::read_to_string(path("delta")).unwrap(), delta);
 }
+
+#[gpui_kit::test]
+fn a_set_in_swedish_lints_missing_translations_and_set_toml_picks_the_language(cx: &mut TestAppContext) {
+    let translated = format!(
+        "{ALPHA}\n[lang.sv]\nname = \"Alfa\"\nrules_text = \"När denna varelse kommer in drar du ett kort.\"\n"
+    );
+    let set_toml = "name = \"Test\"\ncode = \"TST\"\nlanguage = \"sv\"   # Swedish\n";
+    let dir = set_folder(set_toml, &[("alpha", &translated), ("beta", BETA)]);
+    let (workspace, cx) = open_on(dir.path(), cx);
+    let root = workspace.read_with(cx, |this, cx| this.root(cx));
+    workspace.update_in(cx, |this, window, cx| this.open_issues(window, cx));
+    cx.update(|window, cx| window.render_frame(cx));
+    cx.run_until_parked();
+    let issues = workspace.read_with(cx, |this, _| {
+        this.all_items().find_map(|tab| match tab {
+            TabItem::Issues(view) => Some(view.clone()),
+            _ => None,
+        })
+    });
+    let groups = issues.unwrap().read_with(cx, |view, cx| view.groups(cx));
+    let missing = groups.iter().find(|group| group.id == "translation-missing").expect("the lint's group");
+    // Only Beta: Alpha has its name and rules text (and no flavor).
+    assert_eq!(missing.severity, card::lint::Severity::Info);
+    let cards: Vec<String> = missing.issues.iter().map(|issue| issue.lint.message.clone()).collect();
+    assert_eq!(cards, ["No Swedish name and rules text ([lang.sv])."]);
+    assert!(missing.issues[0].path.ends_with("card/beta.toml"));
+
+    // set.toml's Preview picks English: the line goes, its comment with it.
+    workspace.update_in(cx, |this, window, cx| this.open_path(root.join("set.toml"), window, cx));
+    cx.update(|window, cx| window.render_frame(cx));
+    cx.run_until_parked();
+    let tab = workspace.read_with(cx, |this, _| this.active_card_tab().cloned()).expect("set.toml's tab");
+    let view = tab.read_with(cx, |tab, _| tab.set_view_for_test()).expect("its Preview drew");
+    view.update(cx, |view, cx| view.pick_language("en", cx));
+    assert_eq!(tab.read_with(cx, |tab, cx| tab.text(cx)), "name = \"Test\"\ncode = \"TST\"\n");
+    view.update(cx, |view, cx| view.pick_language("sv", cx));
+    assert_eq!(tab.read_with(cx, |tab, cx| tab.text(cx)), "name = \"Test\"\ncode = \"TST\"\nlanguage = \"sv\"\n");
+}

@@ -154,7 +154,9 @@ pub fn to_xml(set: &SetMeta, cards: &[Card], picurl: impl Fn(&Card) -> Option<St
     out.push_str("    </set>\n  </sets>\n  <cards>\n");
 
     for (ix, card) in cards.iter().enumerate() {
-        for entry in entries(card) {
+        // In the set's language: the names, types and texts drawn.
+        let card = &*crate::lang::shown::with_shown_rules(card, set);
+        for entry in entries(card, &set.locale) {
             write_card(&mut out, &code, ix, &entry, &picurl);
         }
     }
@@ -177,6 +179,24 @@ struct Entry {
     token: bool,
     /// The colours: a double-faced card's back has its front's.
     colors: String,
+    /// The main card type, from the English type line (`Creature`), for
+    /// `maintype` and the table row whatever the language.
+    main: String,
+}
+
+/// `face` with the name, type line and texts it is drawn with in
+/// `locale` (as it is in English).
+fn shown(face: &Card, locale: &crate::lang::Locale) -> Card {
+    if locale.is_english() {
+        return face.clone();
+    }
+    Card {
+        name: locale.name(face).to_string(),
+        type_line: Some(locale.type_line(face)).filter(|t| !t.is_empty()),
+        rules_text: Some(locale.rules(face).to_string()).filter(|t| !t.is_empty()),
+        flavor_text: Some(locale.flavor(face).to_string()).filter(|t| !t.is_empty()),
+        ..face.clone()
+    }
 }
 
 /// The entries for `card`, as Cockatrice's own Oracle import makes them:
@@ -184,42 +204,49 @@ struct Entry {
 /// into each other; a split, adventure or flip card one entry named
 /// `Fire // Ice` whose costs, types and texts are its faces' joined with
 /// ` // ` (texts with a `---` line between).
-fn entries(card: &Card) -> Vec<Entry> {
+fn entries(card: &Card, locale: &crate::lang::Locale) -> Vec<Entry> {
     let layout = card.card_layout();
     let token = layout == CardLayout::Token;
+    let main_of = |face: &Card| main_type(face.type_line.as_deref().unwrap_or("").trim());
     if layout.double_faced() && card.face_count() > 1 {
         let faces = card.face_cards();
-        let names = card.face_names();
+        let names: Vec<String> = faces.iter().map(|face| locale.name(face).trim().to_string()).collect();
         return faces
             .into_iter()
             .enumerate()
             .map(|(ix, face)| Entry {
-                card: face.clone(),
+                card: shown(&face, locale),
+                main: main_of(&face),
                 image: face,
                 layout: layout.name(),
                 side: if ix == 0 { "front" } else { "back" },
-                related: Some(names[if ix == 0 { 1 } else { 0 }].trim().to_string()),
+                related: Some(names[if ix == 0 { 1 } else { 0 }].clone()),
                 token,
                 colors: colors(&card.colour_costs()),
             })
             .collect();
     }
-    let mut joined = card.face(0).unwrap_or_else(|| card.clone());
+    let front = card.face(0).unwrap_or_else(|| card.clone());
+    let mut main = main_of(&front);
+    let mut joined = shown(&front, locale);
     if matches!(layout, CardLayout::Split | CardLayout::Adventure | CardLayout::Flip) && card.face_count() > 1 {
-        let faces = card.face_cards();
-        let join = |field: fn(&Card) -> Option<&str>, sep: &str| -> Option<String> {
+        let english = card.face_cards();
+        let faces: Vec<Card> = english.iter().map(|face| shown(face, locale)).collect();
+        let join = |faces: &[Card], field: fn(&Card) -> Option<&str>, sep: &str| -> Option<String> {
             let parts: Vec<&str> = faces.iter().map(|f| field(f).unwrap_or("").trim()).collect();
             parts.iter().any(|p| !p.is_empty()).then(|| parts.join(sep))
         };
-        joined.name = card.full_name();
-        joined.mana_cost = join(|f| f.mana_cost.as_deref(), " // ");
-        joined.type_line = join(|f| f.type_line.as_deref(), " // ");
+        main = main_type(&join(&english, |f| f.type_line.as_deref(), " // ").unwrap_or_default());
+        joined.name = faces.iter().map(|f| f.name.as_str()).collect::<Vec<_>>().join(" // ");
+        joined.mana_cost = join(&faces, |f| f.mana_cost.as_deref(), " // ");
+        joined.type_line = join(&faces, |f| f.type_line.as_deref(), " // ");
         joined.rules_text = Some(faces.iter().map(text).collect::<Vec<_>>().join("\n\n---\n\n"));
         joined.flavor_text = None;
     }
     vec![Entry {
         image: card.clone(),
         card: joined,
+        main,
         layout: layout.name(),
         side: "front",
         related: None,
@@ -232,7 +259,7 @@ fn write_card(out: &mut String, code: &str, ix: usize, entry: &Entry, picurl: &i
     let card = &entry.card;
     let cost = card.mana_cost.as_deref().unwrap_or("");
     let type_line = card.type_line.as_deref().unwrap_or("").trim();
-    let main = main_type(type_line);
+    let main = entry.main.clone();
     let colors = &entry.colors;
     out.push_str("    <card>\n");
     element(out, "      ", "name", card.name.trim());
@@ -432,5 +459,28 @@ mod tests {
         // A leveler as Cockatrice's own: its layout, its Oracle text.
         assert!(xml.contains("<layout>leveler</layout>"));
         assert!(xml.contains("<text>Level up {W}\nLEVEL 2-6\n3/3</text>"));
+    }
+
+    #[test]
+    fn a_set_in_swedish_exports_its_names_types_and_texts() {
+        let set = SetMeta { language: "sv".into(), locale: crate::lang::Locale::built_in("sv"), ..Default::default() };
+        let angel = card(
+            "name = \"Serra Angel\"\ntype_line = \"Creature — Angel\"\nrules_text = \"Flying\"\npower = 4\ntoughness = 4\n\n\
+             [lang.sv]\nname = \"Serraängel\"\nflavor_text = \"Ljus.\"\n",
+        );
+        let fire = card(
+            "name = \"Fire\"\nlayout = \"split\"\ntype_line = \"Instant\"\nrules_text = \"Burn.\"\n\n[lang.sv]\nname = \"Eld\"\n\
+             rules_text = \"Bränn.\"\n\n[[faces]]\nname = \"Ice\"\ntype_line = \"Sorcery\"\nrules_text = \"Tap.\"\n",
+        );
+        let xml = to_xml(&set, &[angel, fire], |card| Some(format!("{}.png", card.name)));
+        assert!(xml.contains("<name>Serraängel</name>"), "{xml}");
+        assert!(xml.contains("<type>Varelse — Ängel</type>"));
+        assert!(xml.contains("<maintype>Creature</maintype>"), "the English main type");
+        assert!(xml.contains("<text>Flygande\n\nLjus.</text>"));
+        assert!(xml.contains("picurl=\"Serra Angel.png\""), "the image by its English name");
+        assert!(xml.contains("<name>Eld // Ice</name>"));
+        assert!(xml.contains("<type>Omedelbar // Trolldom</type>"));
+        assert!(xml.contains("<text>Bränn.\n\n---\n\nTap.</text>"));
+        assert!(xml.contains("<maintype>Instant</maintype>"));
     }
 }
