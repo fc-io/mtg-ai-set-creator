@@ -6,6 +6,18 @@ note what's left of it.
 
 ## Now
 
+- Automatic updates (Velopack) and About's build info: built
+  (`docs/production-builds.md`, "Automatic updates"; `docs/features.md`,
+  "About and updates"). About and `--version` show the version, tag,
+  commit, date, channel and platform (Copy for bug reports); the release
+  packs Setup.exe/.pkg and the update feeds; the app checks every 6 hours
+  and installs on quit, tried end to end on macOS with a local feed. Off
+  until the releases are public and signed. Fredrik: signing setup
+  (`docs/production-builds.md`, "Signing setup (macOS)", "Signing setup
+  (Windows)"), then `gh variable set MTG_UPDATES_ENABLED --body 1`. Left:
+  the release's vpk steps and Windows Setup.exe haven't run in CI yet (no
+  release since); Azure signing untried; no delta packages; the `.dmg`
+  and zip copies don't update themselves.
 - Card frames as printed: done (the audit of 36 differences from Scryfall
   scans, then its nits, compared with the prints' real art under ours;
   `docs/templates.md`). Left, small: the nyx starfield is procedural, so
@@ -13,6 +25,15 @@ note what's left of it.
   colourful; the fuse bar's proportions are checked only against a
   digital print.
 
+- Creature and Mana cost overviews: built (`docs/features.md`). The set's
+  creatures (P/T, the P/T grid, stats by mana value) and mana costs
+  (curve, pip intensity, generic against coloured, X, cost shapes) beside
+  the goal preset's real cards, under the shared filter and scaled to the
+  goals' size. Presets now carry per-card numbers
+  (`crates/card/presets/*.cards.csv`). Fredrik to try. Left: a P/T cell or
+  cost shape lists its cards instead of filtering Cards overview (the
+  filter has no P/T or cost terms), and the goal's cards can't be filtered
+  by the search or by type words that aren't main types.
 - The agent sees cards' earlier versions: built (`docs/agent.md`,
   "Earlier versions"). A chat message carries the open card's last 12
   versions from the set's history (and those of cards referenced with
