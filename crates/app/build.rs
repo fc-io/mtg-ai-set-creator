@@ -11,7 +11,8 @@
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     build_info();
-    #[cfg(windows)]
+    // The target, not the host: cross-builds from a Mac (cargo xwin) get
+    // the icon too, with llvm-rc.
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         windows::embed_resources();
     }
@@ -66,7 +67,6 @@ fn civil_date(days: u64) -> String {
     format!("{year:04}-{month:02}-{day:02}")
 }
 
-#[cfg(windows)]
 mod windows {
     use std::{env, fs, path::PathBuf};
 

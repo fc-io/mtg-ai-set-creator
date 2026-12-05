@@ -13,10 +13,10 @@
 #
 # Run it on Windows from Git Bash (comes with Git for Windows), with the
 # Visual Studio Build Tools (C++ workload and a Windows SDK) installed.
-# Cross-compiling from macOS or Linux isn't set up: GPUI needs the Windows
-# SDK, so CI builds on windows-latest, and smoke-tests the zip
-# (script/smoke-windows). The .exe is unsigned, so SmartScreen warns on
-# first run (docs/production-builds.md).
+# CI builds it on windows-latest and smoke-tests the zip
+# (script/smoke-windows); cross-building from a Mac works only by hand
+# (docs/production-builds.md, "Building locally"). The .exe is unsigned, so
+# SmartScreen warns on first run (docs/production-builds.md).
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
