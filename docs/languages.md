@@ -12,8 +12,9 @@ the cards show:
   `[lang.sv]` table with its name, type line, rules text and flavor text
   in Swedish. What it leaves out falls back: the type line to the
   dictionary's word-by-word translation, the rest to English. The art
-  prompt isn't printed, so it stays English (it's for the image model),
-  and the agent can't translate it ([agent.md](agent.md)).
+  prompt isn't printed, so it has one version, the card's own
+  `art_prompt` in whatever language you write it, never a translated
+  copy; the agent leaves it as it is when translating ([agent.md](agent.md)).
 - **A dictionary** has the words the app writes by itself: type line
   words, Magic's keywords, the renderer's fixed text (the collector
   line's `SV`, a leveler's `NIVÅ`) and reminder text's numbers.
