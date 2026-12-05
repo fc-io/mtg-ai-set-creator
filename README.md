@@ -40,8 +40,8 @@ There are two channels:
   merge (one file or all) when an AI is set up, and Force Sync as a
   last resort.
   [macOS](https://github.com/fc-io/mtg-ai-set-creator/releases/download/v0.1.5-beta.5/mtg-ai-set-creator-macos-arm64.dmg) ·
-  [Windows](https://github.com/fc-io/mtg-ai-set-creator/releases/download/v0.1.5-beta.5/mtg-ai-set-creator-windows-x86_64.zip) ·
-  [Linux](https://github.com/fc-io/mtg-ai-set-creator/releases/download/v0.1.5-beta.5/mtg-ai-set-creator-linux-x86_64.tar.gz).
+  [Windows](https://github.com/fc-io/mtg-ai-set-creator/releases/download/v0.1.5-beta.5/mtg-ai-set-creator-windows-x86_64.zip)
+  (no Linux build of this beta).
   It installs like stable (below) and replaces it.
 
 The repository is private for now, so the links need a GitHub account
