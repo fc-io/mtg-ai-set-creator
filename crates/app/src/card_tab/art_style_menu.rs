@@ -14,10 +14,9 @@ use crate::{dropdown, theme};
 
 /// The set's styles for the menus, kept by the workspace from
 /// `art styles/` and the built-ins (`card::art_styles::list`). The menus
-/// offer the styles with a file in the set's `art styles/` (copies of the
-/// built-ins too) and the one its default resolves to, not a built-in
-/// whose file was removed: those are for starting a new style on the Art
-/// Styles tab.
+/// offer only the styles with a file in the set's `art styles/` (copies
+/// of the built-ins too); a built-in whose file was removed is on the Art
+/// Styles tab, for starting a new style.
 #[derive(Clone, Debug, Default)]
 pub struct ArtStyleChoices {
     /// Id and name, in menu order.
@@ -38,19 +37,11 @@ impl ArtStyleChoices {
             card::art_styles::Resolved::Style(entry) => entry.label().to_string(),
             card::art_styles::Resolved::Inline(_) => "set.toml's text".into(),
         };
-        let default_id = match card::art_styles::resolve(root, &set.art_style, &[]) {
-            card::art_styles::Resolved::Style(entry) => Some(entry.id),
-            card::art_styles::Resolved::Inline(_) => None,
-        };
         let all = card::art_styles::list(root);
         let pair = |entry: &card::art_styles::StyleEntry| -> (SharedString, SharedString) {
             (entry.id.clone().into(), entry.label().to_string().into())
         };
-        let styles = all
-            .iter()
-            .filter(|entry| entry.path.is_some() || default_id.as_deref() == Some(entry.id.as_str()))
-            .map(pair)
-            .collect();
+        let styles = all.iter().filter(|entry| entry.path.is_some()).map(pair).collect();
         let names = all.iter().map(pair).collect();
         Self { styles, names, set_default: set_default.into() }
     }
@@ -86,13 +77,7 @@ impl CardTab {
                 this.update(cx, |_, cx| cx.emit(command.clone())).ok();
             }
         };
-        let mut styles = choices.styles.clone();
-        // The face's own style stays pickable (checked) though it's a built-in.
-        if let Some(id) = &current
-            && !styles.iter().any(|(style, _)| style == id)
-        {
-            styles.push((id.clone().into(), choices.label(id)));
-        }
+        let styles = choices.styles.clone();
         let set_default = choices.set_default.clone();
         let picked = current.clone();
         let pick = emit.clone();
@@ -157,8 +142,8 @@ mod tests {
         let root = dir.path();
         std::fs::write(root.join("set.toml"), "name = \"T\"\ncode = \"TST\"\n").unwrap();
         let styles = card::folders::art_styles_dir(root);
-        // No files: only the built-in the set's default resolves to.
-        assert_eq!(ids(&ArtStyleChoices::read(root)), [card::art_styles::DEFAULT_ID]);
+        // No files: nothing to pick (Set default stays, as its own item).
+        assert!(ids(&ArtStyleChoices::read(root)).is_empty());
         // Copies of every built-in, as new sets get, and one of our own:
         // all of them, in the folder.
         card::art_styles::copy_default(root).unwrap();

@@ -87,11 +87,11 @@ its TOML and History.
 4. Nothing anywhere: `classic-painterly`.
 
 The card sidebar's **Style ▾** and **Generate in style ▾** and set.toml's
-Preview list the styles in the set's `art styles/` folder (copies of the
-built-ins included) and the one the set's default is (plus a card's
-current style, so it stays checked). A built-in whose file was removed
-from the folder stays off those menus; it's still on the Art Styles tab,
-for starting a new style (Duplicate, New style, Reset).
+Preview list only the styles in the set's `art styles/` folder (copies of
+the built-ins included); **Set default (…)** stays as its own item. A
+built-in whose file was removed from the folder isn't on those menus, even
+as the set's default or a card's current style; it's still on the Art
+Styles tab, for starting a new style (Duplicate, New style, Reset).
 
 Text that isn't a style id is used as the style itself, as sets made
 before styles were files wrote it (`art_style = "Oil painting, muted
