@@ -478,6 +478,17 @@ pub fn field_merge(repo: &Repo, file: &FileConflict) -> Option<FieldMerge> {
 /// here, committed on top of `HEAD` (which holds theirs) and no longer
 /// held back; the merge state is cleared. The files written.
 pub fn finish(repo: &Repo, history: &Mutex<History>, state: &MergeState) -> anyhow::Result<Integrated> {
+    finish_as(repo, history, state, None)
+}
+
+/// [`finish`], committed with `message` when given (Force Sync's,
+/// [`crate::force`]).
+pub fn finish_as(
+    repo: &Repo,
+    history: &Mutex<History>,
+    state: &MergeState,
+    message: Option<&str>,
+) -> anyhow::Result<Integrated> {
     let mut state = state.clone();
     if !state.held {
         // Saved by an older version: merge it as this one does first.
@@ -525,7 +536,17 @@ pub fn finish(repo: &Repo, history: &Mutex<History>, state: &MergeState) -> anyh
     }
     MergeState::clear(&repo.root)?;
     let paths: Vec<String> = state.files.iter().map(|file| file.path.clone()).collect();
-    guard.commit(&card::history::describe(&format!("Settle changes from {} in", state.their_name), &paths))?;
+    match message {
+        // Kept as a step of its own even when theirs was already in.
+        Some(message) => {
+            if guard.commit(message)?.is_none() {
+                repo.git(&["commit", "-q", "--allow-empty", "-m", message])?;
+            }
+        }
+        None => {
+            guard.commit(&card::history::describe(&format!("Settle changes from {} in", state.their_name), &paths))?;
+        }
+    }
     Ok(Integrated::Updated(written))
 }
 

@@ -1,6 +1,7 @@
 //! Sharing a set on GitHub, with no GPUI: the set's git repository
 //! ([`git`], [`setup`]), syncing it ([`engine`]), merging card files field
 //! by field ([`merge`]), the conflicts a person settles ([`conflict`]),
+//! settling them all at once as a last resort ([`force`]),
 //! asking the AI to merge a file ([`ai`]), the GitHub API ([`github`]), the
 //! shared set's README ([`readme`]) and the downloadable sample set
 //! ([`sample`]).
@@ -10,6 +11,7 @@
 pub mod ai;
 pub mod conflict;
 pub mod engine;
+pub mod force;
 pub mod git;
 pub mod github;
 mod held;
