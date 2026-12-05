@@ -1,8 +1,10 @@
 # Production builds and releases
 
-Downloadable apps for macOS, Windows and Linux are built by
+Downloadable apps for Windows and Linux are built by
 `.github/workflows/release.yml` from a version tag and published as that
-tag's GitHub Release. The same scripts build them locally.
+tag's GitHub Release; the macOS ones are built on a Mac by
+`script/release-mac-local` and added to it (macOS runners cost ten times
+Linux's minutes). The same scripts build them locally.
 
 ## Cutting a release
 
@@ -10,34 +12,48 @@ tag's GitHub Release. The same scripts build them locally.
    version`, which every crate, the macOS `Info.plist`, the Windows
    version info and App ▸ About MTG AI Set Creator use), run `cargo
    check` so `Cargo.lock` follows, and push it to `main`.
-2. Tag that commit and push the tag:
+2. Run `cargo test --workspace` on the Mac: Actions doesn't test macOS.
+3. Tag that commit and push the tag:
 
    ```bash
    git tag v0.2.0 && git push origin v0.2.0
    gh run watch -R fc-io/mtg-ai-set-creator   # pick the Release run
    ```
 
+4. When the run has made the release, add the macOS files from a clean
+   checkout of the tag:
+
+   ```bash
+   git worktree add ../release v0.2.0 && cd ../release
+   script/release-mac-local v0.2.0     # --create if the release doesn't exist yet
+   ```
+
 The tag must match the version (`script/check-version`; `v0.2.0` or a
 pre-release of it, `v0.2.0-rc.1`), or the build jobs fail before
 building. The run:
 
-1. **Platform check**: calls `ci.yml` (build, tests and clippy on Linux,
-   Windows and macOS; [development.md](development.md#ci)). A tag runs it
-   only this way; `ci.yml` has no tag trigger of its own.
-2. **macOS (arm64)**, **Windows (x64)** and **Linux (x64)**, once the check
-   passes: `script/bundle-mac --dist --velopack` (signed and notarised when the Apple
-   secrets are set; [Signing](#signing)), `script/bundle-windows` and
-   `script/bundle-linux` with the `dist` profile (thin LTO, stripped; in
-   `Cargo.toml`). The macOS and Windows jobs also pack the app with
-   Velopack (`script/pack-velopack`; [Automatic updates](#automatic-updates)).
-3. **GitHub Release**: the three files, the Velopack files and `SHA256SUMS`, titled "MTG AI
-   Set Creator v0.2.0", with the install notes below (saying whether the
-   `.dmg` came out notarised) and notes generated
+1. **Windows (x64)** and **Linux (x64)**: the Windows job runs `cargo test
+   --workspace` first (the only tests on a tag; Windows is where paths get
+   backslashes), then `script/bundle-windows` and `script/bundle-linux`
+   with the `dist` profile (thin LTO, stripped; in `Cargo.toml`). The
+   Windows job also packs the app with Velopack (`script/pack-velopack`;
+   [Automatic updates](#automatic-updates)).
+2. **GitHub Release**: the files, the Velopack files and `SHA256SUMS`, titled "MTG AI
+   Set Creator v0.2.0", with the install notes and notes generated
    from the pull requests and commits since the last `v*` release (not
    the `sample-set-v*` ones or pre-releases; the first release has none). A tag with a `-` (`v0.2.0-rc.1`) makes a
    pre-release; any other becomes the repository's "latest" release
    (`script/publish-sample` never marks a sample set as latest). Running
    it again for a tag that has a release replaces its files.
+
+`script/release-mac-local` builds with `script/bundle-mac --dist
+--velopack` (signed and notarised when `APPLE_SIGNING_IDENTITY` and the
+notarisation variables are set, using the identity in the login keychain;
+[Signing](#signing)), and uploads the `.dmg` (also under its version-less
+name), the `osx` Velopack feed, package and `Setup.pkg`. Both it and the
+release job merge their checksums into the release's `SHA256SUMS` instead
+of replacing it, so either can run first, but not both at once. It
+appends a line saying whether the macOS app is notarised to the notes.
 
 By hand: Actions ▸ Release ▸ Run workflow, or
 
@@ -46,11 +62,10 @@ gh workflow run release.yml -R fc-io/mtg-ai-set-creator                  # dry r
 gh workflow run release.yml -R fc-io/mtg-ai-set-creator -f tag=v0.2.0    # (re)release an existing tag
 ```
 
-A dry run builds everything from the branch and keeps the files only as
-the run's artifacts (`gh run download <run-id>`). The whole run takes
-roughly 25–35 minutes; macOS minutes cost ten times Linux's on a private
-repository, so don't rerun it needlessly (`gh run rerun <id> --failed`
-reruns only the failed jobs).
+A dry run builds Windows and Linux from the branch and keeps the files
+only as the run's artifacts (`gh run download <run-id>`). Windows minutes
+cost twice Linux's on a private repository, so don't rerun it needlessly
+(`gh run rerun <id> --failed` reruns only the failed jobs).
 
 ## The artifacts
 
@@ -102,8 +117,7 @@ xcrun stapler validate target/packages/*.dmg                 # "The validate act
 spctl -a -vvv -t exec "target/MTG AI Set Creator.app"        # "source=Notarized Developer ID"
 ```
 
-then in CI with a dry run of the release (`gh workflow run release.yml
--R fc-io/mtg-ai-set-creator`).
+`script/release-mac-local` signs the same way with those variables set.
 
 A signed app is also the same app to the Keychain from one release to
 the next (it is tied to the team, not to the build), so the installed app
@@ -151,11 +165,12 @@ signed) apps.
    The identities are written exactly as `security find-identity -v`
    prints them. Instead of the API key, `APPLE_ID`, `APPLE_PASSWORD` (an
    app-specific password) and `APPLE_TEAM_ID` work too.
-6. **Check it** with a dry run of the release (`gh workflow run
-   release.yml -R fc-io/mtg-ai-set-creator`): the macOS job's log says
-   the `.dmg` is notarised, and vpk logs signing and notarising the app
-   and the `.pkg`. Locally, with the certificates in the login keychain,
-   [Signing](#signing) shows how to check the `.dmg`.
+6. **Check it** locally, with the certificates in the login keychain:
+   [Signing](#signing) shows how to check the `.dmg`, and
+   `script/bundle-mac --dist --velopack` with the variables set logs vpk
+   signing and notarising the app and the `.pkg`. The macOS release files
+   are built on a Mac (`script/release-mac-local`), so the repository
+   secrets matter only if a macOS job comes back to `release.yml`.
 
 ## Signing setup (Windows)
 
@@ -389,7 +404,8 @@ Nobody here has a Windows machine, so GitHub's `windows-latest` runners
   The screenshots, logs and the zip are the run's `windows-smoke`
   artifact (`gh run download <run-id> -n windows-smoke`). Look at the
   PNGs: a crash fails the job, but only a look shows that it drew right.
-- **The release** (`release.yml`): its Windows job smoke-tests the zip it
+- **The release** (`release.yml`): its Windows job runs `cargo test
+  --workspace`, and smoke-tests the zip it
   publishes the same way (`script/smoke-windows zip`; the
   `windows-smoke-release` artifact), so a release can't ship a zip that
   doesn't start.
@@ -401,13 +417,28 @@ Windows-specific changes, not on every push.
 
 ```bash
 script/bundle-mac --dist      # macOS: target/packages/…-macos-arm64.dmg (without --dist: just the .app, release profile)
+script/release-mac-local v0.2.0   # macOS: build it and add it to the tag's release (Cutting a release)
 script/bundle-linux           # Linux, after script/install-linux-deps: target/packages/…-linux-x86_64.tar.gz
 script/bundle-windows         # Windows, from Git Bash with the VS Build Tools: target/packages/…-windows-x86_64.zip
 ```
 
-Each builds for the machine it runs on; cross-compiling (Windows or Linux
-from a Mac) isn't set up, since GPUI needs each platform's SDK and system
-libraries; CI builds each on its own runner.
+Each builds for the machine it runs on; CI builds Windows and Linux on
+their own runners. Windows can be cross-built from a Mac in a pinch (as
+v0.1.5-beta.5 was, with Actions unavailable): `cargo install cargo-xwin`,
+Homebrew's LLVM (`clang-cl`, `llvm-rc`; `crates/app/build.rs` embeds the
+icon and version info with it) on the `PATH`, then `TAG=<tag>
+RUSTFLAGS="-C target-feature=+crt-static" cargo xwin build --profile dist
+--locked -p app --target x86_64-pc-windows-msvc`. One catch: GPUI's
+build script compiles its DirectX shaders with `fxc.exe` only on a
+Windows host, so the build stops at `gpui-pre-windows` missing
+`shaders_bytes.rs` in its `OUT_DIR`. The shaders don't change while
+`Cargo.lock` doesn't: that file can be made from the DXBC blobs in an
+earlier Windows release of the same lock (as `const <MODULE>_VERTEX_BYTES:
+&[u8] = &[…];` lines, `<MODULE>_FRAGMENT_BYTES` too, for each module in
+GPUI's `build.rs`). Package it as `script/bundle-windows` does (the console
+copy is the PE subsystem byte set to 3) and pack it with `vpk '[win]' pack`
+(the arguments of `script/pack-velopack`'s Windows branch). It hasn't run
+the Windows tests or smoke test, so prefer the release workflow.
 
 ## TODO
 

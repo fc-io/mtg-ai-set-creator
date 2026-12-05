@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# Builds the macOS release files on this Mac and adds them to the tag's
+# GitHub Release (docs/production-builds.md, "Cutting a release"): macOS
+# runners cost ten times Linux's minutes, so release.yml builds only
+# Windows and Linux.
+#
+#   script/release-mac-local v0.2.0            # after the tag's Release run made the release
+#   script/release-mac-local --create v0.2.0   # make the release if it doesn't exist yet
+#
+# Run it from a clean checkout of the tag (git worktree add ../release v0.2.0
+# keeps your working tree out of it). It builds with
+# script/bundle-mac --dist --velopack, so signing works as there: set
+# APPLE_SIGNING_IDENTITY (and APPLE_INSTALLER_IDENTITY, notarisation
+# credentials) to sign with the identity in the login keychain; unset, the
+# app is ad hoc signed. It uploads the .dmg (also under its version-less
+# name), the osx Velopack feed, package and Setup.pkg, and merges their
+# checksums into the release's SHA256SUMS (release.yml merges its own the
+# same way, so either can run first, though not both at once).
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+export PATH="$HOME/.cargo/bin:$HOME/.dotnet:$HOME/.dotnet/tools:$PATH"
+if [ -z "${DOTNET_ROOT:-}" ] && [ -d "$HOME/.dotnet" ]; then export DOTNET_ROOT="$HOME/.dotnet"; fi
+
+create=
+tag=
+for arg in "$@"; do
+  case "$arg" in
+    --create) create=1 ;;
+    v*) tag=$arg ;;
+    *) echo "usage: script/release-mac-local [--create] <tag>" >&2; exit 2 ;;
+  esac
+done
+[ -n "$tag" ] || { echo "usage: script/release-mac-local [--create] <tag>" >&2; exit 2; }
+
+script/check-version "$tag"
+if [ "$(git rev-parse HEAD)" != "$(git rev-parse "$tag^{commit}")" ]; then
+  echo "error: HEAD isn't $tag; check it out first (git worktree add ../release $tag)" >&2
+  exit 1
+fi
+if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+  echo "error: the working tree has changes; release from a clean checkout of $tag" >&2
+  exit 1
+fi
+if ! gh release view "$tag" >/dev/null 2>&1 && [ -z "$create" ]; then
+  echo "error: $tag has no release yet; wait for its Release run, or pass --create" >&2
+  exit 1
+fi
+
+TAG=$tag script/bundle-mac --dist --velopack
+
+# The files carry Cargo's version: v0.1.4-beta.1's are 0.1.4's.
+version=${tag#v}
+version=${version%%-*}
+out=target/release-mac
+rm -rf "$out"
+mkdir -p "$out"
+cp target/packages/*.dmg "$out/"
+for f in target/velopack/*; do
+  case "$f" in *-Portable.zip) ;; *) cp "$f" "$out/" ;; esac
+done
+(
+  cd "$out"
+  for f in mtg-ai-set-creator-*; do cp -- "$f" "${f/-${version}-/-}"; done
+)
+files=("$out"/*)
+
+# SHA256SUMS: the release's lines for other files, and ours.
+sums=$(mktemp -d)
+trap 'rm -rf "$sums"' EXIT
+gh release download "$tag" -p SHA256SUMS -D "$sums" 2>/dev/null || touch "$sums/SHA256SUMS"
+(cd "$out" && shasum -a 256 -- *) > "$sums/ours"
+awk 'FNR == NR { mine[substr($0, 67)] = 1; print; next } !(substr($0, 67) in mine)' \
+  "$sums/ours" "$sums/SHA256SUMS" | sort -k2 > "$out/SHA256SUMS"
+
+if xcrun stapler validate "$out"/*-"$version"-macos-arm64.dmg >/dev/null 2>&1; then
+  signing="The macOS app is signed and notarised by Apple."
+else
+  signing="The macOS app isn't signed yet: right-click the app ▸ Open (or System Settings ▸ Privacy & Security ▸ Open Anyway)."
+fi
+
+if gh release view "$tag" >/dev/null 2>&1; then
+  gh release upload "$tag" --clobber -- "${files[@]}" "$out/SHA256SUMS"
+  # Say how the macOS app is signed, once.
+  body=$(gh release view "$tag" --json body -q .body)
+  case "$body" in
+    *"The macOS app is"* | *"The macOS app isn't"*) ;;
+    *) gh release edit "$tag" --notes "$body"$'\n\n'"$signing" >/dev/null ;;
+  esac
+else
+  kind=(--latest)
+  case "$tag" in *-*) kind=(--prerelease --latest=false) ;; esac
+  gh release create "$tag" --verify-tag --title "MTG AI Set Creator $tag" "${kind[@]}" \
+    --notes "macOS (Apple silicon): the \`.dmg\`, or the \`Setup.pkg\` installer; checksums in \`SHA256SUMS\`. $signing" \
+    -- "${files[@]}" "$out/SHA256SUMS"
+fi
+gh release view "$tag" --json url,assets -q '.url, (.assets[].name)'

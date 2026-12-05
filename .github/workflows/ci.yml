@@ -1,39 +1,22 @@
 name: Platform check
 
-# Builds and tests the workspace on Linux, Windows and macOS (arm64),
-# bundles the macOS .app, and smoke-tests Windows: the app with in-app
-# screenshots, and the release zip (script/smoke-windows; uploaded as the
-# windows-smoke artifact). It runs before platform builds, not on every push:
-# by hand (gh workflow run ci.yml [-f os=windows]) and from other workflows:
-# release.yml calls it on version tags (v*) and builds only if it passes,
-# so a tag runs it once, as release.yml's "Platform check" job.
-# rustfmt runs on every push in fmt.yml. See docs/development.md, "CI".
+# Builds and tests the workspace on Linux and Windows, and smoke-tests
+# Windows: the app with in-app screenshots, and the release zip
+# (script/smoke-windows; uploaded as the windows-smoke artifact). Only by
+# hand (gh workflow run ci.yml [-f os=windows]), after platform-specific
+# changes: macOS is tested locally (its minutes cost ten times Linux's),
+# and release.yml's Windows job runs the tests itself on version tags.
+# rustfmt runs in fmt.yml. See docs/development.md, "CI".
 on:
   workflow_dispatch:
     inputs:
       os:
         description: Which platforms to build and test
         type: choice
-        options: [all, linux, windows, macos]
+        options: [all, linux, windows]
         default: all
       bundle:
-        # As below; by hand too, or `inputs.bundle` would be null, which
-        # GitHub's expressions count as equal to false.
-        description: Bundle the macOS .app and the Windows zip, and smoke-test the zip
-        type: boolean
-        default: true
-  workflow_call:
-    inputs:
-      os:
-        description: Which platforms to build and test (all, linux, windows or macos)
-        type: string
-        default: all
-      ref:
-        description: The ref to check out (empty for the caller's)
-        type: string
-        default: ''
-      bundle:
-        description: Bundle the macOS .app (uploaded as an artifact) and the Windows zip (smoke-tested)
+        description: Bundle the Windows zip and smoke-test it
         type: boolean
         default: true
 
@@ -61,13 +44,11 @@ jobs:
         run: |
           linux='{"name":"Linux","os":"ubuntu-latest"}'
           windows='{"name":"Windows","os":"windows-latest"}'
-          macos='{"name":"macOS","os":"macos-latest"}'
           case "$OS" in
-            all) include="$linux,$windows,$macos" ;;
+            all) include="$linux,$windows" ;;
             linux) include="$linux" ;;
             windows) include="$windows" ;;
-            macos) include="$macos" ;;
-            *) echo "::error::Unknown os '$OS' (all, linux, windows or macos)"; exit 1 ;;
+            *) echo "::error::Unknown os '$OS' (all, linux or windows)"; exit 1 ;;
           esac
           echo "matrix={\"include\":[$include]}" >> "$GITHUB_OUTPUT"
 
@@ -86,7 +67,7 @@ jobs:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.ref || github.ref }}
+          ref: ${{ github.ref }}
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
         run: script/install-linux-deps
@@ -114,10 +95,9 @@ jobs:
           cargo build -p app --features screenshot --locked
           script/smoke-windows gui target/debug/mtg-ai-set-creator.exe
       # The zip release.yml would publish (it smoke-tests its own the same
-      # way, so not when it calls this): the subcommands, and the app
-      # started as a person would.
+      # way): the subcommands, and the app started as a person would.
       - name: "Windows smoke test: the release zip"
-        if: runner.os == 'Windows' && !cancelled() && inputs.bundle != false
+        if: runner.os == 'Windows' && !cancelled() && inputs.bundle
         run: |
           script/bundle-windows
           script/smoke-windows zip target/packages/*.zip
@@ -130,17 +110,4 @@ jobs:
             target/smoke/*.log
             target/packages/*.zip
           if-no-files-found: warn
-          retention-days: 14
-      # Not when release.yml calls it: its own jobs bundle every platform.
-      - name: Bundle the app
-        if: runner.os == 'macOS' && inputs.bundle != false
-        run: |
-          script/bundle-mac
-          cd target && ditto -c -k --keepParent "MTG AI Set Creator.app" mtg-ai-set-creator-macos-arm64.zip
-      - uses: actions/upload-artifact@v7
-        if: runner.os == 'macOS' && inputs.bundle != false
-        with:
-          name: mtg-ai-set-creator-macos-arm64
-          path: target/mtg-ai-set-creator-macos-arm64.zip
-          if-no-files-found: error
           retention-days: 14

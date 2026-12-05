@@ -1097,50 +1097,34 @@ with `cargo fmt --all --check` (the settings are in `rustfmt.toml`).
 `.github/workflows/fmt.yml` runs the same check on Linux, only by hand
 (`gh workflow run fmt.yml`).
 
-The platform check, `.github/workflows/ci.yml`, runs before platform
-builds, not on every push: by hand, and when another workflow calls it:
-the release workflow runs it first on every version tag (`v*`;
-[production-builds.md](production-builds.md)), so a tag runs it once. Linux (`ubuntu-latest`), Windows
-(`windows-latest`) and macOS (`macos-latest`, arm64) each run `cargo build
---workspace --all-targets --locked` and `cargo test --workspace --locked`,
-so the golden images have to match on all three (`card_render` draws with
-embedded fonts and tiny-skia, without the system's fonts). Clippy runs too
-but only warns. Linux gets GPUI's headers from `script/install-linux-deps`.
-The macOS job also runs `script/bundle-mac` and uploads the zipped `.app`
-as the `mtg-ai-set-creator-macos-arm64` artifact, kept 14 days (`gh run
-download <run-id>` fetches it). The Windows job then smoke-tests the app
+The platform check, `.github/workflows/ci.yml`, runs only by hand, after
+platform-specific changes. Linux (`ubuntu-latest`) and Windows
+(`windows-latest`) each run `cargo build --workspace --all-targets
+--locked` and `cargo test --workspace --locked`, so the golden images have
+to match on both and on the Mac (`card_render` draws with embedded fonts
+and tiny-skia, without the system's fonts). Clippy runs too but only
+warns. Linux gets GPUI's headers from `script/install-linux-deps`. macOS
+isn't on Actions (its minutes cost ten times Linux's): test it locally.
+The Windows job then smoke-tests the app
 (`script/smoke-windows`): in-app screenshots of a card, the set
 overview and the in-window menu bar (File, GitHub, the ☰ fold) from a
 `screenshot` build, and the release zip's subcommands and
 the app started as a person would; its screenshots, logs and zip are the
 `windows-smoke` artifact ([production-builds.md](production-builds.md#how-windows-is-tested)).
 
-To run it by hand, on all three or one platform (`os` is `all`, `linux`,
-`windows` or `macos`; the default is `all`):
+To run it by hand, on both or one platform (`os` is `all`, `linux` or
+`windows`; the default is `all`):
 
 ```bash
-gh workflow run ci.yml -R fc-io/mtg-ai-set-creator              # all three
+gh workflow run ci.yml -R fc-io/mtg-ai-set-creator              # both
 gh workflow run ci.yml -R fc-io/mtg-ai-set-creator -f os=windows
 gh run list -R fc-io/mtg-ai-set-creator --workflow ci.yml       # its runs
 ```
 
 or on GitHub: Actions, "Platform check", "Run workflow". It checks the
 branch it runs on (`main` unless `--ref`/the branch menu says otherwise).
-
-`ci.yml` is also a reusable workflow (`workflow_call`, with the same `os`
-input, the `ref` to check out and `bundle: false` to skip the macOS
-`.app` and the Windows zip), which `.github/workflows/release.yml` calls as its first job; its
-build jobs wait for it (`needs: check`):
-
-```yaml
-jobs:
-  check:
-    uses: ./.github/workflows/ci.yml
-    with: { os: all, bundle: false }
-  macos:
-    needs: check
-    …
-```
+Version tags don't run it: the release workflow's Windows job runs the
+tests itself before building ([production-builds.md](production-builds.md)).
 
 Before pushing, run `cargo fmt` (and `cargo test`). Code for one platform
 goes behind `#[cfg(target_os = "…")]` with a fallback for the others, as

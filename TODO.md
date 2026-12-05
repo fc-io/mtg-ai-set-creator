@@ -322,9 +322,12 @@ note what's left of it.
 
 - Releases (`docs/production-builds.md`, "TODO"): macOS Developer ID
   signing and notarisation are built (`docs/production-builds.md`,
-  "Signing") and turn on when the Apple secrets are set: Fredrik to make
-  the certificate and API key and set them, then drop "aren't signed yet"
-  for macOS from `README.md`. Windows code signing; an AppImage or
+  "Signing") and turn on when the signing variables are set (macOS
+  releases build locally with `script/release-mac-local`, so the keychain
+  identity; Actions builds only Windows and Linux): Fredrik to make
+  the certificate and API key, then drop "aren't signed yet"
+  for macOS from `README.md`. `script/release-mac-local` hasn't made a
+  release end to end yet (v0.1.5-beta.5 was assembled by hand). Windows code signing; an AppImage or
   `.deb`; Intel Macs; updates inside the app.
 
 - Windows gaps (`docs/production-builds.md`, "Windows"): code signing

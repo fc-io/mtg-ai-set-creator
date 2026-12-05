@@ -1,17 +1,19 @@
 name: Release
 
-# Downloadable apps from a version tag: runs the Platform check (ci.yml) and,
-# when it passes, builds macOS (arm64 .dmg), Windows (x64 .zip) and Linux
-# (x64 .tar.gz) with the dist profile, then publishes them, with SHA256SUMS
-# and generated notes, as the tag's GitHub Release. A tag with a "-"
-# (v0.2.0-rc.1) makes a pre-release; others become "latest" (sample-set-v*
-# releases never do; script/publish-sample), each app also under a
-# version-less name (mtg-ai-set-creator-windows-x86_64.zip, …) for the
-# README's releases/latest/download links. By hand without a tag it's a
-# dry run: the apps are only workflow artifacts. The macOS and Windows jobs
-# also pack the app with Velopack (script/pack-velopack): the update feeds,
-# packages and Setup installers go into the release beside the others, for
-# the app's automatic updates, which the app only uses when built with the
+# Downloadable apps from a version tag: builds Windows (x64 .zip, after the
+# workspace's tests) and Linux (x64 .tar.gz) with the dist profile, then
+# publishes them, with SHA256SUMS and generated notes, as the tag's GitHub
+# Release. macOS (arm64 .dmg) isn't built here: macOS minutes cost ten
+# times Linux's, so script/release-mac-local builds it on a Mac and adds it
+# to the release (merging SHA256SUMS; this job merges the same way). A tag
+# with a "-" (v0.2.0-rc.1) makes a pre-release; others become "latest"
+# (sample-set-v* releases never do; script/publish-sample), each app also
+# under a version-less name (mtg-ai-set-creator-windows-x86_64.zip, …) for
+# the README's releases/latest/download links. By hand without a tag it's a
+# dry run: the apps are only workflow artifacts. The Windows job also packs
+# the app with Velopack (script/pack-velopack): the update feed, package
+# and Setup.exe go into the release beside the others, for the app's
+# automatic updates, which the app only uses when built with the
 # MTG_UPDATES_ENABLED repository variable set to 1. See
 # docs/production-builds.md.
 on:
@@ -42,87 +44,12 @@ env:
   VPK_VERSION: 1.2.161
 
 jobs:
-  check:
-    name: Platform check
-    uses: ./.github/workflows/ci.yml
-    with:
-      os: all
-      ref: ${{ github.event_name == 'push' && github.ref || inputs.tag }}
-      # The build jobs below bundle the app; the check doesn't need to.
-      bundle: false
-
-  macos:
-    name: macOS (arm64)
-    needs: check
-    runs-on: macos-latest
-    outputs:
-      # Whether the .dmg came out notarised, for the release notes.
-      notarized: ${{ steps.notarized.outputs.notarized }}
-    env:
-      HAS_APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 != '' }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ env.TAG || github.ref }}
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - name: Check the tag matches the version
-        if: env.TAG != ''
-        run: script/check-version "$TAG"
-      # vpk runs on .NET 10, which the runners don't all have.
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: 10.0.x
-      - name: Install vpk
-        run: dotnet tool install -g vpk --version "$VPK_VERSION"
-      - name: Write the App Store Connect API key
-        if: env.HAS_APPLE_API_KEY_P8 == 'true'
-        env:
-          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
-        run: |
-          printf '%s\n' "$APPLE_API_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
-          echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/AuthKey.p8" >> "$GITHUB_ENV"
-      # Signed with the Developer ID and notarised when the Apple secrets are
-      # set, else ad hoc signed (docs/production-builds.md, "Signing").
-      - name: Build, sign and bundle
-        env:
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          APPLE_INSTALLER_IDENTITY: ${{ secrets.APPLE_INSTALLER_IDENTITY }}
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
-          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: script/bundle-mac --dist --velopack
-      - name: Check whether the .dmg is notarised
-        id: notarized
-        run: |
-          if xcrun stapler validate target/packages/*.dmg; then
-            echo "notarized=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "notarized=false" >> "$GITHUB_OUTPUT"
-          fi
-      - uses: actions/upload-artifact@v7
-        with:
-          name: macos-arm64
-          path: target/packages/*.dmg
-          if-no-files-found: error
-      # The update feed, the package and the .pkg installer (not the
-      # portable copy: the .dmg is the manual install).
-      - uses: actions/upload-artifact@v7
-        with:
-          name: velopack-macos-arm64
-          path: |
-            target/velopack/*
-            !target/velopack/*-Portable.zip
-          if-no-files-found: error
-
   windows:
     name: Windows (x64)
-    needs: check
     runs-on: windows-latest
+    env:
+      # Each test binary links all of GPUI; full debug info outgrows the disk.
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
     defaults:
       run:
         shell: bash
@@ -136,6 +63,9 @@ jobs:
       - name: Check the tag matches the version
         if: env.TAG != ''
         run: script/check-version "$TAG"
+      # The only tests on Actions: Windows is where paths get backslashes
+      # (macOS is tested locally before tagging; docs/production-builds.md).
+      - run: cargo test --workspace --locked --no-fail-fast
       # The zip is unsigned; the Velopack package and Setup.exe are signed
       # below when the secrets are set (docs/production-builds.md,
       # "Signing setup (Windows)").
@@ -202,7 +132,6 @@ jobs:
 
   linux:
     name: Linux (x64)
-    needs: check
     runs-on: ubuntu-24.04
     # Ubuntu 22.04 userland, so the binary runs on glibc 2.35 and newer.
     container: ubuntu:22.04
@@ -230,17 +159,15 @@ jobs:
   release:
     name: GitHub Release
     if: github.event_name == 'push' || inputs.tag != ''
-    needs: [check, macos, windows, linux]
+    needs: [windows, linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
-    env:
-      MAC_NOTARIZED: ${{ needs.macos.outputs.notarized }}
     steps:
       - uses: actions/download-artifact@v8
         with:
           path: artifacts
-          # The apps (macos-arm64, windows-x64, linux-x64), not the smoke
+          # The apps (windows-x64, linux-x64), not the smoke
           # tests' screenshots and logs.
           pattern: '*64'
           merge-multiple: true
@@ -258,28 +185,31 @@ jobs:
           for f in mtg-ai-set-creator-*; do
             cp -- "$f" "${f/-${version}-/-}"
           done
-          sha256sum -- * > SHA256SUMS
-          cat SHA256SUMS
+          sha256sum -- * > ours
           if gh release view "$TAG" >/dev/null 2>&1; then
+            # script/release-mac-local may have added the macOS files: keep
+            # their lines in SHA256SUMS.
+            gh release download "$TAG" -p SHA256SUMS -O theirs || touch theirs
+            awk 'FNR == NR { mine[substr($0, 67)] = 1; print; next } !(substr($0, 67) in mine)' \
+              ours theirs | sort -k2 > SHA256SUMS
+            rm ours theirs
+            cat SHA256SUMS
             gh release upload "$TAG" -- * --clobber
             exit 0
           fi
+          mv ours SHA256SUMS
+          cat SHA256SUMS
           # Notes since the last app release (v*, not sample-set-v*).
           previous=$(gh release list --limit 100 --exclude-pre-releases --json tagName -q '.[].tagName' |
             grep -E '^v[0-9]' | grep -vxF "$TAG" | sort -V | tail -1 || true)
           kind=(--latest)
           case "$TAG" in *-*) kind=(--prerelease --latest=false) ;; esac
-          if [ "$MAC_NOTARIZED" = true ]; then
-            signing="The macOS app is signed and notarised by Apple."
-          else
-            signing="The macOS app isn't signed yet: right-click the app ▸ Open (or System Settings ▸ Privacy & Security ▸ Open Anyway)."
-          fi
           setup="Windows also has \`MtgAiSetCreator-win-*-Setup.exe\`, an installer (per user, no admin rights; a Start menu entry, uninstall in Settings ▸ Apps), and macOS \`MtgAiSetCreator-osx-*-Setup.pkg\`. The \`.nupkg\` and \`releases.*.json\` files are the apps' update feed."
           windows="Windows (10 or 11, x64; DirectX 11 or its software renderer, WARP): unzip, double-click \`MTG AI Set Creator.exe\` — that's the app; on \"Windows protected your PC\" click More info ▸ Run anyway (it isn't signed yet). The other file, \`mtg-ai-set-creator-cli.exe\`, is only for running commands from a terminal or scripts ([docs/cli.md](https://github.com/${GH_REPO}/blob/${TAG}/docs/cli.md)); you don't need it, and double-clicking it just flashes a console window."
           cat > notes.md <<EOF
-          Downloads: macOS (Apple silicon) \`.dmg\`, Windows (x64) \`.zip\`, Linux (x64) \`.tar.gz\`; checksums in \`SHA256SUMS\`.
+          Downloads: macOS (Apple silicon) \`.dmg\`, Windows (x64) \`.zip\`, Linux (x64) \`.tar.gz\`; checksums in \`SHA256SUMS\`. The macOS files are built on a Mac and added shortly after the others (script/release-mac-local).
 
-          $signing $windows $setup See [docs/production-builds.md](https://github.com/${GH_REPO}/blob/${TAG}/docs/production-builds.md).
+          $windows $setup See [docs/production-builds.md](https://github.com/${GH_REPO}/blob/${TAG}/docs/production-builds.md).
           EOF
           # Without a previous app release GitHub would compare with the
           # newest release of any kind, a sample set; the first says so instead.
@@ -291,4 +221,4 @@ jobs:
           fi
           gh release create "$TAG" --verify-tag --title "MTG AI Set Creator $TAG" \
             --notes-file notes.md "${notes[@]}" "${kind[@]}" \
-            -- *.dmg *.zip *.tar.gz *.nupkg *Setup.exe *Setup.pkg releases.*.json assets.*.json RELEASES-* SHA256SUMS
+            -- *.zip *.tar.gz *.nupkg *Setup.exe releases.*.json assets.*.json RELEASES-* SHA256SUMS

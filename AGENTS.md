@@ -145,10 +145,10 @@ TOML) are exempt.
 ## Checking changes
 
 - `cargo build` and `cargo test` must pass, with no new warnings, and
-  `cargo fmt` must leave nothing to change. CI checks formatting on every
-  push; the Linux/Windows/macOS build and tests run only by hand and on
-  version tags (`docs/development.md`, "CI"), so run them
-  (`gh workflow run ci.yml -f os=…`) after platform-specific changes. Keep
+  `cargo fmt` must leave nothing to change. CI checks nothing on push; the
+  Linux/Windows platform check runs only by hand (`docs/development.md`,
+  "CI"), so run it (`gh workflow run ci.yml -f os=windows`) after
+  platform-specific changes, when Fredrik agrees to the minutes. Keep
   macOS-only code behind `cfg` with a fallback.
 - Set-relative paths as text (shown, in history messages, commands, git,
   TOML) always via `card::paths::rel` (or `try_rel`, `slashed`): never
@@ -164,11 +164,15 @@ TOML) are exempt.
 
 - Don't bump the version, push `v*` tags or start release builds unless
   Fredrik asks for a release. Normal changes just land on `main`.
-- GitHub Actions minutes are limited (macOS counts 10×, Windows 2×). Don't
-  start the Linux/Windows/macOS platform check or releases on your own;
-  test locally, and only run CI when Fredrik asks (typically a Windows
-  build). No workflow runs on push or pull requests, and none should be
-  added; run `cargo fmt --all --check` locally before pushing.
+- GitHub Actions minutes are limited (macOS counts 10×, Windows 2×), and
+  nothing runs on macOS there. Don't start the platform check or releases
+  on your own; test locally, and only run CI when Fredrik asks (typically
+  a Windows build). No workflow runs on push or pull requests, and none
+  should be added; run `cargo fmt --all --check` locally before pushing.
+- A release (`docs/production-builds.md`, "Cutting a release"): run
+  `cargo test --workspace` on the Mac, push the tag (Actions tests and
+  builds Windows and Linux and makes the release), then add macOS from a
+  clean checkout of the tag with `script/release-mac-local <tag>`.
 
 ## Landing changes
 
