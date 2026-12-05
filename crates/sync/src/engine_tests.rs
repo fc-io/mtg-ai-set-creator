@@ -138,6 +138,23 @@ fn different_fields_of_one_card_merge_by_themselves() {
 }
 
 #[test]
+fn a_flag_and_an_edit_to_one_card_both_stay() {
+    let dir = tempfile::tempdir().unwrap();
+    let (fredrik, anna) = two_people(dir.path());
+    // Anna flags the card with a note; Fredrik edits its rules after.
+    anna.write("card/serra_angel.toml", &format!("{ANGEL}flag = \"Too strong at 5 mana?\"\n"));
+    anna.sync();
+    fredrik.write("card/serra_angel.toml", ANGEL.replace("vigilance", "lifelink"));
+    assert!(matches!(fredrik.sync(), Outcome::Synced { pushed: true, .. }));
+    let card = fredrik.read("card/serra_angel.toml");
+    assert!(card.contains("lifelink") && card.contains("flag = \"Too strong at 5 mana?\""), "{card}");
+    // Anna gets the edit and keeps her flag.
+    anna.sync();
+    let hers = anna.read("card/serra_angel.toml");
+    assert_eq!(hers, card);
+}
+
+#[test]
 fn a_field_both_changed_waits_for_a_person() {
     let dir = tempfile::tempdir().unwrap();
     let (fredrik, anna) = two_people(dir.path());
