@@ -56,7 +56,7 @@ every subcommand in [cli.md](cli.md).
   (Show Back Side on a single-faced card, Suggest ▸ Power/Toughness on a
   non-creature), as in the card's sidebar. GitHub shows Sign In… or
   Sign Out (*you*), Share on GitHub… or Open on GitHub, and Sync Now,
-  Update README, Invite People… and Resolve Changes… only when they apply
+  Force Sync… (enabled while a conflict waits), Update README, Invite People… and Resolve Changes… only when they apply
   (Show Set Folder in Finder and Copy Set Folder Path always), and Reset
   Sample Set… only for a sample copy. Printing is File ▸ Print… (`⌘P`), as
   on macOS. The palette
@@ -731,7 +731,12 @@ Swedish names, and the agent translates with `set_fields`
   connected, ✦ Let AI Merge (a preview to accept, edit or reject) and ✦
   Let AI Merge All; images keep mine, theirs or both.
   Only those files wait (yours here, theirs on GitHub) while everything
-  else keeps syncing; the status bar says how long they've waited. The set is a normal Git repository for those who'd rather use their own
+  else keeps syncing; the status bar says how long they've waited.
+  **Force Sync…** is the last resort: every waiting file takes the
+  version of the side that changed more (or the other, if you pick it),
+  after a confirmation that says whose and why; a normal commit and push,
+  the replaced versions kept in History
+  ([github.md](github.md#force-sync-last-resort)). The set is a normal Git repository for those who'd rather use their own
   tools ([github.md](github.md)).
 
 ## The sample set

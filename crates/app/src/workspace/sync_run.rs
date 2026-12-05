@@ -50,6 +50,8 @@ pub(super) struct SyncState {
     /// The set opened with a conflict waiting: the banner offering
     /// Resolve Now (`sync_notice`), until it's opened or dismissed.
     pub(super) banner: bool,
+    /// Force Sync's confirmation, while it's open (`force_sync`).
+    pub(super) force: Option<super::force_sync::ForceConfirm>,
 }
 
 /// The token, for a remote on github.com.

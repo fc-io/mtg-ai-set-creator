@@ -490,20 +490,22 @@ Help
         assert_eq!(
             github,
             format!(
-                "Sign Out (fclawbot)\n---\nOpen from GitHub…\nOpen on GitHub\nInvite People…\n---\nSync Now\nUpdate README\n{folder}"
+                "Sign Out (fclawbot)\n---\nOpen from GitHub…\nOpen on GitHub\nInvite People…\n---\nSync Now\n(Force Sync…)\nUpdate README\n{folder}"
             )
         );
         let conflicts = MenuState { conflicts: true, ..shared };
         assert!(
             menu(&dump(&conflicts), "GitHub")
-                .ends_with(&format!("---\nSync Now\nUpdate README\nResolve Changes…\n{folder}"))
+                .ends_with(&format!("---\nSync Now\nForce Sync…\nUpdate README\nResolve Changes…\n{folder}"))
         );
 
         // Shared with a remote not on GitHub: no page, no invitations.
         let elsewhere = MenuState { remote: Some("/tmp/remote.git".into()), ..signed_in };
         assert_eq!(
             menu(&dump(&elsewhere), "GitHub"),
-            format!("Sign Out (fclawbot)\n---\nOpen from GitHub…\n---\nSync Now\nUpdate README\n{folder}")
+            format!(
+                "Sign Out (fclawbot)\n---\nOpen from GitHub…\n---\nSync Now\n(Force Sync…)\nUpdate README\n{folder}"
+            )
         );
     }
 

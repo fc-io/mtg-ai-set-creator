@@ -237,7 +237,9 @@ note what's left of it.
   opening with one shows a Resolve Now banner, and a git merge or rebase
   left half-done by hand has its own status and dialog (Abort, I've
   Finished It). The AI merge shows only with an AI connected, plus Let AI
-  Merge All (two at a time, each left to review). Fredrik to try with two
+  Merge All (two at a time, each left to review). Force Sync… settles
+  every waiting file with the side that changed more (or Use Mine), after
+  a confirmation; a normal commit and push. Fredrik to try with two
   people.
 
 - Print runs and collated boosters: built (`docs/print-runs.md`): print

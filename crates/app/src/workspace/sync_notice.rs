@@ -1,6 +1,6 @@
 //! Making a waiting conflict hard to miss, and a git merge or rebase left
 //! half-done by hand plain: the status bar's words for both, the banner a
-//! set with a waiting conflict opens with (Resolve Now), and what the
+//! set with a waiting conflict opens with (Resolve Now, Force Sync…), and what the
 //! Unfinished dialog's buttons do (`docs/github.md`, "Syncing").
 
 use std::time::SystemTime;
@@ -88,6 +88,13 @@ impl Workspace {
                         this.open_resolve(window, cx);
                     }),
                 ))
+                .child(
+                    Button::new("conflict-banner-force")
+                        .label("Force Sync…")
+                        .ghost()
+                        .small()
+                        .on_click(cx.listener(|this, _, _, cx| this.open_force_sync(cx))),
+                )
                 .child(Button::new("conflict-banner-later").label("Later").ghost().small().on_click(cx.listener(
                     |this, _, _, cx| {
                         this.sync.banner = false;

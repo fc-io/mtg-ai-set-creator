@@ -30,8 +30,10 @@ Settings (or **GitHub ▸ Sign Out (*you*)**) removes it.
 
 The GitHub menu shows what applies: **Sign In…** when signed out, **Sign
 Out (*you*)** when signed in; **Share on GitHub…** for a set not shared
-yet, **Open on GitHub**, **Invite People…**, **Sync Now** and **Update
-README** for one that is; **Resolve Changes…** while a merge waits for you.
+yet, **Open on GitHub**, **Invite People…**, **Sync Now**, **Force
+Sync…** (greyed out unless a conflict waits: [below](#force-sync-last-resort))
+and **Update README** for one that is; **Resolve Changes…** while a merge
+waits for you.
 Last, for any set: **Show Set Folder in Finder** (Explorer on Windows) and
 **Copy Set Folder Path**, to look at the set's git yourself
 (`git status`, `git log origin/main..HEAD` for what isn't uploaded yet).
@@ -174,7 +176,40 @@ the page, and only the files in conflict wait:
   it settles by itself.
 - The status bar says how long it has waited (**⚠ 1 conflict waiting ·
   2 days**); click it to come back. A set that opens with a conflict
-  waiting says so in a bar above the status bar, with **Resolve Now**.
+  waiting says so in a bar above the status bar, with **Resolve Now**
+  and **Force Sync…**.
+
+### Force Sync (last resort)
+
+When you'd rather not go through the files one by one, **Force Sync…**
+(GitHub menu, right after Sync Now; the palette; the Resolve page; the
+waiting-conflict bar) settles every waiting file at once with one side's
+version. It's enabled only while a conflict waits.
+
+It suggests the side that changed more since you last had the same
+files (the common ancestor): each file added, changed or deleted counts
+1, plus each field changed in a TOML file and each line changed in
+another text file (images count as the file alone). On a tie, theirs
+wins: it's what GitHub already has. Nothing happens before you confirm:
+
+> Force Sync: Anna's changes win (14 changes vs your 3). In the 2 files
+> you both changed, your versions are replaced by Anna's:
+> card/serra_angel.toml, card art/x.png. Everything else from both of you
+> is kept.
+
+**Use Anna's** (the suggestion, highlighted) or **Use Mine** to overrule
+it, or **Cancel**. Then:
+
+- Only the files in conflict change: each takes the chosen side's version
+  (deleted, if that side deleted it; an image is that side's, not both).
+  Every other change from both of you was already merged and stays.
+- It's then a normal Finish and Sync: one commit, "Force sync: keep
+  Anna's versions of 2 files", on top of the merge, then a push. Nothing
+  is force-pushed and no history is rewritten.
+- The versions replaced stay in the history (they're in the commits it
+  merged): find them in History (`⌘Y`) and bring them back from there.
+- The conflict is gone, the held files are released, and both of you
+  have the same files after your next syncs.
 
 ## The sample set
 
@@ -350,7 +385,8 @@ it began).
 - `crates/sync` (no GPUI, tested with a local bare repository standing in
   for GitHub): `git.rs` (running git, the auth header), `setup.rs`
   (sharing, cloning, the `.gitignore`), `engine.rs` (syncing, merging,
-  finishing a merge), `held.rs` (the files held back while they wait),
+  finishing a merge), `force.rs` (Force Sync: counting each side's
+  changes, settling every file with one side), `held.rs` (the files held back while they wait),
   `unfinished.rs` (a merge or rebase left half-done by hand), `merge.rs` (the TOML field merge), `conflict.rs`
   (what to ask, how to say it, "Keep Both" naming), `ai.rs` (the AI merge
   request and its checks), `github.rs` (the API through `curl`: device
@@ -359,7 +395,8 @@ it began).
   open, invite), the Resolve page and the AI merge request;
   `workspace/github.rs` and `workspace/sync_run.rs`: the commands, when
   syncs run, the status bar's cloud; `workspace/sync_notice.rs`: the
-  waiting-conflict banner and status words, the unfinished-merge buttons.
+  waiting-conflict banner and status words, the unfinished-merge buttons;
+  `workspace/force_sync.rs`: Force Sync's confirmation.
 
 ### Testing it with two people on one Mac
 

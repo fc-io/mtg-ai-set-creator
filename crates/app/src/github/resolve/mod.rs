@@ -11,7 +11,9 @@
 //! restored or deleted. Every choice is saved at once; **Finish and Sync**
 //! commits the choices once all are settled, **Resolve later** leaves the
 //! files as they are (yours here, theirs on GitHub; everything else keeps
-//! syncing, `sync::engine`). [`render`] draws it.
+//! syncing, `sync::engine`), **Force Sync…** settles them all with one
+//! side's version as a last resort (`sync::force`, confirmed by the
+//! workspace). [`render`] draws it.
 
 mod merge_all;
 mod render;
@@ -44,6 +46,8 @@ pub enum ResolveEvent {
     Finish,
     /// Close the page; the set stays as it is.
     Later,
+    /// Force Sync… (the workspace confirms it first).
+    ForceSync,
 }
 
 /// The AI's merge of one file.

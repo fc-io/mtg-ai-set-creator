@@ -490,6 +490,7 @@ impl Render for Workspace {
             .children(self.render_batch_confirm(cx))
             .children(self.render_palette(cx))
             .children(self.render_github_dialog(cx))
+            .children(self.render_force_confirm(cx))
             .children(self.render_sample_dialog(cx))
             .children(self.render_mse_dialog(cx))
             .children(self.render_about(cx))

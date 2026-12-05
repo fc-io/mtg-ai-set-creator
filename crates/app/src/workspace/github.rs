@@ -1,5 +1,6 @@
 //! Sharing the set on GitHub (`docs/github.md`): the commands (Share on
-//! GitHub…, Open from GitHub…, Invite People…, Sync Now, Update README,
+//! GitHub…, Open from GitHub…, Invite People…, Sync Now, Force Sync…
+//! (its confirmation in [`super::force_sync`]), Update README,
 //! Resolve Changes…), the GitHub dialog over the window ([`crate::github::dialog`])
 //! and the Resolve changes tab ([`crate::github::resolve`]). Syncing
 //! itself, the status bar's cloud and when a set syncs by itself are in
@@ -22,6 +23,7 @@ actions!(
         OpenFromGitHub,
         InvitePeople,
         SyncNow,
+        ForceSync,
         UpdateReadme,
         ResolveChanges,
         SignInToGitHub,
@@ -252,6 +254,7 @@ impl Workspace {
         self._subscriptions.push(cx.subscribe_in(&view, window, |this, view, event: &ResolveEvent, window, cx| {
             match event {
                 ResolveEvent::Finish => this.finish_merge(view.clone(), window, cx),
+                ResolveEvent::ForceSync => this.open_force_sync(cx),
                 ResolveEvent::Later => {
                     let path = view.read(cx).path().to_path_buf();
                     this.close_path(&path, window, cx);
@@ -332,6 +335,7 @@ impl Workspace {
             cx.listener(|this, _: &SignInToGitHub, window, cx| this.open_github_dialog(Mode::SignIn, window, cx)),
         )
         .on_action(cx.listener(|this, _: &SyncNow, window, cx| this.sync_now_or_share(window, cx)))
+        .on_action(cx.listener(|this, _: &ForceSync, _, cx| this.open_force_sync(cx)))
         .on_action(cx.listener(|this, _: &UpdateReadme, _, cx| this.update_readme(cx)))
         .on_action(cx.listener(|this, _: &RevealSetFolder, _, cx| cx.reveal_path(&this.root(cx))))
         .on_action(cx.listener(|this, _: &CopySetFolderPath, _, cx| this.copy_set_folder_path(cx)))

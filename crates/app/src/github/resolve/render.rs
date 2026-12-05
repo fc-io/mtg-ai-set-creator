@@ -403,6 +403,15 @@ impl Render for ResolveView {
                                     .on_click(cx.listener(|_, _, _, cx| cx.emit(ResolveEvent::Later))),
                             )
                             .child(
+                                Button::new("resolve-force")
+                                    .label("Force Sync…")
+                                    .ghost()
+                                    .small()
+                                    .disabled(self.finishing || total == 0)
+                                    .tooltip("Last resort: keep one side's version of every file here")
+                                    .on_click(cx.listener(|_, _, _, cx| cx.emit(ResolveEvent::ForceSync))),
+                            )
+                            .child(
                                 Button::new("resolve-finish")
                                     .label(if self.finishing { "Syncing…" } else { "Finish and Sync" })
                                     .primary()

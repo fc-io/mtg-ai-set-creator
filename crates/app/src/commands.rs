@@ -421,6 +421,11 @@ pub static COMMANDS: &[Command] = &[
         .menu(GitHub, 60)
         .separated()
         .shown_if(|s| s.shared()),
+    // The last resort for a waiting conflict (docs/github.md, "Force Sync").
+    command("GitHub: Force Sync…", When::Always, || Box::new(ForceSync))
+        .menu(GitHub, 61)
+        .shown_if(|s| s.shared())
+        .enabled_if(|s| s.conflicts),
     command("GitHub: Update README", When::Always, || Box::new(UpdateReadme)).menu(GitHub, 65).shown_if(|s| s.shared()),
     // Beside Sync Now for whoever checks the set's git by hand (docs/github.md).
     command("Set: Show Set Folder", When::Always, || Box::new(RevealSetFolder))
