@@ -432,7 +432,7 @@ pub(crate) fn file_name(path: &Path) -> String {
     if let Some(dir) = card::folders::content_ancestor(path, card::folders::is_cards_dir_name)
         && let Ok(rel) = path.strip_prefix(dir)
     {
-        return rel.to_string_lossy().replace('\\', "/");
+        return card::paths::slashed(rel);
     }
     path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
 }

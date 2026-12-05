@@ -335,7 +335,7 @@ mod tests {
             .iter()
             .map(|entry| {
                 // With `/` on Windows too.
-                let rel = entry.path.strip_prefix(dir.path()).unwrap().to_string_lossy().replace('\\', "/");
+                let rel = card::paths::rel(dir.path(), &entry.path);
                 if entry.is_dir { format!("{rel}/") } else { rel }
             })
             .collect();

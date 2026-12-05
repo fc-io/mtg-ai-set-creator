@@ -156,7 +156,7 @@ impl ArtIndex {
                     return None;
                 }
                 let (key, number) = art_key(path.file_stem()?.to_str()?);
-                let rel = path.strip_prefix(&base).ok()?.to_string_lossy().replace('\\', "/");
+                let rel = crate::paths::try_rel(&base, &path)?;
                 let path = if folder.is_empty() { rel } else { format!("{folder}/{rel}") };
                 Some(ArtFile { key, number, path })
             })

@@ -328,7 +328,7 @@ impl PrintPage {
         };
         let out = plan.default_out();
         let root = self.root(cx);
-        let shown = out.strip_prefix(&root).unwrap_or(&out).display().to_string();
+        let shown = card::paths::rel(&root, &out);
         let file = match &self.selected {
             Source::File(path) => Some(path.clone()),
             Source::AllCards => None,
@@ -368,7 +368,7 @@ impl PrintPage {
             .collect();
         let setup_note = match &file {
             Some(path) => {
-                format!("Saved in {}, as its settings page does.", path.strip_prefix(&root).unwrap_or(path).display())
+                format!("Saved in {}, as its settings page does.", card::paths::rel(&root, path))
             }
             None => "Kept for this window.".to_string(),
         };

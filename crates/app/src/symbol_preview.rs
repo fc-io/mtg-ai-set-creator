@@ -84,7 +84,7 @@ pub(crate) fn images(root: &Path, path: &Path, cx: &mut App) -> Vec<Arc<RenderIm
 pub fn view(root: &Path, path: &Path, cx: &mut App) -> AnyElement {
     let colors = theme::colors(cx);
     let images = images(root, path, cx);
-    let rel = path.strip_prefix(root).unwrap_or(path).to_string_lossy().into_owned();
+    let rel = card::paths::rel(root, path);
     let set = card::project::load_set(root).ok();
     let used = set.as_ref().and_then(|set| card::set_symbol::resolved(root, set));
     let note = match used.as_deref() {

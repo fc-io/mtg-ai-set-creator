@@ -309,8 +309,7 @@ mod tests {
             root,
             vec![row("card", true), row("goals.toml", false), row("set.toml", false), row("z.md", false)],
         );
-        let names: Vec<String> =
-            rows.iter().map(|e| e.path.strip_prefix(root).unwrap().to_string_lossy().into_owned()).collect();
+        let names: Vec<String> = rows.iter().map(|e| card::paths::rel(root, &e.path)).collect();
         assert_eq!(
             names,
             [

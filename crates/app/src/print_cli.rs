@@ -36,8 +36,7 @@ pub fn pick_file(root: &Path, name: Option<&str>) -> anyhow::Result<PathBuf> {
                 "the set has no print runs or boosters; make some with `mtg-ai-set-creator boosters <set-dir> new <name> --kind <kind>`"
             ),
             all => {
-                let names: Vec<String> =
-                    all.iter().map(|p| p.strip_prefix(root).unwrap_or(p).display().to_string()).collect();
+                let names: Vec<String> = all.iter().map(|p| card::paths::rel(root, p)).collect();
                 anyhow::bail!("the set has {} print files; say which: {}", all.len(), names.join(", "))
             }
         };
@@ -99,7 +98,7 @@ fn try_run(args: &[String]) -> anyhow::Result<()> {
     }
     let root = PathBuf::from(positional.first().ok_or_else(|| anyhow::anyhow!("usage: mtg-ai-set-creator {USAGE}"))?);
     let file = pick_file(&root, positional.get(1).map(String::as_str))?;
-    let shown = file.strip_prefix(&root).unwrap_or(&file).display().to_string();
+    let shown = card::paths::rel(&root, &file);
     let stem = card::print_run::stem_of(&file);
     let text = std::fs::read_to_string(&file)?;
     let (run, problems) = Run::parse(&text).map_err(|err| anyhow::anyhow!("{shown}: {err}"))?;

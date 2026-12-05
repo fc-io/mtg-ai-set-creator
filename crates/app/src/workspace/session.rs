@@ -192,7 +192,7 @@ impl Workspace {
     /// A tab's path as `session.toml` names it.
     fn session_name(&self, tab: &TabItem, root: &Path, cx: &App) -> String {
         let path = tab.path(cx).strip_prefix(root).unwrap_or(tab.path(cx));
-        path.to_string_lossy().replace('\\', "/")
+        card::paths::slashed(path)
     }
 
     /// The panes and their tabs, for `session.toml`.
@@ -214,12 +214,8 @@ impl Workspace {
             })
             .collect();
         let only_empty = panes.len() == 1 && panes[0].tabs.is_empty();
-        let mut expanded: Vec<String> = self
-            .expanded
-            .iter()
-            .filter_map(|path| path.strip_prefix(&root).ok())
-            .map(|rel| rel.to_string_lossy().replace('\\', "/"))
-            .collect();
+        let mut expanded: Vec<String> =
+            self.expanded.iter().filter_map(|path| path.strip_prefix(&root).ok()).map(card::paths::slashed).collect();
         expanded.sort();
         // The filter, the skeleton's type and the batch's choice are kept
         // as they change.

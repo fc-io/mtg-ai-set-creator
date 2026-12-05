@@ -43,7 +43,7 @@ pub fn area_of(root: &Path, path: &Path) -> Option<PathBuf> {
 
 /// What a content folder holds, for messages: "Cards", "Art"…
 fn holds(root: &Path, area: &Path) -> String {
-    let name = area.strip_prefix(root).unwrap_or(area).to_string_lossy().replace('\\', "/");
+    let name = crate::paths::rel(root, area);
     match name.as_str() {
         n if folders::is_cards_dir_name(std::ffi::OsStr::new(n)) => "Cards".into(),
         n if folders::is_art_dir_name(std::ffi::OsStr::new(n)) => "Card art".into(),
@@ -93,7 +93,7 @@ pub fn destination(root: &Path, from: &Path, into: &Path) -> Result<PathBuf, Str
 
 /// `path` relative to `root` with `/`.
 fn rel(root: &Path, path: &Path) -> Option<String> {
-    Some(path.strip_prefix(root).ok()?.to_string_lossy().replace('\\', "/"))
+    crate::paths::try_rel(root, path)
 }
 
 /// The files to rewrite after `moves` (already done on disk) so references

@@ -158,7 +158,7 @@ pub fn merge(before: &str, after: &str, now: &str) -> Option<String> {
 
 /// The path relative to the set, with `/`.
 pub fn relative(root: &Path, path: &Path) -> Option<String> {
-    Some(path.strip_prefix(root).ok()?.to_string_lossy().replace('\\', "/"))
+    crate::paths::try_rel(root, path)
 }
 
 /// Writes each fix-up's new text.

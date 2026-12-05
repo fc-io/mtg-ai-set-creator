@@ -150,6 +150,12 @@ TOML) are exempt.
   version tags (`docs/development.md`, "CI"), so run them
   (`gh workflow run ci.yml -f os=…`) after platform-specific changes. Keep
   macOS-only code behind `cfg` with a fallback.
+- Set-relative paths as text (shown, in history messages, commands, git,
+  TOML) always via `card::paths::rel` (or `try_rel`, `slashed`): never
+  `strip_prefix(..).display()` or `.to_string_lossy()`, which give `\` on
+  Windows. `card::paths::tests::set_relative_paths_use_paths_rel` scans the
+  sources for it; a real filesystem path shown as is takes a
+  `// slash-ok: <reason>` comment.
 - For UI changes, look at the result: run `script/run`, or take offscreen
   screenshots with the `screenshot` feature (`docs/development.md`,
   "Tests") and look at the PNGs.

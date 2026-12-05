@@ -186,7 +186,7 @@ pub fn all() -> Vec<PromptDoc> {
             current: None,
             example: |sample| {
                 let Some((path, _)) = sample.card() else { return "No card in the open set to reference.".into() };
-                let rel = path.strip_prefix(&sample.context.root).unwrap_or(&path).to_string_lossy().replace('\\', "/");
+                let rel = card::paths::rel(&sample.context.root, &path);
                 let mut context = sample.context.clone();
                 context.references = refs::attach(&context.root, std::slice::from_ref(&rel));
                 let message = format!("@{rel} make a variant");
@@ -547,9 +547,7 @@ pub fn all() -> Vec<PromptDoc> {
                     .cards
                     .iter()
                     .filter(|(_, card)| card.art_prompt.as_deref().is_none_or(|p| p.trim().is_empty()))
-                    .map(|(path, card)| {
-                        format!("{} ({})", path.strip_prefix(root).unwrap_or(path).display(), card.name)
-                    })
+                    .map(|(path, card)| format!("{} ({})", card::paths::rel(root, path), card.name))
                     .collect();
                 if cards.is_empty() {
                     return "Every card in the set has an art_prompt, so this request isn't sent.".into();
@@ -576,7 +574,7 @@ pub fn all() -> Vec<PromptDoc> {
             example: |sample| {
                 let Some((path, card)) = sample.card() else { return which_card(sample) };
                 let text = card.to_toml();
-                let file = path.strip_prefix(&sample.context.root).unwrap_or(&path).display().to_string();
+                let file = card::paths::rel(&sample.context.root, &path);
                 let message = sync::ai::request(&file, Some(&text), &text, &text, "Anna");
                 let context = AgentContext {
                     root: sample.context.root.clone(),

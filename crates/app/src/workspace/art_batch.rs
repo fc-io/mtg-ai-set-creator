@@ -230,9 +230,7 @@ impl Workspace {
                 .missing
                 .iter()
                 .filter(|item| !item.has_prompt)
-                .map(|item| {
-                    format!("{} ({})", item.path.strip_prefix(&root).unwrap_or(&item.path).display(), item.name)
-                })
+                .map(|item| format!("{} ({})", card::paths::rel(&root, &item.path), item.name))
                 .collect();
             // AI prompt: art-batch
             let prompt = crate::art::batch::prompts_request(&cards);

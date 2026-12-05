@@ -77,7 +77,7 @@ pub fn parse_action(context: &AgentContext, kind: &str, action: &Value) -> anyho
         .or_else(|| action.get("text"))
         .and_then(Value::as_str)
         .ok_or_else(|| anyhow!("{kind} {} without markdown", path.display()))?;
-    let rel = path.strip_prefix(&context.root).unwrap_or(&path).display().to_string();
+    let rel = card::paths::rel(&context.root, &path);
     if text.trim().is_empty() {
         bail!("{kind} {rel} with no text");
     }

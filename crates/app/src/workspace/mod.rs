@@ -591,7 +591,7 @@ impl Workspace {
         match migrate::migrate(root) {
             Ok(Some(migrated)) => told.push(format!(
                 "Moved the pick order to {} (pickorder.toml is in the archive)",
-                migrated.run.strip_prefix(root).unwrap_or(&migrated.run).display()
+                card::paths::rel(root, &migrated.run)
             )),
             Ok(None) => {}
             Err(err) => told.push(format!("Couldn't move the pick order: {err:#}")),

@@ -321,7 +321,7 @@ fn draw_batch(args: &BatchArgs, backend: Arc<dyn ArtBackend>) -> anyhow::Result<
     }
     let selection = select(args)?;
     for item in &selection.items {
-        let file = item.path.strip_prefix(root).unwrap_or(&item.path).display();
+        let file = card::paths::rel(root, &item.path);
         let note =
             if item.has_prompt { "" } else { " (no art_prompt: drawn from its name, type line and flavor text)" };
         let face = if item.face > 0 { format!(" (face {})", item.face + 1) } else { String::new() };
@@ -403,7 +403,7 @@ fn retry_command(args: &BatchArgs, batch: &Batch) -> Option<String> {
     let mut files: Vec<String> = Vec::new();
     for item in batch.items.iter().filter(|item| matches!(item.status, Status::Failed(_) | Status::Cancelled)) {
         // With `/`, as `--only` takes them and the history names them.
-        let file = item.card.strip_prefix(&args.root).unwrap_or(&item.card).to_string_lossy().replace('\\', "/");
+        let file = card::paths::rel(&args.root, &item.card);
         if !files.contains(&file) {
             files.push(file);
         }

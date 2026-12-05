@@ -333,7 +333,7 @@ pub fn plan_text_with(
 ) -> anyhow::Result<Plan> {
     let root = art.root();
     let stem = print_run::stem_of(file);
-    let shown = file.strip_prefix(root).unwrap_or(file).display().to_string();
+    let shown = card::paths::rel(root, file);
     let (run, problems) = Run::parse(text).map_err(|err| anyhow::anyhow!("{shown}: {err}"))?;
     let set = project::load_set(root)?;
     let settings = settings.unwrap_or(run.print.clone());

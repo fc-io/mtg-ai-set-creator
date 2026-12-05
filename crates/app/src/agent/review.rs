@@ -221,7 +221,7 @@ fn agent_action(action: &ReviewAction, root: &Path) -> Option<AgentAction> {
 #[cfg(test)]
 pub fn store(actions: &[AgentAction], root: &Path) -> Vec<ReviewAction> {
     // With `/` on every OS, as the set's other relative paths are.
-    let relative = |path: &Path| path.strip_prefix(root).unwrap_or(path).to_string_lossy().replace('\\', "/");
+    let relative = |path: &Path| card::paths::rel(root, path);
     let mut out = Vec::new();
     for action in actions {
         let stored = match action {
@@ -292,7 +292,7 @@ pub fn split(
     let mut now = Vec::new();
     let mut items: Vec<ReviewItem> = Vec::new();
     // With `/` on every OS, as the set's other relative paths are.
-    let relative = |path: &Path| path.strip_prefix(root).unwrap_or(path).to_string_lossy().replace('\\', "/");
+    let relative = |path: &Path| card::paths::rel(root, path);
     // New path → the file as it is now, while the renames wait.
     let back: std::collections::HashMap<PathBuf, PathBuf> = actions
         .iter()
@@ -391,10 +391,7 @@ fn print_item(change: super::print::PrintChange, root: &Path) -> ReviewItem {
     let writes: Vec<PrintWrite> = change
         .writes
         .into_iter()
-        .map(|(path, text)| PrintWrite {
-            file: path.strip_prefix(root).unwrap_or(&path).to_string_lossy().into_owned(),
-            text,
-        })
+        .map(|(path, text)| PrintWrite { file: card::paths::rel(root, &path), text })
         .collect();
     ReviewItem {
         kind: ReviewKind::Print,

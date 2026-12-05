@@ -224,7 +224,7 @@ pub fn smaller_batch(batch: Option<u32>, tried: usize) -> u32 {
 /// The changes in `actions` as the run records them; new cards go in
 /// `folder` of `card/` unless they say otherwise.
 pub fn done_items(actions: &[AgentAction], root: &Path, folder: &str) -> Vec<Done> {
-    let rel = |path: &Path| path.strip_prefix(root).unwrap_or(path).to_string_lossy().replace('\\', "/");
+    let rel = |path: &Path| card::paths::rel(root, path);
     let name_of = |text: &str| card::Card::from_toml(text).map(|card| card.full_name()).unwrap_or_default();
     actions
         .iter()

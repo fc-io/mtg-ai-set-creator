@@ -254,7 +254,7 @@ fn go_to_items(root: &Path, hidden: &HashSet<PathBuf>) -> (Vec<PathBuf>, Vec<Pal
         .filter(|entry| !entry.is_dir && !hidden.contains(&entry.path))
         .map(|entry| {
             let path = entry.path;
-            let rel = path.strip_prefix(root).unwrap_or(&path).to_string_lossy().into_owned();
+            let rel = card::paths::rel(root, &path);
             let name = render::file_name(&path);
             let folder = rel.strip_suffix(&name).unwrap_or_default().trim_end_matches('/').to_string();
             let card = files::is_card_file(&path)

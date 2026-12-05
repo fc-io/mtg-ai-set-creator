@@ -13,7 +13,7 @@ impl Workspace {
         let root = self.root_path(cx);
         self.notice = Some(match card::cockatrice::export(&root, None) {
             Ok((path, skipped)) => {
-                let shown = path.strip_prefix(&root).unwrap_or(&path).display();
+                let shown = card::paths::rel(&root, &path);
                 if skipped.is_empty() {
                     format!("Exported {shown}").into()
                 } else {

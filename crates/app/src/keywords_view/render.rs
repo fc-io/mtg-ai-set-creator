@@ -296,7 +296,7 @@ impl KeywordsView {
     fn render_detail(&self, entry: &KeywordEntry, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme::colors(cx);
         let open = entry.path.clone();
-        let rel = entry.path.strip_prefix(&self.root).unwrap_or(&entry.path).to_string_lossy().replace('\\', "/");
+        let rel = card::paths::rel(&self.root, &entry.path);
         let body = match &entry.error {
             Some(error) => div()
                 .text_size(theme::TEXT_UI_SM_SIZE)

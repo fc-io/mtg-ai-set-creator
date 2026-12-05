@@ -214,7 +214,7 @@ impl Workspace {
                 });
                 // One step in the history, with the card's new art line.
                 self.write_all(cx);
-                let card = job.card.strip_prefix(&root).unwrap_or(&job.card).to_string_lossy().replace('\\', "/");
+                let card = card::paths::rel(&root, &job.card);
                 let message = card::history::describe(&format!("Generate art for {card}:"), &written);
                 self.commit_history(Some(message), cx);
             }

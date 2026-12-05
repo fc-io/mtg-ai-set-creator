@@ -84,7 +84,7 @@ impl Renames {
         let page = card::lore::checked_path(&context.root, path).ok()?;
         let (from, _, _) = self.list.iter().find(|(_, to, _)| same(to, &page))?;
         let lore = folders::lore_dir(&context.root);
-        Some(from.strip_prefix(&lore).ok()?.to_string_lossy().replace('\\', "/"))
+        card::paths::try_rel(&lore, from)
     }
 
     /// Where the file now at `path` goes, if the answer renames it.
@@ -275,7 +275,7 @@ fn check_lore(context: &AgentContext, renames: &Renames, action: &Value) -> anyh
 }
 
 fn relative(context: &AgentContext, path: &Path) -> String {
-    path.strip_prefix(&context.root).unwrap_or(path).to_string_lossy().replace('\\', "/")
+    card::paths::rel(&context.root, path)
 }
 
 #[cfg(test)]

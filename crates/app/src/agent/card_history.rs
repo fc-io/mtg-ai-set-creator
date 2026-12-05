@@ -64,7 +64,7 @@ pub fn collect(context: &AgentContext, message: &str) -> Vec<CardVersions> {
     cards
         .into_iter()
         .filter_map(|(path, now)| {
-            let rel = path.strip_prefix(&context.root).ok()?.to_string_lossy().replace('\\', "/");
+            let rel = card::paths::try_rel(&context.root, &path)?;
             let changes = versions(&history, &rel, &now);
             (!changes.is_empty()).then(|| CardVersions { file: super::prompt::file_name(&path), changes })
         })

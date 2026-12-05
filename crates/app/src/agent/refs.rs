@@ -108,7 +108,7 @@ pub fn candidates(root: &Path) -> Vec<Candidate> {
         .into_iter()
         .filter(|entry| !entry.is_dir)
         .map(|entry| {
-            let rel = entry.path.strip_prefix(root).unwrap_or(&entry.path).to_string_lossy().replace('\\', "/");
+            let rel = card::paths::rel(root, &entry.path);
             let kind = kind_of(&rel, &entry.path);
             let name = entry.path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
             let folder = rel.strip_suffix(&name).unwrap_or_default().trim_end_matches('/').to_string();
@@ -305,7 +305,7 @@ fn image_info(root: &Path, rel: &str) -> String {
         (card::art_match::normalize(&card.name) == card::art_match::normalize(base)).then_some((file, card))
     });
     if let Some((file, card)) = card {
-        let file = file.strip_prefix(root).unwrap_or(&file).to_string_lossy().replace('\\', "/");
+        let file = card::paths::rel(root, &file);
         let _ = write!(out, ": art version {number} of {} of {} ({file})", versions.len().max(1), card.name);
         let chosen = card::art_versions::primary_art(root, &card);
         if chosen.as_deref() == Some(rel) {

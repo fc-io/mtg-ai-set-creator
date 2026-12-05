@@ -47,6 +47,7 @@ pub mod markdown;
 pub mod missing;
 pub mod moves;
 pub mod numbering;
+pub mod paths;
 pub mod platform;
 pub mod presets;
 pub mod print_run;

@@ -214,7 +214,7 @@ pub fn history(repo: &Path) -> anyhow::Result<String> {
         }
     }
     for (rel, bytes) in super::builtin_files() {
-        take(&rel.to_string_lossy().replace('\\', "/"), bytes);
+        take(&card::paths::slashed(&rel), bytes);
     }
     let mut table = toml::Table::new();
     let values: toml::Table = values

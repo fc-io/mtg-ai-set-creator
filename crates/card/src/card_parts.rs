@@ -137,7 +137,7 @@ impl PartIndex {
                     return None;
                 }
                 let (part, key, number) = parse_part_stem(path.file_stem()?.to_str()?)?;
-                let rel = path.strip_prefix(&dir).ok()?.to_string_lossy().replace('\\', "/");
+                let rel = crate::paths::try_rel(&dir, &path)?;
                 Some(PartFile { part, key, number, path: format!("{PARTS_DIR}/{rel}") })
             })
             .collect();

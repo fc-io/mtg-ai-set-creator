@@ -150,7 +150,7 @@ pub fn art_for_copy(printed: &[String], copy: usize) -> Option<&str> {
 /// and extension.
 fn folder_and_base(art: &str) -> (String, String, String) {
     let path = Path::new(art);
-    let folder = path.parent().map(|dir| dir.to_string_lossy().replace('\\', "/")).unwrap_or_default();
+    let folder = path.parent().map(crate::paths::slashed).unwrap_or_default();
     let stem = path.file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default();
     let ext = path.extension().map(|ext| ext.to_string_lossy().into_owned()).unwrap_or_else(|| "png".into());
     (folder, split_version(&stem).0.to_string(), ext)
@@ -246,7 +246,7 @@ pub fn version_base_at(root: &Path, card: &Card, file: Option<&Path>) -> String 
 /// The subfolder of the card folder the card file `file` is in (`red`,
 /// `red/goblins`), if any.
 pub fn card_subfolder(root: &Path, file: &Path) -> Option<String> {
-    let rel = file.strip_prefix(root).ok()?.to_string_lossy().replace('\\', "/");
+    let rel = crate::paths::try_rel(root, file)?;
     let inside = crate::folders::strip_cards_dir(&rel)?;
     let (sub, _) = inside.rsplit_once('/')?;
     (!sub.is_empty() && !sub.split('/').any(|part| part.is_empty() || part.starts_with('.') || part == ".."))

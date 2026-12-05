@@ -61,7 +61,7 @@ impl Workspace {
                 if let Some(tab) = self.active_card_tab().cloned() {
                     tab.update(cx, |tab, cx| tab.set_view(crate::card_tab::CardView::Toml, window, cx));
                 }
-                let name = path.strip_prefix(&root).unwrap_or(&path).display().to_string();
+                let name = card::paths::rel(&root, &path);
                 self.notice = Some(format!("Made {name}: rename it in the file tree (✎)").into());
             }
             Err(err) => self.notice = Some(format!("Couldn't make a lore page: {err}").into()),

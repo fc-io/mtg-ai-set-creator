@@ -45,7 +45,7 @@ pub fn describe_reply(applied: &[Applied], root: &Path) -> Option<String> {
         .filter(|applied| matches!(applied.verb, "Created" | "Updated" | "Archived" | "Renamed"))
         .map(|applied| {
             // With `/` on every OS, as the history names files.
-            let rel = |path: &Path| path.strip_prefix(root).unwrap_or(path).to_string_lossy().replace('\\', "/");
+            let rel = |path: &Path| card::paths::rel(root, path);
             let file = rel(&applied.path);
             match applied.renamed_from() {
                 Some(from) => format!("renamed {} to {file}", rel(from)),
@@ -213,7 +213,7 @@ impl Workspace {
     pub(super) fn restore_version(&mut self, path: &Path, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         let Some(history) = self.history.clone() else { return };
         let root = self.root(cx);
-        let Ok(file) = path.strip_prefix(&root).map(|file| file.to_string_lossy().into_owned()) else {
+        let Some(file) = card::paths::try_rel(&root, path) else {
             return;
         };
         self.write_all(cx);

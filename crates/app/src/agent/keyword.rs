@@ -132,7 +132,7 @@ pub fn parse_action(context: &AgentContext, kind: &str, action: &Value) -> anyho
         None => keyword.to_toml(),
     };
     Keyword::from_toml(&text).map_err(|err| anyhow!("{kind} {}: {err}", keyword.name))?;
-    let rel = path.strip_prefix(&context.root).unwrap_or(&path).to_string_lossy().replace('\\', "/");
+    let rel = card::paths::rel(&context.root, &path);
     let mut summary = vec![rel];
     if !keyword.reminder.is_empty() {
         summary.insert(0, format!("{} ({})", keyword.written(), keyword.reminder));

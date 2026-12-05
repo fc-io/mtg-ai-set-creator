@@ -340,7 +340,7 @@ impl AgentPanel {
 
     fn relative<'a>(&self, path: &'a Path) -> std::borrow::Cow<'a, str> {
         match &self.root {
-            Some(root) => path.strip_prefix(root).unwrap_or(path).to_string_lossy(),
+            Some(root) => card::paths::rel(root, path).into(),
             None => path.to_string_lossy(),
         }
     }

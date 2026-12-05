@@ -123,7 +123,7 @@ pub fn target(root: &Path, from: &Path, to: &str) -> Result<PathBuf, String> {
         return Err(bad());
     }
     if path != from && path.exists() {
-        let shown = path.strip_prefix(root).unwrap_or(&path).to_string_lossy().replace('\\', "/");
+        let shown = crate::paths::rel(root, &path);
         return Err(format!("{shown} already exists"));
     }
     Ok(path)
@@ -184,7 +184,7 @@ pub fn undo(moves: &[(PathBuf, PathBuf)]) -> Vec<(PathBuf, PathBuf)> {
 
 /// `path` relative to `root` with `/`.
 fn rel(root: &Path, path: &Path) -> String {
-    path.strip_prefix(root).unwrap_or(path).to_string_lossy().replace('\\', "/")
+    crate::paths::rel(root, path)
 }
 
 /// The key a card file's stem gives its art ([`art_match::name_key`]).
@@ -197,7 +197,7 @@ fn stem_key(path: &Path) -> String {
 /// → `card art/red/sveda-2.png`.
 fn renamed_file(rel_path: &str, base: &str, number: u32) -> String {
     let path = Path::new(rel_path);
-    let folder = path.parent().map(|dir| dir.to_string_lossy().replace('\\', "/")).unwrap_or_default();
+    let folder = path.parent().map(crate::paths::slashed).unwrap_or_default();
     let ext = path.extension().map(|ext| format!(".{}", ext.to_string_lossy())).unwrap_or_default();
     let file = match number {
         0 | 1 => format!("{base}{ext}"),
@@ -302,7 +302,7 @@ pub fn plan(root: &Path, renames: &[(PathBuf, PathBuf)], read: &dyn Fn(&Path) ->
                 };
                 let file_name = format!("{stem}.{}", ext.unwrap_or_else(|| "png".into()));
                 let new = match sub {
-                    Some(sub) => format!("{PARTS_DIR}/{}/{file_name}", sub.to_string_lossy().replace('\\', "/")),
+                    Some(sub) => format!("{PARTS_DIR}/{}/{file_name}", crate::paths::slashed(&sub)),
                     None => format!("{PARTS_DIR}/{file_name}"),
                 };
                 let taken = || {

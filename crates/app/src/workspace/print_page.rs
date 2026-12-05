@@ -148,7 +148,7 @@ impl Workspace {
         }
         let out = plan.default_out();
         let parts = print::parts(&plan, &out);
-        let shown = |path: &std::path::Path| path.strip_prefix(&root).unwrap_or(path).display().to_string();
+        let shown = |path: &std::path::Path| card::paths::rel(&root, path);
         let folder = out.parent().map(|dir| dir.to_path_buf()).unwrap_or_else(|| root.clone());
         let folder_shown = shown(&folder);
         let first_shown = shown(&parts[0].path);

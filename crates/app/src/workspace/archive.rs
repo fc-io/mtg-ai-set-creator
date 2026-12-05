@@ -23,7 +23,7 @@ actions!(workspace, [OpenArchive]);
 
 /// The path relative to the project, with `/`.
 pub(super) fn relative(root: &Path, path: &Path) -> Option<String> {
-    Some(path.strip_prefix(root).ok()?.to_string_lossy().replace('\\', "/"))
+    card::paths::try_rel(root, path)
 }
 
 impl Workspace {
