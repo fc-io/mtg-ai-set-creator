@@ -26,19 +26,18 @@ shortcuts, the CLI, the card and set formats, templates, the agent and art.
 
 There are two channels:
 
-- **Stable** (v0.1.4, the links below): the newest tested release. The
-  links always fetch the newest stable release. v0.1.4 brought card
-  frames drawn as printed M15 cards (every layout and colour, nyx, snow
-  and devoid), level up cards, art style renaming, archiving without
-  freezes and a Cards overview whose rows fill the pane.
+- **Stable** (v0.1.5, built as v0.1.5-beta.4; the links below): the newest
+  tested release. The links always fetch the newest stable release.
+  v0.1.5 brought the Creature and Mana cost overviews (your set against
+  the goal set), Show Set Folder and Copy Set Folder Path, set.toml's
+  editable Preview, read-only shared sets saying so, a menu bar on
+  Windows, an About showing the build, conflicts holding back only their
+  own files, and AI merge (one file or all) when an AI is set up.
 - **Beta** ([v0.1.5-beta.5](https://github.com/fc-io/mtg-ai-set-creator/releases/tag/v0.1.5-beta.5)):
-  the newest features before they're stable: the Creature overview and
-  Mana cost overview (your set against the goal set), Show Set Folder and
-  Copy Set Folder Path in the GitHub menu, set.toml's editable Preview,
-  read-only shared sets saying so, a menu bar on Windows, an About
-  showing the build, conflicts holding back only their own files, AI
-  merge (one file or all) when an AI is set up, and Force Sync as a
-  last resort.
+  the newest features before they're stable: Force Sync as a last resort
+  for sync conflicts, style menus listing only the styles in the art
+  styles folder, and Windows path fixes. Built locally: its Windows app
+  hasn't been tried on Windows yet.
   [macOS](https://github.com/fc-io/mtg-ai-set-creator/releases/download/v0.1.5-beta.5/mtg-ai-set-creator-macos-arm64.dmg) ·
   [Windows](https://github.com/fc-io/mtg-ai-set-creator/releases/download/v0.1.5-beta.5/mtg-ai-set-creator-windows-x86_64.zip)
   (no Linux build of this beta).
