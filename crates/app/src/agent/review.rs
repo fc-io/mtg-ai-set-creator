@@ -220,7 +220,8 @@ fn agent_action(action: &ReviewAction, root: &Path) -> Option<AgentAction> {
 /// go this way.
 #[cfg(test)]
 pub fn store(actions: &[AgentAction], root: &Path) -> Vec<ReviewAction> {
-    let relative = |path: &Path| path.strip_prefix(root).unwrap_or(path).to_string_lossy().into_owned();
+    // With `/` on every OS, as the set's other relative paths are.
+    let relative = |path: &Path| path.strip_prefix(root).unwrap_or(path).to_string_lossy().replace('\\', "/");
     let mut out = Vec::new();
     for action in actions {
         let stored = match action {
@@ -290,7 +291,8 @@ pub fn split(
 ) -> (Vec<AgentAction>, Vec<ReviewItem>) {
     let mut now = Vec::new();
     let mut items: Vec<ReviewItem> = Vec::new();
-    let relative = |path: &Path| path.strip_prefix(root).unwrap_or(path).to_string_lossy().into_owned();
+    // With `/` on every OS, as the set's other relative paths are.
+    let relative = |path: &Path| path.strip_prefix(root).unwrap_or(path).to_string_lossy().replace('\\', "/");
     // New path → the file as it is now, while the renames wait.
     let back: std::collections::HashMap<PathBuf, PathBuf> = actions
         .iter()

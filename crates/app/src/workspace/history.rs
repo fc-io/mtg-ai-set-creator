@@ -44,13 +44,12 @@ pub fn describe_reply(applied: &[Applied], root: &Path) -> Option<String> {
         .iter()
         .filter(|applied| matches!(applied.verb, "Created" | "Updated" | "Archived" | "Renamed"))
         .map(|applied| {
-            let file = applied.path.strip_prefix(root).unwrap_or(&applied.path);
+            // With `/` on every OS, as the history names files.
+            let rel = |path: &Path| path.strip_prefix(root).unwrap_or(path).to_string_lossy().replace('\\', "/");
+            let file = rel(&applied.path);
             match applied.renamed_from() {
-                Some(from) => {
-                    let from = from.strip_prefix(root).unwrap_or(from);
-                    format!("renamed {} to {}", from.display(), file.display())
-                }
-                None => format!("{} {}", applied.verb.to_lowercase(), file.display()),
+                Some(from) => format!("renamed {} to {file}", rel(from)),
+                None => format!("{} {file}", applied.verb.to_lowercase()),
             }
         })
         .collect();

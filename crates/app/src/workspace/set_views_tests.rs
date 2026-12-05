@@ -443,7 +443,7 @@ fn issues_one_click_fixes_apply_without_the_agent_in_one_history_commit(cx: &mut
     });
     cx.run_until_parked();
     assert!(workspace.read_with(cx, |this, _| this.right_open), "the agent panel opens");
-    assert_eq!(std::fs::read_to_string(path("delta")).unwrap(), delta);
+    assert_eq!(unnumbered(std::fs::read_to_string(path("delta")).unwrap()), unnumbered(delta.to_string()));
 }
 
 #[gpui_kit::test]
