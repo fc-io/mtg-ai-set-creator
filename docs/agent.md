@@ -632,7 +632,11 @@ update: each builds on the one before, and the chip lists every change.
 writes `name` in the card's `[lang.sv]` (in `[faces.lang.sv]` with
 `face`), making the table before the `[[faces]]` if it's missing and
 changing only that line otherwise; `""` or `null` takes the field out,
-and the table once empty (`face_edit::set_path`). The chip lists such a
+and the table once empty (`face_edit::set_path`). Only the printed
+fields (`card::lang::FIELDS`: name, type_line, rules_text,
+flavor_text) go in `[lang.*]`: a `lang.sv.art_prompt` (or any other
+field), in `set_fields` or an `update_card`'s TOML, is an error naming
+the allowed ones, and the action's other fields still apply. The chip lists such a
 field by its path (`lang.sv.name: — → Fespejare`), and a table changed
 by `update_card` field by field too. `update_keyword` and
 `create_keyword` take `"lang": {"sv": {"name", "pattern", "reminder"}}`.

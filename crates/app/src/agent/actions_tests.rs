@@ -614,3 +614,86 @@ fn set_fields_writes_translations_in_lang_tables() {
 ```"#;
     assert_eq!(parse_reply(&context, answer).errors.len(), 1);
 }
+
+const NOT_TRANSLATED: &str = "lang.sv.art_prompt isn't translated: only name, type_line, rules_text and flavor_text \
+     are printed (art_prompt stays English for the image model)";
+
+#[test]
+fn set_fields_refuses_a_translated_art_prompt_and_applies_the_rest() {
+    let (_dir, context) = delver();
+    let answer = r#"```actions
+{"actions": [{"type": "set_fields", "filename": "delver_of_secrets", "fields": {"lang.sv.name": "Hemlighetsdykare", "lang.sv.art_prompt": "En trollkarl med en flaska"}}]}
+```"#;
+    let reply = parse_reply(&context, answer);
+    assert_eq!(reply.errors, [format!("set_fields delver_of_secrets: {NOT_TRANSLATED}")]);
+    let text = only_update(&reply);
+    assert!(!text.contains("art_prompt"), "{text}");
+    assert_eq!(Card::from_toml(text).unwrap().lang["sv"].name.as_deref(), Some("Hemlighetsdykare"));
+    // Another field that isn't printed is named, with the allowed ones.
+    let answer = r#"```actions
+{"actions": [{"type": "set_fields", "filename": "delver_of_secrets", "face": 2, "fields": {"lang.sv.artist": "Någon"}}]}
+```"#;
+    let reply = parse_reply(&context, answer);
+    assert!(reply.actions.is_empty(), "{reply:?}");
+    assert_eq!(
+        reply.errors,
+        ["set_fields delver_of_secrets: lang.sv.artist isn't translated: only name, type_line, rules_text and \
+          flavor_text are printed (artist stays English, in the card's own field)"]
+    );
+    // Taking one out (a translation written before) is fine.
+    std::fs::write(
+        context.root.join("card/delver_of_secrets.toml"),
+        format!("{DELVER}\n[lang.sv]\nart_prompt = \"x\"\n"),
+    )
+    .unwrap();
+    let answer = r#"```actions
+{"actions": [{"type": "set_fields", "filename": "delver_of_secrets", "fields": {"lang.sv.art_prompt": ""}}]}
+```"#;
+    let reply = parse_reply(&context, answer);
+    assert!(reply.errors.is_empty(), "{:?}", reply.errors);
+    assert!(!only_update(&reply).contains("art_prompt"));
+}
+
+#[test]
+fn update_card_refuses_a_translated_art_prompt() {
+    let (_dir, context) = delver();
+    let answer = r#"```actions
+{"actions": [{"type": "update_card", "filename": "delver_of_secrets", "toml": "[lang.sv]\nname = \"Hemlighetsdykare\"\nart_prompt = \"En trollkarl\"\n\n[[faces]]\n[faces.lang.sv]\nart_prompt = \"En insekt\"\n"}]}
+```"#;
+    let reply = parse_reply(&context, answer);
+    assert_eq!(
+        reply.errors,
+        [
+            format!("update_card delver_of_secrets: {NOT_TRANSLATED}"),
+            format!("update_card delver_of_secrets: faces.{NOT_TRANSLATED}"),
+        ]
+    );
+    // The rest applies; the back keeps its fields.
+    let card = Card::from_toml(only_update(&reply)).unwrap();
+    assert_eq!(card.lang["sv"].name.as_deref(), Some("Hemlighetsdykare"));
+    assert!(card.lang["sv"].extra.is_empty(), "{card:?}");
+    assert!(card.faces[0].lang.is_empty(), "{card:?}");
+    assert_eq!(card.faces[0].rules_text.as_deref(), Some("Flying"));
+    // Only an art prompt: refused, and the card stays as it was.
+    let answer = r#"```actions
+{"actions": [{"type": "update_card", "filename": "delver_of_secrets", "toml": "[lang.sv]\nart_prompt = \"En trollkarl\"\n"}]}
+```"#;
+    let reply = parse_reply(&context, answer);
+    assert_eq!(reply.errors, [format!("update_card delver_of_secrets: {NOT_TRANSLATED}")]);
+    assert!(reply.actions.is_empty(), "{reply:?}");
+}
+
+/// A new card's translated art prompt is left out too; the card is made.
+#[test]
+fn create_card_leaves_out_a_translated_art_prompt() {
+    let (_dir, context) = delver();
+    let answer = r#"```actions
+{"actions": [{"type": "create_card", "filename": "sky_kite.toml", "toml": "name = \"Sky Kite\"\nart_prompt = \"A kite over the sea\"\n\n[lang.sv]\nname = \"Himmelsdrake\"\nart_prompt = \"En drake\"\n"}]}
+```"#;
+    let reply = parse_reply(&context, answer);
+    assert_eq!(reply.errors, [format!("create_card sky_kite.toml: {NOT_TRANSLATED}")]);
+    let [AgentAction::CreateCard { card, .. }] = reply.actions.as_slice() else { panic!("{reply:?}") };
+    assert_eq!(card.art_prompt.as_deref(), Some("A kite over the sea"), "the English one stays");
+    assert_eq!(card.lang["sv"].name.as_deref(), Some("Himmelsdrake"));
+    assert!(card.lang["sv"].extra.is_empty(), "{card:?}");
+}

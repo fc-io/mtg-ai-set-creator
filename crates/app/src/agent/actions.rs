@@ -134,7 +134,7 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
             }
             continue;
         }
-        match parse_action(context, &edits, &renames, action) {
+        match parse_action(context, &edits, &renames, action, &mut reply.errors) {
             Ok(Some(action)) => {
                 // A later action on a file already changed (another face's
                 // set_fields) builds on that change, in the same update.
@@ -430,11 +430,14 @@ type Edits = std::collections::HashMap<PathBuf, String>;
 
 /// One action, checked; `renames` resolves card names (the old one or the
 /// new one of a card the answer renames) to the files as they are now.
+/// A field the action can't set while its others can (a translated
+/// art_prompt, [`untranslated`]) goes in `errors`, and the rest applies.
 fn parse_action(
     context: &AgentContext,
     edits: &Edits,
     renames: &super::rename::Renames,
     action: &Value,
+    errors: &mut Vec<String>,
 ) -> anyhow::Result<Option<AgentAction>> {
     let kind = action.get("type").and_then(Value::as_str).unwrap_or_default();
     let filename = action.get("filename").and_then(Value::as_str).unwrap_or_default();
@@ -443,8 +446,18 @@ fn parse_action(
     match kind {
         "create_card" => {
             let toml = toml.ok_or_else(|| anyhow!("create_card without toml"))?;
+            // A translated art_prompt (or another field that isn't printed)
+            // is left out, as for update_card ([`untranslated`]).
+            let mut table: toml::Table =
+                toml.parse().with_context(|| format!("The new card {filename} isn't valid TOML"))?;
+            let refused = drop_untranslated(&mut table);
+            errors.extend(refused.iter().map(|err| format!("create_card {filename}: {err}")));
+            let text = match refused.is_empty() {
+                true => toml.to_string(),
+                false => toml::to_string(&table)?,
+            };
             let mut card =
-                Card::from_toml(toml).with_context(|| format!("The new card {filename} isn't valid TOML"))?;
+                Card::from_toml(&text).with_context(|| format!("The new card {filename} isn't valid TOML"))?;
             if card.name.trim().is_empty() {
                 bail!("The new card {filename} has no name");
             }
@@ -454,8 +467,14 @@ fn parse_action(
         "update_card" => {
             let path = card_path(context, filename)?;
             let toml = toml.ok_or_else(|| anyhow!("update_card {filename} without toml"))?;
-            let new: toml::Table =
+            let mut new: toml::Table =
                 toml.parse().with_context(|| format!("The new text for {filename} isn't valid TOML"))?;
+            let refused = drop_untranslated(&mut new);
+            errors.extend(refused.iter().map(|err| format!("update_card {filename}: {err}")));
+            // Nothing left to change: the file stays as it is.
+            if new.is_empty() && !refused.is_empty() {
+                return Ok(None);
+            }
             let current = current_text(context, edits, &path)?;
             let face = target_face(action, &current, filename)?;
             // The new text may hold only the fields that change (`auto_reminder
@@ -476,7 +495,13 @@ fn parse_action(
                 // A file that doesn't parse now is replaced whole, so the new
                 // text must be a whole card.
                 Err(_) if face == 0 => {
-                    Card::from_toml(toml).with_context(|| format!("The new text for {filename} isn't a valid card"))?;
+                    // Without what was refused, when anything was.
+                    let toml = match refused.is_empty() {
+                        true => toml.to_string(),
+                        false => toml::to_string(&new)?,
+                    };
+                    Card::from_toml(&toml)
+                        .with_context(|| format!("The new text for {filename} isn't a valid card"))?;
                     format!("{}\n", toml.trim_end())
                 }
                 Err(_) => bail!("{filename} doesn't parse now, so its face can't be updated"),
@@ -499,6 +524,11 @@ fn parse_action(
                 // A dotted key is a field in a table: `lang.sv.name` in the
                 // face's `[lang.sv]` (`[faces.lang.sv]`), made if missing.
                 if key.contains('.') {
+                    // Only the printed fields are translated.
+                    if let Some(err) = untranslated(key).filter(|_| !is_blank(value)) {
+                        errors.push(format!("set_fields {filename}: {err}"));
+                        continue;
+                    }
                     set_dotted(table, key, value).with_context(|| format!("set_fields {filename}: {key}"))?;
                     continue;
                 }
@@ -582,6 +612,77 @@ fn set_dotted(table: &mut toml_edit::Table, key: &str, value: &Value) -> anyhow:
         other => card::face_edit::set_path(table, key, other.to_string())?,
     }
     Ok(())
+}
+
+/// Why the dotted `key` (`lang.sv.art_prompt`) can't be set, when it is a
+/// translation's field that isn't one of [`card::lang::FIELDS`]: only the
+/// fields printed on the card are translated, and the rest (the art
+/// prompt is for the image model) stay English in the card's own fields.
+fn untranslated(key: &str) -> Option<String> {
+    let mut parts = key.split('.').skip_while(|part| *part == "faces");
+    let (Some("lang"), Some(_), Some(field)) = (parts.next(), parts.next(), parts.next()) else {
+        return None;
+    };
+    if card::lang::FIELDS.contains(&field) {
+        return None;
+    }
+    let why = match field {
+        "art_prompt" => "art_prompt stays English for the image model".to_string(),
+        field => format!("{field} stays English, in the card's own field"),
+    };
+    let (last, rest) = card::lang::FIELDS.split_last()?;
+    Some(format!("{key} isn't translated: only {} and {last} are printed ({why})", rest.join(", ")))
+}
+
+/// Whether a set_fields value takes its field out (`""` or null).
+fn is_blank(value: &Value) -> bool {
+    match value {
+        Value::Null => true,
+        Value::String(text) => text.trim().is_empty(),
+        _ => false,
+    }
+}
+
+/// Takes out of an update_card's `new` fields each `[lang.*]` field (a
+/// face's `[faces.lang.*]` too) that isn't translated ([`untranslated`]),
+/// and a table it leaves empty (so the card's own stays); the errors of
+/// those that held text.
+fn drop_untranslated(new: &mut toml::Table) -> Vec<String> {
+    let mut errors = Vec::new();
+    drop_untranslated_in(new, "", &mut errors);
+    if let Some(faces) = new.get_mut("faces").and_then(toml::Value::as_array_mut) {
+        for face in faces.iter_mut().filter_map(toml::Value::as_table_mut) {
+            drop_untranslated_in(face, "faces.", &mut errors);
+        }
+    }
+    errors
+}
+
+/// [`drop_untranslated`] in one face's `table`, its keys after `prefix`.
+fn drop_untranslated_in(table: &mut toml::Table, prefix: &str, errors: &mut Vec<String>) {
+    let Some(langs) = table.get_mut("lang").and_then(toml::Value::as_table_mut) else {
+        return;
+    };
+    for (code, lang) in langs.iter_mut() {
+        let Some(lang) = lang.as_table_mut() else {
+            continue;
+        };
+        let fields: Vec<String> = lang.keys().cloned().collect();
+        for field in fields {
+            let Some(err) = untranslated(&format!("{prefix}lang.{code}.{field}")) else {
+                continue;
+            };
+            let blank =
+                lang.remove(&field).is_some_and(|value| value.as_str().is_some_and(|text| text.trim().is_empty()));
+            if !blank {
+                errors.push(err);
+            }
+        }
+    }
+    langs.retain(|_, lang| lang.as_table().is_none_or(|lang| !lang.is_empty()));
+    if langs.is_empty() {
+        table.remove("lang");
+    }
 }
 
 /// A generate_art's `n`: 1 (the default) to [`MAX_ART_PER_CARD`].
