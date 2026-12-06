@@ -683,7 +683,9 @@ one new card gets at most 8 images. Art for a file that neither exists nor is cr
 
 The workspace then carries the actions out (`Workspace::apply_agent_actions`):
 new cards are written with `card::project::create_card` (a free file name
-after the card's name) and then get their art, updates go through the open tab if there is one (so
+after the card's name, `card::project::slug`: snake_case with accented
+letters plain, so `Bjära` is `card/bjara.toml` and its placeholder art
+`card art/bjara.png`; `card::fold` has the letters) and then get their art, updates go through the open tab if there is one (so
 autosave, undo and the watcher behave as for typing) or straight to the
 file. The first card a reply creates, updates or asks art for opens; the
 rest are chips, as lore pages after the first are (a tab for each of a
@@ -710,7 +712,7 @@ on GitHub in its repository too, where git sees them as renames:
   optional) it is a path in `card/`, the folder made if needed. It is
   made a file name: accented letters plain (`å`, `ä` → `a`, `ö` → `o`,
   `ß` → `ss`), then snake_case (`Häxans kittel` → `haxans_kittel.toml`,
-  `card::rename::file_slug`). Refused, with an error in the chat: a name
+  `card::project::slug`, as every new card file is named). Refused, with an error in the chat: a name
   outside `card/`, hidden, without letters, a file the set has (also one
   another rename of the same answer frees), or another rename's new name
   in the answer. A rename to the file's own name changes nothing; a card

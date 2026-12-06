@@ -1,0 +1,90 @@
+//! Accented Latin letters as plain ASCII, for file names and ids made
+//! from names: every slug ([`crate::project::slug`], the print runs',
+//! keywords' and art styles') folds a name first, so `Bjära` is
+//! `bjara.toml`, not `bj_r.toml`. The agent's prompt gives it the same
+//! rule for the file names it writes (`rename_card`).
+//!
+//! A table, not Unicode decomposition: the letters of the languages a set
+//! is written in (Swedish, German, French, Spanish, the Nordic and
+//! central European ones), with ligatures and the letters that have no
+//! accent to drop spelled out (`æ` → `ae`, `ß` → `ss`, `þ` → `th`).
+//! Other characters pass unchanged; each slug decides what to keep.
+
+/// `text` with each accented Latin letter as its plain one(s), case kept:
+/// `Gruvrået som lånade` → `Gruvraet som lanade`, `Straße der Æsir` →
+/// `Strasse der AEsir`.
+pub fn fold(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for ch in text.chars() {
+        match fold_char(ch) {
+            Some(plain) => out.push_str(plain),
+            None => out.push(ch),
+        }
+    }
+    out
+}
+
+/// One letter without its accent (`ß` → `ss`), or `None` when it has no
+/// folding.
+fn fold_char(ch: char) -> Option<&'static str> {
+    Some(match ch {
+        'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ă' | 'ą' => "a",
+        'À' | 'Á' | 'Â' | 'Ã' | 'Ä' | 'Å' | 'Ā' | 'Ă' | 'Ą' => "A",
+        'æ' => "ae",
+        'Æ' => "AE",
+        'ç' | 'ć' | 'č' => "c",
+        'Ç' | 'Ć' | 'Č' => "C",
+        'ď' | 'đ' | 'ð' => "d",
+        'Ď' | 'Đ' | 'Ð' => "D",
+        'è' | 'é' | 'ê' | 'ë' | 'ē' | 'ė' | 'ę' | 'ě' => "e",
+        'È' | 'É' | 'Ê' | 'Ë' | 'Ē' | 'Ė' | 'Ę' | 'Ě' => "E",
+        'ğ' => "g",
+        'Ğ' => "G",
+        'ì' | 'í' | 'î' | 'ï' | 'ī' | 'į' | 'ı' => "i",
+        'Ì' | 'Í' | 'Î' | 'Ï' | 'Ī' | 'Į' | 'İ' => "I",
+        'ł' | 'ľ' | 'ĺ' => "l",
+        'Ł' | 'Ľ' | 'Ĺ' => "L",
+        'ñ' | 'ń' | 'ň' => "n",
+        'Ñ' | 'Ń' | 'Ň' => "N",
+        'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' | 'ō' | 'ő' => "o",
+        'Ò' | 'Ó' | 'Ô' | 'Õ' | 'Ö' | 'Ø' | 'Ō' | 'Ő' => "O",
+        'œ' => "oe",
+        'Œ' => "OE",
+        'ŕ' | 'ř' => "r",
+        'Ŕ' | 'Ř' => "R",
+        'ś' | 'š' | 'ş' | 'ș' => "s",
+        'Ś' | 'Š' | 'Ş' | 'Ș' => "S",
+        'ß' => "ss",
+        'ẞ' => "SS",
+        'ť' | 'ţ' | 'ț' => "t",
+        'Ť' | 'Ţ' | 'Ț' => "T",
+        'þ' => "th",
+        'Þ' => "TH",
+        'ù' | 'ú' | 'û' | 'ü' | 'ū' | 'ů' | 'ű' | 'ų' => "u",
+        'Ù' | 'Ú' | 'Û' | 'Ü' | 'Ū' | 'Ů' | 'Ű' | 'Ų' => "U",
+        'ý' | 'ÿ' => "y",
+        'Ý' | 'Ÿ' => "Y",
+        'ź' | 'ż' | 'ž' => "z",
+        'Ź' | 'Ż' | 'Ž' => "Z",
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fold;
+
+    #[test]
+    fn folds_accented_letters_and_keeps_the_rest() {
+        assert_eq!(fold("Bjära"), "Bjara");
+        assert_eq!(fold("Gruvrået som lånade Stinas gryta"), "Gruvraet som lanade Stinas gryta");
+        assert_eq!(fold("Öde ÄNG Åsa"), "Ode ANG Asa");
+        assert_eq!(fold("Straße der Æsir"), "Strasse der AEsir");
+        assert_eq!(fold("Ægir þorn Ðóra"), "AEgir thorn Dora");
+        assert_eq!(fold("Cœur de l'Élan, garçon"), "Coeur de l'Elan, garcon");
+        assert_eq!(fold("Señor Ýmir ÿ ï ì í î"), "Senor Ymir y i i i i");
+        assert_eq!(fold("Brød, Über"), "Brod, Uber");
+        // Other scripts and punctuation pass as they are.
+        assert_eq!(fold("Serra Angel 2 — 竜"), "Serra Angel 2 — 竜");
+    }
+}

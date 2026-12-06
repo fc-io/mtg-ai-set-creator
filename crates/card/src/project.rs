@@ -114,11 +114,12 @@ pub fn is_card_file(path: &Path) -> bool {
         && folders::content_ancestor(path, folders::is_cards_dir_name).is_some()
 }
 
-/// `Serra Angel` → `serra_angel`: lower case letters and digits, the rest
-/// one underscore.
+/// `Serra Angel` → `serra_angel`: accented letters as their plain ones
+/// ([`crate::fold`]: `Bjära` → `bjara`, `Straße` → `strasse`), lower case
+/// ASCII letters and digits, the rest (other scripts too) one underscore.
 pub fn slug(name: &str) -> String {
     let mut slug = String::new();
-    for ch in name.chars() {
+    for ch in crate::fold::fold(name).chars() {
         if ch.is_ascii_alphanumeric() {
             slug.push(ch.to_ascii_lowercase());
         } else if !slug.ends_with('_') && !slug.is_empty() {
@@ -289,6 +290,27 @@ mod tests {
         assert_eq!(slug("Serra Angel"), "serra_angel");
         assert_eq!(slug("Jace, the Mind Sculptor"), "jace_the_mind_sculptor");
         assert_eq!(slug("!!!"), "card");
+    }
+
+    #[test]
+    fn slugs_fold_accented_letters() {
+        // Swedish, as the agent's rename rule writes them.
+        assert_eq!(slug("Bjära"), "bjara");
+        assert_eq!(slug("Gruvrået som lånade Stinas gryta"), "gruvraet_som_lanade_stinas_gryta");
+        assert_eq!(slug("Bästa med silverstäven"), "basta_med_silverstaven");
+        assert_eq!(slug("Häxans kittel"), "haxans_kittel");
+        assert_eq!(slug("Ödets Hand"), "odets_hand");
+        assert_eq!(slug("Brännande  åska!"), "brannande_aska");
+        // German, French, Nordic and others.
+        assert_eq!(slug("Straße der Æsir"), "strasse_der_aesir");
+        assert_eq!(slug("Über-Drache"), "uber_drache");
+        assert_eq!(slug("Cœur de l'Élan"), "coeur_de_l_elan");
+        assert_eq!(slug("Garçon à la fenêtre"), "garcon_a_la_fenetre");
+        assert_eq!(slug("Þórr Ðrótt"), "thorr_drott");
+        assert_eq!(slug("Señor Ýmir"), "senor_ymir");
+        assert_eq!(slug("Æther Vial"), "aether_vial");
+        // Letters with no folding still count as a gap.
+        assert_eq!(slug("竜 Dragon"), "dragon");
     }
 
     #[test]

@@ -34,11 +34,11 @@ fn rename(root: &Path, renames: &[(&str, &str)]) -> Vec<(CardRename, Vec<(PathBu
 
 #[test]
 fn file_names_are_folded_to_ascii_slugs() {
-    assert_eq!(file_slug("Häxans kittel"), "haxans_kittel");
-    assert_eq!(file_slug("Ödets Hand"), "odets_hand");
-    assert_eq!(file_slug("Straße der Æsir"), "strasse_der_aesir");
-    assert_eq!(file_slug("sveda"), "sveda");
-    assert_eq!(file_slug("Brännande  åska!"), "brannande_aska");
+    assert_eq!(slug("Häxans kittel"), "haxans_kittel");
+    assert_eq!(slug("Ödets Hand"), "odets_hand");
+    assert_eq!(slug("Straße der Æsir"), "strasse_der_aesir");
+    assert_eq!(slug("sveda"), "sveda");
+    assert_eq!(slug("Brännande  åska!"), "brannande_aska");
 }
 
 #[test]

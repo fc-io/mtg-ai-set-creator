@@ -110,6 +110,8 @@ fn validates_new_style_paths_and_ids() {
         assert!(validate_style_path(bad).is_err(), "{bad}");
     }
     assert_eq!(slug("The Glass Coast!"), "the-glass-coast");
+    assert_eq!(slug("Träsnitt på fönster"), "trasnitt-pa-fonster");
+    assert_eq!(slug("Clair-obscur à l'Œil"), "clair-obscur-a-l-oeil");
     let dir = set_with_styles();
     assert_eq!(free_id(dir.path(), "Noir"), "noir-2");
     assert_eq!(free_id(dir.path(), "Sea Glass"), "sea-glass");

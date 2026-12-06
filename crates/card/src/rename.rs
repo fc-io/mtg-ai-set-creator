@@ -34,67 +34,14 @@ use crate::card_parts::{PARTS_DIR, PartIndex};
 use crate::folders;
 use crate::project::slug;
 
-/// `name` as a card file's stem: accented Latin letters as their plain
-/// ones (`å`, `ä` → `a`, `ö`, `ø` → `o`, `ß` → `ss`, `æ` → `ae`), then
-/// [`slug`] (lowercase ASCII letters, digits and `_`): `Häxans kittel` →
-/// `haxans_kittel`.
-pub fn file_slug(name: &str) -> String {
-    let folded: String = name.chars().map(fold).collect();
-    slug(&folded)
-}
-
-/// One letter without its accent (as a string: `ß` → `ss`).
-fn fold(ch: char) -> String {
-    let plain = match ch {
-        'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ă' | 'ą' => "a",
-        'À' | 'Á' | 'Â' | 'Ã' | 'Ä' | 'Å' | 'Ā' | 'Ă' | 'Ą' => "A",
-        'æ' => "ae",
-        'Æ' => "AE",
-        'ç' | 'ć' | 'č' => "c",
-        'Ç' | 'Ć' | 'Č' => "C",
-        'ď' | 'đ' | 'ð' => "d",
-        'Ď' | 'Đ' | 'Ð' => "D",
-        'è' | 'é' | 'ê' | 'ë' | 'ē' | 'ė' | 'ę' | 'ě' => "e",
-        'È' | 'É' | 'Ê' | 'Ë' | 'Ē' | 'Ė' | 'Ę' | 'Ě' => "E",
-        'ğ' => "g",
-        'Ğ' => "G",
-        'ì' | 'í' | 'î' | 'ï' | 'ī' | 'į' | 'ı' => "i",
-        'Ì' | 'Í' | 'Î' | 'Ï' | 'Ī' | 'Į' | 'İ' => "I",
-        'ł' | 'ľ' | 'ĺ' => "l",
-        'Ł' | 'Ľ' | 'Ĺ' => "L",
-        'ñ' | 'ń' | 'ň' => "n",
-        'Ñ' | 'Ń' | 'Ň' => "N",
-        'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' | 'ō' | 'ő' => "o",
-        'Ò' | 'Ó' | 'Ô' | 'Õ' | 'Ö' | 'Ø' | 'Ō' | 'Ő' => "O",
-        'œ' => "oe",
-        'Œ' => "OE",
-        'ŕ' | 'ř' => "r",
-        'Ŕ' | 'Ř' => "R",
-        'ś' | 'š' | 'ş' | 'ș' => "s",
-        'Ś' | 'Š' | 'Ş' | 'Ș' => "S",
-        'ß' => "ss",
-        'ť' | 'ţ' | 'ț' => "t",
-        'Ť' | 'Ţ' | 'Ț' => "T",
-        'þ' => "th",
-        'Þ' => "TH",
-        'ù' | 'ú' | 'û' | 'ü' | 'ū' | 'ů' | 'ű' | 'ų' => "u",
-        'Ù' | 'Ú' | 'Û' | 'Ü' | 'Ū' | 'Ů' | 'Ű' | 'Ų' => "U",
-        'ý' | 'ÿ' => "y",
-        'Ý' | 'Ÿ' => "Y",
-        'ź' | 'ż' | 'ž' => "z",
-        'Ź' | 'Ż' | 'Ž' => "Z",
-        other => return other.to_string(),
-    };
-    plain.to_string()
-}
-
 /// Where `to` (a new name for the card file `from`) puts it, or why it
 /// can't go there. A plain name (`sveda.toml`, `.toml` optional) stays in
 /// `from`'s folder; a name with a folder (`red/sveda.toml`, `card/` in
 /// front optional) is a path in the card folder, subfolders made as
-/// needed. The file's stem is made a [`file_slug`] (`Sveda` →
-/// `sveda.toml`); folders must be plain names (no `..`, nothing hidden).
-/// Refused: a name that is taken, or leaves the card folder.
+/// needed. The file's stem is made a [`slug`] (`Sveda` → `sveda.toml`,
+/// `Häxans kittel` → `haxans_kittel.toml`); folders must be plain names
+/// (no `..`, nothing hidden). Refused: a name that is taken, or leaves
+/// the card folder.
 pub fn target(root: &Path, from: &Path, to: &str) -> Result<PathBuf, String> {
     let cards = folders::cards_dir(root);
     let given = to.trim();
@@ -109,7 +56,7 @@ pub fn target(root: &Path, from: &Path, to: &str) -> Result<PathBuf, String> {
     }
     let (file, dirs) = parts.split_last().ok_or_else(bad)?;
     let stem = file.strip_suffix(".toml").unwrap_or(file);
-    let stem = file_slug(stem);
+    let stem = slug(stem);
     if stem == "card" && !file.trim_end_matches(".toml").eq_ignore_ascii_case("card") {
         return Err(format!("“{to}” has no letters to name a file by"));
     }

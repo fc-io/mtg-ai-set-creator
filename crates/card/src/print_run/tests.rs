@@ -396,3 +396,12 @@ fn set_cards_reads_the_art_folder_once_for_a_whole_set() {
     assert_eq!(arts("c002"), [vec![2]]);
     assert_eq!(arts("c010"), [vec![1, 3], vec![2]]);
 }
+
+#[test]
+fn file_stems_fold_accented_letters() {
+    assert_eq!(super::slug("Draft night 2"), "draft-night-2");
+    assert_eq!(super::slug("Draftkväll på Åsen"), "draftkvall-pa-asen");
+    assert_eq!(super::slug("Größe"), "grosse");
+    // Other scripts stay as they were.
+    assert_eq!(super::slug("竜 draft"), "竜-draft");
+}

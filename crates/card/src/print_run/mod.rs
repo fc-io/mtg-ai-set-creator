@@ -543,10 +543,10 @@ pub fn all_paths(root: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-/// `Draft night` as a file stem: `draft-night`.
+/// `Draft night` as a file stem: `draft-night`; accented letters as
+/// their plain ones ([`crate::fold`]: `Draftkväll` → `draftkvall`).
 pub fn slug(name: &str) -> String {
-    let base: String = name
-        .trim()
+    let base: String = crate::fold::fold(name.trim())
         .to_lowercase()
         .chars()
         .map(|ch| if ch.is_alphanumeric() { ch } else { '-' })

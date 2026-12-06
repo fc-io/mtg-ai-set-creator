@@ -103,12 +103,14 @@ pub fn stem_of(name: &str, folder: Folder) -> anyhow::Result<String> {
     if rest.starts_with(&format!("{}/", other.name())) {
         bail!("“{name}” is in {}/, not {}/", other.name(), folder.name());
     }
-    let stem = rest.strip_suffix(".toml").unwrap_or(rest);
+    // Accented letters as the file names have them: `draftkväll` is
+    // `draftkvall` (`print_run::slug`).
+    let stem = card::fold::fold(rest.strip_suffix(".toml").unwrap_or(rest));
     let plain = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
     if stem.is_empty() || stem.len() > 80 || stem.starts_with(['-', '_']) || !stem.chars().all(plain) {
         bail!("“{name}” isn't a file name in {}/ (letters, digits, - and _)", folder.name());
     }
-    Ok(stem.to_string())
+    Ok(stem)
 }
 
 /// The existing print file `name` names: its folder from a `boosters/`

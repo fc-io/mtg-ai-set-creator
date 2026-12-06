@@ -88,6 +88,8 @@ fn new_files_get_free_names_and_paths_are_checked() {
     let sub = write_new(root, Some(&root.join("keywords/mechanics")), &pack).unwrap();
     assert!(sub.ends_with("keywords/mechanics/pack.toml"));
     assert_eq!(slug("Letter of Marque!"), "letter-of-marque");
+    assert_eq!(slug("Sköld av ära"), "skold-av-ara");
+    assert_eq!(slug("Übermacht"), "ubermacht");
     assert_eq!(validate_path("keywords/pack.toml").unwrap(), "pack");
     assert_eq!(validate_path("keywords/mechanics/pack-2.toml").unwrap(), "mechanics/pack-2");
     for bad in ["card/pack.toml", "keywords/Pack.toml", "keywords/pack.md", "keywords/../x.toml", "keywords/a b.toml"] {

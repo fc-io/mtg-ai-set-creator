@@ -170,6 +170,8 @@ fn review_items_summarise_each_action_and_chain_their_decisions() {
 fn file_names_stay_in_the_two_folders() {
     assert_eq!(stem_of("print runs/rare-sheet.toml", Folder::Runs).unwrap(), "rare-sheet");
     assert_eq!(stem_of("draft-night", Folder::Boosters).unwrap(), "draft-night");
+    // Accented letters as the app names the files (`print_run::slug`).
+    assert_eq!(stem_of("boosters/draftkväll-på-åsen.toml", Folder::Boosters).unwrap(), "draftkvall-pa-asen");
     for bad in ["../card/serra_angel", "/etc/passwd", "a/b", ".hidden", "", "x y", "boosters/draft-night"] {
         assert!(stem_of(bad, Folder::Runs).is_err(), "{bad}");
     }

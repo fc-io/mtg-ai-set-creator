@@ -286,7 +286,7 @@ pub fn thread_of(root: &Path, path: &Path) -> Vec<Comment> {
 /// `login` (or the name) as part of a file name: letters, digits and `-`.
 fn file_author(author: &Author) -> String {
     let raw = author.login.clone().or_else(|| author.name.clone()).unwrap_or_else(|| "you".into());
-    let slug: String = crate::rename::file_slug(&raw).replace('_', "-");
+    let slug: String = crate::project::slug(&raw).replace('_', "-");
     if slug.is_empty() { "you".into() } else { slug }
 }
 

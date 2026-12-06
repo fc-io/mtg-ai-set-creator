@@ -121,10 +121,11 @@ pub fn merged(root: &Path, legacy: Vec<Keyword>) -> Vec<Keyword> {
 }
 
 /// An id from a name: lowercase letters, digits and dashes
-/// (`Letter of Marque` → `letter-of-marque`).
+/// (`Letter of Marque` → `letter-of-marque`), accented letters as their
+/// plain ones ([`crate::fold`]: `Sköld` → `skold`).
 pub fn slug(name: &str) -> String {
     let mut slug = String::new();
-    for ch in name.trim().chars().flat_map(char::to_lowercase) {
+    for ch in crate::fold::fold(name.trim()).chars().flat_map(char::to_lowercase) {
         if ch.is_ascii_alphanumeric() {
             slug.push(ch);
         } else if !slug.ends_with('-') && !slug.is_empty() {

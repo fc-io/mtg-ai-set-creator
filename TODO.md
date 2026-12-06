@@ -21,8 +21,14 @@ note what's left of it.
   tree's Rename… of a card still moves only the file (it could use
   `card::rename`); Markdown links in lore pages to a renamed file aren't
   rewritten; a print action accepted from the review list after a rename
-  still names the card by its old id; `slug` (new cards' file names) drops
-  å/ä/ö where the rename folds them to a/o.
+  still names the card by its old id. Every slug folds accented letters
+  now (`card::fold`: `Bjära` → `bjara.toml`); existing files keep their
+  names until renamed. Art's name keys (`art_match::normalize`, and
+  `clean_name` for new versions of a card without `art`) still drop
+  them (`Bjära` keys as `bjra`, so its art from the app is `Bjra.png`):
+  folding the key too would stop art that matches only by the old key
+  (`ther_vial.png` for Æther Vial) from matching, so it needs the old key
+  as a fallback first.
 
 - Languages, Swedish first: built (`docs/languages.md`): `language = "sv"`,
   cards' `[lang.sv]`, the dictionary (`crates/card/locales/sv.toml` and a
