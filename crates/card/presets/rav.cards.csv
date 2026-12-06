@@ -1,5 +1,6 @@
 # Ravnica: City of Guilds (RAV, 2005): every booster card but the basics, one per
 # Oracle card, numbers only; written by script/presets-from-scryfall.py.
+# A `+` row is another face of the card above (split, adventure, modal DFC).
 rarity,color,types,mv,cost,power,toughness
 u,W,C,6,{5}{W},3,3
 u,W,I,2,{1}{W},,

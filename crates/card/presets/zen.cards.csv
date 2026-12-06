@@ -1,5 +1,6 @@
 # Zendikar (ZEN, 2009): every booster card but the basics, one per
 # Oracle card, numbers only; written by script/presets-from-scryfall.py.
+# A `+` row is another face of the card above (split, adventure, modal DFC).
 rarity,color,types,mv,cost,power,toughness
 r,W,C,2,{W}{W},2,2
 u,W,I,5,{3}{W}{W},,

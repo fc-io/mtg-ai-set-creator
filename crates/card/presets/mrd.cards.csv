@@ -1,5 +1,6 @@
 # Mirrodin (MRD, 2003): every booster card but the basics, one per
 # Oracle card, numbers only; written by script/presets-from-scryfall.py.
+# A `+` row is another face of the card above (split, adventure, modal DFC).
 rarity,color,types,mv,cost,power,toughness
 u,W,I,4,{2}{W}{W},,
 c,W,E,3,{2}{W},,

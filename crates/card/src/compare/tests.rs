@@ -489,4 +489,14 @@ fn the_goal_counts_its_face_rows() {
     assert_eq!(halves.iter().map(|s| (s.mana_value, s.weight)).collect::<Vec<_>>(), [(2, 0.5), (2, 0.5)]);
     // A word that isn't a main type counts the whole card.
     assert_eq!(Sample::entries_of_reference(&cards[0], 1., &words(&["token"])).len(), 1);
+    // Invasion's five split cards have face rows: under Instant or
+    // Sorcery each half counts at its own mana value.
+    let inv = crate::reference::own_cards("invasion");
+    assert_eq!(inv.iter().filter(|c| !c.faces.is_empty()).count(), 5);
+    let filter = CardFilter { types: words(&["instant", "sorcery"]), ..Default::default() };
+    let goal = compare(&[], &filter, "invasion").goal;
+    let spells =
+        inv.iter().filter(|c| c.all_types().iter().any(|t| matches!(t, CardType::Instant | CardType::Sorcery)));
+    assert_eq!(goal.len(), spells.count() + 5);
+    assert!(goal.iter().all(|s| s.mana_value == crate::mana::mana_value(&s.cost)));
 }

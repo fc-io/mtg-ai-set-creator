@@ -1,5 +1,6 @@
 # Rise of the Eldrazi (ROE, 2010): every booster card but the basics, one per
 # Oracle card, numbers only; written by script/presets-from-scryfall.py.
+# A `+` row is another face of the card above (split, adventure, modal DFC).
 rarity,color,types,mv,cost,power,toughness
 m,C,S,7,{7},,
 u,C,C,9,{9},10,9

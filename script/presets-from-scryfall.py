@@ -34,6 +34,16 @@ How the numbers are counted (docs/set-format.md, "Presets"):
   `-` for none), mana value, the front face's mana cost (a split card's
   left half; empty for none) and, for a creature, power and toughness
   (`*` for anything not a plain number: `*`, `1+*`, X).
+- Face rows: a split, adventure or modal double-faced card's faces after
+  the first (Scryfall's `card_faces`; each is cast or played from the
+  hand) follow its row, one each, `+` for the rarity, then the face's own
+  colour group (from its cost; L for a land), type letters, mana value
+  (from its cost), cost and power and toughness. The card's row stays as
+  it was (front types, the card's mana value), so older readers' counts
+  and the preset's numbers don't change. A transform, flip or meld
+  card's back, which isn't cast, gets none; nor does a modal back with no
+  cost unless it is a land. The overviews count these faces under a type
+  filter (`card::compare`).
 
 Text data only, one request per page with a User-Agent, well under
 Scryfall's 10 requests a second. Not run by `cargo test`.
@@ -134,6 +144,34 @@ def pt(value):
     return value if value is not None and value.isdigit() else "*"
 
 
+FACE_LAYOUTS = {"split", "adventure", "modal_dfc"}
+
+
+def cost_mv(cost):
+    """A mana cost's mana value: `{2}{W}{W}` is 4, `{X}` 0, a hybrid 1."""
+    total = 0
+    for sym in cost.replace("}", "").split("{")[1:]:
+        if sym.isdigit():
+            total += int(sym)
+        elif sym.startswith("2/"):
+            total += 2
+        elif sym not in ("X", "Y", "Z"):
+            total += 1
+    return total
+
+
+def face_row(f):
+    """A face row: `+`, then the face's own numbers."""
+    type_line = f.get("type_line") or ""
+    cost = f.get("mana_cost") or ""
+    words = type_line.split("—")[0].split()
+    kinds = "".join(TYPE_LETTERS[t] for t in TYPES if t.capitalize() in words) or "-"
+    colors = [c for c in COLORS if "{" + c in cost or "/" + c + "}" in cost]
+    group = "L" if "Land" in words else "C" if not colors else colors[0] if len(colors) == 1 else "M"
+    power, toughness = ("", "") if "C" not in kinds else (pt(f.get("power")), pt(f.get("toughness")))
+    return f"+,{group},{kinds},{cost_mv(cost)},{cost},{power},{toughness}"
+
+
 def card_rows(cards):
     """The `<key>.cards.csv` rows, one per non-basic card."""
     rows = []
@@ -154,6 +192,10 @@ def card_rows(cards):
             power, toughness = pt(face(card, "power")), pt(face(card, "toughness"))
         rarity = card["rarity"][0] if card["rarity"] in RARITIES else "s"
         rows.append(f"{rarity},{group},{kinds},{int(card.get('cmc', 0))},{cost},{power},{toughness}")
+        if card.get("layout") in FACE_LAYOUTS:
+            for f in card.get("card_faces", [])[1:]:
+                if f.get("mana_cost") or "Land" in (f.get("type_line") or ""):
+                    rows.append(face_row(f))
     return rows
 
 
@@ -162,6 +204,7 @@ def to_csv(key, rows):
     head = [
         f"# {name} ({code}, {year}): every booster card but the basics, one per",
         "# Oracle card, numbers only; written by script/presets-from-scryfall.py.",
+        "# A `+` row is another face of the card above (split, adventure, modal DFC).",
         "rarity,color,types,mv,cost,power,toughness",
     ]
     return "\n".join(head + rows) + "\n"

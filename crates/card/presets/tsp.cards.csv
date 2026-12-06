@@ -1,5 +1,6 @@
 # Time Spiral (TSP, 2006): every booster card but the basics, one per
 # Oracle card, numbers only; written by script/presets-from-scryfall.py.
+# A `+` row is another face of the card above (split, adventure, modal DFC).
 rarity,color,types,mv,cost,power,toughness
 c,W,C,2,{1}{W},2,1
 c,W,C,3,{2}{W},2,2

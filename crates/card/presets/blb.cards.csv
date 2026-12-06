@@ -1,5 +1,6 @@
 # Bloomburrow (BLB, 2024): every booster card but the basics, one per
 # Oracle card, numbers only; written by script/presets-from-scryfall.py.
+# A `+` row is another face of the card above (split, adventure, modal DFC).
 rarity,color,types,mv,cost,power,toughness
 c,W,E,3,{2}{W},,
 m,W,C,4,{2}{W}{W},4,5
