@@ -1,6 +1,5 @@
 //! A card's right-click menu in Cards' grid: Open, Open in New
-//! Tab, Duplicate, Rename…, Flag for Review… (or Edit Flag Note… and
-//! Clear Flag), Export as PNG and Move to Archive (the card with its art
+//! Tab, Duplicate, Rename…, Flag for Review… (or Clear Flag), Export as PNG and Move to Archive (the card with its art
 //! and part overrides, after asking). The workspace carries each out
 //! ([`OverviewEvent::Card`]) with the same code as the file tree's menu.
 
@@ -23,7 +22,7 @@ pub enum CardAction {
     OpenInNewTab,
     Duplicate,
     Rename,
-    /// Flag it for review, or edit the note of its flag.
+    /// Flag it for review (a flagged card: open its Review view).
     Flag,
     ClearFlag,
     ExportImage,
@@ -44,7 +43,6 @@ pub(super) fn items(flagged: bool) -> Vec<Option<(&'static str, CardAction)>> {
         None,
     ];
     if flagged {
-        items.push(Some(("Edit Flag Note…", CardAction::Flag)));
         items.push(Some(("Clear Flag", CardAction::ClearFlag)));
     } else {
         items.push(Some(("Flag for Review…", CardAction::Flag)));
@@ -100,7 +98,8 @@ mod tests {
                 "Move to Archive…"
             ]
         );
-        assert!(labels(true).contains(&"Clear Flag") && labels(true).contains(&"Edit Flag Note…"));
+        assert!(labels(true).contains(&"Clear Flag"));
+        assert!(!labels(true).iter().any(|label| label.contains("Note")), "notes are comments now");
         assert_eq!(items(false).last().unwrap().unwrap().1, CardAction::Archive);
     }
 }

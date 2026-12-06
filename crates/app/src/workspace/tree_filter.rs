@@ -6,8 +6,10 @@
 //! "niv mizzet" finds `Niv-Mizzet, Parun.png`. Lore pages are matched by
 //! their text too. A word `art:`, `card:`, `lore:` or `template:` keeps the
 //! filter to art, card files, `lore/` or the template folder; `flag:`
-//! to the cards flagged for review (`card::flags`), matched by their flag's
-//! note too, and narrows the card views as the Filters page's Flagged does.
+//! to the cards flagged for review (`card::flags`), a flagged card matched
+//! by the comments of its review thread too (`card::reviews`, read only
+//! when a card is flagged), and narrows the card views as the Filters
+//! page's Flagged does.
 //! The shared card filter (`card::filter`, [`crate::filters`]) hides the
 //! card files it doesn't let through ([`Index::hidden_cards`]); other
 //! files stay. No GPUI here, so it is tested on its own.
@@ -113,6 +115,9 @@ pub struct Index {
     root: PathBuf,
     /// The card files that parse.
     cards: Vec<(PathBuf, Card)>,
+    /// What a flagged card's tree row says of its thread: the latest
+    /// comment, `""` without one.
+    flag_tips: HashMap<PathBuf, String>,
     /// Each card's lints and art, worked out once a filter needs them.
     facts: OnceLock<Vec<Facts>>,
 }
@@ -127,6 +132,21 @@ impl Index {
             .filter_map(|path| {
                 let card = Card::from_toml(&std::fs::read_to_string(&path).ok()?).ok()?;
                 Some((path, card))
+            })
+            .collect();
+        // Flagged cards' threads: their comments are searched too.
+        let threads = match cards.iter().any(|(_, card)| card.is_flagged()) {
+            true => card::reviews::index(root),
+            false => HashMap::new(),
+        };
+        let flag_tips: HashMap<PathBuf, String> = cards
+            .iter()
+            .filter(|(_, card)| card.is_flagged())
+            .map(|(path, _)| {
+                let comments = threads.get(path).map(Vec::as_slice).unwrap_or_default();
+                let last = comments.iter().rev().find(|comment| !comment.is_system());
+                let tip = last.map(|comment| format!("{}: {}", comment.author(), comment.text)).unwrap_or_default();
+                (path.clone(), card::reviews::cut(&tip, card::reviews::PREVIEW_CHARS))
             })
             .collect();
         let art_dir = card::folders::art_dir(root);
@@ -155,11 +175,15 @@ impl Index {
                 let scope = if files::is_card_file(path) {
                     if let Some(card) = by_path.get(path.as_path()) {
                         flagged = card.is_flagged();
-                        let parts =
-                            [Some(&card.name), card.type_line.as_ref(), card.rules_text.as_ref(), card.flag.as_ref()];
+                        let parts = [Some(&card.name), card.type_line.as_ref(), card.rules_text.as_ref()];
                         for part in parts.into_iter().flatten() {
                             text.push('\n');
                             text.push_str(part);
+                        }
+                        let thread = threads.get(path).filter(|_| flagged).into_iter().flatten();
+                        for comment in thread.filter(|comment| !comment.is_system()) {
+                            text.push('\n');
+                            text.push_str(&comment.text.replace('\n', " "));
                         }
                     }
                     Scope::Cards
@@ -189,7 +213,7 @@ impl Index {
                 Item { path: path.clone(), scope, text: text.to_lowercase(), key, flagged }
             })
             .collect();
-        Index { entries, items, root: root.to_path_buf(), cards, facts: OnceLock::new() }
+        Index { entries, items, root: root.to_path_buf(), cards, flag_tips, facts: OnceLock::new() }
     }
 
     /// The set's cards that parse.
@@ -198,9 +222,10 @@ impl Index {
     }
 
     /// The flag of the card file at `path` as last read, if it is flagged
-    /// for review: its note, `""` without one.
+    /// for review: its thread's latest comment ("@anna: Make it 5 mana"),
+    /// `""` without one.
     pub fn flag(&self, path: &Path) -> Option<&str> {
-        self.cards.iter().find(|(card_path, _)| card_path == path).and_then(|(_, card)| card.flag.as_deref())
+        self.flag_tips.get(path).map(String::as_str)
     }
 
     /// Whether each card passes `filter` (its text aside), in `cards` order.
@@ -460,22 +485,29 @@ mod tests {
     }
 
     #[test]
-    fn flag_prefix_keeps_flagged_cards_matched_by_their_note() {
+    fn flag_prefix_keeps_flagged_cards_matched_by_their_comments() {
         let dir = project();
         assert!(names(&dir, "flag:").is_empty());
-        std::fs::write(
-            dir.path().join("cards/serra_angel.toml"),
-            "name = \"Serra Angel\"\ntype_line = \"Creature — Angel\"\nflag = \"Too strong at 3 mana?\"\n",
-        )
-        .unwrap();
+        let angel = dir.path().join("cards/serra_angel.toml");
+        std::fs::write(&angel, "name = \"Serra Angel\"\ntype_line = \"Creature — Angel\"\nflag = true\n").unwrap();
         std::fs::write(dir.path().join("cards/counterspell.toml"), "name = \"Counterspell\"\nflag = true\n").unwrap();
+        let anna = card::reviews::Author { login: Some("anna".into()), name: None };
+        let comment = |text: &str, time: i64, kind| {
+            card::reviews::write(dir.path(), &angel, &anna, text, time, kind).unwrap();
+        };
+        comment("Too strong at 3 mana?", 100, card::reviews::Kind::Comment);
+        comment("@anna reopened", 200, card::reviews::Kind::Reopens);
         assert_eq!(names(&dir, "flag:"), ["cards/", "cards/counterspell.toml", "cards/serra_angel.toml"]);
         assert_eq!(names(&dir, "flag:mana"), ["cards/", "cards/serra_angel.toml"]);
+        assert!(names(&dir, "flag:reopened").is_empty(), "Resolve and Reopen comments aren't searched");
         assert_eq!(names(&dir, "flagged: counter"), ["cards/", "cards/counterspell.toml"]);
         let index = Index::build(dir.path());
-        assert_eq!(index.flag(&dir.path().join("cards/serra_angel.toml")), Some("Too strong at 3 mana?"));
+        assert_eq!(index.flag(&angel), Some("@anna: Too strong at 3 mana?"));
         assert_eq!(index.flag(&dir.path().join("cards/counterspell.toml")), Some(""));
         assert_eq!(index.flag(&dir.path().join("cards/niv_mizzet_parun.toml")), None);
         assert_eq!(Query::parse("flag:").unwrap().scope, Scope::Flagged);
+        // A resolved card's thread isn't flagged, so not searched.
+        std::fs::write(&angel, "name = \"Serra Angel\"\n").unwrap();
+        assert!(names(&dir, "strong").is_empty());
     }
 }

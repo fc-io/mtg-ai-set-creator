@@ -5,9 +5,8 @@
 //! proposes fixes into the review list), a row's "Fix" for its own, with an errors / warnings /
 //! suggestions filter and when they were checked. Above them, the cards
 //! flagged for review as a group of their own ([`flagged`]): each with its
-//! mana cost, note, the last comments of its review thread (opening the
-//! card on its Review view), Edit Note… / Clear Flag stacked in one column
-//! and ✦ Review flagged, shown or hidden by
+//! mana cost, the last comments of its review thread (opening the card on
+//! its Review view, to reply), Clear Flag and ✦ Review flagged, shown or hidden by
 //! the filter's "n flagged" (not lints, so never in the lint counts). A tab of
 //! its own that the file tree shows as "Issues" beside `set.toml`, with a
 //! count (no file: [`TAB_FILE`] is only its name). The lints come from the
@@ -34,15 +33,14 @@ const ROWS_SHOWN: usize = 6;
 /// The flagged cards' key in [`IssuesView::expanded`], beside lint ids.
 const FLAGGED: &str = "flagged";
 
-/// A card flagged for review: its file, name, mana cost, note and the
-/// last comments of its review thread (`card::reviews::latest`).
+/// A card flagged for review: its file, name, mana cost and the last
+/// comments of its review thread (`card::reviews::latest`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Flagged {
     pub path: PathBuf,
     pub name: String,
     /// `{2}{W}`; a card with faces, theirs joined with ` // `.
     pub cost: String,
-    pub note: Option<String>,
     /// The thread's last comments, cut to [`card::reviews::PREVIEW_CHARS`].
     pub comments: Vec<card::reviews::Line>,
     /// How many comments the thread has.
@@ -75,7 +73,6 @@ pub fn flagged<'a>(
             path: path.clone(),
             name: card.name.clone(),
             cost: cost(card),
-            note: card.flag_note().map(str::to_string),
             comments: card::reviews::latest(thread, card::reviews::PREVIEW_COMMENTS, card::reviews::PREVIEW_CHARS),
             count: thread.len(),
         })

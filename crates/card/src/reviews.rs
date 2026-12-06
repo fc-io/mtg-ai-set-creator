@@ -149,7 +149,7 @@ pub fn iso_time(secs: i64) -> String {
 }
 
 /// `20261206-154300`: a comment file's stamp.
-fn stamp(secs: i64) -> String {
+pub fn stamp(secs: i64) -> String {
     let (y, mo, d, h, mi, s) = civil(secs);
     format!("{y:04}{mo:02}{d:02}-{h:02}{mi:02}{s:02}")
 }

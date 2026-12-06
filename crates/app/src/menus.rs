@@ -424,6 +424,8 @@ Help
         println!("{dump}");
         let menus = MENUS.replace("MTG AI Set Creator", crate::APP_NAME);
         assert_eq!(dump, menus.replace("Show Set Folder in Finder", crate::workspace::REVEAL_LABEL));
+        // A flag's note is the first comment of the thread: no Edit Note.
+        assert!(!dump.contains("Note"), "{dump}");
     }
 
     /// The menu `title`'s lines in `dump`.

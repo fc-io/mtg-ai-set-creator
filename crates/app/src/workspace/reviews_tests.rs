@@ -104,11 +104,8 @@ fn issues_rows_show_the_cost_and_the_last_comments_cut(cx: &mut TestAppContext) 
     let (workspace, cx, dir) = workspace(&["alpha"], cx);
     let root = dir.path();
     let alpha = card(&workspace, "alpha", cx);
-    std::fs::write(
-        &alpha,
-        "name = \"alpha\"\nmana_cost = \"{1}{U}{U}\"\ntype_line = \"Creature\"\nflag = \"Too cheap?\"\n",
-    )
-    .unwrap();
+    std::fs::write(&alpha, "name = \"alpha\"\nmana_cost = \"{1}{U}{U}\"\ntype_line = \"Creature\"\nflag = true\n")
+        .unwrap();
     let mut changed = std::collections::HashSet::from([alpha.clone()]);
     for (n, text) in ["First", "Second", &"long ".repeat(50)].into_iter().enumerate() {
         changed.insert(reviews::write(root, &alpha, &anna(), text, 1_796_558_400 + n as i64, Kind::Comment).unwrap());
@@ -129,7 +126,7 @@ fn issues_rows_show_the_cost_and_the_last_comments_cut(cx: &mut TestAppContext) 
     let flagged = issues.read_with(cx, |view, cx| view.flagged(cx));
     assert_eq!(flagged.len(), 1);
     let row = &flagged[0];
-    assert_eq!((row.cost.as_str(), row.note.as_deref(), row.count), ("{1}{U}{U}", Some("Too cheap?"), 3));
+    assert_eq!((row.cost.as_str(), row.count), ("{1}{U}{U}", 3));
     let shown: Vec<&str> = row.comments.iter().map(|line| line.text.as_str()).collect();
     assert_eq!(shown.len(), 2);
     assert_eq!(shown[0], "Second");
@@ -137,6 +134,69 @@ fn issues_rows_show_the_cost_and_the_last_comments_cut(cx: &mut TestAppContext) 
     assert_eq!(shown.iter().map(|text| text.chars().count()).sum::<usize>(), reviews::PREVIEW_CHARS);
     // Drawn without trouble.
     cx.update(|window, cx| window.render_frame(cx));
+}
+
+#[gpui_kit::test]
+fn flagging_with_a_note_writes_the_first_comment(cx: &mut TestAppContext) {
+    let (workspace, cx, dir) = workspace(&["alpha", "beta"], cx);
+    let root = dir.path();
+    let (alpha, beta) = (card(&workspace, "alpha", cx), card(&workspace, "beta", cx));
+    workspace.update_in(cx, |this, window, cx| {
+        this.set_flags(&[alpha.clone(), beta.clone()], Some(" Too strong at 3 mana? "), window, cx)
+    });
+    cx.run_until_parked();
+    let me = cx.update(|_, cx| super::reviews::author(root, cx));
+    for path in [&alpha, &beta] {
+        let text = std::fs::read_to_string(path).unwrap();
+        assert!(text.contains("flag = true\n"), "{text}");
+        let thread = reviews::thread_of(root, path);
+        assert_eq!(thread.len(), 1);
+        assert_eq!(
+            (thread[0].text.as_str(), &thread[0].login, &thread[0].name),
+            ("Too strong at 3 mana?", &me.login, &me.name)
+        );
+        assert!(!thread[0].is_system());
+    }
+    // Without a note: only the flag.
+    workspace.update_in(cx, |this, window, cx| {
+        this.set_flags(std::slice::from_ref(&alpha), None, window, cx);
+        this.set_flags(std::slice::from_ref(&alpha), Some(""), window, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(reviews::thread_of(root, &alpha).len(), 1);
+    assert!(std::fs::read_to_string(&alpha).unwrap().contains("flag = true"));
+
+    // Flag for Review… on a flagged card: its Review view to reply in
+    // (`show_review` puts the cursor in the box), no prompt.
+    let before = cx.update(|window, cx| window.focused(cx));
+    workspace.update_in(cx, |this, window, cx| this.flag_for_review(vec![alpha.clone()], window, cx));
+    cx.run_until_parked();
+    assert!(workspace.read_with(cx, |this, cx| this.shows_review(&alpha, cx)));
+    assert!(workspace.read_with(cx, |this, _| this.palette.is_none()));
+    assert_ne!(cx.update(|window, cx| window.focused(cx)), before, "the reply box has the keys");
+    cx.update(|window, cx| window.render_frame(cx));
+}
+
+#[gpui_kit::test]
+fn an_older_apps_flag_note_moves_into_the_thread(cx: &mut TestAppContext) {
+    let (workspace, cx, dir) = workspace(&["alpha"], cx);
+    let root = dir.path().to_path_buf();
+    let alpha = card(&workspace, "alpha", cx);
+    std::fs::write(&alpha, "name = \"alpha\"\nflag = \"Too cheap?\"\n").unwrap();
+    // As on opening the set and after a sync brings card files in.
+    workspace.update(cx, |this, cx| this.migrate_flag_notes(cx));
+    cx.run_until_parked();
+    for _ in 0..50 {
+        if !reviews::thread_of(&root, &alpha).is_empty() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        cx.run_until_parked();
+    }
+    let thread = reviews::thread_of(&root, &alpha);
+    assert_eq!(thread.iter().map(|c| c.text.as_str()).collect::<Vec<_>>(), ["Too cheap?"]);
+    assert!(thread[0].file.contains("-flag-"), "{}", thread[0].file);
+    assert_eq!(std::fs::read_to_string(&alpha).unwrap(), "name = \"alpha\"\nflag = true\n");
 }
 
 fn comment(login: Option<&str>, name: Option<&str>) -> reviews::Comment {

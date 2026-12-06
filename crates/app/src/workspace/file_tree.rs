@@ -539,7 +539,7 @@ impl Workspace {
                     .when_some(flag, |el, note| {
                         let tip: SharedString = match note.trim() {
                             "" => "Flagged for review".into(),
-                            note => format!("Flagged for review: {note}").into(),
+                            note => format!("Flagged for review · {note}").into(),
                         };
                         el.child(
                             div()
@@ -700,12 +700,6 @@ impl Workspace {
                         .item(item("Export as PNG", Workspace::export_card_image))
                         .item(PopupMenuItem::separator())
                         .item(flag_item);
-                    let menu = match flagged {
-                        true => menu.item(item("Edit Flag Note…", |this, path, window, cx| {
-                            this.flag_for_review(vec![path], window, cx)
-                        })),
-                        false => menu,
-                    };
                     copies(menu.item(PopupMenuItem::separator()).item(item("Move to Archive", Workspace::delete_card)))
                 })
                 .into_any_element()

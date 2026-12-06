@@ -133,7 +133,6 @@ impl CardTab {
         let me = self.review_me(cx);
         let now = card::archive::now();
         let flagged = self.card.as_ref().is_some_and(|card| card.is_flagged());
-        let note = self.card.as_ref().and_then(|card| card.flag_note()).map(str::to_string);
         let amber: Hsla = rgb(icons::FLAG_COLOR).into();
         let comments = &self.review.comments;
         let state = match (flagged, comments.is_empty()) {
@@ -147,7 +146,7 @@ impl CardTab {
             .map(|(ix, comment)| {
                 let first = ix == 0;
                 if comment.is_system() {
-                    return notice(("review-comment", ix), colors.text_muted, None)
+                    return notice(("review-comment", ix), colors.text_muted)
                         .when(!first, |el| el.mt_3())
                         .child(format!("{} · {}", comment.text, ago(comment.time, now)))
                         .into_any_element();
@@ -279,12 +278,6 @@ impl CardTab {
                                 n => format!("{n} comments"),
                             })),
                     )
-                    .when_some(note, |el, note| {
-                        el.child(
-                            notice("review-flag-note", colors.text_muted, Some(amber))
-                                .child(format!("Flag note: {note}")),
-                        )
-                    })
                     .child(div().w_full().flex().flex_col().children(rows))
                     .children(empty),
             )
@@ -326,9 +319,8 @@ fn same_author(a: &Comment, b: &Comment) -> bool {
     !a.is_system() && a.author().eq_ignore_ascii_case(&b.author())
 }
 
-/// A centred, muted line across the thread: Resolve and Reopen comments
-/// and the flag's note (edged in `tint`).
-fn notice(id: impl Into<ElementId>, color: Hsla, tint: Option<Hsla>) -> Stateful<Div> {
+/// A centred, muted line across the thread: Resolve and Reopen comments.
+fn notice(id: impl Into<ElementId>, color: Hsla) -> Stateful<Div> {
     div()
         .id(id)
         .w_full()
@@ -341,5 +333,4 @@ fn notice(id: impl Into<ElementId>, color: Hsla, tint: Option<Hsla>) -> Stateful
         .text_color(color)
         .italic()
         .text_center()
-        .when_some(tint, |el, tint| el.border_1().border_color(Hsla { a: 0.4, ..tint }).bg(Hsla { a: 0.08, ..tint }))
 }

@@ -370,7 +370,7 @@ pub fn all() -> Vec<PromptDoc> {
             purpose: "Agent ▸ Review Flagged Cards, and the overview's “Review flagged”: look at every card flagged for review and propose fixes, which wait in the review list.",
             backend: "The agent backend, as a message with the request context; its changes always go to the review list.",
             fixed: || prompt::REVIEW_FLAGGED.to_string(),
-            dynamic: "Each flagged card's file, name and note; the request context (the card list marks them FLAGGED).",
+            dynamic: "Each flagged card's file and name with the last comments of its review thread; the request context (the card list marks them FLAGGED).",
             current: None,
             example: |sample| {
                 let mut flagged: Vec<(PathBuf, Card)> =

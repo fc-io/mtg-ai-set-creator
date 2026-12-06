@@ -7,7 +7,7 @@
 //! carries out what it emits ([`PaletteEvent`]); only the visible rows are
 //! drawn, so a few thousand files stay quick. As a prompt
 //! ([`Palette::prompt`]) it has no rows: Enter gives back what was typed
-//! (a flag's note).
+//! (the note Flag for Review… asks for).
 
 pub mod fuzzy;
 

@@ -262,6 +262,10 @@ impl Workspace {
                 .into(),
             );
             self.refresh_entries_from(cx);
+            // An older app's flag notes, into the threads.
+            if pulled.iter().any(|file| file.ends_with(".toml")) {
+                self.migrate_flag_notes(cx);
+            }
         }
         self.sync_history(cx);
         self.load_timeline(cx);

@@ -64,6 +64,15 @@ impl Author {
 /// The author name agent commits carry.
 const AGENT_NAME: &str = "Agent";
 
+/// Who made a commit and when ([`History::introduced`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Origin {
+    /// The author's time, Unix seconds.
+    pub time: i64,
+    pub name: String,
+    pub email: String,
+}
+
 /// A commit in the set's log, with the files it changed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Commit {
@@ -303,6 +312,56 @@ impl History {
         let format = format!("--format=%x1e{}%x1f", &LOG_FORMAT["--format=".len()..]);
         let out = self.log_output(&["log", &skip, &limit, &format, "--name-status", "--no-renames", "-z"])?;
         Ok(parse_log(&out))
+    }
+
+    /// Commits `files` (relative to the set) alone with `message`, other
+    /// changes left for the next commit; the commit's id, or `None` when
+    /// they didn't change.
+    pub fn commit_files(&self, message: &str, files: &[String]) -> anyhow::Result<Option<String>> {
+        let held = self.held();
+        let specs: Vec<String> =
+            files.iter().filter(|file| !held.contains(file)).map(|file| format!(":(literal){file}")).collect();
+        if specs.is_empty()
+            || self.shared
+                && ["MERGE_HEAD", "rebase-merge", "rebase-apply"].iter().any(|f| self.git_dir.join(f).exists())
+        {
+            return Ok(None);
+        }
+        let with = |args: &[&'static str]| {
+            let mut all: Vec<&str> = args.to_vec();
+            all.extend(specs.iter().map(String::as_str));
+            all
+        };
+        self.git(&with(&["add", "-A", "--"]))?;
+        if self.has_head()? && self.run(&with(&["diff", "--cached", "--quiet", "HEAD", "--"]))?.status.success() {
+            return Ok(None);
+        }
+        let mut commit = vec!["commit", "-q", "--no-verify", "-m", message, "--"];
+        commit.extend(specs.iter().map(String::as_str));
+        self.git(&commit)?;
+        Ok(Some(self.git(&["rev-parse", "HEAD"])?.trim().to_string()))
+    }
+
+    /// The newest commit that put `needle` into `file` (relative to the
+    /// set): `git log -S` (the pickaxe), passing over commits that took it
+    /// out. `None` if no commit has it (not committed yet).
+    pub fn introduced(&self, file: &str, needle: &str) -> anyhow::Result<Option<Origin>> {
+        let pickaxe = format!("-S{needle}");
+        let out = self.log_output(&["log", "--format=%H%x1f%at%x1f%an%x1f%ae", &pickaxe, "--", file])?;
+        for line in out.lines() {
+            let mut parts = line.split('\u{1f}');
+            let (Some(id), Some(time), Some(name), Some(email)) =
+                (parts.next(), parts.next(), parts.next(), parts.next())
+            else {
+                continue;
+            };
+            let has = self.file_at(id, file)?.is_some_and(|bytes| String::from_utf8_lossy(&bytes).contains(needle));
+            if has {
+                let time = time.parse().unwrap_or_default();
+                return Ok(Some(Origin { time, name: name.to_string(), email: email.to_string() }));
+            }
+        }
+        Ok(None)
     }
 
     /// `file` (relative to the set) as commit `id` had it; `None` if it

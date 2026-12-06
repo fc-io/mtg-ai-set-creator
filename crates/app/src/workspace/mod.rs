@@ -24,6 +24,7 @@ mod file_delete;
 mod file_tree;
 mod fill_gaps;
 mod filters;
+mod flag_notes;
 mod flags;
 mod folders;
 mod force_sync;
@@ -855,6 +856,7 @@ impl Workspace {
             match action {
                 AgentAction::CreateCard { card, art, folder } => {
                     let path = files::create_card_in(&root, &folder, &card)?;
+                    self.agent_flag_note_on_disk(&root, &path, cx);
                     placeholders.push(card);
                     self.refresh_tree_rows(cx);
                     created = true;
@@ -874,7 +876,7 @@ impl Workspace {
                         None => std::fs::read_to_string(&path).unwrap_or_default(),
                     };
                     // Worked out before a rename moved its art: keeps it.
-                    let text = card::rename::keep_art(&root, &old, &text);
+                    let text = self.agent_flag_note(&root, &path, card::rename::keep_art(&root, &old, &text), cx);
                     match open {
                         Some(tab) => tab.update(cx, |tab, cx| tab.set_text(&text, window, cx)),
                         None => files::atomic_write(&path, &text)?,

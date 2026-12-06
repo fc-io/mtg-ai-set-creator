@@ -61,16 +61,7 @@ impl Workspace {
         let rel = card::paths::rel(&root, &path);
         let (text, kind, message) = match action {
             ReviewAction::Send(text) => (text.clone(), Kind::Comment, format!("Comment on {rel}")),
-            ReviewAction::Resolve => {
-                // The flag's note goes with the flag: kept in the thread.
-                let note =
-                    card.as_ref().and_then(|card| card.flag_note()).map(|note| format!(" (flag note: “{note}”)"));
-                (
-                    format!("{} resolved{}", author.label(), note.unwrap_or_default()),
-                    Kind::Resolves,
-                    format!("Resolve {rel}"),
-                )
-            }
+            ReviewAction::Resolve => (format!("{} resolved", author.label()), Kind::Resolves, format!("Resolve {rel}")),
             ReviewAction::Reopen => (format!("{} reopened", author.label()), Kind::Reopens, format!("Reopen {rel}")),
         };
         if let Err(err) = reviews::write(&root, &path, &author, &text, card::archive::now(), kind) {

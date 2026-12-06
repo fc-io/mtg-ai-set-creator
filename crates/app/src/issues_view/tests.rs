@@ -68,13 +68,13 @@ fn a_group_counts_each_severity_it_has() {
 }
 
 #[test]
-fn flagged_cards_are_listed_in_order_with_their_notes() {
+fn flagged_cards_are_listed_in_order_with_their_threads() {
     let card =
         |name: &str, flag: Option<&str>| Card { name: name.into(), flag: flag.map(str::to_string), ..Card::default() };
     let cards = [
         (
             PathBuf::from("/set/card/a.toml"),
-            Card { mana_cost: Some("{2}{R}".into()), ..card("Ash Drake", Some("Too strong at 3 mana?")) },
+            Card { mana_cost: Some("{2}{R}".into()), ..card("Ash Drake", Some("")) },
         ),
         (PathBuf::from("/set/card/b.toml"), card("Bog Imp", None)),
         (
@@ -93,7 +93,6 @@ fn flagged_cards_are_listed_in_order_with_their_notes() {
     let listed = flagged(with_threads());
     assert_eq!(listed.len(), 2);
     assert_eq!((listed[0].name.as_str(), listed[0].cost.as_str()), ("Ash Drake", "{2}{R}"));
-    assert_eq!(listed[0].note.as_deref(), Some("Too strong at 3 mana?"));
     // The last two comments, cut to 140 characters in all.
     assert_eq!(listed[0].count, 3);
     let shown: Vec<(&str, &str)> = listed[0].comments.iter().map(|l| (l.author.as_str(), l.text.as_str())).collect();
@@ -101,14 +100,13 @@ fn flagged_cards_are_listed_in_order_with_their_notes() {
     assert_eq!(shown[1].0, "Bo");
     assert!(shown[1].1.ends_with('…'));
     assert!(shown.iter().map(|(_, text)| text.chars().count()).sum::<usize>() <= card::reviews::PREVIEW_CHARS);
-    // `flag = true`: flagged, without a note; a split card's costs joined.
+    // `flag = true` without comments; a split card's costs joined.
     assert_eq!(
         listed[1],
         Flagged {
             path: PathBuf::from("/set/card/c.toml"),
             name: "Cinder Wisp".into(),
             cost: "{R} // {1}{U}".into(),
-            note: None,
             comments: vec![],
             count: 0,
         }

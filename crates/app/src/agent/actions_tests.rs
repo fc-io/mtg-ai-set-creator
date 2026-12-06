@@ -440,7 +440,9 @@ fn set_fields_sets_and_clears_a_flag() {
         text,
         DELVER.replace("rules_text = \"Upkeep.\"\n", "rules_text = \"Upkeep.\"\nflag = \"Check the flip condition\"\n")
     );
-    assert_eq!(Card::from_toml(text).unwrap().flag_note(), Some("Check the flip condition"));
+    // The workspace posts the note as the agent's comment and makes it
+    // `flag = true` (`workspace::flags`).
+    assert_eq!(Card::from_toml(text).unwrap().legacy_flag_note(), Some("Check the flip condition"));
     // `true` is a flag without a note; "" clears it.
     let answer = r#"```actions
 {"actions": [{"type": "set_fields", "filename": "delver_of_secrets", "fields": {"flag": true}}]}

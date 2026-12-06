@@ -56,7 +56,8 @@ pub(super) enum PaletteKind {
     NewLore(Vec<card::lore::Template>),
     /// A print run or booster tab's card picker (Replace with…, Add a card…).
     Cards(WeakEntity<CardTab>, crate::card_tab::CardPick, Vec<String>),
-    /// Flag for Review… asking for the note of these card files' flag.
+    /// Flag for Review… asking for a note on these card files (the first
+    /// comment of each one's thread).
     FlagNote(Vec<PathBuf>),
 }
 

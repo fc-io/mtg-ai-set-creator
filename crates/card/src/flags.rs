@@ -1,6 +1,8 @@
-//! Cards flagged for later review: a card's top-level `flag` field, the
-//! note of what to look at (`flag = "Too strong at 3 mana?"`), or
-//! `flag = true` without one ([`Card::flag`], `docs/card-format.md`).
+//! Cards flagged for later review: a card's top-level `flag = true`
+//! ([`Card::flag`], `docs/card-format.md`). What to look at is the first
+//! comment of the card's review thread ([`crate::reviews`]); the note older
+//! versions wrote in the field (`flag = "Too strong at 3 mana?"`) still
+//! reads as a flag, and [`crate::flag_notes`] moves it into the thread.
 //! Setting or clearing a flag changes only that line of the file
 //! (`toml_edit` keeps the rest as written). [`set`], [`clear`] and
 //! [`toggle`] work on a card file on disk, for any view with a card's path
@@ -22,9 +24,10 @@ impl Card {
         self.flag.is_some()
     }
 
-    /// The flag's note; `None` when the card isn't flagged or the flag has
-    /// no note.
-    pub fn flag_note(&self) -> Option<&str> {
+    /// The note an older version wrote in the flag (`flag = "note"`), not
+    /// yet moved into the review thread ([`crate::flag_notes`]); `None`
+    /// for `flag = true` or no flag.
+    pub fn legacy_flag_note(&self) -> Option<&str> {
         self.flag.as_deref().map(str::trim).filter(|note| !note.is_empty())
     }
 }
@@ -54,14 +57,12 @@ pub(crate) fn ser<S: Serializer>(flag: &Option<String>, ser: S) -> Result<S::Ok,
     }
 }
 
-/// The card file `text` flagged with `note` (blank: `flag = true`), the
-/// flag's line changed in place when it has one, else added after the
-/// top-level fields.
-pub fn set_text(text: &str, note: &str) -> anyhow::Result<String> {
+/// The card file `text` flagged (`flag = true`), the flag's line changed
+/// in place when it has one (an older version's note), else added after
+/// the top-level fields.
+pub fn set_text(text: &str) -> anyhow::Result<String> {
     let mut doc: DocumentMut = text.parse()?;
-    let note = note.trim();
-    let value: toml_edit::Value = if note.is_empty() { true.into() } else { note.into() };
-    crate::face_edit::set_value(doc.as_table_mut(), FIELD, value);
+    crate::face_edit::set_value(doc.as_table_mut(), FIELD, true);
     let text = doc.to_string();
     Card::from_toml(&text)?;
     Ok(text)
@@ -74,10 +75,10 @@ pub fn clear_text(text: &str) -> anyhow::Result<String> {
     Ok(doc.to_string())
 }
 
-/// Flags the card file at `path` with `note` (blank for none).
-pub fn set(path: &Path, note: &str) -> anyhow::Result<()> {
+/// Flags the card file at `path`.
+pub fn set(path: &Path) -> anyhow::Result<()> {
     let text = std::fs::read_to_string(path)?;
-    write_if_changed(path, &text, set_text(&text, note)?)
+    write_if_changed(path, &text, set_text(&text)?)
 }
 
 /// Clears the flag of the card file at `path`.
@@ -86,12 +87,12 @@ pub fn clear(path: &Path) -> anyhow::Result<()> {
     write_if_changed(path, &text, clear_text(&text)?)
 }
 
-/// Flags the card file at `path` (without a note) if it isn't flagged,
+/// Flags the card file at `path` if it isn't flagged,
 /// else clears its flag; whether it is flagged now.
 pub fn toggle(path: &Path) -> anyhow::Result<bool> {
     let text = std::fs::read_to_string(path)?;
     let flagged = Card::from_toml(&text)?.is_flagged();
-    let new = if flagged { clear_text(&text)? } else { set_text(&text, "")? };
+    let new = if flagged { clear_text(&text)? } else { set_text(&text)? };
     write_if_changed(path, &text, new)?;
     Ok(!flagged)
 }
@@ -111,34 +112,35 @@ mod tests {
         "# Keep this comment\nname = \"Sky Kite\" # the name\nmana_cost = \"{U}\"\n\n[[faces]]\nname = \"Kite Back\"\n";
 
     #[test]
-    fn reads_notes_and_bare_flags() {
-        assert_eq!(Card::from_toml("name = \"A\"\nflag = \"Too strong?\"").unwrap().flag_note(), Some("Too strong?"));
+    fn reads_flags_and_older_notes() {
+        let old = Card::from_toml("name = \"A\"\nflag = \"Too strong?\"").unwrap();
+        assert!(old.is_flagged());
+        assert_eq!(old.legacy_flag_note(), Some("Too strong?"));
         let bare = Card::from_toml("name = \"A\"\nflag = true").unwrap();
         assert!(bare.is_flagged());
-        assert_eq!(bare.flag_note(), None);
+        assert_eq!(bare.legacy_flag_note(), None);
         assert!(!Card::from_toml("name = \"A\"\nflag = false").unwrap().is_flagged());
         assert!(!Card::from_toml("name = \"A\"").unwrap().is_flagged());
         // Written back as read, and kept out of `extra`.
         assert!(bare.extra.is_empty());
         assert!(bare.to_toml().contains("flag = true"));
-        let noted = Card { flag: Some("Check the cost".into()), ..Card::named("A") };
-        assert_eq!(Card::from_toml(&noted.to_toml()).unwrap(), noted);
+        assert_eq!(Card::from_toml(&old.to_toml()).unwrap(), old);
     }
 
     #[test]
     fn flag_round_trip_keeps_formatting_and_comments() {
-        let flagged = set_text(CARD, "  Too strong at 3 mana?  ").unwrap();
+        let flagged = set_text(CARD).unwrap();
         assert_eq!(
             flagged,
-            "# Keep this comment\nname = \"Sky Kite\" # the name\nmana_cost = \"{U}\"\nflag = \"Too strong at 3 mana?\"\n\n[[faces]]\nname = \"Kite Back\"\n"
+            "# Keep this comment\nname = \"Sky Kite\" # the name\nmana_cost = \"{U}\"\nflag = true\n\n[[faces]]\nname = \"Kite Back\"\n"
         );
         let card = Card::from_toml(&flagged).unwrap();
-        assert_eq!(card.flag_note(), Some("Too strong at 3 mana?"));
+        assert!(card.is_flagged());
         assert!(card.faces[0].extra.get(FIELD).is_none(), "the card's flag, not a face's");
-        // A new note changes the line in place; no note is `true`.
-        let renoted = set_text(&flagged, "").unwrap();
-        assert!(renoted.contains("mana_cost = \"{U}\"\nflag = true\n\n[[faces]]"), "{renoted}");
-        assert_eq!(clear_text(&renoted).unwrap(), CARD);
+        // An older note's line becomes `true` in place.
+        let old = flagged.replace("flag = true", "flag = \"Too strong?\"");
+        assert_eq!(set_text(&old).unwrap(), flagged);
+        assert_eq!(clear_text(&flagged).unwrap(), CARD);
         assert_eq!(clear_text(CARD).unwrap(), CARD);
     }
 
@@ -149,11 +151,10 @@ mod tests {
         std::fs::write(&path, CARD).unwrap();
         assert!(toggle(&path).unwrap());
         assert!(std::fs::read_to_string(&path).unwrap().contains("flag = true"));
-        set(&path, "Rename?").unwrap();
-        assert_eq!(Card::from_toml(&std::fs::read_to_string(&path).unwrap()).unwrap().flag_note(), Some("Rename?"));
+        set(&path).unwrap();
         assert!(!toggle(&path).unwrap());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), CARD);
         clear(&path).unwrap();
-        assert!(set_text("name = ", "x").is_err());
+        assert!(set_text("name = ").is_err());
     }
 }

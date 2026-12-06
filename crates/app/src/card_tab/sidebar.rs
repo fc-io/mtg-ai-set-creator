@@ -104,7 +104,8 @@ pub enum CardCommand {
     /// The tab's text changed (typed, or set): other tabs on the file show
     /// it too.
     Edited,
-    /// Flag for review…: asks for the flag's note (`card::flags`).
+    /// Flag for review…: asks for a note, the thread's first comment
+    /// (`card::flags`).
     Flag,
     /// Clears the card's flag.
     ClearFlag,

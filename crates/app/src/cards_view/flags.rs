@@ -14,14 +14,12 @@ use super::CardsView;
 use crate::set_overview::OverviewEvent;
 use crate::{icons, theme};
 
-/// A flagged card's flag, at the grid card's top left, its note as the
-/// tooltip.
+/// A flagged card's flag, at the grid card's top left.
 pub(super) fn flag_badge(card: &Card, ix: usize, colors: &theme::ThemeColors) -> Option<Stateful<Div>> {
-    let note = card.flag.as_deref()?.trim();
-    let tip: SharedString = match note {
-        "" => "Flagged for review".into(),
-        note => format!("Flagged for review: {note}").into(),
-    };
+    if !card.is_flagged() {
+        return None;
+    }
+    let tip = SharedString::from("Flagged for review");
     Some(
         div()
             .id(("cards-flag", ix))

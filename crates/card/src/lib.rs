@@ -31,6 +31,7 @@ pub mod duplicate;
 pub mod face_edit;
 pub mod faces;
 pub mod filter;
+pub mod flag_notes;
 pub mod flags;
 pub mod folders;
 pub mod frame_color;

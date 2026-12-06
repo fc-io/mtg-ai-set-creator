@@ -246,8 +246,8 @@ impl IssuesView {
 
     /// The cards flagged for review, as a group like a lint kind's: the
     /// flag, its count and ✦ Review flagged, then a row per card (its name
-    /// and mana cost, its note and the thread's last comments, Edit Note
-    /// and Clear Flag in one column) that opens it on its Review view.
+    /// and mana cost, the thread's last comments and Clear Flag) that opens
+    /// it on its Review view.
     fn render_flagged(&self, flagged: Vec<Flagged>, cx: &mut Context<Self>) -> Div {
         let colors = theme::colors(cx);
         let total = flagged.len();
@@ -257,7 +257,7 @@ impl IssuesView {
             button(id, label, &colors).px_1p5().py(px(0.)).justify_center()
         };
         let rows = flagged.into_iter().take(shown).enumerate().map(|(ix, card)| {
-            let (open, edit, clear) = (card.path.clone(), card.path.clone(), card.path);
+            let (open, clear) = (card.path.clone(), card.path);
             let cost = (!card.cost.is_empty()).then(|| crate::agent::mana_text::line(&card.cost, px(12.)).flex_none());
             let comments = card.comments.into_iter().map(|line| {
                 div()
@@ -305,36 +305,18 @@ impl IssuesView {
                         .flex()
                         .flex_col()
                         .gap_0p5()
-                        .when(card.note.is_some() || card.count == 0, |el| {
-                            el.child(
-                                div()
-                                    .text_color(if card.note.is_some() {
-                                        colors.text_muted
-                                    } else {
-                                        colors.text_placeholder
-                                    })
-                                    .child(card.note.unwrap_or_else(|| "(no note)".to_string())),
-                            )
+                        .when(card.count == 0, |el| {
+                            el.child(div().text_color(colors.text_placeholder).child("(no comments)"))
                         })
                         .children(comments)
                         .children(count),
                 )
-                .child(
-                    div()
-                        .flex_none()
-                        .flex()
-                        .flex_col()
-                        .items_stretch()
-                        .gap_0p5()
-                        .child(small(("flagged-edit", ix), "Edit note").on_click(cx.listener(move |_, _, _, cx| {
-                            cx.stop_propagation();
-                            cx.emit(OverviewEvent::Card(CardAction::Flag, edit.clone()));
-                        })))
-                        .child(small(("flagged-clear", ix), "Clear flag").on_click(cx.listener(move |_, _, _, cx| {
-                            cx.stop_propagation();
-                            cx.emit(OverviewEvent::Card(CardAction::ClearFlag, clear.clone()));
-                        }))),
-                )
+                .child(div().flex_none().flex().flex_col().items_stretch().gap_0p5().child(
+                    small(("flagged-clear", ix), "Clear flag").on_click(cx.listener(move |_, _, _, cx| {
+                        cx.stop_propagation();
+                        cx.emit(OverviewEvent::Card(CardAction::ClearFlag, clear.clone()));
+                    })),
+                ))
         });
         div()
             .flex()
@@ -360,7 +342,7 @@ impl IssuesView {
                         button("issues-review-flagged", "✦ Review flagged", &colors)
                             .tooltip(|window, cx| {
                                 Tooltip::new(
-                                    "Ask the agent to look at every flagged card's note and propose fixes to review",
+                                    "Ask the agent to look at every flagged card's thread and propose fixes to review",
                                 )
                                 .build(window, cx)
                             })

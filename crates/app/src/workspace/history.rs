@@ -73,7 +73,8 @@ impl Workspace {
                 None
             }
         };
-        self.commit_history(Some("Snapshot on opening".into()), cx);
+        // With the flag notes of older versions moved into their threads.
+        self.snapshot_and_migrate(root, cx);
     }
 
     /// Commits what changed in the background, then lists the versions in
