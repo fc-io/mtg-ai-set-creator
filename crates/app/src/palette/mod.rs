@@ -136,6 +136,12 @@ impl Palette {
         palette
     }
 
+    /// The text field, for tests that type into it.
+    #[cfg(test)]
+    pub fn query(&self) -> &Entity<InputState> {
+        &self.query
+    }
+
     fn filter(&mut self, cx: &mut Context<Self>) {
         let query = self.query.read(cx).value().to_string();
         self.rows = rank(&self.items, &query);

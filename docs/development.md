@@ -141,7 +141,7 @@ menu). The preview then outlines every box of the layout with its name
 a name with no such place shows while hovering its box),
 and if `<set>/reference/<card file name>.png` exists (a scan of a real
 card, 744 × 1039 or any size of the same shape; keep scans out of git),
-lays it over the card at 50% opacity; `⌥[` and `⌥]` change that by 10%
+lays it over the card at 50% opacity; `⌥⌘[` and `⌥⌘]` change that by 10%
 (the caption under the card shows the opacity only then).
 
 ### The card sidebar

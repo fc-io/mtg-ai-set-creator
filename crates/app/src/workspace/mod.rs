@@ -68,6 +68,8 @@ mod timeline;
 mod tree_filter;
 mod tree_moves;
 mod tree_nav;
+#[cfg(test)]
+mod typing_tests;
 mod virtual_rows;
 mod watch;
 mod window_menu;
@@ -205,9 +207,12 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("secondary--", ZoomOut, None),
         KeyBinding::new("secondary-0", ResetZoom, None),
         // The layout overlay (card_tab/overlay.rs): hidden, for tuning.
+        // Never Option alone with a printable key: on macOS Option types
+        // characters (Option+[ is å on Swedish layouts), which a global
+        // binding would take from the text field.
         KeyBinding::new("alt-secondary-shift-l", ToggleLayoutOverlay, None),
-        KeyBinding::new("alt-]", OverlayMoreOpaque, None),
-        KeyBinding::new("alt-[", OverlayLessOpaque, None),
+        KeyBinding::new("alt-secondary-]", OverlayMoreOpaque, None),
+        KeyBinding::new("alt-secondary-[", OverlayLessOpaque, None),
         KeyBinding::new("secondary-,", OpenSettings, None),
         KeyBinding::new("secondary-q", Quit, None),
         KeyBinding::new("secondary-m", MinimizeWindow, None),

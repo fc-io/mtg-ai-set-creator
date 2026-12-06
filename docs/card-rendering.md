@@ -176,7 +176,7 @@ subcommand write it, and the gpui div renderer and the hidden-window
 capture are gone. The layout overlay of (d) is in the app
 (`card_tab/overlay.rs`; `MTG_DEBUG_OVERLAY=1` or `⌥⌘⇧L`): boxes with
 names, and `<set>/reference/<card>.png` onion-skinned at an opacity set
-with `⌥[` / `⌥]` (no "difference" blend yet).
+with `⌥⌘[` / `⌥⌘]` (no "difference" blend yet).
 
 ```rust
 let image = card_render::render(&card, &set, root, &RenderOptions { scale: 2 })?;
