@@ -59,6 +59,27 @@ Then **Invite People…** (GitHub menu, or the dialog's button): type a GitHub
 username. GitHub emails them an invitation; the dialog lists who has
 access and who hasn't accepted yet (**Cancel** takes an invitation back).
 
+### Duplicating a set
+
+**File ▸ Duplicate Set…** copies the open set into `~/Documents/MTG Sets`
+under a new name and code ([features.md](features.md#workspace)), with a
+history of its own: the copy has no link to the original's history or
+repository, and the original is left as it is. In the dialog:
+
+- **Share on GitHub as a new repository** (checked when you're signed in
+  and the original is shared; "Sign in to GitHub to share it" otherwise)
+  makes a new private repository named after the copy (the same rule as
+  Create and Share), uploads the copy and writes its README.
+- **Invite people**: GitHub usernames to invite once it's made, prefilled
+  with the original's collaborators and pending invitations (when GitHub
+  lets you list them: only the owner can). An invitation that fails is
+  listed in the dialog (the copy is made and open all the same); try it
+  again with **Invite People…**.
+
+The repository is made before anything is copied, so a name GitHub
+refuses (one you have already) leaves nothing on disk: change the name and
+try again.
+
 ### Open a set someone shared with you
 
 **GitHub ▸ Open from GitHub…** lists your repositories that hold a set (a
@@ -420,7 +441,8 @@ it began).
 
 - `crates/sync` (no GPUI, tested with a local bare repository standing in
   for GitHub): `git.rs` (running git, the auth header), `setup.rs`
-  (sharing, cloning, the `.gitignore`, a GitHub copy turned on), `engine.rs` (syncing, merging,
+  (sharing, cloning, the `.gitignore`, a GitHub copy turned on, a
+  duplicate shared), `engine.rs` (syncing, merging,
   finishing a merge), `force.rs` (Force Sync: counting each side's
   changes, settling every file with one side), `held.rs` (the files held back while they wait),
   `unfinished.rs` (a merge or rebase left half-done by hand), `merge.rs` (the TOML field merge), `conflict.rs`
@@ -433,7 +455,9 @@ it began).
   syncs run, the status bar's cloud; `workspace/sync_notice.rs`: the
   waiting-conflict banner and status words, the unfinished-merge buttons;
   `workspace/force_sync.rs`: Force Sync's confirmation;
-  `workspace/sync_copy.rs`: a GitHub copy's banner and Turn On Syncing.
+  `workspace/sync_copy.rs`: a GitHub copy's banner and Turn On Syncing;
+  `workspace/duplicate_set.rs` and `set_dialog/`: Duplicate Set… (the
+  copy itself is `card::duplicate`).
 
 ### Testing it with two people on one Mac
 

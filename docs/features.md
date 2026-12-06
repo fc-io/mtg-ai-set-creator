@@ -131,6 +131,20 @@ every subcommand in [cli.md](cli.md).
   set in a new window. File ▸ Open Recent lists them too. Each set comes
   back with the tabs and agent chat it had
   ([development.md](development.md#switching-sets)).
+- New sets go in the sets folder, `~/Documents/MTG Sets`, with no folder to
+  pick: **File ▸ New Set…** (`⌘⇧N`) and **New Set from Sample…** ask for
+  the name and make `MTG Sets/<name>` (`<name> 2`, `3`… if it's taken),
+  shown in the dialog as "Saved in …". **File ▸ Duplicate Set…** copies
+  the open set there under a new name ("<name> copy") and code: cards,
+  art, template, lore, keywords, print runs, boosters, goals and art
+  styles, but not its `.git`, `.mtg/` (history, session, caches,
+  archive), `export/` or `reviews/` (the threads are the original's
+  conversation; cards keep their flags). The copy starts a history of its
+  own and opens in this window; the original is left as it is. It can
+  also be shared as a new private GitHub repository, inviting people
+  (prefilled with who has the original's)
+  ([github.md](github.md#duplicating-a-set)). New Card (`⌘N`) is in the
+  Set menu.
 - Every set keeps its own history (a git repository in `<set>/.mtg/`):
   a commit a few seconds after each burst of edits, undo of an agent
   reply, and a History view on every text tab (cards, `set.toml`, the
@@ -818,7 +832,7 @@ Swedish names, and the agent translates with `set_fields`
   keeps your copy beside it as `Sample Set (before reset <date>)` and
   puts a fresh one in its place (offline too,
   from the cached download); **New Set from Sample…** makes a copy of
-  your own. It isn't stored in the app: it is a GitHub release of this
+  your own, in `~/Documents/MTG Sets` under the name you type. It isn't stored in the app: it is a GitHub release of this
   repository, so signing in with GitHub is needed while the repository is
   private ([sample-set.md](sample-set.md)).
 

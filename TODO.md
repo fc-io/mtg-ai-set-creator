@@ -6,6 +6,12 @@ note what's left of it.
 
 ## Now
 
+- Duplicate Set… and new sets in `~/Documents/MTG Sets` without a folder
+  picker: built (`docs/features.md`, "Workspace"; `docs/github.md`,
+  "Duplicating a set"); New Card moved to the Set menu. Left: sharing a
+  duplicate and its invitations are tested with a bare remote only, not
+  against GitHub itself; Fredrik to try with a real shared set.
+
 - The agent renames card files: built (`docs/agent.md`, "Renaming
   files"). `rename_card` (and `rename_lore`) as review items: the card's
   art versions and part overrides named after the old file move with it,

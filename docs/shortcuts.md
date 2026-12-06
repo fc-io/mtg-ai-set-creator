@@ -56,10 +56,10 @@ the next key). Make Tab Read-Only, Close Pane and Move Tab to Next Pane
 have no keys (the tab's menu, View ▸ Editor Layout and the command
 palette have them). A middle click closes a tab; a pinned tab stays.
 
-The menu bar shows each command's keys too: File (new and open sets,
-cards, tabs), Edit (Undo, Redo, Cut, Copy, Paste and Select All, for the
+The menu bar shows each command's keys too: File (new, duplicate and open
+sets, tabs), Edit (Undo, Redo, Cut, Copy, Paste and Select All, for the
 text fields), View, Card (the active card: duplicate, rename, archive,
-export, flag for review, flip and rotate, art, Suggest ▸, Balance Check), Set (overview, art for every
+export, flag for review, flip and rotate, art, Suggest ▸, Balance Check), Set (New Card, overview, art for every
 card, template, history, archive), Print (print runs, boosters and
 exports; printing itself is File ▸ Print…), GitHub, Window and Help (these docs, and this page).
 
@@ -67,8 +67,8 @@ exports; printing itself is File ▸ Print…), GitHub, Window and Help (these d
 
 | Keys | Action |
 | --- | --- |
-| `⌘N` | New card (opens it in the TOML view) |
-| `⌘⇧N` | New set: a folder with `set.toml`, `card/`, `card art/` and the card template |
+| `⌘N` | New card (Set ▸ New Card; opens it in the TOML view) |
+| `⌘⇧N` | New set: asks for its name, then makes `~/Documents/MTG Sets/<name>` with `set.toml`, `card/`, `card art/` and the card template |
 | `⌘O` | Open a set folder |
 | `⌃R` / `⌥⌘O` | Switch set: the recent sets picker (also the set's name in the title bar) |
 | `⌘⇧O` | Set overview, the set page (also "Set: Overview" in the command palette, or Set overview in the tree) |

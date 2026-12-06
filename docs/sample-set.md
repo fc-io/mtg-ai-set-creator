@@ -25,8 +25,9 @@ go back to.
   set of your own (no longer the app's copy), so Open Sample Set and the
   next Reset leave it alone; delete it when you no longer want it.
   **Get the New Sample Set** does the same.
-- **File ▸ New Set from Sample…**: a fresh copy under a name and folder
-  you pick (its `set.toml` takes the folder's name); it's a set of your
+- **File ▸ New Set from Sample…**: a fresh copy under the name you type,
+  in `~/Documents/MTG Sets/<name>` (`<name> 2`, `3`… if that's taken;
+  the dialog shows where), its `set.toml` named so; it's a set of your
   own, not the app's copy, so Reset leaves it alone.
 
 The dialog shows the download's progress (**Hide** lets it carry on in
