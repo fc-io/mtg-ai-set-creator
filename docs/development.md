@@ -412,7 +412,7 @@ made when one of them (or the tree's Issues count) first asks for it:
   (`Workspace::fix_lints`, the agent's changes into the review list); above
   the lints, the flagged cards as a group of their own
   (`issues_view::flagged`, from `SetCards::flagged`, so it follows the
-  files) with Edit Note… / Clear Flag and ✦ Review flagged, toggled by
+  files) with Clear Flag and ✦ Review flagged, toggled by
   the filter's "n flagged" and never counted as lints.
 
 Set overview, Cards overview, the Creature and Mana cost overviews and

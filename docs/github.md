@@ -183,6 +183,15 @@ whole thread. The flag both set is the same line (`flag = true`), which
 merges by itself too. Commits of comments alone read "Comment on
 card/serra_angel.toml".
 
+Someone on an older version of the app still writes a flag's note in the
+card (`flag = "Too strong?"`). The next time a newer app opens or syncs
+the set, it moves the note into the thread as its first comment, by
+whoever's commit added it, and sets `flag = true`, in one commit, "Move
+flag notes into review threads". When two people's apps do that at once,
+both write the same comment file (named by the card and the note), so
+the sync merges them as one, with no conflict
+([card-format.md](card-format.md#flag-notes-from-older-versions)).
+
 ### When you both changed the same thing
 
 Most of the time nothing needs doing: if you changed a card's rules text

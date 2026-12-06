@@ -181,7 +181,7 @@ toughness = "4"
 | `lore` | — | The lore pages the card is about, as ids (paths inside `lore/` without `.md`): `["characters/keiga"]` or `"world"` ([lore.md](lore.md)). |
 | `archetype` | — | The draft archetypes the card is for, as colour pairs: `["WU"]` or `"WU"` ([set-format.md](set-format.md)). |
 | `[lang.sv]` | Title, type line, text box | The card in another language: `name`, `type_line`, `rules_text`, `flavor_text`, each optional, drawn when the set's `language` is that one (`sv`); left out, the type line is translated by the dictionary and the rest is the English. A face's is `[faces.lang.sv]` under its `[[faces]]`. The English fields stay the card ([languages.md](languages.md)). |
-| `flag` | — | Flagged for later review: what to look at, `flag = "Too strong at 3 mana?"`, or `flag = true` without a note (`false` or left out: not flagged). The whole card's, never a face's ([Flags](#flags)). |
+| `flag` | — | Flagged for later review: `flag = true` (`false` or left out: not flagged). What to look at is the first comment of the card's review thread ([Review threads](#review-threads)); a note in the field from an older version (`flag = "Too strong?"`) is moved there ([Flags](#flags)). The whole card's, never a face's. |
 
 Multi-line text can use TOML's multi-line strings:
 
@@ -528,18 +528,53 @@ no card (`art-unmatched`, info, in the set overview).
 
 ### Flags
 
-A card flagged for review has a top-level `flag`: its note, or `true`.
-Card ▸ Flag for Review… (`⌘⇧L`, the card sidebar, the file tree's
-menu) asks for the note and Clear Flag removes it; both change only the
-`flag` line (added after the card's other top-level fields), so comments
-and formatting stay. The agent sets and clears flags with `set_fields`
-(`{"flag": "note"}`, `{"flag": true}`, `{"flag": ""}`). Flagged cards show
-a flag in the file tree, on their tab, in the set overview's grid and at
-the top of the card sidebar with the note; the card filter's Flagged
-(Filters ▸ Review) and `flag:` in the search box show only them
+A card flagged for review has a top-level `flag = true`. Card ▸ Flag for
+Review… (`⌘⇧L`, the card sidebar, the file tree's menu, Issues, a
+selection in Cards) asks for an optional note: it sets the flag and
+writes the note as the first comment of the card's
+[review thread](#review-threads), by whoever is signed in, as any comment.
+On a card already flagged it opens the Review view with the cursor in the
+reply box instead: adding to what to look at is replying. Clear Flag
+removes the flag. Both change only the `flag` line (added after the
+card's other top-level fields), so comments and formatting stay. The
+agent sets and clears flags with `set_fields`: `{"flag": "note"}` sets
+`flag = true` and posts the note as the agent's comment (name "Agent", no
+login), `{"flag": true}` flags without one and `{"flag": ""}` clears it.
+Flagged cards show a flag in the file tree (its tooltip the thread's
+latest comment), on their tab, in the set overview's grid and at the top
+of the card sidebar with the thread's latest comments; the card filter's
+Flagged (Filters ▸ Review) and `flag:` in the search box show only them,
+`flag:` words matching the thread's comments
 ([features.md](features.md#flags-for-review)). In code: `card::flags`
 (`set`, `clear`, `toggle` on a file; `set_text`, `clear_text` on its
 text).
+
+#### Flag notes from older versions
+
+Versions before review threads kept the note in the field
+(`flag = "Too strong at 3 mana?"`), and older versions still write it so.
+When a set opens in this version, and when a sync brings in a card file
+with such a note, the app moves the note into the card's thread and sets
+`flag = true`, all of the set's notes in one history commit, "Move flag
+notes into review threads":
+
+- The comment's author and time are those of the commit that put the note
+  in the card file (the history's `git log -S` on the file): a GitHub
+  no-reply email (`42+anna@users.noreply.github.com`) gives the login,
+  else the commit's name. When no commit has the note (not committed yet),
+  or its commit carries the app's own name (a set's private history), the
+  author is "flag note" (no login), at the commit's time or else the card
+  file's modification time.
+- The comment's file is `reviews/<card id>/<stamp>-flag-<hash>.md`, the
+  hash eight hex digits of the card id and the note. Two people's apps
+  moving the same note at once (each when it opens or syncs the set)
+  write the same file with the same text, from the same shared history, so
+  the sync merges the two migrations without a conflict; a thread that
+  already has the note's file doesn't get another, and a set without
+  notes is left as it is.
+- A `flag = ""` becomes `flag = true` with no comment.
+
+In code: `card::flag_notes` (`migrate`, `move_note` for the agent's).
 
 ### Review threads
 
@@ -552,6 +587,7 @@ change the same file and a sync merges them by itself
 ```text
 reviews/<card id>/<UTC date>-<UTC time>-<login>.md
 reviews/serra_angel/20261206-154300-fredrik.md
+reviews/serra_angel/20261130-091500-flag-1a2b3c4d.md   (a moved flag note)
 ```
 
 ```text
@@ -579,12 +615,12 @@ Too strong at 3 mana? Maybe {3}{W}{W}.
   the rename moves it back. Archiving a card takes its comments into the
   same archive entry, and restoring it brings them back.
 - **The flag is the thread's state.** A card with `flag` is open for
-  review; a card with comments and no `flag` is resolved. The flag's note
-  is the first note (cards flagged before threads existed keep theirs
-  and need no comments). Writing a comment on a card that isn't flagged
-  flags it (`flag = true`); Resolve clears the flag (the resolve comment
-  keeps the note: "@fredrik resolved (flag note: “…”)"), Reopen sets
-  `flag = true`.
+  review; a card with comments and no `flag` is resolved. What to look at
+  is the first comment, an ordinary one (flagging with a note writes it).
+  Writing a comment on a card that isn't flagged flags it
+  (`flag = true`); Resolve clears the flag and leaves "@fredrik resolved",
+  Reopen sets `flag = true` and leaves "@fredrik reopened"; every comment
+  stays.
 - In code: `card::reviews` (the format, `thread_of`, `index`, `write`,
   `follow_ids`, `files`, `latest`). Archiving a whole folder of cards
   leaves their threads.

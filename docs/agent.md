@@ -768,20 +768,24 @@ follows the print runs.
 ## Flags
 
 The card list in every request ends a flagged card's line with
-`FLAGGED: <note>`, and the system prompt tells the agent what a flag is:
-it may flag a card that needs a person's look with
-`set_fields {"flag": "short note"}` (`true` for no note) and clear one
-once its issue is fixed with `{"flag": ""}`; a flag is never a face's
-(`card-format.md`, [Flags](card-format.md#flags)). A flagged card with a review
-thread ([Review threads](card-format.md#review-threads)) also ends its
-line with `comments: @anna: … / @fredrik: …`, the thread's last three
-comments in 300 characters, read once per request; Review Flagged Cards
-lists them too.
+`FLAGGED`, then, when its review thread
+([Review threads](card-format.md#review-threads)) has comments,
+`comments: @anna: … / @fredrik: …`, the thread's last three comments in
+300 characters, read once per request: what to look at is the thread's
+first comment, so there is no separate note. The system prompt tells the
+agent what a flag is: it may flag a card that needs a person's look with
+`set_fields {"flag": "short note"}`, which the app turns into
+`flag = true` and a comment in the thread by "Agent" (no login) when it
+applies the change (`Workspace::agent_flag_note`,
+`card::flag_notes::move_note`); `{"flag": true}` flags without a comment
+and `{"flag": ""}` clears the flag once its issue is fixed. A flag is
+never a face's (`card-format.md`, [Flags](card-format.md#flags)).
 
 Review Flagged Cards (Agent ▸ Review Flagged Cards in the palette,
 "✦ Review flagged" on Cards and Issues) sends `prompt::REVIEW_FLAGGED` and each
-flagged card's file, name and note (`prompt::review_flagged_request`, AI
-prompt `review-flagged`): for each card, check the note and propose a fix,
+flagged card's file and name with its thread's last comments, or
+"(no comments)" (`prompt::review_flagged_request`, AI prompt
+`review-flagged`): for each card, check the comments and propose a fix,
 clearing the flag in the same `set_fields` when the fix settles it, or say
 what a person must decide and leave the flag. Its changes always wait in
 the review list ([Reviewing changes](#reviewing-changes)), whatever the

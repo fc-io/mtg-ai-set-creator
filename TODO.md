@@ -168,11 +168,23 @@ note what's left of it.
   naming a `create_card`'s file goes with the new card (on its review
   item) and starts on the file written. Fredrik to try with Codex.
 
+- A flag's note is the thread's first comment: built
+  (`docs/card-format.md`, "Flags" and "Flag notes from older versions").
+  Flagging with a note writes a comment and `flag = true` (also the
+  agent's `{"flag": "note"}`, as "Agent"); Edit Note is gone everywhere,
+  and Flag for Review… on a flagged card opens its Review view to reply;
+  the Review view has no flag-note notice; `flag:` searches the thread.
+  Older string flags move into the thread when a set opens or syncs
+  (`card::flag_notes`: the author from `git log -S`, one commit, a
+  `<stamp>-flag-<hash8>.md` file both sides write alike). Fredrik to try.
+  Left: a note an older app writes after the set opened waits for the
+  next open or sync.
+
 - Review threads and Issues' flagged rows (Fredrik's two TODOs): built
   (`docs/card-format.md`, "Review threads"; `docs/features.md`, "Flags
   for review"; `docs/github.md`, "Review comments"). Issues' flagged rows
   show the mana cost beside the name and the thread's last comments,
-  with Edit note / Clear flag in one column; a card tab's Review view
+  with Clear flag; a card tab's Review view
   (Send, Resolve, Reopen) writes one file per comment in
   `reviews/<card id>/`, by the GitHub login, synced without conflicts,
   moved with renames and archived with the card; the sidebar shows the
@@ -181,7 +193,7 @@ note what's left of it.
 
 - Flags for review, the History tab's count and lint freshness: built
   (`docs/features.md`, "Flags for review"; `docs/card-format.md`,
-  "Flags"). A card's `flag = "note"` (or `true`), set from Card ▸ Flag for
+  "Flags"). A card's `flag = true`, set from Card ▸ Flag for
   Review… (`⌘⇧L`), the sidebar, the tree's menu and the palette, shown in
   the tree, on tabs, on the overview's cards and in the sidebar; Filters ▸
   Review, `flag:` in the search box, the overview's Flagged (n) and ✦

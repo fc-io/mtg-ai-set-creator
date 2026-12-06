@@ -64,7 +64,7 @@ every subcommand in [cli.md](cli.md).
 - The file tree's Search box (🔍) searches every file (art, cards, template, by
   file name; cards also by name, type line and rules text; art also by its
   card; `art:`, `card:` and `template:` narrow it, `flag:` to the cards
-  flagged for review, matched by their note too); its words narrow
+  flagged for review, matched by the comments of their review thread too); its words narrow
   Cards' cards too. The funnel at its end opens the Filters tab
   (below). The tree has new, duplicate,
   rename and delete for cards; delete (to the archive) for every other file
@@ -482,7 +482,7 @@ Swedish names, and the agent translates with `set_fields`
   active pane even when another pane shows the card, in a split beside it
   when the active pane already does;
   [development.md](development.md#tabs-and-panes)), Duplicate, Rename… (in the file tree),
-  Export as PNG, Flag for Review… (or Edit Flag Note… and Clear Flag) and
+  Export as PNG, Flag for Review… (or Clear Flag) and
   Move to Archive…, which asks first, listing what goes: the card with its
   art versions and part overrides, as one archive entry that Restore
   brings back together (art another card uses stays).
@@ -588,11 +588,11 @@ Swedish names, and the agent translates with `set_fields`
   the agent to fix that lint on every card with it; its changes wait in
   the review list ([agent.md](agent.md#fix-all-lints-of-a-kind)).
 - **Flagged for review**, above the lints: each flagged card with its
-  mana cost (as symbols) beside its name, its note (or "(no note)"), the
-  last two comments of its review thread (140 characters in all, cut
-  with "…") and how many it has, in collector-number order (the first
-  six, then Show all); a row opens its card on its Review view, with
-  Edit note and Clear flag stacked in one column, and
+  mana cost (as symbols) beside its name, the last two comments of its
+  review thread (140 characters in all, cut with "…"; "(no comments)"
+  without any) and how many it has, in collector-number order (the first
+  six, then Show all); a row opens its card on its Review view, to reply
+  there, with Clear flag beside it, and
   the group has ✦ Review flagged ([below](#flags-for-review)). The
   filter's **n flagged** shows or hides them; flags aren't lints, so the
   tree's count and the lint counts leave them out (the set page's
@@ -603,14 +603,19 @@ Swedish names, and the agent translates with `set_fields`
 
 - Flag a card for later review with an optional note: Card ▸ Flag for
   Review… (`⌘⇧L`), the card sidebar's "Flag for review…", the file tree's
-  menu or the palette. The note is asked for in the palette's prompt
-  (the current one, to edit, when the card is flagged already); Card ▸
-  Clear Flag, the sidebar's Clear Flag or the tree's menu clears it. It
-  is the card's `flag` field ([card-format.md](card-format.md#flags)).
-- A flagged card shows a yellow flag in the file tree (its note as the
-  tooltip), on its tab, on its card in Cards, in Issues, and at the top
-  of the card sidebar with the note, the last comments of its thread
-  (cut as in Issues), Open Thread, Edit Note… and Clear Flag; a resolved
+  menu, Cards' right-click menu or the palette. The note, asked for in
+  the palette's prompt, is the first comment of the card's review thread,
+  by you, like any other; without one the card is just flagged. On a card
+  that is flagged already, Flag for Review… opens its Review view with
+  the cursor in the reply box: say more by replying. Card ▸ Clear Flag,
+  the sidebar's Clear Flag or the tree's menu clears it. It is the card's
+  `flag = true` ([card-format.md](card-format.md#flags)); notes older
+  versions wrote in the field move into the thread when the set opens or
+  syncs ([card-format.md](card-format.md#flag-notes-from-older-versions)).
+- A flagged card shows a yellow flag in the file tree (its thread's
+  latest comment as the tooltip), on its tab, on its card in Cards, in
+  Issues, and at the top of the card sidebar with the last comments of
+  its thread (cut as in Issues), Open Thread and Clear Flag; a resolved
   thread leaves "✓ Review resolved · 3 comments · Open thread" there.
 - **Review threads**: a card tab's **Review** view (beside History;
   "Review 3" counts the comments) is the card's conversation, oldest
@@ -620,22 +625,22 @@ Swedish names, and the agent translates with `set_fields`
   signed in the same name the app writes) sit on the right, tinted like
   your messages to the agent, under "You"; others' sit on the left under
   their `@login`; a run of one person's comments shows the name once.
-  Resolve and Reopen comments and the flag's note are centred notices.
+  Resolve and Reopen comments are centred notices; the first comment, what
+  to look at, is a bubble like the rest.
   The thread opens at the newest comment and follows each new one. Write in the
   box below: Enter or ⌘Enter sends, Shift+Enter starts a new line.
   **Resolve** clears the flag and **Reopen** sets it again, each leaving
   a comment that says so; the first comment on a card that isn't
   flagged flags it. Comments sync with the set without conflicts and
   show as they arrive; the history and GitHub record them as "Comment
-  on card/x.toml". The agent sees a flagged card's last three comments
-  beside its note. The format: [card-format.md](card-format.md#review-threads).
+  on card/x.toml". The agent sees a flagged card's last three comments. The format: [card-format.md](card-format.md#review-threads).
 - Cards' heading has **Flagged (n)**, which shows only the
   flagged cards (the card filter's Flagged; click again for every card),
   and **✦ Review flagged**, which asks the agent to look at every flagged
-  card's note and propose fixes, clearing a flag when its fix settles it;
+  card's thread and propose fixes, clearing a flag when its fix settles it;
   its changes always wait in the review list (also Agent ▸ Review Flagged
   Cards in the palette; [agent.md](agent.md#flags)); Issues lists the
-  flagged cards with their notes, Edit Note… and Clear Flag. View ▸ Show
+  flagged cards with their latest comments and Clear Flag. View ▸ Show
   Flagged Cards opens Cards filtered to them.
 
 ## Filters
