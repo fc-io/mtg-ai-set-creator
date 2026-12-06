@@ -171,14 +171,16 @@ pub fn write(root: &Path, fixups: &[Fixup]) -> anyhow::Result<()> {
 }
 
 /// The card at `path` and the files to archive with it
-/// ([`crate::card_bundle::files_with`]); no card and no files if it
+/// ([`crate::card_bundle::files_with`], and its review thread:
+/// [`crate::reviews::files`]); no card and no files if it
 /// doesn't parse.
 pub fn card_with(root: &Path, path: &Path, texts: &Texts) -> (Option<Card>, Vec<String>) {
     let card = |path: &Path| texts.get(path).and_then(|text| Card::from_toml(&text).ok());
     let Some(this) = card(path) else { return (None, Vec::new()) };
     let others: Vec<Card> =
         project::card_files(root).into_iter().filter(|p| p != path).filter_map(|p| card(&p)).collect();
-    let with = crate::card_bundle::files_with(root, &this, &others);
+    let mut with = crate::card_bundle::files_with(root, &this, &others);
+    with.extend(crate::reviews::files(root, path));
     (Some(this), with)
 }
 

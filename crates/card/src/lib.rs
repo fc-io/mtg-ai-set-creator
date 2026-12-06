@@ -54,6 +54,7 @@ pub mod print_run;
 pub mod project;
 pub mod reference;
 pub mod rename;
+pub mod reviews;
 pub mod rules_markup;
 pub mod set_edit;
 pub mod set_symbol;

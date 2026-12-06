@@ -155,6 +155,41 @@ fn a_flag_and_an_edit_to_one_card_both_stay() {
 }
 
 #[test]
+fn two_people_commenting_at_once_both_keep_both_comments() {
+    use card::reviews::{self, Author, Kind};
+    let dir = tempfile::tempdir().unwrap();
+    let (fredrik, anna) = two_people(dir.path());
+    let time = 1_796_558_400;
+    // The same second, the same card, each flagging it as they comment.
+    for (person, login, text) in [(&fredrik, "fredrik", "Too strong?"), (&anna, "anna", "Make it 5 mana")] {
+        let author = Author { login: Some(login.into()), name: None };
+        let card = person.root.join("card/serra_angel.toml");
+        reviews::write(&person.root, &card, &author, text, time, Kind::Comment).unwrap();
+        person.write("card/serra_angel.toml", format!("{ANGEL}flag = true\n"));
+    }
+    assert_eq!(anna.sync(), Outcome::Synced { pulled: vec![], pushed: true });
+    let Outcome::Synced { pulled, pushed: true } = fredrik.sync() else { panic!("should sync without a conflict") };
+    assert_eq!(pulled, ["reviews/serra_angel/20261206-120000-anna.md"]);
+    assert_eq!(
+        anna.sync(),
+        Outcome::Synced { pulled: vec!["reviews/serra_angel/20261206-120000-fredrik.md".into()], pushed: false }
+    );
+    for person in [&fredrik, &anna] {
+        let thread = reviews::thread_of(&person.root, &person.root.join("card/serra_angel.toml"));
+        let texts: Vec<(String, &str)> = thread.iter().map(|c| (c.author(), c.text.as_str())).collect();
+        assert_eq!(texts, [("@anna".into(), "Make it 5 mana"), ("@fredrik".into(), "Too strong?")]);
+        assert!(person.read("card/serra_angel.toml").ends_with("flag = true\n"));
+    }
+    // Each commit says what it is.
+    let log = fredrik.repo.git(&["log", "--format=%an %s"]).unwrap();
+    assert!(log.contains("Anna Edit card/serra_angel.toml, reviews/serra_angel/"), "{log}");
+    fredrik.write("reviews/serra_angel/20261206-130000-fredrik.md", "+++\nlogin = \"fredrik\"\n+++\nDone\n");
+    fredrik.sync();
+    let log = fredrik.repo.git(&["log", "-1", "--skip=0", "--format=%s", "--", "reviews"]).unwrap();
+    assert_eq!(log.trim(), "Comment on card/serra_angel.toml");
+}
+
+#[test]
 fn a_field_both_changed_waits_for_a_person() {
     let dir = tempfile::tempdir().unwrap();
     let (fredrik, anna) = two_people(dir.path());

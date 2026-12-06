@@ -344,6 +344,12 @@ fn parse_log(out: &str) -> Vec<Commit> {
         .collect()
 }
 
+/// [`describe`] for the set at `root`, except a change to review comments
+/// only, which is "Comment on card/x.toml" ([`crate::reviews::describe_commit`]).
+pub fn describe_changes(root: &Path, verb: &str, files: &[String]) -> String {
+    crate::reviews::describe_commit(root, files).unwrap_or_else(|| describe(verb, files))
+}
+
 /// A commit message for changes to `files`: "Edit card/x.toml", "Edit
 /// card/x.toml, card/y.toml", "Edit 5 files".
 pub fn describe(verb: &str, files: &[String]) -> String {

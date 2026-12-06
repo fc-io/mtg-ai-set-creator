@@ -34,7 +34,8 @@ pub(super) fn commit(history: &SharedHistory, message: Option<&str>) -> anyhow::
     if changed.is_empty() {
         return Ok(None);
     }
-    let message = message.map(String::from).unwrap_or_else(|| history::describe("Edit", &changed));
+    let message =
+        message.map(String::from).unwrap_or_else(|| history::describe_changes(history.root(), "Edit", &changed));
     history.commit_by(&message, author)
 }
 

@@ -5,6 +5,9 @@
 //! ([`crate::archive::Archive::archive_with`]), so restoring the card
 //! brings its art back too.
 //!
+//! The card's review thread ([`crate::reviews`]) goes with it too
+//! ([`crate::archive_fixups::card_with`]).
+//!
 //! A file another card also uses (its name matches that card too, or that
 //! card's `art` names it) stays: deleting one card never takes another's
 //! art.
@@ -57,18 +60,26 @@ pub fn describe(files: &[String]) -> String {
     }
 }
 
-/// "3 art versions and 1 part override"; empty for none.
+/// "3 art versions, 1 part override and 2 review comments"; empty for
+/// none.
 pub fn describe_files(files: &[String]) -> String {
+    let comments = files.iter().filter(|f| crate::reviews::is_comment_file(f)).count();
     let art = files.iter().filter(|f| crate::archive::Kind::of(f) == crate::archive::Kind::Art).count();
-    let parts = files.len() - art;
+    let parts = files.len() - art - comments;
     let plural = |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
-    match (art, parts) {
-        (0, 0) => String::new(),
-        (a, 0) => plural(a, "art version", "art versions"),
-        (0, p) => plural(p, "part override", "part overrides"),
-        (a, p) => {
-            format!("{} and {}", plural(a, "art version", "art versions"), plural(p, "part override", "part overrides"))
-        }
+    let mut kinds: Vec<String> = [
+        (art, "art version", "art versions"),
+        (parts, "part override", "part overrides"),
+        (comments, "review comment", "review comments"),
+    ]
+    .into_iter()
+    .filter(|(n, ..)| *n > 0)
+    .map(|(n, one, many)| plural(n, one, many))
+    .collect();
+    match kinds.pop() {
+        None => String::new(),
+        Some(last) if kinds.is_empty() => last,
+        Some(last) => format!("{} and {last}", kinds.join(", ")),
     }
 }
 

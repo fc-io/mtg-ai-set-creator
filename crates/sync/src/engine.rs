@@ -101,7 +101,7 @@ fn lock(history: &Mutex<History>) -> anyhow::Result<std::sync::MutexGuard<'_, Hi
 pub fn commit_local(history: &History) -> anyhow::Result<()> {
     let changed = history.changed_files()?;
     if !changed.is_empty() {
-        history.commit(&card::history::describe("Edit", &changed))?;
+        history.commit(&card::history::describe_changes(history.root(), "Edit", &changed))?;
     }
     Ok(())
 }

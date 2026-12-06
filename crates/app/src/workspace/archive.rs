@@ -49,7 +49,9 @@ impl Workspace {
         let root = self.root(cx);
         let rel = relative(&root, path).ok_or_else(|| anyhow::anyhow!("{} isn't in the set", path.display()))?;
         self.close_path(path, window, cx);
-        let entry = Archive::new(&root).archive(&rel, card, fixups)?;
+        // A card's review thread goes with it (`card::reviews`).
+        let with = if card::project::is_card_file(path) { card::reviews::files(&root, path) } else { Vec::new() };
+        let entry = Archive::new(&root).archive_with(&rel, with, card, fixups)?;
         self.reload_archive_view(cx);
         Ok(entry)
     }
