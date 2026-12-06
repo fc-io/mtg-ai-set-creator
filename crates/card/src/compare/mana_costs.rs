@@ -9,7 +9,8 @@ use crate::mana::{self, ManaColor, SymbolKind};
 use crate::stats::{CURVE_MAX, ColorGroup};
 
 /// [`intensity`]'s labels.
-pub const INTENSITY: [&str; 4] = ["No coloured pips", "Single pip (2W)", "Double pips (1WW)", "Triple+ pips (WWW)"];
+pub const INTENSITY: [&str; 4] =
+    ["No coloured pips", "One coloured pip (W)", "Two of one colour (WW)", "Three or more (WWW)"];
 
 /// The colour groups whose cost shapes are listed: WUBRG, multicolour,
 /// colourless (lands have no cost).

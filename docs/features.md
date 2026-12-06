@@ -523,7 +523,7 @@ Swedish names, and the agent translates with `set_fields`
   state; a type the goal's cards can't be filtered by (Battle) shows
   "goal –". Below, for nonland cards: the mana value curve and
   average; coloured pip intensity (the most pips of one colour: none,
-  single `2W`, double `1WW`, triple or more); generic against coloured
+  one pip `W`, two of one colour `WW`, three or more `WWW`, whatever the generic part); generic against coloured
   mana (a hybrid or `{2/W}` is one pip) and X costs; and each colour
   group's cost shapes (`2W`, `1WW`, …), its eight most common.
 - Your bars and numbers are coloured as the set page colours goals: green
