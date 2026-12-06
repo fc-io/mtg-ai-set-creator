@@ -532,10 +532,21 @@ Swedish names, and the agent translates with `set_fields`
   to that mana value (creatures only, from the Creature overview). Any
   other bar, cell or shape lists your cards under its chart; click one to
   open it.
-- Faces count as the set page counts them. A split or adventure card's
-  colour group comes from both halves. Its types, power and toughness come
-  from the front face, and its cost shape from the front face's cost. A
-  split card's mana value is both halves added together.
+- **Faces** follow the Type filter. With a type picked, each face of
+  that type counts, with its own cost, mana value, pips, cost shape,
+  colour group and power/toughness: under Type: Instant, Bonecrusher
+  Giant counts as its adventure Stomp (`{1}{R}`, mana value 2), not the
+  creature; under Type: Creature as the creature. Each half of a split
+  card counts for its own type, as does each face of a modal
+  double-faced card (a land back counts as a land). A transform or flip
+  card's back, which has no cost, isn't counted. A card the filter
+  matches only by a layout word ("split") counts as the whole card.
+  With Type: All, each card counts once as the set page counts it: its
+  front's cost, types and power/toughness, its colour group from both
+  halves of a split or adventure card, and its mana value as the rules
+  count it (an adventure card's is the creature's, a split card's both
+  halves added together). The type summary and the goal's cards follow
+  the same rule ([set-format.md](set-format.md#goals-based-on-another-set)).
 
 ## Issues (`⌘⇧I`)
 

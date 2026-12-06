@@ -164,7 +164,14 @@ The script also writes each set's cards beside its numbers,
 its size, with only numbers and no names. Each row has the rarity, colour
 group, the main types it counts as, mana value, the front face's mana
 cost, and a creature's power and toughness (`*` for anything but a plain
-number). The Creature and Mana cost overviews compare against these
+number). A split, adventure or modal double-faced card's other faces
+follow its row as face rows, `+` in the rarity column, each with its own
+colour group, types, mana value, cost and power and toughness (a
+transform or flip card's back, which isn't cast, has none). The card's
+own row is unchanged, so a file without face rows still reads, every
+card as its front. With a type picked, the overviews count the goal's
+faces of that type as they count yours
+([features.md](features.md#creature-and-mana-cost-overviews-c-m)). The Creature and Mana cost overviews compare against these
 ([features.md](features.md#creature-and-mana-cost-overviews-c-m)),
 filtered as the set's cards are: the colours by the mana cost's, with
 the filter's Including or Exactly mode, then M (two or more colours) and
