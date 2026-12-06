@@ -451,7 +451,10 @@ Swedish names, and the agent translates with `set_fields`
 - **Filter row** right above the cards, on one line (wrapping in a
   narrow pane): Type ▾ (All, Creature, Instant, Sorcery, Enchantment,
   Artifact, Planeswalker, Land, Battle, Other), the colour toggles W U B
-  R G plus M (multicolour) and C (colourless), Mana value ▾ (Any, 0–6,
+  R G plus M (multicolour) and C (colourless), then the match mode pill
+  (**Including**: any of the chosen letters; click for **Exactly**: those
+  colours and no others, the Filters tab's same setting; M and C add
+  their cards in either mode), Mana value ▾ (Any, 0–6,
   7+, 0–2, 5+), the rarity toggles C U R M S, Clear, and "n of N cards".
   It changes the same card filter as the Filters tab, so the funnel's
   count, the file tree and Go to follow it. Scrolled down into the cards,
@@ -488,7 +491,9 @@ Swedish names, and the agent translates with `set_fields`
   without goals says so and offers Edit Goals.
 - **The filter row** is Cards overview's, on the same shared filter, so
   W, U, B, R, G or a rarity there filters every page. Colour, rarity, main
-  type and mana value filter both sides. Lints, art, flags, the search and
+  type and mana value filter both sides, colour by the row's Including /
+  Exactly mode on both (Exactly W U: only white-blue cards, yours and the
+  goal's, by the front face's cost). Lints, art, flags, the search and
   other type words ("token") filter only your cards, and the page says
   so. Basic lands are left out, as the goals leave them out.
 - **Creature overview**: how many creatures, their share of the cards

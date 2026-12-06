@@ -253,6 +253,56 @@ fn the_creature_and_mana_cost_overviews_follow_the_shared_filter(cx: &mut TestAp
 }
 
 #[gpui_kit::test]
+fn the_mana_cost_overviews_colour_mode_filters_both_sides(cx: &mut TestAppContext) {
+    use crate::compare_view::Kind;
+    let card = |name: &str, cost: &str| {
+        format!("name = \"{name}\"\ntype_line = \"Instant\"\nrarity = \"common\"\nmana_cost = \"{cost}\"\n")
+    };
+    let (w, wu, ub) = (card("Mono", "{W}"), card("Pair", "{W}{U}"), card("Other", "{U}{B}"));
+    let dir = set_folder("name = \"Test\"\ncode = \"TST\"\n", &[("mono", &w), ("pair", &wu), ("other", &ub)]);
+    std::fs::write(dir.path().join("goals.toml"), "preset = \"invasion\"\n").unwrap();
+    let (workspace, cx) = open_on(dir.path(), cx);
+    workspace.update_in(cx, |this, window, cx| this.open_compare(Kind::ManaCosts, window, cx));
+    cx.update(|window, cx| window.render_frame(cx));
+    cx.run_until_parked();
+    let view = workspace.read_with(cx, |this, _| {
+        this.all_items().find_map(|tab| match tab {
+            TabItem::Compare(view) => Some(view.clone()),
+            _ => None,
+        })
+    });
+    let view = view.unwrap();
+    let sides = |cx: &mut VisualTestContext| {
+        view.read_with(cx, |view, _| (view.counts().0, view.comparison().unwrap().goal.len()))
+    };
+    // W and U on: Including lets any white or blue card through.
+    workspace.update(cx, |this, cx| this.filters.update(cx, |state, cx| state.change(|f| f.colors = "WU".into(), cx)));
+    cx.run_until_parked();
+    let (ours, goal) = sides(cx);
+    assert_eq!(ours, 3);
+    // The row's Including pill, clicked: Exactly, in the shared filter.
+    workspace.update(cx, |this, cx| {
+        this.filters.update(cx, |state, cx| state.change(crate::cards_view::filter_row::toggle_color_mode, cx))
+    });
+    cx.update(|window, cx| window.render_frame(cx));
+    cx.run_until_parked();
+    let mode = workspace.read_with(cx, |this, cx| this.filters.read(cx).filter().color_mode);
+    assert_eq!(mode, card::filter::ColorMode::Exactly);
+    let (ours_exactly, goal_exactly) = sides(cx);
+    assert_eq!(ours_exactly, 1, "only the white-blue card");
+    assert!(0 < goal_exactly && goal_exactly < goal, "{goal_exactly} of {goal}");
+    let white_blue = view.read_with(cx, |view, _| {
+        view.comparison().unwrap().goal.iter().all(|s| {
+            let colors = card::mana::colors(&s.cost);
+            colors.len() == 2
+                && colors.contains(&card::mana::ManaColor::White)
+                && colors.contains(&card::mana::ManaColor::Blue)
+        })
+    });
+    assert!(white_blue, "the goal's cards are exactly white-blue too");
+}
+
+#[gpui_kit::test]
 fn show_flagged_and_a_skeleton_cell_open_cards_filtered(cx: &mut TestAppContext) {
     let dir = set_folder("name = \"Test\"\ncode = \"TST\"\n", &[("alpha", ALPHA), ("beta", BETA)]);
     let (workspace, cx) = open_on(dir.path(), cx);

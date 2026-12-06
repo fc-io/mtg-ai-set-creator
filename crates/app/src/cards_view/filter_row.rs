@@ -1,5 +1,6 @@
 //! The compact filter row above Cards' grid: Type ▾, the
-//! colour toggles (WUBRG, multicolour, colourless), Mana value ▾, the
+//! colour toggles (WUBRG, multicolour, colourless) and their match mode
+//! (Including or Exactly), Mana value ▾, the
 //! rarity toggles, Clear and "n of N cards". It changes the same shared
 //! card filter as the Filters tab ([`crate::filters::FilterState`]), so
 //! the search box's funnel badge, the file tree and Go to follow it. One
@@ -7,7 +8,7 @@
 //! pinned over the top of the grid once scrolled past ([`super::grid`]).
 
 use crate::zoom::pt;
-use card::filter::CardFilter;
+use card::filter::{CardFilter, ColorMode};
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::DropdownMenu as _;
@@ -124,6 +125,23 @@ pub(super) fn toggle_colour(filter: &mut CardFilter, key: char) {
     }
 }
 
+/// The colour match mode pill's label.
+pub(super) fn color_mode_label(filter: &CardFilter) -> &'static str {
+    match filter.color_mode {
+        ColorMode::Including => "Including",
+        ColorMode::Exactly => "Exactly",
+    }
+}
+
+/// Switches the colour letters between Including and Exactly, as the
+/// Filters tab's Colour row does; M and C add their cards either way.
+pub(crate) fn toggle_color_mode(filter: &mut CardFilter) {
+    filter.color_mode = match filter.color_mode {
+        ColorMode::Including => ColorMode::Exactly,
+        ColorMode::Exactly => ColorMode::Including,
+    };
+}
+
 pub(super) fn toggle_rarity(filter: &mut CardFilter, key: &str) {
     match filter.rarities.iter().position(|r| r == key) {
         Some(ix) => {
@@ -224,6 +242,43 @@ pub fn render<V: 'static>(
                 })
                 .child(key.to_string())
         });
+        let color_mode = {
+            let exactly = filter.color_mode == ColorMode::Exactly;
+            // Only the letters follow the mode: dimmed while none is on.
+            let letters = !filter.colors.is_empty();
+            let tip = if exactly {
+                "Exactly: the chosen colours and no others. Click for Including."
+            } else {
+                "Including: any of the chosen colours. Click for Exactly."
+            };
+            div()
+                .id((id, 3usize))
+                .h(pt(20.))
+                .px_1p5()
+                .flex()
+                .items_center()
+                .rounded(pt(4.))
+                .border_1()
+                .text_size(theme::TEXT_UI_SM_SIZE)
+                .cursor_pointer()
+                .when(exactly, |el| el.bg(Hsla { a: 0.18, ..colors.text_accent }).border_color(colors.text_accent))
+                .when(!exactly, |el| {
+                    el.border_color(colors.border_variant).hover(|el| el.bg(colors.ghost_element_hover))
+                })
+                .text_color(if !letters {
+                    colors.text_placeholder
+                } else if exactly {
+                    colors.text
+                } else {
+                    colors.text_muted
+                })
+                .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(tip).build(window, cx))
+                .on_click({
+                    let change = change.clone();
+                    move |_, _, cx| change(&toggle_color_mode, cx)
+                })
+                .child(color_mode_label(&filter))
+        };
         let rarity_toggles = RARITIES.iter().enumerate().map(|(ix, &(letter, key, name))| {
             let on = filter.rarities.iter().any(|r| r == key);
             div()
@@ -263,7 +318,7 @@ pub fn render<V: 'static>(
             .py_1p5()
             .bg(colors.editor_background)
             .child(types)
-            .child(group().children(colour_toggles))
+            .child(group().children(colour_toggles).child(color_mode))
             .child(mana)
             .child(group().children(rarity_toggles))
             .when(filtered, |el| {
@@ -286,7 +341,10 @@ pub fn render<V: 'static>(
 
 #[cfg(test)]
 mod tests {
-    use super::{CardFilter, colour_on, mana_label, pick_mana, pick_type, toggle_colour, toggle_rarity, type_label};
+    use super::{
+        CardFilter, ColorMode, color_mode_label, colour_on, mana_label, pick_mana, pick_type, toggle_color_mode,
+        toggle_colour, toggle_rarity, type_label,
+    };
 
     #[test]
     fn the_row_changes_the_shared_filter() {
@@ -302,6 +360,13 @@ mod tests {
         assert!(colour_on(&filter, 'M') && !colour_on(&filter, 'C'));
         toggle_colour(&mut filter, 'W');
         assert_eq!(filter.colors, "U");
+        // The match mode is the Filters tab's Including / Exactly.
+        assert_eq!(color_mode_label(&filter), "Including");
+        toggle_color_mode(&mut filter);
+        assert_eq!((filter.color_mode, color_mode_label(&filter)), (ColorMode::Exactly, "Exactly"));
+        assert!(filter.active_groups().contains(&"Colour: exactly U, multicolour".to_string()));
+        toggle_color_mode(&mut filter);
+        assert_eq!(filter.color_mode, ColorMode::Including);
         pick_mana(&mut filter, Some(7), None);
         assert_eq!(mana_label(&filter), "MV: 7+");
         pick_mana(&mut filter, Some(3), Some(3));
