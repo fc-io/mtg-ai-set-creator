@@ -66,6 +66,7 @@ mod sample_dialog;
 mod screenshot;
 mod selectable;
 mod set_cards;
+mod set_dialog;
 mod set_overview;
 mod set_progress;
 mod set_switcher;
@@ -98,12 +99,8 @@ fn project_root() -> PathBuf {
     let root = std::env::args_os().nth(1).map(PathBuf::from).or_else(last).unwrap_or_else(|| {
         // A developer's checkout; else the downloaded copy (File ▸ Open Sample Set).
         let sample = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");
-        let downloaded = || sync::sample::local_copy(&workspace::sample::sets_dir());
-        if sample.exists() {
-            sample
-        } else {
-            downloaded().unwrap_or_else(|| workspace::sample::sets_dir().join("My Set"))
-        }
+        let downloaded = || sync::sample::local_copy(&project::sets_dir());
+        if sample.exists() { sample } else { downloaded().unwrap_or_else(|| project::sets_dir().join("My Set")) }
     });
     let root = std::path::absolute(&root).unwrap_or(root);
     // A new set starts with its card folder (and no print run until

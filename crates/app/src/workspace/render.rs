@@ -403,6 +403,7 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &OpenFolder, window, cx| this.open_folder(window, cx)))
             .on_action(cx.listener(|this, _: &NewCard, window, cx| this.new_card(window, cx)))
             .on_action(cx.listener(|this, _: &NewSet, window, cx| this.new_set(window, cx)))
+            .on_action(cx.listener(|this, _: &DuplicateSet, window, cx| this.duplicate_set(window, cx)))
             .on_action(cx.listener(|this, _: &SwitchSet, window, cx| this.toggle_switcher(window, cx)))
             .on_action(cx.listener(Self::open_recent))
             .on_action(cx.listener(Self::eject_template))
@@ -493,6 +494,7 @@ impl Render for Workspace {
             .children(self.render_github_dialog(cx))
             .children(self.render_force_confirm(cx))
             .children(self.render_sample_dialog(cx))
+            .children(self.render_set_dialog(cx))
             .children(self.render_mse_dialog(cx))
             .children(self.render_about(cx))
     }

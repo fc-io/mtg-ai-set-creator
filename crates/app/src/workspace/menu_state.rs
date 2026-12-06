@@ -25,7 +25,7 @@ impl Workspace {
         self.menu_facts = MenuFacts {
             has_runs: !print_run::all_paths(&root).is_empty(),
             legacy_folders: card::folders::has_legacy_folders(&root),
-            sample_copy: sync::sample::local_copy(&sample::sets_dir()).is_some(),
+            sample_copy: sync::sample::local_copy(&crate::project::sets_dir()).is_some(),
         };
     }
 

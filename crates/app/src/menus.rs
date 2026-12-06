@@ -276,9 +276,9 @@ MTG AI Set Creator
   ---
   Quit MTG AI Set Creator
 File
-  New Card
   New Set…
   New Set from Sample…
+  Duplicate Set…
   ---
   Open Set Folder…
   Open Recent ▸
@@ -368,6 +368,8 @@ Card
   ---
   Balance Check
 Set
+  New Card
+  ---
   Set Overview
   Edit Goals
   ---

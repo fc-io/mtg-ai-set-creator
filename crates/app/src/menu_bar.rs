@@ -251,7 +251,9 @@ mod tests {
             let bar = layout(&card_tab(), &RecentSets::default(), &|action| super::shortcut(action, cx));
             let dump = dump(&bar);
             let file = menu(&dump, "File");
-            assert!(file.starts_with("New Card\tCtrl+N\n"), "{file}");
+            assert!(file.starts_with("New Set…\tCtrl+Shift+N\nNew Set from Sample…\nDuplicate Set…\n"), "{file}");
+            assert!(!file.contains("New Card"), "{file}");
+            assert!(menu(&dump, "Set").starts_with("New Card\tCtrl+N\n---\n"), "{dump}");
             assert!(file.ends_with("Exit\tCtrl+Q\n"), "{file}");
             assert!(menu(&dump, "View").starts_with("Command Palette…\tCtrl+Shift+P\n"), "{dump}");
             assert!(!dump.contains(['\u{2318}', '\u{21e7}']), "{dump}");

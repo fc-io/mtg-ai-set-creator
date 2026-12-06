@@ -3,7 +3,8 @@
 //! newest `sample-set-v<N>` release the first time), File ▸ Reset Sample
 //! Set… (the copy kept beside it as `Sample Set (before reset <date>)`, a
 //! fresh one in its place) and File ▸ New
-//! Set from Sample… (a fresh copy under a name picked). The download,
+//! Set from Sample… (a fresh copy in the sets folder, under the name typed
+//! in [`crate::set_dialog`]). The download,
 //! checks and unpacking are `sync::sample`; the dialog over the window is
 //! [`crate::sample_dialog`].
 
@@ -13,14 +14,10 @@ use sync::sample::fetch::{self, Cache, FetchError, Fetched, Source};
 
 use super::*;
 use crate::github::dialog::Mode;
+use crate::project::sets_dir;
 use crate::sample_dialog::{SampleDialog, SampleEvent, Stage};
 
 actions!(workspace, [OpenSampleSet, ResetSampleSet, NewSetFromSample]);
-
-/// Where the copy goes: `~/Documents/MTG Sets`.
-pub fn sets_dir() -> PathBuf {
-    dirs::document_dir().or_else(dirs::home_dir).unwrap_or_else(|| PathBuf::from(".")).join("MTG Sets")
-}
 
 fn cache() -> Cache {
     Cache::new(dirs::cache_dir().unwrap_or_else(std::env::temp_dir).join("mtg-ai-set-creator").join("sample"))
@@ -49,9 +46,9 @@ enum Job {
     Open,
     /// A fresh copy in place of the one at this path.
     Reset(PathBuf),
-    /// A fresh copy at this path, named after its folder, not the app's
-    /// copy of the sample.
-    NewFrom(PathBuf),
+    /// A fresh copy at this path, named this, not the app's copy of the
+    /// sample.
+    NewFrom(PathBuf, String),
 }
 
 /// What a finished download left to do here.
@@ -164,16 +161,21 @@ impl Workspace {
         }
     }
 
-    /// File ▸ New Set from Sample…: a fresh copy where the person says.
+    /// File ▸ New Set from Sample…: asks for the name
+    /// ([`crate::set_dialog`]), then [`Self::new_set_from_sample_at`].
     pub(super) fn new_set_from_sample(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let parent = sets_dir();
-        std::fs::create_dir_all(&parent).ok();
-        let picked = cx.prompt_for_new_path(&parent, Some("My Set"));
-        cx.spawn_in(window, async move |this, cx| {
-            let Some(dir) = picked.await.ok().and_then(Result::ok).flatten() else { return };
-            this.update_in(cx, |this, window, cx| this.run_sample_job(Job::NewFrom(dir), window, cx)).ok();
-        })
-        .detach();
+        self.show_set_dialog(crate::set_dialog::Kind::FromSample, window, cx);
+    }
+
+    /// A fresh copy of the sample at `dir` (in the sets folder), named `name`.
+    pub(super) fn new_set_from_sample_at(
+        &mut self,
+        dir: PathBuf,
+        name: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.run_sample_job(Job::NewFrom(dir, name), window, cx);
     }
 
     /// Asks GitHub for the newest sample; offers it if the copy is older
@@ -207,7 +209,7 @@ impl Workspace {
         self.sample.running = true;
         self.sample.job = Some(job.clone());
         let what = match &job {
-            Job::NewFrom(_) => "Downloading a fresh copy of the sample set…",
+            Job::NewFrom(..) => "Downloading a fresh copy of the sample set…",
             _ => "Downloading the sample set…",
         };
         self.show_sample_dialog(Stage::Working { what: what.into(), done: 0, total: 0 }, window, cx);
@@ -399,11 +401,10 @@ fn unpack(job: &Job, fetched: &Fetched) -> anyhow::Result<Done> {
             fetch::install(fetched, &fresh, true)?;
             Ok(Done::Swap { copy: copy.clone(), fresh, kept: kept_folder(copy) })
         }
-        Job::NewFrom(dir) => {
+        Job::NewFrom(dir, name) => {
+            std::fs::create_dir_all(dir.parent().unwrap_or(dir))?;
             fetch::install(fetched, dir, false)?;
-            if let Some(name) = dir.file_name().and_then(|name| name.to_str()) {
-                rename_set(dir, name)?;
-            }
+            rename_set(dir, name)?;
             Ok(Done::Open(dir.clone()))
         }
     }
@@ -447,7 +448,7 @@ mod tests {
     use super::{rename_set, swap};
 
     #[test]
-    fn a_new_set_from_the_sample_takes_its_folders_name() {
+    fn a_new_set_from_the_sample_takes_the_name_given() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("set.toml"), "# The set\nname = \"Sample Set\"\ncode = \"SMP\"\n").unwrap();
         assert_eq!(rename_set(dir.path(), "Draft Night").unwrap(), "SMP");

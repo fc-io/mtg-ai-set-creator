@@ -344,9 +344,12 @@ impl Command {
 /// `.label("…")` names its menu item otherwise.
 pub static COMMANDS: &[Command] = &[
     // Set
-    command("Set: Overview", When::Always, || Box::new(OpenSetOverview)).menu(Set, 10).label("Set Overview"),
+    command("Set: Overview", When::Always, || Box::new(OpenSetOverview))
+        .menu(Set, 10)
+        .separated()
+        .label("Set Overview"),
     command("Set: Edit Goals", When::Always, || Box::new(EditGoals)).menu(Set, 11),
-    command("Set: New Card", When::Always, || Box::new(NewCard)).menu(File, 10),
+    command("Set: New Card", When::Always, || Box::new(NewCard)).menu(Set, 5),
     command("Set: Go to File or Card…", When::Always, || Box::new(GoToFile)).menu(File, 50),
     // Magic Set Editor (docs/mse.md)
     command("File: Import Magic Set Editor Set (.mse-set)…", When::Always, || Box::new(ImportMse))
@@ -402,6 +405,7 @@ pub static COMMANDS: &[Command] = &[
     // The downloadable sample set (docs/sample-set.md)
     command("Set: Open Sample Set", When::Always, || Box::new(OpenSampleSet)).menu(File, 38),
     command("Set: New Set from Sample…", When::Always, || Box::new(NewSetFromSample)).menu(File, 22),
+    command("Set: Duplicate Set…", When::Always, || Box::new(DuplicateSet)).menu(File, 24),
     command("Set: Reset Sample Set…", When::Always, || Box::new(ResetSampleSet))
         .menu(File, 39)
         .shown_if(|s| s.sample_copy),

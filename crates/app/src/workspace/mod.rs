@@ -18,6 +18,7 @@ mod art_batch_view;
 mod art_jobs;
 mod art_styles;
 mod card_commands;
+mod duplicate_set;
 mod export;
 mod file_delete;
 mod file_tree;
@@ -96,6 +97,7 @@ pub use ai_prompts::OpenAiPrompts;
 pub use archive::OpenArchive;
 pub use art_batch::{DrawAllArtInStyle, GenerateMissingArt};
 pub use art_styles::{CopyDefaultArtStyles, OpenArtStyles, WriteArtStyleFromLore};
+pub use duplicate_set::DuplicateSet;
 pub use export::{ExportCardImages, ExportCockatrice};
 pub use filters::{ClearFilters, FocusSearch, OpenFilters};
 pub use flags::{ClearFlag, FlagForReview, ReviewFlaggedCards, ShowFlaggedCards};
@@ -356,6 +358,9 @@ pub struct Workspace {
     sync: sync_run::SyncState,
     /// The downloadable sample set and its dialog ([`sample`]).
     sample: sample::SampleState,
+    /// New Set…, New Set from Sample… or Duplicate Set…'s dialog while it
+    /// shows ([`new_set`]).
+    set_dialog: Option<Entity<crate::set_dialog::SetDialog>>,
     /// Magic Set Editor import and export, and their dialog ([`mse_io`]).
     mse: mse_io::MseState,
     /// App ▸ About's dialog while it shows ([`window_menu`]).
@@ -477,6 +482,7 @@ impl Workspace {
             fill: Default::default(),
             sync: Default::default(),
             sample: Default::default(),
+            set_dialog: None,
             mse: Default::default(),
             about: None,
             history: None,

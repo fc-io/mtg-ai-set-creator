@@ -92,6 +92,12 @@ pub fn set_code(name: &str) -> String {
     if code.is_empty() { "SET".into() } else { code }
 }
 
+/// The sets folder, `~/Documents/MTG Sets`: where New Set…, New Set from
+/// Sample…, Duplicate Set… and the sample set put sets.
+pub fn sets_dir() -> PathBuf {
+    dirs::document_dir().or_else(dirs::home_dir).unwrap_or_else(|| PathBuf::from(".")).join("MTG Sets")
+}
+
 /// Makes `dir` a set project: `set.toml` (named `name`, or after the
 /// folder), `goals.toml` ([`card::goals`]), `card/`, `card art/`, `lore/` with its README
 /// ([`card::lore::README`]), the default card
