@@ -79,7 +79,7 @@ impl SetDialog {
                     if signed_in {
                         "A private repository named after the set; nothing links it to the original's."
                     } else {
-                        "Sign in to GitHub to share it (GitHub ▸ Sign In with GitHub…)."
+                        "Sign in to GitHub to share it (GitHub ▸ Sign In…)."
                     },
                     cx,
                 )
