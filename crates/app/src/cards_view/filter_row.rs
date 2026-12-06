@@ -8,7 +8,7 @@
 //! pinned over the top of the grid once scrolled past ([`super::grid`]).
 
 use crate::zoom::pt;
-use card::filter::{CardFilter, ColorMode};
+use card::filter::{CardFilter, ColorMode, CostMode};
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::DropdownMenu as _;
@@ -139,6 +139,23 @@ pub(crate) fn toggle_color_mode(filter: &mut CardFilter) {
     filter.color_mode = match filter.color_mode {
         ColorMode::Including => ColorMode::Exactly,
         ColorMode::Exactly => ColorMode::Including,
+    };
+}
+
+/// The costs pill's label ([`CostMode`]).
+pub(super) fn costs_label(filter: &CardFilter) -> &'static str {
+    match filter.costs {
+        CostMode::EachFace => "Each face",
+        CostMode::Card => "Card cost",
+    }
+}
+
+/// Switches between counting each face by its own cost and each card by
+/// its mana cost, as the Filters tab's Costs row does.
+pub(crate) fn toggle_costs(filter: &mut CardFilter) {
+    filter.costs = match filter.costs {
+        CostMode::EachFace => CostMode::Card,
+        CostMode::Card => CostMode::EachFace,
     };
 }
 
@@ -279,6 +296,37 @@ pub fn render<V: 'static>(
                 })
                 .child(color_mode_label(&filter))
         };
+        let costs = {
+            let card_only = filter.costs == CostMode::Card;
+            let tip = if card_only {
+                "Card's mana cost only: each card once, by its front's type and its own mana cost and mana \
+                 value; no adventure or split-half costs. Click for Each face."
+            } else {
+                "Each face: with a card type chosen, an adventure, each split half and each modal face counts by \
+                 its own type, colour and mana value. Click for Card's mana cost only."
+            };
+            div()
+                .id((id, 4usize))
+                .h(pt(20.))
+                .px_1p5()
+                .flex()
+                .items_center()
+                .rounded(pt(4.))
+                .border_1()
+                .text_size(theme::TEXT_UI_SM_SIZE)
+                .cursor_pointer()
+                .when(card_only, |el| el.bg(Hsla { a: 0.18, ..colors.text_accent }).border_color(colors.text_accent))
+                .when(!card_only, |el| {
+                    el.border_color(colors.border_variant).hover(|el| el.bg(colors.ghost_element_hover))
+                })
+                .text_color(if card_only { colors.text } else { colors.text_muted })
+                .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(tip).build(window, cx))
+                .on_click({
+                    let change = change.clone();
+                    move |_, _, cx| change(&toggle_costs, cx)
+                })
+                .child(costs_label(&filter))
+        };
         let rarity_toggles = RARITIES.iter().enumerate().map(|(ix, &(letter, key, name))| {
             let on = filter.rarities.iter().any(|r| r == key);
             div()
@@ -318,7 +366,7 @@ pub fn render<V: 'static>(
             .py_1p5()
             .bg(colors.editor_background)
             .child(types)
-            .child(group().children(colour_toggles).child(color_mode))
+            .child(group().children(colour_toggles).child(color_mode).child(costs))
             .child(mana)
             .child(group().children(rarity_toggles))
             .when(filtered, |el| {

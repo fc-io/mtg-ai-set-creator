@@ -7,7 +7,7 @@
 use crate::zoom::pt;
 use std::path::PathBuf;
 
-use card::filter::{ArtFilter, CardFilter, ColorMode, LintFilter};
+use card::filter::{ArtFilter, CardFilter, ColorMode, CostMode, LintFilter};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{Disableable as _, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -372,6 +372,36 @@ impl FiltersView {
         )
     }
 
+    fn costs_section(&self, filter: &CardFilter, cx: &mut Context<Self>) -> AnyElement {
+        let row = chips()
+            .child(self.chip(
+                "filters-costs-each",
+                "Each face",
+                filter.costs == CostMode::EachFace,
+                |f| f.costs = CostMode::EachFace,
+                cx,
+            ))
+            .child(self.chip(
+                "filters-costs-card",
+                "Card's mana cost only",
+                filter.costs == CostMode::Card,
+                |f| f.costs = CostMode::Card,
+                cx,
+            ));
+        self.section(
+            "costs",
+            "Costs",
+            "What card type, colour and mana value judge, and the overviews count. Each face: with a card type \
+             chosen, an adventure, each half of a split card and each face of a modal double-faced card by its \
+             own type and cost (one face must match them all). Card's mana cost only: each card once, by its \
+             front's type and its own mana cost and mana value.",
+            filter.costs != CostMode::default(),
+            |f| f.costs = CostMode::default(),
+            row,
+            cx,
+        )
+    }
+
     fn lint_section(&self, filter: &CardFilter, cx: &mut Context<Self>) -> AnyElement {
         let mut row = chips();
         for (ix, (value, label)) in [
@@ -454,6 +484,7 @@ impl Render for FiltersView {
             self.rarity_section(&filter, cx),
             self.type_section(&filter, &words, cx),
             self.mana_section(&filter, cx),
+            self.costs_section(&filter, cx),
             self.lint_section(&filter, cx),
             self.art_section(&filter, cx),
             self.flag_section(&filter, cx),

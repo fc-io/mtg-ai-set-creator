@@ -349,6 +349,67 @@ fn the_mana_cost_overviews_summary_follows_the_type_picked(cx: &mut TestAppConte
 }
 
 #[gpui_kit::test]
+fn the_costs_setting_changes_what_the_overviews_count(cx: &mut TestAppContext) {
+    use crate::compare_view::Kind;
+    let giant = "name = \"Bonecrusher Giant\"\nlayout = \"adventure\"\nmana_cost = \"{2}{R}\"\n\
+        type_line = \"Creature — Giant\"\nrarity = \"rare\"\npower = \"4\"\ntoughness = \"3\"\n\
+        [[faces]]\nname = \"Stomp\"\nmana_cost = \"{1}{R}\"\ntype_line = \"Instant — Adventure\"\n";
+    let shock = "name = \"Shock\"\ntype_line = \"Instant\"\nrarity = \"common\"\nmana_cost = \"{R}\"\n";
+    let dir = set_folder("name = \"Test\"\ncode = \"TST\"\n", &[("giant", giant), ("shock", shock)]);
+    std::fs::write(dir.path().join("goals.toml"), "preset = \"zendikar\"\n").unwrap();
+    let (workspace, cx) = open_on(dir.path(), cx);
+    workspace.update_in(cx, |this, window, cx| this.open_compare(Kind::ManaCosts, window, cx));
+    cx.update(|window, cx| window.render_frame(cx));
+    cx.run_until_parked();
+    let view = workspace.read_with(cx, |this, _| {
+        this.all_items().find_map(|tab| match tab {
+            TabItem::Compare(view) => Some(view.clone()),
+            _ => None,
+        })
+    });
+    let view = view.unwrap();
+    let change = |f: &dyn Fn(&mut card::filter::CardFilter), cx: &mut VisualTestContext| {
+        workspace.update(cx, |this, cx| this.filters.update(cx, |state, cx| state.change(f, cx)));
+        cx.update(|window, cx| window.render_frame(cx));
+        cx.run_until_parked();
+    };
+    let counts = |cx: &mut VisualTestContext| {
+        view.read_with(cx, |view, _| {
+            let comparison = view.comparison().unwrap();
+            (view.counts().0, comparison.ours.len(), comparison.goal.iter().map(|s| s.weight).sum::<f32>())
+        })
+    };
+    // Instant, MV 2: Stomp by its own cost.
+    change(
+        &|f| {
+            f.types = vec!["instant".into()];
+            (f.mana_min, f.mana_max) = (Some(2), Some(2));
+        },
+        cx,
+    );
+    let (shown, ours, goal) = counts(cx);
+    assert_eq!((shown, ours), (1, 1));
+    let stomp = view.read_with(cx, |view, _| view.comparison().unwrap().ours[0].cost.clone());
+    assert_eq!(stomp, "{1}{R}");
+    // The row's pill: Card's mana cost only, in the shared filter.
+    change(&crate::cards_view::filter_row::toggle_costs, cx);
+    let costs = workspace.read_with(cx, |this, cx| this.filters.read(cx).filter().costs);
+    assert_eq!(costs, card::filter::CostMode::Card);
+    let (shown_card, ours_card, goal_card) = counts(cx);
+    assert_eq!((shown_card, ours_card), (0, 0), "Bonecrusher Giant is a creature at MV 3");
+    assert!(goal_card <= goal, "{goal_card} of {goal}");
+    // Creature, MV 3 counts the giant once by its own cost.
+    change(
+        &|f| {
+            f.types = vec!["creature".into()];
+            (f.mana_min, f.mana_max) = (Some(3), Some(3));
+        },
+        cx,
+    );
+    assert_eq!(counts(cx).0, 1);
+}
+
+#[gpui_kit::test]
 fn show_flagged_and_a_skeleton_cell_open_cards_filtered(cx: &mut TestAppContext) {
     let dir = set_folder("name = \"Test\"\ncode = \"TST\"\n", &[("alpha", ALPHA), ("beta", BETA)]);
     let (workspace, cx) = open_on(dir.path(), cx);
