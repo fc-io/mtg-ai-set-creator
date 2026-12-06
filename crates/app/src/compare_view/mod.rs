@@ -156,7 +156,7 @@ impl CompareView {
         let preset = report.targets.preset;
         let mut listed = Vec::new();
         let mut cards = Vec::new();
-        let untyped_filter = CardFilter { types: Vec::new(), ..self.applied.clone() };
+        let untyped_filter = self.applied.untyped();
         let summarised = self.kind == Kind::ManaCosts && !self.applied.types.is_empty();
         let mut untyped = Vec::new();
         self.total = 0;

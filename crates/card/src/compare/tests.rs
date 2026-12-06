@@ -429,6 +429,24 @@ fn an_adventure_counts_its_adventure_under_instant() {
 }
 
 #[test]
+fn a_types_share_counts_faces_both_above_and_below() {
+    // Fire // Ice under Instant: two instants out of the cards shown, not
+    // two out of one card (200%).
+    let cards = [Card::from_toml(FIRE_ICE).unwrap(), Card::from_toml(BONECRUSHER).unwrap()];
+    let filter = CardFilter { types: vec!["instant".into()], ..Default::default() };
+    let untyped = filter.untyped();
+    let shown = compare(&cards, &filter, "zendikar");
+    let all = compare(&cards, &untyped, "zendikar");
+    let s = super::types::TypeSummary::of(&shown, &all, &filter.types);
+    // Fire, Ice, Stomp of Fire, Ice, Stomp and the Giant.
+    assert_eq!((s.count.ours, s.share.ours), (3., 0.75));
+    assert!(s.share.goal <= 1.);
+    // Card's mana cost only: a card once, as before.
+    let card_only = CardFilter { costs: super::super::filter::CostMode::Card, ..filter };
+    assert!(card_only.untyped().types.is_empty());
+}
+
+#[test]
 fn a_split_card_counts_each_half() {
     use crate::stats::ColorGroup;
     let halves = entries(FIRE_ICE, &["instant"]);

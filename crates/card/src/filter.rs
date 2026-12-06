@@ -248,6 +248,21 @@ pub fn type_words<'a>(cards: impl IntoIterator<Item = &'a Card>) -> Vec<&'static
 }
 
 impl CardFilter {
+    /// This filter with its type left out, counted the same way: what a
+    /// type's share is out of. With [`CostMode::EachFace`] and a type
+    /// chosen, every type is chosen instead, so each face that passes
+    /// counts once (a split card's two halves are two of the cards shown,
+    /// as they are two instants) and a share stays within 100%.
+    pub fn untyped(&self) -> CardFilter {
+        let types = match (self.costs, self.types.is_empty()) {
+            (CostMode::EachFace, false) => {
+                crate::stats::CardType::ALL.iter().map(|kind| kind.key().to_string()).collect()
+            }
+            _ => Vec::new(),
+        };
+        CardFilter { types, ..self.clone() }
+    }
+
     /// Whether it lets every card through.
     pub fn is_empty(&self) -> bool {
         self.active_groups().is_empty() && self.text.trim().is_empty()
