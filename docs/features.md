@@ -454,7 +454,9 @@ Swedish names, and the agent translates with `set_fields`
   R G plus M (multicolour) and C (colourless), then the match mode pill
   (**Including**: any of the chosen letters; click for **Exactly**: those
   colours and no others, the Filters tab's same setting; M and C add
-  their cards in either mode), Mana value ▾ (Any, 0–6,
+  their cards in either mode), the costs pill (**Each face**; click for
+  **Card cost**, the Filters tab's Costs, [Filters](#filters)),
+  Mana value ▾ (Any, 0–6,
   7+, 0–2, 5+), the rarity toggles C U R M S, Clear, and "n of N cards".
   It changes the same card filter as the Filters tab, so the funnel's
   count, the file tree and Go to follow it. Scrolled down into the cards,
@@ -493,7 +495,7 @@ Swedish names, and the agent translates with `set_fields`
   W, U, B, R, G or a rarity there filters every page. Colour, rarity, main
   type and mana value filter both sides, colour by the row's Including /
   Exactly mode on both (Exactly W U: only white-blue cards, yours and the
-  goal's, by the front face's cost). Lints, art, flags, the search and
+  goal's, by the face's or the card's cost as the Costs setting says). Lints, art, flags, the search and
   other type words ("token") filter only your cards, and the page says
   so. Basic lands are left out, as the goals leave them out.
 - **Creature overview**: how many creatures, their share of the cards
@@ -532,8 +534,9 @@ Swedish names, and the agent translates with `set_fields`
   to that mana value (creatures only, from the Creature overview). Any
   other bar, cell or shape lists your cards under its chart; click one to
   open it.
-- **Faces** follow the Type filter. With a type picked, each face of
-  that type counts, with its own cost, mana value, pips, cost shape,
+- **Faces** follow the Type filter and the Costs setting
+  ([Filters](#filters)). With Each face and a type picked, each face
+  of that type that passes the colour and mana value filters counts, with its own cost, mana value, pips, cost shape,
   colour group and power/toughness: under Type: Instant, Bonecrusher
   Giant counts as its adventure Stomp (`{1}{R}`, mana value 2), not the
   creature; under Type: Creature as the creature. Each half of a split
@@ -545,8 +548,8 @@ Swedish names, and the agent translates with `set_fields`
   front's cost, types and power/toughness, its colour group from both
   halves of a split or adventure card, and its mana value as the rules
   count it (an adventure card's is the creature's, a split card's both
-  halves added together). The type summary and the goal's cards follow
-  the same rule ([set-format.md](set-format.md#goals-based-on-another-set)).
+  halves added together); so does every card with Card's mana cost only.
+  The type summary and the goal's cards follow the same rule ([set-format.md](set-format.md#goals-based-on-another-set)).
 
 ## Issues (`⌘⇧I`)
 
@@ -607,12 +610,27 @@ Swedish names, and the agent translates with `set_fields`
 - The Filters tab (the funnel in the Search box, or View ▸ Filters…) has a
   section for each part: colour (WUBRG with "including"/"exactly",
   multicolour, colourless, land), rarity, card type (tokens, sagas,
-  double-faced cards… once the set has them), a mana value range, lints
+  double-faced cards… once the set has them), a mana value range, costs
+  (**Each face** or **Card's mana cost only**: what type, colour and
+  mana value judge, below), lints
   (errors, warnings, none), art (has, missing) and review (flagged), each with a Reset, and
   Clear All Filters. While any part filters, the funnel is tinted with the
   number of parts on it, and its tooltip lists them. View ▸ Clear Filters
   clears the filter and the search. Each set keeps its filter
   ([development.md](development.md#card-filters)).
+- **Costs**: with **Each face** (the default) and a card type picked,
+  type, colour and mana value judge each face by its own type line and
+  cost, and one face must meet all three: Type: Instant and MV 2 finds
+  Bonecrusher Giant by Stomp (`{1}{R}`), but Instant, MV 2 and red
+  wouldn't find a card whose only red face is its creature. Each half of
+  a split card and each face of a modal double-faced card counts the
+  same way. With **Card's mana cost only**, every card is judged once,
+  by its front's type line and its own mana cost and mana value
+  (Bonecrusher Giant is a creature at MV 3, a split card its halves added
+  up, a modal card its front); no alternative costs. With Type: All, both
+  judge the card whole (its colours a split card's halves together). The
+  file tree, Go to, Cards overview and the overviews (both sides) follow
+  it.
 
 ![The set page](screenshots/overview.jpg)
 

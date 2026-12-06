@@ -619,7 +619,14 @@ some card has (`filter::type_words`); a mana value range; lints (the
 worst lint, or any warning); art (`card::art_missing::needs_art`, as the
 art batch decides); and text, every word in the name, type line or rules
 text as typed or as a name key (`art_match::normalize`). Parts are AND-ed,
-choices within a part OR-ed. `CardFilter::active_groups` names the parts
+choices within a part OR-ed. Type, colour and mana value are judged
+together by `CardFilter::passing_parts`, by the `costs` setting
+(`CostMode`, kept as `costs = "card"`; Each face is the default): with
+Each face and a type word, the counted faces (`compare::counted_faces`)
+of that type, each by its own cost, and the card passes when one face
+passes all three; else the card whole. The overviews count exactly the
+passing parts (`compare::Sample::entries_of_card`, `entries_of_reference`
+for the goal's face rows). `CardFilter::active_groups` names the parts
 that filter, for the funnel's count and tooltip.
 
 One `filters::FilterState` entity per set holds it, made by the workspace

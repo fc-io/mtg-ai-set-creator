@@ -64,7 +64,10 @@ note what's left of it.
   colour mode applies to both sides). Presets now carry per-card numbers
   (`crates/card/presets/*.cards.csv`, with face rows for split,
   adventure and modal DFC cards); with a type picked, each face of that
-  type counts with its own cost (an adventure under Instant). Fredrik to try. Left: a P/T cell or
+  type counts with its own cost (an adventure under Instant), and colour
+  and mana value judge that face too (one face must pass all three);
+  the Costs setting (Each face / Card's mana cost only) counts each card
+  once by its own cost instead. Fredrik to try. Left: a P/T cell or
   cost shape lists its cards instead of filtering Cards overview (the
   filter has no P/T or cost terms), and the goal's cards can't be filtered
   by the search or by type words that aren't main types.

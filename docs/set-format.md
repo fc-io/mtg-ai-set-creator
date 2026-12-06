@@ -169,8 +169,11 @@ follow its row as face rows, `+` in the rarity column, each with its own
 colour group, types, mana value, cost and power and toughness (a
 transform or flip card's back, which isn't cast, has none). The card's
 own row is unchanged, so a file without face rows still reads, every
-card as its front. With a type picked, the overviews count the goal's
-faces of that type as they count yours
+card as its front. With a type picked and Costs on Each face, the
+overviews judge and count the goal's faces of that type as they do yours
+(one face must pass type, colour and mana value); with Card's mana cost
+only, each card once by its own row (its front's types, its colours a
+split card's halves together, its mana value as the rules count it)
 ([features.md](features.md#creature-and-mana-cost-overviews-c-m)). The Creature and Mana cost overviews compare against these
 ([features.md](features.md#creature-and-mana-cost-overviews-c-m)),
 filtered as the set's cards are: the colours by the mana cost's, with
