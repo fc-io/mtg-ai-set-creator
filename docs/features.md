@@ -573,8 +573,11 @@ Swedish names, and the agent translates with `set_fields`
   the agent to fix that lint on every card with it; its changes wait in
   the review list ([agent.md](agent.md#fix-all-lints-of-a-kind)).
 - **Flagged for review**, above the lints: each flagged card with its
-  note (or "(no note)"), in collector-number order (the first six, then
-  Show all); a row opens its card, with Edit Note… and Clear Flag, and
+  mana cost (as symbols) beside its name, its note (or "(no note)"), the
+  last two comments of its review thread (140 characters in all, cut
+  with "…") and how many it has, in collector-number order (the first
+  six, then Show all); a row opens its card on its Review view, with
+  Edit note and Clear flag stacked in one column, and
   the group has ✦ Review flagged ([below](#flags-for-review)). The
   filter's **n flagged** shows or hides them; flags aren't lints, so the
   tree's count and the lint counts leave them out (the set page's
@@ -591,7 +594,20 @@ Swedish names, and the agent translates with `set_fields`
   is the card's `flag` field ([card-format.md](card-format.md#flags)).
 - A flagged card shows a yellow flag in the file tree (its note as the
   tooltip), on its tab, on its card in Cards, in Issues, and at the top
-  of the card sidebar with the note, Edit Note… and Clear Flag.
+  of the card sidebar with the note, the last comments of its thread
+  (cut as in Issues), Open Thread, Edit Note… and Clear Flag; a resolved
+  thread leaves "✓ Review resolved · 3 comments · Open thread" there.
+- **Review threads**: a card tab's **Review** view (beside History;
+  "Review 3" counts the comments) is the card's conversation, oldest
+  first, each comment with its author (`@login` of the GitHub account,
+  else git's user.name, else "You") and when ("2 h ago"). Write in the
+  box below: Enter or ⌘Enter sends, Shift+Enter starts a new line.
+  **Resolve** clears the flag and **Reopen** sets it again, each leaving
+  a comment that says so; the first comment on a card that isn't
+  flagged flags it. Comments sync with the set without conflicts and
+  show as they arrive; the history and GitHub record them as "Comment
+  on card/x.toml". The agent sees a flagged card's last three comments
+  beside its note. The format: [card-format.md](card-format.md#review-threads).
 - Cards' heading has **Flagged (n)**, which shows only the
   flagged cards (the card filter's Flagged; click again for every card),
   and **✦ Review flagged**, which asks the agent to look at every flagged

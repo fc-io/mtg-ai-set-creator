@@ -12,6 +12,7 @@ my-set/
 ├── print runs/       # physical cards on sheets (docs/print-runs.md)
 ├── boosters/         # boosters collated from the print runs
 ├── lore/             # Markdown about the set's world (docs/lore.md)
+├── reviews/          # review threads, a file per comment ("Review threads")
     ├── serra_angel.png
     └── Serra Angel – 2.png # another version of its art
 ```
@@ -539,6 +540,54 @@ the top of the card sidebar with the note; the card filter's Flagged
 ([features.md](features.md#flags-for-review)). In code: `card::flags`
 (`set`, `clear`, `toggle` on a file; `set_text`, `clear_text` on its
 text).
+
+### Review threads
+
+A flagged card can have a conversation: its **review thread**, shown on
+the card tab's Review view ([features.md](features.md#flags-for-review)).
+Each comment is a file of its own, so two people commenting at once never
+change the same file and a sync merges them by itself
+([github.md](github.md#review-comments)):
+
+```text
+reviews/<card id>/<UTC date>-<UTC time>-<login>.md
+reviews/serra_angel/20261206-154300-fredrik.md
+```
+
+```text
++++
+login = "fredrik"
+name = "Fredrik"
+time = "2026-12-06T15:43:00Z"
++++
+Too strong at 3 mana? Maybe {3}{W}{W}.
+```
+
+- The front matter (TOML between `+++` lines): `login`, the GitHub
+  account that wrote it (left out when no account was signed in); `name`,
+  its display name (or git's `user.name`); `time`, in UTC; and
+  `resolves = true` or `reopens = true` on the comment Resolve and Reopen
+  leave ("@fredrik resolved"). Then the text, which may run over several
+  lines and use mana symbols. A file without front matter is all text.
+- Shown oldest first, by `time` and then by file name; one person's two
+  comments in the same second are `…-fredrik.md` and `…-fredrik-2.md`.
+- The folder is the card's id (as print runs name cards: the file name
+  without `.toml`, or its path in `card/` when two files share that name;
+  [Subfolders](#subfolders)), found by the id, else the path in `card/`,
+  else the file name. Renaming or moving a card (the file tree, the
+  agent's `rename_card`) moves its thread folder with it, and undoing
+  the rename moves it back. Archiving a card takes its comments into the
+  same archive entry, and restoring it brings them back.
+- **The flag is the thread's state.** A card with `flag` is open for
+  review; a card with comments and no `flag` is resolved. The flag's note
+  is the first note (cards flagged before threads existed keep theirs
+  and need no comments). Writing a comment on a card that isn't flagged
+  flags it (`flag = true`); Resolve clears the flag (the resolve comment
+  keeps the note: "@fredrik resolved (flag note: “…”)"), Reopen sets
+  `flag = true`.
+- In code: `card::reviews` (the format, `thread_of`, `index`, `write`,
+  `follow_ids`, `files`, `latest`). Archiving a whole folder of cards
+  leaves their threads.
 
 ### Unknown fields
 

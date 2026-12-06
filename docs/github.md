@@ -152,6 +152,16 @@ Changes that come in show at once in the open tabs. Each change you make
 is saved under your GitHub name with a message like "Edit
 card/serra_angel.toml", so History (`⌘Y`) shows who did what.
 
+### Review comments
+
+A card's review thread ([card-format.md](card-format.md#review-threads))
+is a file per comment in `reviews/`, named by when and by whom, so two
+people commenting on the same card at once each add a file of their own:
+a sync takes both, never a conflict, and both people end up with the
+whole thread. The flag both set is the same line (`flag = true`), which
+merges by itself too. Commits of comments alone read "Comment on
+card/serra_angel.toml".
+
 ### When you both changed the same thing
 
 Most of the time nothing needs doing: if you changed a card's rules text

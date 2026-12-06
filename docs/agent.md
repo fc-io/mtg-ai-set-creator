@@ -772,7 +772,11 @@ The card list in every request ends a flagged card's line with
 it may flag a card that needs a person's look with
 `set_fields {"flag": "short note"}` (`true` for no note) and clear one
 once its issue is fixed with `{"flag": ""}`; a flag is never a face's
-(`card-format.md`, [Flags](card-format.md#flags)).
+(`card-format.md`, [Flags](card-format.md#flags)). A flagged card with a review
+thread ([Review threads](card-format.md#review-threads)) also ends its
+line with `comments: @anna: … / @fredrik: …`, the thread's last three
+comments in 300 characters, read once per request; Review Flagged Cards
+lists them too.
 
 Review Flagged Cards (Agent ▸ Review Flagged Cards in the palette,
 "✦ Review flagged" on Cards and Issues) sends `prompt::REVIEW_FLAGGED` and each

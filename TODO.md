@@ -162,6 +162,17 @@ note what's left of it.
   naming a `create_card`'s file goes with the new card (on its review
   item) and starts on the file written. Fredrik to try with Codex.
 
+- Review threads and Issues' flagged rows (Fredrik's two TODOs): built
+  (`docs/card-format.md`, "Review threads"; `docs/features.md`, "Flags
+  for review"; `docs/github.md`, "Review comments"). Issues' flagged rows
+  show the mana cost beside the name and the thread's last comments,
+  with Edit note / Clear flag in one column; a card tab's Review view
+  (Send, Resolve, Reopen) writes one file per comment in
+  `reviews/<card id>/`, by the GitHub login, synced without conflicts,
+  moved with renames and archived with the card; the sidebar shows the
+  last comments and Open Thread; the agent sees them. Fredrik to try.
+  Left: archiving a whole folder of cards leaves their threads.
+
 - Flags for review, the History tab's count and lint freshness: built
   (`docs/features.md`, "Flags for review"; `docs/card-format.md`,
   "Flags"). A card's `flag = "note"` (or `true`), set from Card ▸ Flag for
