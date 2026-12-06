@@ -600,7 +600,13 @@ Swedish names, and the agent translates with `set_fields`
 - **Review threads**: a card tab's **Review** view (beside History;
   "Review 3" counts the comments) is the card's conversation, oldest
   first, each comment with its author (`@login` of the GitHub account,
-  else git's user.name, else "You") and when ("2 h ago"). Write in the
+  else git's user.name, else "You") and when ("2 h ago"). As in a
+  messenger, your own comments (the same GitHub login, or when not
+  signed in the same name the app writes) sit on the right, tinted like
+  your messages to the agent, under "You"; others' sit on the left under
+  their `@login`; a run of one person's comments shows the name once.
+  Resolve and Reopen comments and the flag's note are centred notices.
+  The thread opens at the newest comment and follows each new one. Write in the
   box below: Enter or ⌘Enter sends, Shift+Enter starts a new line.
   **Resolve** clears the flag and **Reopen** sets it again, each leaving
   a comment that says so; the first comment on a card that isn't
