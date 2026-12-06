@@ -4,7 +4,9 @@
 //! anything else and never asks for a password in a terminal. GitHub's
 //! token goes in an `Authorization` header for `https://github.com/` only,
 //! passed in the environment (`GIT_CONFIG_*`), never in the arguments or
-//! the repository's config.
+//! the repository's config. A transfer that stalls is given up on (as
+//! offline, [`is_offline`]) rather than waited for forever; one that
+//! keeps moving, a big first push of a set with art, has no time limit.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -64,8 +66,8 @@ impl std::fmt::Debug for Auth {
 }
 
 /// A git command with the app's settings: no system or global config, no
-/// hooks, no signing, no prompts, no credential helpers; `auth` for
-/// github.com.
+/// hooks, no signing, no prompts, no credential helpers, no waiting
+/// forever on a stalled transfer; `auth` for github.com.
 pub fn command(auth: Option<&Auth>) -> Command {
     let mut command = card::platform::command("git");
     command
@@ -94,6 +96,17 @@ pub fn command(auth: Option<&Auth>) -> Command {
             "credential.helper=",
             "-c",
             "merge.renames=false",
+            // Nothing (under 1 byte a second) for five minutes: the
+            // connection is dead. As low and as long as that: while GitHub
+            // takes in a big push (or packs a big fetch) it sends only
+            // keepalives, 5 bytes every 5 seconds, which curl mostly reads
+            // as 0 bytes a second (now and then as 1, which restarts the
+            // clock), so a higher limit or a shorter time could cut a
+            // working transfer short.
+            "-c",
+            "http.lowSpeedLimit=1",
+            "-c",
+            "http.lowSpeedTime=300",
         ]);
     if let Some(auth) = auth {
         command
@@ -252,6 +265,8 @@ pub fn is_offline(message: &str) -> bool {
         "connection timed out",
         "connection refused",
         "unable to access",
+        // A transfer that stalled (`http.lowSpeedTime`, curl's error 28).
+        "operation too slow",
     ]
     .iter()
     .any(|needle| message.contains(needle))
@@ -308,6 +323,24 @@ mod tests {
         ));
         assert!(!is_offline("remote: Permission to a/b.git denied to x. fatal: unable to access …: 403"));
         assert!(is_auth_error("fatal: Authentication failed for 'https://github.com/a/b.git/'"));
+    }
+
+    // What git prints when a transfer stalls past `http.lowSpeedTime`.
+    const STALLED_FETCH: &str = "git fetch failed: fatal: unable to access 'https://github.com/fc-io/draft-night.git/': \
+        Operation too slow. Less than 1 bytes/sec transferred the last 300 seconds";
+    const STALLED_PUSH: &str = "git push failed: error: RPC failed; curl 28 Operation too slow. Less than 1 \
+        bytes/sec transferred the last 300 seconds\nsend-pack: unexpected disconnect while reading sideband packet\n\
+        fatal: the remote end hung up unexpectedly";
+
+    #[test]
+    fn a_stalled_transfer_gives_up_as_offline() {
+        let args: Vec<_> = command(None).get_args().map(|arg| arg.to_string_lossy().into_owned()).collect();
+        assert!(args.contains(&"http.lowSpeedLimit=1".to_string()), "{args:?}");
+        assert!(args.contains(&"http.lowSpeedTime=300".to_string()), "{args:?}");
+        for message in [STALLED_FETCH, STALLED_PUSH] {
+            assert!(is_offline(message), "{message}");
+            assert!(!is_auth_error(message), "{message}");
+        }
     }
 
     // What git prints when GitHub turns a token or a push away.

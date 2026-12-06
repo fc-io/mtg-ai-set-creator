@@ -372,7 +372,12 @@ missing). It ignores your global and system Git config (no hooks, no
 signing, no credential helpers), and sends the token to github.com as an
 `Authorization` header in the environment, never in the repository's
 config or a command line. Your own `git` uses your own credentials
-(`gh auth login`, the Keychain helper) as usual.
+(`gh auth login`, the Keychain helper) as usual. A transfer that stalls
+(nothing for five minutes: `http.lowSpeedLimit=1`,
+`http.lowSpeedTime=300`) is given up on and the sync counts as offline;
+one that keeps moving, however big, has no time limit. No less than
+that: while GitHub takes in a big push it sends only keepalives, which
+curl mostly counts as nothing.
 
 ### How a sync works
 
