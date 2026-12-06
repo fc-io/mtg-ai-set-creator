@@ -86,9 +86,9 @@ pub(super) fn panel(title: impl Into<SharedString>, min_width: f32, colors: &the
 }
 
 /// Columns of two bars, the set's (coloured by the goal) and the goal's,
-/// with the set's count over them, the label under them and the goal's
-/// count under that. `selected` columns are outlined; `on_click` gets the
-/// column's index.
+/// with both counts over them ("12 / 14.3": yours, then the goal's) and
+/// the label under them. `selected` columns are outlined; `on_click` gets
+/// the column's index.
 pub(super) fn paired_bars(
     id: &'static str,
     labels: &[String],
@@ -157,7 +157,18 @@ fn bar_column(
         .hover(|el| el.bg(colors.ghost_element_hover))
         .on_click(cx.listener(move |this, _, _, cx| on_click(this, ix, cx)))
         .text_size(theme::TEXT_UI_SM_SIZE)
-        .child(div().text_color(colors.text).child(count(pair.ours)))
+        // Yours / the goal's, over the bars (thin spaces keep a narrow
+        // column's line short).
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .whitespace_nowrap()
+                .child(div().text_color(colors.text).child(count(pair.ours)))
+                .child(
+                    div().text_color(colors.text_placeholder).child(format!("\u{2009}/\u{2009}{}", count(pair.goal))),
+                ),
+        )
         .child(
             div()
                 .h(pt(84.))
@@ -169,7 +180,6 @@ fn bar_column(
                 .child(bar(pair.goal, goal_color(&colors))),
         )
         .child(div().text_color(colors.text_muted).whitespace_nowrap().child(label.to_string()))
-        .child(div().text_color(colors.text_placeholder).child(count(pair.goal)))
 }
 
 /// A row of shares: the label, the set's bar over the goal's (each its
