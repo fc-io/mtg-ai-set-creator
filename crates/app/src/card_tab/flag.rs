@@ -77,7 +77,7 @@ impl CardTab {
                             div().text_color(colors.text_placeholder).child(super::history_view::ago(line.time, now)),
                         ),
                 )
-                .child(div().text_color(colors.text_muted).child(line.text))
+                .child(crate::agent::mana_text::line(&line.text, px(11.)).text_color(colors.text_muted))
         });
         Some(
             div()

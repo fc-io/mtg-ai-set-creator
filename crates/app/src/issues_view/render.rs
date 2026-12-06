@@ -265,7 +265,7 @@ impl IssuesView {
                     .flex_row()
                     .gap_1()
                     .child(div().flex_none().text_color(colors.text).child(format!("{}:", line.author)))
-                    .child(div().min_w_0().text_color(colors.text_muted).child(line.text))
+                    .child(crate::agent::mana_text::line(&line.text, px(11.)).min_w_0().text_color(colors.text_muted))
             });
             let count = (card.count > 0).then(|| {
                 div().text_color(colors.text_placeholder).child(match card.count {
