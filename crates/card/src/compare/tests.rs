@@ -299,3 +299,82 @@ fn pt_combos_are_the_goals_plus_ours_sorted() {
     assert_eq!(sel.ours(&cmp), vec![0]);
     assert_eq!(sel.label(), "3/3 creatures");
 }
+
+/// The type summary with the filter's type words `types`, and the
+/// comparison the summary's numbers come from.
+fn summary(types: &[&str]) -> (super::types::TypeSummary, Comparison) {
+    let filter = CardFilter { types: types.iter().map(|t| t.to_string()).collect(), ..Default::default() };
+    let shown = compare(&set(), &filter, "zendikar");
+    let untyped = compare(&set(), &CardFilter::default(), "zendikar");
+    (super::types::TypeSummary::of(&shown, &untyped, &filter.types), untyped)
+}
+
+#[test]
+fn type_summary_counts_each_type_on_both_sides() {
+    use crate::stats::CardType;
+    let close = |a: f32, b: f32| (a - b).abs() < 1e-3;
+    for (word, kind, ours) in [
+        ("creature", CardType::Creature, 4.),
+        ("instant", CardType::Instant, 1.),
+        ("sorcery", CardType::Sorcery, 0.),
+        ("artifact", CardType::Artifact, 1.),
+        ("enchantment", CardType::Enchantment, 0.),
+        ("planeswalker", CardType::Planeswalker, 0.),
+        ("land", CardType::Land, 1.),
+    ] {
+        let (s, untyped) = summary(&[word]);
+        let goal = untyped.count(|x| x.types.contains(&kind));
+        assert!(s.typed && s.goal_known, "{word}");
+        assert_eq!(s.count.ours, ours, "{word}");
+        // The goal follows the same filter, at its real count.
+        assert!(goal.goal > 0. && close(s.count.goal, goal.goal), "{word}: {} vs {}", s.count.goal, goal.goal);
+        let all = untyped.count(|_| true);
+        assert!(close(s.share.ours, ours / 6.) && close(s.share.goal, goal.goal / all.goal), "{word}");
+    }
+    let (s, _) = summary(&["sorcery"]);
+    assert_eq!((s.heading.as_str(), s.label.as_str()), ("SORCERIES", "Sorceries"));
+}
+
+#[test]
+fn type_summary_averages_the_costed_cards() {
+    let (s, untyped) = summary(&["instant"]);
+    assert_eq!((s.heading.as_str(), s.label.as_str()), ("INSTANTS", "Instants"));
+    // Our one instant is {R}.
+    assert_eq!((s.average_mana_value.ours, s.pips_per_card.ours), (1., 1.));
+    let instants: Vec<&Sample> =
+        untyped.goal.iter().filter(|x| x.types.contains(&crate::stats::CardType::Instant)).collect();
+    let weight: f32 = instants.iter().map(|x| x.weight).sum();
+    let mv: f32 = instants.iter().map(|x| x.mana_value as f32 * x.weight).sum::<f32>() / weight;
+    let pips: f32 = instants.iter().map(|x| generic_and_colored(&x.cost).1 as f32 * x.weight).sum::<f32>() / weight;
+    assert!((s.average_mana_value.goal - mv).abs() < 1e-3 && (s.pips_per_card.goal - pips).abs() < 1e-3);
+    // The Golem counts as an artifact and as a creature.
+    let (artifacts, _) = summary(&["artifact"]);
+    assert_eq!((artifacts.count.ours, artifacts.average_mana_value.ours), (1., 3.));
+}
+
+#[test]
+fn type_summary_without_a_type_is_the_nonland_cards() {
+    let (s, untyped) = summary(&[]);
+    assert!(!s.typed && !s.lands_only());
+    assert_eq!((s.heading.as_str(), s.label.as_str()), ("NONLAND CARDS", "Nonland cards"));
+    let nonland = untyped.count(|x| !x.is_land());
+    assert_eq!(s.count.ours, 5.);
+    assert!((s.count.goal - nonland.goal).abs() < 1e-3);
+    assert!((s.share.ours - 5. / 6.).abs() < 1e-6);
+    // {1}{W}, {3}{W}{W}, {X}{G}, {2}{R}, {R}: 2+5+1+3+1 over 5; 6 pips.
+    assert!((s.average_mana_value.ours - 12. / 5.).abs() < 1e-6 && (s.pips_per_card.ours - 6. / 5.).abs() < 1e-6);
+}
+
+#[test]
+fn type_summary_of_lands_and_unknown_types() {
+    let (lands, _) = summary(&["land"]);
+    assert!(lands.lands_only());
+    assert_eq!((lands.heading.as_str(), lands.costed.ours), ("LANDS", 0.));
+    // A battle can't be told apart among the goal's cards.
+    let (battles, _) = summary(&["battle"]);
+    assert!(!battles.goal_known);
+    assert_eq!((battles.label.as_str(), battles.count.ours), ("Battles", 0.));
+    assert_eq!(super::types::plural("token"), "Token cards");
+    let (two, _) = summary(&["creature", "land"]);
+    assert_eq!((two.heading.as_str(), two.count.ours), ("CREATURES OR LANDS", 5.));
+}

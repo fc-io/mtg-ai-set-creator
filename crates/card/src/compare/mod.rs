@@ -1,5 +1,6 @@
 //! The set's cards against its goal preset's real cards, for the Creature
-//! overview ([`creatures`]) and the Mana cost overview ([`mana_costs`]).
+//! overview ([`creatures`]) and the Mana cost overview ([`mana_costs`], its
+//! type summary [`types`]).
 //!
 //! Both sides are [`Sample`]s: the set's cards that pass the main card
 //! filter, and the preset's cards ([`crate::reference`]) that pass the
@@ -18,6 +19,7 @@
 
 pub mod creatures;
 pub mod mana_costs;
+pub mod types;
 
 use crate::Card;
 use crate::card::Rarity;
