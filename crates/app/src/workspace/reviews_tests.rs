@@ -138,3 +138,44 @@ fn issues_rows_show_the_cost_and_the_last_comments_cut(cx: &mut TestAppContext) 
     // Drawn without trouble.
     cx.update(|window, cx| window.render_frame(cx));
 }
+
+fn comment(login: Option<&str>, name: Option<&str>) -> reviews::Comment {
+    reviews::Comment { login: login.map(Into::into), name: name.map(Into::into), ..Default::default() }
+}
+
+#[test]
+fn signed_in_own_comments_are_the_same_login() {
+    let me = Author { login: Some("Fredrik".into()), name: Some("Fredrik C".into()) };
+    assert!(super::reviews::is_own(&comment(Some("fredrik"), None), &me), "logins in any case");
+    assert!(!super::reviews::is_own(&comment(Some("anna"), Some("Fredrik C")), &me));
+    // Written before signing in: by name only, not the account's.
+    assert!(!super::reviews::is_own(&comment(None, Some("Fredrik C")), &me));
+}
+
+#[test]
+fn signed_out_own_comments_are_the_same_name_without_a_login() {
+    let me = Author { login: None, name: Some("Fredrik".into()) };
+    assert!(super::reviews::is_own(&comment(None, Some("Fredrik")), &me));
+    assert!(!super::reviews::is_own(&comment(None, Some("Anna")), &me));
+    assert!(!super::reviews::is_own(&comment(Some("fredrik"), Some("Fredrik")), &me), "an account's is theirs");
+    let you = Author::default();
+    assert!(super::reviews::is_own(&comment(None, None), &you), "both \"You\"");
+    assert!(!super::reviews::is_own(&comment(None, Some("Anna")), &you));
+}
+
+#[gpui_kit::test]
+fn own_comments_sit_right_and_others_left(cx: &mut TestAppContext) {
+    let (workspace, cx, dir) = workspace(&["alpha"], cx);
+    let root = dir.path();
+    let alpha = card(&workspace, "alpha", cx);
+    let me = cx.update(|_, cx| super::reviews::author(root, cx));
+    reviews::write(root, &alpha, &anna(), "Too strong at {2}{W}?", 1_796_558_400, Kind::Comment).unwrap();
+    reviews::write(root, &alpha, &me, "Agreed, {3}{W} then.", 1_796_558_460, Kind::Comment).unwrap();
+    workspace.update_in(cx, |this, window, cx| this.open_review(alpha.clone(), window, cx));
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    let other = cx.update(|window, _| window.find(("review-bubble", 0usize))).bounds();
+    let own = cx.update(|window, _| window.find(("review-bubble", 1usize))).bounds();
+    assert!(own.left() > other.left(), "own {own:?}, other {other:?}");
+    assert!(own.right() > other.right(), "own {own:?}, other {other:?}");
+}

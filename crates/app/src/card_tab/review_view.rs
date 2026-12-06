@@ -8,7 +8,7 @@
 //! comments show as they come. The label counts the comments ("Review 3").
 
 use crate::zoom::pt;
-use card::reviews::Comment;
+use card::reviews::{Author, Comment};
 use gpui_kit::component::input::{InputEvent, Textarea, TextareaState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -16,6 +16,7 @@ use gpui_kit::*;
 use super::history_view::ago;
 use super::sidebar::CardCommand;
 use super::{CardTab, CardView};
+use crate::workspace::reviews::{author_or, git_user_name, is_own};
 use crate::{icons, theme};
 
 /// What the Review view asks the workspace to do.
@@ -35,6 +36,12 @@ pub struct ReviewState {
     pub comments: Vec<Comment>,
     /// The comment box, made the first time the view shows.
     input: Option<Entity<TextareaState>>,
+    /// The set's git user.name, who "own" comments are by when not signed
+    /// in ([`author_or`]); asked again when the view opens.
+    git_name: Option<Option<String>>,
+    /// The thread, scrolled to the newest comment on opening and when one
+    /// comes.
+    scroll: ScrollHandle,
     _subscription: Option<Subscription>,
 }
 
@@ -53,6 +60,9 @@ impl CardTab {
         let root = self.project.read(cx).root.clone();
         let comments = card::reviews::thread_of(&root, &self.path);
         if comments != self.review.comments {
+            if comments.len() > self.review.comments.len() {
+                self.review.scroll.scroll_to_bottom();
+            }
             self.review.comments = comments;
             cx.notify();
         }
@@ -61,6 +71,21 @@ impl CardTab {
     /// The card's comments, oldest first.
     pub fn comments(&self) -> &[Comment] {
         &self.review.comments
+    }
+
+    /// The view shows: at the newest comment, and git's user.name asked
+    /// again.
+    pub(super) fn review_opened(&mut self) {
+        self.review.scroll.scroll_to_bottom();
+        self.review.git_name = None;
+    }
+
+    /// Who the user is to the thread: the account as it is now, else the
+    /// kept git user.name.
+    fn review_me(&mut self, cx: &App) -> Author {
+        let root = self.project.read(cx).root.clone();
+        let git_name = &mut self.review.git_name;
+        author_or(cx, || git_name.get_or_insert_with(|| git_user_name(&root)).clone())
     }
 
     /// The comment box, made if it isn't yet.
@@ -105,6 +130,7 @@ impl CardTab {
     pub(super) fn render_review_view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme::colors(cx);
         let input = self.review_input(window, cx);
+        let me = self.review_me(cx);
         let now = card::archive::now();
         let flagged = self.card.as_ref().is_some_and(|card| card.is_flagged());
         let note = self.card.as_ref().and_then(|card| card.flag_note()).map(str::to_string);
@@ -119,39 +145,64 @@ impl CardTab {
             .iter()
             .enumerate()
             .map(|(ix, comment)| {
-                let system = comment.is_system();
+                let first = ix == 0;
+                if comment.is_system() {
+                    return notice(("review-comment", ix), colors.text_muted, None)
+                        .when(!first, |el| el.mt_3())
+                        .child(format!("{} · {}", comment.text, ago(comment.time, now)))
+                        .into_any_element();
+                }
+                let own = is_own(comment, &me);
+                // A run of one author's comments: the name on the first only.
+                let continues = ix > 0 && same_author(&comments[ix - 1], comment);
+                let who = if own { "You".to_string() } else { comment.author() };
                 div()
                     .id(("review-comment", ix))
                     .flex()
                     .flex_col()
-                    .gap_0p5()
-                    .px_3()
-                    .py_2()
-                    .rounded(pt(6.))
-                    .when(!system, |el| el.bg(colors.element_background).border_1().border_color(colors.border_variant))
+                    .when(own, |el| el.items_end())
+                    .when(!own, |el| el.items_start())
+                    .when(!first, |el| if continues { el.mt_1() } else { el.mt_3() })
+                    .when(!continues, |el| {
+                        el.child(
+                            div()
+                                .flex()
+                                .flex_row()
+                                .gap_1p5()
+                                .mb_0p5()
+                                .px_1()
+                                .text_size(theme::TEXT_UI_SM_SIZE)
+                                .child(div().font_weight(FontWeight::SEMIBOLD).text_color(colors.text_muted).child(who))
+                                .child(div().text_color(colors.text_placeholder).child(ago(comment.time, now))),
+                        )
+                    })
                     .child(
                         div()
-                            .flex()
-                            .flex_row()
-                            .gap_1p5()
-                            .text_size(theme::TEXT_UI_SM_SIZE)
-                            .child(
-                                div().font_weight(FontWeight::SEMIBOLD).text_color(colors.text).child(comment.author()),
-                            )
-                            .child(div().text_color(colors.text_placeholder).child(ago(comment.time, now))),
-                    )
-                    .child(
-                        div()
+                            .id(("review-bubble", ix))
+                            .max_w(relative(0.75))
+                            .px_3()
+                            .py_1p5()
+                            .rounded(pt(10.))
+                            .border_1()
                             .text_size(theme::TEXT_UI_SIZE)
-                            .text_color(if system { colors.text_muted } else { colors.text })
-                            .when(system, |el| el.italic())
+                            .text_color(colors.text)
+                            .map(|el| {
+                                // Own: the agent panel's message style, edged in the accent.
+                                if own {
+                                    el.bg(colors.ghost_element_selected)
+                                        .border_color(Hsla { a: 0.45, ..colors.border_focused })
+                                } else {
+                                    el.bg(colors.element_background).border_color(colors.border_variant)
+                                }
+                            })
                             .children(comment.text.lines().map(|line| {
                                 if line.trim().is_empty() {
                                     div().h(pt(8.))
                                 } else {
                                     crate::agent::mana_text::line(line, px(13.))
                                 }
-                            })),
+                            }))
+                            .test_support(),
                     )
                     .into_any_element()
             })
@@ -196,6 +247,7 @@ impl CardTab {
             .child(
                 div()
                     .id("review-thread")
+                    .track_scroll(&self.review.scroll)
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
@@ -224,19 +276,11 @@ impl CardTab {
                     )
                     .when_some(note, |el, note| {
                         el.child(
-                            div()
-                                .px_3()
-                                .py_1p5()
-                                .rounded(pt(6.))
-                                .border_1()
-                                .border_color(Hsla { a: 0.5, ..amber })
-                                .bg(Hsla { a: 0.1, ..amber })
-                                .text_size(theme::TEXT_UI_SM_SIZE)
-                                .text_color(colors.text)
+                            notice("review-flag-note", colors.text_muted, Some(amber))
                                 .child(format!("Flag note: {note}")),
                         )
                     })
-                    .children(rows)
+                    .child(div().flex().flex_col().children(rows))
                     .children(empty),
             )
             .child(
@@ -270,4 +314,27 @@ impl CardTab {
             )
             .into_any_element()
     }
+}
+
+/// The same author, for running comments together.
+fn same_author(a: &Comment, b: &Comment) -> bool {
+    !a.is_system() && a.author().eq_ignore_ascii_case(&b.author())
+}
+
+/// A centred, muted line across the thread: Resolve and Reopen comments
+/// and the flag's note (edged in `tint`).
+fn notice(id: impl Into<ElementId>, color: Hsla, tint: Option<Hsla>) -> Stateful<Div> {
+    div()
+        .id(id)
+        .w_full()
+        .flex()
+        .justify_center()
+        .px_3()
+        .py_1()
+        .rounded(pt(6.))
+        .text_size(theme::TEXT_UI_SM_SIZE)
+        .text_color(color)
+        .italic()
+        .text_center()
+        .when_some(tint, |el, tint| el.border_1().border_color(Hsla { a: 0.4, ..tint }).bg(Hsla { a: 0.08, ..tint }))
 }

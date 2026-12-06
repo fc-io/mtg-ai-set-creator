@@ -6,7 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
-use card::reviews::{self, Author, Kind};
+use card::reviews::{self, Author, Comment, Kind};
 use gpui_kit::*;
 
 use super::Workspace;
@@ -15,15 +15,31 @@ use crate::card_tab::review_view::ReviewAction;
 /// Who writes a comment: the GitHub account's login (and name), else the
 /// set's git user.name (not the app's own default), else "You".
 pub fn author(root: &Path, cx: &App) -> Author {
+    author_or(cx, || git_user_name(root))
+}
+
+/// [`author`] with the git user.name from `git_name` (asked only when
+/// not signed in), for a caller that keeps it.
+pub fn author_or(cx: &App, git_name: impl FnOnce() -> Option<String>) -> Author {
     if let Some(user) = crate::github::account::get(cx).user {
         return Author { login: Some(user.login), name: user.name };
     }
-    Author { login: None, name: git_user_name(root) }
+    Author { login: None, name: git_name() }
+}
+
+/// Whether `me` ([`author`]) wrote `comment`: the same GitHub login (in
+/// any case), or, when `me` isn't signed in, a comment without a login
+/// under the same name (both without one: "You").
+pub fn is_own(comment: &Comment, me: &Author) -> bool {
+    match &me.login {
+        Some(login) => comment.login.as_ref().is_some_and(|theirs| theirs.eq_ignore_ascii_case(login)),
+        None => comment.login.is_none() && comment.name == me.name,
+    }
 }
 
 /// `git config user.name` in the set's folder, unless it is the app's
 /// default for shared sets.
-fn git_user_name(root: &Path) -> Option<String> {
+pub fn git_user_name(root: &Path) -> Option<String> {
     let output = std::process::Command::new("git").args(["config", "user.name"]).current_dir(root).output().ok()?;
     let name = String::from_utf8_lossy(&output.stdout).trim().to_string();
     (output.status.success() && !name.is_empty() && name != card::history::DEFAULT_NAME).then_some(name)

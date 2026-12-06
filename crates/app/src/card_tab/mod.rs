@@ -379,6 +379,9 @@ impl CardTab {
         if view == CardView::History && self.history.selected.is_none() {
             self.select_default_version(cx);
         }
+        if view == CardView::Review {
+            self.review_opened();
+        }
         if view == CardView::Toml {
             self.editor.update(cx, |editor, cx| editor.focus(window, cx));
         }
