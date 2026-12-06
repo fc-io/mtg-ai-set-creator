@@ -248,3 +248,38 @@ pub(super) fn note(text: impl Into<SharedString>, colors: &theme::ThemeColors) -
 pub(super) fn row() -> Div {
     div().flex().flex_row().flex_wrap().gap_3().pb_3()
 }
+
+/// A summary panel's figure: its label over the set's value, big and
+/// tinted, beside the goal's ("goal 16").
+pub(super) fn figure(
+    label: impl Into<SharedString>,
+    ours: String,
+    goal: String,
+    tint: Hsla,
+    colors: &theme::ThemeColors,
+) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap_0p5()
+        .min_w(pt(120.))
+        .child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(label.into()))
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .items_baseline()
+                .gap_1p5()
+                .child(div().text_size(rems(1.25)).text_color(tint).child(ours))
+                .child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_muted).child(goal)),
+        )
+}
+
+/// A summary panel ("CREATURES"): its figures in a wrapping row.
+pub(super) fn summary(
+    title: impl Into<SharedString>,
+    figures: impl IntoIterator<Item = Div>,
+    colors: &theme::ThemeColors,
+) -> Div {
+    panel(title, 300., colors).child(div().flex().flex_row().flex_wrap().gap_x_6().gap_y_2().children(figures))
+}

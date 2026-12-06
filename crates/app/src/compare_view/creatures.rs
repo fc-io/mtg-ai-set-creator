@@ -76,57 +76,34 @@ impl CompareView {
         let colors = theme::colors(cx);
         let total = comparison.count(|_| true);
         let share = stats.creatures.shares(total);
-        let figure = |label: &'static str, ours: String, goal: String, tint: Hsla| {
-            div()
-                .flex()
-                .flex_col()
-                .gap_0p5()
-                .min_w(pt(120.))
-                .child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(label))
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_baseline()
-                        .gap_1p5()
-                        .child(div().text_size(rems(1.25)).text_color(tint).child(ours))
-                        .child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_muted).child(goal)),
-                )
-        };
+        let figure = |label, ours, goal, tint| charts::figure(label, ours, goal, tint, &colors);
         let avg = &stats.average;
         let pt_text = |p: Option<f32>, t: Option<f32>| format!("{}/{}", average(p), average(t));
         let sum_tint = avg_pair(avg.sum).map_or(colors.text, |pair| charts::verdict_color(pair, AVERAGE_SLACK * 2.));
-        panel("CREATURES", 300., &colors).child(
-            div()
-                .flex()
-                .flex_row()
-                .flex_wrap()
-                .gap_x_6()
-                .gap_y_2()
-                .child(figure(
+        charts::summary(
+            "CREATURES",
+            [
+                figure(
                     "Creatures",
                     count(stats.creatures.ours),
                     format!("goal {}", count(stats.creatures.goal)),
                     count_color(stats.creatures),
-                ))
-                .child(figure(
+                ),
+                figure(
                     "Share of the cards shown",
                     percent(share.ours),
                     format!("goal {}", percent(share.goal)),
                     charts::verdict_color(share, 0.05),
-                ))
-                .child(figure(
+                ),
+                figure(
                     "Average power/toughness",
                     pt_text(avg.power.ours, avg.toughness.ours),
                     format!("goal {}", pt_text(avg.power.goal, avg.toughness.goal)),
                     sum_tint,
-                ))
-                .child(figure(
-                    "Average P+T",
-                    average(avg.sum.ours),
-                    format!("goal {}", average(avg.sum.goal)),
-                    sum_tint,
-                )),
+                ),
+                figure("Average P+T", average(avg.sum.ours), format!("goal {}", average(avg.sum.goal)), sum_tint),
+            ],
+            &colors,
         )
     }
 
