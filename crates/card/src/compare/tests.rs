@@ -49,6 +49,72 @@ fn the_goal_counts_are_real() {
     assert!((shares.ours - 4. / 6.).abs() < 1e-6 && (shares.goal - 112. / 229.).abs() < 1e-4);
 }
 
+/// How many of Invasion's cards (a set with gold cards) have front
+/// costs whose colours pass `colors`.
+fn goal_with(colors: impl Fn(&[crate::mana::ManaColor]) -> bool) -> usize {
+    crate::reference::own_cards("invasion").iter().filter(|c| colors(&crate::mana::colors(&c.cost))).count()
+}
+
+#[test]
+fn the_goal_follows_the_colour_mode() {
+    use crate::filter::ColorMode;
+    use crate::mana::ManaColor::{Blue, White};
+    let goal = |filter: &CardFilter| compare(&[], filter, "invasion").goal.len();
+    // Including W: any card with white; Exactly W: mono-white.
+    let mut filter = CardFilter { colors: "W".into(), ..Default::default() };
+    let including = goal(&filter);
+    assert_eq!(including, goal_with(|c| c.contains(&White)));
+    filter.color_mode = ColorMode::Exactly;
+    let mono = goal(&filter);
+    assert_eq!(mono, goal_with(|c| c == [White]));
+    assert!(0 < mono && mono < including, "{mono} of {including}");
+    // Including W+U: white or blue; Exactly W+U: white-blue only.
+    let mut filter = CardFilter { colors: "WU".into(), ..Default::default() };
+    assert_eq!(goal(&filter), goal_with(|c| c.contains(&White) || c.contains(&Blue)));
+    filter.color_mode = ColorMode::Exactly;
+    let pair = goal(&filter);
+    assert_eq!(pair, goal_with(|c| c.len() == 2 && c.contains(&White) && c.contains(&Blue)));
+    assert!(pair > 0);
+    // M and C add their cards whatever the mode, as on the set's side:
+    // Exactly W + M is mono-white or any multicolour.
+    filter = CardFilter { colors: "W".into(), color_mode: ColorMode::Exactly, multicolor: true, ..Default::default() };
+    assert_eq!(goal(&filter), goal_with(|c| c == [White] || c.len() > 1));
+    filter.color_mode = ColorMode::Including;
+    assert_eq!(goal(&filter), goal_with(|c| c.contains(&White) || c.len() > 1));
+    // C alone: colourless nonlands, the same in either mode.
+    let colorless = CardFilter { colorless: true, ..Default::default() };
+    let n = goal(&colorless);
+    assert_eq!(n, goal(&CardFilter { color_mode: ColorMode::Exactly, ..colorless }));
+    let inv = crate::reference::own_cards("invasion");
+    let expected = inv
+        .iter()
+        .filter(|c| crate::mana::colors(&c.cost).is_empty() && !c.types.contains(&crate::stats::CardType::Land))
+        .count();
+    assert_eq!(n, expected);
+    assert!(n > 0);
+}
+
+#[test]
+fn the_colour_mode_filters_both_sides_alike() {
+    use crate::filter::ColorMode;
+    let cards = vec![
+        card("{W}", "Creature — Soldier", Some(("1", "1")), "common"),
+        card("{W}{U}", "Creature — Bird", Some(("1", "1")), "common"),
+        card("{U}{B}", "Instant", None, "common"),
+    ];
+    let mut filter = CardFilter { colors: "WU".into(), ..Default::default() };
+    let both = |filter: &CardFilter| {
+        let cmp = compare(&cards, filter, "zendikar");
+        (cmp.ours.len(), cmp.goal.len())
+    };
+    let (ours, goal) = both(&filter);
+    assert_eq!(ours, 3);
+    filter.color_mode = ColorMode::Exactly;
+    let (ours_exactly, goal_exactly) = both(&filter);
+    assert_eq!(ours_exactly, 1, "only {{W}}{{U}}");
+    assert!(goal_exactly < goal);
+}
+
 #[test]
 fn the_filter_applies_to_both_sides() {
     let filter = CardFilter { colors: "W".into(), rarities: vec!["common".into()], ..Default::default() };
