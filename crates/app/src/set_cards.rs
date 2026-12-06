@@ -88,6 +88,9 @@ pub struct SetCards {
     unparsed: HashSet<PathBuf>,
     /// The set's keywords the cards were last linted with.
     keywords: Vec<card::keywords::Keyword>,
+    /// Each card's review thread by its file ([`card::reviews::index`]).
+    threads: HashMap<PathBuf, Vec<card::reviews::Comment>>,
+    _threads_task: Option<Task<()>>,
     /// Redraws the views now and then, so "checked 2 min ago" moves on.
     _tick: Task<()>,
     _subscription: Subscription,
@@ -122,6 +125,8 @@ impl SetCards {
             checked_at: None,
             unparsed: HashSet::new(),
             keywords,
+            threads: HashMap::new(),
+            _threads_task: None,
             _tick: cx.spawn(async move |this, cx| {
                 loop {
                     cx.background_executor().timer(std::time::Duration::from_secs(30)).await;
@@ -133,7 +138,29 @@ impl SetCards {
             _subscription: subscription,
         };
         this.load(Load::All, cx);
+        this.reload_threads(cx);
         this
+    }
+
+    /// Reads every card's review thread again, in the background.
+    pub fn reload_threads(&mut self, cx: &mut Context<Self>) {
+        let root = self.project.read(cx).root.clone();
+        let task = cx.background_spawn(async move { card::reviews::index(&root) });
+        self._threads_task = Some(cx.spawn(async move |this, cx| {
+            let threads = task.await;
+            this.update(cx, |this, cx| {
+                if threads != this.threads {
+                    this.threads = threads;
+                    cx.notify();
+                }
+            })
+            .ok();
+        }));
+    }
+
+    /// The review thread of the card at `path`, oldest first.
+    pub fn thread(&self, path: &Path) -> &[card::reviews::Comment] {
+        self.threads.get(path).map(Vec::as_slice).unwrap_or_default()
     }
 
     /// The set's cards that parse, in collector-number order, read now.

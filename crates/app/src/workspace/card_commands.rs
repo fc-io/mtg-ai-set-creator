@@ -25,6 +25,8 @@ impl Workspace {
             CardCommand::RotateClockwise => tab.update(cx, |tab, cx| tab.rotate(true, cx)),
             CardCommand::RotateCounterclockwise => tab.update(cx, |tab, cx| tab.rotate(false, cx)),
             CardCommand::Flip => tab.update(cx, |tab, cx| tab.flip(cx)),
+            CardCommand::Review(action) => self.review_action(path, action, window, cx),
+            CardCommand::OpenReview => tab.update(cx, |tab, cx| tab.show_review(window, cx)),
             CardCommand::Duplicate => self.duplicate_card(path, window, cx),
             CardCommand::Rename => {
                 self.left_open = true;

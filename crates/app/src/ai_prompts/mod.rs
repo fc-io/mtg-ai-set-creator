@@ -382,7 +382,7 @@ pub fn all() -> Vec<PromptDoc> {
                         card.flag = Some("Too strong for its cost?".into());
                     }
                 }
-                let message = prompt::review_flagged_request(&flagged);
+                let message = prompt::review_flagged_request(&sample.context.root, &flagged);
                 let mut out = String::new();
                 part(&mut out, "The message", &message);
                 part(&mut out, "The whole request", &agent_prompt(sample, &message));

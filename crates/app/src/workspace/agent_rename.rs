@@ -84,6 +84,8 @@ impl Workspace {
         for (path, text) in &fixups.texts {
             self.write_text(path, text, window, cx);
         }
+        // Review threads follow the ids (and back on undo, below).
+        card::reviews::follow_ids(&root, &fixups.card_ids);
         if moves.iter().any(|(from, _)| from.starts_with(root.join(card::card_parts::PARTS_DIR))) {
             card_render::invalidate_template(&root);
         }
@@ -134,6 +136,7 @@ impl Workspace {
         for (path, text) in &fixups.texts {
             self.write_text(path, text, window, cx);
         }
+        card::reviews::follow_ids(&root, &fixups.card_ids);
         if back.iter().any(|(_, to)| to.starts_with(root.join(card::card_parts::PARTS_DIR))) {
             card_render::invalidate_template(&root);
         }

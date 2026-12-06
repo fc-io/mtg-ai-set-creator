@@ -132,7 +132,7 @@ impl Workspace {
             return;
         }
         // AI prompt: review-flagged
-        let prompt = crate::agent::prompt::review_flagged_request(&flagged);
+        let prompt = crate::agent::prompt::review_flagged_request(&self.root(cx), &flagged);
         let shown = match flagged.len() {
             1 => format!("Review the flagged card, {}", flagged[0].1.name),
             n => format!("Review the {n} flagged cards"),

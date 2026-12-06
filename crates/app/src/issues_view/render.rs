@@ -245,45 +245,96 @@ impl IssuesView {
     }
 
     /// The cards flagged for review, as a group like a lint kind's: the
-    /// flag, its count and ✦ Review flagged, then a row per card (its note,
-    /// Edit Note… and Clear Flag) that opens it.
+    /// flag, its count and ✦ Review flagged, then a row per card (its name
+    /// and mana cost, its note and the thread's last comments, Edit Note
+    /// and Clear Flag in one column) that opens it on its Review view.
     fn render_flagged(&self, flagged: Vec<Flagged>, cx: &mut Context<Self>) -> Div {
         let colors = theme::colors(cx);
         let total = flagged.len();
         let all = self.expanded.contains(FLAGGED);
         let shown = if all { total } else { total.min(ROWS_SHOWN) };
+        let small = |id: (&'static str, usize), label: &'static str| {
+            button(id, label, &colors).px_1p5().py(px(0.)).justify_center()
+        };
         let rows = flagged.into_iter().take(shown).enumerate().map(|(ix, card)| {
             let (open, edit, clear) = (card.path.clone(), card.path.clone(), card.path);
+            let cost = (!card.cost.is_empty()).then(|| crate::agent::mana_text::line(&card.cost, px(12.)).flex_none());
+            let comments = card.comments.into_iter().map(|line| {
+                div()
+                    .flex()
+                    .flex_row()
+                    .gap_1()
+                    .child(div().flex_none().text_color(colors.text).child(format!("{}:", line.author)))
+                    .child(div().min_w_0().text_color(colors.text_muted).child(line.text))
+            });
+            let count = (card.count > 0).then(|| {
+                div().text_color(colors.text_placeholder).child(match card.count {
+                    1 => "1 comment".to_string(),
+                    n => format!("{n} comments"),
+                })
+            });
             div()
                 .id(("flagged-row", ix))
                 .flex()
                 .flex_row()
-                .items_center()
+                .items_start()
                 .gap_2()
                 .px_1()
+                .py_0p5()
                 .rounded(pt(3.))
                 .text_size(theme::TEXT_UI_SM_SIZE)
                 .hover(|el| el.bg(colors.ghost_element_hover))
                 .cursor_pointer()
-                .on_click(cx.listener(move |_, _, _, cx| cx.emit(OverviewEvent::Open(open.clone()))))
-                .child(div().w(pt(180.)).flex_none().overflow_hidden().text_color(colors.text).child(card.name))
+                .on_click(cx.listener(move |_, _, _, cx| cx.emit(OverviewEvent::OpenReview(open.clone()))))
+                .child(
+                    div()
+                        .w(pt(220.))
+                        .flex_none()
+                        .flex()
+                        .flex_row()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_1p5()
+                        .child(div().text_color(colors.text).font_weight(FontWeight::MEDIUM).child(card.name))
+                        .children(cost),
+                )
                 .child(
                     div()
                         .flex_1()
                         .min_w(pt(160.))
-                        .text_color(if card.note.is_some() { colors.text_muted } else { colors.text_placeholder })
-                        .child(card.note.unwrap_or_else(|| "(no note)".to_string())),
+                        .flex()
+                        .flex_col()
+                        .gap_0p5()
+                        .when(card.note.is_some() || card.count == 0, |el| {
+                            el.child(
+                                div()
+                                    .text_color(if card.note.is_some() {
+                                        colors.text_muted
+                                    } else {
+                                        colors.text_placeholder
+                                    })
+                                    .child(card.note.unwrap_or_else(|| "(no note)".to_string())),
+                            )
+                        })
+                        .children(comments)
+                        .children(count),
                 )
-                .child(button(("flagged-edit", ix), "Edit Note…", &colors).on_click(cx.listener(move |_, _, _, cx| {
-                    cx.stop_propagation();
-                    cx.emit(OverviewEvent::Card(CardAction::Flag, edit.clone()));
-                })))
-                .child(button(("flagged-clear", ix), "Clear Flag", &colors).on_click(cx.listener(
-                    move |_, _, _, cx| {
-                        cx.stop_propagation();
-                        cx.emit(OverviewEvent::Card(CardAction::ClearFlag, clear.clone()));
-                    },
-                )))
+                .child(
+                    div()
+                        .flex_none()
+                        .flex()
+                        .flex_col()
+                        .items_stretch()
+                        .gap_0p5()
+                        .child(small(("flagged-edit", ix), "Edit note").on_click(cx.listener(move |_, _, _, cx| {
+                            cx.stop_propagation();
+                            cx.emit(OverviewEvent::Card(CardAction::Flag, edit.clone()));
+                        })))
+                        .child(small(("flagged-clear", ix), "Clear flag").on_click(cx.listener(move |_, _, _, cx| {
+                            cx.stop_propagation();
+                            cx.emit(OverviewEvent::Card(CardAction::ClearFlag, clear.clone()));
+                        }))),
+                )
         });
         div()
             .flex()

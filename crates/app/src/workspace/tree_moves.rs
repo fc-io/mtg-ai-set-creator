@@ -172,6 +172,8 @@ impl Workspace {
         for (path, text) in &fixups.texts {
             self.write_text(path, text, window, cx);
         }
+        // Review threads follow the card ids that changed.
+        card::reviews::follow_ids(&root, &fixups.card_ids);
         if to.starts_with(root.join(card::card_parts::PARTS_DIR)) {
             card_render::invalidate_template(&root);
         }

@@ -152,6 +152,14 @@ impl Workspace {
         if let Some((set_cards, _)) = &self.set_cards {
             set_cards.update(cx, |set_cards, cx| set_cards.files_changed(&paths, cx));
         }
+        // A comment came, went or moved (a sync, a rename), or a card file
+        // went (renamed, moved, deleted): the threads are read again
+        // (`card::reviews`).
+        let reviews_dir = card::reviews::dir(&root);
+        let card_gone = paths.iter().any(|path| files::is_card_file(path) && !path.exists());
+        if card_gone || paths.iter().any(|path| path.starts_with(&reviews_dir) || reviews_dir.starts_with(path)) {
+            self.reviews_changed(cx);
+        }
         let pages = std::cell::OnceCell::new();
         for tab in self.all_items() {
             match tab {

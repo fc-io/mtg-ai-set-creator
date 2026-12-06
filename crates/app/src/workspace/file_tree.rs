@@ -178,6 +178,8 @@ impl Workspace {
                     // and any whose file name it now shares or freed).
                     let renames =
                         card::card_ids::changes(&before, &card::card_ids::ids(&root), &[(path.clone(), to.clone())]);
+                    // Review threads follow too (`card::reviews`).
+                    card::reviews::follow_ids(&root, &renames);
                     for (from, to) in renames {
                         self.runs_renamed(&from, &to, window, cx);
                     }

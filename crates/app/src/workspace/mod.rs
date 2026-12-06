@@ -50,6 +50,9 @@ mod print_runs;
 mod quick_fix;
 mod render;
 pub(crate) mod resize;
+mod reviews;
+#[cfg(test)]
+mod reviews_tests;
 pub(crate) mod sample;
 mod session;
 mod set_symbol;

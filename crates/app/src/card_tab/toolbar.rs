@@ -1,5 +1,5 @@
-//! The card tab's toolbar: the view switcher (Preview, TOML, History; the
-//! Print Run tab's List and Preview), the flip and sidebar buttons, and
+//! The card tab's toolbar: the view switcher (Preview, TOML, History, a
+//! card's Review; the Print Run tab's List and Preview), the flip and sidebar buttons, and
 //! the file's problems. The zoom is the window's (`crate::zoom`), in the
 //! status bar.
 
@@ -62,6 +62,7 @@ impl CardTab {
                     true,
                 ),
                 ("History", CardView::History, true),
+                ("Review", CardView::Review, self.is_card()),
             ]
         };
         let view_menu = (fit == ToolbarFit::Tiny).then(|| self.render_view_menu(views.clone(), cx));
@@ -70,7 +71,11 @@ impl CardTab {
         let segment = |id: &'static str, label: &'static str, view: CardView, enabled: bool| {
             let selected = self.view == view;
             let history = view == CardView::History;
-            let label: SharedString = if history { history_label.clone() } else { label.into() };
+            let label: SharedString = match view {
+                CardView::History => history_label.clone(),
+                CardView::Review => super::review_view::label(self.review.comments.len()),
+                _ => label.into(),
+            };
             let tip = history.then(|| history_tip.clone());
             div()
                 .id(id)
@@ -130,7 +135,7 @@ impl CardTab {
                         .children(views.iter().enumerate().filter(|(_, (_, _, enabled))| *enabled).map(
                             |(ix, &(label, view, enabled))| {
                                 segment(
-                                    ["view-preview", "view-sheet", "view-toml", "view-history"][ix],
+                                    ["view-preview", "view-sheet", "view-toml", "view-history", "view-review"][ix],
                                     label,
                                     view,
                                     enabled,

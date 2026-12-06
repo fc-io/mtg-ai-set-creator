@@ -92,6 +92,11 @@ fn latest_comments_are_cut_to_a_length() {
     let lines = latest(&thread, 2, 14);
     assert_eq!(lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["Seco…", "Third one"]);
     let long = [comment(&"word ".repeat(60), "a")];
+    // A long newest comment leaves the one before it some room.
+    let both = [comment("Older and fairly short", "b"), comment(&"word ".repeat(60), "a")];
+    let lines = latest(&both, 2, PREVIEW_CHARS);
+    assert_eq!(lines[0].text, "Older and fairly short");
+    assert_eq!(lines.iter().map(|l| l.text.chars().count()).sum::<usize>(), PREVIEW_CHARS);
     let text = &latest(&long, 2, PREVIEW_CHARS)[0].text;
     assert_eq!(text.chars().count(), PREVIEW_CHARS);
     assert!(text.ends_with("word…"));

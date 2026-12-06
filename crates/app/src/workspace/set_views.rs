@@ -234,6 +234,7 @@ impl Workspace {
     pub(super) fn set_view_event(&mut self, event: &OverviewEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
             OverviewEvent::Open(path) => self.open_path(path.clone(), window, cx),
+            OverviewEvent::OpenReview(path) => self.open_review(path.clone(), window, cx),
             OverviewEvent::EditSet => {
                 let path = self.root(cx).join(card::project::SET_FILE);
                 self.open_path(path, window, cx)

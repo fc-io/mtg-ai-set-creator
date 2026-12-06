@@ -380,22 +380,33 @@ pub struct Line {
 }
 
 /// The last `n` comments, oldest first, their texts on one line and cut
-/// with "…" to `max_chars` in all (the newest first given room).
+/// with "…" to `max_chars` in all: the newest first given room, each
+/// leaving the older ones up to [`ROOM_LEFT`] characters each.
 pub fn latest(comments: &[Comment], n: usize, max_chars: usize) -> Vec<Line> {
+    let flat: Vec<(&Comment, String)> = comments
+        .iter()
+        .rev()
+        .take(n)
+        .map(|comment| (comment, comment.text.split_whitespace().collect::<Vec<_>>().join(" ")))
+        .collect();
     let mut left = max_chars;
     let mut lines: Vec<Line> = Vec::new();
-    for comment in comments.iter().rev().take(n) {
+    for (ix, (comment, text)) in flat.iter().enumerate() {
         if left == 0 {
             break;
         }
-        let flat = comment.text.split_whitespace().collect::<Vec<_>>().join(" ");
-        let text = cut(&flat, left);
+        let older: usize = flat[ix + 1..].iter().map(|(_, text)| text.chars().count().min(ROOM_LEFT)).sum();
+        let room = left.saturating_sub(older).max(left.min(ROOM_LEFT));
+        let text = cut(text, room);
         left = left.saturating_sub(text.chars().count());
         lines.push(Line { author: comment.author(), text, time: comment.time });
     }
     lines.reverse();
     lines
 }
+
+/// How much of an older comment [`latest`] keeps room for.
+pub const ROOM_LEFT: usize = 40;
 
 /// `text` cut to `max` characters, ending in "…" when cut.
 pub fn cut(text: &str, max: usize) -> String {

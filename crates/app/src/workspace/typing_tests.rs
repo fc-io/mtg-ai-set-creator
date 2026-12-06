@@ -2,7 +2,7 @@
 //! takes a character typed through Option on macOS (Option+[ is å on
 //! Swedish-on-US layouts), and dead keys compose.
 
-use gpui_kit::component::input::InputState;
+use gpui_kit::component::input::{InputState, TextareaState};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{Entity, EntityInputHandler as _, KeyBinding, TestAppContext, VisualTestContext};
 
@@ -42,6 +42,37 @@ fn a_dead_key_composes_in_the_flag_note(cx: &mut TestAppContext) {
         input.replace_text_in_range(None, "ü", window, cx);
     });
     assert_eq!(value(&input, cx), "ü");
+}
+
+/// A set with alpha, the app's keys bound, and alpha open on its Review
+/// view; returns its comment box focused.
+fn review_box(cx: &mut TestAppContext) -> (&mut VisualTestContext, Entity<TextareaState>, tempfile::TempDir) {
+    let (workspace, cx, dir) = workspace(&["alpha"], cx);
+    cx.update(|_, cx| super::bind_keys(cx));
+    let alpha = card(&workspace, "alpha", cx);
+    workspace.update_in(cx, |this, window, cx| this.open_review(alpha.clone(), window, cx));
+    cx.update(|window, cx| window.render_frame(cx));
+    cx.run_until_parked();
+    let tab = workspace.read_with(cx, |this, cx| this.card_tab_for(&alpha, cx).unwrap());
+    let input = tab.update_in(cx, |tab, window, cx| tab.review_input(window, cx));
+    (cx, input, dir)
+}
+
+#[gpui_kit::test]
+fn option_bracket_and_dead_keys_type_into_a_review_comment(cx: &mut TestAppContext) {
+    let (cx, input, _dir) = review_box(cx);
+    cx.simulate_keystrokes("alt-[->å alt-\'->æ");
+    input.update_in(cx, |input, window, cx| {
+        input.replace_and_mark_text_in_range(None, "¨", None, window, cx);
+        input.replace_text_in_range(None, "ö", window, cx);
+    });
+    assert_eq!(input.read_with(cx, |input, _| input.value().to_string()), "åæö");
+    // Shift+Enter is a new line; Enter sends (and empties the box).
+    cx.simulate_keystrokes("shift-enter x");
+    assert_eq!(input.read_with(cx, |input, _| input.value().to_string()), "åæö\nx");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(input.read_with(cx, |input, _| input.value().to_string()), "");
 }
 
 #[gpui_kit::test]

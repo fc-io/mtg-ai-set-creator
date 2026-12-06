@@ -35,6 +35,7 @@ mod lints;
 mod lore;
 mod markdown_view;
 pub mod overlay;
+pub mod review_view;
 pub mod rotation;
 mod run_config;
 mod run_config_view;
@@ -79,6 +80,8 @@ pub enum CardView {
     Toml,
     /// The file's versions and their diffs ([`history_view`]).
     History,
+    /// A card's review thread ([`review_view`]).
+    Review,
     /// A print run's or booster file's configuration page
     /// ([`run_config_view`]), opened by the header's cog button.
     Configure,
@@ -156,6 +159,8 @@ pub struct CardTab {
     drag: run_drag::DragState,
     /// The file's versions in the set's history ([`history_view`]).
     history: history_view::HistoryState,
+    /// The card's review thread ([`review_view`]).
+    review: review_view::ReviewState,
     /// The History view's diff, selectable.
     history_text: crate::selectable::Pane,
     /// The lints' messages, selectable.
@@ -251,6 +256,7 @@ impl CardTab {
             sheet: Default::default(),
             drag: Default::default(),
             history: Default::default(),
+            review: Default::default(),
             history_text: crate::selectable::Pane::new(cx),
             lint_text: crate::selectable::Pane::new(cx),
             lore: Default::default(),
@@ -278,6 +284,7 @@ impl CardTab {
         tab.preview_card = tab.card.clone();
         tab.refresh_art_versions(cx);
         tab.refresh_lore(cx);
+        tab.refresh_review(cx);
         if tab.is_card() {
             tab._tick = Some(cx.spawn(async move |this, cx| {
                 loop {
@@ -361,8 +368,8 @@ impl CardTab {
         let view = match self.view {
             CardView::Preview if self.is_run() => CardView::Sheet,
             CardView::Preview | CardView::Sheet | CardView::Configure => CardView::Toml,
-            CardView::Toml | CardView::History if self.kind().has_preview() => CardView::Preview,
-            CardView::Toml | CardView::History => CardView::Toml,
+            CardView::Toml | CardView::History | CardView::Review if self.kind().has_preview() => CardView::Preview,
+            CardView::Toml | CardView::History | CardView::Review => CardView::Toml,
         };
         self.set_view(view, window, cx);
     }
@@ -811,6 +818,7 @@ impl Render for CardTab {
             CardView::Sheet => self.render_run_preview(window, cx),
             CardView::Toml => render_code_editor(&self.editor, self.read_only, cx).into_any_element(),
             CardView::History => self.render_history_view(window, cx),
+            CardView::Review => self.render_review_view(window, cx),
             CardView::Configure => self.render_run_config(cx),
         };
         let sidebar = self.shows_sidebar(cx);

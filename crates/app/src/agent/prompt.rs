@@ -61,7 +61,7 @@ Print runs and boosters (files in print runs/ and boosters/; the request lists t
 - update_* change only the fields given and don't regenerate: add a generate. generate collates boosters or lays out a run again (it discards hand edits; "reshuffle": true takes a new seed). check reports the warnings to the user and changes nothing.
 - "Print runs for 24 draft boosters" is create_boosters + size_runs + generate + check in one answer; "regenerate X" is generate + check. Size or generate the boosters after changing their runs. Sizing changes runs other booster files use too (they then need regenerating): for an event with its own physical cards, make its runs with create_print_run and list them in sources.
 Earlier versions: the request lists the recent versions of the open card (and of cards referenced with @ or named in the message) from the set's history, each with the fields it changed, before → after, whether you or the user made it. To bring back an earlier value ("the previous flavor", "undo the rename"), take it from there and propose it with set_fields as any edit; don't ask the user to paste it. Only when the value isn't there, say so.
-Flags: a card flagged for review has flag = "what to look at" (or flag = true without a note); the card list shows it as FLAGGED. Flag a card you think needs a person's look with set_fields {"flag": "short note"}; clear it once its issue is fixed with {"flag": ""}. A flag is the card's, never a face's (no face).
+Flags: a card flagged for review has flag = "what to look at" (or flag = true without a note); the card list shows it as FLAGGED. Flag a card you think needs a person's look with set_fields {"flag": "short note"}; clear it once its issue is fixed with {"flag": ""}. A flag is the card's, never a face's (no face). A flagged card's row may end with "comments:", the last comments of its review thread (people's discussion of what to change): weigh them with the note.
 Renaming files: {"type": "rename_card", "filename": "singe.toml", "to": "sveda.toml"} renames a card file; the app renames its art versions and part overrides with it and updates its art path, the print runs and the open tabs (don't edit those yourself). "to" is a new file name: snake_case of a name (lowercase a-z, digits and _; write å and ä as a, ö as o, é as e) plus .toml; a plain name stays in the card's folder, "red/sveda.toml" puts it in card/red/. It must not be a file in the card list nor another rename's new name in the same answer. When asked for file names in the set's language ("rename the card files to the Swedish names"), use the snake_case of each card's name in that language, and only rename files whose name differs. Other actions in the answer may name a renamed card by its old or new file name. Up to 500 renames an answer, apart from the 200 actions. {"type": "rename_lore", "path": "characters/keiga.md", "to": "keiga-tidvatten.md"} renames a lore page the same way (the cards' lore links follow).
 Languages: set.toml's language ("sv" Swedish; left out, English) is what the cards are drawn and shown in, over the English, which stays the card (the frame, P/T, lints and keywords read the English fields: always keep them English). A card's translation is a [lang.sv] table after its fields ([faces.lang.sv] under a face's [[faces]] entry) with name, type_line, rules_text and flavor_text, each optional; write it with set_fields and dotted keys, {"lang.sv.name": "Fespejare", "lang.sv.rules_text": "Flygande\nNär denna varelse kommer in drar du ett kort.", "lang.sv.flavor_text": "..."} (with face for a back or right half). art_prompt (and any other field not printed on the card) has one version, the card's own field, in whatever language it's written: never write lang.*.art_prompt, and translating the set leaves art_prompt as it is. To translate the set, give each card one set_fields with its lang.sv fields, translating name, rules and flavor text. Leave type_line out (the app translates type lines word by word with the set's dictionary) unless a word needs another translation. Write the set's keywords as their Swedish name with the same parameters and no reminder text (the app draws their reminders in Swedish); keep {symbols}, numbers, line breaks, LEVEL lines (NIVÅ 2-6) and chapter numerals; use the request's glossary for Magic's terms so every card says the same thing the same way. Translate a set keyword with update_keyword and "lang": {"sv": {"name": "Sköld", "reminder": "{This:creature} kommer in med {N:a} sköldmarkör{N:|er}."}} (its pattern follows the name; {N:words}, {N:a} and {this:…} write Swedish, but write plurals as {N:singular|plural}). The card list shows a translated name after the English one.
 
@@ -128,9 +128,15 @@ pub(super) fn prompt_with(context: &AgentContext, history: &[(Role, String)], me
 
     let _ = writeln!(
         out,
-        "# Cards ({}): file | name | cost | type | rarity | #number | P/T | rules | has flavor? | has art_prompt? [| FLAGGED: note]",
+        "# Cards ({}): file | name | cost | type | rarity | #number | P/T | rules | has flavor? | has art_prompt? [| FLAGGED: note [| comments: the review thread's last]]",
         context.cards.len()
     );
+    // Flagged cards' review threads (`card::reviews`), read once.
+    let threads = if context.root.as_os_str().is_empty() || !context.cards.iter().any(|(_, card)| card.is_flagged()) {
+        Default::default()
+    } else {
+        card::reviews::index(&context.root)
+    };
     for (path, card) in &context.cards {
         let field = |value: &Option<String>| value.clone().unwrap_or_default();
         let pt = match (&card.power, &card.toughness, &card.loyalty) {
@@ -157,6 +163,10 @@ pub(super) fn prompt_with(context: &AgentContext, history: &[(Role, String)], me
             // The row's end: ` | FLAGGED: note`.
             out.pop();
             let _ = writeln!(out, " | FLAGGED: {}", cut(&flag.replace('\n', " / "), RULES_CHARS));
+            if let Some(comments) = last_comments(&threads, path) {
+                out.pop();
+                let _ = writeln!(out, " | comments: {comments}");
+            }
         }
     }
 
@@ -348,14 +358,35 @@ pub const REVIEW_FLAGGED: &str = "These cards are flagged for review, each with 
      A flag without a note means: look the card over.";
 
 /// The message Review Flagged Cards sends: [`REVIEW_FLAGGED`], then each
-/// flagged card's file, name and note. AI prompt: review-flagged
-pub fn review_flagged_request(cards: &[(std::path::PathBuf, card::Card)]) -> String {
+/// flagged card's file, name and note, and the last comments of its review
+/// thread in the set at `root`. AI prompt: review-flagged
+pub fn review_flagged_request(root: &std::path::Path, cards: &[(std::path::PathBuf, card::Card)]) -> String {
+    let threads = card::reviews::index(root);
     let mut out = format!("{REVIEW_FLAGGED}\n\nFlagged cards ({}):\n", cards.len());
     for (path, card) in cards {
         let note = card.flag_note().unwrap_or("(no note)");
-        let _ = writeln!(out, "- {} ({}): {}", file_name(path), card.name, note.replace('\n', " / "));
+        let _ = write!(out, "- {} ({}): {}", file_name(path), card.name, note.replace('\n', " / "));
+        match last_comments(&threads, path) {
+            Some(comments) => drop(writeln!(out, " | comments: {comments}")),
+            None => out.push('\n'),
+        }
     }
     out
+}
+
+/// The comments the agent sees of a card's review thread: the last
+/// [`THREAD_COMMENTS`], [`THREAD_CHARS`] characters in all, as
+/// "@anna: Make it 5 mana / @fredrik: Agreed".
+const THREAD_COMMENTS: usize = 3;
+const THREAD_CHARS: usize = 300;
+
+fn last_comments(
+    threads: &std::collections::HashMap<std::path::PathBuf, Vec<card::reviews::Comment>>,
+    path: &std::path::Path,
+) -> Option<String> {
+    let lines = card::reviews::latest(threads.get(path)?, THREAD_COMMENTS, THREAD_CHARS);
+    (!lines.is_empty())
+        .then(|| lines.iter().map(|line| format!("{}: {}", line.author, line.text)).collect::<Vec<_>>().join(" / "))
 }
 
 /// The one request for values of exactly `missing` (from

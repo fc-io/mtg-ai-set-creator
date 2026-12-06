@@ -72,25 +72,49 @@ fn flagged_cards_are_listed_in_order_with_their_notes() {
     let card =
         |name: &str, flag: Option<&str>| Card { name: name.into(), flag: flag.map(str::to_string), ..Card::default() };
     let cards = [
-        (PathBuf::from("/set/card/a.toml"), card("Ash Drake", Some("Too strong at 3 mana?"))),
+        (
+            PathBuf::from("/set/card/a.toml"),
+            Card { mana_cost: Some("{2}{R}".into()), ..card("Ash Drake", Some("Too strong at 3 mana?")) },
+        ),
         (PathBuf::from("/set/card/b.toml"), card("Bog Imp", None)),
-        (PathBuf::from("/set/card/c.toml"), card("Cinder Wisp", Some("  "))),
+        (
+            PathBuf::from("/set/card/c.toml"),
+            Card::from_toml(
+                "name = \"Cinder Wisp\"\nflag = true\n[[faces]]\nname = \"Cinder\"\nmana_cost = \"{R}\"\n[[faces]]\nname = \"Wisp\"\nmana_cost = \"{1}{U}\"\n",
+            )
+            .unwrap(),
+        ),
     ];
-    let listed = flagged(cards.iter().map(|(path, card)| (path, card)));
+    let ash =
+        card::reviews::Comment { login: Some("anna".into()), text: "Make it {3}{R}".into(), ..Default::default() };
+    let long = card::reviews::Comment { name: Some("Bo".into()), text: "word ".repeat(40), ..Default::default() };
+    let threads: [Vec<card::reviews::Comment>; 3] = [vec![ash.clone(), ash, long], vec![], vec![]];
+    let with_threads = || cards.iter().zip(&threads).map(|((path, card), thread)| (path, card, thread.as_slice()));
+    let listed = flagged(with_threads());
+    assert_eq!(listed.len(), 2);
+    assert_eq!((listed[0].name.as_str(), listed[0].cost.as_str()), ("Ash Drake", "{2}{R}"));
+    assert_eq!(listed[0].note.as_deref(), Some("Too strong at 3 mana?"));
+    // The last two comments, cut to 140 characters in all.
+    assert_eq!(listed[0].count, 3);
+    let shown: Vec<(&str, &str)> = listed[0].comments.iter().map(|l| (l.author.as_str(), l.text.as_str())).collect();
+    assert_eq!(shown[0], ("@anna", "Make it {3}{R}"));
+    assert_eq!(shown[1].0, "Bo");
+    assert!(shown[1].1.ends_with('…'));
+    assert!(shown.iter().map(|(_, text)| text.chars().count()).sum::<usize>() <= card::reviews::PREVIEW_CHARS);
+    // `flag = true`: flagged, without a note; a split card's costs joined.
     assert_eq!(
-        listed,
-        [
-            Flagged {
-                path: PathBuf::from("/set/card/a.toml"),
-                name: "Ash Drake".into(),
-                note: Some("Too strong at 3 mana?".into()),
-            },
-            // `flag = true`: flagged, without a note.
-            Flagged { path: PathBuf::from("/set/card/c.toml"), name: "Cinder Wisp".into(), note: None },
-        ]
+        listed[1],
+        Flagged {
+            path: PathBuf::from("/set/card/c.toml"),
+            name: "Cinder Wisp".into(),
+            cost: "{R} // {1}{U}".into(),
+            note: None,
+            comments: vec![],
+            count: 0,
+        }
     );
     // Unflagging takes a card off.
-    assert!(flagged(cards[1..2].iter().map(|(path, card)| (path, card))).is_empty());
+    assert!(flagged(with_threads().skip(1).take(1)).is_empty());
 }
 
 #[test]

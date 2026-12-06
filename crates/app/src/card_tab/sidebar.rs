@@ -47,6 +47,10 @@ pub enum CardCommand {
     /// Asks the agent for a fresh value of one field on the sidebar's
     /// face, from the card's other fields ([`card::fresh`]).
     SuggestFresh(card::fresh::FreshField),
+    /// The Review view's Send, Resolve and Reopen ([`super::review_view`]).
+    Review(super::review_view::ReviewAction),
+    /// Opens the Review view (the sidebar's "Open thread").
+    OpenReview,
     Duplicate,
     Rename,
     Delete,

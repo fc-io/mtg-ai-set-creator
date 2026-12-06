@@ -5,7 +5,9 @@
 //! proposes fixes into the review list), a row's "Fix" for its own, with an errors / warnings /
 //! suggestions filter and when they were checked. Above them, the cards
 //! flagged for review as a group of their own ([`flagged`]): each with its
-//! note, Edit Note… / Clear Flag and ✦ Review flagged, shown or hidden by
+//! mana cost, note, the last comments of its review thread (opening the
+//! card on its Review view), Edit Note… / Clear Flag stacked in one column
+//! and ✦ Review flagged, shown or hidden by
 //! the filter's "n flagged" (not lints, so never in the lint counts). A tab of
 //! its own that the file tree shows as "Issues" beside `set.toml`, with a
 //! count (no file: [`TAB_FILE`] is only its name). The lints come from the
@@ -32,23 +34,50 @@ const ROWS_SHOWN: usize = 6;
 /// The flagged cards' key in [`IssuesView::expanded`], beside lint ids.
 const FLAGGED: &str = "flagged";
 
-/// A card flagged for review: its file, name and note.
+/// A card flagged for review: its file, name, mana cost, note and the
+/// last comments of its review thread (`card::reviews::latest`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Flagged {
     pub path: PathBuf,
     pub name: String,
+    /// `{2}{W}`; a card with faces, theirs joined with ` // `.
+    pub cost: String,
     pub note: Option<String>,
+    /// The thread's last comments, cut to [`card::reviews::PREVIEW_CHARS`].
+    pub comments: Vec<card::reviews::Line>,
+    /// How many comments the thread has.
+    pub count: usize,
 }
 
-/// The flagged ones of `cards`, in the order given (collector numbers).
-pub fn flagged<'a>(cards: impl IntoIterator<Item = (&'a PathBuf, &'a Card)>) -> Vec<Flagged> {
+/// The card's mana cost as the row shows it: its own, else its faces'.
+fn cost(card: &Card) -> String {
+    let own = card.mana_cost.as_deref().map(str::trim).filter(|cost| !cost.is_empty());
+    match own {
+        Some(cost) => cost.to_string(),
+        None => card
+            .faces
+            .iter()
+            .filter_map(|face| face.mana_cost.as_deref().map(str::trim).filter(|cost| !cost.is_empty()))
+            .collect::<Vec<_>>()
+            .join(" // "),
+    }
+}
+
+/// The flagged ones of `cards` with their threads, in the order given
+/// (collector numbers).
+pub fn flagged<'a>(
+    cards: impl IntoIterator<Item = (&'a PathBuf, &'a Card, &'a [card::reviews::Comment])>,
+) -> Vec<Flagged> {
     cards
         .into_iter()
-        .filter(|(_, card)| card.is_flagged())
-        .map(|(path, card)| Flagged {
+        .filter(|(_, card, _)| card.is_flagged())
+        .map(|(path, card, thread)| Flagged {
             path: path.clone(),
             name: card.name.clone(),
+            cost: cost(card),
             note: card.flag_note().map(str::to_string),
+            comments: card::reviews::latest(thread, card::reviews::PREVIEW_COMMENTS, card::reviews::PREVIEW_CHARS),
+            count: thread.len(),
         })
         .collect()
 }
@@ -183,7 +212,8 @@ impl IssuesView {
 
     /// The flagged cards, in collector-number order.
     pub fn flagged(&self, cx: &App) -> Vec<Flagged> {
-        flagged(self.set_cards.read(cx).flagged().map(|(path, cached)| (path, &cached.card)))
+        let set_cards = self.set_cards.read(cx);
+        flagged(set_cards.flagged().map(|(path, cached)| (path, &cached.card, set_cards.thread(path))))
     }
 }
 
