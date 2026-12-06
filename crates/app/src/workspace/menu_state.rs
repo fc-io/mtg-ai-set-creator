@@ -39,6 +39,7 @@ impl Workspace {
             card: tab.filter(|_| card).map(|tab| tab.menu_facts(cx)).unwrap_or_default(),
             github_user: account.signed_in.then(|| account.user.map(|user| user.login).unwrap_or_default()),
             remote: self.sync.remote.clone(),
+            github_copy: self.sync.copy.is_some(),
             conflicts: self.sync.status.conflicts > 0,
             has_runs: self.menu_facts.has_runs,
             sample_copy: self.menu_facts.sample_copy,

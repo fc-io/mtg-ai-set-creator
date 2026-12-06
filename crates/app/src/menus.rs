@@ -499,6 +499,14 @@ Help
                 .ends_with(&format!("---\nSync Now\nForce Sync…\nUpdate README\nResolve Changes…\n{folder}"))
         );
 
+        // A GitHub copy that doesn't sync yet: Turn On Syncing… instead of
+        // Share on GitHub….
+        let copy = MenuState { github_copy: true, ..signed_in.clone() };
+        assert_eq!(
+            menu(&dump(&copy), "GitHub"),
+            format!("Sign Out (fclawbot)\n---\nOpen from GitHub…\nTurn On Syncing…\n{folder}")
+        );
+
         // Shared with a remote not on GitHub: no page, no invitations.
         let elsewhere = MenuState { remote: Some("/tmp/remote.git".into()), ..signed_in };
         assert_eq!(
@@ -556,6 +564,7 @@ Help
             github_user: Some("fclawbot".into()),
             remote: Some("https://github.com/fc-io/my-set.git".into()),
             conflicts: true,
+            github_copy: true,
             sample_copy: true,
             updates: true,
             scope: Scope { legacy_folders: true, ..creature_tab().scope },

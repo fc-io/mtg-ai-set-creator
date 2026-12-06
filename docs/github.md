@@ -75,6 +75,31 @@ other repository (a set linked to a repository made elsewhere, or
 something that isn't a set at all) show only with "Show all
 repositories".
 
+### A set you cloned yourself
+
+A set downloaded some other way than **Open from GitHub…** (`git clone`,
+GitHub Desktop, VS Code's Clone Repository, a copied folder) has its
+`.git` and its GitHub remote, but the app doesn't sync it until you say
+so. When such a folder opens (its own repository, not a folder inside a
+bigger one, `origin` on github.com, a `set.toml` at the top), the status
+bar shows **☁ GitHub copy · turn on syncing** and a banner asks once:
+"This folder is a GitHub copy of *owner/name*. Turn on syncing to keep
+it up to date with the others?" **Not Now** hides the banner for that
+set (kept in its `.mtg/session.toml`); the status bar item and **GitHub
+▸ Turn On Syncing…** still offer it.
+
+**Turn On Syncing** asks you to sign in first if you aren't. Then it
+marks the repository as a shared set, puts your GitHub name on its
+commits, points `origin` at the `https://` address (an `ssh` remote
+would need keys the app doesn't use), writes the `.gitignore` if there
+is none, and syncs at once: changes you hadn't committed go up with the
+first sync, merged as usual. If you may only read the repository it
+still turns on, read-only ([below](#opening-a-set-you-cant-edit)). The
+folder must be on the `main` branch: on another branch, or none (a
+detached HEAD), it says so and changes nothing. A history the app kept
+for the folder before (`.mtg/history.git`) is left as it is
+(`sync::setup::github_copy`, `turn_on`).
+
 ### Opening a set you can't edit
 
 Before downloading, **Open…** asks GitHub whether you may push to the
@@ -120,6 +145,7 @@ The status bar says how things stand:
 | **☁ Offline · ↑ 1** | GitHub can't be reached; your edits are kept and go up later |
 | **⚠ Sign in to sync** | GitHub refused the sign-in: sign in again |
 | **👁 Read-only · ask the owner to invite you** | You can pull but not push: your changes stay here until the owner invites you ([Opening a set you can't edit](#opening-a-set-you-cant-edit)) |
+| **☁ GitHub copy · turn on syncing** | A clone of a GitHub repository that doesn't sync yet: click to turn on syncing ([A set you cloned yourself](#a-set-you-cloned-yourself)) |
 | **☁ Share** | Not shared yet: click to share |
 
 Changes that come in show at once in the open tabs. Each change you make
@@ -384,7 +410,7 @@ it began).
 
 - `crates/sync` (no GPUI, tested with a local bare repository standing in
   for GitHub): `git.rs` (running git, the auth header), `setup.rs`
-  (sharing, cloning, the `.gitignore`), `engine.rs` (syncing, merging,
+  (sharing, cloning, the `.gitignore`, a GitHub copy turned on), `engine.rs` (syncing, merging,
   finishing a merge), `force.rs` (Force Sync: counting each side's
   changes, settling every file with one side), `held.rs` (the files held back while they wait),
   `unfinished.rs` (a merge or rebase left half-done by hand), `merge.rs` (the TOML field merge), `conflict.rs`
@@ -396,7 +422,8 @@ it began).
   `workspace/github.rs` and `workspace/sync_run.rs`: the commands, when
   syncs run, the status bar's cloud; `workspace/sync_notice.rs`: the
   waiting-conflict banner and status words, the unfinished-merge buttons;
-  `workspace/force_sync.rs`: Force Sync's confirmation.
+  `workspace/force_sync.rs`: Force Sync's confirmation;
+  `workspace/sync_copy.rs`: a GitHub copy's banner and Turn On Syncing.
 
 ### Testing it with two people on one Mac
 

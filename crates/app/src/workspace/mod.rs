@@ -60,6 +60,7 @@ mod settings;
 mod setup;
 mod switcher;
 mod sync_access;
+mod sync_copy;
 mod sync_notice;
 mod sync_run;
 #[cfg(test)]
@@ -98,7 +99,7 @@ pub use flags::{ClearFlag, FlagForReview, ReviewFlaggedCards, ShowFlaggedCards};
 pub use folders::RenameLegacyFolders;
 pub use github::{
     CopySetFolderPath, ForceSync, InvitePeople, OpenFromGitHub, OpenOnGitHub, REVEAL_LABEL, ResolveChanges,
-    RevealSetFolder, ShareOnGitHub, SignInToGitHub, SyncNow, UpdateReadme,
+    RevealSetFolder, ShareOnGitHub, SignInToGitHub, SyncNow, TurnOnSyncing, UpdateReadme,
 };
 pub use goals::EditGoals;
 pub use keyword_rename::RenameKeyword;

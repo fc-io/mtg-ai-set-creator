@@ -54,6 +54,9 @@ pub(super) struct Session {
     /// "Draw All Art in a Style…" makes each image the card's art.
     #[serde(default, skip_serializing_if = "is_default")]
     pub use_new_art: bool,
+    /// "Not Now" to turning on syncing in a GitHub copy (`docs/github.md`).
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub sync_not_now: bool,
 }
 
 /// A pane's tabs: the first `pinned` are pinned; `read_only` lists those
@@ -107,6 +110,18 @@ pub(super) fn load_use_new_art(root: &Path) -> bool {
 pub(super) fn save_use_new_art(root: &Path, on: bool) {
     let mut session = Session::load(root);
     session.use_new_art = on;
+    session.save(root);
+}
+
+/// Whether "Not Now" was said to turning on syncing in this GitHub copy.
+pub(super) fn load_sync_not_now(root: &Path) -> bool {
+    Session::load(root).sync_not_now
+}
+
+/// Keeps the GitHub copy banner's "Not Now".
+pub(super) fn save_sync_not_now(root: &Path, on: bool) {
+    let mut session = Session::load(root);
+    session.sync_not_now = on;
     session.save(root);
 }
 
@@ -217,9 +232,9 @@ impl Workspace {
         let mut expanded: Vec<String> =
             self.expanded.iter().filter_map(|path| path.strip_prefix(&root).ok()).map(card::paths::slashed).collect();
         expanded.sort();
-        // The filter, the skeleton's type and the batch's choice are kept
+        // The filter, the skeleton's type, the batch's choice and Not Now are kept
         // as they change.
-        let Session { filter, skeleton_type, use_new_art, .. } = Session::load(&root);
+        let Session { filter, skeleton_type, use_new_art, sync_not_now, .. } = Session::load(&root);
         Session {
             active_pane: order.iter().position(|id| *id == self.active_pane).unwrap_or(0),
             layout: (order.len() > 1).then(|| self.center.to_layout(&order)),
@@ -229,6 +244,7 @@ impl Workspace {
             filter,
             skeleton_type,
             use_new_art,
+            sync_not_now,
             ..Default::default()
         }
     }

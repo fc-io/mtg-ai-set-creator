@@ -484,6 +484,7 @@ impl Render for Workspace {
                     }),
             )
             .children(self.render_conflict_banner(cx))
+            .children(self.render_copy_banner(cx))
             .child(self.render_status_bar(cx))
             .children(self.render_switcher(cx))
             .children(self.render_batch_panel(cx))

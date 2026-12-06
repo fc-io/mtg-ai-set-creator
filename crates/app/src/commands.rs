@@ -119,6 +119,8 @@ pub struct MenuState {
     pub github_user: Option<String>,
     /// The repository the set syncs with, when shared.
     pub remote: Option<String>,
+    /// The set is a GitHub copy that doesn't sync yet (Turn On Syncing…).
+    pub github_copy: bool,
     /// A merge waits for a person (Resolve Changes…).
     pub conflicts: bool,
     /// The set has print runs or booster files.
@@ -410,7 +412,10 @@ pub static COMMANDS: &[Command] = &[
     command("GitHub: Open from GitHub…", When::Always, || Box::new(OpenFromGitHub)).menu(GitHub, 30).separated(),
     command("GitHub: Share on GitHub…", When::Always, || Box::new(ShareOnGitHub))
         .menu(GitHub, 40)
-        .shown_if(|s| !s.shared()),
+        .shown_if(|s| !s.shared() && !s.github_copy),
+    command("GitHub: Turn On Syncing…", When::Always, || Box::new(TurnOnSyncing))
+        .menu(GitHub, 42)
+        .shown_if(|s| s.github_copy),
     command("GitHub: Open on GitHub", When::Always, || Box::new(OpenOnGitHub))
         .menu(GitHub, 41)
         .shown_if(|s| s.github_page().is_some()),

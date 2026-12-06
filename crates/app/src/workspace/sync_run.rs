@@ -52,6 +52,10 @@ pub(super) struct SyncState {
     pub(super) banner: bool,
     /// Force Sync's confirmation, while it's open (`force_sync`).
     pub(super) force: Option<super::force_sync::ForceConfirm>,
+    /// A GitHub copy not syncing yet: its `owner/name` (`sync_copy`).
+    pub(super) copy: Option<(String, String)>,
+    /// Its banner, unless Not Now was said (in the set's session).
+    pub(super) copy_banner: bool,
 }
 
 /// The token, for a remote on github.com.
@@ -72,6 +76,7 @@ impl Workspace {
     pub(super) fn github_project_opened(&mut self, cx: &mut Context<Self>) {
         self.sync = SyncState::default();
         self.sync.banner = sync::conflict::MergeState::load(&self.root(cx)).is_some();
+        self.sync.copy_banner = !super::session::load_sync_not_now(&self.root(cx));
         self.refresh_sync_status(cx);
         if self.is_shared(cx) {
             self.check_access(cx);
@@ -137,13 +142,14 @@ impl Workspace {
         let task = cx.background_spawn(async move {
             let repo = Repo::new(&root);
             let remote = card::history::is_shared(&root).then(|| repo.config("remote.origin.url")).flatten();
-            (engine::status(&repo), remote)
+            (engine::status(&repo), remote, sync::setup::github_copy(&root))
         });
         cx.spawn(async move |this, cx| {
-            let (status, remote) = task.await;
+            let (status, remote, copy) = task.await;
             this.update(cx, |this, cx| {
                 this.sync.status = status;
                 this.sync.remote = remote;
+                this.sync.copy = copy;
                 cx.notify();
             })
             .ok();
@@ -269,7 +275,10 @@ impl Workspace {
         let warn: Hsla = rgb(0xdec184).into();
         let ok: Hsla = rgb(0xa1c181).into();
         let status = &self.sync.status;
-        let (label, color, tip): (String, Hsla, String) = if !shared {
+        let copy = self.copy_status();
+        let (label, color, tip): (String, Hsla, String) = if let Some((label, tip)) = copy.clone() {
+            (label, colors.text_muted, tip)
+        } else if !shared {
             ("☁ Share".into(), colors.text_placeholder, "Share this set on GitHub to work on it with others".into())
         } else if self.sync.running {
             ("⟳ Syncing…".into(), colors.text_muted, "Syncing with GitHub".into())
@@ -323,6 +332,7 @@ impl Workspace {
                 .unwrap_or_default();
             (format!("✓ Synced{ago}"), ok, "Up to date with GitHub: click to sync now".into())
         };
+        let copy = copy.is_some();
         let unfinished = status.unfinished;
         let conflicts = status.conflicts > 0;
         let sign_in = matches!(self.sync.problem, Some(Problem::SignIn(_)));
@@ -337,7 +347,9 @@ impl Workspace {
                 .cursor_pointer()
                 .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(window, cx))
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    if let Some(op) = unfinished {
+                    if copy {
+                        this.turn_on_syncing(window, cx);
+                    } else if let Some(op) = unfinished {
                         this.open_github_dialog(Mode::Unfinished(op), window, cx);
                     } else if conflicts {
                         this.sync.banner = false;

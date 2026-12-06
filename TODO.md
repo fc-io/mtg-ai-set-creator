@@ -236,7 +236,9 @@ note what's left of it.
   until then sign in with a pasted token. Conflicts now hold back only
   their own files (everything else keeps syncing; GitHub keeps theirs
   until settled), the status bar says how long they've waited, a set
-  opening with one shows a Resolve Now banner, and a git merge or rebase
+  opening with one shows a Resolve Now banner, a set cloned without the
+  app (`git clone`, GitHub Desktop) offers Turn On Syncing (Fredrik to
+  try on Windows), and a git merge or rebase
   left half-done by hand has its own status and dialog (Abort, I've
   Finished It). The AI merge shows only with an AI connected, plus Let AI
   Merge All (two at a time, each left to review). Force Sync… settles

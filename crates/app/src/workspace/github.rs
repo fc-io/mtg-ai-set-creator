@@ -1,5 +1,6 @@
 //! Sharing the set on GitHub (`docs/github.md`): the commands (Share on
 //! GitHub…, Open from GitHub…, Invite People…, Sync Now, Force Sync…
+//! (Turn On Syncing… for a GitHub copy, in [`super::sync_copy`])
 //! (its confirmation in [`super::force_sync`]), Update README,
 //! Resolve Changes…), the GitHub dialog over the window ([`crate::github::dialog`])
 //! and the Resolve changes tab ([`crate::github::resolve`]). Syncing
@@ -28,7 +29,8 @@ actions!(
         ResolveChanges,
         SignInToGitHub,
         RevealSetFolder,
-        CopySetFolderPath
+        CopySetFolderPath,
+        TurnOnSyncing
     ]
 );
 
@@ -336,6 +338,7 @@ impl Workspace {
         )
         .on_action(cx.listener(|this, _: &SyncNow, window, cx| this.sync_now_or_share(window, cx)))
         .on_action(cx.listener(|this, _: &ForceSync, _, cx| this.open_force_sync(cx)))
+        .on_action(cx.listener(|this, _: &TurnOnSyncing, window, cx| this.turn_on_syncing(window, cx)))
         .on_action(cx.listener(|this, _: &UpdateReadme, _, cx| this.update_readme(cx)))
         .on_action(cx.listener(|this, _: &RevealSetFolder, _, cx| cx.reveal_path(&this.root(cx))))
         .on_action(cx.listener(|this, _: &CopySetFolderPath, _, cx| this.copy_set_folder_path(cx)))

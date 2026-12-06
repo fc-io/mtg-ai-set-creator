@@ -55,7 +55,7 @@ every subcommand in [cli.md](cli.md).
   tab is active, and its items that don't fit the card are greyed out
   (Show Back Side on a single-faced card, Suggest ▸ Power/Toughness on a
   non-creature), as in the card's sidebar. GitHub shows Sign In… or
-  Sign Out (*you*), Share on GitHub… or Open on GitHub, and Sync Now,
+  Sign Out (*you*), Share on GitHub… (Turn On Syncing… in a GitHub copy) or Open on GitHub, and Sync Now,
   Force Sync… (enabled while a conflict waits), Update README, Invite People… and Resolve Changes… only when they apply
   (Show Set Folder in Finder and Copy Set Folder Path always), and Reset
   Sample Set… only for a sample copy. Printing is File ▸ Print… (`⌘P`), as
@@ -729,6 +729,10 @@ Swedish names, and the agent translates with `set_fields`
   app) is shared as a copy: **Share a Copy…** asks for a folder, copies
   the set there with its history, shares the copy and goes on in it; the
   original stays as it was, and both are in the recent sets.
+- A set cloned from GitHub some other way (`git clone`, GitHub Desktop)
+  shows **☁ GitHub copy · turn on syncing** and a banner on opening;
+  **Turn On Syncing** (also in the GitHub menu) makes it sync like one
+  opened from GitHub ([github.md](github.md#a-set-you-cloned-yourself)).
 - A shared set gets a `README.md` (if it has none) saying how to install
   the app, open the set and work on it together; its generated part
   follows the set's name and repository, and **GitHub ▸ Update README**
