@@ -1,10 +1,10 @@
 //! Generating art ([`crate::art`]) for cards: each request is a job that
 //! runs in the background and writes its images as the card's next art
 //! versions (`card art/<card>-<n>.png`). The numbers are taken when the job
-//! starts, so jobs for the same card don't collide. A new version is made
-//! the card's art only when the card has no real art yet (none, a missing
-//! file or placeholder art); otherwise the user picks it in the sidebar
-//! (unless the job is told otherwise: [`crate::art::batch::Adopt`]).
+//! starts, so jobs for the same card don't collide. The card's own
+//! Generate art (and Generate 4, Generate in style) makes the newest image
+//! the card's art as it arrives; a batch's or a test image's job adopts as
+//! it is told ([`crate::art::batch::Adopt`]).
 //! Card tabs show the jobs for their card as pending tiles
 //! ([`PendingArt`]); a click on one cancels it, and failures stay there
 //! until dismissed.
@@ -75,7 +75,8 @@ impl Workspace {
     }
 
     /// [`Self::generate_art`] for face `face` of the card (0 the front),
-    /// whose versions match the face's name.
+    /// whose versions match the face's name. The last image that comes
+    /// becomes the face's art, whatever it showed.
     pub fn generate_face_art(
         &mut self,
         path: &Path,
@@ -84,7 +85,8 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> anyhow::Result<usize> {
-        self.generate_face_art_with(path, face, n, ArtOptions::default(), window, cx)
+        let options = ArtOptions { adopt: crate::art::batch::Adopt::Always, ..Default::default() };
+        self.generate_face_art_with(path, face, n, options, window, cx)
     }
 
     /// [`Self::generate_face_art`] with `options`.
@@ -200,8 +202,9 @@ impl Workspace {
                 let job = self.art_jobs.remove(ix);
                 self.batch_job_ended(id, Some(Ok(written[0].clone())), window, cx);
                 let name = job.card.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-                if adopt {
-                    self.set_card_art(&job.card, job.face, &written[0], window, cx);
+                // The newest (highest-numbered) image the job wrote.
+                if adopt && let Some(last) = written.last() {
+                    self.set_card_art(&job.card, job.face, last, window, cx);
                 }
                 let made = match written.len() {
                     1 => format!("New art for {name}: {}", written[0]),

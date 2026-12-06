@@ -207,7 +207,8 @@ The `run` and `pickorder` subcommands of earlier versions are gone.
 
 Draws `n` (1 to 4, default 1) new versions of the card's art with the art
 backend the app would pick (the art backend setting, or `MTG_ART`), written as the next free
-`card art/<card>-<n>.png`; the card keeps its art. When only some of the
+`card art/<card>-<n>.png`; the card keeps its art (unlike the app's
+Generate art, which uses the newest image). When only some of the
 images fail, it writes the others and prints "1 of 4 images failed: …"
 on stderr. `<card.toml>` is a path or a
 file name in `card/` (`cards/` and `art/` in an older set:

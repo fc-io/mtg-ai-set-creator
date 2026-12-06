@@ -1,6 +1,7 @@
 //! The art batch's confirmation in a headless workspace ([`super::art_batch`]):
 //! "Filter applied" while the card filter hides cards, Clear filter, the
-//! short list, and a style batch's "Use the new art right away".
+//! short list, a style batch's "Use the new art right away", and the
+//! card's own Generate 4 adopting its last image.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -222,4 +223,108 @@ fn without_it_a_style_batch_only_adds_versions(cx: &mut TestAppContext) {
     assert_eq!(art_lines(&root, "gamma"), (None, vec![]));
     assert_eq!(shown_art(&root, "alpha").as_deref(), Some("card art/alpha.png"));
     assert!(!Session::load(&root).use_new_art);
+}
+
+/// Art that comes when the test says: `n` images but the second, which
+/// fails (all of them if `all_fail`).
+struct HeldArt {
+    go: std::sync::Mutex<Option<futures::channel::oneshot::Receiver<()>>>,
+    all_fail: bool,
+}
+
+impl crate::art::ArtBackend for HeldArt {
+    fn name(&self) -> &str {
+        "Held art"
+    }
+
+    fn generate(
+        &self,
+        request: crate::art::ArtRequest,
+    ) -> futures::future::BoxFuture<'static, anyhow::Result<crate::art::Generated>> {
+        let go = self.go.lock().unwrap().take().expect("one job");
+        let all_fail = self.all_fail;
+        Box::pin(async move {
+            go.await.ok();
+            let mut generated = crate::art::Generated::default();
+            for i in 0..request.n {
+                if all_fail || i == 1 {
+                    generated.failed.push("no luck".into());
+                    continue;
+                }
+                let mut bytes = Vec::new();
+                image::RgbImage::new(40, 30)
+                    .write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Png)?;
+                generated.images.push(crate::art::GeneratedImage { bytes });
+            }
+            if generated.images.is_empty() {
+                anyhow::bail!("no luck");
+            }
+            Ok(generated)
+        })
+    }
+}
+
+/// alpha, with real art and a second version, open; Generate 4 from its
+/// sidebar with [`HeldArt`]; the user picks version 2 meanwhile.
+fn generate_four(
+    all_fail: bool,
+    cx: &mut TestAppContext,
+) -> (Entity<Workspace>, &mut VisualTestContext, tempfile::TempDir) {
+    let (workspace, cx, dir) = workspace(&["alpha"], cx);
+    let root = workspace.read_with(cx, |this, cx| this.root(cx));
+    std::fs::create_dir_all(root.join("card art")).unwrap();
+    image::RgbImage::new(64, 48).save(root.join("card art/alpha.png")).unwrap();
+    image::RgbImage::new(64, 48).save(root.join("card art/alpha-2.png")).unwrap();
+    let alpha = card(&workspace, "alpha", cx);
+    std::fs::write(&alpha, "name = \"alpha\"\ntype_line = \"Creature\"\nart = \"card art/alpha.png\"\n").unwrap();
+    let (send, go) = futures::channel::oneshot::channel();
+    workspace.update_in(cx, |this, window, cx| {
+        this.art_backend = Arc::new(HeldArt { go: std::sync::Mutex::new(Some(go)), all_fail });
+        this.open_path(alpha, window, cx);
+    });
+    cx.run_until_parked();
+    let tab = workspace.read_with(cx, |this, _| this.active_card_tab().cloned()).expect("alpha's tab");
+    workspace.update_in(cx, |this, window, cx| {
+        this.run_card_command(tab.clone(), &crate::card_tab::CardCommand::GenerateArt(4), window, cx);
+        let art = "card art/alpha-2.png".to_string();
+        this.run_card_command(tab, &crate::card_tab::CardCommand::UseArt(art), window, cx);
+    });
+    cx.run_until_parked();
+    send.send(()).unwrap();
+    cx.run_until_parked();
+    (workspace, cx, dir)
+}
+
+#[gpui_kit::test]
+fn generate_four_makes_the_last_image_that_came_the_cards_art(cx: &mut TestAppContext) {
+    let (workspace, cx, _dir) = generate_four(false, cx);
+    let root = workspace.read_with(cx, |this, cx| this.root(cx));
+    // Versions 3 to 6 were asked for; 4 failed, so 3, 4 and 5 were written
+    // (the images that came take the first numbers) and 5 is shown, over
+    // the version picked meanwhile.
+    let last = "card art/alpha-5.png";
+    assert!(root.join(last).is_file() && !root.join("card art/alpha-6.png").exists());
+    assert_eq!(shown_art(&root, "alpha").as_deref(), Some(last));
+    let tab = workspace.read_with(cx, |this, _| this.active_card_tab().cloned()).expect("alpha's tab");
+    assert!(tab.read_with(cx, |tab, cx| tab.text(cx)).contains(last));
+    // One step in the history, with the art line.
+    let commits = workspace.read_with(cx, |this, _| {
+        let history = this.history.clone().unwrap();
+        let history = history.lock().unwrap();
+        history.log(0, 10).unwrap()
+    });
+    let step = commits.iter().find(|commit| commit.entry.message.starts_with("Generate art")).expect("the step");
+    let files: Vec<&str> = step.files.iter().map(|(_, path)| path.as_str()).collect();
+    assert!(files.contains(&"card/alpha.toml") && files.contains(&last), "{files:?}");
+}
+
+#[gpui_kit::test]
+fn when_every_image_fails_the_card_keeps_its_art(cx: &mut TestAppContext) {
+    let (workspace, cx, _dir) = generate_four(true, cx);
+    let root = workspace.read_with(cx, |this, cx| this.root(cx));
+    // The version picked meanwhile stays (in the tab; it saves later).
+    let tab = workspace.read_with(cx, |this, _| this.active_card_tab().cloned()).expect("alpha's tab");
+    let text = tab.read_with(cx, |tab, cx| tab.text(cx));
+    assert!(text.contains("alpha-2.png") && !text.contains("alpha-3"), "{text}");
+    assert!(!root.join("card art/alpha-3.png").exists());
 }

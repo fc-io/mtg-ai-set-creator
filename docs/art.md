@@ -32,17 +32,24 @@ job's images fail (Codex draws each in a run of its own), the ones that
 came are kept and the status bar says what didn't: "3 new versions of
 … art; 1 of 4 images failed: Codex: …".
 
-A new version becomes the card's art only when the card has no real art
-yet: no `art` and no image matching its name, a missing file, or placeholder art (`card::art::is_placeholder`:
-an image of exactly the placeholder's 548 × 400). It is then shown and
+The card's own Generate art, Generate 4 and Generate in style make the
+newest image the card's art as soon as it arrives: for Generate 4 the
+last one written (the highest version number), whatever the card showed,
+even if another version was picked while it ran. Images that fail are
+skipped; if all fail, the card keeps its art. The new art is shown and
 printed (a `printed_art` line, which could only name placeholders, goes;
-`card::art_versions::adopt_art_text`). Otherwise the card keeps its art,
-and a click on a thumbnail picks another.
+`card::art_versions::adopt_art_text`); a click on a thumbnail picks
+another. "Art for cards without art" only adopts on cards with no real
+art yet (no `art` and no image matching its name, a missing file, or
+placeholder art, `card::art::is_placeholder`: an image of exactly the
+placeholder's 548 × 400); a style batch only with "Use the new art right
+away", and test images never.
 
 The agent can ask for art too, with a `generate_art` action
 (`{"type": "generate_art", "filename": "serra_angel.toml", "n": 1}`, 1 to 4
 images, at most 8 per reply; `docs/agent.md`). Its chip says "Generating
-art for …" and the images arrive in the card's sidebar as above. The card
+art for …" and the images arrive in the card's sidebar as above; the last
+becomes the card's art, as with Generate art. The card
 sidebar's agent quick action "Art prompt + art" asks the agent to write an
 `art_prompt` and then generate one image. The stub agent understands
 "generate art" and "generate 3 arts" for the open card, and "… with art"

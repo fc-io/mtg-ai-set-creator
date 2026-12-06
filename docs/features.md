@@ -279,6 +279,7 @@ every subcommand in [cli.md](cli.md).
   placeholder gradients ([art.md](art.md)). Each image gets its own
   framing at random (distance, viewpoint, gaze, placement; not a side
   profile), unless the art prompt or style says ([art.md](art.md#framing)).
+  The newest image becomes the card's art as it arrives ([art.md](art.md)).
 - **Keywords** ([keywords.md](keywords.md)): the set's own keywords, one
   TOML file each in `keywords/` (subfolders too): how it's written
   (`Pack {N}`), its reminder text, drawn after the keyword on every card

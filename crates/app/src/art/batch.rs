@@ -390,13 +390,15 @@ impl Batch {
 /// as [`card::art_versions::adopt_art_text`] makes it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Adopt {
-    /// Only when the card has no real art yet: a single "Generate art"
-    /// and "Art for cards without art".
+    /// Only when the card has no real art yet: "Art for cards without
+    /// art".
     #[default]
     IfNoArt,
     /// Never: a style batch's or a test image's, versions to pick from.
     Never,
-    /// Always: a style batch with "Use the new art right away".
+    /// Always: the card's own Generate art, Generate 4 and Generate in
+    /// style (the last image that comes), the agent's `generate_art`, and
+    /// a style batch with "Use the new art right away".
     Always,
 }
 
@@ -411,8 +413,8 @@ impl Adopt {
         }
     }
 
-    /// A batch's: "Art for cards without art" (no `style`) adopts as a
-    /// single image does; a style batch only with `use_now`.
+    /// A batch's: "Art for cards without art" (no `style`) only on cards
+    /// without real art; a style batch only with `use_now`.
     pub fn for_batch(style: bool, use_now: bool) -> Adopt {
         match (style, use_now) {
             (false, _) => Adopt::IfNoArt,
