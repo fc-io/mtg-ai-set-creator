@@ -128,13 +128,7 @@ pub fn share(root: &Path, history: &Mutex<History>, url: &str, identity: &Identi
     if repo.rev("HEAD").is_some() {
         repo.git(&["reset", "-q"])?;
     }
-    repo.set_config("mtg.sync", "true")?;
-    set_identity(&repo, identity)?;
-    set_remote(&repo, url)?;
-    let gitignore = root.join(".gitignore");
-    if !gitignore.exists() {
-        std::fs::write(&gitignore, GITIGNORE)?;
-    }
+    mark(&repo, url, identity)?;
     crate::readme::write_new(root, url).context("couldn't write the README")?;
     *guard = History::open(root)?;
     let changed = guard.changed_files()?;
@@ -142,6 +136,70 @@ pub fn share(root: &Path, history: &Mutex<History>, url: &str, identity: &Identi
         guard.commit("Share on GitHub")?;
     }
     Ok(moved)
+}
+
+/// Marks the set's `.git` shared (`mtg.sync`) with `identity` on its
+/// commits and `origin` at `url`, and writes the `.gitignore` if it has
+/// none.
+fn mark(repo: &Repo, url: &str, identity: &Identity) -> anyhow::Result<()> {
+    repo.set_config("mtg.sync", "true")?;
+    set_identity(repo, identity)?;
+    set_remote(repo, url)?;
+    let gitignore = repo.root.join(".gitignore");
+    if !gitignore.exists() {
+        std::fs::write(&gitignore, GITIGNORE)?;
+    }
+    Ok(())
+}
+
+/// A set someone cloned from GitHub without the app (`git clone`, GitHub
+/// Desktop, a copied folder): its own `.git` (not a folder inside a bigger
+/// repository, see [`enclosing_repo`]) with `origin` on GitHub and a
+/// `set.toml` at the top, but not marked `mtg.sync`, so it doesn't sync.
+/// Its `owner/name`; the app offers to turn syncing on ([`turn_on`]).
+pub fn github_copy(root: &Path) -> Option<(String, String)> {
+    if history::is_shared(root) || !root.join(".git").join("HEAD").is_file() || !root.join("set.toml").is_file() {
+        return None;
+    }
+    github_slug(&Repo::new(root).config("remote.origin.url")?)
+}
+
+/// Turns syncing on for a [`github_copy`]: marked as [`share`] marks a
+/// set (`origin` set to the `https://` URL, which the app's sign-in can
+/// push to), the history opened again on `.git`. The branch must be
+/// `main`. Changes not yet committed stay, for the first sync; the app's
+/// own `.mtg/history.git`, if the set had one, is left alone, as
+/// [`share`] leaves it when the set has a `.git` already.
+pub fn turn_on(root: &Path, history: &Mutex<History>, identity: &Identity) -> anyhow::Result<(String, String)> {
+    let Some((owner, name)) = github_copy(root) else { bail!("this folder isn't a copy of a GitHub repository") };
+    turn_on_with(root, history, &github_url(&owner, &name), identity)?;
+    Ok((owner, name))
+}
+
+/// [`turn_on`] with `origin` at `url` (tests: a local bare repository).
+pub fn turn_on_with(root: &Path, history: &Mutex<History>, url: &str, identity: &Identity) -> anyhow::Result<()> {
+    if !git::available() {
+        bail!(git::NO_GIT);
+    }
+    let repo = Repo::new(root);
+    match repo.git(&["symbolic-ref", "--quiet", "--short", "HEAD"]) {
+        Ok(branch) if branch.trim() == BRANCH => {}
+        Ok(branch) => bail!(
+            "This folder is on the branch `{}`, and the app syncs `{BRANCH}`. Switch it to `{BRANCH}` (in GitHub \
+             Desktop or `git switch {BRANCH}`), then turn on syncing.",
+            branch.trim()
+        ),
+        Err(_) => bail!(
+            "This folder isn't on a branch (a detached HEAD), and the app syncs `{BRANCH}`. Switch it to `{BRANCH}` \
+             (`git switch {BRANCH}`), then turn on syncing."
+        ),
+    }
+    let mut guard = history.lock().map_err(|_| anyhow::anyhow!("the history is poisoned"))?;
+    // The private history keeps the last edits, and stays as it is.
+    engine::commit_local(&guard)?;
+    mark(&repo, url, identity)?;
+    *guard = History::open(root)?;
+    Ok(())
 }
 
 /// Points `origin` at `url`, with `main` tracking it (so `git pull` works
@@ -225,6 +283,10 @@ fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "setup_copy_tests.rs"]
+mod copy_tests;
 
 #[cfg(test)]
 mod tests {
