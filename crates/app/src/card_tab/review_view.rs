@@ -158,6 +158,9 @@ impl CardTab {
                 let who = if own { "You".to_string() } else { comment.author() };
                 div()
                     .id(("review-comment", ix))
+                    // A definite width, so a bubble's 75% is of the thread's
+                    // and its words wrap within it.
+                    .w_full()
                     .flex()
                     .flex_col()
                     .when(own, |el| el.items_end())
@@ -180,6 +183,8 @@ impl CardTab {
                         div()
                             .id(("review-bubble", ix))
                             .max_w(relative(0.75))
+                            .min_w_0()
+                            .flex_shrink(1.)
                             .px_3()
                             .py_1p5()
                             .rounded(pt(10.))
@@ -280,7 +285,7 @@ impl CardTab {
                                 .child(format!("Flag note: {note}")),
                         )
                     })
-                    .child(div().flex().flex_col().children(rows))
+                    .child(div().w_full().flex().flex_col().children(rows))
                     .children(empty),
             )
             .child(
