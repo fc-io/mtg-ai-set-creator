@@ -11,7 +11,19 @@
 //! colours are the chosen ones, no more); the multicolour, colourless and
 //! land toggles add those cards. Types match a word of the type line
 //! ("creature", "token", "saga"), a face's, or the card's layout
-//! (`adventure`, `transform`, …). The text matches
+//! (`adventure`, `transform`, …).
+//!
+//! Type, colour and mana value judge a card together, by its costs
+//! ([`CostMode`]): with Each face and a type word chosen, a card passes when
+//! one face (one the overviews count, [`crate::compare::counted_faces`])
+//! has the type, the colour and the mana value by its own type line and
+//! cost, so "Instant, mana value 2" finds Bonecrusher Giant by Stomp's
+//! {1}{R}; different faces can't each meet a different part. A card whose
+//! type comes from no counted face (a layout word, a transform card's
+//! back) is judged whole. With Type: All, or with Card's mana cost only,
+//! the card is judged whole: by its front's type line (any face's with
+//! Each face), its colours (a split card's halves together) and its mana
+//! value as the rules count it ([`Card::mana_value`]). The text matches
 //! every word in the name, type line or rules text (a face's too), as typed or as a name
 //! key ([`crate::art_match::normalize`], as the file tree's filter does).
 
@@ -31,6 +43,21 @@ pub enum ColorMode {
     #[default]
     Including,
     Exactly,
+}
+
+/// Which costs the type, colour and mana value filters judge a card by,
+/// and the overviews count it with (module docs).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CostMode {
+    /// Each face with its own cost when a type word is chosen: an
+    /// adventure's spell, each half of a split card, each face of a modal
+    /// double-faced card.
+    #[default]
+    EachFace,
+    /// The card once, by its front's type line and its own mana cost and
+    /// mana value; no alternative costs.
+    Card,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -117,6 +144,8 @@ pub struct CardFilter {
     #[serde(skip_serializing_if = "is_default")]
     pub color_mode: ColorMode,
     #[serde(skip_serializing_if = "is_default")]
+    pub costs: CostMode,
+    #[serde(skip_serializing_if = "is_default")]
     pub multicolor: bool,
     #[serde(skip_serializing_if = "is_default")]
     pub colorless: bool,
@@ -160,8 +189,13 @@ pub fn rarity_key(rarity: crate::Rarity) -> &'static str {
     }
 }
 
+/// The card's colours: its mana cost's, a split card's halves together.
 fn colors_of(card: &Card) -> Vec<ManaColor> {
-    mana::colors(card.mana_cost.as_deref().unwrap_or(""))
+    let mut costs = card.mana_cost.clone().unwrap_or_default();
+    if card.card_layout() == crate::faces::CardLayout::Split {
+        costs.extend(card.faces.iter().filter_map(|face| face.mana_cost.as_deref()));
+    }
+    mana::colors(&costs)
 }
 
 /// The type word for a card with none of [`MAIN_TYPES`] and no battle:
@@ -177,8 +211,20 @@ fn has_type(card: &Card, word: &str) -> bool {
     }
     let lines =
         std::iter::once(card.type_line.as_deref()).chain(card.faces.iter().map(|face| face.type_line.as_deref()));
-    lines.flatten().any(|line| line.to_lowercase().split(|c: char| !c.is_alphanumeric()).any(|part| part == word))
-        || card.card_layout().name() == word
+    lines.flatten().any(|line| line_has(line, word)) || card.card_layout().name() == word
+}
+
+/// [`has_type`] by the front's type line only (and the layout), for
+/// [`CostMode::Card`]: an adventure card isn't an instant.
+fn front_has_type(card: &Card, word: &str) -> bool {
+    if word == OTHER_TYPE {
+        return card.face(0).is_some_and(|front| face_has_type(&front, word));
+    }
+    line_has(card.type_line.as_deref().unwrap_or(""), word) || card.card_layout().name() == word
+}
+
+fn line_has(line: &str, word: &str) -> bool {
+    line.to_lowercase().split(|c: char| !c.is_alphanumeric()).any(|part| part == word)
 }
 
 /// Whether `word` is a type word of one face (a card from
@@ -189,8 +235,7 @@ pub(crate) fn face_has_type(face: &Card, word: &str) -> bool {
     if word == OTHER_TYPE {
         return stats::CardType::all_of(face) == [stats::CardType::Other] && !face_has_type(face, "battle");
     }
-    let line = face.type_line.as_deref().unwrap_or("").to_lowercase();
-    line.split(|c: char| !c.is_alphanumeric()).any(|part| part == word)
+    line_has(face.type_line.as_deref().unwrap_or(""), word)
 }
 
 /// The type words to offer for these cards: [`MAIN_TYPES`], then the
@@ -259,10 +304,7 @@ impl CardFilter {
     }
 
     pub fn matches(&self, card: &Card, facts: Facts) -> bool {
-        self.matches_colors(card)
-            && (self.rarities.is_empty() || self.rarities.iter().any(|r| r == rarity_key(card.rarity())))
-            && (self.types.is_empty() || self.types.iter().any(|word| has_type(card, word)))
-            && self.matches_mana_value(card)
+        (self.rarities.is_empty() || self.rarities.iter().any(|r| r == rarity_key(card.rarity())))
             && match self.lints {
                 LintFilter::Any => true,
                 LintFilter::Errors => facts.worst == Some(Severity::Error),
@@ -276,6 +318,40 @@ impl CardFilter {
             }
             && (!self.flagged || card.is_flagged())
             && self.matches_text(card)
+            && !self.passing_parts(card).is_empty()
+    }
+
+    /// Whether type words pick faces ([`CostMode::EachFace`] with a type
+    /// word chosen).
+    pub fn by_face(&self) -> bool {
+        self.costs == CostMode::EachFace && !self.types.is_empty()
+    }
+
+    /// The parts of `card` that pass the type, colour and mana value
+    /// filters together (module docs), each a face index for
+    /// [`Card::face`] or `None` for the whole card; none when it fails.
+    /// The overviews count these.
+    pub fn passing_parts(&self, card: &Card) -> Vec<Option<usize>> {
+        if self.by_face() && !card.faces.is_empty() {
+            let typed: Vec<(usize, Card)> = crate::compare::counted_faces(card)
+                .into_iter()
+                .filter_map(|ix| Some((ix, card.face(ix)?)))
+                .filter(|(_, face)| self.types.iter().any(|word| face_has_type(face, word)))
+                .collect();
+            if !typed.is_empty() {
+                return typed
+                    .into_iter()
+                    .filter(|(_, face)| self.matches_costs(face))
+                    .map(|(ix, _)| Some(ix))
+                    .collect();
+            }
+        }
+        let has = |word: &String| match self.costs {
+            CostMode::EachFace => has_type(card, word),
+            CostMode::Card => front_has_type(card, word),
+        };
+        let typed = self.types.is_empty() || self.types.iter().any(has);
+        if typed && self.matches_costs(card) { vec![None] } else { Vec::new() }
     }
 
     /// Whether a goal preset's card ([`crate::compare::Sample`]) passes
@@ -284,19 +360,28 @@ impl CardFilter {
     /// lints, art, flags and the search, only filter the set's own cards;
     /// [`CardFilter::goal_unfiltered`]).
     pub fn matches_sample(&self, sample: &crate::compare::Sample) -> bool {
+        self.matches_goal(sample, &sample.types, &mana::colors(&sample.cost))
+    }
+
+    /// [`CardFilter::matches_sample`] with the types and colours to judge
+    /// it by given: a goal card's whole, all its faces' types with
+    /// [`CostMode::EachFace`], a split card's halves' colours.
+    pub fn matches_goal(
+        &self,
+        sample: &crate::compare::Sample,
+        types: &[stats::CardType],
+        colors: &[ManaColor],
+    ) -> bool {
         let has = |word: &str| {
             if word == OTHER_TYPE {
-                return sample.types == [stats::CardType::Other];
+                return types == [stats::CardType::Other];
             }
-            stats::CardType::from_key(word).is_none_or(|kind| sample.types.contains(&kind))
+            stats::CardType::from_key(word).is_none_or(|kind| types.contains(&kind))
         };
-        let land = sample.types.contains(&stats::CardType::Land);
-        let value = mana::mana_value(&sample.cost);
-        self.matches_color_list(&mana::colors(&sample.cost), land)
+        self.matches_color_list(colors, types.contains(&stats::CardType::Land))
             && (self.rarities.is_empty() || self.rarities.iter().any(|r| r == rarity_key(sample.rarity)))
             && (self.types.is_empty() || self.types.iter().any(|word| has(word)))
-            && self.mana_min.is_none_or(|min| value >= min)
-            && self.mana_max.is_none_or(|max| value <= max)
+            && self.matches_value(sample.mana_value)
     }
 
     /// The parts [`CardFilter::matches_sample`] can't apply to a goal
@@ -325,8 +410,9 @@ impl CardFilter {
         parts
     }
 
-    fn matches_colors(&self, card: &Card) -> bool {
-        self.matches_color_list(&colors_of(card), stats::is_land(card))
+    /// Colour and mana value, by the card's (or a face's) own cost.
+    fn matches_costs(&self, card: &Card) -> bool {
+        self.matches_color_list(&colors_of(card), stats::is_land(card)) && self.matches_value(card.mana_value())
     }
 
     fn matches_color_list(&self, colors: &[ManaColor], land: bool) -> bool {
@@ -345,11 +431,7 @@ impl CardFilter {
             || (self.land && land)
     }
 
-    fn matches_mana_value(&self, card: &Card) -> bool {
-        if self.mana_min.is_none() && self.mana_max.is_none() {
-            return true;
-        }
-        let value = mana::mana_value(card.mana_cost.as_deref().unwrap_or(""));
+    fn matches_value(&self, value: u32) -> bool {
         self.mana_min.is_none_or(|min| value >= min) && self.mana_max.is_none_or(|max| value <= max)
     }
 

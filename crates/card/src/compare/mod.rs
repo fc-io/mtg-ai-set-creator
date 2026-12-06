@@ -11,15 +11,17 @@
 //! about (a typical set's are the real sets' average). Each side's
 //! shares are its own.
 //!
-//! What a card counts as depends on the filter's type words
-//! ([`Sample::entries_of_card`]). With none (Type: All), one entry per
+//! What a card counts as depends on the filter's type words and its
+//! costs setting ([`CostMode`], [`Sample::entries_of_card`]). With no type
+//! word (Type: All), or with Card's mana cost only, one entry per
 //! card, as the set page's numbers count (`crate::stats`): the colour
 //! group is [`ColorGroup::of`] (a split or adventure card's costs
 //! together), the types and the power and toughness are the front's, the
 //! mana value is [`Card::mana_value`] as the rules count it (a split
 //! card's halves added up, an adventure card's the creature's) and the
-//! cost's symbols are the front face's mana cost. With type words, one
-//! entry per face that has one of them, each with its own cost, mana
+//! cost's symbols are the front face's mana cost. With type words and
+//! Each face, one entry per face that has one of them and passes the
+//! colour and mana value filters too, each with its own cost, mana
 //! value, colour group, types and power and toughness: under Instant an
 //! adventure card is its adventure (Stomp's {1}{R}), under Creature its
 //! creature, and each half of a split card or face of a modal
@@ -38,7 +40,7 @@ pub mod types;
 use crate::Card;
 use crate::card::Rarity;
 use crate::faces::CardLayout;
-use crate::filter::{self, CardFilter};
+use crate::filter::{self, CardFilter, CostMode};
 use crate::mana;
 use crate::presets::Preset;
 use crate::reference::{self, Stat};
@@ -98,37 +100,41 @@ impl Sample {
         }
     }
 
-    /// What the set's card counts as with the filter's type words
-    /// `words` (module docs): the whole card with none, else each counted
-    /// face that has one of them, or the whole card when none does.
-    pub fn entries_of_card(id: usize, card: &Card, words: &[String]) -> Vec<Sample> {
-        if words.is_empty() || card.faces.is_empty() {
-            return vec![Sample::of_card(id, card)];
-        }
-        let faces: Vec<Sample> = counted_faces(card)
-            .into_iter()
-            .filter_map(|ix| card.face(ix))
-            .filter(|face| words.iter().any(|word| filter::face_has_type(face, word)))
-            .map(|face| Sample::of_card(id, &face))
-            .collect();
-        if faces.is_empty() { vec![Sample::of_card(id, card)] } else { faces }
+    /// What the set's card counts as under `filter` (module docs): the
+    /// parts that pass it ([`CardFilter::passing_parts`]), each face with
+    /// its own cost; none when the card doesn't pass.
+    pub fn entries_of_card(id: usize, card: &Card, filter: &CardFilter) -> Vec<Sample> {
+        let parts = filter.passing_parts(card).into_iter();
+        parts
+            .filter_map(|part| match part {
+                None => Some(Sample::of_card(id, card)),
+                Some(ix) => card.face(ix).map(|face| Sample::of_card(id, &face)),
+            })
+            .collect()
     }
 
     /// The same for a goal preset's card: its face rows are its counted
     /// faces after the front. A word that isn't a main type can't pick a
-    /// face of the goal's, so it counts the whole card.
-    pub fn entries_of_reference(card: &reference::RefCard, weight: f32, words: &[String]) -> Vec<Sample> {
-        let whole = Sample::of_reference(card, weight);
-        if words.is_empty() || card.faces.is_empty() {
-            return vec![whole];
+    /// face of the goal's, so it judges the whole card.
+    pub fn entries_of_reference(card: &reference::RefCard, weight: f32, filter: &CardFilter) -> Vec<Sample> {
+        if filter.by_face() && !card.faces.is_empty() {
+            let front =
+                reference::RefCard { mana_value: mana::mana_value(&card.cost), faces: Vec::new(), ..card.clone() };
+            let typed: Vec<Sample> = std::iter::once(&front)
+                .chain(&card.faces)
+                .map(|face| Sample::of_reference(face, weight))
+                .filter(|face| filter.types.iter().any(|word| face.has_main_type(word)))
+                .collect();
+            if !typed.is_empty() {
+                return typed.into_iter().filter(|face| filter.matches_sample(face)).collect();
+            }
         }
-        let front = reference::RefCard { mana_value: mana::mana_value(&card.cost), faces: Vec::new(), ..card.clone() };
-        let faces: Vec<Sample> = std::iter::once(&front)
-            .chain(&card.faces)
-            .map(|face| Sample::of_reference(face, weight))
-            .filter(|face| words.iter().any(|word| face.has_main_type(word)))
-            .collect();
-        if faces.is_empty() { vec![whole] } else { faces }
+        let whole = Sample::of_reference(card, weight);
+        let types = match filter.costs {
+            CostMode::EachFace => card.all_types(),
+            CostMode::Card => card.types.clone(),
+        };
+        if filter.matches_goal(&whole, &types, &card.colors()) { vec![whole] } else { Vec::new() }
     }
 
     /// Whether `word` is a main type (or [`filter::OTHER_TYPE`]) the
@@ -191,22 +197,15 @@ impl Comparison {
     ) -> Comparison {
         let pool = reference::cards(preset);
         let pool_size: f32 = pool.iter().map(|(_, w)| w).sum();
-        let words = &filter.types;
-        // A goal card passes the type filter when any face has the type,
-        // as a set card does; then it counts by face, as the set's do.
-        let goal = pool
-            .into_iter()
-            .filter(|(card, weight)| {
-                filter.matches_sample(&Sample { types: card.all_types(), ..Sample::of_reference(card, *weight) })
-            })
-            .flat_map(|(card, weight)| Sample::entries_of_reference(card, weight, words))
-            .collect();
+        // The goal's cards pass and count as the set's do.
+        let goal =
+            pool.into_iter().flat_map(|(card, weight)| Sample::entries_of_reference(card, weight, filter)).collect();
         Comparison {
             // Basic lands are left out, as the goals leave them out.
             ours: ours
                 .into_iter()
                 .filter(|(_, card)| !crate::stats::is_basic_land(card))
-                .flat_map(|(id, card)| Sample::entries_of_card(id, card, words))
+                .flat_map(|(id, card)| Sample::entries_of_card(id, card, filter))
                 .collect(),
             goal,
             size: pool_size.round() as u32,

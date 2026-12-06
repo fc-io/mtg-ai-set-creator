@@ -201,3 +201,43 @@ fn other_is_a_card_with_no_main_type_and_no_battle() {
         assert_eq!(filter.matches(&card, Facts::default()), other, "{line}");
     }
 }
+
+/// A card whose instant face is MV 2 but colourless and whose creature
+/// face is red: no one face is an instant, MV 2 and red.
+const SPLIT_FACES: &str = "name = \"Trinket\"\nlayout = \"adventure\"\nmana_cost = \"{3}{R}\"\n\
+    type_line = \"Creature — Giant\"\nrarity = \"common\"\npower = \"3\"\ntoughness = \"3\"\n\
+    [[faces]]\nname = \"Tinker\"\nmana_cost = \"{2}\"\ntype_line = \"Instant — Adventure\"\n";
+
+#[test]
+fn one_face_must_meet_type_colour_and_mana_value() {
+    let card = Card::from_toml(SPLIT_FACES).unwrap();
+    let pass = |filter: &CardFilter| filter.matches(&card, Facts::default());
+    let instant =
+        CardFilter { types: vec!["instant".into()], mana_min: Some(2), mana_max: Some(2), ..Default::default() };
+    assert!(pass(&instant));
+    assert_eq!(instant.passing_parts(&card), [Some(1)]);
+    // Red comes from the creature face, MV 2 from the instant one.
+    assert!(!pass(&CardFilter { colors: "R".into(), ..instant.clone() }));
+    // Colourless is the instant face's own colour.
+    assert!(pass(&CardFilter { colorless: true, ..instant.clone() }));
+    // Instant or creature, red, MV 2: still no one face is all three.
+    let either = CardFilter { types: vec!["creature".into(), "instant".into()], colors: "R".into(), ..instant.clone() };
+    assert!(!pass(&either));
+    assert!(pass(&CardFilter { mana_min: Some(4), mana_max: Some(4), ..either }));
+    // Card's mana cost only: no instant at all.
+    assert!(!pass(&CardFilter { costs: CostMode::Card, ..instant }));
+    // Type: All judges the whole card: red, MV 4, in both modes.
+    for costs in [CostMode::EachFace, CostMode::Card] {
+        let all = CardFilter { costs, colors: "R".into(), mana_min: Some(4), ..Default::default() };
+        assert_eq!(all.passing_parts(&card), [None]);
+        assert!(!pass(&CardFilter { mana_max: Some(2), ..all }));
+    }
+}
+
+#[test]
+fn the_costs_setting_round_trips_and_defaults_to_each_face() {
+    let filter: CardFilter = toml::from_str("costs = \"card\"").unwrap();
+    assert_eq!(filter.costs, CostMode::Card);
+    assert_eq!(toml::to_string(&filter).unwrap().trim(), "costs = \"card\"");
+    assert_eq!(toml::to_string(&CardFilter::default()).unwrap().trim(), "");
+}

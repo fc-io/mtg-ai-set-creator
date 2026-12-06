@@ -292,11 +292,11 @@ fn the_mana_cost_overviews_colour_mode_filters_both_sides(cx: &mut TestAppContex
     assert_eq!(ours_exactly, 1, "only the white-blue card");
     assert!(0 < goal_exactly && goal_exactly < goal, "{goal_exactly} of {goal}");
     let white_blue = view.read_with(cx, |view, _| {
+        // A split card's cost is its front half's: one of its colours.
         view.comparison().unwrap().goal.iter().all(|s| {
             let colors = card::mana::colors(&s.cost);
-            colors.len() == 2
-                && colors.contains(&card::mana::ManaColor::White)
-                && colors.contains(&card::mana::ManaColor::Blue)
+            !colors.is_empty()
+                && colors.iter().all(|c| matches!(c, card::mana::ManaColor::White | card::mana::ManaColor::Blue))
         })
     });
     assert!(white_blue, "the goal's cards are exactly white-blue too");

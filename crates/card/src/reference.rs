@@ -64,6 +64,16 @@ pub struct RefCard {
 }
 
 impl RefCard {
+    /// Its colours: its mana cost's, a split card's halves together (a
+    /// split card is the one whose mana value is more than its front's).
+    pub fn colors(&self) -> Vec<crate::mana::ManaColor> {
+        let mut costs = self.cost.clone();
+        if !self.faces.is_empty() && self.mana_value > crate::mana::mana_value(&self.cost) {
+            self.faces.iter().for_each(|face| costs.push_str(&face.cost));
+        }
+        crate::mana::colors(&costs)
+    }
+
     /// The types any face has, as the filter matches a card by any
     /// face's type line; in [`CardType::ALL`] order.
     pub fn all_types(&self) -> Vec<CardType> {
