@@ -265,6 +265,27 @@ pub fn share_copy(from: &Path, to: &Path, url: &str, identity: &Identity) -> any
     Ok(history)
 }
 
+/// Shares a duplicate made by File ▸ Duplicate Set… (`card::duplicate`,
+/// which leaves out the original's `.git` and `.mtg/`) with `url`, a new
+/// repository: a fresh history, shared as [`share`] does, the README's
+/// generated part naming the copy and its repository. The copy's
+/// history, open on its `.git`; nothing links it to the original's.
+pub fn share_duplicate(root: &Path, url: &str, identity: &Identity) -> anyhow::Result<Mutex<History>> {
+    if root.join(".git").exists() || root.join(history::APP_DIR).exists() {
+        bail!("{} isn't a fresh duplicate", root.display()); // slash-ok: a real path, shown as is
+    }
+    let history = Mutex::new(History::open(root).context("couldn't start the copy's history")?);
+    if let Some(old) = share(root, &history, url, identity)? {
+        // The history lives in .git now; this one was only just made.
+        std::fs::remove_dir_all(old).ok();
+    }
+    if crate::readme::refresh(root).context("couldn't update the README")? == crate::readme::Change::Updated {
+        let guard = history.lock().map_err(|_| anyhow::anyhow!("the history is poisoned"))?;
+        guard.commit("Update README")?;
+    }
+    Ok(history)
+}
+
 fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(to)?;
     for entry in std::fs::read_dir(from)? {

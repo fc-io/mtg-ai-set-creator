@@ -114,11 +114,7 @@ pub fn unmark(dir: &Path) -> std::io::Result<()> {
 
 /// `parent/name` if nothing is there, else `parent/name 2`, `name 3`, …
 pub fn free_folder(parent: &Path, name: &str) -> PathBuf {
-    let first = parent.join(name);
-    if !first.exists() {
-        return first;
-    }
-    (2..).map(|n| parent.join(format!("{name} {n}"))).find(|path| !path.exists()).expect("some number is free")
+    card::duplicate::free_folder(parent, name)
 }
 
 #[cfg(test)]

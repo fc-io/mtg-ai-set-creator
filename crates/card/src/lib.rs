@@ -27,6 +27,7 @@ pub mod compare;
 pub mod deleted;
 pub mod design;
 pub mod diff;
+pub mod duplicate;
 pub mod face_edit;
 pub mod faces;
 pub mod filter;

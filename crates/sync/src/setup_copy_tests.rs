@@ -145,3 +145,48 @@ fn turning_on_needs_the_main_branch() {
     assert!(err.contains("detached"), "{err}");
     assert!(!history::is_shared(&copy), "left unmarked");
 }
+
+/// File ▸ Duplicate Set… of a shared set, shared again: a new repository
+/// with its own history, and the original's remote as it was.
+#[test]
+fn a_shared_duplicate_gets_its_own_repository() {
+    let dir = tempfile::tempdir().unwrap();
+    let bare = |name: &str| {
+        let path = dir.path().join(name);
+        git(dir.path(), &["init", "-q", "--bare", "--initial-branch=main", path.to_str().unwrap()]);
+        path.to_string_lossy().into_owned()
+    };
+    let (first, second) = (bare("first.git"), bare("second.git"));
+    let identity = Identity { name: "Fredrik".into(), email: "f@example.com".into() };
+
+    let original = dir.path().join("Draft Night");
+    std::fs::create_dir_all(original.join("card")).unwrap();
+    std::fs::write(original.join("set.toml"), "# Our set\nname = \"Draft Night\"\ncode = \"DRN\"\n").unwrap();
+    std::fs::write(original.join("card/angel.toml"), "name = \"Serra Angel\"\n").unwrap();
+    let history = Mutex::new(History::open(&original).unwrap());
+    history.lock().unwrap().commit("The original's own edit").unwrap();
+    share(&original, &history, &first, &identity).unwrap();
+    assert!(matches!(engine::sync(&Repo::new(&original), &history, None), Outcome::Synced { pushed: true, .. }));
+    let before = git(dir.path(), &[&format!("--git-dir={first}"), "rev-parse", "main"]);
+
+    let copy = dir.path().join("Draft Night copy");
+    card::duplicate::copy_content(&original, &copy).unwrap();
+    card::duplicate::rename(&copy, "Draft Night copy", Some("DNC")).unwrap();
+    let copied = share_duplicate(&copy, &second, &identity).unwrap();
+    let repo = Repo::new(&copy);
+    assert_eq!(engine::sync(&repo, &copied, None), Outcome::Synced { pulled: vec![], pushed: true });
+
+    assert_eq!(repo.config("remote.origin.url").as_deref(), Some(second.as_str()));
+    assert_eq!(repo.config("mtg.sync").as_deref(), Some("true"));
+    assert!(!copy.join(".mtg/history.git").exists(), "the history lives in .git");
+    let log = git(&copy, &["log", "--format=%s"]);
+    assert!(!log.contains("The original's own edit"), "no link to the original's history: {log}");
+    let set = git(dir.path(), &[&format!("--git-dir={second}"), "show", "main:set.toml"]);
+    assert_eq!(set, "# Our set\nname = \"Draft Night copy\"\ncode = \"DNC\"\n");
+    let readme = std::fs::read_to_string(copy.join("README.md")).unwrap();
+    assert!(readme.contains("Draft Night copy") && !readme.contains(first.as_str()), "{readme}");
+
+    assert_eq!(Repo::new(&original).config("remote.origin.url").as_deref(), Some(first.as_str()));
+    assert_eq!(git(dir.path(), &[&format!("--git-dir={first}"), "rev-parse", "main"]), before);
+    assert!(std::fs::read_to_string(original.join("set.toml")).unwrap().contains("\"Draft Night\""));
+}
