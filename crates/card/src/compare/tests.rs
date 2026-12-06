@@ -378,3 +378,115 @@ fn type_summary_of_lands_and_unknown_types() {
     let (two, _) = summary(&["creature", "land"]);
     assert_eq!((two.heading.as_str(), two.count.ours), ("CREATURES OR LANDS", 5.));
 }
+
+const BONECRUSHER: &str = "name = \"Bonecrusher Giant\"\nlayout = \"adventure\"\nmana_cost = \"{2}{R}\"\n\
+    type_line = \"Creature — Giant\"\nrarity = \"rare\"\npower = \"4\"\ntoughness = \"3\"\n\
+    [[faces]]\nname = \"Stomp\"\nmana_cost = \"{1}{R}\"\ntype_line = \"Instant — Adventure\"\n";
+const FIRE_ICE: &str = "name = \"Fire\"\nlayout = \"split\"\nmana_cost = \"{1}{R}\"\ntype_line = \"Instant\"\n\
+    rarity = \"uncommon\"\n[[faces]]\nname = \"Ice\"\nmana_cost = \"{1}{U}\"\ntype_line = \"Instant\"\n";
+const MDFC: &str = "name = \"Spikefield Hazard\"\nlayout = \"modal_dfc\"\nmana_cost = \"{R}\"\ntype_line = \"Instant\"\n\
+    rarity = \"uncommon\"\n[[faces]]\nname = \"Spikefield Cave\"\ntype_line = \"Land\"\n";
+const DELVER: &str = "name = \"Delver of Secrets\"\nlayout = \"transform\"\nmana_cost = \"{U}\"\n\
+    type_line = \"Creature — Human Wizard\"\nrarity = \"common\"\npower = \"1\"\ntoughness = \"1\"\n\
+    [[faces]]\nname = \"Insectile Aberration\"\ntype_line = \"Creature — Human Insect\"\npower = \"3\"\ntoughness = \"2\"\n";
+
+/// The set's entries for `text` with the type words `types`.
+fn entries(text: &str, types: &[&str]) -> Vec<Sample> {
+    let card = Card::from_toml(text).unwrap();
+    let filter = CardFilter { types: types.iter().map(|t| t.to_string()).collect(), ..Default::default() };
+    assert!(filter.matches(&card, Default::default()), "{types:?}");
+    compare(&[card], &filter, "zendikar").ours
+}
+
+#[test]
+fn an_adventure_counts_its_adventure_under_instant() {
+    let instant = entries(BONECRUSHER, &["instant"]);
+    assert_eq!(instant.len(), 1);
+    assert_eq!((instant[0].cost.as_str(), instant[0].mana_value), ("{1}{R}", 2));
+    assert_eq!((instant[0].types.as_slice(), instant[0].power), (&[crate::stats::CardType::Instant][..], None));
+    let creature = entries(BONECRUSHER, &["creature"]);
+    assert_eq!((creature.len(), creature[0].cost.as_str(), creature[0].mana_value), (1, "{2}{R}", 3));
+    assert_eq!(creature[0].power, Some(Stat::Fixed(4)));
+    // Type: All: the card once, its mana value the creature's.
+    let all = entries(BONECRUSHER, &[]);
+    assert_eq!((all.len(), all[0].cost.as_str(), all[0].mana_value), (1, "{2}{R}", 3));
+    // Both: each face once, so the Mana cost overview has 2 + 3.
+    let both = entries(BONECRUSHER, &["creature", "instant"]);
+    assert_eq!(both.iter().map(|s| s.mana_value).collect::<Vec<_>>(), [3, 2]);
+    // "Adventure" is Stomp's subtype; a layout word that no type line
+    // has picks no face: the whole card.
+    assert_eq!(entries(BONECRUSHER, &["adventure"])[0].cost, "{1}{R}");
+    let split = entries(FIRE_ICE, &["split"]);
+    assert_eq!((split.len(), split[0].mana_value), (1, 4));
+    // The type summary follows it.
+    let card = Card::from_toml(BONECRUSHER).unwrap();
+    let filter = CardFilter { types: vec!["instant".into()], ..Default::default() };
+    let shown = compare(std::slice::from_ref(&card), &filter, "zendikar");
+    let untyped = compare(&[card], &CardFilter::default(), "zendikar");
+    let s = super::types::TypeSummary::of(&shown, &untyped, &filter.types);
+    assert_eq!((s.count.ours, s.average_mana_value.ours, s.pips_per_card.ours), (1., 2., 1.));
+    assert_eq!(ManaCostStats::of(&shown).shapes_of(crate::stats::ColorGroup::Red).next().unwrap().shape, "1R");
+}
+
+#[test]
+fn a_split_card_counts_each_half() {
+    use crate::stats::ColorGroup;
+    let halves = entries(FIRE_ICE, &["instant"]);
+    let costs: Vec<(&str, u32, ColorGroup)> = halves.iter().map(|s| (s.cost.as_str(), s.mana_value, s.group)).collect();
+    assert_eq!(costs, [("{1}{R}", 2, ColorGroup::Red), ("{1}{U}", 2, ColorGroup::Blue)]);
+    // Listed once, though both halves match.
+    let cmp = compare(
+        &[Card::from_toml(FIRE_ICE).unwrap()],
+        &CardFilter { types: vec!["instant".into()], ..Default::default() },
+        "zendikar",
+    );
+    assert_eq!(Selection::Pips(1).ours(&cmp), [0]);
+    // Type: All: one multicoloured entry at the halves' mana value.
+    let all = entries(FIRE_ICE, &[]);
+    assert_eq!((all.len(), all[0].mana_value, all[0].group), (1, 4, ColorGroup::Multicolor));
+}
+
+#[test]
+fn a_double_faced_card_counts_its_faces() {
+    use crate::stats::CardType;
+    // A modal DFC: the instant under Instant, the costless land under Land.
+    let instant = entries(MDFC, &["instant"]);
+    assert_eq!((instant.len(), instant[0].cost.as_str()), (1, "{R}"));
+    let land = entries(MDFC, &["land"]);
+    assert_eq!((land.len(), land[0].types.as_slice(), land[0].is_land()), (1, &[CardType::Land][..], true));
+    assert_eq!(
+        ManaCostStats::of(&compare(
+            &[Card::from_toml(MDFC).unwrap()],
+            &CardFilter { types: vec!["land".into()], ..Default::default() },
+            "zendikar"
+        ))
+        .cards
+        .ours,
+        0.
+    );
+    // A transform card's back isn't counted: Delver is its front.
+    let delver = entries(DELVER, &["creature"]);
+    assert_eq!((delver.len(), delver[0].cost.as_str(), delver[0].power), (1, "{U}", Some(Stat::Fixed(1))));
+}
+
+#[test]
+fn the_goal_counts_its_face_rows() {
+    use crate::stats::CardType;
+    let text = "h\nr,R,C,3,{2}{R},4,3\n+,R,I,2,{1}{R},,\nu,M,I,4,{1}{R},,\n+,U,I,2,{1}{U},,\nc,G,C,1,{G},1,1\n";
+    let cards = crate::reference::parse(text).unwrap();
+    let words = |w: &[&str]| w.iter().map(|t| t.to_string()).collect::<Vec<_>>();
+    let instant = Sample::entries_of_reference(&cards[0], 1., &words(&["instant"]));
+    assert_eq!((instant.len(), instant[0].cost.as_str(), instant[0].mana_value), (1, "{1}{R}", 2));
+    let creature = Sample::entries_of_reference(&cards[0], 1., &words(&["creature"]));
+    assert_eq!(
+        (creature[0].cost.as_str(), creature[0].mana_value, creature[0].power),
+        ("{2}{R}", 3, Some(Stat::Fixed(4)))
+    );
+    let all = Sample::entries_of_reference(&cards[0], 1., &[]);
+    assert_eq!((all.len(), all[0].mana_value, all[0].types.as_slice()), (1, 3, &[CardType::Creature][..]));
+    // A split card: each half at its own mana value.
+    let halves = Sample::entries_of_reference(&cards[1], 0.5, &words(&["instant"]));
+    assert_eq!(halves.iter().map(|s| (s.mana_value, s.weight)).collect::<Vec<_>>(), [(2, 0.5), (2, 0.5)]);
+    // A word that isn't a main type counts the whole card.
+    assert_eq!(Sample::entries_of_reference(&cards[0], 1., &words(&["token"])).len(), 1);
+}

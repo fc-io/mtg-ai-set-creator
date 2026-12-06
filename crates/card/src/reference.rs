@@ -2,7 +2,12 @@
 //! ([`crate::compare`]): each real preset's `<key>.cards.csv`, written by
 //! `script/presets-from-scryfall.py` beside its `.toml`, one row per card
 //! counted in its `size` (numbers only: rarity, colour group, types, mana
-//! value, front mana cost, power and toughness).
+//! value, front mana cost, power and toughness). A split, adventure or
+//! modal double-faced card's other faces follow its row as face rows,
+//! `+` for the rarity, each with its own colour group, types, mana value,
+//! cost and power and toughness, for the overviews' type filter
+//! ([`crate::compare`]); a file without them (older ones) reads as
+//! before, every card its front.
 //!
 //! The hand-written default preset has no cards of its own: it is the
 //! "typical set", every real preset's cards together, each preset
@@ -53,6 +58,24 @@ pub struct RefCard {
     /// For a creature.
     pub power: Option<Stat>,
     pub toughness: Option<Stat>,
+    /// The faces after the front that are cast or played from the hand
+    /// (its face rows), each with the card's rarity and no faces.
+    pub faces: Vec<RefCard>,
+}
+
+impl RefCard {
+    /// The types any face has, as the filter matches a card by any
+    /// face's type line; in [`CardType::ALL`] order.
+    pub fn all_types(&self) -> Vec<CardType> {
+        let mut kinds: Vec<CardType> = CardType::ALL
+            .into_iter()
+            .filter(|kind| *kind != CardType::Other && self.faces.iter().chain([self]).any(|f| f.types.contains(kind)))
+            .collect();
+        if kinds.is_empty() {
+            kinds.push(CardType::Other);
+        }
+        kinds
+    }
 }
 
 /// The type letters of the CSV, in [`CardType::ALL`] order.
@@ -77,16 +100,30 @@ const FILES: [(&str, &str); 7] = [
     ("bloomburrow", include_str!("../presets/blb.cards.csv")),
 ];
 
-/// The rows of a `.cards.csv`, its comments and heading skipped.
+/// The rows of a `.cards.csv`, its comments and heading skipped; a face
+/// row (`+`) goes to the card above it.
 pub fn parse(text: &str) -> Result<Vec<RefCard>, String> {
     let rows = text.lines().filter(|line| !line.starts_with('#') && !line.trim().is_empty()).skip(1);
-    rows.map(|line| parse_row(line).ok_or_else(|| format!("bad row: {line}"))).collect()
+    let mut cards: Vec<RefCard> = Vec::new();
+    for line in rows {
+        let bad = || format!("bad row: {line}");
+        if line.starts_with("+,") {
+            let card = cards.last_mut().ok_or_else(bad)?;
+            let face = parse_row(line, Some(card.rarity)).ok_or_else(bad)?;
+            card.faces.push(face);
+        } else {
+            cards.push(parse_row(line, None).ok_or_else(bad)?);
+        }
+    }
+    Ok(cards)
 }
 
-fn parse_row(line: &str) -> Option<RefCard> {
+/// A card's row, or with `face_of` (the card's rarity) a face row.
+fn parse_row(line: &str, face_of: Option<Rarity>) -> Option<RefCard> {
     let fields: Vec<&str> = line.split(',').collect();
     let [rarity, group, types, mana_value, cost, power, toughness] = fields.as_slice() else { return None };
     let rarity = match *rarity {
+        "+" => face_of?,
         "c" => Rarity::Common,
         "u" => Rarity::Uncommon,
         "r" => Rarity::Rare,
@@ -108,6 +145,7 @@ fn parse_row(line: &str) -> Option<RefCard> {
         cost: cost.to_string(),
         power: Stat::parse(power),
         toughness: Stat::parse(toughness),
+        faces: Vec::new(),
     })
 }
 
@@ -190,6 +228,24 @@ mod tests {
         assert!(parse("h\nq,W,C,2,,,\n").is_err());
         assert_eq!(Stat::parse("1+*"), Some(Stat::Variable));
         assert_eq!(Stat::parse(""), None);
+    }
+
+    #[test]
+    fn parses_face_rows() {
+        let text = "h\nr,R,C,3,{2}{R},4,3\n+,R,I,2,{1}{R},,\nu,M,I,4,{1}{R},,\n+,U,I,2,{1}{U},,\nc,G,C,1,{G},1,1\n";
+        let cards = parse(text).unwrap();
+        assert_eq!(cards.len(), 3);
+        // An adventure card: the creature, then Stomp.
+        let stomp = &cards[0].faces[0];
+        assert_eq!(
+            (stomp.rarity, stomp.types.as_slice(), stomp.mana_value),
+            (Rarity::Rare, &[CardType::Instant][..], 2)
+        );
+        assert_eq!((stomp.cost.as_str(), stomp.power), ("{1}{R}", None));
+        assert_eq!(cards[0].all_types(), [CardType::Creature, CardType::Instant]);
+        assert_eq!((cards[1].faces[0].group, cards[2].faces.len()), (ColorGroup::Blue, 0));
+        // A face row needs a card above it.
+        assert!(parse("h\n+,R,I,2,{1}{R},,\n").is_err());
     }
 
     #[test]

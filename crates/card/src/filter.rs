@@ -181,6 +181,18 @@ fn has_type(card: &Card, word: &str) -> bool {
         || card.card_layout().name() == word
 }
 
+/// Whether `word` is a type word of one face (a card from
+/// [`Card::face`]): its own type line, the layout left out, so an
+/// adventure card's Stomp is an instant and not a creature;
+/// [`OTHER_TYPE`] for a face with no main type that isn't a battle.
+pub(crate) fn face_has_type(face: &Card, word: &str) -> bool {
+    if word == OTHER_TYPE {
+        return stats::CardType::all_of(face) == [stats::CardType::Other] && !face_has_type(face, "battle");
+    }
+    let line = face.type_line.as_deref().unwrap_or("").to_lowercase();
+    line.split(|c: char| !c.is_alphanumeric()).any(|part| part == word)
+}
+
 /// The type words to offer for these cards: [`MAIN_TYPES`], then the
 /// others some card has.
 pub fn type_words<'a>(cards: impl IntoIterator<Item = &'a Card>) -> Vec<&'static str> {
