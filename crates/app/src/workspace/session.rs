@@ -38,7 +38,7 @@ pub(super) struct Session {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expanded: Option<Vec<String>>,
     /// The card filter ([`crate::filters`]).
-    #[serde(default, skip_serializing_if = "CardFilter::is_empty")]
+    #[serde(default, skip_serializing_if = "is_default")]
     pub filter: CardFilter,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub panes: Vec<PaneSession>,
@@ -389,6 +389,19 @@ mod tests {
         session.save(dir.path());
         assert!(dir.path().join(".mtg/session.toml").is_file());
         assert_eq!(Session::load(dir.path()), session);
+    }
+
+    #[test]
+    fn keeps_a_filter_setting_that_filters_nothing_alone() {
+        // Card's mana cost only lets every card through by itself, but is
+        // kept as the other filter settings are.
+        let dir = tempfile::tempdir().unwrap();
+        let filter = CardFilter { costs: card::filter::CostMode::Card, ..Default::default() };
+        assert!(filter.is_empty());
+        super::save_card_filter(dir.path(), &filter);
+        assert_eq!(super::load_card_filter(dir.path()), filter);
+        super::save_card_filter(dir.path(), &CardFilter::default());
+        assert!(!std::fs::read_to_string(dir.path().join(".mtg/session.toml")).unwrap().contains("[filter]"));
     }
 
     #[test]
