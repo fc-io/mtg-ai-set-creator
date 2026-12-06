@@ -379,7 +379,11 @@ config or a command line. Your own `git` uses your own credentials
 `sync::engine::sync` (`crates/sync`):
 
 1. Commit what changed ("Edit card/x.toml").
-2. `git fetch origin main`.
+2. `git fetch origin main`. A repository just made (shared, duplicated)
+   has no `main` yet, and fetching one it hasn't can hang git for good
+   against GitHub, so until a fetch or push has left `origin/main` here
+   the sync asks first (`git ls-remote origin refs/heads/main`) and
+   skips the fetch when there is none.
 3. Bring their commits in **by a merge, never a rebase** (nothing already
    shared is rewritten, and a conflict is settled once):
    - only they changed things: a fast-forward;

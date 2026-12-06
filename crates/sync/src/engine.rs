@@ -156,13 +156,33 @@ pub fn status(repo: &Repo) -> Status {
 
 /// Fetches `main`; `Ok(false)` when the repository has no `main` yet
 /// (just created).
+///
+/// Until a fetch or push has left `origin/main` here (a set just shared,
+/// duplicated or turned on), it first asks whether the repository has a
+/// `main` at all ([`remote_has_branch`]) instead of fetching one that
+/// isn't there: against an empty GitHub repository that fetch fails as
+/// it should, but can then wait forever for its `git-remote-https`
+/// helper, which waits for it in turn (seen with Apple Git 2.54). Once
+/// `origin/main` is known, syncs fetch straight away.
 fn fetch(repo: &Repo, auth: Option<&Auth>) -> anyhow::Result<bool> {
+    if repo.rev(REMOTE_REF).is_none() && !remote_has_branch(repo, auth)? {
+        return Ok(false);
+    }
     let refspec = format!("+refs/heads/{BRANCH}:{REMOTE_REF}");
     match repo.git_auth(auth, &["fetch", "--quiet", "--no-tags", "origin", &refspec]) {
         Ok(_) => Ok(true),
+        // Gone since it was asked about, or since the last fetch.
         Err(err) if err.to_string().contains("couldn't find remote ref") => Ok(false),
         Err(err) => Err(err),
     }
+}
+
+/// Whether `origin` has `main`, from its list of refs (`git ls-remote`),
+/// without fetching.
+fn remote_has_branch(repo: &Repo, auth: Option<&Auth>) -> anyhow::Result<bool> {
+    let branch = format!("refs/heads/{BRANCH}");
+    let refs = repo.git_auth(auth, &["ls-remote", "origin", &branch])?;
+    Ok(refs.lines().any(|line| line.split('\t').nth(1) == Some(branch.as_str())))
 }
 
 /// Syncs once: commit, fetch, bring their commits in, push (again, if

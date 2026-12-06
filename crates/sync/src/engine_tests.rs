@@ -45,8 +45,9 @@ fn on_remote(person: &Person, file: &str) -> String {
     person.repo.git(&[&format!("--git-dir={remote}"), "show", &format!("main:{file}")]).unwrap_or_default()
 }
 
-/// Fredrik's set, shared to a bare repository, and Anna's clone of it.
-fn two_people(dir: &Path) -> (Person, Person) {
+/// An empty bare repository standing in for one just made on GitHub; its
+/// address.
+fn empty_remote(dir: &Path) -> String {
     let remote = dir.join("remote.git");
     git::output(
         {
@@ -57,7 +58,12 @@ fn two_people(dir: &Path) -> (Person, Person) {
         "init",
     )
     .unwrap();
-    let url = remote.to_string_lossy().into_owned();
+    remote.to_string_lossy().into_owned()
+}
+
+/// Fredrik's set, shared to a bare repository, and Anna's clone of it.
+fn two_people(dir: &Path) -> (Person, Person) {
+    let url = empty_remote(dir);
 
     let root = dir.join("fredrik");
     std::fs::create_dir_all(root.join("card")).unwrap();
@@ -344,6 +350,80 @@ fn an_unreachable_remote_is_offline_or_failed_not_a_panic() {
     assert!(matches!(fredrik.sync(), Outcome::Failed(_) | Outcome::Offline(_)));
     // The README's block follows the new remote, so it changed too.
     assert_eq!(status(&fredrik.repo).outgoing, 2, "the edits are committed locally and wait");
+}
+
+/// Fredrik's set, shared to an empty repository and not synced yet.
+fn shared_to_an_empty_remote(dir: &Path) -> Person {
+    let url = empty_remote(dir);
+    let root = dir.join("fredrik");
+    std::fs::create_dir_all(root.join("card")).unwrap();
+    std::fs::write(root.join("set.toml"), "name = \"Test Set\"\ncode = \"TST\"\n").unwrap();
+    std::fs::write(root.join("card/serra_angel.toml"), ANGEL).unwrap();
+    let history = Mutex::new(History::open(&root).unwrap());
+    let id = Identity { name: "Fredrik".into(), email: "f@example.com".into() };
+    setup::share(&root, &history, &url, &id).unwrap();
+    Person { repo: Repo::new(&root), root, history }
+}
+
+#[test]
+fn the_first_sync_to_an_empty_repository_pushes_main() {
+    let dir = tempfile::tempdir().unwrap();
+    let fredrik = shared_to_an_empty_remote(dir.path());
+    assert!(!remote_has_branch(&fredrik.repo, None).unwrap(), "nothing there yet");
+    assert_eq!(fredrik.repo.rev(REMOTE_REF), None);
+
+    // No fetch, which can hang against an empty GitHub repository: with
+    // a value `git fetch` refuses (and `ls-remote` doesn't read), any
+    // fetch would fail the sync.
+    fredrik.repo.set_config("fetch.output", "not-a-fetch").unwrap();
+    assert_eq!(fredrik.sync(), Outcome::Synced { pulled: vec![], pushed: true });
+    assert!(on_remote(&fredrik, "set.toml").contains("Test Set"));
+    assert_eq!(on_remote(&fredrik, "card/serra_angel.toml"), ANGEL);
+    assert!(remote_has_branch(&fredrik.repo, None).unwrap());
+    assert_eq!(fredrik.repo.rev(REMOTE_REF), fredrik.repo.rev("HEAD"));
+
+    // From now on it fetches.
+    assert!(matches!(fredrik.sync(), Outcome::Failed(message) if message.contains("fetch.output")));
+    fredrik.repo.git(&["config", "--unset", "fetch.output"]).unwrap();
+    assert_eq!(fredrik.sync(), Outcome::Synced { pulled: vec![], pushed: false });
+}
+
+/// Counts how often git asks `person`'s remote for its refs: a fetch and
+/// an `ls-remote` each run its `upload-pack` once.
+#[cfg(unix)]
+fn count_asks(person: &Person, dir: &Path) -> impl Fn() -> usize {
+    use std::os::unix::fs::PermissionsExt as _;
+    let log = dir.join("upload-pack.log");
+    let script = dir.join("count-upload-pack");
+    let text = format!("#!/bin/sh\necho asked >> '{}'\nexec git upload-pack \"$@\"\n", log.to_string_lossy());
+    std::fs::write(&script, text).unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    person.repo.set_config("remote.origin.uploadpack", &script.to_string_lossy()).unwrap();
+    move || std::fs::read_to_string(&log).map_or(0, |text| text.lines().count())
+}
+
+#[cfg(unix)]
+#[test]
+fn only_asks_whether_there_is_a_main_until_one_was_fetched_or_pushed() {
+    let dir = tempfile::tempdir().unwrap();
+    let fredrik = shared_to_an_empty_remote(dir.path());
+    let asks = count_asks(&fredrik, dir.path());
+
+    // Empty: asked (`ls-remote`), not fetched (as the test above shows).
+    assert_eq!(fredrik.sync(), Outcome::Synced { pulled: vec![], pushed: true });
+    assert_eq!(asks(), 1, "ls-remote only");
+
+    // `origin/main` known: a fetch, no question first.
+    fredrik.write("card/a.toml", "name = \"A\"\n");
+    assert_eq!(fredrik.sync(), Outcome::Synced { pulled: vec![], pushed: true });
+    assert_eq!(asks(), 2, "one fetch");
+
+    // Not known here but there (a set turned on, a ref deleted): asked,
+    // then fetched.
+    fredrik.repo.git(&["update-ref", "-d", REMOTE_REF]).unwrap();
+    assert_eq!(fredrik.sync(), Outcome::Synced { pulled: vec![], pushed: false });
+    assert_eq!(asks(), 4, "ls-remote and fetch");
+    assert_eq!(fredrik.repo.rev(REMOTE_REF), fredrik.repo.rev("HEAD"));
 }
 
 #[test]
