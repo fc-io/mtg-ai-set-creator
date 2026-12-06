@@ -3,42 +3,50 @@
 //! pages linked to the open card or the open lore page), the
 //! `create_lore` / `update_lore` actions ([`parse_action`], paths checked
 //! with [`card::lore::checked_path`] so an answer writes only Markdown
-//! inside `lore/`), and the lore quick actions' prompts.
+//! inside `lore/`, and no rewrite of a page the request carried only part
+//! of), and the lore quick actions' prompts.
 
 use std::fmt::Write as _;
+use std::path::Path;
 
 use anyhow::{anyhow, bail};
 use card::lore;
 use serde_json::Value;
 
-use super::{AgentAction, AgentContext};
+use super::{AgentAction, AgentContext, refs};
 
 /// How many lore pages one batch writes ([`super::actions::batch`]).
 pub const BATCH_LORE: usize = 12;
-/// The most characters of one page an answer may write.
-const MAX_PAGE_CHARS: usize = 40_000;
+/// The most characters of one page an answer may write: as many as a
+/// request carries of one file ([`refs::MAX_FILE_CHARS`]), so the agent
+/// can read back whole every page it writes.
+const MAX_PAGE_CHARS: usize = refs::MAX_FILE_CHARS;
 
-/// The prompt's lore: the digest of the pages, and the pages linked to
-/// the open card or the open lore page in full; empty when there is none.
-pub fn prompt_section(context: &AgentContext) -> String {
-    let pages = lore::pages(&context.root);
-    let mut full: Vec<String> = Vec::new();
-    if let Some((path, _)) = &context.open_lore
-        && let Some(id) = lore::page_id(&context.root, path)
-    {
-        full.push(id);
-    }
-    if let Some((_, card)) = context.active_card() {
-        full.extend(lore::linked(&card, &pages).into_iter().map(|page| page.id.clone()));
-    }
+/// The pages the prompt shows: every page (the open one as the editor has
+/// it), the open page's id and the ids of the pages linked to the open
+/// card.
+fn shown_pages(context: &AgentContext) -> (Vec<lore::Page>, Option<String>, Vec<String>) {
+    let mut pages = lore::pages(&context.root);
+    let open = context.open_lore.as_ref().and_then(|(path, _)| lore::page_id(&context.root, path));
+    let linked: Vec<String> = match context.active_card() {
+        Some((_, card)) => lore::linked(&card, &pages).into_iter().map(|page| page.id.clone()).collect(),
+        None => Vec::new(),
+    };
     // The open page as the editor has it, not as last written.
-    let mut pages = pages;
     if let Some((path, text)) = &context.open_lore
         && let Some(page) = pages.iter_mut().find(|page| &page.path == path)
     {
         *page = lore::Page::new(page.path.clone(), page.id.clone(), text.clone());
     }
-    let digest = lore::digest(&pages, &full);
+    (pages, open, linked)
+}
+
+/// The prompt's lore: the digest of the pages, and the open lore page and
+/// the pages linked to the open card in full ([`lore::in_full`]); empty
+/// when there is none.
+pub fn prompt_section(context: &AgentContext) -> String {
+    let (pages, open, linked) = shown_pages(context);
+    let digest = lore::digest(&pages, open.as_deref(), &linked);
     let mut out = String::new();
     match (digest.is_empty(), &context.open_lore) {
         (true, None) => {
@@ -56,19 +64,69 @@ pub fn prompt_section(context: &AgentContext) -> String {
     if let Some((path, text)) = &context.open_lore
         && digest.is_empty()
     {
-        let rel = path.strip_prefix(&context.root).unwrap_or(path);
-        let _ = writeln!(out, "\n## {} (in full)\n{}", rel.display(), text.trim());
+        let whole = text.trim();
+        let len = whole.chars().count();
+        let shown: String = whole.chars().take(lore::OPEN_PAGE_CHARS).collect();
+        let _ = writeln!(out, "\n## {} (in full)\n{shown}", card::paths::rel(&context.root, path));
+        if len > lore::OPEN_PAGE_CHARS {
+            let _ = writeln!(out, "{}", lore::cut_note(lore::OPEN_PAGE_CHARS, len));
+        }
     }
     if let Some((path, _)) = &context.open_lore {
-        let rel = path.strip_prefix(&context.root).unwrap_or(path);
-        let _ = writeln!(out, "\n# The open lore page: {}\n\"This page\" means it.", rel.display());
+        let _ =
+            writeln!(out, "\n# The open lore page: {}\n\"This page\" means it.", card::paths::rel(&context.root, path));
     }
     out
 }
 
+/// How much of the lore page at `path` (its text now `current`) the
+/// request carried when that was only a part, so rewriting it would lose
+/// the rest: cut as a file referenced with `@` (or left out of the
+/// references) or as a page in full ([`lore::in_full`]) and whole
+/// nowhere, or, not carried at all, longer than any request carries whole
+/// ([`refs::MAX_FILE_CHARS`]; then 0). `None` when it carried the page
+/// whole, or not at all and the page is short enough that it could have.
+fn carried_part(context: &AgentContext, path: &Path, current: &str) -> Option<usize> {
+    let len = current.trim().chars().count();
+    let rel = card::paths::rel(&context.root, path);
+    // Each place the request has the page: `None` whole, `Some(n)` its
+    // first n characters.
+    let mut parts: Vec<Option<usize>> = context
+        .references
+        .iter()
+        .filter(|attachment| attachment.rel == rel)
+        .filter_map(|attachment| match &attachment.body {
+            refs::Body::Text { text, cut_from } => Some(cut_from.map(|_| text.chars().count())),
+            refs::Body::Skipped => Some(Some(0)),
+            _ => None,
+        })
+        .collect();
+    let (pages, open, linked) = shown_pages(context);
+    let shown = lore::in_full(&pages, open.as_deref(), &linked);
+    parts.extend(
+        shown
+            .iter()
+            .filter(|shown| shown.page.path == path)
+            .map(|shown| shown.cut_from.map(|_| shown.text.chars().count())),
+    );
+    // An open page that isn't on disk yet goes in full on its own.
+    if let Some((open, _)) = &context.open_lore
+        && open == path
+        && !shown.iter().any(|shown| shown.page.path == path)
+    {
+        parts.push((len > lore::OPEN_PAGE_CHARS).then_some(lore::OPEN_PAGE_CHARS));
+    }
+    match (parts.contains(&None), parts.iter().flatten().max()) {
+        (true, _) => None,
+        (false, Some(&seen)) => Some(seen),
+        (false, None) => (len > refs::MAX_FILE_CHARS).then_some(0),
+    }
+}
+
 /// A `create_lore` or `update_lore` action, checked: the path is a
-/// Markdown file inside `lore/`, create_lore's doesn't exist yet and the
-/// text isn't empty. `None` when the page already holds the text.
+/// Markdown file inside `lore/`, create_lore's doesn't exist yet, the
+/// text isn't empty, and update_lore's page was in the request whole
+/// ([`carried_part`]). `None` when the page already holds the text.
 pub fn parse_action(context: &AgentContext, kind: &str, action: &Value) -> anyhow::Result<Option<AgentAction>> {
     let path = action.get("path").or_else(|| action.get("filename")).and_then(Value::as_str).unwrap_or_default();
     let path = lore::checked_path(&context.root, path)?;
@@ -94,6 +152,19 @@ pub fn parse_action(context: &AgentContext, kind: &str, action: &Value) -> anyho
     }
     if current.as_deref().is_some_and(|current| current.trim_end() == text.trim_end()) {
         return Ok(None);
+    }
+    if let Some(current) = &current
+        && let Some(seen) = carried_part(context, &path, current)
+    {
+        let len = current.trim().chars().count();
+        let saw = match seen {
+            0 => "none".to_string(),
+            seen => format!("only the first {seen}"),
+        };
+        bail!(
+            "{kind} {rel}: the agent saw {saw} of the page's {len} characters, so rewriting it would lose the rest; \
+             split the page into smaller ones, or edit it by hand"
+        );
     }
     Ok(Some(AgentAction::WriteLore { path, text }))
 }
@@ -304,6 +375,52 @@ mod tests {
         let accepted = crate::agent::review::decide(&mut items, root, |ix| ix == 1, true);
         let path = root.join("lore/characters/keiga.md");
         assert_eq!(accepted, [AgentAction::WriteLore { path, text: keiga }]);
+    }
+
+    #[test]
+    fn update_lore_refuses_a_page_the_request_carried_only_part_of() {
+        let (dir, mut context) = project();
+        let root = dir.path();
+        let update = |path: &str| {
+            format!(
+                r##"```actions
+{{"actions": [{{"type": "update_lore", "path": "{path}", "markdown": "# New\n\nShort."}}]}}
+```"##
+            )
+        };
+        // Referenced with @ but cut: refused, saying what the agent saw.
+        std::fs::write(root.join("lore/long.md"), format!("# Long\n\n{}", "z".repeat(refs::MAX_FILE_CHARS))).unwrap();
+        context.references = refs::attach(root, &["lore/long.md".to_string()]);
+        let reply = parse_reply(&context, &update("long.md"));
+        assert!(lore_writes(&reply).is_empty());
+        let saw =
+            format!("update_lore lore/long.md: the agent saw only the first {} of the page's", refs::MAX_FILE_CHARS);
+        assert!(reply.errors[0].starts_with(&saw), "{:?}", reply.errors);
+        // Not referenced, and longer than any request carries: refused too.
+        context.references.clear();
+        let reply = parse_reply(&context, &update("long.md"));
+        assert!(reply.errors[0].contains("the agent saw none of the page's"), "{:?}", reply.errors);
+
+        // A linked page the digest cut: refused; referenced whole too: written.
+        let keiga = format!("# Keiga\n\n{}", "k".repeat(lore::PAGE_CHARS));
+        std::fs::write(root.join("lore/characters/keiga.md"), keiga).unwrap();
+        context.active = Some((root.join("card/x.toml"), "name = \"Keiga\"\nlore = [\"characters/keiga\"]\n".into()));
+        let reply = parse_reply(&context, &update("characters/keiga.md"));
+        assert!(reply.errors[0].contains(&format!("only the first {} ", lore::PAGE_CHARS)), "{:?}", reply.errors);
+        context.references = refs::attach(root, &["lore/characters/keiga.md".to_string()]);
+        let reply = parse_reply(&context, &update("characters/keiga.md"));
+        assert_eq!(lore_writes(&reply).len(), 1, "{:?}", reply.errors);
+
+        // A short page the request didn't carry is written as before.
+        context.references.clear();
+        context.active = None;
+        assert_eq!(lore_writes(&parse_reply(&context, &update("world.md"))).len(), 1);
+        // The open page goes whole, far past the linked pages' cap.
+        let open = format!("# The Archive\n\n{}", "a".repeat(4 * lore::PAGE_CHARS));
+        context.open_lore = Some((root.join("lore/world.md"), open.clone()));
+        let section = prompt_section(&context);
+        assert!(section.contains(open.trim()) && !section.contains("(Cut:"));
+        assert_eq!(lore_writes(&parse_reply(&context, &update("world.md"))).len(), 1);
     }
 
     #[test]

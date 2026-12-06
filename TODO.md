@@ -306,6 +306,12 @@ note what's left of it.
 - `@` references in the agent's composer: built (`docs/agent.md`,
   "Referencing files"): a fuzzy picker over the set's files, tokens as
   pills, the files' contents sent ahead of the open card. Fredrik to try.
+  A file now goes whole up to 100,000 characters (150,000 for all), so
+  "make the 200 creatures in @lore/world.md" sees all 200; a longer one is
+  cut with a note telling the agent to work from what it has, and its
+  `update_lore` is refused. Left: a lore page the request didn't carry at
+  all can still be rewritten from its digest line (Draft Lore relies on
+  it; the review list shows what goes).
 
 - Switching models: built (`docs/agent.md`, "Switching models"). The
   agent header's "Codex · gpt-6.2-sol ▾" lists each installed CLI's

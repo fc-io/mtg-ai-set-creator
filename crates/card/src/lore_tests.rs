@@ -142,7 +142,7 @@ fn caps_the_digest() {
             )
         })
         .collect();
-    let digest = digest(&pages, &["characters/c007".to_string()]);
+    let digest = digest(&pages, None, &["characters/c007".to_string()]);
     let (list, full) = digest.split_once("\n## lore/").unwrap();
     assert!(list.len() <= DIGEST_CHARS + 40, "{}", list.len());
     assert!(list.contains("- characters/c000: Character 0 — A long first line"));
@@ -150,11 +150,43 @@ fn caps_the_digest() {
     assert!(full.starts_with("characters/c007.md (in full)\n# Character 7"));
     // Only the README: nothing.
     let readme = Page::new(PathBuf::from("/set/lore/README.md"), "README".into(), README.into());
-    assert_eq!(super::digest(&[readme], &[]), "");
-    // Pages in full are capped too.
+    assert_eq!(super::digest(&[readme], None, &[]), "");
+    // Linked pages in full are capped too, with a note.
     let big = Page::new(PathBuf::from("/set/lore/world.md"), "world".into(), "x".repeat(50_000));
-    let digest = super::digest(&[big], &["world".into()]);
+    let digest = super::digest(std::slice::from_ref(&big), None, &["world".into()]);
     assert!(digest.len() < FULL_CHARS, "{}", digest.len());
+    assert!(digest.contains("(Cut: only the first 6000 of its 50000 characters are here"), "{digest}");
+}
+
+#[test]
+fn the_open_page_goes_whole_and_linked_pages_share_a_budget() {
+    let page = |id: &str, len: usize| {
+        Page::new(PathBuf::from(format!("/set/lore/{id}.md")), id.into(), format!("# {id}\n{}", "y".repeat(len)))
+    };
+    // A long world page, open: whole up to OPEN_PAGE_CHARS (82,000
+    // characters, as a 200-entry list of a real set), and not again as a
+    // linked page.
+    let pages = vec![page("world", 82_000), page("a", 5_000), page("b", 5_000), page("c", 5_000)];
+    let linked: Vec<String> = ["world", "a", "b", "c"].map(String::from).to_vec();
+    let shown = in_full(&pages, Some("world"), &linked);
+    let ids: Vec<&str> = shown.iter().map(|s| s.page.id.as_str()).collect();
+    assert_eq!(ids, ["world", "a", "b", "c"]);
+    assert_eq!(shown[0].cut_from, None);
+    assert_eq!(shown[0].text, pages[0].text.trim());
+    // a and b fit; c gets what is left of FULL_CHARS, cut.
+    assert_eq!((shown[1].cut_from, shown[2].cut_from), (None, None));
+    let left = FULL_CHARS - shown[1].text.chars().count() - shown[2].text.chars().count();
+    assert_eq!((shown[3].text.chars().count(), shown[3].cut_from), (left, Some(5_000 + "# c\n".len())));
+    let text = digest(&pages, Some("world"), &linked);
+    assert_eq!(text.matches("## lore/world.md (in full)").count(), 1);
+    assert_eq!(text.matches("(Cut: ").count(), 1, "only c is cut");
+
+    // Past OPEN_PAGE_CHARS the open page is cut too, with the note.
+    let huge = vec![page("world", OPEN_PAGE_CHARS + 10)];
+    let shown = in_full(&huge, Some("world"), &[]);
+    assert_eq!(shown[0].text.chars().count(), OPEN_PAGE_CHARS);
+    assert_eq!(shown[0].cut_from, Some(OPEN_PAGE_CHARS + 10 + "# world\n".len()));
+    assert!(digest(&huge, Some("world"), &[]).contains("don't rewrite this page with update_lore"));
 }
 
 #[test]

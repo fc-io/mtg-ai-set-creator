@@ -182,7 +182,7 @@ pub fn all() -> Vec<PromptDoc> {
                     },
                 ])
             },
-            dynamic: "Per file its path and, for a text file, its whole contents (cut with a note past 12,000 characters, and 40,000 for all of them; at most 20 files), for an image its format, size, pixels and which card's art version it is; a file that is gone says so.",
+            dynamic: "Per file its path and, for a text file, its whole contents (cut with a note past 100,000 characters, and 150,000 for all of them; at most 20 files), for an image its format, size, pixels and which card's art version it is; a file that is gone says so.",
             current: None,
             example: |sample| {
                 let Some((path, _)) = sample.card() else { return "No card in the open set to reference.".into() };

@@ -87,10 +87,20 @@ the other way round). It shows only once the set has a `lore/` folder.
 
 Every message to the agent carries a compact digest of the lore
 (`card::lore::digest`): a line per page, `id: title — first line`, at most
-4,000 characters (then "… and N more pages"), and in full (at most 12,000
-characters, 6,000 a page) the pages linked to the open card and the open
-lore page, as its editor has it. Two actions write pages
-([agent.md](agent.md#the-protocol)):
+4,000 characters (then "… and N more pages"), and in full
+(`card::lore::in_full`):
+
+- the open lore page, as its editor has it, up to 100,000 characters
+  (`OPEN_PAGE_CHARS`, as many as a file referenced with `@`,
+  [agent.md](agent.md#referencing-files)): it is what "this page"
+  means, and the quick actions below rewrite it whole;
+- the pages linked to the open card, up to 6,000 characters each and
+  12,000 in all (`PAGE_CHARS`, `FULL_CHARS`). They come with every
+  message about the card without being asked for, so they stay short;
+  reference a page with `@` to send it whole.
+
+A page cut there ends with a note saying how much of it is there. Two
+actions write pages ([agent.md](agent.md#the-protocol)):
 
 ```json
 {"type": "create_lore", "path": "characters/keiga.md", "markdown": "# Keiga, the Tide Star\n…"}
@@ -101,7 +111,17 @@ The path must be a Markdown file inside `lore/` (`characters/keiga`,
 `characters/keiga.md` and `lore/characters/keiga.md` are the same;
 anything with `..`, an absolute path, a hidden part or another extension
 is refused, `card::lore::checked_path`); `create_lore` only makes a page
-that doesn't exist. With Settings ▸ Agent
+that doesn't exist. `update_lore` is refused, with an error in the chat
+("the agent saw only the first 100000 of the page's 120000 characters…"),
+for a page the request carried only part of (referenced with `@` and cut
+or left out, or cut as a page in full) and nowhere whole, and for a page
+longer than any request carries whole (100,000 characters), since
+rewriting it would drop what the agent never saw: split such a page into
+smaller ones. A page the request didn't carry at all and short enough
+to have been can still be rewritten, as Draft Lore does with the pages
+it fills in; the review list shows the lines that go. A page an answer
+writes is at most 100,000 characters too, so the agent can read back
+whole whatever it writes. With Settings ▸ Agent
 ▸ Agent changes on **Review first** (the default), each page waits in the
 review list under the answer as its own item, ¶ and its title, with its
 changed lines (`+ line` / `− line`, the first eight; a new page's first

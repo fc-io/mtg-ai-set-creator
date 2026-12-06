@@ -414,15 +414,61 @@ pub fn lints(root: &Path, card: &Card, pages: &[Page]) -> Vec<Lint> {
 pub const DIGEST_CHARS: usize = 4000;
 /// The most characters of one page's line in the list.
 const SUMMARY_CHARS: usize = 140;
-/// The most characters of the pages given in full, and of each.
-pub const FULL_CHARS: usize = 12000;
-const PAGE_CHARS: usize = 6000;
+/// The most characters of the open lore page given in full: as many as a
+/// file referenced with `@` (the app's `refs::MAX_FILE_CHARS`), since it
+/// is what "this page" means and the lore tab's quick actions rewrite it
+/// whole.
+pub const OPEN_PAGE_CHARS: usize = 100_000;
+/// The most characters of the pages linked to the open card given in
+/// full, in all ([`FULL_CHARS`]) and each ([`PAGE_CHARS`]). They come with
+/// every message about the card without being asked for, so they stay
+/// short; a page referenced with `@` goes whole.
+pub const FULL_CHARS: usize = 12_000;
+pub const PAGE_CHARS: usize = 6_000;
+
+/// A page the prompt gives in full ([`in_full`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct InFull<'a> {
+    pub page: &'a Page,
+    /// Its text as given (trimmed).
+    pub text: String,
+    /// Its whole length in characters, when the text was cut.
+    pub cut_from: Option<usize>,
+}
+
+/// The pages the prompt gives in full: the page `open` (an id) up to
+/// [`OPEN_PAGE_CHARS`], then the `linked` ones (by id, the open page left
+/// out) up to [`PAGE_CHARS`] each and [`FULL_CHARS`] in all.
+pub fn in_full<'a>(pages: &'a [Page], open: Option<&str>, linked: &[String]) -> Vec<InFull<'a>> {
+    let find = |id: &str| pages.iter().find(|page| page.id == id);
+    let give = |page: &'a Page, max: usize| {
+        let whole = page.text.trim();
+        let len = whole.chars().count();
+        match len > max {
+            true => InFull { page, text: whole.chars().take(max).collect(), cut_from: Some(len) },
+            false => InFull { page, text: whole.to_string(), cut_from: None },
+        }
+    };
+    let mut out: Vec<InFull<'a>> = open.and_then(find).map(|page| give(page, OPEN_PAGE_CHARS)).into_iter().collect();
+    let mut budget = FULL_CHARS;
+    for id in linked {
+        if budget == 0 {
+            break;
+        }
+        let Some(page) = find(id).filter(|page| !out.iter().any(|shown| shown.page.id == page.id)) else { continue };
+        let shown = give(page, PAGE_CHARS.min(budget));
+        budget -= shown.text.chars().count().min(budget);
+        out.push(shown);
+    }
+    out
+}
 
 /// The lore for the agent's prompt: a line per page (id, title, first
-/// line), at most [`DIGEST_CHARS`], then the whole text of the `full`
-/// pages (by id), at most [`FULL_CHARS`]. Empty when there are no pages
-/// but the README.
-pub fn digest(pages: &[Page], full: &[String]) -> String {
+/// line), at most [`DIGEST_CHARS`], then the whole text of the open page
+/// and the `linked` pages ([`in_full`]), with a note under a page that
+/// was cut. Empty when there are no pages but the README.
+/// AI prompt: agent-request
+pub fn digest(pages: &[Page], open: Option<&str>, linked: &[String]) -> String {
     use std::fmt::Write as _;
     let listed: Vec<&Page> = pages.iter().filter(|page| !page.is_readme()).collect();
     if listed.is_empty() {
@@ -441,17 +487,22 @@ pub fn digest(pages: &[Page], full: &[String]) -> String {
     if left > 0 {
         let _ = writeln!(out, "- … and {left} more pages");
     }
-    let mut budget = FULL_CHARS;
-    for id in full {
-        let Some(page) = pages.iter().find(|page| &page.id == id) else { continue };
-        if budget == 0 {
-            break;
+    for shown in in_full(pages, open, linked) {
+        let _ = write!(out, "\n## lore/{}.md (in full)\n{}\n", shown.page.id, shown.text);
+        if let Some(len) = shown.cut_from {
+            let _ = writeln!(out, "{}", cut_note(shown.text.chars().count(), len));
         }
-        let text = cut(page.text.trim(), PAGE_CHARS.min(budget));
-        budget = budget.saturating_sub(text.len());
-        let _ = write!(out, "\n## lore/{}.md (in full)\n{}\n", page.id, text);
     }
     out
+}
+
+/// The note under a page given in full that was cut: only its first
+/// `shown` of `len` characters are there, so it mustn't be rewritten.
+/// AI prompt: agent-request
+pub fn cut_note(shown: usize, len: usize) -> String {
+    format!(
+        "(Cut: only the first {shown} of its {len} characters are here, so don't rewrite this page with update_lore.)"
+    )
 }
 
 fn cut(text: &str, max: usize) -> String {

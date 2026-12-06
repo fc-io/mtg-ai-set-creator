@@ -65,9 +65,19 @@ ahead of the open card (`refs::prompt_section`, “Files referenced with
 @” on the [AI Prompts page](#the-ai-prompts-page)), read as it is then:
 
 - a text file (a card's TOML, a lore page, an art style, a print run,
-  `set.toml`): whole, up to 12,000 characters (`refs::MAX_FILE_CHARS`),
-  and 40,000 for all of them (`MAX_TOTAL_CHARS`); past that it is cut, or
-  left out, with a note saying so;
+  `set.toml`): whole, up to 100,000 characters (`refs::MAX_FILE_CHARS`),
+  and 150,000 for all of them (`MAX_TOTAL_CHARS`). That is enough for a
+  set's design documents whole: a world page listing 200 creatures (82,000
+  characters, some 25,000–30,000 tokens) is small next to the models'
+  context, and the backends have no tools to read files, so what isn't in
+  the request they can't see. Past that a file is cut, or left out, with
+  a note. The cut note tells the model to work from the part it has and
+  not ask for the rest mid-run (no later round gets more); if the request
+  needs what is cut, it does what the part allows and says in its message
+  where the file stops (not in `remaining`, which would only send the same
+  part again), so the user can reference the rest as a smaller file. A
+  lore page the request carried cut can't be rewritten
+  ([lore.md](lore.md#the-agent-and-lore));
 - an image: its format, size and pixels and which card's art version it
   is ("art version 2 of 3 of Serra Angel (card/serra_angel.toml), the
   version the card shows"), not the picture;
@@ -647,8 +657,10 @@ translate ([languages.md](languages.md#the-agent)).
 
 `create_lore` and `update_lore` write a Markdown page inside `lore/`
 (checked with `card::lore::checked_path`: nothing outside `lore/`, only
-`.md`; `create_lore` only for a page that doesn't exist), written 12 pages a
-batch (`agent::lore::BATCH_LORE`); two writes to one page make one.
+`.md`; `create_lore` only for a page that doesn't exist; `update_lore`
+not for a page the request carried only part of, nor one longer than a
+request carries, [lore.md](lore.md#the-agent-and-lore)), written 12 pages
+a batch (`agent::lore::BATCH_LORE`); two writes to one page make one.
 Their chips say *Created* (with the line count) or *Updated* (`+12 −3
 lines`), and Undo takes them back ([lore.md](lore.md#the-agent-and-lore)).
 `set_fields` writes a JSON array of strings as a TOML array (a card's

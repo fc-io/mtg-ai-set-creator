@@ -4,20 +4,27 @@
 //! pickers' fuzzy matcher ([`rank`]), so `@serra` finds Serra Angel by a
 //! part of its name. The pick goes in as a token, `@card/serra_angel.toml`.
 //! On sending, each referenced file goes with the request ([`attach`]):
-//! a text file's whole TOML or Markdown (cut, with a note, past
-//! [`MAX_FILE_CHARS`]), an image's name, size and which card's art
-//! version it is; the prompt puts them ahead of the open card
-//! ([`prompt_section`]). No GPUI here.
+//! a text file's whole TOML or Markdown (cut, with a note that tells the
+//! agent to work from the part it has, past [`MAX_FILE_CHARS`]), an
+//! image's name, size and which card's art version it is; the prompt puts
+//! them ahead of the open card ([`prompt_section`]). No GPUI here.
 
 use std::fmt::Write as _;
 use std::path::Path;
 
 use crate::palette::{self, PaletteItem};
 
-/// The most characters of one referenced file the request carries.
-pub const MAX_FILE_CHARS: usize = 12_000;
-/// The most characters of all referenced files together.
-pub const MAX_TOTAL_CHARS: usize = 40_000;
+/// The most characters of one referenced file the request carries:
+/// enough for a set's design documents whole. A long world page (a
+/// 1,650-line list of 200 creature entries is about 82,000 characters)
+/// is some 25,000–30,000 tokens, still small next to the models' context
+/// (200,000 tokens and more for Codex's and Claude's), with room for the
+/// card list, the lore digest and the answer. The backends have no tools
+/// to read files, so what isn't here they can't see.
+pub const MAX_FILE_CHARS: usize = 100_000;
+/// The most characters of all referenced files together: one long
+/// document and some cards or pages beside it, about 45,000 tokens.
+pub const MAX_TOTAL_CHARS: usize = 150_000;
 /// The most files one message references.
 pub const MAX_FILES: usize = 20;
 /// The most rows the picker shows.
@@ -338,11 +345,7 @@ pub fn prompt_section(attachments: &[Attachment]) -> String {
                 };
                 let _ = writeln!(out, "```{lang}\n{}\n```", text.trim_end());
                 if let Some(len) = cut_from {
-                    let _ = writeln!(
-                        out,
-                        "(Cut: only the first {} of its {len} characters are here.)",
-                        text.chars().count()
-                    );
+                    let _ = writeln!(out, "{}", cut_note(text.chars().count(), *len));
                 }
             }
             Body::Image(info) => {
@@ -352,12 +355,27 @@ pub fn prompt_section(attachments: &[Attachment]) -> String {
             Body::Skipped => {
                 let _ = writeln!(
                     out,
-                    "(Left out: the referenced files reached {MAX_TOTAL_CHARS} characters. Ask for it on its own.)"
+                    "(Left out: the referenced files reached {MAX_TOTAL_CHARS} characters. If the request needs \
+                     this file, say so in your message: the user can reference it in a message of its own.)"
                 );
             }
         }
     }
     out
+}
+
+/// The note under a referenced file that was cut: the agent works from
+/// the part it has, since no later round of the run gets more (it would
+/// otherwise ask for the rest mid-run, and the run stall), and says in its
+/// message what it couldn't do; not in "remaining", which would make the
+/// app ask again with the same part. AI prompt: agent-references
+fn cut_note(shown: usize, len: usize) -> String {
+    format!(
+        "(Cut: only the first {shown} of its {len} characters are here, and no later round gets more. Work from \
+         this part and don't ask for the rest. If the request needs what is past the cut, do what this part allows \
+         and say in your message where the file stops (not in \"remaining\"): the user can reference the rest as \
+         a smaller file. Don't rewrite this file whole.)"
+    )
 }
 
 #[cfg(test)]
@@ -517,6 +535,10 @@ mod tests {
             section
                 .contains(&format!("(Cut: only the first {MAX_FILE_CHARS} of its {} characters", MAX_FILE_CHARS + 500))
         );
+        // The note keeps the agent working from the part it has, rather
+        // than asking for the rest mid-run.
+        assert!(section.contains("Work from this part and don't ask for the rest."), "{section}");
+        assert!(section.contains("say in your message where the file stops (not in \"remaining\")"), "{section}");
         assert!(section.contains("## card/gone.toml\n(There is no such file now.)"));
         assert!(prompt_section(&[]).is_empty());
 
@@ -537,5 +559,30 @@ mod tests {
             .sum();
         assert_eq!(total, MAX_TOTAL_CHARS);
         assert_eq!(attached[4].body, Body::Skipped);
+        assert!(prompt_section(&attached).contains("If the request needs this file, say so in your message"));
+    }
+
+    /// A long design document, as a set's lore/world.md with 200 numbered
+    /// creature entries (82 KB, 1,651 lines), goes whole: the agent can
+    /// make all 200 cards from it rather than stopping at entry 029.
+    #[test]
+    fn a_long_design_document_goes_whole() {
+        let dir = set();
+        let root = dir.path();
+        let mut world = String::from("# Världen\n\n");
+        for n in 1..=200 {
+            world.push_str(&format!("## {n:03}. Väsen nummer {n}\n\n"));
+            world.push_str(&format!("{}\n\n", "Ett väsen ur folktron, med sin plats och sin historia. ".repeat(7)));
+        }
+        assert!((70_000..MAX_FILE_CHARS).contains(&world.chars().count()), "{}", world.chars().count());
+        std::fs::write(root.join("lore/world.md"), &world).unwrap();
+        let attached = attach(root, &["lore/world.md".to_string(), "card/serra_angel.toml".to_string()]);
+        let Body::Text { text, cut_from } = &attached[0].body else { panic!("{attached:?}") };
+        assert_eq!((text.as_str(), *cut_from), (world.as_str(), None));
+        assert!(matches!(attached[1].body, Body::Text { cut_from: None, .. }), "room for more beside it");
+        let section = prompt_section(&attached);
+        assert!(section.contains("## 200. Väsen nummer 200") && !section.contains("(Cut:"));
+        // The open lore page goes in full as far as a referenced file.
+        assert_eq!(card::lore::OPEN_PAGE_CHARS, MAX_FILE_CHARS);
     }
 }
