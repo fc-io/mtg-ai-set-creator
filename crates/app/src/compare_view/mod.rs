@@ -73,6 +73,9 @@ pub struct CompareView {
     applied: CardFilter,
     /// The comparison, as the cards and filter last were.
     comparison: Option<Comparison>,
+    /// The same with the filter's types left out, for the Mana cost
+    /// overview's type summary (its share of the cards shown).
+    untyped: Option<Comparison>,
     /// Whether the set has goals of its own (`goals.toml`, or `[targets]`).
     has_goals: bool,
     /// The set's cards by the ids `comparison` has.
@@ -106,6 +109,7 @@ impl CompareView {
             path: root.join(kind.tab_file()),
             applied: CardFilter::default(),
             comparison: None,
+            untyped: None,
             has_goals: true,
             listed: Vec::new(),
             shown: 0,
@@ -131,6 +135,12 @@ impl CompareView {
         self.comparison.as_ref()
     }
 
+    /// The Mana cost overview's summary of the type the filter picks.
+    #[cfg(test)]
+    pub fn type_summary_shown(&self) -> Option<card::compare::types::TypeSummary> {
+        self.comparison.as_ref().map(|comparison| self.type_summary(comparison))
+    }
+
     /// How many cards the filter lets through, of how many.
     #[cfg(test)]
     pub fn counts(&self) -> (usize, usize) {
@@ -146,9 +156,15 @@ impl CompareView {
         let preset = report.targets.preset;
         let mut listed = Vec::new();
         let mut cards = Vec::new();
+        let untyped_filter = CardFilter { types: Vec::new(), ..self.applied.clone() };
+        let summarised = self.kind == Kind::ManaCosts && !self.applied.types.is_empty();
+        let mut untyped = Vec::new();
         self.total = 0;
-        for (path, cached) in set_cards.in_order() {
+        for (ix, (path, cached)) in set_cards.in_order().enumerate() {
             self.total += 1;
+            if summarised && untyped_filter.matches(&cached.card, cached.facts()) {
+                untyped.push((ix, &cached.card));
+            }
             if self.applied.matches(&cached.card, cached.facts()) {
                 cards.push((listed.len(), &cached.card));
                 listed.push(Listed { path: path.clone(), name: cached.card.name.clone() });
@@ -156,6 +172,7 @@ impl CompareView {
         }
         self.shown = listed.len();
         self.comparison = Some(Comparison::new(cards, &self.applied, preset));
+        self.untyped = summarised.then(|| Comparison::new(untyped, &untyped_filter, preset));
         self.listed = listed;
         cx.notify();
     }

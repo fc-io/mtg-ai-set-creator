@@ -58,7 +58,8 @@ note what's left of it.
 - Creature and Mana cost overviews: built (`docs/features.md`). The set's
   creatures (P/T, the P/T combination chart, the P/T grid, stats by mana
   value) and mana costs (curve, pip intensity, generic against coloured,
-  X, cost shapes) beside the goal preset's real cards and their real,
+  X, cost shapes; a summary of the picked type, or of the nonland cards)
+  beside the goal preset's real cards and their real,
   unscaled counts, under the shared filter (its row's Including / Exactly
   colour mode applies to both sides). Presets now carry per-card numbers
   (`crates/card/presets/*.cards.csv`). Fredrik to try. Left: a P/T cell or

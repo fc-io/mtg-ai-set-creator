@@ -168,7 +168,10 @@ number). The Creature and Mana cost overviews compare against these
 ([features.md](features.md#creature-and-mana-cost-overviews-c-m)),
 filtered as the set's cards are: the colours by the mana cost's, with
 the filter's Including or Exactly mode, then M (two or more colours) and
-C (no colour, not a land) added in either mode. The
+C (no colour, not a land) added in either mode, and by the filter's main
+type (a card counts for each type it has; the Mana cost overview's type
+summary takes the type's share of the cards shown with the type left
+out, on each side). The
 default has no cards of its own, so it compares with a **typical set**:
 the seven real sets' cards together, each set weighted as one seventh, so
 they add up to an average set of about 272 cards. Like any goal set, it

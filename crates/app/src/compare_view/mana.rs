@@ -1,4 +1,5 @@
-//! The Mana cost overview's charts, for the nonland cards: the mana value
+//! The Mana cost overview's charts, under a summary of the type the
+//! filter picks (`card::compare::types`), for the nonland cards: the mana value
 //! curve (a bar opens Cards overview at that mana value), coloured pip
 //! intensity, generic against coloured mana and X costs, and each colour
 //! group's cost shapes.
@@ -6,15 +7,21 @@
 use std::rc::Rc;
 
 use card::compare::mana_costs::{INTENSITY, ManaCostStats, SHAPE_GROUPS, mv_label};
+use card::compare::types::TypeSummary;
 use card::compare::{Comparison, Pair, Selection};
 use card::stats::{CURVE_MAX, ColorGroup};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::CompareView;
-use super::charts::{self, OnBar, count, count_color, note, paired_bars, panel, row, share_row};
+use super::charts::{self, OnBar, average, count, count_color, note, paired_bars, panel, percent, row, share_row};
 use crate::theme;
 use crate::zoom::pt;
+
+/// How far an average mana value, or coloured pips per card, may be from
+/// the goal's and still be on it.
+const MANA_VALUE_SLACK: f32 = 0.25;
+const PIPS_SLACK: f32 = 0.2;
 
 /// How many of a colour group's cost shapes are listed.
 const SHAPES_SHOWN: usize = 8;
@@ -22,10 +29,16 @@ const SHAPES_SHOWN: usize = 8;
 impl CompareView {
     pub(super) fn render_mana_costs(&self, comparison: &Comparison, cx: &mut Context<Self>) -> Div {
         let stats = ManaCostStats::of(comparison);
-        if stats.cards.ours == 0. && stats.cards.goal == 0. {
-            return self.render_empty("No nonland cards match the filter, yours or the goal's.", cx);
-        }
+        let summary = self.type_summary(comparison);
         let colors = theme::colors(cx);
+        let summary_panel = render_type_summary(&summary, &colors);
+        if stats.cards.ours == 0. && stats.cards.goal == 0. {
+            let empty = self.render_empty("No nonland cards match the filter, yours or the goal's.", cx);
+            return match summary.count.ours > 0. || summary.count.goal > 0. {
+                true => div().flex().flex_col().child(row().child(summary_panel)).child(empty.p_0()),
+                false => empty,
+            };
+        }
         let labels: Vec<String> = (0..=CURVE_MAX).map(mv_label).collect();
         let on_mv: OnBar = Rc::new(|this, v, cx| this.open_cards_at(v, false, cx));
         let curve = panel("MANA VALUE · NONLAND", 340., &colors)
@@ -67,9 +80,15 @@ impl CompareView {
             .when(stats.cards.ours == 0., |el| {
                 el.child(note("None of your cards match the filter; only the goal's costs show.", &colors).pb_2())
             })
+            .child(row().child(summary_panel))
             .child(row().child(curve).child(intensity))
             .child(row().child(mix))
             .child(row().child(shapes))
+    }
+
+    /// The summary of the type the filter picks, or of the nonland cards.
+    pub(super) fn type_summary(&self, comparison: &Comparison) -> TypeSummary {
+        TypeSummary::of(comparison, self.untyped.as_ref().unwrap_or(comparison), &self.applied.types)
     }
 
     /// Generic against coloured mana, and X costs.
@@ -197,6 +216,50 @@ impl CompareView {
             ))
             .children(self.render_selection(|s| matches!(s, Selection::Shape(..)), cx))
     }
+}
+
+/// The summary panel at the top, as the Creature overview's: "INSTANTS"
+/// (or "NONLAND CARDS" with no type picked), its count, share of the
+/// cards shown, average mana value and coloured pips per card, each beside
+/// the goal's.
+fn render_type_summary(summary: &TypeSummary, colors: &theme::ThemeColors) -> Div {
+    let known = summary.goal_known;
+    let goal = |text: String| if known { format!("goal {text}") } else { "goal –".into() };
+    let tint = |color: Hsla| if known { color } else { colors.text };
+    let costed = |pair: Pair| {
+        let side = |n: f32, cards: f32| (cards > 0.).then_some(n);
+        (side(pair.ours, summary.costed.ours), side(pair.goal, summary.costed.goal))
+    };
+    let averaged = |label: &'static str, pair: Pair, slack: f32| {
+        let (ours, theirs) = costed(pair);
+        let color =
+            if ours.is_some() && theirs.is_some() { tint(charts::verdict_color(pair, slack)) } else { colors.text };
+        charts::figure(label, average(ours), goal(average(theirs)), color, colors)
+    };
+    let share_label = if summary.typed { "Share of the cards shown" } else { "Nonland share of the cards shown" };
+    let mut figures = vec![
+        charts::figure(
+            summary.label.clone(),
+            count(summary.count.ours),
+            goal(count(summary.count.goal)),
+            tint(count_color(summary.count)),
+            colors,
+        ),
+        charts::figure(
+            share_label,
+            percent(summary.share.ours),
+            goal(percent(summary.share.goal)),
+            tint(charts::verdict_color(summary.share, 0.05)),
+            colors,
+        ),
+    ];
+    if !summary.lands_only() {
+        figures.push(averaged("Average mana value", summary.average_mana_value, MANA_VALUE_SLACK));
+        figures.push(averaged("Coloured pips per card", summary.pips_per_card, PIPS_SLACK));
+    }
+    charts::summary(summary.heading.clone(), figures, colors).when(summary.lands_only(), |el| {
+        el.child(note("Lands have no mana cost, so there's no mana value or pips to show.", colors))
+    })
 }
 
 fn group_name(group: ColorGroup) -> &'static str {

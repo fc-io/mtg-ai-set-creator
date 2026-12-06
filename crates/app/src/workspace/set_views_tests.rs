@@ -303,6 +303,52 @@ fn the_mana_cost_overviews_colour_mode_filters_both_sides(cx: &mut TestAppContex
 }
 
 #[gpui_kit::test]
+fn the_mana_cost_overviews_summary_follows_the_type_picked(cx: &mut TestAppContext) {
+    use crate::compare_view::Kind;
+    let card = |name: &str, types: &str, cost: &str| {
+        format!("name = \"{name}\"\ntype_line = \"{types}\"\nrarity = \"common\"\nmana_cost = \"{cost}\"\n")
+    };
+    let (bolt, shock, golem) =
+        (card("Bolt", "Instant", "{R}"), card("Shock", "Instant", "{1}{R}"), card("Golem", "Artifact Creature", "{3}"));
+    let dir = set_folder("name = \"Test\"\ncode = \"TST\"\n", &[("bolt", &bolt), ("shock", &shock), ("golem", &golem)]);
+    std::fs::write(dir.path().join("goals.toml"), "preset = \"zendikar\"\n").unwrap();
+    let (workspace, cx) = open_on(dir.path(), cx);
+    workspace.update_in(cx, |this, window, cx| this.open_compare(Kind::ManaCosts, window, cx));
+    cx.update(|window, cx| window.render_frame(cx));
+    cx.run_until_parked();
+    let view = workspace.read_with(cx, |this, _| {
+        this.all_items().find_map(|tab| match tab {
+            TabItem::Compare(view) => Some(view.clone()),
+            _ => None,
+        })
+    });
+    let view = view.unwrap();
+    let summary = |cx: &mut VisualTestContext| view.read_with(cx, |view, _| view.type_summary_shown().unwrap());
+    let all = summary(cx);
+    assert_eq!((all.heading.as_str(), all.count.ours), ("NONLAND CARDS", 3.));
+    let pick = |word: &'static str, cx: &mut VisualTestContext| {
+        workspace.update(cx, |this, cx| {
+            this.filters.update(cx, |state, cx| state.change(|f| f.types = vec![word.into()], cx))
+        });
+        cx.update(|window, cx| window.render_frame(cx));
+        cx.run_until_parked();
+    };
+    pick("instant", cx);
+    let instants = summary(cx);
+    assert_eq!((instants.heading.as_str(), instants.label.as_str()), ("INSTANTS", "Instants"));
+    assert_eq!((instants.count.ours, instants.average_mana_value.ours), (2., 1.5));
+    // Two of the three cards shown with no type picked, on our side.
+    assert!((instants.share.ours - 2. / 3.).abs() < 1e-6);
+    assert!(instants.count.goal > 0. && instants.count.goal < all.count.goal);
+    pick("creature", cx);
+    let creatures = summary(cx);
+    assert_eq!((creatures.heading.as_str(), creatures.count.ours, creatures.pips_per_card.ours), ("CREATURES", 1., 0.));
+    pick("land", cx);
+    let lands = summary(cx);
+    assert!(lands.lands_only() && lands.count.goal > 0.);
+}
+
+#[gpui_kit::test]
 fn show_flagged_and_a_skeleton_cell_open_cards_filtered(cx: &mut TestAppContext) {
     let dir = set_folder("name = \"Test\"\ncode = \"TST\"\n", &[("alpha", ALPHA), ("beta", BETA)]);
     let (workspace, cx) = open_on(dir.path(), cx);

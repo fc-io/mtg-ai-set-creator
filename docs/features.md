@@ -511,7 +511,17 @@ Swedish names, and the agent translates with `set_fields`
   only your cards have still gets a bar, with a goal of 0, so your
   creatures don't vanish; it shows as over. The bars wrap onto more lines
   when there are many.
-- **Mana cost overview**, for nonland cards: the mana value curve and
+- **Mana cost overview**: at the top, a summary of the type the filter
+  picks, as the Creature overview's CREATURES panel: with Type: Instant
+  it's **INSTANTS**, with your instants against the goal's under the same
+  filter (real counts), their share of the cards shown with the type left
+  out (each side's own), average mana value and coloured pips per card. A
+  card of two types (an artifact creature) counts for each. With Type: All
+  it's **NONLAND CARDS** (count, nonland share of everything shown,
+  average mana value, pips per card). With Type: Land it shows the lands'
+  count and share and says lands have no mana cost, over the page's empty
+  state; a type the goal's cards can't be filtered by (Battle) shows
+  "goal –". Below, for nonland cards: the mana value curve and
   average; coloured pip intensity (the most pips of one colour: none,
   single `2W`, double `1WW`, triple or more); generic against coloured
   mana (a hybrid or `{2/W}` is one pip) and X costs; and each colour
