@@ -228,6 +228,10 @@ Duplicate (⧉), Rename (✎) and Delete (🗑) on hover, and the same in its
 right-click menu. Rename renames the file (to lowercase with underscores),
 not the card; Delete closes the tab and moves the file to the archive
 ("The archive" below).
+Every real row's right-click menu (cards, other files, `set.toml`,
+folders; not the overviews' virtual rows) ends with Copy Path (the full
+path) and Copy Relative Path (from the set's folder, with `/`;
+`Workspace::copy_tree_path`).
 Every other file but `set.toml` (art, part overrides, exports, …) shows
 Delete on hover and in its right-click menu, and images in `card art/` and
 `template/cards/` also Rename (the stem; the extension stays), as do

@@ -69,7 +69,8 @@ every subcommand in [cli.md](cli.md).
   (below). The tree has new, duplicate,
   rename and delete for cards; delete (to the archive) for every other file
   but `set.toml`, and rename for art, part and art style files (a style's
-  cards follow its new id)
+  cards follow its new id); every real file and folder's right-click
+  menu ends with Copy Path and Copy Relative Path (`card/serra_angel.toml`)
   ([development.md](development.md#the-file-tree)). `set.toml`'s row
   opens the file, on its Preview ([below](#settoml)). Under it are rows
   that are no files: **Set overview** (the set page), **Cards overview**,

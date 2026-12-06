@@ -15,7 +15,7 @@ use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::menu::DropdownMenu as _;
-use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
+use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -74,6 +74,18 @@ pub(super) fn new_filter(window: &mut Window, cx: &mut Context<Workspace>) -> (E
 }
 
 impl Workspace {
+    /// A tree row's path on the clipboard: the full path, or relative to
+    /// the set with `/` (`card/serra_angel.toml`).
+    pub(super) fn copy_tree_path(&mut self, path: &Path, relative: bool, cx: &mut Context<Self>) {
+        let text = match relative {
+            true => card::paths::rel(&self.root(cx), path),
+            false => path.display().to_string(), // slash-ok: the OS's own full path, to paste into its shell
+        };
+        cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
+        self.notice = Some(format!("Copied {text}").into());
+        cx.notify();
+    }
+
     /// Makes a card from the template, with the next collector number, and
     /// opens it in the TOML view.
     pub(super) fn new_card(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -622,11 +634,21 @@ impl Workspace {
                                 ))),
                         )
                     });
-                if !(is_card || is_dir || deletable) {
-                    return row.into_any_element();
-                }
                 let workspace = workspace.clone();
                 row.context_menu(move |menu, _, _| {
+                    // Every real file and folder: its path, to paste into a
+                    // terminal, git or a message.
+                    let copy = |label: &'static str, relative: bool| {
+                        let (workspace, path) = (workspace.clone(), path.clone());
+                        PopupMenuItem::new(label).on_click(move |_, _, cx| {
+                            workspace.update(cx, |this, cx| this.copy_tree_path(&path, relative, cx)).ok();
+                        })
+                    };
+                    let copies = |menu: PopupMenu| {
+                        menu.item(PopupMenuItem::separator())
+                            .item(copy("Copy Path", false))
+                            .item(copy("Copy Relative Path", true))
+                    };
                     let item = |label: &'static str, act: fn(&mut Workspace, PathBuf, &mut Window, &mut Context<Workspace>)| {
                         let workspace = workspace.clone();
                         let path = path.clone();
@@ -647,21 +669,25 @@ impl Workspace {
                         };
                         let menu = menu.item(item("New Folder…", Workspace::new_folder));
                         if top_folder {
-                            return menu;
+                            return copies(menu);
                         }
-                        return menu
-                            .item(PopupMenuItem::separator())
-                            .item(item("Rename…", Workspace::start_rename))
-                            .item(item("Move to Archive", Workspace::archive_folder));
+                        return copies(
+                            menu.item(PopupMenuItem::separator())
+                                .item(item("Rename…", Workspace::start_rename))
+                                .item(item("Move to Archive", Workspace::archive_folder)),
+                        );
                     }
                     if deletable {
                         let menu = if renamable { menu.item(item("Rename…", Workspace::start_rename)) } else { menu };
-                        return menu.item(item("Move to Archive", Workspace::delete_file));
+                        return copies(menu.item(item("Move to Archive", Workspace::delete_file)));
+                    }
+                    if !is_card {
+                        // set.toml: nothing but its path.
+                        return menu
+                            .item(copy("Copy Path", false))
+                            .item(copy("Copy Relative Path", true));
                     }
                     let menu = menu.item(item("New Card", |this, _, window, cx| this.new_card(window, cx)));
-                    if !is_card {
-                        return menu;
-                    }
                     let flag_item = match flagged {
                         false => item("Flag for Review…", |this, path, window, cx| {
                             this.flag_for_review(vec![path], window, cx)
@@ -680,8 +706,7 @@ impl Workspace {
                         })),
                         false => menu,
                     };
-                    menu.item(PopupMenuItem::separator())
-                        .item(item("Move to Archive", Workspace::delete_card))
+                    copies(menu.item(PopupMenuItem::separator()).item(item("Move to Archive", Workspace::delete_card)))
                 })
                 .into_any_element()
             })

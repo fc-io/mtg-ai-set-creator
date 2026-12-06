@@ -645,3 +645,17 @@ fn about_opens_in_the_window_and_escape_closes_it(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("escape");
     assert!(workspace.read_with(cx, |this, _| this.about.is_none()));
 }
+
+#[gpui_kit::test]
+fn the_trees_copy_path_puts_the_full_or_set_relative_path_on_the_clipboard(cx: &mut TestAppContext) {
+    let (workspace, cx, _dir) = workspace(&["alpha"], cx);
+    let path = card(&workspace, "alpha", cx);
+    let root = workspace.read_with(cx, |this, cx| this.root(cx));
+    let copied = |cx: &mut VisualTestContext| cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()));
+    workspace.update(cx, |this, cx| this.copy_tree_path(&path, true, cx));
+    assert_eq!(copied(cx).as_deref(), Some("card/alpha.toml"));
+    workspace.update(cx, |this, cx| this.copy_tree_path(&path, false, cx));
+    assert_eq!(copied(cx), Some(path.display().to_string()));
+    workspace.update(cx, |this, cx| this.copy_tree_path(&root.join("card"), true, cx));
+    assert_eq!(copied(cx).as_deref(), Some("card"));
+}
