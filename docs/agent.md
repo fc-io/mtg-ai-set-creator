@@ -183,7 +183,13 @@ thread it sees cuts long messages to 1,200 characters:
   one entry per file changed (at most 2,000, the rest counted), not the
   answers;
 - after an answer that was cut off, the most items to do ("Do at most 6
-  items this round").
+  items this round");
+- after an answer whose actions weren't valid JSON, the parser's error
+  and the text around the break (marked `<<HERE>>`), how many of its
+  actions before the break were read, and a reminder to escape `"` and
+  `\` inside JSON strings, the `toml` of create_card and update_card
+  above all; what is left is then "What was left before your last
+  answer", since that answer's own count was lost.
 
 Below the chat, above the composer, where it shows however long the
 review list is:
@@ -225,6 +231,30 @@ and Continue when a safeguard trips:
   items this round"), and the batch stays smaller after; it doesn't count
   as a round. One over the 200-change cap keeps its first 200 and the
   next round asks for half. Three cut-off answers in a row stop the run.
+- **Invalid JSON**: an answer whose actions block breaks partway without
+  being cut off (an unescaped `"` inside a string, often in a
+  create_card's TOML; a missing comma) keeps the actions that came whole
+  before the break (`answer_json::salvage`), and the chat says so:
+  "The agent's actions aren't valid JSON: expected `,` or `}` at line 17
+  column 67, near “…name = "<<HERE>>Ash Hound…”. Only the 60 before the
+  break were read; action 61 and the ones after it weren't made". What
+  the answer said is left isn't believed (it may come after the break,
+  and counts the lost actions as made): the count before it stands, and
+  the next round asks for the rest, saying where the JSON broke ("Round
+  4 (after an answer that wasn't valid JSON)"). One that made nothing is
+  asked again at once, with "Asking the agent again" after its error; it
+  doesn't count as a round. Three answers in a row that weren't valid
+  JSON and made nothing new stop the run ("Stopped: the last 3 answers'
+  actions weren't valid JSON, so nothing came of them"); Continue's
+  first round still says where the last one broke. A new request's
+  answer starts a job for the retry, as a cut-off one does.
+- **Kept answers**: an answer whose actions block didn't parse (invalid
+  or cut off) is written as it came to
+  `<set>/.mtg/agent/failed/<date>_<time>.txt`, the last 10 kept
+  (`agent/failed.rs`; the CLI backends keep no session of their own,
+  `codex --ephemeral`), and its error says where ("The whole answer is
+  kept in .mtg/agent/failed/2026-12-07_110700.txt"). `.mtg/` is neither
+  in the set's history nor synced.
 - **A failed round** (the backend's error) is tried again once, after 5
   seconds ("Round 3 (trying again after an error)"); failing again, the
   run stops with the error and Continue.
@@ -245,8 +275,8 @@ saved.
 
 The stub makes "make 30 test cards" (up to 400) 12 at a time with
 `"remaining"`, so 30 runs three rounds and 380 runs 32; tests script
-rounds (progress, the same again, nothing, cut off, failing, paused)
-with `agent/stub_script.rs`.
+rounds (progress, the same again, nothing, cut off, broken JSON,
+failing, paused) with `agent/stub_script.rs`.
 
 ## Chats
 
@@ -600,7 +630,10 @@ Every LLM backend shares two modules, so they behave the same:
   (absent, empty or not text: none), and the panel asks for the rest in
   follow-up rounds ([Big requests](#big-requests)). An answer cut off
   (its block breaks off, or over the 200-change cap) sets
-  `AgentReply::cut_off`, how many actions it had begun.
+  `AgentReply::cut_off`, how many actions it had begun; one whose JSON
+  breaks partway sets `AgentReply::bad_json` (the parser's error, the
+  text around the break, how many actions before it were read), and
+  either keeps the whole answer in `AgentReply::raw`.
 
   `parse_reply` turns the block into `AgentAction`s, and checks each one
   first: file names must be plain names of existing files in `card/` (an
@@ -614,8 +647,10 @@ Every LLM backend shares two modules, so they behave the same:
   lore page's Markdown) doesn't end it and text after it is ignored; the
   last block counts, and one without its closing fence still applies when
   its JSON is whole. JSON that stops partway through is reported as a
-  cut-off answer, other bad JSON as invalid; either way none of the
-  block's actions are made. New cards without
+  cut-off answer, and none of the block's actions are made; other bad
+  JSON is reported as invalid, and the actions that came whole before
+  the break are made (`agent/answer_json.rs`), without the block's
+  `"remaining"` and `"more"`. New cards without
   `art` get placeholder art in `card art/<name>.png`, drawn in the
   background once the card is written (so a rejected card leaves no
   image); the card shows it when it comes, and the reply's history

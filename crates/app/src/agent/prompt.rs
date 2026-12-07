@@ -27,6 +27,7 @@ Answer in two parts:
   {"type": "generate_art", "filename": "dawnhelm_sentinel.toml", "n": 1}
 ]}
 ```
+The block must be strict JSON: inside every string (toml text and flavor text too) escape each " as \" and each \ as \\, and write line breaks as \n.
 - create_card: a new card; filename is the card name in snake_case plus .toml. Leave out `art` (the app draws placeholder art) but always write an `art_prompt`. Number new cards after the set's highest collector_number.
 - update_card: rewrite a card. Fields you leave out are kept as they are (art, artist, collector_number, unknown fields); "" removes a field.
 - set_fields: change only some fields of an existing card; values are strings, "" removes a field. Prefer it for small edits and for edits to many cards.
@@ -272,8 +273,12 @@ fn language_section(set: &card::SetMeta, cards: &[(std::path::PathBuf, card::Car
 pub const FOLLOW_UP_REQUEST: &str = "Carry on with the user's request below:";
 /// The start of the line of a follow-up round's message with what is left.
 pub const FOLLOW_UP_LEFT: &str = "What is left, as your last answer said: ";
+/// That line after an answer whose JSON broke, whose own count is lost.
+pub const FOLLOW_UP_LEFT_BEFORE: &str = "What was left before your last answer: ";
 /// Before the most items a round may do, after an answer was cut off.
 pub const FOLLOW_UP_AT_MOST: &str = "Do at most ";
+/// How a follow-up round says the last answer's actions weren't valid JSON.
+pub const FOLLOW_UP_BAD_JSON: &str = "Your last answer's actions block wasn't valid JSON";
 
 /// What a follow-up round says besides the request ([`follow_up_request`]).
 #[derive(Clone, Debug, Default)]
@@ -288,6 +293,8 @@ pub struct FollowUp<'a> {
     pub batch: Option<u32>,
     /// The last answer was cut off.
     pub cut_off: bool,
+    /// The last answer's actions weren't valid JSON: where they broke.
+    pub bad_json: Option<&'a super::answer_json::BadJson>,
 }
 
 /// The message of a big job's follow-up round ([`super::job`]), sent by
@@ -295,13 +302,15 @@ pub struct FollowUp<'a> {
 /// the user's message that started it, in full (the thread cuts long
 /// messages), with what the last answer said is left and what was done
 /// for it so far, so nothing is done twice; after a cut-off answer, a
-/// smaller batch.
+/// smaller batch; after an answer whose actions weren't valid JSON, where
+/// it broke, what of it was made and a reminder to escape strings.
 /// AI prompt: agent-follow-up
 pub fn follow_up_request(request: &str, follow: &FollowUp) -> String {
     let left = match (follow.remaining, follow.more.trim()) {
         (Some(n), "") => format!("{n} more"),
         (Some(n), more) if more.contains(&n.to_string()) => more.to_string(),
         (Some(n), more) => format!("{more} ({n} left)"),
+        (None, "") if follow.bad_json.is_some() => "(not said yet)".to_string(),
         (None, "") => "(your last answer didn't say)".to_string(),
         (None, more) => more.to_string(),
     };
@@ -323,7 +332,31 @@ pub fn follow_up_request(request: &str, follow: &FollowUp) -> String {
         }
         _ => {}
     }
-    let _ = write!(out, "\n{FOLLOW_UP_LEFT}{left}\n\n{}\n", follow.done.trim());
+    if let Some(bad) = follow.bad_json {
+        let near = match bad.near.is_empty() {
+            true => String::new(),
+            false => format!(", here (marked {}): {}", super::answer_json::HERE, bad.near),
+        };
+        let made = match bad.kept {
+            0 => "None of its actions were made: do them again.".to_string(),
+            n => format!(
+                "Only its first {n} actions, before the break, were read (what they made is in the list of what is \
+                 done below); do the rest of it again."
+            ),
+        };
+        let _ = writeln!(
+            out,
+            "{FOLLOW_UP_BAD_JSON} ({}){near}\n{made} Write the block as strict JSON: inside a string, escape every \" \
+             as \\\" and every \\ as \\\\, in the toml of create_card and update_card too (each quote of the TOML \
+             is \\\" in the JSON) and in flavor text.",
+            bad.error
+        );
+    }
+    let said = match follow.bad_json {
+        Some(_) => FOLLOW_UP_LEFT_BEFORE,
+        None => FOLLOW_UP_LEFT,
+    };
+    let _ = write!(out, "\n{said}{left}\n\n{}\n", follow.done.trim());
     let _ = write!(out, "\nThe user's request, in full:\n{}\n", request.trim());
     out
 }
@@ -595,10 +628,40 @@ mod tests {
         assert!(message.contains("Do at most 6 items this round."), "{message}");
         let later = follow_up_request("x", &FollowUp { batch: Some(6), ..Default::default() });
         assert!(later.contains("Do at most 6 items a round (bigger answers were cut off)."), "{later}");
+        assert!(!later.contains(FOLLOW_UP_BAD_JSON));
+        // After invalid JSON: where it broke, what of it was made, and to escape.
+        let bad = super::super::answer_json::BadJson {
+            error: "expected `,` or `}` at line 17 column 67".into(),
+            near: "name = \"<<HERE>>Ash Hound".into(),
+            kept: 41,
+        };
+        let message = follow_up_request("x", &FollowUp { bad_json: Some(&bad), ..Default::default() });
+        assert!(
+            message.contains(
+                "Your last answer's actions block wasn't valid JSON (expected `,` or `}` at line 17 column 67), here \
+                 (marked <<HERE>>): name = \"<<HERE>>Ash Hound\nOnly its first 41 actions, before the break, were read"
+            ),
+            "{message}"
+        );
+        assert!(
+            message.contains("escape every \" as \\\" and every \\ as \\\\, in the toml of create_card"),
+            "{message}"
+        );
+        assert!(message.contains(&format!("\n{FOLLOW_UP_LEFT_BEFORE}(not said yet)\n")), "{message}");
+        assert!(!message.contains(FOLLOW_UP_LEFT), "its count isn't its own: {message}");
+        let none = super::super::answer_json::BadJson { kept: 0, near: String::new(), ..bad };
+        let message = follow_up_request("x", &FollowUp { bad_json: Some(&none), ..Default::default() });
+        assert!(message.contains("column 67)\nNone of its actions were made: do them again."), "{message}");
         // The whole message goes to the model, however long, after the thread.
         let message = follow_up_request(&request, &follow);
         let prompt = user_prompt(&AgentContext::default(), &[(Role::User, request.clone())], &message);
         assert!(prompt.ends_with(&format!("# The user's message\n{message}\n")));
+    }
+
+    #[test]
+    fn the_system_prompt_asks_for_strict_json() {
+        let line = SYSTEM_PROMPT.lines().find(|line| line.starts_with("The block must be strict JSON")).unwrap();
+        assert!(line.contains(r#"escape each " as \" and each \ as \\"#), "{line}");
     }
 
     #[test]

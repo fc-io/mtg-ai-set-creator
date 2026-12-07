@@ -123,6 +123,52 @@ fn a_cut_off_answer_is_tried_again_with_half_the_batch_three_times_at_most() {
     assert_eq!((job.batch, job.was_cut), (Some(2), true));
 }
 
+fn bad(kept: usize) -> BadJson {
+    BadJson { error: "expected `,` or `}` at line 17 column 67".into(), near: "x".into(), kept }
+}
+
+#[test]
+fn an_invalid_answer_is_tried_again_saying_where_it_broke_three_times_at_most() {
+    let mut job = Job::default();
+    job.answered(1, &reply(Some(60), Some("60 more creatures")), None, 40);
+    assert_eq!(job.bad_answer(&bad(0)), Next::Round);
+    assert_eq!((job.round, job.bad_answers, job.bad_json.clone()), (1, 1, Some(bad(0))), "not counted as a round");
+    assert_eq!(job.status(false), "Round 2 (after an answer that wasn't valid JSON) · about 60 left");
+    assert_eq!(job.bad_answer(&bad(0)), Next::Round);
+    let Next::Stop(note) = job.bad_answer(&bad(0)) else { panic!() };
+    assert_eq!(
+        note,
+        "Stopped: the last 3 answers' actions weren't valid JSON, so nothing came of them. Still left: 60 more \
+         creatures. Continue ▸ to try again."
+    );
+    assert_eq!(job.stopped, Some(Stop::BadJson));
+    // Continue starts the count again; the next round still says where it broke.
+    job.resume();
+    assert_eq!((job.bad_answers, job.bad_json.is_some()), (0, true));
+    // A whole answer clears it.
+    job.answered(1, &reply(Some(50), None), None, 40);
+    assert_eq!((job.bad_answers, job.bad_json.clone()), (0, None));
+}
+
+#[test]
+fn an_answer_that_broke_after_some_actions_goes_on_without_its_count() {
+    let mut job = Job::default();
+    job.answered(1, &reply(Some(60), Some("60 more creatures")), None, 40);
+    // It says nothing is left, after the break: not believed.
+    let broken = AgentReply { remaining: Some(0), bad_json: Some(bad(41)), ..Default::default() };
+    assert_eq!(job.answered(41, &broken, None, 40), Next::Round);
+    assert_eq!((job.remaining, job.more.as_deref()), (Some(60), Some("60 more creatures")), "the count before");
+    assert_eq!((job.round, job.bad_answers, job.flat), (2, 0, 0), "progress: a round, and no strike");
+    assert_eq!(job.status(false), "Round 3 (after an answer that wasn't valid JSON) · about 60 left");
+    // Broken with nothing new: a strike, and no progress.
+    let none = AgentReply { bad_json: Some(bad(41)), ..Default::default() };
+    assert_eq!(job.answered(0, &none, None, 40), Next::Round);
+    assert_eq!((job.bad_answers, job.stalled), (1, 1));
+    // Saved and read back with the chat.
+    let back: Job = serde_json::from_str(&serde_json::to_string(&job).unwrap()).unwrap();
+    assert_eq!((back.bad_answers, back.bad_json), (1, Some(bad(41))));
+}
+
 #[test]
 fn a_failed_round_is_tried_again_once() {
     let mut job = Job::default();

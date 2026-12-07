@@ -1,8 +1,9 @@
 //! The stub, scripted for tests of big jobs ([`super::job`]): a request
 //! for `total` test cards, each request taking the next [`Step`] of the
 //! script: so many of the stub's test cards (as many as the round asks
-//! for at most), the last round's again, nothing, an answer cut off, a
-//! failure, or a pause until the test lets it go. Every answer says how
+//! for at most), the last round's again, nothing, an answer cut off, one
+//! whose JSON breaks, a failure, or a pause until the test lets it go.
+//! Every answer says how
 //! many cards are left, as a model would. After the script, it makes the
 //! rest, a dozen a round.
 
@@ -26,6 +27,10 @@ pub enum Step {
     Nothing,
     /// An answer whose actions block breaks off after 21 begun actions.
     CutOff,
+    /// An answer whose JSON breaks after the next `n` test cards (fewer
+    /// when the round asks for fewer): a create_card's TOML with an
+    /// unescaped quote, then one more card and a "remaining" of 0.
+    Broken(usize),
     /// The backend fails.
     Fail,
     /// Waits for [`ScriptStub::go_on`], then takes the next step (none
@@ -96,6 +101,22 @@ impl ScriptStub {
                 );
                 return Ok(super::actions::parse_reply(context, &answer));
             }
+            Step::Broken(n) => {
+                let n = n.min(super::stub::at_most(message).unwrap_or(usize::MAX)).min(left(made.0));
+                let reply = super::stub::test_cards(context, made.0 + 1, made.0 + n, n);
+                let mut actions: Vec<String> = reply.actions.iter().filter_map(card_json).collect();
+                actions
+                    .push(r#"{"type": "create_card", "filename": "broken.toml", "toml": "name = "Broken"\n"}"#.into());
+                actions.extend(reply.actions.first().and_then(card_json));
+                let answer = format!(
+                    "All {} have a card now.\n```actions\n{{\"actions\": [\n{}\n], \"remaining\": 0}}\n```",
+                    self.total,
+                    actions.join(",\n")
+                );
+                made.0 += n;
+                made.1 = reply.actions;
+                return Ok(super::actions::parse_reply(context, &answer));
+            }
             Step::Fail => anyhow::bail!("the stub failed on purpose"),
             Step::Pause => unreachable!("paused before"),
         };
@@ -106,6 +127,13 @@ impl ScriptStub {
         }
         Ok(reply)
     }
+}
+
+/// A new card as an answer's create_card action, in JSON.
+fn card_json(action: &AgentAction) -> Option<String> {
+    let AgentAction::CreateCard { card, .. } = action else { return None };
+    let filename = format!("{}.toml", card::project::slug(&card.name));
+    Some(serde_json::json!({"type": "create_card", "filename": filename, "toml": card.to_toml()}).to_string())
 }
 
 impl AgentBackend for ScriptStub {

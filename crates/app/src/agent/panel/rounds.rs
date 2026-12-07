@@ -18,8 +18,11 @@
 //! **Continue ▸** when a safeguard trips ([`job::Job::answered`]): two
 //! rounds without progress, a remaining count that doesn't go down, the
 //! round limit (`agent.max_rounds`), a round that fails twice (it is tried
-//! again once, after [`job::RETRY_WAIT`]), or answers cut off three times
-//! in a row (each tried again first, asking for half the batch). A run
+//! again once, after [`job::RETRY_WAIT`]), answers cut off three times
+//! in a row (each tried again first, asking for half the batch), or three
+//! answers in a row whose actions weren't valid JSON (each tried again
+//! first, saying where the JSON broke; what came whole before the break
+//! is made, and the next round asks for the rest). A run
 //! stopped by Stop, or interrupted by quitting, keeps its job too, saved
 //! with the chat: Continue goes on from what is left and what was done.
 
@@ -147,7 +150,7 @@ impl AgentPanel {
     ) -> Option<Next> {
         let max = self.max_rounds();
         if !round {
-            if !job::has_more(reply) && reply.cut_off.is_none() {
+            if !job::has_more(reply) && reply.cut_off.is_none() && reply.bad_json.is_none() {
                 return None;
             }
             self.new_job(id, folder, force_review, at, started);
@@ -164,11 +167,14 @@ impl AgentPanel {
         Some(next)
     }
 
-    /// An answer of chat `id` cut off before any change, having begun
-    /// `tried` actions: the round again with half the batch (a new job's
-    /// first, for a new request), or the run stops.
+    /// An answer of chat `id` that made no change because its actions
+    /// block broke: cut off, having begun `reply.cut_off` actions, or not
+    /// valid JSON (`reply.bad_json`). The round again (a new job's first,
+    /// for a new request), with half the batch or saying where the JSON
+    /// broke, or the run stops. A cut-off is tried again quietly; invalid
+    /// JSON shows its error, which says the agent is asked again.
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn cut_off_answer(
+    pub(super) fn retry_answer(
         &mut self,
         id: &str,
         reply: &AgentReply,
@@ -182,14 +188,29 @@ impl AgentPanel {
             self.new_job(id, folder, force_review, None, started);
         }
         let Some(job) = self.chat_mut(id).and_then(|chat| chat.job.as_mut()) else { return };
-        match job.cut_off(reply.cut_off.unwrap_or(0)) {
+        let next = match &reply.bad_json {
+            Some(bad) => job.bad_answer(bad),
+            None => job.cut_off(reply.cut_off.unwrap_or(0)),
+        };
+        let mut new: Vec<Message> = reply.errors.iter().map(|error| Message::new(Role::Error, error.clone())).collect();
+        match next {
             Next::Stop(note) => {
-                let mut new: Vec<Message> =
-                    reply.errors.iter().map(|error| Message::new(Role::Error, error.clone())).collect();
                 new.push(Message::new(Role::Agent, note));
                 self.land(id, new, window, cx);
             }
-            _ => self.next_round(id, hold, None, window, cx),
+            _ => {
+                if reply.bad_json.is_some() {
+                    if let Some(first) = new.first_mut() {
+                        first.text = format!("{}. Asking the agent again.", first.text.trim_end_matches('.')).into();
+                    }
+                    let root = self.root.clone();
+                    if let Some(chat) = self.chat_mut(id) {
+                        chat.messages.extend(new);
+                        super::chats::save(root.as_deref(), chat);
+                    }
+                }
+                self.next_round(id, hold, None, window, cx);
+            }
         }
     }
 
@@ -291,6 +312,7 @@ impl AgentPanel {
                 done: &done,
                 batch: job.batch,
                 cut_off: job.was_cut,
+                bad_json: job.bad_json.as_ref(),
             },
         )
     }

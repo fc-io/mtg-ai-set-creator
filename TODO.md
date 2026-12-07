@@ -336,10 +336,17 @@ note what's left of it.
   with a compact record of what is done in each round's message, the
   switch "Apply each round as it comes", safeguards (no progress, a
   count that doesn't go down, `agent.max_rounds` = 40, cut-off answers
-  retried smaller, a failed round retried once) and Continue ▸, saved
-  with the chat so a run the app quit during goes on. Fredrik to try
+  retried smaller, answers whose actions aren't valid JSON retried with
+  where they broke after making what came whole before the break, a
+  failed round retried once) and Continue ▸, saved
+  with the chat so a run the app quit during goes on; an answer whose
+  actions didn't parse is kept in `.mtg/agent/failed/` (the last 10).
+  Fredrik to try
   with a real model on a big set (the stub's "make 380 test cards" too).
-  Left: the card designs earlier answers left
+  Left: a cut-off answer still makes none of its actions (the whole ones
+  before the cut could be made as invalid JSON's are, `answer_json::salvage`);
+  the kept answers are only files (no way to open them from the chat);
+  the card designs earlier answers left
   on `lore/design/*.md` pages aren't turned into cards (ask the agent, a
   page at a time); a round's print actions don't chain to an earlier
   round's in the review list (`review::chain` works within one answer's

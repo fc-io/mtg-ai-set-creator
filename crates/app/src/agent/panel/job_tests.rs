@@ -156,6 +156,93 @@ fn three_cut_off_answers_in_a_row_stop_the_run(cx: &mut TestAppContext) {
     assert_eq!(titles(&panel, 2, cx), cards(1, 30));
 }
 
+/// The answers kept in the set because their actions didn't parse.
+fn failed_answers(root: &Path) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(crate::agent::failed::dir(root)) else { return Vec::new() };
+    entries.map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap()).collect()
+}
+
+#[gpui_kit::test]
+fn an_answer_whose_json_breaks_keeps_what_came_before_and_the_next_round_asks_for_the_rest(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let steps = [Step::Cards(10), Step::Broken(5), Step::Cards(15)];
+    let script = Arc::new(ScriptStub::new(30, steps));
+    let (panel, cx) = job_panel(&script, dir.path(), 40, cx);
+    send(&panel, "Make 30 cards", cx);
+    cx.run_until_parked();
+
+    let got = script.got();
+    assert_eq!(got.len(), 3, "the broken answer's \"remaining\": 0 isn't believed");
+    assert!(got[2].contains(prompt::FOLLOW_UP_BAD_JSON), "{}", got[2]);
+    assert!(got[2].contains("(expected `,` or `}` at line 7 column "), "{}", got[2]);
+    assert!(got[2].contains("Only its first 5 actions, before the break, were read"), "{}", got[2]);
+    assert!(got[2].contains("escape every \" as \\\""), "{}", got[2]);
+    assert!(got[2].contains("What was left before your last answer: 20 more test cards"), "the count before it");
+    assert!(got[2].contains("- Test Card 15 (card/test_card_15.toml): new card"), "{}", got[2]);
+    // The five, then the rest: all 30, under the first answer.
+    assert_eq!(titles(&panel, 2, cx), cards(1, 30));
+    assert!(job(&panel, cx).is_none(), "done");
+    let texts = texts(&panel, cx);
+    let error = texts.iter().find(|text| text.starts_with("The agent's actions aren't valid JSON")).expect("shown");
+    assert!(error.contains("Only the 5 before the break were read; action 6"), "{error}");
+    assert!(error.contains("The whole answer is kept in .mtg/agent/failed/"), "{error}");
+    let [kept] = failed_answers(dir.path()).try_into().unwrap();
+    assert!(kept.starts_with("All 30 have a card now.\n```actions\n"), "{kept}");
+}
+
+#[gpui_kit::test]
+fn an_invalid_answer_is_asked_again_and_three_in_a_row_stop_the_run(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let steps = [Step::Cards(10), Step::Broken(0), Step::Broken(0), Step::Broken(0), Step::Cards(20)];
+    let script = Arc::new(ScriptStub::new(30, steps));
+    let (panel, cx) = job_panel(&script, dir.path(), 40, cx);
+    send(&panel, "Make 30 cards", cx);
+    cx.run_until_parked();
+
+    let got = script.got();
+    assert_eq!(got.len(), 4, "asked again twice, then stopped");
+    assert!(got[2].contains("None of its actions were made: do them again."), "{}", got[2]);
+    let texts = texts(&panel, cx);
+    let errors: Vec<&String> = texts.iter().filter(|text| text.starts_with("The agent's actions aren't")).collect();
+    assert_eq!(errors.len(), 3, "{texts:?}");
+    assert!(errors[0].ends_with(". Asking the agent again."), "{}", errors[0]);
+    assert!(!errors[2].contains("Asking the agent again"), "{}", errors[2]);
+    assert_eq!(
+        texts.last().unwrap(),
+        "Stopped: the last 3 answers' actions weren't valid JSON, so nothing came of them. Still left: 20 more test \
+         cards: Test Card 11 to Test Card 30. Continue ▸ to try again."
+    );
+    let stopped = job(&panel, cx).unwrap();
+    assert_eq!((stopped.stopped, stopped.round), (Some(Stop::BadJson), 1), "the retries aren't rounds");
+    assert_eq!(failed_answers(dir.path()).len(), 3);
+
+    click_continue(cx);
+    cx.run_until_parked();
+    let got = script.got();
+    assert!(got[4].contains(prompt::FOLLOW_UP_BAD_JSON), "Continue says it too: {}", got[4]);
+    assert!(job(&panel, cx).is_none(), "done");
+    assert_eq!(titles(&panel, 2, cx), cards(1, 30));
+}
+
+#[gpui_kit::test]
+fn a_single_request_whose_json_breaks_is_asked_again(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let script = Arc::new(ScriptStub::new(1, [Step::Broken(0), Step::Cards(1)]));
+    let (panel, cx) = job_panel(&script, dir.path(), 40, cx);
+    send(&panel, "Make a card", cx);
+    cx.run_until_parked();
+
+    let got = script.got();
+    assert_eq!(got.len(), 2);
+    assert!(got[1].starts_with(prompt::FOLLOW_UP_REQUEST) && got[1].contains(prompt::FOLLOW_UP_BAD_JSON));
+    assert!(got[1].ends_with("The user's request, in full:\nMake a card\n"), "{}", got[1]);
+    let texts = texts(&panel, cx);
+    assert_eq!(texts.len(), 3, "{texts:?}");
+    assert!(texts[1].starts_with("The agent's actions aren't valid JSON, so none were made: expected `,` or `}`"));
+    assert_eq!(texts[2], "Made Test Card 1 to Test Card 1 (I'm the stub agent).");
+    assert!(job(&panel, cx).is_none());
+}
+
 #[gpui_kit::test]
 fn the_round_limit_stops_a_run_and_continue_gives_it_as_many_again(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();

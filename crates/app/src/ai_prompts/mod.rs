@@ -229,7 +229,7 @@ pub fn all() -> Vec<PromptDoc> {
         PromptDoc {
             id: "agent-follow-up",
             title: "Follow-up round",
-            purpose: "Sent by itself after an answer that said part of a request is left (its “remaining” count and what): asks for the next batch, round after round until nothing is left, up to Settings ▸ Agent ▸ Rounds per run (40), stopping early when rounds make no progress. After an answer that was cut off it asks for a smaller batch (“Do at most 6 items this round”).",
+            purpose: "Sent by itself after an answer that said part of a request is left (its “remaining” count and what): asks for the next batch, round after round until nothing is left, up to Settings ▸ Agent ▸ Rounds per run (40), stopping early when rounds make no progress. After an answer that was cut off it asks for a smaller batch (“Do at most 6 items this round”); after one whose actions weren't valid JSON it says where the JSON broke and how many of its actions were read, and asks for the rest, written as strict JSON.",
             backend: "The agent backend, as a message with the request context; the chat shows no message for it, only “Round 7 · 68 done · about 312 left · 14:32” while it runs.",
             fixed: || {
                 prompt::follow_up_request(
@@ -243,7 +243,7 @@ pub fn all() -> Vec<PromptDoc> {
                     },
                 )
             },
-            dynamic: "What the last answer said is left (its “remaining” count and what); what the run did so far: counts per kind (new cards, cards changed, art, lore pages, print changes) and the last 50 files with what each is and whether it waits for review, was accepted or rejected; after a cut-off answer, the most items to do; the user's message that started the request, in full (the thread cuts long messages); then the request context, with the files the request referenced with @.",
+            dynamic: "What the last answer said is left (its “remaining” count and what); what the run did so far: counts per kind (new cards, cards changed, art, lore pages, print changes) and the last 50 files with what each is and whether it waits for review, was accepted or rejected; after a cut-off answer, the most items to do; after an answer whose actions weren't valid JSON, the parser's error, the text around the break and how many actions before it were read; the user's message that started the request, in full (the thread cuts long messages); then the request context, with the files the request referenced with @.",
             current: None,
             example: |sample| {
                 let mut job = crate::agent::job::Job::default();

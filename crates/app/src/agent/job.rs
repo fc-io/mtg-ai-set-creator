@@ -16,6 +16,9 @@
 //!   rounds since the run (or its last Continue) started;
 //! - [`CUT_OFFS`] answers in a row cut off (the JSON breaks off, or over
 //!   the 200-change cap), each retried with half the batch first;
+//! - [`BAD_ANSWERS`] answers in a row whose actions weren't valid JSON
+//!   and made nothing new ([`Job::bad_json`]), each retried first with
+//!   where its JSON broke ([`Job::bad_answer`]);
 //! - a round failing twice (one retry after [`RETRY_WAIT`]).
 
 use std::path::Path;
@@ -23,6 +26,7 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
+use super::answer_json::BadJson;
 use super::{AgentAction, AgentReply};
 
 /// The rounds a run makes by itself before it stops to ask: the default
@@ -34,10 +38,15 @@ pub const STALL_ROUNDS: u32 = 2;
 pub const FLAT_ROUNDS: u32 = 3;
 /// Answers in a row cut off that stop it.
 pub const CUT_OFFS: u32 = 3;
+/// Answers in a row whose actions weren't valid JSON, and made nothing
+/// new, that stop it.
+pub const BAD_ANSWERS: u32 = 3;
 /// The batch asked for after an answer cut off before its first action.
 pub const CUT_OFF_BATCH: u32 = 10;
 /// How long a failed round waits before it is tried again (once).
 pub const RETRY_WAIT: Duration = Duration::from_secs(5);
+/// The status's note for a round after an answer whose JSON broke.
+const BAD_NOTE: &str = "after an answer that wasn't valid JSON";
 /// How many of the files done a round's message names (the last ones).
 pub const DONE_LISTED: usize = 50;
 /// The most files done a job keeps; older ones are counted, not named.
@@ -112,6 +121,8 @@ pub enum Stop {
     Failed,
     /// [`CUT_OFFS`] answers in a row were cut off.
     CutOff,
+    /// [`BAD_ANSWERS`] answers in a row weren't valid JSON.
+    BadJson,
 }
 
 /// What comes after an answer.
@@ -173,6 +184,14 @@ pub struct Job {
     /// The last answer was cut off: the next round says so.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub was_cut: bool,
+    /// Answers in a row whose actions weren't valid JSON and made nothing
+    /// new.
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub bad_answers: u32,
+    /// The last answer's actions weren't valid JSON: where they broke and
+    /// how many before it were read; the next round says so.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bad_json: Option<BadJson>,
     /// Each round's changes are accepted (or written) as they come.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub apply: bool,
@@ -315,12 +334,26 @@ impl Job {
     /// at most `max_rounds` rounds since the run (or its Continue) began.
     /// `cut` is how many actions it tried when it was over the cap (its
     /// first 200 were made): the next round goes on, asking for fewer.
+    /// An answer whose JSON broke after some actions (`reply.bad_json`)
+    /// goes on too, for the rest; what is left stays as the answer before
+    /// said, since its own count was lost or counts what broke as made.
     pub fn answered(&mut self, new: usize, reply: &AgentReply, cut: Option<usize>, max_rounds: u32) -> Next {
         self.round += 1;
         self.retried = false;
         self.note = None;
-        self.remaining = reply.remaining;
-        self.more = reply.more.clone();
+        let bad = reply.bad_json.is_some();
+        if !bad {
+            self.remaining = reply.remaining;
+            self.more = reply.more.clone();
+        }
+        self.bad_json = reply.bad_json.clone();
+        self.bad_answers = match bad && new == 0 {
+            true => self.bad_answers + 1,
+            false => 0,
+        };
+        if bad {
+            self.note = Some(BAD_NOTE.into());
+        }
         match cut {
             Some(tried) => {
                 self.batch = Some(smaller_batch(self.batch, tried));
@@ -333,7 +366,7 @@ impl Job {
             }
         }
         self.stalled = if new > 0 { 0 } else { self.stalled + 1 };
-        if let Some(left) = reply.remaining {
+        if let Some(left) = reply.remaining.filter(|_| !bad) {
             match self.lowest {
                 Some(lowest) if left >= lowest => self.flat += 1,
                 _ => {
@@ -342,11 +375,14 @@ impl Job {
                 }
             }
         }
-        if !has_more(reply) && cut.is_none() {
+        if !has_more(reply) && cut.is_none() && !bad {
             return Next::Done;
         }
         if self.cut_offs >= CUT_OFFS {
             return self.stop(Stop::CutOff);
+        }
+        if self.bad_answers >= BAD_ANSWERS {
+            return self.stop(Stop::BadJson);
         }
         if self.stalled >= STALL_ROUNDS {
             return self.stop(Stop::Stalled);
@@ -373,6 +409,21 @@ impl Job {
         let batch = smaller_batch(self.batch, tried);
         self.batch = Some(batch);
         self.note = Some(format!("again, at most {batch} items"));
+        Next::Round
+    }
+
+    /// After an answer whose actions weren't valid JSON (`bad`) and made
+    /// nothing: the same round again, saying where its JSON broke, or a
+    /// stop after [`BAD_ANSWERS`] in a row. It isn't counted as a round.
+    pub fn bad_answer(&mut self, bad: &BadJson) -> Next {
+        self.bad_answers += 1;
+        self.bad_json = Some(bad.clone());
+        self.retried = false;
+        self.note = None;
+        if self.bad_answers >= BAD_ANSWERS {
+            return self.stop(Stop::BadJson);
+        }
+        self.note = Some(BAD_NOTE.into());
         Next::Round
     }
 
@@ -416,6 +467,10 @@ impl Job {
                 "Stopped: the last {CUT_OFFS} answers were cut off, even with smaller batches.{left} Continue ▸ to \
                  try again."
             ),
+            Stop::BadJson => format!(
+                "Stopped: the last {BAD_ANSWERS} answers' actions weren't valid JSON, so nothing came of them.{left} \
+                 Continue ▸ to try again."
+            ),
             Stop::Stopped | Stop::Interrupted => "Stopped.".into(),
         }
     }
@@ -429,6 +484,7 @@ impl Job {
         self.flat = 0;
         self.lowest = None;
         self.cut_offs = 0;
+        self.bad_answers = 0;
         self.retried = false;
         self.note = None;
         self.started = Some(Instant::now());

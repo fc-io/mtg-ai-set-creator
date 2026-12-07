@@ -387,9 +387,10 @@ impl AgentPanel {
             keep_failed(root, &raw, &mut reply.errors);
         }
         let made = reply.actions.iter().any(|action| !matches!(action, AgentAction::Open(_)));
-        // Cut off before any change: the round again, asking for fewer.
-        if !landing.fresh && reply.cut_off.is_some() && !made {
-            return self.cut_off_answer(id, &reply, job, started, hold, window, cx);
+        // Cut off or broken before any change: the round again, asking for
+        // fewer, or saying where the JSON broke.
+        if !landing.fresh && (reply.cut_off.is_some() || reply.bad_json.is_some()) && !made {
+            return self.retry_answer(id, &reply, job, started, hold, window, cx);
         }
         let mut message = Message::new(Role::Agent, reply.text.clone());
         message.backend = landing.backend.clone();
