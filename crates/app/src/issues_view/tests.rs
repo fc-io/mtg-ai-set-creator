@@ -3,7 +3,9 @@ use std::path::PathBuf;
 use card::Card;
 use card::lint::{Lint, Severity};
 
-use super::{Flagged, badge, flagged, groups};
+use card::lang::Locale;
+
+use super::{Flagged, badge, flagged, groups, row_name};
 use crate::set_cards::Issue;
 
 fn issue(file: &str, id: &'static str, severity: Severity) -> Issue {
@@ -90,7 +92,7 @@ fn flagged_cards_are_listed_in_order_with_their_threads() {
     let long = card::reviews::Comment { name: Some("Bo".into()), text: "word ".repeat(40), ..Default::default() };
     let threads: [Vec<card::reviews::Comment>; 3] = [vec![ash.clone(), ash, long], vec![], vec![]];
     let with_threads = || cards.iter().zip(&threads).map(|((path, card), thread)| (path, card, thread.as_slice()));
-    let listed = flagged(with_threads());
+    let listed = flagged(with_threads(), &Locale::english());
     assert_eq!(listed.len(), 2);
     assert_eq!((listed[0].name.as_str(), listed[0].cost.as_str()), ("Ash Drake", "{2}{R}"));
     // The last two comments, cut to 140 characters in all.
@@ -112,7 +114,26 @@ fn flagged_cards_are_listed_in_order_with_their_threads() {
         }
     );
     // Unflagging takes a card off.
-    assert!(flagged(with_threads().skip(1).take(1)).is_empty());
+    assert!(flagged(with_threads().skip(1).take(1), &Locale::english()).is_empty());
+}
+
+#[test]
+fn a_swedish_set_names_its_issues_and_flagged_cards_in_swedish() {
+    let giant = Card::from_toml(
+        "name = \"Giant of Hesterslid\"\nflag = true\n\n[lang.sv]\nname = \"Jätten från Hesterslid\"\n",
+    )
+    .unwrap();
+    let (sv, en) = (Locale::built_in("sv"), Locale::english());
+    let on_card = issue("giant_of_hesterslid.toml", "no-art", Severity::Warn);
+    assert_eq!(row_name(&on_card, Some(&giant), &sv), "Jätten från Hesterslid");
+    assert_eq!(row_name(&on_card, Some(&giant), &en), "Giant of Hesterslid");
+    // An image matching no card keeps its path.
+    let image = Issue { name: "card art/stray.png".into(), ..issue("stray.png", "art-unmatched", Severity::Info) };
+    assert_eq!(row_name(&image, None, &sv), "card art/stray.png");
+
+    let path = PathBuf::from("/set/card/giant_of_hesterslid.toml");
+    let listed = flagged([(&path, &giant, &[][..])], &sv);
+    assert_eq!(listed[0].name, "Jätten från Hesterslid");
 }
 
 #[test]

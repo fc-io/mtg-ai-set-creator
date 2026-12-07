@@ -60,7 +60,7 @@ impl CardTab {
             let copies = state.run.generated.as_ref().map_or(0, |g| g.copies());
             format!(" · {copies} physical cards")
         };
-        let name = if recipe.name.is_empty() { self.title().to_string() } else { recipe.name.clone() };
+        let name = if recipe.name.is_empty() { self.title(cx).to_string() } else { recipe.name.clone() };
         let totals = if generated { state.totals().line() + &totals_extra } else { "not generated yet".into() };
         div()
             .flex()

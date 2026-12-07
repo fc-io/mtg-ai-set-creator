@@ -29,8 +29,13 @@ pub struct LoreState {
 }
 
 /// The cards of the set at `root` that reference the lore page at `path`
-/// (its text `text`): name, file and why.
-fn page_references(root: &std::path::Path, path: PathBuf, text: String) -> Vec<(String, PathBuf, Reference)> {
+/// (its text `text`): name (as the app lists it, in `names`), file and why.
+fn page_references(
+    root: &std::path::Path,
+    path: PathBuf,
+    text: String,
+    names: &card::lang::Locale,
+) -> Vec<(String, PathBuf, Reference)> {
     let pages = lore::pages(root);
     let cards: Vec<(PathBuf, card::Card)> = card::project::card_files(root)
         .into_iter()
@@ -43,7 +48,7 @@ fn page_references(root: &std::path::Path, path: PathBuf, text: String) -> Vec<(
     let page = lore::Page::new(path, id, text);
     lore::references(&page, &pages, &cards)
         .into_iter()
-        .map(|(path, card, why)| (card.name.clone(), path.to_path_buf(), why))
+        .map(|(path, card, why)| (names.name(card).to_string(), path.to_path_buf(), why))
         .collect()
 }
 
@@ -87,7 +92,8 @@ impl CardTab {
             state.lints = lore::lints(&root, card, pages);
         } else if self.is_lore(cx) {
             let (path, text) = (self.path.clone(), self.text(cx));
-            let read = cx.background_spawn(async move { page_references(&root, path, text) });
+            let names = crate::card_names::locale(&self.project.read(cx).set).clone();
+            let read = cx.background_spawn(async move { page_references(&root, path, text, &names) });
             self.lore_task = Some(cx.spawn(async move |this, cx| {
                 let references = read.await;
                 this.update(cx, |this, cx| this.take_lore(LoreState { references, ..Default::default() }, cx)).ok();

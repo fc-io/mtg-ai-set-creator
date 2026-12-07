@@ -13,6 +13,7 @@ use std::path::Path;
 
 use card::Card;
 use card::faces::{CardLayout, MeldHalf};
+use card::lang::Locale;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -93,14 +94,15 @@ pub fn extra_turns(card: &Card, side: usize) -> u8 {
 
 /// The labels over the two sides: "Front · <name>" and "Back · <name>",
 /// a meld card's back "Back · top half of <melded card>" (`meld`: the
-/// melded card's name and the half; `None` when it isn't found).
-pub fn labels(card: &Card, meld: Option<&(String, MeldHalf)>) -> [String; 2] {
-    let front = format!("Front · {}", card.name);
+/// melded card's name and the half; `None` when it isn't found). Names
+/// as `names` lists them, as the sides are drawn ([`crate::card_names`]).
+pub fn labels(card: &Card, names: &Locale, meld: Option<&(String, MeldHalf)>) -> [String; 2] {
+    let front = format!("Front · {}", names.name(card));
     let back = match (card.card_layout(), meld) {
         (CardLayout::Meld, Some((name, MeldHalf::Top))) => format!("Back · top half of {name}"),
         (CardLayout::Meld, Some((name, MeldHalf::Bottom))) => format!("Back · bottom half of {name}"),
         _ => match card.faces.first() {
-            Some(face) if card.card_layout() != CardLayout::Meld => format!("Back · {}", face.name),
+            Some(_) if card.card_layout() != CardLayout::Meld => format!("Back · {}", names.face_name(card, 1)),
             _ => "Back".to_string(),
         },
     };
@@ -147,16 +149,16 @@ impl CardTab {
         [0, 1].map(|side| rotation::sideways(self.turns + extra_turns(card, side)))
     }
 
-    /// The melded card's name and half for a meld card's back, looked up
-    /// in the set once per card.
-    fn meld_name(&self, card: &Card, root: &Path) -> Option<(String, MeldHalf)> {
+    /// The melded card's name (as `names` lists it) and half for a meld
+    /// card's back, looked up in the set once per card.
+    fn meld_name(&self, card: &Card, root: &Path, names: &Locale) -> Option<(String, MeldHalf)> {
         if !card.is_meld() {
             return None;
         }
-        let key = format!("{}\n{:?}\n{:?}", card.name, card.melds_into, card.meld_with);
+        let key = format!("{}\n{:?}\n{:?}\n{}", card.name, card.melds_into, card.meld_with, names.code);
         let mut cache = self.sides_state.meld.borrow_mut();
         if cache.as_ref().is_none_or(|(cached, _)| *cached != key) {
-            let found = card::faces::meld_result(root, card).map(|(face, half)| (face.name, half));
+            let found = card::faces::meld_result(root, card).map(|(face, half)| (names.name(&face).to_string(), half));
             *cache = Some((key, found));
         }
         cache.as_ref().and_then(|(_, found)| found.clone())
@@ -172,7 +174,8 @@ impl CardTab {
     ) -> AnyElement {
         let colors = theme::colors(cx);
         let (set, root) = (self.preview_set(cx), self.project.read(cx).root.clone());
-        let labels = labels(card, self.meld_name(card, &root).as_ref());
+        let names = crate::card_names::locale(&set);
+        let labels = labels(card, names, self.meld_name(card, &root, names).as_ref());
         let active = self.side % card.sides().max(1);
         let sides = [0, 1].map(|side| {
             let slot = format!("preview:{}:{side}", self.path.display());
@@ -231,6 +234,7 @@ mod tests {
     use super::{Arrange, CardTab, MIN_SHARE, arranged_fit, extra_turns, flip_step, labels, pair_fit, zoom};
     use card::Card;
     use card::faces::MeldHalf;
+    use card::lang::Locale;
     use gpui_kit::test::TestWindowExt as _;
     use gpui_kit::{AppContext as _, Entity, TestAppContext, VisualTestContext, px, size};
 
@@ -278,20 +282,29 @@ mod tests {
 
     #[test]
     fn labels_name_each_side() {
-        assert_eq!(labels(&card(DELVER), None), ["Front · Delver of Secrets", "Back · Insectile Aberration"]);
+        let en = Locale::english();
+        assert_eq!(labels(&card(DELVER), &en, None), ["Front · Delver of Secrets", "Back · Insectile Aberration"]);
         let battle = card(
             "name = \"Invasion of Tarkir\"\ntype_line = \"Battle — Siege\"\n[[faces]]\nname = \"Defiant Thundermaw\"\n",
         );
-        assert_eq!(labels(&battle, None)[1], "Back · Defiant Thundermaw");
+        assert_eq!(labels(&battle, &en, None)[1], "Back · Defiant Thundermaw");
         let mdfc = card("name = \"Valki\"\nlayout = \"modal_dfc\"\n[[faces]]\nname = \"Tibalt\"\n");
-        assert_eq!(labels(&mdfc, None), ["Front · Valki", "Back · Tibalt"]);
+        assert_eq!(labels(&mdfc, &en, None), ["Front · Valki", "Back · Tibalt"]);
         let bruna = card("name = \"Bruna\"\nlayout = \"meld\"\n[[faces]]\nname = \"Brisela\"\n");
         let top = ("Brisela".to_string(), MeldHalf::Top);
-        assert_eq!(labels(&bruna, Some(&top)), ["Front · Bruna", "Back · top half of Brisela"]);
+        assert_eq!(labels(&bruna, &en, Some(&top)), ["Front · Bruna", "Back · top half of Brisela"]);
         let gisela = card("name = \"Gisela\"\nlayout = \"meld\"\nmelds_into = \"Brisela\"\n");
         let bottom = ("Brisela".to_string(), MeldHalf::Bottom);
-        assert_eq!(labels(&gisela, Some(&bottom))[1], "Back · bottom half of Brisela");
-        assert_eq!(labels(&gisela, None)[1], "Back");
+        assert_eq!(labels(&gisela, &en, Some(&bottom))[1], "Back · bottom half of Brisela");
+        assert_eq!(labels(&gisela, &en, None)[1], "Back");
+
+        // In a set in Swedish, as the sides are drawn; a side left
+        // untranslated keeps its English name.
+        let sv = Locale::built_in("sv");
+        let delver = format!("{DELVER}\n[lang.sv]\nname = \"Spanare\"\n");
+        assert_eq!(labels(&card(&delver), &sv, None), ["Front · Spanare", "Back · Insectile Aberration"]);
+        let both = format!("{delver}\n[faces.lang.sv]\nname = \"Insektsavart\"\n");
+        assert_eq!(labels(&card(&both), &sv, None), ["Front · Spanare", "Back · Insektsavart"]);
     }
 
     #[test]

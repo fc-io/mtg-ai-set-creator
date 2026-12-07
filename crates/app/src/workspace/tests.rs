@@ -659,3 +659,38 @@ fn the_trees_copy_path_puts_the_full_or_set_relative_path_on_the_clipboard(cx: &
     workspace.update(cx, |this, cx| this.copy_tree_path(&root.join("card"), true, cx));
     assert_eq!(copied(cx).as_deref(), Some("card"));
 }
+
+/// A set in Swedish names a card's tab in Swedish, with the English name
+/// in its tooltip; the menus offer English names (`crate::card_names`).
+#[gpui_kit::test]
+fn a_set_in_swedish_titles_card_tabs_with_their_swedish_names(cx: &mut TestAppContext) {
+    let (workspace, cx, dir) = workspace(&["giant"], cx);
+    let path = card(&workspace, "giant", cx);
+    std::fs::write(dir.path().join("set.toml"), "name = \"Test\"\ncode = \"TST\"\nlanguage = \"sv\"\n").unwrap();
+    let giant = "name = \"Giant of Hesterslid\"\ntype_line = \"Creature — Giant\"\n\n\
+                 [lang.sv]\nname = \"Jätten från Hesterslid\"\n";
+    std::fs::write(&path, giant).unwrap();
+    workspace.update_in(cx, |this, window, cx| {
+        this.project.update(cx, |project, cx| {
+            project.reload_set();
+            cx.notify();
+        });
+        this.open_path(path.clone(), window, cx);
+    });
+    cx.run_until_parked();
+    let (title, tip) = workspace.read_with(cx, |this, cx| {
+        let tab = this.card_tab_for(&path, cx).unwrap().read(cx);
+        (tab.title(cx), tab.title_tip(cx))
+    });
+    assert_eq!(title, "Jätten från Hesterslid");
+    assert_eq!(tip, "Jätten från Hesterslid · Giant of Hesterslid");
+    let state = workspace.read_with(cx, |this, cx| this.menu_state(cx));
+    assert_eq!((state.language.as_deref(), state.names_in_english), (Some("Swedish"), false));
+    // The tree keeps the file name, with both names as its tooltip.
+    let set = workspace.read_with(cx, |this, cx| this.project.read(cx).set.clone());
+    let card = card::Card::from_toml(giant).unwrap();
+    assert_eq!(
+        crate::card_names::both_names(&set, &card).as_deref(),
+        Some("Jätten från Hesterslid · Giant of Hesterslid")
+    );
+}

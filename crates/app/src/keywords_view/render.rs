@@ -249,10 +249,16 @@ impl KeywordsView {
         let colors = theme::colors(cx);
         let cards = self.cards_using(&entry.keyword);
         let (title, empty) = self.used_heading(entry);
+        // Named as the app lists cards (`crate::card_names`).
+        let names: Vec<String> = {
+            let listed = crate::card_names::locale(&self.set);
+            cards.iter().map(|card| listed.name(&card.card).to_string()).collect()
+        };
         let thumbs: Vec<AnyElement> = cards
             .iter()
+            .zip(names)
             .enumerate()
-            .map(|(ix, card)| {
+            .map(|(ix, (card, name))| {
                 let slot = format!("keyword-used-{}", card.id);
                 let path = card.path.clone();
                 div()
@@ -277,7 +283,7 @@ impl KeywordsView {
                             .text_size(theme::TEXT_UI_SM_SIZE)
                             .text_color(colors.text_muted)
                             .truncate()
-                            .child(card.card.name.clone()),
+                            .child(name),
                     )
                     .into_any_element()
             })

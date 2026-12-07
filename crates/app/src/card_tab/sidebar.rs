@@ -220,9 +220,10 @@ impl CardTab {
     }
 
     /// "Face": a button per face with art of its own (Front / Back for a
-    /// double-faced card, else the faces' names), the one the art versions
-    /// and card parts below are for selected; it follows the preview's
-    /// Flip. `None` for a card with one such face.
+    /// double-faced card, else the faces' names as the app lists them,
+    /// [`crate::card_names`]), the one the art versions and card parts
+    /// below are for selected; it follows the preview's Flip. `None` for a
+    /// card with one such face.
     fn render_face_switcher(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let card = self.card.as_ref()?;
         let faces = self.art_faces();
@@ -232,8 +233,14 @@ impl CardTab {
         let colors = theme::colors(cx);
         let current = self.sidebar_face();
         let sides = card.card_layout().double_faced() && faces.len() == 2;
-        let buttons = faces.into_iter().map(|ix| {
-            let name = card::face_edit::label(card, ix);
+        let names = crate::card_names::locale(&self.project.read(cx).set);
+        let name = names.face_name(card, current);
+        let faces: Vec<(usize, String)> = faces.into_iter().map(|ix| (ix, names.face_name(card, ix))).collect();
+        let buttons = faces.into_iter().map(|(ix, name)| {
+            // The English name in the tooltip too, when the button isn't.
+            let english = card::face_edit::label(card, ix);
+            let tip: SharedString =
+                if english == name { name.clone().into() } else { format!("{name} · {english}").into() };
             let label: SharedString = match (sides, ix) {
                 (true, 0) => "Front".into(),
                 (true, _) => "Back".into(),
@@ -255,11 +262,10 @@ impl CardTab {
                 .text_color(if selected { colors.text } else { colors.text_muted })
                 .when(selected, |el| el.bg(colors.ghost_element_selected))
                 .when(!selected, |el| el.hover(|el| el.bg(colors.ghost_element_hover)).cursor_pointer())
-                .tooltip(move |window, cx| Tooltip::new(name.clone()).build(window, cx))
+                .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
                 .on_click(cx.listener(move |this, _, _, cx| this.set_sidebar_face(ix, cx)))
                 .child(label)
         });
-        let name = card::face_edit::label(card, current);
         Some(
             div()
                 .flex()

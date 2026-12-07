@@ -448,9 +448,11 @@ Language). Cards keep their English fields, which decide everything about
 them, and a `[lang.sv]` table each with their Swedish name, type line,
 rules and flavor text; every card image is drawn in Swedish, type lines
 translated word by word and keyword reminders in Swedish where the card
-leaves them out. A card tab's **SV**/**EN** button shows the preview in
-English. `translation-missing` lints untranslated cards, search finds
-Swedish names, and the agent translates with `set_fields`
+leaves them out. Card tabs, Issues, the overviews and the pickers name
+the cards in Swedish too (file names stay; View ▸ Show Card Names in
+English switches back), and a card tab's **SV**/**EN** button shows the
+preview in English. `translation-missing` lints untranslated cards,
+search finds Swedish names, and the agent translates with `set_fields`
 (`lang.sv.name`). The words are in a dictionary a set can change
 (`locales/sv.toml`). ([languages.md](languages.md))
 

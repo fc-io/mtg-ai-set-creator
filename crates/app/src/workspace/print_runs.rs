@@ -329,14 +329,24 @@ impl Workspace {
             }
             CardPick::Add(_) => None,
         };
+        // Named as the app lists cards (`crate::card_names`), found by
+        // their other names and by the run's id too.
+        let set = &self.project.read(cx).set;
+        let names = crate::card_names::locale(set);
         let items = cards
             .iter()
-            .map(|c| PaletteItem {
-                label: c.card.name.clone(),
-                detail: c.card.type_line.clone().unwrap_or_default(),
-                keys: card::filter::rarity_key(c.card.rarity()).to_string(),
-                extra: c.name.clone(),
-                boost: if Some(c.card.rarity()) == rarity { 50 } else { 0 },
+            .map(|c| {
+                let label = names.name(&c.card).to_string();
+                let mut aliases = card::lang::names_in(&c.card, &set.locale.code);
+                aliases.retain(|name| *name != label);
+                PaletteItem {
+                    label,
+                    detail: names.type_line(&c.card),
+                    keys: card::filter::rarity_key(c.card.rarity()).to_string(),
+                    extra: c.name.clone(),
+                    boost: if Some(c.card.rarity()) == rarity { 50 } else { 0 },
+                    aliases,
+                }
             })
             .collect();
         let names = cards.into_iter().map(|c| c.name).collect();

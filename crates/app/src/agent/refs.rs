@@ -76,11 +76,15 @@ impl RefKind {
 pub struct Candidate {
     /// Relative to the set, with `/`: what the token says after `@`.
     pub rel: String,
-    /// A card's name, a page's or file's name.
+    /// A card's name (as the app lists it, [`crate::card_names`]), a
+    /// page's or file's name.
     pub label: String,
     /// Dimmer, beside it: a card's type, else the file's folder.
     pub detail: String,
     pub kind: RefKind,
+    /// A card's other names it's found by too: its English and translated
+    /// names besides the label.
+    pub also: Vec<String>,
 }
 
 fn kind_of(rel: &str, path: &Path) -> RefKind {
@@ -108,9 +112,12 @@ fn kind_of(rel: &str, path: &Path) -> RefKind {
 }
 
 /// Every file of the set at `root` the picker offers: cards by name (with
-/// their type), then the other files by name, in [`RefKind::boost`]'s
-/// order. Hidden folders (`.mtg/`, `.git/`) aren't listed.
+/// their type, both as the app lists them, [`crate::card_names`]), then
+/// the other files by name, in [`RefKind::boost`]'s order. Hidden folders
+/// (`.mtg/`, `.git/`) aren't listed.
 pub fn candidates(root: &Path) -> Vec<Candidate> {
+    let set = card::project::load_set(root).unwrap_or_default();
+    let names = crate::card_names::locale(&set);
     let mut out: Vec<Candidate> = crate::project::entries(root, &|_| true)
         .into_iter()
         .filter(|entry| !entry.is_dir)
@@ -128,15 +135,18 @@ pub fn candidates(root: &Path) -> Vec<Candidate> {
                 .filter(|keyword| !keyword.name.trim().is_empty());
             match (card, keyword) {
                 (Some(card), _) => {
-                    Candidate { label: card.name.clone(), detail: card.type_line.unwrap_or_default(), rel, kind }
+                    let label = names.name(&card).to_string();
+                    let also = card::lang::names_in(&card, &set.locale.code).into_iter().filter(|n| *n != label);
+                    Candidate { detail: names.type_line(&card), also: also.collect(), label, rel, kind }
                 }
                 (None, Some(keyword)) => Candidate {
                     label: keyword.name.trim().to_string(),
                     detail: format!("{folder} · keyword"),
                     rel,
                     kind,
+                    also: Vec::new(),
                 },
-                (None, None) => Candidate { label: name, detail: folder, rel, kind },
+                (None, None) => Candidate { label: name, detail: folder, rel, kind, also: Vec::new() },
             }
         })
         .collect();
@@ -148,8 +158,9 @@ pub fn candidates(root: &Path) -> Vec<Candidate> {
 
 /// The candidates that match `query` (what follows the `@`), best first,
 /// at most [`MAX_ROWS`]: by name first, then by path, so a part of a
-/// card's name or of its file finds it. Only close matches count
-/// ([`matches_closely`]): "serra" doesn't find `stasis-era.toml`.
+/// card's name (either: [`Candidate::also`]) or of its file finds it. Only
+/// close matches count ([`matches_closely`]): "serra" doesn't find
+/// `stasis-era.toml`.
 pub fn rank(candidates: &[Candidate], query: &str) -> Vec<usize> {
     let items: Vec<PaletteItem> = candidates
         .iter()
@@ -159,12 +170,19 @@ pub fn rank(candidates: &[Candidate], query: &str) -> Vec<usize> {
             keys: String::new(),
             extra: candidate.rel.clone(),
             boost: candidate.kind.boost(),
+            aliases: candidate.also.clone(),
         })
         .collect();
+    let close = |candidate: &Candidate| {
+        std::iter::once(&candidate.label)
+            .chain(&candidate.also)
+            .chain(std::iter::once(&candidate.rel))
+            .any(|text| matches_closely(query, text))
+    };
     palette::rank(&items, query)
         .into_iter()
         .map(|ranked| ranked.index)
-        .filter(|&ix| matches_closely(query, &candidates[ix].label) || matches_closely(query, &candidates[ix].rel))
+        .filter(|&ix| close(&candidates[ix]))
         .take(MAX_ROWS)
         .collect()
 }
@@ -445,6 +463,34 @@ mod tests {
         assert_eq!(candidates[0].detail, "Creature — Angel");
         let pack = candidates.iter().find(|c| c.kind == RefKind::Keyword).unwrap();
         assert_eq!((pack.label.as_str(), pack.detail.as_str()), ("Pack", "keywords/mechanics · keyword"));
+    }
+
+    #[test]
+    fn a_set_in_swedish_lists_its_cards_by_their_swedish_names_found_by_either() {
+        let dir = set();
+        let root = dir.path();
+        std::fs::write(root.join("set.toml"), "name = \"Demo\"\nlanguage = \"sv\"\n").unwrap();
+        std::fs::write(
+            root.join("card/serra_angel.toml"),
+            "name = \"Serra Angel\"\ntype_line = \"Creature — Angel\"\n\n[lang.sv]\nname = \"Serras ängel\"\n",
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("card/shivan_dragon.toml"),
+            "name = \"Shivan Dragon\"\ntype_line = \"Creature — Dragon\"\n\n[lang.sv]\nname = \"Draken från Shiv\"\n",
+        )
+        .unwrap();
+        let candidates = candidates(root);
+        let serra = candidates.iter().find(|c| c.rel == "card/serra_angel.toml").unwrap();
+        // The type line from the dictionary, as the card is drawn.
+        assert_eq!((serra.label.as_str(), serra.detail.as_str()), ("Serras ängel", "Varelse — Ängel"));
+        assert_eq!(serra.also, ["Serra Angel"]);
+        // Sorted by the names shown: Draken before Serras.
+        assert_eq!(rels(&candidates, &[0, 1]), ["card/shivan_dragon.toml", "card/serra_angel.toml"]);
+        // Found by either name.
+        assert_eq!(rels(&candidates, &rank(&candidates, "ängel"))[0], "card/serra_angel.toml");
+        assert_eq!(rels(&candidates, &rank(&candidates, "serra angel"))[0], "card/serra_angel.toml");
+        assert_eq!(rels(&candidates, &rank(&candidates, "shivan"))[0], "card/shivan_dragon.toml");
     }
 
     #[test]

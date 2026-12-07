@@ -79,6 +79,7 @@ lists them as developer overrides.
 | Section | Key | Default | Env override | What it does |
 | --- | --- | --- | --- | --- |
 | `ui` | `zoom` | `100` | `MTG_ZOOM` | Every tab's zoom in percent (50–300): text, spacing, thumbnails and card images; `⌘+`, `⌘−` and `⌘0` change it and write it here ([shortcuts.md](shortcuts.md#zoom)) |
+| `ui` | `card_names` | `set` | `MTG_CARD_NAMES` | For a set in another language: `set` names cards in card tabs, Issues, the overviews and the pickers as they're drawn (`[lang.sv]`), `english` in English; View ▸ Show Card Names in English switches and writes it here. File names stay ([languages.md](languages.md#names-in-the-app)) |
 | `agent` | `backend` | `auto` | `MTG_AGENT` | `auto`, `codex`, `claude` or `stub` ([agent.md](agent.md#backends)) |
 | `agent` | `codex_model` | (Codex's own) | `MTG_CODEX_MODEL` | The Codex CLI's model: a list of Codex's models, or Custom… for any id ([agent.md](agent.md#switching-models)) |
 | `agent` | `claude_model` | `sonnet` | `MTG_CLAUDE_MODEL` | The Claude CLI's model: its aliases and model ids, or Custom… for any id |

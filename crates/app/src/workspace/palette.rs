@@ -89,6 +89,7 @@ impl Workspace {
                     keys: commands::keys_for(&*(command.action)(), cx),
                     extra: context.to_string(),
                     boost: history.recency(command.name) as i32 * RECENT_WEIGHT,
+                    aliases: Vec::new(),
                 }
             })
             .collect();
@@ -112,7 +113,7 @@ impl Workspace {
             let (shown, total) = state.counts();
             format!("Go to a card or file… ({shown} of {total} cards: filtered)")
         };
-        let (paths, items) = go_to_items(&root, &hidden);
+        let (paths, items) = go_to_items(&root, &hidden, &self.project.read(cx).set);
         let view = cx.new(|cx| Palette::new(placeholder, "No card or file matches", items, window, cx));
         self.show_palette(view, PaletteKind::Files(paths), window, cx);
     }
@@ -247,9 +248,12 @@ impl Workspace {
 }
 
 /// Every file of the set as the go-to picker lists it, cards first (by
-/// name, with their type), then art, then the rest; not the `hidden` cards.
-fn go_to_items(root: &Path, hidden: &HashSet<PathBuf>) -> (Vec<PathBuf>, Vec<PaletteItem>) {
+/// name, with their type, both as the app lists them in `set`,
+/// [`crate::card_names`]; found by their other names too), then art,
+/// then the rest; not the `hidden` cards.
+fn go_to_items(root: &Path, hidden: &HashSet<PathBuf>, set: &card::SetMeta) -> (Vec<PathBuf>, Vec<PaletteItem>) {
     let art_dir = card::folders::art_dir(root);
+    let names = crate::card_names::locale(set);
     let mut rows: Vec<(PathBuf, PaletteItem)> = project::entries(root, &|_| true)
         .into_iter()
         .filter(|entry| !entry.is_dir && !hidden.contains(&entry.path))
@@ -262,13 +266,19 @@ fn go_to_items(root: &Path, hidden: &HashSet<PathBuf>) -> (Vec<PathBuf>, Vec<Pal
                 .then(|| Card::from_toml(&std::fs::read_to_string(&path).ok()?).ok())
                 .flatten();
             let item = match card {
-                Some(card) => PaletteItem {
-                    label: card.name.clone(),
-                    detail: card.type_line.clone().unwrap_or_default(),
-                    keys: "card".into(),
-                    extra: format!("{rel} {}", card.rules_text.as_deref().unwrap_or("")),
-                    boost: 20,
-                },
+                Some(card) => {
+                    let label = names.name(&card).to_string();
+                    let mut aliases = card::lang::names_in(&card, &set.locale.code);
+                    aliases.retain(|name| *name != label);
+                    PaletteItem {
+                        label,
+                        detail: names.type_line(&card),
+                        keys: "card".into(),
+                        extra: format!("{rel} {}", card.rules_text.as_deref().unwrap_or("")),
+                        boost: 20,
+                        aliases,
+                    }
+                }
                 None => {
                     let art = path.starts_with(&art_dir);
                     PaletteItem {
@@ -277,6 +287,7 @@ fn go_to_items(root: &Path, hidden: &HashSet<PathBuf>) -> (Vec<PathBuf>, Vec<Pal
                         keys: if art { "art".into() } else { String::new() },
                         extra: String::new(),
                         boost: if art { 10 } else { 0 },
+                        aliases: Vec::new(),
                     }
                 }
             };

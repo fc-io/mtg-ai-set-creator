@@ -47,6 +47,9 @@ impl Render for DraggedTab {
 /// whether something is wrong.
 struct TabLabel {
     title: SharedString,
+    /// Its tooltip: the title, and a card's English name when the title
+    /// is in the set's language ([`crate::card_names::english_hint`]).
+    tip: SharedString,
     dirty: bool,
     error: bool,
     read_only: bool,
@@ -55,12 +58,20 @@ struct TabLabel {
 }
 
 fn tab_label(item: &TabItem, cx: &App) -> TabLabel {
-    let plain = |title: SharedString| TabLabel { title, dirty: false, error: false, read_only: false, flagged: false };
+    let plain = |title: SharedString| TabLabel {
+        tip: title.clone(),
+        title,
+        dirty: false,
+        error: false,
+        read_only: false,
+        flagged: false,
+    };
     match item {
         TabItem::Card(tab) => {
             let tab = tab.read(cx);
             TabLabel {
-                title: tab.title(),
+                title: tab.title(cx),
+                tip: tab.title_tip(cx),
                 dirty: *tab.save_state() == SaveState::Pending,
                 error: tab.parse_error().is_some()
                     || tab.is_deleted()
@@ -354,7 +365,7 @@ impl Workspace {
         let focused = active && pane_id == self.active_pane && self.panes.len() > 1;
         let len = pane.len();
         let pinned_count = pane.pinned_count();
-        let title = label.title.clone();
+        let (title, tip) = (label.title.clone(), label.tip.clone());
         let icon = |name: IconName, color: Hsla| svg().path(name.path()).size(px(12.)).flex_none().text_color(color);
         let close = div()
             .id(("tab-close", ix))
@@ -406,10 +417,7 @@ impl Workspace {
                     .hover(|el| el.bg(colors.ghost_element_hover))
             })
             .cursor_pointer()
-            .tooltip({
-                let title = title.clone();
-                move |window, cx| gpui_kit::component::tooltip::Tooltip::new(title.clone()).build(window, cx)
-            })
+            .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(window, cx))
             .on_click(cx.listener(move |this, _, window, cx| this.activate_in(pane_id, ix, window, cx)))
             .on_mouse_up(
                 MouseButton::Middle,

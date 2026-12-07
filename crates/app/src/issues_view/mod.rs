@@ -18,6 +18,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use card::Card;
+use card::lang::Locale;
 use card::lint::Severity;
 use gpui_kit::*;
 
@@ -33,8 +34,9 @@ const ROWS_SHOWN: usize = 6;
 /// The flagged cards' key in [`IssuesView::expanded`], beside lint ids.
 const FLAGGED: &str = "flagged";
 
-/// A card flagged for review: its file, name, mana cost and the last
-/// comments of its review thread (`card::reviews::latest`).
+/// A card flagged for review: its file, name (as the app lists it,
+/// [`crate::card_names`]), mana cost and the last comments of its review
+/// thread (`card::reviews::latest`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Flagged {
     pub path: PathBuf,
@@ -62,21 +64,32 @@ fn cost(card: &Card) -> String {
 }
 
 /// The flagged ones of `cards` with their threads, in the order given
-/// (collector numbers).
+/// (collector numbers), named as `names` lists them.
 pub fn flagged<'a>(
     cards: impl IntoIterator<Item = (&'a PathBuf, &'a Card, &'a [card::reviews::Comment])>,
+    names: &Locale,
 ) -> Vec<Flagged> {
     cards
         .into_iter()
         .filter(|(_, card, _)| card.is_flagged())
         .map(|(path, card, thread)| Flagged {
             path: path.clone(),
-            name: card.name.clone(),
+            name: names.name(card).to_string(),
             cost: cost(card),
             comments: card::reviews::latest(thread, card::reviews::PREVIEW_COMMENTS, card::reviews::PREVIEW_CHARS),
             count: thread.len(),
         })
         .collect()
+}
+
+/// What an issue's row calls what it's on: its card's name as `names`
+/// lists it, else the issue's own name (an image's path). The issue keeps
+/// the English name for the agent's prompts and fix messages.
+pub fn row_name(issue: &Issue, card: Option<&Card>, names: &Locale) -> String {
+    match card {
+        Some(card) => names.name(card).to_string(),
+        None => issue.name.clone(),
+    }
 }
 
 /// The lints of one kind.
@@ -210,7 +223,15 @@ impl IssuesView {
     /// The flagged cards, in collector-number order.
     pub fn flagged(&self, cx: &App) -> Vec<Flagged> {
         let set_cards = self.set_cards.read(cx);
-        flagged(set_cards.flagged().map(|(path, cached)| (path, &cached.card, set_cards.thread(path))))
+        let names = crate::card_names::locale(&set_cards.project().read(cx).set);
+        flagged(set_cards.flagged().map(|(path, cached)| (path, &cached.card, set_cards.thread(path))), names)
+    }
+
+    /// The names `issues`' rows show ([`row_name`]).
+    fn row_names<'a>(&self, issues: impl Iterator<Item = &'a Issue>, cx: &App) -> Vec<String> {
+        let set_cards = self.set_cards.read(cx);
+        let names = crate::card_names::locale(&set_cards.project().read(cx).set);
+        issues.map(|issue| row_name(issue, set_cards.get(&issue.path).map(|cached| &cached.card), names)).collect()
     }
 }
 

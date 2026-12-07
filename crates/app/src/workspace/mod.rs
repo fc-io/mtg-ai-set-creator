@@ -128,7 +128,7 @@ pub use print_runs::{NewBoosters, NewPrintRun, OpenPrintRun};
 pub use sample::{NewSetFromSample, OpenSampleSet, ResetSampleSet};
 pub use session::{load_card_filter, load_skeleton_type, save_card_filter, save_skeleton_type};
 pub use set_views::{OpenCards, OpenCreatures, OpenIssues, OpenManaCosts};
-pub use settings::OpenSettings;
+pub use settings::{OpenSettings, ToggleCardNames};
 pub use setup::{SetUpAi, SetUpGitHub};
 pub use switcher::{OpenRecentSet, SwitchSet, register_window};
 pub use timeline::OpenHistory;
@@ -408,6 +408,8 @@ pub struct Workspace {
     agent_fingerprint: String,
     art_fingerprint: String,
     overlay_default: bool,
+    /// Card names as last listed: in English ([`crate::card_names`]).
+    names_in_english: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -509,6 +511,7 @@ impl Workspace {
             agent_fingerprint: settings::fingerprint(crate::settings::Key::affects_agent, false),
             art_fingerprint: settings::fingerprint(crate::settings::Key::affects_art, true),
             overlay_default: crate::settings::get_bool(crate::settings::Key::LayoutOverlay),
+            names_in_english: crate::card_names::in_english(),
             _subscriptions: subscriptions,
         };
         workspace._subscriptions.push(tree_moves::esc_cancels_drag(cx));

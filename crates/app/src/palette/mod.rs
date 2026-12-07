@@ -40,6 +40,10 @@ pub struct PaletteItem {
     pub extra: String,
     /// Higher floats up: recently used commands, cards before files.
     pub boost: i32,
+    /// Other names matched as the label is, if it isn't (not highlighted):
+    /// a card's English name beside the translated one shown
+    /// ([`crate::card_names`]).
+    pub aliases: Vec<String>,
 }
 
 /// A row that matches the query, and where.
@@ -58,10 +62,14 @@ pub fn rank(items: &[PaletteItem], query: &str) -> Vec<Ranked> {
         .iter()
         .enumerate()
         .filter_map(|(index, item)| {
-            let (score, positions) = match fuzzy::fuzzy_match(query, &item.label) {
-                Some(m) => (m.score, m.positions),
+            let alias =
+                || item.aliases.iter().filter_map(|alias| fuzzy::fuzzy_match(query, alias)).map(|m| m.score).max();
+            let (score, positions) = match (fuzzy::fuzzy_match(query, &item.label), alias()) {
+                (Some(m), _) => (m.score, m.positions),
+                // Another of its names: as the label, nothing to highlight.
+                (None, Some(score)) => (score, Vec::new()),
                 // Matched only by the detail or extra text: below label matches.
-                None => {
+                (None, None) => {
                     let text = format!("{} {} {}", item.label, item.detail, item.extra);
                     (fuzzy::fuzzy_match(query, &text)?.score / 2, Vec::new())
                 }
@@ -350,5 +358,23 @@ mod tests {
         assert_eq!(labels(&items, "angel"), ["Angelic Gift", "Serra Angel"]);
         assert_eq!(labels(&items, "enchant"), ["Angelic Gift"]);
         assert!(rank(&items, "enchant")[0].positions.is_empty());
+    }
+
+    #[test]
+    fn another_name_matches_as_the_label_does() {
+        // A card listed by its Swedish name, beside art named in English.
+        let items = [
+            PaletteItem { label: "serra_angel.png".into(), boost: 10, ..Default::default() },
+            PaletteItem {
+                label: "Serras ängel".into(),
+                aliases: vec!["Serra Angel".into()],
+                extra: "card/serra_angel.toml".into(),
+                boost: 20,
+                ..Default::default()
+            },
+        ];
+        assert_eq!(labels(&items, "serra angel"), ["Serras ängel", "serra_angel.png"]);
+        assert!(rank(&items, "serra angel")[0].positions.is_empty());
+        assert_eq!(rank(&items, "ängel")[0].positions, [7, 8, 9, 10, 11]);
     }
 }

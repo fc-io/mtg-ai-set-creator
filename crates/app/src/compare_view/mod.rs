@@ -58,7 +58,8 @@ impl Kind {
     }
 }
 
-/// A set card the page can list: its file and name.
+/// A set card the page can list: its file and name (as the app lists it,
+/// [`crate::card_names`]).
 pub(crate) struct Listed {
     pub path: PathBuf,
     pub name: String,
@@ -159,6 +160,7 @@ impl CompareView {
         let untyped_filter = self.applied.untyped();
         let summarised = self.kind == Kind::ManaCosts && !self.applied.types.is_empty();
         let mut untyped = Vec::new();
+        let names = crate::card_names::locale(&set_cards.project().read(cx).set);
         self.total = 0;
         for (ix, (path, cached)) in set_cards.in_order().enumerate() {
             self.total += 1;
@@ -167,7 +169,7 @@ impl CompareView {
             }
             if self.applied.matches(&cached.card, cached.facts()) {
                 cards.push((listed.len(), &cached.card));
-                listed.push(Listed { path: path.clone(), name: cached.card.name.clone() });
+                listed.push(Listed { path: path.clone(), name: names.name(&cached.card).to_string() });
             }
         }
         self.shown = listed.len();

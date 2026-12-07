@@ -261,6 +261,7 @@ mod tests {
             scope: Scope { card: true, legacy_folders: false },
             card: CardFacts { fresh, ..CardFacts::default() },
             has_runs: true,
+            language: Some("Swedish".into()),
             ..MenuState::default()
         }
     }
@@ -318,6 +319,7 @@ View
   Filters…
   Clear Filters
   Show Flagged Cards
+  Show Card Names in English
   ---
   Toggle Preview / TOML
   Toggle Card Sidebar
@@ -453,6 +455,19 @@ Help
     }
 
     #[test]
+    fn card_names_switch_between_the_sets_language_and_english() {
+        // A set in Swedish, names in Swedish: the way to English.
+        let view = menu(&dump(&creature_tab()), "View");
+        assert!(view.contains("\nShow Card Names in English\n") && !view.contains("in Swedish"), "{view}");
+        // Names in English: the way back, named for the set's language.
+        let view = menu(&dump(&MenuState { names_in_english: true, ..creature_tab() }), "View");
+        assert!(view.contains("\nShow Card Names in Swedish\n") && !view.contains("in English"), "{view}");
+        // A set in English: nothing to switch.
+        let view = menu(&dump(&MenuState { language: None, ..creature_tab() }), "View");
+        assert!(!view.contains("Card Names"), "{view}");
+    }
+
+    #[test]
     fn card_items_follow_the_card() {
         let mut state = creature_tab();
         state.card.has_back = true;
@@ -565,6 +580,7 @@ Help
         }
         // Between them, these show every item.
         let everything = MenuState {
+            names_in_english: true,
             github_user: Some("fclawbot".into()),
             remote: Some("https://github.com/fc-io/my-set.git".into()),
             conflicts: true,

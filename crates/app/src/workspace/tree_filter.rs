@@ -115,6 +115,8 @@ pub struct Index {
     root: PathBuf,
     /// The card files that parse.
     cards: Vec<(PathBuf, Card)>,
+    /// Each one's place in `cards`, by its file.
+    card_at: HashMap<PathBuf, usize>,
     /// What a flagged card's tree row says of its thread: the latest
     /// comment, `""` without one.
     flag_tips: HashMap<PathBuf, String>,
@@ -176,7 +178,13 @@ impl Index {
                     if let Some(card) = by_path.get(path.as_path()) {
                         flagged = card.is_flagged();
                         let parts = [Some(&card.name), card.type_line.as_ref(), card.rules_text.as_ref()];
-                        for part in parts.into_iter().flatten() {
+                        // Its translations too (`[lang.sv]`, a face's), so
+                        // either name finds it.
+                        let langs = std::iter::once(&card.lang).chain(card.faces.iter().map(|face| &face.lang));
+                        let translated = langs.flat_map(|lang| lang.values()).flat_map(|t| {
+                            ["name", "type_line", "rules_text"].into_iter().filter_map(|key| t.field(key))
+                        });
+                        for part in parts.into_iter().flatten().map(String::as_str).chain(translated) {
                             text.push('\n');
                             text.push_str(part);
                         }
@@ -213,12 +221,18 @@ impl Index {
                 Item { path: path.clone(), scope, text: text.to_lowercase(), key, flagged }
             })
             .collect();
-        Index { entries, items, root: root.to_path_buf(), cards, flag_tips, facts: OnceLock::new() }
+        let card_at = cards.iter().enumerate().map(|(ix, (path, _))| (path.clone(), ix)).collect();
+        Index { entries, items, root: root.to_path_buf(), cards, card_at, flag_tips, facts: OnceLock::new() }
     }
 
     /// The set's cards that parse.
     pub fn cards(&self) -> impl Iterator<Item = &Card> {
         self.cards.iter().map(|(_, card)| card)
+    }
+
+    /// The card in the file at `path` as last read, if it parses.
+    pub fn card(&self, path: &Path) -> Option<&Card> {
+        self.card_at.get(path).map(|&ix| &self.cards[ix].1)
     }
 
     /// The flag of the card file at `path` as last read, if it is flagged
@@ -411,6 +425,23 @@ mod tests {
             names(&dir, "counter spell"),
             ["art/", "art/counterspell-2.png", "art/counterspell.png", "cards/", "cards/counterspell.toml"]
         );
+    }
+
+    #[test]
+    fn matches_cards_by_their_translations_too() {
+        let dir = project();
+        std::fs::write(
+            dir.path().join("cards/serra_angel.toml"),
+            "name = \"Serra Angel\"\ntype_line = \"Creature — Angel\"\n\n[lang.sv]\nname = \"Serras ängel\"\nrules_text = \"Flygande\"\n",
+        )
+        .unwrap();
+        assert_eq!(names(&dir, "card: serras ängel"), ["cards/", "cards/serra_angel.toml"]);
+        assert_eq!(names(&dir, "card: flygande"), ["cards/", "cards/serra_angel.toml"]);
+        assert_eq!(names(&dir, "card: serra angel"), ["cards/", "cards/serra_angel.toml"]);
+        let index = Index::build(dir.path());
+        let angel = index.card(&dir.path().join("cards/serra_angel.toml")).unwrap();
+        assert_eq!(angel.name, "Serra Angel");
+        assert!(index.card(&dir.path().join("notes.toml")).is_none());
     }
 
     #[test]

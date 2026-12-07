@@ -205,6 +205,17 @@ impl SetCards {
         self.order.iter().filter_map(|path| Some((path, self.cards.get(path)?)))
     }
 
+    /// The name the app lists the card named `english` by (the first in
+    /// collector-number order; [`crate::card_names`]): for lists that have
+    /// only its English name. `english` when no card has it.
+    pub fn listed_name(&self, english: &str, cx: &App) -> String {
+        let names = crate::card_names::locale(&self.project.read(cx).set);
+        match self.in_order().find(|(_, cached)| cached.card.name == english) {
+            Some((_, cached)) => names.name(&cached.card).to_string(),
+            None => english.to_string(),
+        }
+    }
+
     /// Every lint, worst first, in collector-number order within a severity.
     pub fn issues(&self) -> &[Issue] {
         &self.issues

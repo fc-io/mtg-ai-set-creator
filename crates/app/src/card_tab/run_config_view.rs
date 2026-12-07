@@ -81,7 +81,7 @@ impl CardTab {
             .map(|w| format!("⚠ {w}"))
             .collect();
         let changed = self.config_changed(cx);
-        let name = if recipe.name.is_empty() { self.title().to_string() } else { recipe.name.clone() };
+        let name = if recipe.name.is_empty() { self.title(cx).to_string() } else { recipe.name.clone() };
         div()
             .id("run-config")
             .size_full()

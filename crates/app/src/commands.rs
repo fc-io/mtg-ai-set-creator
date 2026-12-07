@@ -133,6 +133,11 @@ pub struct MenuState {
     pub zoom: u32,
     /// The app updates itself (Help ▸ Check for Updates…; `crate::updates`).
     pub updates: bool,
+    /// The set's language in English ("Swedish") when it isn't English:
+    /// View ▸ Show Card Names in English, or in it ([`crate::card_names`]).
+    pub language: Option<String>,
+    /// Cards are listed by their English names ([`crate::card_names::in_english`]).
+    pub names_in_english: bool,
 }
 
 impl MenuState {
@@ -220,7 +225,8 @@ pub struct MenuSpot {
     pub separated: bool,
     /// Its label when not the name after the colon; `{app}` is the app's
     /// name ("Quit {app}"), `{user}` the GitHub user, `{side}` the side a
-    /// flip shows ("Back" or "Front").
+    /// flip shows ("Back" or "Front"), `{language}` the set's language
+    /// ("Swedish").
     pub label: Option<&'static str>,
     /// The submenu it is in, which goes where its first item would.
     pub submenu: Option<&'static str>,
@@ -333,6 +339,7 @@ impl Command {
                     .replace(" ({zoom})", &zoom)
                     .replace("{app}", crate::APP_NAME)
                     .replace("{side}", state.card.flip_label())
+                    .replace("{language}", state.language.as_deref().unwrap_or("the Set's Language"))
             }
             None => self.name.split_once(": ").map_or(self.name, |(_, name)| name).to_string(),
         }
@@ -465,6 +472,15 @@ pub static COMMANDS: &[Command] = &[
     command("Card: Flag for Review…", When::Card, || Box::new(FlagForReview)).menu(CardMenu, 45).separated(),
     command("Card: Clear Flag", When::Card, || Box::new(ClearFlag)).menu(CardMenu, 46).enabled_if(|s| s.card.flagged),
     command("View: Show Flagged Cards", When::Always, || Box::new(ShowFlaggedCards)).menu(ViewMenu, 37),
+    // Card names in a set in another language (docs/languages.md): one of
+    // the two shows, none for a set in English.
+    command("View: Show Card Names in English", When::Always, || Box::new(ToggleCardNames))
+        .menu(ViewMenu, 38)
+        .shown_if(|s| s.language.is_some() && !s.names_in_english),
+    command("View: Show Card Names in the Set's Language", When::Always, || Box::new(ToggleCardNames))
+        .menu(ViewMenu, 39)
+        .label("Show Card Names in {language}")
+        .shown_if(|s| s.language.is_some() && s.names_in_english),
     command("View: Cards Overview", When::Always, || Box::new(OpenCards)).menu(ViewMenu, 31).separated(),
     command("View: Creature Overview", When::Always, || Box::new(OpenCreatures)).menu(ViewMenu, 32),
     command("View: Mana Cost Overview", When::Always, || Box::new(OpenManaCosts)).menu(ViewMenu, 33),

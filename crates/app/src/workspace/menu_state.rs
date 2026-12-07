@@ -46,6 +46,10 @@ impl Workspace {
             lore_page: tab.is_some_and(|tab| card::lore::is_page(&self.root(cx), tab.path())),
             zoom: crate::zoom::percent(cx),
             updates: crate::updates::active(),
+            language: Some(&self.project.read(cx).set.language)
+                .filter(|language| !card::lang::is_english(language))
+                .map(|language| card::lang::english_name(language)),
+            names_in_english: crate::card_names::in_english(),
         }
     }
 

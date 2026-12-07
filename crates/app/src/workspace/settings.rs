@@ -10,7 +10,7 @@ use super::*;
 use crate::settings::{self, Key, secrets};
 use crate::settings_view::{SettingsEvent, SettingsView};
 
-actions!(workspace, [OpenSettings]);
+actions!(workspace, [OpenSettings, ToggleCardNames]);
 
 /// What picks a backend: when it changes, the backend is picked again.
 pub(super) fn fingerprint(affects: fn(Key) -> bool, with_keys: bool) -> String {
@@ -52,14 +52,47 @@ impl Workspace {
         TabItem::Settings(view)
     }
 
+    /// View ▸ Show Card Names in English (or in the set's language):
+    /// switches the setting ([`crate::card_names::toggle`]).
+    pub(super) fn toggle_card_names(&mut self, _: &ToggleCardNames, _: &mut Window, cx: &mut Context<Self>) {
+        if let Err(err) = crate::card_names::toggle(cx) {
+            self.notice = Some(format!("Couldn't change the card names: {err:#}").into());
+            cx.notify();
+        }
+    }
+
+    /// Card names switched language ([`crate::card_names`]): the set's
+    /// views work out their lists again, and lore pages their cards.
+    fn card_names_changed(&mut self, cx: &mut Context<Self>) {
+        if let Some((set_cards, _)) = &self.set_cards {
+            set_cards.update(cx, |_, cx| cx.notify());
+        }
+        let lore_pages: Vec<Entity<crate::card_tab::CardTab>> = self
+            .all_items()
+            .filter_map(|tab| match tab {
+                TabItem::Card(tab) if tab.read(cx).lore_follows_cards(cx) => Some(tab.clone()),
+                _ => None,
+            })
+            .collect();
+        for tab in lore_pages {
+            tab.update(cx, |tab, cx| tab.refresh_lore(cx));
+        }
+        cx.refresh_windows();
+    }
+
     /// Takes in changed settings: backends picked again if what picks them
-    /// changed, the overlay's default, the menus, and an open
+    /// changed, the overlay's default, card names, the menus, and an open
     /// `settings.toml` tab read again.
     pub(super) fn settings_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(path) = settings::settings_file()
             && let Some(tab) = self.card_tab_for(&path, cx)
         {
             tab.update(cx, |tab, cx| tab.reload_from_disk(window, cx));
+        }
+        let english = crate::card_names::in_english();
+        if self.names_in_english != english {
+            self.names_in_english = english;
+            self.card_names_changed(cx);
         }
         let overlay = settings::get_bool(Key::LayoutOverlay);
         if self.overlay_default != overlay {

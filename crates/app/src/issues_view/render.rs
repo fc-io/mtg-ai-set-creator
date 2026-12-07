@@ -103,12 +103,14 @@ impl IssuesView {
         let all = self.expanded.contains(id);
         let shown = if all { total } else { total.min(ROWS_SHOWN) };
         let cards = group.issues.iter().filter(|issue| card::project::is_card_file(&issue.path)).count();
+        let names = self.row_names(group.issues.iter().take(shown), cx);
         let rows: Vec<Stateful<Div>> = group
             .issues
             .iter()
             .take(shown)
+            .zip(names)
             .enumerate()
-            .map(|(ix, issue)| {
+            .map(|(ix, (issue, name))| {
                 let path = issue.path.clone();
                 let on_card = card::project::is_card_file(&issue.path);
                 div()
@@ -123,14 +125,7 @@ impl IssuesView {
                     .hover(|el| el.bg(colors.ghost_element_hover))
                     .cursor_pointer()
                     .on_click(cx.listener(move |_, _, _, cx| cx.emit(OverviewEvent::Open(path.clone()))))
-                    .child(
-                        div()
-                            .w(pt(180.))
-                            .flex_none()
-                            .overflow_hidden()
-                            .text_color(colors.text)
-                            .child(issue.name.clone()),
-                    )
+                    .child(div().w(pt(180.)).flex_none().overflow_hidden().text_color(colors.text).child(name))
                     .child(
                         div().flex_1().min_w(pt(160.)).text_color(colors.text_muted).child(issue.lint.message.clone()),
                     )

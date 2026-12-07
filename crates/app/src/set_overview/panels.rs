@@ -116,7 +116,7 @@ impl SetOverview {
         let skeleton_lines = 10.1 + if self.skeleton_type.is_some() { 2. } else { 0. };
         let skeleton = (self.render_skeleton(colors, cx), super::flow::lines(skeleton_lines));
         let curves = (self.render_common_curves(colors), super::flow::lines(6.));
-        let archetypes = (self.render_archetypes(colors), self.archetype_height());
+        let archetypes = (self.render_archetypes(colors, cx), self.archetype_height());
         match super::flow::wide_columns(self.pane_width) {
             2 => vec![super::flow::flow(vec![skeleton, archetypes], 2), curves.0],
             columns => vec![super::flow::flow(vec![skeleton, curves, archetypes], columns)],
@@ -238,8 +238,13 @@ impl SetOverview {
         super::flow::lines(self.report.archetypes.len().max(2) as f32 * 0.84)
     }
 
-    fn render_archetypes(&self, colors: &theme::ThemeColors) -> Div {
+    fn render_archetypes(&self, colors: &theme::ThemeColors, cx: &App) -> Div {
         let archetypes = &self.report.archetypes;
+        // Each one's first signpost, named as the app lists cards.
+        let signposts: Vec<Option<String>> = {
+            let set_cards = self.set_cards.read(cx);
+            archetypes.iter().map(|a| a.signposts.first().map(|name| set_cards.listed_name(name, cx))).collect()
+        };
         let block = stat_block("ARCHETYPES · SIGNPOST · COMMONS", colors);
         if archetypes.is_empty() {
             return block.child(
@@ -250,11 +255,10 @@ impl SetOverview {
                     .child("No [[archetypes]] in set.toml yet (docs/set-format.md)."),
             );
         }
-        block.children(archetypes.iter().map(|archetype| {
+        block.children(archetypes.iter().zip(signposts).map(|(archetype, signpost)| {
             let dots = card::targets::pair_colors(&archetype.pair)
                 .map(|pair| pair.map(|c| ColorGroup::ALL[c as usize]))
                 .map(|[a, b]| div().flex().flex_row().gap_0p5().child(group_dot(a)).child(group_dot(b)));
-            let signpost = archetype.signposts.first().cloned();
             div()
                 .flex()
                 .flex_row()

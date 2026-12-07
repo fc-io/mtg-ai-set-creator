@@ -354,6 +354,20 @@ impl Workspace {
             (!state.filter().active_groups().is_empty()).then(|| state.counts())
         };
         let workspace = cx.entity().downgrade();
+        // The tree shows file names; a card's names in a set in another
+        // language are its row's tooltip (`crate::card_names`).
+        let names_tips: Vec<Option<SharedString>> = {
+            let set = &self.project.read(cx).set;
+            let card = |entry: &Entry| {
+                (!entry.is_dir && files::is_card_file(&entry.path)).then(|| self.search.card(&entry.path)).flatten()
+            };
+            entries
+                .iter()
+                .map(|entry| {
+                    card(entry).and_then(|card| crate::card_names::both_names(set, card)).map(SharedString::from)
+                })
+                .collect()
+        };
         // The folder a dragged row would drop into, and its rows.
         let drop_target = self.drop_target.clone().filter(|_| cx.has_active_drag());
         // "+" on the card folder, `lore/` and `keywords/`: what to make there.
@@ -412,6 +426,7 @@ impl Workspace {
                 let flag: Option<SharedString> =
                     is_card.then(|| self.search.flag(&path)).flatten().map(|note| SharedString::from(note.to_string()));
                 let flagged = flag.is_some();
+                let names_tip = names_tips[ix].clone();
                 let is_cards_dir = path == cards_dir;
                 let is_lore_dir = path == lore_dir;
                 let in_keywords = is_dir && path.starts_with(&keywords_dir);
@@ -498,6 +513,9 @@ impl Workspace {
                             this.drop_on_row(dragged, &path, is_dir, window, cx)
                         }
                     }))
+                    .when_some(names_tip, |el, tip| {
+                        el.tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+                    })
                     .when(is_card, |el| {
                         let path = path.clone();
                         el.on_hover(cx.listener(move |this, hovered: &bool, window, cx| {

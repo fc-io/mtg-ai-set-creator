@@ -347,8 +347,9 @@ impl CardTab {
         self.editor.read(cx).text().to_string()
     }
 
-    /// The tab's title: the card's name, or the file's name.
-    pub fn title(&self) -> SharedString {
+    /// The tab's title: the card's name as the app lists it (in the set's
+    /// language, [`crate::card_names`]), or the file's name.
+    pub fn title(&self, cx: &App) -> SharedString {
         if self.is_run() {
             return match self.run.as_ref().map(|s| s.run.recipe.name.clone()).filter(|n| !n.is_empty()) {
                 Some(name) => name.into(),
@@ -356,8 +357,27 @@ impl CardTab {
             };
         }
         match &self.card {
-            Some(card) if !card.name.is_empty() => card.name.clone().into(),
+            Some(card) if !card.name.is_empty() => {
+                crate::card_names::locale(&self.project.read(cx).set).name(card).to_string().into()
+            }
             _ => self.path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default().into(),
+        }
+    }
+
+    /// The tab's tooltip: its title, with a card's English name after it
+    /// when the title is in the set's language ("Jätten från Hesterslid ·
+    /// Giant of Hesterslid").
+    pub fn title_tip(&self, cx: &App) -> SharedString {
+        let title = self.title(cx);
+        let names = crate::card_names::locale(&self.project.read(cx).set);
+        match self
+            .card
+            .as_ref()
+            .filter(|_| self.is_card())
+            .and_then(|card| crate::card_names::english_hint(names, card))
+        {
+            Some(english) => format!("{title} · {english}").into(),
+            None => title,
         }
     }
 

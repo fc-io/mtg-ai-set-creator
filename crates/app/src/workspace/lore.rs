@@ -34,9 +34,7 @@ impl Workspace {
                     "" => "lore/".to_string(),
                     folder => format!("lore/{folder}/"),
                 },
-                keys: String::new(),
-                extra: String::new(),
-                boost: 0,
+                ..Default::default()
             })
             .collect();
         let view =

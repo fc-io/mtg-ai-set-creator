@@ -34,11 +34,16 @@ note what's left of it.
   cards' `[lang.sv]`, the dictionary (`crates/card/locales/sv.toml` and a
   set's `locales/sv.toml`), Swedish keyword reminders, the renderer, the
   EN/SV preview toggle, `translation-missing`, the agent's `set_fields
-  lang.sv.*`, Cockatrice in the set's language. Left, open questions:
+  lang.sv.*`, Cockatrice in the set's language, card names in the set's
+  language in tabs, Issues, overviews and pickers (View ▸ Show Card Names
+  in English switches back). Left, open questions:
   - Magic Set Editor export writes the English and drops `[lang.sv]` (MSE
     has no place for it; keep it in the card's `[mse]` extras?).
-  - Lists show English names: the file tree, Cards' table, Issues, tab
-    titles; only the images are Swedish. Show translated names there too?
+  - Names left English on purpose: the agent's review list and chat,
+    history, print run and booster sheets, the art batch list, file
+    names (`docs/languages.md`, "Names in the app"). Revisit if they're
+    missed; the card tab's EN/SV preview doesn't follow View ▸ Show Card
+    Names in English.
   - Swedish typography: quotes are drawn English-style (“…”, Swedish
     uses ”…”); long compounds shrink the text rather than hyphenate.
   - Reminder templates: `{N:s}` is an English plural and `{text:a}` has no

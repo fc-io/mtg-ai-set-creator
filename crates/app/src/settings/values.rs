@@ -91,6 +91,7 @@ pub enum Kind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Key {
     Zoom,
+    CardNames,
     AgentBackend,
     CodexModel,
     ClaudeModel,
@@ -141,11 +142,15 @@ const ARTISTS: &[Choice] = &[
 
 const UPDATE_CHANNELS: &[Choice] = &[choice("stable", "Stable"), choice("beta", "Beta (pre-releases too)")];
 
+/// Settings ▸ Appearance ▸ Card names ([`crate::card_names`]).
+const CARD_NAMES: &[Choice] = &[choice("set", "The set's language"), choice("english", "English")];
+
 const QUALITIES: &[Choice] = &[choice("low", "Low"), choice("medium", "Medium"), choice("high", "High")];
 
 impl Key {
-    pub const ALL: [Key; 29] = [
+    pub const ALL: [Key; 30] = [
         Key::Zoom,
+        Key::CardNames,
         Key::AgentBackend,
         Key::CodexModel,
         Key::ClaudeModel,
@@ -179,7 +184,7 @@ impl Key {
     pub fn section(self) -> Section {
         use Key::*;
         match self {
-            Zoom => Section::Appearance,
+            Zoom | CardNames => Section::Appearance,
             AgentBackend | CodexModel | ClaudeModel | ReasoningEffort | AgentChanges | AgentMaxRounds => Section::Agent,
             ArtBackend | ArtParallel | OpenAiImageModel | ArtQuality | FalModel | CodexArtModel | MfluxModel
             | MfluxSteps => Section::Art,
@@ -197,6 +202,7 @@ impl Key {
         use Key::*;
         match self {
             Zoom => "zoom",
+            CardNames => "card_names",
             AgentBackend | ArtBackend => "backend",
             CodexModel => "codex_model",
             ClaudeModel => "claude_model",
@@ -237,6 +243,7 @@ impl Key {
         use Key::*;
         match self {
             Zoom => "MTG_ZOOM",
+            CardNames => "MTG_CARD_NAMES",
             AgentBackend => "MTG_AGENT",
             CodexModel => "MTG_CODEX_MODEL",
             ClaudeModel => "MTG_CLAUDE_MODEL",
@@ -274,6 +281,7 @@ impl Key {
         use Key::*;
         match self {
             Zoom => "100",
+            CardNames => crate::card_names::SET_LANGUAGE,
             AgentBackend | ArtBackend => "auto",
             CodexModel | CodexArtModel | ReasoningEffort => "",
             ClaudeModel => "sonnet",
@@ -310,6 +318,7 @@ impl Key {
             ArtBackend => Kind::Choice(ARTISTS),
             ArtQuality => Kind::Choice(QUALITIES),
             UpdateChannel => Kind::Choice(UPDATE_CHANNELS),
+            CardNames => Kind::Choice(CARD_NAMES),
             Zoom => Kind::Number { min: crate::zoom::MIN, max: crate::zoom::MAX },
             AgentMaxRounds => Kind::Number { min: 1, max: 1000 },
             ArtParallel => Kind::Number { min: 1, max: 8 },
@@ -331,6 +340,7 @@ impl Key {
         use Key::*;
         match self {
             Zoom => "Zoom (%)",
+            CardNames => "Card names",
             AgentBackend => "Backend",
             CodexModel => "Codex model",
             ClaudeModel => "Claude model",
@@ -372,6 +382,10 @@ impl Key {
                     crate::keys::label("secondary--"),
                     crate::keys::label("secondary-0")
                 );
+            }
+            CardNames => {
+                "For a set in another language: card tabs, Issues, overviews and pickers name the cards as \
+                 they are drawn, or in English. File names stay; View ▸ Show Card Names in English switches."
             }
             AgentBackend => "Who answers in the agent panel. Automatic picks the first one installed.",
             CodexModel => "Default: Codex's own (from ~/.codex/config.toml). Custom… takes any model id.",

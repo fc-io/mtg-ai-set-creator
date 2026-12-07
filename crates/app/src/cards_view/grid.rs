@@ -153,6 +153,7 @@ impl CardsView {
         };
         let last = end == self.shown.len();
         let card_width = self.card_width;
+        let names = crate::card_names::locale(&set);
         let cards: Vec<AnyElement> = row
             .into_iter()
             .map(|(card_ix, path, card, lints)| {
@@ -183,7 +184,7 @@ impl CardsView {
                     .child(image)
                     .children(lint_badge(&lints, &colors))
                     .children(super::flags::flag_badge(&card, card_ix, &colors))
-                    .children(faces_badge(&card, card_ix, &colors))
+                    .children(faces_badge(&card, names, card_ix, &colors))
                     .map(|el| self.card_menu(el, path, flagged, cx))
                     .into_any_element()
             })
@@ -327,9 +328,14 @@ mod tests {
 }
 
 /// "⇋" at the bottom right of a card with a back side (the grid shows
-/// its front).
-fn faces_badge(card: &card::Card, ix: usize, colors: &theme::ThemeColors) -> Option<Stateful<Div>> {
-    let back = card.face(1).filter(|_| card.sides() > 1).map(|face| face.name);
+/// its front), the back's name as `names` lists it in its tooltip.
+fn faces_badge(
+    card: &card::Card,
+    names: &card::lang::Locale,
+    ix: usize,
+    colors: &theme::ThemeColors,
+) -> Option<Stateful<Div>> {
+    let back = card.face(1).filter(|_| card.sides() > 1).map(|face| names.name(&face).to_string());
     let tip: SharedString = match back {
         Some(name) if !name.is_empty() => format!("Double-faced: the back is {name}").into(),
         _ if card.sides() > 1 => "Double-faced".into(),

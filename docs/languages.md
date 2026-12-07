@@ -8,6 +8,9 @@ the cards show:
   nyx and snow frames, the layout (sagas, tokens, battles, classes), the
   overviews, goals, filters and print runs; the rules text the lints,
   keywords, levelers and split kinds. None of that reads a translation.
+- **The app names cards as they're drawn.** Card tabs, Issues, the
+  overviews and the pickers show the Swedish names
+  ([Names in the app](#names-in-the-app)); file names stay as they are.
 - **A translation is text over it.** Each card (and each face) can have a
   `[lang.sv]` table with its name, type line, rules text and flavor text
   in Swedish. What it leaves out falls back: the type line to the
@@ -40,6 +43,41 @@ tabs, Cards, the set page, the Keywords page, print previews and PDFs,
 A card tab's preview has an **SV** button in its toolbar while the set
 is in Swedish: click it (**EN**) to see the card in English, and again
 for Swedish. It's the tab's own and isn't saved.
+
+### Names in the app
+
+Where you read cards as cards, a set in Swedish names them in Swedish:
+the translation's name (`[lang.sv].name`), else the English, as the card
+is drawn; type lines too, the translation's or else the dictionary's.
+
+- **Card tabs**: the title (the tooltip adds the English name: `Jätten
+  från Hesterslid · Giant of Hesterslid`), the Front · / Back · labels
+  over both sides and the card sidebar's Face buttons.
+- **Cards overview**: the back's name in a double-faced card's ⇋.
+- **Issues**: the lint rows and the flagged cards.
+- **Overviews**: the creature and mana cost overviews' card lists, the
+  set page's archetype signposts.
+- **The Keywords page** (the cards using a keyword) and **a lore page's
+  cards**.
+- **Pickers**: Go to File or Card (`⌘T`), the agent's `@` and a print
+  run's Add/Replace card list show the Swedish name and type line, sorted
+  by it, and find a card by either name. The file tree's filter matches
+  the translations too.
+
+**View ▸ Show Card Names in English** switches all of these to English,
+and **Show Card Names in Swedish** back; it's Settings ▸ Appearance ▸
+Card names ([settings.md](settings.md)), the same for every set, and
+shows only while the open set is in another language.
+
+What's about the files, not the cards, stays as the files have it: the
+file tree's file names (a card's row has both names as its tooltip),
+history and commit messages, the agent's review list and chat (its
+changes are to the English fields and `[lang.sv]`), print run and
+booster sheets (cards there go by their English names, as their ids do),
+lints' messages, the art batch list (art goes by the English name),
+exports and the agent's prompts. Editing doesn't change either: the
+editor and the card's fields are the English, with `[lang.sv]` as its
+own table.
 
 ## Translating a card
 
@@ -171,6 +209,9 @@ the dictionary; editing `locales/sv.toml` redraws every card.
 - The card's own fields: everything the app works out from a card (its
   frame and frame effect, layout, P/T, colours, mana value, card types
   for goals and overviews, print runs, numbering) reads the English.
+- **File names, history, print runs and the agent's review** name cards
+  in English; the rest of the app shows the Swedish names unless you ask
+  for English ([Names in the app](#names-in-the-app)).
 - **Lints** check the English rules text, as before. One lint is about
   the translation: `translation-missing` (info), on a card (or face) of a
   set in another language with English text in a field and no
@@ -178,7 +219,8 @@ the dictionary; editing `locales/sv.toml` redraws every card.
   the dictionary leaves a word of it untranslated; the rules text not
   when it is only keywords the dictionary translates.
 - **Art** matches the English name; per-card template parts too.
-- **Search** finds a card by its English or translated name and text.
+- **Search** finds a card by its English or translated name and text,
+  in the filters, the pickers and the file tree's filter.
 - **Magic Set Editor** exports the English ([Exports](#exports)).
 
 ## The agent
@@ -224,4 +266,7 @@ Fespejare`).
 drawn, with Swedish reminders), `card::lang::missing` (the lint),
 `card::face_edit::set_path` (dotted keys). The renderer draws through
 `Locale::name`, `type_line`, `rules`, `flavor` and `text`; its Swedish
-goldens are `crates/card_render/tests/golden-sv/`.
+goldens are `crates/card_render/tests/golden-sv/`. The app lists cards
+through the same `Locale` (`full_name`, `face_name`, `type_line`), the
+set's or English as `card::lang::listed` picks, which
+`crates/app/src/card_names.rs` calls with the setting.
