@@ -15,11 +15,16 @@
 //! - What's missing falls back: a type line to the dictionary's
 //!   translation, the rest to English ([`Locale::name`] and the others;
 //!   rules text resolved for drawing by [`shown::with_shown_rules`]).
+//! - The app lists cards by the same names the cards show
+//!   ([`Locale::full_name`], [`Locale::face_name`], [`Locale::type_line`])
+//!   through [`listed`]: the set's locale, or English when the person
+//!   asked for English names.
 //!
 //! Documented in `docs/languages.md`.
 
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::LazyLock;
 
 use serde::{Deserialize, Serialize};
 
@@ -114,6 +119,17 @@ pub fn translation<'a>(lang: &'a BTreeMap<String, Translation>, code: &str) -> O
     lang.get(code).or_else(|| lang.iter().find(|(key, _)| key.eq_ignore_ascii_case(code)).map(|(_, t)| t))
 }
 
+/// English as a locale to lend out ([`listed`]).
+static ENGLISH_LOCALE: LazyLock<Locale> = LazyLock::new(Locale::english);
+
+/// The locale the app lists a set's cards in (tab titles, Issues,
+/// overviews, pickers): the set's own `locale`, or English when `english`
+/// (the person chose English names). A set in English lists in English
+/// either way.
+pub fn listed(locale: &Locale, english: bool) -> &Locale {
+    if english && !locale.is_english() { &ENGLISH_LOCALE } else { locale }
+}
+
 /// A set's language: its code and dictionary, what cards are drawn and
 /// shown in ([`crate::SetMeta::locale`]). The default is English.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -187,6 +203,27 @@ impl Locale {
     /// The name drawn: the translation's, else the card's.
     pub fn name<'a>(&self, card: &'a Card) -> &'a str {
         self.field(card, "name").unwrap_or(&card.name)
+    }
+
+    /// The card's full name as the app lists it: each face's name as
+    /// drawn ([`Locale::name`]: the translation's, else the English),
+    /// joined with ` // ` (`Eld // Is`); a one-face card's name.
+    pub fn full_name(&self, card: &Card) -> String {
+        full_name_in(card, &self.code)
+    }
+
+    /// Face `ix`'s name (0 the front) as drawn, for a face's button or
+    /// label; "Face 2" when it has none ([`crate::face_edit::label`]).
+    pub fn face_name(&self, card: &Card, ix: usize) -> String {
+        let lang = match ix {
+            0 => Some(&card.lang),
+            ix => card.faces.get(ix - 1).map(|face| &face.lang),
+        };
+        let own = lang.filter(|_| !self.is_english()).and_then(|lang| translation(lang, &self.code)?.field("name"));
+        match own {
+            Some(own) => own.trim().to_string(),
+            None => crate::face_edit::label(card, ix),
+        }
     }
 
     /// The type line drawn: the translation's, else the card's

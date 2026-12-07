@@ -70,6 +70,39 @@ fn translations_parse_and_round_trip_on_cards_and_faces() {
 }
 
 #[test]
+fn the_app_lists_cards_by_the_names_drawn_or_in_english_when_asked() {
+    let swedish = Locale::built_in("sv");
+    let sprite = Card::from_toml(SPRITE).unwrap();
+    let split = Card::from_toml(FIRE_ICE).unwrap();
+
+    let sv = listed(&swedish, false);
+    assert_eq!(sv.full_name(&sprite), "Fespejare");
+    assert_eq!(sv.full_name(&split), "Eld // Is");
+    assert_eq!((sv.face_name(&split, 0), sv.face_name(&split, 1)), ("Eld".into(), "Is".into()));
+    // No `[lang.sv].type_line`: the dictionary's, as the renderer draws it.
+    assert_eq!(sv.type_line(&sprite), "Varelse — Fe Spejare");
+
+    // English names asked for, or a set in English: the cards as they are.
+    for en in [listed(&swedish, true), listed(&Locale::english(), false), listed(&Locale::english(), true)] {
+        assert!(en.is_english());
+        assert_eq!(en.full_name(&split), "Fire // Ice");
+        assert_eq!(en.face_name(&split, 1), "Ice");
+        assert_eq!(en.type_line(&sprite), "Creature — Faerie Scout");
+    }
+
+    // Left out or blank in the translation: the English name, as drawn.
+    let mut half = split.clone();
+    half.faces[0].lang.clear();
+    half.lang.get_mut("sv").unwrap().name = Some("  ".into());
+    assert_eq!(sv.full_name(&half), "Fire // Ice");
+    assert_eq!(sv.full_name(&half), [sv.name(&half), half.faces[0].name.as_str()].join(" // "));
+    assert_eq!(sv.face_name(&half, 1), "Ice");
+    // A face with no name at all is still told apart.
+    half.faces[0].name.clear();
+    assert_eq!(sv.face_name(&half, 1), "Face 2");
+}
+
+#[test]
 fn codes_and_names() {
     assert_eq!(code(" SV "), "sv");
     assert_eq!(code(""), "en");
