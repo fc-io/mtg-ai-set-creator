@@ -4,7 +4,9 @@
 //! checked before it becomes an [`AgentAction`]: file names must be plain
 //! names in the card folder, and every card's TOML must parse with the
 //! card crate.
-//! What doesn't pass becomes an error in the reply, not a write. A reply
+//! What doesn't pass becomes an error in the reply, not a write; so does
+//! a block whose JSON is broken, though the actions that came whole
+//! before the break are still read ([`super::answer_json::salvage`]). A reply
 //! makes at most [`MAX_ACTIONS`] card, lore and print changes and asks for
 //! at most [`MAX_ART_IMAGES`] images ([`limit`]); the panel takes a big
 //! reply in a few at a time ([`batch`]). What the answer says is left (its
@@ -19,7 +21,7 @@ use anyhow::{Context as _, anyhow, bail};
 use card::{Card, art, folders, project};
 use serde_json::Value;
 
-use super::answer_json::{FENCE, actions_value};
+use super::answer_json::{Block, FENCE, block};
 use super::{AgentAction, AgentContext, AgentReply};
 
 /// The most card, lore page and print changes one reply may make, all
@@ -45,20 +47,34 @@ pub fn visible_text(answer: &str) -> &str {
 
 /// The reply in `answer`, with its actions checked against the project.
 /// New cards without art get placeholder art written under `context.root`.
+/// A block whose JSON broke partway gives the actions before the break
+/// ([`super::answer_json::salvage`]), and neither its `"remaining"` nor
+/// its `"more"`; one whose JSON doesn't parse keeps the answer for a
+/// look ([`AgentReply::raw`]).
 pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
     let mut reply = AgentReply::text(visible_text(answer));
-    let Some(value) = actions_value(answer) else {
+    let Some(block) = block(answer) else {
         return reply;
     };
-    let value = match value {
-        Ok(value) => value,
-        Err((err, cut)) => {
+    let value = match block {
+        Block::Whole(value) => value,
+        Block::CutOff(err) => {
             reply.errors.push(err);
-            // Cut off: how many actions it had begun.
-            if cut {
-                reply.cut_off = Some(answer[answer.rfind(FENCE).unwrap_or(0)..].matches("\"type\"").count());
-            }
+            // How many actions it had begun.
+            reply.cut_off = Some(answer[answer.rfind(FENCE).unwrap_or(0)..].matches("\"type\"").count());
+            reply.raw = Some(answer.to_string());
             return reply;
+        }
+        Block::Broken(bad, actions) => {
+            reply.errors.push(bad.message());
+            reply.bad_json = Some(bad);
+            reply.raw = Some(answer.to_string());
+            if actions.is_empty() {
+                return reply;
+            }
+            // A bare array: no "remaining" or "more" (they may come after
+            // the break, and count the actions lost as made).
+            Value::Array(actions)
         }
     };
     let mut actions = value

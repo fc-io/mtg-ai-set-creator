@@ -14,6 +14,7 @@ pub mod art_style;
 pub mod card_history;
 pub mod claude_cli;
 pub mod codex_cli;
+pub mod failed;
 pub mod fresh;
 pub mod job;
 pub mod keyword;
@@ -148,6 +149,13 @@ pub struct AgentReply {
     /// (the first were made). How many actions it tried, as far as can
     /// be told; a big job's round goes on with a smaller batch ([`job`]).
     pub cut_off: Option<usize>,
+    /// The answer's actions block broke partway as JSON (not cut off):
+    /// where, and how many actions before the break were read; the next
+    /// round says so and asks for the rest ([`job`]).
+    pub bad_json: Option<answer_json::BadJson>,
+    /// The whole answer, when its actions block didn't parse (cut off or
+    /// broken), for the chat to keep for a look ([`failed`]).
+    pub raw: Option<String>,
 }
 
 impl AgentReply {

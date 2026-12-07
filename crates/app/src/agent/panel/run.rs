@@ -373,7 +373,7 @@ impl AgentPanel {
         };
         let root = self.root.clone();
         let job = (landing.round, landing.folder.as_str(), landing.force_review);
-        let reply = match reply {
+        let mut reply = match reply {
             Ok(reply) => reply,
             // A job's round is tried again once.
             Err(err) if landing.round && self.round_failed(id, &err, hold, window, cx) => return,
@@ -382,6 +382,10 @@ impl AgentPanel {
                 return self.land(id, vec![error], window, cx);
             }
         };
+        // An answer whose actions didn't parse is kept for a look.
+        if let (Some(raw), Some(root)) = (reply.raw.take(), root.as_deref()) {
+            keep_failed(root, &raw, &mut reply.errors);
+        }
         let made = reply.actions.iter().any(|action| !matches!(action, AgentAction::Open(_)));
         // Cut off before any change: the round again, asking for fewer.
         if !landing.fresh && reply.cut_off.is_some() && !made {
@@ -518,6 +522,22 @@ pub(super) struct Delivered {
     pub(super) first: usize,
     /// The batches still to write, after the first.
     pub(super) later: Vec<Vec<AgentAction>>,
+}
+
+/// Keeps the answer `raw`, whose actions didn't parse, in the set at
+/// `root` ([`crate::agent::failed`]); the first of `errors` (what went
+/// wrong) says where.
+fn keep_failed(root: &Path, raw: &str, errors: &mut [String]) {
+    let kept = match crate::agent::failed::keep(root, raw) {
+        Ok(path) => format!("The whole answer is kept in {}.", card::paths::rel(root, &path)),
+        Err(err) => {
+            eprintln!("couldn't keep the agent's answer: {err}");
+            return;
+        }
+    };
+    if let Some(first) = errors.first_mut() {
+        *first = format!("{}. {kept}", first.trim_end_matches('.'));
+    }
 }
 
 /// Stops `chat`'s answer, keeping what it had written, and its big job's

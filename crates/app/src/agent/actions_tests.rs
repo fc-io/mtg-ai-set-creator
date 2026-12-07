@@ -492,10 +492,47 @@ fn update_card_merges_into_a_face() {
 #[test]
 fn invalid_json_is_an_error() {
     let (_dir, context) = project();
-    let reply = parse_reply(&context, "Hi\n```actions\n{nope\n```");
+    let answer = "Hi\n```actions\n{nope\n```";
+    let reply = parse_reply(&context, answer);
     assert_eq!(reply.text, "Hi");
     assert_eq!(reply.errors.len(), 1);
     assert!(reply.errors[0].starts_with("The agent's actions aren't valid JSON"), "{:?}", reply.errors);
+    assert_eq!(reply.bad_json.map(|bad| bad.kept), Some(0));
+    assert_eq!(reply.raw.as_deref(), Some(answer), "kept for a look");
+    assert_eq!(parse_reply(&context, "Hi\n```actions\n[]\n```").raw, None);
+}
+
+#[test]
+fn the_actions_before_a_break_in_the_json_are_made() {
+    let (_dir, context) = project();
+    let card =
+        |name: &str| format!(r#"{{"type": "create_card", "filename": "x.toml", "toml": "name = \"{name}\"\n"}}"#);
+    // An unescaped quote in the third card's TOML; what it says is left
+    // comes after the break.
+    let broken = r#"{"type": "create_card", "filename": "x.toml", "toml": "name = "Ash Hound"\n"}"#;
+    let answer = format!(
+        "All 200 have a card.\n```actions\n{{\"actions\": [\n{},\n{},\n{broken},\n{}\n], \"remaining\": 0, \"more\": \"x\"}}\n```",
+        card("Ember Hound"),
+        card("Wick Moth"),
+        card("Cinder Rat")
+    );
+    let reply = parse_reply(&context, &answer);
+    let names: Vec<&str> = reply
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            AgentAction::CreateCard { card, .. } => Some(card.name.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(names, ["Ember Hound", "Wick Moth"]);
+    assert_eq!((reply.remaining, reply.more.as_deref(), reply.cut_off), (None, None, None), "not believed");
+    let bad = reply.bad_json.clone().expect("broken");
+    assert_eq!((bad.kept, bad.error.as_str()), (2, "expected `,` or `}` at line 4 column 64"));
+    assert!(bad.near.ends_with("\"toml\": \"name = \"<<HERE>>Ash Hound\"\\n\"},"), "{}", bad.near);
+    let [error] = reply.errors.as_slice() else { panic!("{reply:?}") };
+    assert!(error.contains("Only the 2 before the break were read; action 3 and the ones after it"), "{error}");
+    assert_eq!(reply.raw.as_deref(), Some(answer.as_str()));
 }
 
 /// A lore page whose Markdown holds a fenced code block: the ``` in
