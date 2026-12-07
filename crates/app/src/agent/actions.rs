@@ -1,5 +1,6 @@
 //! Reads an LLM's answer: plain text, then an optional ```actions block of
-//! JSON (the protocol in [`super::prompt::SYSTEM_PROMPT`]). Each action is
+//! JSON (the protocol in [`super::prompt::SYSTEM_PROMPT`]; the block's JSON
+//! is read in [`super::answer_json`]). Each action is
 //! checked before it becomes an [`AgentAction`]: file names must be plain
 //! names in the card folder, and every card's TOML must parse with the
 //! card crate.
@@ -16,12 +17,10 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, anyhow, bail};
 use card::{Card, art, folders, project};
-use serde::Deserialize as _;
 use serde_json::Value;
 
+use super::answer_json::{FENCE, actions_value};
 use super::{AgentAction, AgentContext, AgentReply};
-
-const FENCE: &str = "```actions";
 
 /// The most card, lore page and print changes one reply may make, all
 /// together. They go to the review list (or are written) a batch at a
@@ -401,28 +400,6 @@ fn reading_order(len: usize, new_art: &BTreeMap<usize, usize>) -> Vec<usize> {
         order.extend(new_art.iter().filter(|(_, create)| **create == ix).map(|(art, _)| *art));
     }
     order
-}
-
-/// The JSON value in the last ```actions block, if there is one, or the
-/// error to show. The JSON parser decides where the value ends, so a ```
-/// inside a string (a code block in a lore page's Markdown) can't end the
-/// block, and what follows the value (the closing fence, more text) is
-/// ignored. A block cut off at the end (no closing fence) still counts
-/// when its JSON is whole.
-/// The error says whether the block was cut off (its JSON breaks off).
-fn actions_value(answer: &str) -> Option<Result<Value, (String, bool)>> {
-    let start = answer.rfind(FENCE)? + FENCE.len();
-    let mut json = serde_json::Deserializer::from_str(answer[start..].trim_start());
-    Some(Value::deserialize(&mut json).map_err(|err| match err.is_eof() {
-        true => (
-            format!(
-                "The agent's answer looks cut off: its actions stop partway through, so none were made; \
-                 try asking again, perhaps for fewer changes at once ({err})"
-            ),
-            true,
-        ),
-        false => (format!("The agent's actions aren't valid JSON: {err}"), false),
-    }))
 }
 
 /// The texts the reply's earlier actions gave card files.
