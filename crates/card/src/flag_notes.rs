@@ -4,8 +4,8 @@
 //! (`docs/card-format.md`, "Flag notes from older versions").
 //!
 //! The comment's author and time are the commit's that put the note in
-//! the card file ([`History::introduced`], `git log -S`): a GitHub no-reply
-//! email gives the login, else the commit's name; without one (or when the
+//! the card file ([`History::introduced`], among its last 50 versions): a
+//! GitHub no-reply email gives the login, else the commit's name; without one (or when the
 //! commit carries the app's own name) it is [`UNKNOWN_AUTHOR`], at the
 //! file's modification time when no commit has the note.
 //!

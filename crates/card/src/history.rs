@@ -12,9 +12,17 @@
 //! email in that config (the GitHub account's), not the app's. Files a
 //! sync holds back while a conflict waits ([`HELD`]) aren't committed:
 //! their version here waits for the person to settle it.
+//!
+//! A set opened from GitHub is a partial clone (`--filter=blob:none`,
+//! [`is_partial`]): old versions of files come from GitHub when first
+//! read. Its commands carry the account's token for that
+//! ([`set_fetch_env`]); reading an old version offline is an error
+//! ([`NOT_DOWNLOADED`]) rather than "not in that version", and reading
+//! many ([`History::prefetch`]) fetches them in one go.
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
+use std::sync::OnceLock;
 
 use anyhow::{Context as _, bail};
 
@@ -26,6 +34,50 @@ pub const EXCLUDE: &str = ".mtg/\nexport/\n.DS_Store\n*.partial\n";
 /// The files a shared set's sync holds back while their conflict waits
 /// (`crates/sync`, one path per line): never committed until settled.
 pub const HELD: &str = ".mtg/sync/held";
+
+/// What reading an old version of a partial clone's file says when it
+/// isn't downloaded and GitHub can't be reached.
+pub const NOT_DOWNLOADED: &str = "This old version isn't downloaded yet, and GitHub can't be reached.";
+
+/// How many versions of a file [`History::introduced`] reads at most.
+pub const INTRODUCED_VERSIONS: usize = 50;
+
+/// Environment variables for git, as name and value.
+pub type Env = Vec<(String, String)>;
+
+static FETCH_ENV: OnceLock<fn() -> Env> = OnceLock::new();
+
+/// Sets where a partial clone's git commands get the environment that
+/// lets them fetch from GitHub (the account's token, `crates/sync`'s
+/// `Auth::env`); the app sets it once, at start.
+pub fn set_fetch_env(env: fn() -> Env) {
+    FETCH_ENV.set(env).ok();
+}
+
+/// The environment for fetching from GitHub ([`set_fetch_env`]); empty
+/// when unset or signed out.
+pub fn fetch_env() -> Env {
+    FETCH_ENV.get().map(|env| env()).unwrap_or_default()
+}
+
+/// Whether the repository at `git_dir` is a partial clone: some objects
+/// (old versions' files) are left on GitHub until read.
+pub fn is_partial(git_dir: &Path) -> bool {
+    std::fs::read_to_string(git_dir.join("config")).is_ok_and(|config| {
+        config.lines().any(|line| {
+            line.split_once('=').is_some_and(|(key, value)| {
+                key.trim().eq_ignore_ascii_case("promisor") && value.trim().eq_ignore_ascii_case("true")
+            })
+        })
+    })
+}
+
+/// Whether a failed read's `stderr` says an object couldn't be fetched
+/// from the partial clone's remote (rather than that it isn't there).
+fn fetch_failed(stderr: &str) -> bool {
+    let stderr = stderr.to_lowercase();
+    stderr.contains("promisor remote") || stderr.contains("could not fetch") || stderr.contains("unable to access")
+}
 
 /// The files held back in the set at `root` ([`HELD`]).
 pub fn held(root: &Path) -> Vec<String> {
@@ -94,11 +146,14 @@ pub fn commit_due(first: std::time::Instant, last: std::time::Instant) -> std::t
     (last + IDLE_DELAY).min(first + MAX_WAIT).max(last)
 }
 
+#[derive(Clone)]
 pub struct History {
     root: PathBuf,
     git_dir: PathBuf,
     /// The set's own `.git`, shared on GitHub ([`is_shared`]).
     shared: bool,
+    /// A partial clone ([`is_partial`]).
+    partial: bool,
 }
 
 /// Whether the set at `root` is shared: its `.git` is marked
@@ -126,7 +181,9 @@ impl History {
     /// The history of the set at `root`, created if it doesn't exist.
     pub fn open(root: &Path) -> anyhow::Result<History> {
         if is_shared(root) {
-            let history = History { root: root.to_path_buf(), git_dir: root.join(".git"), shared: true };
+            let git_dir = root.join(".git");
+            let partial = is_partial(&git_dir);
+            let history = History { root: root.to_path_buf(), git_dir, shared: true, partial };
             if history.git(&["config", "user.name"]).is_err() {
                 history.git(&["config", "user.name", DEFAULT_NAME])?;
                 history.git(&["config", "user.email", DEFAULT_EMAIL])?;
@@ -135,7 +192,7 @@ impl History {
             return Ok(history);
         }
         let git_dir = root.join(APP_DIR).join("history.git");
-        let history = History { root: root.to_path_buf(), git_dir, shared: false };
+        let history = History { root: root.to_path_buf(), git_dir, shared: false, partial: false };
         if !history.git_dir.join("HEAD").exists() {
             std::fs::create_dir_all(&history.git_dir)?;
             let output = crate::platform::command("git")
@@ -169,6 +226,11 @@ impl History {
         self.shared
     }
 
+    /// Whether old versions may have to come from GitHub ([`is_partial`]).
+    pub fn is_partial(&self) -> bool {
+        self.partial
+    }
+
     /// The set's folder.
     pub fn root(&self) -> &Path {
         &self.root
@@ -197,6 +259,18 @@ impl History {
         // account's); the app's own history, the app's.
         if !self.shared {
             command.args(["-c", &format!("user.name={DEFAULT_NAME}"), "-c", &format!("user.email={DEFAULT_EMAIL}")]);
+        }
+        // An old version's file is fetched as `crates/sync` fetches: the
+        // token, no prompts, no waiting forever on a dead connection.
+        if self.partial {
+            command.envs(fetch_env()).env("GIT_TERMINAL_PROMPT", "0").args([
+                "-c",
+                "credential.helper=",
+                "-c",
+                "http.lowSpeedLimit=1",
+                "-c",
+                "http.lowSpeedTime=60",
+            ]);
         }
         command
     }
@@ -343,31 +417,116 @@ impl History {
     }
 
     /// The newest commit that put `needle` into `file` (relative to the
-    /// set): `git log -S` (the pickaxe), passing over commits that took it
-    /// out. `None` if no commit has it (not committed yet).
+    /// set): of its last [`INTRODUCED_VERSIONS`] versions, newest first,
+    /// the oldest of the newest run of versions that have `needle` (the
+    /// oldest read, if all have it). `None` if none has it (not
+    /// committed yet). Bounded rather than `git log -S`, which in a
+    /// partial clone would download every version of the file one by one;
+    /// these are fetched in one go ([`Self::prefetch`]).
     pub fn introduced(&self, file: &str, needle: &str) -> anyhow::Result<Option<Origin>> {
-        let pickaxe = format!("-S{needle}");
-        let out = self.log_output(&["log", "--format=%H%x1f%at%x1f%an%x1f%ae", &pickaxe, "--", file])?;
-        for line in out.lines() {
-            let mut parts = line.split('\u{1f}');
-            let (Some(id), Some(time), Some(name), Some(email)) =
-                (parts.next(), parts.next(), parts.next(), parts.next())
-            else {
-                continue;
-            };
+        let format = "--format=%H%x1f%at%x1f%an%x1f%ae";
+        let limit = format!("-n{INTRODUCED_VERSIONS}");
+        let out = self.log_output(&["log", &limit, format, "--", file])?;
+        let versions: Vec<Vec<&str>> = out.lines().map(|line| line.split('\u{1f}').collect()).collect();
+        let ids: Vec<String> = versions.iter().filter_map(|parts| parts.first().map(|id| id.to_string())).collect();
+        self.prefetch(file, &ids)?;
+        let mut found = None;
+        for parts in &versions {
+            let [id, time, name, email] = parts[..] else { continue };
             let has = self.file_at(id, file)?.is_some_and(|bytes| String::from_utf8_lossy(&bytes).contains(needle));
-            if has {
-                let time = time.parse().unwrap_or_default();
-                return Ok(Some(Origin { time, name: name.to_string(), email: email.to_string() }));
+            if !has {
+                if found.is_some() {
+                    break;
+                }
+                continue;
             }
+            found = Some(Origin { time: time.parse().unwrap_or_default(), name: name.into(), email: email.into() });
         }
-        Ok(None)
+        Ok(found)
+    }
+
+    /// Downloads `file` (relative to the set) as the commits `ids` have
+    /// it, those versions not here yet, in one fetch: in a partial clone
+    /// ([`is_partial`]) only; elsewhere everything is here already.
+    /// [`NOT_DOWNLOADED`] when it can't.
+    pub fn prefetch(&self, file: &str, ids: &[String]) -> anyhow::Result<()> {
+        if !self.partial || ids.is_empty() {
+            return Ok(());
+        }
+        // Which blobs: the versions' ids, from the commits' trees (which
+        // a partial clone has); a merge's against its first parent.
+        let mut args = vec!["log", "--no-walk=unsorted", "--raw", "--no-abbrev", "--no-renames"];
+        args.extend(["--diff-merges=first-parent", "--format="]);
+        args.extend(ids.iter().map(String::as_str));
+        args.extend(["--", file]);
+        let wanted: Vec<String> = self
+            .git(&args)?
+            .lines()
+            .filter(|line| line.starts_with(':'))
+            .filter_map(|line| line.split_whitespace().nth(3))
+            .filter(|oid| oid.bytes().any(|byte| byte != b'0'))
+            .map(String::from)
+            .collect();
+        // Which of those aren't here.
+        let missing: Vec<String> = self
+            .batch_check(&wanted.iter().map(|oid| format!("{oid}\n")).collect::<String>())?
+            .lines()
+            .filter_map(|line| line.strip_suffix(" missing"))
+            .filter(|oid| oid.len() >= 40)
+            .map(String::from)
+            .collect();
+        if missing.is_empty() {
+            return Ok(());
+        }
+        let mut args = vec![
+            "-c",
+            "fetch.negotiationAlgorithm=noop",
+            "fetch",
+            "--quiet",
+            "--no-tags",
+            "--no-write-fetch-head",
+            "--recurse-submodules=no",
+            "--filter=blob:none",
+            "origin",
+        ];
+        args.extend(missing.iter().map(String::as_str));
+        let output = self.run(&args)?;
+        if !output.status.success() {
+            bail!("{NOT_DOWNLOADED} ({})", String::from_utf8_lossy(&output.stderr).trim());
+        }
+        Ok(())
+    }
+
+    /// `git cat-file --batch-check` of `input` (one object a line), never
+    /// fetching: each line's object id, or `<what> missing`.
+    fn batch_check(&self, input: &str) -> anyhow::Result<String> {
+        use std::io::Write as _;
+        let mut child = self
+            .command()
+            .env("GIT_NO_LAZY_FETCH", "1")
+            .args(["cat-file", "--batch-check=%(objectname)"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .context("couldn't run git")?;
+        let mut stdin = child.stdin.take().context("no stdin")?;
+        let input = input.to_string();
+        let writer = std::thread::spawn(move || stdin.write_all(input.as_bytes()));
+        let output = child.wait_with_output()?;
+        writer.join().ok();
+        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
     }
 
     /// `file` (relative to the set) as commit `id` had it; `None` if it
-    /// didn't exist there.
+    /// didn't exist there. In a partial clone, an old version not
+    /// downloaded yet comes from GitHub now; [`NOT_DOWNLOADED`] when it
+    /// can't.
     pub fn file_at(&self, id: &str, file: &str) -> anyhow::Result<Option<Vec<u8>>> {
         let output = self.run(&["show", &format!("{id}:{file}")])?;
+        if !output.status.success() && self.partial && fetch_failed(&String::from_utf8_lossy(&output.stderr)) {
+            bail!(NOT_DOWNLOADED);
+        }
         Ok(output.status.success().then_some(output.stdout))
     }
 }
