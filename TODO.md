@@ -289,7 +289,11 @@ note what's left of it.
   Merge All (two at a time, each left to review). Force Sync… settles
   every waiting file with the side that changed more (or Use Mine), after
   a confirmation; a normal commit and push. Fredrik to try with two
-  people.
+  people. Open from GitHub shows its progress (step, megabytes, speed,
+  a bar, Cancel) and downloads only the newest version of each file (a
+  partial clone; fc-io/swe 450 MB in 27 s instead of 2.0 GB in 101 s;
+  `docs/github.md`). Fredrik to try a real download in the app, and the
+  History tab offline.
 
 - Print runs and collated boosters: built (`docs/print-runs.md`): print
   runs in `print runs/`, booster files in `boosters/` collated from them

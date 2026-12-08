@@ -88,6 +88,30 @@ sets (**Accept**). **Open…** asks where to put it, downloads it and opens it.
 "Show all repositories" lists the others too, and a box takes
 `owner/name` or an address for one not listed.
 
+While it downloads, the dialog shows "Downloading *owner/name*", the
+step it's on and a bar: "Checking your access…", "Connecting…",
+"Downloading the history", "GitHub is getting the files ready…",
+"Receiving files 42 % · 199 MB · 21 MB/s", "Unpacking…", "Writing
+files", "Opening the set…". The percentage is git's, of files rather
+than bytes, and the total size isn't known before, so the megabytes
+count up without an "of". **Cancel** (or closing the dialog) stops the
+download and removes what it downloaded.
+
+Only the newest version of each file is downloaded (a *partial clone*,
+`git clone --filter=blob:none`): a set whose art changed often can be
+far bigger with every old version (fc-io/swe: 2.0 GB and 101 seconds
+with them, 450 MB and 27 seconds without). The list of versions (every
+commit, and which files each changed) comes too, so the History tab
+lists them all; an old version's file comes from GitHub when you first
+look at it there, or when the agent reads a card's last versions (one
+download per card). Offline, the History tab says "This old version
+isn't downloaded yet, and GitHub can't be reached" instead (pick it
+again to try again), and the agent goes without that card's old
+versions. Syncing works as before: a merge downloads the few old
+versions it needs, and so does Force Sync's count. A set shared from
+your computer, or cloned with plain `git clone`, has every version and
+is unaffected.
+
 GitHub invites you to repositories, not sets, and a private repository's
 files can't be seen until you accept, so an invitation counts as a set's
 when the repository's description says "a Magic set made with MTG AI Set

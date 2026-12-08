@@ -489,7 +489,8 @@ crates/
 │           and the gen-placeholder-art binary
 ├── sync/   sharing on GitHub, no GPUI (docs/github.md): git.rs (git with
 │           the token in the environment), setup.rs (history into .git,
-│           cloning), engine.rs (sync by merge, merge-tree in memory,
+│           cloning), clone.rs and progress.rs (a partial clone in
+│           three steps with progress and cancel), engine.rs (sync by merge, merge-tree in memory,
 │           finishing a merge), held.rs (files held back while a
 │           conflict waits), unfinished.rs (a git merge or rebase left
 │           half-done by hand), merge.rs (TOML 3-way field merge),
@@ -857,6 +858,45 @@ A set shared on GitHub keeps its history in a normal `<set>/.git`
 instead (moved there when it is shared, marked `mtg.sync = true`;
 `card::history::is_shared`), committed with the GitHub account's name;
 the same commits go to GitHub when it syncs ([github.md](github.md#for-power-users)).
+
+A set opened with GitHub ▸ Open from GitHub… is a partial clone
+(`sync::clone`): `git clone --filter=blob:none --no-checkout`, then one
+`git fetch origin <ids>` (`--stdin`) of the newest version's files,
+which reports progress (a plain partial clone downloads them silently
+at checkout), then `git checkout`. Its config has
+`remote.origin.promisor = true` and `partialclonefilter = blob:none`,
+which later fetches keep, so they bring commits and trees but no file
+contents (`--no-tags` makes no difference). What that means here:
+
+- `git log`, `--name-status` and `rev-list` need only commits and trees:
+  the History tab's lists and counts never download anything.
+- Reading an old version (`History::file_at`, `git show`) makes git
+  fetch it from `origin` on the spot (a *lazy fetch*). The history's git
+  commands in a partial clone (`card::history::is_partial`) carry the
+  account's token for that (`card::history::set_fetch_env`, set in
+  `main.rs` to `sync::git::Auth::env`; `sync::git::Repo::command` does
+  the same) and give up on a stalled connection after a minute. A fetch
+  that fails is `card::history::NOT_DOWNLOADED`, not "the file wasn't
+  there". The History tab reads it in the background on a copy of the
+  `History`, without holding its lock.
+- Many versions at once go through `History::prefetch`: the versions'
+  blob ids from `git log --raw` (trees only), those not here
+  (`cat-file --batch-check` with `GIT_NO_LAZY_FETCH=1`), then one
+  `git fetch origin <ids>`. The agent's card history (13 versions of up
+  to 3 cards) and the flag-note migration use it.
+- The flag-note migration looked for the commit that added a note with
+  `git log -S`, which reads every version of the file (each one a
+  separate lazy fetch). It now reads the file's last 50 versions,
+  fetched in one go, newest first (`History::introduced`).
+- `git merge-tree`, the fast-forward checkout and Force Sync's counting
+  (`force.rs`, which reads both sides' files since the merge base)
+  fetch the few old versions they need; merge-ort and checkout batch
+  theirs.
+
+Tested in `crates/sync/src/partial_clone_tests.rs` against a bare
+repository with `uploadpack.allowFilter`, cloned through a `file://`
+address (a plain path clones locally, copying everything, which the
+other sync tests rely on).
 
 ### The archive
 
