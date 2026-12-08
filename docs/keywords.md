@@ -219,6 +219,11 @@ leaving the reminder text to the app. Keyword files are in the composer's
 {"type": "update_keyword", "name": "Swarm", "reminder": "…", "new_name": "Hive"}
 ```
 
+Reminders use `{this:…}`, never `CARDNAME` or `~`, and a keyword action's
+pattern ends with "."; in a set in another language, `create_keyword`
+includes `"lang": {"sv": {"name", "reminder"}}`, and one without a name
+there gets a warning in the review list.
+
 `create_keyword` writes `keywords/<slug>.toml` (or its `path`, inside
 `keywords/`); `update_keyword` finds the file by name or path, changes the
 fields given ("" removes one) and keeps the rest of the file. With

@@ -205,6 +205,13 @@ pub fn parse_action(context: &AgentContext, kind: &str, action: &Value) -> anyho
     if !keyword.reminder.is_empty() {
         summary.insert(0, format!("{} ({})", keyword.written(), keyword.reminder));
     }
+    // A new keyword in a set in another language, with no name there.
+    let code = &context.set.locale.code;
+    let named = keyword.lang.iter().any(|(key, own)| key.eq_ignore_ascii_case(code) && !own.name.trim().is_empty());
+    if old_text.is_none() && !context.set.locale.is_english() && !named {
+        let language = card::lang::english_name(code);
+        summary.push(format!("⚠ No {language} name: the {language} cards won't get reminder text"));
+    }
     let title = match old_text {
         Some(_) if !writes.is_empty() => format!(
             "Rename keyword {base_name} to {} on {} card{}",
@@ -299,6 +306,24 @@ mod tests {
             let kind = action["type"].as_str().unwrap().to_string();
             assert!(parse_action(&context, &kind, &action).is_err(), "{action}");
         }
+    }
+
+    #[test]
+    fn a_new_keyword_without_a_name_in_the_sets_language_gets_a_warning() {
+        let (_dir, mut context) = context();
+        context.set.locale = card::lang::Locale::built_in("sv");
+        let summary = |action: Value| {
+            let Some(AgentAction::PrintFiles(change)) = parse_action(&context, "create_keyword", &action).unwrap()
+            else {
+                panic!()
+            };
+            change.summary
+        };
+        let bare = summary(json!({"name": "Stonecast", "pattern": "Stonecast {N}.", "reminder": "Deal {N}."}));
+        assert_eq!(bare.last().unwrap(), "⚠ No Swedish name: the Swedish cards won't get reminder text");
+        let named = summary(json!({"name": "Stonecast", "pattern": "Stonecast {N}.", "reminder": "Deal {N}.",
+            "lang": {"sv": {"name": "Stenkast", "reminder": "Gör {N}."}}}));
+        assert!(!named.iter().any(|line| line.starts_with('⚠')));
     }
 
     #[test]

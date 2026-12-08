@@ -156,6 +156,11 @@ note what's left of it.
   creatures) and ends with the cards using it; its "How it works" and
   "Example card from the set" fields are gone. Left: `has_pt()` and
   other MSE tests of the card aren't translated. Fredrik to try.
+  Keyword actions (a pattern ending with ".": `Stonecast {N}.`) get
+  their reminder after their sentence, also after a cost or inside one,
+  in Swedish too; the `keyword-translation` lint and the agent's review
+  warning catch a keyword with no Swedish name. Fredrik to check the
+  Stonecast cards in swe.
 - Subfolders in every content folder, with drag and drop in the tree:
   built (`docs/card-format.md`, "Subfolders"; `docs/features.md`,
   Workspace). Left: card ids can't hold spaces (a folder name with spaces

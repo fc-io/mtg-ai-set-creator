@@ -719,7 +719,11 @@ of the keyword named, by name or path, its other fields and comments
 kept; nothing outside the folder), as a review item; an update's
 `new_name` renames the keyword on the set's cards too, in the same item;
 the request lists every keyword file with how it's written, its reminder
-text and rules note ([keywords.md](keywords.md#the-agent)).
+text and rules note ([keywords.md](keywords.md#the-agent)). In a set in
+another language the prompt asks every `create_keyword` for its `lang`
+name and reminder; one without a name there gets a warning line in its
+review item ("⚠ No Swedish name: the Swedish cards won't get reminder
+text"), with nothing translated for it.
 
 `generate_art` asks the art backend for 1 to 4 new versions of a card's
 art (at most 8 images per reply, `MAX_ART_IMAGES`, counting art for new
