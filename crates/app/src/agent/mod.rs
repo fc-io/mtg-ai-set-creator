@@ -34,6 +34,7 @@ pub mod stub;
 #[cfg(test)]
 pub mod stub_script;
 pub mod threads;
+pub mod wording;
 
 use std::path::PathBuf;
 use std::sync::Arc;

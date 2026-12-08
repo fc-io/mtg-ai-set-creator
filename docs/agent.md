@@ -691,7 +691,8 @@ field by its path (`lang.sv.name: — → Fespejare`), and a table changed
 by `update_card` field by field too. `update_keyword` and
 `create_keyword` take `"lang": {"sv": {"name", "pattern", "reminder"}}`.
 In a set in another language, the request lists translated names beside
-the English and the dictionary's words; the system prompt says how to
+the English, the dictionary's words and how the most alike translated
+cards are already worded (English → translation pairs, to reuse); the system prompt says how to
 translate ([languages.md](languages.md#the-agent)).
 
 `create_lore` and `update_lore` write a Markdown page inside `lore/`

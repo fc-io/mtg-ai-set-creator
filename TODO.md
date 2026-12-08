@@ -36,7 +36,9 @@ note what's left of it.
   EN/SV preview toggle, `translation-missing`, the agent's `set_fields
   lang.sv.*`, Cockatrice in the set's language, card names in the set's
   language in tabs, Issues, overviews and pickers (View ▸ Show Card Names
-  in English switches back). Left, open questions:
+  in English switches back), and the agent shown how the set's translated
+  cards are already worded (the most alike first, `agent/wording.rs`) to
+  match it. Left, open questions:
   - Magic Set Editor export writes the English and drops `[lang.sv]` (MSE
     has no place for it; keep it in the card's `[mse]` extras?).
   - Names left English on purpose: the agent's review list and chat,

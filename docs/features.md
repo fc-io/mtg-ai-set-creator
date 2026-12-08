@@ -453,7 +453,8 @@ the cards in Swedish too (file names stay; View ▸ Show Card Names in
 English switches back), and a card tab's **SV**/**EN** button shows the
 preview in English. `translation-missing` lints untranslated cards,
 search finds Swedish names, and the agent translates with `set_fields`
-(`lang.sv.name`). The words are in a dictionary a set can change
+(`lang.sv.name`), matching how the set's translated cards already word
+things. The words are in a dictionary a set can change
 (`locales/sv.toml`). ([languages.md](languages.md))
 
 ## Cards overview (`⌘⇧C`)
