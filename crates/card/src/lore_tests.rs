@@ -22,7 +22,15 @@ fn checks_paths_inside_lore() {
     assert_eq!(checked_path(root, "characters/keiga.md").unwrap(), lore("characters/keiga.md"));
     assert_eq!(checked_path(root, "lore/world.md").unwrap(), lore("world.md"));
     assert_eq!(checked_path(root, " story ").unwrap(), lore("story.md"));
+    // As an agent may write it: `./` at the start or within, or the full
+    // path to this set's lore/.
+    assert_eq!(checked_path(root, "./att_valja_gubbtyp.md").unwrap(), lore("att_valja_gubbtyp.md"));
+    assert_eq!(checked_path(root, "lore/./world.md").unwrap(), lore("world.md"));
+    assert_eq!(checked_path(root, "./lore/characters/keiga.md").unwrap(), lore("characters/keiga.md"));
+    assert_eq!(checked_path(root, "/set/lore/world.md").unwrap(), lore("world.md"));
     for bad in [
+        "./../set.toml",
+        "/set/card/x.md",
         "",
         "../set.toml",
         "lore/../card/x.md",

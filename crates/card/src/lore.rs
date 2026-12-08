@@ -264,7 +264,17 @@ pub fn pages(root: &Path) -> Vec<Page> {
 /// `<root>/lore/characters/keiga.md`. A path that leaves `lore/` (`..`,
 /// an absolute path), has a hidden part or another extension is refused.
 pub fn checked_path(root: &Path, path: &str) -> anyhow::Result<PathBuf> {
-    let trimmed = path.trim().replace('\\', "/");
+    let mut trimmed = path.trim().replace('\\', "/");
+    // An absolute path into this set's lore/ is the same page.
+    let lore = crate::paths::slashed(&lore_dir(root));
+    if let Some(inside) = trimmed.strip_prefix(&format!("{lore}/")) {
+        trimmed = inside.to_string();
+    }
+    // `./x.md`, `lore/./x.md`: the `.` parts say nothing.
+    let trimmed = trimmed.split('/').filter(|part| *part != ".").collect::<Vec<_>>().join("/");
+    let trimmed = trimmed.trim_start_matches('/').to_string();
+    let trimmed =
+        if path.trim().starts_with('/') && !path.trim().starts_with(&lore) { format!("/{trimmed}") } else { trimmed };
     let rel = trimmed.strip_prefix(&format!("{LORE_DIR}/")).unwrap_or(&trimmed);
     if rel.is_empty() || trimmed.starts_with('/') || rel.contains(':') {
         bail!("“{path}” isn't a path inside lore/");

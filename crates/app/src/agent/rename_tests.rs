@@ -189,6 +189,22 @@ fn lore_pages_rename_and_keep_their_folder() {
 }
 
 #[test]
+fn a_lore_page_moves_to_the_top_of_lore_however_the_path_is_written() {
+    // "Put it in the root of lore instead": the agent wrote "./name.md".
+    for to in ["./att_valja_gubbtyp.md", "lore/att_valja_gubbtyp.md", "lore/./att_valja_gubbtyp.md"] {
+        let (_dir, context) = project();
+        let action = format!(r#"{{"type": "rename_lore", "path": "characters/keiga.md", "to": "{to}"}}"#);
+        let reply = parse_reply(&context, &answer(&action));
+        assert!(reply.errors.is_empty(), "{to}: {:?}", reply.errors);
+        assert_eq!(
+            renames(&reply, &context.root),
+            pairs(&[("lore/characters/keiga.md", "lore/att_valja_gubbtyp.md")]),
+            "{to}"
+        );
+    }
+}
+
+#[test]
 fn renames_have_their_own_limit_and_all_go_in_the_last_batch() {
     let (dir, context) = project();
     for i in 0..MAX_RENAMES + 3 {

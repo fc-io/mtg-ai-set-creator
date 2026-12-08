@@ -240,8 +240,9 @@ fn check_card(context: &AgentContext, renames: &Renames, action: &Value) -> anyh
 }
 
 /// A `rename_lore`'s page as it is now and its new path: `to` alone
-/// (`keiga.md`) stays in the page's folder, with a folder it is a path in
-/// `lore/`.
+/// (`keiga.md`) stays in the page's folder; with a `/` it is a path from
+/// lore/'s top (`characters/keiga.md`, and `lore/keiga.md` or
+/// `./keiga.md` for the top itself).
 fn check_lore(context: &AgentContext, renames: &Renames, action: &Value) -> anyhow::Result<(PathBuf, PathBuf)> {
     let path = [text(action, "path"), text(action, "filename")].into_iter().find(|p| !p.is_empty()).unwrap_or("");
     let to = text(action, "to");
@@ -256,11 +257,12 @@ fn check_lore(context: &AgentContext, renames: &Renames, action: &Value) -> anyh
         bail!("rename_lore: there is no lore page {path}");
     }
     let lore = folders::lore_dir(&context.root);
-    let given = to.trim_start_matches("lore/");
-    let target = match given.contains('/') {
-        true => card::lore::checked_path(&context.root, given)?,
+    // Any `/` makes it a path from lore/'s top: `lore/x.md` and `./x.md`
+    // move the page to the top, `x.md` alone renames it in its folder.
+    let target = match to.trim().contains('/') {
+        true => card::lore::checked_path(&context.root, to)?,
         false => {
-            let checked = card::lore::checked_path(&context.root, given)?;
+            let checked = card::lore::checked_path(&context.root, to)?;
             let name = checked.file_name().ok_or_else(|| anyhow!("“{to}” isn't a page name"))?;
             from.parent().unwrap_or(&lore).join(name)
         }

@@ -757,6 +757,11 @@ on GitHub in its repository too, where git sees them as renames:
 ```
 ````
 
+- **A lore page's new name.** `to` alone (`keiga.md`) stays in the page's
+  folder; with any `/` it is a path from `lore/`'s top
+  (`places/keiga.md`), and `lore/keiga.md` or `./keiga.md` moves it to the
+  top itself. Every lore path the agent writes may start with `./`,
+  `lore/` or the set's full path to `lore/` (`card::lore::checked_path`).
 - **The new name.** `to` alone (`sveda.toml`, `.toml` optional) stays in
   the card's folder; with a folder (`red/sveda.toml`, `card/` in front
   optional) it is a path in `card/`, the folder made if needed. It is
