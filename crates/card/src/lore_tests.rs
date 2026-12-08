@@ -252,7 +252,7 @@ fn marked_pages_go_whole_into_every_prompt_within_their_cap() {
     assert!(always_section(&pages[..1], None).is_empty());
     // In the digest it says so, and isn't repeated as a linked page.
     let digest = digest(&pages, None, &["sprakbruk".into(), "keiga".into()]);
-    assert!(digest.contains("- sprakbruk: sprakbruk (always read) — Gubbe för Creature."), "{digest}");
+    assert!(digest.starts_with("- sprakbruk: sprakbruk (always read) — Gubbe för Creature.\n"), "{digest}");
     assert!(!digest.contains("sprakbruk.md (in full)") && digest.contains("keiga.md (in full)"));
     // Open, it goes once, as the open page.
     assert!(always(&pages, Some("sprakbruk")).is_empty());

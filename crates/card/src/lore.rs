@@ -603,14 +603,16 @@ pub fn in_full<'a>(pages: &'a [Page], open: Option<&str>, linked: &[String]) -> 
 }
 
 /// The lore for the agent's prompt: a line per page (id, title, first
-/// line, "(always read)" after a marked page's), at most
+/// line, "(always read)" after a marked page's; marked pages first), at most
 /// [`DIGEST_CHARS`], then the whole text of the open page and the `linked`
 /// pages ([`in_full`]), with a note under a page that was cut. Empty when
 /// there are no pages but the README.
 /// AI prompt: agent-request
 pub fn digest(pages: &[Page], open: Option<&str>, linked: &[String]) -> String {
     use std::fmt::Write as _;
-    let listed: Vec<&Page> = pages.iter().filter(|page| !page.is_readme()).collect();
+    // Marked pages first, so the cap never drops them.
+    let mut listed: Vec<&Page> = pages.iter().filter(|page| !page.is_readme()).collect();
+    listed.sort_by_key(|page| !page.always_for_agent);
     if listed.is_empty() {
         return String::new();
     }

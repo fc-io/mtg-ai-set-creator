@@ -110,7 +110,8 @@ of rules and keeps it when it rewrites such a page.
 
 Every message also carries a compact digest of the lore
 (`card::lore::digest`): a line per page, `id: title — first line` (with
-"(always read)" after a marked page's title), at most 4,000 characters
+"(always read)" after a marked page's title; marked pages first, so the
+cap never drops them), at most 4,000 characters
 (then "… and N more pages"), and in full (`card::lore::in_full`):
 
 - the open lore page, as its editor has it, up to 100,000 characters
