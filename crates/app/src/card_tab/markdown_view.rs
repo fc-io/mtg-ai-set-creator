@@ -28,9 +28,15 @@ impl CardTab {
         let colors = theme::colors(cx);
         let root = self.project.read(cx).root.clone();
         let dir = self.path.parent().map(Path::to_path_buf).unwrap_or_else(|| root.clone());
-        let text = self.text(cx);
+        let mut text = self.text(cx);
+        // A lore page's `Agent: always` line shows as a badge under its title.
+        let always =
+            self.is_lore(cx) && card::lore::Page::new(self.path.clone(), String::new(), text.clone()).always_for_agent;
+        if always {
+            text = card::lore::without_always_line(&text);
+        }
         let blocks = card::markdown::parse(&text);
-        let body: Vec<AnyElement> = if blocks.is_empty() {
+        let mut body: Vec<AnyElement> = if blocks.is_empty() {
             vec![
                 div()
                     .text_color(colors.text_placeholder)
@@ -43,6 +49,10 @@ impl CardTab {
         } else {
             blocks.iter().enumerate().map(|(ix, block)| self.render_block(ix, block, &dir, &root, cx)).collect()
         };
+        if always {
+            let under_title = matches!(blocks.first(), Some(Block::Heading { level: 1, .. }));
+            body.insert(usize::from(under_title), always_badge(cx));
+        }
         div()
             .id("markdown-preview")
             .size_full()
@@ -216,6 +226,33 @@ impl Link {
 
 /// How big an image shows: its own size, at most [`IMAGE_WIDTH`] wide
 /// and [`IMAGE_HEIGHT`] high, keeping its shape (read from its header).
+/// "Always read by the agent", for a lore page marked `Agent: always`.
+fn always_badge(cx: &App) -> AnyElement {
+    let colors = theme::colors(cx);
+    div()
+        .id("lore-always-badge")
+        .flex()
+        .child(
+            div()
+                .px_2()
+                .py(px(1.))
+                .rounded(pt(4.))
+                .border_1()
+                .border_color(colors.border)
+                .bg(colors.element_background)
+                .text_size(theme::TEXT_UI_SM_SIZE)
+                .text_color(colors.text_muted)
+                .child("Always read by the agent"),
+        )
+        .tooltip(|window, cx| {
+            gpui_kit::component::tooltip::Tooltip::new(
+                "The line “Agent: always”: the agent gets this page in full with every request",
+            )
+            .build(window, cx)
+        })
+        .into_any_element()
+}
+
 fn image_size(path: &Path) -> (f32, f32) {
     let (w, h) = image::ImageReader::open(path)
         .ok()

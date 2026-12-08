@@ -90,6 +90,9 @@ pub enum CardCommand {
     /// Moves an art version or a part override (a path in the project) to
     /// the archive, fixing the cards that used it.
     DeleteFile(String),
+    /// Adds or removes a lore page's `Agent: always` line
+    /// ([`card::lore::set_always`]).
+    ToggleAlwaysForAgent,
     /// Cancels an art job, or dismisses its error.
     DropArtJob(usize),
     /// Sizes the booster file's print runs for this many boosters and

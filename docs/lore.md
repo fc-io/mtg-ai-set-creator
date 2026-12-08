@@ -31,6 +31,17 @@ follow ([card-format.md](card-format.md#subfolders)). Its **title** is its first
 name, `keiga` → "Keiga"). A line `Also known as: The Tide Star, Keiga`
 gives it other names.
 
+A line `Agent: always` in the page's head (before its first `## `
+section; any case, Swedish `Agenten: alltid` too, `**Agent:** always`
+works) has the agent read the page in full with every request
+([The agent and lore](#the-agent-and-lore)): for the set's own rules,
+such as which words the cards use in its language. The Preview leaves the
+line out and shows a badge **Always read by the agent** under the title
+instead; **Lore: Always Read by the Agent (Toggle)** in the palette, or
+**Always read by the agent** in the page's sidebar, adds the line under
+the title or removes it (`card::lore::set_always`), changing nothing
+else.
+
 ## Lore tabs
 
 A `.md` file opens in a tab with **Edit**, **Preview** and **History**
@@ -51,7 +62,8 @@ A lore page's Preview has a sidebar (`⌘⇧K` toggles it, as on cards):
   flavor text, on any face, names the page by its title, its title before
   a comma ("Keiga" for "Keiga, the Tide Star"), its file name or one of
   its other names, as whole words (*mentions*). Click one to open it.
-- **Agent**: the page's quick actions (below).
+- **Agent**: the page's quick actions (below), and **Always read by the
+  agent** (*on* / *off*), which toggles the page's `Agent: always` line.
 
 ## New Lore Page…
 
@@ -85,10 +97,21 @@ the other way round). It shows only once the set has a `lore/` folder.
 
 ## The agent and lore
 
-Every message to the agent carries a compact digest of the lore
-(`card::lore::digest`): a line per page, `id: title — first line`, at most
-4,000 characters (then "… and N more pages"), and in full
-(`card::lore::in_full`):
+Every message to the agent carries, near the top (after `set.toml` and
+`goals.toml`, before the cards), the pages marked `Agent: always`, in
+full under "# The set's own rules (lore pages marked 'Agent: always'):
+follow them when writing, translating and naming cards and pages"
+(`card::lore::always_section`): by id, up to 8,000 characters in all
+(`ALWAYS_CHARS`; a page past it is cut, with the note below, and can't be
+rewritten). The open page goes as the open page instead, and a marked
+page isn't repeated as a linked one nor counted in their budget. The
+system prompt explains the line, so the agent can suggest it for a page
+of rules and keeps it when it rewrites such a page.
+
+Every message also carries a compact digest of the lore
+(`card::lore::digest`): a line per page, `id: title — first line` (with
+"(always read)" after a marked page's title), at most 4,000 characters
+(then "… and N more pages"), and in full (`card::lore::in_full`):
 
 - the open lore page, as its editor has it, up to 100,000 characters
   (`OPEN_PAGE_CHARS`, as many as a file referenced with `@`,

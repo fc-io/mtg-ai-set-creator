@@ -752,6 +752,9 @@ search finds Swedish names, and the agent translates with `set_fields`
 - Cards link pages with `lore = ["characters/keiga"]`; a page's sidebar
   lists the cards that link it or name it, a card's sidebar its linked
   pages, and a lint notes flavor text quoting someone without a page.
+- A page with the line `Agent: always` (a badge on its Preview; toggle it
+  from the palette or the page's sidebar) goes to the agent in full with
+  every request, as the set's own rules: word choices, naming, style.
 - The agent reads a digest of the lore with every message, writes pages
   (`create_lore`, `update_lore`; chips with Undo) and has lore quick
   actions: expand a page, suggest related characters and places, check a

@@ -34,6 +34,8 @@ mod history;
 mod keyword_rename;
 mod keywords;
 mod lore;
+#[cfg(test)]
+mod lore_tests;
 mod menu_bar;
 #[cfg(test)]
 mod menu_bar_tests;
@@ -112,7 +114,7 @@ pub use keyword_rename::RenameKeyword;
 pub use keywords::{NewKeyword, OpenKeywords};
 pub use lore::{
     AgentCheckLoreConsistency, AgentExpandLorePage, AgentLinkToLore, AgentLoreFlavorText, AgentSuggestRelatedLore,
-    DraftLore, NewLorePage,
+    DraftLore, NewLorePage, ToggleLoreAlwaysForAgent,
 };
 pub use mse_io::{ExportMse, ImportMse};
 pub use new_set::{EjectTemplate, NewSet};

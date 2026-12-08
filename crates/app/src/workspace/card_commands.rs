@@ -123,6 +123,7 @@ impl Workspace {
                 self.agent.update(cx, |agent, cx| agent.balance_check(path.clone(), card, window, cx));
                 cx.notify();
             }
+            CardCommand::ToggleAlwaysForAgent => tab.update(cx, |tab, cx| tab.toggle_always_for_agent(window, cx)),
             CardCommand::Ask(prompt) => {
                 self.right_open = true;
                 // AI prompt: card-quick-actions. On a back face, the quick

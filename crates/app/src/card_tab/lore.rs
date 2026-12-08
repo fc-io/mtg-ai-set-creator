@@ -129,6 +129,19 @@ impl CardTab {
         self.section_rows("Lore", rows, cx)
     }
 
+    /// Whether the open lore page has the `Agent: always` line.
+    pub fn always_for_agent(&self, cx: &App) -> bool {
+        lore::Page::new(self.path.clone(), String::new(), self.text(cx)).always_for_agent
+    }
+
+    /// Adds the lore page's `Agent: always` line, or removes it, through
+    /// the tab's text (the rest of the page as it is).
+    pub fn toggle_always_for_agent(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let text = self.text(cx);
+        let on = !self.always_for_agent(cx);
+        self.set_text(&lore::set_always(&text, on), window, cx);
+    }
+
     /// A lore page's sidebar: the cards that reference it and the agent's
     /// page prompts.
     pub(super) fn render_lore_sidebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -149,7 +162,10 @@ impl CardTab {
             refs.push(Row::disabled("No card yet", "Cards reference a page with lore = [\"<id>\"] or by naming it"));
         }
         let count = self.lore.references.len();
-        let agent = PAGE_PROMPTS.map(|(label, prompt)| Row::new(label, "", CardCommand::Ask(prompt)));
+        let mut agent: Vec<Row> =
+            PAGE_PROMPTS.map(|(label, prompt)| Row::new(label, "", CardCommand::Ask(prompt))).into_iter().collect();
+        let always = if self.always_for_agent(cx) { "on" } else { "off" };
+        agent.push(Row::new("Always read by the agent", always, CardCommand::ToggleAlwaysForAgent));
         div()
             .id("lore-sidebar")
             .w(crate::workspace::resize::sidebar_width(cx))
@@ -172,6 +188,6 @@ impl CardTab {
                 ),
             ))
             .child(self.section_rows("", refs, cx))
-            .child(self.section_rows("Agent", agent.into_iter().collect(), cx))
+            .child(self.section_rows("Agent", agent, cx))
     }
 }

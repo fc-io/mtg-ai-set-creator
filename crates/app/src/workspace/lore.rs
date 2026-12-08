@@ -20,6 +20,7 @@ actions!(
         AgentExpandLorePage,
         AgentSuggestRelatedLore,
         AgentCheckLoreConsistency,
+        ToggleLoreAlwaysForAgent,
     ]
 );
 
@@ -87,6 +88,17 @@ impl Workspace {
         self.ask_lore(prompt, window, cx);
     }
 
+    /// Lore: Always Read by the Agent: adds or removes the open lore page's
+    /// `Agent: always` line.
+    pub(super) fn toggle_lore_always(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let root = self.root(cx);
+        match self.active_card_tab().filter(|tab| card::lore::is_page(&root, tab.read(cx).path())) {
+            Some(tab) => tab.update(cx, |tab, cx| tab.toggle_always_for_agent(window, cx)),
+            None => self.notice = Some("Open a lore page first".into()),
+        }
+        cx.notify();
+    }
+
     /// Writes a lore page the agent asked for, through its tab when it is
     /// open; the chip says whether it was made or changed.
     pub(super) fn write_agent_lore(
@@ -152,5 +164,6 @@ impl Workspace {
             .on_action(
                 cx.listener(|this, _: &AgentCheckLoreConsistency, w, cx| this.ask_about_page(PAGE_PROMPTS[2].1, w, cx)),
             )
+            .on_action(cx.listener(|this, _: &ToggleLoreAlwaysForAgent, w, cx| this.toggle_lore_always(w, cx)))
     }
 }
