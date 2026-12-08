@@ -10,8 +10,9 @@
 //! set's folder: abort it, or say it's finished).
 //! The network runs in the background; the workspace carries out what it
 //! emits ([`DialogEvent`]): sharing the set, opening a clone. [`render`]
-//! draws it.
+//! draws it; [`clone`] downloads a set, with its progress.
 
+mod clone;
 mod render;
 
 use std::path::PathBuf;
@@ -19,7 +20,7 @@ use std::path::PathBuf;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::*;
 use sync::github::{self, DeviceCode, Invitation, Listing, Poll, RepoInfo};
-use sync::setup::{self, Identity};
+use sync::setup;
 
 use super::account;
 
@@ -88,6 +89,8 @@ pub struct GithubDialog {
     private: bool,
     link_input: Entity<InputState>,
     // Opening.
+    /// A download under way ([`clone`]).
+    cloning: Option<clone::Cloning>,
     repos: Option<Vec<Listing>>,
     show_all: bool,
     invitations: Vec<Invitation>,
@@ -155,6 +158,7 @@ impl GithubDialog {
             name_input,
             private: true,
             link_input,
+            cloning: None,
             repos: None,
             show_all: false,
             invitations: Vec::new(),
@@ -569,34 +573,6 @@ impl GithubDialog {
             this.update_in(cx, |this, window, cx| this.clone_into(owner, name, dest, window, cx)).ok();
         })
         .detach();
-    }
-
-    fn clone_into(&mut self, owner: String, name: String, dest: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        let identity = account::get(cx).identity();
-        let target = dest.clone();
-        self.run(
-            &format!("Downloading {owner}/{name}…"),
-            move |token| {
-                let identity = match identity {
-                    Some(identity) => identity,
-                    None => {
-                        let user = github::user(token)?;
-                        Identity::github(&user.login, user.id, user.name.as_deref())
-                    }
-                };
-                let auth = sync::git::Auth::new(token);
-                setup::clone(&setup::github_url(&owner, &name), &target, Some(&auth), &identity)?;
-                Ok(())
-            },
-            move |this, _, _, cx| {
-                if !dest.join(card::project::SET_FILE).is_file() {
-                    this.info = Some("Downloaded, but it has no set.toml: it opens as a new set.".into());
-                }
-                cx.emit(DialogEvent::Open(dest));
-            },
-            window,
-            cx,
-        );
     }
 
     // Inviting.

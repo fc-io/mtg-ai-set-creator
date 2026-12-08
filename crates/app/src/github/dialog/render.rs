@@ -35,6 +35,9 @@ fn row() -> Div {
 
 impl GithubDialog {
     fn title(&self) -> &'static str {
+        if self.cloning.is_some() {
+            return "Open from GitHub";
+        }
         match self.mode {
             Mode::SignIn => "Sign in with GitHub",
             Mode::Share => "Share on GitHub",
@@ -620,6 +623,7 @@ impl Render for GithubDialog {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
         let body = match self.mode {
+            _ if let Some(cloning) = &self.cloning => self.render_cloning(cloning, cx),
             Mode::SignIn => self.render_sign_in(cx),
             Mode::Share => self.render_share(cx),
             Mode::Open => self.render_open(cx),
@@ -660,22 +664,26 @@ impl Render for GithubDialog {
                     ),
             )
             .child(div().id("github-dialog-body").flex_1().min_h_0().overflow_y_scroll().px_4().py_3().child(body))
-            .when(self.busy.is_some() || self.error.is_some() || self.info.is_some(), |el| {
-                el.child(
-                    div()
-                        .px_4()
-                        .py_2()
-                        .border_t_1()
-                        .border_color(colors.border_variant)
-                        .text_size(theme::TEXT_UI_SM_SIZE)
-                        .when_some(self.busy.clone(), |el, busy| {
-                            el.child(div().text_color(colors.text_muted).child(busy))
-                        })
-                        .when_some(self.error.clone(), |el, error| {
-                            el.child(div().text_color(colors.error).child(error))
-                        })
-                        .when_some(self.info.clone(), |el, info| el.child(div().text_color(rgb(OK)).child(info))),
-                )
-            })
+            // A download shows its own step.
+            .when(
+                self.cloning.is_none() && (self.busy.is_some() || self.error.is_some() || self.info.is_some()),
+                |el| {
+                    el.child(
+                        div()
+                            .px_4()
+                            .py_2()
+                            .border_t_1()
+                            .border_color(colors.border_variant)
+                            .text_size(theme::TEXT_UI_SM_SIZE)
+                            .when_some(self.busy.clone(), |el, busy| {
+                                el.child(div().text_color(colors.text_muted).child(busy))
+                            })
+                            .when_some(self.error.clone(), |el, error| {
+                                el.child(div().text_color(colors.error).child(error))
+                            })
+                            .when_some(self.info.clone(), |el, info| el.child(div().text_color(rgb(OK)).child(info))),
+                    )
+                },
+            )
     }
 }
