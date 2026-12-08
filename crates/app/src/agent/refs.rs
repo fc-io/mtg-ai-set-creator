@@ -146,7 +146,12 @@ pub fn candidates(root: &Path) -> Vec<Candidate> {
                     kind,
                     also: Vec::new(),
                 },
-                (None, None) => Candidate { label: name, detail: folder, rel, kind, also: Vec::new() },
+                // Any other TOML (an art style, a print run, booster file,
+                // or a card that doesn't parse): found by its `name` too.
+                (None, None) => {
+                    let also = toml_name(&entry.path).filter(|own| *own != name).into_iter().collect();
+                    Candidate { label: name, detail: folder, rel, kind, also }
+                }
             }
         })
         .collect();
@@ -154,6 +159,17 @@ pub fn candidates(root: &Path) -> Vec<Candidate> {
         b.kind.boost().cmp(&a.kind.boost()).then_with(|| a.label.to_lowercase().cmp(&b.label.to_lowercase()))
     });
     out
+}
+
+/// The top-level `name` of a TOML file, if it has one.
+fn toml_name(path: &Path) -> Option<String> {
+    if path.extension().is_none_or(|ext| ext != "toml") {
+        return None;
+    }
+    let text = std::fs::read_to_string(path).ok()?;
+    let doc = text.parse::<toml_edit::DocumentMut>().ok()?;
+    let name = doc.get("name")?.as_str()?.trim();
+    (!name.is_empty()).then(|| name.to_string())
 }
 
 /// The candidates that match `query` (what follows the `@`), best first,
@@ -630,5 +646,20 @@ mod tests {
         assert!(section.contains("## 200. Väsen nummer 200") && !section.contains("(Cut:"));
         // The open lore page goes in full as far as a referenced file.
         assert_eq!(card::lore::OPEN_PAGE_CHARS, MAX_FILE_CHARS);
+    }
+
+    #[test]
+    fn other_toml_files_are_found_by_their_name_too() {
+        let dir = set();
+        std::fs::write(dir.path().join("art styles/glass.toml"), "name = \"Sea of Glass\"\n").unwrap();
+        // A card file that doesn't parse as a card is still found by its name.
+        std::fs::write(dir.path().join("card/broken.toml"), "name = \"Glimmer Wisp\"\ntype_line = [1]\n").unwrap();
+        let candidates = candidates(dir.path());
+        let found = |query: &str| -> Vec<String> {
+            rank(&candidates, query).into_iter().map(|ix| candidates[ix].rel.clone()).collect()
+        };
+        assert!(found("sea of glass").contains(&"art styles/glass.toml".to_string()), "{:?}", found("sea of glass"));
+        assert!(found("draft night").contains(&"boosters/draft-night.toml".to_string()));
+        assert!(found("glimmer").contains(&"card/broken.toml".to_string()), "{:?}", found("glimmer"));
     }
 }

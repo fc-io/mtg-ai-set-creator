@@ -50,7 +50,10 @@ Typing `@` in the composer opens a picker over the set's files above it
 type and file), `set.toml`, lore pages, art styles, print runs, booster
 files and art images, cards first. What follows the `@` filters it with
 the pickers' fuzzy matcher, by name, then by path, so `@serra` finds
-Serra Angel and `@card/shi` Shivan Dragon. Only close matches are listed
+Serra Angel and `@card/shi` Shivan Dragon. Any other TOML file with a
+top-level `name` (an art style, a print run, a booster file, a card file
+that doesn't parse) is found by that name too, so `@sea of glass` finds
+`art styles/glass.toml`. Only close matches are listed
 (`refs::matches_closely`): the text as typed somewhere in the name or
 path, or the starts of its words in order (`@sa` and `@ser ang` for Serra
 Angel); letters scattered through a name don't count, so `@serra`
