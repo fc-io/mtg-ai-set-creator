@@ -1,5 +1,6 @@
 //! Sharing a set on GitHub, with no GPUI: the set's git repository
-//! ([`git`], [`setup`]), syncing it ([`engine`]), merging card files field
+//! ([`git`], [`setup`]; cloning one with progress, [`clone`] and
+//! [`progress`]), syncing it ([`engine`]), merging card files field
 //! by field ([`merge`]), the conflicts a person settles ([`conflict`]),
 //! settling them all at once as a last resort ([`force`]),
 //! asking the AI to merge a file ([`ai`]), the GitHub API ([`github`]), the
@@ -9,6 +10,7 @@
 //! `crates/app/src/github`. Design and use: `docs/github.md`.
 
 pub mod ai;
+pub mod clone;
 pub mod conflict;
 pub mod engine;
 pub mod force;
@@ -16,6 +18,7 @@ pub mod git;
 pub mod github;
 mod held;
 pub mod merge;
+pub mod progress;
 pub mod readme;
 pub mod sample;
 pub mod setup;

@@ -14,12 +14,14 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::sync::atomic::AtomicBool;
 
 use anyhow::{Context as _, bail};
 use card::history::{self, History};
 
 use crate::engine::{self, BRANCH};
 use crate::git::{self, Auth, Repo};
+use crate::progress::Progress;
 
 /// The `.gitignore` a shared set starts with.
 pub const GITIGNORE: &str = "# MTG AI Set Creator: the app's caches, session and archive, and exports.\n\
@@ -215,18 +217,30 @@ pub fn set_remote(repo: &Repo, url: &str) -> anyhow::Result<()> {
 }
 
 /// Clones `url` into `dest` (which must not exist or be empty), marked as
-/// a shared set with `identity`.
+/// a shared set with `identity`: [`clone_with`] without progress.
 pub fn clone(url: &str, dest: &Path, auth: Option<&Auth>, identity: &Identity) -> anyhow::Result<Repo> {
+    clone_with(url, dest, auth, identity, &mut |_| {}, &AtomicBool::new(false))
+}
+
+/// Clones `url` into `dest` (which must not exist or be empty) as a
+/// partial clone ([`crate::clone`]: old versions' files stay on GitHub
+/// until read), with `on_progress` as it goes and stopped by `cancel`;
+/// marked as a shared set with `identity`.
+pub fn clone_with(
+    url: &str,
+    dest: &Path,
+    auth: Option<&Auth>,
+    identity: &Identity,
+    on_progress: &mut dyn FnMut(Progress),
+    cancel: &AtomicBool,
+) -> anyhow::Result<Repo> {
     if !git::available() {
         bail!(git::NO_GIT);
     }
     if dest.exists() && std::fs::read_dir(dest)?.next().is_some() {
         bail!("{} isn't empty", dest.display());
     }
-    let mut command = git::command(auth);
-    command.args(["clone", "--quiet", "--origin", "origin", url]).arg(dest);
-    git::output(command, "clone")?;
-    let repo = Repo::new(dest);
+    let repo = crate::clone::partial(url, dest, auth, on_progress, cancel)?;
     repo.set_config("mtg.sync", "true")?;
     set_identity(&repo, identity)?;
     if repo.rev("HEAD").is_some() && repo.git(&["symbolic-ref", "--short", "HEAD"])?.trim() != BRANCH {

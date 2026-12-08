@@ -52,6 +52,17 @@ impl Auth {
         &self.token
     }
 
+    /// The environment that gives git the token for github.com, for a
+    /// command run elsewhere (a partial clone's lazy fetches in
+    /// `card::history`, [`card::history::set_fetch_env`]).
+    pub fn env(&self) -> Vec<(String, String)> {
+        vec![
+            ("GIT_CONFIG_COUNT".into(), "1".into()),
+            ("GIT_CONFIG_KEY_0".into(), "http.https://github.com/.extraheader".into()),
+            ("GIT_CONFIG_VALUE_0".into(), self.header()),
+        ]
+    }
+
     /// The header git sends to github.com (as `actions/checkout` does).
     fn header(&self) -> String {
         let basic = base64::engine::general_purpose::STANDARD.encode(format!("x-access-token:{}", self.token));
@@ -109,10 +120,7 @@ pub fn command(auth: Option<&Auth>) -> Command {
             "http.lowSpeedTime=300",
         ]);
     if let Some(auth) = auth {
-        command
-            .env("GIT_CONFIG_COUNT", "1")
-            .env("GIT_CONFIG_KEY_0", "http.https://github.com/.extraheader")
-            .env("GIT_CONFIG_VALUE_0", auth.header());
+        command.envs(auth.env());
     }
     command
 }
@@ -152,10 +160,15 @@ impl Repo {
         self.git_dir.join("HEAD").is_file()
     }
 
-    /// A command on this repository.
+    /// A command on this repository. In a partial clone, one without
+    /// `auth` still has the account's token, for the old versions' files
+    /// git may fetch from GitHub (a merge's, Force Sync's counting).
     pub fn command(&self, auth: Option<&Auth>) -> Command {
         let mut command = command(auth);
         command.env("GIT_DIR", &self.git_dir).env("GIT_WORK_TREE", &self.root).current_dir(&self.root);
+        if auth.is_none() && card::history::is_partial(&self.git_dir) {
+            command.envs(card::history::fetch_env());
+        }
         command
     }
 
