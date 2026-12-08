@@ -40,6 +40,9 @@ pub struct HistoryState {
     pub selected: Option<String>,
     /// Versions' texts as loaded (`None`: not in that version).
     pub texts: HashMap<String, Option<String>>,
+    /// Versions that couldn't be loaded, and why (an old version of a set
+    /// opened from GitHub, offline); picking one again tries again.
+    pub errors: HashMap<String, String>,
     /// How many versions the file has in all; `None` until counted.
     pub count: Option<usize>,
     /// The file changed since its last version (not yet recorded).
@@ -56,6 +59,7 @@ impl Default for HistoryState {
             limit: PAGE,
             selected: None,
             texts: HashMap::new(),
+            errors: HashMap::new(),
             count: None,
             uncommitted: false,
             opened_at: card::archive::now(),
@@ -134,7 +138,14 @@ impl CardTab {
 
     /// Takes in the text of version `id`, as the workspace loaded it.
     pub fn set_version_text(&mut self, id: String, text: Option<String>, cx: &mut Context<Self>) {
+        self.history.errors.remove(&id);
         self.history.texts.insert(id, text);
+        cx.notify();
+    }
+
+    /// Version `id` couldn't be loaded: `error` shows in its place.
+    pub fn set_version_error(&mut self, id: String, error: String, cx: &mut Context<Self>) {
+        self.history.errors.insert(id, error);
         cx.notify();
     }
 
@@ -142,6 +153,7 @@ impl CardTab {
     pub fn show_version(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
         self.history.selected = Some(id.clone());
         if !self.history.texts.contains_key(&id) {
+            self.history.errors.remove(&id);
             cx.emit(CardCommand::LoadVersion(id));
         }
         self.set_view(CardView::History, window, cx);
@@ -270,6 +282,14 @@ impl CardTab {
             return muted("Pick a version on the left to compare it with the text now.".into());
         };
         let Some(old) = self.history.texts.get(&id) else {
+            if let Some(error) = self.history.errors.get(&id) {
+                return div()
+                    .p_4()
+                    .text_size(theme::TEXT_UI_SIZE)
+                    .text_color(colors.error)
+                    .child(format!("{error} Pick it again to try again."))
+                    .into_any_element();
+            }
             return muted("Loading…".into());
         };
         let Some(old) = old else {

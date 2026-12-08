@@ -8,6 +8,11 @@
 //! The history commits edits in bursts (`card::history::commit_due`), so
 //! the card as it is now may be newer than its last version: that
 //! difference comes first, as edits not yet in the history.
+//!
+//! In a set opened from GitHub (a partial clone) a card's old versions
+//! may not be downloaded yet: they come in one fetch per card
+//! (`History::prefetch`), at most [`VERSIONS`] + 1 of them; offline,
+//! that card's versions are left out.
 
 use std::fmt::Write as _;
 use std::path::PathBuf;
@@ -105,6 +110,13 @@ fn cards_about(context: &AgentContext, message: &str) -> Vec<(PathBuf, String)> 
 /// change no field (formatting) are left out.
 fn versions(history: &History, rel: &str, now: &str) -> Vec<Change> {
     let Ok(log) = history.file_log(rel, 0, VERSIONS + 1) else { return Vec::new() };
+    // A set opened from GitHub (a partial clone): the versions not here
+    // come in one fetch; offline, the model goes without them rather than
+    // each one trying GitHub in turn.
+    let ids: Vec<String> = log.iter().map(|entry| entry.id.clone()).collect();
+    if history.prefetch(rel, &ids).is_err() {
+        return Vec::new();
+    }
     let texts: Vec<Option<String>> = log
         .iter()
         .map(|entry| {

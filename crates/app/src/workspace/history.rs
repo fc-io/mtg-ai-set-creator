@@ -198,14 +198,19 @@ impl Workspace {
         let task = cx.background_spawn({
             let id = id.clone();
             async move {
-                let history = history.lock().ok()?;
-                let bytes = history.file_at(&id, &file).ok()?;
-                Some(bytes.map(|bytes| String::from_utf8_lossy(&bytes).into_owned()))
+                // A copy, unlocked: in a set opened from GitHub (a partial
+                // clone) an old version may come from GitHub now, and
+                // commits mustn't wait for it.
+                let history = history.lock().ok()?.clone();
+                Some(history.file_at(&id, &file).map(|bytes| bytes.map(|b| String::from_utf8_lossy(&b).into_owned())))
             }
         });
         cx.spawn(async move |_, cx| {
             let Some(text) = task.await else { return };
-            tab.update(cx, |tab, cx| tab.set_version_text(id, text, cx));
+            tab.update(cx, |tab, cx| match text {
+                Ok(text) => tab.set_version_text(id, text, cx),
+                Err(err) => tab.set_version_error(id, format!("{err:#}"), cx),
+            });
         })
         .detach();
     }
@@ -220,7 +225,15 @@ impl Workspace {
         };
         self.write_all(cx);
         self.commit_history_now(None);
-        let old = history.lock().ok().and_then(|history| history.file_at(id, &file).ok().flatten());
+        // Shown in History first, so here already in a partial clone.
+        let old = match history.lock().ok().map(|history| history.file_at(id, &file)) {
+            Some(Err(err)) => {
+                self.notice = Some(format!("Couldn't restore {file}: {err:#}").into());
+                cx.notify();
+                return;
+            }
+            old => old.and_then(Result::ok).flatten(),
+        };
         let Some(text) = old.and_then(|bytes| String::from_utf8(bytes).ok()) else {
             self.notice = Some(format!("{file} isn't in that version").into());
             cx.notify();

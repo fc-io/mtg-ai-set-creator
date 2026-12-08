@@ -229,6 +229,11 @@ fn main() {
         settings::watch::init(cx);
         zoom::init(cx);
         github::account::refresh(cx);
+        // A set opened from GitHub (a partial clone) fetches old versions
+        // with the account's token.
+        card::history::set_fetch_env(|| {
+            github::account::token().map(|token| sync::git::Auth::new(token).env()).unwrap_or_default()
+        });
         setup::refresh(cx);
         card_image::init(cx);
         card_tab::overlay::init(cx);
