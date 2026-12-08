@@ -211,3 +211,61 @@ fn templates_make_numbered_pages() {
         assert!(template.text("T").starts_with("# T\n"));
     }
 }
+
+#[test]
+fn reads_the_always_marker_in_both_languages() {
+    let page = |text: &str| Page::new("x.md".into(), "x".into(), text.into());
+    let marked = page("# Språkbruk\nAgent: always\n\nGubbe för Creature.\n");
+    assert!(marked.always_for_agent);
+    assert_eq!(marked.summary(), "Gubbe för Creature.");
+    assert!(page("# S\nAGENTEN: Alltid\n").always_for_agent);
+    assert!(page("# S\n**Agent:** always.\n").always_for_agent);
+    assert!(!page("# S\nAgent: sometimes\n").always_for_agent);
+    assert!(!page("# S\nThe agent always lies.\n").always_for_agent);
+    // Only in the page's head, before its first section.
+    assert!(!page("# S\n\n## Notes\nAgent: always\n").always_for_agent);
+    assert!(is_always_line("  agent : always ") || is_always_line("agent: always"));
+}
+
+#[test]
+fn the_marker_is_left_out_of_the_shown_text_and_toggles() {
+    let text = "# Språkbruk\nAgent: always\n\nGubbe för Creature.\n\n## Agent: always\nkept\n";
+    assert_eq!(without_always_line(text), "# Språkbruk\n\nGubbe för Creature.\n\n## Agent: always\nkept\n");
+    let plain = "# Språkbruk\n\nGubbe för Creature.\n";
+    let on = set_always(plain, true);
+    assert_eq!(on, "# Språkbruk\nAgent: always\n\nGubbe för Creature.\n");
+    assert_eq!(set_always(&on, true), on);
+    assert_eq!(set_always(&on, false), plain);
+    assert_eq!(set_always("No heading", true), "Agent: always\nNo heading");
+    assert_eq!(set_always("# Only", true), "# Only\nAgent: always\n");
+}
+
+#[test]
+fn marked_pages_go_whole_into_every_prompt_within_their_cap() {
+    let page = |id: &str, body: &str| Page::new(format!("{id}.md").into(), id.into(), format!("# {id}\n{body}"));
+    let rules = page("sprakbruk", "Agent: always\n\nGubbe för Creature.");
+    let pages = vec![page("world", "A vault."), rules.clone(), page("keiga", "A moon dragon.")];
+    let section = always_section(&pages, None);
+    assert!(section.starts_with("\n# The set's own rules (lore pages marked 'Agent: always')"), "{section}");
+    assert!(section.contains("## lore/sprakbruk.md (in full)\n# sprakbruk\nAgent: always\n\nGubbe för Creature."));
+    assert!(!section.contains("world"));
+    assert!(always_section(&pages[..1], None).is_empty());
+    // In the digest it says so, and isn't repeated as a linked page.
+    let digest = digest(&pages, None, &["sprakbruk".into(), "keiga".into()]);
+    assert!(digest.contains("- sprakbruk: sprakbruk (always read) — Gubbe för Creature."), "{digest}");
+    assert!(!digest.contains("sprakbruk.md (in full)") && digest.contains("keiga.md (in full)"));
+    // Open, it goes once, as the open page.
+    assert!(always(&pages, Some("sprakbruk")).is_empty());
+    assert!(always_section(&pages, Some("sprakbruk")).contains("is the open lore page"));
+    assert_eq!(in_full(&pages, Some("sprakbruk"), &[]).len(), 1);
+
+    // Past ALWAYS_CHARS: cut by id, the later ones empty, with the note.
+    let long = |id: &str| page(id, &format!("Agent: always\n{}", "x".repeat(ALWAYS_CHARS / 2)));
+    let pages = vec![long("c"), long("a"), long("b")];
+    let shown = always(&pages, None);
+    let ids: Vec<&str> = shown.iter().map(|shown| shown.page.id.as_str()).collect();
+    assert_eq!(ids, ["a", "b", "c"]);
+    assert_eq!(shown.iter().map(|shown| shown.text.chars().count()).sum::<usize>(), ALWAYS_CHARS);
+    assert!(shown[0].cut_from.is_none() && shown[1].cut_from.is_some() && shown[2].text.is_empty());
+    assert_eq!(always_section(&pages, None).matches("(Cut: ").count(), 2);
+}

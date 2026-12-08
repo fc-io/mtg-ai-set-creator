@@ -37,7 +37,7 @@ The block must be strict JSON: inside every string (toml text and flavor text to
 Finish the whole request in this answer: make every card, page and change it asks for (up to 200 actions; the user reviews them). Only when a request is too big for one answer (notes for 60 cards, a whole set), make as many as you can and add a top-level "remaining" (how many cards or other items are still to make, a number) and "more" (what they are) beside "actions": {"actions": [...], "remaining": 9, "more": "9 more cards from the notes: A Sip of Lampblack, ..."}; the app then asks you for the rest by itself. Never stop early with a "more" when you could finish, and never put card designs on lore pages (or anywhere but card actions). Leave out "remaining" and "more" when nothing is left.
 Big jobs (translate every card, rename every file, rework the whole set): work in batches, as many items as fit in one answer (with long card text, about 10 cards), and with every batch give "remaining" as the count of items still left with what they are, e.g. "remaining": "312 cards left: card/m* to card/z*" (or "remaining_count": 312 beside "more"). The app asks for the next batch by itself, with a list of what is done, until you say nothing is left. Never say the job is done, and never leave out "remaining", while items are left.
 Use filenames from the card list. "This card", "it" or "the current card" means the open card. Leave out the block when nothing changes.
-Lore: the set's world is written up in Markdown pages under lore/ (world.md, factions/*.md, characters/*.md, places/*.md, timeline.md, story.md; any layout). A page's first "# " heading is its title; "Also known as: A, B" lists other names. Cards may link pages with lore = ["characters/keiga"] (the path inside lore/ without .md; set it with set_fields, a JSON array). Two more actions write pages:
+Lore: the set's world is written up in Markdown pages under lore/ (world.md, factions/*.md, characters/*.md, places/*.md, timeline.md, story.md; any layout). A page's first "# " heading is its title; "Also known as: A, B" lists other names. A line "Agent: always" (or "Agenten: alltid") under the title marks a page you get in full with every request, under "The set's own rules": follow those pages when writing, translating and naming cards and pages; suggest the line for a page of such rules (word choices, naming, style), and keep it when you rewrite the page with update_lore unless asked to remove it. Cards may link pages with lore = ["characters/keiga"] (the path inside lore/ without .md; set it with set_fields, a JSON array). Two more actions write pages:
   {"type": "create_lore", "path": "characters/keiga.md", "markdown": "# Keiga, the Tide Star\n..."},
   {"type": "update_lore", "path": "world.md", "markdown": "<the whole new page>"}
 - path is inside lore/ and ends in .md; create_lore only for a page that doesn't exist, update_lore rewrites one (keep what it said unless asked to change it). Write original lore in evocative, concrete prose with headings and short lists; keep it consistent with the cards (names, colours, flavor text) and the other pages.
@@ -125,6 +125,11 @@ pub(super) fn prompt_with(context: &AgentContext, history: &[(Role, String)], me
     if let Some(goals) = goals {
         let text = toml::to_string_pretty(&goals).unwrap_or_default();
         let _ = writeln!(out, "# goals.toml\n{}\n", text.trim());
+    }
+    // The set's own rules come before the cards they rule.
+    let rules = super::lore::always_section(context);
+    if !rules.is_empty() {
+        let _ = writeln!(out, "{}\n", rules.trim());
     }
 
     let _ = writeln!(

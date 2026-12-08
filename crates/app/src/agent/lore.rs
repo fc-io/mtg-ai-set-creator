@@ -41,6 +41,16 @@ fn shown_pages(context: &AgentContext) -> (Vec<lore::Page>, Option<String>, Vec<
     (pages, open, linked)
 }
 
+/// The prompt's lore pages marked `Agent: always`, in full
+/// ([`lore::always_section`]); empty when none is.
+pub fn always_section(context: &AgentContext) -> String {
+    if context.root.as_os_str().is_empty() {
+        return String::new();
+    }
+    let (pages, open, _) = shown_pages(context);
+    lore::always_section(&pages, open.as_deref())
+}
+
 /// The prompt's lore: the digest of the pages, and the open lore page and
 /// the pages linked to the open card in full ([`lore::in_full`]); empty
 /// when there is none.
@@ -102,7 +112,8 @@ fn carried_part(context: &AgentContext, path: &Path, current: &str) -> Option<us
         })
         .collect();
     let (pages, open, linked) = shown_pages(context);
-    let shown = lore::in_full(&pages, open.as_deref(), &linked);
+    let mut shown = lore::in_full(&pages, open.as_deref(), &linked);
+    shown.extend(lore::always(&pages, open.as_deref()));
     parts.extend(
         shown
             .iter()
@@ -443,5 +454,27 @@ mod tests {
         assert!(section.contains("# The open lore page: lore/world.md"));
         let prompt = crate::agent::prompt::user_prompt(&context, &[], "expand");
         assert!(prompt.contains("# Lore pages"));
+    }
+
+    #[test]
+    fn a_marked_page_goes_in_full_with_every_request() {
+        let (dir, context) = project();
+        let rules = "# Språkbruk\nAgent: always\n\nGubbe för Creature.\n";
+        std::fs::write(dir.path().join("lore/sprakbruk.md"), rules).unwrap();
+        // Neither open nor linked.
+        let prompt = crate::agent::prompt::user_prompt(&context, &[], "make a card");
+        let head = prompt.find("# The set's own rules (lore pages marked 'Agent: always')").expect(&prompt);
+        assert!(head < prompt.find("# Cards (").unwrap(), "near the top");
+        assert!(prompt.contains("## lore/sprakbruk.md (in full)\n# Språkbruk\nAgent: always\n\nGubbe för Creature."));
+        assert!(prompt.contains("- sprakbruk: Språkbruk (always read) — Gubbe för Creature."));
+        assert_eq!(prompt.matches("sprakbruk.md (in full)").count(), 1);
+        // Carried whole, so the agent may rewrite it.
+        let answer = r##"```actions
+{"actions": [{"type": "update_lore", "path": "sprakbruk.md", "markdown": "# Språkbruk\nAgent: always\n\nGubbe.\n"}]}
+```"##;
+        assert_eq!(lore_writes(&parse_reply(&context, answer)).len(), 1);
+        // No marked page, no section.
+        std::fs::write(dir.path().join("lore/sprakbruk.md"), "# Språkbruk\n").unwrap();
+        assert!(always_section(&context).is_empty());
     }
 }

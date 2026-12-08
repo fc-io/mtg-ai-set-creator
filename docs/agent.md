@@ -593,7 +593,8 @@ Every LLM backend shares two modules, so they behave the same:
   (need 3)", "Instants: 2 of 7"), the open card's full TOML and its lints
   (`card::lint`, one line each with its fix), the earlier versions of
   the cards the message is about ([Earlier versions](#earlier-versions)),
-  the last dozen messages of the thread, a digest of the set's lore with the pages linked to the
+  the last dozen messages of the thread, the lore pages marked `Agent: always` in full near the
+  top ([lore.md](lore.md#the-agent-and-lore)), a digest of the set's lore with the pages linked to the
   open card (or the open lore page) in full ([lore.md](lore.md#the-agent-and-lore),
   `agent/lore.rs`), the print runs and booster files with their status
   (`agent/print/prompt.rs`), and the new message. The card tab's "Fix lint issues" and

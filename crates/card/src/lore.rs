@@ -28,7 +28,9 @@ or with the agent. Nothing here is required and any layout works; subfolders are
 - `places/*.md`: one page per place\n\
 - `timeline.md`: what happened when\n\
 - `story.md`: the set's storyline, beat by beat\n\n\
-A page's first `# Heading` is its title. A line `Also known as: A, B` gives it other names. Cards link to pages \
+A page's first `# Heading` is its title. A line `Also known as: A, B` gives it other names; a line \
+`Agent: always` under the title has the agent read the page with every request (the set's own rules). Cards \
+link to pages \
 with `lore = [\"characters/keiga\"]` (the path inside `lore/`, without `.md`); a page lists the cards that link \
 to it or mention one of its names. Use Set ▸ New Lore Page… for a page from a template.\n";
 
@@ -139,6 +141,9 @@ pub struct Page {
     /// The first `# ` heading, else the file's name.
     pub title: String,
     pub text: String,
+    /// Whether its head has the line `Agent: always` ([`is_always_line`]):
+    /// the agent gets it in full with every request ([`always`]).
+    pub always_for_agent: bool,
 }
 
 impl Page {
@@ -148,7 +153,8 @@ impl Page {
             .find_map(|line| line.trim().strip_prefix("# ").map(|t| t.trim().to_string()))
             .filter(|t| !t.is_empty())
             .unwrap_or_else(|| humanize(id.rsplit('/').next().unwrap_or(&id)));
-        Page { path, id, title, text }
+        let always_for_agent = is_always(&text);
+        Page { path, id, title, text, always_for_agent }
     }
 
     /// The names cards mention it by: its title, the title before a comma
@@ -184,7 +190,10 @@ impl Page {
             .lines()
             .map(str::trim)
             .find(|line| {
-                !line.is_empty() && !line.starts_with('#') && !line.to_lowercase().starts_with("also known as")
+                !line.is_empty()
+                    && !line.starts_with('#')
+                    && !line.to_lowercase().starts_with("also known as")
+                    && !is_always_line(line)
             })
             .unwrap_or_default()
             .to_string()
@@ -193,6 +202,73 @@ impl Page {
     /// Whether it is the folder's `README.md`.
     pub fn is_readme(&self) -> bool {
         self.id.eq_ignore_ascii_case("readme")
+    }
+}
+
+/// The marker line: `Agent: always` (or Swedish `Agenten: alltid`), any
+/// case, with `*`/`_` emphasis allowed (`**Agent:** always`).
+pub const ALWAYS_LINE: &str = "Agent: always";
+
+/// Whether `line` is the marker that has the agent always read the page.
+pub fn is_always_line(line: &str) -> bool {
+    let marks = ['*', '_'];
+    let lower = line.trim().trim_start_matches(marks).to_lowercase();
+    let Some(rest) = lower.strip_prefix("agenten").or_else(|| lower.strip_prefix("agent")) else { return false };
+    let Some(rest) = rest.trim_start_matches(marks).strip_prefix(':') else { return false };
+    let value = rest.trim().trim_matches(|c: char| marks.contains(&c) || c == '.' || c.is_whitespace());
+    value == "always" || value == "alltid"
+}
+
+/// The page's head: its lines before the first `## ` section (the title,
+/// `Also known as:` and the marker go there).
+fn head(text: &str) -> impl Iterator<Item = &str> {
+    text.lines().take_while(|line| !line.trim_start().starts_with("##"))
+}
+
+fn is_always(text: &str) -> bool {
+    head(text).any(is_always_line)
+}
+
+/// `text` without its marker lines, for the Preview (which shows a badge
+/// instead).
+pub fn without_always_line(text: &str) -> String {
+    let mut in_head = true;
+    let mut out = String::with_capacity(text.len());
+    for line in text.split_inclusive('\n') {
+        in_head &= !line.trim_start().starts_with("##");
+        if !(in_head && is_always_line(line)) {
+            out.push_str(line);
+        }
+    }
+    out
+}
+
+/// `text` with the marker ([`ALWAYS_LINE`]) as the line under its first
+/// `# ` heading (at the top without one), or without it; everything else
+/// stays as it was.
+pub fn set_always(text: &str, on: bool) -> String {
+    if is_always(text) == on {
+        return text.to_string();
+    }
+    if !on {
+        return without_always_line(text);
+    }
+    let mut out = String::with_capacity(text.len() + ALWAYS_LINE.len() + 1);
+    let mut added = false;
+    for line in text.split_inclusive('\n') {
+        out.push_str(line);
+        if !added && line.trim().starts_with("# ") {
+            if !line.ends_with('\n') {
+                out.push('\n');
+            }
+            out.push_str(ALWAYS_LINE);
+            out.push('\n');
+            added = true;
+        }
+    }
+    match added {
+        true => out,
+        false => format!("{ALWAYS_LINE}\n{text}"),
     }
 }
 
@@ -435,6 +511,9 @@ pub const OPEN_PAGE_CHARS: usize = 100_000;
 /// short; a page referenced with `@` goes whole.
 pub const FULL_CHARS: usize = 12_000;
 pub const PAGE_CHARS: usize = 6_000;
+/// The most characters of the pages marked `Agent: always` ([`always`]),
+/// in all. They come with every request, so they stay short.
+pub const ALWAYS_CHARS: usize = 8_000;
 
 /// A page the prompt gives in full ([`in_full`]).
 #[derive(Clone, Debug, PartialEq)]
@@ -446,26 +525,76 @@ pub struct InFull<'a> {
     pub cut_from: Option<usize>,
 }
 
+fn give(page: &Page, max: usize) -> InFull<'_> {
+    let whole = page.text.trim();
+    let len = whole.chars().count();
+    match len > max {
+        true => InFull { page, text: whole.chars().take(max).collect(), cut_from: Some(len) },
+        false => InFull { page, text: whole.to_string(), cut_from: None },
+    }
+}
+
+/// The pages marked `Agent: always`, which every request gives in full:
+/// by id, up to [`ALWAYS_CHARS`] in all (a page past it with none of its
+/// text), the page `open` left out (it goes whole as the open page,
+/// [`in_full`]).
+pub fn always<'a>(pages: &'a [Page], open: Option<&str>) -> Vec<InFull<'a>> {
+    let mut marked: Vec<&Page> =
+        pages.iter().filter(|page| page.always_for_agent && Some(page.id.as_str()) != open).collect();
+    marked.sort_by(|a, b| a.id.cmp(&b.id));
+    let mut budget = ALWAYS_CHARS;
+    marked
+        .into_iter()
+        .map(|page| {
+            let shown = give(page, budget);
+            budget -= shown.text.chars().count();
+            shown
+        })
+        .collect()
+}
+
+/// The always section of the prompt ([`always`]), with a note under a
+/// page that was cut; empty when no page is marked.
+/// AI prompt: agent-request
+pub fn always_section(pages: &[Page], open: Option<&str>) -> String {
+    use std::fmt::Write as _;
+    let open_marked = pages.iter().find(|page| page.always_for_agent && Some(page.id.as_str()) == open);
+    let shown = always(pages, open);
+    if shown.is_empty() && open_marked.is_none() {
+        return String::new();
+    }
+    let mut out = String::from(
+        "\n# The set's own rules (lore pages marked 'Agent: always'): follow them when writing, translating and naming cards and pages\n",
+    );
+    for shown in shown {
+        let _ = write!(out, "\n## lore/{}.md (in full)\n{}\n", shown.page.id, shown.text);
+        if let Some(len) = shown.cut_from {
+            let _ = writeln!(out, "{}", cut_note(shown.text.chars().count(), len));
+        }
+    }
+    if let Some(page) = open_marked {
+        let _ = writeln!(out, "\n(lore/{}.md is the open lore page, in full below.)", page.id);
+    }
+    out
+}
+
 /// The pages the prompt gives in full: the page `open` (an id) up to
-/// [`OPEN_PAGE_CHARS`], then the `linked` ones (by id, the open page left
-/// out) up to [`PAGE_CHARS`] each and [`FULL_CHARS`] in all.
+/// [`OPEN_PAGE_CHARS`], then the `linked` ones (by id, the open page and
+/// the pages marked `Agent: always`, which [`always`] gives, left out) up
+/// to [`PAGE_CHARS`] each and [`FULL_CHARS`] in all.
 pub fn in_full<'a>(pages: &'a [Page], open: Option<&str>, linked: &[String]) -> Vec<InFull<'a>> {
     let find = |id: &str| pages.iter().find(|page| page.id == id);
-    let give = |page: &'a Page, max: usize| {
-        let whole = page.text.trim();
-        let len = whole.chars().count();
-        match len > max {
-            true => InFull { page, text: whole.chars().take(max).collect(), cut_from: Some(len) },
-            false => InFull { page, text: whole.to_string(), cut_from: None },
-        }
-    };
     let mut out: Vec<InFull<'a>> = open.and_then(find).map(|page| give(page, OPEN_PAGE_CHARS)).into_iter().collect();
     let mut budget = FULL_CHARS;
     for id in linked {
         if budget == 0 {
             break;
         }
-        let Some(page) = find(id).filter(|page| !out.iter().any(|shown| shown.page.id == page.id)) else { continue };
+        let Some(page) =
+            find(id).filter(|page| !page.always_for_agent && !out.iter().any(|shown| shown.page.id == page.id))
+        else {
+            continue;
+        };
         let shown = give(page, PAGE_CHARS.min(budget));
         budget -= shown.text.chars().count().min(budget);
         out.push(shown);
@@ -474,9 +603,10 @@ pub fn in_full<'a>(pages: &'a [Page], open: Option<&str>, linked: &[String]) -> 
 }
 
 /// The lore for the agent's prompt: a line per page (id, title, first
-/// line), at most [`DIGEST_CHARS`], then the whole text of the open page
-/// and the `linked` pages ([`in_full`]), with a note under a page that
-/// was cut. Empty when there are no pages but the README.
+/// line, "(always read)" after a marked page's), at most
+/// [`DIGEST_CHARS`], then the whole text of the open page and the `linked`
+/// pages ([`in_full`]), with a note under a page that was cut. Empty when
+/// there are no pages but the README.
 /// AI prompt: agent-request
 pub fn digest(pages: &[Page], open: Option<&str>, linked: &[String]) -> String {
     use std::fmt::Write as _;
@@ -487,7 +617,8 @@ pub fn digest(pages: &[Page], open: Option<&str>, linked: &[String]) -> String {
     let mut out = String::new();
     let mut left = 0;
     for (ix, page) in listed.iter().enumerate() {
-        let line = format!("- {}: {} — {}\n", page.id, page.title, cut(&page.summary(), SUMMARY_CHARS));
+        let always = if page.always_for_agent { " (always read)" } else { "" };
+        let line = format!("- {}: {}{always} — {}\n", page.id, page.title, cut(&page.summary(), SUMMARY_CHARS));
         if out.len() + line.len() > DIGEST_CHARS {
             left = listed.len() - ix;
             break;

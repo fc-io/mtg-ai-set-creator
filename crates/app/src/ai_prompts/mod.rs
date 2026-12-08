@@ -107,6 +107,21 @@ fn which_card(sample: &Sample) -> String {
     }
 }
 
+/// The set's lore pages marked `Agent: always`, for the request
+/// context's entry: every request has them in full.
+fn current_always(sample: &Sample) -> String {
+    let mut marked: Vec<String> = card::lore::pages(&sample.context.root)
+        .into_iter()
+        .filter(|page| page.always_for_agent)
+        .map(|page| format!("lore/{}.md", page.id))
+        .collect();
+    marked.sort();
+    match marked.is_empty() {
+        true => "No lore page of this set is marked “Agent: always”.".into(),
+        false => format!("Every request has these lore pages in full, as “The set's own rules”: {}", marked.join(", ")),
+    }
+}
+
 /// The set's style for the art prompt's entry: which one, and its parts.
 fn current_style(sample: &Sample) -> String {
     use card::art_styles::{Origin, Resolved};
@@ -155,8 +170,8 @@ pub fn all() -> Vec<PromptDoc> {
             purpose: "The user message of every agent request: the set as it is now and the message typed in the chat (or a button's request).",
             backend: "The agent backend (Codex CLI on stdin, Claude CLI as its prompt).",
             fixed: || prompt::user_prompt(&AgentContext::default(), &[], "<the message>"),
-            dynamic: "set.toml (and goals.toml); one line per card (file, name, cost, type, rarity, number, P/T, rules, whether it has flavor text and an art prompt); the set's goals and the 8 biggest gaps (when the set has goals or archetypes); a digest of the lore with the pages linked to the open card in full; the print runs and booster files with their status (see Print runs and boosters); the open card's TOML and its lints; the earlier versions of the open card and of cards referenced with @ or named in the message (see Earlier versions of cards); the last 12 messages of the thread (older ones as one summary of what the user asked and what the answers changed, with values); the message.",
-            current: None,
+            dynamic: "set.toml (and goals.toml); the lore pages marked “Agent: always” in full (the set's own rules, up to 8,000 characters); one line per card (file, name, cost, type, rarity, number, P/T, rules, whether it has flavor text and an art prompt); the set's goals and the 8 biggest gaps (when the set has goals or archetypes); a digest of the lore with the pages linked to the open card in full; the print runs and booster files with their status (see Print runs and boosters); the open card's TOML and its lints; the earlier versions of the open card and of cards referenced with @ or named in the message (see Earlier versions of cards); the last 12 messages of the thread (older ones as one summary of what the user asked and what the answers changed, with values); the message.",
+            current: Some(current_always),
             example: |sample| {
                 format!(
                     "{}With the message “{SAMPLE_MESSAGE}” and no thread:\n\n{}",
