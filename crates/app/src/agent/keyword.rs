@@ -29,6 +29,74 @@ pub fn prompt_section(context: &AgentContext) -> String {
     out
 }
 
+/// Before parsing: an `update_keyword` for a keyword the same answer
+/// creates (by name) folds into that `create_keyword` (its fields win,
+/// `lang` tables merge), as the new file doesn't exist yet; and an
+/// `update_keyword` for a name the set doesn't have, with a pattern,
+/// becomes a `create_keyword`, as the agent meant to make it.
+pub fn fold_updates(context: &AgentContext, actions: &mut Vec<Value>) {
+    let kind = |action: &Value| action.get("type").and_then(Value::as_str).unwrap_or_default().to_string();
+    let name = |action: &Value| action.get("name").and_then(Value::as_str).unwrap_or_default().trim().to_lowercase();
+    let mut ix = 0;
+    while ix < actions.len() {
+        if kind(&actions[ix]) != "update_keyword" || actions[ix].get("path").is_some() {
+            ix += 1;
+            continue;
+        }
+        let wanted = name(&actions[ix]);
+        let created =
+            actions.iter().position(|a| kind(a) == "create_keyword" && !wanted.is_empty() && name(a) == wanted);
+        match created {
+            Some(at) => {
+                let update = actions.remove(ix);
+                if at > ix {
+                    // The create moved up one.
+                    merge_into(&mut actions[at - 1], &update);
+                } else {
+                    merge_into(&mut actions[at], &update);
+                }
+            }
+            None => {
+                let missing = keyword_files::find_by_name(&context.root, &wanted).is_none();
+                let has_pattern =
+                    actions[ix].get("pattern").and_then(Value::as_str).is_some_and(|p| !p.trim().is_empty());
+                if missing && has_pattern {
+                    actions[ix]["type"] = Value::String("create_keyword".into());
+                }
+                ix += 1;
+            }
+        }
+    }
+}
+
+/// `update`'s fields onto the `create_keyword` `into`; `lang` per language
+/// and field.
+fn merge_into(into: &mut Value, update: &Value) {
+    let Some(fields) = update.as_object() else { return };
+    for (key, value) in fields {
+        match key.as_str() {
+            "type" | "name" | "path" => {}
+            "new_name" => into["name"] = value.clone(),
+            "lang" => {
+                let Some(langs) = value.as_object() else { continue };
+                if !into.get("lang").is_some_and(Value::is_object) {
+                    into["lang"] = Value::Object(Default::default());
+                }
+                for (code, table) in langs {
+                    let Some(table) = table.as_object() else { continue };
+                    if !into["lang"].get(code).is_some_and(Value::is_object) {
+                        into["lang"][code] = Value::Object(Default::default());
+                    }
+                    for (field, v) in table {
+                        into["lang"][code][field] = v.clone();
+                    }
+                }
+            }
+            _ => into[key] = value.clone(),
+        }
+    }
+}
+
 /// A `create_keyword` (a new file) or `update_keyword` (an existing one,
 /// by `path` or `name`, `new_name` renaming it; fields left out are kept,
 /// "" removes one) action, checked.
@@ -231,5 +299,46 @@ mod tests {
             let kind = action["type"].as_str().unwrap().to_string();
             assert!(parse_action(&context, &kind, &action).is_err(), "{action}");
         }
+    }
+
+    #[test]
+    fn an_update_for_a_keyword_the_same_answer_creates_folds_into_it() {
+        // "Stenkast": create_keyword Stonecast, then its Swedish name with
+        // update_keyword, before the file exists.
+        let (dir, context) = context();
+        let mut actions = vec![
+            json!({"type": "create_keyword", "name": "Stonecast", "pattern": "Stonecast {N}",
+                "reminder": "Choose a creature an opponent controls at random. This deals {N} damage to it."}),
+            json!({"type": "update_keyword", "name": "Stonecast",
+                "lang": {"sv": {"name": "Stenkast", "reminder": "Slumpa fram ett target."}}}),
+        ];
+        fold_updates(&context, &mut actions);
+        assert_eq!(actions.len(), 1);
+        assert_eq!(actions[0]["lang"]["sv"]["name"], "Stenkast");
+        let (path, text) = write(actions.remove(0), &context);
+        assert_eq!(path, dir.path().join("keywords/stonecast.toml"));
+        assert!(text.contains("Stenkast"), "{text}");
+        // Before the create, too.
+        let mut actions = vec![
+            json!({"type": "update_keyword", "name": "stonecast", "rules": "Random."}),
+            json!({"type": "create_keyword", "name": "Stonecast", "pattern": "Stonecast {N}"}),
+        ];
+        fold_updates(&context, &mut actions);
+        assert_eq!((actions.len(), actions[0]["rules"].as_str()), (1, Some("Random.")));
+        // An update for a keyword nobody made, with its pattern: made.
+        let mut actions = vec![json!({"type": "update_keyword", "name": "Stonecast", "pattern": "Stonecast {N}"})];
+        fold_updates(&context, &mut actions);
+        assert_eq!(actions[0]["type"], "create_keyword");
+        // Without a pattern it stays an update (and errors as before); an
+        // existing keyword's update is left alone.
+        let mut actions = vec![
+            json!({"type": "update_keyword", "name": "Nope"}),
+            json!({"type": "update_keyword", "name": "Pack", "pattern": "Pack {N}"}),
+        ];
+        fold_updates(&context, &mut actions);
+        assert_eq!(
+            (actions[0]["type"].as_str(), actions[1]["type"].as_str()),
+            (Some("update_keyword"), Some("update_keyword"))
+        );
     }
 }

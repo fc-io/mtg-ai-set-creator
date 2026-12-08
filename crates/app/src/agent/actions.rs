@@ -97,6 +97,7 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
             }
         }
     }
+    super::keyword::fold_updates(context, &mut actions);
     let mut edits = Edits::new();
     let mut desk: Option<super::print::Desk> = None;
     let mut notes: Vec<String> = Vec::new();
