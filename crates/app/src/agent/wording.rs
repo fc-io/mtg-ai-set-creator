@@ -35,15 +35,17 @@ pub fn prompt_section(context: &AgentContext, message: &str) -> String {
     }
     let about = about(context);
     let like = Like::of(context, message);
-    let mut picked: Vec<(u32, SystemTime, &PathBuf, &Card)> = context
+    // Cards whose rules text is translated first (the phrasing to copy),
+    // then the likest, then the newest.
+    let mut picked: Vec<(bool, u32, SystemTime, &PathBuf, &Card)> = context
         .cards
         .iter()
         .filter(|(path, card)| !about.contains(path) && is_translated(locale, card))
-        .map(|(path, card)| (like.score(card), changed(path), path, card))
+        .map(|(path, card)| (has_rules(locale, card), like.score(card), changed(path), path, card))
         .collect();
-    picked.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)).then(a.2.cmp(b.2)));
+    picked.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)).then(b.2.cmp(&a.2)).then(a.3.cmp(b.3)));
     let mut body = String::new();
-    for (_, _, path, card) in picked {
+    for (_, _, _, path, card) in picked {
         let entry = entry(locale, path, card);
         if body.chars().count() + entry.chars().count() <= WORDING_CHARS {
             body.push_str(&entry);
@@ -69,6 +71,13 @@ fn about(context: &AgentContext) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = context.active.iter().map(|(path, _)| path.clone()).collect();
     out.extend(context.references.iter().map(|attachment| context.root.join(&attachment.rel)));
     out
+}
+
+/// Whether a face has its rules text translated.
+fn has_rules(locale: &Locale, card: &Card) -> bool {
+    card.face_cards().iter().any(|face| {
+        locale.translation(face).and_then(|own| own.rules_text.as_deref()).is_some_and(|text| !text.trim().is_empty())
+    })
 }
 
 fn is_translated(locale: &Locale, card: &Card) -> bool {
@@ -131,13 +140,14 @@ impl Like {
         }
     }
 
-    /// Two points for a shared colour, two for a shared card type, one for
-    /// each shared word (up to three).
+    /// Three points for each rules word shared with the request (up to
+    /// five): the phrasing is what the section is for; one for a shared
+    /// colour, one for a shared card type.
     fn score(&self, card: &Card) -> u32 {
-        let colors = u32::from(!colors(card).is_disjoint(&self.colors)) * 2;
-        let types = u32::from(!types(card).is_disjoint(&self.types)) * 2;
-        let words = words(card.rules_text.as_deref().unwrap_or("")).intersection(&self.words).count().min(3);
-        colors + types + words as u32
+        let colors = u32::from(!colors(card).is_disjoint(&self.colors));
+        let types = u32::from(!types(card).is_disjoint(&self.types));
+        let words = words(card.rules_text.as_deref().unwrap_or("")).intersection(&self.words).count().min(5) as u32;
+        colors + types + words * 3
     }
 }
 
@@ -218,5 +228,17 @@ mod tests {
         assert!(body.chars().count() <= WORDING_CHARS && body.chars().count() > WORDING_CHARS - 200);
         // Ties keep the files' order.
         assert!(body.starts_with("- c000.toml"), "{body}");
+    }
+
+    #[test]
+    fn cards_with_translated_rules_come_before_flavor_only_ones() {
+        // A green creature with only its flavor translated matches the
+        // request by colour and type; a red instant with translated rules
+        // still goes first, as its wording is what the agent copies.
+        const GROVE: &str = "name = \"Grove\"\nmana_cost = \"{G}\"\ntype_line = \"Creature — Elf\"\n\
+            flavor_text = \"Old trees.\"\n\n[lang.sv]\nname = \"Lund\"\nflavor_text = \"Gamla träd.\"\n";
+        let ctx = context("sv", &[("grove.toml", GROVE), ("bolt.toml", BOLT)]);
+        let section = prompt_section(&ctx, "Make a green creature");
+        assert!(section.find("bolt.toml").unwrap() < section.find("grove.toml").unwrap(), "{section}");
     }
 }

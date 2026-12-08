@@ -252,9 +252,11 @@ does, the request also has "# How this set's cards are worded in Swedish
 (match this phrasing)" (`agent/wording.rs`): the set's translated cards
 as English → Swedish pairs (name, type line as drawn, rules and flavor
 text, face by face). The open card and the cards referenced with `@` are
-left out (the request has them in full); the others come most alike
-first (a shared colour, a shared card type, words shared with the open
-card's rules text or the message), then the most recently changed, up
+left out (the request has them in full); cards whose rules text is
+translated come first (their wording is what the agent copies), then
+the most alike (words shared with the open card's rules text or the
+message count most, then a shared colour or card type), then the most
+recently changed, up
 to 5,000 characters (`WORDING_CHARS`); untranslated cards are left out.
 The section and the system prompt tell the agent to reuse that wording
 for the same English phrases (targeting, "enters", counters, keywords)
