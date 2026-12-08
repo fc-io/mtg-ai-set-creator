@@ -365,7 +365,7 @@ parse, keeping the last good text's lints until it does
 | `keyword-order` | info | Keywords out of Oracle order (flying, menace, first strike, double strike, deathtouch, vigilance, lifelink, reach, trample, haste, hexproof, indestructible) | reorders |
 | `reminder-text` | info | A non-evergreen keyword (prowess, scry, kicker, …) at common without reminder text | — |
 | `ability-word` | info | A line starting with an ability word without italics (`Landfall — …`) | `<i>Landfall</i> — …` ([card-format.md](card-format.md#italics)) |
-| `keyword-parameters` | warn | A set keyword written without the parameters its `pattern` wants (`Pack` for `Pack {N}`), or with some when it has none ([keywords.md](keywords.md)) | — |
+| `keyword-parameters` | warn | A set keyword written without the parameters its `pattern` wants (`Pack` for `Pack {N}`, `Stonecast.` for the action `Stonecast {N}.`), or with some when it has none ([keywords.md](keywords.md)) | — |
 | `empty-rules` | warn | No rules text on an instant, sorcery, enchantment, non-creature artifact, planeswalker, battle or non-basic land | — |
 | `missing-art-prompt` | warn | No `art_prompt` (and no `card_image`) | — |
 | `no-art` | warn | No `art` and no image in `card art/` matching the card's name (`docs/card-format.md`, "Art versions") | — |
@@ -374,5 +374,6 @@ parse, keeping the last good text's lints until it does
 | `printed-art-unknown` | warn | `printed_art` names a version with no image | — |
 | `art-extension-mismatch` | warn | An image of the card's isn't in the format its extension says (a JPEG named `.png`); it still renders, read by its content | Rename it to the right extension, and the `art`/`card_image` line naming it |
 | `art-key-shared` | warn | Two cards' names normalise to the same key, so they match the same images (Issues only) | — |
+| `keyword-translation` | warn | In a set whose `language` isn't English: the English rules text uses a set keyword that the translation doesn't write as that keyword, so it gets no reminder text (`Stenkast 4.` for a keyword with no `[lang.sv]` name; [languages.md](languages.md#keywords)) | — |
 | `translation-missing` | info | In a set whose `language` isn't English: a card (or face) with English text in a field and no translation of it in `[lang.sv]`; the type line only when the dictionary leaves a word untranslated, the rules text not when it is only keywords it translates ([languages.md](languages.md#what-stays-english)) | — |
 | `art-unmatched` | info | An image in `card art/` that matches no card and no card's `art` names (Issues only) | — |

@@ -142,12 +142,14 @@ pub fn lint_in_set(card: &Card, keywords: &[crate::keywords::Keyword]) -> Vec<Li
 
 /// [`lint_in_set`] with the set's keywords, and, when the set's language
 /// isn't English, `translation-missing` for each face whose text has no
-/// translation ([`crate::lang::missing`]). The other lints check the
+/// translation ([`crate::lang::missing`]) and `keyword-translation` for a
+/// set keyword its translation leaves out ([`crate::lang::keyword_lint`]). The other lints check the
 /// English, the card itself.
 pub fn lint_for_set(card: &Card, set: &crate::SetMeta) -> Vec<Lint> {
     let mut lints = lint_in_set(card, &set.keywords);
     if !set.locale.is_english() {
         lints.extend(crate::lang::missing::lint(card, &set.locale, &set.keywords));
+        lints.extend(crate::lang::keyword_lint::lint(card, &set.locale, &set.keywords));
         lints.sort_by_key(|lint| lint.severity);
     }
     lints

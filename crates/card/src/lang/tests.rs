@@ -304,3 +304,34 @@ fn reminders_fill_in_swedish_numbers_and_costs() {
     // English as before.
     assert_eq!(fill_in("draw {N:a} card{N:s}", &values("1"), subject, None), "draw a card");
 }
+
+#[test]
+fn keyword_translation_flags_a_keyword_the_translation_leaves_out() {
+    use crate::keywords::{Keyword, KeywordTranslation};
+    let sv = Locale::built_in("sv");
+    let mut stonecast = Keyword {
+        name: "Stonecast".into(),
+        pattern: "Stonecast {N}.".into(),
+        reminder: "{This:type} deals {N} damage.".into(),
+        auto_reminder: true,
+        ..Default::default()
+    };
+    let giant = Card::from_toml(
+        "name = \"Enskälle\"\ntype_line = \"Creature — Giant\"\nrules_text = \"{T}: Stonecast 3.\"\n\n[lang.sv]\nrules_text = \"{T}: Stenkast 3.\"\n",
+    )
+    .unwrap();
+    let lints = keyword_lint::lint(&giant, &sv, std::slice::from_ref(&stonecast));
+    assert_eq!(
+        lints.iter().map(|lint| lint.message.as_str()).collect::<Vec<_>>(),
+        ["Stenkast isn't one of the set's keywords in Swedish: add its Swedish name to the Stonecast keyword's file \
+          ([lang.sv] name = \"Stenkast\")."]
+    );
+    stonecast.lang.insert("sv".into(), KeywordTranslation { name: "Stenkast".into(), ..Default::default() });
+    assert!(keyword_lint::lint(&giant, &sv, std::slice::from_ref(&stonecast)).is_empty());
+    // Left in English in the translation: still the keyword.
+    stonecast.lang.clear();
+    let mut english = giant.clone();
+    english.lang.get_mut("sv").unwrap().rules_text = Some("{T}: Stonecast 3.".into());
+    assert!(keyword_lint::lint(&english, &sv, std::slice::from_ref(&stonecast)).is_empty());
+    assert!(keyword_lint::lint(&giant, &Locale::english(), &[stonecast]).is_empty());
+}

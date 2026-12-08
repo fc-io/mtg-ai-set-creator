@@ -31,6 +31,7 @@ use serde::{Deserialize, Serialize};
 use crate::Card;
 
 pub mod dictionary;
+pub mod keyword_lint;
 pub mod missing;
 pub mod shown;
 

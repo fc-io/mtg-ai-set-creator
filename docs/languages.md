@@ -171,6 +171,13 @@ left in English in a Swedish text gets the Swedish reminder too. Without
 a Swedish reminder, the English one is drawn. A card's `auto_reminder =
 false` turns both off.
 
+A keyword action (`Stonecast {N}.`, [keywords.md](keywords.md#keyword-actions))
+is found in the Swedish text by its Swedish name too (`{T}: Stenkast 3.`,
+`…, utför Stenkast 3.`). Without one, the Swedish text's own word isn't
+the keyword and gets no reminder: the `keyword-translation` lint says so
+(“Stenkast isn't one of the set's keywords in Swedish: add its Swedish
+name …”).
+
 ## The dictionary
 
 The built-in dictionary is `crates/card/locales/sv.toml`, shipped in the
@@ -212,12 +219,15 @@ the dictionary; editing `locales/sv.toml` redraws every card.
 - **File names, history, print runs and the agent's review** name cards
   in English; the rest of the app shows the Swedish names unless you ask
   for English ([Names in the app](#names-in-the-app)).
-- **Lints** check the English rules text, as before. One lint is about
+- **Lints** check the English rules text, as before. Two lints are about
   the translation: `translation-missing` (info), on a card (or face) of a
   set in another language with English text in a field and no
   translation of it in `[lang.<code>]`. The type line counts only when
   the dictionary leaves a word of it untranslated; the rules text not
-  when it is only keywords the dictionary translates.
+  when it is only keywords the dictionary translates. And
+  `keyword-translation` (warn), when the English rules text uses a set
+  keyword the translation doesn't write as that keyword (in Swedish or
+  English), naming the word it wrote instead when it can.
 - **Art** matches the English name; per-card template parts too.
 - **Search** finds a card by its English or translated name and text,
   in the filters, the pickers and the file tree's filter.
