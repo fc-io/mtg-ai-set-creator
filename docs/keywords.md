@@ -37,6 +37,8 @@ reminder = "When you cast this creature, you may search your library for {N:a} c
   number (or X), `{mana}` mana symbols (`{2}{G}`), `{cost}` a cost (mana
   symbols, or words: "Discard a card"), `{text}` anything; a digit tells
   two of a kind apart (`Dormant {N}—{mana}`, `{N2}`).
+  A pattern ending with "." (`Scry {N}.`) makes it a keyword action
+  ([below](#keyword-actions)).
 - `reminder`: without its parentheses; see [Reminder text](#reminder-text).
 - `auto_reminder`: `false` and cards don't get the reminder drawn (a card
   can say the same for itself, [card-format.md](card-format.md)).
@@ -84,7 +86,8 @@ A number that isn't one (X) is plural and written as it is.
   artifact", "this spell"); `{this:creature|that}` "that creature" on
   every card that isn't a creature, as MSE's `this_or_that("creature")`
   writes it ([mse.md](mse.md#keywords)); `{This:…}` capitalised.
-- `CARDNAME` and `~` are the card's name. Other braces are mana symbols
+- `CARDNAME` and `~` are the card's name (older and imported text;
+  write `{this:…}` in new reminders). Other braces are mana symbols
   (`{T}`, `{2}`) and stay.
 
 **On cards**: a line of keywords (`Pack 2`, `Flying, Pack 2`: parts
@@ -101,6 +104,29 @@ keyword's `auto_reminder` is `false`, or when the card says
 own keywords. The `keyword-parameters` lint flags a keyword line where a
 set keyword's words start an ability its pattern doesn't match (`Pack`
 with no number; [set-format.md](set-format.md#lints)).
+
+## Keyword actions
+
+A keyword whose pattern ends with "." is a keyword action, a sentence
+(`Scry {N}.`, `Investigate.`, `Stonecast {N}.`), not an ability. It's
+found anywhere in a line, in any case: alone (`Stonecast 4.`), after a
+cost (`{T}: Stonecast 3.`) or ending a sentence (`When this creature
+enters, if it was kicked, stonecast 3.`, `…, utför Stenkast 3.`). Where
+a clause starts, more may follow it (`When it dies, scry 2, then draw a
+card.`). Its reminder text is drawn right after its sentence's period,
+as Magic prints it: `{T}: Scry 1. (Look at the top card of your
+library.)`. Several on a line each get theirs. Not when the line has
+that reminder already, when parentheses follow the sentence (the card's
+own reminder text), or under the same `auto_reminder` rules as other
+keywords. The same goes for cards drawn in another language, with the
+keyword's `[lang.sv]` name.
+
+The `keyword-parameters` lint flags a clause that starts with an
+action's words but doesn't match its pattern (`Stonecast.` with no
+number). In a non-English set, the `keyword-translation` lint flags a
+card whose English uses a set keyword its translation doesn't
+(`Stenkast 4.` when the keyword has no `[lang.sv]` name), so it would be
+drawn with no reminder text ([languages.md](languages.md#keywords)).
 
 ## The Keywords page and the Preview
 

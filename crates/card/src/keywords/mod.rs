@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::Card;
 use crate::lint::{Lint, Severity};
 
+pub mod actions;
 pub mod files;
 pub mod preview;
 pub mod rename;
@@ -162,10 +163,11 @@ impl Keyword {
             .collect()
     }
 
-    /// The words it starts with, before any parameter: `Pack` of `Pack {N}`.
+    /// The words it starts with, before any parameter: `Pack` of `Pack {N}`
+    /// (`Investigate` of the action `Investigate.`).
     pub fn head(&self) -> &str {
         let written = self.written();
-        written[..written.find('{').unwrap_or(written.len())].trim()
+        written[..written.find('{').unwrap_or(written.len())].trim().trim_end_matches('.').trim_end()
     }
 
     /// `ability` as this keyword, the whole of it: the parameters' values
@@ -360,37 +362,56 @@ pub(crate) fn expand_reminders(
     let lines: Vec<String> = text
         .split('\n')
         .map(|line| {
-            let Some(parts) = keyword_abilities(line) else { return line.to_string() };
-            let found: Vec<_> = parts
-                .iter()
-                .map(|part| {
-                    keywords
-                        .iter()
-                        .filter(|k| k.auto_reminder && !k.reminder.trim().is_empty())
-                        .find_map(|k| Some((k, k.matches(part)?)))
-                })
-                .collect();
-            let written = line.find('(').map(|open| loose(&crate::rules_markup::plain(&line[open..])));
-            // Every ability a set keyword: the parentheses are the
-            // card's own reminder text for them.
-            if written.is_some() && found.iter().all(Option::is_some) {
-                return line.to_string();
-            }
-            let mut out = line.trim_end().to_string();
-            for (keyword, values) in found.into_iter().flatten() {
-                let reminder = keyword.reminder_in(&values, subject, words);
-                let inner = loose(reminder.trim_start_matches('(').trim_end_matches(')'));
-                if written.as_ref().is_some_and(|written| written.contains(&inner)) {
-                    continue;
+            let line = ability_reminders(line, keywords, subject, words, &mut changed);
+            match actions::with_actions(&line, keywords, subject, words) {
+                Some(out) => {
+                    changed = true;
+                    out
                 }
-                out.push(' ');
-                out.push_str(&reminder);
-                changed = true;
+                None => line,
             }
-            out
         })
         .collect();
     changed.then(|| lines.join("\n"))
+}
+
+/// A keyword line (`Flying, Pack 2`) with its set keywords' reminder text
+/// at its end, by the rules of [`with_reminders`]; other lines as they are.
+fn ability_reminders(
+    line: &str,
+    keywords: &[Keyword],
+    subject: Subject,
+    words: Option<&crate::lang::dictionary::ReminderWords>,
+    changed: &mut bool,
+) -> String {
+    let Some(parts) = keyword_abilities(line) else { return line.to_string() };
+    let found: Vec<_> = parts
+        .iter()
+        .map(|part| {
+            keywords
+                .iter()
+                .filter(|k| k.auto_reminder && !k.reminder.trim().is_empty())
+                .find_map(|k| Some((k, k.matches(part)?)))
+        })
+        .collect();
+    let written = line.find('(').map(|open| loose(&crate::rules_markup::plain(&line[open..])));
+    // Every ability a set keyword: the parentheses are the
+    // card's own reminder text for them.
+    if written.is_some() && found.iter().all(Option::is_some) {
+        return line.to_string();
+    }
+    let mut out = line.trim_end().to_string();
+    for (keyword, values) in found.into_iter().flatten() {
+        let reminder = keyword.reminder_in(&values, subject, words);
+        let inner = loose(reminder.trim_start_matches('(').trim_end_matches(')'));
+        if written.as_ref().is_some_and(|written| written.contains(&inner)) {
+            continue;
+        }
+        out.push(' ');
+        out.push_str(&reminder);
+        *changed = true;
+    }
+    out
 }
 
 /// `text` in lower case with runs of spaces as one, to find a reminder
@@ -406,33 +427,52 @@ pub fn lint(card: &Card, keywords: &[Keyword]) -> Vec<Lint> {
     let mut lints = Vec::new();
     for (ix, face) in card.face_cards().into_iter().enumerate() {
         let rules = crate::rules_markup::plain(face.rules_text.as_deref().unwrap_or(""));
+        let face_name = if ix == 0 { String::new() } else { format!("{}: ", face.name.trim()) };
+        let mut wrong = |part: &str, keyword: &Keyword| {
+            let params = keyword.params();
+            let wants = if params.is_empty() {
+                "no parameters".to_string()
+            } else {
+                params.iter().map(|(_, kind)| kind.what()).collect::<Vec<_>>().join(" and ")
+            };
+            lints.push(Lint {
+                id: "keyword-parameters",
+                severity: Severity::Warn,
+                message: format!(
+                    "{face_name}“{part}”: the set's keyword {} is written “{}” ({wants}).",
+                    keyword.name.trim(),
+                    keyword.written()
+                ),
+                fix: None,
+            });
+        };
         for line in rules.split('\n') {
-            let Some(parts) = keyword_abilities(line) else { continue };
-            for part in parts {
-                for keyword in keywords {
-                    let head = keyword.head();
-                    let starts = !head.is_empty()
-                        && strip_prefix_ci(part, head).is_some_and(|rest| !rest.starts_with(char::is_alphanumeric));
-                    if !starts || keyword.matches(part).is_some() {
+            let starts = |text: &str, keyword: &Keyword| {
+                let head = keyword.head();
+                !head.is_empty()
+                    && strip_prefix_ci(text, head).is_some_and(|rest| !rest.starts_with(char::is_alphanumeric))
+            };
+            let Some(parts) = keyword_abilities(line) else {
+                // A sentence starting with an action's words that isn't it.
+                let found = actions::actions_in(line, keywords);
+                for (at, clause) in actions::word_starts(line) {
+                    if !clause || found.iter().any(|found| found.start == at) {
                         continue;
                     }
-                    let params = keyword.params();
-                    let wants = if params.is_empty() {
-                        "no parameters".to_string()
-                    } else {
-                        params.iter().map(|(_, kind)| kind.what()).collect::<Vec<_>>().join(" and ")
-                    };
-                    let face_name = if ix == 0 { String::new() } else { format!("{}: ", face.name.trim()) };
-                    lints.push(Lint {
-                        id: "keyword-parameters",
-                        severity: Severity::Warn,
-                        message: format!(
-                            "{face_name}“{part}”: the set's keyword {} is written “{}” ({wants}).",
-                            keyword.name.trim(),
-                            keyword.written()
-                        ),
-                        fix: None,
-                    });
+                    let sentence = line[at..].split(['.', '(']).next().unwrap_or("").trim();
+                    for keyword in keywords.iter().filter(|k| k.is_action() && starts(sentence, k)) {
+                        wrong(sentence, keyword);
+                    }
+                }
+                continue;
+            };
+            for part in parts {
+                for keyword in keywords {
+                    let matched = keyword.matches(part).is_some()
+                        || (keyword.is_action() && keyword.action_body().matches(part).is_some());
+                    if starts(part, keyword) && !matched {
+                        wrong(part, keyword);
+                    }
                 }
             }
         }
