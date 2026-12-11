@@ -233,8 +233,8 @@ them. Its `create_art_style` action writes a new style file:
 
 The id must be new (no set file and no built-in has it) and valid
 (lowercase letters, digits and dashes); the file goes only in
-`art styles/<id>.toml`. It shows in the review list like the agent's
-other changes. Set ▸ Write an Art Style from the Lore (Agent) asks for
+`art styles/<id>.toml`. It is written at once and listed under the
+answer like the agent's other changes, with Undo. Set ▸ Write an Art Style from the Lore (Agent) asks for
 one from the set's lore and cards.
 
 Asked to change, revise or improve a style, the agent edits it in place

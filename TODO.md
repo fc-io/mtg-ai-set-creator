@@ -6,6 +6,16 @@ note what's left of it.
 
 ## Now
 
+- The agent's changes apply at once, no Accept / Reject: built
+  (`docs/agent.md`, "Applied changes"). Each answer's list is written as
+  it lands (Accept all's path, in batches, renames last), a row per card
+  or file whose click opens its diff, warnings shown, one "↶ Undo this
+  reply"; the Agent changes setting, the run's "Apply each round as it
+  comes" switch and the queue's "waiting for review" note are gone.
+  Fredrik to try. Left: Undo is answer-level only (no per-row revert: a
+  new card's file and a card updated and renamed in one answer aren't
+  tied to one row).
+
 - News overview: built (`docs/features.md`, "News"): the cards added,
   changed, archived and restored per day, from `git log --name-status`.
   Fredrik to try. Left: an archived card opens the Archive without
@@ -16,9 +26,7 @@ note what's left of it.
 - Queued prompts in the agent panel: built (`docs/agent.md`, "Queued
   prompts"). Send while a request runs queues the message in its chat;
   each goes when the one before is done, errors included; Stop pauses
-  the queue, a reopened one waits for Resume queue. Left: no "wait for
-  review before the next queued prompt" setting (it needs a hook in every
-  review decision); Fredrik to try.
+  the queue, a reopened one waits for Resume queue. Fredrik to try.
 
 - Duplicate Set… and new sets in `~/Documents/MTG Sets` without a folder
   picker: built (`docs/features.md`, "Workspace"; `docs/github.md`,
@@ -27,15 +35,15 @@ note what's left of it.
   against GitHub itself; Fredrik to try with a real shared set.
 
 - The agent renames card files: built (`docs/agent.md`, "Renaming
-  files"). `rename_card` (and `rename_lore`) as review items: the card's
+  files"). `rename_card` (and `rename_lore`) as rows of the answer: the card's
   art versions and part overrides named after the old file move with it,
   print runs, boosters, `art` paths, lore links and open tabs follow, up
   to 500 an answer in one history commit, Undo moves them back. Fredrik
   to try ("rename all card files to the Swedish names"). Left: the file
   tree's Rename… of a card still moves only the file (it could use
   `card::rename`); Markdown links in lore pages to a renamed file aren't
-  rewritten; a print action accepted from the review list after a rename
-  still names the card by its old id. Every slug folds accented letters
+  rewritten; a print action in a later answer than a rename still names
+  the card by its old id. Every slug folds accented letters
   now (`card::fold`: `Bjära` → `bjara.toml`); existing files keep their
   names until renamed. Art's name keys (`art_match::normalize`, and
   `clean_name` for new versions of a card without `art`) still drop
@@ -121,7 +129,7 @@ note what's left of it.
   The agent is asked to vary framing. Art prompts are English again:
   the agent writes them in English in any set, the `art-prompt-language`
   lint flags one that isn't (swe's are all Swedish: Fix lints translates
-  them) and the review list warns. Fredrik to try. Left: the
+  them) and the answer's changes warn. Fredrik to try. Left: the
   sample set's `classic-painterly` copy still has the old composition
   note ("readable as a silhouette"); update it with the sample's next
   publish.
@@ -261,7 +269,7 @@ note what's left of it.
   built (`docs/features.md`, "Set overview"). Fill skeleton gaps and Art
   for cards without art turn into a spinner and Stop / Cancel while they
   run, with a strip under the heading (Fill: asking with the elapsed time,
-  then "N cards ready to review → Open agent panel"; art: bar, a tick per
+  then "N cards created → Open agent panel"; art: bar, a tick per
   card, Retry failed, Cancel all, Details); the skeleton's Type dropdown
   shows one card type against its goal shared out over the cells, kept in
   `.mtg/session.toml`, and Fill skeleton gaps asks for that type. Fredrik
@@ -272,7 +280,7 @@ note what's left of it.
 - The agent's print run and booster actions: built (`docs/agent.md`,
   "Print runs and boosters"): create_print_run, update_print_run,
   delete_print_run, create_boosters, update_boosters, size_runs, generate
-  and check, in the review list with summaries and TOML diffs, Undo.
+  and check, listed under the answer with summaries and TOML diffs, Undo.
   Fredrik to try "create print runs for 24 draft boosters". Left: sizing
   a second event reuses the set's template runs (rare-sheet, …) when they
   exist, so the agent must make its own runs for separate physical cards.
@@ -302,7 +310,7 @@ note what's left of it.
 - Lore: built (`docs/lore.md`): `lore/` in every set, Markdown tabs
   with Edit / Preview / History, New Lore Page… templates, cards' `lore`
   links both ways, the agent's lore digest, `create_lore` / `update_lore`
-  and quick actions (lore writes wait in the review list too), pages
+  and quick actions (lore writes are rows of the answer's changes too), pages
   marked `Agent: always` that every request carries in full (the set's
   own rules; fc-io/swe's `lore/sprakbruk.md` is marked). Fredrik to try. Left: renaming a page doesn't update
   the cards that link its old id; Preview has no tables.
@@ -352,7 +360,7 @@ note what's left of it.
   cut with a note telling the agent to work from what it has, and its
   `update_lore` is refused. Left: a lore page the request didn't carry at
   all can still be rewritten from its digest line (Draft Lore relies on
-  it; the review list shows what goes).
+  it; the answer's changes show what went).
 
 - Switching models: built (`docs/agent.md`, "Switching models"). The
   agent header's "Codex · gpt-6.2-sol ▾" lists each installed CLI's
@@ -370,12 +378,12 @@ note what's left of it.
   waits; the art job's own status (status bar, sidebar) doesn't.
 
 - Big jobs until done: built (`docs/agent.md`, "Big requests"). One
-  answer takes up to 200 changes (written a batch at a time, Accept all
-  too, with "Applying 24 of 120…"), and an answer that says
+  answer takes up to 200 changes (written a batch at a time, with
+  "Applying 24 of 120…"), and an answer that says
   `"remaining"` starts a run of rounds that goes on by itself until
   nothing is left ("Round 7 · 68 done · about 312 left · 14:32", Stop),
-  with a compact record of what is done in each round's message, the
-  switch "Apply each round as it comes", safeguards (no progress, a
+  with a compact record of what is done in each round's message, each
+  round written as it comes, safeguards (no progress, a
   count that doesn't go down, `agent.max_rounds` = 40, cut-off answers
   retried smaller, answers whose actions aren't valid JSON retried with
   where they broke after making what came whole before the break, a
@@ -389,15 +397,13 @@ note what's left of it.
   the kept answers are only files (no way to open them from the chat);
   the card designs earlier answers left
   on `lore/design/*.md` pages aren't turned into cards (ask the agent, a
-  page at a time); a round's print actions don't chain to an earlier
-  round's in the review list (`review::chain` works within one answer's
-  items, which a merged list keeps).
+  page at a time).
 
 ## Later
 
 - Main-thread work after changes on a big set (`docs/development.md`,
   "Watching files"): a watcher batch's search index, renumbering and an
-  Accept's placeholders are off the main thread now, and a burst that
+  agent answer's placeholders are off the main thread now, and a burst that
   came during a batch is one batch. Left: each batch reloads every open
   card tab on the main thread (1–2 ms per changed tab; a renumbered
   card's reload reads the lore pages again); the one-off refreshes
@@ -409,7 +415,7 @@ note what's left of it.
   an agent reply's undo and its print files' archiving; the overview's
   and Print page's background loads drop stale results but don't
   coalesce (one load per batch). A full window draw is 10–25 ms with the
-  overview tab, the file tree and a long review list showing (GPUI's
+  overview tab, the file tree and a long list of an answer's changes showing (GPUI's
   layout and paint, not the views' `render`), and the agent input's
   cursor blink redraws the window every 500 ms.
 
@@ -466,9 +472,9 @@ note what's left of it.
 - Agent follow-ups (`docs/agent.md`): Scryfall's results include
   Universes Beyond cards (Marvel, …) and reprints' latest set names; the
   stub's balance verdict suggests no changes; a long chat's summary is
-  the user's earlier requests only, not what the agent answered; a
-  review item's update is written over whatever the card holds at
-  Accept (no three-way check against edits made since); chats aren't
+  the user's earlier requests only, not what the agent answered; an
+  answer's update is written over whatever the card holds then (no
+  three-way check against typing since the request); chats aren't
   searchable; switching sets stops the answers chats wait for (they
   aren't kept per set); `⌘A` in the messages doesn't select them all; the
   stub's "wait 5" isn't stopped early by Stop (its thread sleeps on).

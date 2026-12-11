@@ -55,7 +55,7 @@ sidebar's agent quick action "Art prompt + art" asks the agent to write an
 "generate art" and "generate 3 arts" for the open card, and "… with art"
 when it creates one. The action may also name a card the same reply
 creates (by its `create_card` filename): the art waits with the new card
-(in the review list, on its item) and starts once the card is written,
+(on its row of the answer's changes) and starts once the card is written,
 its placeholder art drawn as for any new card
 ([agent.md](agent.md#the-protocol)).
 

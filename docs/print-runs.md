@@ -323,8 +323,9 @@ then warn that a run changed.
 The agent makes and changes runs and booster files too, with the same
 code: "create print runs for 24 draft boosters", "make a sealed event for
 8 players", "regenerate draft night", "add a 4x proxies run". Its changes
-wait in the review list with a summary per action ("Size runs for 24:
-rare-sheet 24, uncommon-sheet 72, …") and each file's TOML diff
+apply at once, listed under the answer with a summary per action ("Size
+runs for 24: rare-sheet 24, uncommon-sheet 72, …") and each file's TOML
+diff, with Undo
 ([agent.md](agent.md#print-runs-and-boosters)).
 
 ## Warnings

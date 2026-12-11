@@ -74,7 +74,7 @@ shows only while the open set is in another language.
 
 What's about the files, not the cards, stays as the files have it: the
 file tree's file names (a card's row has both names as its tooltip),
-history and commit messages, the agent's review list and chat (its
+history and commit messages, the agent's list of changes and chat (its
 changes are to the English fields and `[lang.sv]`), print run and
 booster sheets (cards there go by their English names, as their ids do),
 lints' messages, the art batch list (art goes by the English name),

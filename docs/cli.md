@@ -333,7 +333,6 @@ value an environment variable overrides.
 | `MTG_CODEX_BIN`, `MTG_CODEX_MODEL` | The Codex CLI and its model | [agent.md](agent.md) |
 | `MTG_CLAUDE_BIN`, `MTG_CLAUDE_MODEL` | The Claude CLI and its model | [agent.md](agent.md) |
 | `MTG_REASONING_EFFORT` | The agent's reasoning effort: `low`, `medium`, `high`, `xhigh` or `max` (Codex's `model_reasoning_effort`, Claude's `--effort`) | [agent.md](agent.md#reasoning-effort) |
-| `MTG_AGENT_CHANGES` | `review` (the agent's changes wait for Accept) or `apply` | [agent.md](agent.md#reviewing-changes) |
 | `MTG_AGENT_MAX_ROUNDS` | The most rounds a big job runs by itself before it stops for Continue (default 40) | [agent.md](agent.md#big-requests) |
 | `MTG_ART` | Art backend: `auto`, `openai`, `fal`, `codex`, `mflux`, `placeholder` | [art.md](art.md) |
 | `MTG_ART_PARALLEL` | Images drawn at once (a batch's cards, Codex runs; Codex at most 3) | [settings.md](settings.md#every-setting) |

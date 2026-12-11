@@ -3,11 +3,10 @@
 The panel in the right dock (`⌘R`, focus it with `⌘⇧A`) is a chat about
 the open set. The agent can design new cards, rework the open card, write
 flavor text, fill in art prompts across the set, and so on. Its changes
-first wait in a review list under the answer, to accept or reject per
-card ([Reviewing changes](#reviewing-changes)); accepted ones are written
-to real files in `card/`, the first of them opening in a tab, and each
-shows in the chat as a chip ("Created card/ember_hound.toml") that opens
-the card.
+are written to real files as soon as the answer arrives, the first of
+them opening in a tab, and listed under the answer, a row per card or
+file with its diff a click away, with **↶ Undo this reply**
+([Applied changes](#applied-changes)). There is no Accept step.
 
 New cards go in `card/`, unless the request clearly targets a subfolder
 of it (`agent/placement.rs`): a folder the message names with `@`
@@ -34,7 +33,7 @@ theirs where its first answer did.
   the answer is done ([Queued prompts](#queued-prompts)).
 - Text in the panel can be selected and copied, and the composer takes
   pastes ([Copying text](#copying-text)).
-- An answer whose accepted changes created, updated or renamed cards has "↶ Undo this reply": the
+- An answer that created, updated, renamed or archived files has "↶ Undo this reply": the
   updated cards get their text from before the answer back, created
   cards go to the set's archive and renamed files get their names back. Each answer that changed files is also a commit in
   the set's history (`docs/development.md`, "History").
@@ -94,63 +93,77 @@ file was named; under it the chat shows each file as a chip that opens
 it, and the chat's file keeps them (`references`). Follow-up rounds
 ([Big requests](#big-requests)) send the files again.
 
-## Reviewing changes
+## Applied changes
 
-With Settings ▸ Agent ▸ **Agent changes** on **Review first** (the
-default; `changes` in `[agent]`, `MTG_AGENT_CHANGES`), an answer that
-creates or changes cards or asks for art doesn't write anything yet: its
-actions wait in a review list under the answer (`agent/review.rs`,
-`agent/panel/review.rs`), one item per card:
+An answer that creates or changes cards, lore pages, keywords, art
+styles, print files or names, or asks for art, is written at once: its
+actions become a list under the answer (`agent/review.rs`,
+`agent/panel/review.rs`), one row per card or file, and the list is
+written straight away, a batch at a time ([Big requests](#big-requests);
+renames in the last batch), the header saying "Applying 24 of 120…"
+meanwhile, then "3 changes". Each row has the card's name and file
+("Bolt · Update · bolt.toml", "+ Ember Hound · New card ·
+ember_hound.toml", "⇄ Rename singe.toml → sveda.toml"); a click opens its
+diff:
 
-- an update: the fields it changes, `field: before → after` (the before
+- an update: the fields it changed, `field: before → after` (the before
   struck through; a later face's fields prefixed with its name), whole
   values up to about 220 characters;
 - a new card: all its fields. Its collector number is the model's while
   no other card has it, else the next after the highest taken, counting
-  the set's cards and the new cards still waiting in any chat's review
-  list (every round, open chats and saved ones), so two waiting cards
-  never share `#036` (`agent/numbers.rs`); the set renumbers itself once
-  they are written ([set-format.md](set-format.md#collector-numbers));
-- art: "✦ Generate n art images" (on its own item, or on the card's
-  update or new card when the answer changes or creates it too);
-- under an update or a new card whose proposed `art_prompt` isn't in
-  English, "⚠ Art prompt isn't in English: the image model follows
-  English best" (`card::lint::art_prompt`; the system prompt asks for art
-  prompts in English in every set, quoting the card's names as they are);
-- a lore page (¶, made or rewritten): its title and changed lines, `+ line`
-  / `− line`, the first eight ([lore.md](lore.md#the-agent-and-lore)).
-- a rename (⇄): "Rename singe.toml → sveda.toml" and the card's name
-  ([Renaming files](#renaming-files));
+  the set's cards and the new cards of any chat's answers not written
+  yet (every round, open chats and saved ones), so two cards never share
+  `#036` (`agent/numbers.rs`); the set renumbers itself once they are
+  written ([set-format.md](set-format.md#collector-numbers));
+- a lore page (¶, made or rewritten): its changed lines, `+ line` /
+  `− line`, the first eight ([lore.md](lore.md#the-agent-and-lore));
 - a print action (▤): what it does in a few lines ("New boosters: Draft
   night 2" with its type and sources, "Size runs for 24" with each run's
   copies and sheets, "Collate: 24 boosters, 360 cards, 43 pages", "⚠ will
-  discard 3 hand edits") and its files, each opening its TOML diff
+  discard 3 hand edits"). Its files always show, a row each with what
+  happened to it ("print runs/proxies.toml · archived", "· +12 −3
+  lines"), each opening its TOML diff against the text it replaced
   ([Print runs and boosters](#print-runs-and-boosters)).
 
-Each item has **Accept** and **Reject**; with more than one pending,
-**✓ Accept all** and **✕ Reject all** head the list and end it too, so a
-long list needn't be scrolled back up. Accept all on a long list writes
-it a batch at a time ([Big requests](#big-requests)), the list's header
-saying "Applying 24 of 120…" meanwhile. Accepting writes the
-card's changes as answers always were written (a new card, then its art
-on the file it was written to; rejecting it drops its art): the chip, a commit in the
-set's history (one per accept, or one for Accept all) and "↶ Undo this
-reply", which undoes everything accepted from that answer and rejects
-what is still pending. An update is written as the answer made it, over
-what the card holds then. Decisions are saved with the chat. "Open"
-actions aren't held back. The one-field suggestions, "Suggest text for
-missing fields" and the balance check's suggestions come the same way,
-so a suggestion is one click to accept. A balance check's suggestions
-always wait for review, whatever the setting.
+Shown without a click: art asked for, "✦ Generate n art images" (on its
+own row, or on the card's update or new card), which starts at once; and
+warnings, such as "⚠ Art prompt isn't in English: the image model follows
+English best" under an update or a new card whose proposed `art_prompt`
+isn't in English (`card::lint::art_prompt`; the system prompt asks for
+art prompts in English in every set, quoting the card's names as they
+are) or a keyword's "⚠ No Swedish name". The answer's errors (an action
+that didn't parse, a file that isn't in the set) are messages after it,
+as before.
 
-On **Apply directly**, answers are written at once, as chips.
+Writing is what Accept all used to do: a new card, then its art on the
+file it was written to; an update as the answer made it, over what the
+card holds then (through its tab when it is open, unsaved typing
+included). Each answer (each round of a big job) is one commit in the
+set's history ("Agent: …"). Archiving (a print file the agent archives)
+applies too and is listed ("print runs/proxies.toml · archived"):
+Undo, or the Archive, brings it back.
+
+**↶ Undo this reply** (one per answer, under its list once it is all
+written) reverts the whole answer: updated and archived files get their
+text from before back, created ones go to the archive and renamed files
+get their names back (`Workspace::undo_agent_reply`). Changes made since
+are committed first, so nothing is lost: Undo puts the answer's "before"
+text back over them, and the history has both. The list then says "3
+changes, undone". There is no per-row undo: a row can't be reverted on
+its own (a new card's file, and a card both updated and renamed by the
+answer, aren't tied to one row), so Undo is answer-level only.
+
+"Open" actions are carried out at once. The one-field suggestions,
+"Suggest text for missing fields", Review Flagged Cards, Fix all of a
+lint and the balance check's suggestions come the same way: applied,
+with Undo.
 
 ## Big requests
 
 There is no per-answer cap of a dozen cards any more: the system prompt
 tells the model to finish the whole request in one answer, and the app
 takes up to **200** card, lore page and print changes from one answer
-(`actions::MAX_ACTIONS`); they go to the review list anyway. What is over
+(`actions::MAX_ACTIONS`). What is over
 200 isn't made, with an error saying so ("The agent asked for more than
 200 changes in one reply; the other 5 weren't made"). Images stay at 8 an
 answer (`actions::MAX_ART_IMAGES`; they can cost money): a new card over
@@ -160,12 +173,10 @@ that is made without its art.
 (`agent/panel/apply.rs`): at most 12 card writes, 8 images, 12 lore pages
 and 8 print actions each (`actions::batch`: each kind in its order, a new
 card always with its art), one batch per turn of the event loop, so the
-window stays responsive. That is an answer's own actions on **Apply
-directly**, and **Accept all** on a long review list (each batch's items
-are accepted as they are written, so switching sets midway leaves the
-rest pending). The first batch opens a card as answers do; the later
-ones only add their chips. Meanwhile the list says "Applying 24 of 120…"
-(under the chips on Apply directly) and Accept all / Reject all wait.
+window stays responsive. Each batch's rows are marked written as it is,
+so switching sets midway leaves the rest "not written", with a note
+saying how many. The first batch opens a card as answers do. Meanwhile
+the list says "Applying 24 of 120…" and Undo waits.
 
 **Big jobs, in rounds.** When a request is too big even for one answer
 ("translate all 380 cards to Swedish", notes for 60 cards, a whole set),
@@ -188,7 +199,7 @@ thread it sees cuts long messages to 1,200 characters:
 - what the run has done, kept short however big it gets: counts per kind
   ("Done for it so far (110: 98 cards changed, 12 new cards); the last
   50, after 60 more:") and the last 50 files, each with what it is and
-  whether it waits for review, was accepted or rejected. The run keeps
+  whether it was applied or undone. The run keeps
   one entry per file changed (at most 2,000, the rest counted), not the
   answers;
 - after an answer that was cut off, the most items to do ("Do at most 6
@@ -200,22 +211,18 @@ thread it sees cuts long messages to 1,200 characters:
   above all; what is left is then "What was left before your last
   answer", since that answer's own count was lost.
 
+Each round is an answer of its own, written at once, so a 400-card job
+builds no 400-row list and each round has its own Undo (and its own
+commit in the set's history); the next round waits until the last one's
+changes are written, so the model sees them.
+
 Below the chat, above the composer, where it shows however long the
-review list is:
+chat is:
 
 - while a round runs, its status: **Round 7 · 68 done · about 312 left ·
   14:32** (the run's time; the round's answer streams into the chat with
   the dots as any answer). **Stop** ends the run (what earlier rounds
   made stays);
-- **Apply each round as it comes** (a switch for this run; on by default
-  when Settings ▸ Agent ▸ Agent changes is Apply directly). Off, every
-  round's changes join one review list, the first answer's (one Accept
-  all, one "↶ Undo this reply"). On, each round is an answer of its own,
-  accepted at once through Accept all (written directly on Apply
-  directly), so a 400-card job builds no 400-item list and each round
-  has its own Undo (and its own commit in the set's history); the next
-  round waits until the last one's changes are written, so the model
-  sees them. Turning it on mid-run accepts what the run has waiting too;
 - when the run has stopped with something left: where it got to ("Round
   7 · 68 done · about 312 left") and **Continue ▸**, which goes on from
   what is left and what was done, with a new allowance of rounds.
@@ -305,11 +312,6 @@ it is queued.
   the next queued message goes as if just sent: built from the set as it
   is then, so it sees what the answer changed.
 - A failed request doesn't hold the queue up; its error shows as usual.
-- Changes waiting for review don't hold it up either. The next message
-  is sent with the files as they are, so proposals not yet accepted
-  aren't in it, and they stay in their review list. The message says so
-  under it: "Starts now; 3 changes from the last answer are still waiting
-  for review". (There is no setting to wait for the review.)
 - **Stop** stops the current request and pauses the queue: nothing more
   starts until **Resume queue (2)** under the queued messages. Sending a
   message yourself while the chat is idle sends it at once.
@@ -323,7 +325,7 @@ Each set keeps its chats in `<set>/.mtg/agent/chats/<id>.json`
 its first message), when it was started and last used, and each message
 with its time, the backend that answered, the chips of what it changed
 (with the text from before, so "↶ Undo this reply" still works after a
-restart), the review list's decisions, a balance check's real cards and
+restart), its list of changes, a balance check's real cards and
 the files a message referenced with `@`; the backend and model the
 chat's header picked; and its queued messages ([Queued prompts](#queued-prompts)).
 Paths in it are relative to the set. A chat is saved after every message;
@@ -337,8 +339,7 @@ an empty one isn't saved at all.
 - Each chat has its own answer on its way: switching chats (Chats ▾, +
   New chat) doesn't stop it. The chat waits in the background (in
   memory, its messages saved as usual) and the answer lands in it and in
-  its file, its changes in its own review list (or applied, on Apply
-  directly), whichever chat is shown; two chats can wait at once. **Chats ▾**
+  its file, its changes written, whichever chat is shown; two chats can wait at once. **Chats ▾**
   shows "1 thinking…" beside it while other chats wait and a dot when one
   has an answer not read yet; in the list a waiting chat reads
   "thinking…" and an unread one has a dot. Only **Stop** cancels an
@@ -358,9 +359,9 @@ What a message sends of its chat is capped (`threads::capped_history`):
 the last 10 messages as they are, and before them, in a long chat, one
 summary: a line per earlier request of the user (the last 12) and the
 fields the older answers changed, with their values before and after and
-whether they were accepted, rejected or undone (the last 30; the
+whether they were undone (the last 30; the
 answers' prose isn't repeated). Each answer goes to the model with its
-changes (`threads::changes_note`: from its review list with whole values
+changes (`threads::changes_note`: from its list of changes with whole values
 cut at 300 characters, else from its chips). Errors are never sent. A
 request for a fresh value of one field sends no chat at all.
 
@@ -386,8 +387,8 @@ has it:
 ```
 
 The system prompt tells the model to take an earlier value from there
-("bring back the previous flavor") and propose it as any edit, in the
-review list, rather than ask for it. The panel reads the versions with
+("bring back the previous flavor") and make it as any edit, rather than
+ask for it. The panel reads the versions with
 git off the main thread when the message is sent (`panel/run.rs`); a
 request for a fresh value of one field doesn't carry them.
 
@@ -405,9 +406,8 @@ included), the Codex art backend starts no new run.
   chat or switching sets. Waiting doesn't count against a run's 5
   minutes ([art.md](art.md#codex)).
 - Art the agent asks for itself (`generate_art`) during a request with
-  follow-up rounds starts after the last round (with Apply each round as
-  it comes, the hold is kept while a round's changes are written, before
-  the next).
+  follow-up rounds starts after the last round (the hold is kept while a
+  round's changes are written, before the next).
 - The pending status says what art does: "· art is generating (3
   images)" for runs going, "· art waits for the answer (2 images)" for
   runs held back, "(2 images, 1 waiting)" for both (`run::pending_status`).
@@ -417,7 +417,7 @@ included), the Codex art backend starts no new run.
 ## Copying text
 
 Messages (yours, the agent's and errors), the changed fields under a
-chip, the review list's diffs and a balance check's cards are read-only
+chip, the answer's diffs and a balance check's cards are read-only
 text (gpui-kit's `TextView`, in the window's text selection;
 `agent/panel/text.rs`):
 
@@ -429,8 +429,9 @@ text (gpui-kit's `TextView`, in the window's text selection;
   when nothing is selected) and **Copy Message**;
 - **Copy**, beside a message's label when the mouse is over it, copies
   the whole message as text: the agent's text as the Markdown it wrote,
-  then a balance check's cards, the review list (`Update: Serra Angel
-  (card/serra_angel.toml) (accepted)`, a line per field `power: 2 → 3`)
+  then a balance check's cards, its changes (`Update: Serra Angel
+  (card/serra_angel.toml)`, `(undone)` after an Undo, a line per field
+  `power: 2 → 3`)
   and the chips with their changes.
 
 The agent's messages are drawn as Markdown (bold, lists, code), the rest
@@ -638,7 +639,7 @@ Every LLM backend shares two modules, so they behave the same:
   that type for that type's biggest colour × rarity gaps,
   `card::type_skeleton`) are prompts that lean on these. The set page
   follows Fill skeleton gaps' request (`agent/panel/tracked.rs`): how
-  much has streamed, then its new cards in the review list (or created),
+  much has streamed, then the new cards it created,
   its error or Stop; the stub waits 2.5 s before answering it, so the
   progress shows as it would.
 - `agent/actions.rs` — what the model's answer means. The answer is plain
@@ -691,8 +692,7 @@ Every LLM backend shares two modules, so they behave the same:
   the break are made (`agent/answer_json.rs`), without the block's
   `"remaining"` and `"more"`. New cards without
   `art` get placeholder art in `card art/<name>.png`, drawn in the
-  background once the card is written (so a rejected card leaves no
-  image); the card shows it when it comes, and the reply's history
+  background once the card is written; the card shows it when it comes, and the reply's history
   commit has it. `set_fields` changes only
   the lines of the fields it sets (comments and the rest of the file stay).
   `set_fields` and `update_card` take an optional `face`: 1 the front (the
@@ -774,8 +774,8 @@ cards; more aren't made); see `docs/art.md`. It may name a card a
 `create_card` of the same answer makes, before or after it: by the
 create's `filename`, or the file the app names the card after
 (`<slug of its name>.toml`); an existing file of that name wins. That
-art goes with the new card (`AgentAction::CreateCard`'s `art`, in the
-review list on the card's item) and starts once the card is written, on
+art goes with the new card (`AgentAction::CreateCard`'s `art`, on the card's row of the answer's
+changes) and starts once the card is written, on
 the file it got. A card and its art always come in the same batch, and
 one new card gets at most 8 images. Art for a file that neither exists nor is created is an error
 ("There is no card file …").
@@ -850,12 +850,11 @@ on GitHub in its repository too, where git sees them as renames:
   paths), all together, then new cards, art and tabs follow at the new
   paths (`rename::order`): a card's new name is written before its file
   follows it. In a big answer they are all in its last batch.
-- **Review.** Each rename is an item; a change to the card accepted while
-  its rename waits (or after it is rejected) goes to the old file, one
-  accepted with or after it to the new one, and an update worked out
-  before the rename keeps the art path the rename gave the card
-  (`card::rename::keep_art`). Accept all makes the renames in its last
-  batch.
+- **In the answer's list.** Each rename is a row; a change to the card
+  written while its rename isn't yet goes to the old file, one written
+  with or after it to the new one, and an update worked out before the
+  rename keeps the art path the rename gave the card
+  (`card::rename::keep_art`). The renames are made in the last batch.
 - **Many at once.** Up to 500 renames an answer (`rename::MAX_RENAMES`),
   apart from the 200 other changes; more are refused with an error. They
   are made together: one pass over the set's files for the references,
@@ -893,9 +892,9 @@ flagged card's file and name with its thread's last comments, or
 "(no comments)" (`prompt::review_flagged_request`, AI prompt
 `review-flagged`): for each card, check the comments and propose a fix,
 clearing the flag in the same `set_fields` when the fix settles it, or say
-what a person must decide and leave the flag. Its changes always wait in
-the review list ([Reviewing changes](#reviewing-changes)), whatever the
-Agent changes setting (`AgentPanel::ask_for_review`).
+what a person must decide and leave the flag. Its changes are applied as
+any answer's are ([Applied changes](#applied-changes)), with Undo
+(`AgentPanel::ask_shown`).
 
 ## Fix all lints of a kind
 
@@ -947,8 +946,8 @@ templates (`templates::run_text`, `booster_text`, `matching_sources`),
 the recipe edits (`edit::set_value`, `set_template`, `set_sources`),
 sizing (`sizing::size_with`, which `size` calls with the runs on disk),
 generation (`generate_text_with`) and the checks (`print_run::check`).
-Nothing is written then: each action becomes one review item holding
-its files' new texts, and accepting writes them (through their tabs when
+Each action becomes one row of the answer's changes holding its files'
+new texts, and they are written at once (through their tabs when
 open; a new or changed file is a chip, `Created` / `Updated` / `Archived`)
 and opens the last; Undo puts back what each file held and archives the
 files made.
@@ -962,18 +961,17 @@ files made.
   `boosters/draft-night`); anything else is refused. A new file takes a
   free name after its `name` unless `file` says one; `create_*` refuses a
   file that exists.
-- An action builds on the earlier ones that wrote a file it writes, so
-  in the review list accepting it accepts those too (sizing accepts the
-  booster file it sizes), and rejecting it rejects the later ones that
-  build on it (`review::chain`).
+- An action builds on the earlier ones that wrote a file it writes
+  (sizing the booster file made just before); they are written in the
+  answer's order.
 - `generate` of a file edited by hand says "⚠ will discard N hand edits"
   (the copies that differ from what regenerating makes); sizing too.
   Sizing runs other booster files use says they will warn that a run
   changed. A `generate` with nothing to do (right after `size_runs`, which
   collates) is a note: "is generated by the changes above".
 - `check` adds "Check boosters/x.toml: ✓ no warnings." or its warnings
-  (✗ blocking, • notes) to the answer's text, saying "(once the changes
-  above are accepted)" when it checked the answer's changes.
+  (✗ blocking, • notes) to the answer's text, saying "(with the changes
+  above)" when it checked the answer's changes.
 - Print actions are written 8 a batch (`print::BATCH_PRINT`; `check`
   doesn't count), each worked out on top of the earlier ones.
 
@@ -1048,7 +1046,7 @@ sidebar is on) with similar real cards (`agent/scryfall.rs`,
    short verdict that starts with a line such as "Above curve for common:
    compare Wind Drake (2/2 flier for 3)" and names the cards it compares
    with, and at most one `set_fields` action with concrete changes. The
-   changes wait in the review list whatever the Agent changes setting.
+   changes are applied as any answer's are, with Undo.
    Later messages in the chat include the real cards, so a follow-up ("make
    it more like Herald of the Host") works.
 
@@ -1070,8 +1068,8 @@ of them in one message (`prompt::missing_fields_request`): a line per
 face, `- face 2 (Insectile Aberration): flavor_text, art_prompt`, then
 modern Oracle templating, the card's colours and rarity, the set's goals
 and art style, and one `set_fields` action per face with only those
-fields. The answer shows in the review list (one click to accept), then
-as the usual chips, with "↶ Undo this reply" and a commit in the history. The stub fills the same fields with placeholder
+fields. The answer's changes are written at once and listed under it,
+with "↶ Undo this reply" and a commit in the history. The stub fills the same fields with placeholder
 text.
 
 Which fields are missing is `card::missing::missing_fields`; a field is
@@ -1139,9 +1137,8 @@ The answer must be exactly one `set_fields` of the open card (as
 `open_card.toml` or its real file name), on that face, setting exactly
 the field's keys to values that aren't blank (a rarity must be one);
 anything else is refused with an error and nothing changes
-(`fresh::check`, in `actions::parse_reply`). The change waits in the
-review list (`name: Serra Angel → …`, one click to accept), then is the
-usual update chip, with "↶ Undo this reply" and a commit in the history. A new name doesn't rename the file or the art:
+(`fresh::check`, in `actions::parse_reply`). The change is written at
+once and listed under the answer (`name: Serra Angel → …`), with "↶ Undo this reply" and a commit in the history. A new name doesn't rename the file or the art:
 the card keeps showing its `art` path, but its other versions, found by
 name (`card::art_versions`), no longer belong to it (the set's lints list
 them as unmatched art). The stub answers with a made-up value

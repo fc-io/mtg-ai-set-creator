@@ -143,17 +143,14 @@ longer than any request carries whole (100,000 characters), since
 rewriting it would drop what the agent never saw: split such a page into
 smaller ones. A page the request didn't carry at all and short enough
 to have been can still be rewritten, as Draft Lore does with the pages
-it fills in; the review list shows the lines that go. A page an answer
+it fills in; the answer's changes show the lines that went. A page an answer
 writes is at most 100,000 characters too, so the agent can read back
-whole whatever it writes. With Settings ▸ Agent
-▸ Agent changes on **Review first** (the default), each page waits in the
-review list under the answer as its own item, ¶ and its title, with its
-changed lines (`+ line` / `− line`, the first eight; a new page's first
-lines), to Accept or Reject ([agent.md](agent.md#reviewing-changes)).
-Written (accepted, or at once with **Apply directly**), each page is a chip
-(*Created* with its line count, *Updated* with `+12 −3 lines`), the first
-one written opens, and **Undo this reply** takes them back (a created page
-goes to the archive). The agent links cards with `set_fields` and a JSON
+whole whatever it writes. Each page is written at once and is a row of
+the answer's changes, ¶ and its title, whose click shows its changed
+lines (`+ line` / `− line`, the first eight; a new page's first lines)
+([agent.md](agent.md#applied-changes)). The first one written opens,
+and **Undo this reply** takes them back (a created page goes to the
+archive). The agent links cards with `set_fields` and a JSON
 array: `{"lore": ["characters/keiga"]}`.
 
 Quick actions:

@@ -362,8 +362,8 @@ settings on `goals.toml` (below).
   into a pulsing dot, its state and Stop (Cancel for the art), and a strip
   under the heading says how far it is. Fill skeleton gaps: "Asking the
   agent for 5 cards… (0:12)" with a sliding bar (and the characters the
-  answer has streamed so far), then "5 cards ready to review" with **Open
-  agent panel →** (its chat and review list), or the error. The art:
+  answer has streamed so far), then "5 cards created" with **Open
+  agent panel →** (its chat and the answer's changes), or the error. The art:
   "Art for cards without art" (or "Drawing art in Watercolour" for a
   style batch), a filling bar, "3/12 · Counterspell…" and a tick per
   card (waiting, drawing, done, failed, cancelled), the failed count with
@@ -594,8 +594,8 @@ things. The words are in a dictionary a set can change
   none this time stays listed. A row with a fix has its own **Fix**
   (its label in the tooltip).
 - **✦ Fix all of this kind**, for a kind without a one-click fix, asks
-  the agent to fix that lint on every card with it; its changes wait in
-  the review list ([agent.md](agent.md#fix-all-lints-of-a-kind)).
+  the agent to fix that lint on every card with it; its changes apply at
+  once, with Undo ([agent.md](agent.md#fix-all-lints-of-a-kind)).
 - **Flagged for review**, above the lints: each flagged card with its
   mana cost (as symbols) beside its name, the last two comments of its
   review thread (140 characters in all, cut with "…"; "(no comments)"
@@ -664,8 +664,8 @@ more, and it follows every new commit
 - Cards' heading has **Flagged (n)**, which shows only the
   flagged cards (the card filter's Flagged; click again for every card),
   and **✦ Review flagged**, which asks the agent to look at every flagged
-  card's thread and propose fixes, clearing a flag when its fix settles it;
-  its changes always wait in the review list (also Agent ▸ Review Flagged
+  card's thread and make fixes, clearing a flag when its fix settles it;
+  its changes apply at once, with Undo (also Agent ▸ Review Flagged
   Cards in the palette; [agent.md](agent.md#flags)); Issues lists the
   flagged cards with their latest comments and Clear Flag. View ▸ Show
   Flagged Cards opens Cards filtered to them.
@@ -726,15 +726,16 @@ more, and it follows every new commit
   applies and lists as chips under the reply (new
   cards in `card/`, or the subfolder the open card or an `@card/red/`
   points to; [agent.md](agent.md)); a reply
-  that changed cards can be undone ([agent.md](agent.md)). By default its
-  changes first wait in a review list, per card a field diff (before →
-  after) with Accept / Reject and Accept all / Reject all (at the top and
-  the bottom of a long list) ([agent.md](agent.md#reviewing-changes)).
+  that changed cards can be undone ([agent.md](agent.md)). Its changes
+  apply at once, no Accept step: under the answer a row per card or file
+  (name and path; a click opens its field diff, before → after),
+  warnings shown, and **↶ Undo this reply**
+  ([agent.md](agent.md#applied-changes)).
   The agent finishes a whole request in one answer (up to 200 changes,
   written a batch at a time); a big job ("translate all 380 cards to
   Swedish") goes on in rounds by itself until it is done ("Round 7 · 68
-  done · about 312 left · 14:32"), each round's changes in one review
-  list or, with **Apply each round as it comes**, accepted as they come.
+  done · about 312 left · 14:32"), each round an answer of its own,
+  written as it comes, with its own Undo.
   A run that makes no progress, hits Settings ▸ Agent ▸ Rounds per run
   (40), keeps getting cut off or fails twice stops with a note and
   **Continue ▸**, as does one stopped or interrupted by quitting
@@ -752,7 +753,7 @@ more, and it follows every new commit
 - **Balance check** finds similar real cards on Scryfall (same colours,
   type, mana value ±1, nearby rarity, shared keywords and stats; text
   only, cached for a day) and asks the agent for a short verdict against
-  them, with optional changes in the review list
+  them, with optional changes (applied, with Undo)
   ([agent.md](agent.md#balance-check)).
 - **Print runs and boosters from the chat**: "create print runs for 24
   draft boosters", "make a sealed event for 8 players", "regenerate draft

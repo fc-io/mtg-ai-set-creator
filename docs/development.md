@@ -410,7 +410,7 @@ made when one of them (or the tree's Issues count) first asks for it:
   Fix all (n) and a row's Fix for one-click fixes
   (`workspace/quick_fix.rs`: `card::lint::fix_all_of` on each card's text,
   one history commit, the lints read again), else ✦ Fix all of this kind
-  (`Workspace::fix_lints`, the agent's changes into the review list); above
+  (`Workspace::fix_lints`, the agent's changes applied as any answer's); above
   the lints, the flagged cards as a group of their own
   (`issues_view::flagged`, from `SetCards::flagged`, so it follows the
   files) with Clear Flag and ✦ Review flagged, toggled by
@@ -774,7 +774,7 @@ agent — shows at once. Reads and anything under `.git` are ignored. A
 burst of events is taken in as one batch once it settles: 100 ms after
 the last event, or 500 ms after the first at the most
 (`card::watch::Debounce`). Events that came while the app took in the
-last batch (an Accept's or a renumbering's hundreds of writes) are one
+last batch (a big answer's or a renumbering's hundreds of writes) are one
 batch, counted from the end of the last, so the window draws between
 the two (`watch::next_burst`). Then:
 

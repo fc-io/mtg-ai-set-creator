@@ -211,8 +211,8 @@ before the app has opened it; nothing writes them any more.
 The prompt lists each keyword file (how it's written, its reminder text
 and rules note), and the agent writes keywords as their pattern says,
 leaving the reminder text to the app. Keyword files are in the composer's
-`@` picker by name. Two actions write them, through the review list
-([agent.md](agent.md)):
+`@` picker by name. Two actions write them, listed under the answer
+with its other changes ([agent.md](agent.md#applied-changes)):
 
 ```json
 {"type": "create_keyword", "name": "Swarm", "pattern": "Swarm {N}", "reminder": "Create {N:a} 1/1 green Insect creature token{N:s}.", "rules": "…"}
@@ -222,7 +222,7 @@ leaving the reminder text to the app. Keyword files are in the composer's
 Reminders use `{this:…}`, never `CARDNAME` or `~`, and a keyword action's
 pattern ends with "."; in a set in another language, `create_keyword`
 includes `"lang": {"sv": {"name", "reminder"}}`, and one without a name
-there gets a warning in the review list.
+there gets a warning on its row of the answer's changes.
 
 `create_keyword` writes `keywords/<slug>.toml` (or its `path`, inside
 `keywords/`); `update_keyword` finds the file by name or path, changes the
