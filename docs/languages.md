@@ -214,6 +214,11 @@ language_code = "SE"
 Keys are English, matched without case. The renderer and the agent read
 the dictionary; editing `locales/sv.toml` redraws every card.
 
+The agent edits the set's file too, key by key, with `update_dictionary`
+([below](#the-agent)). A set's wording page (a lore page marked `Agent:
+always`, [lore.md](lore.md)) is the prose side of its word choices; the
+dictionary is the machine-readable side the app and the agent use.
+
 ## What stays English
 
 - The card's own fields: everything the app works out from a card (its
@@ -254,6 +259,33 @@ and dotted keys, which write into `[lang.sv]` (or `[faces.lang.sv]` with
 {"type": "update_keyword", "name": "Shield",
  "lang": {"sv": {"name": "Sköld", "reminder": "…"}}}
 ```
+
+When the set's wording rules (its `Agent: always` wording page, or the
+person) decide how a Magic term or phrase is translated, the agent also
+records it in the set's dictionary, only the keys it changes:
+
+```json
+{"type": "update_dictionary", "lang": "sv",
+ "set": {"glossary": {"enters tapped": "kommer in tappat"}, "subtypes": {"Elk": "Älg"}},
+ "remove": {"glossary": ["old term"]}}
+```
+
+It writes `locales/<lang>.toml` with `toml_edit` (`card::lang::edit`):
+the file and its tables are made when missing, an existing key (in any
+case) keeps its place and comment, everything else stays. `lang` is the
+set's language when left out. The tables are the [dictionary's](#the-dictionary)
+(`text`, `supertypes`, `types`, `subtypes`, `keywords`, `reminder`, whose
+only word is `and`, `reminder.this`, `glossary`; `"reminder": {"this":
+{…}}` works too); any other is an error the chat shows. Glossary keys
+are English terms or phrases, values the set's wording; type words go in
+their tables. Two in one answer make one write. It applies at once with
+a chip ("✎ Updated locales/sv.toml", `1 subtype, 2 glossary terms`), a
+review item listing each entry (`glossary: enters tapped = kommer in
+tappat`, `subtypes: Elk: Alg → Älg`) and Undo, and the set's locale
+reloads, so cards redraw with new type-line words. The request lists
+what the set's own file already sets (`[subtypes] Elk = Älg;
+[glossary] enters tapped, …`: keys only for the tables it shows in full),
+so the agent doesn't repeat it.
 
 `""` (or `null`) takes a field out, and its table once empty. So
 "translate the set to Swedish" is a `set_fields` with `lang.sv.*` for each

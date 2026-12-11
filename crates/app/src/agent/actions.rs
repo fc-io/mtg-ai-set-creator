@@ -125,6 +125,12 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
             }
             continue;
         }
+        if kind == "update_dictionary" {
+            if let Err(err) = super::dictionary::add(context, action, &mut reply.actions) {
+                reply.errors.push(format!("{err:#}"));
+            }
+            continue;
+        }
         if let Some(create) = new_art.get(&ix) {
             let filename = action.get("filename").and_then(Value::as_str).unwrap_or_default();
             let n = match art_count(action, filename) {

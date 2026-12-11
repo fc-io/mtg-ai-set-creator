@@ -654,7 +654,8 @@ Every LLM backend shares two modules, so they behave the same:
     {"type": "create_lore", "path": "characters/keiga.md", "markdown": "# Keiga…"},
     {"type": "update_lore", "path": "world.md", "markdown": "<the whole page>"},
     {"type": "rename_card", "filename": "singe.toml", "to": "sveda.toml"},
-    {"type": "restore_archived", "id": "20261211-080102-1"}
+    {"type": "restore_archived", "id": "20261211-080102-1"},
+    {"type": "update_dictionary", "lang": "sv", "set": {"glossary": {"enters tapped": "kommer in tappat"}}}
   ],
    "remaining": 9, "more": "9 more cards from the notes: A Sip of Lampblack, …"}
   ```
@@ -728,6 +729,17 @@ In a set in another language, the request lists translated names beside
 the English, the dictionary's words and how the most alike translated
 cards are already worded (English → translation pairs, to reuse); the system prompt says how to
 translate ([languages.md](languages.md#the-agent)).
+
+`update_dictionary` sets and removes single entries of the set's
+dictionary, `locales/<lang>.toml` (`agent/dictionary.rs`,
+`card::lang::edit`): when the set's wording rules decide how a Magic
+term is translated, the agent records it there besides using it. Only
+the keys it names change (comments and order stay); an unknown table is
+an error in the chat. It is written as print files are, with a chip
+naming what it set (`1 subtype, 2 glossary terms`), each entry in the
+review list and Undo; the locale reloads at once. The request lists the
+set's own entries so the agent doesn't repeat them
+([languages.md](languages.md#the-agent)).
 
 `create_lore` and `update_lore` write a Markdown page inside `lore/`
 (checked with `card::lore::checked_path`: nothing outside `lore/`, only

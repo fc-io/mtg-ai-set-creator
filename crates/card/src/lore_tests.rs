@@ -488,9 +488,15 @@ fn new_creature_type_pages_come_from_a_template() {
 
 #[test]
 fn the_readme_explains_the_special_pages() {
-    for said in
-        ["Also known as:", "Agent: always", "sprakbruk.md", "Creature type: Dragon", "(creature%20types/)", "lore = ["]
-    {
+    for said in [
+        "Also known as:",
+        "Agent: always",
+        "sprakbruk.md",
+        "Creature type: Dragon",
+        "(creature%20types/)",
+        "lore = [",
+        "locales/<lang>.toml",
+    ] {
         assert!(README.contains(said), "{said}");
     }
     // It is no page of its own kind.

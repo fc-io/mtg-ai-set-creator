@@ -464,7 +464,8 @@ preview in English. `translation-missing` lints untranslated cards,
 search finds Swedish names, and the agent translates with `set_fields`
 (`lang.sv.name`), matching how the set's translated cards already word
 things. The words are in a dictionary a set can change
-(`locales/sv.toml`). ([languages.md](languages.md))
+(`locales/sv.toml`), which the agent fills in from the set's wording
+rules with `update_dictionary`. ([languages.md](languages.md))
 
 ## Cards overview (`⌘⇧C`)
 

@@ -185,3 +185,40 @@ fn new_cards_in_every_round_and_chat_get_their_own_numbers(cx: &mut TestAppConte
     ask(&agent, "One more", cx);
     assert_eq!(numbers(cx), ["039"]);
 }
+
+#[gpui_kit::test]
+fn update_dictionary_writes_its_keys_reloads_the_locale_and_undo_restores_the_file(cx: &mut TestAppContext) {
+    let replies = Arc::new(Replies::default());
+    let (workspace, agent, cx, dir) = crate::workspace::tests::workspace_and_agent(&["Bolt"], replies.clone(), cx);
+    std::fs::write(dir.path().join("set.toml"), "name = \"Test\"\ncode = \"TST\"\nlanguage = \"sv\"\n").unwrap();
+    std::fs::create_dir_all(dir.path().join("locales")).unwrap();
+    let path = dir.path().join("locales/sv.toml");
+    let before = "# The set's words.\n[subtypes]\nElk = \"Alg\" # to fix\n";
+    std::fs::write(&path, before).unwrap();
+    let context = workspace.read_with(cx, |workspace, cx| workspace.agent_context(cx));
+    let json = serde_json::json!({"type": "update_dictionary", "lang": "sv",
+        "set": {"subtypes": {"Elk": "Älg"}, "glossary": {"enters tapped": "kommer in tappat", "if the kicker cost was paid": "om kickerkostnaden betalades"}}});
+    let mut actions = Vec::new();
+    crate::agent::dictionary::add(&context, &json, &mut actions).unwrap();
+    replies.0.lock().unwrap().push_back(reply("Recorded.", actions));
+
+    let ix = ask(&agent, "Record the wording page's words", cx);
+    let text = read(&path);
+    assert!(text.starts_with("# The set's words.\n[subtypes]\nElk = \"Älg\" # to fix\n"), "{text}");
+    assert!(text.contains("\"enters tapped\" = \"kommer in tappat\""), "{text}");
+    agent.read_with(cx, |panel, _| {
+        let chips = &panel.chat.messages[ix].applied;
+        let chip = chips.iter().find(|chip| chip.path == path).expect("a chip");
+        assert_eq!(
+            (chip.verb, chip.changes.as_slice()),
+            ("Updated", ["1 subtype, 2 glossary terms".to_string()].as_slice())
+        );
+        assert_eq!(panel.chat.messages[ix].review[0].kind, ReviewKind::Print);
+    });
+    let context = workspace.read_with(cx, |workspace, cx| workspace.agent_context(cx));
+    assert_eq!(context.set.locale.dict.type_line("Creature — Elk"), "Varelse — Älg", "the locale reloaded");
+
+    agent.update_in(cx, |panel, window, cx| panel.undo(ix, window, cx));
+    cx.run_until_parked();
+    assert_eq!(read(&path), before, "Undo restores the file");
+}

@@ -257,6 +257,7 @@ impl Workspace {
         let root = self.root(cx);
         let mut applied = Vec::new();
         let mut last = None;
+        let mut dictionary = false;
         for (path, text) in change.writes {
             let old = self.current_text(&path, cx);
             let Some(text) = text else {
@@ -283,9 +284,24 @@ impl Workspace {
                 let copies = run.generated.as_ref().map_or(0, |g| g.copies());
                 chip.changes = vec![format!("{} · {copies} cards", print::describe(&run))];
             }
+            // A dictionary (`update_dictionary`) says what it set and opens no tab.
+            let is_dictionary = crate::agent::dictionary::is_dictionary(&root, &path);
+            if is_dictionary {
+                chip.changes = change.summary.first().cloned().into_iter().collect();
+            }
             chip.before = old;
             applied.push(chip);
-            last = Some(path);
+            dictionary |= is_dictionary;
+            if !is_dictionary {
+                last = Some(path);
+            }
+        }
+        // The cards redraw in the dictionary's new words now, not when the watcher comes.
+        if dictionary {
+            self.project.update(cx, |project, cx| {
+                project.reload_set();
+                cx.notify();
+            });
         }
         self.refresh_entries_from(cx);
         if let Some(path) = last {
