@@ -49,6 +49,7 @@ pub mod mana;
 pub mod markdown;
 pub mod missing;
 pub mod moves;
+pub mod news;
 pub mod numbering;
 pub mod paths;
 pub mod platform;

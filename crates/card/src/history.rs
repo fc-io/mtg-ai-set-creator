@@ -114,7 +114,7 @@ impl Author {
 }
 
 /// The author name agent commits carry.
-const AGENT_NAME: &str = "Agent";
+pub(crate) const AGENT_NAME: &str = "Agent";
 
 /// Who made a commit and when ([`History::introduced`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -280,7 +280,7 @@ impl History {
     }
 
     /// Runs git; its stdout, or an error with its stderr.
-    fn git(&self, args: &[&str]) -> anyhow::Result<String> {
+    pub(crate) fn git(&self, args: &[&str]) -> anyhow::Result<String> {
         let output = self.run(args)?;
         if !output.status.success() {
             bail!("git {} failed: {}", args.first().unwrap_or(&""), String::from_utf8_lossy(&output.stderr).trim());
@@ -349,7 +349,7 @@ impl History {
 
     /// `git log` with `args`, its output, or empty when there are no
     /// commits yet.
-    fn log_output(&self, args: &[&str]) -> anyhow::Result<String> {
+    pub(crate) fn log_output(&self, args: &[&str]) -> anyhow::Result<String> {
         match self.git(args) {
             Ok(out) => Ok(out),
             Err(_) if !self.has_head()? => Ok(String::new()),
