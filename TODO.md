@@ -6,6 +6,13 @@ note what's left of it.
 
 ## Now
 
+- News overview: built (`docs/features.md`, "News"): the cards added,
+  changed, archived and restored per day, from `git log --name-status`.
+  Fredrik to try. Left: an archived card opens the Archive without
+  selecting its entry (the Archive has no API for that) and shows its
+  English name (the archive keeps only that); field lists only in sets
+  with their whole history local (not in partial clones).
+
 - Queued prompts in the agent panel: built (`docs/agent.md`, "Queued
   prompts"). Send while a request runs queues the message in its chat;
   each goes when the one before is done, errors included; Stop pauses

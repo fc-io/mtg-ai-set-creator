@@ -74,8 +74,8 @@ every subcommand in [cli.md](cli.md).
   ([development.md](development.md#the-file-tree)). `set.toml`'s row
   opens the file, on its Preview ([below](#settoml)). Under it are rows
   that are no files: **Set overview** (the set page), **Cards overview**,
-  **Creature overview**, **Mana cost overview** and **Issues** (with its
-  count of errors, else warnings), each opening its tab; searching finds
+  **Creature overview**, **Mana cost overview**, **Issues** (with its
+  count of errors, else warnings) and **News** ([below](#news-n)), each opening its tab; searching finds
   them by name ("set" finds `set.toml` and Set overview, "overview" the
   overviews); their menus only open them, and nothing of them is written, synced
   or archived ([development.md](development.md#the-set-page-cards-and-issues)). Every folder can have
@@ -607,6 +607,24 @@ things. The words are in a dictionary a set can change
   tree's count and the lint counts leave them out (the set page's
   summary adds "· 4 flagged"). It follows flags set or cleared anywhere
   at once.
+
+## News (`⌥⌘N`)
+
+News (View ▸ News, or News under Issues in the tree) lists, per day and
+newest first ("Today", "Yesterday", "Mon 8 Dec", local time), which
+cards were **Added**, **Changed**, **Archived** or **Restored** (from the
+archive), read from the set's history. Each card shows once a day and
+in one group (its last coming or going that day; edits alone are
+Changed), by its name as the app lists it (the Swedish name in a Swedish
+set), with what changed (the fields, as `rules_text, power`, when the
+set's whole history is on this computer; else "edited" or "3 edits"),
+or "renamed from old_name.toml"; who (You, Agent, or `@login` in a
+shared set, each once) and the time of the day's last change. A line
+under the day counts the art files and lore pages it touched too. A
+card opens on its History view at that day's last version; an archived
+one opens the Archive. It lists the last 30 days, Show older adds 30
+more, and it follows every new commit
+([development.md](development.md#history)).
 
 ## Flags for review
 

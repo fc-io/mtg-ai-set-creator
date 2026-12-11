@@ -425,6 +425,7 @@ committed for them; `Workspace::new_file_item` opens them, so Open, Open
 in New Tab, the tree's keys and the session (`session.toml` names them by
 those paths) all work as for files, and their menus have only Open and
 Open in New Tab. Issues' row shows the count of errors, else warnings.
+News (`.mtg/news`) is the last of them ([History](#history)).
 
 The set page's panels flow in columns (`set_overview/flow.rs`): the
 column count comes from the pane's width over the zoom; each panel has
@@ -581,6 +582,7 @@ crates/
     ├── setup/           getting started: the empty centre's welcome (welcome.rs) and the
     │                    Connect an AI / Connect GitHub tab (ai_page.rs, github_page.rs)
     ├── history_timeline.rs the set's History tab: commits and their files
+    ├── news_view.rs     the News tab: cards added, changed, archived per day
     ├── live_image.rs    images of project files, reloaded when the files change
     ├── set_overview/    the set overview tab: numbers vs targets (header.rs),
     │                    skeleton, curves, archetypes, lints (panels.rs), the
@@ -854,6 +856,23 @@ text file opens it on its History view at that version. Restoring and
 undoing commit what changed first, so nothing they replace is lost, and
 are commits themselves, so they can be undone the same way. To look by
 hand: `GIT_DIR=<set>/.mtg/history.git git log --stat`.
+
+News (`news_view.rs`, `workspace/news.rs`, `⌥⌘N`) reads the same log as
+days: `card::news::load` runs one `git log --since --name-status -M`
+(`-M100%`, exact renames only, in a partial clone, so no old version is
+downloaded), and `card::news::days` groups it by local day (the offset
+at each commit, from `chrono`) into Added, Changed, Archived and Restored,
+one line per card a day: a card's last `A` or `D` that day picks its
+group (`A` in a "Restore … from the archive" commit is Restored), edits
+alone leave it Changed; one card file gone and one new in a commit that
+neither archives nor restores is a rename. Authors are You (the app's
+name, or the set's `user.email`), Agent, or `@login` from a GitHub
+noreply email. `card::news::fill_fields` reads which top-level fields
+changed (and tables one level down, `lang.sv`) from the card before the
+day's first commit and after its last, for at most 100 cards, and never
+in a partial clone. The workspace loads it in the background whenever
+it loads the History tab (after each commit, sync, restore and archive)
+and when "Show older" widens the span by 30 days.
 
 A set shared on GitHub keeps its history in a normal `<set>/.git`
 instead (moved there when it is shared, marked `mtg.sync = true`;
