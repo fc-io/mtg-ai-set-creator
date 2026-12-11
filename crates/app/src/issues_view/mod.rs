@@ -2,7 +2,7 @@
 //! each group with its count and "Fix all (n)" when its lints have
 //! one-click fixes (applied at once, one history commit:
 //! `workspace/quick_fix.rs`), else "✦ Fix all of this kind" (the agent
-//! proposes fixes into the review list), a row's "Fix" for its own, with an errors / warnings /
+//! makes the fixes, with Undo in its chat), a row's "Fix" for its own, with an errors / warnings /
 //! suggestions filter and when they were checked. Above them, the cards
 //! flagged for review as a group of their own ([`flagged`]): each with its
 //! mana cost, the last comments of its review thread (opening the card on

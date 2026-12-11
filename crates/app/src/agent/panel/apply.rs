@@ -1,15 +1,13 @@
-//! Big answers a batch at a time. An answer may make up to
-//! [`actions::MAX_ACTIONS`] changes; writing them all at once would hold
-//! the window for a while, so they go to the workspace in batches
-//! ([`actions::batch`]), one per turn of the event loop, with "Applying
-//! 24 of 120…" in the answer's review list meanwhile. The first batch
-//! opens a card as an answer's changes do; the later ones only add their
-//! chips. That is the answer's own actions when they are carried out
-//! directly, and Accept all on a long review list (accepting each batch's
-//! items as it is written, so a switch of sets leaves the rest pending),
-//! which a big job's rounds use to apply each round as it comes. A
-//! chat's answers are written one after another; a job's next round
-//! waits until its last round's are ([`super::rounds`]).
+//! Writing an answer's changes, as soon as it arrives, a batch at a
+//! time. An answer may make up to [`actions::MAX_ACTIONS`] changes;
+//! writing them all at once would hold the window for a while, so they go
+//! to the workspace in batches ([`actions::batch`]), one per turn of the
+//! event loop, with "Applying 24 of 120…" over the answer's changes
+//! meanwhile. The first batch opens a card as an answer's changes do; the
+//! later ones only add their chips. Each batch's items are marked written
+//! as it is, so a switch of sets leaves the rest "not written". A chat's
+//! answers are written one after another; a job's next round waits until
+//! its last round's are ([`super::rounds`]).
 
 use std::collections::{HashSet, VecDeque};
 use std::task::Poll;
@@ -22,9 +20,9 @@ use crate::agent::{AgentAction, Role, actions};
 
 /// What is left to write of an answer.
 pub(super) enum Left {
-    /// Its review list's items to accept, a batch at a time.
+    /// Its list's items to write, a batch at a time.
     Items(VecDeque<Vec<usize>>),
-    /// Its actions, carried out directly, by batch.
+    /// Actions carried out directly (opening cards), by batch.
     Actions(VecDeque<Vec<AgentAction>>),
 }
 
@@ -43,10 +41,10 @@ impl Applying {
         format!("Applying {} of {}…", self.done, self.total)
     }
 
-    /// The actions not written yet, when they were to be carried out directly.
+    /// The items or actions not written yet.
     fn unwritten(&self) -> usize {
         match &self.left {
-            Left::Items(_) => 0,
+            Left::Items(batches) => batches.iter().map(Vec::len).sum(),
             Left::Actions(batches) => batches.iter().map(Vec::len).sum(),
         }
     }
@@ -209,9 +207,9 @@ impl AgentPanel {
         false
     }
 
-    /// Accepts every pending item of message `ix` of chat `id`, shown or
-    /// not, a batch per turn ("Apply each round as it comes").
-    pub(super) fn accept_all_in(&mut self, id: &str, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+    /// Writes every item of message `ix` of chat `id` not written yet,
+    /// shown or not, a batch per turn.
+    pub(super) fn apply_items(&mut self, id: &str, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
         let root = self.root.clone().unwrap_or_default();
         let Some(message) = self.chat_ref(id).and_then(|chat| chat.messages.get(ix)) else { return };
         let batches = item_batches(&message.review, &root);
@@ -222,8 +220,8 @@ impl AgentPanel {
     }
 
     /// The batches still to write of every chat's answers are dropped (the
-    /// set is switched): review items stay pending; actions to carry out
-    /// directly say how many weren't written.
+    /// set is switched): the items stay "not written"; actions to carry
+    /// out directly say how many weren't written.
     pub(super) fn drop_applying(&mut self) {
         let root = self.root.clone();
         for chat in std::iter::once(&mut self.chat).chain(&mut self.background) {
@@ -238,8 +236,8 @@ impl AgentPanel {
         }
     }
 
-    /// What the review list of message `ix` of the shown chat says while
-    /// it is written.
+    /// What the changes of message `ix` of the shown chat say while they
+    /// are written.
     pub(super) fn applying_label(&self, ix: usize) -> Option<String> {
         self.chat.applying.as_ref().filter(|applying| applying.ix == ix).map(Applying::label)
     }

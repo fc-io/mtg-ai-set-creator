@@ -10,8 +10,8 @@
 //! after the answer's changes to the files ([`order`]; in the last batch
 //! of a big answer, `actions::batches`), so a card's new name is written
 //! before its file follows it; until then the changes go to the old
-//! paths, as they do in the review list while a rename waits
-//! ([`super::review::decide`]).
+//! paths, as they do in an answer's list while a rename isn't written
+//! yet ([`super::review::decide`]).
 //!
 //! A new name must be free now: no file of the set has it (one another
 //! rename of the answer frees doesn't count), and no other rename of the

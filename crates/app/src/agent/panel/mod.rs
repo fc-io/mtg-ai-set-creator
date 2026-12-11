@@ -14,6 +14,8 @@
 //! pending status says how long the answer has taken and what art is
 //! doing meanwhile ([`run::pending_status`]).
 
+#[cfg(test)]
+mod applied_tests;
 mod apply;
 mod balance;
 mod chats;
@@ -59,7 +61,7 @@ struct Message {
     applied: Vec<Applied>,
     /// The reply's changes were undone.
     undone: bool,
-    /// The reply's changes waiting to be accepted or rejected.
+    /// The reply's changes, one item per card or file ([`review`]).
     review: Vec<super::review::ReviewItem>,
     /// Real cards a balance check found.
     similar: Vec<super::scryfall::RealCard>,
@@ -67,7 +69,8 @@ struct Message {
     sent: Option<String>,
     /// The files a user message referenced with `@`, relative to the set.
     references: Vec<String>,
-    /// A small note under it ([`queue`]).
+    /// A small note under it (kept from chats saved before: a queued
+    /// message that started while changes waited for review).
     note: Option<String>,
 }
 
@@ -184,7 +187,8 @@ pub struct AgentPanel {
     /// The message whose Copy was just clicked, for a moment.
     copied: Option<usize>,
     _copied_task: Option<Task<()>>,
-    /// The review list's print files whose TOML diff is shown.
+    /// The answers' changes whose diff is shown ([`review`]): an item's
+    /// fields, a print file's TOML.
     open_diffs: HashSet<String>,
     /// The request the set page follows ([`tracked`]).
     tracked: Option<tracked::Tracked>,
@@ -326,10 +330,10 @@ impl AgentPanel {
         self.ask_with(run::Request { fresh: Some(request), ..run::Request::new(prompt) }, window, cx);
     }
 
-    /// Sends `prompt`, shown in the chat as `shown`; its answer's changes
-    /// wait in the review list whatever the setting (Review Flagged Cards).
-    pub fn ask_for_review(&mut self, prompt: &str, shown: String, window: &mut Window, cx: &mut Context<Self>) {
-        let request = run::Request { shown: Some(shown), force_review: true, ..run::Request::new(prompt) };
+    /// Sends `prompt`, shown in the chat as `shown` (Review Flagged Cards,
+    /// Fix lints).
+    pub fn ask_shown(&mut self, prompt: &str, shown: String, window: &mut Window, cx: &mut Context<Self>) {
+        let request = run::Request { shown: Some(shown), ..run::Request::new(prompt) };
         self.ask_with(request, window, cx);
     }
 
@@ -415,6 +419,10 @@ impl AgentPanel {
     }
 
     fn render_undo(&self, ix: usize, message: &Message, cx: &mut Context<Self>) -> Option<AnyElement> {
+        // Once all of it is written.
+        if self.applying_label(ix).is_some() {
+            return None;
+        }
         let undoable = message
             .applied
             .iter()
@@ -449,8 +457,9 @@ impl AgentPanel {
 
     fn render_message(&self, ix: usize, message: &Message, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme::colors(cx);
-        let chips: Vec<_> = message
-            .applied
+        // An answer's changes list shows what its chips would.
+        let shown = if message.review.is_empty() { message.applied.as_slice() } else { &[] };
+        let chips: Vec<_> = shown
             .iter()
             .enumerate()
             .map(|(chip, applied)| {

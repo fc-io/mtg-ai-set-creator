@@ -1,0 +1,148 @@
+//! An answer's changes written as it arrives, with no Accept, in a real
+//! workspace on a set in a temporary folder; the answer's Undo.
+
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+
+use futures::FutureExt as _;
+use futures::future::BoxFuture;
+use gpui_kit::{Entity, TestAppContext, VisualTestContext};
+
+use super::AgentPanel;
+use super::run::Request;
+use crate::agent::review::{ReviewKind, ReviewStatus, WARNING};
+use crate::agent::{AgentAction, AgentBackend, AgentReply, AgentRequest, Role};
+
+/// Answers each message at once with the next of its replies.
+#[derive(Default)]
+struct Replies(Mutex<std::collections::VecDeque<AgentReply>>);
+
+impl AgentBackend for Replies {
+    fn name(&self) -> &str {
+        "replies"
+    }
+
+    fn reply(&self, _request: AgentRequest) -> BoxFuture<'static, anyhow::Result<AgentReply>> {
+        let reply = self.0.lock().unwrap().pop_front().unwrap_or_else(|| AgentReply::text("Nothing more."));
+        async move { Ok(reply) }.boxed()
+    }
+}
+
+fn reply(text: &str, actions: Vec<AgentAction>) -> AgentReply {
+    AgentReply { text: text.into(), actions, ..Default::default() }
+}
+
+/// Sends `message` in the agent panel and lets the answer land and be
+/// written; the answer's message index.
+fn ask(agent: &Entity<AgentPanel>, message: &str, cx: &mut VisualTestContext) -> usize {
+    agent.update_in(cx, |panel, window, cx| panel.start(None, Request::new(message), window, cx));
+    cx.run_until_parked();
+    agent.read_with(cx, |panel, _| panel.chat.messages.iter().rposition(|m| m.role == Role::Agent).unwrap())
+}
+
+fn read(path: &Path) -> String {
+    std::fs::read_to_string(path).unwrap_or_default()
+}
+
+const BOLT: &str = "name = \"Bolt\"\ntype_line = \"Creature\"\n";
+
+#[gpui_kit::test]
+fn an_answers_card_update_lands_on_disk_at_once_and_undo_restores_it(cx: &mut TestAppContext) {
+    let replies = Arc::new(Replies::default());
+    let (_workspace, agent, cx, dir) = crate::workspace::tests::workspace_and_agent(&["Bolt"], replies.clone(), cx);
+    let path = dir.path().join("card/Bolt.toml");
+    assert_eq!(read(&path), BOLT);
+    let text = format!("{BOLT}flavor_text = \"Quick.\"\n");
+    replies
+        .0
+        .lock()
+        .unwrap()
+        .push_back(reply("Gave it flavor.", vec![AgentAction::UpdateCard { path: path.clone(), text }]));
+
+    let ix = ask(&agent, "Flavor for Bolt", cx);
+    assert!(read(&path).contains("Quick."), "written without an Accept");
+    agent.read_with(cx, |panel, _| {
+        let message = &panel.chat.messages[ix];
+        assert_eq!(message.review.len(), 1);
+        assert_eq!((message.review[0].kind, message.review[0].status), (ReviewKind::Update, ReviewStatus::Accepted));
+        assert!(message.applied.iter().any(|chip| chip.verb == "Updated"));
+    });
+
+    agent.update_in(cx, |panel, window, cx| panel.undo(ix, window, cx));
+    cx.run_until_parked();
+    assert_eq!(read(&path), BOLT, "the answer's Undo");
+    agent.read_with(cx, |panel, _| assert!(panel.chat.messages[ix].undone));
+}
+
+#[gpui_kit::test]
+fn an_archive_applies_at_once_and_undo_brings_the_file_back(cx: &mut TestAppContext) {
+    let replies = Arc::new(Replies::default());
+    let (_workspace, agent, cx, dir) = crate::workspace::tests::workspace_and_agent(&["Bolt"], replies.clone(), cx);
+    let run = dir.path().join("print runs/proxies.toml");
+    std::fs::create_dir_all(run.parent().unwrap()).unwrap();
+    std::fs::write(&run, "name = \"Proxies\"\n").unwrap();
+    let change = crate::agent::print::PrintChange {
+        title: "Archive print run: Proxies".into(),
+        summary: vec!["Archive print runs/proxies.toml".into()],
+        writes: vec![(run.clone(), None)],
+    };
+    replies.0.lock().unwrap().push_back(reply("Archived it.", vec![AgentAction::PrintFiles(change)]));
+
+    let ix = ask(&agent, "Archive the proxies run", cx);
+    assert!(!run.exists(), "archived without an Accept");
+    agent.read_with(cx, |panel, _| {
+        let message = &panel.chat.messages[ix];
+        assert_eq!(message.review[0].status, ReviewStatus::Accepted);
+        let archived: Vec<_> = message.applied.iter().filter(|chip| chip.verb == "Archived").collect();
+        assert_eq!(archived.len(), 1);
+        assert_eq!(archived[0].path, run);
+    });
+
+    agent.update_in(cx, |panel, window, cx| panel.undo(ix, window, cx));
+    cx.run_until_parked();
+    assert_eq!(read(&run), "name = \"Proxies\"\n", "Undo brings it back");
+}
+
+#[gpui_kit::test]
+fn an_answers_errors_and_warnings_still_show(cx: &mut TestAppContext) {
+    let replies = Arc::new(Replies::default());
+    let (_workspace, agent, cx, dir) = crate::workspace::tests::workspace_and_agent(&["Bolt"], replies.clone(), cx);
+    let path = dir.path().join("card/Bolt.toml");
+    let text = format!("{BOLT}art_prompt = \"En liten röd drake som sover på en hög av guld i en mörk grotta\"\n");
+    let mut answer = reply("Here.", vec![AgentAction::UpdateCard { path: path.clone(), text }]);
+    answer.errors = vec!["card/Nope.toml isn't in the set".into()];
+    replies.0.lock().unwrap().push_back(answer);
+
+    let ix = ask(&agent, "An art prompt for Bolt", cx);
+    assert!(read(&path).contains("art_prompt"), "written");
+    agent.read_with(cx, |panel, _| {
+        let warned = panel.chat.messages[ix].review[0].changes.iter().any(|change| change.field == WARNING);
+        assert!(warned, "the art prompt's warning stays on its change");
+        let errors: Vec<_> =
+            panel.chat.messages.iter().filter(|m| m.role == Role::Error).map(|m| m.text.to_string()).collect();
+        assert_eq!(errors, ["card/Nope.toml isn't in the set"]);
+    });
+}
+
+#[gpui_kit::test]
+fn new_cards_in_every_round_and_chat_get_their_own_numbers(cx: &mut TestAppContext) {
+    let replies = Arc::new(Replies::default());
+    let (_workspace, agent, cx, dir) = crate::workspace::tests::workspace_and_agent(&[], replies.clone(), cx);
+    std::fs::write(dir.path().join("card/old.toml"), "name = \"Old\"\ncollector_number = \"035\"\n").unwrap();
+    // Every answer numbers its cards after the set's highest: 036.
+    replies.0.lock().unwrap().extend([
+        super::tests::numbered_reply(&["A", "B"], "036", Some(1)),
+        super::tests::numbered_reply(&["C"], "036", None),
+        super::tests::numbered_reply(&["D"], "036", None),
+    ]);
+    let numbers = |cx: &mut VisualTestContext| -> Vec<String> {
+        super::tests::waiting_numbers(&agent, cx).into_iter().map(|(number, _)| number).collect()
+    };
+    ask(&agent, "Add three cards", cx);
+    assert_eq!(numbers(cx), ["036", "037", "038"], "a later round counts the first's, written");
+    assert!(read(&dir.path().join("card/c.toml")).contains("\"038\""));
+    // Another chat counts the first chat's cards, on disk now.
+    agent.update(cx, |panel, cx| panel.new_chat(cx));
+    ask(&agent, "One more", cx);
+    assert_eq!(numbers(cx), ["039"]);
+}

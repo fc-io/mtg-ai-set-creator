@@ -1,6 +1,7 @@
 //! Big jobs in the panel ([`super::rounds`]), with the scripted stub
 //! ([`crate::agent::stub_script`]): rounds until done, the safeguards,
-//! Continue, the switch and a run interrupted by quitting.
+//! Continue, each round written as it comes and a run interrupted by
+//! quitting.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -52,6 +53,13 @@ fn statuses(panel: &Entity<AgentPanel>, cx: &mut VisualTestContext) -> Vec<Vec<R
     })
 }
 
+/// The titles of every answer's changes in the chat, in order.
+fn all_titles(panel: &Entity<AgentPanel>, cx: &mut VisualTestContext) -> Vec<String> {
+    panel.read_with(cx, |panel, _| {
+        panel.chat.messages.iter().flat_map(|message| &message.review).map(|item| item.title.clone()).collect()
+    })
+}
+
 fn cards(from: usize, to: usize) -> Vec<String> {
     (from..=to).map(|i| format!("Test Card {i}")).collect()
 }
@@ -66,9 +74,10 @@ fn a_twelve_round_job_runs_to_the_end_by_itself(cx: &mut TestAppContext) {
 
     let got = script.got();
     assert_eq!(got.len(), 12, "the request and 11 rounds, without a word from the user");
-    // One review list of all of them, under the first answer; no note.
-    assert_eq!(titles(&panel, 2, cx), cards(1, 120));
-    assert_eq!(texts(&panel, cx).len(), 2);
+    // An answer a round, each written; no note.
+    assert_eq!(all_titles(&panel, cx), cards(1, 120));
+    assert_eq!(texts(&panel, cx).len(), 13);
+    assert!(statuses(&panel, cx).concat().iter().all(|status| *status == ReviewStatus::Accepted));
     assert!(job(&panel, cx).is_none(), "done");
     assert!(!shows("agent-job", cx));
     // Each round carries the request, what is left and what was done,
@@ -76,7 +85,7 @@ fn a_twelve_round_job_runs_to_the_end_by_itself(cx: &mut TestAppContext) {
     let last = &got[11];
     assert!(last.contains("What is left, as your last answer said: 10 more test cards: Test Card 111 to"));
     assert!(last.contains("Done for it so far (110: 110 new cards); the last 50, after 60 more:"), "{last}");
-    assert!(last.contains("- Test Card 110 (card/test_card_110.toml): new card, waiting for review"), "{last}");
+    assert!(last.contains("- Test Card 110 (card/test_card_110.toml): new card, applied"), "{last}");
     assert!(!last.contains("Test Card 60 (card"), "only the last 50 are named");
     assert!(last.ends_with("The user's request, in full:\nTranslate all 120 cards to Swedish\n"), "{last}");
     assert!(last.len() < got[6].len() + 200, "round 12's message is no longer than round 7's");
@@ -107,7 +116,7 @@ fn two_rounds_without_progress_stop_the_run_and_continue_goes_on(cx: &mut TestAp
     assert_eq!(script.got().len(), 5);
     assert!(job(&panel, cx).is_none(), "done");
     assert!(!shows("agent-job-continue", cx));
-    let titles = titles(&panel, 2, cx);
+    let titles = all_titles(&panel, cx);
     assert_eq!(titles[20..], cards(11, 30)[..], "the rest after the ten sent twice");
 }
 
@@ -125,9 +134,9 @@ fn a_cut_off_answer_is_tried_again_with_a_smaller_batch(cx: &mut TestAppContext)
     assert!(got[2].contains("Your last answer was cut off"), "{}", got[2]);
     assert!(got[2].contains(&format!("{}10 items this round.", prompt::FOLLOW_UP_AT_MOST)), "{}", got[2]);
     assert!(got[3].contains("Do at most 10 items a round (bigger answers were cut off)."), "{}", got[3]);
-    // Not a failed round: no error, no note, all 30 made.
-    assert_eq!(texts(&panel, cx).len(), 2, "{:?}", texts(&panel, cx));
-    assert_eq!(titles(&panel, 2, cx), cards(1, 30));
+    // Not a failed round: no error, no note, all 30 made, an answer a round.
+    assert_eq!(texts(&panel, cx).len(), 4, "{:?}", texts(&panel, cx));
+    assert_eq!(all_titles(&panel, cx), cards(1, 30));
     assert!(job(&panel, cx).is_none());
 }
 
@@ -153,7 +162,7 @@ fn three_cut_off_answers_in_a_row_stop_the_run(cx: &mut TestAppContext) {
     assert!(got[4].contains("Do at most 5 items this round."), "the smaller batch stays: {}", got[4]);
     assert!(got[5].contains("Do at most 5 items a round"), "{}", got[5]);
     assert!(job(&panel, cx).is_none(), "5 a round to the end");
-    assert_eq!(titles(&panel, 2, cx), cards(1, 30));
+    assert_eq!(all_titles(&panel, cx), cards(1, 30));
 }
 
 /// The answers kept in the set because their actions didn't parse.
@@ -179,8 +188,8 @@ fn an_answer_whose_json_breaks_keeps_what_came_before_and_the_next_round_asks_fo
     assert!(got[2].contains("escape every \" as \\\""), "{}", got[2]);
     assert!(got[2].contains("What was left before your last answer: 20 more test cards"), "the count before it");
     assert!(got[2].contains("- Test Card 15 (card/test_card_15.toml): new card"), "{}", got[2]);
-    // The five, then the rest: all 30, under the first answer.
-    assert_eq!(titles(&panel, 2, cx), cards(1, 30));
+    // The five, then the rest: all 30.
+    assert_eq!(all_titles(&panel, cx), cards(1, 30));
     assert!(job(&panel, cx).is_none(), "done");
     let texts = texts(&panel, cx);
     let error = texts.iter().find(|text| text.starts_with("The agent's actions aren't valid JSON")).expect("shown");
@@ -221,7 +230,7 @@ fn an_invalid_answer_is_asked_again_and_three_in_a_row_stop_the_run(cx: &mut Tes
     let got = script.got();
     assert!(got[4].contains(prompt::FOLLOW_UP_BAD_JSON), "Continue says it too: {}", got[4]);
     assert!(job(&panel, cx).is_none(), "done");
-    assert_eq!(titles(&panel, 2, cx), cards(1, 30));
+    assert_eq!(all_titles(&panel, cx), cards(1, 30));
 }
 
 #[gpui_kit::test]
@@ -266,25 +275,21 @@ fn the_round_limit_stops_a_run_and_continue_gives_it_as_many_again(cx: &mut Test
 }
 
 #[gpui_kit::test]
-fn applying_each_round_as_it_comes_leaves_nothing_pending(cx: &mut TestAppContext) {
+fn each_round_is_applied_as_it_comes(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
     let steps = [Step::Cards(10), Step::Pause, Step::Cards(10), Step::Cards(10)];
     let script = Arc::new(ScriptStub::new(30, steps));
     let (panel, cx) = job_panel(&script, dir.path(), 40, cx);
     send(&panel, "Make 30 cards", cx);
     cx.run_until_parked();
-    assert_eq!(statuses(&panel, cx), [vec![ReviewStatus::Pending; 10]], "round 2 waits; round 1's for review");
-    assert!(!job(&panel, cx).unwrap().apply, "the setting's default: review");
-
-    // On: what the run has waiting is accepted, and each round from now.
+    assert_eq!(statuses(&panel, cx), [vec![ReviewStatus::Accepted; 10]], "round 2 waits; round 1's written");
+    // No switch to turn it off.
     cx.update(|window, cx| window.render_frame(cx));
-    cx.update(|window, cx| window.click("agent-job-apply", cx));
-    cx.run_until_parked();
-    assert_eq!(statuses(&panel, cx), [vec![ReviewStatus::Accepted; 10]]);
+    assert!(!shows("agent-job-apply", cx));
     script.go_on();
     cx.run_until_parked();
     assert_eq!(script.got().len(), 3);
-    // Each round an answer of its own, accepted, with its own Undo.
+    // Each round an answer of its own, written, with its own Undo.
     assert_eq!(statuses(&panel, cx), vec![vec![ReviewStatus::Accepted; 10]; 3]);
     assert_eq!(titles(&panel, 3, cx), cards(11, 20));
     assert_eq!(titles(&panel, 4, cx), cards(21, 30));
@@ -305,7 +310,7 @@ fn a_run_interrupted_by_quitting_goes_on_after_a_reload(cx: &mut TestAppContext)
     // While round 2 runs, the chat's file has the job, not stopped: had
     // the app crashed, it would read as interrupted.
     let saved = threads::load(&root, &id).unwrap().job.unwrap();
-    assert_eq!((saved.round, saved.stopped, saved.anchor), (1, None, Some(1)));
+    assert_eq!((saved.round, saved.stopped), (1, None));
 
     // Quitting (or switching sets) stops every answer; then the set is
     // opened again and its chat read from its file.
@@ -325,9 +330,9 @@ fn a_run_interrupted_by_quitting_goes_on_after_a_reload(cx: &mut TestAppContext)
     let got = script.got();
     assert_eq!(got.len(), 4, "round 2 again, and round 3");
     assert!(got[2].contains("Done for it so far (10: 10 new cards):"), "{}", got[2]);
-    assert!(got[2].contains("- Test Card 10 (card/test_card_10.toml): new card, waiting for review"), "{}", got[2]);
+    assert!(got[2].contains("- Test Card 10 (card/test_card_10.toml): new card, applied"), "{}", got[2]);
     assert!(got[2].contains("What is left, as your last answer said: 20 more test cards: Test Card 11"));
-    assert_eq!(titles(&panel, 2, cx), cards(1, 30), "into the same list");
+    assert_eq!(all_titles(&panel, cx), cards(1, 30));
     assert!(job(&panel, cx).is_none());
 }
 
@@ -365,7 +370,7 @@ fn a_failed_round_is_tried_again_once_then_stops_with_continue(cx: &mut TestAppC
     cx.run_until_parked();
     assert_eq!(script.got().len(), 6);
     assert!(job(&panel, cx).is_none());
-    assert_eq!(titles(&panel, 2, cx), cards(1, 30));
+    assert_eq!(all_titles(&panel, cx), cards(1, 30));
 }
 
 #[gpui_kit::test]

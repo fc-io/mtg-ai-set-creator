@@ -96,7 +96,6 @@ pub enum Key {
     CodexModel,
     ClaudeModel,
     ReasoningEffort,
-    AgentChanges,
     AgentMaxRounds,
     ArtBackend,
     ArtParallel,
@@ -129,8 +128,6 @@ const AGENTS: &[Choice] = &[
     choice("stub", "Stub (offline, canned answers)"),
 ];
 
-const CHANGES: &[Choice] = &[choice("review", "Review first"), choice("apply", "Apply directly")];
-
 const ARTISTS: &[Choice] = &[
     choice("auto", "Automatic (OpenAI, fal.ai, Codex, mflux, placeholder)"),
     choice("codex", "Codex (ChatGPT sign-in)"),
@@ -148,14 +145,13 @@ const CARD_NAMES: &[Choice] = &[choice("set", "The set's language"), choice("eng
 const QUALITIES: &[Choice] = &[choice("low", "Low"), choice("medium", "Medium"), choice("high", "High")];
 
 impl Key {
-    pub const ALL: [Key; 30] = [
+    pub const ALL: [Key; 29] = [
         Key::Zoom,
         Key::CardNames,
         Key::AgentBackend,
         Key::CodexModel,
         Key::ClaudeModel,
         Key::ReasoningEffort,
-        Key::AgentChanges,
         Key::AgentMaxRounds,
         Key::ArtBackend,
         Key::ArtParallel,
@@ -185,7 +181,7 @@ impl Key {
         use Key::*;
         match self {
             Zoom | CardNames => Section::Appearance,
-            AgentBackend | CodexModel | ClaudeModel | ReasoningEffort | AgentChanges | AgentMaxRounds => Section::Agent,
+            AgentBackend | CodexModel | ClaudeModel | ReasoningEffort | AgentMaxRounds => Section::Agent,
             ArtBackend | ArtParallel | OpenAiImageModel | ArtQuality | FalModel | CodexArtModel | MfluxModel
             | MfluxSteps => Section::Art,
             RenderLog | LayoutOverlay => Section::Rendering,
@@ -207,7 +203,6 @@ impl Key {
             CodexModel => "codex_model",
             ClaudeModel => "claude_model",
             ReasoningEffort => "reasoning_effort",
-            AgentChanges => "changes",
             AgentMaxRounds => "max_rounds",
             ArtParallel => "parallel",
             OpenAiImageModel => "openai_model",
@@ -248,7 +243,6 @@ impl Key {
             CodexModel => "MTG_CODEX_MODEL",
             ClaudeModel => "MTG_CLAUDE_MODEL",
             ReasoningEffort => "MTG_REASONING_EFFORT",
-            AgentChanges => "MTG_AGENT_CHANGES",
             AgentMaxRounds => "MTG_AGENT_MAX_ROUNDS",
             ArtBackend => "MTG_ART",
             ArtParallel => "MTG_ART_PARALLEL",
@@ -285,7 +279,6 @@ impl Key {
             AgentBackend | ArtBackend => "auto",
             CodexModel | CodexArtModel | ReasoningEffort => "",
             ClaudeModel => "sonnet",
-            AgentChanges => "review",
             AgentMaxRounds => crate::agent::job::DEFAULT_MAX_ROUNDS,
             ArtParallel => "2",
             OpenAiImageModel => "gpt-image-1",
@@ -314,7 +307,6 @@ impl Key {
         use Key::*;
         match self {
             AgentBackend => Kind::Choice(AGENTS),
-            AgentChanges => Kind::Choice(CHANGES),
             ArtBackend => Kind::Choice(ARTISTS),
             ArtQuality => Kind::Choice(QUALITIES),
             UpdateChannel => Kind::Choice(UPDATE_CHANNELS),
@@ -345,7 +337,6 @@ impl Key {
             CodexModel => "Codex model",
             ClaudeModel => "Claude model",
             ReasoningEffort => "Reasoning effort",
-            AgentChanges => "Agent changes",
             AgentMaxRounds => "Rounds per run",
             ArtBackend => "Backend",
             ArtParallel => "Images at once",
@@ -394,7 +385,6 @@ impl Key {
                 "How long the agent thinks: lower answers sooner. Default: Codex's model_reasoning_effort \
                  (else xhigh), Claude's own."
             }
-            AgentChanges => "Review first: the agent's changes wait in a list to accept or reject per card.",
             AgentMaxRounds => {
                 "A request too big for one answer goes on in rounds by itself until done; after this many it \
                  stops, and Continue goes on."

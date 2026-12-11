@@ -7,7 +7,7 @@ use gpui_kit::*;
 
 use super::{AgentPanel, Message, run};
 use crate::agent::Role;
-use crate::agent::review::{ReviewKind, ReviewStatus};
+use crate::agent::review::{ReviewItem, ReviewKind, ReviewStatus};
 use crate::set_progress::AgentOutcome;
 
 /// The followed request: its chat (once sent), the answer's length so
@@ -19,20 +19,23 @@ pub(super) struct Tracked {
     outcome: Option<AgentOutcome>,
 }
 
-/// What an answer's messages did: errors, else the new cards waiting for
-/// review and those created.
+/// What an answer's messages did: errors, else the new cards it made
+/// (those still being written count: they will be in a moment).
 pub(super) fn outcome(messages: &[Message]) -> AgentOutcome {
     if let Some(error) = messages.iter().find(|message| message.role == Role::Error) {
         return AgentOutcome::Error(error.text.to_string());
     }
-    let review = messages
+    let created = messages
         .iter()
-        .flat_map(|message| &message.review)
-        .filter(|item| item.kind == ReviewKind::Create && item.status == ReviewStatus::Pending)
-        .count();
-    let created =
-        messages.iter().flat_map(|message| &message.applied).filter(|applied| applied.verb == "Created").count();
-    AgentOutcome::Cards { review, created }
+        .map(|message| match message.review.is_empty() {
+            true => message.applied.iter().filter(|applied| applied.verb == "Created").count(),
+            false => {
+                let new = |item: &&ReviewItem| item.kind == ReviewKind::Create && item.status != ReviewStatus::Rejected;
+                message.review.iter().filter(new).count()
+            }
+        })
+        .sum();
+    AgentOutcome::Cards { created }
 }
 
 impl AgentPanel {
@@ -70,7 +73,7 @@ impl AgentPanel {
         }
     }
 
-    /// Shows the followed request's chat, with its review list.
+    /// Shows the followed request's chat, with its changes.
     pub fn show_tracked(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(id) = self.tracked.as_ref().and_then(|tracked| tracked.id.clone()) {
             self.open_chat(&id, cx);

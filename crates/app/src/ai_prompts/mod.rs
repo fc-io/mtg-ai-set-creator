@@ -253,12 +253,12 @@ pub fn all() -> Vec<PromptDoc> {
                         remaining: Some(9),
                         more: "<the answer's “more”>",
                         done: "Done for it so far (<count>: <counts per kind>; the last 50, after <n> more):\n- <card \
-                               name> (<card file>): new card, waiting for review",
+                               name> (<card file>): new card, applied",
                         ..Default::default()
                     },
                 )
             },
-            dynamic: "What the last answer said is left (its “remaining” count and what); what the run did so far: counts per kind (new cards, cards changed, art, lore pages, print changes) and the last 50 files with what each is and whether it waits for review, was accepted or rejected; after a cut-off answer, the most items to do; after an answer whose actions weren't valid JSON, the parser's error, the text around the break and how many actions before it were read; the user's message that started the request, in full (the thread cuts long messages); then the request context, with the files the request referenced with @.",
+            dynamic: "What the last answer said is left (its “remaining” count and what); what the run did so far: counts per kind (new cards, cards changed, art, lore pages, print changes) and the last 50 files with what each is and whether it was applied or undone; after a cut-off answer, the most items to do; after an answer whose actions weren't valid JSON, the parser's error, the text around the break and how many actions before it were read; the user's message that started the request, in full (the thread cuts long messages); then the request context, with the files the request referenced with @.",
             current: None,
             example: |sample| {
                 let mut job = crate::agent::job::Job::default();
@@ -274,7 +274,7 @@ pub fn all() -> Vec<PromptDoc> {
                     })
                     .collect();
                 job.record(crate::agent::job::done_items(&made, &sample.context.root, ""));
-                let done = job.done_note(|_| Some("waiting for review"));
+                let done = job.done_note(|_| Some("applied"));
                 let follow = prompt::FollowUp {
                     remaining: Some(9),
                     more: "9 more cards from the notes: …",
@@ -382,8 +382,8 @@ pub fn all() -> Vec<PromptDoc> {
         PromptDoc {
             id: "review-flagged",
             title: "Review flagged cards",
-            purpose: "Agent ▸ Review Flagged Cards, and the overview's “Review flagged”: look at every card flagged for review and propose fixes, which wait in the review list.",
-            backend: "The agent backend, as a message with the request context; its changes always go to the review list.",
+            purpose: "Agent ▸ Review Flagged Cards, and the overview's “Review flagged”: look at every card flagged for review and make fixes, applied at once (Undo in the chat).",
+            backend: "The agent backend, as a message with the request context; its changes are applied as any answer's are.",
             fixed: || prompt::REVIEW_FLAGGED.to_string(),
             dynamic: "Each flagged card's file and name with the last comments of its review thread; the request context (the card list marks them FLAGGED).",
             current: None,
@@ -407,8 +407,8 @@ pub fn all() -> Vec<PromptDoc> {
         PromptDoc {
             id: "fix-lints",
             title: "Fix all lints of a kind",
-            purpose: "Issues' “✦ Fix all of this kind”: asks the agent to fix one lint on every card that has it; the changes wait in the review list.",
-            backend: "The agent backend, as a message with the request context; its changes always go to the review list.",
+            purpose: "Issues' “✦ Fix all of this kind”: asks the agent to fix one lint on every card that has it; its changes are applied at once.",
+            backend: "The agent backend, as a message with the request context; its changes are applied as any answer's are.",
             fixed: || prompt::FIX_LINTS.to_string(),
             dynamic: "The lint's id, and each card with it: its file, name and the lint's message; the request context.",
             current: None,

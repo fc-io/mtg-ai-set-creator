@@ -1,11 +1,10 @@
-//! The review list: an answer's changes to cards held back for the user to
-//! accept or reject per card, instead of written at once (Settings ▸
-//! Agent ▸ Agent changes). [`split`] groups an answer's actions by card
-//! (an update and an art request on the same card are one item, and so are
-//! a new card and its art) and works out each item's field diff; accepting
-//! an item hands its actions to the workspace, which writes them as an
-//! answer's actions always are.
-//! "Open" actions aren't held back.
+//! An answer's list of changes, which the agent panel shows under it and
+//! writes at once, a batch at a time. [`split`] groups an answer's actions
+//! by card (an update and an art request on the same card are one item,
+//! and so are a new card and its art) and works out each item's field
+//! diff; [`decide`] marks a batch's items written and hands their actions
+//! to the workspace, which writes them as an answer's actions always are.
+//! "Open" actions are carried out at once, outside the list.
 //!
 //! Items are stored with the chat ([`super::threads`]), paths relative to
 //! the set.
@@ -157,17 +156,6 @@ impl ReviewItem {
             _ => None,
         })
     }
-
-    /// The print files the item writes, relative to the set.
-    pub fn print_files(&self) -> Vec<&str> {
-        self.actions
-            .iter()
-            .flat_map(|action| match action {
-                ReviewAction::Print { writes, .. } => writes.iter().map(|w| w.file.as_str()).collect(),
-                _ => Vec::new(),
-            })
-            .collect()
-    }
 }
 
 /// Stored actions as actions for the workspace, paths under `root`: art
@@ -246,34 +234,6 @@ pub fn store(actions: &[AgentAction], root: &Path) -> Vec<ReviewAction> {
             AgentAction::Rename { from, to } => ReviewAction::Rename { from: relative(from), to: relative(to) },
         };
         out.push(stored);
-    }
-    out
-}
-
-/// The pending items deciding item `ix` decides too: a print action builds
-/// on the earlier ones that wrote a file it writes (sizing the boosters
-/// made just before, generating them after), so accepting it accepts
-/// those, and rejecting it rejects the later ones that build on it.
-pub fn chain(items: &[ReviewItem], ix: usize, accept: bool) -> Vec<usize> {
-    let mut out = vec![ix];
-    if items.get(ix).is_none_or(|item| item.kind != ReviewKind::Print) {
-        return out;
-    }
-    let mut files: std::collections::BTreeSet<&str> = items[ix].print_files().into_iter().collect();
-    let others: Vec<usize> = match accept {
-        true => (0..ix).rev().collect(),
-        false => (ix + 1..items.len()).collect(),
-    };
-    for other in others {
-        let item = &items[other];
-        if item.kind != ReviewKind::Print || !item.is_pending() {
-            continue;
-        }
-        let theirs = item.print_files();
-        if theirs.iter().any(|file| files.contains(file)) {
-            files.extend(theirs);
-            out.push(other);
-        }
     }
     out
 }
@@ -475,13 +435,6 @@ pub fn decide(
     actions
 }
 
-/// Marks the pending item `ix` rejected.
-pub fn reject(items: &mut [ReviewItem], ix: usize) {
-    if let Some(item) = items.get_mut(ix).filter(|item| item.is_pending()) {
-        item.status = ReviewStatus::Rejected;
-    }
-}
-
 /// A new card's fields, in the card format's order, faces after.
 fn card_fields(card: &card::Card) -> Vec<FieldChange> {
     let text = card.to_toml();
@@ -670,7 +623,7 @@ mod tests {
         ];
         let (_, mut items) = split(actions, root, |path| std::fs::read_to_string(path).unwrap_or_default());
         assert_eq!(items.len(), 2);
-        reject(&mut items, 1);
+        items[1].status = ReviewStatus::Rejected;
         let accepted = decide(&mut items, root, |ix| ix == 0, false);
         assert_eq!(apply(root, accepted), ["updated serra_angel.toml"]);
         assert_eq!(items[0].status, ReviewStatus::Accepted);
@@ -750,7 +703,7 @@ mod tests {
         let dir = set();
         let root = dir.path();
         let mut items = new_card_with_art(root);
-        reject(&mut items, 0);
+        items[0].status = ReviewStatus::Rejected;
         assert_eq!(apply(root, decide(&mut items, root, |_| true, true)), ["art 1 for wind_drake.toml"]);
         // Reject all (and Undo, which rejects what is pending) too.
         let mut items = new_card_with_art(root);

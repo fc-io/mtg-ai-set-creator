@@ -1,8 +1,8 @@
 //! The balance check in the panel: similar real cards from Scryfall
 //! ([`crate::agent::scryfall`]), shown under a message (name, cost, type,
 //! P/T, rarity, set, rules text, a link to Scryfall), then sent to the
-//! agent with the card for a short verdict, whose suggested changes wait
-//! in the review list whatever the setting.
+//! agent with the card for a short verdict, whose suggested changes are
+//! applied as any answer's are (and undone with its Undo).
 
 use std::path::PathBuf;
 
@@ -91,7 +91,6 @@ impl AgentPanel {
                 verdict = Some(super::run::Request {
                     message: scryfall::verdict_request(&filename, card, &found),
                     shown: Some(format!("How does {} compare with these?", card.name)),
-                    force_review: true,
                     ..Default::default()
                 });
             }

@@ -1,8 +1,8 @@
 //! Collector numbers for an answer's new cards: a new card keeps the
 //! number the model gave it while no other card has it, else it gets the
 //! next after the highest taken. Taken are the set's cards' numbers and
-//! those of new cards still waiting in a review list (any chat, any
-//! round), so two cards waiting for review never share a number. The set
+//! those of new cards in an answer's list not written yet (any chat, any
+//! round), so two cards on their way never share a number. The set
 //! renumbers itself once they are written (`workspace/numbering.rs`).
 
 use std::collections::BTreeSet;

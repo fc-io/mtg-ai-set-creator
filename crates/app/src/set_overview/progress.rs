@@ -24,7 +24,7 @@ use crate::theme;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProgressAction {
     StopFill,
-    /// Show the request's chat and its review list.
+    /// Show the request's chat and its changes.
     OpenFillChat,
     DismissFill,
     CancelArt,
@@ -54,7 +54,7 @@ impl SetOverview {
         Some(FillView {
             line: fill.line(Instant::now()),
             running: fill.is_running(),
-            cards: matches!(fill.phase, FillPhase::Ready { review, created } if review + created > 0),
+            cards: matches!(fill.phase, FillPhase::Ready { created } if created > 0),
             failed: matches!(fill.phase, FillPhase::Failed(_)),
         })
     }

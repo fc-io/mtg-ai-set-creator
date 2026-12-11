@@ -12,10 +12,8 @@ use card::stats::CardType;
 /// How the agent's tracked request ended.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AgentOutcome {
-    /// Answered: new cards waiting in the review list, and those created
-    /// straight away (with review off).
+    /// Answered: the new cards it made.
     Cards {
-        review: usize,
         created: usize,
     },
     Error(String),
@@ -30,9 +28,8 @@ pub enum FillPhase {
         started: Instant,
         streamed: usize,
     },
-    /// The answer is in: its cards in the review list, or created.
+    /// The answer is in: the cards it made.
     Ready {
-        review: usize,
         created: usize,
     },
     Failed(String),
@@ -71,7 +68,7 @@ impl FillGaps {
             return;
         }
         self.phase = match outcome {
-            AgentOutcome::Cards { review, created } => FillPhase::Ready { review, created },
+            AgentOutcome::Cards { created } => FillPhase::Ready { created },
             AgentOutcome::Error(error) => FillPhase::Failed(error),
             AgentOutcome::Stopped => FillPhase::Cancelled,
         };
@@ -98,12 +95,8 @@ impl FillGaps {
                 }
                 line
             }
-            FillPhase::Ready { review, created } => match (review, created) {
-                (0, 0) => "The agent answered without new cards".into(),
-                (0, n) => format!("{} created", self.cards(*n as i64)),
-                (n, 0) => format!("{} ready to review", self.cards(*n as i64)),
-                (n, m) => format!("{} ready to review, {m} created", self.cards(*n as i64)),
-            },
+            FillPhase::Ready { created: 0 } => "The agent answered without new cards".into(),
+            FillPhase::Ready { created } => format!("{} created", self.cards(*created as i64)),
             FillPhase::Failed(error) => format!("The agent failed: {error}"),
             FillPhase::Cancelled => "Stopped asking the agent".into(),
         }
@@ -131,14 +124,14 @@ mod tests {
             fill.line(t0 + Duration::from_secs(75)),
             "Asking the agent for 5 cards… (1:15) · 1200 characters so far"
         );
-        fill.finish(AgentOutcome::Cards { review: 5, created: 0 });
-        assert_eq!(fill.phase, FillPhase::Ready { review: 5, created: 0 });
+        fill.finish(AgentOutcome::Cards { created: 5 });
+        assert_eq!(fill.phase, FillPhase::Ready { created: 5 });
         assert!(!fill.is_running());
-        assert_eq!(fill.line(t0), "5 cards ready to review");
+        assert_eq!(fill.line(t0), "5 cards created");
         // A late outcome or stream changes nothing.
         fill.finish(AgentOutcome::Error("late".into()));
         fill.streamed(9);
-        assert_eq!(fill.phase, FillPhase::Ready { review: 5, created: 0 });
+        assert_eq!(fill.phase, FillPhase::Ready { created: 5 });
     }
 
     #[test]
@@ -146,10 +139,10 @@ mod tests {
         let t0 = Instant::now();
         let mut fill = FillGaps::start(1, Some(CardType::Creature), t0);
         assert_eq!(fill.line(t0), "Asking the agent for 1 creature card… (0:00)");
-        fill.finish(AgentOutcome::Cards { review: 0, created: 2 });
+        fill.finish(AgentOutcome::Cards { created: 2 });
         assert_eq!(fill.line(t0), "2 creature cards created");
         let mut none = FillGaps::start(3, None, t0);
-        none.finish(AgentOutcome::Cards { review: 0, created: 0 });
+        none.finish(AgentOutcome::Cards { created: 0 });
         assert_eq!(none.line(t0), "The agent answered without new cards");
     }
 

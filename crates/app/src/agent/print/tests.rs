@@ -92,9 +92,7 @@ fn stub_makes_sized_generated_boosters_with_clean_checks() {
         reply.text
     );
     assert!(
-        reply
-            .text
-            .contains("Check boosters/16-draft-boosters.toml (once the changes above are accepted): ✓ no warnings."),
+        reply.text.contains("Check boosters/16-draft-boosters.toml (with the changes above): ✓ no warnings."),
         "{}",
         reply.text
     );
@@ -154,11 +152,6 @@ fn review_items_summarise_each_action_and_chain_their_decisions() {
     // The sample's runs are sized for 24 already: draft-night isn't made stale.
     assert!(!lines(1).iter().any(|l| l.contains("uses these runs too")), "{:?}", lines(1));
     assert_eq!(items[2].title, "New print run: Proxies 2x");
-    // Accepting the sizing accepts the new file it sizes, not the proxies.
-    assert_eq!(review::chain(&items, 1, true), [1, 0]);
-    // Rejecting the new boosters rejects the sizing that builds on them.
-    assert_eq!(review::chain(&items, 0, false), [0, 1]);
-    assert_eq!(review::chain(&items, 2, false), [2]);
     let accepted = review::decide(&mut items, root, |ix| [0, 1].contains(&ix), false);
     assert_eq!(accepted.len(), 2);
     assert_eq!(items[2].status, ReviewStatus::Pending);
@@ -233,7 +226,7 @@ fn updates_regenerate_delete_and_count_hand_edits() {
     let AgentAction::PrintFiles(change) = &reply.actions[3] else { panic!() };
     assert_eq!(change.writes[0].1, None);
     assert!(
-        reply.text.contains("Check boosters/draft-night.toml (once the changes above are accepted): ✓ no warnings."),
+        reply.text.contains("Check boosters/draft-night.toml (with the changes above): ✓ no warnings."),
         "{}",
         reply.text
     );

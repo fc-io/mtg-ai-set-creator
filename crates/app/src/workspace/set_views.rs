@@ -265,7 +265,7 @@ impl Workspace {
     }
 
     /// Asks the agent to fix every card with the lint `id`; its changes
-    /// wait in the review list.
+    /// are applied as the answer's always are.
     pub(super) fn fix_lints(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.write_all(cx);
         let set_cards = self.set_cards(cx);
@@ -288,7 +288,7 @@ impl Workspace {
             n => format!("Fix {id} on {n} cards"),
         };
         self.right_open = true;
-        self.agent.update(cx, |agent, cx| agent.ask_for_review(&prompt, shown, window, cx));
+        self.agent.update(cx, |agent, cx| agent.ask_shown(&prompt, shown, window, cx));
         cx.notify();
     }
 

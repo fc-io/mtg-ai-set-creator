@@ -5,8 +5,8 @@
 //! a [`desk::Desk`] that holds the answer's earlier changes, with the
 //! code New Print Run…, New Boosters…, Size runs, Generate and the
 //! warnings strip use (`card::print_run`); the result is a
-//! [`PrintChange`], the files' new texts, which waits in the review list
-//! like a card's changes. `check` changes nothing: its warnings go in the
+//! [`PrintChange`], the files' new texts, which is an item of the answer's
+//! changes like a card's. `check` changes nothing: its warnings go in the
 //! answer's text.
 
 pub mod desk;

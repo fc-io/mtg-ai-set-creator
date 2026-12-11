@@ -277,7 +277,7 @@ fn a_review_lists_rename_and_update_can_be_accepted_in_either_order(cx: &mut Tes
            {"type": "set_fields", "filename": "gnista.toml", "fields": {"flavor_text": "Liten."}}"#,
         cx,
     );
-    review::reject(&mut list, 2);
+    list[2].status = ReviewStatus::Rejected;
     accept(&workspace, &mut list, |_| true, cx);
     assert!(read(&root, "card/glod.toml").contains("Varm.") && !root.join("card/ember.toml").exists());
     assert!(read(&root, "card/spark.toml").contains("Liten.") && !root.join("card/gnista.toml").exists());

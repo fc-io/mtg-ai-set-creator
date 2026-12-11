@@ -102,7 +102,7 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Opens the agent panel on the request's chat and its review list.
+    /// Opens the agent panel on the request's chat and its changes.
     pub(super) fn open_fill_chat(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.right_open = true;
         self.agent.update(cx, |agent, cx| agent.show_tracked(window, cx));

@@ -201,7 +201,7 @@ impl Workspace {
             n => format!("Review the {n} flagged cards"),
         };
         self.right_open = true;
-        self.agent.update(cx, |agent, cx| agent.ask_for_review(&prompt, shown, window, cx));
+        self.agent.update(cx, |agent, cx| agent.ask_shown(&prompt, shown, window, cx));
         cx.notify();
     }
 

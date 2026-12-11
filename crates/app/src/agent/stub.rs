@@ -190,7 +190,7 @@ fn test_card(context: &AgentContext, i: usize) -> Option<AgentAction> {
     create(context, &sentence).actions.into_iter().find_map(|action| match action {
         AgentAction::CreateCard { mut card, art, folder } => {
             // By its number in the request: a later round's cards follow
-            // the earlier ones', which wait for review, not on disk.
+            // the earlier ones' (the context may not show them yet).
             card.collector_number = Some(format!("{:03}", context.cards.len() + i));
             Some(AgentAction::CreateCard { card, art, folder })
         }

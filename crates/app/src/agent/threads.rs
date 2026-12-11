@@ -42,7 +42,7 @@ pub struct StoredChat {
     #[serde(default)]
     pub messages: Vec<StoredMessage>,
     /// Its big job, running or stopped, so it can go on after a restart
-    /// ([`super::job`]); its anchor counts these messages. A chat saved
+    /// ([`super::job`]). A chat saved
     /// while a round ran (the app quit) has one not stopped.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub job: Option<super::job::Job>,
@@ -91,8 +91,8 @@ pub struct StoredMessage {
     /// The files the user's message referenced with `@`, relative to the set.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub references: Vec<String>,
-    /// A small note under the message ("Starts now; 3 changes … waiting
-    /// for review").
+    /// A small note under the message (older chats: "Starts now; 3
+    /// changes … waiting for review").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
 }
@@ -264,8 +264,8 @@ pub fn capped_history(history: &[(Role, String)]) -> Vec<(Role, String)> {
 const CHANGES_HEADING: &str = "\n(Changes in this answer:";
 
 /// What an answer changed, for the thread: a line per field with its
-/// value before and after, from the `review` list's items (with what was
-/// decided), else from the `applied` chips (each card file with its
+/// value before and after, from the `review` list's items (with whether
+/// each was written), else from the `applied` chips (each card file with its
 /// changes, values shortened); empty when it changed nothing. An `undone`
 /// answer says so.
 pub fn changes_note(review: &[super::review::ReviewItem], applied: &[(String, &[String])], undone: bool) -> String {
@@ -275,8 +275,8 @@ pub fn changes_note(review: &[super::review::ReviewItem], applied: &[(String, &[
         review.iter().filter(|item| matches!(item.kind, ReviewKind::Create | ReviewKind::Update | ReviewKind::Rename))
     {
         let status = match item.status {
-            ReviewStatus::Pending => "waiting for review",
-            ReviewStatus::Accepted => "accepted",
+            ReviewStatus::Pending => "not written",
+            ReviewStatus::Accepted => "applied",
             ReviewStatus::Rejected => "rejected",
         };
         if let Some((from, to)) = item.rename() {
@@ -420,12 +420,11 @@ mod tests {
         let mut job = super::super::job::Job::new("Translate every card to Swedish".into(), Vec::new(), String::new());
         job.round = 7;
         job.remaining = Some(312);
-        job.anchor = Some(1);
         stored.job = Some(job);
         save(root, &stored).unwrap();
         let loaded = load(root, "5").unwrap();
         let job = loaded.job.expect("the job");
-        assert_eq!((job.round, job.remaining, job.anchor, job.stopped), (7, Some(312), Some(1), None));
+        assert_eq!((job.round, job.remaining, job.stopped), (7, Some(312), None));
         assert_eq!(job.started, None, "its clock starts again");
     }
 
@@ -482,7 +481,7 @@ mod tests {
         assert_eq!(
             note,
             "\n(Changes in this answer:\n- kilnwick_fanatic.toml flavor_text: \"The kiln remembers every name.\" → \
-             \"Burn bright,\\nburn brief.\" (accepted))"
+             \"Burn bright,\\nburn brief.\" (applied))"
         );
         let chips = ["power: 2 → 3".to_string()];
         assert_eq!(

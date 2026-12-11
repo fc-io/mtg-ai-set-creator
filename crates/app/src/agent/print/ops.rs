@@ -286,7 +286,7 @@ pub fn check(desk: &Desk, fields: &Map<String, Value>) -> anyhow::Result<Outcome
     let changed = desk.text(folder, &stem) != desk.disk_text(folder, &stem) || desk_changed_runs(desk, &text);
     let warnings = desk.warnings(&text).map_err(anyhow::Error::msg)?;
     let file = format!("{}/{stem}.toml", folder.name());
-    let when = if changed { " (once the changes above are accepted)" } else { "" };
+    let when = if changed { " (with the changes above)" } else { "" };
     if warnings.is_empty() {
         return Ok(Outcome::Note(format!("Check {file}{when}: ✓ no warnings.")));
     }

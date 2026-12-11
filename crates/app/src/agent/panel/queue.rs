@@ -7,14 +7,12 @@
 //!
 //! A failed request doesn't hold the queue up. Stop pauses it, and a
 //! queue read back from disk (the app quit) waits too: "Resume queue"
-//! sends the next one. Changes of an earlier answer still waiting for
-//! review don't hold it up either; the message that starts says so.
+//! sends the next one.
 
 use gpui_kit::component::input::InlineToken;
 use gpui_kit::*;
 
 use super::{AgentPanel, Chat, run};
-use crate::agent::review::ReviewStatus;
 use crate::agent::threads::QueuedPrompt;
 use crate::theme;
 
@@ -43,8 +41,7 @@ impl AgentPanel {
             let next = chat.queue.remove(0);
             // A message of the user's own ends a stopped run's Continue.
             chat.job = None;
-            let note = waiting_note(chat);
-            let request = run::Request { references: next.references, note, ..run::Request::new(&next.text) };
+            let request = run::Request { references: next.references, ..run::Request::new(&next.text) };
             this.start(Some(id), request, window, cx);
         });
     }
@@ -180,21 +177,6 @@ fn row_text(text: &str) -> String {
     let more = line.chars().count() > ROW_CHARS || text.trim().lines().nth(1).is_some();
     let shown: String = line.chars().take(ROW_CHARS).collect();
     if more { format!("{}…", shown.trim_end()) } else { shown }
-}
-
-/// The note on a queued message that starts while `chat`'s earlier
-/// answers still have changes waiting for review.
-fn waiting_note(chat: &Chat) -> Option<String> {
-    let pending =
-        |message: &super::Message| message.review.iter().filter(|item| item.status == ReviewStatus::Pending).count();
-    let counts: Vec<usize> = chat.messages.iter().map(pending).filter(|&n| n > 0).collect();
-    let total: usize = counts.iter().sum();
-    let from = if counts.len() == 1 { "the last answer" } else { "earlier answers" };
-    match total {
-        0 => None,
-        1 => Some(format!("Starts now; 1 change from {from} is still waiting for review")),
-        n => Some(format!("Starts now; {n} changes from {from} are still waiting for review")),
-    }
 }
 
 #[cfg(test)]

@@ -74,7 +74,7 @@ mod sync_copy;
 mod sync_notice;
 mod sync_run;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 mod timeline;
 mod tree_filter;
 mod tree_moves;

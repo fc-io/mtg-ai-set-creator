@@ -181,7 +181,7 @@ impl IssuesView {
                     })
                     .when(fixable && quick == 0, |el| {
                         let tip: SharedString = format!(
-                            "Ask the agent to fix the {cards} card{} with this lint; its changes wait in the review list",
+                            "Ask the agent to fix the {cards} card{} with this lint; its changes apply at once (Undo in the chat)",
                             if cards == 1 { "" } else { "s" }
                         )
                         .into();

@@ -295,41 +295,44 @@ pub(super) fn review_item(title: &str) -> ReviewItem {
 }
 
 #[gpui_kit::test]
-fn bulk_review_buttons_head_and_end_a_list_of_several(cx: &mut TestAppContext) {
+fn an_answers_changes_have_no_buttons_and_open_their_diff_on_click(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
     let gate = Arc::new(Gate::default());
     let (panel, cx) = panel(&gate, dir.path(), cx);
     let ix = panel.update(cx, |panel, cx| {
         let mut message = super::Message::new(Role::Agent, "Two changes");
         message.review = vec![review_item("a"), review_item("b")];
+        for item in &mut message.review {
+            item.status = ReviewStatus::Accepted;
+        }
+        message.review[1].changes.push(FieldChange {
+            field: crate::agent::review::WARNING.into(),
+            before: None,
+            after: Some("Art prompt isn't in English".into()),
+        });
         panel.chat.messages.push(message);
         cx.notify();
         panel.chat.messages.len() - 1
     });
     cx.update(|window, cx| window.render_frame(cx));
-    let top = cx.update(|window, _| window.find(("review-accept-all", ix)));
-    let bottom = cx.update(|window, _| window.find(("review-accept-all-bottom", ix)));
-    assert!(top.bounds().origin.y < bottom.bounds().origin.y);
-    for id in ["review-reject-all", "review-reject-all-bottom"] {
-        cx.update(|window, _| window.find((id, ix)));
+    for id in ["review-accept-all", "review-reject-all", "review-accept", "review-reject"] {
+        assert!(cx.update(|window, _| window.try_find((id, ix)).is_none()), "{id}");
+        assert!(cx.update(|window, _| window.try_find((id, ix * 10_000)).is_none()), "{id}");
     }
-
-    // Reject all at the bottom decides both; the buttons go.
-    cx.update(|window, cx| window.click(("review-reject-all-bottom", ix), cx));
+    // Closed: no diff, but the warning shows.
+    let lines = |cx: &mut VisualTestContext| {
+        (0..3)
+            .filter(|line| {
+                cx.update(|window, _| window.try_find(("review-line", ix * 10_000_000 + 1000 + line)).is_some())
+            })
+            .count()
+    };
+    cx.update(|window, _| window.find(("review-title", ix * 10_000)));
+    assert!(cx.update(|window, _| window.try_find(("review-line", ix * 10_000_000)).is_none()));
+    assert_eq!(lines(cx), 1, "the warning");
+    cx.update(|window, cx| window.click(("review-title", ix * 10_000 + 1), cx));
     cx.update(|window, cx| window.render_frame(cx));
-    panel.read_with(cx, |panel, _| {
-        assert!(panel.chat.messages[ix].review.iter().all(|item| item.status == ReviewStatus::Rejected));
-    });
-    assert!(cx.update(|window, _| window.try_find(("review-accept-all-bottom", ix))).is_none());
-
-    // With one pending, neither shows.
-    panel.update(cx, |panel, cx| {
-        panel.chat.messages[ix].review = vec![review_item("c")];
-        cx.notify();
-    });
-    cx.update(|window, cx| window.render_frame(cx));
-    assert!(cx.update(|window, _| window.try_find(("review-accept-all", ix))).is_none());
-    assert!(cx.update(|window, _| window.try_find(("review-accept-all-bottom", ix))).is_none());
+    assert_eq!(lines(cx), 2, "the diff and the warning");
 }
 
 #[test]
@@ -362,7 +365,7 @@ fn a_message_copies_as_text_with_its_symbols_cards_diffs_and_chips() {
         super::text::message_text(&message, Some(root)),
         "Make it cost **{2}{W}**:\n- flying\n\n\
          - Wind Drake {2}{U} — Creature — Drake · 2/2 · common · Dominaria\n  Flying\n\n\
-         Update: Serra Angel (card/Serra Angel.toml) (accepted)\n  power: 2 → 3\n  mana_cost: {3}{W}{W} → {2}{W}\n\n\
+         Update: Serra Angel (card/Serra Angel.toml)\n  power: 2 → 3\n  mana_cost: {3}{W}{W} → {2}{W}\n\n\
          Updated card/serra_angel.toml\n  mana_cost: {3}{W}{W} → {2}{W}"
     );
 }
@@ -470,20 +473,24 @@ fn an_answer_with_something_left_gets_rounds_until_nothing_is(cx: &mut TestAppCo
     cx.run_until_parked();
     let got = script.got.lock().unwrap().clone();
     assert_eq!(got.len(), 3, "the request and two rounds");
-    // One answer, all rounds in it: one review list of 30.
-    assert_eq!(texts(&panel, cx), [request.clone(), "The first twelve.\n\nTwelve more.\n\nThe last six.".into()]);
-    assert_eq!(titles(&panel, 2, cx), (1..=30).map(|i| format!("Card {i}")).collect::<Vec<_>>());
+    // An answer a round, each with its changes, written.
+    assert_eq!(
+        texts(&panel, cx),
+        [request.clone(), "The first twelve.".into(), "Twelve more.".into(), "The last six.".into()]
+    );
+    let all: Vec<String> = (2..=4).flat_map(|ix| titles(&panel, ix, cx)).collect();
+    assert_eq!(all, (1..=30).map(|i| format!("Card {i}")).collect::<Vec<_>>());
     // Each round sends the whole request, what is left and what was done.
     let round = &got[2];
     assert!(round.starts_with(crate::agent::prompt::FOLLOW_UP_REQUEST), "{round}");
     assert!(round.contains("What is left, as your last answer said: 6 more cards from the notes: Card 25 on\n"));
     assert!(round.contains("Done for it so far (24: 24 new cards):"), "{round}");
-    assert!(round.contains("- Card 24 (card/card_24.toml): new card, waiting for review"), "{round}");
+    assert!(round.contains("- Card 24 (card/card_24.toml): new card, applied"), "{round}");
     assert!(round.ends_with(&format!("The user's request, in full:\n{}\n", request.trim())), "{round}");
     // The rounds' messages aren't in the chat, nor on disk.
     let stored = threads::load(root, &id).unwrap();
-    assert_eq!(stored.messages.len(), 2);
-    assert_eq!(stored.messages[1].review.len(), 30);
+    assert_eq!(stored.messages.len(), 4);
+    assert_eq!(stored.messages.iter().map(|message| message.review.len()).collect::<Vec<_>>(), [0, 12, 12, 6]);
 }
 
 /// Answers the first message at once with `first`, and holds the rest
@@ -535,15 +542,14 @@ fn a_round_shows_its_status_and_stop_ends_the_rounds(cx: &mut TestAppContext) {
         let status = panel.pending_status(run, run.round.as_deref().unwrap());
         assert!(status.starts_with("Round 2 · 12 done · about 18 left · 0:0"), "{status}");
     });
-    // While it runs: the switch, not Continue.
+    // While it runs: no Continue.
     cx.update(|window, cx| window.render_frame(cx));
-    assert!(cx.update(|window, _| window.try_find("agent-job-apply").is_some()));
     assert!(cx.update(|window, _| window.try_find("agent-job-continue").is_none()));
     panel.update(cx, |panel, cx| panel.stop(cx));
     cx.run_until_parked();
     assert_eq!(held.got.lock().unwrap().len(), 2, "no round after Stop");
     assert_eq!(texts(&panel, cx), ["Add 30 cards", "Twelve.", "Stopped."]);
-    assert_eq!(titles(&panel, 2, cx).len(), 12, "round 1's cards stay for review");
+    assert_eq!(titles(&panel, 2, cx).len(), 12, "round 1's cards stay, written");
     // The run waits for Continue.
     panel.read_with(cx, |panel, _| {
         assert_eq!(panel.chat.job.as_ref().and_then(|job| job.stopped), Some(crate::agent::job::Stop::Stopped));
@@ -553,7 +559,7 @@ fn a_round_shows_its_status_and_stop_ends_the_rounds(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn accept_all_writes_a_long_list_a_batch_at_a_time(cx: &mut TestAppContext) {
+fn a_long_answer_is_written_by_itself_a_batch_at_a_time(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     std::fs::create_dir_all(root.join("card")).unwrap();
@@ -565,18 +571,10 @@ fn accept_all_writes_a_long_list_a_batch_at_a_time(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(titles(&panel, 2, cx).len(), 30);
     assert_eq!(texts(&panel, cx), ["Add 30 cards", "Thirty."], "no note about a cap");
-
-    panel.update_in(cx, |panel, window, cx| panel.accept(2, None, window, cx));
-    let status = |panel: &Entity<AgentPanel>, cx: &mut VisualTestContext| {
-        panel.read_with(cx, |panel, _| {
-            let accepted = panel.chat.messages[2].review.iter().filter(|item| !item.is_pending()).count();
-            (accepted, panel.applying_label(2))
-        })
-    };
-    // The first batch at once; the list says how far it is.
-    assert_eq!(status(&panel, cx), (12, Some("Applying 12 of 30…".into())));
-    cx.run_until_parked();
-    assert_eq!(status(&panel, cx), (30, None));
+    let written = panel.read_with(cx, |panel, _| {
+        (panel.chat.messages[2].review.iter().filter(|item| !item.is_pending()).count(), panel.applying_label(2))
+    });
+    assert_eq!(written, (30, None), "no Accept needed");
 }
 
 #[gpui_kit::test]
@@ -731,7 +729,7 @@ fn at_opens_a_picker_that_inserts_a_file_sent_with_the_message(cx: &mut TestAppC
 }
 
 /// A reply making cards `names`, each numbered `number` as a model might.
-fn numbered_reply(names: &[&str], number: &str, remaining: Option<u32>) -> AgentReply {
+pub(super) fn numbered_reply(names: &[&str], number: &str, remaining: Option<u32>) -> AgentReply {
     let actions = names
         .iter()
         .map(|name| {
@@ -749,8 +747,8 @@ fn numbered_reply(names: &[&str], number: &str, remaining: Option<u32>) -> Agent
     }
 }
 
-/// The collector number and folder of each new card waiting in `chat`'s messages.
-fn waiting_numbers(panel: &Entity<AgentPanel>, cx: &mut VisualTestContext) -> Vec<(String, String)> {
+/// The collector number and folder of each new card in the chats' answers.
+pub(super) fn waiting_numbers(panel: &Entity<AgentPanel>, cx: &mut VisualTestContext) -> Vec<(String, String)> {
     panel.read_with(cx, |panel, _| {
         let chats = std::iter::once(&panel.chat).chain(&panel.background);
         chats
@@ -765,33 +763,6 @@ fn waiting_numbers(panel: &Entity<AgentPanel>, cx: &mut VisualTestContext) -> Ve
             })
             .collect()
     })
-}
-
-#[gpui_kit::test]
-fn cards_waiting_for_review_in_every_round_and_chat_get_their_own_numbers(cx: &mut TestAppContext) {
-    let dir = tempfile::tempdir().unwrap();
-    let root = dir.path();
-    std::fs::create_dir_all(root.join("card")).unwrap();
-    std::fs::write(root.join("card/old.toml"), "name = \"Old\"\ncollector_number = \"035\"\n").unwrap();
-    let script = Arc::new(Script::default());
-    // Every answer numbers its cards after the set's highest: 036.
-    script.replies.lock().unwrap().extend([
-        numbered_reply(&["A", "B"], "036", Some(1)),
-        numbered_reply(&["C"], "036", None),
-        numbered_reply(&["D"], "036", None),
-    ]);
-    let (panel, cx) = panel_with(script.clone(), root, cx);
-    send(&panel, "Add three cards", cx);
-    cx.run_until_parked();
-    let numbers = |cx: &mut VisualTestContext| -> Vec<String> {
-        waiting_numbers(&panel, cx).into_iter().map(|(number, _)| number).collect()
-    };
-    assert_eq!(numbers(cx), ["036", "037", "038"], "a later round counts the first's");
-    // Another chat counts the first chat's, saved with it.
-    panel.update(cx, |panel, cx| panel.new_chat(cx));
-    send(&panel, "One more", cx);
-    cx.run_until_parked();
-    assert_eq!(numbers(cx), ["039"]);
 }
 
 #[gpui_kit::test]

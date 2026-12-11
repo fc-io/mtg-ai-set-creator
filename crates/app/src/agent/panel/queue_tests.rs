@@ -183,7 +183,7 @@ fn the_queue_is_saved_with_the_chat_and_waits_for_resume_when_reopened(cx: &mut 
 }
 
 #[gpui_kit::test]
-fn a_queued_prompt_starting_with_reviews_waiting_says_so(cx: &mut TestAppContext) {
+fn a_queued_prompt_starts_with_no_note_about_changes_waiting(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
     let gate = Arc::new(Gate::default());
     let (panel, cx) = panel(&gate, dir.path(), cx);
@@ -191,7 +191,8 @@ fn a_queued_prompt_starting_with_reviews_waiting_says_so(cx: &mut TestAppContext
     send(&panel, "first", cx);
     cx.run_until_parked();
     type_and_send(&panel, "second", cx);
-    // The first message's answer left three changes waiting.
+    // The first message's answer has three changes (even unwritten ones
+    // say nothing: no change waits for anyone).
     panel.update(cx, |panel, _| {
         panel.chat.messages[1].review = vec![review_item("a"), review_item("b"), review_item("c")];
     });
@@ -199,5 +200,5 @@ fn a_queued_prompt_starting_with_reviews_waiting_says_so(cx: &mut TestAppContext
     cx.run_until_parked();
     assert!(gate.waits("second"));
     let note = panel.read_with(cx, |panel, _| panel.chat.messages.last().unwrap().note.clone());
-    assert_eq!(note.as_deref(), Some("Starts now; 3 changes from the last answer are still waiting for review"));
+    assert_eq!(note, None);
 }

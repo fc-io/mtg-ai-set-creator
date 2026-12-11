@@ -146,10 +146,6 @@ pub struct Job {
     /// The subfolder of `card/` its new cards go in.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub folder: String,
-    /// The chat's message whose review list the rounds' changes join
-    /// (while they wait for review); none: the next answer's becomes it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub anchor: Option<usize>,
     /// The answers so far (the first is round 1).
     #[serde(default)]
     pub round: u32,
@@ -192,12 +188,6 @@ pub struct Job {
     /// how many before it were read; the next round says so.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bad_json: Option<BadJson>,
-    /// Each round's changes are accepted (or written) as they come.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub apply: bool,
-    /// Its changes always wait for review (Review Flagged Cards).
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub force_review: bool,
     /// Why it stopped; none while it runs (or when the app quit without
     /// saying: read as interrupted).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -524,8 +514,8 @@ impl Job {
 
     /// What the run has done, for the next round's message: counts per
     /// kind, then the last [`DONE_LISTED`] files with what each is and,
-    /// from `status`, whether it waits for review, was accepted or
-    /// rejected. However big the run, this stays short.
+    /// from `status`, whether it was applied or undone. However big the
+    /// run, this stays short.
     pub fn done_note(&self, status: impl Fn(&Done) -> Option<&'static str>) -> String {
         if self.count() == 0 {
             return "Nothing was made for it yet.".into();

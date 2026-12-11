@@ -25,8 +25,7 @@ use super::answer_json::{Block, FENCE, block};
 use super::{AgentAction, AgentContext, AgentReply};
 
 /// The most card, lore page and print changes one reply may make, all
-/// together. They go to the review list (or are written) a batch at a
-/// time, so this only stops a runaway answer; what is over it isn't made.
+/// together. They are written a batch at a time, so this only stops a runaway answer; what is over it isn't made.
 pub const MAX_ACTIONS: usize = 200;
 /// How many cards one batch writes ([`batch`]).
 pub const BATCH_WRITES: usize = 12;

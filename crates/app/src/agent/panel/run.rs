@@ -6,7 +6,7 @@
 //! A request on its way holds the art gate ([`Run::hold`]): it goes with
 //! the run, so whatever ends the run (the answer, an error, Stop, closing
 //! the chat, switching sets, quitting) lets art go on; a big job's next
-//! round ([`rounds`]) takes it over from the round before.
+//! round ([`super::rounds`]) takes it over from the round before.
 
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 use futures::StreamExt as _;
 use gpui_kit::*;
 
-use super::{AgentPanel, Chat, Message, apply, balance, rounds};
+use super::{AgentPanel, Chat, Message, apply, balance};
 use crate::agent::job::{Next, Stop};
 use crate::agent::{AgentAction, AgentContext, AgentReply, AgentRequest, Role, actions};
 use crate::art::gate::Hold;
@@ -63,25 +63,20 @@ pub(super) struct Request {
     pub(super) shown: Option<String>,
     /// The message asks for a fresh value of one field ([`AgentPanel::ask_fresh`]).
     pub(super) fresh: Option<card::fresh::FreshRequest>,
-    /// The answer's changes go to the review list whatever the setting.
-    pub(super) force_review: bool,
     /// The set page follows it ([`super::tracked`]).
     pub(super) track: bool,
     /// The files referenced with `@` (relative to the set), sent with it.
     pub(super) references: Vec<String>,
-    /// It is a round of the chat's big job ([`rounds`]).
+    /// It is a round of the chat's big job ([`super::rounds`]).
     pub(super) round: bool,
     /// It waits this long before it goes (a failed round tried again).
     pub(super) delay: Option<Duration>,
-    /// A note under its message in the chat (a queued one's, [`super::queue`]).
-    pub(super) note: Option<String>,
 }
 
 /// How an answer is taken in, besides the answer.
 struct Landing {
     /// The backend that answered.
     backend: String,
-    force_review: bool,
     /// It answers a round of the chat's job.
     round: bool,
     /// The request asks for a fresh value of one field: no rounds.
@@ -220,7 +215,6 @@ impl AgentPanel {
                 user.sent = Some(message.clone());
             }
             user.references = request.references.clone();
-            user.note = request.note.clone();
             chat.messages.push(user);
         }
         let id = super::chats::save(root.as_deref(), chat);
@@ -239,13 +233,7 @@ impl AgentPanel {
             }
             backend.reply(AgentRequest { context, message, history, stream: Some(stream) }).await
         });
-        let landing = Landing {
-            backend: name,
-            force_review: request.force_review,
-            round: request.round,
-            fresh: request.fresh.is_some(),
-            folder,
-        };
+        let landing = Landing { backend: name, round: request.round, fresh: request.fresh.is_some(), folder };
         let track = request.track;
         let task = cx.spawn_in(window, {
             let id = id.clone();
@@ -388,7 +376,7 @@ impl AgentPanel {
             None => (None, None),
         };
         let root = self.root.clone();
-        let job = (landing.round, landing.folder.as_str(), landing.force_review);
+        let job = (landing.round, landing.folder.as_str());
         let mut reply = match reply {
             Ok(reply) => reply,
             // A job's round is tried again once.
@@ -422,39 +410,29 @@ impl AgentPanel {
             true => Vec::new(),
             false => crate::agent::job::done_items(&actions, root.as_deref().unwrap_or(Path::new("")), &landing.folder),
         };
-        let placing = self.placing(id, landing.round, landing.force_review);
-        let delivered = self.deliver(message, actions, reply.errors.clone(), placing.review, window, cx);
+        let delivered = self.deliver(message, actions, reply.errors.clone(), window, cx);
         let Some(chat) = self.chat_mut(id) else { return };
-        // A round's answer goes under the job's list; another's is a message of its own.
-        let at = match placing.merge_into {
-            Some(anchor) if anchor < chat.messages.len() => {
-                rounds::merge(&mut chat.messages[anchor], delivered.message);
-                Some(anchor)
-            }
-            _ => {
-                let at = chat.messages.len();
-                let message = delivered.message;
-                let shows = !message.text.is_empty() || !message.applied.is_empty() || !message.review.is_empty();
-                (shows || !delivered.later.is_empty()).then(|| {
-                    chat.messages.push(message);
-                    at
-                })
-            }
-        };
+        let at = chat.messages.len();
+        let message = delivered.message;
+        let shows = !message.text.is_empty() || !message.applied.is_empty() || !message.review.is_empty();
+        let at = (shows || !delivered.later.is_empty()).then(|| {
+            chat.messages.push(message);
+            at
+        });
         let mut extra = delivered.extra;
         if let Some(at) = at.filter(|_| !delivered.later.is_empty()) {
             let total = delivered.later.iter().map(Vec::len).sum::<usize>() + delivered.first;
             let left = apply::Left::Actions(delivered.later.into());
             self.start_applying(id, at, left, (delivered.first, total), window, cx);
         }
-        // Apply each round as it comes: accepted at once, through Accept all.
-        if let Some(at) = at.filter(|_| placing.accept_all) {
-            self.accept_all_in(id, at, window, cx);
+        // Its changes are written at once, a batch at a time.
+        if let Some(at) = at {
+            self.apply_items(id, at, window, cx);
         }
         // Something left: the next round, at once, unless the run stops.
         let next = match landing.fresh {
             true => None,
-            false => self.job_after(id, &reply, items, at, job, started),
+            false => self.job_after(id, &reply, items, job, started),
         };
         match next {
             Some(Next::Round) => {
@@ -492,22 +470,22 @@ impl AgentPanel {
         self.finished(id, window, cx);
     }
 
-    /// Puts `actions` under `message`, in its review list (`review`) or
-    /// carried out: the first batch at once, the rest for [`apply`]
-    /// ([`Delivered::later`]); `errors` and a failure to apply become
+    /// Puts `actions` under `message` as its list of changes, which
+    /// [`AgentPanel::apply_items`] writes; opening a card is carried out
+    /// here: the first batch at once, the rest for [`apply`]
+    /// ([`Delivered::later`]). `errors` and a failure to apply become
     /// messages to show after it.
     pub(super) fn deliver(
         &mut self,
         mut message: Message,
         actions: Vec<AgentAction>,
         errors: Vec<String>,
-        review: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Delivered {
         let held = actions.iter().any(|action| !matches!(action, AgentAction::Open(_)));
-        let actions = match held && review {
-            true => self.hold_for_review(&mut message, actions, cx),
+        let actions = match held {
+            true => self.list_changes(&mut message, actions, cx),
             false => actions,
         };
         let mut batches = actions::batches(actions).into_iter();

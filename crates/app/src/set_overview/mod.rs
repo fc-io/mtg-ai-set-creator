@@ -72,7 +72,7 @@ pub enum OverviewEvent {
     ShowFlagged(bool),
     /// Ask the agent to review every flagged card.
     ReviewFlagged,
-    /// Ask the agent to fix every lint of this id (into the review list).
+    /// Ask the agent to fix every lint of this id (applied at once).
     FixLints(&'static str),
     /// Apply the one-click fixes of the lint of this id: every card's, or
     /// this card's only (Issues' "Fix all (n)" and a row's "Fix").

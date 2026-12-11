@@ -19,6 +19,25 @@ pub(super) fn workspace<'a>(
     cards: &[&str],
     cx: &'a mut TestAppContext,
 ) -> (Entity<Workspace>, &'a mut VisualTestContext, tempfile::TempDir) {
+    workspace_with(cards, Arc::new(crate::agent::stub::StubBackend), cx)
+}
+
+/// [`workspace`] with `backend` answering in its agent panel, and the panel.
+pub(crate) fn workspace_and_agent<'a>(
+    cards: &[&str],
+    backend: Arc<dyn AgentBackend>,
+    cx: &'a mut TestAppContext,
+) -> (Entity<Workspace>, Entity<crate::agent::panel::AgentPanel>, &'a mut VisualTestContext, tempfile::TempDir) {
+    let (workspace, cx, dir) = workspace_with(cards, backend, cx);
+    let agent = workspace.read_with(cx, |this, _| this.agent.clone());
+    (workspace, agent, cx, dir)
+}
+
+fn workspace_with<'a>(
+    cards: &[&str],
+    backend: Arc<dyn AgentBackend>,
+    cx: &'a mut TestAppContext,
+) -> (Entity<Workspace>, &'a mut VisualTestContext, tempfile::TempDir) {
     cx.update(|cx| {
         gpui_kit::init(cx);
         crate::theme::init(cx);
@@ -33,7 +52,6 @@ pub(super) fn workspace<'a>(
     let root = dir.path().to_path_buf();
     let mut workspace = None;
     let window = cx.add_window(|window, cx| {
-        let backend: Arc<dyn AgentBackend> = Arc::new(crate::agent::stub::StubBackend);
         let view = cx.new(|cx| {
             let mut this = Workspace::new(root, backend, window, cx);
             // No file watcher: its thread would wake the test's scheduler.

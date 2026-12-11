@@ -110,8 +110,9 @@ pub(super) fn message_text(message: &Message, root: Option<&Path>) -> String {
             .map(|item| {
                 let what = item.kind.label();
                 let status = match item.status {
-                    ReviewStatus::Pending => "",
-                    ReviewStatus::Accepted => " (accepted)",
+                    ReviewStatus::Pending => " (not written)",
+                    ReviewStatus::Accepted if message.undone => " (undone)",
+                    ReviewStatus::Accepted => "",
                     ReviewStatus::Rejected => " (rejected)",
                 };
                 let file = match (item.rename(), item.file.is_empty()) {
