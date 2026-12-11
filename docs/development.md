@@ -872,7 +872,9 @@ changed (and tables one level down, `lang.sv`) from the card before the
 day's first commit and after its last, for at most 100 cards, and never
 in a partial clone. The workspace loads it in the background whenever
 it loads the History tab (after each commit, sync, restore and archive)
-and when "Show older" widens the span by 30 days.
+and when "Show 10 more days" widens the span by 10 days
+(`card::news::DAYS`); `card::news::shown` collapses a day's group of more
+than 10 cards to 5.
 
 A set shared on GitHub keeps its history in a normal `<set>/.git`
 instead (moved there when it is shared, marked `mtg.sync = true`;

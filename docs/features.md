@@ -317,7 +317,7 @@ every subcommand in [cli.md](cli.md).
   storybook and 14 after Magic's planes, from Alpha-era to Bloomburrow),
   copied into new sets and overridable per set. `set.toml`'s
   `art_style` picks the default; the sidebar's **Style ▾** sets a card's
-  or face's, **Generate in style ▾** draws one version in a style. Set ▸
+  or face's (to draw in another style, set it there first). Set ▸
   Create New Art Style… makes new styles only: a blank one with every
   field commented, or a copy of any style ("<Name> copy", "<Name> copy
   2"), opened on its TOML ([art-styles.md](art-styles.md#creating-a-new-style));
@@ -622,8 +622,12 @@ or "renamed from old_name.toml"; who (You, Agent, or `@login` in a
 shared set, each once) and the time of the day's last change. A line
 under the day counts the art files and lore pages it touched too. A
 card opens on its History view at that day's last version; an archived
-one opens the Archive. It lists the last 30 days, Show older adds 30
-more, and it follows every new commit
+one opens the Archive. A group of more than 10 cards in a day shows the
+first 5 and "Show all 23", which expands it in place ("Show fewer"
+collapses it; each day's groups stay as you left them while the tab is
+open). A day whose commits changed no card reads "Wed 9 Dec, no
+updates". It lists the last 10 days, "Show 10 more days" at the bottom
+adds 10 more, and it follows every new commit
 ([development.md](development.md#history)).
 
 ## Flags for review
