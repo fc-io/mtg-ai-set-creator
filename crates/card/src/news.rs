@@ -241,7 +241,9 @@ struct Pending {
 /// `commits` (newest first, as git lists them) as days, newest first.
 pub fn days(commits: &[NewsCommit], offset: impl Fn(i64) -> i64) -> Vec<Day> {
     let mut by_day: Vec<(i64, Vec<&NewsCommit>)> = Vec::new();
-    for commit in commits {
+    // Oldest first, so commits in the same second (times are whole
+    // seconds) keep git's order when [`one_day`] sorts them by time.
+    for commit in commits.iter().rev() {
         let day = local_day(commit.time, &offset);
         match by_day.iter_mut().find(|(d, _)| *d == day) {
             Some((_, list)) => list.push(commit),
@@ -252,7 +254,9 @@ pub fn days(commits: &[NewsCommit], offset: impl Fn(i64) -> i64) -> Vec<Day> {
     by_day.into_iter().map(|(day, mut list)| one_day(day, &mut list)).collect()
 }
 
+/// A day's news from its `commits`, given oldest first.
 fn one_day(day: i64, commits: &mut [&NewsCommit]) -> Day {
+    // Stable: a tie stays in the order given.
     commits.sort_by_key(|commit| commit.time);
     let mut cards: HashMap<String, Pending> = HashMap::new();
     let (mut art, mut lore) = (std::collections::HashSet::new(), std::collections::HashSet::new());

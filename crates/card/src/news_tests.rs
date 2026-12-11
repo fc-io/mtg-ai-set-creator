@@ -57,6 +57,32 @@ fn a_day_lists_added_changed_archived_and_restored_cards() {
 }
 
 #[test]
+fn commits_in_the_same_second_count_in_gits_order() {
+    use Change::*;
+    // Newest first, as git lists them, all at once: Alpha and Beta
+    // renumbered, then Alpha edited and Beta archived.
+    let commits = [
+        commit("3", TUE + 60, "Archive card/beta.toml", Who::You, &[(Deleted, "card/beta.toml")]),
+        commit("2", TUE + 60, "Edit card/alpha.toml", Who::You, &[(Modified, "card/alpha.toml")]),
+        commit(
+            "1",
+            TUE + 60,
+            "Renumber cards",
+            Who::You,
+            &[(Modified, "card/alpha.toml"), (Modified, "card/beta.toml")],
+        ),
+    ];
+    let days = days(&commits, utc);
+    assert_eq!(
+        summary(&days[0]),
+        [(Group::Changed, vec!["card/alpha.toml"]), (Group::Archived, vec!["card/beta.toml"])]
+    );
+    // Read before the first and after the last, for its fields.
+    let alpha = &days[0].groups[0].1[0];
+    assert_eq!((alpha.first_id.as_str(), alpha.last_id.as_str()), ("1", "2"));
+}
+
+#[test]
 fn a_card_edited_many_times_shows_once_with_its_authors_deduped() {
     let edit = |id: &str, at: i64, who: Who| {
         commit(id, TUE + at, "Edit card/a.toml", who, &[(Change::Modified, "card/a.toml")])
