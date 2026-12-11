@@ -2,16 +2,79 @@
 //! style ([`ArtStylesView::for_file`]), following the editor's text as it
 //! parses; while it doesn't, the error shows above the last style that
 //! did. Its buttons go to the workspace as [`CardCommand::ArtStyle`], and
-//! it shows the workspace's art batch as the set page does.
+//! it shows the workspace's art batch as the set page does. Under the
+//! style's parts, "Cards in this style (n)": the cards drawn in it by
+//! default ([`style_cards`]), read in the background when the tab opens,
+//! when cards change and when the set's `art_style` does.
+
+use std::path::Path;
 
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use super::lore::{LoreState, read_cards};
 use super::{CardCommand, CardTab, describe_error};
 use crate::art_styles_view::{ArtStylesEvent, ArtStylesView};
+use crate::card_list::ListedCard;
 use crate::theme;
 
+/// The cards of the set at `root` whose art is drawn in style `id` by
+/// default, with `set_style` (`set.toml`'s `art_style`) as the set's
+/// default ([`card::art_styles::cards_in_style`]): name in `names`, mana
+/// cost, and a note naming the faces when only some are drawn in it and
+/// "set default" when they get it from `set.toml`.
+pub(super) fn style_cards(root: &Path, id: &str, set_style: &str, names: &card::lang::Locale) -> Vec<ListedCard> {
+    let styles = card::art_styles::list(root);
+    let cards = read_cards(root);
+    let mut listed: Vec<ListedCard> = card::art_styles::cards_in_style(&styles, set_style, id, &cards)
+        .into_iter()
+        .map(|found| {
+            let mut notes: Vec<String> = found.faces.iter().map(|&ix| names.face_name(found.card, ix)).collect();
+            if found.by_set {
+                notes.push("set default".into());
+            }
+            ListedCard {
+                name: names.full_name(found.card),
+                path: found.path.to_path_buf(),
+                mana_cost: found.card.mana_cost.clone(),
+                note: (!notes.is_empty()).then(|| notes.join(" · ")),
+            }
+        })
+        .collect();
+    listed.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()).then_with(|| a.path.cmp(&b.path)));
+    listed
+}
+
 impl CardTab {
+    /// Reads the style's cards again, in the background (the last asked
+    /// for taking the place of one still reading).
+    pub(super) fn refresh_style_cards(&mut self, cx: &mut Context<Self>) {
+        let id = card::art_styles::id_of(&self.path);
+        let (root, set_style, names) = {
+            let project = self.project.read(cx);
+            (project.root.clone(), project.set.art_style.clone(), crate::card_names::locale(&project.set).clone())
+        };
+        let read = cx.background_spawn(async move {
+            let cards = style_cards(&root, &id, &set_style, &names);
+            (cards, set_style)
+        });
+        self.lore_task = Some(cx.spawn(async move |this, cx| {
+            let in_style = read.await;
+            this.update(cx, |this, cx| {
+                this.lore_task = None;
+                this.take_lore(LoreState { in_style: Some(in_style), ..Default::default() }, cx);
+            })
+            .ok();
+        }));
+    }
+
+    /// The style's cards as last read: name and note.
+    #[cfg(test)]
+    pub fn cards_in_style(&self) -> Vec<(String, Option<String>)> {
+        let cards = self.lore.in_style.as_ref().map(|(cards, _)| cards.as_slice()).unwrap_or_default();
+        cards.iter().map(|card| (card.name.clone(), card.note.clone())).collect()
+    }
+
     pub(super) fn parse_style(&mut self, text: &str) {
         match card::art_styles::entry_from_text(&self.path, text) {
             Ok(entry) => {
@@ -93,10 +156,17 @@ impl CardTab {
                 ))
                 .into_any_element();
         };
+        let set_style = self.project.read(cx).set.art_style.clone();
         if let Some(entry) = &self.style_entry {
-            let set_style = self.project.read(cx).set.art_style.clone();
             view.update(cx, |view, cx| view.set_entry(entry, &set_style, cx));
         }
+        // The set's default changed since the cards were read.
+        let read_for = self.lore.in_style.as_ref().map(|(_, read_for)| read_for);
+        if read_for.is_some_and(|read_for| *read_for != set_style) && self.lore_task.is_none() {
+            self.refresh_style_cards(cx);
+        }
+        let cards = self.lore.in_style.as_ref().map(|(cards, _)| cards.clone());
+        view.update(cx, |view, cx| view.set_cards(cards, cx));
         div()
             .size_full()
             .flex()

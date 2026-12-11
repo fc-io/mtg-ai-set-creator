@@ -1,4 +1,5 @@
-//! Draws an art style file's Preview: the style's parts and actions.
+//! Draws an art style file's Preview: the style's parts and actions, its
+//! reference images when it lists any, and the cards drawn in it.
 
 use crate::zoom::pt;
 use card::art_styles::{Origin, StyleEntry};
@@ -163,35 +164,39 @@ impl ArtStylesView {
             .children(Self::field("Mood", &style.mood, cx))
             .children(Self::field("Composition", &style.composition, cx))
             .children(Self::field("Avoid", &style.avoid, cx))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .child(
-                        div()
-                            .text_size(theme::TEXT_UI_SM_SIZE)
-                            .text_color(colors.text_placeholder)
-                            .child("Reference images (art styles/references/)"),
-                    )
-                    .when(references.is_empty(), |el| {
-                        el.child(
-                            div()
-                                .text_size(theme::TEXT_UI_SM_SIZE)
-                                .text_color(colors.text_muted)
-                                .child("None. Add references = [\"references/x.jpg\"] to the file."),
-                        )
-                    })
-                    .children(references)
-                    .when(!style.references.is_empty() && !self.takes_references, |el| {
-                        el.child(
+            .when(!references.is_empty(), |el| {
+                el.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .child(
                             div()
                                 .text_size(theme::TEXT_UI_SM_SIZE)
                                 .text_color(colors.text_placeholder)
-                                .child("The art backend in use draws from the prompt alone; Codex and OpenAI are shown the images."),
+                                .child("Reference images (art styles/references/)"),
                         )
-                    }),
-            )
+                        .children(references)
+                        .when(!self.takes_references, |el| {
+                            el.child(
+                                div()
+                                    .text_size(theme::TEXT_UI_SM_SIZE)
+                                    .text_color(colors.text_placeholder)
+                                    .child("The art backend in use draws from the prompt alone; Codex and OpenAI are shown the images."),
+                            )
+                        }),
+                )
+            })
+            .when_some(self.cards.clone(), |el, cards| {
+                el.child(crate::card_list::render(
+                    "style-card",
+                    "Cards in this style",
+                    &cards,
+                    "No cards use this style yet.",
+                    ArtStylesEvent::Open,
+                    cx,
+                ))
+            })
             .into_any_element()
     }
 }

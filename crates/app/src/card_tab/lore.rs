@@ -17,9 +17,10 @@ use gpui_kit::*;
 use super::sidebar::{Row, section_header};
 use super::{CardCommand, CardTab};
 use crate::agent::lore::{CARD_PROMPTS, PAGE_PROMPTS};
+use crate::card_list::ListedCard;
 use crate::theme;
 
-/// The lore a tab shows, as last read.
+/// The lore a tab shows, and an art style's cards, as last read.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct LoreState {
     /// A card's linked pages: title and file.
@@ -32,6 +33,21 @@ pub struct LoreState {
     pub references: Vec<(String, PathBuf, Reference)>,
     /// A creature-type page's cards of its types: name, file and mana cost.
     pub of_type: Vec<(String, PathBuf, Option<String>)>,
+    /// An art style's cards drawn in it by default
+    /// ([`card::art_styles::cards_in_style`]), and the set's `art_style`
+    /// they were read with.
+    pub in_style: Option<(Vec<ListedCard>, String)>,
+}
+
+/// Every card of the set at `root` that parses, with its file.
+pub(super) fn read_cards(root: &std::path::Path) -> Vec<(PathBuf, card::Card)> {
+    card::project::card_files(root)
+        .into_iter()
+        .filter_map(|path| {
+            let text = std::fs::read_to_string(&path).ok()?;
+            Some((path, card::Card::from_toml(&text).ok()?))
+        })
+        .collect()
 }
 
 /// A lore page's [`LoreState::references`] and [`LoreState::of_type`].
@@ -49,13 +65,7 @@ pub(super) fn page_cards(
     dict: &card::lang::Dictionary,
 ) -> PageCards {
     let pages = lore::pages(root);
-    let cards: Vec<(PathBuf, card::Card)> = card::project::card_files(root)
-        .into_iter()
-        .filter_map(|path| {
-            let text = std::fs::read_to_string(&path).ok()?;
-            Some((path, card::Card::from_toml(&text).ok()?))
-        })
-        .collect();
+    let cards = read_cards(root);
     let id = lore::page_id(root, &path).unwrap_or_default();
     let page = lore::Page::new(path, id, text);
     let references = lore::references(&page, &pages, dict, &cards)
@@ -89,9 +99,10 @@ impl CardTab {
     }
 
     /// Whether the tab's lore follows the set's cards, not only its own
-    /// text and the lore pages: a lore page's references do.
+    /// text and the lore pages: a lore page's references do, and an art
+    /// style's cards.
     pub fn lore_follows_cards(&self, cx: &App) -> bool {
-        !self.is_card() && self.is_lore(cx)
+        !self.is_card() && (self.is_lore(cx) || self.kind() == super::TabKind::ArtStyle)
     }
 
     /// [`Self::refresh_lore`] with the set's lore pages ([`lore::pages`])
@@ -124,6 +135,9 @@ impl CardTab {
                     .ok();
             }));
             return;
+        } else if self.kind() == super::TabKind::ArtStyle {
+            self.refresh_style_cards(cx);
+            return;
         }
         self.take_lore(state, cx);
     }
@@ -142,7 +156,7 @@ impl CardTab {
         &self.lore.by_type
     }
 
-    fn take_lore(&mut self, state: LoreState, cx: &mut Context<Self>) {
+    pub(super) fn take_lore(&mut self, state: LoreState, cx: &mut Context<Self>) {
         if state != self.lore {
             self.lore = state;
             cx.notify();
@@ -238,58 +252,27 @@ impl CardTab {
 }
 
 impl CardTab {
-    /// A creature-type page's Preview section "Cards of this type (n)":
-    /// each card's name in the set's language and its mana cost, a click
-    /// opening it.
+    /// A creature-type page's Preview section "Cards of this type (n)"
+    /// ([`crate::card_list`]).
     pub(super) fn render_cards_of_type(&self, cx: &mut Context<Self>) -> AnyElement {
-        let colors = theme::colors(cx);
-        let cards = &self.lore.of_type;
-        let rows: Vec<AnyElement> = cards
+        let cards: Vec<ListedCard> = self
+            .lore
+            .of_type
             .iter()
-            .enumerate()
-            .map(|(ix, (name, path, cost))| {
-                let path = path.clone();
-                div()
-                    .id(("type-card", ix))
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .px_2()
-                    .py(px(2.))
-                    .rounded(crate::zoom::pt(4.))
-                    .cursor_pointer()
-                    .hover(|el| el.bg(colors.ghost_element_hover))
-                    .on_click(cx.listener(move |_, _, _, cx| cx.emit(CardCommand::Open(path.clone()))))
-                    .child(div().text_color(colors.text_accent).child(name.clone()))
-                    .children(
-                        cost.as_deref()
-                            .filter(|cost| !cost.trim().is_empty())
-                            .map(|cost| crate::agent::mana_text::line(cost, px(13.))),
-                    )
-                    .into_any_element()
+            .map(|(name, path, cost)| ListedCard {
+                name: name.clone(),
+                path: path.clone(),
+                mana_cost: cost.clone(),
+                note: None,
             })
             .collect();
-        let empty = cards.is_empty().then(|| {
-            div()
-                .px_2()
-                .text_color(colors.text_placeholder)
-                .child("No card of this type yet (matched on the type line)")
-        });
-        div()
-            .id("cards-of-type")
-            .flex()
-            .flex_col()
-            .gap_1()
-            .pt_2()
-            .child(
-                div()
-                    .pb_1()
-                    .text_size(rems(1.1))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(format!("Cards of this type ({})", cards.len())),
-            )
-            .children(rows)
-            .children(empty)
-            .into_any_element()
+        crate::card_list::render(
+            "type-card",
+            "Cards of this type",
+            &cards,
+            "No card of this type yet (matched on the type line)",
+            CardCommand::Open,
+            cx,
+        )
     }
 }

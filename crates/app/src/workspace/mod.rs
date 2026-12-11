@@ -69,6 +69,8 @@ mod set_views;
 mod set_views_tests;
 mod settings;
 mod setup;
+#[cfg(test)]
+mod style_cards_tests;
 mod switcher;
 mod sync_access;
 mod sync_copy;

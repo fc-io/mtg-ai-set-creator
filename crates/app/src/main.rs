@@ -35,6 +35,7 @@ mod art_style_creator;
 mod art_styles_view;
 mod build_info;
 mod card_image;
+mod card_list;
 mod card_names;
 mod card_tab;
 mod cards_view;

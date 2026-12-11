@@ -1,6 +1,8 @@
 //! An art style file's Preview (`docs/art-styles.md`): the one style its
 //! tab gives ([`ArtStylesView::for_file`]), following the editor's text:
-//! its parts and reference images, the set's default picked here
+//! its parts, reference images if it lists any, the cards drawn in it by
+//! default (read by the tab, [`ArtStylesView::set_cards`]), the set's
+//! default picked here
 //! (`set.toml`'s `art_style`), a copy made, an edited built-in reset;
 //! "Draw all art in this style…" and "Apply to the N cards in the filter"
 //! (the style set on the cards, nothing drawn), which the workspace runs
@@ -45,6 +47,8 @@ pub struct ArtStylesView {
     selected: String,
     /// Whether the art backend shows models reference images.
     takes_references: bool,
+    /// The cards drawn in the style by default; `None` until read.
+    cards: Option<Vec<crate::card_list::ListedCard>>,
     /// The last thing done or gone wrong, under the buttons.
     message: Option<SharedString>,
     scroll: ScrollHandle,
@@ -62,6 +66,7 @@ impl ArtStylesView {
             styles: vec![entry],
             set_style,
             takes_references: true,
+            cards: None,
             message: None,
             scroll: ScrollHandle::new(),
             workspace: None,
@@ -110,6 +115,14 @@ impl ArtStylesView {
         self.styles = vec![entry.clone()];
         self.set_style = set_style.to_string();
         cx.notify();
+    }
+
+    /// Shows `cards` as the cards drawn in the style by default.
+    pub fn set_cards(&mut self, cards: Option<Vec<crate::card_list::ListedCard>>, cx: &mut Context<Self>) {
+        if self.cards != cards {
+            self.cards = cards;
+            cx.notify();
+        }
     }
 
     fn reload(&mut self) {

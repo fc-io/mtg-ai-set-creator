@@ -68,14 +68,31 @@ Unknown fields are kept. A style is edited in its own file: open it from
 the file tree (or click its name on the Create New Art Style page) for a
 tab with **Preview**, **TOML** and **History**; it saves itself like
 every file and the app follows it live. The Preview shows that style
-(its parts and references) with **Use as set default** (writes
+(its parts, and its reference images when it lists any; there is no
+button for them, they're added in the file, [below](#reference-images))
+with **Use as set default** (writes
 `art_style = "<id>"` into `set.toml`; a set whose `art_style` was text is
 told the old text, to keep it), **Duplicate**, **Reset to built-in** (an
 edited built-in only), **Draw all art in this style…**
 ([below](#draw-all-art-in-a-style)) and **Apply to the N cards in the
 filter** ([below](#applying-a-style-to-the-filters-cards)),
 following the TOML as you type; while the TOML doesn't parse, the error shows above
-the last version that did. Other TOML in the set that isn't a card, a
+the last version that did.
+
+Under the style's parts, **Cards in this style (n)** lists every card
+whose art is drawn in it by default, resolved as generating does: the
+card's (or face's) own `art_style` names it, or it has none and the
+style is the set's default (`set.toml`'s `art_style`, the built-in
+`classic-painterly` when that is empty). Those that get it from
+`set.toml` say "set default"; a double-faced card shows once, naming the
+face when only one of its faces is drawn in the style (an adventure
+shares its creature's art, so only the creature's style counts). Each
+row has the card's name in the set's language and its mana cost, and
+opens the card on click, as a creature-type page's list does; every card
+shows, and the list follows the cards and `set.toml` as they change. With
+none: "No cards use this style yet."
+
+Other TOML in the set that isn't a card, a
 print run, a booster file or a style (`set.toml`, `template/`) has only
 its TOML and History.
 
@@ -217,7 +234,9 @@ for cards without art; the button stays as it is for those.
 
 ## Reference images
 
-Put images in `art styles/references/` and list them in `references`.
+Put images in `art styles/references/` and list them in `references`
+in the style's file (`references = ["references/x.jpg"]`); the Preview
+shows them only when there are any.
 Backends that take images are shown them, with a note that they are
 style references only (match the medium, technique, palette and lighting,
 not the subject):
