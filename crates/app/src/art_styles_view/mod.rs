@@ -1,8 +1,9 @@
 //! An art style file's Preview (`docs/art-styles.md`): the one style its
 //! tab gives ([`ArtStylesView::for_file`]), following the editor's text:
 //! its parts and reference images, the set's default picked here
-//! (`set.toml`'s `art_style`), a copy made, an edited built-in reset; and
-//! "Draw all art in this style…", which the workspace runs
+//! (`set.toml`'s `art_style`), a copy made, an edited built-in reset;
+//! "Draw all art in this style…" and "Apply to the N cards in the filter"
+//! (the style set on the cards, nothing drawn), which the workspace runs
 //! ([`ArtStylesEvent`]). New styles are
 //! made on the Create New Art Style page ([`crate::art_style_creator`]).
 //!
@@ -27,6 +28,8 @@ pub enum ArtStylesEvent {
     Open(PathBuf),
     /// Asks to draw every card's art in this style, as new versions.
     DrawAll(String),
+    /// Sets this style as the `art_style` of every card the filter shows.
+    ApplyToFiltered(String),
     /// Cancel, Retry failed, Details or ✕ on the art batch's strip.
     Progress(crate::set_overview::ProgressAction),
 }
@@ -83,6 +86,18 @@ impl ArtStylesView {
     /// The workspace's art batch, running or finished and not dismissed.
     fn art_progress(&self, cx: &App) -> Option<crate::art_progress::ArtProgress> {
         self.workspace.as_ref()?.upgrade()?.read(cx).art_progress()
+    }
+
+    /// The Apply button's label: "Apply to the 37 cards in the filter",
+    /// "Apply to all 120 cards" with no filter.
+    pub fn apply_label(&self, cx: &App) -> Option<String> {
+        let (cards, filtered) = self.workspace.as_ref()?.upgrade()?.read(cx).style_apply_cards(cx);
+        let n = cards.len();
+        let plural = if n == 1 { "" } else { "s" };
+        Some(match filtered {
+            true => format!("Apply to the {n} card{plural} in the filter"),
+            false => format!("Apply to all {n} card{plural}"),
+        })
     }
 
     /// Shows `entry` (the style file's text as last parsed) and the set's

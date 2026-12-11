@@ -84,7 +84,8 @@ impl ArtStylesView {
             let on = |action, cx: &mut Context<Self>| cx.emit(ArtStylesEvent::Progress(action));
             art_progress::strip(cx).child(art_progress::art_rows(&art, title, true, on, cx))
         });
-        let (all_id, copy_id, reset_id, default_id) = (id.clone(), id.clone(), id.clone(), id);
+        let apply_label = self.apply_label(cx);
+        let (all_id, apply_id, copy_id, reset_id, default_id) = (id.clone(), id.clone(), id.clone(), id.clone(), id);
         div()
             .flex()
             .flex_col()
@@ -146,6 +147,11 @@ impl ArtStylesView {
                         false => self
                             .button("style-draw-all", "Draw all art in this style…", false, cx)
                             .on_click(cx.listener(move |_, _, _, cx| cx.emit(ArtStylesEvent::DrawAll(all_id.clone())))),
+                    })
+                    .when_some(apply_label, |el, label| {
+                        el.child(self.button("style-apply-filtered", label, false, cx).on_click(cx.listener(
+                            move |_, _, _, cx| cx.emit(ArtStylesEvent::ApplyToFiltered(apply_id.clone())),
+                        )))
                     }),
             )
             .when_some(self.message.clone(), |el, message| {

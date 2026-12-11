@@ -269,6 +269,13 @@ impl Index {
         self.cards.iter().zip(passing).filter(|(_, pass)| !pass).map(|((path, _), _)| path.clone()).collect()
     }
 
+    /// The card files `filter` lets through (every card while it is
+    /// empty), in the set's order.
+    pub fn shown_cards(&self, filter: &CardFilter) -> Vec<PathBuf> {
+        let hidden = self.hidden_cards(filter);
+        self.cards.iter().map(|(path, _)| path).filter(|path| !hidden.contains(*path)).cloned().collect()
+    }
+
     /// (cards `filter` lets through, cards in the set).
     pub fn card_counts(&self, filter: &CardFilter) -> (usize, usize) {
         let hidden = self.hidden_cards(filter).len();

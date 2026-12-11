@@ -372,3 +372,56 @@ fn when_every_image_fails_the_card_keeps_its_art(cx: &mut TestAppContext) {
     assert!(text.contains("alpha-2.png") && !text.contains("alpha-3"), "{text}");
     assert!(!root.join("card art/alpha-3.png").exists());
 }
+
+#[gpui_kit::test]
+fn applying_a_style_sets_it_on_the_filters_cards_in_one_step(cx: &mut TestAppContext) {
+    use crate::art_styles_view::ArtStylesEvent;
+    let (workspace, cx, _dir) = six_cards(cx);
+    let root = workspace.read_with(cx, |this, cx| this.root(cx));
+    let c = card(&workspace, "c", cx);
+    std::fs::write(&c, "name = \"c\"\ntype_line = \"Creature\"\nart_style = \"watercolour\"\n").unwrap();
+    let a = card(&workspace, "a", cx);
+    workspace.update_in(cx, |this, window, cx| {
+        this.refresh_entries_from(cx);
+        this.open_path(a, window, cx);
+    });
+    filter_types(&workspace, &["creature"], cx);
+    assert_eq!(workspace.read_with(cx, |this, cx| this.style_apply_cards(cx)).0.len(), 5);
+    let steps = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        workspace.read_with(cx, |this, _| this.history.clone().unwrap().lock().unwrap().log(0, 50).unwrap())
+    };
+    workspace.update(cx, |this, cx| this.commit_history(Some("Set up".into()), cx));
+    let before = steps(cx).len();
+    let apply = |cx: &mut VisualTestContext| {
+        workspace.update_in(cx, |this, window, cx| {
+            this.run_art_styles_event(&ArtStylesEvent::ApplyToFiltered("watercolour".into()), window, cx)
+        });
+    };
+    apply(cx);
+    // The filter changes after: what was set is the filter's cards then.
+    filter_types(&workspace, &["instant"], cx);
+    let style = |name: &str| read_card(&root, name).art_style;
+    for name in ["a", "b", "d", "e"] {
+        assert_eq!(style(name).as_deref(), Some("watercolour"), "{name}");
+    }
+    assert_eq!(style("f"), None);
+    // c had it: untouched, and not counted.
+    assert_eq!(
+        std::fs::read_to_string(&c).unwrap(),
+        "name = \"c\"\ntype_line = \"Creature\"\nart_style = \"watercolour\"\n"
+    );
+    let log = steps(cx);
+    assert_eq!(log.len(), before + 1);
+    let step = &log[0];
+    assert!(step.entry.message.starts_with("Apply art style ") && step.entry.message.ends_with(" to 4 cards"));
+    let mut files: Vec<&str> = step.files.iter().map(|(_, path)| path.as_str()).collect();
+    files.sort();
+    assert_eq!(files, ["card/a.toml", "card/b.toml", "card/d.toml", "card/e.toml"]);
+    // Again with nothing to change: a notice, no step.
+    filter_types(&workspace, &["creature"], cx);
+    apply(cx);
+    let notice = workspace.read_with(cx, |this, _| this.notice.clone().unwrap_or_default().to_string());
+    assert!(notice.starts_with("All 5 cards already use "), "{notice}");
+    assert_eq!(steps(cx).len(), before + 1);
+}

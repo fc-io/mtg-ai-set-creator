@@ -1,7 +1,8 @@
 //! Art styles in the workspace (`docs/art-styles.md`): the Create New Art
 //! Style page ([`crate::art_style_creator`], Set ▸ Create New Art Style…),
 //! Set ▸ Copy Default Art Styles into Set, "Draw all art in this style…"
-//! a style file's Preview asks for, and the style menus' list
+//! and "Apply to the N cards in the filter" a style file's Preview asks
+//! for, and the style menus' list
 //! ([`crate::card_tab::ArtStyleChoices`]), read again when `art styles/`
 //! or `set.toml` changes.
 
@@ -119,7 +120,81 @@ impl Workspace {
             ArtStylesEvent::Open(path) => self.open_path(path.clone(), window, cx),
             ArtStylesEvent::DrawAll(style) => self.open_style_batch(Some(style.clone()), cx),
             ArtStylesEvent::Progress(action) => self.progress_action(*action, window, cx),
+            ArtStylesEvent::ApplyToFiltered(style) => self.apply_style_to_filtered(style, window, cx),
         }
+    }
+
+    /// The cards the Preview's "Apply to the N cards in the filter" sets
+    /// the style on: the card filter's, every card while it is empty; and
+    /// whether a filter is on.
+    pub fn style_apply_cards(&self, cx: &App) -> (Vec<PathBuf>, bool) {
+        let filter = self.filters.read(cx).filter();
+        (self.search.shown_cards(filter), !filter.active_groups().is_empty())
+    }
+
+    /// Sets `style` as the `art_style` of every card the filter shows as
+    /// it is pressed (the card's own, which its faces follow unless they
+    /// set theirs), leaving out those that have it; nothing is drawn. One
+    /// history step, undone in one.
+    pub(super) fn apply_style_to_filtered(&mut self, style: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let (cards, _) = self.style_apply_cards(cx);
+        let root = self.root(cx);
+        let name = card::art_styles::find(&root, style).map_or_else(|| style.to_string(), |e| e.label().to_string());
+        let (mut changed, mut failed) = (0, None);
+        for path in &cards {
+            let tab = self.card_tab_for(path, cx);
+            let text = match &tab {
+                Some(tab) => tab.read(cx).text(cx),
+                None => std::fs::read_to_string(path).unwrap_or_default(),
+            };
+            let has = card::Card::from_toml(&text).is_ok_and(|card| card.art_style.as_deref() == Some(style));
+            if has {
+                continue;
+            }
+            let written = card::art_styles::set_card_style(&text, 0, Some(style)).and_then(|new| match &tab {
+                Some(tab) => {
+                    tab.update(cx, |tab, cx| {
+                        tab.set_text(&new, window, cx);
+                        tab.write_now(cx);
+                    });
+                    Ok(())
+                }
+                None => files::atomic_write(path, &new).map_err(anyhow::Error::from),
+            });
+            match written {
+                Ok(()) => changed += 1,
+                Err(err) => {
+                    let rel = card::paths::rel(&root, path);
+                    failed = Some(format!("Couldn't set the style of {rel}: {err:#}"));
+                }
+            }
+        }
+        let plural = |n: usize| if n == 1 { "" } else { "s" };
+        if changed == 0 {
+            self.notice = Some(
+                match (failed, cards.len()) {
+                    (Some(failed), _) => failed,
+                    (None, 0) => "No cards in the filter".to_string(),
+                    (None, n) => format!("All {n} card{} already use {name}", plural(n)),
+                }
+                .into(),
+            );
+        } else {
+            let skipped = cards.len() - changed;
+            self.commit_history(Some(format!("Apply art style {name} to {changed} card{}", plural(changed))), cx);
+            self.refresh_entries_from(cx);
+            self.notice = Some(
+                match skipped {
+                    _ if failed.is_some() => failed.unwrap_or_default(),
+                    0 => format!("{name} is the art style of {changed} card{} now", plural(changed)),
+                    n => {
+                        format!("{name} is the art style of {changed} card{} now ({n} had it already)", plural(changed))
+                    }
+                }
+                .into(),
+            );
+        }
+        cx.notify();
     }
 
     /// Asks the agent for a new style from the set's lore and cards (a
