@@ -4,8 +4,6 @@
 //! did. Its buttons go to the workspace as [`CardCommand::ArtStyle`], and
 //! it shows the workspace's art batch as the set page does.
 
-use std::path::PathBuf;
-
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -34,7 +32,6 @@ impl CardTab {
             };
             let view = cx.new(|_| ArtStylesView::for_file(&root, entry, set_style));
             view.update(cx, |view, cx| {
-                view.set_card(self.style_card.clone(), cx);
                 view.set_takes_references(self.takes_references);
                 if let Some(workspace) = self.workspace.as_ref().and_then(WeakEntity::upgrade) {
                     view.watch(&workspace, cx);
@@ -46,19 +43,6 @@ impl CardTab {
             self.style_view = Some(view);
         }
         self.style_view.clone()
-    }
-
-    /// The card "Draw a test image of …" is for: the card tab active
-    /// before this one. `None` keeps the one it has.
-    pub fn set_style_card(&mut self, card: Option<PathBuf>, cx: &mut Context<Self>) {
-        if card.is_none() || card == self.style_card {
-            return;
-        }
-        self.style_card = card;
-        if let Some(view) = &self.style_view {
-            view.update(cx, |view, cx| view.set_card(self.style_card.clone(), cx));
-        }
-        cx.notify();
     }
 
     /// The workspace whose art batch the Preview shows.
@@ -83,10 +67,6 @@ impl CardTab {
         let column = value.trim_end().strip_suffix('"').unwrap_or(value).encode_utf16().count();
         let position = gpui_kit::component::input::Position::new(line as u32, column as u32);
         self.editor.update(cx, |editor, cx| editor.set_cursor_position(position, window, cx));
-    }
-
-    pub fn style_card(&self) -> Option<PathBuf> {
-        self.style_card.clone()
     }
 
     /// Whether the art backend is shown a style's reference images.

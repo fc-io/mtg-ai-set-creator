@@ -19,6 +19,7 @@ impl Workspace {
         self.filters = cx.new(|_| FilterState::load(root));
         self.filters_subscription = Some(cx.observe(&self.filters, |this, _, cx| {
             this.sync_filter_facts(cx);
+            this.refresh_style_confirm(cx);
             cx.notify();
         }));
         self.sync_filter_facts(cx);

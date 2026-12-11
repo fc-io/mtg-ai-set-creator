@@ -12,12 +12,17 @@
 //! with a notice, as it does the other jobs.
 //!
 //! "Draw All Art in a Style…" is the same batch over every card (the ones
-//! the card filter shows, when it hides some: the confirmation says so in
-//! the accent colour, with Clear filter), with a style: each image is drawn
+//! the card filter shows, when it hides some: the confirmation names the
+//! filter and offers every card instead, [`FilterChoice`]), with a style:
+//! each image is drawn
 //! in it and written as a new version only, never shown or printed, so the
 //! sidebar's art versions offer it card by card; or, with "Use the new art
 //! right away" (kept in the set's `session.toml`), made the card's art as
 //! the cards without art's images are.
+//!
+//! The confirmation's cards follow the filter while it is open; Generate
+//! takes them as they are then into the [`Batch`], which never looks at the
+//! filter again: changing it while the batch draws changes nothing.
 
 use std::collections::HashMap;
 use std::time::Instant;
@@ -51,20 +56,49 @@ pub struct Confirm {
     pub prompts: PromptChoice,
     /// A style batch's style: every card, new versions only.
     pub style: Option<String>,
-    /// A style batch: the cards the filter hides, left out.
-    pub filtered_out: usize,
+    /// A style batch while the card filter hides cards: the filter's
+    /// cards or all of them.
+    pub filter: Option<FilterChoice>,
     /// A style batch: each image becomes its card's art (shown and
     /// printed), not only a version.
     pub use_now: bool,
 }
 
+/// A style batch's cards while the card filter hides some: the ones it
+/// shows (the default) or every card.
+#[derive(Clone, Debug)]
+pub struct FilterChoice {
+    /// The filter's parts, "Colour: G; Card type: creature".
+    pub label: String,
+    pub shown: Vec<MissingArt>,
+    pub all: Vec<MissingArt>,
+    /// "All N cards instead" is chosen.
+    pub all_cards: bool,
+}
+
+impl FilterChoice {
+    /// "12 cards (the current filter: Colour: G)".
+    pub fn filtered_label(&self) -> String {
+        format!("{} (the current filter: {})", cards(self.shown.len()), self.label)
+    }
+
+    /// "All 120 cards instead".
+    pub fn all_label(&self) -> String {
+        format!("All {} instead", cards(self.all.len()))
+    }
+}
+
+fn cards(n: usize) -> String {
+    format!("{n} card{}", if n == 1 { "" } else { "s" })
+}
+
 impl Confirm {
-    /// "Filter applied: 24 of 386 cards", while the card filter hides some.
-    pub fn filter_notice(&self) -> Option<String> {
-        let total = self.missing.len() + self.filtered_out;
-        (self.filtered_out > 0).then(|| {
-            format!("Filter applied: {} of {total} card{}", self.missing.len(), if total == 1 { "" } else { "s" })
-        })
+    /// Draws the filter's cards, or with `all` every card.
+    pub fn set_all_cards(&mut self, all: bool) {
+        if let Some(choice) = &mut self.filter {
+            choice.all_cards = all;
+            self.missing = if all { choice.all.clone() } else { choice.shown.clone() };
+        }
     }
 
     /// The cards the list shows: the first [`LISTED`], then "…and N more".
@@ -135,13 +169,13 @@ impl Workspace {
         let parallel = self.batch_parallel();
         let prompts =
             if missing.iter().any(|item| !item.has_prompt) { PromptChoice::Agent } else { PromptChoice::FromCard };
-        self.batch.confirm = Some(Confirm { missing, parallel, prompts, style: None, filtered_out: 0, use_now: false });
+        self.batch.confirm = Some(Confirm { missing, parallel, prompts, style: None, filter: None, use_now: false });
         cx.notify();
     }
 
     /// Opens the confirmation of a style batch in `style` (the set's
     /// default when `None`): every card face that wants art, those the
-    /// card filter shows.
+    /// card filter shows unless "All N cards instead" is chosen.
     pub(super) fn open_style_batch(&mut self, style: Option<String>, cx: &mut Context<Self>) {
         self.write_all(cx);
         if let Some(run) = self.batch.run.as_mut().filter(|run| !run.batch.is_finished() || run.waiting_for_agent) {
@@ -154,31 +188,49 @@ impl Workspace {
             let set = self.project.read(cx).set.art_style.clone();
             card::art_styles::resolve(&root, &set, &[]).id().unwrap_or(card::art_styles::DEFAULT_ID).to_string()
         });
-        let (missing, filtered_out) = self.style_batch_cards(cx);
+        let (missing, filter) = self.style_batch_cards(cx);
         let parallel = self.batch_parallel();
         // Most cards drawn again have a scene already; the rest from the card.
         let prompts = PromptChoice::FromCard;
         let use_now = super::session::load_use_new_art(&root);
-        self.batch.confirm = Some(Confirm { missing, parallel, prompts, style: Some(style), filtered_out, use_now });
+        self.batch.confirm = Some(Confirm { missing, parallel, prompts, style: Some(style), filter, use_now });
         cx.notify();
     }
 
     /// A style batch's cards: every card face that wants art and the card
-    /// filter shows, and how many it hides ([`batch::style_batch_faces`],
-    /// as `generate-art --all --filtered` picks them).
-    fn style_batch_cards(&self, cx: &App) -> (Vec<MissingArt>, usize) {
-        let hidden = self.search.hidden_cards(self.filters.read(cx).filter());
-        batch::style_batch_faces(art_missing::all_art_faces(&self.root(cx)), &hidden)
+    /// filter shows ([`batch::style_batch_faces`], as `generate-art --all
+    /// --filtered` picks them), and the choice of every card while the
+    /// filter hides some.
+    fn style_batch_cards(&self, cx: &App) -> (Vec<MissingArt>, Option<FilterChoice>) {
+        let filter = self.filters.read(cx).filter();
+        let all = art_missing::all_art_faces(&self.root(cx));
+        let (shown, hidden) = batch::style_batch_faces(all.clone(), &self.search.hidden_cards(filter));
+        if hidden == 0 {
+            return (all, None);
+        }
+        let label = filter.active_groups().join("; ");
+        (shown.clone(), Some(FilterChoice { label, shown, all, all_cards: false }))
     }
 
-    /// The confirmation's Clear filter: clears the card filter (as the
-    /// Filters tab's does) and counts the style batch's cards again.
-    pub(super) fn clear_batch_filter(&mut self, cx: &mut Context<Self>) {
-        self.filters.update(cx, |state, cx| state.clear(cx));
-        let (missing, filtered_out) = self.style_batch_cards(cx);
-        if let Some(confirm) = self.batch.confirm.as_mut().filter(|confirm| confirm.style.is_some()) {
-            confirm.missing = missing;
-            confirm.filtered_out = filtered_out;
+    /// While a style batch's confirmation is open, its cards follow the
+    /// card filter (keeping "All N cards instead" if chosen), so Generate
+    /// draws what the filter shows when it is pressed.
+    pub(super) fn refresh_style_confirm(&mut self, cx: &mut Context<Self>) {
+        if !self.batch.confirm.as_ref().is_some_and(|confirm| confirm.style.is_some()) {
+            return;
+        }
+        let (missing, filter) = self.style_batch_cards(cx);
+        let Some(confirm) = self.batch.confirm.as_mut() else { return };
+        let all_cards = confirm.filter.as_ref().is_some_and(|choice| choice.all_cards);
+        confirm.missing = missing;
+        confirm.filter = filter;
+        confirm.set_all_cards(all_cards);
+    }
+
+    /// The confirmation's "All N cards instead" (`all`) or the filter's.
+    pub(super) fn set_batch_all_cards(&mut self, all: bool, cx: &mut Context<Self>) {
+        if let Some(confirm) = self.batch.confirm.as_mut() {
+            confirm.set_all_cards(all);
         }
         cx.notify();
     }
@@ -191,7 +243,8 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Starts the batch the confirmation describes.
+    /// Starts the batch the confirmation describes: its cards now are the
+    /// batch's, whatever the filter does after.
     pub(super) fn start_missing_art(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(confirm) = self.batch.confirm.take() else { return };
         let ask_agent = confirm.prompts == PromptChoice::Agent && confirm.without_prompt() > 0;

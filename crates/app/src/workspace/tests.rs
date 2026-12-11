@@ -237,7 +237,7 @@ fn a_style_file_previews_the_style_and_other_toml_has_no_preview(cx: &mut TestAp
     std::fs::write(dir.path().join("template/template.toml"), "name = \"Mine\"\n").unwrap();
     let style = workspace.read_with(cx, |this, cx| this.root(cx).join("art styles/classic-painterly.toml"));
     let alpha = card(&workspace, "alpha", cx);
-    workspace.update_in(cx, |this, window, cx| this.open_path(alpha.clone(), window, cx));
+    workspace.update_in(cx, |this, window, cx| this.open_path(alpha, window, cx));
     workspace.update_in(cx, |this, window, cx| this.open_path(style.clone(), window, cx));
     cx.update(|window, cx| window.render_frame(cx));
     cx.run_until_parked();
@@ -247,9 +247,8 @@ fn a_style_file_previews_the_style_and_other_toml_has_no_preview(cx: &mut TestAp
             (tab.kind(), tab.view(), tab.style().map(|entry| entry.label().to_string()), tab.parse_error().is_some())
         })
     };
-    // It opens on its Preview, the style, with the card left for its test image.
+    // It opens on its Preview, the style.
     assert_eq!(shown(cx), (TabKind::ArtStyle, CardView::Preview, Some("Classic MTG painterly".into()), false));
-    assert_eq!(tab.read_with(cx, |tab, _| tab.style_card()), Some(alpha));
     // Edits show as they are typed; a parse error keeps the last style.
     let text = tab.read_with(cx, |tab, cx| tab.text(cx));
     tab.update_in(cx, |tab, window, cx| tab.set_text(&text.replace("Classic MTG painterly", "Mine"), window, cx));
@@ -283,7 +282,7 @@ fn a_style_preview_shows_the_art_batch_however_it_was_started(cx: &mut TestAppCo
     // Drawing in the style shown (asked from anywhere, as the menu does).
     let draw = |style: &str, workspace: &Entity<Workspace>, cx: &mut VisualTestContext| {
         workspace.update_in(cx, |this, window, cx| {
-            this.run_art_styles_event(&ArtStylesEvent::DrawAll(style.into()), None, window, cx);
+            this.run_art_styles_event(&ArtStylesEvent::DrawAll(style.into()), window, cx);
             this.start_missing_art(window, cx);
         });
         cx.run_until_parked();
@@ -300,11 +299,11 @@ fn a_style_preview_shows_the_art_batch_however_it_was_started(cx: &mut TestAppCo
     );
     // Cancel all from the page: the strip stays, the button is itself again.
     workspace.update_in(cx, |this, window, cx| {
-        this.run_art_styles_event(&ArtStylesEvent::Progress(ProgressAction::CancelArt), None, window, cx)
+        this.run_art_styles_event(&ArtStylesEvent::Progress(ProgressAction::CancelArt), window, cx)
     });
     assert_eq!(shown(cx), Some(("Drawing art in Classic MTG painterly".into(), false)));
     workspace.update_in(cx, |this, window, cx| {
-        this.run_art_styles_event(&ArtStylesEvent::Progress(ProgressAction::DismissArt), None, window, cx)
+        this.run_art_styles_event(&ArtStylesEvent::Progress(ProgressAction::DismissArt), window, cx)
     });
     assert_eq!(shown(cx), None);
     // Another style's batch shows, labelled; so does the cards without art.

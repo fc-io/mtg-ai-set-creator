@@ -1,8 +1,8 @@
 //! Draws "Generate Art for Cards Without Art…" and "Draw All Art in a
 //! Style…" ([`super::art_batch`]): the
-//! confirmation over the window (with "Filter applied" in the accent
-//! colour while the card filter hides cards, the first few cards, and a
-//! style batch's "Use the new art right away"), the progress in the
+//! confirmation over the window (a style batch's choice of the current
+//! filter's cards or all of them while the filter hides some, the first
+//! few cards, and "Use the new art right away"), the progress in the
 //! status bar, and the batch's panel above the status bar.
 
 use gpui_kit::component::switch::Switch;
@@ -80,24 +80,7 @@ impl Workspace {
 
         let names = confirm.listed();
         let style_picker = confirm.style.clone().map(|style| self.render_style_picker(&style, cx));
-        // Right under the style: the filter leaves cards out.
-        let filter_notice = confirm.filter_notice().map(|notice| {
-            div().flex().flex_row().items_center().gap_2().text_color(colors.text_accent).child(notice).child(
-                div()
-                    .id("batch-clear-filter")
-                    .px_1p5()
-                    .rounded(px(4.))
-                    .border_1()
-                    .border_color(Hsla { a: 0.55, ..colors.text_accent })
-                    .text_size(theme::TEXT_UI_SM_SIZE)
-                    .hover(|el| el.bg(Hsla { a: 0.22, ..colors.text_accent }))
-                    .cursor_pointer()
-                    .child("Clear filter")
-                    .on_click(cx.listener(|this, _, _, cx| this.clear_batch_filter(cx))),
-            )
-        });
-        let choice = |id: &'static str, choice: PromptChoice, label: String| {
-            let on = confirm.prompts == choice;
+        let radio = |id: &'static str, on: bool, label: String| {
             div()
                 .id(id)
                 .flex()
@@ -112,13 +95,29 @@ impl Workspace {
                 .text_color(if on { colors.text } else { colors.text_muted })
                 .child(if on { "◉" } else { "○" })
                 .child(label)
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    if let Some(confirm) = &mut this.batch.confirm {
-                        confirm.prompts = choice;
-                    }
-                    cx.notify();
-                }))
         };
+        let choice = |id: &'static str, choice: PromptChoice, label: String| {
+            radio(id, confirm.prompts == choice, label).on_click(cx.listener(move |this, _, _, cx| {
+                if let Some(confirm) = &mut this.batch.confirm {
+                    confirm.prompts = choice;
+                }
+                cx.notify();
+            }))
+        };
+        // Right under the style: the filter's cards (the default) or all.
+        let filter_choice = confirm.filter.as_ref().map(|filter| {
+            div()
+                .flex()
+                .flex_col()
+                .child(
+                    radio("batch-cards-filtered", !filter.all_cards, filter.filtered_label())
+                        .on_click(cx.listener(|this, _, _, cx| this.set_batch_all_cards(false, cx))),
+                )
+                .child(
+                    radio("batch-cards-all", filter.all_cards, filter.all_label())
+                        .on_click(cx.listener(|this, _, _, cx| this.set_batch_all_cards(true, cx))),
+                )
+        });
         let step = |id: &'static str, label: &'static str, delta: isize| {
             div()
                 .id(id)
@@ -154,7 +153,7 @@ impl Workspace {
             .p_4()
             .child(div().text_size(px(16.)).font_weight(FontWeight::SEMIBOLD).child(title))
             .children(style_picker)
-            .children(filter_notice)
+            .children(filter_choice)
             .when(count == 0, |el| {
                 el.child(muted(if style.is_some() {
                     "No cards to draw: none wants art, or the card filter hides them all.".into()

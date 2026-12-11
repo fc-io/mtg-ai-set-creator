@@ -42,10 +42,11 @@ There are two channels:
   overview; Duplicate Set and Create New Art Style; art fixes; faster
   Open from GitHub with progress; Turn On Syncing for clones; Copy Path
   in the tree; the Costs filter, the type summary, Including/Exactly and
-  more. Built locally: its Windows app hasn't been tried on Windows yet.
-  [macOS](https://github.com/fc-io/mtg-ai-set-creator/releases/download/v0.1.5-beta.6/mtg-ai-set-creator-macos-arm64.dmg) ·
-  [Windows](https://github.com/fc-io/mtg-ai-set-creator/releases/download/v0.1.5-beta.6/mtg-ai-set-creator-windows-x86_64.zip)
-  (no Linux build of this beta).
+  more. Built locally, for macOS only so far:
+  [macOS](https://github.com/fc-io/mtg-ai-set-creator/releases/download/v0.1.5-beta.6/mtg-ai-set-creator-macos-arm64.dmg);
+  on Windows the newest beta is v0.1.5-beta.5
+  ([Windows](https://github.com/fc-io/mtg-ai-set-creator/releases/download/v0.1.5-beta.5/mtg-ai-set-creator-windows-x86_64.zip),
+  not yet tried on Windows). No Linux build of these betas.
   It installs like stable (below) and replaces it.
 
 The repository is private for now, so the links need a GitHub account

@@ -1,9 +1,9 @@
 //! An art style file's Preview (`docs/art-styles.md`): the one style its
 //! tab gives ([`ArtStylesView::for_file`]), following the editor's text:
 //! its parts and reference images, the set's default picked here
-//! (`set.toml`'s `art_style`), a copy made, an edited built-in reset; a
-//! test image for the card tab shown before it and "Draw all art in this
-//! style…", which the workspace runs ([`ArtStylesEvent`]). New styles are
+//! (`set.toml`'s `art_style`), a copy made, an edited built-in reset; and
+//! "Draw all art in this style…", which the workspace runs
+//! ([`ArtStylesEvent`]). New styles are
 //! made on the Create New Art Style page ([`crate::art_style_creator`]).
 //!
 //! It follows the workspace's art batch ([`ArtStylesView::watch`]): while
@@ -25,8 +25,6 @@ use gpui_kit::*;
 pub enum ArtStylesEvent {
     /// Opens a file (a style's TOML) in a tab.
     Open(PathBuf),
-    /// Draws one version of the open card's art in this style, not shown.
-    DrawTest(String),
     /// Asks to draw every card's art in this style, as new versions.
     DrawAll(String),
     /// Cancel, Retry failed, Details or ✕ on the art batch's strip.
@@ -42,8 +40,6 @@ pub struct ArtStylesView {
     set_style: String,
     /// The style shown.
     selected: String,
-    /// The card a test image is for: the card tab active before this one.
-    card: Option<PathBuf>,
     /// Whether the art backend shows models reference images.
     takes_references: bool,
     /// The last thing done or gone wrong, under the buttons.
@@ -62,7 +58,6 @@ impl ArtStylesView {
             selected: entry.id.clone(),
             styles: vec![entry],
             set_style,
-            card: None,
             takes_references: true,
             message: None,
             scroll: ScrollHandle::new(),
@@ -104,14 +99,6 @@ impl ArtStylesView {
 
     fn reload(&mut self) {
         self.set_style = card::project::load_set(&self.root).map(|set| set.art_style).unwrap_or_default();
-    }
-
-    /// The card a test image is drawn for.
-    pub fn set_card(&mut self, card: Option<PathBuf>, cx: &mut Context<Self>) {
-        if card.is_some() && card != self.card {
-            self.card = card;
-            cx.notify();
-        }
     }
 
     pub fn set_takes_references(&mut self, takes: bool) {

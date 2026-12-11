@@ -55,7 +55,6 @@ impl ArtStylesView {
             Origin::Edited => "Built in, edited in this set",
             Origin::Own => "This set's own",
         };
-        let card_name = self.card.as_ref().and_then(|path| path.file_stem()).map(|s| s.to_string_lossy().into_owned());
         let references: Vec<Div> = style
             .references
             .iter()
@@ -85,7 +84,7 @@ impl ArtStylesView {
             let on = |action, cx: &mut Context<Self>| cx.emit(ArtStylesEvent::Progress(action));
             art_progress::strip(cx).child(art_progress::art_rows(&art, title, true, on, cx))
         });
-        let (test_id, all_id, copy_id, reset_id, default_id) = (id.clone(), id.clone(), id.clone(), id.clone(), id);
+        let (all_id, copy_id, reset_id, default_id) = (id.clone(), id.clone(), id.clone(), id);
         div()
             .flex()
             .flex_col()
@@ -140,17 +139,6 @@ impl ArtStylesView {
                     .flex_wrap()
                     .gap_2()
                     .items_center()
-                    .child(match &card_name {
-                        Some(name) => self
-                            .button("style-test", format!("Draw a test image of {name}"), false, cx)
-                            .on_click(cx.listener(move |_, _, _, cx| cx.emit(ArtStylesEvent::DrawTest(test_id.clone()))))
-                            .into_any_element(),
-                        None => div()
-                            .text_size(theme::TEXT_UI_SM_SIZE)
-                            .text_color(colors.text_placeholder)
-                            .child("Open a card to draw a test image")
-                            .into_any_element(),
-                    })
                     .child(match drawing {
                         true => art_progress::running_button("style-draw-all", "Drawing…", "Cancel", cx).on_click(
                             cx.listener(|_, _, _, cx| cx.emit(ArtStylesEvent::Progress(ProgressAction::CancelArt))),

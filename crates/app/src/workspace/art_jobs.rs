@@ -3,8 +3,8 @@
 //! versions (`card art/<card>-<n>.png`). The numbers are taken when the job
 //! starts, so jobs for the same card don't collide. The card's own
 //! Generate art (and Generate 4) makes the newest image
-//! the card's art as it arrives; a batch's or a test image's job adopts as
-//! it is told ([`crate::art::batch::Adopt`]).
+//! the card's art as it arrives; a batch's job adopts as it is
+//! told ([`crate::art::batch::Adopt`]).
 //! Card tabs show the jobs for their card as pending tiles
 //! ([`PendingArt`]); a click on one cancels it, and failures stay there
 //! until dismissed.
@@ -20,7 +20,7 @@ use crate::card_tab::PendingArt;
 
 /// How a job draws: in a one-off style (an art style id, over the card's
 /// and the set's), and whether its image becomes the card's art (a style
-/// batch's and a test image's versions are only offered, unless the batch
+/// batch's versions are only offered, unless the batch
 /// uses them right away).
 #[derive(Clone, Debug, Default)]
 pub struct ArtOptions {

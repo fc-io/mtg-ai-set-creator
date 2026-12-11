@@ -179,8 +179,6 @@ pub struct CardTab {
     goals_view: Option<Entity<crate::goals_view::GoalsView>>,
     /// `set.toml`'s Preview, made the first time it shows.
     set_toml_view: Option<Entity<crate::set_toml_view::SetTomlView>>,
-    /// The card the style's test image is for.
-    style_card: Option<PathBuf>,
     /// Whether the art backend is shown a style's reference images.
     takes_references: bool,
     /// The workspace, whose art batch the style's Preview shows.
@@ -267,7 +265,6 @@ impl CardTab {
             keyword_view: None,
             goals_view: None,
             set_toml_view: None,
-            style_card: None,
             takes_references: true,
             workspace: None,
             disk_text: text.clone(),

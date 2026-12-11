@@ -1,8 +1,7 @@
 //! Art styles in the workspace (`docs/art-styles.md`): the Create New Art
 //! Style page ([`crate::art_style_creator`], Set ▸ Create New Art Style…),
-//! Set ▸ Copy Default Art Styles into Set, the test image and "Draw all
-//! art in this style…" a style file's Preview asks for, and the style
-//! menus' list
+//! Set ▸ Copy Default Art Styles into Set, "Draw all art in this style…"
+//! a style file's Preview asks for, and the style menus' list
 //! ([`crate::card_tab::ArtStyleChoices`]), read again when `art styles/`
 //! or `set.toml` changes.
 
@@ -114,65 +113,13 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Does what a style file's Preview asks;
-    /// `card` is the card a test image is for.
-    pub(super) fn run_art_styles_event(
-        &mut self,
-        event: &ArtStylesEvent,
-        card: Option<PathBuf>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    /// Does what a style file's Preview asks.
+    pub(super) fn run_art_styles_event(&mut self, event: &ArtStylesEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
             ArtStylesEvent::Open(path) => self.open_path(path.clone(), window, cx),
             ArtStylesEvent::DrawAll(style) => self.open_style_batch(Some(style.clone()), cx),
             ArtStylesEvent::Progress(action) => self.progress_action(*action, window, cx),
-            ArtStylesEvent::DrawTest(style) => self.draw_style_test(card, style, window, cx),
         }
-    }
-
-    /// Gives a style file's tab, when it is shown, the card its test
-    /// image is for: `previous`, the card tab shown before it, else the
-    /// first card tab.
-    pub(super) fn give_style_card(&self, previous: Option<PathBuf>, cx: &mut Context<Self>) {
-        let Some(tab) = self.active_card_tab().filter(|tab| tab.read(cx).kind() == TabKind::ArtStyle).cloned() else {
-            return;
-        };
-        let card = previous.or_else(|| self.style_card(cx));
-        tab.update(cx, |tab, cx| tab.set_style_card(card, cx));
-    }
-
-    /// The card a test image is for: the active card tab's, else the
-    /// first card tab's.
-    pub(super) fn style_card(&self, cx: &App) -> Option<PathBuf> {
-        let is_card = |path: &std::path::Path| card::project::is_card_file(path);
-        let active = self.active_card_tab().map(|tab| tab.read(cx).path().to_path_buf()).filter(|p| is_card(p));
-        active.or_else(|| {
-            self.all_items().find_map(|tab| match tab {
-                TabItem::Card(tab) => Some(tab.read(cx).path().to_path_buf()).filter(|p| is_card(p)),
-                _ => None,
-            })
-        })
-    }
-
-    /// One version of `card`'s art in `style`, kept as a version only.
-    fn draw_style_test(&mut self, card: Option<PathBuf>, style: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(card) = card else {
-            self.notice = Some("Open a card to draw a test image".into());
-            cx.notify();
-            return;
-        };
-        let options =
-            super::art_jobs::ArtOptions { style: Some(style.to_string()), adopt: crate::art::batch::Adopt::Never };
-        self.notice = Some(match self.generate_face_art_with(&card, 0, 1, options, window, cx) {
-            Ok(_) => format!(
-                "Drawing {} in {style}: it arrives as a new art version, not shown",
-                card.file_stem().unwrap_or_default().to_string_lossy()
-            )
-            .into(),
-            Err(err) => format!("{err:#}").into(),
-        });
-        cx.notify();
     }
 
     /// Asks the agent for a new style from the set's lore and cards (a

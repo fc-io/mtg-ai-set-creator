@@ -207,11 +207,6 @@ impl Workspace {
     /// editor when it shows TOML. The tab it leaves writes its edits.
     pub(super) fn activate_in(&mut self, pane: PaneId, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
         let Some(pane_ix) = self.pane_ix(pane) else { return };
-        // A style file's tab draws its test image of the card left.
-        let previous_card = self
-            .active_card_tab()
-            .map(|tab| tab.read(cx).path().to_path_buf())
-            .filter(|path| card::project::is_card_file(path));
         if let Some(TabItem::Card(previous)) = self.active_item()
             && (self.active_pane != pane || self.pane().active != ix)
         {
@@ -222,7 +217,6 @@ impl Workspace {
         let pane = &mut self.panes[pane_ix];
         pane.active = ix.min(pane.len().saturating_sub(1));
         pane.scroll.scroll_to_item(pane.active.saturating_sub(pane.pinned_count()));
-        self.give_style_card(previous_card, cx);
         self.focus_active_tab(window, cx);
         self.save_session(cx);
         cx.notify();
