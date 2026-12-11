@@ -443,6 +443,7 @@ impl Workspace {
                         || card::lore::is_page(&root, &path)
                         || card::keywords::files::is_keyword_file(&path)
                         || card::art_styles::is_style_file(&path));
+                let is_style = deletable && card::art_styles::is_style_file(&path);
                 let renaming = self
                     .renaming
                     .as_ref()
@@ -621,7 +622,7 @@ impl Workspace {
                         )
                     })
                     .when(deletable, |el| {
-                        let (ren, del) = (path.clone(), path.clone());
+                        let (dup, ren, del) = (path.clone(), path.clone(), path.clone());
                         el.child(
                             div()
                                 .absolute()
@@ -636,6 +637,14 @@ impl Workspace {
                                 .flex_row()
                                 .invisible()
                                 .group_hover("tree-row", |el| el.visible())
+                                .when(is_style, |el| {
+                                    el.child(icon_button(("tree-duplicate", ix), "⧉").on_click(cx.listener(
+                                        move |this, _, window, cx| {
+                                            cx.stop_propagation();
+                                            this.duplicate_art_style_file(dup.clone(), window, cx)
+                                        },
+                                    )))
+                                })
                                 .when(renamable, |el| {
                                     el.child(icon_button(("tree-rename", ix), "✎").on_click(cx.listener(
                                         move |this, _, window, cx| {
@@ -696,6 +705,8 @@ impl Workspace {
                         );
                     }
                     if deletable {
+                        let menu =
+                            if is_style { menu.item(item("Duplicate", Workspace::duplicate_art_style_file)) } else { menu };
                         let menu = if renamable { menu.item(item("Rename…", Workspace::start_rename)) } else { menu };
                         return copies(menu.item(item("Move to Archive", Workspace::delete_file)));
                     }

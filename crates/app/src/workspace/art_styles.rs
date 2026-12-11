@@ -75,6 +75,24 @@ impl Workspace {
         cx.notify();
     }
 
+    /// Duplicate on a style file in the tree: a copy beside it,
+    /// `<id>-2.toml` named "<Name> copy" ([`card::art_styles::duplicate`]),
+    /// opened as card Duplicate opens its copy; one history commit.
+    pub(super) fn duplicate_art_style_file(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        self.write_all(cx);
+        let root = self.root(cx);
+        match card::art_styles::duplicate(&root, &card::art_styles::id_of(&path)) {
+            Ok(copy) => {
+                let (from, to) = (card::paths::rel(&root, &path), card::paths::rel(&root, &copy));
+                self.commit_history(Some(format!("Duplicate {from} as {to}")), cx);
+                self.refresh_entries_from(cx);
+                self.open_path(copy, window, cx);
+            }
+            Err(err) => self.notice = Some(format!("Couldn't duplicate: {err:#}").into()),
+        }
+        cx.notify();
+    }
+
     /// Does what the Art Styles tab, or a style file's Preview, asks;
     /// `card` is the card a test image is for.
     pub(super) fn run_art_styles_event(

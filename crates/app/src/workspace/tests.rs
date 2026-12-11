@@ -415,6 +415,29 @@ fn renaming_a_style_file_renames_the_style_on_the_cards_and_the_set(cx: &mut Tes
 }
 
 #[gpui_kit::test]
+fn duplicating_a_style_file_copies_it_beside_it_and_opens_the_copy(cx: &mut TestAppContext) {
+    use crate::card_tab::{CardView, TabKind};
+    let (workspace, cx, _dir) = workspace(&["alpha"], cx);
+    let root = workspace.read_with(cx, |this, cx| this.root(cx));
+    std::fs::create_dir_all(root.join("art styles/night")).unwrap();
+    let ink = root.join("art styles/night/ink.toml");
+    std::fs::write(&ink, "# mine\nname = \"Ink\"\nprompt = \"ink wash\"\n").unwrap();
+    workspace.update_in(cx, |this, window, cx| this.duplicate_art_style_file(ink.clone(), window, cx));
+    cx.run_until_parked();
+    let copy = root.join("art styles/night/ink-2.toml");
+    assert_eq!(std::fs::read_to_string(&copy).unwrap(), "# mine\nname = \"Ink copy\"\nprompt = \"ink wash\"\n");
+    let tab = workspace.read_with(cx, |this, _| this.active_card_tab().cloned()).expect("the copy's tab");
+    let shown = tab.read_with(cx, |tab, _| (tab.path().to_path_buf(), tab.kind(), tab.view()));
+    assert_eq!(shown, (copy, TabKind::ArtStyle, CardView::Preview));
+    let message = workspace.read_with(cx, |this, _| {
+        let history = this.history.clone().unwrap();
+        let history = history.lock().unwrap();
+        history.log(0, 1).unwrap().remove(0).entry.message.clone()
+    });
+    assert_eq!(message, "Duplicate art styles/night/ink.toml as art styles/night/ink-2.toml");
+}
+
+#[gpui_kit::test]
 fn keywords_move_to_files_and_a_keyword_file_previews_it(cx: &mut TestAppContext) {
     use crate::card_tab::{CardView, TabKind};
     let (workspace, cx, dir) = workspace(&["alpha"], cx);
