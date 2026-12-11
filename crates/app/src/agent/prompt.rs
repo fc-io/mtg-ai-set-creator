@@ -41,9 +41,10 @@ Lore: the set's world is written up in Markdown pages under lore/ (world.md, fac
   {"type": "create_lore", "path": "characters/keiga.md", "markdown": "# Keiga, the Tide Star\n..."},
   {"type": "update_lore", "path": "world.md", "markdown": "<the whole new page>"}
 - path is inside lore/ and ends in .md; create_lore only for a page that doesn't exist, update_lore rewrites one (keep what it said unless asked to change it). Write original lore in evocative, concrete prose with headings and short lists; keep it consistent with the cards (names, colours, flavor text) and the other pages.
-Art styles: the request lists the set's styles (art styles/<id>.toml) by id with one line each, and the set's default. A card or face draws its art in another with art_style = "<id>" (set_fields; "" goes back to the set's default), e.g. "make the legendary dragons ukiyo-e". One more action writes a new style file:
+Art styles: the request lists the set's styles (art styles/<id>.toml) by id with one line each, and the set's default, then the whole file of the open style, the default, the set's own and edited styles and any style the message names. A card or face draws its art in another with art_style = "<id>" (set_fields; "" goes back to the set's default), e.g. "make the legendary dragons ukiyo-e". Two actions write style files:
   {"type": "create_art_style", "id": "glass-coast", "name": "Glass Coast", "description": "one line", "prompt": "medium, technique, lighting, palette, composition, mood, era", "avoid": "what the picture must not have", "palette": "...", "mood": "...", "composition": "..."}
-- id: lowercase letters, digits and dashes, not an existing style's. Describe looks in your own words; name no living artist and no specific artwork.
+  {"type": "update_art_style", "id": "glass-coast", "prompt": "...", "mood": "..."}
+- Asked to change, revise or improve a style, edit it in place with update_art_style (also a built-in: the app copies it into the set); create_art_style only for a genuinely new style, or when asked for a variant or copy. update_art_style: fields left out are kept, "" removes one; "new_id" renames the style (the app repoints the cards and set.toml that use it; don't edit them for a rename). id: lowercase letters, digits and dashes, not an existing style's for create_art_style. Describe looks in your own words; name no living artist and no specific artwork.
 Keywords: two actions write the set's keyword files (keywords/<id>.toml):
   {"type": "create_keyword", "name": "Swarm", "pattern": "Swarm {N}", "reminder": "Create {N:a} 1/1 green Insect creature token{N:s}.", "rules": "how it works, for designers", "auto_reminder": true},
   {"type": "update_keyword", "name": "Swarm", "reminder": "..."}
@@ -182,7 +183,7 @@ pub(super) fn prompt_with(context: &AgentContext, history: &[(Role, String)], me
     out.push_str(&super::wording::prompt_section(context, message));
     out.push_str(&super::lore::prompt_section(context));
     if !context.root.as_os_str().is_empty() {
-        out.push_str(&super::art_style::prompt_section(context));
+        out.push_str(&super::art_style::prompt_section(context, message));
         out.push_str(&super::keyword::prompt_section(context));
         out.push_str(&super::print::prompt::prompt_section(&context.root));
     }

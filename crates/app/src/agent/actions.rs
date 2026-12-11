@@ -583,6 +583,7 @@ fn parse_action(
             }
         }
         "create_art_style" => super::art_style::parse_action(context, action),
+        "update_art_style" => super::art_style::parse_update(context, action),
         "create_keyword" | "update_keyword" => super::keyword::parse_action(context, kind, action),
         "generate_art" => {
             let path = card_path(context, filename)?;

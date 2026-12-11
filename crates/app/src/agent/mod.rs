@@ -89,6 +89,9 @@ pub struct AgentContext {
     /// The active tab's lore page and its text as the editor has it
     /// ([`lore`]).
     pub open_lore: Option<(PathBuf, String)>,
+    /// The active tab's art style file and its text as the editor has it
+    /// ([`art_style`]).
+    pub open_style: Option<(PathBuf, String)>,
     /// The files the message referenced with `@`, as the request carries
     /// them ([`refs`]).
     pub references: Vec<refs::Attachment>,

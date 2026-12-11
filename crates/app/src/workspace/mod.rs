@@ -796,6 +796,10 @@ impl Workspace {
             let tab = tab.read(cx);
             card::lore::is_page(&project.root, tab.path()).then(|| (tab.path().to_path_buf(), tab.text(cx)))
         });
+        let open_style = self.active_card_tab().and_then(|tab| {
+            let tab = tab.read(cx);
+            card::art_styles::is_style_file(tab.path()).then(|| (tab.path().to_path_buf(), tab.text(cx)))
+        });
         AgentContext {
             root: project.root.clone(),
             set: project.set.clone(),
@@ -803,6 +807,7 @@ impl Workspace {
             active,
             fresh: None,
             open_lore,
+            open_style,
             references: Vec::new(),
             versions: Vec::new(),
         }
