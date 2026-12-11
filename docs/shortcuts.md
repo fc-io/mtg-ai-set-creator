@@ -138,7 +138,7 @@ Both pickers, as the set switcher:
 
 | Keys | Action |
 | --- | --- |
-| `↵` | Send the message |
+| `↵` | Send the message (queue it while the agent answers) |
 | `⇧↵` | New line |
 | `@` | Reference a file: opens the file picker above the composer |
 | `↓` / `↑` (or `⌃N` / `⌃P`), with the picker open | Choose a file |

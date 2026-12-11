@@ -6,6 +6,13 @@ note what's left of it.
 
 ## Now
 
+- Queued prompts in the agent panel: built (`docs/agent.md`, "Queued
+  prompts"). Send while a request runs queues the message in its chat;
+  each goes when the one before is done, errors included; Stop pauses
+  the queue, a reopened one waits for Resume queue. Left: no "wait for
+  review before the next queued prompt" setting (it needs a hook in every
+  review decision); Fredrik to try.
+
 - Duplicate Set… and new sets in `~/Documents/MTG Sets` without a folder
   picker: built (`docs/features.md`, "Workspace"; `docs/github.md`,
   "Duplicating a set"); New Card moved to the Set menu. Left: sharing a

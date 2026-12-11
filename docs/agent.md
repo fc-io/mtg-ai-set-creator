@@ -30,6 +30,8 @@ theirs where its first answer did.
   **Stop** cancels it (the backend's process is killed). Switching to
   another chat doesn't: the answer keeps coming in the background
   ([Chats](#chats)).
+- A message sent while the agent answers waits in a queue and goes when
+  the answer is done ([Queued prompts](#queued-prompts)).
 - Text in the panel can be selected and copied, and the composer takes
   pastes ([Copying text](#copying-text)).
 - An answer whose accepted changes created, updated or renamed cards has "↶ Undo this reply": the
@@ -281,6 +283,35 @@ The stub makes "make 30 test cards" (up to 400) 12 at a time with
 rounds (progress, the same again, nothing, cut off, broken JSON,
 failing, paused) with `agent/stub_script.rs`.
 
+## Queued prompts
+
+While a chat's request is under way (its follow-up rounds and writing its
+changes included), **Send** (`↵`, the button reads **Queue ⏎**) queues the
+message instead of sending it, and the composer clears for the next one
+(`agent/panel/queue.rs`). The files it references with `@` are taken when
+it is queued.
+
+- Queued messages show above the composer, "Queued · 1", "Queued · 2",
+  each with its first line, **✎** (back into the composer; text already
+  there takes its place in the queue) and **×** (remove). The pending
+  status says how many: "Thinking… 0:42 · 2 queued".
+- A queue belongs to its chat: switching chats leaves it there, and it
+  goes on in the background like the chat's answer.
+- When the request is done, its last round in and its changes written,
+  the next queued message goes as if just sent: built from the set as it
+  is then, so it sees what the answer changed.
+- A failed request doesn't hold the queue up; its error shows as usual.
+- Changes waiting for review don't hold it up either. The next message
+  is sent with the files as they are, so proposals not yet accepted
+  aren't in it, and they stay in their review list. The message says so
+  under it: "Starts now; 3 changes from the last answer are still waiting
+  for review". (There is no setting to wait for the review.)
+- **Stop** stops the current request and pauses the queue: nothing more
+  starts until **Resume queue (2)** under the queued messages. Sending a
+  message yourself while the chat is idle sends it at once.
+- The queue is saved with the chat (`queue` in its JSON file). Reopened
+  after a restart or a set switch, it waits for **Resume queue**.
+
 ## Chats
 
 Each set keeps its chats in `<set>/.mtg/agent/chats/<id>.json`
@@ -289,8 +320,8 @@ its first message), when it was started and last used, and each message
 with its time, the backend that answered, the chips of what it changed
 (with the text from before, so "↶ Undo this reply" still works after a
 restart), the review list's decisions, a balance check's real cards and
-the files a message referenced with `@`; and the backend and model the
-chat's header picked.
+the files a message referenced with `@`; the backend and model the
+chat's header picked; and its queued messages ([Queued prompts](#queued-prompts)).
 Paths in it are relative to the set. A chat is saved after every message;
 an empty one isn't saved at all.
 

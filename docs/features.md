@@ -719,6 +719,9 @@ things. The words are in a dictionary a set can change
   chat** and a list of past chats in the panel's header; a chat keeps
   waiting for its answer while another is shown, and the list marks the
   ones thinking and the unread answers ([agent.md](agent.md#chats)).
+  A message sent while the agent answers is queued (✎ edit, × remove)
+  and goes when the answer is done; Stop pauses the queue
+  ([agent.md](agent.md#queued-prompts)).
   Messages, diffs and a balance check's cards are selectable text (drag,
   double- and triple-click, `⌘C`, right-click Copy), symbols copy as
   `{W}`, and each message has **Copy** ([agent.md](agent.md#copying-text)).
