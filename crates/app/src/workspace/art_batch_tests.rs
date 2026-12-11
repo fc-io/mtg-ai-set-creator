@@ -201,8 +201,15 @@ fn using_the_new_art_right_away_makes_each_image_the_cards_art(cx: &mut TestAppC
         let history = history.lock().unwrap();
         history.log(0, 50).unwrap()
     });
-    let step = commits.iter().find(|commit| commit.entry.message.contains("card/alpha.toml")).expect("alpha's step");
+    // The step that took alpha's art line, with its image. Two cards'
+    // images may land in one step: each step commits what's written, and
+    // gamma's may run once alpha's files are there too.
+    let step = commits
+        .iter()
+        .find(|commit| commit.files.iter().any(|(_, path)| path == &alpha))
+        .unwrap_or_else(|| panic!("alpha's step: {:?}", commits.iter().map(|c| &c.entry.message).collect::<Vec<_>>()));
     let files: Vec<&str> = step.files.iter().map(|(_, path)| path.as_str()).collect();
+    assert!(step.entry.message.starts_with("Generate art for"), "{}", step.entry.message);
     assert!(files.contains(&"card/alpha.toml") && files.contains(&alpha.as_str()), "{files:?}");
     // Kept for next time.
     assert!(Session::load(&root).use_new_art);
