@@ -35,6 +35,7 @@ fn page_references(
     path: PathBuf,
     text: String,
     names: &card::lang::Locale,
+    dict: &card::lang::Dictionary,
 ) -> Vec<(String, PathBuf, Reference)> {
     let pages = lore::pages(root);
     let cards: Vec<(PathBuf, card::Card)> = card::project::card_files(root)
@@ -46,7 +47,7 @@ fn page_references(
         .collect();
     let id = lore::page_id(root, &path).unwrap_or_default();
     let page = lore::Page::new(path, id, text);
-    lore::references(&page, &pages, &cards)
+    lore::references(&page, &pages, dict, &cards)
         .into_iter()
         .map(|(path, card, why)| (names.name(card).to_string(), path.to_path_buf(), why))
         .collect()
@@ -92,8 +93,9 @@ impl CardTab {
             state.lints = lore::lints(&root, card, pages);
         } else if self.is_lore(cx) {
             let (path, text) = (self.path.clone(), self.text(cx));
-            let names = crate::card_names::locale(&self.project.read(cx).set).clone();
-            let read = cx.background_spawn(async move { page_references(&root, path, text, &names) });
+            let set = &self.project.read(cx).set;
+            let (names, dict) = (crate::card_names::locale(set).clone(), set.locale.dict.clone());
+            let read = cx.background_spawn(async move { page_references(&root, path, text, &names, &dict) });
             self.lore_task = Some(cx.spawn(async move |this, cx| {
                 let references = read.await;
                 this.update(cx, |this, cx| this.take_lore(LoreState { references, ..Default::default() }, cx)).ok();
@@ -153,6 +155,7 @@ impl CardTab {
             .map(|(name, path, why)| {
                 let keys = match why {
                     Reference::Linked => "linked",
+                    Reference::ByType => "by type",
                     Reference::Mentioned => "mentions",
                 };
                 Row::new(name.clone(), keys, CardCommand::Open(path.clone()))

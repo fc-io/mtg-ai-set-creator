@@ -8,8 +8,9 @@
 //! Here: the pages on disk ([`pages`]), paths the agent may write
 //! ([`checked_path`]), the starter README and the New Lore Page templates
 //! ([`Template`]), references both ways ([`references`], [`linked`]), the
-//! lint about a quoted character without a page ([`lints`]) and the
-//! compact digest the agent's prompt carries ([`digest`]).
+//! lint about a quoted character without a page ([`lints`]), the
+//! compact digest the agent's prompt carries ([`digest`]) and
+//! creature-type pages (`Creature type: Dragon`, [`types`]).
 
 use std::path::{Path, PathBuf};
 
@@ -17,7 +18,12 @@ use anyhow::bail;
 
 use crate::Card;
 use crate::folders::{LORE_DIR, lore_dir};
+use crate::lang::Dictionary;
 use crate::lint::{Lint, Severity};
+
+#[path = "lore_types.rs"]
+mod types;
+pub use types::*;
 
 /// The starter `lore/README.md` a new set gets.
 pub const README: &str = "# Lore\n\nThis folder holds the set's lore: Markdown pages about its world, written by you \
@@ -29,9 +35,9 @@ or with the agent. Nothing here is required and any layout works; subfolders are
 - `timeline.md`: what happened when\n\
 - `story.md`: the set's storyline, beat by beat\n\n\
 A page's first `# Heading` is its title. A line `Also known as: A, B` gives it other names; a line \
-`Agent: always` under the title has the agent read the page with every request (the set's own rules). Cards \
-link to pages \
-with `lore = [\"characters/keiga\"]` (the path inside `lore/`, without `.md`); a page lists the cards that link \
+`Agent: always` under the title has the agent read the page with every request (the set's own rules); a line \
+`Creature type: Dragon` makes it the page about that creature type, listing the set's cards of the type. Cards \
+link to pages with `lore = [\"characters/keiga\"]` (the path inside `lore/`, without `.md`); a page lists the cards that link \
 to it or mention one of its names. Use Set ▸ New Lore Page… for a page from a template.\n";
 
 /// The New Lore Page… templates.
@@ -144,6 +150,9 @@ pub struct Page {
     /// Whether its head has the line `Agent: always` ([`is_always_line`]):
     /// the agent gets it in full with every request ([`always`]).
     pub always_for_agent: bool,
+    /// The creature types its head names (`Creature type: Dragon`, as
+    /// written: [`creature_type_line`]); the page is about them.
+    pub creature_types: Vec<String>,
 }
 
 impl Page {
@@ -154,7 +163,8 @@ impl Page {
             .filter(|t| !t.is_empty())
             .unwrap_or_else(|| humanize(id.rsplit('/').next().unwrap_or(&id)));
         let always_for_agent = is_always(&text);
-        Page { path, id, title, text, always_for_agent }
+        let creature_types = types::creature_types(&text);
+        Page { path, id, title, text, always_for_agent, creature_types }
     }
 
     /// The names cards mention it by: its title, the title before a comma
@@ -194,6 +204,7 @@ impl Page {
                     && !line.starts_with('#')
                     && !line.to_lowercase().starts_with("also known as")
                     && !is_always_line(line)
+                    && creature_type_line(line).is_none()
             })
             .unwrap_or_default()
             .to_string()
@@ -373,6 +384,9 @@ pub fn checked_path(root: &Path, path: &str) -> anyhow::Result<PathBuf> {
 pub enum Reference {
     /// The card lists the page in its `lore` field.
     Linked,
+    /// The page is about a creature type on the card's type line
+    /// ([`by_type`]).
+    ByType,
     /// The card's name, rules or flavor text mentions one of the page's names.
     Mentioned,
 }
@@ -430,18 +444,25 @@ pub fn mentions(haystack: &str, needle: &str) -> bool {
     false
 }
 
-/// The cards that refer to `page`, linked ones first, then by name.
+/// The cards that refer to `page`, linked ones first, then those of its
+/// creature types (`dict`, the set's, reads them: [`english_type`]), then
+/// those naming it; each group by name.
 pub fn references<'a>(
     page: &Page,
     pages: &[Page],
+    dict: &Dictionary,
     cards: &'a [(PathBuf, Card)],
 ) -> Vec<(&'a Path, &'a Card, Reference)> {
     let names = page.names();
+    let types = page.english_types(dict);
     let mut out: Vec<(&Path, &Card, Reference)> = cards
         .iter()
         .filter_map(|(path, card)| {
             if card.lore.iter().any(|entry| resolve(entry, pages).is_some_and(|linked| linked.id == page.id)) {
                 return Some((path.as_path(), card, Reference::Linked));
+            }
+            if !types.is_empty() && is_of_type(card, &types) {
+                return Some((path.as_path(), card, Reference::ByType));
             }
             let text = card_text(card);
             names.iter().any(|name| mentions(&text, name)).then_some((path.as_path(), card, Reference::Mentioned))
@@ -602,25 +623,39 @@ pub fn in_full<'a>(pages: &'a [Page], open: Option<&str>, linked: &[String]) -> 
     out
 }
 
+/// What the digest says once a page names a creature type.
+/// AI prompt: agent-request
+pub const TYPE_NOTE: &str = "Lore pages marked 'Creature type: X' describe that creature type: follow them (look, \
+    behaviour, art direction) when writing a card of that type and its art_prompt.";
+
 /// The lore for the agent's prompt: a line per page (id, title, first
-/// line, "(always read)" after a marked page's; marked pages first), at most
+/// line, "(always read)" after a marked page's and "(Creature type: X)"
+/// after a creature-type page's; marked pages first, then creature-type
+/// pages, with [`TYPE_NOTE`] above when there are any), at most
 /// [`DIGEST_CHARS`], then the whole text of the open page and the `linked`
 /// pages ([`in_full`]), with a note under a page that was cut. Empty when
 /// there are no pages but the README.
 /// AI prompt: agent-request
-pub fn digest(pages: &[Page], open: Option<&str>, linked: &[String]) -> String {
+pub fn digest(pages: &[Page], dict: &Dictionary, open: Option<&str>, linked: &[String]) -> String {
     use std::fmt::Write as _;
     // Marked pages first, so the cap never drops them.
     let mut listed: Vec<&Page> = pages.iter().filter(|page| !page.is_readme()).collect();
-    listed.sort_by_key(|page| !page.always_for_agent);
+    listed.sort_by_key(|page| (!page.always_for_agent, !page.is_creature_type_page()));
     if listed.is_empty() {
         return String::new();
     }
     let mut out = String::new();
+    if listed.iter().any(|page| page.is_creature_type_page()) {
+        let _ = writeln!(out, "{TYPE_NOTE}");
+    }
     let mut left = 0;
     for (ix, page) in listed.iter().enumerate() {
         let always = if page.always_for_agent { " (always read)" } else { "" };
-        let line = format!("- {}: {}{always} — {}\n", page.id, page.title, cut(&page.summary(), SUMMARY_CHARS));
+        let typed = match page.creature_types.is_empty() {
+            true => String::new(),
+            false => format!(" (Creature type: {})", type_words(page, dict)),
+        };
+        let line = format!("- {}: {}{always}{typed} — {}\n", page.id, page.title, cut(&page.summary(), SUMMARY_CHARS));
         if out.len() + line.len() > DIGEST_CHARS {
             left = listed.len() - ix;
             break;
@@ -637,6 +672,21 @@ pub fn digest(pages: &[Page], open: Option<&str>, linked: &[String]) -> String {
         }
     }
     out
+}
+
+/// A page's creature types for the digest, as written, each with its
+/// English type line word after it when that's another (`Drake =
+/// Dragon`).
+fn type_words(page: &Page, dict: &Dictionary) -> String {
+    let words: Vec<String> = page
+        .creature_types
+        .iter()
+        .map(|word| match english_type(word, dict) {
+            english if english.eq_ignore_ascii_case(word) => word.clone(),
+            english => format!("{word} = {english}"),
+        })
+        .collect();
+    words.join(", ")
 }
 
 /// The note under a page given in full that was cut: only its first

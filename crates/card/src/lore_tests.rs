@@ -96,14 +96,18 @@ fn finds_references_by_field_and_by_name() {
         ),
     ];
     let jace = pages.iter().find(|page| page.id == "characters/jace").unwrap();
-    let found: Vec<(&str, Reference)> =
-        references(jace, &pages, &cards).into_iter().map(|(_, card, why)| (card.name.as_str(), why)).collect();
+    let found: Vec<(&str, Reference)> = references(jace, &pages, &Dictionary::default(), &cards)
+        .into_iter()
+        .map(|(_, card, why)| (card.name.as_str(), why))
+        .collect();
     assert_eq!(found, [("Mind Spring", Reference::Linked), ("Brainstorm", Reference::Mentioned)]);
     let keiga = &pages[1];
-    assert_eq!(references(keiga, &pages, &cards).len(), 1);
+    assert_eq!(references(keiga, &pages, &Dictionary::default(), &cards).len(), 1);
     let kamigawa = pages.iter().find(|page| page.id == "places/kamigawa").unwrap();
-    let found: Vec<&str> =
-        references(kamigawa, &pages, &cards).into_iter().map(|(_, card, _)| card.name.as_str()).collect();
+    let found: Vec<&str> = references(kamigawa, &pages, &Dictionary::default(), &cards)
+        .into_iter()
+        .map(|(_, card, _)| card.name.as_str())
+        .collect();
     assert_eq!(found, ["Mind Spring", "Sea Gate"], "a later face's flavor counts");
     let linked: Vec<&str> = linked(&cards[1].1, &pages).into_iter().map(|page| page.id.as_str()).collect();
     assert_eq!(linked, ["places/kamigawa", "characters/jace"]);
@@ -150,7 +154,7 @@ fn caps_the_digest() {
             )
         })
         .collect();
-    let digest = digest(&pages, None, &["characters/c007".to_string()]);
+    let digest = digest(&pages, &Dictionary::default(), None, &["characters/c007".to_string()]);
     let (list, full) = digest.split_once("\n## lore/").unwrap();
     assert!(list.len() <= DIGEST_CHARS + 40, "{}", list.len());
     assert!(list.contains("- characters/c000: Character 0 — A long first line"));
@@ -158,10 +162,10 @@ fn caps_the_digest() {
     assert!(full.starts_with("characters/c007.md (in full)\n# Character 7"));
     // Only the README: nothing.
     let readme = Page::new(PathBuf::from("/set/lore/README.md"), "README".into(), README.into());
-    assert_eq!(super::digest(&[readme], None, &[]), "");
+    assert_eq!(super::digest(&[readme], &Dictionary::default(), None, &[]), "");
     // Linked pages in full are capped too, with a note.
     let big = Page::new(PathBuf::from("/set/lore/world.md"), "world".into(), "x".repeat(50_000));
-    let digest = super::digest(std::slice::from_ref(&big), None, &["world".into()]);
+    let digest = super::digest(std::slice::from_ref(&big), &Dictionary::default(), None, &["world".into()]);
     assert!(digest.len() < FULL_CHARS, "{}", digest.len());
     assert!(digest.contains("(Cut: only the first 6000 of its 50000 characters are here"), "{digest}");
 }
@@ -185,7 +189,7 @@ fn the_open_page_goes_whole_and_linked_pages_share_a_budget() {
     assert_eq!((shown[1].cut_from, shown[2].cut_from), (None, None));
     let left = FULL_CHARS - shown[1].text.chars().count() - shown[2].text.chars().count();
     assert_eq!((shown[3].text.chars().count(), shown[3].cut_from), (left, Some(5_000 + "# c\n".len())));
-    let text = digest(&pages, Some("world"), &linked);
+    let text = digest(&pages, &Dictionary::default(), Some("world"), &linked);
     assert_eq!(text.matches("## lore/world.md (in full)").count(), 1);
     assert_eq!(text.matches("(Cut: ").count(), 1, "only c is cut");
 
@@ -194,7 +198,9 @@ fn the_open_page_goes_whole_and_linked_pages_share_a_budget() {
     let shown = in_full(&huge, Some("world"), &[]);
     assert_eq!(shown[0].text.chars().count(), OPEN_PAGE_CHARS);
     assert_eq!(shown[0].cut_from, Some(OPEN_PAGE_CHARS + 10 + "# world\n".len()));
-    assert!(digest(&huge, Some("world"), &[]).contains("don't rewrite this page with update_lore"));
+    assert!(
+        digest(&huge, &Dictionary::default(), Some("world"), &[]).contains("don't rewrite this page with update_lore")
+    );
 }
 
 #[test]
@@ -251,7 +257,7 @@ fn marked_pages_go_whole_into_every_prompt_within_their_cap() {
     assert!(!section.contains("world"));
     assert!(always_section(&pages[..1], None).is_empty());
     // In the digest it says so, and isn't repeated as a linked page.
-    let digest = digest(&pages, None, &["sprakbruk".into(), "keiga".into()]);
+    let digest = digest(&pages, &Dictionary::default(), None, &["sprakbruk".into(), "keiga".into()]);
     assert!(digest.starts_with("- sprakbruk: sprakbruk (always read) — Gubbe för Creature.\n"), "{digest}");
     assert!(!digest.contains("sprakbruk.md (in full)") && digest.contains("keiga.md (in full)"));
     // Open, it goes once, as the open page.
@@ -268,4 +274,101 @@ fn marked_pages_go_whole_into_every_prompt_within_their_cap() {
     assert_eq!(shown.iter().map(|shown| shown.text.chars().count()).sum::<usize>(), ALWAYS_CHARS);
     assert!(shown[0].cut_from.is_none() && shown[1].cut_from.is_some() && shown[2].text.is_empty());
     assert_eq!(always_section(&pages, None).matches("(Cut: ").count(), 2);
+}
+
+fn swedish() -> Dictionary {
+    crate::lang::Locale::built_in("sv").dict
+}
+
+#[test]
+fn reads_creature_type_lines_in_the_head() {
+    assert_eq!(creature_type_line("Creature type: Dragon"), Some(vec!["Dragon".to_string()]));
+    assert_eq!(creature_type_line("**Creature types:** Dragon, Drake."), Some(vec!["Dragon".into(), "Drake".into()]));
+    assert_eq!(creature_type_line("varelsetyp: Drake"), Some(vec!["Drake".into()]));
+    assert_eq!(creature_type_line("Gubbtyper: Vätte; Drake"), Some(vec!["Vätte".into(), "Drake".into()]));
+    assert_eq!(creature_type_line("Creature typed things"), None);
+    assert_eq!(creature_type_line("The creature type: Dragon"), None);
+    let text = "# Dragons\nCreature types: Dragon, Drake\nVarelsetyp: dragon\n\nBig and old.\n\n## Notes\nCreature type: Elf\n";
+    let page = Page::new("dragons.md".into(), "creature_types/dragons".into(), text.into());
+    // Each once, and not from below the head.
+    assert_eq!(page.creature_types, ["Dragon", "Drake"]);
+    assert_eq!(page.summary(), "Big and old.");
+    assert_eq!(without_badge_lines(text), "# Dragons\n\nBig and old.\n\n## Notes\nCreature type: Elf\n");
+    assert!(!Page::new("x.md".into(), "x".into(), "# X\n".into()).is_creature_type_page());
+}
+
+#[test]
+fn matches_cards_of_a_creature_type() {
+    let types = vec!["Dragon".to_string()];
+    assert!(is_of_type(&card("name = \"S\"\ntype_line = \"Creature — Dragon\"\n"), &types));
+    assert!(is_of_type(&card("name = \"S\"\ntype_line = \"creature — elder dragon\"\n"), &types));
+    assert!(!is_of_type(&card("name = \"S\"\ntype_line = \"Creature — Dragonkin\"\n"), &types));
+    assert!(!is_of_type(&card("name = \"S\"\ntype_line = \"Creature — Drake\"\n"), &types));
+    // Any face.
+    let mdfc = card(
+        "name = \"A\"\nlayout = \"transform\"\ntype_line = \"Creature — Human\"\n\n[[faces]]\nname = \"A\"\ntype_line = \"Creature — Human\"\n\n[[faces]]\nname = \"B\"\ntype_line = \"Creature — Dragon\"\n",
+    );
+    assert!(is_of_type(&mdfc, &types));
+
+    // In a Swedish set, the Swedish word maps back to English (Drake is
+    // Dragon there, before the English Drake); English words stay.
+    let sv = swedish();
+    assert_eq!(english_type("Drake", &sv), "Dragon");
+    assert_eq!(english_type("drake", &sv), "Dragon");
+    assert_eq!(english_type("Dragon", &sv), "Dragon");
+    assert_eq!(english_type("Varelse", &sv), "Creature");
+    assert_eq!(english_type("Blorb", &sv), "Blorb");
+    assert_eq!(english_type("Drake", &Dictionary::default()), "Drake");
+    let page = |text: &str| Page::new("d.md".into(), "creature_types/dragons".into(), text.into());
+    let pages = vec![page("# Drakar\nVarelsetyp: Drake\n"), page("# Dragons\nCreature type: Dragon\n")];
+    let shivan = card("name = \"Shivan Dragon\"\ntype_line = \"Creature — Dragon\"\n");
+    assert_eq!(by_type(&shivan, &pages, &sv).len(), 2);
+    assert_eq!(by_type(&shivan, &pages, &Dictionary::default()).len(), 1);
+}
+
+#[test]
+fn creature_type_pages_list_their_cards_by_type() {
+    let dir = set_with(&[("creature_types/dragons.md", "# Dragons\nCreature type: Dragon\n")]);
+    let pages = pages(dir.path());
+    let cards = vec![
+        (PathBuf::from("card/s.toml"), card("name = \"Shivan Dragon\"\ntype_line = \"Creature — Dragon\"\n")),
+        (PathBuf::from("card/b.toml"), card("name = \"Bolt\"\ntype_line = \"Instant\"\n")),
+        (
+            PathBuf::from("card/k.toml"),
+            card("name = \"Keiga\"\ntype_line = \"Creature — Dragon Spirit\"\nlore = [\"creature_types/dragons\"]\n"),
+        ),
+        (
+            PathBuf::from("card/a.toml"),
+            card("name = \"Archer\"\ntype_line = \"Creature — Elf\"\nflavor_text = \"Dragons!\"\n"),
+        ),
+    ];
+    let dict = Dictionary::default();
+    let refs: Vec<(&str, Reference)> = references(&pages[0], &pages, &dict, &cards)
+        .into_iter()
+        .map(|(_, card, why)| (card.name.as_str(), why))
+        .collect();
+    assert_eq!(
+        refs,
+        [("Keiga", Reference::Linked), ("Shivan Dragon", Reference::ByType), ("Archer", Reference::Mentioned)]
+    );
+    let of_type: Vec<&str> =
+        cards_of_type(&pages[0], &dict, &cards).into_iter().map(|(_, card)| card.name.as_str()).collect();
+    assert_eq!(of_type, ["Keiga", "Shivan Dragon"]);
+    let digest = digest(&pages, &swedish(), None, &[]);
+    assert!(digest.starts_with(TYPE_NOTE), "{digest}");
+    assert!(digest.contains("- creature_types/dragons: Dragons (Creature type: Dragon) — "), "{digest}");
+    let sv = vec![Page::new("d.md".into(), "drakar".into(), "# Drakar\nVarelsetyp: Drake\n".into())];
+    assert!(super::digest(&sv, &swedish(), None, &[]).contains("(Creature type: Drake = Dragon)"));
+}
+
+#[test]
+fn rewrites_keep_the_creature_type_lines() {
+    let old = "# Dragons\nCreature type: Dragon\n\nOld.\n";
+    assert_eq!(keep_type_lines(old, "# Dragons\n\nNew.\n"), "# Dragons\nCreature type: Dragon\n\nNew.\n");
+    assert_eq!(
+        keep_type_lines(old, "# Dragons\nCreature types: Dragon, Wyrm\n"),
+        "# Dragons\nCreature types: Dragon, Wyrm\n"
+    );
+    assert_eq!(keep_type_lines(old, "No title"), "Creature type: Dragon\nNo title");
+    assert_eq!(keep_type_lines("# X\n", "# Y\n"), "# Y\n");
 }

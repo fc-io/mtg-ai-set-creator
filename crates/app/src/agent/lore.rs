@@ -56,7 +56,7 @@ pub fn always_section(context: &AgentContext) -> String {
 /// when there is none.
 pub fn prompt_section(context: &AgentContext) -> String {
     let (pages, open, linked) = shown_pages(context);
-    let digest = lore::digest(&pages, open.as_deref(), &linked);
+    let digest = lore::digest(&pages, &context.set.locale.dict, open.as_deref(), &linked);
     let mut out = String::new();
     match (digest.is_empty(), &context.open_lore) {
         (true, None) => {
