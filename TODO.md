@@ -11,8 +11,10 @@ note what's left of it.
   it lands (Accept all's path, in batches, renames last), a row per card
   or file whose click opens its diff, warnings shown, one "↶ Undo this
   reply"; the Agent changes setting, the run's "Apply each round as it
-  comes" switch and the queue's "waiting for review" note are gone.
-  Fredrik to try. Left: Undo is answer-level only (no per-row revert: a
+  comes" switch and the queue's "waiting for review" note are gone. Big
+  jobs have no round limit any more (Rounds per run is gone): a run
+  stops only after 3 rounds that changed nothing and didn't lower the
+  count, or on repeated errors. Fredrik to try. Left: Undo is answer-level only (no per-row revert: a
   new card's file and a card updated and renamed in one answer aren't
   tied to one row).
 
@@ -383,8 +385,8 @@ note what's left of it.
   `"remaining"` starts a run of rounds that goes on by itself until
   nothing is left ("Round 7 · 68 done · about 312 left · 14:32", Stop),
   with a compact record of what is done in each round's message, each
-  round written as it comes, safeguards (no progress, a
-  count that doesn't go down, `agent.max_rounds` = 40, cut-off answers
+  round written as it comes, no round limit, safeguards (3 rounds that
+  change nothing and don't lower the count, cut-off answers
   retried smaller, answers whose actions aren't valid JSON retried with
   where they broke after making what came whole before the break, a
   failed round retried once) and Continue ▸, saved

@@ -736,8 +736,8 @@ more, and it follows every new commit
   Swedish") goes on in rounds by itself until it is done ("Round 7 · 68
   done · about 312 left · 14:32"), each round an answer of its own,
   written as it comes, with its own Undo.
-  A run that makes no progress, hits Settings ▸ Agent ▸ Rounds per run
-  (40), keeps getting cut off or fails twice stops with a note and
+  There is no round limit: a run that changes nothing for 3 rounds,
+  keeps getting cut off or fails twice stops with a note and
   **Continue ▸**, as does one stopped or interrupted by quitting
   ([agent.md](agent.md#big-requests)).
   Each set keeps its chats on disk (in `.mtg/`, not synced): **+ New

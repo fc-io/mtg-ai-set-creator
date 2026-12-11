@@ -225,22 +225,19 @@ chat is:
   made stays);
 - when the run has stopped with something left: where it got to ("Round
   7 · 68 done · about 312 left") and **Continue ▸**, which goes on from
-  what is left and what was done, with a new allowance of rounds.
+  what is left and what was done.
 
-The run ends by itself when an answer says nothing is left (no
-`"remaining"`, or 0, and no `"more"`). Otherwise it stops with a note
-and Continue when a safeguard trips:
+There is no limit on the rounds: a run goes on as long as its answers
+say something is left, and ends by itself when one says nothing is (no
+`"remaining"`, or 0, and no `"more"`). It stops early, with a note and
+Continue, only when it stops getting anywhere:
 
-- **No progress**: two rounds in a row without a new change (no actions,
-  or only changes the run already made, with the same result): "Stopped:
-  the last 2 rounds made no progress. Continue ▸ to try again."
-- **Nothing goes down**: the remaining count isn't below the lowest so
-  far for 3 rounds in a row.
-- **The round limit**: Settings ▸ Agent ▸ **Rounds per run**
-  (`agent.max_rounds`, `MTG_AGENT_MAX_ROUNDS`, default 40, enough for a
-  380-card job at about 10 cards a round): "Stopped after 40 rounds, the
-  limit (Settings ▸ Agent ▸ Rounds per run). Still left: …. Continue ▸ to
-  go on." Continue gives it as many again.
+- **No progress**: three rounds in a row that changed nothing (no
+  actions, or only changes the run already made, with the same result)
+  and whose remaining count didn't go below the lowest so far: "Stopped:
+  the last 3 rounds changed nothing (still left: about 162). Continue ▸
+  to try again." A round that changes files is progress whatever its
+  count says, and so is a lower count.
 - **Cut-off answers**: an answer whose actions block breaks off (the
   "looks cut off" error) is tried again at once, asking for half as many
   items as it had begun ("Your last answer was cut off… Do at most 10
