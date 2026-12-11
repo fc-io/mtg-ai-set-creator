@@ -7,13 +7,12 @@
 //! with its chat ([`super::threads::StoredChat::job`]), so a run the app
 //! quit during can go on with Continue.
 //!
-//! The safeguards, each stopping the run with a note and Continue:
-//! - [`STALL_ROUNDS`] rounds in a row with no new change (no actions, or
-//!   only changes this run already made, with the same result);
-//! - [`FLAT_ROUNDS`] rounds in a row whose "remaining" count doesn't go
-//!   below the lowest so far;
-//! - the round limit, `agent.max_rounds` (default [`DEFAULT_MAX_ROUNDS`])
-//!   rounds since the run (or its last Continue) started;
+//! There is no limit on the rounds: a run goes on as long as an answer
+//! says something is left. The safeguards, each stopping the run with a
+//! note and Continue, catch a run that stopped getting anywhere:
+//! - [`STALL_ROUNDS`] rounds in a row that changed nothing (no actions, or
+//!   only changes this run already made, with the same result) and whose
+//!   "remaining" count didn't go below the lowest so far;
 //! - [`CUT_OFFS`] answers in a row cut off (the JSON breaks off, or over
 //!   the 200-change cap), each retried with half the batch first;
 //! - [`BAD_ANSWERS`] answers in a row whose actions weren't valid JSON
@@ -29,13 +28,9 @@ use serde::{Deserialize, Serialize};
 use super::answer_json::BadJson;
 use super::{AgentAction, AgentReply};
 
-/// The rounds a run makes by itself before it stops to ask: the default
-/// of `agent.max_rounds`.
-pub const DEFAULT_MAX_ROUNDS: &str = "40";
-/// Rounds in a row with no new change that stop a run.
-pub const STALL_ROUNDS: u32 = 2;
-/// Rounds in a row whose remaining count doesn't go down that stop it.
-pub const FLAT_ROUNDS: u32 = 3;
+/// Rounds in a row with no new change and no lower remaining count that
+/// stop a run.
+pub const STALL_ROUNDS: u32 = 3;
 /// Answers in a row cut off that stop it.
 pub const CUT_OFFS: u32 = 3;
 /// Answers in a row whose actions weren't valid JSON, and made nothing
@@ -111,12 +106,10 @@ pub enum Stop {
     Stopped,
     /// The app quit (or the set was switched) during a round.
     Interrupted,
-    /// [`STALL_ROUNDS`] rounds made no progress.
+    /// [`STALL_ROUNDS`] rounds made no progress (also read for the stops
+    /// of before: a count that didn't go down, the round limit).
+    #[serde(alias = "flat", alias = "limit")]
     Stalled,
-    /// The remaining count didn't go down for [`FLAT_ROUNDS`] rounds.
-    Flat,
-    /// The round limit.
-    Limit,
     /// A round failed twice.
     Failed,
     /// [`CUT_OFFS`] answers in a row were cut off.
@@ -149,9 +142,6 @@ pub struct Job {
     /// The answers so far (the first is round 1).
     #[serde(default)]
     pub round: u32,
-    /// The round the last Continue went on from: the limit counts after it.
-    #[serde(default)]
-    pub stint: u32,
     /// What the last answer said is left: how many, and what.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remaining: Option<u32>,
@@ -163,12 +153,11 @@ pub struct Job {
     /// Files done but no longer in `done` (over [`DONE_KEPT`]).
     #[serde(default, skip_serializing_if = "is_zero")]
     pub forgotten: usize,
-    /// Rounds in a row with no new change.
+    /// Rounds in a row with no new change and no remaining count below
+    /// `lowest`.
     #[serde(default, skip_serializing_if = "is_zero_u32")]
     pub stalled: u32,
-    /// Rounds in a row the remaining count didn't go below `lowest`.
-    #[serde(default, skip_serializing_if = "is_zero_u32")]
-    pub flat: u32,
+    /// The lowest remaining count an answer of the run gave.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lowest: Option<u32>,
     /// The most items a round may do, after an answer was cut off.
@@ -320,14 +309,13 @@ impl Job {
     }
 
     /// After an answer that made `new` new changes and said what is left
-    /// (`reply`): the next round, the end, or a stop with its note, after
-    /// at most `max_rounds` rounds since the run (or its Continue) began.
+    /// (`reply`): the next round, the end, or a stop with its note.
     /// `cut` is how many actions it tried when it was over the cap (its
     /// first 200 were made): the next round goes on, asking for fewer.
     /// An answer whose JSON broke after some actions (`reply.bad_json`)
     /// goes on too, for the rest; what is left stays as the answer before
     /// said, since its own count was lost or counts what broke as made.
-    pub fn answered(&mut self, new: usize, reply: &AgentReply, cut: Option<usize>, max_rounds: u32) -> Next {
+    pub fn answered(&mut self, new: usize, reply: &AgentReply, cut: Option<usize>) -> Next {
         self.round += 1;
         self.retried = false;
         self.note = None;
@@ -355,16 +343,11 @@ impl Job {
                 self.was_cut = false;
             }
         }
-        self.stalled = if new > 0 { 0 } else { self.stalled + 1 };
-        if let Some(left) = reply.remaining.filter(|_| !bad) {
-            match self.lowest {
-                Some(lowest) if left >= lowest => self.flat += 1,
-                _ => {
-                    self.flat = 0;
-                    self.lowest = Some(left);
-                }
-            }
+        let lower = reply.remaining.filter(|_| !bad).filter(|left| self.lowest.is_none_or(|lowest| *left < lowest));
+        if lower.is_some() {
+            self.lowest = lower;
         }
+        self.stalled = if new > 0 || lower.is_some() { 0 } else { self.stalled + 1 };
         if !has_more(reply) && cut.is_none() && !bad {
             return Next::Done;
         }
@@ -376,12 +359,6 @@ impl Job {
         }
         if self.stalled >= STALL_ROUNDS {
             return self.stop(Stop::Stalled);
-        }
-        if self.flat >= FLAT_ROUNDS {
-            return self.stop(Stop::Flat);
-        }
-        if self.round.saturating_sub(self.stint) >= max_rounds.max(1) {
-            return self.stop(Stop::Limit);
         }
         Next::Round
     }
@@ -443,15 +420,9 @@ impl Job {
         };
         match why {
             Stop::Stalled => {
-                format!("Stopped: the last {STALL_ROUNDS} rounds made no progress.{left} Continue ▸ to try again.")
+                let left = self.left().map(|left| format!(" (still left: {left})")).unwrap_or_default();
+                format!("Stopped: the last {STALL_ROUNDS} rounds changed nothing{left}. Continue ▸ to try again.")
             }
-            Stop::Flat => format!(
-                "Stopped: what is left hasn't gone down in {FLAT_ROUNDS} rounds.{left} Continue ▸ to try again."
-            ),
-            Stop::Limit => format!(
-                "Stopped after {} rounds, the limit (Settings ▸ Agent ▸ Rounds per run).{left} Continue ▸ to go on.",
-                self.round.saturating_sub(self.stint)
-            ),
             Stop::Failed => format!("Stopped: the round failed twice.{left} Continue ▸ to try again."),
             Stop::CutOff => format!(
                 "Stopped: the last {CUT_OFFS} answers were cut off, even with smaller batches.{left} Continue ▸ to \
@@ -465,13 +436,11 @@ impl Job {
         }
     }
 
-    /// Goes on after a stop (Continue): a new stint, its guards cleared
-    /// and its clock started.
+    /// Goes on after a stop (Continue): its guards cleared and its clock
+    /// started.
     pub fn resume(&mut self) {
         self.stopped = None;
-        self.stint = self.round;
         self.stalled = 0;
-        self.flat = 0;
         self.lowest = None;
         self.cut_offs = 0;
         self.bad_answers = 0;

@@ -16,18 +16,14 @@ use crate::agent::review::ReviewStatus;
 use crate::agent::stub_script::{ScriptStub, Step};
 use crate::agent::{prompt, threads};
 
-/// The panel with `script`, in a set with a card folder, its rounds
-/// capped at `limit`.
+/// The panel with `script`, in a set with a card folder.
 fn job_panel<'a>(
     script: &Arc<ScriptStub>,
     root: &Path,
-    limit: u32,
     cx: &'a mut TestAppContext,
 ) -> (Entity<AgentPanel>, &'a mut VisualTestContext) {
     std::fs::create_dir_all(root.join("card")).unwrap();
-    let (panel, cx) = panel_with(script.clone(), root, cx);
-    panel.update(cx, |panel, _| panel.round_limit = Some(limit));
-    (panel, cx)
+    panel_with(script.clone(), root, cx)
 }
 
 fn job(panel: &Entity<AgentPanel>, cx: &mut VisualTestContext) -> Option<job::Job> {
@@ -68,7 +64,7 @@ fn cards(from: usize, to: usize) -> Vec<String> {
 fn a_twelve_round_job_runs_to_the_end_by_itself(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
     let script = Arc::new(ScriptStub::new(120, [Step::Cards(10); 12]));
-    let (panel, cx) = job_panel(&script, dir.path(), 40, cx);
+    let (panel, cx) = job_panel(&script, dir.path(), cx);
     let id = send(&panel, "Translate all 120 cards to Swedish", cx);
     cx.run_until_parked();
 
@@ -93,18 +89,18 @@ fn a_twelve_round_job_runs_to_the_end_by_itself(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn two_rounds_without_progress_stop_the_run_and_continue_goes_on(cx: &mut TestAppContext) {
+fn three_rounds_without_progress_stop_the_run_and_continue_goes_on(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
-    let steps = [Step::Cards(10), Step::Again, Step::Nothing, Step::Cards(10), Step::Cards(10)];
+    let steps = [Step::Cards(10), Step::Again, Step::Nothing, Step::Nothing, Step::Cards(10), Step::Cards(10)];
     let script = Arc::new(ScriptStub::new(30, steps));
-    let (panel, cx) = job_panel(&script, dir.path(), 40, cx);
+    let (panel, cx) = job_panel(&script, dir.path(), cx);
     let id = send(&panel, "Make 30 cards", cx);
     cx.run_until_parked();
 
-    assert_eq!(script.got().len(), 3, "the same cards again, then nothing: stopped");
+    assert_eq!(script.got().len(), 4, "the same cards again, then nothing twice: stopped");
     assert_eq!(
         texts(&panel, cx).last().unwrap(),
-        "Stopped: the last 2 rounds made no progress. Still left: 20 more test cards: Test Card 11 to Test Card 30. \
+        "Stopped: the last 3 rounds changed nothing (still left: 20 more test cards: Test Card 11 to Test Card 30). \
          Continue ▸ to try again."
     );
     assert_eq!(job(&panel, cx).unwrap().stopped, Some(Stop::Stalled));
@@ -113,7 +109,7 @@ fn two_rounds_without_progress_stop_the_run_and_continue_goes_on(cx: &mut TestAp
 
     click_continue(cx);
     cx.run_until_parked();
-    assert_eq!(script.got().len(), 5);
+    assert_eq!(script.got().len(), 6);
     assert!(job(&panel, cx).is_none(), "done");
     assert!(!shows("agent-job-continue", cx));
     let titles = all_titles(&panel, cx);
@@ -125,7 +121,7 @@ fn a_cut_off_answer_is_tried_again_with_a_smaller_batch(cx: &mut TestAppContext)
     let dir = tempfile::tempdir().unwrap();
     let steps = [Step::Cards(10), Step::CutOff, Step::Cards(12), Step::Cards(12)];
     let script = Arc::new(ScriptStub::new(30, steps));
-    let (panel, cx) = job_panel(&script, dir.path(), 40, cx);
+    let (panel, cx) = job_panel(&script, dir.path(), cx);
     send(&panel, "Make 30 cards", cx);
     cx.run_until_parked();
 
@@ -145,7 +141,7 @@ fn three_cut_off_answers_in_a_row_stop_the_run(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
     let steps = [Step::Cards(10), Step::CutOff, Step::CutOff, Step::CutOff, Step::Cards(20)];
     let script = Arc::new(ScriptStub::new(30, steps));
-    let (panel, cx) = job_panel(&script, dir.path(), 40, cx);
+    let (panel, cx) = job_panel(&script, dir.path(), cx);
     send(&panel, "Make 30 cards", cx);
     cx.run_until_parked();
 
@@ -176,7 +172,7 @@ fn an_answer_whose_json_breaks_keeps_what_came_before_and_the_next_round_asks_fo
     let dir = tempfile::tempdir().unwrap();
     let steps = [Step::Cards(10), Step::Broken(5), Step::Cards(15)];
     let script = Arc::new(ScriptStub::new(30, steps));
-    let (panel, cx) = job_panel(&script, dir.path(), 40, cx);
+    let (panel, cx) = job_panel(&script, dir.path(), cx);
     send(&panel, "Make 30 cards", cx);
     cx.run_until_parked();
 
@@ -204,7 +200,7 @@ fn an_invalid_answer_is_asked_again_and_three_in_a_row_stop_the_run(cx: &mut Tes
     let dir = tempfile::tempdir().unwrap();
     let steps = [Step::Cards(10), Step::Broken(0), Step::Broken(0), Step::Broken(0), Step::Cards(20)];
     let script = Arc::new(ScriptStub::new(30, steps));
-    let (panel, cx) = job_panel(&script, dir.path(), 40, cx);
+    let (panel, cx) = job_panel(&script, dir.path(), cx);
     send(&panel, "Make 30 cards", cx);
     cx.run_until_parked();
 
@@ -237,7 +233,7 @@ fn an_invalid_answer_is_asked_again_and_three_in_a_row_stop_the_run(cx: &mut Tes
 fn a_single_request_whose_json_breaks_is_asked_again(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
     let script = Arc::new(ScriptStub::new(1, [Step::Broken(0), Step::Cards(1)]));
-    let (panel, cx) = job_panel(&script, dir.path(), 40, cx);
+    let (panel, cx) = job_panel(&script, dir.path(), cx);
     send(&panel, "Make a card", cx);
     cx.run_until_parked();
 
@@ -253,25 +249,18 @@ fn a_single_request_whose_json_breaks_is_asked_again(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn the_round_limit_stops_a_run_and_continue_gives_it_as_many_again(cx: &mut TestAppContext) {
+fn a_run_of_more_than_forty_rounds_goes_on_to_the_end(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
-    let script = Arc::new(ScriptStub::new(100, [Step::Cards(10); 10]));
-    let (panel, cx) = job_panel(&script, dir.path(), 3, cx);
-    send(&panel, "Make 100 cards", cx);
+    // 50 rounds of 10, the remaining count going down each time.
+    let script = Arc::new(ScriptStub::new(500, [Step::Cards(10); 50]));
+    let (panel, cx) = job_panel(&script, dir.path(), cx);
+    send(&panel, "Make 500 cards", cx);
     cx.run_until_parked();
 
-    assert_eq!(script.got().len(), 3);
-    assert_eq!(
-        texts(&panel, cx).last().unwrap(),
-        "Stopped after 3 rounds, the limit (Settings ▸ Agent ▸ Rounds per run). Still left: 70 more test cards: \
-         Test Card 31 to Test Card 100. Continue ▸ to go on."
-    );
-    assert_eq!(job(&panel, cx).unwrap().status(true), "Round 3 · 30 done · about 70 left");
-    click_continue(cx);
-    cx.run_until_parked();
-    assert_eq!(script.got().len(), 6, "three more rounds");
-    assert!(texts(&panel, cx).last().unwrap().starts_with("Stopped after 3 rounds"));
-    assert_eq!(job(&panel, cx).unwrap().round, 6);
+    assert_eq!(script.got().len(), 50, "no limit on the rounds");
+    assert!(job(&panel, cx).is_none(), "done");
+    assert_eq!(all_titles(&panel, cx), cards(1, 500));
+    assert!(!texts(&panel, cx).iter().any(|text| text.starts_with("Stopped")));
 }
 
 #[gpui_kit::test]
@@ -279,7 +268,7 @@ fn each_round_is_applied_as_it_comes(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
     let steps = [Step::Cards(10), Step::Pause, Step::Cards(10), Step::Cards(10)];
     let script = Arc::new(ScriptStub::new(30, steps));
-    let (panel, cx) = job_panel(&script, dir.path(), 40, cx);
+    let (panel, cx) = job_panel(&script, dir.path(), cx);
     send(&panel, "Make 30 cards", cx);
     cx.run_until_parked();
     assert_eq!(statuses(&panel, cx), [vec![ReviewStatus::Accepted; 10]], "round 2 waits; round 1's written");
@@ -304,7 +293,7 @@ fn a_run_interrupted_by_quitting_goes_on_after_a_reload(cx: &mut TestAppContext)
     let root = dir.path().to_path_buf();
     let steps = [Step::Cards(10), Step::Pause, Step::Cards(10), Step::Cards(10)];
     let script = Arc::new(ScriptStub::new(30, steps));
-    let (panel, cx) = job_panel(&script, &root, 40, cx);
+    let (panel, cx) = job_panel(&script, &root, cx);
     let id = send(&panel, "Make 30 cards", cx);
     cx.run_until_parked();
     // While round 2 runs, the chat's file has the job, not stopped: had
@@ -341,7 +330,7 @@ fn a_failed_round_is_tried_again_once_then_stops_with_continue(cx: &mut TestAppC
     let dir = tempfile::tempdir().unwrap();
     let steps = [Step::Cards(10), Step::Fail, Step::Cards(10), Step::Fail, Step::Fail, Step::Cards(10)];
     let script = Arc::new(ScriptStub::new(30, steps));
-    let (panel, cx) = job_panel(&script, dir.path(), 40, cx);
+    let (panel, cx) = job_panel(&script, dir.path(), cx);
     send(&panel, "Make 30 cards", cx);
     cx.run_until_parked();
 
@@ -376,8 +365,8 @@ fn a_failed_round_is_tried_again_once_then_stops_with_continue(cx: &mut TestAppC
 #[gpui_kit::test]
 fn a_message_of_the_users_own_ends_a_stopped_runs_continue(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
-    let script = Arc::new(ScriptStub::new(30, [Step::Cards(10), Step::Nothing, Step::Nothing]));
-    let (panel, cx) = job_panel(&script, dir.path(), 40, cx);
+    let script = Arc::new(ScriptStub::new(30, [Step::Cards(10), Step::Nothing, Step::Nothing, Step::Nothing]));
+    let (panel, cx) = job_panel(&script, dir.path(), cx);
     send(&panel, "Make 30 cards", cx);
     cx.run_until_parked();
     assert!(shows("agent-job-continue", cx));

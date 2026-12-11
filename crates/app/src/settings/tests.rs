@@ -71,6 +71,14 @@ fn bad_values_are_refused() {
 }
 
 #[test]
+fn keys_of_removed_settings_are_ignored() {
+    // `changes` (Review first / Apply directly) and `max_rounds` are gone.
+    let settings = Settings::parse("[agent]\nchanges = \"review\"\nmax_rounds = 40\nclaude_model = \"opus\"\n");
+    assert_eq!(settings.error, None);
+    assert_eq!(settings.get(Key::ClaudeModel), Some("opus"));
+}
+
+#[test]
 fn a_broken_file_counts_for_nothing() {
     let settings = Settings::parse("[agent\nbackend = ");
     assert!(settings.error.is_some());

@@ -11,10 +11,10 @@
 //! of hundreds; the next round waits until they are written, so the model
 //! sees them.
 //!
-//! The run stops by itself when nothing is left, and with a note and
-//! **Continue ▸** when a safeguard trips ([`job::Job::answered`]): two
-//! rounds without progress, a remaining count that doesn't go down, the
-//! round limit (`agent.max_rounds`), a round that fails twice (it is tried
+//! There is no limit on the rounds. The run stops by itself when nothing
+//! is left, and with a note and **Continue ▸** when a safeguard trips
+//! ([`job::Job::answered`]): three rounds that changed nothing and whose
+//! remaining count didn't go down, a round that fails twice (it is tried
 //! again once, after [`job::RETRY_WAIT`]), answers cut off three times
 //! in a row (each tried again first, asking for half the batch), or three
 //! answers in a row whose actions weren't valid JSON (each tried again
@@ -35,7 +35,6 @@ use crate::agent::job::{self, Job, Next, Stop};
 use crate::agent::review::{ReviewAction, ReviewItem, ReviewKind, ReviewStatus};
 use crate::agent::{AgentReply, Role, prompt};
 use crate::art::gate::Hold;
-use crate::settings::{self, Key};
 use crate::theme;
 
 /// The next round of a job, waiting for its last round's changes to be
@@ -75,11 +74,6 @@ pub(super) fn item_file(item: &ReviewItem, root: &Path) -> String {
 }
 
 impl AgentPanel {
-    /// The most rounds a run makes before it stops to ask.
-    fn max_rounds(&self) -> u32 {
-        self.round_limit.unwrap_or_else(|| settings::get_u32(Key::AgentMaxRounds)).max(1)
-    }
-
     /// A job for the request just answered in chat `id`: the user's last
     /// message and its files.
     fn new_job(&mut self, id: &str, folder: &str, started: Option<Instant>) {
@@ -104,7 +98,6 @@ impl AgentPanel {
         (round, folder): (bool, &str),
         started: Option<Instant>,
     ) -> Option<Next> {
-        let max = self.max_rounds();
         if !round {
             if !job::has_more(reply) && reply.cut_off.is_none() && reply.bad_json.is_none() {
                 return None;
@@ -113,7 +106,7 @@ impl AgentPanel {
         }
         let job = self.chat_mut(id)?.job.as_mut()?;
         let new = job.record(items);
-        let next = job.answered(new, reply, reply.cut_off, max);
+        let next = job.answered(new, reply, reply.cut_off);
         if next == Next::Done {
             self.chat_mut(id)?.job = None;
         }

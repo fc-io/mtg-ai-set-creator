@@ -194,8 +194,6 @@ pub struct AgentPanel {
     tracked: Option<tracked::Tracked>,
     /// Held while a request is on its way ([`run::Run::hold`]).
     art_gate: Arc<crate::art::gate::ArtGate>,
-    /// The rounds a run makes, set by tests; `None`: `agent.max_rounds`.
-    round_limit: Option<u32>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -260,7 +258,6 @@ impl AgentPanel {
             open_diffs: HashSet::new(),
             tracked: None,
             art_gate: crate::art::gate::global(),
-            round_limit: None,
             _subscriptions: subscriptions,
         }
     }
