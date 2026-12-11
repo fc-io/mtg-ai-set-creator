@@ -192,11 +192,14 @@ fn using_the_new_art_right_away_makes_each_image_the_cards_art(cx: &mut TestAppC
     // The open tab has it, as a picked version does.
     let tab = workspace.read_with(cx, |this, _| this.active_card_tab().cloned()).expect("alpha's tab");
     assert!(tab.read_with(cx, |tab, cx| tab.text(cx)).contains(&alpha));
-    // Each card is one step in the history, with its art line.
+    // Each card is one step in the history, with its art line (commits
+    // land in the background; other steps, such as numbering, may come
+    // between under load).
+    cx.run_until_parked();
     let commits = workspace.read_with(cx, |this, _| {
         let history = this.history.clone().unwrap();
         let history = history.lock().unwrap();
-        history.log(0, 10).unwrap()
+        history.log(0, 50).unwrap()
     });
     let step = commits.iter().find(|commit| commit.entry.message.contains("card/alpha.toml")).expect("alpha's step");
     let files: Vec<&str> = step.files.iter().map(|(_, path)| path.as_str()).collect();
