@@ -403,7 +403,7 @@ pub static COMMANDS: &[Command] = &[
     command("Set: Create New Art Style…", When::Always, || Box::new(OpenArtStyles)).menu(Set, 18).separated(),
     command("Set: Draw All Art in a Style…", When::Always, || Box::new(DrawAllArtInStyle)).menu(Set, 24).submenu("Art"),
     command("Set: Write an Art Style from the Lore (Agent)", When::Always, || Box::new(WriteArtStyleFromLore))
-        .menu(Set, 22)
+        .menu(Set, 19)
         .submenu("Art")
         .label("Write an Art Style from the Lore (Agent)"),
     command("Set: Copy Default Art Styles into Set", When::Always, || Box::new(CopyDefaultArtStyles)).menu(Set, 32),
