@@ -5,10 +5,12 @@
 //! been still for [`numbering::DELAY`] ([`numbering::Stillness`]): only
 //! the `collector_number` lines that differ are written, in the
 //! background, as one "Renumber cards" commit in the history, and open
-//! tabs follow without taking focus.
+//! tabs follow without taking focus. Stillness is timed on the executor's
+//! clock, the one its timer waits on: the real time in the app, and in a
+//! test only what the test advances, so a slow machine never renumbers a
+//! test's set midway.
 
 use std::path::{Path, PathBuf};
-use std::time::Instant;
 
 use card::numbering::{self, Plan, Written};
 use gpui_kit::*;
@@ -29,7 +31,7 @@ impl Workspace {
     /// Renumbers once the set has been still for [`numbering::DELAY`]
     /// from now.
     pub(super) fn schedule_renumber(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.renumber_still.changed(Instant::now());
+        self.renumber_still.changed(cx.background_executor().now());
         self.wait_to_renumber(window, cx);
     }
 
@@ -41,7 +43,8 @@ impl Workspace {
         }
         self.renumber_idle = Some(cx.spawn_in(window, async move |this, cx| {
             loop {
-                let Ok(Some(wait)) = this.update(cx, |this, _| this.renumber_still.wait(Instant::now())) else {
+                let now = cx.background_executor().now();
+                let Ok(Some(wait)) = this.update(cx, |this, _| this.renumber_still.wait(now)) else {
                     return;
                 };
                 if wait.is_zero() {
@@ -62,7 +65,7 @@ impl Workspace {
     /// tab has edits to write; does nothing while a card file doesn't
     /// parse (its next edit tries again).
     fn renumber(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.renumber_still.take_due(Instant::now()) {
+        if !self.renumber_still.take_due(cx.background_executor().now()) {
             return;
         }
         let unwritten = self.all_items().any(|tab| match tab {
@@ -98,10 +101,11 @@ impl Workspace {
                 tab.update(cx, |tab, cx| tab.reload_from_disk(window, cx));
             }
         }
+        let now = cx.background_executor().now();
         if !done.skipped.is_empty() {
-            self.renumber_still.changed(Instant::now());
+            self.renumber_still.changed(now);
         }
-        if self.renumber_still.wait(Instant::now()).is_some() {
+        if self.renumber_still.wait(now).is_some() {
             self.wait_to_renumber(window, cx);
         }
         cx.notify();

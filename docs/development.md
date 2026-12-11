@@ -1121,6 +1121,14 @@ cargo test -p card        # the model: round-trips, unknown fields, frames, mana
 cargo test -p card_render # the card renderer, with its golden images
 ```
 
+The app's tests (`#[gpui_kit::test]`) run on GPUI's test executor, whose
+clock moves only when a test advances it (`cx.executor().advance_clock`).
+A wait in the app that checks the time (a debounce, "once the set is
+still") reads `cx.background_executor().now()`, the clock its timer runs
+on, not `Instant::now()`: with the real time, a slow machine ends the
+wait in the middle of a test (renumbering on opening did,
+`workspace/numbering.rs`).
+
 `card_render`'s `sample_set` test runs `card-render` over
 `examples/sample-set` and fails unless every side of every card (split
 and aftermath halves, meld and other backs included) is drawn and isn't

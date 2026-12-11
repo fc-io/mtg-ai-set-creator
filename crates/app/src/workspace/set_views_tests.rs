@@ -573,15 +573,9 @@ fn issues_one_click_fixes_apply_without_the_agent_in_one_history_commit(cx: &mut
     let log = history(cx);
     assert_eq!(log[0].0, "Fix mana-cost-syntax on Alpha");
     assert!(std::fs::read_to_string(path("alpha")).unwrap().contains("mana_cost = \"{1}{G}\""));
-    // Less its collector number: the set may have been numbered meanwhile
-    // (once it is still, a real-time wait a slow machine can reach here).
-    let unnumbered =
-        |text: String| text.lines().filter(|l| !l.starts_with("collector_number")).collect::<Vec<_>>().join("\n");
-    assert_eq!(
-        unnumbered(std::fs::read_to_string(path("beta")).unwrap()),
-        unnumbered(beta.clone()),
-        "a lint without a fix is left as it is"
-    );
+    // Unnumbered still: renumbering waits for the test's clock, which
+    // stands still.
+    assert_eq!(std::fs::read_to_string(path("beta")).unwrap(), beta, "a lint without a fix is left as it is");
     // The lints checked again: etb-wording gone, Beta still listed, now
     // only the agent's.
     let after = kinds(cx);
@@ -600,7 +594,7 @@ fn issues_one_click_fixes_apply_without_the_agent_in_one_history_commit(cx: &mut
     });
     cx.run_until_parked();
     assert!(workspace.read_with(cx, |this, _| this.right_open), "the agent panel opens");
-    assert_eq!(unnumbered(std::fs::read_to_string(path("delta")).unwrap()), unnumbered(delta.to_string()));
+    assert_eq!(std::fs::read_to_string(path("delta")).unwrap(), delta);
 }
 
 #[gpui_kit::test]
