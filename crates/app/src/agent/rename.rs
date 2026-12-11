@@ -127,7 +127,10 @@ pub fn repath(action: &mut AgentAction, map: &dyn Fn(&Path) -> Option<PathBuf>) 
         | AgentAction::GenerateArt { path, .. }
         | AgentAction::WriteLore { path, .. }
         | AgentAction::Open(path) => path,
-        AgentAction::CreateCard { .. } | AgentAction::PrintFiles(_) | AgentAction::Rename { .. } => return,
+        AgentAction::CreateCard { .. }
+        | AgentAction::PrintFiles(_)
+        | AgentAction::Rename { .. }
+        | AgentAction::RestoreArchived { .. } => return,
     };
     if let Some(new) = map(path) {
         *path = new;

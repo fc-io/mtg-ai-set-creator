@@ -43,7 +43,7 @@ pub(super) fn commit(history: &SharedHistory, message: Option<&str>) -> anyhow::
 pub fn describe_reply(applied: &[Applied], root: &Path) -> Option<String> {
     let parts: Vec<String> = applied
         .iter()
-        .filter(|applied| matches!(applied.verb, "Created" | "Updated" | "Archived" | "Renamed"))
+        .filter(|applied| matches!(applied.verb, "Created" | "Updated" | "Archived" | "Renamed" | "Restored"))
         .map(|applied| {
             // With `/` on every OS, as the history names files.
             let rel = |path: &Path| card::paths::rel(root, path);
@@ -279,6 +279,7 @@ impl Workspace {
                 undone += self.undo_agent_renames(&std::mem::take(&mut renamed), window, cx);
             }
             match (change.verb, &change.before) {
+                ("Restored", _) => undone += usize::from(self.undo_agent_restore(change, window, cx)),
                 ("Updated" | "Archived", Some(before)) => {
                     self.write_text(&change.path, before, window, cx);
                     undone += 1;

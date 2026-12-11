@@ -211,6 +211,7 @@ pub fn verb_from(name: &str) -> &'static str {
         "Generating art for" => "Generating art for",
         "Renamed" => "Renamed",
         "Archived" => "Archived",
+        "Restored" => "Restored",
         _ => "Opened",
     }
 }

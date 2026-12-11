@@ -10,6 +10,7 @@
 
 pub mod actions;
 pub mod answer_json;
+pub mod archived;
 pub mod art_style;
 pub mod card_history;
 pub mod claude_cli;
@@ -47,8 +48,8 @@ use futures::future::BoxFuture;
 /// A change the workspace made for the agent, shown as a chip in the chat.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Applied {
-    /// "Created", "Updated", "Renamed", "Archived", "Opened" or
-    /// "Generating art for".
+    /// "Created", "Updated", "Renamed", "Archived", "Restored",
+    /// "Opened" or "Generating art for".
     pub verb: &'static str,
     /// The file (for a rename, its new path).
     pub path: PathBuf,
@@ -58,7 +59,9 @@ pub struct Applied {
     pub before: Option<String>,
     /// For a rename, every file it moved, `(from, to)`, the renamed file
     /// first, then its art versions and part overrides: Undo moves them
-    /// back ([`rename`]).
+    /// back ([`rename`]). For a restore, each file restored, `(its path in
+    /// the archive, where it went)`, and `before` the entry's
+    /// `entry.toml`: Undo puts the entry back ([`archived`]).
     pub moved: Vec<(PathBuf, PathBuf)>,
 }
 
@@ -69,7 +72,7 @@ impl Applied {
 
     /// Where a renamed file was.
     pub fn renamed_from(&self) -> Option<&std::path::Path> {
-        self.moved.first().map(|(from, _)| from.as_path())
+        self.moved.first().filter(|_| self.verb == "Renamed").map(|(from, _)| from.as_path())
     }
 }
 
@@ -135,6 +138,10 @@ pub enum AgentAction {
     /// answer's other actions name the card by `to`; the workspace
     /// carries out a batch's renames before the rest of it.
     Rename { from: PathBuf, to: PathBuf },
+    /// Restore the archived (deleted) file of archive entry `id`, which
+    /// was at `original` (relative to the set), as File ▸ Archive… does
+    /// ([`archived`]).
+    RestoreArchived { id: String, original: String },
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

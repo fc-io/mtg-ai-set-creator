@@ -260,7 +260,8 @@ pub fn done_items(actions: &[AgentAction], root: &Path, folder: &str) -> Vec<Don
                 AgentAction::Rename { from, to } => {
                     Done { file: rel(from), what: What::Rename, name: rel(to), hash: hash(&rel(to)) }
                 }
-                AgentAction::Open(_) => return None,
+                // Restores are few and asked by name, not batched.
+                AgentAction::Open(_) | AgentAction::RestoreArchived { .. } => return None,
             })
         })
         .collect()

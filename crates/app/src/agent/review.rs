@@ -40,6 +40,8 @@ pub enum ReviewKind {
     Print,
     /// A card file (with its art) or lore page renamed ([`super::rename`]).
     Rename,
+    /// A deleted file brought back from the archive ([`super::archived`]).
+    Restore,
 }
 
 impl ReviewKind {
@@ -52,6 +54,7 @@ impl ReviewKind {
             ReviewKind::Lore => "Lore",
             ReviewKind::Print => "Print",
             ReviewKind::Rename => "Rename",
+            ReviewKind::Restore => "Restore",
         }
     }
 }
@@ -112,6 +115,11 @@ pub enum ReviewAction {
     Rename {
         from: String,
         to: String,
+    },
+    /// Archive entry `id` restored; `original` is where it was.
+    Restore {
+        id: String,
+        original: String,
     },
 }
 
@@ -199,6 +207,9 @@ fn agent_action(action: &ReviewAction, root: &Path) -> Option<AgentAction> {
             writes: writes.iter().map(|w| (root.join(&w.file), w.text.clone())).collect(),
         })),
         ReviewAction::Rename { from, to } => Some(AgentAction::Rename { from: root.join(from), to: root.join(to) }),
+        ReviewAction::Restore { id, original } => {
+            Some(AgentAction::RestoreArchived { id: id.clone(), original: original.clone() })
+        }
     }
 }
 
@@ -232,6 +243,9 @@ pub fn store(actions: &[AgentAction], root: &Path) -> Vec<ReviewAction> {
                     .collect(),
             },
             AgentAction::Rename { from, to } => ReviewAction::Rename { from: relative(from), to: relative(to) },
+            AgentAction::RestoreArchived { id, original } => {
+                ReviewAction::Restore { id: id.clone(), original: original.clone() }
+            }
         };
         out.push(stored);
     }
@@ -317,6 +331,22 @@ pub fn split(
                 items.push(super::lore::review_item(relative(&path), old.as_deref(), text));
             }
             AgentAction::PrintFiles(change) => items.push(print_item(change, root)),
+            AgentAction::RestoreArchived { id, original } => items.push(ReviewItem {
+                kind: ReviewKind::Restore,
+                title: Path::new(&original)
+                    .file_stem()
+                    .map(|stem| stem.to_string_lossy().into_owned())
+                    .unwrap_or_default(),
+                file: original.clone(),
+                changes: vec![FieldChange {
+                    field: "•".into(),
+                    before: None,
+                    after: Some(format!("Restore {original} from the archive")),
+                }],
+                art: 0,
+                actions: vec![ReviewAction::Restore { id, original }],
+                status: ReviewStatus::Pending,
+            }),
             AgentAction::GenerateArt { path, n } => {
                 let ix = item_for(&mut items, &path, ReviewKind::Art);
                 let item = &mut items[ix];
@@ -540,6 +570,7 @@ mod tests {
                 AgentAction::Rename { to, .. } => {
                     done.push(format!("renamed to {}", to.file_name().unwrap().to_string_lossy()))
                 }
+                AgentAction::RestoreArchived { original, .. } => done.push(format!("restored {original}")),
             }
         }
         done

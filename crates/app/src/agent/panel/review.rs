@@ -81,6 +81,7 @@ impl AgentPanel {
             ReviewKind::Lore => "¶",
             ReviewKind::Print => "▤",
             ReviewKind::Rename => "⇄",
+            ReviewKind::Restore => "↺",
         };
         let what = item.kind.label();
         let root = self.root.clone().unwrap_or_default();

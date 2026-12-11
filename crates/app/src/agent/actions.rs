@@ -307,7 +307,7 @@ fn cost(action: &AgentAction) -> [usize; 4] {
         AgentAction::UpdateCard { .. } => [1, 0, 0, 0],
         AgentAction::GenerateArt { n, .. } => [0, *n as usize, 0, 0],
         AgentAction::WriteLore { .. } => [0, 0, 1, 0],
-        AgentAction::PrintFiles(_) => [0, 0, 0, 1],
+        AgentAction::PrintFiles(_) | AgentAction::RestoreArchived { .. } => [0, 0, 0, 1],
         // Renames always fit ([`batches`] puts them in the last batch).
         AgentAction::Open(_) | AgentAction::Rename { .. } => [0; 4],
     }
@@ -584,6 +584,7 @@ fn parse_action(
         "create_art_style" => super::art_style::parse_action(context, action),
         "update_art_style" => super::art_style::parse_update(context, action),
         "create_keyword" | "update_keyword" => super::keyword::parse_action(context, kind, action),
+        "restore_archived" => super::archived::parse_action(context, action),
         "generate_art" => {
             let path = card_path(context, filename)?;
             Ok(Some(AgentAction::GenerateArt { path, n: art_count(action, filename)? }))

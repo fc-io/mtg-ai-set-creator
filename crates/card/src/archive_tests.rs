@@ -174,3 +174,28 @@ fn a_card_goes_and_comes_back_with_its_art_as_one_entry() {
     assert_eq!(read(root, "template/cards/frame-Serra Angel.png").as_deref(), Some("frame"));
     assert!(archive.list().is_empty());
 }
+
+#[test]
+fn unrestore_puts_the_entry_back_as_it_was() {
+    let dir = project(&[("card/bolt.toml", "name = \"Bolt\"\n"), ("card art/Bolt.png", "art")]);
+    let root = dir.path();
+    let archive = Archive::new(root);
+    let entry =
+        archive.archive_with("card/bolt.toml", vec!["card art/Bolt.png".into()], Some("Bolt".into()), vec![]).unwrap();
+    let text = archive.entry_text(&entry.id).unwrap();
+    // Restored under another name, as when the path was taken.
+    std::fs::write(root.join("card/bolt.toml"), "name = \"Other\"\n").unwrap();
+    let plan = archive.plan_restore(&entry, |file| read(root, file));
+    assert_eq!(plan.target, "card/bolt-2.toml");
+    archive.finish_restore(&plan).unwrap();
+    assert!(archive.list().is_empty());
+
+    let mut moved = vec![(entry.original.clone(), plan.target.clone())];
+    moved.extend(plan.with.iter().cloned());
+    archive.unrestore(&entry.id, &text, &moved).unwrap();
+    assert_eq!(archive.list(), std::slice::from_ref(&entry), "the same entry, id and all");
+    assert_eq!(std::fs::read_to_string(archive.file_path(&entry)).unwrap(), "name = \"Bolt\"\n");
+    assert!(!root.join("card/bolt-2.toml").exists() && !root.join("card art/Bolt.png").exists());
+    assert_eq!(read(root, "card/bolt.toml").unwrap(), "name = \"Other\"\n", "the other file stays");
+    assert!(archive.unrestore(&entry.id, &text, &moved).is_err(), "not over an entry that is there");
+}

@@ -110,6 +110,39 @@ fn an_archive_applies_at_once_and_undo_brings_the_file_back(cx: &mut TestAppCont
 }
 
 #[gpui_kit::test]
+fn restore_archived_brings_a_card_back_and_undo_archives_it_again(cx: &mut TestAppContext) {
+    let replies = Arc::new(Replies::default());
+    let (workspace, agent, cx, dir) =
+        crate::workspace::tests::workspace_and_agent(&["Bolt", "Shock"], replies.clone(), cx);
+    let path = dir.path().join("card/Shock.toml");
+    let archive = card::archive::Archive::new(dir.path());
+    let entry = archive.archive("card/Shock.toml", Some("Shock".into()), vec![]).unwrap();
+    let text = read(&archive.file_path(&entry));
+    // What the agent is told: the archived card isn't one of the set's.
+    let context = workspace.read_with(cx, |workspace, cx| workspace.agent_context(cx));
+    let names: Vec<_> = context.cards.iter().map(|(_, card)| card.name.as_str()).collect();
+    assert_eq!(names, ["Bolt"]);
+    let prompt = crate::agent::prompt::user_prompt(&context, &[], "Make a dragon");
+    assert!(prompt.contains("# Cards (1)") && !prompt.contains("Shock"), "{prompt}");
+    let action = AgentAction::RestoreArchived { id: entry.id.clone(), original: entry.original.clone() };
+    replies.0.lock().unwrap().push_back(reply("Brought it back.", vec![action]));
+
+    let ix = ask(&agent, "Restore Shock from the archive", cx);
+    assert_eq!(read(&path), text, "restored");
+    assert!(archive.list().is_empty());
+    agent.read_with(cx, |panel, _| {
+        let chips = &panel.chat.messages[ix].applied;
+        assert!(chips.iter().any(|chip| chip.verb == "Restored" && chip.path == path), "{chips:?}");
+    });
+
+    agent.update_in(cx, |panel, window, cx| panel.undo(ix, window, cx));
+    cx.run_until_parked();
+    assert!(!path.exists(), "Undo archives it again");
+    assert_eq!(archive.list(), std::slice::from_ref(&entry), "as the same entry");
+    assert_eq!(read(&archive.file_path(&entry)), text);
+}
+
+#[gpui_kit::test]
 fn an_answers_errors_and_warnings_still_show(cx: &mut TestAppContext) {
     let replies = Arc::new(Replies::default());
     let (_workspace, agent, cx, dir) = crate::workspace::tests::workspace_and_agent(&["Bolt"], replies.clone(), cx);

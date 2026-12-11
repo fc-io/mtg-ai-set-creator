@@ -6,6 +6,7 @@
 mod agent_rename;
 #[cfg(test)]
 mod agent_rename_tests;
+mod agent_restore;
 mod ai_prompts;
 mod archive;
 mod archive_job;
@@ -924,6 +925,9 @@ impl Workspace {
                     applied.push(self.generate_agent_art(&path, n, open, window, cx)?);
                 }
                 AgentAction::Rename { .. } => {}
+                AgentAction::RestoreArchived { id, .. } => {
+                    applied.extend(self.restore_agent_archived(&id, window, cx)?)
+                }
             }
         }
         if created {

@@ -153,6 +153,12 @@ fn utc_stamp(secs: i64) -> String {
     format!("{year:04}{month:02}{day:02}-{:02}{:02}{:02}", rem / 3600, rem % 3600 / 60, rem % 60)
 }
 
+/// `2026-11-21` (UTC) for `secs` since the epoch.
+pub fn utc_date(secs: i64) -> String {
+    let stamp = utc_stamp(secs);
+    format!("{}-{}-{}", &stamp[..4], &stamp[4..6], &stamp[6..8])
+}
+
 pub fn now() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -342,6 +348,37 @@ impl Archive {
         }
         std::fs::remove_dir_all(self.dir().join(&entry.id))?;
         Ok(to)
+    }
+
+    /// The `entry.toml` of entry `id` as written, for [`Self::unrestore`].
+    pub fn entry_text(&self, id: &str) -> Option<String> {
+        std::fs::read_to_string(self.dir().join(id).join(ENTRY_FILE)).ok()
+    }
+
+    /// Undoes a restore: puts entry `id` back as it was, `entry_text` its
+    /// `entry.toml` from before (fix-ups and all), moving each restored
+    /// file back, `(path in the archive, where it was restored to)`, both
+    /// relative to the set. A file no longer there is passed over.
+    pub fn unrestore(&self, id: &str, entry_text: &str, moved: &[(String, String)]) -> anyhow::Result<()> {
+        let entry_dir = self.dir().join(id);
+        if entry_dir.exists() {
+            bail!("the archive already has {id}");
+        }
+        let files_dir = entry_dir.join(FILES_DIR);
+        std::fs::create_dir_all(&files_dir)?;
+        std::fs::write(entry_dir.join(ENTRY_FILE), entry_text)?;
+        for (archived, restored) in moved {
+            let from = self.root.join(restored);
+            if !from.is_file() {
+                continue;
+            }
+            let to = files_dir.join(archived);
+            if let Some(parent) = to.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            std::fs::rename(&from, &to).with_context(|| format!("couldn't move {restored} back into the archive"))?;
+        }
+        Ok(())
     }
 
     /// The entry's folder, for deleting it for good (to the Trash).

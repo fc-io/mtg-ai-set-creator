@@ -401,6 +401,7 @@ impl AgentPanel {
                 "Updated" => "✎",
                 "Generating art for" => "✦",
                 "Renamed" => "⇄",
+                "Restored" => "↺",
                 _ => "→",
             }))
             .child(format!("{} {}", applied.verb, self.relative(&applied.path)))

@@ -653,7 +653,8 @@ Every LLM backend shares two modules, so they behave the same:
     {"type": "generate_art", "filename": "serra_angel.toml", "n": 1},
     {"type": "create_lore", "path": "characters/keiga.md", "markdown": "# Keiga…"},
     {"type": "update_lore", "path": "world.md", "markdown": "<the whole page>"},
-    {"type": "rename_card", "filename": "singe.toml", "to": "sveda.toml"}
+    {"type": "rename_card", "filename": "singe.toml", "to": "sveda.toml"},
+    {"type": "restore_archived", "id": "20261211-080102-1"}
   ],
    "remaining": 9, "more": "9 more cards from the notes: A Sip of Lampblack, …"}
   ```
@@ -866,6 +867,38 @@ on GitHub in its repository too, where git sees them as renames:
 
 The file tree's own Rename… of a card still moves only its file and
 follows the print runs.
+
+## Archived files
+
+Deleted files live in the set's archive (`<set>/.mtg/archive/`,
+[development.md](development.md#the-archive)), and the agent leaves
+them alone (`agent/archived.rs`):
+
+- What the request holds never includes them: the card list and its
+  count, the goals' gaps, the colour, rarity and curve figures, lints,
+  `@` references, lore, art styles, keywords, print runs and earlier
+  versions all read the set's own folders (`card/`, `lore/`, …), and
+  `.mtg/` is hidden from all of them.
+- The Claude CLI runs with no tools, so it can't read files at all. The
+  Codex CLI's read-only sandbox can read the set's folder with shell
+  commands, `.mtg/` included; Codex has no cheap way to hide one
+  folder from it, so the system prompt says it: `.mtg/` is the app's
+  internal folder, `.mtg/archive/` holds deleted files, and the model
+  never reads, counts, references, copies from or edits them unless the
+  user asks about archived or deleted cards or wants one back.
+- A message that mentions the archive (archive, archived, unarchive,
+  deleted, restore, undelete; Swedish arkiv, arkiverad, raderad,
+  återställ) gets a "# Archive" section, one line per entry, newest
+  first (200 at most): `id | kind | original path | card | date`. Any
+  other message gets no mention of the archive beyond that one rule.
+- `{"type": "restore_archived", "id": "20261211-080102-1"}` (or `"path"`,
+  `"filename"` or a card's `"name"`, the newest entry that matches)
+  restores the entry as File ▸ Archive…'s Restore does: back at its path,
+  or at the next free `name-N`, with its art and part overrides, the
+  card changes its deletion made undone. Its chip reads "↺ Restored
+  card/x.toml"; files whose fix-ups it undid are "Updated" chips. "↶ Undo
+  this reply" puts the entry back in the archive as it was, under the
+  same id.
 
 ## Flags
 

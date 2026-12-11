@@ -729,7 +729,8 @@ adds 10 more, and it follows every new commit
   ([agent.md](agent.md#referencing-files)).
   The agent answers with actions (create, update, open a card, generate
   art, rename card files with their art: "rename the card files to the
-  Swedish names", [agent.md](agent.md#renaming-files)) that the app
+  Swedish names", [agent.md](agent.md#renaming-files); restore an
+  archived file, [agent.md](agent.md#archived-files)) that the app
   applies and lists as chips under the reply (new
   cards in `card/`, or the subfolder the open card or an `@card/red/`
   points to; [agent.md](agent.md)); a reply
@@ -768,6 +769,11 @@ adds 10 more, and it follows every new commit
   (create, size, generate, check) with the same code as the Print menu,
   each action a review item with a summary and its TOML diff
   ([agent.md](agent.md#print-runs-and-boosters)).
+- The agent ignores **archived files** (`.mtg/archive/`): they aren't in
+  what it is sent, and the prompt tells it not to read them. Ask about
+  the archive, deleted cards or restoring ("bring back the deleted
+  Shock", "återställ Bolt") and it gets a list of the archive and can
+  restore an entry, with Undo ([agent.md](agent.md#archived-files)).
 - **AI Prompts** (Help ▸ AI Prompts, the palette, or the links in
   Settings ▸ Agent and Art): a read-only page with every prompt the app
   sends to an AI, each with what it's for, which backend gets it, its
