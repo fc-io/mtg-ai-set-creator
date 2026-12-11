@@ -87,6 +87,48 @@ fn resolves_ids_free_text_and_overrides() {
 }
 
 #[test]
+fn cards_in_a_style_are_those_drawn_in_it_by_default() {
+    let card = |name: &str, text: &str| {
+        (
+            PathBuf::from(format!("card/{name}.toml")),
+            crate::Card::from_toml(&format!("name = \"{name}\"\n{text}")).unwrap(),
+        )
+    };
+    let cards = vec![
+        card("own", "art_style = \"noir\"\n"),
+        card("plain", ""),
+        card("other", "art_style = \"anime\"\n"),
+        card("text", "art_style = \"pencil sketch\"\n"),
+        // Only the back is drawn in noir; the front in the set's default.
+        card("dfc", "layout = \"transform\"\n[[faces]]\nname = \"Back\"\nart_style = \"noir\"\n"),
+        // An adventure shares its creature's art: its face doesn't count.
+        card(
+            "adventure",
+            "layout = \"adventure\"\nart_style = \"noir\"\n[[faces]]\nname = \"Tale\"\nart_style = \"anime\"\n",
+        ),
+    ];
+    let styles = builtins();
+    let listed = |set_style: &str, id: &str| -> Vec<(String, Vec<usize>, bool)> {
+        cards_in_style(&styles, set_style, id, &cards)
+            .into_iter()
+            .map(|found| (found.card.name.clone(), found.faces, found.by_set))
+            .collect()
+    };
+    let row = |name: &str, faces: &[usize], by_set: bool| (name.to_string(), faces.to_vec(), by_set);
+    // Its own style; another style or style text is left out.
+    assert_eq!(
+        listed("watercolour", "noir"),
+        [row("own", &[], false), row("dfc", &[1], false), row("adventure", &[], false)]
+    );
+    // The set's default: every card without a style of its own.
+    assert_eq!(listed("watercolour", "watercolour"), [row("plain", &[], true), row("dfc", &[0], true)]);
+    // No art_style in set.toml is the built-in default.
+    assert_eq!(listed("", DEFAULT_ID), [row("plain", &[], true), row("dfc", &[0], true)]);
+    assert_eq!(listed("noir", "noir").len(), 4);
+    assert!(listed("watercolour", "theros").is_empty());
+}
+
+#[test]
 fn references_must_exist_inside_the_folder() {
     let dir = tempfile::tempdir().unwrap();
     let folder = dir.path().join("art styles");

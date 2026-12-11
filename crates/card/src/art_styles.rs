@@ -270,13 +270,17 @@ impl Resolved {
 /// `set.toml` says `set_style`: a style id names that style; other text
 /// is the style itself; nothing at all is [`DEFAULT_ID`].
 pub fn resolve(root: &Path, set_style: &str, wanted: &[Option<&str>]) -> Resolved {
+    resolve_in(&list(root), set_style, wanted)
+}
+
+/// [`resolve`] among `styles` (the set's, [`list`]).
+pub fn resolve_in(styles: &[StyleEntry], set_style: &str, wanted: &[Option<&str>]) -> Resolved {
     let pick = wanted
         .iter()
         .flatten()
         .map(|style| style.trim())
         .find(|style| !style.is_empty())
         .unwrap_or_else(|| set_style.trim());
-    let styles = list(root);
     let by_id = |id: &str| styles.iter().find(|entry| entry.id == id).cloned();
     if pick.is_empty() {
         return Resolved::Style(by_id(DEFAULT_ID).expect("the default style is built in"));
@@ -285,6 +289,52 @@ pub fn resolve(root: &Path, set_style: &str, wanted: &[Option<&str>]) -> Resolve
         Some(entry) => Resolved::Style(entry),
         None => Resolved::Inline(pick.to_string()),
     }
+}
+
+/// A card whose art is drawn in a style by default ([`cards_in_style`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct StyleCard<'a> {
+    pub path: &'a Path,
+    pub card: &'a crate::Card,
+    /// The faces drawn in the style (0 the front) when only some of the
+    /// card's faces with art of their own are; empty when all are.
+    pub faces: Vec<usize>,
+    /// Whether those faces get the style from `set.toml` (no `art_style`
+    /// of their own or the card's).
+    pub by_set: bool,
+}
+
+/// The `cards` whose art is drawn in style `id` without a one-off choice,
+/// as generating resolves it ([`resolve_in`] with each art face's
+/// `art_style`, the card's when the face has none, else `set_style`).
+pub fn cards_in_style<'a>(
+    styles: &[StyleEntry],
+    set_style: &str,
+    id: &str,
+    cards: &'a [(PathBuf, crate::Card)],
+) -> Vec<StyleCard<'a>> {
+    let mut found = Vec::new();
+    for (path, card) in cards {
+        let art_faces: Vec<usize> = (0..card.face_count()).filter(|&ix| card.face_wants_art(ix)).collect();
+        let mut faces = Vec::new();
+        let mut by_set = true;
+        for &ix in &art_faces {
+            let Some(face) = card.face(ix) else { continue };
+            let own = face.art_style.as_deref().filter(|style| !style.trim().is_empty());
+            if resolve_in(styles, set_style, &[own]).id() == Some(id) {
+                faces.push(ix);
+                by_set &= own.is_none();
+            }
+        }
+        if faces.is_empty() {
+            continue;
+        }
+        if faces.len() == art_faces.len() {
+            faces.clear();
+        }
+        found.push(StyleCard { path, card, faces, by_set });
+    }
+    found
 }
 
 /// Copies the built-in styles and the README into the set's `art styles/`,
