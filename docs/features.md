@@ -81,7 +81,8 @@ every subcommand in [cli.md](cli.md).
   or archived ([development.md](development.md#the-set-page-cards-and-issues)). Every folder can have
   subfolders (`card/red/`, `card art/red/`, `print runs/events/`), read as
   if their files were in the folder; New Folder… (right-click a folder,
-  or the "+" menu on `card/` and `lore/`), Rename… and Move to Archive on
+  or the "+" menu on `card/`, `lore/`, `lore/creature types/`, `keywords/` and `art styles/`,
+  whose New Art Style… opens Create New Art Style as the Set menu does), Rename… and Move to Archive on
   folders, and drag and drop of files and folders between the folders of
   the same content folder (the target highlights, a closed folder opens
   after a moment, `Esc` cancels; a card can't go into `card art/`). Print

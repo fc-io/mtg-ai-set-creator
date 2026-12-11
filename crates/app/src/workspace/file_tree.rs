@@ -25,13 +25,59 @@ use super::render::file_name;
 use super::*;
 use crate::theme;
 
-/// What a folder's "+" makes.
-#[derive(Clone, Copy)]
-enum Plus {
+/// What a folder's "+" (on the right of its row) makes, beside "New
+/// Folder…". A folder gets a "+" with a variant here, a line in
+/// [`Plus::of`], its id in [`Plus::id`] and its items in [`Plus::items`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Plus {
     Card,
     Lore,
     CreatureType,
     Keyword,
+    ArtStyle,
+}
+
+/// What a "+" item does with its folder.
+type PlusAction = fn(&mut Workspace, PathBuf, &mut Window, &mut Context<Workspace>);
+
+impl Plus {
+    /// The "+" of the folder at `path` in the set at `root`, if it has one.
+    pub(super) fn of(root: &Path, path: &Path) -> Option<Plus> {
+        [
+            (card::folders::cards_dir(root), Plus::Card),
+            (card::folders::lore_dir(root), Plus::Lore),
+            (card::folders::creature_types_dir(root), Plus::CreatureType),
+            (card::folders::keywords_dir(root), Plus::Keyword),
+            (card::folders::art_styles_dir(root), Plus::ArtStyle),
+        ]
+        .into_iter()
+        .find_map(|(dir, plus)| (dir == path).then_some(plus))
+    }
+
+    /// The button's element id.
+    fn id(self) -> &'static str {
+        match self {
+            Plus::Card => "tree-new-card",
+            Plus::Lore => "tree-new-lore",
+            Plus::CreatureType => "tree-new-creature-type",
+            Plus::Keyword => "tree-new-keyword",
+            Plus::ArtStyle => "tree-new-art-style",
+        }
+    }
+
+    /// Its menu's items before New Folder…: each label and what it does.
+    pub(super) fn items(self) -> Vec<(&'static str, PlusAction)> {
+        let creature_type: (&'static str, PlusAction) =
+            ("New Creature Type…", |this, _, window, cx| this.new_creature_type(window, cx));
+        match self {
+            Plus::Card => vec![("New Card", Workspace::new_card_in)],
+            Plus::Lore => vec![("New Lore Page…", |this, _, window, cx| this.new_lore_page(window, cx)), creature_type],
+            Plus::CreatureType => vec![creature_type],
+            Plus::Keyword => vec![("New Keyword…", Workspace::new_keyword_in)],
+            // As Set ▸ Create New Art Style…: the page makes the file and opens it.
+            Plus::ArtStyle => vec![("New Art Style…", |this, _, window, cx| this.open_art_styles(window, cx))],
+        }
+    }
 }
 
 /// A small glyph for a file tree row.
@@ -346,7 +392,6 @@ impl Workspace {
         let cards_dir = card::folders::cards_dir(&root);
         let lore_dir = card::folders::lore_dir(&root);
         let keywords_dir = card::folders::keywords_dir(&root);
-        let creature_types_dir = card::folders::creature_types_dir(&root);
         let active_path = self.active_tree_path(cx);
         let query = self.filter_query(cx);
         let filtering = query.is_some();
@@ -372,31 +417,22 @@ impl Workspace {
         };
         // The folder a dragged row would drop into, and its rows.
         let drop_target = self.drop_target.clone().filter(|_| cx.has_active_drag());
-        // "+" on the card folder, `lore/`, `lore/creature types/` and
-        // `keywords/`: what to make there.
-        let plus_menu = |id: (&'static str, usize), kind: Plus, folder: PathBuf| {
+        // "+" on the card folder, `lore/`, `lore/creature types/`, `keywords/`
+        // and `art styles/`: what to make there ([`Plus`]).
+        let plus_menu = |ix: usize, kind: Plus, folder: PathBuf| {
             let workspace = workspace.clone();
             div()
                 .flex_none()
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_mouse_up(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .child(Button::new(id).ghost().xsmall().label("+").dropdown_menu(move |menu, _, _| {
-                    let item = |label: &'static str, act: fn(&mut Workspace, PathBuf, &mut Window, &mut Context<Workspace>)| {
+                .child(Button::new((kind.id(), ix)).ghost().xsmall().label("+").dropdown_menu(move |menu, _, _| {
+                    let item = |label: &'static str, act: PlusAction| {
                         let (workspace, folder) = (workspace.clone(), folder.clone());
                         PopupMenuItem::new(label).on_click(move |_, window, cx| {
                             workspace.update(cx, |this, cx| act(this, folder.clone(), window, cx)).ok();
                         })
                     };
-                    let menu = match kind {
-                        Plus::Lore => menu
-                            .item(item("New Lore Page…", |this, _, window, cx| this.new_lore_page(window, cx)))
-                            .item(item("New Creature Type…", |this, _, window, cx| this.new_creature_type(window, cx))),
-                        Plus::CreatureType => {
-                            menu.item(item("New Creature Type…", |this, _, window, cx| this.new_creature_type(window, cx)))
-                        }
-                        Plus::Keyword => menu.item(item("New Keyword…", Workspace::new_keyword_in)),
-                        Plus::Card => menu.item(item("New Card", Workspace::new_card_in)),
-                    };
+                    let menu = kind.items().into_iter().fold(menu, |menu, (label, act)| menu.item(item(label, act)));
                     menu.item(item("New Folder…", Workspace::new_folder))
                 }))
         };
@@ -437,6 +473,7 @@ impl Workspace {
                 let names_tip = names_tips[ix].clone();
                 let is_cards_dir = path == cards_dir;
                 let is_lore_dir = path == lore_dir;
+                let plus = Plus::of(&root, &path);
                 let in_keywords = is_dir && path.starts_with(&keywords_dir);
                 let top_folder = is_dir && tree_moves::is_top_folder(&root, &path);
                 let in_cards = is_dir && path.starts_with(&cards_dir);
@@ -585,14 +622,7 @@ impl Workspace {
                                 .child(format!("{shown} of {total}")),
                         )
                     })
-                    .when(is_cards_dir, |el| el.child(plus_menu(("tree-new-card", ix), Plus::Card, path.clone())))
-                    .when(is_lore_dir, |el| el.child(plus_menu(("tree-new-lore", ix), Plus::Lore, path.clone())))
-                    .when(path == creature_types_dir, |el| {
-                        el.child(plus_menu(("tree-new-creature-type", ix), Plus::CreatureType, path.clone()))
-                    })
-                    .when(path == keywords_dir, |el| {
-                        el.child(plus_menu(("tree-new-keyword", ix), Plus::Keyword, path.clone()))
-                    })
+                    .when_some(plus.filter(|_| is_dir), |el, kind| el.child(plus_menu(ix, kind, path.clone())))
                     .when(is_card, |el| {
                         let (dup, ren, del) = (path.clone(), path.clone(), path.clone());
                         // Over the end of the name, shown on hover.
@@ -840,5 +870,23 @@ impl Workspace {
                         el.child(div().text_color(colors.text_placeholder).child(self.archive_count.to_string()))
                     }),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Plus;
+
+    #[test]
+    fn the_card_lore_keyword_and_art_style_folders_have_a_plus() {
+        let root = std::path::Path::new("/set");
+        assert_eq!(Plus::of(root, &root.join("card")), Some(Plus::Card));
+        assert_eq!(Plus::of(root, &root.join("lore")), Some(Plus::Lore));
+        assert_eq!(Plus::of(root, &root.join("keywords")), Some(Plus::Keyword));
+        assert_eq!(Plus::of(root, &root.join("art styles")), Some(Plus::ArtStyle));
+        assert_eq!(Plus::of(root, &root.join("lore/creature types")), Some(Plus::CreatureType));
+        assert_eq!(Plus::ArtStyle.items()[0].0, "New Art Style…");
+        assert_eq!(Plus::of(root, &root.join("card art")), None);
+        assert_eq!(Plus::of(root, &root.join("lore/places")), None);
     }
 }
