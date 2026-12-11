@@ -20,8 +20,9 @@ architecture; and whether the app updates itself
 
 On Windows the app is a GUI program, which prints nothing to a console:
 run the subcommands with `mtg-ai-set-creator-cli.exe`, next to `MTG AI Set
-Creator.exe` in the Windows zip (the same program, marked as a console
-one; [production-builds.md](production-builds.md#windows)). Double-clicking
+Creator.exe` in the Windows zip (a small console program that runs the app
+with the same arguments and passes on its output and exit code;
+[production-builds.md](production-builds.md#windows)). Double-clicking
 it just flashes a console window: to use the app, double-click `MTG AI Set
 Creator.exe`.
 

@@ -6,8 +6,9 @@
 # target/packages/mtg-ai-set-creator-<version>-windows-x86_64.zip a folder with
 #
 #   MTG AI Set Creator.exe      the app (a GUI program: no console window)
-#   mtg-ai-set-creator-cli.exe  the same program marked as a console one,
-#                               for the subcommands (docs/cli.md)
+#   mtg-ai-set-creator-cli.exe  a small console program that runs the app
+#                               for the subcommands (crates/cli_launcher,
+#                               docs/cli.md)
 #
 #   script/bundle-windows
 #
@@ -28,30 +29,27 @@ version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 
 # With --target, RUSTFLAGS reach only the target's code, not build scripts.
 RUSTFLAGS="${RUSTFLAGS:-} -C target-feature=+crt-static" \
-  cargo build --profile dist --locked -p app --target "$target"
+  cargo build --profile dist --locked -p app -p cli_launcher --target "$target"
 exe="target/$target/dist/$bin.exe"
+cli="target/$target/dist/$bin-cli.exe"
 
 # The C runtime is linked in: the .exe imports no VCRUNTIME140.dll or
 # api-ms-win-crt-* (the Universal CRT's DLLs).
-if grep -a -i -q -E 'vcruntime140|api-ms-win-crt-' "$exe"; then
-  echo "error: $exe links the C runtime dynamically" >&2
-  exit 1
-fi
+for file in "$exe" "$cli"; do
+  if grep -a -i -q -E 'vcruntime140|api-ms-win-crt-' "$file"; then
+    echo "error: $file links the C runtime dynamically" >&2
+    exit 1
+  fi
+done
 
 stem="$bin-$version-windows-x86_64"
 stage="target/packager/$stem"
 rm -rf "$stage"
 mkdir -p "$stage" target/packages
 cp "$exe" "$stage/MTG AI Set Creator.exe"
-# The console copy: the PE header's Subsystem field (offset 0x5C from the
-# "PE\0\0" signature, whose offset is at 0x3C) from 2, GUI, to 3, console.
-powershell -NoProfile -Command "
-  \$bytes = [IO.File]::ReadAllBytes('$(cygpath -w "$exe")')
-  \$pe = [BitConverter]::ToInt32(\$bytes, 0x3C)
-  if (\$bytes[\$pe + 0x5C] -ne 2) { throw 'not a GUI-subsystem .exe' }
-  \$bytes[\$pe + 0x5C] = 3
-  [IO.File]::WriteAllBytes('$(cygpath -w "$stage/$bin-cli.exe")', \$bytes)
-"
+# The app once: the CLI is a console stub that runs it (it used to be a
+# second copy of the app with the PE subsystem set to console).
+cp "$cli" "$stage/$bin-cli.exe"
 
 zip="target/packages/$stem.zip"
 rm -f "$zip"

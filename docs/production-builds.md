@@ -72,7 +72,7 @@ cost twice Linux's on a private repository, so don't rerun it needlessly
 | File | What it is |
 | --- | --- |
 | `mtg-ai-set-creator-<version>-macos-arm64.dmg` | `MTG AI Set Creator.app` (Apple silicon, macOS 11+), signed with the Developer ID and notarised ([Signing](#signing); ad hoc signed without the secrets), and a link to `/Applications` to drag it onto |
-| `mtg-ai-set-creator-<version>-windows-x86_64.zip` | a folder with `MTG AI Set Creator.exe` (the app, the icon and version info embedded by `crates/app/build.rs`) and `mtg-ai-set-creator-cli.exe` (the same program for the subcommands); unpack it anywhere and run it ([Windows](#windows)) |
+| `mtg-ai-set-creator-<version>-windows-x86_64.zip` | a folder with `MTG AI Set Creator.exe` (the app, the icon and version info embedded by `crates/app/build.rs`) and `mtg-ai-set-creator-cli.exe` (a small console program that runs it for the subcommands); unpack it anywhere and run it ([Windows](#windows)) |
 | `mtg-ai-set-creator-<version>-linux-x86_64.tar.gz` | a folder with the binary, `mtg-ai-set-creator.desktop`, the icon (512 px) and `install.sh`, which copies them to `~/.local` (no root); built on Ubuntu 22.04, so it runs on glibc 2.35 and newer |
 | `mtg-ai-set-creator-macos-arm64.dmg`, `…-windows-x86_64.zip`, `…-linux-x86_64.tar.gz` | the same three under version-less names, so `releases/latest/download/<name>` (the README's download links) is always the newest release's; pre-releases and `sample-set-v*` releases are never "latest" |
 | `MtgAiSetCreator-win-<channel>-Setup.exe` | the Windows installer (Velopack): installs for the user only (no admin rights) in `%LocalAppData%\MtgAiSetCreator`, adds a Start menu entry and an uninstaller (Settings ▸ Apps); the installed app updates itself ([Automatic updates](#automatic-updates)) |
@@ -369,9 +369,17 @@ double-clicking it just flashes a console window.
 release builds), so no console window opens with it, and the tools it runs
 (`git`, `curl`, `codex`, `claude`) open none either
 (`card::platform::command`). A GUI program can't print to the console it
-was started from, so the zip has `mtg-ai-set-creator-cli.exe` too: the
-same `.exe` with its PE header's subsystem set to console, for the
-subcommands ([cli.md](cli.md)). npm's `codex.cmd` and `claude.cmd` run as
+was started from, and a terminal doesn't wait for it, so the zip has
+`mtg-ai-set-creator-cli.exe` too, for the subcommands ([cli.md](cli.md)):
+a console program of a few hundred KB (`crates/cli_launcher`) that starts
+`MTG AI Set Creator.exe` beside it with the same arguments and its own
+standard handles, waits for it (ignoring Ctrl+C, which stops the app) and
+exits with its exit code. A subcommand attaches to the console of the
+program that started it (`AttachConsole`, keeping the handles it was given,
+so redirecting to a file or pipe works; `crates/app/src/console.rs`). So
+the app is in the zip, the installer and the package once (until beta 6 the
+CLI was a second copy of the app with its PE subsystem set to console,
+which doubled their size). npm's `codex.cmd` and `claude.cmd` run as
 `node <script>` (`find_bin::command`), since `cmd.exe` can't take the
 agent's instructions on its command line.
 
@@ -428,15 +436,14 @@ v0.1.5-beta.5 was, with Actions unavailable): `cargo install cargo-xwin`,
 Homebrew's LLVM (`clang-cl`, `llvm-rc`; `crates/app/build.rs` embeds the
 icon and version info with it) on the `PATH`, then `TAG=<tag>
 RUSTFLAGS="-C target-feature=+crt-static" cargo xwin build --profile dist
---locked -p app --target x86_64-pc-windows-msvc`. One catch: GPUI's
+--locked -p app -p cli_launcher --target x86_64-pc-windows-msvc`. One catch: GPUI's
 build script compiles its DirectX shaders with `fxc.exe` only on a
 Windows host, so the build stops at `gpui-pre-windows` missing
 `shaders_bytes.rs` in its `OUT_DIR`. The shaders don't change while
 `Cargo.lock` doesn't: that file can be made from the DXBC blobs in an
 earlier Windows release of the same lock (as `const <MODULE>_VERTEX_BYTES:
 &[u8] = &[…];` lines, `<MODULE>_FRAGMENT_BYTES` too, for each module in
-GPUI's `build.rs`). Package it as `script/bundle-windows` does (the console
-copy is the PE subsystem byte set to 3) and pack it with `vpk '[win]' pack`
+GPUI's `build.rs`). Package it as `script/bundle-windows` does and pack it with `vpk '[win]' pack`
 (the arguments of `script/pack-velopack`'s Windows branch). It hasn't run
 the Windows tests or smoke test, so prefer the release workflow.
 
