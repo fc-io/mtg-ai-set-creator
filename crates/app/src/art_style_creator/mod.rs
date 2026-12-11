@@ -83,7 +83,7 @@ impl ArtStyleCreator {
         if self.name.is_some() {
             return;
         }
-        let state = cx.new(|cx| InputState::new(window, cx).placeholder("Ink wash"));
+        let state = cx.new(|cx| InputState::new(window, cx).placeholder("e.g. Ink wash"));
         self._subscriptions.push(cx.subscribe(&state, |this, state, event: &InputEvent, cx| match event {
             InputEvent::Change => cx.notify(),
             InputEvent::PressEnter { .. } => {
