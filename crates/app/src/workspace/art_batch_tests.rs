@@ -1,6 +1,6 @@
 //! The art batch's confirmation in a headless workspace ([`super::art_batch`]):
-//! "Filter applied" while the card filter hides cards, Clear filter, the
-//! short list, a style batch's "Use the new art right away", and the
+//! a style batch's cards (the filter's, or all of them) and their snapshot
+//! when it starts, the short list, a style batch's "Use the new art right away", and the
 //! card's own Generate 4 adopting its last image.
 
 use std::path::Path;
@@ -16,7 +16,7 @@ use super::session::Session;
 use super::tests::{card, workspace};
 use crate::art::batch::Status;
 
-fn confirm(names: &[&str], filtered_out: usize) -> Confirm {
+fn confirm(names: &[&str]) -> Confirm {
     let missing = names
         .iter()
         .map(|name| MissingArt {
@@ -31,68 +31,102 @@ fn confirm(names: &[&str], filtered_out: usize) -> Confirm {
         parallel: 2,
         prompts: PromptChoice::FromCard,
         style: Some("ink".into()),
-        filtered_out,
+        filter: None,
         use_now: false,
     }
 }
 
 #[test]
-fn the_list_shows_four_cards_and_the_notice_only_a_filter_that_hides_some() {
-    let four = confirm(&["a", "b", "c", "d"], 0);
-    assert_eq!(four.listed(), ["a", "b", "c", "d"]);
-    assert_eq!(four.filter_notice(), None);
-    let six = confirm(&["a", "b", "c", "d", "e", "f"], 380);
-    assert_eq!(six.listed(), ["a", "b", "c", "d", "…and 2 more"]);
-    assert_eq!(six.filter_notice().as_deref(), Some("Filter applied: 6 of 386 cards"));
-    let none = confirm(&[], 1);
-    assert_eq!(none.filter_notice().as_deref(), Some("Filter applied: 0 of 1 card"));
+fn the_list_shows_four_cards_and_the_rest_counted() {
+    assert_eq!(confirm(&["a", "b", "c", "d"]).listed(), ["a", "b", "c", "d"]);
+    assert_eq!(confirm(&["a", "b", "c", "d", "e", "f"]).listed(), ["a", "b", "c", "d", "…and 2 more"]);
 }
 
-/// The confirmation's (notice, list, cards), after a frame is drawn.
-fn shown(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> (Option<String>, Vec<String>, usize) {
+/// The confirmation's (filter choice's labels and whether all is chosen,
+/// cards it draws), after a frame is drawn.
+type Shown = (Option<(String, String, bool)>, Vec<String>);
+
+fn shown(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> Shown {
     cx.update(|window, cx| window.render_frame(cx));
     workspace.read_with(cx, |this, _| {
         let confirm = this.batch.confirm.as_ref().expect("the confirmation");
-        (confirm.filter_notice(), confirm.listed(), confirm.missing.len())
+        let choice = confirm.filter.as_ref().map(|f| (f.filtered_label(), f.all_label(), f.all_cards));
+        (choice, confirm.missing.iter().map(|item| item.name.clone()).collect())
     })
 }
 
-#[gpui_kit::test]
-fn the_style_batch_says_the_filter_is_applied_and_clears_it(cx: &mut TestAppContext) {
-    let (workspace, cx, _dir) = workspace(&["a", "b", "c", "d", "e", "f"], cx);
+/// A set of a to f, f an instant and the rest creatures.
+fn six_cards(cx: &mut TestAppContext) -> (Entity<Workspace>, &mut VisualTestContext, tempfile::TempDir) {
+    let (workspace, cx, dir) = workspace(&["a", "b", "c", "d", "e", "f"], cx);
     let f = card(&workspace, "f", cx);
     std::fs::write(&f, "name = \"f\"\ntype_line = \"Instant\"\n").unwrap();
     workspace.update(cx, |this, cx| this.refresh_entries_from(cx));
-    // No filter: no notice, four cards and the rest counted.
+    (workspace, cx, dir)
+}
+
+fn filter_types(workspace: &Entity<Workspace>, types: &[&str], cx: &mut VisualTestContext) {
+    let types: Vec<String> = types.iter().map(|t| t.to_string()).collect();
+    workspace.update(cx, |this, cx| this.filters.update(cx, |state, cx| state.change(|f| f.types = types, cx)));
+    cx.run_until_parked();
+}
+
+#[gpui_kit::test]
+fn the_style_batch_draws_the_filters_cards_or_all_of_them(cx: &mut TestAppContext) {
+    let (workspace, cx, _dir) = six_cards(cx);
+    // No filter: every card, no choice.
     workspace.update(cx, |this, cx| this.open_style_batch(None, cx));
-    let (notice, listed, count) = shown(&workspace, cx);
-    assert_eq!((notice, count), (None, 6));
-    assert_eq!(listed.len(), 5);
-    assert_eq!(listed[4], "…and 2 more");
-    // Creatures only: f is left out, and the dialog says so.
-    workspace.update(cx, |this, cx| {
-        this.batch.confirm = None;
-        this.filters.update(cx, |state, cx| state.change(|filter| filter.types = vec!["creature".into()], cx));
-        this.open_style_batch(None, cx);
-    });
-    let (notice, listed, count) = shown(&workspace, cx);
-    assert_eq!(notice.as_deref(), Some("Filter applied: 5 of 6 cards"));
-    assert_eq!((listed[4].as_str(), count), ("…and 1 more", 5));
-    // "Art for cards without art" doesn't follow the filter: no notice.
+    assert_eq!(shown(&workspace, cx), (None, ["a", "b", "c", "d", "e", "f"].map(String::from).to_vec()));
+    // Creatures only: the filter's cards by default, all of them offered.
+    workspace.update(cx, |this, _| this.batch.confirm = None);
+    filter_types(&workspace, &["creature"], cx);
+    workspace.update(cx, |this, cx| this.open_style_batch(None, cx));
+    let label = ("5 cards (the current filter: Card type: creature)".into(), "All 6 cards instead".into(), false);
+    assert_eq!(shown(&workspace, cx), (Some(label.clone()), ["a", "b", "c", "d", "e"].map(String::from).to_vec()));
+    // "All 6 cards instead", and back; the filter itself stays.
+    workspace.update(cx, |this, cx| this.set_batch_all_cards(true, cx));
+    assert_eq!(shown(&workspace, cx).1.len(), 6);
+    assert!(shown(&workspace, cx).0.unwrap().2);
+    workspace.update(cx, |this, cx| this.set_batch_all_cards(false, cx));
+    assert_eq!(shown(&workspace, cx).1.len(), 5);
+    assert_eq!(workspace.read_with(cx, |this, cx| this.filters.read(cx).filter().types.clone()), ["creature"]);
+    // While it is open, it follows the filter: what Generate draws is the
+    // filter's cards when it is pressed.
+    filter_types(&workspace, &["instant"], cx);
+    assert_eq!(shown(&workspace, cx).1, ["f"]);
+    // "Art for cards without art" doesn't follow the filter.
     workspace.update(cx, |this, cx| {
         this.batch.confirm = None;
         this.open_missing_art(cx);
     });
-    assert_eq!(shown(&workspace, cx).0, None);
-    // Clear filter: the Filters tab's filter, and every card again.
-    workspace.update(cx, |this, cx| {
-        this.batch.confirm = None;
+    assert_eq!(shown(&workspace, cx), (None, ["a", "b", "c", "d", "e", "f"].map(String::from).to_vec()));
+}
+
+#[gpui_kit::test]
+fn the_batch_keeps_the_cards_it_started_with_when_the_filter_changes(cx: &mut TestAppContext) {
+    let (workspace, cx, _dir) = six_cards(cx);
+    workspace.update(cx, |this, _| this.art_backend = Arc::new(super::tests::NoArt));
+    filter_types(&workspace, &["creature"], cx);
+    let items = |workspace: &Entity<Workspace>, cx: &mut VisualTestContext| {
+        workspace.read_with(cx, |this, _| {
+            let run = this.batch.run.as_ref().expect("the batch");
+            run.batch.items.iter().map(|item| item.name.clone()).collect::<Vec<_>>()
+        })
+    };
+    workspace.update_in(cx, |this, window, cx| {
         this.open_style_batch(None, cx);
-        this.clear_batch_filter(cx);
+        this.batch.confirm.as_mut().unwrap().parallel = 1;
+        this.start_missing_art(window, cx);
     });
-    let (notice, _, count) = shown(&workspace, cx);
-    assert_eq!((notice, count), (None, 6));
-    assert!(workspace.read_with(cx, |this, cx| this.filters.read(cx).filter().active_groups().is_empty()));
+    cx.run_until_parked();
+    let started = items(&workspace, cx);
+    assert_eq!(started, ["a", "b", "c", "d", "e"]);
+    // The filter changes while it draws: the cards left are the same.
+    filter_types(&workspace, &["instant"], cx);
+    workspace.update(cx, |this, cx| this.filters.update(cx, |state, cx| state.clear(cx)));
+    cx.run_until_parked();
+    assert_eq!(items(&workspace, cx), started);
+    let progress = workspace.read_with(cx, |this, _| this.art_progress()).unwrap();
+    assert!(progress.line.starts_with("1/5 · a…"), "{}", progress.line);
 }
 
 /// Art that comes at once: a small image for every card but `fails`.

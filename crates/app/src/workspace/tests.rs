@@ -145,7 +145,7 @@ fn open_in_new_tab_keeps_the_active_tab_and_its_focus(cx: &mut TestAppContext) {
 
 /// Art whose images never come: unlike the placeholder backend, no
 /// thread of its own wakes the test's scheduler while the test runs.
-struct NoArt;
+pub(super) struct NoArt;
 
 impl crate::art::ArtBackend for NoArt {
     fn name(&self) -> &str {
@@ -249,6 +249,9 @@ fn a_style_file_previews_the_style_and_other_toml_has_no_preview(cx: &mut TestAp
     };
     // It opens on its Preview, the style.
     assert_eq!(shown(cx), (TabKind::ArtStyle, CardView::Preview, Some("Classic MTG painterly".into()), false));
+    // It has no test image any more: Draw all art in this style… only.
+    let preview = include_str!("../art_styles_view/render.rs");
+    assert!(preview.contains("style-draw-all") && !preview.contains("style-test") && !preview.contains("test image"));
     // Edits show as they are typed; a parse error keeps the last style.
     let text = tab.read_with(cx, |tab, cx| tab.text(cx));
     tab.update_in(cx, |tab, window, cx| tab.set_text(&text.replace("Classic MTG painterly", "Mine"), window, cx));

@@ -12,7 +12,7 @@ use gpui_kit::*;
 use super::*;
 use crate::art_style_creator::{ArtStyleCreator, ArtStyleCreatorEvent};
 use crate::art_styles_view::ArtStylesEvent;
-use crate::card_tab::{ArtStyleChoices, TabKind};
+use crate::card_tab::ArtStyleChoices;
 
 actions!(workspace, [OpenArtStyles, CopyDefaultArtStyles, WriteArtStyleFromLore]);
 
