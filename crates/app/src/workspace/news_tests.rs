@@ -139,3 +139,65 @@ fn news_is_a_row_with_the_overviews_and_lists_the_days(cx: &mut TestAppContext) 
     let added = view.read_with(cx, |view, _| view.days()[0].groups[0].clone());
     assert_eq!((added.0, added.1[0].file.as_str()), (Group::Added, "card/gamma.toml"));
 }
+
+#[gpui_kit::test]
+fn news_lists_ten_days_collapses_long_groups_and_loads_more(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::write(root.join("set.toml"), "name = \"Test\"\ncode = \"TST\"\n").unwrap();
+    std::fs::create_dir(root.join("card")).unwrap();
+    let card = |n: usize, rules: &str| {
+        std::fs::write(root.join(format!("card/c{n:02}.toml")), format!("name = \"C{n}\"\nrules_text = \"{rules}\"\n"))
+            .unwrap();
+    };
+    (0..12).for_each(|n| card(n, "Flying"));
+    card::history::History::open(root).unwrap();
+    commit_back(root, "Set up", 15);
+    // A day whose commit changed no card.
+    std::fs::write(root.join("set.toml"), "name = \"Test 2\"\ncode = \"TST\"\n").unwrap();
+    commit_back(root, "Edit set.toml", 3);
+    (0..12).for_each(|n| card(n, "Trample"));
+    commit_back(root, "Edit the cards", 1);
+
+    let (workspace, cx) = open_on(root, cx);
+    workspace.update_in(cx, |this, window, cx| this.open_news(window, cx));
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    let view = workspace
+        .read_with(cx, |this, _| {
+            this.all_items().find_map(|tab| match tab {
+                TabItem::News(view) => Some(view.clone()),
+                _ => None,
+            })
+        })
+        .expect("the News tab");
+    let today = card::news::local_day(card::archive::now(), &crate::news_view::local_offset);
+    let listed = |cx: &mut VisualTestContext| -> Vec<(i64, usize)> {
+        view.read_with(cx, |view, _| {
+            view.days().iter().map(|day| (today - day.day, day.groups.iter().map(|(_, l)| l.len()).sum())).collect()
+        })
+    };
+    // The last 10 days: the set-up 15 days ago isn't listed yet.
+    assert_eq!(view.read_with(cx, |view, _| view.span), 10);
+    assert_eq!(
+        crate::news_view::subtitle(10, false),
+        "Cards added, changed and archived, day by day: the last 10 days"
+    );
+    assert_eq!(listed(cx), [(1, 12), (3, 0)]);
+    let day = view.read_with(cx, |view, _| view.days()[0].day);
+
+    // 12 changed: 5 show until expanded, then all, then 5 again.
+    assert_eq!(view.read_with(cx, |view, _| view.shown(day, Group::Changed, 12)), 5);
+    view.update(cx, |view, cx| view.toggle(day, Group::Changed, cx));
+    cx.update(|window, cx| window.render_frame(cx));
+    assert_eq!(view.read_with(cx, |view, _| view.shown(day, Group::Changed, 12)), 12);
+    assert_eq!(view.read_with(cx, |view, _| view.shown(day - 1, Group::Changed, 12)), 5, "per day");
+    view.update(cx, |view, cx| view.toggle(day, Group::Changed, cx));
+    assert_eq!(view.read_with(cx, |view, _| view.shown(day, Group::Changed, 12)), 5);
+
+    // "Show 10 more days" reaches the set-up.
+    view.update(cx, |view, cx| view.show_more(cx));
+    cx.run_until_parked();
+    assert_eq!(view.read_with(cx, |view, _| view.span), 20);
+    assert_eq!(listed(cx), [(1, 12), (3, 0), (15, 12)]);
+}

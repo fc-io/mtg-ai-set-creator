@@ -11,9 +11,13 @@ use std::collections::HashMap;
 use crate::archive::Kind;
 use crate::history::{AGENT_NAME, DEFAULT_NAME, History};
 
-/// How many days the page lists at first, and how many more each "Show
-/// older" adds.
-pub const DAYS: i64 = 30;
+/// How many days the page lists at first, and how many more each "Show 10
+/// more days" adds.
+pub const DAYS: i64 = 10;
+/// A day's group with more cards than this shows only the first
+/// [`COLLAPSED`] until it is expanded.
+pub const COLLAPSE_OVER: usize = 10;
+pub const COLLAPSED: usize = 5;
 /// The most commits [`load`] lists, however many days.
 const MAX_COMMITS: usize = 20_000;
 /// The most cards [`fill_fields`] reads versions of in one go.
@@ -144,6 +148,13 @@ pub struct Day {
     /// change first.
     pub groups: Vec<(Group, Vec<CardNews>)>,
     pub also: Also,
+}
+
+/// How many of a group's `len` cards a day shows: all of them when there
+/// are at most [`COLLAPSE_OVER`] or the group is `expanded`, else the first
+/// [`COLLAPSED`].
+pub fn shown(len: usize, expanded: bool) -> usize {
+    if expanded || len <= COLLAPSE_OVER { len } else { COLLAPSED }
 }
 
 /// The local day `time` falls on, `offset` giving the local offset from
@@ -339,7 +350,7 @@ pub fn load(history: &History, since: i64) -> anyhow::Result<Vec<NewsCommit>> {
 }
 
 /// Whether the history has commits before `since` (Unix seconds): for
-/// "Show older".
+/// "Show 10 more days".
 pub fn has_older(history: &History, since: i64) -> bool {
     let until = format!("--until=@{}", since.max(1));
     history.log_output(&["log", "-n1", "--format=%H", &until]).is_ok_and(|out| !out.trim().is_empty())

@@ -154,6 +154,16 @@ fn day_labels_read_well() {
 }
 
 #[test]
+fn long_groups_show_five_until_expanded() {
+    assert_eq!((DAYS, COLLAPSE_OVER, COLLAPSED), (10, 10, 5));
+    assert_eq!(shown(3, false), 3);
+    assert_eq!(shown(10, false), 10, "ten still show in full");
+    assert_eq!(shown(11, false), 5);
+    assert_eq!(shown(23, false), 5);
+    assert_eq!(shown(23, true), 23);
+}
+
+#[test]
 fn authors_read_as_you_agent_or_their_login() {
     let me = Some("1+me@users.noreply.github.com");
     assert_eq!(Who::of("Agent", "x@y", me), Who::Agent);

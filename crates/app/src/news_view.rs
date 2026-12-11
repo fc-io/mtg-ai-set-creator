@@ -5,9 +5,10 @@
 //! last. Clicking a card opens it on its History view at the day's last
 //! version; an archived one opens the Archive. The workspace loads the
 //! days in the background ([`NewsView::set_news`]), again after each
-//! commit, and 30 more on "Show older" ([`NewsEvent::More`]).
+//! commit, and 10 more on "Show 10 more days" ([`NewsEvent::More`]). A
+//! day's group of more than 10 cards shows 5 until "Show all" expands it.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use card::news::{CardNews, Day, Group, Who};
@@ -50,6 +51,9 @@ pub struct NewsView {
     /// How many days back the tab lists.
     pub span: i64,
     loaded: bool,
+    /// The day groups expanded past their first few cards, by day number,
+    /// while the tab is open.
+    expanded: HashSet<(i64, Group)>,
     scroll: ScrollHandle,
     _subscription: Subscription,
 }
@@ -80,6 +84,25 @@ pub fn change_detail(news: &CardNews, group: Group) -> Option<String> {
     })
 }
 
+/// What a day's heading says after the date: "3 cards", or ", no updates"
+/// (joined to it, "Wed 9 Dec, no updates") for a day whose commits changed
+/// no card.
+pub fn day_note(count: usize) -> String {
+    match count {
+        0 => ", no updates".to_string(),
+        1 => "1 card".to_string(),
+        n => format!("{n} cards"),
+    }
+}
+
+/// The line under the tab's title.
+pub fn subtitle(span: i64, partial: bool) -> String {
+    format!(
+        "Cards added, changed and archived, day by day: the last {span} days{}",
+        if partial { " (which fields changed shows in sets with their whole history)" } else { "" }
+    )
+}
+
 /// "@anna-b, Agent".
 pub fn authors(who: &[Who]) -> String {
     who.iter().map(Who::label).collect::<Vec<_>>().join(", ")
@@ -107,6 +130,7 @@ impl NewsView {
             news: News::default(),
             span: card::news::DAYS,
             loaded: false,
+            expanded: HashSet::new(),
             scroll: ScrollHandle::new(),
             _subscription: subscription,
         }
@@ -119,6 +143,25 @@ impl NewsView {
     #[cfg(test)]
     pub fn days(&self) -> &[Day] {
         &self.news.days
+    }
+
+    /// How many of the `len` cards in `day`'s `group` show.
+    pub fn shown(&self, day: i64, group: Group, len: usize) -> usize {
+        card::news::shown(len, self.expanded.contains(&(day, group)))
+    }
+
+    /// Expands or collapses `day`'s `group`.
+    pub fn toggle(&mut self, day: i64, group: Group, cx: &mut Context<Self>) {
+        if !self.expanded.remove(&(day, group)) {
+            self.expanded.insert((day, group));
+        }
+        cx.notify();
+    }
+
+    /// Lists [`card::news::DAYS`] more days back.
+    pub fn show_more(&mut self, cx: &mut Context<Self>) {
+        self.span += card::news::DAYS;
+        cx.emit(NewsEvent::More);
     }
 
     pub fn set_news(&mut self, news: News, cx: &mut Context<Self>) {
@@ -201,7 +244,7 @@ impl NewsView {
                 .flex()
                 .flex_row()
                 .items_baseline()
-                .gap_2()
+                .when(count > 0, |el| el.gap_2())
                 .border_b_1()
                 .border_color(colors.border)
                 .child(
@@ -210,13 +253,9 @@ impl NewsView {
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(card::news::day_label(day.day, today)),
                 )
-                .child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(
-                    match count {
-                        0 => "no cards".to_string(),
-                        1 => "1 card".to_string(),
-                        n => format!("{n} cards"),
-                    },
-                )),
+                .child(
+                    div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(day_note(count)),
+                ),
         );
         for (group, list) in &day.groups {
             let color: Hsla = match group {
@@ -237,9 +276,29 @@ impl NewsView {
                     .child(div().text_color(color).child(group.label().to_uppercase()))
                     .child(div().text_color(colors.text_placeholder).child(list.len().to_string())),
             );
-            for (cx_ix, news) in list.iter().enumerate() {
+            let shown = self.shown(day.day, *group, list.len());
+            for (cx_ix, news) in list.iter().take(shown).enumerate() {
                 let key = format!("news-{dx}-{}-{cx_ix}", group.label());
                 el = el.child(self.render_card(key, *group, news, cx));
+            }
+            if list.len() > card::news::COLLAPSE_OVER {
+                let label =
+                    if shown < list.len() { format!("Show all {}", list.len()) } else { "Show fewer".to_string() };
+                let (day, group) = (day.day, *group);
+                el = el.child(
+                    div().pl_4().py_0p5().flex().child(
+                        div()
+                            .id(SharedString::from(format!("news-expand-{dx}-{}", group.label())))
+                            .px_1()
+                            .rounded(pt(4.))
+                            .text_size(theme::TEXT_UI_SM_SIZE)
+                            .text_color(colors.text_accent)
+                            .cursor_pointer()
+                            .hover(|el| el.bg(colors.ghost_element_hover))
+                            .on_click(cx.listener(move |this, _, _, cx| this.toggle(day, group, cx)))
+                            .child(label),
+                    ),
+                );
             }
         }
         el.when_some(also_line(day.also), |el, line| {
@@ -264,10 +323,7 @@ impl Render for NewsView {
             (true, true) => Some(format!("No card changed in the last {span} days.")),
             _ => None,
         };
-        let subtitle = format!(
-            "Cards added, changed and archived, day by day: the last {span} days{}",
-            if self.news.partial { " (which fields changed shows in sets with their whole history)" } else { "" }
-        );
+        let subtitle = subtitle(span, self.news.partial);
         div()
             .id("news-view")
             .size_full()
@@ -316,11 +372,8 @@ impl Render for NewsView {
                                     .text_size(theme::TEXT_UI_SM_SIZE)
                                     .hover(|el| el.bg(colors.ghost_element_hover))
                                     .cursor_pointer()
-                                    .child(format!("Show older ({} more days)", card::news::DAYS))
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.span += card::news::DAYS;
-                                        cx.emit(NewsEvent::More);
-                                    })),
+                                    .child(format!("Show {} more days", card::news::DAYS))
+                                    .on_click(cx.listener(|this, _, _, cx| this.show_more(cx))),
                             ),
                         )
                     })
@@ -331,7 +384,7 @@ impl Render for NewsView {
 
 #[cfg(test)]
 mod tests {
-    use super::{CardNews, Group, Who, also_line, authors, change_detail};
+    use super::{CardNews, Group, Who, also_line, authors, change_detail, day_note};
 
     fn news(edits: usize, fields: &[&str], renamed_from: Option<&str>) -> CardNews {
         CardNews {
@@ -360,5 +413,7 @@ mod tests {
         assert_eq!(authors(&news(1, &[], None).who), "@anna-b, Agent");
         assert_eq!(also_line(card::news::Also { art: 3, lore: 1 }).as_deref(), Some("Also 3 art files, 1 lore page"));
         assert_eq!(also_line(card::news::Also::default()), None);
+        assert_eq!(format!("Wed 9 Dec{}", day_note(0)), "Wed 9 Dec, no updates");
+        assert_eq!((day_note(1).as_str(), day_note(3).as_str()), ("1 card", "3 cards"));
     }
 }
