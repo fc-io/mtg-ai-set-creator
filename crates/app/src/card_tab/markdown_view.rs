@@ -29,11 +29,13 @@ impl CardTab {
         let root = self.project.read(cx).root.clone();
         let dir = self.path.parent().map(Path::to_path_buf).unwrap_or_else(|| root.clone());
         let mut text = self.text(cx);
-        // A lore page's `Agent: always` line shows as a badge under its title.
-        let always =
-            self.is_lore(cx) && card::lore::Page::new(self.path.clone(), String::new(), text.clone()).always_for_agent;
-        if always {
-            text = card::lore::without_always_line(&text);
+        // A lore page's `Agent: always` and `Creature type:` lines show as
+        // badges under its title.
+        let page = self.is_lore(cx).then(|| card::lore::Page::new(self.path.clone(), String::new(), text.clone()));
+        let always = page.as_ref().is_some_and(|page| page.always_for_agent);
+        let types = page.map(|page| page.creature_types).unwrap_or_default();
+        if always || !types.is_empty() {
+            text = card::lore::without_badge_lines(&text);
         }
         let blocks = card::markdown::parse(&text);
         let mut body: Vec<AnyElement> = if blocks.is_empty() {
@@ -49,9 +51,18 @@ impl CardTab {
         } else {
             blocks.iter().enumerate().map(|(ix, block)| self.render_block(ix, block, &dir, &root, cx)).collect()
         };
-        if always {
+        if always || !types.is_empty() {
             let under_title = matches!(blocks.first(), Some(Block::Heading { level: 1, .. }));
-            body.insert(usize::from(under_title), always_badge(cx));
+            let badges = div()
+                .flex()
+                .flex_wrap()
+                .gap_2()
+                .when(always, |el| el.child(always_badge(cx)))
+                .when(!types.is_empty(), |el| el.child(type_badge(&types, cx)));
+            body.insert(usize::from(under_title), badges.into_any_element());
+        }
+        if !types.is_empty() {
+            body.push(self.render_cards_of_type(cx));
         }
         div()
             .id("markdown-preview")
@@ -228,9 +239,33 @@ impl Link {
 /// and [`IMAGE_HEIGHT`] high, keeping its shape (read from its header).
 /// "Always read by the agent", for a lore page marked `Agent: always`.
 fn always_badge(cx: &App) -> AnyElement {
+    badge(
+        "lore-always-badge",
+        "Always read by the agent".into(),
+        "The line “Agent: always”: the agent gets this page in full with every request",
+        cx,
+    )
+}
+
+/// "Creature type: Dragon", for a lore page with that line.
+fn type_badge(types: &[String], cx: &App) -> AnyElement {
+    let label = match types.len() {
+        1 => "Creature type",
+        _ => "Creature types",
+    };
+    badge(
+        "lore-type-badge",
+        format!("{label}: {}", types.join(", ")),
+        "The line “Creature type:”: the page is about the cards of that type, listed below, and the agent \
+         reads it with a request about one of them",
+        cx,
+    )
+}
+
+fn badge(id: &'static str, text: String, tooltip: &'static str, cx: &App) -> AnyElement {
     let colors = theme::colors(cx);
     div()
-        .id("lore-always-badge")
+        .id(id)
         .flex()
         .child(
             div()
@@ -242,14 +277,9 @@ fn always_badge(cx: &App) -> AnyElement {
                 .bg(colors.element_background)
                 .text_size(theme::TEXT_UI_SM_SIZE)
                 .text_color(colors.text_muted)
-                .child("Always read by the agent"),
+                .child(text),
         )
-        .tooltip(|window, cx| {
-            gpui_kit::component::tooltip::Tooltip::new(
-                "The line “Agent: always”: the agent gets this page in full with every request",
-            )
-            .build(window, cx)
-        })
+        .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(tooltip).build(window, cx))
         .into_any_element()
 }
 
