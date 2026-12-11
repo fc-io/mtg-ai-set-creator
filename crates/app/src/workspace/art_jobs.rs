@@ -2,7 +2,7 @@
 //! runs in the background and writes its images as the card's next art
 //! versions (`card art/<card>-<n>.png`). The numbers are taken when the job
 //! starts, so jobs for the same card don't collide. The card's own
-//! Generate art (and Generate 4, Generate in style) makes the newest image
+//! Generate art (and Generate 4) makes the newest image
 //! the card's art as it arrives; a batch's or a test image's job adopts as
 //! it is told ([`crate::art::batch::Adopt`]).
 //! Card tabs show the jobs for their card as pending tiles

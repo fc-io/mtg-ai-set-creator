@@ -1,7 +1,6 @@
-//! The art versions section's two style menus (`docs/art-styles.md`):
-//! "Style ▾" sets the sidebar face's `art_style` (Set default, or one of
-//! the set's styles), and "Generate in style ▾" draws one version in a
-//! style for that generation only, without changing the card.
+//! The art versions section's style menu (`docs/art-styles.md`): "Style ▾"
+//! sets the sidebar face's `art_style` (Set default, or one of the set's
+//! styles).
 
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::Button;
@@ -99,22 +98,6 @@ impl CardTab {
                     menu
                 },
             );
-        let styles = choices.styles;
-        let generate = Button::new("generate-in-style")
-            .label("Generate in style")
-            .outline()
-            .small()
-            .dropdown_caret(true)
-            .dropdown_menu(move |menu, _, _| {
-                let mut menu = menu.item(PopupMenuItem::label("One version, this time only"));
-                for (id, name) in &styles {
-                    menu = menu.item(
-                        dropdown::choice(name.clone(), false)
-                            .on_click(emit(CardCommand::GenerateArtInStyle(id.to_string()))),
-                    );
-                }
-                menu
-            });
         div()
             .flex()
             .flex_col()
@@ -124,7 +107,6 @@ impl CardTab {
             .text_size(theme::TEXT_UI_SM_SIZE)
             .text_color(colors.text_muted)
             .child(style_menu)
-            .child(generate)
     }
 }
 

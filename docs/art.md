@@ -32,7 +32,7 @@ job's images fail (Codex draws each in a run of its own), the ones that
 came are kept and the status bar says what didn't: "3 new versions of
 … art; 1 of 4 images failed: Codex: …".
 
-The card's own Generate art, Generate 4 and Generate in style make the
+The card's own Generate art and Generate 4 make the
 newest image the card's art as soon as it arrives: for Generate 4 the
 last one written (the highest version number), whatever the card showed,
 even if another version was picked while it ran. Images that fail are

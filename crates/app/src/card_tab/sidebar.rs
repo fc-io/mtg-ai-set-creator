@@ -79,8 +79,6 @@ pub enum CardCommand {
     AddArtVersion,
     /// Generates this many new versions of the card's art.
     GenerateArt(u32),
-    /// Generates one version in this art style, for this time only.
-    GenerateArtInStyle(String),
     /// Sets the sidebar face's `art_style` (`None`: the set's default).
     SetArtStyle(Option<String>),
     /// Shows this version of a part override (`[parts]`).

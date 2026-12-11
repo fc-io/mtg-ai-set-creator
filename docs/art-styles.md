@@ -81,9 +81,9 @@ its TOML and History.
 
 ## Picking a style
 
-1. A one-off choice for one generation: the card sidebar's **Generate in
-   style ▾**, a style Preview's **Draw a test image**, **Draw all art
-   in a style…**, and `generate-art … --style <id>`.
+1. A one-off choice for one generation: a style Preview's **Draw a test
+   image**, **Draw all art in a style…**, and `generate-art … --style
+   <id>`.
 2. The face's `art_style` (in its `[[faces]]` table), else the card's
    `art_style` ([card-format.md](card-format.md)): the card sidebar's
    **Style ▾** in the Art versions section sets it for the face the
@@ -91,7 +91,7 @@ its TOML and History.
 3. The set's `art_style` in `set.toml` ([set-format.md](set-format.md)).
 4. Nothing anywhere: `classic-painterly`.
 
-The card sidebar's **Style ▾** and **Generate in style ▾** and set.toml's
+The card sidebar's **Style ▾** and set.toml's
 Preview list only the styles in the set's `art styles/` folder (copies of
 the built-ins included); **Set default (…)** stays as its own item. A
 built-in whose file was removed from the folder isn't on those menus, even
