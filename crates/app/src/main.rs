@@ -31,6 +31,7 @@ mod archive_view;
 mod art;
 mod art_cli;
 mod art_progress;
+mod art_style_creator;
 mod art_styles_view;
 mod build_info;
 mod card_image;

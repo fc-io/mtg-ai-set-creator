@@ -251,20 +251,15 @@ fn a_style_file_previews_the_style_and_other_toml_has_no_preview(cx: &mut TestAp
 }
 
 #[gpui_kit::test]
-fn the_art_styles_page_shows_the_art_batch_however_it_was_started(cx: &mut TestAppContext) {
-    use crate::art_styles_view::ArtStylesEvent;
+fn a_style_preview_shows_the_art_batch_however_it_was_started(cx: &mut TestAppContext) {
+    use crate::art_styles_view::{ArtStylesEvent, ArtStylesView};
     use crate::set_overview::ProgressAction;
     let (workspace, cx, _dir) = workspace(&["alpha", "beta", "gamma"], cx);
     workspace.update(cx, |this, _| this.art_backend = Arc::new(NoArt));
-    workspace.update_in(cx, |this, window, cx| this.open_art_styles(window, cx));
-    let view = workspace
-        .read_with(cx, |this, _| {
-            this.all_items().find_map(|tab| match tab {
-                TabItem::ArtStyles(view) => Some(view.clone()),
-                _ => None,
-            })
-        })
-        .expect("the Art Styles tab");
+    let root = workspace.read_with(cx, |this, cx| this.root(cx));
+    let entry = card::art_styles::find(&root, "classic-painterly").unwrap();
+    let view = cx.new(|_| ArtStylesView::for_file(&root, entry, String::new()));
+    view.update(cx, |view, cx| view.watch(&workspace, cx));
     let shown = |cx: &mut VisualTestContext| view.read_with(cx, |view, cx| view.shown_progress(cx));
     assert_eq!(shown(cx), None);
     // Drawing in the style shown (asked from anywhere, as the menu does).
@@ -306,6 +301,30 @@ fn the_art_styles_page_shows_the_art_batch_however_it_was_started(cx: &mut TestA
     });
     workspace.update_in(cx, |this, window, cx| this.start_missing_art(window, cx));
     assert_eq!(shown(cx), Some(("Art for cards without art".into(), false)));
+}
+
+#[gpui_kit::test]
+fn the_create_new_art_style_page_opens_a_new_style_on_its_toml(cx: &mut TestAppContext) {
+    use crate::card_tab::{CardView, TabKind};
+    let (workspace, cx, _dir) = workspace(&["alpha"], cx);
+    workspace.update_in(cx, |this, window, cx| this.open_art_styles(window, cx));
+    let page = workspace
+        .read_with(cx, |this, _| {
+            this.all_items().find_map(|tab| match tab {
+                TabItem::ArtStyles(view) => Some(view.clone()),
+                _ => None,
+            })
+        })
+        .expect("the Create New Art Style page");
+    page.update(cx, |page, cx| page.create("Ink", cx));
+    cx.run_until_parked();
+    let tab = workspace.read_with(cx, |this, _| this.active_card_tab().cloned()).expect("the new style's tab");
+    let root = workspace.read_with(cx, |this, cx| this.root(cx));
+    assert_eq!(
+        tab.read_with(cx, |tab, _| tab.path().to_path_buf()),
+        card::folders::art_styles_dir(&root).join("ink.toml")
+    );
+    assert_eq!(tab.read_with(cx, |tab, _| (tab.kind(), tab.view())), (TabKind::ArtStyle, CardView::Toml));
 }
 
 #[gpui_kit::test]

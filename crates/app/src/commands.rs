@@ -398,7 +398,7 @@ pub static COMMANDS: &[Command] = &[
         .menu(Set, 30)
         .separated(),
     // Art styles (docs/art-styles.md)
-    command("Set: Art Styles…", When::Always, || Box::new(OpenArtStyles)).menu(Set, 22),
+    command("Set: Create New Art Style…", When::Always, || Box::new(OpenArtStyles)).menu(Set, 22),
     command("Set: Draw All Art in a Style…", When::Always, || Box::new(DrawAllArtInStyle)).menu(Set, 24),
     command("Set: Write an Art Style from the Lore (Agent)", When::Always, || Box::new(WriteArtStyleFromLore))
         .menu(Set, 16)

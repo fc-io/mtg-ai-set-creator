@@ -1,7 +1,8 @@
-//! Art styles in the workspace (`docs/art-styles.md`): the Art Styles tab
-//! ([`crate::art_styles_view`], Set ▸ Art Styles…), Set ▸ Copy Default
-//! Art Styles into Set, the test image and "Draw All Art in a Style…"
-//! the tab asks for, and the style menus' list
+//! Art styles in the workspace (`docs/art-styles.md`): the Create New Art
+//! Style page ([`crate::art_style_creator`], Set ▸ Create New Art Style…),
+//! Set ▸ Copy Default Art Styles into Set, the test image and "Draw all
+//! art in this style…" a style file's Preview asks for, and the style
+//! menus' list
 //! ([`crate::card_tab::ArtStyleChoices`]), read again when `art styles/`
 //! or `set.toml` changes.
 
@@ -10,21 +11,16 @@ use std::path::Path;
 use gpui_kit::*;
 
 use super::*;
-use crate::art_styles_view::{ArtStylesEvent, ArtStylesView};
+use crate::art_style_creator::{ArtStyleCreator, ArtStyleCreatorEvent};
+use crate::art_styles_view::ArtStylesEvent;
 use crate::card_tab::{ArtStyleChoices, TabKind};
 
 actions!(workspace, [OpenArtStyles, CopyDefaultArtStyles, WriteArtStyleFromLore]);
 
 impl Workspace {
-    /// Shows the Art Styles tab, opening it if it isn't open.
+    /// Shows the Create New Art Style page, opening it if it isn't open.
     pub(super) fn open_art_styles(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let card = self.style_card(cx);
-        let open = self.all_items().find_map(|tab| match tab {
-            TabItem::ArtStyles(view) => Some(view.clone()),
-            _ => None,
-        });
-        if let Some(view) = open {
-            view.update(cx, |view, cx| view.set_card(card, cx));
+        if self.all_items().any(|tab| matches!(tab, TabItem::ArtStyles(_))) {
             self.show_existing(|tab, _| matches!(tab, TabItem::ArtStyles(_)), window, cx);
             return;
         }
@@ -34,16 +30,41 @@ impl Workspace {
 
     pub(super) fn new_art_styles(&mut self, window: &mut Window, cx: &mut Context<Self>) -> TabItem {
         let root = self.root(cx);
-        let card = self.style_card(cx);
-        let takes = self.art_backend.takes_references();
-        let view = cx.new(|_| ArtStylesView::new(&root, card, takes));
-        let workspace = cx.entity();
-        view.update(cx, |view, cx| view.watch(&workspace, cx));
-        self._subscriptions.push(cx.subscribe_in(&view, window, |this, view, event: &ArtStylesEvent, window, cx| {
-            let card = this.style_card(cx).or_else(|| view.read(cx).card());
-            this.run_art_styles_event(event, card, window, cx);
-        }));
+        let view = cx.new(|_| ArtStyleCreator::new(&root));
+        self._subscriptions.push(cx.subscribe_in(
+            &view,
+            window,
+            |this, _, event: &ArtStyleCreatorEvent, window, cx| {
+                this.run_art_style_creator_event(event, window, cx);
+            },
+        ));
         TabItem::ArtStyles(view)
+    }
+
+    /// Does what the Create New Art Style page asks: a new style file is
+    /// committed and opened on its TOML, the cursor in the field to fill.
+    pub(super) fn run_art_style_creator_event(
+        &mut self,
+        event: &ArtStyleCreatorEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            ArtStyleCreatorEvent::Created { path, history, field } => {
+                self.commit_history(Some(history.clone()), cx);
+                self.refresh_entries_from(cx);
+                self.open_path(path.clone(), window, cx);
+                if let Some(tab) = self.active_card_tab().filter(|tab| tab.read(cx).path() == path).cloned() {
+                    tab.update(cx, |tab, cx| {
+                        tab.set_view(crate::card_tab::CardView::Toml, window, cx);
+                        tab.cursor_in_value(field, window, cx);
+                    });
+                }
+                cx.notify();
+            }
+            ArtStyleCreatorEvent::Open(path) => self.open_path(path.clone(), window, cx),
+            ArtStyleCreatorEvent::WriteFromLore => self.write_art_style_from_lore(window, cx),
+        }
     }
 
     /// Renames the style file at `path` to `name` (as a style id: lowercase,
@@ -93,7 +114,7 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Does what the Art Styles tab, or a style file's Preview, asks;
+    /// Does what a style file's Preview asks;
     /// `card` is the card a test image is for.
     pub(super) fn run_art_styles_event(
         &mut self,
@@ -104,10 +125,8 @@ impl Workspace {
     ) {
         match event {
             ArtStylesEvent::Open(path) => self.open_path(path.clone(), window, cx),
-            ArtStylesEvent::CopyDefaults => self.copy_default_art_styles(cx),
             ArtStylesEvent::DrawAll(style) => self.open_style_batch(Some(style.clone()), cx),
             ArtStylesEvent::Progress(action) => self.progress_action(*action, window, cx),
-            ArtStylesEvent::WriteFromLore => self.write_art_style_from_lore(window, cx),
             ArtStylesEvent::DrawTest(style) => self.draw_style_test(card, style, window, cx),
         }
     }

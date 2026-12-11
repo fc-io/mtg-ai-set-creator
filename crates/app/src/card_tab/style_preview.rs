@@ -72,6 +72,19 @@ impl CardTab {
         self.style_entry.as_ref()
     }
 
+    /// Puts the TOML's cursor in `key = "…"`'s value (a new style's
+    /// `prompt`, a copy's `name`), at its end.
+    pub fn cursor_in_value(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let text = self.text(cx);
+        let start = format!("{key} = \"");
+        let Some((line, value)) = text.lines().enumerate().find(|(_, line)| line.starts_with(&start)) else {
+            return;
+        };
+        let column = value.trim_end().strip_suffix('"').unwrap_or(value).encode_utf16().count();
+        let position = gpui_kit::component::input::Position::new(line as u32, column as u32);
+        self.editor.update(cx, |editor, cx| editor.set_cursor_position(position, window, cx));
+    }
+
     pub fn style_card(&self) -> Option<PathBuf> {
         self.style_card.clone()
     }

@@ -132,10 +132,8 @@ impl Workspace {
                     let takes = backend.takes_references();
                     this.art_backend = backend;
                     for tab in this.all_items() {
-                        match tab {
-                            TabItem::ArtStyles(view) => view.update(cx, |view, _| view.set_takes_references(takes)),
-                            TabItem::Card(tab) => tab.update(cx, |tab, cx| tab.set_takes_references(takes, cx)),
-                            _ => {}
+                        if let TabItem::Card(tab) = tab {
+                            tab.update(cx, |tab, cx| tab.set_takes_references(takes, cx));
                         }
                     }
                     cx.refresh_windows();

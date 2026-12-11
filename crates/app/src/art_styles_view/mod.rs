@@ -1,17 +1,12 @@
-//! The Art Styles tab (Set ▸ Art Styles…, `docs/art-styles.md`): every
-//! style the set can use ([`card::art_styles::list`]), the built-ins and
-//! the set's own, edited ones marked; the set's default picked here
-//! (`set.toml`'s `art_style`); a style's parts shown, its TOML opened to
-//! edit, a new style made (blank or a copy), an edited built-in reset; a
-//! test image for the open card and "Draw all art in this style…", which
-//! the workspace runs ([`ArtStylesEvent`]). It reads the folder again
-//! when files change ([`ArtStylesView::files_changed`]).
+//! An art style file's Preview (`docs/art-styles.md`): the one style its
+//! tab gives ([`ArtStylesView::for_file`]), following the editor's text:
+//! its parts and reference images, the set's default picked here
+//! (`set.toml`'s `art_style`), a copy made, an edited built-in reset; a
+//! test image for the card tab shown before it and "Draw all art in this
+//! style…", which the workspace runs ([`ArtStylesEvent`]). New styles are
+//! made on the Create New Art Style page ([`crate::art_style_creator`]).
 //!
-//! A style file's tab shows its Preview with the same view on that one
-//! style ([`ArtStylesView::for_file`]): just the detail, following the
-//! editor's text rather than the folder.
-//!
-//! Both follow the workspace's art batch ([`ArtStylesView::watch`]): while
+//! It follows the workspace's art batch ([`ArtStylesView::watch`]): while
 //! one draws in the style shown, "Draw all art in this style…" is a
 //! spinner and Cancel, and a strip under the style's name shows the batch
 //! ([`crate::art_progress`], as the set page does); a batch in another
@@ -21,12 +16,9 @@ mod render;
 
 use std::path::{Path, PathBuf};
 
-use card::art_styles::{self, ArtStyle, StyleEntry};
+use card::art_styles::{self, StyleEntry};
 use card::project::{self as files, SET_FILE};
 use gpui_kit::*;
-
-/// The tab's path: no file, a name of its own in `.mtg/`.
-pub const TAB_FILE: &str = ".mtg/art-styles";
 
 /// What the workspace does for the tab.
 #[derive(Clone, Debug, PartialEq)]
@@ -39,21 +31,16 @@ pub enum ArtStylesEvent {
     DrawAll(String),
     /// Cancel, Retry failed, Details or ✕ on the art batch's strip.
     Progress(crate::set_overview::ProgressAction),
-    /// Copies the built-in styles into the set (never over a file).
-    CopyDefaults,
-    /// Asks the agent for a new style from the lore.
-    WriteFromLore,
 }
 
 impl EventEmitter<ArtStylesEvent> for ArtStylesView {}
 
 pub struct ArtStylesView {
     root: PathBuf,
-    path: PathBuf,
     styles: Vec<StyleEntry>,
     /// `set.toml`'s `art_style`, as written.
     set_style: String,
-    /// The style shown on the right.
+    /// The style shown.
     selected: String,
     /// The card a test image is for: the card tab active before this one.
     card: Option<PathBuf>,
@@ -62,40 +49,16 @@ pub struct ArtStylesView {
     /// The last thing done or gone wrong, under the buttons.
     message: Option<SharedString>,
     scroll: ScrollHandle,
-    /// A style file's Preview: the one style its tab gives
-    /// ([`Self::set_entry`]), no list.
-    single: bool,
     /// The workspace, whose art batch the view shows.
     workspace: Option<WeakEntity<crate::workspace::Workspace>>,
     _watch: Option<Subscription>,
 }
 
 impl ArtStylesView {
-    pub fn new(root: &Path, card: Option<PathBuf>, takes_references: bool) -> Self {
-        let mut view = Self {
-            root: root.to_path_buf(),
-            path: root.join(TAB_FILE),
-            styles: Vec::new(),
-            set_style: String::new(),
-            selected: String::new(),
-            card,
-            takes_references,
-            message: None,
-            scroll: ScrollHandle::new(),
-            single: false,
-            workspace: None,
-            _watch: None,
-        };
-        view.reload();
-        view.selected = view.default_id().unwrap_or(art_styles::DEFAULT_ID).to_string();
-        view
-    }
-
     /// The view a style file's tab shows as its Preview: `entry` only.
     pub fn for_file(root: &Path, entry: StyleEntry, set_style: String) -> Self {
         Self {
             root: root.to_path_buf(),
-            path: entry.path.clone().unwrap_or_default(),
             selected: entry.id.clone(),
             styles: vec![entry],
             set_style,
@@ -103,7 +66,6 @@ impl ArtStylesView {
             takes_references: true,
             message: None,
             scroll: ScrollHandle::new(),
-            single: true,
             workspace: None,
             _watch: None,
         }
@@ -140,29 +102,8 @@ impl ArtStylesView {
         cx.notify();
     }
 
-    pub fn path(&self) -> &Path {
-        &self.path
-    }
-
     fn reload(&mut self) {
         self.set_style = card::project::load_set(&self.root).map(|set| set.art_style).unwrap_or_default();
-        if self.single {
-            return;
-        }
-        self.styles = art_styles::list(&self.root);
-        if !self.styles.iter().any(|entry| entry.id == self.selected) {
-            self.selected = self.default_id().unwrap_or(art_styles::DEFAULT_ID).to_string();
-        }
-    }
-
-    /// Reads the styles again when a file in `art styles/` or `set.toml`
-    /// changed.
-    pub fn files_changed(&mut self, paths: &std::collections::HashSet<PathBuf>, cx: &mut Context<Self>) {
-        let dir = card::folders::art_styles_dir(&self.root);
-        if paths.iter().any(|path| path.starts_with(&dir) || *path == self.root.join(SET_FILE)) {
-            self.reload();
-            cx.notify();
-        }
     }
 
     /// The card a test image is drawn for.
@@ -171,10 +112,6 @@ impl ArtStylesView {
             self.card = card;
             cx.notify();
         }
-    }
-
-    pub fn card(&self) -> Option<PathBuf> {
-        self.card.clone()
     }
 
     pub fn set_takes_references(&mut self, takes: bool) {
@@ -195,12 +132,6 @@ impl ArtStylesView {
         self.styles.iter().find(|entry| entry.id == self.selected)
     }
 
-    fn select(&mut self, id: &str, cx: &mut Context<Self>) {
-        self.selected = id.to_string();
-        self.message = None;
-        cx.notify();
-    }
-
     /// Makes `id` the set's default (`art_style` in `set.toml`). A set
     /// whose `art_style` was text keeps it in the message, to copy.
     fn make_default(&mut self, id: &str, cx: &mut Context<Self>) {
@@ -219,47 +150,11 @@ impl ArtStylesView {
         cx.notify();
     }
 
-    /// Opens style `id`'s file, first writing the built-in into the set
-    /// when it has no file of its own.
-    fn edit(&mut self, id: &str, cx: &mut Context<Self>) {
-        let path = card::folders::art_styles_dir(&self.root).join(format!("{id}.toml"));
-        if !path.exists() {
-            let Some(text) = art_styles::builtin_text(id) else { return };
-            if let Err(err) = files::atomic_write(&path, text) {
-                self.message = Some(format!("Couldn't write {}: {err}", path.display()).into());
-                cx.notify();
-                return;
-            }
-        }
-        cx.emit(ArtStylesEvent::Open(path));
-    }
-
-    /// A new style file: a copy of `from` beside it
-    /// ([`art_styles::duplicate`]), or a blank one; opened to edit.
-    fn new_style(&mut self, from: Option<&str>, cx: &mut Context<Self>) {
-        let written = match from {
-            Some(id) => art_styles::duplicate(&self.root, id),
-            None => {
-                let style = ArtStyle {
-                    name: "New style".into(),
-                    description: "One line about the look.".into(),
-                    prompt: "The medium and technique, the light, the palette, the era and the mood.".into(),
-                    avoid: "What the picture must not have.".into(),
-                    ..Default::default()
-                };
-                let id = art_styles::free_id(&self.root, &style.name);
-                let path = card::folders::art_styles_dir(&self.root).join(format!("{id}.toml"));
-                files::atomic_write(&path, &style.to_toml()).map(|()| path).map_err(Into::into)
-            }
-        };
-        match written {
-            Ok(path) => {
-                self.reload();
-                if !self.single {
-                    self.selected = art_styles::id_of(&path);
-                }
-                cx.emit(ArtStylesEvent::Open(path));
-            }
+    /// A copy of style `id` beside its file ([`art_styles::duplicate`]),
+    /// opened to edit.
+    fn duplicate(&mut self, id: &str, cx: &mut Context<Self>) {
+        match art_styles::duplicate(&self.root, id) {
+            Ok(path) => cx.emit(ArtStylesEvent::Open(path)),
             Err(err) => self.message = Some(format!("Couldn't write the style: {err:#}").into()),
         }
         cx.notify();

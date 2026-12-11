@@ -271,7 +271,7 @@ pub enum TabItem {
     /// Every prompt the app sends to an AI, read-only ([`ai_prompts`]).
     AiPrompts(Entity<crate::ai_prompts::view::AiPromptsView>),
     /// The set's art styles ([`art_styles`]).
-    ArtStyles(Entity<crate::art_styles_view::ArtStylesView>),
+    ArtStyles(Entity<crate::art_style_creator::ArtStyleCreator>),
     /// The set's keywords ([`keywords`]).
     Keywords(Entity<crate::keywords_view::KeywordsView>),
     /// What to print, its setup, and Print ([`print_page`]).

@@ -280,7 +280,7 @@ impl Workspace {
             self.new_filters(cx)
         } else if rel == crate::ai_prompts::view::TAB_FILE {
             self.new_ai_prompts(cx)
-        } else if rel == crate::art_styles_view::TAB_FILE {
+        } else if rel == crate::art_style_creator::TAB_FILE {
             self.new_art_styles(window, cx)
         } else if rel == crate::keywords_view::TAB_FILE {
             self.new_keywords(None, window, cx)

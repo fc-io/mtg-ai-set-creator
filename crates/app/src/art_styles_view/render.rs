@@ -1,6 +1,4 @@
-//! Draws the Art Styles tab: a header with New style and Copy defaults,
-//! the styles listed on the left (grouped: general, Magic's planes, the
-//! set's own), and the selected style's parts and actions on the right.
+//! Draws an art style file's Preview: the style's parts and actions.
 
 use crate::zoom::pt;
 use card::art_styles::{Origin, StyleEntry};
@@ -11,10 +9,6 @@ use super::{ArtStylesEvent, ArtStylesView};
 use crate::art_progress;
 use crate::set_overview::ProgressAction;
 use crate::theme;
-
-/// The built-ins before this index are general styles, the rest after
-/// Magic's planes (`card::art_styles` lists them in that order).
-const GENERAL: usize = 10;
 
 impl ArtStylesView {
     fn button(&self, id: &'static str, label: impl Into<SharedString>, primary: bool, cx: &App) -> Stateful<Div> {
@@ -32,70 +26,6 @@ impl ArtStylesView {
             .hover(|el| el.bg(colors.ghost_element_hover))
             .cursor_pointer()
             .child(label.into())
-    }
-
-    fn badge(text: &'static str, color: Hsla) -> Div {
-        div().px_1().rounded(px(3.)).border_1().border_color(color).text_color(color).child(text)
-    }
-
-    fn render_row(&self, entry: &StyleEntry, cx: &mut Context<Self>) -> AnyElement {
-        let colors = theme::colors(cx);
-        let selected = entry.id == self.selected;
-        let is_default = self.default_id() == Some(entry.id.as_str());
-        let id = entry.id.clone();
-        div()
-            .id(SharedString::from(format!("art-style-{}", entry.id)))
-            .flex()
-            .flex_col()
-            .px_2()
-            .py_1()
-            .rounded(px(4.))
-            .when(selected, |el| el.bg(colors.ghost_element_selected))
-            .hover(|el| el.bg(colors.ghost_element_hover))
-            .cursor_pointer()
-            .on_click(cx.listener(move |this, _, _, cx| this.select(&id, cx)))
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap_1()
-                    .text_size(theme::TEXT_UI_SIZE)
-                    .text_color(colors.text)
-                    .child(entry.label().to_string())
-                    .when(is_default, |el| {
-                        el.child(Self::badge("default", colors.border_focused).text_size(theme::TEXT_UI_SM_SIZE))
-                    })
-                    .when(entry.origin == Origin::Edited, |el| {
-                        el.child(Self::badge("edited", colors.text_accent).text_size(theme::TEXT_UI_SM_SIZE))
-                    })
-                    .when(entry.error.is_some(), |el| {
-                        el.child(Self::badge("error", colors.error).text_size(theme::TEXT_UI_SM_SIZE))
-                    }),
-            )
-            .child(
-                div()
-                    .text_size(theme::TEXT_UI_SM_SIZE)
-                    .text_color(colors.text_muted)
-                    .child(entry.style.description.trim().to_string()),
-            )
-            .into_any_element()
-    }
-
-    fn group(&self, title: &'static str, rows: Vec<AnyElement>, cx: &App) -> Div {
-        let colors = theme::colors(cx);
-        div().flex().flex_col().gap_0p5().when(!rows.is_empty(), |el| {
-            el.child(
-                div()
-                    .px_2()
-                    .pt_2()
-                    .pb_0p5()
-                    .text_size(theme::TEXT_UI_SM_SIZE)
-                    .text_color(colors.text_placeholder)
-                    .child(title),
-            )
-            .children(rows)
-        })
     }
 
     fn field(label: &'static str, text: &str, cx: &App) -> Option<Div> {
@@ -121,7 +51,7 @@ impl ArtStylesView {
         let is_default = self.default_id() == Some(entry.id.as_str());
         let origin = match entry.origin {
             Origin::BuiltIn if entry.path.is_some() => "Built in (the set has an unchanged copy)",
-            Origin::BuiltIn => "Built in (no file in the set: Edit writes one)",
+            Origin::BuiltIn => "Built in (no file in the set)",
             Origin::Edited => "Built in, edited in this set",
             Origin::Own => "This set's own",
         };
@@ -155,8 +85,7 @@ impl ArtStylesView {
             let on = |action, cx: &mut Context<Self>| cx.emit(ArtStylesEvent::Progress(action));
             art_progress::strip(cx).child(art_progress::art_rows(&art, title, true, on, cx))
         });
-        let (test_id, all_id, edit_id, copy_id, reset_id, default_id) =
-            (id.clone(), id.clone(), id.clone(), id.clone(), id.clone(), id);
+        let (test_id, all_id, copy_id, reset_id, default_id) = (id.clone(), id.clone(), id.clone(), id.clone(), id);
         div()
             .flex()
             .flex_col()
@@ -193,16 +122,9 @@ impl ArtStylesView {
                         self.button("style-default", if is_default { "The set's default" } else { "Use as set default" }, !is_default, cx)
                             .on_click(cx.listener(move |this, _, _, cx| this.make_default(&default_id, cx))),
                     )
-                    // A style file's tab has its TOML a click away.
-                    .when(!self.single, |el| {
-                        el.child(
-                            self.button("style-edit", "Edit TOML", false, cx)
-                                .on_click(cx.listener(move |this, _, _, cx| this.edit(&edit_id, cx))),
-                        )
-                    })
                     .child(
                         self.button("style-duplicate", "Duplicate", false, cx)
-                            .on_click(cx.listener(move |this, _, _, cx| this.new_style(Some(&copy_id), cx))),
+                            .on_click(cx.listener(move |this, _, _, cx| this.duplicate(&copy_id, cx))),
                     )
                     .when(entry.origin == Origin::Edited, |el| {
                         el.child(
@@ -283,105 +205,13 @@ impl ArtStylesView {
 impl Render for ArtStylesView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
-        if self.single {
-            let detail = self.selected_entry().cloned().map(|entry| self.render_detail(&entry, cx));
-            return div()
-                .id("art-style-detail")
-                .size_full()
-                .overflow_y_scroll()
-                .track_scroll(&self.scroll)
-                .bg(colors.editor_background)
-                .children(detail)
-                .into_any_element();
-        }
-        let builtin: Vec<&StyleEntry> = self.styles.iter().filter(|entry| entry.origin != Origin::Own).collect();
-        let general: Vec<AnyElement> = builtin.iter().take(GENERAL).map(|entry| self.render_row(entry, cx)).collect();
-        let planes: Vec<AnyElement> = builtin.iter().skip(GENERAL).map(|entry| self.render_row(entry, cx)).collect();
-        let own: Vec<AnyElement> = self
-            .styles
-            .iter()
-            .filter(|entry| entry.origin == Origin::Own)
-            .map(|entry| self.render_row(entry, cx))
-            .collect();
-        let inline = self.default_id().is_none().then(|| self.set_style.trim().to_string());
         let detail = self.selected_entry().cloned().map(|entry| self.render_detail(&entry, cx));
-        let edited = self.styles.iter().filter(|entry| entry.origin == Origin::Edited).count();
         div()
+            .id("art-style-detail")
             .size_full()
-            .flex()
-            .flex_col()
+            .overflow_y_scroll()
+            .track_scroll(&self.scroll)
             .bg(colors.editor_background)
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap_3()
-                    .h(pt(32.))
-                    .px_3()
-                    .border_b_1()
-                    .border_color(colors.border_variant)
-                    .child(div().text_size(theme::TEXT_UI_SIZE).text_color(colors.text).child("Art Styles"))
-                    .child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_muted).child(format!(
-                        "{} styles · {} of the set's own · {edited} edited",
-                        self.styles.len(),
-                        self.styles.iter().filter(|entry| entry.origin == Origin::Own).count()
-                    )))
-                    .child(div().flex_1())
-                    .child(
-                        self.button("style-from-lore", "Write one from the lore (Agent)", false, cx)
-                            .on_click(cx.listener(|_, _, _, cx| cx.emit(ArtStylesEvent::WriteFromLore))),
-                    )
-                    .child(
-                        self.button("style-new", "New style", false, cx)
-                            .on_click(cx.listener(|this, _, _, cx| this.new_style(None, cx))),
-                    )
-                    .child(
-                        self.button("style-copy-defaults", "Copy default styles into set", false, cx)
-                            .on_click(cx.listener(|_, _, _, cx| cx.emit(ArtStylesEvent::CopyDefaults))),
-                    ),
-            )
-            .when_some(inline, |el, text| {
-                el.child(
-                    div()
-                        .px_3()
-                        .py_1()
-                        .text_size(theme::TEXT_UI_SM_SIZE)
-                        .text_color(colors.text_accent)
-                        .child(format!("set.toml's art_style is text, not a style id, and is used as it is: “{text}”")),
-                )
-            })
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .flex()
-                    .flex_row()
-                    .child(
-                        div()
-                            .id("art-styles-list")
-                            .w(pt(300.))
-                            .flex_none()
-                            .h_full()
-                            .overflow_y_scroll()
-                            .p_1()
-                            .border_r_1()
-                            .border_color(colors.border_variant)
-                            .child(self.group("General", general, cx))
-                            .child(self.group("Inspired by Magic's planes", planes, cx))
-                            .child(self.group("This set's own", own, cx)),
-                    )
-                    .child(
-                        div()
-                            .id("art-style-detail")
-                            .flex_1()
-                            .min_w_0()
-                            .h_full()
-                            .overflow_y_scroll()
-                            .track_scroll(&self.scroll)
-                            .children(detail),
-                    ),
-            )
-            .into_any_element()
+            .children(detail)
     }
 }
