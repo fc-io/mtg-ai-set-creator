@@ -385,7 +385,7 @@ pub fn all() -> Vec<PromptDoc> {
             purpose: "Agent ▸ Review Flagged Cards, and the overview's “Review flagged”: look at every card flagged for review and make fixes, applied at once (Undo in the chat).",
             backend: "The agent backend, as a message with the request context; its changes are applied as any answer's are.",
             fixed: || prompt::REVIEW_FLAGGED.to_string(),
-            dynamic: "Each flagged card's file and name with the last comments of its review thread; the request context (the card list marks them FLAGGED).",
+            dynamic: "Each flagged card's file and name with the last comments of its review thread, then each card's file within 40,000 characters; the request context (the card list marks them FLAGGED).",
             current: None,
             example: |sample| {
                 let mut flagged: Vec<(PathBuf, Card)> =
@@ -410,7 +410,7 @@ pub fn all() -> Vec<PromptDoc> {
             purpose: "Issues' “✦ Fix all of this kind”: asks the agent to fix one lint on every card that has it; its changes are applied at once.",
             backend: "The agent backend, as a message with the request context; its changes are applied as any answer's are.",
             fixed: || prompt::FIX_LINTS.to_string(),
-            dynamic: "The lint's id, and each card with it: its file, name and the lint's message; the request context.",
+            dynamic: "The lint's id, and each card with it: its file, name and the lint's message; then each card's current text for the lint (its fields per face, or the whole file for a lint with no field) within 40,000 characters, the rest in the next round; the request context.",
             current: None,
             example: |sample| {
                 let cards: Vec<(PathBuf, String, String)> = sample
@@ -426,7 +426,10 @@ pub fn all() -> Vec<PromptDoc> {
                         )
                     })
                     .collect();
-                let message = prompt::fix_lints_request("etb-wording", &cards);
+                let toml = |path: &std::path::Path| {
+                    sample.context.cards.iter().find(|(p, _)| p == path).map(|(_, card)| card.to_toml())
+                };
+                let message = crate::agent::lint_texts::fix_lints_request_with("etb-wording", &cards, toml);
                 let mut out = String::new();
                 part(&mut out, "The message", &message);
                 part(&mut out, "The whole request", &agent_prompt(sample, &message));

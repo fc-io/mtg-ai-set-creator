@@ -18,6 +18,7 @@ pub mod failed;
 pub mod fresh;
 pub mod job;
 pub mod keyword;
+pub mod lint_texts;
 pub mod lore;
 pub mod mana_text;
 pub mod models;

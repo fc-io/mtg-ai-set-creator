@@ -373,18 +373,12 @@ pub fn follow_up_request(request: &str, follow: &FollowUp) -> String {
 /// lint's id and the cards that have it.
 pub const FIX_LINTS: &str = "These cards all have the same lint: a finding of the app's checks against modern \
      Oracle templating and the card format. Fix it on each card with set_fields (or update_card), changing only \
-     what the lint is about and keeping the card's design. When a card's fix needs a person's decision, say what \
-     the options are and leave that card as it is.";
+     what the lint is about and keeping the card's design. Each card's current text for it is given below (the \
+     fields the lint is about, or the whole file): fix every card whose text is given in this answer, as many as \
+     fit, with set_fields, without opening the cards one by one, and give \"remaining\" for the rest. When a \
+     card's fix needs a person's decision, say what the options are and leave that card as it is.";
 
-/// The message Issues' "Fix all of this kind" sends: [`FIX_LINTS`], then
-/// the lint's id and each card's file, name and message. AI prompt: fix-lints
-pub fn fix_lints_request(id: &str, cards: &[(std::path::PathBuf, String, String)]) -> String {
-    let mut out = format!("{FIX_LINTS}\n\nLint {id} ({} cards):\n", cards.len());
-    for (path, name, message) in cards {
-        let _ = writeln!(out, "- {} ({name}): {message}", file_name(path));
-    }
-    out
-}
+pub use super::lint_texts::fix_lints_request;
 
 /// How the card tab's "Suggest text for missing fields" asks starts; the
 /// stub knows the request by it.
@@ -400,13 +394,17 @@ pub const REVIEW_FLAGGED: &str = "These cards are flagged for review, each with 
 
 /// The message Review Flagged Cards sends: [`REVIEW_FLAGGED`], then each
 /// flagged card's file and name, and the last comments of its review
-/// thread in the set at `root`. AI prompt: review-flagged
+/// thread in the set at `root`, then the cards' files (within
+/// [`super::lint_texts::TEXT_CHARS`]). AI prompt: review-flagged
 pub fn review_flagged_request(root: &std::path::Path, cards: &[(std::path::PathBuf, card::Card)]) -> String {
     let threads = card::reviews::index(root);
     let mut out = format!("{REVIEW_FLAGGED}\n\nFlagged cards ({}):\n", cards.len());
     for (path, card) in cards {
         let comments = last_comments(&threads, path).unwrap_or_else(|| "(no comments)".into());
         let _ = writeln!(out, "- {} ({}): {comments}", file_name(path), card.name);
+    }
+    if !cards.is_empty() {
+        let _ = write!(out, "\n{}", super::lint_texts::flagged_texts(cards));
     }
     out
 }

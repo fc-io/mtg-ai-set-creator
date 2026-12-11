@@ -243,8 +243,11 @@ impl AgentPanel {
         }
         let done = job.done_note(|done| statuses.get(&done.file).copied());
         // AI prompt: agent-follow-up
+        // A fix-lints or review job: the cards still to do, with their texts now.
+        let request = crate::agent::lint_texts::fix_lints_follow_up(&job.request, &root)
+            .or_else(|| crate::agent::lint_texts::review_flagged_follow_up(&job.request, &root));
         prompt::follow_up_request(
-            &job.request,
+            request.as_deref().unwrap_or(&job.request),
             &prompt::FollowUp {
                 remaining: job.remaining,
                 more: job.more.as_deref().unwrap_or(""),
