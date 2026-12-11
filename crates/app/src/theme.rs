@@ -210,4 +210,19 @@ pub fn init(cx: &mut App) {
     let config: ThemeConfig = serde_json::from_str(COMPONENT_THEME).expect("the bundled One Dark theme parses");
     Theme::global_mut(cx).dark_theme = Rc::new(config);
     Theme::change(ThemeMode::Dark, None, cx);
+    no_auto_pairs(cx);
+}
+
+/// The languages the app's editors use (card and other TOML, lore
+/// Markdown, JSON, plain text): typing `"`, `(`, `[` or `{` writes just
+/// that character, never its closing pair too. The editor's own default
+/// pairs them.
+pub const UNPAIRED_LANGUAGES: [&str; 6] = ["toml", "markdown", "md", "json", "text", ""];
+
+fn no_auto_pairs(cx: &mut App) {
+    use gpui_kit::base::input::language_config::LanguageConfig;
+    for language in UNPAIRED_LANGUAGES {
+        let config = LanguageConfig::default().auto_closing_pairs([]);
+        gpui_kit::component::input::set_language_config(language, config, cx);
+    }
 }

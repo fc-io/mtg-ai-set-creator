@@ -4,7 +4,7 @@
 
 use gpui_kit::component::input::{InputState, TextareaState};
 use gpui_kit::test::TestWindowExt as _;
-use gpui_kit::{Entity, EntityInputHandler as _, KeyBinding, TestAppContext, VisualTestContext};
+use gpui_kit::{AppContext as _, Entity, EntityInputHandler as _, KeyBinding, TestAppContext, VisualTestContext};
 
 use super::tests::{card, workspace};
 
@@ -86,5 +86,24 @@ fn no_global_binding_is_option_with_a_printable_key(cx: &mut TestAppContext) {
             let (control, platform) = (keys.inner().modifiers.control, keys.inner().modifiers.platform);
             assert!(!printable || control || platform, "{keys} would take a character typed in a text field");
         }
+    }
+}
+
+#[gpui_kit::test]
+fn quotes_and_brackets_type_alone_in_the_toml_and_markdown_editors(cx: &mut TestAppContext) {
+    use gpui_kit::component::input::EditorState;
+    let (workspace, cx, _dir) = workspace(&["alpha"], cx);
+    for language in ["toml", "markdown", ""] {
+        let editor = workspace.update_in(cx, |_, window, cx| {
+            cx.new(|cx| {
+                let editor = EditorState::new(window, cx);
+                if language.is_empty() { editor } else { editor.language(language) }
+            })
+        });
+        for typed in ["\"", "(", "[", "{", "'"] {
+            editor.update_in(cx, |editor, window, cx| editor.replace_text_in_range(None, typed, window, cx));
+        }
+        let text = editor.read_with(cx, |editor, _| editor.value().to_string());
+        assert_eq!(text, "\"([{'", "{language}: no closing pairs added");
     }
 }
