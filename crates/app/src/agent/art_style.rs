@@ -24,7 +24,7 @@ use super::{AgentAction, AgentContext};
 /// The most characters of a style's prompt an answer may write.
 const MAX_PROMPT_CHARS: usize = 4_000;
 
-/// "Write an art style from the lore" (Set menu, the Art Styles tab).
+/// "Write an art style from the lore" (Set menu, the Create New Art Style page).
 /// AI prompt: lore-actions
 pub const FROM_LORE_PROMPT: &str = "Write a new art style for this set from its lore and cards, as one \
      create_art_style action: a style that makes the set's world look like itself. Give it a short name and a \

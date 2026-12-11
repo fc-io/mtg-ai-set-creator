@@ -238,7 +238,7 @@ Delete on hover and in its right-click menu, and images in `card art/` and
 style files in `art styles/` (the name becomes a style id, lowercase with
 dashes; the cards and `set.toml` follow, and a built-in's id is refused,
 `workspace/art_styles.rs`), and Duplicate (a copy beside it,
-`card::art_styles::duplicate`, as the Art Styles tab's). Deleting
+`card::art_styles::duplicate`, as the Create New Art Style page's; copies are named "<Name> copy", then "<Name> copy 2", by `card::art_styles::copy_name`). Deleting
 art or a part override fixes the cards that used it first
 (`workspace/file_delete.rs`, `card::deleted`;
 [card-format.md](card-format.md#deleting-a-version)).

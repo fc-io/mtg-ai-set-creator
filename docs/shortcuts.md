@@ -60,7 +60,8 @@ The menu bar shows each command's keys too: File (new, duplicate and open
 sets, tabs), Edit (Undo, Redo, Cut, Copy, Paste and Select All, for the
 text fields), View, Card (the active card: duplicate, rename, archive,
 export, flag for review, flip and rotate, art, Suggest ▸, Balance Check), Set (New Card, overview, art for every
-card, template, history, archive), Print (print runs, boosters and
+card, Create New Art Style… and Draw All Art in a Style…, template,
+history, archive), Print (print runs, boosters and
 exports; printing itself is File ▸ Print…), GitHub, Window and Help (these docs, and this page).
 
 ## Sets and cards

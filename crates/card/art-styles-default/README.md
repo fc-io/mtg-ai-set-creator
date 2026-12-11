@@ -13,8 +13,8 @@ The file's name (without `.toml`) is the style's id.
   editing a copy changes the style for this set only, and deleting it
   brings back the built-in. Set ▸ Copy Default Art Styles into Set adds
   any that are missing, without touching the ones that are here.
-- **Your own styles**: add a file, or use New Style on the Art Styles page
-  (Set ▸ Art Styles…).
+- **Your own styles**: add a file, or make a blank one or a copy on the
+  Create New Art Style page (Set ▸ Create New Art Style…).
 
 ## A style file
 

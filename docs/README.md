@@ -62,7 +62,7 @@ Installing and running: the [README](../README.md).
   Codex, mflux, placeholder) and API keys
 - [art-styles.md](art-styles.md): art styles: the `art styles/` folder,
   the style file format, the built-in styles, per-card overrides,
-  reference images, the Art Styles tab and drawing all art in a style
+  reference images, creating a new style and drawing all art in a style
 
 ## Inside
 

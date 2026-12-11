@@ -234,12 +234,13 @@ note what's left of it.
   with 24 detailed built-ins copied into new sets (and Set ▸ Copy Default
   Art Styles into Set), `set.toml`'s `art_style` as an id (text still
   works), per-card and per-face `art_style` from the sidebar's Style ▾,
-  Generate in style ▾, the Art Styles tab, Draw All Art in a Style… (new
+  Generate in style ▾, the Create New Art Style page (blank or Duplicate,
+  new files only), Draw All Art in a Style… (new
   versions only), reference images for Codex and OpenAI, the agent's
   `create_art_style`, `update_art_style` (edits in place, built-ins
   copied in first, `new_id` renames), Duplicate in the file tree, and
   Write an Art Style from the Lore. Fredrik to
-  try. Left: the tab edits a style as TOML (no form yet); fal.ai and
+  try. Left: a style is edited as TOML (no form yet); fal.ai and
   mflux ignore reference images; the style batch's confirmation can't
   pick cards beyond the card filter.
 

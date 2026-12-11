@@ -1,8 +1,8 @@
-//! An art style file's Preview: the Art Styles page's view of that one
+//! An art style file's Preview: the view of that one
 //! style ([`ArtStylesView::for_file`]), following the editor's text as it
 //! parses; while it doesn't, the error shows above the last style that
 //! did. Its buttons go to the workspace as [`CardCommand::ArtStyle`], and
-//! it shows the workspace's art batch as the Art Styles page does.
+//! it shows the workspace's art batch as the set page does.
 
 use std::path::PathBuf;
 

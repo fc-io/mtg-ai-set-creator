@@ -24,10 +24,10 @@ art styles/
   `mtg-ai-set-creator init`.
 - **A set's file overrides the built-in** of the same id. A built-in
   whose file is missing is used as it is, and a file that doesn't parse is
-  skipped (the Art Styles tab marks it "error") in favour of the
+  skipped (its Preview says so) in favour of the
   built-in.
-- **Existing sets**: Set ▸ Copy Default Art Styles into Set (or the Art
-  Styles tab's button) copies in what's missing. It never overwrites a
+- **Existing sets**: Set ▸ Copy Default Art Styles into Set copies in
+  what's missing. It never overwrites a
   file, so it also brings back a style you deleted.
 - **Your own styles**: any other `.toml` file in the folder, or in a
   subfolder of it (not `references/`): `ukiyo/night.toml` is the style
@@ -57,19 +57,24 @@ references = ["references/mirrodin-sky.jpg"]
 
 | Field | |
 | --- | --- |
-| `name` | Shown in menus and on the Art Styles tab |
+| `name` | Shown in menus and on the Create New Art Style page |
 | `description` | One line, for menus and the agent |
 | `prompt` | The style itself (required) |
 | `avoid` | What the picture must not have; ends the prompt as "Avoid: …" |
 | `palette`, `mood`, `composition` | Optional notes, added after the prompt as "Palette: …", "Mood: …", "Composition: …" |
 | `references` | Optional images, relative to `art styles/` (`references/x.jpg`) |
 
-Unknown fields are kept. The Art Styles tab's Edit TOML opens the file in
-a tab with **Preview**, **TOML** and **History**; it saves itself like
-every file and the app follows it live. The Preview is the Art Styles
-tab's view of that style (its parts, references, **Use as set default**,
-**Draw a test image** of the card tab shown before it), following the
-TOML as you type; while the TOML doesn't parse, the error shows above
+Unknown fields are kept. A style is edited in its own file: open it from
+the file tree (or click its name on the Create New Art Style page) for a
+tab with **Preview**, **TOML** and **History**; it saves itself like
+every file and the app follows it live. The Preview shows that style
+(its parts and references) with **Use as set default** (writes
+`art_style = "<id>"` into `set.toml`; a set whose `art_style` was text is
+told the old text, to keep it), **Duplicate**, **Reset to built-in** (an
+edited built-in only), **Draw a test image of <card>** (the card tab
+shown before it; one new version, not shown or printed until you pick
+it) and **Draw all art in this style…** ([below](#draw-all-art-in-a-style)),
+following the TOML as you type; while the TOML doesn't parse, the error shows above
 the last version that did. Other TOML in the set that isn't a card, a
 print run, a booster file or a style (`set.toml`, `template/`) has only
 its TOML and History.
@@ -77,7 +82,7 @@ its TOML and History.
 ## Picking a style
 
 1. A one-off choice for one generation: the card sidebar's **Generate in
-   style ▾**, the Art Styles tab's **Draw a test image**, **Draw all art
+   style ▾**, a style Preview's **Draw a test image**, **Draw all art
    in a style…**, and `generate-art … --style <id>`.
 2. The face's `art_style` (in its `[[faces]]` table), else the card's
    `art_style` ([card-format.md](card-format.md)): the card sidebar's
@@ -90,42 +95,68 @@ The card sidebar's **Style ▾** and **Generate in style ▾** and set.toml's
 Preview list only the styles in the set's `art styles/` folder (copies of
 the built-ins included); **Set default (…)** stays as its own item. A
 built-in whose file was removed from the folder isn't on those menus, even
-as the set's default or a card's current style; it's still on the Art
-Styles tab, for starting a new style (Duplicate, New style, Reset).
+as the set's default or a card's current style; it's still on the Create
+New Art Style page, to duplicate into a new file.
 
 Text that isn't a style id is used as the style itself, as sets made
 before styles were files wrote it (`art_style = "Oil painting, muted
 palette"`): it is the style text, with no avoid line.
 
-## The Art Styles tab
+## Creating a new style
 
-Set ▸ Art Styles… (also in the command palette) lists every style:
-general ones, those inspired by Magic's planes, then the set's own, with
-"default" on the set's default, "edited" on a built-in the set has
-changed and "error" on a file that doesn't load. The selected style shows
-its fields and reference images, and:
+Set ▸ Create New Art Style… (also in the command palette) only makes new
+files; it never changes a style that exists, nor writes a built-in into
+the set except as a copy:
 
-- **Use as set default** writes `art_style = "<id>"` into `set.toml`
-  (a set whose `art_style` was text is told the old text, to keep it).
-- **Edit TOML** opens the style's file; a built-in with no file in the set
-  is written there first.
-- **Duplicate** copies the style beside its file as `<id>-2.toml` (`-3`…
-  when taken), named "<Name> copy", comments and all (a built-in with no
-  file in the set is copied from the app), and opens it; **New style**
-  writes a blank one (`new-style.toml`, `new-style-2.toml`, …). A style
-  file's right-click menu in the file tree, and its ⧉ hover button, has
-  the same Duplicate (one history step).
-- **Reset to built-in** (edited built-ins only) writes the built-in back.
-- **Draw a test image of <card>** draws one version of the open card's
-  art in the style. It arrives in the card's Art versions as a new
-  version and is not shown or printed until you pick it.
-- **Draw all art in this style…** opens the style batch below.
+- **A blank style**: type a name (the file it gets shows under it,
+  `art styles/<id>.toml`, the id made from the name with `-2`, `-3`… when
+  a style has it) and **Create** (or Return). The file has every field,
+  each under a comment saying what it's for, `name` filled in and the
+  rest empty:
+
+  ```toml
+  # An art style (docs/art-styles.md). Fill in prompt; the rest is optional.
+
+  # Shown in menus and on the card sidebar's style menus.
+  name = "Ink wash"
+  # One line about the look, for menus and the agent.
+  description = ""
+  # The style itself: medium, technique, lighting, era (required).
+  prompt = ""
+  # What the picture must not have; ends the prompt as "Avoid: …".
+  avoid = ""
+  # The colours, added after the prompt as "Palette: …".
+  palette = ""
+  # The feeling, added as "Mood: …".
+  mood = ""
+  # How pictures are framed, added as "Composition: …".
+  composition = ""
+  # Images that show the look, relative to art styles/ ("references/x.jpg").
+  references = []
+  ```
+
+  It opens on its TOML with the cursor in `prompt`.
+- **A copy of a style**: every style, the set's own and the built-ins
+  (general, then those inspired by Magic's planes), each with
+  **Duplicate**. The copy goes beside the style's file as `<id>-2.toml`
+  (`-3`… when taken; a built-in with no file in the set is copied from the
+  app into `art styles/`), comments and all, named "<Name> copy", or
+  "<Name> copy 2", "… copy 3" when a style already has that name (a copy
+  of "Ink copy" is "Ink copy 2"). It opens on its TOML with the cursor in
+  `name`. A style file's right-click menu in the file tree, its ⧉ hover
+  button and its Preview's Duplicate make the same copy. Clicking a
+  style's name opens its file, when the set has one.
 - **Write one from the lore (Agent)**: as Set ▸ Write an Art Style from
   the Lore (Agent), below.
 
+Each new file is one history step ("Create art styles/ink-wash.toml",
+"Duplicate Noir as art styles/noir-2.toml"). The set's default is picked
+in set.toml's Preview or a style's Preview; drawing every card in a style
+is Set ▸ Draw All Art in a Style….
+
 ## Draw all art in a style
 
-Set ▸ Draw All Art in a Style… (or the tab's button) is the art batch
+Set ▸ Draw All Art in a Style… (or a style Preview's button) is the art batch
 ([art.md](art.md#art-for-every-card-without-art)) over every card face
 that wants art of its own, with art or without (cards with a
 `card_image` are left out; when the card filter hides cards, only those it

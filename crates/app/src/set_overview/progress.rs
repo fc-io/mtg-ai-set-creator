@@ -6,7 +6,7 @@
 //! bar and the batch panel draw too), so they show however the action was
 //! started (the menu, the palette) and survive switching tabs. The art
 //! batch's rows and the spinner are [`crate::art_progress`]'s, which the
-//! Art Styles page draws too.
+//! style file's Preview draws too.
 
 use std::time::Instant;
 
@@ -19,7 +19,7 @@ use crate::art_progress::{self, ArtProgress, bar, indeterminate, link, row};
 use crate::set_progress::FillPhase;
 use crate::theme;
 
-/// What the progress controls (the set page's, the Art Styles page's)
+/// What the progress controls (the set page's, a style Preview's)
 /// ask the workspace for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProgressAction {

@@ -1,5 +1,5 @@
-//! The art batch's progress as the set page and the Art Styles page (and
-//! a style file's Preview) draw it: a strip with the batch's title, a
+//! The art batch's progress as the set page and a style file's Preview
+//! draw it: a strip with the batch's title, a
 //! filling bar, its count and the card drawing, a tick per card, the
 //! failed count with Retry failed, Cancel all and Details; and the button
 //! that started it as a spinner, its state and Cancel. [`ArtProgress`] is
@@ -77,7 +77,7 @@ impl ArtProgress {
         }
     }
 
-    /// Whether it is drawing in style `id` now: the Art Styles page's
+    /// Whether it is drawing in style `id` now: a style Preview's
     /// "Draw all art in this style…" turns into its spinner and Cancel.
     pub fn draws_in(&self, id: &str) -> bool {
         self.running && self.style.as_deref() == Some(id)

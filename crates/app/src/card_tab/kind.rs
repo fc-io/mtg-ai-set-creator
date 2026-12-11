@@ -1,6 +1,6 @@
 //! What a file tab is on, from its path, and so which views it has: a
 //! card, a print run or booster file and Markdown have a Preview of their
-//! own, as do an art style (the Art Styles page's view of it,
+//! own, as do an art style (its parts and actions,
 //! [`super::style_preview`]) and a keyword (the Keywords page's,
 //! [`super::keyword_preview`]) and `goals.toml` (the goal settings,
 //! [`super::goals_preview`]) and `set.toml` (its settings,
