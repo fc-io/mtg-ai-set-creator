@@ -109,8 +109,12 @@ its fields and reference images, and:
   (a set whose `art_style` was text is told the old text, to keep it).
 - **Edit TOML** opens the style's file; a built-in with no file in the set
   is written there first.
-- **Duplicate** and **New style** write a new file (`<name>-2.toml` if the
-  id is taken) and open it.
+- **Duplicate** copies the style beside its file as `<id>-2.toml` (`-3`…
+  when taken), named "<Name> copy", comments and all (a built-in with no
+  file in the set is copied from the app), and opens it; **New style**
+  writes a blank one (`new-style.toml`, `new-style-2.toml`, …). A style
+  file's right-click menu in the file tree, and its ⧉ hover button, has
+  the same Duplicate (one history step).
 - **Reset to built-in** (edited built-ins only) writes the built-in back.
 - **Draw a test image of <card>** draws one version of the open card's
   art in the style. It arrives in the card's Art versions as a new
@@ -185,8 +189,11 @@ copyrighted card art as a reference to a set you share.
 
 The agent's request lists every style's id and one line, and the set's
 default ([agent.md](agent.md)), so it can set `art_style` on cards
-("make the legendary dragons ukiyo-e" is a `set_fields` per card). Its
-`create_art_style` action writes a new style file:
+("make the legendary dragons ukiyo-e" is a `set_fields` per card). It
+also gets the whole file of the open style's tab (as the editor has it),
+the set's default, the set's own and edited styles and any style the
+message names by id (at most 12 besides the open one), so it can edit
+them. Its `create_art_style` action writes a new style file:
 
 ```json
 {"type": "create_art_style", "id": "glass-coast", "name": "Glass Coast",
@@ -198,6 +205,23 @@ The id must be new (no set file and no built-in has it) and valid
 `art styles/<id>.toml`. It shows in the review list like the agent's
 other changes. Set ▸ Write an Art Style from the Lore (Agent) asks for
 one from the set's lore and cards.
+
+Asked to change, revise or improve a style, the agent edits it in place
+with `update_art_style`; it writes a new style only for a genuinely new
+look, or when asked for a variant or copy:
+
+```json
+{"type": "update_art_style", "id": "0-green", "prompt": "…", "mood": "", "new_id": "nordic-twilight"}
+```
+
+Fields left out are kept and `""` removes one (not the name); the rest of
+the file, comments and fields the app doesn't know, stays as it was.
+A built-in with no file in the set is copied in first and then edited
+(the review item says "Copies the built-in Classic MTG painterly into the
+set, then edits it"). `new_id` renames the style in its folder (not onto
+a taken id or a built-in's): the cards and `set.toml` that use it follow,
+as for a rename in the file tree, and the old file goes to the archive.
+The change is one review item with each file's diff.
 
 ## The built-in styles
 

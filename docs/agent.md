@@ -739,9 +739,16 @@ lines`), and Undo takes them back ([lore.md](lore.md#the-agent-and-lore)).
 
 `create_art_style` writes a new art style file, `art styles/<id>.toml`
 (`agent::art_style`: the id must be new and only lowercase letters,
-digits and dashes; nothing outside the folder), as a review item; the
-request lists every style's id and one line and the set's default, so
-the agent sets `art_style` on cards with `set_fields`
+digits and dashes; nothing outside the folder), as a review item;
+`update_art_style` edits one in place (the fields given, `""` removing
+one, comments and unknown fields kept; a built-in with no file in the set
+copied in first; `new_id` renames it, the cards and `set.toml` that use
+it following), as one review item with each file's diff. The request
+lists every style's id and one line and the set's default, so the agent
+sets `art_style` on cards with `set_fields`, and the whole file of the
+open style, the default, the set's own and edited styles and those the
+message names, so it can edit them; asked to change a style it updates
+it rather than writing a new one
 ([art-styles.md](art-styles.md#the-agent)).
 
 `create_keyword` and `update_keyword` write a keyword file in

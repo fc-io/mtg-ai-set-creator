@@ -68,8 +68,8 @@ every subcommand in [cli.md](cli.md).
   Cards' cards too. The funnel at its end opens the Filters tab
   (below). The tree has new, duplicate,
   rename and delete for cards; delete (to the archive) for every other file
-  but `set.toml`, and rename for art, part and art style files (a style's
-  cards follow its new id); every real file and folder's right-click
+  but `set.toml`, rename for art, part and art style files (a style's
+  cards follow its new id), and duplicate for art style files; every real file and folder's right-click
   menu ends with Copy Path and Copy Relative Path (`card/serra_angel.toml`)
   ([development.md](development.md#the-file-tree)). `set.toml`'s row
   opens the file, on its Preview ([below](#settoml)). Under it are rows
@@ -325,7 +325,9 @@ every subcommand in [cli.md](cli.md).
   leaving the art shown unless **Use the new art right away** is on
   ([art-styles.md](art-styles.md#draw-all-art-in-a-style)), with the set page's progress on the style's
   page and Preview too (its button a spinner and Cancel, a strip under the
-  style's name); the agent can write one from the lore.
+  style's name); the agent can write one from the lore, and edits a style
+  in place when asked to change it (`update_art_style`, a built-in copied
+  into the set first).
 - **Generate Art for Cards Without Art…** (Set menu, set page,
   command palette) draws one image for every card or face with no real
   art, after a confirmation with the count, backend, estimate and

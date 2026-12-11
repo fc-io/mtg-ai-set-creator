@@ -237,7 +237,8 @@ Delete on hover and in its right-click menu, and images in `card art/` and
 `template/cards/` also Rename (the stem; the extension stays), as do
 style files in `art styles/` (the name becomes a style id, lowercase with
 dashes; the cards and `set.toml` follow, and a built-in's id is refused,
-`workspace/art_styles.rs`). Deleting
+`workspace/art_styles.rs`), and Duplicate (a copy beside it,
+`card::art_styles::duplicate`, as the Art Styles tab's). Deleting
 art or a part override fixes the cards that used it first
 (`workspace/file_delete.rs`, `card::deleted`;
 [card-format.md](card-format.md#deleting-a-version)).

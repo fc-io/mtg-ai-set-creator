@@ -236,7 +236,9 @@ note what's left of it.
   works), per-card and per-face `art_style` from the sidebar's Style ▾,
   Generate in style ▾, the Art Styles tab, Draw All Art in a Style… (new
   versions only), reference images for Codex and OpenAI, the agent's
-  `create_art_style` and Write an Art Style from the Lore. Fredrik to
+  `create_art_style`, `update_art_style` (edits in place, built-ins
+  copied in first, `new_id` renames), Duplicate in the file tree, and
+  Write an Art Style from the Lore. Fredrik to
   try. Left: the tab edits a style as TOML (no form yet); fal.ai and
   mflux ignore reference images; the style batch's confirmation can't
   pick cards beyond the card filter.
