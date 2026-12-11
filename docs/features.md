@@ -322,10 +322,12 @@ every subcommand in [cli.md](cli.md).
   field commented, or a copy of any style ("<Name> copy", "<Name> copy
   2"), opened on its TOML ([art-styles.md](art-styles.md#creating-a-new-style));
   a style's file opens on a Preview of the style that follows its TOML,
-  where it's made the set's default, duplicated, reset or drawn in a
-  test image; Set ▸ Draw All Art in
-  a Style… draws a new version of every card's art in one (those the card
-  filter shows, "Filter applied: 24 of 386 cards" with Clear filter),
+  where it's made the set's default, duplicated or reset, and set as the
+  art style of the filter's cards in one step (**Apply to the N cards in
+  the filter**, nothing drawn); Set ▸ Draw All Art in
+  a Style… draws a new version of every card's art in one (the current
+  filter's cards by default, "All N cards instead" offered; the list is
+  fixed when it starts),
   leaving the art shown unless **Use the new art right away** is on
   ([art-styles.md](art-styles.md#draw-all-art-in-a-style)), with the set page's progress on the style's
   page and Preview too (its button a spinner and Cancel, a strip under the

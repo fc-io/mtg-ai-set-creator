@@ -43,7 +43,7 @@ another. "Art for cards without art" only adopts on cards with no real
 art yet (no `art` and no image matching its name, a missing file, or
 placeholder art, `card::art::is_placeholder`: an image of exactly the
 placeholder's 548 × 400); a style batch only with "Use the new art right
-away", and test images never.
+away".
 
 The agent can ask for art too, with a `generate_art` action
 (`{"type": "generate_art", "filename": "serra_angel.toml", "n": 1}`, 1 to 4
@@ -91,7 +91,11 @@ about them:
   fallback, [below](#the-prompt)).
 - **Skip them**: they're listed as skipped when the batch ends.
 
-The queue (`art::batch::Batch`) runs the images as ordinary art jobs,
+The batch's cards are fixed when **Generate** is pressed: a style batch
+takes the card filter's cards (or all of them) as the dialog shows them
+then, and changing the filter afterwards changes nothing
+([art-styles.md](art-styles.md#draw-all-art-in-a-style)). The queue
+(`art::batch::Batch`) runs the images as ordinary art jobs,
 `parallel` at a time, so an open card's sidebar shows its "Generating…"
 tile. Each finished image is written as the card's next version, made
 its art (shown and printed) and committed to the history on its own

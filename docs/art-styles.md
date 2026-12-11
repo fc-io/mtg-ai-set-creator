@@ -71,9 +71,9 @@ every file and the app follows it live. The Preview shows that style
 (its parts and references) with **Use as set default** (writes
 `art_style = "<id>"` into `set.toml`; a set whose `art_style` was text is
 told the old text, to keep it), **Duplicate**, **Reset to built-in** (an
-edited built-in only), **Draw a test image of <card>** (the card tab
-shown before it; one new version, not shown or printed until you pick
-it) and **Draw all art in this style…** ([below](#draw-all-art-in-a-style)),
+edited built-in only), **Draw all art in this style…**
+([below](#draw-all-art-in-a-style)) and **Apply to the N cards in the
+filter** ([below](#applying-a-style-to-the-filters-cards)),
 following the TOML as you type; while the TOML doesn't parse, the error shows above
 the last version that did. Other TOML in the set that isn't a card, a
 print run, a booster file or a style (`set.toml`, `template/`) has only
@@ -81,9 +81,8 @@ its TOML and History.
 
 ## Picking a style
 
-1. A one-off choice for one generation: a style Preview's **Draw a test
-   image**, **Draw all art in a style…**, and `generate-art … --style
-   <id>`.
+1. A one-off choice for one generation: **Draw all art in a style…**
+   and `generate-art … --style <id>`.
 2. The face's `art_style` (in its `[[faces]]` table), else the card's
    `art_style` ([card-format.md](card-format.md)): the card sidebar's
    **Style ▾** in the Art versions section sets it for the face the
@@ -159,16 +158,20 @@ is Set ▸ Draw All Art in a Style….
 Set ▸ Draw All Art in a Style… (or a style Preview's button) is the art batch
 ([art.md](art.md#art-for-every-card-without-art)) over every card face
 that wants art of its own, with art or without (cards with a
-`card_image` are left out; when the card filter hides cards, only those it
-shows). The confirmation has a **Style ▾** (the set's default to start
-with), the count, the backend, the time estimate and how many draw at
-once. When the card filter (the Filters tab's, [features.md](features.md))
-hides cards, a line right under the style says so in the accent colour,
-"Filter applied: 24 of 386 cards", with **Clear filter**, which clears
-that filter (as the Filters tab's Clear does, for the Cards view too) and
-counts every card again. The list names the first four cards, then
-"…and N more", so the dialog stays the same size however many there
-are.
+`card_image` are left out), the current card filter's by default. The
+confirmation has a **Style ▾** (the set's default to start with), the
+count, the backend, the time estimate and how many draw at once. When the
+card filter (the Filters tab's, [features.md](features.md)) hides cards,
+two choices come right under the style: "12 cards (the current filter:
+Colour: G; Card type: creature)", picked, and "All 120 cards instead"
+(the filter itself stays as it is). With no filter it is every card. The
+list names the first four cards, then "…and N more", so the dialog stays
+the same size however many there are.
+
+While the confirmation is open its cards follow the filter; **Generate**
+takes them as they are at that moment, and the batch draws that list
+only: changing the filter while it draws changes nothing, and the
+progress counts the list ("Art 3/12").
 
 Each image is written as the card's next version only: no card's shown
 or printed art changes, so afterwards you choose card by card in the
@@ -187,6 +190,18 @@ Without the window, `mtg-ai-set-creator generate-art <set-dir> --all
 filter shows (as the dialog picks them), `--use` for **Use the new art
 right away**, `--dry-run` to list the cards and the estimate first
 ([cli.md](cli.md#generate-art)).
+
+## Applying a style to the filter's cards
+
+A style's Preview has **Apply to the 37 cards in the filter** beside
+**Draw all art in this style…** ("Apply to all 120 cards" with no
+filter; the count follows the filter). It sets the style as the
+`art_style` of each of those cards, as the sidebar's **Style ▾** does for
+one (the card's line, which its faces follow unless they set their own),
+and draws nothing. The cards are the filter's when it is pressed; those
+that have the style already are left alone. It is one step in the
+history, "Apply art style Watercolour to 35 cards", undone in one; when
+every card has it already, a notice says so and nothing changes.
 
 While it draws, the style's page (and its file's Preview) shows how far
 it is, as the set page does: **Draw all art in this style…** turns into a
