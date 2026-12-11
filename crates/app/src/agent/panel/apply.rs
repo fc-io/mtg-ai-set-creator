@@ -203,6 +203,7 @@ impl AgentPanel {
         if let Some(delay) = next_round {
             self.start_round(id, delay, window, cx);
         }
+        self.queue_next(id, window, cx);
         self.background.retain(|chat| !chat.is(id) || chat.busy());
         cx.notify();
         false

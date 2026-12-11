@@ -44,6 +44,7 @@ pub(super) fn save(root: Option<&Path>, chat: &mut Chat) -> String {
             job.anchor = job.anchor.and_then(|anchor| anchor.checked_sub(1));
             job
         }),
+        queue: chat.queue.clone(),
     };
     if let Err(err) = threads::save(root, &stored) {
         eprintln!("couldn't save the agent chat: {err:#}");
@@ -73,6 +74,7 @@ fn store(root: &Path, message: &Message) -> StoredMessage {
         similar: message.similar.clone(),
         sent: message.sent.clone(),
         references: message.references.clone(),
+        note: message.note.clone(),
     }
 }
 
@@ -85,6 +87,7 @@ fn unstore(root: &Path, stored: StoredMessage) -> Message {
     message.similar = stored.similar;
     message.sent = stored.sent;
     message.references = stored.references;
+    message.note = stored.note;
     message.applied = stored
         .applied
         .into_iter()
@@ -161,6 +164,9 @@ impl AgentPanel {
                     job.anchor = job.anchor.map(|anchor| anchor + 1);
                     job
                 });
+                // A queue from before waits for Resume queue.
+                chat.queue_paused = !stored.queue.is_empty();
+                chat.queue = stored.queue;
                 self.show(chat, cx);
             }
             Err(err) => {

@@ -18,19 +18,20 @@ use crate::agent::review::{FieldChange, ReviewItem, ReviewKind, ReviewStatus};
 use crate::agent::threads;
 use crate::agent::{AgentBackend, AgentReply, AgentRequest, Role};
 
-/// Answers a message with "answer to <message>" when [`Gate::answer`] lets it.
+/// Answers a message with "answer to <message>" when [`Gate::answer`] lets
+/// it; one starting with "fail" fails then.
 #[derive(Default)]
-struct Gate {
+pub(super) struct Gate {
     waiting: Mutex<HashMap<String, oneshot::Sender<()>>>,
 }
 
 impl Gate {
-    fn answer(&self, message: &str) {
+    pub(super) fn answer(&self, message: &str) {
         let sender = self.waiting.lock().unwrap().remove(message).expect("no such message waits");
         sender.send(()).unwrap();
     }
 
-    fn waits(&self, message: &str) -> bool {
+    pub(super) fn waits(&self, message: &str) -> bool {
         self.waiting.lock().unwrap().get(message).is_some_and(|sender| !sender.is_canceled())
     }
 }
@@ -46,6 +47,7 @@ impl AgentBackend for Gate {
         let message = request.message;
         async move {
             receiver.await?;
+            anyhow::ensure!(!message.starts_with("fail"), "{message} went wrong");
             Ok(AgentReply::text(format!("answer to {message}")))
         }
         .boxed()
@@ -78,7 +80,7 @@ impl AgentBackend for Script {
 /// The panel in a window under gpui-kit's root, as the app has it (the
 /// root holds the text selection and ⌘C), with an art gate of its own:
 /// tests running at once don't hold the app's ([`crate::art::gate::global`]).
-fn panel<'a>(
+pub(super) fn panel<'a>(
     gate: &Arc<Gate>,
     root: &Path,
     cx: &'a mut TestAppContext,
@@ -127,7 +129,7 @@ pub(super) fn texts(panel: &Entity<AgentPanel>, cx: &mut VisualTestContext) -> V
     panel.read_with(cx, |panel, _| panel.chat.messages.iter().skip(1).map(|m| m.text.to_string()).collect())
 }
 
-fn stored(root: &Path, id: &str) -> Vec<String> {
+pub(super) fn stored(root: &Path, id: &str) -> Vec<String> {
     threads::load(root, id).unwrap().messages.into_iter().map(|message| message.text).collect()
 }
 
@@ -280,7 +282,7 @@ fn switching_sets_stops_every_answer(cx: &mut TestAppContext) {
     assert_eq!(stored(dir.path(), &first), ["first", "Stopped."]);
 }
 
-fn review_item(title: &str) -> ReviewItem {
+pub(super) fn review_item(title: &str) -> ReviewItem {
     ReviewItem {
         kind: ReviewKind::Update,
         title: title.into(),

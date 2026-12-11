@@ -73,6 +73,8 @@ pub(super) struct Request {
     pub(super) round: bool,
     /// It waits this long before it goes (a failed round tried again).
     pub(super) delay: Option<Duration>,
+    /// A note under its message in the chat (a queued one's, [`super::queue`]).
+    pub(super) note: Option<String>,
 }
 
 /// How an answer is taken in, besides the answer.
@@ -129,20 +131,29 @@ impl AgentPanel {
             Some(_) => (self.art_gate.runs(), self.art_gate.waiting()),
             None => (0, 0),
         };
-        match &run.round {
+        let status = match &run.round {
             Some(round) if round == label => round_status(label, run.started.elapsed(), going, waiting),
             _ => pending_status(label, run.started.elapsed(), going, waiting),
+        };
+        match self.chat.queue.len() {
+            0 => status,
+            queued => format!("{status} · {queued} queued"),
         }
     }
 
-    /// Sends the composer's text in the shown chat.
+    /// Sends the composer's text in the shown chat, or queues it while
+    /// the chat's request is under way ([`super::queue`]).
     pub(super) fn send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let message = self.composer.read(cx).value().trim().to_string();
-        if message.is_empty() || self.chat.run.is_some() || self.chat.deferred.is_some() {
+        if message.is_empty() {
             return;
         }
         let references = self.composer_references(&message, cx);
         self.mention = None;
+        if self.chat.answering() {
+            self.composer.update(cx, |composer, cx| composer.set_value("", window, cx));
+            return self.enqueue(message, references, cx);
+        }
         // A message of the user's own ends a stopped run's Continue.
         self.chat.job = None;
         self.composer.update(cx, |composer, cx| composer.set_value("", window, cx));
@@ -209,6 +220,7 @@ impl AgentPanel {
                 user.sent = Some(message.clone());
             }
             user.references = request.references.clone();
+            user.note = request.note.clone();
             chat.messages.push(user);
         }
         let id = super::chats::save(root.as_deref(), chat);
@@ -316,6 +328,7 @@ impl AgentPanel {
             self.background.retain(|chat| !chat.is(id) || chat.busy());
             self.unread.insert(id.to_string());
         }
+        self.queue_next(id, window, cx);
         if !self.is_busy() {
             self._dots_task = None;
         }
@@ -328,6 +341,8 @@ impl AgentPanel {
         if let Some(id) = self.chat.id.clone().filter(|_| self.chat.run.is_some()) {
             self.track_end(&id, crate::set_progress::AgentOutcome::Stopped);
         }
+        // Its queue waits for Resume queue.
+        self.chat.queue_paused = !self.chat.queue.is_empty();
         stop_chat(self.root.as_deref(), &mut self.chat, Stop::Stopped);
         if !self.is_busy() {
             self._dots_task = None;
@@ -348,6 +363,7 @@ impl AgentPanel {
         }
         self.drop_applying();
         let root = self.root.clone();
+        self.chat.queue_paused = !self.chat.queue.is_empty();
         stop_chat(root.as_deref(), &mut self.chat, Stop::Interrupted);
         for mut chat in self.background.drain(..) {
             stop_chat(root.as_deref(), &mut chat, Stop::Interrupted);

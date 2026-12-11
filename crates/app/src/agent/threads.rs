@@ -46,6 +46,20 @@ pub struct StoredChat {
     /// while a round ran (the app quit) has one not stopped.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub job: Option<super::job::Job>,
+    /// Messages sent while it waited for an answer, to send in turn
+    /// (`docs/agent.md`, "Queued prompts"); reopened, they wait for
+    /// Resume queue.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub queue: Vec<QueuedPrompt>,
+}
+
+/// A message queued while its chat waited for an answer.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct QueuedPrompt {
+    pub text: String,
+    /// The files it referenced with `@` when it was queued, relative to the set.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub references: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -77,6 +91,10 @@ pub struct StoredMessage {
     /// The files the user's message referenced with `@`, relative to the set.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub references: Vec<String>,
+    /// A small note under the message ("Starts now; 3 changes … waiting
+    /// for review").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -331,6 +349,7 @@ mod tests {
             updated,
             agent: None,
             job: None,
+            queue: Vec::new(),
             messages: vec![
                 StoredMessage { role: "user".into(), text: first.into(), time: updated, ..Default::default() },
                 StoredMessage {

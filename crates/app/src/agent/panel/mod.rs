@@ -21,6 +21,9 @@ mod chats;
 mod job_tests;
 mod mention;
 mod model_menu;
+mod queue;
+#[cfg(test)]
+mod queue_tests;
 mod review;
 mod review_print;
 mod rounds;
@@ -64,6 +67,8 @@ struct Message {
     sent: Option<String>,
     /// The files a user message referenced with `@`, relative to the set.
     references: Vec<String>,
+    /// A small note under it ([`queue`]).
+    note: Option<String>,
 }
 
 impl Message {
@@ -79,6 +84,7 @@ impl Message {
             similar: Vec::new(),
             sent: None,
             references: Vec::new(),
+            note: None,
         }
     }
 }
@@ -103,6 +109,10 @@ struct Chat {
     job: Option<super::job::Job>,
     /// The job's next round, once the last one's changes are written.
     deferred: Option<rounds::Deferred>,
+    /// Messages sent while it waited, to send in turn ([`queue`]).
+    queue: Vec<super::threads::QueuedPrompt>,
+    /// The queue waits for Resume queue (after Stop, or reopened).
+    queue_paused: bool,
 }
 
 impl Chat {
@@ -117,6 +127,8 @@ impl Chat {
             choice: None,
             job: None,
             deferred: None,
+            queue: Vec::new(),
+            queue_paused: false,
         }
     }
 
@@ -124,8 +136,15 @@ impl Chat {
         self.id.as_deref() == Some(id)
     }
 
-    /// It waits for an answer or writes one: it stays in memory.
+    /// It waits for an answer or writes one, or has a queued message
+    /// to send next: it stays in memory.
     fn busy(&self) -> bool {
+        self.answering() || (!self.queue.is_empty() && !self.queue_paused)
+    }
+
+    /// A request of its own is under way, follow-up rounds and writing
+    /// its changes included: a message sent now is queued.
+    fn answering(&self) -> bool {
         self.run.is_some() || self.applying.is_some() || self.deferred.is_some()
     }
 }
@@ -480,6 +499,9 @@ impl AgentPanel {
             .when_some(undo, |el, undo| el.child(div().flex().mt_1().child(undo)))
             .children(applying)
             .children(references)
+            .children(message.note.as_ref().map(|note| {
+                div().mt_0p5().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(note.clone())
+            }))
             .children(setup);
         text::with_menu(el, ix, cx)
     }
@@ -574,28 +596,30 @@ impl Render for AgentPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
         let waiting = self.chat.run.is_some() || self.chat.deferred.is_some();
+        // While a request is under way, Send queues the message ([`queue`]).
+        let queues = self.chat.answering();
         let messages: Vec<_> = (0..self.chat.messages.len())
             .map(|ix| self.render_message(ix, &self.chat.messages[ix], cx).into_any_element())
             .collect();
-        let button = div()
-            .id("agent-send")
-            .px_2()
-            .py_0p5()
-            .rounded(px(4.))
-            .border_1()
-            .border_color(colors.border)
-            .text_size(theme::TEXT_UI_SM_SIZE)
-            .text_color(colors.text)
-            .cursor_pointer()
-            .hover(|el| el.bg(colors.ghost_element_hover))
-            .child(if waiting { "■ Stop" } else { "Send ⏎" })
-            .on_click(cx.listener(|this, _, window, cx| {
-                if this.chat.run.is_some() || this.chat.deferred.is_some() {
-                    this.stop(cx);
-                } else {
-                    this.send(window, cx);
-                }
-            }));
+        let button = |id: &'static str, label: &'static str| {
+            div()
+                .id(id)
+                .px_2()
+                .py_0p5()
+                .rounded(px(4.))
+                .border_1()
+                .border_color(colors.border)
+                .text_size(theme::TEXT_UI_SM_SIZE)
+                .text_color(colors.text)
+                .cursor_pointer()
+                .hover(|el| el.bg(colors.ghost_element_hover))
+                .child(label)
+                .test_support()
+        };
+        let send = button("agent-send", if queues { "Queue ⏎" } else { "Send ⏎" })
+            .on_click(cx.listener(|this, _, window, cx| this.send(window, cx)));
+        let stop =
+            waiting.then(|| button("agent-stop", "■ Stop").on_click(cx.listener(|this, _, _, cx| this.stop(cx))));
         div()
             .flex()
             .flex_col()
@@ -666,6 +690,7 @@ impl Render for AgentPanel {
             )
             .children(self.render_job(cx))
             .children(self.render_setup_banner(cx))
+            .children(self.render_queue(cx))
             .child(
                 div()
                     .p_2()
@@ -685,11 +710,12 @@ impl Render for AgentPanel {
                             .text_size(theme::TEXT_UI_SM_SIZE)
                             .text_color(colors.text_placeholder)
                             .child(format!(
-                                "{} send · {} new line",
+                                "{} {} · {} new line",
                                 crate::keys::label("enter"),
+                                if queues { "queue" } else { "send" },
                                 crate::keys::label("shift-enter")
                             ))
-                            .child(button),
+                            .child(div().flex().flex_row().gap_1().children(stop).child(send)),
                     ),
             )
     }
