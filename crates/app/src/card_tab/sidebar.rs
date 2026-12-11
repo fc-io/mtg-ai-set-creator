@@ -134,12 +134,13 @@ pub const AGENT_PROMPTS: [(&str, &str); 5] = [
         "Suggest art prompt",
         "Suggest an art prompt for this card: a vivid, specific scene an illustrator could \
          paint, in the style of Magic art, with a framing that suits it (how close, from where, \
-         where the subject looks) and not a side profile by default. Update the card's art_prompt.",
+         where the subject looks) and not a side profile by default, written in English even in a \
+         set in another language. Update the card's art_prompt.",
     ),
     (
         "Art prompt + art",
-        "Write a vivid art prompt for this card that fits the set's art style, update its \
-         art_prompt, then generate one version of its art (generate_art, n = 1).",
+        "Write a vivid art prompt for this card that fits the set's art style, in English even in \
+         a set in another language, update its art_prompt, then generate one version of its art (generate_art, n = 1).",
     ),
     (
         "Make a variant",

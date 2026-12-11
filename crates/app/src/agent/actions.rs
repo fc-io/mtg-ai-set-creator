@@ -611,8 +611,8 @@ fn set_dotted(table: &mut toml_edit::Table, key: &str, value: &Value) -> anyhow:
 
 /// Why the dotted `key` (`lang.sv.art_prompt`) can't be set, when it is a
 /// translation's field that isn't one of [`card::lang::FIELDS`]: only the
-/// fields printed on the card are translated; the rest (the art prompt)
-/// have one version, the card's own field, in any language.
+/// fields printed on the card are translated; the rest (the art prompt,
+/// for the image model, in English) have one version, the card's own field.
 fn untranslated(key: &str) -> Option<String> {
     let mut parts = key.split('.').skip_while(|part| *part == "faces");
     let (Some("lang"), Some(_), Some(field)) = (parts.next(), parts.next(), parts.next()) else {
@@ -622,7 +622,7 @@ fn untranslated(key: &str) -> Option<String> {
         return None;
     }
     let why = match field {
-        "art_prompt" => "art_prompt isn't printed: the card has one, in its own field".to_string(),
+        "art_prompt" => "art_prompt stays English, for the image model".to_string(),
         field => format!("{field} has one version, in the card's own field"),
     };
     let (last, rest) = card::lang::FIELDS.split_last()?;

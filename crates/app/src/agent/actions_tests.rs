@@ -655,7 +655,7 @@ fn set_fields_writes_translations_in_lang_tables() {
 }
 
 const NOT_TRANSLATED: &str = "lang.sv.art_prompt isn't translated: only name, type_line, rules_text and flavor_text \
-     are printed (art_prompt isn't printed: the card has one, in its own field)";
+     are printed (art_prompt stays English, for the image model)";
 
 #[test]
 fn set_fields_refuses_a_translated_art_prompt_and_applies_the_rest() {

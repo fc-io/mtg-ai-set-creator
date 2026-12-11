@@ -569,10 +569,10 @@ fn sleep(after: Duration) -> futures::channel::oneshot::Receiver<()> {
 pub fn prompts_request(cards: &[String]) -> String {
     format!(
         "Write an art_prompt for each of these cards, as update_card actions that change only the art_prompt \
-         line: {}. One clear scene each, a sentence or two, fitting the card and the set's art_style; nothing \
-         written in the picture. Vary the framing from card to card (a close-up, a full figure, a wide shot with \
-         the subject small; from low, from above, from behind, head-on; looking at the viewer, away or up) instead \
-         of a figure in side profile each time. Don't generate art: the art batch starts when you're done.",
+         line: {}. One clear scene each, a sentence or two, fitting the card and the set's art_style, in English \
+         even in a set in another language; nothing written in the picture. Vary the framing from card to card (a \
+         close-up, a full figure, a wide shot with the subject small; eye level, slightly low or high, head-on; \
+         looking at the viewer, away or up) instead of a figure in side profile each time. Don't generate art: the art batch starts when you're done.",
         cards.join(", ")
     )
 }
