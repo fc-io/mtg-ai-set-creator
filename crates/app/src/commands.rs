@@ -388,6 +388,7 @@ pub static COMMANDS: &[Command] = &[
         .enabled_if(|s| s.lore_page),
     command("Lore: Always Read by the Agent (Toggle)", When::Always, || Box::new(ToggleLoreAlwaysForAgent))
         .enabled_if(|s| s.lore_page),
+    command("Lore: Add Creature Types to Pages…", When::Always, || Box::new(AddCreatureTypesToLore)),
     command("Set: Fill Skeleton Gaps (Agent)", When::Always, || Box::new(FillSkeletonGaps)),
     command("Set: Generate Art for Cards Without Art…", When::Always, || Box::new(GenerateMissingArt))
         .menu(Set, 20)

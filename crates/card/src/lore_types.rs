@@ -146,3 +146,61 @@ pub fn keep_type_lines(old: &str, new: &str) -> String {
         false => format!("{block}{new}"),
     }
 }
+
+/// The English creature subtypes on the set's cards (the words after a
+/// creature face's em dash), each with how many cards have it.
+pub fn set_subtypes(cards: &[(PathBuf, Card)]) -> std::collections::BTreeMap<String, usize> {
+    let mut out = std::collections::BTreeMap::new();
+    for (_, card) in cards {
+        let mut words: Vec<String> = Vec::new();
+        for line in (0..card.face_count()).filter_map(|ix| card.face(ix)).filter_map(|face| face.type_line) {
+            let (types, subtypes) = crate::lang::dictionary::split_type_line(&line);
+            if !mentions(types, "Creature") && !mentions(types, "Kindred") && !mentions(types, "Tribal") {
+                continue;
+            }
+            words.extend(subtypes.unwrap_or_default().split_whitespace().map(str::to_string));
+        }
+        words.sort();
+        words.dedup();
+        for word in words {
+            *out.entry(word).or_insert(0) += 1;
+        }
+    }
+    out
+}
+
+/// The folder names that hold creature-type pages.
+const TYPE_FOLDERS: [&str; 5] = ["creature_types", "creature-types", "creaturetypes", "varelsetyper", "gubbtyper"];
+
+/// The pages that look like creature-type pages without the line yet,
+/// for Lore: Add Creature Types to Pages…: those in a `creature_types/`
+/// folder, or whose title or file name names one of `subtypes` (English,
+/// or in the set's language through `dict`, singular or plural), each
+/// with the subtypes it names.
+pub fn type_page_candidates<'a>(
+    pages: &'a [Page],
+    subtypes: &std::collections::BTreeMap<String, usize>,
+    dict: &Dictionary,
+) -> Vec<(&'a Page, Vec<String>)> {
+    let forms = |word: &str| -> Vec<String> {
+        let mut forms = vec![word.to_string(), format!("{word}s"), format!("{word}es")];
+        if let Some(own) = dict.type_word(word) {
+            let stem = own.strip_suffix(['e', 'a']).unwrap_or(own);
+            let own_forms = [own.to_string(), format!("{own}r"), format!("{own}n")];
+            forms.extend(own_forms.into_iter().chain(["ar", "er", "or"].map(|end| format!("{stem}{end}"))));
+        }
+        forms
+    };
+    pages
+        .iter()
+        .filter(|page| !page.is_readme() && !page.is_creature_type_page())
+        .filter_map(|page| {
+            let in_folder =
+                page.id.split('/').rev().skip(1).any(|part| TYPE_FOLDERS.contains(&part.to_lowercase().as_str()));
+            let names = format!("{}\n{}", page.title, super::humanize(page.id.rsplit('/').next().unwrap_or(&page.id)));
+            let named: Vec<String> =
+                subtypes.keys().filter(|word| forms(word).iter().any(|form| mentions(&names, form))).cloned().collect();
+            (in_folder || !named.is_empty()).then_some((page, named))
+        })
+        .collect()
+}

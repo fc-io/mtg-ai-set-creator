@@ -116,8 +116,8 @@ pub use goals::EditGoals;
 pub use keyword_rename::RenameKeyword;
 pub use keywords::{NewKeyword, OpenKeywords};
 pub use lore::{
-    AgentCheckLoreConsistency, AgentExpandLorePage, AgentLinkToLore, AgentLoreFlavorText, AgentSuggestRelatedLore,
-    DraftLore, NewLorePage, ToggleLoreAlwaysForAgent,
+    AddCreatureTypesToLore, AgentCheckLoreConsistency, AgentExpandLorePage, AgentLinkToLore, AgentLoreFlavorText,
+    AgentSuggestRelatedLore, DraftLore, NewLorePage, ToggleLoreAlwaysForAgent,
 };
 pub use mse_io::{ExportMse, ImportMse};
 pub use new_set::{EjectTemplate, NewSet};

@@ -21,6 +21,7 @@ actions!(
         AgentSuggestRelatedLore,
         AgentCheckLoreConsistency,
         ToggleLoreAlwaysForAgent,
+        AddCreatureTypesToLore,
     ]
 );
 
@@ -73,6 +74,31 @@ impl Workspace {
         self.write_all(cx);
         self.right_open = true;
         self.agent.update(cx, |agent, cx| agent.ask(prompt, window, cx));
+        cx.notify();
+    }
+
+    /// Lore: Add Creature Types to Pages…: asks the agent to add the
+    /// `Creature type:` line to the pages that look like creature-type
+    /// pages, carrying them whole ([`crate::agent::lore::creature_types_request`]).
+    pub(super) fn add_creature_types_to_lore(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.write_all(cx);
+        let root = self.root(cx);
+        let cards: Vec<(PathBuf, card::Card)> = card::project::card_files(&root)
+            .into_iter()
+            .filter_map(|path| {
+                let text = std::fs::read_to_string(&path).ok()?;
+                Some((path, card::Card::from_toml(&text).ok()?))
+            })
+            .collect();
+        let dict = self.project.read(cx).set.locale.dict.clone();
+        let pages = card::lore::pages(&root);
+        match crate::agent::lore::creature_types_request(&root, &pages, &cards, &dict) {
+            Some((prompt, files)) => {
+                self.right_open = true;
+                self.agent.update(cx, |agent, cx| agent.ask_with_files(&prompt, files, window, cx));
+            }
+            None => self.notice = Some("No lore page to add a creature type to: every page about one has it".into()),
+        }
         cx.notify();
     }
 
@@ -165,5 +191,6 @@ impl Workspace {
                 cx.listener(|this, _: &AgentCheckLoreConsistency, w, cx| this.ask_about_page(PAGE_PROMPTS[2].1, w, cx)),
             )
             .on_action(cx.listener(|this, _: &ToggleLoreAlwaysForAgent, w, cx| this.toggle_lore_always(w, cx)))
+            .on_action(cx.listener(|this, _: &AddCreatureTypesToLore, w, cx| this.add_creature_types_to_lore(w, cx)))
     }
 }

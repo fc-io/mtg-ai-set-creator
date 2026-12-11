@@ -130,12 +130,14 @@ impl CardTab {
 
     /// A creature-type page's cards of its types, as last read: name,
     /// file and mana cost.
+    #[cfg(test)]
     pub fn cards_of_type(&self) -> &[(String, PathBuf, Option<String>)] {
         &self.lore.of_type
     }
 
     /// A card's creature-type pages it doesn't link, as last read: title
     /// and file.
+    #[cfg(test)]
     pub fn lore_by_type(&self) -> &[(String, PathBuf)] {
         &self.lore.by_type
     }

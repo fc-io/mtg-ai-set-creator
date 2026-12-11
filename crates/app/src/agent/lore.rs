@@ -22,16 +22,33 @@ pub const BATCH_LORE: usize = 12;
 /// can read back whole every page it writes.
 const MAX_PAGE_CHARS: usize = refs::MAX_FILE_CHARS;
 
+/// The cards the request is about, for their lore: the open card and the
+/// cards referenced with `@`.
+fn request_cards(context: &AgentContext) -> Vec<card::Card> {
+    let referenced = context.references.iter().filter_map(|attachment| {
+        let (_, card) =
+            context.cards.iter().find(|(path, _)| card::paths::rel(&context.root, path) == attachment.rel)?;
+        Some(card.clone())
+    });
+    context.active_card().map(|(_, card)| card).into_iter().chain(referenced).collect()
+}
+
 /// The pages the prompt shows: every page (the open one as the editor has
-/// it), the open page's id and the ids of the pages linked to the open
-/// card.
+/// it), the open page's id and the ids of the pages for the cards the
+/// request is about ([`request_cards`]): those they link to, then those
+/// about their creature types ([`lore::by_type`]), each once.
 fn shown_pages(context: &AgentContext) -> (Vec<lore::Page>, Option<String>, Vec<String>) {
     let mut pages = lore::pages(&context.root);
     let open = context.open_lore.as_ref().and_then(|(path, _)| lore::page_id(&context.root, path));
-    let linked: Vec<String> = match context.active_card() {
-        Some((_, card)) => lore::linked(&card, &pages).into_iter().map(|page| page.id.clone()).collect(),
-        None => Vec::new(),
-    };
+    let cards = request_cards(context);
+    let mut linked: Vec<String> = Vec::new();
+    let dict = &context.set.locale.dict;
+    let by_type = cards.iter().flat_map(|card| lore::by_type(card, &pages, dict));
+    for page in cards.iter().flat_map(|card| lore::linked(card, &pages)).chain(by_type) {
+        if !linked.contains(&page.id) {
+            linked.push(page.id.clone());
+        }
+    }
     // The open page as the editor has it, not as last written.
     if let Some((path, text)) = &context.open_lore
         && let Some(page) = pages.iter_mut().find(|page| &page.path == path)
@@ -158,6 +175,11 @@ pub fn parse_action(context: &AgentContext, kind: &str, action: &Value) -> anyho
         Some((open, current)) if *open == path => Some(current.clone()),
         _ => std::fs::read_to_string(&path).ok(),
     };
+    // A rewrite keeps the page's `Creature type:` lines.
+    let text = match &current {
+        Some(current) => lore::keep_type_lines(current, &text),
+        None => text,
+    };
     if kind == "create_lore" && current.is_some() {
         bail!("{rel} already exists; the agent should have used update_lore");
     }
@@ -260,6 +282,73 @@ pub const DRAFT_PROMPT: &str = "Draft the set's lore from its cards: read the ca
     places in places/, and lore/story.md (the set's storyline in beats that point at its cards). Use \
     create_lore for new pages and update_lore for pages that exist, keeping what they say. Then link the \
     cards that show a character or place to its page with set_fields lore (at most 12 card changes).";
+
+/// The most subtypes Lore: Add Creature Types to Pages… lists.
+const TYPE_REQUEST_SUBTYPES: usize = 200;
+
+/// Lore: Add Creature Types to Pages…: the message asking the agent to add
+/// the `Creature type:` line to the set's pages that look like
+/// creature-type pages ([`lore::type_page_candidates`]) and the pages it
+/// references with `@` (set-relative, at most [`refs::MAX_FILES`], so the
+/// request carries them whole); `None` when no page needs it.
+/// AI prompt: agent-request
+pub fn creature_types_request(
+    root: &Path,
+    pages: &[lore::Page],
+    cards: &[(std::path::PathBuf, card::Card)],
+    dict: &card::lang::Dictionary,
+) -> Option<(String, Vec<String>)> {
+    let subtypes = lore::set_subtypes(cards);
+    let candidates = lore::type_page_candidates(pages, &subtypes, dict);
+    if candidates.is_empty() {
+        return None;
+    }
+    let shown = &candidates[..candidates.len().min(refs::MAX_FILES)];
+    let files: Vec<String> = shown.iter().map(|(page, _)| card::paths::rel(root, &page.path)).collect();
+    let mut out = String::from(
+        "Add a creature-type line to these lore pages, each of which seems to be about a creature type:\n",
+    );
+    for ((_, named), rel) in shown.iter().zip(&files) {
+        let guess = match named.is_empty() {
+            true => String::new(),
+            false => format!(" (names {})", named.join(", ")),
+        };
+        let _ = writeln!(out, "- {}{guess}", refs::token_text(rel));
+    }
+    let _ = write!(
+        out,
+        "\nWith update_lore, put the line `{} <English subtype>` right under each page's # title (several \
+         types: `{} Dragon, Drake`), keeping the rest of the page exactly as it is. Choose the subtype as the \
+         set's cards write it on their type lines, in English (listed below; a type no card has yet: the English \
+         Magic subtype the page is about). Leave out a page that isn't about a creature type, and say which.\n",
+        lore::TYPE_LINE,
+        lore::TYPE_LINE,
+    );
+    if candidates.len() > shown.len() {
+        let _ = writeln!(
+            out,
+            "({} more pages wait for the next run of Lore: Add Creature Types to Pages….)",
+            candidates.len() - shown.len()
+        );
+    }
+    let _ = writeln!(out, "\nThe creature subtypes on the set's cards (English word = the set's word: cards):");
+    let mut by_count: Vec<(&String, &usize)> = subtypes.iter().collect();
+    by_count.sort_by(|a, b| b.1.cmp(a.1).then_with(|| a.0.cmp(b.0)));
+    for (word, count) in by_count.iter().take(TYPE_REQUEST_SUBTYPES) {
+        match dict.type_word(word) {
+            Some(own) if !own.eq_ignore_ascii_case(word) => {
+                let _ = writeln!(out, "- {word} = {own}: {count}");
+            }
+            _ => {
+                let _ = writeln!(out, "- {word}: {count}");
+            }
+        }
+    }
+    if subtypes.len() > TYPE_REQUEST_SUBTYPES {
+        let _ = writeln!(out, "- … and {} more", subtypes.len() - TYPE_REQUEST_SUBTYPES);
+    }
+    Some((out, files))
+}
 
 /// The card sidebar's lore prompts.
 pub const CARD_PROMPTS: [(&str, &str); 2] = [
@@ -476,5 +565,71 @@ mod tests {
         // No marked page, no section.
         std::fs::write(dir.path().join("lore/sprakbruk.md"), "# Språkbruk\n").unwrap();
         assert!(always_section(&context).is_empty());
+    }
+
+    fn dragon_set() -> (tempfile::TempDir, AgentContext) {
+        let (dir, mut context) = project();
+        let page = dir.path().join("lore/creature_types/dragons.md");
+        std::fs::create_dir_all(page.parent().unwrap()).unwrap();
+        std::fs::write(&page, "# Drakar\nVarelsetyp: Drake\n\nGamla, stolta och eldsprutande.\n").unwrap();
+        let shivan = dir.path().join("card/shivan_dragon.toml");
+        let text = "name = \"Shivan Dragon\"\ntype_line = \"Creature — Dragon\"\n";
+        std::fs::write(&shivan, text).unwrap();
+        context.set.locale = card::lang::Locale::built_in("sv");
+        context.cards = vec![(shivan, card::Card::from_toml(text).unwrap())];
+        (dir, context)
+    }
+
+    #[test]
+    fn a_card_of_a_creature_type_brings_its_page() {
+        let (dir, mut context) = dragon_set();
+        let prompt = |context: &AgentContext| crate::agent::prompt::user_prompt(context, &[], "Write an art prompt");
+        let in_full = "## lore/creature_types/dragons.md (in full)\n# Drakar\nVarelsetyp: Drake\n";
+        // The digest says which pages are creature-type pages either way.
+        let without = prompt(&context);
+        assert!(without.contains(lore::TYPE_NOTE), "{without}");
+        assert!(without.contains("- creature_types/dragons: Drakar (Creature type: Drake = Dragon)"), "{without}");
+        assert!(!without.contains(in_full));
+        // The open card is a Dragon, which the Swedish set calls Drake.
+        let shivan = context.cards[0].clone();
+        context.active = Some((shivan.0.clone(), std::fs::read_to_string(&shivan.0).unwrap()));
+        assert_eq!(prompt(&context).matches(in_full).count(), 1, "{}", prompt(&context));
+        // As a card referenced with `@` too.
+        context.active = None;
+        context.references = refs::attach(dir.path(), &["card/shivan_dragon.toml".to_string()]);
+        assert_eq!(prompt(&context).matches(in_full).count(), 1);
+        // An English set has no Drake = Dragon: no page.
+        context.set.locale = card::lang::Locale::english();
+        assert!(!prompt(&context).contains(in_full));
+    }
+
+    #[test]
+    fn update_lore_keeps_the_creature_type_line() {
+        let (dir, context) = dragon_set();
+        let answer = r##"```actions
+{"actions": [{"type": "update_lore", "path": "creature_types/dragons.md", "markdown": "# Drakar\n\nNy text."}]}
+```"##;
+        let reply = parse_reply(&context, answer);
+        let writes = lore_writes(&reply);
+        assert_eq!(
+            writes,
+            [(dir.path().join("lore/creature_types/dragons.md"), "# Drakar\nVarelsetyp: Drake\n\nNy text.\n".into())]
+        );
+    }
+
+    #[test]
+    fn asks_to_add_creature_types_to_pages_that_lack_them() {
+        let (dir, context) = dragon_set();
+        let pages = lore::pages(dir.path());
+        // Every creature-type page has its line.
+        assert!(creature_types_request(dir.path(), &pages, &context.cards, &context.set.locale.dict).is_none());
+        std::fs::write(dir.path().join("lore/creature_types/dragons.md"), "# Drakar\n\nGamla.\n").unwrap();
+        let pages = lore::pages(dir.path());
+        let (message, files) =
+            creature_types_request(dir.path(), &pages, &context.cards, &context.set.locale.dict).unwrap();
+        assert_eq!(files, ["lore/creature_types/dragons.md"]);
+        assert!(message.contains("- @lore/creature_types/dragons.md (names Dragon)\n"), "{message}");
+        assert!(message.contains("`Creature type: <English subtype>`"), "{message}");
+        assert!(message.contains("- Dragon = Drake: 1\n"), "{message}");
     }
 }

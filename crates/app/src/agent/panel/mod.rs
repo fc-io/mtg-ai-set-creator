@@ -334,6 +334,18 @@ impl AgentPanel {
         self.ask_with(request, window, cx);
     }
 
+    /// Sends `prompt` with the set's files `references` (set-relative), as
+    /// if referenced with `@` (Lore: Add Creature Types to Pages…).
+    pub fn ask_with_files(
+        &mut self,
+        prompt: &str,
+        references: Vec<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.ask_with(run::Request { references, ..run::Request::new(prompt) }, window, cx);
+    }
+
     fn ask_with(&mut self, request: run::Request, window: &mut Window, cx: &mut Context<Self>) {
         if self.chat.run.is_some() {
             return;

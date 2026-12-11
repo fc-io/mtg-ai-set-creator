@@ -372,3 +372,38 @@ fn rewrites_keep_the_creature_type_lines() {
     assert_eq!(keep_type_lines(old, "No title"), "Creature type: Dragon\nNo title");
     assert_eq!(keep_type_lines("# X\n", "# Y\n"), "# Y\n");
 }
+
+#[test]
+fn finds_pages_to_add_creature_types_to() {
+    let cards = vec![
+        (PathBuf::from("a"), card("name = \"S\"\ntype_line = \"Creature — Dragon\"\n")),
+        (PathBuf::from("b"), card("name = \"T\"\ntype_line = \"Legendary Creature — Dragon Spirit\"\n")),
+        (PathBuf::from("c"), card("name = \"U\"\ntype_line = \"Artifact — Equipment\"\n")),
+        (PathBuf::from("d"), card("name = \"V\"\ntype_line = \"Creature — Goblin\"\n")),
+    ];
+    let subtypes = set_subtypes(&cards);
+    assert_eq!(
+        subtypes.iter().map(|(w, n)| format!("{w} {n}")).collect::<Vec<_>>(),
+        ["Dragon 2", "Goblin 1", "Spirit 1"]
+    );
+    let page = |id: &str, text: &str| Page::new(format!("{id}.md").into(), id.into(), text.into());
+    let pages = vec![
+        page("creature_types/vattar", "# Vättar\n"),
+        page("creature_types/oddities", "# Oddities\n"),
+        page("dragons", "# Dragons of the North\n"),
+        page("done", "# Dragons\nCreature type: Dragon\n"),
+        page("world", "# The World\n"),
+    ];
+    let found: Vec<(&str, Vec<String>)> = type_page_candidates(&pages, &subtypes, &swedish())
+        .into_iter()
+        .map(|(page, words)| (page.id.as_str(), words))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            ("creature_types/vattar", vec!["Goblin".to_string()]),
+            ("creature_types/oddities", vec![]),
+            ("dragons", vec!["Dragon".to_string()]),
+        ]
+    );
+}
