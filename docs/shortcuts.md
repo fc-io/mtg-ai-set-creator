@@ -149,21 +149,34 @@ Both pickers, as the set switcher:
 
 ## File tree
 
-Click in the tree or press `⌃0` (View: Focus Project Panel) and the tree
-takes these keys, as Zed's project panel. The selected row has an outline,
-apart from the active tab's highlight.
+Click a row or press `⌃0` (View: Focus Project Panel) and the tree takes
+these keys, as Zed's project panel on macOS. A click opens the file and
+leaves the keys in the tree; a double click gives them to the file. The
+selected row has an outline, apart from the active tab's highlight.
 
 | Keys | Action |
 | --- | --- |
-| `↓` / `↑` | Next / previous row, into open folders |
+| `↓` / `↑` | Next / previous row, into open folders; a file opens as a click opens it, in a preview tab the next one takes the place of |
 | `Home` / `End` | First / last row |
 | `→` | Open the folder, or go to its first row |
 | `←` | Close the folder, or go to the folder the row is in |
-| `↵` | Open the file and give the keys to it (a folder: open / close it) |
-| `Space` | Open the file, keeping the keys in the tree |
+| `↵` or `F2` | Rename the row in place (a row that can't be renamed: open it and give the keys to it) |
+| `Space` | Open the file and keep its tab, the keys staying in the tree (a folder: open / close it) |
 | `⌘⌫` | Move the file to the archive, as its right-click menu does (not folders or `set.toml`) |
 | `Esc` | Back to the active tab |
 | `Esc` (in "Search") | Clear the search |
+
+A preview tab stays once the keys leave the tree (`Esc`, a click in the
+tab), with `Space` or a click on its row, or when pinned.
+
+While renaming (`↵`, `F2`, Rename… in the row's menu or ✎ on hover), the
+name is selected without its extension, and the field takes the keys:
+
+| Keys | Action |
+| --- | --- |
+| `↵` | Rename; a name that can't be used (taken, empty) says why under the field, which stays open |
+| `Esc` | Cancel, the keys back in the tree |
+| A click outside the field | Rename, as `↵` (a name that can't be used is dropped, saying why) |
 
 The card filter has no keys of its own; the palette's "View: Search Files
 and Cards" puts the cursor in the Search box, "View: Filters…" opens the

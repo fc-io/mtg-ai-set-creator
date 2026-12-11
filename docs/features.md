@@ -89,9 +89,13 @@ every subcommand in [cli.md](cli.md).
   runs, booster files, art paths, lore links and art styles follow what
   moved; each move is a history commit
   ([card-format.md](card-format.md#subfolders)). It works from the
-  keyboard too, as Zed's project panel: `⌃0` or a click, then `↑`/`↓`,
-  `→`/`←`, `↵`, `Space`, `⌘⌫` to archive and `Esc`
-  ([shortcuts.md](shortcuts.md#file-tree)). A set opens with only `card/`
+  keyboard too, as Zed's project panel: `⌃0` or a click, then `↑`/`↓`
+  (each file opening in a preview tab, the keys staying in the tree),
+  `→`/`←`, `Space` to open, `↵` or `F2` to rename, `⌘⌫` to archive and `Esc`
+  ([shortcuts.md](shortcuts.md#file-tree)). Renaming (`↵`, `F2` or
+  Rename…) turns the row into a field in place with the name selected
+  (not its extension): `↵` or a click elsewhere renames, `Esc` cancels,
+  and a name that's taken or empty says why under the field. A set opens with only `card/`
   open; each set keeps which folders are open. The tree follows the tab
   shown, as VS Code's Auto Reveal: the card, `set.toml` (the set page),
   Cards overview or Issues is highlighted and selected, the folders it's

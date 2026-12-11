@@ -205,7 +205,7 @@ of their own (virtual, below; the tree's search finds them by their
 labels); tabs with no row (Settings, History, Keywords, Art
 styles, the archive, …) leave the selection as it is. While the tree has
 the keys it waits until they leave it, unless the tab is the row they're
-on (`↵`/`Space`), so it never moves rows under them. A row the Search box
+on (the arrows, `Space`), so it never moves rows under them. A row the Search box
 or the card filter hides gets its folders opened but isn't selected. A
 folder closed by hand stays closed until another tab is shown.
 
@@ -267,6 +267,21 @@ scrolled into view. `⌘⌫` archives the selected row as its menu would
 (`delete_card` or `delete_file`, no confirmation since the archive restores
 it) and selects the next one. Archiving runs in the background ("The
 archive" below).
+
+A click on a row, or a file the arrows select, opens it with `open_path`
+and gives the keys back to the tree (a double click leaves them with the
+file, as Zed's). The tab the arrows opened is `tree_preview`, closed
+when the next one opens unless it's pinned or unsaved, and kept once the
+keys leave the tree (`watch_tree_focus`). While a row is renamed the key
+context is `ProjectPanel editing` and the tree's keys are bound to
+`ProjectPanel && !editing`, so the field gets Space. Renaming in place
+is `workspace/tree_rename.rs`: `target` works out the new path for each
+kind of row (card, keyword, art style, folder, other file) and why a
+name can't be used (tested without a window), and the row's own rename
+path then runs, so references follow. The field stops its mouse-downs
+from reaching the row and the tree: the tree taking the keys would blur
+the field (which renames or closes it) and the row would open the file.
+The tree's mouse and key tests are `workspace/tree_nav_tests.rs`.
 
 ### The command palette
 
@@ -522,6 +537,8 @@ crates/
     ├── workspace/       the shell: docks, tabs, status bar, file watcher,
     │   ├── mod.rs       state, opening files, agent actions
     │   ├── file_tree.rs the file tree: search, new/duplicate/rename/delete cards
+    │   ├── tree_nav.rs  the file tree's keys, preview tabs and Auto Reveal
+    │   ├── tree_rename.rs renaming a tree row in place (tested)
     │   ├── tree_filter.rs what the search matches, the cards the filter hides (tested)
     │   ├── filters.rs   the shared card filter: its state, the Filters tab, the funnel
     │   ├── session.rs   panes, tabs, widths, folders and the filter, in <set>/.mtg/session.toml
