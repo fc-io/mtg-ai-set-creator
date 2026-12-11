@@ -165,3 +165,47 @@ fn a_style_file_reads_as_the_list_shows_it() {
     assert_eq!((own.id.as_str(), own.origin), ("mine", Origin::Own));
     assert!(entry_from_text(&path, "name = ").is_err());
 }
+
+#[test]
+fn edits_fields_keeping_comments_order_and_others() {
+    let text = "# Mine\nname = \"Ink\" # short\nprompt = \"Old.\"\nmood = \"Calm.\"\nseed = 4\n";
+    let new = with_fields(text, &[("prompt", "New."), ("mood", ""), ("palette", "Teal."), ("name", "")]).unwrap();
+    assert_eq!(new, "# Mine\nname = \"Ink\" # short\nprompt = \"New.\"\nseed = 4\npalette = \"Teal.\"\n");
+    assert!(with_fields("name = ", &[]).is_err());
+}
+
+#[test]
+fn a_builtin_with_no_file_is_edited_as_its_text() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let (path, text, copied) = editable(root, "ukiyo-e").unwrap();
+    assert_eq!(
+        (path, text.as_str(), copied),
+        (art_styles_dir(root).join("ukiyo-e.toml"), builtin_text("ukiyo-e").unwrap(), true)
+    );
+    std::fs::create_dir_all(art_styles_dir(root)).unwrap();
+    std::fs::write(art_styles_dir(root).join("ukiyo-e.toml"), "name = \"Mine\"\n").unwrap();
+    assert!(!editable(root, "ukiyo-e").unwrap().2);
+    assert!(editable(root, "nothing").is_none());
+}
+
+#[test]
+fn duplicates_a_style_beside_it_as_a_copy() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let sub = art_styles_dir(root).join("night");
+    std::fs::create_dir_all(&sub).unwrap();
+    std::fs::write(sub.join("ink.toml"), "# keep\nname = \"Ink\"\nprompt = \"Ink.\"\n").unwrap();
+    let copy = duplicate(root, "night/ink").unwrap();
+    assert_eq!(copy, sub.join("ink-2.toml"));
+    assert_eq!(std::fs::read_to_string(&copy).unwrap(), "# keep\nname = \"Ink copy\"\nprompt = \"Ink.\"\n");
+    // A copy of the copy: the next number, not ink-2-2.
+    assert_eq!(duplicate(root, "night/ink-2").unwrap(), sub.join("ink-3.toml"));
+    // A built-in with no file in the set: its text, in the folder itself.
+    let copy = duplicate(root, "noir").unwrap();
+    assert_eq!(copy, art_styles_dir(root).join("noir-2.toml"));
+    let style = ArtStyle::from_toml(&std::fs::read_to_string(&copy).unwrap()).unwrap();
+    assert!(style.name.ends_with(" copy"), "{}", style.name);
+    assert_eq!(style.prompt, find(root, "noir").unwrap().style.prompt);
+    assert!(duplicate(root, "nothing").is_err());
+}

@@ -234,29 +234,33 @@ impl ArtStylesView {
         cx.emit(ArtStylesEvent::Open(path));
     }
 
-    /// A new style file: a copy of `from`, or a blank one; opened to edit.
+    /// A new style file: a copy of `from` beside it
+    /// ([`art_styles::duplicate`]), or a blank one; opened to edit.
     fn new_style(&mut self, from: Option<&str>, cx: &mut Context<Self>) {
-        let style = match from.and_then(|id| self.styles.iter().find(|entry| entry.id == id)) {
-            Some(entry) => ArtStyle { name: format!("{} (copy)", entry.label()), ..entry.style.clone() },
-            None => ArtStyle {
-                name: "New style".into(),
-                description: "One line about the look.".into(),
-                prompt: "The medium and technique, the light, the palette, the era and the mood.".into(),
-                avoid: "What the picture must not have.".into(),
-                ..Default::default()
-            },
+        let written = match from {
+            Some(id) => art_styles::duplicate(&self.root, id),
+            None => {
+                let style = ArtStyle {
+                    name: "New style".into(),
+                    description: "One line about the look.".into(),
+                    prompt: "The medium and technique, the light, the palette, the era and the mood.".into(),
+                    avoid: "What the picture must not have.".into(),
+                    ..Default::default()
+                };
+                let id = art_styles::free_id(&self.root, &style.name);
+                let path = card::folders::art_styles_dir(&self.root).join(format!("{id}.toml"));
+                files::atomic_write(&path, &style.to_toml()).map(|()| path).map_err(Into::into)
+            }
         };
-        let id = art_styles::free_id(&self.root, &style.name);
-        let path = card::folders::art_styles_dir(&self.root).join(format!("{id}.toml"));
-        match files::atomic_write(&path, &style.to_toml()) {
-            Ok(()) => {
+        match written {
+            Ok(path) => {
                 self.reload();
                 if !self.single {
-                    self.selected = id;
+                    self.selected = art_styles::id_of(&path);
                 }
                 cx.emit(ArtStylesEvent::Open(path));
             }
-            Err(err) => self.message = Some(format!("Couldn't write {}: {err}", path.display()).into()),
+            Err(err) => self.message = Some(format!("Couldn't write the style: {err:#}").into()),
         }
         cx.notify();
     }

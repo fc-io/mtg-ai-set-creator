@@ -305,6 +305,66 @@ pub fn copy_default(root: &Path) -> std::io::Result<Vec<PathBuf>> {
     Ok(written)
 }
 
+/// The fields a style file's text has that a person or the agent edits,
+/// in the order a new file writes them.
+pub const FIELDS: [&str; 7] = ["name", "description", "prompt", "avoid", "palette", "mood", "composition"];
+
+/// `text` (a style file) with each of `fields` set, `""` removing one (a
+/// name is never removed); comments, the order and other fields kept.
+pub fn with_fields(text: &str, fields: &[(&str, &str)]) -> anyhow::Result<String> {
+    let mut doc: toml_edit::DocumentMut = text.parse()?;
+    for (key, value) in fields {
+        let value = value.trim();
+        if value.is_empty() {
+            if *key != "name" {
+                doc.remove(key);
+            }
+        } else if doc.get(key).and_then(|item| item.as_str()) != Some(value) {
+            crate::face_edit::set_value(doc.as_table_mut(), key, value);
+        }
+    }
+    Ok(doc.to_string())
+}
+
+/// Style `id`'s file to edit: its path and text, the set's file or, when
+/// the set has none, the built-in's text at `art styles/<id>.toml` (and
+/// `true`: writing it copies the built-in into the set).
+pub fn editable(root: &Path, id: &str) -> Option<(PathBuf, String, bool)> {
+    let entry = find(root, id)?;
+    match entry.path {
+        Some(path) => Some((path.clone(), std::fs::read_to_string(&path).ok()?, false)),
+        None => Some((art_styles_dir(root).join(format!("{}.toml", entry.id)), builtin_text(&entry.id)?.into(), true)),
+    }
+}
+
+/// Where a copy of the style file at `path` goes: `<id>-2.toml` beside it
+/// (`-3`… when taken; a `-N` the id ends with is dropped first), never a
+/// built-in's id in `art styles/` itself.
+pub fn copy_path(root: &Path, path: &Path) -> PathBuf {
+    let stem = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    let base = match stem.rsplit_once('-') {
+        Some((base, n)) if !base.is_empty() && !n.is_empty() && n.chars().all(|ch| ch.is_ascii_digit()) => base,
+        _ => stem.as_str(),
+    };
+    let top = path.parent() == Some(art_styles_dir(root).as_path());
+    (2..)
+        .map(|n| path.with_file_name(format!("{base}-{n}.toml")))
+        .find(|copy| !copy.exists() && !(top && is_builtin(&id_of(copy))))
+        .expect("some number is free")
+}
+
+/// Copies style `id` (the set's file, comments and all, else the built-in)
+/// as "<Name> copy" beside it ([`copy_path`]). Returns the new file.
+pub fn duplicate(root: &Path, id: &str) -> anyhow::Result<PathBuf> {
+    let entry = find(root, id).ok_or_else(|| anyhow::anyhow!("no art style {id}"))?;
+    let (path, text, _) = editable(root, &entry.id).ok_or_else(|| anyhow::anyhow!("couldn't read {id}"))?;
+    let name = format!("{} copy", entry.label());
+    let text = with_fields(&text, &[("name", &name)])?;
+    let copy = copy_path(root, &path);
+    crate::project::atomic_write(&copy, &text)?;
+    Ok(copy)
+}
+
 /// Writes the built-in back over the set's file of style `id`.
 pub fn reset_to_builtin(root: &Path, id: &str) -> anyhow::Result<PathBuf> {
     let text = builtin_text(id).ok_or_else(|| anyhow::anyhow!("{id} isn't a built-in style"))?;
