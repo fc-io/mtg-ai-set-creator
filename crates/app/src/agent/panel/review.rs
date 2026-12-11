@@ -331,7 +331,9 @@ fn change_line(id: usize, change: &FieldChange, kind: ReviewKind, cx: &App) -> D
     let before =
         |text: String| div().min_w_0().child(super::text::struck(("review-before", id), &text, colors.text_muted, cx));
     // A lore page's lines are `+ line` / `− line`, a print action's `• line`.
+    let warning = change.field == crate::agent::review::WARNING;
     let label = match kind {
+        _ if warning => change.field.clone(),
         ReviewKind::Lore | ReviewKind::Print => change.field.clone(),
         _ => format!("{}:", change.field),
     };

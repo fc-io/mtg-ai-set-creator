@@ -512,7 +512,7 @@ pub fn all() -> Vec<PromptDoc> {
         PromptDoc {
             id: "art-prompt",
             title: "Art prompt",
-            purpose: "What an art backend is asked to draw for a card: the scene, a framing picked at random for each image when the app built the scene (no art_prompt) and the style has no composition notes (so that art isn't always a side-profile medium shot, and the images of Generate 4 differ), the art style (its prompt, palette, mood and composition notes), the art window's shape, never any text or frame, and the style's avoid line. The style's reference images go with it to backends that take images (Codex, OpenAI).",
+            purpose: "What an art backend is asked to draw for a card: the scene (its art_prompt, in English, which the agent always writes and the art-prompt-language lint checks), a framing picked at random for each image when the app built the scene (no art_prompt) and the style has no composition notes (so that art isn't always a side-profile medium shot, and the images of Generate 4 differ), the art style (its prompt, palette, mood and composition notes), the art window's shape, never any text or frame, and the style's avoid line. The style's reference images go with it to backends that take images (Codex, OpenAI).",
             backend: "The art backend: Codex (with the shape first, see below), OpenAI images, fal or mflux, as the image prompt; each image with its own (Codex and mflux run once per image, OpenAI and fal send a request per different prompt).",
             fixed: || {
                 let mut out = String::new();

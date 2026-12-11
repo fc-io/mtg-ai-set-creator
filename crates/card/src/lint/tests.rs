@@ -258,3 +258,35 @@ fn fix_all_of_fixes_every_face_and_only_its_kind() {
     assert_eq!(fix_all_of(root.path(), &out, "etb-wording", &[]).unwrap(), None);
     assert_eq!(fix_all_of(root.path(), BEAR, "pt-missing", &[]).unwrap(), None);
 }
+
+#[test]
+fn an_art_prompt_not_in_english_is_flagged() {
+    use super::art_prompt::not_english;
+    let swedish = "En gammal druid står i en skog av björkar, sett nerifrån, med ljus som faller genom löven";
+    assert!(not_english(swedish, &[]));
+    let german = "Ein alter Druide steht mit seinem Stab in einem Wald aus Birken und das Licht fällt";
+    assert!(not_english(german, &[]));
+    let english = "An old druid standing in a birch forest, seen from below, light falling through the leaves";
+    assert!(!not_english(english, &[]));
+    // Short prompts and names alone aren't judged.
+    assert!(!not_english("Äldste av tre björkskogar", &[]));
+    assert!(!not_english("En druid i skogen", &[]));
+    // An English prompt quoting a Swedish card name, in quotes or as the card's name.
+    let quoting = "An old druid standing in a birch forest beneath a banner reading \"Äldste av tre björkskogar\"";
+    assert!(!not_english(quoting, &[]));
+    let named = "Äldste av tre björkskogar, an old druid in a birch forest at dawn, oil painting";
+    assert!(!not_english(named, &["Äldste av tre björkskogar"]));
+    // A loan word or two with accents doesn't make it foreign.
+    assert!(!not_english("A café on the corner of a rainy street, a tired fiancée waiting by the door", &[]));
+
+    let flagged = card(&BEAR.replace("art_prompt = \"A bear\"", &format!("art_prompt = \"{swedish}\"")));
+    let lint = find(&flagged, "art-prompt-language");
+    assert_eq!(lint.severity, Severity::Warn);
+    assert!(lint.message.starts_with("Art prompt isn't in English"), "{}", lint.message);
+    assert!(lint.fix.is_none());
+    let translated = format!("{BEAR}\n[lang.sv]\nname = \"Grizzlybjörnar\"\n").replace(
+        "art_prompt = \"A bear\"",
+        "art_prompt = \"Grizzlybjörnar, two brown bears in a pine forest at dusk\"",
+    );
+    assert!(!ids(&card(&translated)).contains(&"art-prompt-language"));
+}

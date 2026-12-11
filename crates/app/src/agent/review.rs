@@ -336,7 +336,7 @@ pub fn split(
                 kind: ReviewKind::Create,
                 title: card.full_name(),
                 file: String::new(),
-                changes: card_fields(&card),
+                changes: with_warnings(card_fields(&card), Some(&card)),
                 art: art.iter().sum(),
                 actions: std::iter::once(ReviewAction::Create { toml: card.to_toml(), folder })
                     .chain(art.into_iter().map(|n| ReviewAction::Art { file: String::new(), n }))
@@ -347,7 +347,8 @@ pub fn split(
                 let ix = item_for(&mut items, &path, ReviewKind::Update);
                 let item = &mut items[ix];
                 item.kind = ReviewKind::Update;
-                item.changes = field_diff(&current(&path), &text);
+                item.changes =
+                    with_warnings(field_diff(&current(&path), &text), card::Card::from_toml(&text).ok().as_ref());
                 item.actions.retain(|action| !matches!(action, ReviewAction::Update { .. }));
                 item.actions.insert(0, ReviewAction::Update { file: item.file.clone(), text });
             }
@@ -365,6 +366,36 @@ pub fn split(
         }
     }
     (now, items)
+}
+
+/// What a review item shows after `changes` as "⚠" lines.
+pub const WARNING: &str = "⚠";
+
+/// `changes` with a [`WARNING`] line after them when a proposed art prompt
+/// isn't in English ([`card::lint::art_prompt`]), `card` being the card
+/// as it would be.
+fn with_warnings(mut changes: Vec<FieldChange>, card: Option<&card::Card>) -> Vec<FieldChange> {
+    let names: Vec<String> = card
+        .map(|card| {
+            let faces = card.face_cards();
+            let translated: Vec<String> =
+                faces.iter().flat_map(|face| face.lang.values().filter_map(|t| t.name.clone())).collect();
+            faces.into_iter().map(|face| face.name).chain(translated).collect()
+        })
+        .unwrap_or_default();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let foreign = changes.iter().any(|change| {
+        let art_prompt = change.field == "art_prompt" || change.field.ends_with(": art_prompt");
+        art_prompt && change.after.as_deref().is_some_and(|text| card::lint::art_prompt::not_english(text, &names))
+    });
+    if foreign {
+        changes.push(FieldChange {
+            field: WARNING.into(),
+            before: None,
+            after: Some("Art prompt isn't in English: the image model follows English best".into()),
+        });
+    }
+    changes
 }
 
 /// A rename's item: the card's name (a lore page's title, else the file's
@@ -598,6 +629,29 @@ mod tests {
         let fields: Vec<_> = items[1].changes.iter().map(|change| change.field.as_str()).collect();
         assert_eq!(fields, ["name", "mana_cost", "power", "toughness"]);
         assert!(items[1].changes.iter().all(|change| change.before.is_none()));
+    }
+
+    #[test]
+    fn an_art_prompt_not_in_english_gets_a_warning() {
+        let dir = set();
+        let root = dir.path();
+        let swedish = "En ängel med vita vingar som sänker sig genom gyllene moln över en stad i gryningen";
+        let english = "Serra Angel descending through golden clouds over a city at dawn, wings spread wide";
+        let update = |prompt: &str| AgentAction::UpdateCard {
+            path: root.join("card/serra_angel.toml"),
+            text: format!("{ANGEL}art_prompt = \"{prompt}\"\n"),
+        };
+        let new_card = card::Card::from_toml(&format!("{DRAKE}art_prompt = \"{swedish}\"\n")).unwrap();
+        let actions =
+            vec![update(swedish), AgentAction::CreateCard { card: new_card, art: Vec::new(), folder: String::new() }];
+        let (_, items) = split(actions, root, |path| std::fs::read_to_string(path).unwrap_or_default());
+        for item in &items {
+            let last = item.changes.last().unwrap();
+            assert_eq!(last.field, WARNING, "{:?}", item.changes);
+            assert!(last.after.as_deref().unwrap().starts_with("Art prompt isn't in English"));
+        }
+        let (_, items) = split(vec![update(english)], root, |path| std::fs::read_to_string(path).unwrap_or_default());
+        assert!(items[0].changes.iter().all(|change| change.field != WARNING), "{:?}", items[0].changes);
     }
 
     #[test]

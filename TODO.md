@@ -111,7 +111,10 @@ note what's left of it.
   type, not a side profile; written art prompts and styles with
   composition notes get none (they made swe's art worse), and the dutch
   angle, over-the-shoulder, from-behind and lunging options are gone.
-  The agent is asked to vary framing. Fredrik to try. Left: the
+  The agent is asked to vary framing. Art prompts are English again:
+  the agent writes them in English in any set, the `art-prompt-language`
+  lint flags one that isn't (swe's are all Swedish: Fix lints translates
+  them) and the review list warns. Fredrik to try. Left: the
   sample set's `classic-painterly` copy still has the old composition
   note ("readable as a silhouette"); update it with the sample's next
   publish.

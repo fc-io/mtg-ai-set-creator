@@ -173,8 +173,11 @@ four with Codex), with the longer text in its tooltip.
 
 `art::prompt::art_prompt` joins:
 
-1. the card's `art_prompt`, or without one its name, type line and
-   flavor text;
+1. the card's `art_prompt` (in English, which the image model follows
+   best: the agent writes it in English in any set, and the
+   `art-prompt-language` lint flags one that isn't;
+   [set-format.md](set-format.md#lints)), or without one its name, type
+   line and flavor text;
 2. the art style ([art-styles.md](art-styles.md#picking-a-style)): a
    one-off choice, else the face's or card's `art_style`, else the set's
    (`art_style = "classic-painterly"` in `set.toml`), else

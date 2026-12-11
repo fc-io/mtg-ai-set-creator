@@ -368,6 +368,7 @@ parse, keeping the last good text's lints until it does
 | `keyword-parameters` | warn | A set keyword written without the parameters its `pattern` wants (`Pack` for `Pack {N}`, `Stonecast.` for the action `Stonecast {N}.`), or with some when it has none ([keywords.md](keywords.md)) | — |
 | `empty-rules` | warn | No rules text on an instant, sorcery, enchantment, non-creature artifact, planeswalker, battle or non-basic land | — |
 | `missing-art-prompt` | warn | No `art_prompt` (and no `card_image`) | — |
+| `art-prompt-language` | warn | An `art_prompt` that isn't in English, which the image model follows best (`card::lint::art_prompt`): of 8 or more words, outside quotes and the card's names, at least 2 and a tenth are Swedish, German, French or Spanish function words ("och", "und", "les", "con") or have letters English doesn't use (å, ß, ñ), and they outnumber English function words | — (the agent's Fix lints translates it) |
 | `no-art` | warn | No `art` and no image in `card art/` matching the card's name (`docs/card-format.md`, "Art versions") | — |
 | `art-missing` | warn | `art` names a file that isn't there | — |
 | `art-duplicate-version` | warn | Two images are the same version of the card's art (`bolt.png` and `Bolt-1.jpg`) | — |

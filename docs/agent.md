@@ -113,6 +113,10 @@ actions wait in a review list under the answer (`agent/review.rs`,
   they are written ([set-format.md](set-format.md#collector-numbers));
 - art: "✦ Generate n art images" (on its own item, or on the card's
   update or new card when the answer changes or creates it too);
+- under an update or a new card whose proposed `art_prompt` isn't in
+  English, "⚠ Art prompt isn't in English: the image model follows
+  English best" (`card::lint::art_prompt`; the system prompt asks for art
+  prompts in English in every set, quoting the card's names as they are);
 - a lore page (¶, made or rewritten): its title and changed lines, `+ line`
   / `− line`, the first eight ([lore.md](lore.md#the-agent-and-lore)).
 - a rename (⇄): "Rename singe.toml → sveda.toml" and the card's name
@@ -717,7 +721,8 @@ fields (`card::lang::FIELDS`: name, type_line, rules_text,
 flavor_text) go in `[lang.*]`: a `lang.sv.art_prompt` (or any other
 field), in `set_fields` or an `update_card`'s or `create_card`'s TOML, is
 an error naming the allowed ones, and the action's other fields still
-apply: a card has one art prompt, in its own field, in any language. The chip lists such a
+apply: a card has one art prompt, in its own field, in English for the
+image model. The chip lists such a
 field by its path (`lang.sv.name: — → Fespejare`), and a table changed
 by `update_card` field by field too. `update_keyword` and
 `create_keyword` take `"lang": {"sv": {"name", "pattern", "reminder"}}`.
