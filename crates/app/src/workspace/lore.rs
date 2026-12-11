@@ -1,5 +1,7 @@
 //! The set's lore in the workspace (`docs/lore.md`): New Lore Page… (a
 //! page from a template, [`card::lore::Template`], picked in the palette),
+//! New Creature Type… (a page in `lore/creature types/`, and an older
+//! set's folder of another spelling moved there when it opens),
 //! the agent's lore quick actions from the menus and the palette, and
 //! writing the pages the agent's answers ask for ([`AgentAction::WriteLore`]).
 
@@ -22,6 +24,7 @@ actions!(
         AgentCheckLoreConsistency,
         ToggleLoreAlwaysForAgent,
         AddCreatureTypesToLore,
+        NewCreatureType,
     ]
 );
 
@@ -75,6 +78,77 @@ impl Workspace {
         self.right_open = true;
         self.agent.update(cx, |agent, cx| agent.ask(prompt, window, cx));
         cx.notify();
+    }
+
+    /// New Creature Type…: asks for the type's name.
+    pub(super) fn new_creature_type(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let view = cx.new(|cx| {
+            Palette::prompt(
+                "New creature type: its name?".to_string(),
+                "",
+                "Such as “Troll”: a page in lore/creature types/ for what the type looks like and how it behaves, \
+                 with the English subtype cards write on their type line",
+                window,
+                cx,
+            )
+        });
+        self.show_palette(view, PaletteKind::NewCreatureType, window, cx);
+    }
+
+    /// Writes the page for the creature type `name`
+    /// ([`card::lore::new_type_page`]) and opens it to edit, the tree on it.
+    pub(super) fn create_creature_type(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if name.trim().is_empty() {
+            return;
+        }
+        let root = self.root(cx);
+        let dict = self.project.read(cx).set.locale.dict.clone();
+        let (path, text) = card::lore::new_type_page(&root, name, &dict);
+        match files::atomic_write(&path, &text) {
+            Ok(()) => {
+                let lore = card::folders::lore_dir(&root);
+                self.expanded.insert(lore);
+                self.expanded.insert(card::folders::creature_types_dir(&root));
+                self.left_open = true;
+                self.refresh_entries_from(cx);
+                self.open_path(path, window, cx);
+                if let Some(tab) = self.active_card_tab().cloned() {
+                    tab.update(cx, |tab, cx| tab.set_view(crate::card_tab::CardView::Toml, window, cx));
+                }
+            }
+            Err(err) => self.notice = Some(format!("Couldn't write the creature type's page: {err}").into()),
+        }
+        cx.notify();
+    }
+
+    /// A set from before `lore/creature types/`: its folder of another
+    /// spelling moves there, cards' links following
+    /// ([`card::lore::migrate_type_folder`]), in a history commit of its
+    /// own. What to tell the user, if anything happened.
+    pub(super) fn migrate_creature_types(&mut self, root: &std::path::Path, cx: &mut Context<Self>) -> Option<String> {
+        if !card::lore::type_folder_needs_migration(root) {
+            return None;
+        }
+        let history = self.history.clone();
+        let guard = history.as_ref().and_then(|history| history.lock().ok());
+        let snapshot = |message: &str| {
+            if let Some(history) = &guard
+                && history.changed_files().is_ok_and(|changed| !changed.is_empty())
+                && let Err(err) = history.commit_by(message, card::history::Author::You)
+            {
+                eprintln!("mtg-ai-set-creator: history: {err:#}");
+            }
+        };
+        snapshot("Snapshot on opening");
+        let told = match card::lore::migrate_type_folder(root) {
+            Ok(Some(old)) => Some(format!("Moved lore/{old}/ to lore/creature types/")),
+            Ok(None) => None,
+            Err(err) => Some(format!("Couldn't move the creature types to lore/creature types/: {err:#}")),
+        };
+        snapshot("Move the creature types to lore/creature types/");
+        drop(guard);
+        self.refresh_entries_from(cx);
+        told
     }
 
     /// Lore: Add Creature Types to Pages…: asks the agent to add the
@@ -192,5 +266,6 @@ impl Workspace {
             )
             .on_action(cx.listener(|this, _: &ToggleLoreAlwaysForAgent, w, cx| this.toggle_lore_always(w, cx)))
             .on_action(cx.listener(|this, _: &AddCreatureTypesToLore, w, cx| this.add_creature_types_to_lore(w, cx)))
+            .on_action(cx.listener(|this, _: &NewCreatureType, w, cx| this.new_creature_type(w, cx)))
     }
 }

@@ -206,7 +206,7 @@ fn the_open_page_goes_whole_and_linked_pages_share_a_budget() {
 #[test]
 fn templates_make_numbered_pages() {
     let dir = tempfile::tempdir().unwrap();
-    assert_eq!(init(dir.path()).unwrap().len(), 2);
+    assert_eq!(init(dir.path()).unwrap().len(), 3);
     assert!(init(dir.path()).unwrap().is_empty());
     let path = Template::Character.new_path(dir.path());
     assert!(path.ends_with("lore/characters/new-character.md"));
@@ -406,4 +406,98 @@ fn finds_pages_to_add_creature_types_to() {
             ("dragons", vec!["Dragon".to_string()]),
         ]
     );
+}
+
+#[test]
+fn pages_in_the_creature_types_folder_go_by_their_names() {
+    let page = |id: &str, text: &str| Page::new(format!("{id}.md").into(), id.into(), text.into());
+    let sv = swedish();
+    let en = Dictionary::default();
+    assert_eq!(type_from_name("Drakar", &sv), "Dragon");
+    assert_eq!(type_from_name("Vättar", &sv), "Goblin");
+    assert_eq!(type_from_name("Dragons", &sv), "Dragon");
+    assert_eq!(type_from_name("dragons", &en), "Dragon");
+    assert_eq!(type_from_name("Wolves", &sv), "Wolf");
+    assert_eq!(type_from_name("Troll", &en), "Troll");
+    assert_eq!(type_from_name("Moss", &en), "Moss");
+    let drakar = page("creature types/drakar", "# Drakar\n\nGamla.\n");
+    assert!(drakar.in_type_folder() && drakar.is_creature_type_page());
+    assert_eq!(drakar.english_types(&sv), ["Dragon"]);
+    // A long title: the file name.
+    let long = page("creature types/dragons", "# The Dragons of the Northern Wastes\n");
+    assert_eq!(long.english_types(&en), ["Dragon"]);
+    // The line wins; a page elsewhere needs it.
+    assert_eq!(page("creature types/x", "# X\nCreature type: Wurm\n").english_types(&en), ["Wurm"]);
+    let elsewhere = page("factions/dragons", "# Dragons\n");
+    assert!(!elsewhere.is_creature_type_page() && elsewhere.english_types(&en).is_empty());
+    assert!(!page("creature types", "# Creature types\n").in_type_folder());
+    let shivan = card("name = \"Shivan Dragon\"\ntype_line = \"Creature — Dragon\"\n");
+    let pages = vec![drakar.clone(), elsewhere];
+    assert_eq!(by_type(&shivan, &pages, &sv).len(), 1);
+    let digest = digest(&pages, &sv, None, &[]);
+    assert!(
+        digest.contains("- creature types/drakar: Drakar (Creature type: Dragon, from its name) — Gamla."),
+        "{digest}"
+    );
+}
+
+#[test]
+fn moves_an_old_creature_types_folder_and_its_links() {
+    for old in ["creature_types", "Creature Types", "creature-types"] {
+        let dir = set_with(&[(&format!("{old}/dragons.md"), "# Dragons\n"), ("world.md", "# World\n")]);
+        let root = dir.path();
+        std::fs::create_dir_all(root.join("card")).unwrap();
+        let link = format!("name = \"Shivan Dragon\"\nlore = [\"{old}/dragons\", \"world\"]\n");
+        std::fs::write(root.join("card/shivan.toml"), link).unwrap();
+        assert!(type_folder_needs_migration(root));
+        assert_eq!(migrate_type_folder(root).unwrap().as_deref(), Some(old));
+        assert!(root.join("lore/creature types/dragons.md").is_file());
+        let names: Vec<String> = std::fs::read_dir(root.join("lore"))
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert!(names.contains(&"creature types".to_string()) && !names.contains(&old.to_string()), "{names:?}");
+        let card = std::fs::read_to_string(root.join("card/shivan.toml")).unwrap();
+        assert!(card.contains("lore = [\"creature types/dragons\", \"world\"]"), "{card}");
+        assert!(!type_folder_needs_migration(root));
+        assert_eq!(migrate_type_folder(root).unwrap(), None);
+    }
+    // Both there: nothing moves.
+    let dir = set_with(&[("creature_types/a.md", "# A\n"), ("creature types/b.md", "# B\n")]);
+    assert!(!type_folder_needs_migration(dir.path()));
+    assert_eq!(migrate_type_folder(dir.path()).unwrap(), None);
+    assert!(dir.path().join("lore/creature_types/a.md").is_file());
+}
+
+#[test]
+fn new_creature_type_pages_come_from_a_template() {
+    let dir = set_with(&[("creature types/troll.md", "# Troll\n")]);
+    let (path, text) = new_type_page(dir.path(), "troll", &Dictionary::default());
+    assert_eq!(path, dir.path().join("lore/creature types/troll-2.md"));
+    assert!(text.starts_with("# Troll\nCreature type: Troll\n\n"), "{text}");
+    for section in ["## Look", "## Behaviour", "## Art direction", "## Example cards"] {
+        assert!(text.contains(section), "{section}");
+    }
+    let page = Page::new(path, "creature types/troll-2".into(), text);
+    assert_eq!(page.creature_types, ["Troll"]);
+    // In a Swedish set the English subtype comes from the dictionary.
+    let (path, text) = new_type_page(dir.path(), "Vätte", &swedish());
+    assert_eq!(path, dir.path().join("lore/creature types/vatte.md"));
+    assert!(text.starts_with("# Vätte\nCreature type: Goblin\n"), "{text}");
+}
+
+#[test]
+fn the_readme_explains_the_special_pages() {
+    for said in
+        ["Also known as:", "Agent: always", "sprakbruk.md", "Creature type: Dragon", "(creature%20types/)", "lore = ["]
+    {
+        assert!(README.contains(said), "{said}");
+    }
+    // It is no page of its own kind.
+    let readme = Page::new("README.md".into(), "README".into(), README.into());
+    assert!(!readme.always_for_agent && !readme.is_creature_type_page());
+    let dir = tempfile::tempdir().unwrap();
+    init(dir.path()).unwrap();
+    assert!(dir.path().join("lore/creature types").is_dir());
+    assert_eq!(std::fs::read_to_string(dir.path().join("lore/README.md")).unwrap(), README);
 }

@@ -25,20 +25,10 @@ use crate::lint::{Lint, Severity};
 mod types;
 pub use types::*;
 
-/// The starter `lore/README.md` a new set gets.
-pub const README: &str = "# Lore\n\nThis folder holds the set's lore: Markdown pages about its world, written by you \
-or with the agent. Nothing here is required and any layout works; subfolders are fine. A layout that works well:\n\n\
-- `world.md`: the plane, its history and what makes it different\n\
-- `factions/*.md`: one page per faction, guild or tribe\n\
-- `characters/*.md`: one page per character\n\
-- `places/*.md`: one page per place\n\
-- `timeline.md`: what happened when\n\
-- `story.md`: the set's storyline, beat by beat\n\n\
-A page's first `# Heading` is its title. A line `Also known as: A, B` gives it other names; a line \
-`Agent: always` under the title has the agent read the page with every request (the set's own rules); a line \
-`Creature type: Dragon` makes it the page about that creature type, listing the set's cards of the type. Cards \
-link to pages with `lore = [\"characters/keiga\"]` (the path inside `lore/`, without `.md`); a page lists the cards that link \
-to it or mention one of its names. Use Set ▸ New Lore Page… for a page from a template.\n";
+/// The starter `lore/README.md` a new set gets: the layout, and what the
+/// app picks up from a page (titles, `Also known as:`, `Agent: always`,
+/// creature types).
+pub const README: &str = include_str!("lore_readme.md");
 
 /// The New Lore Page… templates.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -126,8 +116,8 @@ impl Template {
     }
 }
 
-/// Writes `lore/README.md` if the set has no `lore/` folder yet; the
-/// files written.
+/// Writes `lore/README.md` and makes `lore/creature types/` if the set
+/// has no `lore/` folder yet; the files and folders made.
 pub fn init(root: &Path) -> std::io::Result<Vec<PathBuf>> {
     let dir = lore_dir(root);
     if dir.exists() {
@@ -135,7 +125,10 @@ pub fn init(root: &Path) -> std::io::Result<Vec<PathBuf>> {
     }
     let readme = dir.join("README.md");
     crate::project::atomic_write(&readme, README)?;
-    Ok(vec![dir, readme])
+    // The README links it.
+    let types = crate::folders::creature_types_dir(root);
+    std::fs::create_dir_all(&types)?;
+    Ok(vec![dir, readme, types])
 }
 
 /// One page of lore, as read from disk.
@@ -626,7 +619,9 @@ pub fn in_full<'a>(pages: &'a [Page], open: Option<&str>, linked: &[String]) -> 
 /// What the digest says once a page names a creature type.
 /// AI prompt: agent-request
 pub const TYPE_NOTE: &str = "Lore pages marked 'Creature type: X' describe that creature type: follow them (look, \
-    behaviour, art direction) when writing a card of that type and its art_prompt.";
+    behaviour, art direction) when writing a card of that type and its art_prompt. They are the set's creature types \
+    (the pages in lore/creature types/ and those with the line): a new creature card takes its type from them when \
+    one fits.";
 
 /// The lore for the agent's prompt: a line per page (id, title, first
 /// line, "(always read)" after a marked page's and "(Creature type: X)"
@@ -651,9 +646,10 @@ pub fn digest(pages: &[Page], dict: &Dictionary, open: Option<&str>, linked: &[S
     let mut left = 0;
     for (ix, page) in listed.iter().enumerate() {
         let always = if page.always_for_agent { " (always read)" } else { "" };
-        let typed = match page.creature_types.is_empty() {
-            true => String::new(),
-            false => format!(" (Creature type: {})", type_words(page, dict)),
+        let typed = match (page.creature_types.is_empty(), page.in_type_folder()) {
+            (false, _) => format!(" (Creature type: {})", type_words(page, dict)),
+            (true, true) => format!(" (Creature type: {}, from its name)", page.english_types(dict).join(", ")),
+            (true, false) => String::new(),
         };
         let line = format!("- {}: {}{always}{typed} — {}\n", page.id, page.title, cut(&page.summary(), SUMMARY_CHARS));
         if out.len() + line.len() > DIGEST_CHARS {

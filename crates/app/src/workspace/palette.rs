@@ -59,6 +59,8 @@ pub(super) enum PaletteKind {
     /// Flag for Review… asking for a note on these card files (the first
     /// comment of each one's thread).
     FlagNote(Vec<PathBuf>),
+    /// New Creature Type… asking for the type's name.
+    NewCreatureType,
 }
 
 pub(super) struct OpenPalette {
@@ -129,8 +131,12 @@ impl Workspace {
         self._subscriptions.push(cx.subscribe_in(&view, window, |this, _, event: &PaletteEvent, window, cx| {
             let Some(open) = this.palette.take() else { return };
             this.focus_handle.focus(window, cx);
-            if let (PaletteEvent::Text(note), PaletteKind::FlagNote(paths)) = (event, &open.kind) {
-                this.set_flags(paths, Some(note), window, cx);
+            match (event, &open.kind) {
+                (PaletteEvent::Text(note), PaletteKind::FlagNote(paths)) => {
+                    this.set_flags(paths, Some(note), window, cx)
+                }
+                (PaletteEvent::Text(name), PaletteKind::NewCreatureType) => this.create_creature_type(name, window, cx),
+                _ => {}
             }
             if let PaletteEvent::Confirm(ix) = event {
                 match open.kind {
@@ -150,7 +156,7 @@ impl Workspace {
                             tab.update(cx, |tab, cx| tab.pick_card(pick, &names[*ix], window, cx));
                         }
                     }
-                    PaletteKind::FlagNote(_) => {}
+                    PaletteKind::FlagNote(_) | PaletteKind::NewCreatureType => {}
                 }
             }
             cx.notify();

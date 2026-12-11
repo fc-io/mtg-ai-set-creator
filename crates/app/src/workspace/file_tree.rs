@@ -385,7 +385,9 @@ impl Workspace {
                         })
                     };
                     let menu = match kind {
-                        Plus::Lore => menu.item(item("New Lore Page…", |this, _, window, cx| this.new_lore_page(window, cx))),
+                        Plus::Lore => menu
+                            .item(item("New Lore Page…", |this, _, window, cx| this.new_lore_page(window, cx)))
+                            .item(item("New Creature Type…", |this, _, window, cx| this.new_creature_type(window, cx))),
                         Plus::Keyword => menu.item(item("New Keyword…", Workspace::new_keyword_in)),
                         Plus::Card => menu.item(item("New Card", Workspace::new_card_in)),
                     };
@@ -688,9 +690,11 @@ impl Workspace {
                     if is_dir {
                         let menu = match (in_cards, is_lore_dir, in_keywords) {
                             (true, _, _) => menu.item(item("New Card", Workspace::new_card_in)),
-                            (_, true, _) => {
-                                menu.item(item("New Lore Page…", |this, _, window, cx| this.new_lore_page(window, cx)))
-                            }
+                            (_, true, _) => menu
+                                .item(item("New Lore Page…", |this, _, window, cx| this.new_lore_page(window, cx)))
+                                .item(item("New Creature Type…", |this, _, window, cx| {
+                                    this.new_creature_type(window, cx)
+                                })),
                             (_, _, true) => menu.item(item("New Keyword…", Workspace::new_keyword_in)),
                             _ => menu,
                         };

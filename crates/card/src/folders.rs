@@ -16,6 +16,9 @@ pub const CARDS_DIR: &str = "card";
 pub const ART_DIR: &str = "card art";
 /// The set's lore pages (Markdown), [`crate::lore`].
 pub const LORE_DIR: &str = "lore";
+/// The creature-type pages' folder inside `lore/`: each page there is
+/// about a creature type ([`crate::lore::by_type`]).
+pub const CREATURE_TYPES_DIR: &str = "creature types";
 /// The set's art styles, one TOML file per style ([`crate::art_styles`]).
 pub const ART_STYLES_DIR: &str = "art styles";
 /// The set's keywords, one TOML file per keyword ([`crate::keywords::files`]).
@@ -158,6 +161,11 @@ fn is_content_dir_name(name: &OsStr) -> bool {
 /// `<root>/lore`.
 pub fn lore_dir(root: &Path) -> PathBuf {
     root.join(LORE_DIR)
+}
+
+/// `<root>/lore/creature types`.
+pub fn creature_types_dir(root: &Path) -> PathBuf {
+    lore_dir(root).join(CREATURE_TYPES_DIR)
 }
 
 /// `<root>/art styles`.

@@ -377,6 +377,7 @@ pub static COMMANDS: &[Command] = &[
     command("Set: Export Card Images", When::Always, || Box::new(ExportCardImages)).menu(PrintMenu, 60),
     // Lore (docs/lore.md)
     command("Set: New Lore Page…", When::Always, || Box::new(NewLorePage)).menu(Set, 12).separated(),
+    command("Set: New Creature Type…", When::Always, || Box::new(NewCreatureType)).menu(Set, 13),
     command("Set: Draft the Set's Lore from Its Cards (Agent)", When::Always, || Box::new(DraftLore))
         .menu(Set, 14)
         .label("Draft Lore from the Cards (Agent)"),

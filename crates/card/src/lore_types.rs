@@ -1,7 +1,9 @@
-//! Creature-type pages (`docs/lore.md`): a lore page whose head has the
-//! line `Creature type: Dragon` (several: `Creature types: Dragon,
-//! Drake`; Swedish `Varelsetyp:` or `Gubbtyp:`) describes that creature
-//! type. A card of the type refers to the page without linking it
+//! Creature-type pages (`docs/lore.md`): every page in `lore/creature
+//! types/` ([`crate::folders::CREATURE_TYPES_DIR`]), and any page whose
+//! head has the line `Creature type: Dragon` (several: `Creature types:
+//! Dragon, Drake`; Swedish `Varelsetyp:` or `Gubbtyp:`), describes a
+//! creature type: the line's, else (in the folder) the one its title or
+//! file name names ([`type_from_name`]). A card of the type refers to the page without linking it
 //! ([`super::Reference::ByType`]), the page's Preview lists the cards
 //! ([`cards_of_type`]), and the agent gets the page with a request about
 //! such a card ([`by_type`]).
@@ -12,8 +14,9 @@
 
 use std::path::{Path, PathBuf};
 
-use super::{Page, head, mentions};
+use super::{Page, head, humanize, mentions};
 use crate::Card;
+use crate::folders::{CREATURE_TYPES_DIR, creature_types_dir, lore_dir};
 use crate::lang::Dictionary;
 
 /// The line, as the app writes it.
@@ -67,15 +70,89 @@ pub fn english_type(word: &str, dict: &Dictionary) -> String {
         .unwrap_or_else(|| word.to_string())
 }
 
+/// The forms of a word of the set's language a page's name may use for
+/// it: as it is, and plural (`Drake`: `drakar`, `draker`, …), lower case.
+fn own_forms(own: &str) -> Vec<String> {
+    let own = own.to_lowercase();
+    let stem = own.strip_suffix(['e', 'a']).unwrap_or(&own).to_string();
+    let mut forms = vec![own.clone(), format!("{own}r"), format!("{own}n")];
+    forms.extend(["ar", "er", "or"].map(|end| format!("{stem}{end}")));
+    forms
+}
+
+/// An English plural's singular: `Dragons` → `Dragon`, `Wolves` → `Wolf`,
+/// `Faeries` → `Faerie`… close enough to find the word in a dictionary.
+fn english_singulars(word: &str) -> Vec<String> {
+    // The suffixes are ASCII, so cutting them keeps `word` whole.
+    let cut = |suffix: &str| {
+        let at = word.len().checked_sub(suffix.len())?;
+        (word.is_char_boundary(at) && word[at..].eq_ignore_ascii_case(suffix)).then(|| &word[..at])
+    };
+    let mut out = vec![word.to_string()];
+    out.extend(cut("ves").map(|stem| format!("{stem}f")));
+    out.extend(cut("ies").map(|stem| format!("{stem}y")));
+    out.extend(cut("es").map(str::to_string));
+    if cut("ss").is_none() {
+        out.extend(cut("s").map(str::to_string));
+    }
+    out
+}
+
+/// The English creature type a name (a creature-type page's title or file
+/// name: `Drakar`, `dragons`) is about: a word of the set's language, or
+/// its plural, gives its English key through `dict` (`Drakar` → `Dragon`
+/// in a Swedish set); an English plural its singular when the dictionary
+/// has it (`Dragons` → `Dragon`), else the name with a plain `s` taken
+/// off; capitalised.
+pub fn type_from_name(name: &str, dict: &Dictionary) -> String {
+    let name = name.trim();
+    let lower = name.to_lowercase();
+    let tables = [&dict.subtypes, &dict.types];
+    if let Some((key, _)) =
+        tables.iter().find_map(|table| table.iter().find(|(_, own)| own_forms(own).contains(&lower)))
+    {
+        return key.clone();
+    }
+    let singulars = english_singulars(name);
+    let known = singulars.iter().find_map(|word| {
+        tables.iter().find_map(|table| table.keys().find(|key| key.eq_ignore_ascii_case(word)).cloned())
+    });
+    let word = known.unwrap_or_else(|| match lower.ends_with('s') && !lower.ends_with("ss") {
+        true => name[..name.len() - 1].to_string(),
+        false => name.to_string(),
+    });
+    crate::lang::dictionary::capitalise(&word)
+}
+
 impl Page {
-    /// Whether its head names a creature type.
-    pub fn is_creature_type_page(&self) -> bool {
-        !self.creature_types.is_empty()
+    /// Whether it is in `lore/creature types/` (or a subfolder of it).
+    pub fn in_type_folder(&self) -> bool {
+        self.id.split('/').next().is_some_and(|first| first == CREATURE_TYPES_DIR) && self.id.contains('/')
     }
 
-    /// Its creature types as English type line words ([`english_type`]).
+    /// Whether it describes a creature type: its head names one, or it is
+    /// in `lore/creature types/`.
+    pub fn is_creature_type_page(&self) -> bool {
+        !self.creature_types.is_empty() || self.in_type_folder()
+    }
+
+    /// Its creature types as English type line words: its line's
+    /// ([`english_type`]), else in the folder the one its title names, or
+    /// its file name when the title has more than a word or two
+    /// ([`type_from_name`]); none for another page.
     pub fn english_types(&self, dict: &Dictionary) -> Vec<String> {
-        self.creature_types.iter().map(|word| english_type(word, dict)).collect()
+        if !self.creature_types.is_empty() {
+            return self.creature_types.iter().map(|word| english_type(word, dict)).collect();
+        }
+        if !self.in_type_folder() {
+            return Vec::new();
+        }
+        let stem = humanize(self.id.rsplit('/').next().unwrap_or(&self.id));
+        let name = match self.title.split_whitespace().count() {
+            1 | 2 => self.title.as_str(),
+            _ => stem.as_str(),
+        };
+        vec![type_from_name(name, dict)]
     }
 }
 
@@ -169,12 +246,18 @@ pub fn set_subtypes(cards: &[(PathBuf, Card)]) -> std::collections::BTreeMap<Str
     out
 }
 
-/// The folder names that hold creature-type pages.
-const TYPE_FOLDERS: [&str; 5] = ["creature_types", "creature-types", "creaturetypes", "varelsetyper", "gubbtyper"];
+/// Whether a folder in `lore/` called `name` is meant for creature-type
+/// pages: `creature types` and its other spellings (`creature_types`,
+/// `Creature-Types`, `creaturetypes`), or Swedish `varelsetyper` /
+/// `gubbtyper`.
+fn is_type_folder_name(name: &str) -> bool {
+    let name: String = name.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect();
+    ["creaturetypes", "varelsetyper", "gubbtyper"].contains(&name.as_str())
+}
 
 /// The pages that look like creature-type pages without the line yet,
-/// for Lore: Add Creature Types to Pages…: those in a `creature_types/`
-/// folder, or whose title or file name names one of `subtypes` (English,
+/// for Lore: Add Creature Types to Pages…: those in `creature types/`
+/// (or a folder of another spelling of it), or whose title or file name names one of `subtypes` (English,
 /// or in the set's language through `dict`, singular or plural), each
 /// with the subtypes it names.
 pub fn type_page_candidates<'a>(
@@ -184,23 +267,93 @@ pub fn type_page_candidates<'a>(
 ) -> Vec<(&'a Page, Vec<String>)> {
     let forms = |word: &str| -> Vec<String> {
         let mut forms = vec![word.to_string(), format!("{word}s"), format!("{word}es")];
-        if let Some(own) = dict.type_word(word) {
-            let stem = own.strip_suffix(['e', 'a']).unwrap_or(own);
-            let own_forms = [own.to_string(), format!("{own}r"), format!("{own}n")];
-            forms.extend(own_forms.into_iter().chain(["ar", "er", "or"].map(|end| format!("{stem}{end}"))));
-        }
+        forms.extend(dict.type_word(word).map(own_forms).unwrap_or_default());
         forms
     };
     pages
         .iter()
-        .filter(|page| !page.is_readme() && !page.is_creature_type_page())
+        .filter(|page| !page.is_readme() && page.creature_types.is_empty())
         .filter_map(|page| {
-            let in_folder =
-                page.id.split('/').rev().skip(1).any(|part| TYPE_FOLDERS.contains(&part.to_lowercase().as_str()));
-            let names = format!("{}\n{}", page.title, super::humanize(page.id.rsplit('/').next().unwrap_or(&page.id)));
+            let in_folder = page.id.split('/').rev().skip(1).any(is_type_folder_name);
+            let names = format!("{}\n{}", page.title, humanize(page.id.rsplit('/').next().unwrap_or(&page.id)));
             let named: Vec<String> =
                 subtypes.keys().filter(|word| forms(word).iter().any(|form| mentions(&names, form))).cloned().collect();
             (in_folder || !named.is_empty()).then_some((page, named))
         })
         .collect()
+}
+
+/// A set from before `lore/creature types/`: moves its folder of another
+/// spelling (`lore/creature_types/`, `lore/Creature-Types/`,
+/// [`is_type_folder_name`]) there, and repoints cards' `lore` links to
+/// its pages ([`crate::moves::fixups`]). The folder name it had, `None`
+/// when there was none, or `creature types/` exists already (then both
+/// stay).
+pub fn migrate_type_folder(root: &Path) -> anyhow::Result<Option<String>> {
+    let lore = lore_dir(root);
+    let names: Vec<String> = std::fs::read_dir(&lore)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| entry.path().is_dir())
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    // By the names read, not `is_dir`, which ignores case on macOS.
+    if names.iter().any(|name| name == CREATURE_TYPES_DIR) {
+        return Ok(None);
+    }
+    let Some(old) = names.iter().find(|name| is_type_folder_name(name)).cloned() else { return Ok(None) };
+    let (from, to) = (lore.join(&old), creature_types_dir(root));
+    let before = crate::card_ids::ids(root);
+    // Through another name first: `Creature Types` → `creature types` is
+    // the same folder on a disk that ignores case.
+    let between = lore.join(format!(".{CREATURE_TYPES_DIR}-moving"));
+    std::fs::rename(&from, &between)?;
+    std::fs::rename(&between, &to)?;
+    let read = |path: &Path| std::fs::read_to_string(path).ok();
+    let fixups = crate::moves::fixups(root, &[(from, to)], &before, &read);
+    for (path, text) in fixups.texts {
+        crate::project::atomic_write(&path, &text)?;
+    }
+    Ok(Some(old))
+}
+
+/// Whether [`migrate_type_folder`] has a folder to move.
+pub fn type_folder_needs_migration(root: &Path) -> bool {
+    let names: Vec<String> = std::fs::read_dir(lore_dir(root))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| entry.path().is_dir())
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    !names.iter().any(|name| name == CREATURE_TYPES_DIR) && names.iter().any(|name| is_type_folder_name(name))
+}
+
+/// Set ▸ New Creature Type…: the page for the creature type `name` (as
+/// typed, maybe in the set's language: `Troll`, `Drake`), its English
+/// subtype read through `dict` ([`type_from_name`]): where it goes,
+/// `lore/creature types/<name>.md` (numbered past a page already there),
+/// and its text, `# <Name>`, the `Creature type:` line and headed
+/// sections to fill in.
+pub fn new_type_page(root: &Path, name: &str, dict: &Dictionary) -> (PathBuf, String) {
+    let name = name.trim();
+    let title = crate::lang::dictionary::capitalise(name);
+    let english = type_from_name(name, dict);
+    let stem = crate::project::slug(name);
+    let dir = creature_types_dir(root);
+    let mut path = dir.join(format!("{stem}.md"));
+    let mut n = 2;
+    while path.exists() {
+        path = dir.join(format!("{stem}-{n}.md"));
+        n += 1;
+    }
+    let text = format!(
+        "# {title}\n{TYPE_LINE} {english}\n\nWhat a {title} is in this set, in a sentence or two.\n\n## Look\n\nBuild, \
+         skin or scales, clothing, colours: what the art of every {title} card shows.\n\n## Behaviour\n\nHow they \
+         live, what they want and how they fight: for rules text and flavor text.\n\n## Art direction\n\nFor art \
+         prompts: poses, settings, light and mood, and what to avoid.\n\n## Example cards\n\nThe set's {english} \
+         cards show on this page by themselves; note ideas for more here.\n"
+    );
+    (path, text)
 }

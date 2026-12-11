@@ -377,6 +377,7 @@ Set
   Edit Goals
   ---
   New Lore Page…
+  New Creature Type…
   Draft Lore from the Cards (Agent)
   Write an Art Style from the Lore (Agent)
   ---

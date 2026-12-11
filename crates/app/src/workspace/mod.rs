@@ -117,7 +117,7 @@ pub use keyword_rename::RenameKeyword;
 pub use keywords::{NewKeyword, OpenKeywords};
 pub use lore::{
     AddCreatureTypesToLore, AgentCheckLoreConsistency, AgentExpandLorePage, AgentLinkToLore, AgentLoreFlavorText,
-    AgentSuggestRelatedLore, DraftLore, NewLorePage, ToggleLoreAlwaysForAgent,
+    AgentSuggestRelatedLore, DraftLore, NewCreatureType, NewLorePage, ToggleLoreAlwaysForAgent,
 };
 pub use mse_io::{ExportMse, ImportMse};
 pub use new_set::{EjectTemplate, NewSet};
@@ -571,7 +571,8 @@ impl Workspace {
         let keywords = self.migrate_keywords(&root, cx);
         let goals = self.migrate_goals(&root, cx);
         let symbol = self.migrate_set_symbol(&root, cx);
-        let told: Vec<String> = [migrated, keywords, goals, symbol].into_iter().flatten().collect();
+        let types = self.migrate_creature_types(&root, cx);
+        let told: Vec<String> = [migrated, keywords, goals, symbol, types].into_iter().flatten().collect();
         let migrated = (!told.is_empty()).then(|| told.join(". "));
         self.archive_jobs.clear_queue();
         self.reload_archive_view(cx);
