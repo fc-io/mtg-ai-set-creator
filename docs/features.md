@@ -787,6 +787,13 @@ adds 10 more, and it follows every new commit
 - Cards link pages with `lore = ["characters/keiga"]`; a page's sidebar
   lists the cards that link it or name it, a card's sidebar its linked
   pages, and a lint notes flavor text quoting someone without a page.
+- Creature types: each page in `lore/creature types/` (or any page with a
+  line `Creature type: Dragon`) describes a creature type; its Preview
+  lists the set's cards of the type, their sidebars list the page *by
+  type*, and the agent follows it when it writes such a card and its art
+  prompt. **Set ▸ New Creature Type…** starts one from a template;
+  **Lore: Add Creature Types to Pages…** has the agent add the line
+  ([lore.md](lore.md#creature-types)).
 - A page with the line `Agent: always` (a badge on its Preview; toggle it
   from the palette or the page's sidebar) goes to the agent in full with
   every request, as the set's own rules: word choices, naming, style.

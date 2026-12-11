@@ -11,7 +11,8 @@ my-set/
 ├── card art/         # images named after the cards (see "Art versions")
 ├── print runs/       # physical cards on sheets (docs/print-runs.md)
 ├── boosters/         # boosters collated from the print runs
-├── lore/             # Markdown about the set's world (docs/lore.md)
+├── lore/             # Markdown about the set's world (docs/lore.md),
+│                     #   creature types/ a page per creature type
 ├── reviews/          # review threads, a file per comment ("Review threads")
     ├── serra_angel.png
     └── Serra Angel – 2.png # another version of its art
@@ -178,7 +179,7 @@ toughness = "4"
 | `meld_with`, `melds_into` | — | A meld card's partner and the card the two meld into ([Meld cards](#meld-cards)). |
 | `[[faces]]` | The other faces | A double-faced card's back, a split card's right half, an adventure ([Layouts and faces](#layouts-and-faces)). |
 | `parts` | — | A table: which version of each per-card template part override to show, `[parts]` `landsymbol = 2`. Left out, a part shows its lowest version. The overrides are images in `template/cards/` named `<part>-<Card Name>[-N].<ext>`, matched to the card by name as art is ([templates.md](templates.md#per-card-overrides)). |
-| `lore` | — | The lore pages the card is about, as ids (paths inside `lore/` without `.md`): `["characters/keiga"]` or `"world"` ([lore.md](lore.md)). |
+| `lore` | — | The lore pages the card is about, as ids (paths inside `lore/` without `.md`): `["characters/keiga"]` or `"world"` ([lore.md](lore.md)). The pages for its creature types (`lore/creature types/`) need no entry: they go by its type line ([lore.md](lore.md#creature-types)). |
 | `archetype` | — | The draft archetypes the card is for, as colour pairs: `["WU"]` or `"WU"` ([set-format.md](set-format.md)). |
 | `[lang.sv]` | Title, type line, text box | The card in another language: `name`, `type_line`, `rules_text`, `flavor_text`, each optional, drawn when the set's `language` is that one (`sv`); left out, the type line is translated by the dictionary and the rest is the English. A face's is `[faces.lang.sv]` under its `[[faces]]`. The English fields stay the card ([languages.md](languages.md)). |
 | `flag` | — | Flagged for later review: `flag = true` (`false` or left out: not flagged). What to look at is the first comment of the card's review thread ([Review threads](#review-threads)); a note in the field from an older version (`flag = "Too strong?"`) is moved there ([Flags](#flags)). The whole card's, never a face's. |

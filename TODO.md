@@ -6,6 +6,16 @@ note what's left of it.
 
 ## Now
 
+- Creature-type lore pages: built (`docs/lore.md`, "Creature types").
+  `lore/creature types/` (an older `creature_types/` moves there on
+  opening), the `Creature type: Dragon` line, cards of the type on the
+  page's Preview and the page *by type* in their sidebars, the agent
+  given the page with a request about such a card, Set ▸ New Creature
+  Type…, Lore: Add Creature Types to Pages…, and the default lore README
+  explaining the pages the app picks up. fc-io/swe moved and updated.
+  Fredrik to try. Left: a type in the set's language is matched by the
+  dictionary's plurals only roughly (`-ar`, `-er`, `-or`, `-r`, `-n`).
+
 - The agent's changes apply at once, no Accept / Reject: built
   (`docs/agent.md`, "Applied changes"). Each answer's list is written as
   it lands (Accept all's path, in batches, renames last), a row per card

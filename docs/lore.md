@@ -8,8 +8,12 @@ flavor text.
 
 ## The folder
 
-Every new set gets `lore/` with a `README.md` explaining it
-(`card::lore::README`; New Set…, `init`). A set made before has none until
+Every new set gets `lore/` with a `README.md` explaining it and an empty
+`creature types/` (`card::lore::README`, written from
+`crates/card/src/lore_readme.md`; New Set…, `init`): the layout, and what
+the app picks up from a page (the title, `Also known as:`, `Agent:
+always`, creature types, cards' links). A set keeps its own README; the
+app never rewrites it. A set made before has none until
 you add a page (New Lore Page… makes the folder). Nothing in it is
 required and any layout works, subfolders too. A layout that works well:
 
@@ -20,6 +24,7 @@ lore/
 ├── factions/*.md     # a page per faction, guild or tribe
 ├── characters/*.md   # a page per character
 ├── places/*.md       # a page per place
+├── creature types/   # a page per creature type (below)
 ├── timeline.md       # what happened when
 └── story.md          # the set's storyline, beat by beat
 ```
@@ -42,6 +47,66 @@ instead; **Lore: Always Read by the Agent (Toggle)** in the palette, or
 the title or removes it (`card::lore::set_always`), changing nothing
 else.
 
+## Creature types
+
+Each page in **`lore/creature types/`** (`card::folders::CREATURE_TYPES_DIR`,
+subfolders too) describes one creature type: how it looks, how it
+behaves, how to draw it. A line in the page's head names the type as
+cards write it on their type line, in English:
+
+```markdown
+# Drakar
+Creature type: Dragon
+```
+
+Several types: `Creature types: Dragon, Drake`; Swedish `Varelsetyp:` and
+`Gubbtyp:` work too, as does `**Creature type:** Dragon`, with the same
+head rules as `Agent: always` (`card::lore::creature_type_line`). A word in
+the set's language is read through its dictionary
+([languages.md](languages.md)): `Creature type: Drake` in a Swedish set
+is Dragon (Drake = Dragon there, before the English Drake, which the
+Swedish set calls Drakling). A page in the folder without the line goes
+by its title (its file name when the title is longer than two words),
+singular and through the dictionary: `Drakar` or `dragons.md` → Dragon
+(`card::lore::type_from_name`). A page elsewhere is a creature-type page
+only with the line.
+
+A card is **of the type** when any face's English type line has the word,
+as a whole word, any case (`card::lore::is_of_type`). Then:
+
+- the page's Preview shows a badge **Creature type: Dragon** under the
+  title (the line itself is left out, as `Agent: always` is) and, below
+  the text, **Cards of this type (n)**: the cards' names in the set's
+  language with their mana costs, a click opening one, following the
+  cards as they change (`card::lore::cards_of_type`);
+- the page's **Cards that reference this** lists them *by type*, and the
+  card's sidebar **Lore** lists the page *by type*, without a `lore`
+  field (`Reference::ByType`, `card::lore::by_type`);
+- the agent gets the page in full with a request about the card
+  ([below](#the-agent-and-lore)).
+
+**Set ▸ New Creature Type…** (the palette, or **+** on `lore/` in the
+file tree) asks for the type's name (“Troll”) and writes
+`lore/creature types/troll.md` (numbered past a page there): `# Troll`,
+`Creature type: Troll` (in a non-English set the English word through the
+dictionary, `Vätte` → Goblin, else the name as typed) and sections to fill
+in, **Look**, **Behaviour**, **Art direction** and **Example cards**
+(`card::lore::new_type_page`), then opens it in Edit.
+
+A set made before the folder had a name keeps its pages in
+`lore/creature_types/` (or `creature-types`, `Creature Types`,
+`varelsetyper`, `gubbtyper`): opening it moves that folder to
+`lore/creature types/`, cards' `lore` links following, in a history commit
+of its own, "Move the creature types to lore/creature types/"
+(`card::lore::migrate_type_folder`; not when `creature types/` exists
+too). **Lore: Add Creature Types to Pages…** in the palette asks the agent
+to add the `Creature type:` line to the pages in the folder without one,
+and to pages elsewhere whose title or file name names one of the set's
+creature subtypes (English or the set's word, singular or plural), up to
+20 a time, carried whole: it lists them with `@` and the set's creature
+subtypes with their counts (`agent::lore::creature_types_request`). The
+answer applies at once like any other, with **Undo this reply**.
+
 ## Lore tabs
 
 A `.md` file opens in a tab with **Edit**, **Preview** and **History**
@@ -61,7 +126,8 @@ A lore page's Preview has a sidebar (`⌘⇧K` toggles it, as on cards):
   `lore` field (*linked*), then every card whose name, rules text or
   flavor text, on any face, names the page by its title, its title before
   a comma ("Keiga" for "Keiga, the Tide Star"), its file name or one of
-  its other names, as whole words (*mentions*). Click one to open it.
+  its other names, as whole words (*mentions*); on a creature-type page
+  the cards of its type come between (*by type*). Click one to open it.
 - **Agent**: the page's quick actions (below), and **Always read by the
   agent** (*on* / *off*), which toggles the page's `Agent: always` line.
 
@@ -86,8 +152,9 @@ lore = ["characters/keiga", "places/kamigawa"]
 ```
 
 (also `lore = "world"`; `lore/` and `.md` may be written too). The card's
-sidebar has a **Lore** section listing the pages it links (click to open)
-and two agent actions: **Write flavor text from the lore** and **Link to
+sidebar has a **Lore** section listing the pages it links, then the
+creature-type pages for its type marked *by type* (click to open), and
+two agent actions: **Write flavor text from the lore** and **Link to
 lore**.
 
 Lint (info) `lore-speaker-missing`: the card's flavor text quotes someone
@@ -108,18 +175,36 @@ page isn't repeated as a linked one nor counted in their budget. The
 system prompt explains the line, so the agent can suggest it for a page
 of rules and keeps it when it rewrites such a page.
 
+The system prompt also explains `lore/creature types/` and the
+`Creature type:` line: a new creature takes its type from those pages when
+one fits and follows its page, and a new creature type gets a page there
+with the line. `update_lore` keeps a page's `Creature type:` lines: an
+answer that leaves them all out of a rewrite gets them back under the
+title (`card::lore::keep_type_lines`).
+
 Every message also carries a compact digest of the lore
 (`card::lore::digest`): a line per page, `id: title — first line` (with
-"(always read)" after a marked page's title; marked pages first, so the
-cap never drops them), at most 4,000 characters
-(then "… and N more pages"), and in full (`card::lore::in_full`):
+"(always read)" after a marked page's title and "(Creature type: Drake =
+Dragon)" after a creature-type page's, "(…, from its name)" for one in
+the folder without the line; marked pages first, then creature-type
+pages, so the cap never drops them), at most 4,000 characters
+(then "… and N more pages"). When there are creature-type pages, a note
+above the list says "Lore pages marked 'Creature type: X' describe that
+creature type: follow them (look, behaviour, art direction) when writing
+a card of that type and its art_prompt", and that a new creature takes
+its type from them (`card::lore::TYPE_NOTE`): the agent can't know a new
+card's type in advance, so it picks from the list. Then in full
+(`card::lore::in_full`):
 
 - the open lore page, as its editor has it, up to 100,000 characters
   (`OPEN_PAGE_CHARS`, as many as a file referenced with `@`,
   [agent.md](agent.md#referencing-files)): it is what "this page"
   means, and the quick actions below rewrite it whole;
-- the pages linked to the open card, up to 6,000 characters each and
-  12,000 in all (`PAGE_CHARS`, `FULL_CHARS`). They come with every
+- the pages linked to the open card and to the cards referenced with
+  `@`, then the creature-type pages for those cards' types, each once
+  and none marked `Agent: always` (which come above), up to 6,000
+  characters each and 12,000 in all (`PAGE_CHARS`, `FULL_CHARS`). Only
+  those few cards are matched, so a big set costs nothing more. They come with every
   message about the card without being asked for, so they stay short;
   reference a page with `@` to send it whole.
 
@@ -172,8 +257,11 @@ The file tree's search matches lore pages by their name and their text;
 ## Code
 
 `card::lore` (pages, ids, titles and names, checked paths, references,
-the lint, the digest, templates, the README), `card::markdown` (the
+the lint, the digest, templates, the README; creature types, their
+matching, the folder's migration and New Creature Type's page in
+`lore_types.rs`), `card::markdown` (the
 Preview's reader), `app::card_tab::lore` and `card_tab::markdown_view`
 (the tab), `app::agent::lore` (the prompt's lore, the actions, the
-quick-action prompts), `app::workspace::lore` (New Lore Page…, the
-actions, writing pages).
+quick-action prompts, Add Creature Types to Pages…'s request),
+`app::workspace::lore` (New Lore Page…, New Creature Type…, the
+migration on opening, the actions, writing pages).
