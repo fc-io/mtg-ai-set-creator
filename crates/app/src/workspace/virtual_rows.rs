@@ -1,4 +1,4 @@
-//! Drawing the file tree's virtual rows, Set overview, Cards and Issues
+//! Drawing the file tree's virtual rows, Set overview, Cards, Issues and News
 //! under `set.toml` ([`super::set_views`]): an icon of their own, Issues'
 //! count of errors (else warnings), no drag and drop, and a menu that only
 //! opens them.
@@ -34,7 +34,7 @@ impl Workspace {
         let colors = theme::colors(cx);
         let badge = match v {
             Virtual::Issues => self.issue_badge(cx),
-            Virtual::Overview | Virtual::Cards | Virtual::Creatures | Virtual::ManaCosts => None,
+            Virtual::Overview | Virtual::Cards | Virtual::Creatures | Virtual::ManaCosts | Virtual::News => None,
         };
         // Set overview looks as it did as `set.toml`'s row: no tooltip, a
         // muted icon.
@@ -56,6 +56,13 @@ impl Workspace {
             Virtual::Issues => Some(
                 format!("Every lint by kind, and the flagged cards ({})", crate::keys::label("secondary-shift-i"))
                     .into(),
+            ),
+            Virtual::News => Some(
+                format!(
+                    "The cards added, changed and archived, day by day ({})",
+                    crate::keys::label("alt-secondary-n")
+                )
+                .into(),
             ),
         };
         let workspace = cx.entity().downgrade();

@@ -199,6 +199,8 @@ fn loads_the_log_with_statuses_renames_and_fields() {
     assert_eq!(files[3].1, Who::Agent);
     assert_eq!(files[2].1, Who::You);
     assert!(load(&history, card_now() + DAY).unwrap().is_empty(), "nothing since tomorrow");
+    assert!(has_older(&history, card_now() + DAY));
+    assert!(!has_older(&history, card_now() - DAY), "nothing before yesterday");
 
     // The edit to a, read from the versions before and after it.
     let edit = &commits[2];

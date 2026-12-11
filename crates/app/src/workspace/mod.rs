@@ -42,6 +42,9 @@ mod menu_bar_tests;
 mod menu_state;
 mod mse_io;
 mod new_set;
+mod news;
+#[cfg(test)]
+mod news_tests;
 mod numbering;
 mod overview_cards;
 mod palette;
@@ -118,6 +121,7 @@ pub use lore::{
 };
 pub use mse_io::{ExportMse, ImportMse};
 pub use new_set::{EjectTemplate, NewSet};
+pub use news::OpenNews;
 pub use palette::{
     AddArtVersion, AgentArtPromptAndArt, AgentBalanceCheck, AgentFixLints, AgentMakeVariant, AgentSuggestArtPrompt,
     AgentWriteFlavorText, ArchiveCard, DuplicateCard, ExportCardImage, FillSkeletonGaps, GenerateCardArt, GoToFile,
@@ -209,6 +213,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("secondary-shift-i", OpenIssues, None),
         KeyBinding::new("alt-secondary-c", OpenCreatures, None),
         KeyBinding::new("alt-secondary-m", OpenManaCosts, None),
+        KeyBinding::new("alt-secondary-n", OpenNews, None),
         // Set history, as Safari's History.
         KeyBinding::new("secondary-y", OpenHistory, None),
         KeyBinding::new("secondary-=", ZoomIn, None),
@@ -260,6 +265,8 @@ pub enum TabItem {
     Compare(Entity<crate::compare_view::CompareView>),
     /// What the app deleted, to restore ([`archive`]).
     Archive(Entity<crate::archive_view::ArchiveView>),
+    /// The cards added, changed and archived, day by day ([`news`]).
+    News(Entity<crate::news_view::NewsView>),
     /// The whole set's history ([`timeline`]).
     Timeline(Entity<crate::history_timeline::HistoryTimeline>),
     /// The app's settings ([`settings`]).
@@ -290,6 +297,7 @@ impl TabItem {
             TabItem::Issues(view) => view.read(cx).path(),
             TabItem::Compare(view) => view.read(cx).path(),
             TabItem::Archive(view) => view.read(cx).path(),
+            TabItem::News(view) => view.read(cx).path(),
             TabItem::Timeline(view) => view.read(cx).path(),
             TabItem::Settings(view) => view.read(cx).path(),
             TabItem::Filters(view) => view.read(cx).path(),

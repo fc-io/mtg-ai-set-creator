@@ -338,6 +338,13 @@ pub fn load(history: &History, since: i64) -> anyhow::Result<Vec<NewsCommit>> {
     Ok(parse(&out, me.as_deref()))
 }
 
+/// Whether the history has commits before `since` (Unix seconds): for
+/// "Show older".
+pub fn has_older(history: &History, since: i64) -> bool {
+    let until = format!("--until=@{}", since.max(1));
+    history.log_output(&["log", "-n1", "--format=%H", &until]).is_ok_and(|out| !out.trim().is_empty())
+}
+
 /// [`load`]'s `git log` output: each commit starts with `\x1e`, its fields
 /// end in `\x1f`, then its files follow as `status\0path\0` (a rename's
 /// `R<score>\0from\0to\0`).

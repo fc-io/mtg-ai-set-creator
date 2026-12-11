@@ -56,6 +56,7 @@ mod menu_bar;
 mod menus;
 mod mse_cli;
 mod mse_dialog;
+mod news_view;
 mod palette;
 mod print_cli;
 mod print_page;

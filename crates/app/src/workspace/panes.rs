@@ -424,6 +424,7 @@ impl Workspace {
             TabItem::Issues(_) => self.new_issues_view(window, cx),
             TabItem::Compare(view) => self.new_compare_view(view.read(cx).kind(), window, cx),
             TabItem::Archive(_) => self.new_archive(window, cx),
+            TabItem::News(_) => self.new_news(window, cx),
             TabItem::Timeline(_) => {
                 let item = self.new_timeline(window, cx);
                 cx.defer_in(window, |this, _, cx| this.load_timeline(cx));

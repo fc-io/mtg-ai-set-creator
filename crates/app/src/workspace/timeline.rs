@@ -1,6 +1,7 @@
 //! The whole set's History tab ([`crate::history_timeline`]): opening it,
 //! loading its commits in the background (again after each commit), and
-//! opening a file at a version from it.
+//! opening a file at a version from it. News reloads with it
+//! ([`super::news`]).
 
 use gpui_kit::*;
 
@@ -48,6 +49,8 @@ impl Workspace {
 
     /// Lists the set's commits in the History tab, if it is open.
     pub(super) fn load_timeline(&mut self, cx: &mut Context<Self>) {
+        // News follows the history too.
+        self.load_news(cx);
         let Some(history) = self.history.clone() else { return };
         let views: Vec<_> = self
             .all_items()

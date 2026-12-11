@@ -1,7 +1,7 @@
 //! The set's views of its cards: the set page (Set overview,
 //! [`crate::set_overview`]), Cards ([`crate::cards_view`]), the
-//! Creature and Mana cost overviews ([`crate::compare_view`]) and
-//! Issues ([`crate::issues_view`]), all reading one [`SetCards`] the
+//! Creature and Mana cost overviews ([`crate::compare_view`]), Issues
+//! ([`crate::issues_view`]) and News ([`crate::news_view`]), all reading one [`SetCards`] the
 //! workspace keeps for the open set. They are "virtual" entries of the
 //! file tree, right under `set.toml`: no file on disk (their paths,
 //! `.set-overview`, `.mtg/cards`, …, are only names, as the other pages'
@@ -33,11 +33,13 @@ pub(super) enum Virtual {
     Creatures,
     ManaCosts,
     Issues,
+    /// The cards added, changed and archived, day by day.
+    News,
 }
 
 impl Virtual {
-    pub const ALL: [Virtual; 5] =
-        [Virtual::Overview, Virtual::Cards, Virtual::Creatures, Virtual::ManaCosts, Virtual::Issues];
+    pub const ALL: [Virtual; 6] =
+        [Virtual::Overview, Virtual::Cards, Virtual::Creatures, Virtual::ManaCosts, Virtual::Issues, Virtual::News];
 
     pub fn rel(self) -> &'static str {
         match self {
@@ -46,6 +48,7 @@ impl Virtual {
             Virtual::Creatures => Kind::Creatures.tab_file(),
             Virtual::ManaCosts => Kind::ManaCosts.tab_file(),
             Virtual::Issues => issues_view::TAB_FILE,
+            Virtual::News => crate::news_view::TAB_FILE,
         }
     }
 
@@ -56,6 +59,7 @@ impl Virtual {
             Virtual::Creatures => Kind::Creatures.title(),
             Virtual::ManaCosts => Kind::ManaCosts.title(),
             Virtual::Issues => "Issues",
+            Virtual::News => "News",
         }
     }
 
@@ -67,6 +71,7 @@ impl Virtual {
             Virtual::Creatures => "⚔",
             Virtual::ManaCosts => "◈",
             Virtual::Issues => "⚠",
+            Virtual::News => "✦",
         }
     }
 
@@ -148,6 +153,7 @@ impl Workspace {
             Virtual::Creatures => self.new_compare_view(Kind::Creatures, window, cx),
             Virtual::ManaCosts => self.new_compare_view(Kind::ManaCosts, window, cx),
             Virtual::Issues => self.new_issues_view(window, cx),
+            Virtual::News => self.new_news(window, cx),
         })
     }
 
@@ -322,6 +328,7 @@ mod tests {
                 ".mtg/creatures",
                 ".mtg/mana-costs",
                 ".mtg/issues",
+                ".mtg/news",
                 "z.md"
             ]
         );
@@ -331,7 +338,8 @@ mod tests {
         assert_eq!(Virtual::of(root, &root.join("set.toml")), None);
         // No set.toml listed: at the end.
         let rows = with_virtual_rows(root, vec![row("card", true)]);
-        assert_eq!(rows.len(), 6);
+        assert_eq!(Virtual::of(root, &root.join(".mtg/news")), Some(Virtual::News));
+        assert_eq!(rows.len(), 7);
         assert!(rows[1..].iter().all(|e| Virtual::of(root, &e.path).is_some() && !e.is_dir));
     }
 

@@ -192,6 +192,7 @@ impl Workspace {
                 | TabItem::Compare(_)
                 | TabItem::Archive(_)
                 | TabItem::Timeline(_)
+                | TabItem::News(_)
                 | TabItem::Settings(_)
                 | TabItem::Filters(_)
                 | TabItem::Resolve(_)
