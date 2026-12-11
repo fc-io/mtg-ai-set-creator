@@ -209,3 +209,39 @@ fn duplicates_a_style_beside_it_as_a_copy() {
     assert_eq!(style.prompt, find(root, "noir").unwrap().style.prompt);
     assert!(duplicate(root, "nothing").is_err());
 }
+
+#[test]
+fn a_blank_style_has_every_field_commented_and_empty() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let path = create_blank(root, "Ink \"wash\"").unwrap();
+    assert_eq!(path, art_styles_dir(root).join("ink-wash.toml"));
+    let text = std::fs::read_to_string(&path).unwrap();
+    let style = ArtStyle::from_toml(&text).unwrap();
+    assert_eq!(style, ArtStyle { name: "Ink \"wash\"".into(), ..Default::default() });
+    for field in FIELDS.iter().chain(&["references"]) {
+        let line = text.lines().position(|line| line.starts_with(&format!("{field} = "))).expect(field);
+        assert!(text.lines().nth(line - 1).unwrap().starts_with("# "), "{field} has a comment");
+    }
+    assert!(text.contains("\nprompt = \"\"\n") && text.contains("\nreferences = []\n"), "{text}");
+    // Another of the same name, or a built-in's: a free id.
+    assert_eq!(create_blank(root, "Ink wash").unwrap(), art_styles_dir(root).join("ink-wash-2.toml"));
+    assert_eq!(create_blank(root, "Noir").unwrap(), art_styles_dir(root).join("noir-2.toml"));
+    assert!(create_blank(root, "  ").is_err());
+}
+
+#[test]
+fn copies_are_named_copy_then_copy_2() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let folder = art_styles_dir(root);
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("x.toml"), "name = \"X\"\nprompt = \"X.\"\n").unwrap();
+    let name = |path: &Path| ArtStyle::from_toml(&std::fs::read_to_string(path).unwrap()).unwrap().name;
+    assert_eq!(name(&duplicate(root, "x").unwrap()), "X copy");
+    assert_eq!(name(&duplicate(root, "x").unwrap()), "X copy 2");
+    // A copy of a copy takes the next number too.
+    assert_eq!(name(&duplicate(root, "x-2").unwrap()), "X copy 3");
+    assert_eq!(copy_name(root, "x COPY"), "x COPY copy");
+    assert_eq!(copy_name(root, "Watercolour"), "Watercolour copy");
+}

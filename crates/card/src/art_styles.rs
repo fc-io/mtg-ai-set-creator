@@ -353,16 +353,74 @@ pub fn copy_path(root: &Path, path: &Path) -> PathBuf {
         .expect("some number is free")
 }
 
+/// The name of a copy of a style named `name`: "<name> copy", or
+/// "<name> copy 2", "… copy 3" when a style already has that name (any
+/// case). A " copy" or " copy N" `name` ends with is dropped first, so a
+/// copy of "Ink copy" is "Ink copy 2", not "Ink copy copy".
+pub fn copy_name(root: &Path, name: &str) -> String {
+    let name = name.trim();
+    let base = name
+        .strip_suffix(" copy")
+        .or_else(|| {
+            let (base, n) = name.rsplit_once(" copy ")?;
+            (!n.is_empty() && n.chars().all(|ch| ch.is_ascii_digit())).then_some(base)
+        })
+        .filter(|base| !base.trim().is_empty())
+        .unwrap_or(name);
+    let names: Vec<String> = list(root).iter().map(|entry| entry.label().to_lowercase()).collect();
+    std::iter::once(format!("{base} copy"))
+        .chain((2..).map(|n| format!("{base} copy {n}")))
+        .find(|copy| !names.contains(&copy.to_lowercase()))
+        .expect("some number is free")
+}
+
 /// Copies style `id` (the set's file, comments and all, else the built-in)
-/// as "<Name> copy" beside it ([`copy_path`]). Returns the new file.
+/// as "<Name> copy" ([`copy_name`]) beside it ([`copy_path`]). Returns the
+/// new file.
 pub fn duplicate(root: &Path, id: &str) -> anyhow::Result<PathBuf> {
     let entry = find(root, id).ok_or_else(|| anyhow::anyhow!("no art style {id}"))?;
     let (path, text, _) = editable(root, &entry.id).ok_or_else(|| anyhow::anyhow!("couldn't read {id}"))?;
-    let name = format!("{} copy", entry.label());
+    let name = copy_name(root, entry.label());
     let text = with_fields(&text, &[("name", &name)])?;
     let copy = copy_path(root, &path);
     crate::project::atomic_write(&copy, &text)?;
     Ok(copy)
+}
+
+/// A new style file's text: every field, each under a comment saying what
+/// it is for (`docs/art-styles.md`), `name` filled in and the rest empty.
+pub fn blank_text(name: &str) -> String {
+    let name = toml::Value::String(name.trim().to_string());
+    BLANK.replacen("name = \"\"", &format!("name = {name}"), 1)
+}
+
+const BLANK: &str = r#"# An art style (docs/art-styles.md). Fill in prompt; the rest is optional.
+
+# Shown in menus and on the card sidebar's style menus.
+name = ""
+# One line about the look, for menus and the agent.
+description = ""
+# The style itself: medium, technique, lighting, era (required).
+prompt = ""
+# What the picture must not have; ends the prompt as "Avoid: …".
+avoid = ""
+# The colours, added after the prompt as "Palette: …".
+palette = ""
+# The feeling, added as "Mood: …".
+mood = ""
+# How pictures are framed, added as "Composition: …".
+composition = ""
+# Images that show the look, relative to art styles/ ("references/x.jpg").
+references = []
+"#;
+
+/// Writes a blank style named `name` ([`blank_text`]) as
+/// `art styles/<id>.toml`, the id [`free_id`]. Returns the new file.
+pub fn create_blank(root: &Path, name: &str) -> anyhow::Result<PathBuf> {
+    anyhow::ensure!(!name.trim().is_empty(), "a new style needs a name");
+    let path = art_styles_dir(root).join(format!("{}.toml", free_id(root, name)));
+    crate::project::atomic_write(&path, &blank_text(name))?;
+    Ok(path)
 }
 
 /// Writes the built-in back over the set's file of style `id`.
