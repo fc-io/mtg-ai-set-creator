@@ -30,6 +30,7 @@ use crate::theme;
 enum Plus {
     Card,
     Lore,
+    CreatureType,
     Keyword,
 }
 
@@ -345,6 +346,7 @@ impl Workspace {
         let cards_dir = card::folders::cards_dir(&root);
         let lore_dir = card::folders::lore_dir(&root);
         let keywords_dir = card::folders::keywords_dir(&root);
+        let creature_types_dir = card::folders::creature_types_dir(&root);
         let active_path = self.active_tree_path(cx);
         let query = self.filter_query(cx);
         let filtering = query.is_some();
@@ -370,7 +372,8 @@ impl Workspace {
         };
         // The folder a dragged row would drop into, and its rows.
         let drop_target = self.drop_target.clone().filter(|_| cx.has_active_drag());
-        // "+" on the card folder, `lore/` and `keywords/`: what to make there.
+        // "+" on the card folder, `lore/`, `lore/creature types/` and
+        // `keywords/`: what to make there.
         let plus_menu = |id: (&'static str, usize), kind: Plus, folder: PathBuf| {
             let workspace = workspace.clone();
             div()
@@ -388,6 +391,9 @@ impl Workspace {
                         Plus::Lore => menu
                             .item(item("New Lore Page…", |this, _, window, cx| this.new_lore_page(window, cx)))
                             .item(item("New Creature Type…", |this, _, window, cx| this.new_creature_type(window, cx))),
+                        Plus::CreatureType => {
+                            menu.item(item("New Creature Type…", |this, _, window, cx| this.new_creature_type(window, cx)))
+                        }
                         Plus::Keyword => menu.item(item("New Keyword…", Workspace::new_keyword_in)),
                         Plus::Card => menu.item(item("New Card", Workspace::new_card_in)),
                     };
@@ -581,6 +587,9 @@ impl Workspace {
                     })
                     .when(is_cards_dir, |el| el.child(plus_menu(("tree-new-card", ix), Plus::Card, path.clone())))
                     .when(is_lore_dir, |el| el.child(plus_menu(("tree-new-lore", ix), Plus::Lore, path.clone())))
+                    .when(path == creature_types_dir, |el| {
+                        el.child(plus_menu(("tree-new-creature-type", ix), Plus::CreatureType, path.clone()))
+                    })
                     .when(path == keywords_dir, |el| {
                         el.child(plus_menu(("tree-new-keyword", ix), Plus::Keyword, path.clone()))
                     })

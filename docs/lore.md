@@ -85,8 +85,8 @@ as a whole word, any case (`card::lore::is_of_type`). Then:
 - the agent gets the page in full with a request about the card
   ([below](#the-agent-and-lore)).
 
-**Set ▸ New Creature Type…** (the palette, or **+** on `lore/` in the
-file tree) asks for the type's name (“Troll”) and writes
+**Set ▸ New Creature Type…** (the palette, or **+** on `lore/` or on
+`lore/creature types/` in the file tree) asks for the type's name (“Troll”) and writes
 `lore/creature types/troll.md` (numbered past a page there): `# Troll`,
 `Creature type: Troll` (in a non-English set the English word through the
 dictionary, `Vätte` → Goblin, else the name as typed) and sections to fill
