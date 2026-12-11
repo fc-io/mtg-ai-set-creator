@@ -44,6 +44,12 @@ fn read(path: &Path) -> String {
     std::fs::read_to_string(path).unwrap_or_default()
 }
 
+/// The file less its `collector_number` line: the set numbers its cards
+/// in the background once it's still, which may land at any point here.
+fn unnumbered(path: &Path) -> String {
+    read(path).lines().filter(|line| !line.starts_with("collector_number")).map(|line| format!("{line}\n")).collect()
+}
+
 const BOLT: &str = "name = \"Bolt\"\ntype_line = \"Creature\"\n";
 
 #[gpui_kit::test]
@@ -51,7 +57,7 @@ fn an_answers_card_update_lands_on_disk_at_once_and_undo_restores_it(cx: &mut Te
     let replies = Arc::new(Replies::default());
     let (_workspace, agent, cx, dir) = crate::workspace::tests::workspace_and_agent(&["Bolt"], replies.clone(), cx);
     let path = dir.path().join("card/Bolt.toml");
-    assert_eq!(read(&path), BOLT);
+    assert_eq!(unnumbered(&path), BOLT);
     let text = format!("{BOLT}flavor_text = \"Quick.\"\n");
     replies
         .0
@@ -70,7 +76,7 @@ fn an_answers_card_update_lands_on_disk_at_once_and_undo_restores_it(cx: &mut Te
 
     agent.update_in(cx, |panel, window, cx| panel.undo(ix, window, cx));
     cx.run_until_parked();
-    assert_eq!(read(&path), BOLT, "the answer's Undo");
+    assert_eq!(unnumbered(&path), BOLT, "the answer's Undo");
     agent.read_with(cx, |panel, _| assert!(panel.chat.messages[ix].undone));
 }
 
