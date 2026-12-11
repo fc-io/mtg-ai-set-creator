@@ -91,9 +91,8 @@ impl Workspace {
             })
             .on_click(cx.listener({
                 let path = path.clone();
-                move |this, _, window, cx| {
-                    this.tree_selected = Some(path.clone());
-                    this.open_path(path.clone(), window, cx);
+                move |this, event: &ClickEvent, window, cx| {
+                    this.click_row(path.clone(), false, event.click_count(), window, cx)
                 }
             }))
             .child(

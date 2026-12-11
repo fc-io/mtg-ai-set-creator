@@ -336,7 +336,7 @@ impl Workspace {
 
     /// Whether a tab has nothing pending: no write waiting or failed, no
     /// parse error and its file there.
-    fn is_clean(item: &TabItem, cx: &App) -> bool {
+    pub(super) fn is_clean(item: &TabItem, cx: &App) -> bool {
         match item {
             TabItem::Card(tab) => {
                 let tab = tab.read(cx);

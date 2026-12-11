@@ -184,73 +184,6 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Shows an input in place of `path`'s row to rename the file.
-    pub(super) fn start_rename(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        let stem = if files::is_card_file(&path) {
-            file_name(&path).trim_end_matches(".toml").to_string()
-        } else if path.is_dir() {
-            file_name(&path).to_string()
-        } else {
-            path.file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default()
-        };
-        let input = cx.new(|cx| InputState::new(window, cx).default_value(stem));
-        let subscription = cx.subscribe_in(&input, window, |this, _, event: &InputEvent, window, cx| match event {
-            InputEvent::PressEnter { .. } => this.finish_rename(true, window, cx),
-            InputEvent::Blur => this.finish_rename(false, window, cx),
-            _ => {}
-        });
-        input.update(cx, |input, cx| input.focus(window, cx));
-        self.renaming = Some((path, input, subscription));
-        cx.notify();
-    }
-
-    /// Renames the file to the input's text (as a file name: lowercase,
-    /// underscores) if `commit`, and closes the input.
-    fn finish_rename(&mut self, commit: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let Some((path, input, _)) = self.renaming.take() else { return };
-        let new_name = input.read(cx).value().to_string();
-        if commit && path.is_dir() {
-            self.rename_folder(&path, &new_name, window, cx);
-        } else if commit && card::keywords::files::is_keyword_file(&path) {
-            self.rename_keyword_file(&path, &new_name, window, cx);
-        } else if commit && card::art_styles::is_style_file(&path) {
-            self.rename_art_style_file(&path, &new_name, window, cx);
-        } else if commit && !new_name.trim().is_empty() && !files::is_card_file(&path) {
-            self.rename_project_file(&path, &new_name, window, cx);
-        } else if commit && !new_name.trim().is_empty() {
-            for tab in self.card_tabs_for(&path, cx) {
-                tab.update(cx, |tab, cx| tab.write_now(cx));
-            }
-            let root = self.root(cx);
-            let before = card::card_ids::ids(&root);
-            match files::rename_card_file(&path, &new_name) {
-                Ok(to) => {
-                    for tab in self.all_items() {
-                        if let TabItem::Card(tab) = tab
-                            && tab.read(cx).path() == path
-                        {
-                            tab.update(cx, |tab, _| tab.set_path(to.clone()));
-                        }
-                    }
-                    self.notice = Some(format!("Renamed to {}", file_name(&to)).into());
-                    // The print runs follow the ids that changed (the card's,
-                    // and any whose file name it now shares or freed).
-                    let renames =
-                        card::card_ids::changes(&before, &card::card_ids::ids(&root), &[(path.clone(), to.clone())]);
-                    // Review threads follow too (`card::reviews`).
-                    card::reviews::follow_ids(&root, &renames);
-                    for (from, to) in renames {
-                        self.runs_renamed(&from, &to, window, cx);
-                    }
-                }
-                Err(err) => self.notice = Some(format!("Couldn't rename: {err}").into()),
-            }
-        }
-        self.refresh_entries_from(cx);
-        self.focus_handle.focus(window, cx);
-        cx.notify();
-    }
-
     /// Moves the card to the archive with its art versions and part
     /// overrides (`card::card_bundle`), as one entry; asks first, listing
     /// what goes, when there is more than the card. What goes with it is
@@ -483,23 +416,12 @@ impl Workspace {
                 let is_drop_target = drop_target.as_deref() == Some(path.as_path());
                 let in_drop_target = drop_target.as_deref().is_some_and(|target| path.parent() == Some(target));
                 let deletable = !is_dir && !is_card && file_delete::can_delete(&root, &path);
-                let renamable = deletable
-                    && (file_delete::is_art_or_part(&root, &path)
-                        || card::lore::is_page(&root, &path)
-                        || card::keywords::files::is_keyword_file(&path)
-                        || card::art_styles::is_style_file(&path));
+                let renamable = deletable && tree_rename::can_rename(&root, &path, false);
                 let is_style = deletable && card::art_styles::is_style_file(&path);
-                let renaming = self
-                    .renaming
-                    .as_ref()
-                    .filter(|(renamed, _, _)| *renamed == path)
-                    .map(|(_, input, _)| input.clone());
-                let label = match renaming {
-                    Some(input) => div()
-                        .flex_1()
-                        .min_w_0()
-                        .child(Input::new(&input).small())
-                        .into_any_element(),
+                let rename_field = self.rename_field(&path, cx);
+                let renaming = rename_field.is_some();
+                let label = match rename_field {
+                    Some(field) => field,
                     None => {
                         let name = file_name(&entry.path);
                         let ranges = query.as_ref().map(|q| tree_filter::highlights(&name, q)).unwrap_or_default();
@@ -519,6 +441,10 @@ impl Workspace {
                 };
                 let row = div()
                     .id(("tree-row", ix))
+                    .debug_selector({
+                        let name = file_name(&path).to_string();
+                        move || format!("tree-row {name}")
+                    })
                     .group("tree-row")
                     .relative()
                     .flex()
@@ -526,6 +452,8 @@ impl Workspace {
                     .items_center()
                     .gap_1p5()
                     .h(px(24.))
+                    // A name that can't be used says why under the field.
+                    .when(renaming, |el| el.h_auto().min_h(px(24.)))
                     .pl(px(10. + entry.depth as f32 * 14.))
                     .pr_1()
                     .text_size(theme::TEXT_UI_SIZE)
@@ -583,13 +511,8 @@ impl Workspace {
                     })
                     .on_click(cx.listener({
                         let path = path.clone();
-                        move |this, _, window, cx| {
-                            this.tree_selected = Some(path.clone());
-                            if is_dir {
-                                this.toggle_expanded(path.clone(), cx);
-                            } else {
-                                this.open_path(path.clone(), window, cx);
-                            }
+                        move |this, event: &ClickEvent, window, cx| {
+                            this.click_row(path.clone(), is_dir, event.click_count(), window, cx)
                         }
                     }))
                     .child(
@@ -623,7 +546,7 @@ impl Workspace {
                         )
                     })
                     .when_some(plus.filter(|_| is_dir), |el, kind| el.child(plus_menu(ix, kind, path.clone())))
-                    .when(is_card, |el| {
+                    .when(is_card && !renaming, |el| {
                         let (dup, ren, del) = (path.clone(), path.clone(), path.clone());
                         // Over the end of the name, shown on hover.
                         el.child(
@@ -662,7 +585,7 @@ impl Workspace {
                                 )),
                         )
                     })
-                    .when(deletable, |el| {
+                    .when(deletable && !renaming, |el| {
                         let (dup, ren, del) = (path.clone(), path.clone(), path.clone());
                         el.child(
                             div()

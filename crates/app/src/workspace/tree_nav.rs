@@ -1,11 +1,17 @@
 //! The file tree from the keyboard, as Zed's project panel: a selected row
 //! (an outline, apart from the active tab's highlight) that `↑`/`↓` move
 //! through the rows shown, into open folders; `→` opens a folder or moves
-//! into it, `←` closes it or moves to its folder; `Enter` opens the file
-//! (or opens/closes a folder), `Space` opens it but keeps the keys in the
-//! tree, `⌘⌫` moves it to the archive as the row's menu does, and `Esc`
-//! goes back to the tab. The tree takes the keys once clicked or after
-//! `⌃0` (View: Focus Project Panel). [`step`] is the state machine.
+//! into it, `←` closes it or moves to its folder; `Enter` and `F2` rename
+//! the row in place ([`super::tree_rename`]), `Space` opens the file, `⌘⌫`
+//! moves it to the archive as the row's menu does, and `Esc` goes back to
+//! the tab. The tree takes the keys once clicked (a click opens the file
+//! and leaves the keys in the tree, a double click gives them to the file)
+//! or after `⌃0` (View: Focus Project Panel). [`step`] is the state machine.
+//!
+//! A file the arrows select opens as a click does, the keys staying in the
+//! tree, in a preview tab as Zed's: the next file they open takes its
+//! place, until the keys leave the tree, `Space` or a click opens it, or it
+//! has unsaved edits or a pin ([`Workspace::preview_row`]).
 //!
 //! The tree also follows the active tab, as VS Code's Auto Reveal:
 //! [`Workspace::reveal_active_tab`].
@@ -26,15 +32,34 @@ actions!(
         ExpandRow,
         CollapseRow,
         OpenRow,
-        PreviewRow,
+        RenameRow,
         ArchiveRow,
         FocusEditor
     ]
 );
 actions!(workspace, [FocusProjectPanel]);
 
-/// The key context of the tree's rows.
+/// The key context of the tree's rows; with `editing` while a row is
+/// being renamed, when its field takes the keys (Space types a space).
 pub(super) const CONTEXT: &str = "ProjectPanel";
+const KEYS: &str = "ProjectPanel && !editing";
+
+/// The tree's keys, as Zed's project panel on macOS (`docs/shortcuts.md`).
+pub(super) fn bind_keys(cx: &mut App) {
+    cx.bind_keys([
+        KeyBinding::new("down", SelectNextRow, Some(KEYS)),
+        KeyBinding::new("up", SelectPreviousRow, Some(KEYS)),
+        KeyBinding::new("home", SelectFirstRow, Some(KEYS)),
+        KeyBinding::new("end", SelectLastRow, Some(KEYS)),
+        KeyBinding::new("right", ExpandRow, Some(KEYS)),
+        KeyBinding::new("left", CollapseRow, Some(KEYS)),
+        KeyBinding::new("enter", RenameRow, Some(KEYS)),
+        KeyBinding::new("f2", RenameRow, Some(KEYS)),
+        KeyBinding::new("space", OpenRow, Some(KEYS)),
+        KeyBinding::new("secondary-backspace", ArchiveRow, Some(KEYS)),
+        KeyBinding::new("escape", FocusEditor, Some(KEYS)),
+    ]);
+}
 
 /// One row of the tree as moving through it sees it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -181,13 +206,85 @@ impl Workspace {
         cx.notify();
     }
 
-    fn move_in_tree(&mut self, mv: Move, cx: &mut Context<Self>) {
+    fn move_in_tree(&mut self, mv: Move, window: &mut Window, cx: &mut Context<Self>) {
         let (rows, can_toggle) = self.nav_rows(cx);
         match step(&rows, self.tree_selected.as_deref(), mv, can_toggle) {
-            Step::Select(path) => self.select_tree_row(path, cx),
+            Step::Select(path) => {
+                self.select_tree_row(path.clone(), cx);
+                if rows.iter().any(|row| row.path == path && !row.is_dir) {
+                    self.preview_row(path, window, cx);
+                }
+            }
             Step::Expand(path) | Step::Collapse(path) => self.toggle_expanded(path, cx),
             Step::Stay => {}
         }
+    }
+
+    pub(super) fn toggle_expanded(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        if !self.expanded.remove(&path) {
+            self.expanded.insert(path);
+        }
+        self.save_session(cx);
+        self.refresh_entries_from(cx);
+        cx.notify();
+    }
+
+    /// Opens the file the arrows selected, as a click does, keeping the
+    /// keys in the tree. A tab it opens is the preview: the next file the
+    /// arrows open takes its place (if it's still in the active pane,
+    /// unpinned and saved), and a file already open just shows.
+    fn preview_row(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        let had_tab = self.all_items().any(|tab| tab.path(cx) == path);
+        let previous = self.tree_preview.take();
+        self.open_path(path.clone(), window, cx);
+        let opened = self.all_items().any(|tab| tab.path(cx) == path);
+        if had_tab || !opened {
+            self.tree_preview = previous;
+        } else {
+            if let Some(previous) = previous.filter(|previous| *previous != path) {
+                let pane = self.pane();
+                let old = pane.position(|tab| tab.path(cx) == previous);
+                if let Some(ix) = old.filter(|&ix| !pane.tabs[ix].pinned && Self::is_clean(&pane.tabs[ix].item, cx)) {
+                    let active = pane.active;
+                    self.close_tabs_in(self.active_pane, vec![ix], active, window, cx);
+                }
+            }
+            self.tree_preview = Some(path);
+        }
+        self.tree_focus.focus(window, cx);
+    }
+
+    /// A click on a row: selects it and opens the file (a folder opens or
+    /// closes), as Zed's: the keys stay in the tree, to go on with the
+    /// arrows, but a double click gives them to the file. The preview tab
+    /// it opens is kept.
+    pub(super) fn click_row(
+        &mut self,
+        path: PathBuf,
+        is_dir: bool,
+        clicks: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.tree_selected = Some(path.clone());
+        if is_dir {
+            self.toggle_expanded(path, cx);
+            return;
+        }
+        if self.tree_preview.as_ref() == Some(&path) {
+            self.tree_preview = None;
+        }
+        self.open_path(path, window, cx);
+        if clicks < 2 {
+            self.tree_focus.focus(window, cx);
+        }
+    }
+
+    /// The keys left the tree: its preview tab is kept.
+    pub(super) fn watch_tree_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let focus = self.tree_focus.clone();
+        let subscription = cx.on_focus_out(&focus, window, |this, _, _, _| this.tree_preview = None);
+        self._subscriptions.push(subscription);
     }
 
     /// The selected row, if it is shown.
@@ -196,11 +293,12 @@ impl Workspace {
         self.nav_rows(cx).0.into_iter().find(|row| row.path == *selected)
     }
 
-    /// `Enter` (`keep_focus` false) and `Space`: opens the selected file,
-    /// or opens or closes the selected folder.
+    /// `Space` (`keep_focus`), and `Enter` on a row that can't be renamed:
+    /// opens the selected file (the tab kept, not a preview), or opens or
+    /// closes the selected folder.
     pub(super) fn open_selected_row(&mut self, keep_focus: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(row) = self.selected_row(cx) else {
-            self.move_in_tree(Move::First, cx);
+            self.move_in_tree(Move::First, window, cx);
             return;
         };
         if row.is_dir {
@@ -208,6 +306,9 @@ impl Workspace {
                 self.toggle_expanded(row.path, cx);
             }
             return;
+        }
+        if self.tree_preview.as_ref() == Some(&row.path) {
+            self.tree_preview = None;
         }
         self.open_path(row.path, window, cx);
         if keep_focus {
@@ -252,7 +353,7 @@ impl Workspace {
             let (rows, _) = self.nav_rows(cx);
             match active.filter(|path| rows.iter().any(|row| row.path == *path)) {
                 Some(path) => self.select_tree_row(path, cx),
-                None => self.move_in_tree(Move::First, cx),
+                None => self.move_in_tree(Move::First, window, cx),
             }
         }
         cx.notify();
@@ -260,17 +361,20 @@ impl Workspace {
 
     /// The tree's key handlers, on its rows' element.
     pub(super) fn tree_key_handlers(&self, el: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
-        el.key_context(CONTEXT)
+        let context = if self.renaming.is_some() { "ProjectPanel editing" } else { CONTEXT };
+        el.key_context(context)
             .track_focus(&self.tree_focus)
             .on_mouse_down(MouseButton::Left, cx.listener(|this, _, window, cx| this.tree_focus.focus(window, cx)))
-            .on_action(cx.listener(|this, _: &SelectNextRow, _, cx| this.move_in_tree(Move::Next, cx)))
-            .on_action(cx.listener(|this, _: &SelectPreviousRow, _, cx| this.move_in_tree(Move::Previous, cx)))
-            .on_action(cx.listener(|this, _: &SelectFirstRow, _, cx| this.move_in_tree(Move::First, cx)))
-            .on_action(cx.listener(|this, _: &SelectLastRow, _, cx| this.move_in_tree(Move::Last, cx)))
-            .on_action(cx.listener(|this, _: &ExpandRow, _, cx| this.move_in_tree(Move::Right, cx)))
-            .on_action(cx.listener(|this, _: &CollapseRow, _, cx| this.move_in_tree(Move::Left, cx)))
-            .on_action(cx.listener(|this, _: &OpenRow, window, cx| this.open_selected_row(false, window, cx)))
-            .on_action(cx.listener(|this, _: &PreviewRow, window, cx| this.open_selected_row(true, window, cx)))
+            .on_action(cx.listener(|this, _: &SelectNextRow, window, cx| this.move_in_tree(Move::Next, window, cx)))
+            .on_action(
+                cx.listener(|this, _: &SelectPreviousRow, window, cx| this.move_in_tree(Move::Previous, window, cx)),
+            )
+            .on_action(cx.listener(|this, _: &SelectFirstRow, window, cx| this.move_in_tree(Move::First, window, cx)))
+            .on_action(cx.listener(|this, _: &SelectLastRow, window, cx| this.move_in_tree(Move::Last, window, cx)))
+            .on_action(cx.listener(|this, _: &ExpandRow, window, cx| this.move_in_tree(Move::Right, window, cx)))
+            .on_action(cx.listener(|this, _: &CollapseRow, window, cx| this.move_in_tree(Move::Left, window, cx)))
+            .on_action(cx.listener(|this, _: &OpenRow, window, cx| this.open_selected_row(true, window, cx)))
+            .on_action(cx.listener(|this, _: &RenameRow, window, cx| this.rename_selected_row(window, cx)))
             .on_action(cx.listener(|this, _: &ArchiveRow, window, cx| this.archive_selected_row(window, cx)))
             .on_action(cx.listener(|this, _: &FocusEditor, window, cx| this.focus_active_tab(window, cx)))
     }

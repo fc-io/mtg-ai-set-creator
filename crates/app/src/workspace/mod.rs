@@ -83,6 +83,9 @@ mod tree_filter;
 mod tree_moves;
 mod tree_nav;
 #[cfg(test)]
+mod tree_nav_tests;
+mod tree_rename;
+#[cfg(test)]
 mod typing_tests;
 mod virtual_rows;
 mod watch;
@@ -180,6 +183,8 @@ actions!(
 /// key, whose shortcuts the system takes).
 pub fn bind_keys(cx: &mut App) {
     bind_pane_keys(cx);
+    // The file tree, as Zed's project panel (⌃0 on macOS, below).
+    tree_nav::bind_keys(cx);
     crate::selectable::bind_keys(cx);
     // Ctrl shortcuts as Zed's on macOS; elsewhere Ctrl is `secondary`,
     // where ⌃R and ⌃0 would clash with Ctrl+R and Ctrl+0.
@@ -237,17 +242,6 @@ pub fn bind_keys(cx: &mut App) {
         // file or card (⌘P is Print…).
         KeyBinding::new("secondary-shift-p", ToggleCommandPalette, None),
         KeyBinding::new("secondary-t", GoToFile, None),
-        // The file tree (tree_nav.rs), as Zed's project panel (⌃0 on macOS, below).
-        KeyBinding::new("down", tree_nav::SelectNextRow, Some(tree_nav::CONTEXT)),
-        KeyBinding::new("up", tree_nav::SelectPreviousRow, Some(tree_nav::CONTEXT)),
-        KeyBinding::new("home", tree_nav::SelectFirstRow, Some(tree_nav::CONTEXT)),
-        KeyBinding::new("end", tree_nav::SelectLastRow, Some(tree_nav::CONTEXT)),
-        KeyBinding::new("right", tree_nav::ExpandRow, Some(tree_nav::CONTEXT)),
-        KeyBinding::new("left", tree_nav::CollapseRow, Some(tree_nav::CONTEXT)),
-        KeyBinding::new("enter", tree_nav::OpenRow, Some(tree_nav::CONTEXT)),
-        KeyBinding::new("space", tree_nav::PreviewRow, Some(tree_nav::CONTEXT)),
-        KeyBinding::new("secondary-backspace", tree_nav::ArchiveRow, Some(tree_nav::CONTEXT)),
-        KeyBinding::new("escape", tree_nav::FocusEditor, Some(tree_nav::CONTEXT)),
     ]);
 }
 
@@ -351,8 +345,10 @@ pub struct Workspace {
     /// The card filter every card view shares ([`filters`]).
     filters: Entity<crate::filters::FilterState>,
     filters_subscription: Option<Subscription>,
-    /// The card file being renamed in the tree, and its name input.
-    renaming: Option<(PathBuf, Entity<InputState>, Subscription)>,
+    /// The row being renamed in the tree ([`tree_rename`]), and the
+    /// preview tab the tree's arrows opened ([`tree_nav`]).
+    renaming: Option<tree_rename::TreeRename>,
+    tree_preview: Option<PathBuf>,
     /// The folder a row dragged in the tree would drop into
     /// ([`tree_moves`]), and the wait before it opens.
     drop_target: Option<PathBuf>,
@@ -487,6 +483,7 @@ impl Workspace {
             filters: cx.new(|_| crate::filters::FilterState::load(&root)),
             filters_subscription: None,
             renaming: None,
+            tree_preview: None,
             drop_target: None,
             open_on_hover: None,
             agent,
@@ -528,6 +525,7 @@ impl Workspace {
             _subscriptions: subscriptions,
         };
         workspace._subscriptions.push(tree_moves::esc_cancels_drag(cx));
+        workspace.watch_tree_focus(window, cx);
         workspace.open_project(root, window, cx);
         workspace
     }
@@ -559,6 +557,7 @@ impl Workspace {
         self.switcher = None;
         self.palette = None;
         self.renaming = None;
+        self.tree_preview = None;
         self.reset_panes();
         self.project = cx.new(|_| Project::open(root.clone()));
         self.set_cards = None;
@@ -742,15 +741,6 @@ impl Workspace {
         self._subscriptions.push(cx.subscribe_in(tab, window, |this, tab, command: &CardCommand, window, cx| {
             this.run_card_command(tab.clone(), command, window, cx)
         }));
-    }
-
-    fn toggle_expanded(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        if !self.expanded.remove(&path) {
-            self.expanded.insert(path);
-        }
-        self.save_session(cx);
-        self.refresh_entries_from(cx);
-        cx.notify();
     }
 
     fn refresh_entries_from(&mut self, cx: &App) {
