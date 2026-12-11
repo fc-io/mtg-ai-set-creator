@@ -968,6 +968,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "cli_launcher"
+version = "0.1.5"
+dependencies = [
+ "tempfile",
+]
+
+[[package]]
 name = "cocoa"
 version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

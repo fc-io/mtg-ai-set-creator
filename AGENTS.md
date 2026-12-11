@@ -81,6 +81,9 @@ The crates depend one way: `card` ← `card_render` ← `app` (and `card` ←
   ways, unknown MSE fields kept in a card's `[mse]` table. Tested with
   real MSE files in `tests/fixtures/` (sources and licenses in its
   README) and a golden export.
+- `crates/cli_launcher`: `mtg-ai-set-creator-cli.exe`, the Windows zip's
+  console stub that runs the app beside it for the subcommands (std only;
+  the app attaches to its console in `crates/app/src/console.rs`).
 - `crates/app`: the binary `mtg-ai-set-creator`.
   - Shell (docks, tabs, status bar, watcher, actions and keys):
     `workspace/` (`mod.rs` state and behaviour, `render.rs` drawing).

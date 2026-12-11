@@ -16,9 +16,9 @@
 //! set project with the default card template in `<dir>/template/`.
 //!
 //! On Windows the release build is a GUI program, so no console window
-//! opens with it; the Windows zip's `mtg-ai-set-creator-cli.exe` is the
-//! same program marked as a console one, for the subcommands
-//! (`script/bundle-windows`, `docs/production-builds.md`).
+//! opens with it; the Windows zip's `mtg-ai-set-creator-cli.exe` is a small
+//! console program that runs it for the subcommands, which attach to its
+//! console ([`console`], `crates/cli_launcher`, `docs/production-builds.md`).
 
 // Debug builds keep the console, for the log.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
@@ -40,6 +40,7 @@ mod card_tab;
 mod cards_view;
 mod commands;
 mod compare_view;
+mod console;
 mod dropdown;
 mod filters;
 mod find_bin;
@@ -115,6 +116,9 @@ fn project_root() -> PathBuf {
 /// Runs a subcommand, if the arguments name one, and returns whether it did.
 fn run_subcommand() -> bool {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if !console::is_subcommand(args.first().map(String::as_str)) {
+        return false;
+    }
     let usage = format!(
         "usage: mtg-ai-set-creator [{} | {}",
         "<set-dir> | --version | init <dir> [--name <name>] [--code <code>] | export-cockatrice <set-dir> [out.xml] | render <set-dir>",
@@ -218,6 +222,10 @@ fn main() {
     // Velopack's install, update and uninstall hooks: first, before
     // anything else runs (they may exit the process).
     updates::startup_hook();
+    #[cfg(windows)]
+    if console::is_subcommand(std::env::args().nth(1).as_deref()) {
+        console::attach();
+    }
     if run_subcommand() {
         return;
     }
