@@ -393,21 +393,22 @@ pub static COMMANDS: &[Command] = &[
     command("Set: Fill Skeleton Gaps (Agent)", When::Always, || Box::new(FillSkeletonGaps)),
     command("Set: Generate Art for Cards Without Art…", When::Always, || Box::new(GenerateMissingArt))
         .menu(Set, 20)
-        .separated(),
+        .submenu("Art"),
     command("Set: History…", When::Always, || Box::new(OpenHistory)).menu(Set, 50).separated(),
     command("Set: Archive…", When::Always, || Box::new(OpenArchive)).menu(Set, 60),
     command("Set: Copy Default Card Template into Set", When::Always, || Box::new(EjectTemplate))
         .menu(Set, 30)
         .separated(),
     // Art styles (docs/art-styles.md)
-    command("Set: Create New Art Style…", When::Always, || Box::new(OpenArtStyles)).menu(Set, 22),
-    command("Set: Draw All Art in a Style…", When::Always, || Box::new(DrawAllArtInStyle)).menu(Set, 24),
+    command("Set: Create New Art Style…", When::Always, || Box::new(OpenArtStyles)).menu(Set, 18).separated(),
+    command("Set: Draw All Art in a Style…", When::Always, || Box::new(DrawAllArtInStyle)).menu(Set, 24).submenu("Art"),
     command("Set: Write an Art Style from the Lore (Agent)", When::Always, || Box::new(WriteArtStyleFromLore))
-        .menu(Set, 16)
+        .menu(Set, 22)
+        .submenu("Art")
         .label("Write an Art Style from the Lore (Agent)"),
     command("Set: Copy Default Art Styles into Set", When::Always, || Box::new(CopyDefaultArtStyles)).menu(Set, 32),
     // Keywords (docs/keywords.md)
-    command("Set: Keywords…", When::Always, || Box::new(OpenKeywords)).menu(Set, 25),
+    command("Set: Keywords…", When::Always, || Box::new(OpenKeywords)).menu(Set, 25).separated(),
     command("Set: New Keyword…", When::Always, || Box::new(NewKeyword)).menu(Set, 26),
     command("Keyword: Rename…", When::Always, || Box::new(RenameKeyword)),
     command("Set: Switch Set…", When::Always, || Box::new(SwitchSet)).menu(File, 40),

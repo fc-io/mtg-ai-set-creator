@@ -145,17 +145,17 @@ the set except as a copy:
   `name`. A style file's right-click menu in the file tree, its ⧉ hover
   button and its Preview's Duplicate make the same copy. Clicking a
   style's name opens its file, when the set has one.
-- **Write one from the lore (Agent)**: as Set ▸ Write an Art Style from
+- **Write one from the lore (Agent)**: as Set ▸ Art ▸ Write an Art Style from
   the Lore (Agent), below.
 
 Each new file is one history step ("Create art styles/ink-wash.toml",
 "Duplicate Noir as art styles/noir-2.toml"). The set's default is picked
 in set.toml's Preview or a style's Preview; drawing every card in a style
-is Set ▸ Draw All Art in a Style….
+is Set ▸ Art ▸ Draw All Art in a Style….
 
 ## Draw all art in a style
 
-Set ▸ Draw All Art in a Style… (or a style Preview's button) is the art batch
+Set ▸ Art ▸ Draw All Art in a Style… (or a style Preview's button) is the art batch
 ([art.md](art.md#art-for-every-card-without-art)) over every card face
 that wants art of its own, with art or without (cards with a
 `card_image` are left out), the current card filter's by default. The
@@ -249,7 +249,7 @@ them. Its `create_art_style` action writes a new style file:
 The id must be new (no set file and no built-in has it) and valid
 (lowercase letters, digits and dashes); the file goes only in
 `art styles/<id>.toml`. It is written at once and listed under the
-answer like the agent's other changes, with Undo. Set ▸ Write an Art Style from the Lore (Agent) asks for
+answer like the agent's other changes, with Undo. Set ▸ Art ▸ Write an Art Style from the Lore (Agent) asks for
 one from the set's lore and cards.
 
 Asked to change, revise or improve a style, the agent edits it in place

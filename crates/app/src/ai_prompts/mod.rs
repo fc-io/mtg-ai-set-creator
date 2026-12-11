@@ -489,7 +489,7 @@ pub fn all() -> Vec<PromptDoc> {
         PromptDoc {
             id: "lore-actions",
             title: "Lore actions",
-            purpose: "Set ▸ Draft Lore from the Cards, the lore page's quick actions, the card sidebar's lore actions and Set ▸ Write an Art Style from the Lore.",
+            purpose: "Set ▸ Draft Lore from the Cards, the lore page's quick actions, the card sidebar's lore actions and Set ▸ Art ▸ Write an Art Style from the Lore.",
             backend: "The agent backend, as a message with the request context (which has the lore digest).",
             fixed: || {
                 let mut out = String::new();
@@ -553,7 +553,7 @@ pub fn all() -> Vec<PromptDoc> {
         PromptDoc {
             id: "art-batch",
             title: "Art batch: writing missing art prompts",
-            purpose: "Set ▸ Generate Art for Cards Without Art…, with “Write missing art prompts first”: asks the agent for art prompts before the batch draws.",
+            purpose: "Set ▸ Art ▸ Generate Art for Cards Without Art…, with “Write missing art prompts first”: asks the agent for art prompts before the batch draws.",
             backend: "The agent backend, as a message with the request context.",
             fixed: || art::batch::prompts_request(&["<card file> (<card name>)".into(), "…".into()]),
             dynamic: "Each card without art and without an art_prompt (its file and name); then the request context.",

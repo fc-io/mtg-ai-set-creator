@@ -325,7 +325,7 @@ every subcommand in [cli.md](cli.md).
   a style's file opens on a Preview of the style that follows its TOML,
   where it's made the set's default, duplicated or reset, and set as the
   art style of the filter's cards in one step (**Apply to the N cards in
-  the filter**, nothing drawn); Set ▸ Draw All Art in
+  the filter**, nothing drawn); Set ▸ Art ▸ Draw All Art in
   a Style… draws a new version of every card's art in one (the current
   filter's cards by default, "All N cards instead" offered; the list is
   fixed when it starts),
