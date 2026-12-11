@@ -121,6 +121,28 @@ own reminder text), or under the same `auto_reminder` rules as other
 keywords. The same goes for cards drawn in another language, with the
 keyword's `[lang.sv]` name.
 
+### Once per card
+
+A keyword's reminder text is drawn once per face, as Magic prints it,
+for keyword lines and actions alike, in English and in translations. It
+goes in the first line that uses the keyword, after its last use in that
+line, and later lines get none:
+
+- `Investigate. If this spell was cast from a graveyard, investigate
+  twice instead. (Create a Clue token. …)` (Secrets of the Key; Jadelight
+  Ranger's "it explores, then it explores again. (Reveal …)").
+- A numbered keyword used with different numbers on the face gets X
+  for them: `When this creature enters, stonecast 3. Then stonecast 4.
+  (… deals X damage to it.)`, as Cryptic Annelid prints "scry 1, then
+  scry 2, then scry 3. (To scry X, …)" and Tidings of War "Amass Goblins
+  1. If …, amass Goblins 3 instead. (To amass Goblins X, …)". A use with
+  the card's own reminder after it doesn't count.
+- Different keywords each get theirs, and each face of a double-faced,
+  split or adventure card counts for itself, so a back face can repeat
+  its front's reminder.
+- Reminder text the card writes itself for the first use counts as the
+  keyword's: none is added for later uses.
+
 The `keyword-parameters` lint flags a clause that starts with an
 action's words but doesn't match its pattern (`Stonecast.` with no
 number). In a non-English set, the `keyword-translation` lint flags a

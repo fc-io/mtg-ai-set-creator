@@ -6,6 +6,7 @@
 //! `Scry 1. (Look at the top card…)` ([`with_actions`];
 //! `docs/keywords.md`, "Keyword actions").
 
+use super::once::{Once, same};
 use super::{Keyword, Subject, loose, strip_prefix_ci};
 use crate::lang::dictionary::ReminderWords;
 
@@ -71,7 +72,7 @@ pub(crate) fn actions_in<'k>(line: &str, keywords: &'k [Keyword]) -> Vec<Found<'
     let actions: Vec<(&Keyword, Keyword)> =
         keywords.iter().filter(|k| k.is_action() && !k.head().is_empty()).map(|k| (k, k.action_body())).collect();
     let mut out: Vec<Found> = Vec::new();
-    for (start, clause_start) in word_starts(line) {
+    for (start, claactionstart) in word_starts(line) {
         if out.last().is_some_and(|found| start < found.end) {
             continue;
         }
@@ -85,7 +86,7 @@ pub(crate) fn actions_in<'k>(line: &str, keywords: &'k [Keyword]) -> Vec<Found<'
             }
             let values = body.matches(sentence).or_else(|| {
                 // More words after it: only where a clause starts.
-                clause_start.then(|| {
+                claactionstart.then(|| {
                     sentence
                         .match_indices([' ', ',', ';'])
                         .map(|(at, _)| at)
@@ -102,35 +103,45 @@ pub(crate) fn actions_in<'k>(line: &str, keywords: &'k [Keyword]) -> Vec<Found<'
     out
 }
 
-/// `line` with the reminder text of the keyword actions in it after their
-/// sentences, filled in for `subject`; `None` when nothing changes. Not
-/// for an action whose reminder the line has already (in any case), or
-/// whose sentence is followed by parentheses (the card's own reminder).
+/// `line` with the reminder text of the keyword actions in it (whose
+/// reminder is on and written) after their sentences, filled in for
+/// `subject`; `None` when nothing changes. An action used more than once
+/// gets it after its last use in the line, and not in a later line
+/// ([`Once`]). Not for an action whose reminder the line has already (in
+/// any case), or a use followed by parentheses (the card's own reminder).
 pub(crate) fn with_actions(
     line: &str,
     keywords: &[Keyword],
     subject: Subject,
     words: Option<&ReminderWords>,
+    once: &mut Once,
 ) -> Option<String> {
-    let keywords: Vec<Keyword> =
-        keywords.iter().filter(|k| k.auto_reminder && !k.reminder.trim().is_empty()).cloned().collect();
-    let found = actions_in(line, &keywords);
+    let found = actions_in(line, keywords);
     if found.is_empty() {
         return None;
     }
     let written = loose(&crate::rules_markup::plain(line));
     let mut out = String::new();
     let mut from = 0;
-    for found in found {
-        let reminder = found.keyword.reminder_in(&found.values, subject, words);
-        let inner = loose(reminder.trim_start_matches('(').trim_end_matches(')'));
-        if written.contains(&inner) || line[found.end..].trim_start().starts_with('(') {
+    for (ix, action) in found.iter().enumerate() {
+        let keyword = action.keyword;
+        if once.given(keyword) || found[ix + 1..].iter().any(|later| same(later.keyword, keyword)) {
             continue;
         }
-        out.push_str(&line[from..found.end]);
+        once.give(keyword);
+        let reminder = keyword.reminder_in(&once.values(keyword, &action.values), subject, words);
+        let inner = loose(reminder.trim_start_matches('(').trim_end_matches(')'));
+        let own = found
+            .iter()
+            .filter(|other| same(other.keyword, keyword))
+            .any(|other| line[other.end..].trim_start().starts_with('('));
+        if written.contains(&inner) || own {
+            continue;
+        }
+        out.push_str(&line[from..action.end]);
         out.push(' ');
         out.push_str(&reminder);
-        from = found.end;
+        from = action.end;
     }
     if from == 0 {
         return None;

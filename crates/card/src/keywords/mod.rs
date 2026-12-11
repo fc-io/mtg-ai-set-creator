@@ -14,6 +14,7 @@ use crate::lint::{Lint, Severity};
 
 pub mod actions;
 pub mod files;
+mod once;
 pub mod preview;
 pub mod rename;
 pub mod template;
@@ -318,7 +319,7 @@ pub(crate) fn keyword_abilities(line: &str) -> Option<Vec<&str>> {
 }
 
 /// `card` with the reminder text of the set's keywords after them, on
-/// each face: a keyword line (`Pack 2`, `Flying, Pack 2`) of a keyword
+/// each face, once per keyword ([`once`]): a keyword line (`Pack 2`, `Flying, Pack 2`) of a keyword
 /// whose `auto_reminder` is on and has reminder text gets it at the end
 /// of the line, unless the line has that reminder text already (in any
 /// parentheses), its parentheses are the card's own reminder text for
@@ -358,12 +359,15 @@ pub(crate) fn expand_reminders(
     subject: Subject,
     words: Option<&crate::lang::dictionary::ReminderWords>,
 ) -> Option<String> {
+    let keywords: Vec<Keyword> =
+        keywords.iter().filter(|k| k.auto_reminder && !k.reminder.trim().is_empty()).cloned().collect();
+    let mut once = once::Once::new(text, &keywords);
     let mut changed = false;
     let lines: Vec<String> = text
         .split('\n')
         .map(|line| {
-            let line = ability_reminders(line, keywords, subject, words, &mut changed);
-            match actions::with_actions(&line, keywords, subject, words) {
+            let line = ability_reminders(line, &keywords, subject, words, &mut once, &mut changed);
+            match actions::with_actions(&line, &keywords, subject, words, &mut once) {
                 Some(out) => {
                     changed = true;
                     out
@@ -376,12 +380,14 @@ pub(crate) fn expand_reminders(
 }
 
 /// A keyword line (`Flying, Pack 2`) with its set keywords' reminder text
-/// at its end, by the rules of [`with_reminders`]; other lines as they are.
+/// at its end, by the rules of [`with_reminders`], each keyword's only if
+/// the face hasn't had it ([`once::Once`]); other lines as they are.
 fn ability_reminders(
     line: &str,
     keywords: &[Keyword],
     subject: Subject,
     words: Option<&crate::lang::dictionary::ReminderWords>,
+    once: &mut once::Once,
     changed: &mut bool,
 ) -> String {
     let Some(parts) = keyword_abilities(line) else { return line.to_string() };
@@ -398,11 +404,16 @@ fn ability_reminders(
     // Every ability a set keyword: the parentheses are the
     // card's own reminder text for them.
     if written.is_some() && found.iter().all(Option::is_some) {
+        found.iter().flatten().for_each(|(keyword, _)| once.give(keyword));
         return line.to_string();
     }
     let mut out = line.trim_end().to_string();
     for (keyword, values) in found.into_iter().flatten() {
-        let reminder = keyword.reminder_in(&values, subject, words);
+        if once.given(keyword) {
+            continue;
+        }
+        once.give(keyword);
+        let reminder = keyword.reminder_in(&once.values(keyword, &values), subject, words);
         let inner = loose(reminder.trim_start_matches('(').trim_end_matches(')'));
         if written.as_ref().is_some_and(|written| written.contains(&inner)) {
             continue;
