@@ -1,6 +1,7 @@
 //! The News page's model: the set's history ([`crate::history`]) as days,
-//! newest first, each listing the cards added, changed, archived and
-//! restored that day, every card once, with who changed it, how often and
+//! newest first, each listing the cards, lore pages, keywords, print runs,
+//! boosters and the card template added, changed, archived and restored
+//! that day ([`ItemKind`]), each once, with who changed it, how often and
 //! when last. Read from `git log --name-status` alone ([`load`]), which
 //! needs no old file contents, so it is cheap in a partial clone too; which
 //! fields changed ([`fill_fields`]) reads two versions of a card and is
@@ -111,10 +112,84 @@ impl Group {
     }
 }
 
-/// A card's line in a day's group.
+/// The folder of the set's card template (`Kind::Template`).
+const TEMPLATE_DIR: &str = "template";
+/// The template's main file, which its line opens.
+pub const TEMPLATE_FILE: &str = "template/template.toml";
+
+/// What a line in a day's group is about, in the order a group lists them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ItemKind {
+    Card,
+    Lore,
+    /// A lore page in `lore/creature types/`.
+    CreatureType,
+    Keyword,
+    PrintRun,
+    Booster,
+    /// The set's `template/` folder: one line a day, whatever files changed.
+    Template,
+}
+
+impl ItemKind {
+    /// What the file at `rel` (relative to the set, with `/`) is a line
+    /// about, if News lists it.
+    pub fn of(rel: &str) -> Option<ItemKind> {
+        use crate::folders::{CREATURE_TYPES_DIR, KEYWORDS_DIR, LORE_DIR};
+        use crate::print_run::{BOOSTERS_DIR, RUNS_DIR};
+        if rel.split('/').any(|part| part.starts_with('.')) {
+            return None;
+        }
+        let under = |dir: &str| rel.strip_prefix(dir).and_then(|rest| rest.strip_prefix('/'));
+        let toml = |dir: &str| under(dir).is_some_and(|rest| rest.ends_with(".toml"));
+        if is_card(rel) {
+            Some(ItemKind::Card)
+        } else if let Some(page) = under(LORE_DIR).filter(|page| page.ends_with(".md")) {
+            let creature_type = page.strip_prefix(CREATURE_TYPES_DIR).is_some_and(|rest| rest.starts_with('/'));
+            Some(if creature_type { ItemKind::CreatureType } else { ItemKind::Lore })
+        } else if toml(KEYWORDS_DIR) {
+            Some(ItemKind::Keyword)
+        } else if toml(RUNS_DIR) {
+            Some(ItemKind::PrintRun)
+        } else if toml(BOOSTERS_DIR) {
+            Some(ItemKind::Booster)
+        } else if under(TEMPLATE_DIR).is_some() {
+            Some(ItemKind::Template)
+        } else {
+            None
+        }
+    }
+
+    /// Its tag on the page.
+    pub fn label(self) -> &'static str {
+        match self {
+            ItemKind::Card => "Card",
+            ItemKind::Lore => "Lore",
+            ItemKind::CreatureType => "Creature type",
+            ItemKind::Keyword => "Keyword",
+            ItemKind::PrintRun => "Print run",
+            ItemKind::Booster => "Booster",
+            ItemKind::Template => "Template",
+        }
+    }
+
+    /// Kinds a file can be renamed between (a lore page moved into
+    /// `creature types/` is the same page).
+    fn family(self) -> ItemKind {
+        match self {
+            ItemKind::CreatureType => ItemKind::Lore,
+            kind => kind,
+        }
+    }
+}
+
+/// A line in a day's group: a card, lore page, keyword, print run, booster
+/// or the card template.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct CardNews {
-    /// The card's file at the end of the day, relative to the set.
+pub struct NewsItem {
+    pub kind: ItemKind,
+    /// The file at the end of the day, relative to the set (the template's
+    /// [`TEMPLATE_FILE`]).
     pub file: String,
     /// Its file at the start of the day, when it was renamed since.
     pub renamed_from: Option<String>,
@@ -127,16 +202,20 @@ pub struct CardNews {
     /// The day's first and last commits on it, for [`fill_fields`].
     pub first_id: String,
     pub last_id: String,
-    /// The fields that changed over the day, when [`fill_fields`] read
-    /// them; empty otherwise.
+    /// What changed over the day, when [`fill_fields`] read it (empty
+    /// otherwise): a card's, keyword's or run's fields, a lore page's
+    /// "+12 −3 lines"; the template's files ("frame.png, m15.toml
+    /// changed"), always.
     pub fields: Vec<String>,
+    /// A lore page's title, a keyword's, run's or booster's name, when
+    /// [`fill_titles`] read it; cards are named by the app.
+    pub title: Option<String>,
 }
 
 /// The other files a day touched, for its "also" line.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Also {
     pub art: usize,
-    pub lore: usize,
 }
 
 /// One day of news.
@@ -144,13 +223,13 @@ pub struct Also {
 pub struct Day {
     /// Days since 1970-01-01, local time.
     pub day: i64,
-    /// The groups with cards, in [`Group::ALL`]'s order, each newest
-    /// change first.
-    pub groups: Vec<(Group, Vec<CardNews>)>,
+    /// The groups with lines, in [`Group::ALL`]'s order, each by kind
+    /// ([`ItemKind`]'s order: cards first), then newest change first.
+    pub groups: Vec<(Group, Vec<NewsItem>)>,
     pub also: Also,
 }
 
-/// How many of a group's `len` cards a day shows: all of them when there
+/// How many of a group's `len` lines a day shows: all of them when there
 /// are at most [`COLLAPSE_OVER`] or the group is `expanded`, else the first
 /// [`COLLAPSED`].
 pub fn shown(len: usize, expanded: bool) -> usize {
@@ -204,38 +283,87 @@ fn is_card(rel: &str) -> bool {
     Kind::of(rel) == Kind::Card
 }
 
-fn is_lore(rel: &str) -> bool {
-    rel.starts_with("lore/") && rel.ends_with(".md")
-}
-
 fn is_restore(message: &str) -> bool {
     message.starts_with("Restore ") && message.contains("from the archive")
 }
 
 /// A commit's renames git didn't see (a partial clone looks only for exact
 /// ones): one card file gone and one new in a commit that neither archives
-/// nor restores is that card renamed.
+/// nor restores is that card renamed; the same for lore pages, keywords,
+/// runs and boosters.
 fn pair_renames(commit: &mut NewsCommit) {
     if commit.message.starts_with("Archive ") || is_restore(&commit.message) {
         return;
     }
-    let of = |change: fn(&Change) -> bool| {
-        let found: Vec<usize> =
-            (0..commit.files.len()).filter(|&ix| change(&commit.files[ix].0) && is_card(&commit.files[ix].1)).collect();
-        found
-    };
-    let (gone, new) = (of(|c| *c == Change::Deleted), of(|c| *c == Change::Added));
-    if let ([gone], [new]) = (gone.as_slice(), new.as_slice()) {
-        let from = commit.files[*gone].1.clone();
-        commit.files[*new].0 = Change::Renamed { from };
-        commit.files.remove(*gone);
+    let families = [ItemKind::Card, ItemKind::Lore, ItemKind::Keyword, ItemKind::PrintRun, ItemKind::Booster];
+    for family in families {
+        let of = |change: fn(&Change) -> bool| {
+            let found: Vec<usize> = (0..commit.files.len())
+                .filter(|&ix| {
+                    let (c, file) = &commit.files[ix];
+                    change(c) && ItemKind::of(file).map(ItemKind::family) == Some(family)
+                })
+                .collect();
+            found
+        };
+        let (gone, new) = (of(|c| *c == Change::Deleted), of(|c| *c == Change::Added));
+        if let ([gone], [new]) = (gone.as_slice(), new.as_slice()) {
+            let from = commit.files[*gone].1.clone();
+            commit.files[*new].0 = Change::Renamed { from };
+            commit.files.remove(*gone);
+        }
     }
 }
 
-/// The card's news so far today, while [`days`] reads a day oldest first.
+/// A line's news so far today, while [`days`] reads a day oldest first.
 struct Pending {
-    news: CardNews,
+    news: NewsItem,
     group: Group,
+}
+
+/// The template's files touched so far today: whether each was there
+/// before the day and is after it.
+#[derive(Default)]
+struct TemplateFiles {
+    files: std::collections::BTreeMap<String, (bool, bool)>,
+}
+
+impl TemplateFiles {
+    fn touch(&mut self, change: &Change, file: &str) {
+        if let Change::Renamed { from } = change {
+            self.touch(&Change::Deleted, from);
+            return self.touch(&Change::Added, file);
+        }
+        let entry = self.files.entry(file.to_string()).or_insert((*change != Change::Added, true));
+        entry.1 = *change != Change::Deleted;
+    }
+
+    /// The day's group for the template and its files' summary: "frame.png,
+    /// m15.toml changed", "back.png added", "old.png removed"; None if
+    /// every file it touched was added and removed again.
+    fn summary(&self) -> Option<(Group, Vec<String>)> {
+        let names = |want: (bool, bool)| -> Vec<&str> {
+            self.files
+                .iter()
+                .filter(|(_, net)| **net == want)
+                .map(|(file, _)| file.strip_prefix(TEMPLATE_DIR).map_or(file.as_str(), |f| f.trim_start_matches('/')))
+                .collect()
+        };
+        let (changed, added, removed) = (names((true, true)), names((false, true)), names((true, false)));
+        let group = match (changed.is_empty(), added.is_empty(), removed.is_empty()) {
+            (true, true, true) => return None,
+            (true, false, true) => Group::Added,
+            (true, true, false) => Group::Archived,
+            _ => Group::Changed,
+        };
+        let line = |files: &[&str], verb: &str| match files.len() {
+            0 => None,
+            n if n > 4 => Some(format!("{} +{} {verb}", files[..3].join(", "), n - 3)),
+            _ => Some(format!("{} {verb}", files.join(", "))),
+        };
+        let lines = [line(&changed, "changed"), line(&added, "added"), line(&removed, "removed")];
+        Some((group, lines.into_iter().flatten().collect()))
+    }
 }
 
 /// `commits` (newest first, as git lists them) as days, newest first.
@@ -258,44 +386,41 @@ pub fn days(commits: &[NewsCommit], offset: impl Fn(i64) -> i64) -> Vec<Day> {
 fn one_day(day: i64, commits: &mut [&NewsCommit]) -> Day {
     // Stable: a tie stays in the order given.
     commits.sort_by_key(|commit| commit.time);
-    let mut cards: HashMap<String, Pending> = HashMap::new();
-    let (mut art, mut lore) = (std::collections::HashSet::new(), std::collections::HashSet::new());
+    let mut items: HashMap<String, Pending> = HashMap::new();
+    let mut art = std::collections::HashSet::new();
+    let (mut template, mut template_news) = (TemplateFiles::default(), None::<NewsItem>);
     for commit in commits.iter() {
         let mut commit = (*commit).clone();
         pair_renames(&mut commit);
+        let mut touched_template = false;
         for (change, file) in &commit.files {
             if Kind::of(file) == Kind::Art && *change != Change::Deleted {
                 art.insert(file.clone());
-            } else if is_lore(file) {
-                lore.insert(file.clone());
             }
-            if !is_card(file) {
+            let Some(kind) = ItemKind::of(file) else { continue };
+            if kind == ItemKind::Template {
+                template.touch(change, file);
+                touched_template = true;
                 continue;
             }
             let mut pending = match change {
-                Change::Renamed { from } => cards.remove(from).map(|mut pending| {
+                Change::Renamed { from } => items.remove(from).map(|mut pending| {
                     pending.news.renamed_from.get_or_insert_with(|| from.clone());
                     pending
                 }),
-                _ => cards.remove(file),
+                _ => items.remove(file),
             }
             .unwrap_or_else(|| Pending {
-                news: CardNews {
-                    file: file.clone(),
+                news: NewsItem {
                     renamed_from: match change {
                         Change::Renamed { from } => Some(from.clone()),
                         _ => None,
                     },
-                    edits: 0,
-                    who: Vec::new(),
-                    last: commit.time,
-                    first_id: commit.id.clone(),
-                    last_id: commit.id.clone(),
-                    fields: Vec::new(),
+                    ..NewsItem::new(kind, file, &commit)
                 },
                 group: Group::Changed,
             });
-            // A card's last coming or going that day is its group; edits
+            // A line's last coming or going that day is its group; edits
             // alone leave it Changed, or Added if it was added that day.
             match change {
                 Change::Added if is_restore(&commit.message) => pending.group = Group::Restored,
@@ -307,23 +432,28 @@ fn one_day(day: i64, commits: &mut [&NewsCommit]) -> Day {
                     }
                 }
             }
-            let news = &mut pending.news;
-            news.file = file.clone();
-            news.edits += 1;
-            news.last = commit.time;
-            news.last_id = commit.id.clone();
-            if !news.who.contains(&commit.who) {
-                news.who.push(commit.who.clone());
-            }
-            cards.insert(file.clone(), pending);
+            pending.news.kind = kind;
+            pending.news.file = file.clone();
+            pending.news.count(&commit);
+            items.insert(file.clone(), pending);
+        }
+        if touched_template {
+            template_news
+                .get_or_insert_with(|| NewsItem::new(ItemKind::Template, TEMPLATE_FILE, &commit))
+                .count(&commit);
         }
     }
-    let mut groups: Vec<(Group, Vec<CardNews>)> = Vec::new();
+    let mut pending: Vec<Pending> = items.into_values().collect();
+    if let (Some(mut news), Some((group, files))) = (template_news, template.summary()) {
+        news.fields = files;
+        pending.push(Pending { news, group });
+    }
+    let mut groups: Vec<(Group, Vec<NewsItem>)> = Vec::new();
     for group in Group::ALL {
-        let mut list: Vec<CardNews> =
-            cards.values().filter(|pending| pending.group == group).map(|pending| pending.news.clone()).collect();
-        list.sort_by(|a, b| b.last.cmp(&a.last).then_with(|| a.file.cmp(&b.file)));
-        // A renamed card added that day is just added under its new name.
+        let mut list: Vec<NewsItem> =
+            pending.iter().filter(|pending| pending.group == group).map(|pending| pending.news.clone()).collect();
+        list.sort_by(|a, b| a.kind.cmp(&b.kind).then(b.last.cmp(&a.last)).then_with(|| a.file.cmp(&b.file)));
+        // A renamed line added that day is just added under its new name.
         if group != Group::Changed {
             list.iter_mut().for_each(|news| news.renamed_from = None);
         }
@@ -331,7 +461,35 @@ fn one_day(day: i64, commits: &mut [&NewsCommit]) -> Day {
             groups.push((group, list));
         }
     }
-    Day { day, groups, also: Also { art: art.len(), lore: lore.len() } }
+    Day { day, groups, also: Also { art: art.len() } }
+}
+
+impl NewsItem {
+    /// A line first changed by `commit`, before [`Self::count`]s it.
+    fn new(kind: ItemKind, file: &str, commit: &NewsCommit) -> NewsItem {
+        NewsItem {
+            kind,
+            file: file.to_string(),
+            renamed_from: None,
+            edits: 0,
+            who: Vec::new(),
+            last: commit.time,
+            first_id: commit.id.clone(),
+            last_id: commit.id.clone(),
+            fields: Vec::new(),
+            title: None,
+        }
+    }
+
+    /// Counts `commit`, the line's latest, as one of its edits.
+    fn count(&mut self, commit: &NewsCommit) {
+        self.edits += 1;
+        self.last = commit.time;
+        self.last_id = commit.id.clone();
+        if !self.who.contains(&commit.who) {
+            self.who.push(commit.who.clone());
+        }
+    }
 }
 
 /// The commits since `since` (Unix seconds), newest first, with the files
@@ -395,10 +553,12 @@ fn parse(out: &str, me: Option<&str>) -> Vec<NewsCommit> {
         .collect()
 }
 
-/// Fills in which fields the Changed cards' edits changed over each day,
-/// reading the card before the day's first commit and after its last: at
-/// most [`MAX_FIELD_DIFFS`] cards, newest first, and nothing in a partial
-/// clone, whose old versions aren't local.
+/// Fills in what changed over each day in the Changed lines (not the
+/// template's, which [`days`] lists): a card's, keyword's, run's or
+/// booster's fields, a lore page's lines added and removed, reading it
+/// before the day's first commit and after its last: at most
+/// [`MAX_FIELD_DIFFS`] lines, newest first, and nothing in a partial clone,
+/// whose old versions aren't local.
 pub fn fill_fields(history: &History, days: &mut [Day]) {
     if history.is_partial() {
         return;
@@ -408,16 +568,59 @@ pub fn fill_fields(history: &History, days: &mut [Day]) {
         .flat_map(|day| day.groups.iter_mut())
         .filter(|(group, _)| *group == Group::Changed)
         .flat_map(|(_, list)| list.iter_mut())
-        .filter(|news| news.renamed_from.is_none());
+        .filter(|news| news.renamed_from.is_none() && news.kind != ItemKind::Template);
     for news in changed.take(MAX_FIELD_DIFFS) {
-        let read = |id: &str| {
-            let bytes = history.file_at(id, &news.file).ok().flatten()?;
-            String::from_utf8(bytes).ok()?.parse::<toml::Table>().ok()
-        };
+        let read = |id: &str| String::from_utf8(history.file_at(id, &news.file).ok().flatten()?).ok();
         let (Some(before), Some(after)) = (read(&format!("{}^", news.first_id)), read(&news.last_id)) else {
             continue;
         };
-        news.fields = changed_fields(&before, &after);
+        news.fields = match news.kind {
+            ItemKind::Lore | ItemKind::CreatureType => {
+                let (added, removed) = crate::diff::counts(&crate::diff::lines(&before, &after));
+                vec![format!("+{added} \u{2212}{removed} lines")]
+            }
+            _ => match (before.parse::<toml::Table>(), after.parse::<toml::Table>()) {
+                (Ok(before), Ok(after)) => changed_fields(&before, &after),
+                _ => continue,
+            },
+        };
+    }
+}
+
+/// Fills in the lore pages' titles (their `# ` line) and the keywords',
+/// runs' and boosters' names, read from the set's files, else (for a file
+/// gone since) from the history, unless it's a partial clone.
+pub fn fill_titles(history: &History, days: &mut [Day]) {
+    let root = history.root();
+    let items = days.iter_mut().flat_map(|day| day.groups.iter_mut()).flat_map(|(_, list)| list.iter_mut());
+    for news in items.filter(|news| !matches!(news.kind, ItemKind::Card | ItemKind::Template)) {
+        let at = |id: String| {
+            let bytes = history.file_at(&id, &news.file).ok().flatten()?;
+            String::from_utf8(bytes).ok()
+        };
+        let text = std::fs::read_to_string(root.join(&news.file)).ok().or_else(|| {
+            (!history.is_partial())
+                .then(|| at(news.last_id.clone()).or_else(|| at(format!("{}^", news.last_id))))
+                .flatten()
+        });
+        let Some(text) = text else { continue };
+        news.title = title(news.kind, &news.file, &text);
+    }
+}
+
+/// A lore page's title, or the `name` in a keyword's, run's or booster's
+/// file.
+fn title(kind: ItemKind, file: &str, text: &str) -> Option<String> {
+    match kind {
+        ItemKind::Lore | ItemKind::CreatureType => {
+            let id = file.strip_prefix("lore/").unwrap_or(file).trim_end_matches(".md").to_string();
+            Some(crate::lore::Page::new(file.into(), id, text.to_string()).title)
+        }
+        _ => {
+            let table = text.parse::<toml::Table>().ok()?;
+            let name = table.get("name")?.as_str()?.trim();
+            (!name.is_empty()).then(|| name.to_string())
+        }
     }
 }
 

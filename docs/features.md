@@ -615,21 +615,33 @@ things. The words are in a dictionary a set can change
 
 News (View ▸ News, or News under Issues in the tree) lists, per day and
 newest first ("Today", "Yesterday", "Mon 8 Dec", local time), which
-cards were **Added**, **Changed**, **Archived** or **Restored** (from the
-archive), read from the set's history. Each card shows once a day and
-in one group (its last coming or going that day; edits alone are
-Changed), by its name as the app lists it (the Swedish name in a Swedish
-set), with what changed (the fields, as `rules_text, power`, when the
-set's whole history is on this computer; else "edited" or "3 edits"),
-or "renamed from old_name.toml"; who (You, Agent, or `@login` in a
-shared set, each once) and the time of the day's last change. A line
-under the day counts the art files and lore pages it touched too. A
-card opens on its History view at that day's last version; an archived
-one opens the Archive. A group of more than 10 cards in a day shows the
-first 5 and "Show all 23", which expands it in place ("Show fewer"
-collapses it; each day's groups stay as you left them while the tab is
-open). A day whose commits changed no card reads "Wed 9 Dec, no
-updates". It lists the last 10 days, "Show 10 more days" at the bottom
+cards, lore pages, keywords, print runs, boosters and the card template
+were **Added**, **Changed**, **Archived** or **Restored** (from the
+archive), read from the set's history. Each shows once a day and in one
+group (its last coming or going that day; edits alone are Changed);
+within a group cards come first, then lore pages (`lore/`, creature
+types in `lore/creature types/` included), keywords (`keywords/`), print
+runs (`print runs/`), boosters (`boosters/`) and the template
+(`template/`). A card is named as the app lists it (the Swedish name in
+a Swedish set); the others by their page title (the `# ` line) or
+`name`, with a small tag: Lore, Creature type, Keyword, Print run,
+Booster, Template. Each line says what changed, when the set's whole
+history is on this computer: a card's, keyword's or run's fields
+(`rules_text, power`; `reminder, lang`), a lore page's lines ("+12 −3
+lines"); else "edited" or "3 edits"; or "renamed from old_name.toml".
+The template is one **Card template** line a day, whatever files in
+`template/` changed, listing them ("frame.png, m15.toml changed;
+back.png added"; Added or Archived only when every file was). Then who
+(You, Agent, or `@login` in a shared set, each once) and the time of
+the day's last change. A line under the day counts the art files it
+touched too. A line opens its file on its History view at that day's
+last version (the template opens `template/template.toml`); an archived
+one opens the Archive. The day's heading counts them ("2 cards, 1 lore
+page, 1 keyword, template"). A group of more than 10 lines in a day
+shows the first 5 and "Show all 23", which expands it in place ("Show
+fewer" collapses it; each day's groups stay as you left them while the
+tab is open). A day whose commits changed none of these reads "Wed 9
+Dec, no updates". It lists the last 10 days, "Show 10 more days" at the bottom
 adds 10 more, and it follows every new commit
 ([development.md](development.md#history)).
 

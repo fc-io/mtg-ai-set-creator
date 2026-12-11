@@ -1,17 +1,20 @@
-//! News (View ▸ News, or News in the tree): the cards added, changed,
+//! News (View ▸ News, or News in the tree): the cards, lore pages,
+//! keywords, print runs, boosters and card template added, changed,
 //! archived and restored, day by day, newest first ([`card::news`]). Each
-//! card shows once a day, named as the app lists it ([`crate::card_names`]),
-//! with what changed (the fields, when the history is local), who and when
-//! last. Clicking a card opens it on its History view at the day's last
-//! version; an archived one opens the Archive. The workspace loads the
+//! shows once a day, a card named as the app lists it
+//! ([`crate::card_names`]), the others by their title or name with a tag
+//! of their kind, with what changed (the fields or lines, when the history
+//! is local; the template's files), who and when last. Clicking a line
+//! opens its file on its History view at the day's last version (the
+//! template its `template.toml`); an archived one opens the Archive. The workspace loads the
 //! days in the background ([`NewsView::set_news`]), again after each
 //! commit, and 10 more on "Show 10 more days" ([`NewsEvent::More`]). A
-//! day's group of more than 10 cards shows 5 until "Show all" expands it.
+//! day's group of more than 10 lines shows 5 until "Show all" expands it.
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
-use card::news::{CardNews, Day, Group, Who};
+use card::news::{Day, Group, ItemKind, NewsItem, Who};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -25,10 +28,10 @@ pub const TAB_FILE: &str = ".mtg/news";
 pub enum NewsEvent {
     /// List older days (the tab's span went up).
     More,
-    /// Open this card (relative to the set) on its History view at this
-    /// commit.
-    Open { file: String, id: String },
-    /// Open the Archive, for an archived card.
+    /// Open this file (relative to the set), on its History view at this
+    /// commit if there is one.
+    Open { file: String, id: Option<String> },
+    /// Open the Archive, for an archived line.
     OpenArchive,
 }
 
@@ -66,12 +69,15 @@ pub fn local_offset(time: i64) -> i64 {
     Local.timestamp_opt(time, 0).single().map_or(0, |at| i64::from(at.offset().fix().local_minus_utc()))
 }
 
-/// A Changed card's detail: its renaming, else its fields (when read) or
-/// how often it was edited.
-pub fn change_detail(news: &CardNews, group: Group) -> Option<String> {
+/// A Changed line's detail: its renaming, else its fields or lines (when
+/// read) or how often it was edited; the template's files in any group.
+pub fn change_detail(news: &NewsItem, group: Group) -> Option<String> {
     if let Some(from) = &news.renamed_from {
         let name = from.rsplit('/').next().unwrap_or(from);
         return Some(format!("renamed from {name}"));
+    }
+    if news.kind == ItemKind::Template && !news.fields.is_empty() {
+        return Some(news.fields.join("; "));
     }
     if group != Group::Changed {
         return (news.edits > 1).then(|| format!("{} edits", news.edits));
@@ -84,22 +90,50 @@ pub fn change_detail(news: &CardNews, group: Group) -> Option<String> {
     })
 }
 
-/// What a day's heading says after the date: "3 cards", or ", no updates"
-/// (joined to it, "Wed 9 Dec, no updates") for a day whose commits changed
-/// no card.
-pub fn day_note(count: usize) -> String {
-    match count {
-        0 => ", no updates".to_string(),
-        1 => "1 card".to_string(),
-        n => format!("{n} cards"),
+/// The version a line opens at: the day's last, except the template's,
+/// whose commits needn't touch its main file.
+fn open_at(news: &NewsItem) -> Option<String> {
+    (news.kind != ItemKind::Template).then(|| news.last_id.clone())
+}
+
+/// What a day's heading says after the date: "3 cards, 1 lore page,
+/// template", or ", no updates" (joined to it, "Wed 9 Dec, no updates")
+/// for a day whose commits changed nothing News lists.
+pub fn day_note(kinds: impl IntoIterator<Item = ItemKind>) -> String {
+    let mut counts: Vec<(&str, usize)> = Vec::new();
+    for kind in kinds {
+        let one = match kind {
+            ItemKind::Card => "card",
+            ItemKind::Lore | ItemKind::CreatureType => "lore page",
+            ItemKind::Keyword => "keyword",
+            ItemKind::PrintRun => "print run",
+            ItemKind::Booster => "booster",
+            ItemKind::Template => "template",
+        };
+        match counts.iter_mut().find(|(o, _)| *o == one) {
+            Some((_, n)) => *n += 1,
+            None => counts.push((one, 1)),
+        }
     }
+    if counts.is_empty() {
+        return ", no updates".to_string();
+    }
+    let parts: Vec<String> = counts
+        .into_iter()
+        .map(|(one, n)| match (one, n) {
+            ("template", _) => one.to_string(),
+            (_, 1) => format!("1 {one}"),
+            _ => format!("{n} {one}s"),
+        })
+        .collect();
+    parts.join(", ")
 }
 
 /// The line under the tab's title.
 pub fn subtitle(span: i64, partial: bool) -> String {
     format!(
-        "Cards added, changed and archived, day by day: the last {span} days{}",
-        if partial { " (which fields changed shows in sets with their whole history)" } else { "" }
+        "Cards, lore, keywords, print runs and the template, day by day: the last {span} days{}",
+        if partial { " (what changed in each shows in sets with their whole history)" } else { "" }
     )
 }
 
@@ -108,15 +142,13 @@ pub fn authors(who: &[Who]) -> String {
     who.iter().map(Who::label).collect::<Vec<_>>().join(", ")
 }
 
-/// A day's "also" line: "Also 3 art files, 1 lore page".
+/// A day's "also" line: "Also 3 art files".
 pub fn also_line(also: card::news::Also) -> Option<String> {
-    let plural = |n: usize, one: &str| format!("{n} {one}{}", if n == 1 { "" } else { "s" });
-    let parts: Vec<String> = [(also.art, "art file"), (also.lore, "lore page")]
-        .into_iter()
-        .filter(|(n, _)| *n > 0)
-        .map(|(n, one)| plural(n, one))
-        .collect();
-    (!parts.is_empty()).then(|| format!("Also {}", parts.join(", ")))
+    match also.art {
+        0 => None,
+        1 => Some("Also 1 art file".to_string()),
+        n => Some(format!("Also {n} art files")),
+    }
 }
 
 impl NewsView {
@@ -164,27 +196,46 @@ impl NewsView {
         cx.emit(NewsEvent::More);
     }
 
+    /// Opens a line in `group`, as clicking it does: its file at the
+    /// day's last version, or the Archive when it was archived.
+    pub fn open(&mut self, group: Group, news: &NewsItem, cx: &mut Context<Self>) {
+        match group {
+            Group::Archived => cx.emit(NewsEvent::OpenArchive),
+            _ => cx.emit(NewsEvent::Open { file: news.file.clone(), id: open_at(news) }),
+        }
+    }
+
     pub fn set_news(&mut self, news: News, cx: &mut Context<Self>) {
         self.news = news;
         self.loaded = true;
         cx.notify();
     }
 
-    /// The card's name as the app lists it: from the set's cards, the
-    /// archive, else its file name.
-    fn name(&self, file: &str, cx: &App) -> (String, bool) {
+    /// The line's name and whether its file is in the set: a card's as
+    /// the app lists it (from the set's cards, the archive), another's
+    /// title or name; else its file name.
+    fn name(&self, news: &NewsItem, cx: &App) -> (String, bool) {
+        let file = news.file.as_str();
         let set_cards = self.set_cards.read(cx);
         let project = set_cards.project().read(cx);
-        if let Some(cached) = set_cards.get(&project.root.join(file)) {
+        let exists = project.root.join(file).is_file();
+        if news.kind == ItemKind::Template {
+            return ("Card template".to_string(), true);
+        }
+        if news.kind == ItemKind::Card
+            && let Some(cached) = set_cards.get(&project.root.join(file))
+        {
             return (crate::card_names::locale(&project.set).full_name(&cached.card), true);
         }
-        let stem = file.rsplit('/').next().unwrap_or(file).trim_end_matches(".toml");
-        (self.news.archived.get(file).cloned().unwrap_or_else(|| stem.to_string()), false)
+        let stem = file.rsplit('/').next().unwrap_or(file);
+        let stem = stem.strip_suffix(".toml").or_else(|| stem.strip_suffix(".md")).unwrap_or(stem);
+        let name = news.title.clone().or_else(|| self.news.archived.get(file).cloned());
+        (name.unwrap_or_else(|| stem.to_string()), exists)
     }
 
-    fn render_card(&self, key: String, group: Group, news: &CardNews, cx: &mut Context<Self>) -> Stateful<Div> {
+    fn render_card(&self, key: String, group: Group, news: &NewsItem, cx: &mut Context<Self>) -> Stateful<Div> {
         let colors = theme::colors(cx);
-        let (name, exists) = self.name(&news.file, cx);
+        let (name, exists) = self.name(news, cx);
         let gone = group == Group::Archived || !exists;
         let detail =
             [change_detail(news, group), Some(authors(&news.who)), Some(card::news::clock(news.last, &local_offset))]
@@ -192,10 +243,12 @@ impl NewsView {
                 .flatten()
                 .collect::<Vec<_>>()
                 .join(" · ");
-        let (file, id) = (news.file.clone(), news.last_id.clone());
+        let file = news.file.clone();
+        let id = open_at(news);
         let tip: SharedString = match gone {
             true if group == Group::Archived => "In the Archive".into(),
             true => format!("{file} isn't in the set now").into(),
+            false if id.is_none() => format!("{file}: open it").into(),
             false => format!("{file}: open its History").into(),
         };
         div()
@@ -210,10 +263,23 @@ impl NewsView {
             .cursor_pointer()
             .hover(|el| el.bg(colors.ghost_element_hover))
             .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(window, cx))
-            .on_click(cx.listener(move |_, _, _, cx| match group {
-                Group::Archived => cx.emit(NewsEvent::OpenArchive),
-                _ => cx.emit(NewsEvent::Open { file: file.clone(), id: id.clone() }),
-            }))
+            .on_click({
+                let news = news.clone();
+                cx.listener(move |this, _, _, cx| this.open(group, &news, cx))
+            })
+            .when(news.kind != ItemKind::Card, |el| {
+                el.child(
+                    div()
+                        .flex_none()
+                        .px_1()
+                        .rounded(pt(3.))
+                        .border_1()
+                        .border_color(colors.border)
+                        .text_size(theme::TEXT_UI_SM_SIZE)
+                        .text_color(colors.text_muted)
+                        .child(news.kind.label()),
+                )
+            })
             .child(
                 div()
                     .flex_none()
@@ -235,7 +301,8 @@ impl NewsView {
 
     fn render_day(&self, dx: usize, day: &Day, today: i64, cx: &mut Context<Self>) -> Div {
         let colors = theme::colors(cx);
-        let count: usize = day.groups.iter().map(|(_, list)| list.len()).sum();
+        let kinds = day.groups.iter().flat_map(|(_, list)| list.iter().map(|news| news.kind));
+        let count = kinds.clone().count();
         let mut el = div().flex().flex_col().child(
             div()
                 .pt_5()
@@ -254,7 +321,7 @@ impl NewsView {
                         .child(card::news::day_label(day.day, today)),
                 )
                 .child(
-                    div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(day_note(count)),
+                    div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(day_note(kinds)),
                 ),
         );
         for (group, list) in &day.groups {
@@ -320,7 +387,7 @@ impl Render for NewsView {
         let span = self.span;
         let note = match (self.loaded, days.is_empty()) {
             (false, _) => Some("Reading the history…".to_string()),
-            (true, true) => Some(format!("No card changed in the last {span} days.")),
+            (true, true) => Some(format!("Nothing changed in the last {span} days.")),
             _ => None,
         };
         let subtitle = subtitle(span, self.news.partial);
@@ -384,10 +451,11 @@ impl Render for NewsView {
 
 #[cfg(test)]
 mod tests {
-    use super::{CardNews, Group, Who, also_line, authors, change_detail, day_note};
+    use super::{Group, ItemKind, NewsItem, Who, also_line, authors, change_detail, day_note};
 
-    fn news(edits: usize, fields: &[&str], renamed_from: Option<&str>) -> CardNews {
-        CardNews {
+    fn news(edits: usize, fields: &[&str], renamed_from: Option<&str>) -> NewsItem {
+        NewsItem {
+            kind: ItemKind::Card,
             file: "card/a.toml".into(),
             renamed_from: renamed_from.map(String::from),
             edits,
@@ -396,6 +464,7 @@ mod tests {
             first_id: "1".into(),
             last_id: "2".into(),
             fields: fields.iter().map(|f| f.to_string()).collect(),
+            title: None,
         }
     }
 
@@ -411,9 +480,30 @@ mod tests {
         assert_eq!(change_detail(&news(1, &[], None), Group::Added), None);
         assert_eq!(change_detail(&news(2, &[], None), Group::Added).as_deref(), Some("2 edits"));
         assert_eq!(authors(&news(1, &[], None).who), "@anna-b, Agent");
-        assert_eq!(also_line(card::news::Also { art: 3, lore: 1 }).as_deref(), Some("Also 3 art files, 1 lore page"));
+        assert_eq!(also_line(card::news::Also { art: 3 }).as_deref(), Some("Also 3 art files"));
         assert_eq!(also_line(card::news::Also::default()), None);
-        assert_eq!(format!("Wed 9 Dec{}", day_note(0)), "Wed 9 Dec, no updates");
-        assert_eq!((day_note(1).as_str(), day_note(3).as_str()), ("1 card", "3 cards"));
+        assert_eq!(format!("Wed 9 Dec{}", day_note([])), "Wed 9 Dec, no updates");
+        use ItemKind::*;
+        assert_eq!((day_note([Card]).as_str(), day_note([Card; 3]).as_str()), ("1 card", "3 cards"));
+        assert_eq!(day_note([CreatureType]), "1 lore page", "a day with only lore has news");
+        assert_eq!(
+            day_note([Card, Card, Lore, CreatureType, Keyword, PrintRun, Template]),
+            "2 cards, 2 lore pages, 1 keyword, 1 print run, template"
+        );
+        let lore = NewsItem { kind: Lore, fields: vec!["+12 \u{2212}3 lines".into()], ..news(2, &[], None) };
+        assert_eq!(change_detail(&lore, Group::Changed).as_deref(), Some("+12 \u{2212}3 lines"));
+        let template = NewsItem {
+            kind: Template,
+            fields: vec!["frame.png, m15.toml changed".into(), "back.png added".into()],
+            ..news(1, &[], None)
+        };
+        assert_eq!(
+            change_detail(&template, Group::Changed).as_deref(),
+            Some("frame.png, m15.toml changed; back.png added")
+        );
+        assert_eq!(
+            change_detail(&template, Group::Added).as_deref(),
+            Some("frame.png, m15.toml changed; back.png added")
+        );
     }
 }

@@ -47,12 +47,12 @@ fn a_day_lists_added_changed_archived_and_restored_cards() {
         summary(&days[0]),
         [
             (Group::Added, vec!["card/a.toml"]),
-            (Group::Changed, vec!["card/b.toml"]),
+            (Group::Changed, vec!["card/b.toml", "lore/world.md"]),
             (Group::Archived, vec!["card/d.toml"]),
             (Group::Restored, vec!["card/c.toml"]),
         ]
     );
-    assert_eq!(days[0].also, Also { art: 1, lore: 1 });
+    assert_eq!(days[0].also, Also { art: 1 });
     assert_eq!(days[0].groups[0].1[0].who, [Who::Agent]);
 }
 
@@ -240,7 +240,8 @@ fn loads_the_log_with_statuses_renames_and_fields() {
 
     // The edit to a, read from the versions before and after it.
     let edit = &commits[2];
-    let news = CardNews {
+    let news = NewsItem {
+        kind: ItemKind::Card,
         file: "card/a.toml".into(),
         renamed_from: None,
         edits: 1,
@@ -249,10 +250,181 @@ fn loads_the_log_with_statuses_renames_and_fields() {
         first_id: edit.id.clone(),
         last_id: edit.id.clone(),
         fields: Vec::new(),
+        title: None,
     };
     let mut days = vec![Day { day: 0, groups: vec![(Group::Changed, vec![news])], also: Also::default() }];
     fill_fields(&history, &mut days);
     assert_eq!(days[0].groups[0].1[0].fields, ["rules"]);
+}
+
+#[test]
+fn files_are_lines_of_their_kind() {
+    use ItemKind::*;
+    let cases = [
+        ("card/a.toml", Some(Card)),
+        ("lore/world.md", Some(Lore)),
+        ("lore/places/keep.md", Some(Lore)),
+        ("lore/creature types/dragon.md", Some(CreatureType)),
+        ("lore/map.png", None),
+        ("keywords/pack.toml", Some(Keyword)),
+        ("keywords/README.md", None),
+        ("print runs/default.toml", Some(PrintRun)),
+        ("boosters/draft-night.toml", Some(Booster)),
+        ("template/template.toml", Some(Template)),
+        ("template/cards/frame.png", Some(Template)),
+        ("template/.DS_Store", None),
+        ("set.toml", None),
+        ("card art/a.jpg", None),
+    ];
+    for (file, kind) in cases {
+        assert_eq!(ItemKind::of(file), kind, "{file}");
+    }
+}
+
+#[test]
+fn lore_keywords_runs_and_the_template_are_listed_after_cards() {
+    use Change::*;
+    let commits = [
+        commit("9", TUE + 900, "Archive lore/old.md", Who::You, &[(Deleted, "lore/old.md")]),
+        commit("8", TUE + 800, "Edit lore/b.md", Who::You, &[(Renamed { from: "lore/a.md".into() }, "lore/b.md")]),
+        commit(
+            "7",
+            TUE + 700,
+            "Copy Default Card Template into Set",
+            Who::You,
+            &[(Modified, "template/template.toml"), (Added, "template/back.png"), (Modified, "template/m15.toml")],
+        ),
+        commit("6", TUE + 600, "Edit template/template.toml", Who::Agent, &[(Modified, "template/template.toml")]),
+        commit("5", TUE + 500, "Edit print runs/default.toml", Who::You, &[(Modified, "print runs/default.toml")]),
+        commit("4", TUE + 400, "Edit keywords/pack.toml", Who::You, &[(Modified, "keywords/pack.toml")]),
+        commit("3", TUE + 300, "Agent: created keywords/ward.toml", Who::Agent, &[(Added, "keywords/ward.toml")]),
+        commit(
+            "2",
+            TUE + 200,
+            "Agent: wrote lore/creature types/dragon.md",
+            Who::Agent,
+            &[(Added, "lore/creature types/dragon.md"), (Modified, "lore/world.md")],
+        ),
+        commit("1", TUE + 100, "Edit card/a.toml", Who::You, &[(Modified, "card/a.toml")]),
+    ];
+    let days = days(&commits, utc);
+    assert_eq!(
+        summary(&days[0]),
+        [
+            (Group::Added, vec!["lore/creature types/dragon.md", "keywords/ward.toml"]),
+            (
+                Group::Changed,
+                vec![
+                    "card/a.toml",
+                    "lore/b.md",
+                    "lore/world.md",
+                    "keywords/pack.toml",
+                    "print runs/default.toml",
+                    TEMPLATE_FILE
+                ]
+            ),
+            (Group::Archived, vec!["lore/old.md"]),
+        ]
+    );
+    let kinds: Vec<ItemKind> = days[0].groups[1].1.iter().map(|news| news.kind).collect();
+    use ItemKind::*;
+    assert_eq!(kinds, [Card, Lore, Lore, Keyword, PrintRun, Template]);
+    let renamed = &days[0].groups[1].1[1];
+    assert_eq!(renamed.renamed_from.as_deref(), Some("lore/a.md"));
+    // One line for the template, its files summed up.
+    let template = &days[0].groups[1].1[5];
+    assert_eq!(template.fields, ["m15.toml, template.toml changed", "back.png added"]);
+    assert_eq!((template.edits, template.who.clone()), (2, vec![Who::Agent, Who::You]));
+    assert_eq!(days[0].also, Also { art: 0 });
+}
+
+#[test]
+fn a_day_with_only_lore_changes_has_news() {
+    let commits = [commit("1", TUE, "Edit lore/world.md", Who::You, &[(Change::Modified, "lore/world.md")])];
+    let days = days(&commits, utc);
+    assert_eq!(summary(&days[0]), [(Group::Changed, vec!["lore/world.md"])]);
+}
+
+#[test]
+fn lore_and_keywords_in_the_same_second_count_in_gits_order() {
+    use Change::*;
+    let commits = [
+        commit("3", TUE + 60, "Archive keywords/pack.toml", Who::You, &[(Deleted, "keywords/pack.toml")]),
+        commit("2", TUE + 60, "Edit lore/world.md", Who::You, &[(Modified, "lore/world.md")]),
+        commit(
+            "1",
+            TUE + 60,
+            "Edit 2 files",
+            Who::You,
+            &[(Modified, "lore/world.md"), (Modified, "keywords/pack.toml")],
+        ),
+    ];
+    let days = days(&commits, utc);
+    assert_eq!(
+        summary(&days[0]),
+        [(Group::Changed, vec!["lore/world.md"]), (Group::Archived, vec!["keywords/pack.toml"])]
+    );
+    let world = &days[0].groups[0].1[0];
+    assert_eq!((world.first_id.as_str(), world.last_id.as_str()), ("1", "2"));
+}
+
+#[test]
+fn the_template_is_added_or_removed_only_when_all_its_files_are() {
+    use Change::*;
+    let one = |files: &[(Change, &str)]| {
+        let days = days(&[commit("1", TUE, "Edit", Who::You, files)], utc);
+        days[0].groups.iter().map(|(group, list)| (*group, list[0].fields.clone())).collect::<Vec<_>>()
+    };
+    let s = |items: &[&str]| items.iter().map(|item| item.to_string()).collect::<Vec<_>>();
+    assert_eq!(
+        one(&[(Added, "template/template.toml"), (Added, "template/a.png")]),
+        [(Group::Added, s(&["a.png, template.toml added"]))]
+    );
+    assert_eq!(one(&[(Deleted, "template/template.toml")]), [(Group::Archived, s(&["template.toml removed"]))]);
+    let many: Vec<(Change, String)> = (0..6).map(|n| (Modified, format!("template/f{n}.png"))).collect();
+    let many: Vec<(Change, &str)> = many.iter().map(|(c, f)| (c.clone(), f.as_str())).collect();
+    assert_eq!(one(&many), [(Group::Changed, s(&["f0.png, f1.png, f2.png +3 changed"]))]);
+}
+
+#[test]
+fn reads_lore_lines_keyword_fields_and_titles() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    for folder in ["card", "lore", "keywords"] {
+        std::fs::create_dir_all(root.join(folder)).unwrap();
+    }
+    let write = |file: &str, text: &str| std::fs::write(root.join(file), text).unwrap();
+    let history = History::open(root).unwrap();
+    write("lore/world.md", "# The World\n\nOne.\nTwo.\nThree.\n");
+    write("lore/old.md", "# Old Tales\n");
+    write("keywords/pack.toml", "name = \"Pack\"\nreminder = \"Old.\"\n");
+    history.commit("Set up").unwrap();
+    write("lore/world.md", "# The World\n\nOne.\nTwo and a half.\nThree.\nFour.\n");
+    write("keywords/pack.toml", "name = \"Pack\"\nreminder = \"New.\"\n[lang.sv]\nname = \"Flock\"\n");
+    history.commit("Edit 2 files").unwrap();
+    std::fs::remove_file(root.join("lore/old.md")).unwrap();
+    history.commit("Archive lore/old.md").unwrap();
+
+    // All on one day, where the files were added: read the edits without
+    // the set-up, as if it was a day earlier.
+    let commits = load(&history, 0).unwrap();
+    let edits: Vec<NewsCommit> = commits.into_iter().filter(|c| c.message != "Set up").collect();
+    let mut edited = days(&edits, utc);
+    fill_fields(&history, &mut edited);
+    fill_titles(&history, &mut edited);
+    let changed = &edited[0].groups.iter().find(|(g, _)| *g == Group::Changed).unwrap().1;
+    let lines: Vec<(&str, Vec<String>, Option<&str>)> =
+        changed.iter().map(|n| (n.file.as_str(), n.fields.clone(), n.title.as_deref())).collect();
+    assert_eq!(
+        lines,
+        [
+            ("lore/world.md", vec!["+2 \u{2212}1 lines".to_string()], Some("The World")),
+            ("keywords/pack.toml", vec!["reminder".to_string(), "lang".to_string()], Some("Pack")),
+        ]
+    );
+    // An archived page is named from the history.
+    let archived = &edited[0].groups.iter().find(|(g, _)| *g == Group::Archived).unwrap().1[0];
+    assert_eq!((archived.file.as_str(), archived.title.as_deref()), ("lore/old.md", Some("Old Tales")));
 }
 
 fn card_now() -> i64 {

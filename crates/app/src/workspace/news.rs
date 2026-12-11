@@ -32,7 +32,9 @@ impl Workspace {
                         return;
                     }
                     this.open_path(path.clone(), window, cx);
-                    if let Some(tab) = this.card_tab_for(&path, cx) {
+                    if let Some(id) = id
+                        && let Some(tab) = this.card_tab_for(&path, cx)
+                    {
                         tab.update(cx, |tab, cx| tab.show_version(id.clone(), window, cx));
                     }
                 }
@@ -67,6 +69,7 @@ impl Workspace {
             let commits = card::news::load(&history, since).ok()?;
             let mut days = card::news::days(&commits, offset);
             card::news::fill_fields(&history, &mut days);
+            card::news::fill_titles(&history, &mut days);
             let older = card::news::has_older(&history, since);
             let partial = history.is_partial();
             drop(history);

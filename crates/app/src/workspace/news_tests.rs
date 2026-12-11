@@ -181,7 +181,7 @@ fn news_lists_ten_days_collapses_long_groups_and_loads_more(cx: &mut TestAppCont
     assert_eq!(view.read_with(cx, |view, _| view.span), 10);
     assert_eq!(
         crate::news_view::subtitle(10, false),
-        "Cards added, changed and archived, day by day: the last 10 days"
+        "Cards, lore, keywords, print runs and the template, day by day: the last 10 days"
     );
     assert_eq!(listed(cx), [(1, 12), (3, 0)]);
     let day = view.read_with(cx, |view, _| view.days()[0].day);
@@ -200,4 +200,116 @@ fn news_lists_ten_days_collapses_long_groups_and_loads_more(cx: &mut TestAppCont
     cx.run_until_parked();
     assert_eq!(view.read_with(cx, |view, _| view.span), 20);
     assert_eq!(listed(cx), [(1, 12), (3, 0), (15, 12)]);
+}
+
+#[gpui_kit::test]
+fn news_lists_lore_keywords_runs_and_the_template_and_opens_them(cx: &mut TestAppContext) {
+    use card::news::ItemKind;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let write = |file: &str, text: &str| {
+        let path = root.join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    write("set.toml", "name = \"Test\"\ncode = \"TST\"\n");
+    write("card/alpha.toml", "name = \"Alpha\"\n");
+    write("lore/world.md", "# The World\n\nOne.\n");
+    write("lore/a.md", "# The Keep\n\nA keep long enough to be found as a rename.\n");
+    write("lore/old.md", "# Old Tales\n");
+    write("keywords/pack.toml", "name = \"Pack\"\nreminder = \"Old.\"\n");
+    write("print runs/default.toml", "name = \"Default\"\nseed = 1\n");
+    card::history::History::open(root).unwrap();
+    commit_back(root, "Set up", 3);
+    // A day with only a lore edit.
+    write("lore/world.md", "# The World\n\nOne.\nTwo.\n");
+    commit_back(root, "Edit lore/world.md", 2);
+
+    let (workspace, cx) = open_on(root, cx);
+    let root = workspace.read_with(cx, |this, cx| this.root(cx));
+    let commit = |workspace: &Entity<Workspace>, cx: &mut VisualTestContext, message: &str| {
+        workspace.update(cx, |this, _| this.commit_history_now(Some(message)));
+    };
+    // Today: a creature type added, a page renamed and one archived, a
+    // keyword edited and one added, the run edited, the template copied in.
+    write("lore/creature types/dragon.md", "# Dragons\n\nCreature type: Dragon\n");
+    commit(&workspace, cx, "Agent: wrote lore/creature types/dragon.md");
+    std::fs::rename(root.join("lore/a.md"), root.join("lore/b.md")).unwrap();
+    commit(&workspace, cx, "Rename lore/a.md");
+    std::fs::remove_file(root.join("lore/old.md")).unwrap();
+    commit(&workspace, cx, "Archive lore/old.md");
+    write("keywords/pack.toml", "name = \"Pack\"\nreminder = \"New.\"\n");
+    write("keywords/ward.toml", "name = \"Ward\"\n");
+    commit(&workspace, cx, "Edit 2 files");
+    write("print runs/default.toml", "name = \"Default\"\nseed = 2\n");
+    commit(&workspace, cx, "Edit print runs/default.toml");
+    write("template/template.toml", "name = \"Mine\"\n");
+    write("template/frame.png", "png");
+    commit(&workspace, cx, "Copy Default Card Template into Set");
+
+    workspace.update_in(cx, |this, window, cx| this.open_news(window, cx));
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    let view = workspace
+        .read_with(cx, |this, _| {
+            this.all_items().find_map(|tab| match tab {
+                TabItem::News(view) => Some(view.clone()),
+                _ => None,
+            })
+        })
+        .expect("the News tab");
+    type Line = (Group, ItemKind, String, Option<String>, Vec<String>);
+    let days: Vec<Vec<Line>> = view.read_with(cx, |view, _| {
+        view.days()
+            .iter()
+            .map(|day| {
+                day.groups
+                    .iter()
+                    .flat_map(|(group, list)| {
+                        list.iter().map(|n| (*group, n.kind, n.file.clone(), n.title.clone(), n.fields.clone()))
+                    })
+                    .collect()
+            })
+            .collect()
+    });
+    let line = |group, kind, file: &str, title: Option<&str>, fields: &[&str]| -> Line {
+        (group, kind, file.into(), title.map(String::from), fields.iter().map(|f| f.to_string()).collect())
+    };
+    use ItemKind::*;
+    assert_eq!(
+        days[0],
+        [
+            line(Group::Added, CreatureType, "lore/creature types/dragon.md", Some("Dragons"), &[]),
+            line(Group::Added, Keyword, "keywords/ward.toml", Some("Ward"), &[]),
+            line(Group::Added, Template, card::news::TEMPLATE_FILE, None, &["frame.png, template.toml added"]),
+            line(Group::Changed, Lore, "lore/b.md", Some("The Keep"), &[]),
+            line(Group::Changed, Keyword, "keywords/pack.toml", Some("Pack"), &["reminder"]),
+            line(Group::Changed, PrintRun, "print runs/default.toml", Some("Default"), &["seed"]),
+            line(Group::Archived, Lore, "lore/old.md", Some("Old Tales"), &[]),
+        ]
+    );
+    assert_eq!(days[1], [line(Group::Changed, Lore, "lore/world.md", Some("The World"), &["+1 \u{2212}0 lines"])]);
+    assert_eq!(days.len(), 3, "today, the lore edit and the set-up");
+    let renamed = view.read_with(cx, |view, _| view.days()[0].groups[1].1[0].clone());
+    assert_eq!(renamed.renamed_from.as_deref(), Some("lore/a.md"));
+
+    // Clicking a page opens it on its History, the template its main file.
+    let tab_paths = |cx: &mut VisualTestContext| -> Vec<std::path::PathBuf> {
+        workspace.read_with(cx, |this, cx| {
+            this.all_items()
+                .filter_map(|tab| match tab {
+                    TabItem::Card(tab) => Some(tab.read(cx).path().to_path_buf()),
+                    _ => None,
+                })
+                .collect()
+        })
+    };
+    let world = view.read_with(cx, |view, _| view.days()[1].groups[0].1[0].clone());
+    view.update(cx, |view, cx| view.open(Group::Changed, &world, cx));
+    cx.run_until_parked();
+    assert_eq!(tab_paths(cx), [root.join("lore/world.md")]);
+    let template = view.read_with(cx, |view, _| view.days()[0].groups[0].1[2].clone());
+    view.update(cx, |view, cx| view.open(Group::Added, &template, cx));
+    cx.run_until_parked();
+    assert_eq!(tab_paths(cx), [root.join("lore/world.md"), root.join("template/template.toml")]);
 }
