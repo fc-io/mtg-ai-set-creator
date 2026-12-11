@@ -131,7 +131,8 @@ note what's left of it.
   The agent is asked to vary framing. Art prompts are English again:
   the agent writes them in English in any set, the `art-prompt-language`
   lint flags one that isn't (swe's are all Swedish: Fix lints translates
-  them) and the answer's changes warn. Fredrik to try. Left: the
+  them, its requests carrying each card's art_prompt so a round does
+  many) and the answer's changes warn. Fredrik to try. Left: the
   sample set's `classic-painterly` copy still has the old composition
   note ("readable as a silhouette"); update it with the sample's next
   publish.

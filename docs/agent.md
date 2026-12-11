@@ -886,8 +886,10 @@ never a face's (`card-format.md`, [Flags](card-format.md#flags)).
 Review Flagged Cards (Agent ▸ Review Flagged Cards in the palette,
 "✦ Review flagged" on Cards and Issues) sends `prompt::REVIEW_FLAGGED` and each
 flagged card's file and name with its thread's last comments, or
-"(no comments)" (`prompt::review_flagged_request`, AI prompt
-`review-flagged`): for each card, check the comments and propose a fix,
+"(no comments)", then the cards' files within the same 40,000
+characters as [Fix all lints of a kind](#fix-all-lints-of-a-kind)
+(`prompt::review_flagged_request`, AI prompt `review-flagged`; a
+follow-up round lists the cards still flagged, with their files then): for each card, check the comments and propose a fix,
 clearing the flag in the same `set_fields` when the fix settles it, or say
 what a person must decide and leave the flag. Its changes are applied as
 any answer's are ([Applied changes](#applied-changes)), with Undo
@@ -901,9 +903,23 @@ directly, `Workspace::quick_fix_lints`), sends
 `prompt::FIX_LINTS`, the lint's id and each card with it: its file, name
 and the lint's message (`prompt::fix_lints_request`, AI prompt
 `fix-lints`); images that match no card are left out, as the agent can't
-fix them. The agent fixes the lint on each card with `set_fields` (or
-`update_card`), changing only what the lint is about, or says what a
-person must decide. As with flags, its changes always wait in the review
+fix them. After the list come the cards' texts, so the agent needn't open
+each card (`agent::lint_texts`): per card the fields the lint is about
+(`lint_texts::lint_fields`: `art_prompt` for `art-prompt-language`,
+`rules_text` for the templating lints, `type_line`, `mana_cost`, …) on
+the front and on each face that sets its own, or the whole file (cut at
+3,000 characters) for a lint with no clear field, the translation lints
+included (the file holds the `[lang.*]` tables). The texts take at most
+40,000 characters (`lint_texts::TEXT_CHARS`), the first cards in the
+list's order; past that the request says "Texts for 52 of 130 cards
+follow; the rest come in the next round". The agent fixes every card
+whose text is given with `set_fields` (or `update_card`), changing only
+what the lint is about, or says what a person must decide, and gives
+`remaining` for the rest ([Big requests](#big-requests)). Each
+follow-up round lists again the cards of the first list that still have
+the lint, read from their files then, with their texts
+(`lint_texts::fix_lints_follow_up`), so the next round gets the next
+cards' texts. As with flags, its changes always wait in the review
 list. The agent has no action for the goals: they are `goals.toml`'s,
 edited on its Preview or as TOML.
 
