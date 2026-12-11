@@ -189,23 +189,32 @@ four with Codex), with the longer text in its tooltip.
    draws the frame;
 4. the style's avoid line, "Avoid: …".
 
-Between the scene and the style goes a framing ([Framing](#framing)).
+Between the scene and the style goes a framing ([Framing](#framing)),
+only for a scene the app built itself.
 
 ### Framing
 
 Left to themselves, image models draw most cards as a figure in side
-profile at mid distance. So `art::framing` picks a framing for each
-image, at random, from short lists: how far the camera is (an extreme
-close-up, a close-up, a medium shot, a full figure, a wide shot with the
-subject small in its world, a distant view), where it looks from (low
-looking up, high looking down, three-quarter, head-on, from behind, over
-a shoulder, a dutch angle), where the subject looks (at the viewer, away,
-up, down at something, mid-motion, at something out of frame) and where
-it sits (off-centre, framed by the foreground, low under a big sky, on a
-diagonal, centred), as "Framing: a wide shot, the subject small in a large
-environment; seen from behind; looking away into the distance; placed
-off-centre on a rule-of-thirds line; not a side-profile view."
+profile at mid distance. So when a card has no `art_prompt` (the app
+builds the scene from its name, type line and flavor text) and its style
+has no `composition` notes, `art::framing` picks a framing for each
+image, at random, from short lists of calm options: how far the camera
+is (a close-up, a medium shot, a full figure, a wide shot with the
+subject small in its world, a distant view), where it looks from (eye
+level, three-quarter, slightly below, slightly above, head-on), where the
+subject looks (at the viewer, away, up, down at something, mid-motion, at
+something out of frame) and where it sits (off-centre, framed by the
+foreground, low under a big sky, on a diagonal, centred), as "Framing: a
+wide shot, the subject small in a large environment; seen at eye level;
+looking away into the distance; placed off-centre on a rule-of-thirds
+line; not a side-profile view."
 
+- A written `art_prompt` (by you or the agent) gets no framing: it says
+  how the scene is seen, in whatever words, and a random framing would
+  contradict it. Nor does a style with `composition` notes, which owns
+  the composition (every built-in style has them). "Generate 4" on such a
+  card draws four images of the same prompt. The agent is asked to
+  vary the framing in the art prompts it writes ([agent.md](agent.md)).
 - The card's type line picks the lists: creatures and planeswalkers get
   all four; instants, sorceries, sagas and battles distances for an
   event, the angles and "any figures turned toward or away from the
@@ -213,16 +222,10 @@ off-centre on a rule-of-thirds line; not a side-profile view."
   thing; lands views of a place (a wide vista, an aerial view, low to the
   ground, a foreground detail, one landmark, a path leading in). Only
   creatures get a gaze.
-- What the scene or the style already says is theirs: an `art_prompt`
-  with "close-up", "wide shot", "vista", "portrait" or "far below" keeps
-  its distance, one with "from behind", "low angle", "head-on" or
-  "profile" its angle (and no "not a side profile"), one with "looking …",
-  "staring" or "facing the viewer" its gaze, one with "centred" or "rule
-  of thirds" its placement; a style's notes do the same (noir's "Dutch
-  angles", Zendikar's "tiny figures"). The other parts are still picked.
-- Choices that clash aren't put together (a close-up from behind, a
-  figure seen from behind looking at the viewer, a small figure filling
-  the frame).
+- What an inline style already says is its own: "close-up", "low angle",
+  "looking …" or "centred" keep that part, and the others are still
+  picked. Choices that clash aren't put together (a small figure looking
+  at the viewer or filling the frame).
 - The images of one "Generate 4" each get a different distance, angle,
   gaze and placement as far as the lists go, so they differ. Codex and
   mflux draw each image with its own prompt; OpenAI and fal.ai, which can
@@ -231,8 +234,7 @@ off-centre on a rule-of-thirds line; not a side-profile view."
 
 The prompt `art_prompt` shows (the AI Prompts page, the open card) has
 the framing the card's name picks, so it stays the same; each generation
-picks anew. The agent is asked to vary the framing in the art prompts it
-writes too ([agent.md](agent.md)).
+picks anew.
 
 The style's reference images go with the request to backends that take
 images (Codex, OpenAI; [art-styles.md](art-styles.md#reference-images)).

@@ -105,10 +105,13 @@ note what's left of it.
   asking for a paste; a long chat's summary keeps what older answers
   changed, with values. Fredrik to try on Kilnwick Fanatic. Left: a
   renamed card file's versions before the rename aren't followed.
-- Varied art framing: built (`docs/art.md`, "Framing"): each image gets
-  a random distance, viewpoint, gaze and placement for its card's type,
-  not a side profile, the parts its art prompt or style sets left to
-  them; the agent is asked to vary framing too. Fredrik to try. Left: the
+- Varied art framing: built (`docs/art.md`, "Framing"): an image of a
+  card without an art prompt, in a style without composition notes, gets
+  a random calm distance, viewpoint, gaze and placement for its card's
+  type, not a side profile; written art prompts and styles with
+  composition notes get none (they made swe's art worse), and the dutch
+  angle, over-the-shoulder, from-behind and lunging options are gone.
+  The agent is asked to vary framing. Fredrik to try. Left: the
   sample set's `classic-painterly` copy still has the old composition
   note ("readable as a silhouette"); update it with the sample's next
   publish.

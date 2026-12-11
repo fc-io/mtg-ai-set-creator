@@ -15,8 +15,7 @@ fn joins_the_scene_free_text_style_and_no_text() {
     .unwrap();
     let set = SetMeta { art_style: "Watercolour, muted palette".into(), ..Default::default() };
     let prompt = art_prompt(&card, &set, dir.path());
-    assert!(prompt.starts_with("A hound of living embers. Framing: "), "{prompt}");
-    assert!(prompt.contains("not a side-profile view. Watercolour, muted palette. Wide landscape"), "{prompt}");
+    assert!(prompt.starts_with("A hound of living embers. Watercolour, muted palette. Wide landscape"), "{prompt}");
     assert!(prompt.contains("No text") && !prompt.contains("Avoid:"), "{prompt}");
     // No art_style: the default style, with its avoid line.
     let default = art_prompt(&card, &SetMeta::default(), dir.path());
@@ -30,8 +29,7 @@ fn a_style_id_brings_its_notes_and_avoid_line_last() {
     let card = Card::from_toml("name = \"Myr\"\nart_prompt = \"A small metal golem.\"").unwrap();
     let set = SetMeta { art_style: "mirrodin".into(), ..Default::default() };
     let prompt = art_prompt(&card, &set, dir.path());
-    assert!(prompt.starts_with("A small metal golem. Framing: "), "{prompt}");
-    assert!(prompt.contains("not in side profile. The metal plane of Mirrodin."), "{prompt}");
+    assert!(prompt.starts_with("A small metal golem. The metal plane of Mirrodin."), "{prompt}");
     let palette = prompt.find("Palette: Polished silver").unwrap();
     let mood = prompt.find("Mood: Wondrous").unwrap();
     let no_text = prompt.find("No text").unwrap();
@@ -99,14 +97,55 @@ fn creature(prompt: &str) -> Card {
         .unwrap()
 }
 
+/// A card the app builds the scene of: no art_prompt.
+fn built(toml: &str) -> Card {
+    Card::from_toml(toml).unwrap()
+}
+
+fn oil() -> SetMeta {
+    SetMeta { art_style: "Oil painting".into(), ..Default::default() }
+}
+
 #[test]
-fn each_image_gets_its_own_framing() {
+fn a_written_art_prompt_gets_no_framing() {
     let dir = root();
     let card = creature("A knight holding a gate at dawn.");
-    let request = request(&card, &SetMeta::default(), dir.path(), 4);
+    let request = request(&card, &oil(), dir.path(), 4);
     assert_eq!(request.prompts.len(), 4);
     for prompt in &request.prompts {
-        assert!(prompt.starts_with("A knight holding a gate at dawn. Framing: "), "{prompt}");
+        assert!(prompt.starts_with("A knight holding a gate at dawn. Oil painting. Wide landscape"), "{prompt}");
+        assert!(!prompt.contains("Framing") && !prompt.contains("side-profile"), "{prompt}");
+    }
+    // Generate 4 on a written prompt: the same prompt four times.
+    assert!(request.prompts.iter().all(|prompt| *prompt == request.prompts[0]));
+    // A Swedish prompt's own framing isn't contradicted either.
+    let swedish = creature("I närbild, sett nerifrån: en riddare vid porten");
+    assert!(!art_prompt(&swedish, &oil(), dir.path()).contains("Framing"));
+}
+
+#[test]
+fn a_style_with_composition_notes_owns_the_framing() {
+    let dir = root();
+    let card = built("name = \"Knight\"\ntype_line = \"Creature — Human Knight\"");
+    for style in ["classic-painterly", "noir", "mirrodin"] {
+        let set = SetMeta { art_style: style.into(), ..Default::default() };
+        for prompt in request(&card, &set, dir.path(), 4).prompts {
+            assert!(prompt.contains("Composition: ") && !prompt.contains("Framing"), "{prompt}");
+            assert!(!prompt.contains("side-profile"), "{prompt}");
+        }
+    }
+    // The default style has composition notes too.
+    assert!(!art_prompt(&card, &SetMeta::default(), dir.path()).contains("Framing"));
+}
+
+#[test]
+fn each_app_built_image_gets_its_own_framing() {
+    let dir = root();
+    let card = built("name = \"Knight\"\ntype_line = \"Creature — Human Knight\"\nflavor_text = \"Hold.\"");
+    let request = request(&card, &oil(), dir.path(), 4);
+    assert_eq!(request.prompts.len(), 4);
+    for prompt in &request.prompts {
+        assert!(prompt.starts_with("Knight, a Creature — Human Knight. Mood: Hold. Framing: "), "{prompt}");
         assert!(prompt.contains("not a side-profile view") && prompt.contains("Wide landscape"), "{prompt}");
     }
     let mut distinct = request.prompts.clone();
@@ -119,42 +158,42 @@ fn each_image_gets_its_own_framing() {
         .copied()
         .collect();
     assert_eq!(distances.len(), 4, "{:#?}", request.prompts);
-    // A framing never clashes: no close-up from behind, no looking at the
-    // viewer from behind.
+    // A framing never clashes: no small figure looking at the viewer.
     for seed in 0..200 {
         let mut rng = Rng::new(seed);
         for prompt in prompts_in(&card, &card::art_styles::Resolved::Inline("Oil".into()), 4, &mut rng) {
-            assert!(!(prompt.contains("close-up") && prompt.contains("from behind")), "{prompt}");
-            assert!(!(prompt.contains("from behind") && prompt.contains("at the viewer")), "{prompt}");
+            let framing = prompt.split(". ").find(|part| part.starts_with("Framing")).unwrap();
+            assert!(!(framing.contains("small") && framing.contains("at the viewer")), "{framing}");
         }
     }
     // The page's example is the same each time.
-    assert_eq!(art_prompt(&card, &SetMeta::default(), dir.path()), art_prompt(&card, &SetMeta::default(), dir.path()));
+    assert_eq!(art_prompt(&card, &oil(), dir.path()), art_prompt(&card, &oil(), dir.path()));
 }
 
 #[test]
-fn what_the_scene_or_style_says_is_kept() {
-    let dir = root();
-    let set = SetMeta { art_style: "Oil painting".into(), ..Default::default() };
-    let close = creature("A close-up of a knight seen from behind, looking at a burning city, centred");
-    let prompts = request(&close, &set, dir.path(), 4).prompts;
-    assert!(
-        prompts.iter().all(|prompt| !prompt.contains("Framing") && !prompt.contains("side-profile")),
-        "{prompts:#?}"
-    );
-    assert_eq!(prompts.len(), 4);
-    // A profile asked for is drawn, with the rest varied.
-    let profile = creature("A knight in profile against the sunset");
-    let prompt = art_prompt(&profile, &set, dir.path());
-    assert!(prompt.contains("Framing: ") && !prompt.contains("side-profile"), "{prompt}");
-    for angle in framing::choices(framing::Subject::Figure, framing::Axis::Angle) {
-        assert!(!prompt.contains(angle), "{prompt}");
+fn no_theatrical_framings() {
+    let theatrical = ["dutch", "tilted", "over the shoulder", "from behind", "lunging", "toward the viewer", "extreme"];
+    let subjects =
+        [framing::Subject::Figure, framing::Subject::Moment, framing::Subject::Object, framing::Subject::Place];
+    let axes = [framing::Axis::Distance, framing::Axis::Angle, framing::Axis::Gaze, framing::Axis::Placement];
+    for subject in subjects {
+        for axis in axes {
+            for option in framing::choices(subject, axis) {
+                assert!(!theatrical.iter().any(|word| option.contains(word)), "{option}");
+            }
+        }
     }
-    // The style's notes count too: noir's dutch angles.
-    let noir = SetMeta { art_style: "noir".into(), ..Default::default() };
-    for prompt in request(&creature("A knight"), &noir, dir.path(), 4).prompts {
+    assert!(!framing::describe().contains("dutch"));
+}
+
+#[test]
+fn what_the_style_says_is_kept() {
+    // An inline style that sets the angle keeps it; the rest is varied.
+    let card = built("name = \"Knight\"\ntype_line = \"Creature — Human Knight\"");
+    let low = card::art_styles::Resolved::Inline("Oil painting, low angles and looming towers".into());
+    for prompt in prompts_in(&card, &low, 4, &mut Rng::new(1)) {
         let framing = prompt.split(". ").find(|part| part.starts_with("Framing")).unwrap().to_string();
-        assert!(!framing.contains("seen ") && !framing.contains("dutch"), "{framing}");
+        assert!(!framing.contains("seen "), "{framing}");
     }
     // Only at the start of a word: "bustling", "unlooking" set nothing.
     assert!(!framing::fixed("an unlooking crowd", framing::Axis::Gaze));
@@ -164,18 +203,16 @@ fn what_the_scene_or_style_says_is_kept() {
 #[test]
 fn lands_and_things_are_framed_without_a_gaze() {
     let dir = root();
-    let set = SetMeta { art_style: "Oil painting".into(), ..Default::default() };
-    let land =
-        Card::from_toml("name = \"Island\"\ntype_line = \"Basic Land — Island\"\nart_prompt = \"Rocky islands.\"")
-            .unwrap();
+    let set = oil();
+    let land = built("name = \"Island\"\ntype_line = \"Basic Land — Island\"");
     assert_eq!(framing::subject(&land), framing::Subject::Place);
-    let ring = Card::from_toml("name = \"Ring\"\ntype_line = \"Artifact\"\nart_prompt = \"A bronze ring.\"").unwrap();
+    let ring = built("name = \"Ring\"\ntype_line = \"Artifact\"");
     assert_eq!(framing::subject(&ring), framing::Subject::Object);
-    let bolt = Card::from_toml("name = \"Bolt\"\ntype_line = \"Instant\"\nart_prompt = \"Lightning.\"").unwrap();
+    let bolt = built("name = \"Bolt\"\ntype_line = \"Instant\"");
     assert_eq!(framing::subject(&bolt), framing::Subject::Moment);
-    let saga = Card::from_toml("name = \"Tale\"\ntype_line = \"Enchantment — Saga\"").unwrap();
+    let saga = built("name = \"Tale\"\ntype_line = \"Enchantment — Saga\"");
     assert_eq!(framing::subject(&saga), framing::Subject::Moment);
-    let golem = Card::from_toml("name = \"Golem\"\ntype_line = \"Artifact Creature — Golem\"").unwrap();
+    let golem = built("name = \"Golem\"\ntype_line = \"Artifact Creature — Golem\"");
     assert_eq!(framing::subject(&golem), framing::Subject::Figure);
     let gazes = framing::choices(framing::Subject::Figure, framing::Axis::Gaze);
     for card in [&land, &ring] {

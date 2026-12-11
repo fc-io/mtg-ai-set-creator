@@ -1,8 +1,10 @@
 //! A framing for each image: how far the camera is, where it looks from,
 //! where the subject looks and sits in the frame, picked at random from
-//! short lists, so a card's art isn't always a side-profile medium shot
-//! of a figure (what image models draw when nothing says otherwise), and
-//! the images of one "Generate 4" differ from each other.
+//! short lists of calm options, so a card's art isn't always a
+//! side-profile medium shot of a figure (what image models draw when
+//! nothing says otherwise), and the images of one "Generate 4" differ.
+//! Only for the scenes the app builds itself: a written `art_prompt` and a
+//! style with composition notes own their framing ([`super::prompt`]).
 //!
 //! What's picked follows the card's type line ([`Subject`]): a creature or
 //! planeswalker gets a gaze, a land views of a place, an artifact or
@@ -53,7 +55,6 @@ pub enum Axis {
 }
 
 const FIGURE_DISTANCES: &[&str] = &[
-    "an extreme close-up on the face or a telling detail, cropped tight",
     "a close-up, head and shoulders filling the frame",
     "a medium shot from the waist up",
     "a full-figure shot, head to toe, with the ground beneath",
@@ -82,20 +83,14 @@ const PLACE_VIEWS: &[&str] = &[
     "a view from a path or doorway leading into the land",
 ];
 const ANGLES: &[&str] = &[
-    "seen from a low angle, looking up",
-    "seen from high above, looking down",
+    "seen at eye level",
     "seen three-quarter on at eye level",
+    "seen from slightly below",
+    "seen from slightly above",
     "seen head-on",
-    "seen from behind",
-    "seen over the shoulder of someone or something in the foreground",
-    "with a tilted, dutch-angle camera",
 ];
-const OBJECT_ANGLES: &[&str] = &[
-    "seen from a low angle",
-    "seen from above",
-    "seen three-quarter on at eye level",
-    "with a tilted, dutch-angle camera",
-];
+const OBJECT_ANGLES: &[&str] =
+    &["seen from slightly below", "seen from slightly above", "seen three-quarter on at eye level"];
 const GAZES: &[&str] = &[
     "looking straight at the viewer",
     "looking away into the distance",
@@ -103,7 +98,6 @@ const GAZES: &[&str] = &[
     "looking down at something at its feet or in its hands",
     "caught mid-motion, mid-stride or mid-strike",
     "turned toward something out of frame",
-    "lunging or reaching toward the viewer",
 ];
 const PLACEMENTS: &[&str] = &[
     "placed off-centre on a rule-of-thirds line",
@@ -229,17 +223,8 @@ pub fn fixed(text: &str, axis: Axis) -> bool {
 }
 
 /// Choices that don't go together, as parts of each.
-const CLASHES: &[(&str, &str)] = &[
-    ("close-up", "from behind"),
-    ("close-up", "over the shoulder"),
-    ("close-up", "under a big sky"),
-    ("from behind", "at the viewer"),
-    ("from behind", "toward the viewer"),
-    ("small", "at the viewer"),
-    ("small", "toward the viewer"),
-    ("small", "filling the frame"),
-    ("macro", "small"),
-];
+const CLASHES: &[(&str, &str)] =
+    &[("close-up", "under a big sky"), ("small", "at the viewer"), ("small", "filling the frame"), ("macro", "small")];
 
 fn clashes(picked: &[&str], next: &str) -> bool {
     picked.iter().any(|part| {

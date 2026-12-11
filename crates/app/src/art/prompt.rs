@@ -2,7 +2,8 @@
 //! without one, its name, type and flavor text), the art style (a
 //! one-off choice, else the face's or card's `art_style`, else the set's;
 //! [`card::art_styles::resolve`]) with its palette, mood and composition
-//! notes, a framing picked for each image ([`super::framing`]), the art
+//! notes, a framing picked for each image when the app built the scene
+//! and the style has no composition notes ([`super::framing`]), the art
 //! window's shape, never any text, border or card frame (which the
 //! renderer draws), and the style's avoid line. The style's reference
 //! images go with the request for backends that take them.
@@ -34,9 +35,14 @@ pub fn aspect(card: &Card) -> f32 {
     window.w / window.h
 }
 
+/// The card's own `art_prompt`, written by a person or the agent.
+fn written(card: &Card) -> Option<&str> {
+    card.art_prompt.as_deref().map(str::trim).filter(|p| !p.is_empty())
+}
+
 /// The scene: the card's `art_prompt`, else what the card is.
 fn scene(card: &Card) -> String {
-    if let Some(prompt) = card.art_prompt.as_deref().map(str::trim).filter(|p| !p.is_empty()) {
+    if let Some(prompt) = written(card) {
         return prompt.trim_end_matches('.').to_string();
     }
     let mut scene = card.name.clone();
@@ -96,11 +102,22 @@ pub fn art_prompt(card: &Card, set: &SetMeta, root: &Path) -> String {
     prompts_in(card, &resolve(root, card, set, None), 1, &mut rng).remove(0)
 }
 
+/// Whether `resolved` is a style with composition notes, which then own
+/// the framing.
+fn has_composition(resolved: &Resolved) -> bool {
+    matches!(resolved, Resolved::Style(entry) if !entry.style.composition.trim().is_empty())
+}
+
 /// The prompts for `n` images of `card` in the style `resolved`, each with
-/// its own framing from `rng`.
+/// its own framing from `rng` when the app built the scene (no
+/// `art_prompt`) and the style has no composition notes; otherwise the
+/// same prompt for every image.
 pub fn prompts_in(card: &Card, resolved: &Resolved, n: usize, rng: &mut Rng) -> Vec<String> {
     let shape = if aspect(card) >= 1.1 { "Wide landscape" } else { "Tall vertical" };
     let (scene, parts) = (scene(card), style_parts(resolved));
+    if written(card).is_some() || has_composition(resolved) {
+        return vec![assemble(&scene, None, &parts, shape); n.max(1)];
+    }
     framing::pick(card, &scene, &parts.style, n.max(1), rng)
         .into_iter()
         .map(|framing| assemble(&scene, framing.as_deref(), &parts, shape))
@@ -117,9 +134,9 @@ pub fn template() -> String {
     assemble(
         "<scene: the card's art_prompt, else its name, type line and “Mood:” its flavor text>",
         Some(
-            "<framing, picked at random for each image from the lists below, without the parts the scene or style \
-             already set: “Framing: <distance>; <angle>; <gaze>; <placement>”, and “not a side-profile view” \
-             unless the scene sets the angle>",
+            "<framing, only without an art_prompt and when the style has no composition notes: picked at random \
+             for each image from the lists below, without the parts the style already sets: “Framing: \
+             <distance>; <angle>; <gaze>; <placement>”, and “not a side-profile view”>",
         ),
         &StyleParts {
             style: "<style: the style's prompt (a one-off choice, else the face's or card's art_style, else the \

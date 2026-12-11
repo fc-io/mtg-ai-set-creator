@@ -291,9 +291,10 @@ every subcommand in [cli.md](cli.md).
 - **Generate art** and **Generate 4** draw new versions with an image
   model: OpenAI or fal.ai with an API key, the signed-in Codex CLI (no API
   key: ChatGPT's image generation, about 25 s an image), local mflux, or
-  placeholder gradients ([art.md](art.md)). Each image gets its own
-  framing at random (distance, viewpoint, gaze, placement; not a side
-  profile), unless the art prompt or style says ([art.md](art.md#framing)).
+  placeholder gradients ([art.md](art.md)). A card without an art
+  prompt, in a style without composition notes, gets a framing at random
+  for each image (distance, viewpoint, gaze, placement; not a side
+  profile); a written art prompt is drawn as written ([art.md](art.md#framing)).
   The newest image becomes the card's art as it arrives ([art.md](art.md)).
 - **Keywords** ([keywords.md](keywords.md)): the set's own keywords, one
   TOML file each in `keywords/` (subfolders too): how it's written
