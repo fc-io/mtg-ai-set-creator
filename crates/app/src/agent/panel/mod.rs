@@ -23,6 +23,8 @@ mod chats;
 mod job_tests;
 mod mention;
 mod model_menu;
+#[cfg(test)]
+mod prompt_keys_tests;
 mod queue;
 #[cfg(test)]
 mod queue_tests;
@@ -40,7 +42,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use gpui_kit::component::input::{InputEvent, Textarea, TextareaState};
+use gpui_kit::component::input::{InputEvent, TextareaState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -719,7 +721,7 @@ impl Render for AgentPanel {
                     .flex_col()
                     .gap_1p5()
                     .children(self.render_mention(cx))
-                    .child(Textarea::new(&self.composer))
+                    .child(crate::textarea_keys::textarea(&self.composer))
                     .child(
                         div()
                             .flex()

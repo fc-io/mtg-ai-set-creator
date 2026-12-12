@@ -5,7 +5,6 @@
 
 use crate::zoom::pt;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::input::Textarea;
 use gpui_kit::component::{Disableable as _, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -255,7 +254,7 @@ impl ResolveView {
                         div()
                             .font_family(theme::BUFFER_FONT_FAMILY)
                             .text_size(theme::TEXT_UI_SM_SIZE)
-                            .child(Textarea::new(editor)),
+                            .child(crate::textarea_keys::textarea(editor)),
                     )
                     .child(
                         row()

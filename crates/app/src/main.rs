@@ -82,6 +82,7 @@ mod settings;
 mod settings_view;
 mod setup;
 mod symbol_preview;
+mod textarea_keys;
 mod theme;
 mod updates;
 mod workspace;

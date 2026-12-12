@@ -9,7 +9,7 @@
 
 use crate::zoom::pt;
 use card::reviews::{Author, Comment};
-use gpui_kit::component::input::{InputEvent, Textarea, TextareaState};
+use gpui_kit::component::input::{InputEvent, TextareaState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -289,7 +289,7 @@ impl CardTab {
                     .flex()
                     .flex_col()
                     .gap_1p5()
-                    .child(Textarea::new(&input))
+                    .child(crate::textarea_keys::textarea(&input))
                     .child(
                         div()
                             .flex()

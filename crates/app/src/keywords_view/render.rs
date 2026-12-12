@@ -8,7 +8,7 @@ use card::SetMeta;
 use card::keywords::files::KeywordEntry;
 use card::keywords::{preview, with_reminders};
 use gpui_kit::component::Sizable as _;
-use gpui_kit::component::input::{Input, Textarea};
+use gpui_kit::component::input::Input;
 use gpui_kit::component::switch::Switch;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -116,7 +116,7 @@ impl KeywordsView {
                     "Reminder text: {N:words} two, {N:a} a/two, {N:s} plural s, {N:card|cards}, {cost:+pay }, {this:creature}, CARDNAME",
                     cx,
                 ))
-                .child(Textarea::new(&fields.reminder))
+                .child(crate::textarea_keys::textarea(&fields.reminder))
                 .child(
                     Switch::new("keyword-auto-reminder")
                         .checked(auto)
@@ -124,7 +124,7 @@ impl KeywordsView {
                         .on_click(cx.listener(|this, on: &bool, _, cx| this.set_auto_reminder(*on, cx))),
                 )
                 .child(Self::label("Example card's rules text", cx))
-                .child(Textarea::new(&fields.example)),
+                .child(crate::textarea_keys::textarea(&fields.example)),
         )
     }
 

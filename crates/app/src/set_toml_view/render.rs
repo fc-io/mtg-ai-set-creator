@@ -5,7 +5,7 @@
 
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::input::{Input, Textarea};
+use gpui_kit::component::input::Input;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -89,7 +89,7 @@ impl SetTomlView {
             .child(label("Code: three to five letters, on the collector line", cx))
             .child(div().w(px(160.)).child(Input::new(&inputs.code).small()))
             .child(label("Description", cx))
-            .child(Textarea::new(&inputs.description))
+            .child(crate::textarea_keys::textarea(&inputs.description))
             .child(heading("Art", cx))
             .child(label("Default art style, for generated art (a card's own style wins)", cx))
             .child(self.render_art_style(cx))
@@ -279,7 +279,7 @@ impl SetTomlView {
                                     .on_click(cx.listener(move |this, _, _, cx| this.remove_archetype(ix, cx))),
                             ),
                     )
-                    .child(Textarea::new(&row.description))
+                    .child(crate::textarea_keys::textarea(&row.description))
                     .into_any_element()
             })
             .collect()

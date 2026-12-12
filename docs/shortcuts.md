@@ -147,6 +147,34 @@ Both pickers, as the set switcher:
 | `↵` or `⇥`, with the picker open | Insert the file as `@path` |
 | `Esc`, with the picker open | Close the picker |
 
+## Agent prompt
+
+The agent's composer edits text as Zed's agent message editor does on
+macOS, and so do the app's other text boxes (a review comment, set.toml's
+description and archetypes, a keyword's reminder text and example, the
+Resolve changes page's AI merge): `crate::textarea_keys`. A long line
+wraps on screen into rows; `⌘→` and `⌘←` stop at the row's end or start
+first, and pressed there, at the line's.
+
+| Keys (macOS) | Windows and Linux | Action |
+| --- | --- | --- |
+| `⌘→` / `⌘←` | End / Home | End / start of the row, then of the line |
+| `⇧⌘→` / `⇧⌘←` (`⌃⇧E` / `⌃⇧A`) | Shift+End / Shift+Home | Select to the end / start of the row, then of the line |
+| `⌘↓` / `⌘↑` | Ctrl+End / Ctrl+Home | End / start of the text |
+| `⇧⌘↓` / `⇧⌘↑` | Ctrl+Shift+End / Ctrl+Shift+Home | Select to the end / start of the text |
+| `⌥→` / `⌥←` | Ctrl+→ / Ctrl+← | Next / previous word (`⇧` selects) |
+| `↓` / `↑` | ↓ / ↑ | Next / previous row, wrapped ones too (`⇧` selects) |
+| `⌥⌫` / `⌥⌦` | Ctrl+Backspace / Ctrl+Delete | Delete the word before / after |
+| `⌘⌫` / `⌘⌦` | | Delete to the start / end of the line |
+| `⌘A` | Ctrl+A | Select all |
+| `⌃A` / `⌃E` | | Start / end of the line |
+| `⌃F` / `⌃B` / `⌃N` / `⌃P` | | Right / left / down / up |
+| `⌃K` | | Delete to the end of the line (at its end, the newline) |
+| `⌃D` / `⌃H` | | Delete the character after / before |
+
+`↵` sends and `⇧↵` breaks the line, as above. The TOML and lore
+editors stop at wrapped rows too (gpui-component's code editor).
+
 ## File tree
 
 Click a row or press `⌃0` (View: Focus Project Panel) and the tree takes

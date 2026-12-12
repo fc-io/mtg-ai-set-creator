@@ -188,6 +188,7 @@ pub fn bind_keys(cx: &mut App) {
     // The file tree, as Zed's project panel (⌃0 on macOS, below).
     tree_nav::bind_keys(cx);
     crate::selectable::bind_keys(cx);
+    crate::textarea_keys::bind_keys(cx);
     // Ctrl shortcuts as Zed's on macOS; elsewhere Ctrl is `secondary`,
     // where ⌃R and ⌃0 would clash with Ctrl+R and Ctrl+0.
     if cfg!(target_os = "macos") {
