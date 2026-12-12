@@ -181,6 +181,10 @@ jobs:
         run: |
           app=$(find target -maxdepth 1 -name '*.app' | head -1)
           script/smoke-linux cli "$app/Contents/MacOS/mtg-ai-set-creator"
+      # The Setup.pkg installs for the user only: in ~/Applications without
+      # a password, never in /Applications (script/pack-velopack).
+      - name: Check the Setup.pkg installs for the user only
+        run: script/check-pkg target/velopack/*-Setup.pkg
       - uses: actions/upload-artifact@v7
         with:
           name: macos-arm64

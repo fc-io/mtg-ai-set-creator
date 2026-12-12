@@ -4,7 +4,8 @@
 # script/bundle-linux: the update feed (releases.<channel>.json,
 # assets.<channel>.json), the full package (.nupkg) and the installer
 # (Windows: …-Setup.exe, a per-user install in %LocalAppData% with a Start
-# menu entry and an uninstaller; macOS: …-Setup.pkg) and a portable copy
+# menu entry and an uninstaller; macOS: …-Setup.pkg, which installs for the
+# user only, in ~/Applications) and a portable copy
 # (…-Portable.zip, not released; on Linux the AppImage, which is the app
 # itself and updates itself), into target/velopack/.
 #
@@ -15,7 +16,7 @@
 #
 # Signing, when the secrets are set (else unsigned):
 #   macOS: APPLE_SIGNING_IDENTITY (the app), APPLE_INSTALLER_IDENTITY (the
-#     .pkg), notarised with APPLE_API_KEY/APPLE_API_ISSUER/APPLE_API_KEY_PATH
+#     .pkg, with productsign after it is made "for me only"), notarised with APPLE_API_KEY/APPLE_API_ISSUER/APPLE_API_KEY_PATH
 #     or APPLE_ID/APPLE_PASSWORD/APPLE_TEAM_ID. Run it from script/bundle-mac
 #     --velopack, which has the certificate's keychain open.
 #   Windows: AZURE_TRUSTED_SIGNING_FILE (Azure Artifact Signing's metadata
@@ -52,26 +53,30 @@ case "$tag" in *-*) kind=beta ;; *) kind=stable ;; esac
 
 args=(pack --packId "$id" --packVersion "$version"
   --packAuthors fc-io --outputDir "$out" --delta None --yes)
+notary=
 case "$(uname -s)" in
   Darwin)
     channel=${MTG_PACK_CHANNEL:-osx-$kind}
     args+=(--packTitle "$short_name" --mainExe mtg-ai-set-creator --icon resources/icon/AppIcon.icns
       --bundleId com.fc-io.mtg-ai-set-creator)
     if [ -n "${APPLE_SIGNING_IDENTITY:-}" ]; then
+      # Not --signInstallIdentity: the .pkg is changed after vpk (below),
+      # which would break vpk's signature, so it is signed and notarised
+      # there instead.
       args+=(--signAppIdentity "$APPLE_SIGNING_IDENTITY")
-      if [ -n "${APPLE_INSTALLER_IDENTITY:-}" ]; then
-        args+=(--signInstallIdentity "$APPLE_INSTALLER_IDENTITY")
-      fi
-      # vpk notarises with a notarytool keychain profile.
+      # vpk notarises the app with a notarytool keychain profile (and
+      # this script the .pkg, below).
       profile=mtg-ai-set-creator-notary
       if [ -n "${APPLE_API_KEY:-}" ] && [ -n "${APPLE_API_ISSUER:-}" ] && [ -n "${APPLE_API_KEY_PATH:-}" ]; then
         xcrun notarytool store-credentials "$profile" --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" \
           --issuer "$APPLE_API_ISSUER" >/dev/null
         args+=(--notaryProfile "$profile")
+        notary=$profile
       elif [ -n "${APPLE_ID:-}" ] && [ -n "${APPLE_PASSWORD:-}" ] && [ -n "${APPLE_TEAM_ID:-}" ]; then
         xcrun notarytool store-credentials "$profile" --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" \
           --team-id "$APPLE_TEAM_ID" >/dev/null
         args+=(--notaryProfile "$profile")
+        notary=$profile
       fi
     fi
     ;;
@@ -128,4 +133,35 @@ args+=(--packDir "$dir" --channel "$channel")
 if [ -z "${MTG_PACK_OUT:-}" ]; then rm -rf "$out"; fi
 mkdir -p "$out"
 vpk "${args[@]}"
+
+# macOS: the Setup.pkg installs for the user only, in ~/Applications, so
+# neither installing nor updating ever asks for an administrator's password
+# (docs/auto-updates.md, "Unsigned: what users see"). vpk offers "for all
+# users" (/Applications, root's) as well and has no option against it
+# (its Distribution's <domains> is fixed), so the Distribution is changed
+# here, and the .pkg flattened again. That drops any signature, so this is
+# where the .pkg is signed (productsign) and notarised, after flattening.
+if [ "$(uname -s)" = Darwin ]; then
+  pkg="$out/$id-$channel-Setup.pkg"
+  expanded=$(mktemp -d)/pkg
+  pkgutil --expand "$pkg" "$expanded"
+  domains='<domains enable_anywhere="false" enable_currentUserHome="true" enable_localSystem="false"/>'
+  sed -i '' -E "s#<domains [^>]*/>#$domains#" "$expanded/Distribution"
+  grep -qF "$domains" "$expanded/Distribution" || { echo "error: no <domains> in $pkg's Distribution" >&2; exit 1; }
+  rm "$pkg"
+  pkgutil --flatten "$expanded" "$pkg"
+  rm -rf "$(dirname "$expanded")"
+  [ "$(installer -pkg "$pkg" -dominfo)" = CurrentUserHomeDirectory ] ||
+    { echo "error: $pkg still offers: $(installer -pkg "$pkg" -dominfo | xargs)" >&2; exit 1; }
+  if [ -n "${APPLE_SIGNING_IDENTITY:-}" ] && [ -n "${APPLE_INSTALLER_IDENTITY:-}" ]; then
+    productsign --timestamp --sign "$APPLE_INSTALLER_IDENTITY" "$pkg" "$pkg.signed"
+    mv "$pkg.signed" "$pkg"
+    pkgutil --check-signature "$pkg"
+    if [ -n "$notary" ]; then
+      xcrun notarytool submit "$pkg" --keychain-profile "$notary" --wait
+      xcrun stapler staple "$pkg"
+      spctl --assess --type install -vv "$pkg"
+    fi
+  fi
+fi
 ls -1 "$out"

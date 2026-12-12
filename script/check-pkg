@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Checks the macOS Setup.pkg installs for the user only (script/pack-velopack,
+# docs/auto-updates.md), on a clean Mac (the release workflow's macOS job):
+# its Distribution enables only the user's home folder, Installer offers
+# only CurrentUserHomeDirectory, `sudo installer -target /` is refused and
+# leaves /Applications alone, and installing as the user, without sudo,
+# puts the app in ~/Applications, the user's, where it runs.
+#
+# Installs the app (and starts it, as the .pkg does): on a Mac someone uses,
+# don't.
+#
+# Usage: script/check-pkg <the Setup.pkg>
+set -euo pipefail
+
+pkg=${1:?usage: script/check-pkg <the Setup.pkg>}
+name="Card Set Creator.app"
+domains='<domains enable_anywhere="false" enable_currentUserHome="true" enable_localSystem="false"/>'
+work=$(mktemp -d)
+
+say() { printf '\n== %s\n' "$*"; }
+fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
+
+say "the Distribution"
+pkgutil --expand "$pkg" "$work/pkg"
+cat "$work/pkg/Distribution"
+grep -qF "$domains" "$work/pkg/Distribution" || fail "<domains> isn't for the user only"
+
+say "the domains Installer offers"
+offered=$(installer -pkg "$pkg" -dominfo)
+echo "$offered"
+[ "$offered" = CurrentUserHomeDirectory ] || fail "it offers more than CurrentUserHomeDirectory"
+
+say "installing for all users (must be refused)"
+[ ! -e "/Applications/$name" ] || fail "/Applications/$name is there before the test"
+if sudo installer -pkg "$pkg" -target / 2>&1; then fail "sudo installer -target / installed it"; fi
+[ ! -e "/Applications/$name" ] || fail "sudo installer -target / put it in /Applications"
+echo "refused"
+
+say "installing for the user, without sudo"
+installer -pkg "$pkg" -target CurrentUserHomeDirectory
+app="$HOME/Applications/$name"
+ls -ld "$app"
+[ "$(stat -f %Su "$app")" = "$(id -un)" ] || fail "$app isn't the user's"
+[ -w "$app" ] && [ -w "$HOME/Applications" ] || fail "the user can't replace $app (updates would ask for a password)"
+[ ! -e "/Applications/$name" ] || fail "it went to /Applications too"
+"$app/Contents/MacOS/mtg-ai-set-creator" --version
+# The installer opens the app: let it start, then close it.
+sleep 10
+pkill -f "$app/Contents/MacOS/" || true
+
+say "Launch Services and Spotlight (for information)"
+lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+"$lsregister" -dump 2>/dev/null | grep -F "path: " | grep -F "$app" | head -3 || echo "not in Launch Services' database"
+mdfind "kMDItemCFBundleIdentifier == 'com.fc-io.mtg-ai-set-creator'" 2>/dev/null || true
+
+printf '\nPASS: %s installs for the user only, in %s\n' "$(basename "$pkg")" "$app"

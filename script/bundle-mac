@@ -111,7 +111,7 @@ else
     security set-keychain-settings -lut 3600 "$keychain"
     security unlock-keychain -p "$keychain_password" "$keychain"
     security import "$certificate" -k "$keychain" -P "${APPLE_CERTIFICATE_PASSWORD:-}" \
-      -T /usr/bin/codesign
+      -T /usr/bin/codesign -T /usr/bin/productsign
     security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" >/dev/null
     # shellcheck disable=SC2046 # the existing keychains, one word each
     security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
