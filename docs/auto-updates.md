@@ -94,9 +94,9 @@ them off, and say "off in this build".
 
 ## What's left
 
-Needs Fredrik (accounts, money or a decision):
+Needs the maintainer (accounts, money or a decision):
 
-- [ ] **macOS signing**: Apple Developer Program (he has an account),
+- [ ] **macOS signing**: Apple Developer Program,
   Developer ID Application and Installer certificates, an App Store
   Connect API key, the repository secrets
   ([checklist](production-builds.md#signing-setup-macos)). Then the

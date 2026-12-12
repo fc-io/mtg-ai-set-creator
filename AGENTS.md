@@ -18,9 +18,10 @@ See `docs/development.md` for running, the architecture and testing;
 
 ## Docs
 
-Keep `README.md` minimal: what the app is, install, build and run, a
-minimal card, a handful of shortcuts and the link to `docs/README.md`.
-Don't add feature details there. Instead:
+`README.md` is the public front page: what the app is, what the AI adds,
+download, getting started, reporting bugs, the docs index and a separate
+"For developers" section. Keep it short and scannable, with no history
+("until beta N", old names) and no internal notes. Details go elsewhere:
 
 - features: a short entry in `docs/features.md` (the tour by area), with
   the details in the specific doc (`card-format.md`, `set-format.md`,

@@ -119,22 +119,18 @@ Windows version info's FileDescription and ProductName and the Linux
 `CFBundleDisplayName`, which macOS shows in the menu bar and the Dock, and
 Velopack's `--packTitle` on both platforms (on Windows the installer and
 the Start menu entry, where a pinned tile cuts long names short).
-Until beta 7 it was MTG AI Set Creator. What installs, updates and data
-are known by kept the old names, so existing installs keep their settings
-and updates: the Velopack package ID `MtgAiSetCreator` and its channels,
-the bundle ID `com.fc-io.mtg-ai-set-creator`, the settings and cache
-folders (`mtg-ai-set-creator`) with `settings.toml` and `recent.toml`,
-the Keychain and Credential Manager entries, `Documents/MTG Sets`, a set's
-`.mtg/` and its formats, the binary, crate and file names on the release
+Internal names keep `mtg-ai-set-creator` / `MtgAiSetCreator`, so
+installs, updates and data stay put: the Velopack package ID
+`MtgAiSetCreator` and its channels, the bundle ID
+`com.fc-io.mtg-ai-set-creator`, the settings and cache folders
+(`mtg-ai-set-creator`) with `settings.toml` and `recent.toml`, the
+Keychain and Credential Manager entries, `Documents/MTG Sets`, a set's
+`.mtg/` and its formats, the binary, crate and release file names
 (`mtg-ai-set-creator-…`), the repository, and `MTG AI Set Creator.exe`
 (Velopack's main exe, which `mtg-ai-set-creator-cli.exe` starts too). A
-set's history still commits as "MTG AI Set Creator"
-(`card::history::DEFAULT_NAME`), and the app recognises GitHub sets shared
-under either name (`sync::github::SET_DESCRIPTION`). An installed app
-updates in place, so on a Mac it stays `MTG AI Set Creator.app` in the
-Finder (the menu bar and the Dock say Card Set Creator); dragging a new
-`.dmg`'s app to Applications adds `Card Set Creator.app` beside the old
-one, which can go to the Bin (the settings stay).
+set's history commits as "MTG AI Set Creator"
+(`card::history::DEFAULT_NAME`), and the app recognises GitHub sets
+shared under either description (`sync::github::SET_DESCRIPTION`).
 
 ## Signing
 
@@ -434,9 +430,7 @@ standard handles, waits for it (ignoring Ctrl+C, which stops the app) and
 exits with its exit code. A subcommand attaches to the console of the
 program that started it (`AttachConsole`, keeping the handles it was given,
 so redirecting to a file or pipe works; `crates/app/src/console.rs`). So
-the app is in the zip, the installer and the package once (until beta 6 the
-CLI was a second copy of the app with its PE subsystem set to console,
-which doubled their size). npm's `codex.cmd` and `claude.cmd` run as
+the app is in the zip, the installer and the package once. npm's `codex.cmd` and `claude.cmd` run as
 `node <script>` (`find_bin::command`), since `cmd.exe` can't take the
 agent's instructions on its command line.
 
