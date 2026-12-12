@@ -90,7 +90,7 @@ you through it. More: [docs/agent.md](docs/agent.md), [docs/art.md](docs/art.md)
   [v0.1.5-beta.8](https://github.com/fc-io/mtg-ai-set-creator/releases/tag/v0.1.5-beta.8).
   The links always fetch the newest stable release.
 - **Beta**:
-  [v0.1.5-beta.11](https://github.com/fc-io/mtg-ai-set-creator/releases/tag/v0.1.5-beta.11).
+  [v0.1.5-beta.12](https://github.com/fc-io/mtg-ai-set-creator/releases/tag/v0.1.5-beta.12).
   Betas **update themselves** since beta 9. Install one once with its installer
   (the release's assets): Windows `MtgAiSetCreator-win-beta-Setup.exe`,
   macOS `MtgAiSetCreator-osx-beta-Setup.pkg`, Linux the `.AppImage`.
