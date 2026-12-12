@@ -35,24 +35,21 @@ There are two channels:
   editable Preview, read-only shared sets saying so, a menu bar on
   Windows, an About showing the build, conflicts holding back only their
   own files, and AI merge (one file or all) when an AI is set up.
-- **Beta** ([v0.1.5-beta.7](https://github.com/fc-io/mtg-ai-set-creator/releases/tag/v0.1.5-beta.7)):
-  the newest features before they're stable. New since beta 6: creature
-  types as lore pages (`lore/creature types/`) showing their cards, with
-  New Creature Type… and a "+" on the folder; a "+" on the art styles
-  folder; Apply an art style to the filter's cards, and Draw All Art in a
-  Style drawing the filter's cards; a Set ▸ Art submenu; Fix all sending
-  the cards' texts; the agent leaving the archive alone and restoring from
-  it; a smaller Windows download; no auto-closing quotes and brackets in
-  editors; News tweaks. Beta 6 brought the agent's changes applying at
-  once with Undo, the News overview, Duplicate Set and more. Built
-  locally: its Windows app hasn't been tried on Windows yet.
-  [macOS](https://github.com/fc-io/mtg-ai-set-creator/releases/download/v0.1.5-beta.7/mtg-ai-set-creator-macos-arm64.dmg) ·
-  [Windows](https://github.com/fc-io/mtg-ai-set-creator/releases/download/v0.1.5-beta.7/mtg-ai-set-creator-windows-x86_64.zip)
-  (no Linux build of this beta).
+- **Beta** ([v0.1.5-beta.8](https://github.com/fc-io/mtg-ai-set-creator/releases/tag/v0.1.5-beta.8)):
+  the newest features before they're stable. New since beta 7: the new
+  name, Card Set Creator (with AI integration), with settings, sets and
+  updates carried over; renaming in place in the file tree (F2 or Enter),
+  Space to open and the arrow keys to preview; a keyword's reminder text
+  drawn once per face, as Magic prints it; the agent recording the set's
+  word choices in its dictionary (`locales/<lang>.toml`), with Undo; an
+  art style's Preview listing its cards; News listing lore pages,
+  keywords, print runs, boosters and the template too; Help ▸ Open Source
+  Licenses…. Built and tested by GitHub Actions on Windows and Linux,
+  macOS on a Mac.
+  [macOS](https://github.com/fc-io/mtg-ai-set-creator/releases/download/v0.1.5-beta.8/mtg-ai-set-creator-macos-arm64.dmg) ·
+  [Windows](https://github.com/fc-io/mtg-ai-set-creator/releases/download/v0.1.5-beta.8/mtg-ai-set-creator-windows-x86_64.zip) ·
+  [Linux](https://github.com/fc-io/mtg-ai-set-creator/releases/download/v0.1.5-beta.8/mtg-ai-set-creator-linux-x86_64.tar.gz).
   It installs like stable (below) and replaces it.
-
-The repository is private for now, so the links need a GitHub account
-with access to it, signed in in the browser.
 
 ### Windows
 
