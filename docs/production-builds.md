@@ -93,12 +93,12 @@ The icons come from `resources/icon/` (`AppIcon.icns`, `icon.ico`,
 
 People see **Card Set Creator (with AI integration)** (`crate::APP_NAME`):
 the window, the menus, About, `--version`, the `.dmg`'s volume, the
-Windows version info's FileDescription and ProductName, Velopack's
-`--packTitle` on Windows (the installer and the Start menu entry) and the
-Linux `.desktop` entry. Where it doesn't fit, it's **Card Set Creator**:
-the `.app` (`Card Set Creator.app`) and its `CFBundleName` and
+Windows version info's FileDescription and ProductName and the Linux
+`.desktop` entry. Where it doesn't fit, it's **Card Set Creator**: the
+`.app` (`Card Set Creator.app`) and its `CFBundleName` and
 `CFBundleDisplayName`, which macOS shows in the menu bar and the Dock, and
-`--packTitle` on macOS.
+Velopack's `--packTitle` on both platforms (on Windows the installer and
+the Start menu entry, where a pinned tile cuts long names short).
 Until beta 7 it was MTG AI Set Creator. What installs, updates and data
 are known by kept the old names, so existing installs keep their settings
 and updates: the Velopack package ID `MtgAiSetCreator` and its channels,
