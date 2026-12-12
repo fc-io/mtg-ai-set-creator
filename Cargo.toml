@@ -28,6 +28,13 @@ tempfile = "3.27"
 toml = { version = "1.1", features = ["preserve_order"] }
 toml_edit = "0.25"
 
+# gpui-base from our fork of gpui-kit, 0.7.3 with one change: ⌘→/⌘← (End/Home)
+# stop where a text box's line wraps, as in Zed (FORK.md there;
+# docs/development.md, "Forked dependencies"). The other gpui-kit crates stay
+# on crates.io and take this gpui-base.
+[patch.crates-io]
+gpui-base = { git = "https://github.com/fc-io/gpui-kit", rev = "41f1d400bb3b762894b356786d7630e9f8f6286a" }
+
 # Release builds for downloading (script/bundle-*, .github/workflows/release.yml;
 # docs/production-builds.md): `cargo build --profile dist`. `release` stays
 # quick for day-to-day use. Thin LTO: most of fat LTO's size and speed in a

@@ -1,5 +1,6 @@
 //! The prompt's keys, as Zed's message editor ([`crate::textarea_keys`]):
-//! ⌘→ and ⌘← stop where a long line wraps, then at the line's ends.
+//! ⌘→ and ⌘← stop where a long line wraps (gpui-base, from our fork), then
+//! at the line's ends.
 
 use std::sync::Arc;
 
@@ -63,6 +64,16 @@ fn top(panel: &Entity<AgentPanel>, offset: usize, cx: &mut VisualTestContext) ->
     panel.read_with(cx, |panel, cx| panel.composer.read(cx).range_to_bounds(&(offset..offset)).unwrap().top())
 }
 
+/// How far down the caret is drawn.
+fn caret_top(panel: &Entity<AgentPanel>, cx: &mut VisualTestContext) -> gpui_kit::Pixels {
+    panel.read_with(cx, |panel, cx| panel.composer.read(cx).cursor_layout().unwrap().0.top())
+}
+
+/// The caret is drawn a little below its row's top; rows are a line apart.
+fn on_row(caret: gpui_kit::Pixels, row: gpui_kit::Pixels) -> bool {
+    (caret - row).abs() < gpui_kit::px(5.)
+}
+
 #[gpui_kit::test]
 fn line_end_and_start_stay_on_the_caret_s_line(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
@@ -88,9 +99,9 @@ fn line_end_stops_where_a_long_line_wraps_then_at_its_end(cx: &mut TestAppContex
     press(LINE_END, cx);
     let row_end = cursor(&panel, cx);
     assert!(4 < row_end && row_end < line_end, "the end of the first row, not {row_end}");
-    assert_eq!(&text[row_end..row_end + 1], " ", "before the space it wrapped at");
-    assert_eq!(top(&panel, row_end, cx), top(&panel, 4, cx), "still on the first row");
-    assert!(top(&panel, row_end + 1, cx) > top(&panel, 4, cx), "the next place is on the next row");
+    assert_eq!(&text[row_end - 1..row_end], " ", "after the space it wrapped at");
+    assert!(top(&panel, row_end, cx) > top(&panel, 4, cx), "the place that starts the next row");
+    assert!(on_row(caret_top(&panel, cx), top(&panel, 4, cx)), "with the caret drawn on the first");
     press(LINE_END, cx);
     assert_eq!(cursor(&panel, cx), line_end, "pressed again: the end of the line");
 
@@ -127,7 +138,8 @@ fn select_to_line_end_stops_where_a_long_line_wraps(cx: &mut TestAppContext) {
     press(SELECT_LINE_END, cx);
     let row_end = selected(&panel, cx).end;
     assert!(4 < row_end && row_end < text.len() - "end\nthree".len(), "the end of the first row, not {row_end}");
-    assert_eq!(top(&panel, row_end, cx), top(&panel, 4, cx));
+    assert_eq!(&text[row_end - 1..row_end], " ", "the space it wrapped at too");
+    assert!(on_row(caret_top(&panel, cx), top(&panel, 4, cx)));
     assert_eq!(selected(&panel, cx).start, 4);
 }
 

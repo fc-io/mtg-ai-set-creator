@@ -43,7 +43,7 @@ approved, affiliated with or endorsed by Wizards of the Coast.
 ### {{{name}}} ({{id}})
 
 {{/if}}
-**Used by:** {{#each used_by}}{{#if @index}}, {{/if}}{{crate.name}} {{crate.version}}{{/each}}
+**Used by:** {{#each used_by}}{{#if @index}}, {{/if}}{{crate.name}} {{crate.version}}{{#unless (eq crate.source "registry+https://github.com/rust-lang/crates.io-index")}} (from {{{crate.source}}}){{/unless}}{{/each}}
 
 ```text
 {{{text}}}

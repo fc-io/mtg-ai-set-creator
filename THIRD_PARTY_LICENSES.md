@@ -1690,7 +1690,7 @@ Apache License
 
 ```
 
-**Used by:** gpui-base 0.7.3, gpui-component-macros 0.7.3, gpui-component 0.7.3
+**Used by:** gpui-base 0.7.3 (from git+https://github.com/fc-io/gpui-kit?rev=41f1d400bb3b762894b356786d7630e9f8f6286a#41f1d400bb3b762894b356786d7630e9f8f6286a), gpui-component-macros 0.7.3, gpui-component 0.7.3
 
 ```text
 Copyright 2024 - 2026 Longbridge <https://longbridge.com>

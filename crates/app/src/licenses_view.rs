@@ -208,12 +208,17 @@ mod tests {
                 name = value.trim_end_matches('"');
             } else if let Some(version) = line.strip_prefix("version = \"") {
                 locked.insert(format!("{name} {}", version.trim_end_matches('"')));
+            } else if let Some(source) = line.strip_prefix("source = \"git+") {
+                // A crate from git (our gpui-base fork) says where from.
+                let source = format!("(from git+{})", source.trim_end_matches('"'));
+                assert!(super::THIRD_PARTY.contains(&source), "{name} {source}: run script/third-party-licenses");
             }
         }
         let listed: Vec<&str> = super::THIRD_PARTY
             .lines()
             .filter_map(|line| line.strip_prefix("**Used by:** "))
             .flat_map(|crates| crates.split(", "))
+            .map(|krate| krate.split(" (from ").next().unwrap())
             .collect();
         assert!(listed.len() > 500, "{}", listed.len());
         let stale: Vec<_> = listed.iter().filter(|krate| !locked.contains(**krate)).collect();
