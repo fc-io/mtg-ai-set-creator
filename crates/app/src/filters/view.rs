@@ -523,9 +523,9 @@ impl Render for FiltersView {
                         ),
                 )
                 .child(div().pb_2().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(format!(
-                    "For every card view: the file tree's cards (other files stay), the set overview and Go to ({}). \
-                         Print runs and printing always use every card.",
-                    crate::keys::label("secondary-t")
+                    "For every card view: the file tree's cards (other files stay) and the set overview. Go to File \
+                         ({}), print runs and printing always use every card.",
+                    crate::keys::label("secondary-p")
                 )))
                 .children(sections),
         )

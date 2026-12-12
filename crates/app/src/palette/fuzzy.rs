@@ -3,7 +3,8 @@
 //! scoring is taken, so "dup" finds the D-u-p of "Card: Duplicate", not
 //! the "d" of "Card". Matches at word starts and runs of consecutive
 //! characters score up; gaps and long texts score down. Case and spaces in
-//! the query are ignored. No GPUI here, so it is tested on its own.
+//! the query are ignored, and so are diacritics ([`fold`]: "jatten" finds
+//! "Jätten"). No GPUI here, so it is tested on its own.
 
 /// One character matched.
 const MATCH: i32 = 16;
@@ -35,16 +36,44 @@ fn is_word_start(text: &[char], ix: usize) -> bool {
     !previous.is_alphanumeric() || (previous.is_lowercase() && text[ix].is_uppercase())
 }
 
+/// `c` lowercased and without its diacritics (ä → a, Å → a, ø → o, é → e),
+/// one character for one, so indices stay aligned.
+pub fn fold(c: char) -> char {
+    let c = c.to_lowercase().next().unwrap_or(c);
+    match c {
+        'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ą' => 'a',
+        'ç' | 'ć' | 'č' => 'c',
+        'ð' | 'ď' => 'd',
+        'è' | 'é' | 'ê' | 'ë' | 'ē' | 'ę' | 'ě' => 'e',
+        'ì' | 'í' | 'î' | 'ï' | 'ī' => 'i',
+        'ł' | 'ľ' => 'l',
+        'ñ' | 'ń' | 'ň' => 'n',
+        'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' | 'ō' | 'ő' => 'o',
+        'ř' => 'r',
+        'ś' | 'š' => 's',
+        'ť' => 't',
+        'ù' | 'ú' | 'û' | 'ü' | 'ū' | 'ů' | 'ű' => 'u',
+        'ý' | 'ÿ' => 'y',
+        'ź' | 'ż' | 'ž' => 'z',
+        c => c,
+    }
+}
+
+/// `text` folded ([`fold`]), for comparing names whole.
+pub fn folded(text: &str) -> String {
+    text.chars().map(fold).collect()
+}
+
 /// How well `query` matches `text`, or `None` if it doesn't. An empty
 /// query matches everything with a score of 0.
 pub fn fuzzy_match(query: &str, text: &str) -> Option<Match> {
-    let query: Vec<char> = query.chars().filter(|c| !c.is_whitespace()).flat_map(char::to_lowercase).collect();
+    let query: Vec<char> = query.chars().filter(|c| !c.is_whitespace()).map(fold).collect();
     if query.is_empty() {
         return Some(Match { score: 0, positions: Vec::new() });
     }
     let original: Vec<char> = text.chars().collect();
-    // Lowercasing char by char keeps indices aligned with `original`.
-    let lower: Vec<char> = original.iter().map(|c| c.to_lowercase().next().unwrap_or(*c)).collect();
+    // Folding char by char keeps indices aligned with `original`.
+    let lower: Vec<char> = original.iter().map(|&c| fold(c)).collect();
     let (q, t) = (query.len(), lower.len());
     if q > t {
         return None;
@@ -176,6 +205,15 @@ mod tests {
     #[test]
     fn shorter_texts_win_ties() {
         assert!(score("zoom in", "View: Zoom In") > score("zoom in", "View: Zoom In Further Than Before"));
+    }
+
+    #[test]
+    fn diacritics_and_case_fold() {
+        assert!(fuzzy_match("jatten i hesterslid", "Jätten i Hesterslid").is_some());
+        assert!(fuzzy_match("JÄTTEN", "jatten").is_some());
+        assert!(fuzzy_match("fargstark", "Färgstark").is_some());
+        assert!(fuzzy_match("angsmoss", "Ängsmossa").is_some());
+        assert_eq!(fuzzy_match("ang", "Ängel").unwrap().positions, [0, 1, 2]);
     }
 
     #[test]

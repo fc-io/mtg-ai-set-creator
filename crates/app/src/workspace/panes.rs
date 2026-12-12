@@ -459,6 +459,19 @@ impl Workspace {
         }
     }
 
+    /// Opens `path` in a new pane right of the active one (Go to File's
+    /// ⌘↵), or as [`Self::open_path`] does if it can't show it.
+    pub(super) fn open_path_in_split(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(item) = self.new_file_item(path.clone(), window, cx) else {
+            return self.open_path(path, window, cx);
+        };
+        self.project.update(cx, |project, _| project.touch_file(&path));
+        let new = self.new_pane();
+        self.center.split(self.active_pane, new, SplitDirection::Right);
+        self.active_pane = new;
+        self.add_tab(item, window, cx);
+    }
+
     /// Closes the active pane and its tabs (all of them, pinned too, as
     /// Zed's); the only pane just loses its tabs.
     pub(super) fn close_active_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) {

@@ -1,4 +1,4 @@
-//! The Print page (File ▸ Print…, `⌘P`): pick what to print from the
+//! The Print page (File ▸ Print…, `⌥⇧⌘P`): pick what to print from the
 //! set's booster files, print runs and every card once ([`sources`]), see
 //! what it prints (cards, pages, warnings such as out of date or short),
 //! set up the print (quality, paper, bleed, gap, files, crop marks,

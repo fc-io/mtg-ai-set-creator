@@ -359,7 +359,7 @@ pub static COMMANDS: &[Command] = &[
         .label("Set Overview"),
     command("Set: Edit Goals", When::Always, || Box::new(EditGoals)).menu(Set, 11),
     command("Set: New Card", When::Always, || Box::new(NewCard)).menu(Set, 5),
-    command("Set: Go to File or Card…", When::Always, || Box::new(GoToFile)).menu(File, 50),
+    command("File: Go to File…", When::Always, || Box::new(GoToFile)).menu(File, 50),
     // Magic Set Editor (docs/mse.md)
     command("File: Import Magic Set Editor Set (.mse-set)…", When::Always, || Box::new(ImportMse))
         .menu(File, 60)

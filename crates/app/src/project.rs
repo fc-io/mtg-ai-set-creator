@@ -10,11 +10,17 @@ pub struct Project {
     pub set: SetMeta,
     /// Why `set.toml` doesn't parse; the set keeps its last good metadata.
     pub set_error: Option<String>,
+    /// The files opened in this window since the set opened, newest first,
+    /// for Go to File (`workspace::finder`).
+    pub recent_files: Vec<PathBuf>,
 }
+
+/// How many files [`Project::recent_files`] keeps.
+const RECENT_FILES: usize = 50;
 
 impl Project {
     pub fn open(root: PathBuf) -> Self {
-        let mut project = Self { root, set: SetMeta::default(), set_error: None };
+        let mut project = Self { root, set: SetMeta::default(), set_error: None, recent_files: Vec::new() };
         project.reload_set();
         project
     }
@@ -35,6 +41,13 @@ impl Project {
             return self.set.name.clone();
         }
         self.root.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
+    }
+
+    /// Puts `path` first among [`Self::recent_files`].
+    pub fn touch_file(&mut self, path: &Path) {
+        self.recent_files.retain(|recent| recent != path);
+        self.recent_files.insert(0, path.to_path_buf());
+        self.recent_files.truncate(RECENT_FILES);
     }
 }
 

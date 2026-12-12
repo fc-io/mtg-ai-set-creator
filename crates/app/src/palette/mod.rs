@@ -1,6 +1,6 @@
 //! A fuzzy picker over the window, as Zed's: the command palette (`⌘⇧P`,
-//! every command in [`crate::commands`]) and "Go to File or Card" (`⌘T`,
-//! every card, art image and other file of the set). It looks like the set
+//! every command in [`crate::commands`]) and "Go to File…" (`⌘P`, every
+//! file of the set, `crate::workspace::finder`). It looks like the set
 //! switcher ([`crate::set_switcher`]): a query, the rows that match
 //! ([`fuzzy`]) with the matched letters bold, ↑/↓ to choose, Enter to run
 //! and Escape to close. The workspace fills it ([`PaletteItem`]) and
@@ -22,6 +22,8 @@ use crate::theme;
 pub enum PaletteEvent {
     /// Run the item at this index of the items given.
     Confirm(usize),
+    /// ⌘↵ on it, in a picker that opens files in a split ([`Palette::with_split`]).
+    ConfirmSplit(usize),
     /// A prompt's text, as typed (Enter).
     Text(String),
     Dismiss,
@@ -46,6 +48,15 @@ pub struct PaletteItem {
     pub aliases: Vec<String>,
 }
 
+/// More for a row to show, for pickers that have it ([`Palette::with_extras`]).
+#[derive(Clone, Debug, Default)]
+pub struct RowExtra {
+    /// Right after the label, dimmer: the name in the other language.
+    pub note: String,
+    /// A card's mana cost (`{2}{U}`), drawn as symbols before the keys.
+    pub mana: String,
+}
+
 /// A row that matches the query, and where.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ranked {
@@ -55,17 +66,46 @@ pub struct Ranked {
     pub positions: Vec<usize>,
 }
 
+/// What a name that starts with the query (case and diacritics aside)
+/// scores more; one that is the query, twice that.
+const PREFIX: i32 = 40;
+
 /// The items that match `query`, best first: by score plus boost, then
-/// by the items' own order. With no query, by boost then order.
+/// by the items' own order. With no query, by boost then order. A label or
+/// alias the query starts or is scores up ([`PREFIX`]).
 pub fn rank(items: &[PaletteItem], query: &str) -> Vec<Ranked> {
+    let query_folded = fuzzy::folded(query.trim());
+    let whole = |name: &str| -> i32 {
+        if query_folded.is_empty() {
+            return 0;
+        }
+        let name = fuzzy::folded(name);
+        if name == query_folded {
+            2 * PREFIX
+        } else if name.starts_with(&query_folded) {
+            PREFIX
+        } else {
+            0
+        }
+    };
     let mut ranked: Vec<Ranked> = items
         .iter()
         .enumerate()
         .filter_map(|(index, item)| {
-            let alias =
-                || item.aliases.iter().filter_map(|alias| fuzzy::fuzzy_match(query, alias)).map(|m| m.score).max();
-            let (score, positions) = match (fuzzy::fuzzy_match(query, &item.label), alias()) {
-                (Some(m), _) => (m.score, m.positions),
+            let alias = item
+                .aliases
+                .iter()
+                .filter_map(|alias| Some(fuzzy::fuzzy_match(query, alias)?.score + whole(alias)))
+                .max();
+            // The label's match is shown (highlighted) unless another name
+            // the query starts or is beats it; the better score counts.
+            let label = fuzzy::fuzzy_match(query, &item.label).map(|m| (m.score + whole(&item.label), m));
+            let (score, positions) = match (label, alias) {
+                (Some((score, m)), alias) => {
+                    let alias_whole = item.aliases.iter().map(|name| whole(name)).max().unwrap_or(0);
+                    let positions = if alias_whole > whole(&item.label) { Vec::new() } else { m.positions };
+                    (score.max(alias.unwrap_or(i32::MIN)), positions)
+                }
                 // Another of its names: as the label, nothing to highlight.
                 (None, Some(score)) => (score, Vec::new()),
                 // Matched only by the detail or extra text: below label matches.
@@ -84,6 +124,8 @@ pub fn rank(items: &[PaletteItem], query: &str) -> Vec<Ranked> {
 pub struct Palette {
     query: Entity<InputState>,
     items: Vec<PaletteItem>,
+    /// Each item's [`RowExtra`], or none.
+    extras: Vec<RowExtra>,
     rows: Vec<Ranked>,
     selected: usize,
     scroll: UniformListScrollHandle,
@@ -91,6 +133,8 @@ pub struct Palette {
     empty: &'static str,
     /// A prompt: no rows, Enter gives the text ([`Palette::prompt`]).
     prompt: bool,
+    /// ⌘↵ opens the row in a split ([`Palette::with_split`]).
+    split: bool,
     _subscription: Subscription,
 }
 
@@ -119,13 +163,28 @@ impl Palette {
         Self {
             query,
             items,
+            extras: Vec::new(),
             rows,
             selected: 0,
             scroll: UniformListScrollHandle::new(),
             empty,
             prompt: false,
+            split: false,
             _subscription: subscription,
         }
+    }
+
+    /// Rows are files: the footer says "open", and ⌘↵ emits
+    /// [`PaletteEvent::ConfirmSplit`].
+    pub fn with_split(mut self) -> Self {
+        self.split = true;
+        self
+    }
+
+    /// Each item's other-language name and mana cost, in items' order.
+    pub fn with_extras(mut self, extras: Vec<RowExtra>) -> Self {
+        self.extras = extras;
+        self
     }
 
     /// A prompt for one line of text, starting as `value` to edit, with
@@ -148,6 +207,12 @@ impl Palette {
     #[cfg(test)]
     pub fn query(&self) -> &Entity<InputState> {
         &self.query
+    }
+
+    /// The rows shown, best first: the items' labels, for tests.
+    #[cfg(test)]
+    pub fn shown(&self) -> Vec<String> {
+        self.rows.iter().map(|row| self.items[row.index].label.clone()).collect()
     }
 
     fn filter(&mut self, cx: &mut Context<Self>) {
@@ -188,6 +253,11 @@ impl Palette {
             "pagedown" => self.select(MAX_ROWS as isize, cx),
             "n" | "j" if keys.modifiers.control => self.select(1, cx),
             "p" | "k" if keys.modifiers.control => self.select(-1, cx),
+            "enter" if self.split && keys.modifiers.secondary() => {
+                if let Some(row) = self.rows.get(self.selected) {
+                    cx.emit(PaletteEvent::ConfirmSplit(row.index));
+                }
+            }
             "escape" => cx.emit(PaletteEvent::Dismiss),
             _ => return,
         }
@@ -200,6 +270,7 @@ impl Palette {
             .map(|row_ix| {
                 let row = &self.rows[row_ix];
                 let item = &self.items[row.index];
+                let extra = self.extras.get(row.index).cloned().unwrap_or_default();
                 let index = row.index;
                 div()
                     .id(("palette-row", row_ix))
@@ -220,6 +291,9 @@ impl Palette {
                         &row.positions,
                         colors.text_accent,
                     )))
+                    .when(!extra.note.is_empty(), |el| {
+                        el.child(div().flex_none().text_color(colors.text_muted).child(extra.note.clone()))
+                    })
                     .child(
                         div()
                             .flex_1()
@@ -231,6 +305,14 @@ impl Palette {
                             .text_color(colors.text_placeholder)
                             .child(item.detail.clone()),
                     )
+                    .when(!extra.mana.is_empty(), |el| {
+                        el.child(
+                            crate::agent::mana_text::line(&extra.mana, px(13.))
+                                .flex_none()
+                                .flex_nowrap()
+                                .text_size(theme::TEXT_UI_SM_SIZE),
+                        )
+                    })
                     .when(!item.keys.is_empty(), |el| {
                         el.child(
                             div()
@@ -313,6 +395,12 @@ impl Render for Palette {
                     .text_color(colors.text_placeholder)
                     .child(if self.prompt {
                         "↵ done · esc cancel".to_string()
+                    } else if self.split {
+                        let split = crate::keys::label("secondary-enter");
+                        format!(
+                            "↵ open · {split} open in split · ↑↓ choose · esc close · {count} of {}",
+                            self.items.len()
+                        )
                     } else {
                         format!("↵ run · ↑↓ choose · esc close · {count} of {}", self.items.len())
                     }),
@@ -376,5 +464,20 @@ mod tests {
         assert_eq!(labels(&items, "serra angel"), ["Serras ängel", "serra_angel.png"]);
         assert!(rank(&items, "serra angel")[0].positions.is_empty());
         assert_eq!(rank(&items, "ängel")[0].positions, [7, 8, 9, 10, 11]);
+    }
+
+    #[test]
+    fn a_name_the_query_starts_beats_a_closer_fuzzy_one() {
+        let items = [
+            PaletteItem { label: "Gravecrawler".into(), ..Default::default() },
+            PaletteItem { label: "Grave".into(), ..Default::default() },
+            PaletteItem {
+                label: "Gisela, the Broken Blade".into(),
+                aliases: vec!["giant".into()],
+                ..Default::default()
+            },
+        ];
+        assert_eq!(labels(&items, "grave"), ["Grave", "Gravecrawler"]);
+        assert_eq!(labels(&items, "giant")[0], "Gisela, the Broken Blade");
     }
 }

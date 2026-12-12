@@ -1,5 +1,5 @@
 //! The card filter every card view shares: the file tree's cards, the set
-//! overview's grid and the go-to picker (⌘T). One [`FilterState`] per set,
+//! overview's grid (not Go to File, which finds every file). One [`FilterState`] per set,
 //! made by the workspace and kept in `.mtg/session.toml` (`[filter]`), with
 //! the search box's text beside it (never kept). The Filters tab
 //! ([`FiltersView`], opened from the funnel in the search box) changes it;

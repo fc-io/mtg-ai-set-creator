@@ -1,7 +1,6 @@
 //! The pickers over the window ([`crate::palette`]): the command palette
 //! (`⌘⇧P`), which runs any command of [`crate::commands::COMMANDS`] that
-//! applies to the active tab, and "Go to File or Card" (`⌘T`), which opens
-//! any card (by name, type or rules), art image or other file of the set.
+//! applies to the active tab, and Go to File… (`⌘P`, [`super::finder`]).
 //! Also the actions only the palette (and the card sidebar) had a button
 //! for: the card's commands and the agent's quick prompts, run on the
 //! active card tab.
@@ -65,7 +64,7 @@ pub(super) enum PaletteKind {
 
 pub(super) struct OpenPalette {
     pub view: Entity<Palette>,
-    kind: PaletteKind,
+    pub(super) kind: PaletteKind,
 }
 
 /// How much more a recently run command weighs than a match's letters.
@@ -99,27 +98,6 @@ impl Workspace {
         self.show_palette(view, PaletteKind::Commands(commands), window, cx);
     }
 
-    pub(super) fn toggle_go_to_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if matches!(self.palette, Some(OpenPalette { kind: PaletteKind::Files(_), .. })) {
-            self.close_palette(window, cx);
-            return;
-        }
-        self.write_all(cx);
-        let root = self.root(cx);
-        // The card filter's hidden cards are left out.
-        let state = self.filters.read(cx);
-        let hidden = self.search.hidden_cards(state.filter());
-        let placeholder = if hidden.is_empty() {
-            "Go to a card or file…".to_string()
-        } else {
-            let (shown, total) = state.counts();
-            format!("Go to a card or file… ({shown} of {total} cards: filtered)")
-        };
-        let (paths, items) = go_to_items(&root, &hidden, &self.project.read(cx).set);
-        let view = cx.new(|cx| Palette::new(placeholder, "No card or file matches", items, window, cx));
-        self.show_palette(view, PaletteKind::Files(paths), window, cx);
-    }
-
     pub(super) fn show_palette(
         &mut self,
         view: Entity<Palette>,
@@ -138,7 +116,7 @@ impl Workspace {
                 (PaletteEvent::Text(name), PaletteKind::NewCreatureType) => this.create_creature_type(name, window, cx),
                 _ => {}
             }
-            if let PaletteEvent::Confirm(ix) = event {
+            if let PaletteEvent::Confirm(ix) | PaletteEvent::ConfirmSplit(ix) = event {
                 match open.kind {
                     PaletteKind::Commands(commands) => {
                         let command = &COMMANDS[commands[*ix]];
@@ -146,6 +124,9 @@ impl Workspace {
                         history.touch(command.name);
                         history.save();
                         window.dispatch_action((command.action)(), cx);
+                    }
+                    PaletteKind::Files(paths) if matches!(event, PaletteEvent::ConfirmSplit(_)) => {
+                        this.open_path_in_split(paths[*ix].clone(), window, cx)
                     }
                     PaletteKind::Files(paths) => this.open_path(paths[*ix].clone(), window, cx),
                     PaletteKind::NewRun(choices) => this.create_run(choices[*ix], window, cx),
@@ -165,7 +146,7 @@ impl Workspace {
         cx.notify();
     }
 
-    fn close_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn close_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.palette = None;
         self.focus_handle.focus(window, cx);
         cx.notify();
@@ -251,57 +232,4 @@ impl Workspace {
                 .child(div().on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()).child(view)),
         )
     }
-}
-
-/// Every file of the set as the go-to picker lists it, cards first (by
-/// name, with their type, both as the app lists them in `set`,
-/// [`crate::card_names`]; found by their other names too), then art,
-/// then the rest; not the `hidden` cards.
-fn go_to_items(root: &Path, hidden: &HashSet<PathBuf>, set: &card::SetMeta) -> (Vec<PathBuf>, Vec<PaletteItem>) {
-    let art_dir = card::folders::art_dir(root);
-    let names = crate::card_names::locale(set);
-    let mut rows: Vec<(PathBuf, PaletteItem)> = project::entries(root, &|_| true)
-        .into_iter()
-        .filter(|entry| !entry.is_dir && !hidden.contains(&entry.path))
-        .map(|entry| {
-            let path = entry.path;
-            let rel = card::paths::rel(root, &path);
-            let name = render::file_name(&path);
-            let folder = rel.strip_suffix(&name).unwrap_or_default().trim_end_matches('/').to_string();
-            let card = files::is_card_file(&path)
-                .then(|| Card::from_toml(&std::fs::read_to_string(&path).ok()?).ok())
-                .flatten();
-            let item = match card {
-                Some(card) => {
-                    let label = names.name(&card).to_string();
-                    let mut aliases = card::lang::names_in(&card, &set.locale.code);
-                    aliases.retain(|name| *name != label);
-                    PaletteItem {
-                        label,
-                        detail: names.type_line(&card),
-                        keys: "card".into(),
-                        extra: format!("{rel} {}", card.rules_text.as_deref().unwrap_or("")),
-                        boost: 20,
-                        aliases,
-                    }
-                }
-                None => {
-                    let art = path.starts_with(&art_dir);
-                    PaletteItem {
-                        label: name,
-                        detail: if art { String::new() } else { folder },
-                        keys: if art { "art".into() } else { String::new() },
-                        extra: String::new(),
-                        boost: if art { 10 } else { 0 },
-                        aliases: Vec::new(),
-                    }
-                }
-            };
-            (path, item)
-        })
-        .collect();
-    rows.sort_by(|a, b| {
-        b.1.boost.cmp(&a.1.boost).then_with(|| a.1.label.to_lowercase().cmp(&b.1.label.to_lowercase()))
-    });
-    rows.into_iter().unzip()
 }

@@ -26,6 +26,7 @@ mod file_delete;
 mod file_tree;
 mod fill_gaps;
 mod filters;
+mod finder;
 mod flag_notes;
 mod flags;
 mod folders;
@@ -218,7 +219,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("secondary-shift-n", NewSet, None),
         KeyBinding::new("secondary-shift-a", FocusAgent, None),
         KeyBinding::new("secondary-shift-e", ExportCockatrice, None),
-        KeyBinding::new("secondary-p", Print, None),
+        KeyBinding::new("alt-secondary-shift-p", Print, None),
         KeyBinding::new("secondary-shift-r", OpenPrintRun, None),
         KeyBinding::new("secondary-shift-o", OpenSetOverview, None),
         // Cards and Issues, beside set.toml in the tree (set_views.rs).
@@ -243,10 +244,10 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("secondary-,", OpenSettings, None),
         KeyBinding::new("secondary-q", Quit, None),
         KeyBinding::new("secondary-m", MinimizeWindow, None),
-        // The pickers (palette.rs): Zed's command palette, and go to a
-        // file or card (⌘P is Print…).
+        // The pickers: Zed's command palette, Go to File (finder.rs; ⌘T too).
         KeyBinding::new("secondary-shift-p", ToggleCommandPalette, None),
         KeyBinding::new("secondary-t", GoToFile, None),
+        KeyBinding::new("secondary-p", GoToFile, None),
     ]);
 }
 
@@ -660,6 +661,7 @@ impl Workspace {
     /// Shows `path`'s tab, opening one if there is none: an editor for a
     /// TOML file, a viewer for an image.
     pub fn open_path(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        self.project.update(cx, |project, _| project.touch_file(&path));
         if self.show_existing(|tab, cx| tab.path(cx) == path, window, cx) {
             return;
         }

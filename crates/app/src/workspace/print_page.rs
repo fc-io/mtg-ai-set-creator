@@ -1,4 +1,4 @@
-//! The Print page's tab ([`crate::print_page`]): File ▸ Print… (`⌘P`)
+//! The Print page's tab ([`crate::print_page`]): File ▸ Print… (`⌥⇧⌘P`)
 //! and the palette open it, the active booster or print run tab's file
 //! chosen; its Print writes the PDFs — a booster file's boosters in
 //! booster order, a print run's cards in sheet order, every card once by

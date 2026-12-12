@@ -104,6 +104,49 @@ struct Item {
     key: String,
     /// A card file flagged for review.
     flagged: bool,
+    /// What Go to File shows it by ([`Names`]).
+    names: Names,
+}
+
+/// A file's own names beside its file name, for Go to File
+/// ([`super::finder`]); a card's come from its [`Card`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Names {
+    /// A Markdown file's `# ` title, a TOML file's `name`.
+    pub title: Option<String>,
+    /// A TOML file's `[lang.<code>]` names, by code.
+    pub translated: Vec<(String, String)>,
+    /// A lore page's other names (`Also known as:`).
+    pub aliases: Vec<String>,
+}
+
+impl Names {
+    /// A lore page's title and other names.
+    fn of_page(page: &card::lore::Page) -> Names {
+        let aliases = page.names().into_iter().filter(|name| *name != page.title).collect();
+        Names { title: Some(page.title.clone()), translated: Vec::new(), aliases }
+    }
+
+    /// Another Markdown file's first `# ` heading.
+    fn of_markdown(text: &str) -> Names {
+        let title = text.lines().find_map(|line| line.trim().strip_prefix("# ").map(|t| t.trim().to_string()));
+        Names { title: title.filter(|t| !t.is_empty()), ..Names::default() }
+    }
+
+    /// A TOML file's `name` and `lang.<code>.name`s (a keyword, an art
+    /// style, a print run, `set.toml`).
+    fn of_toml(text: &str) -> Names {
+        let Ok(table) = text.parse::<toml::Table>() else { return Names::default() };
+        let title = table.get("name").and_then(|name| name.as_str()).map(str::to_string);
+        let translated = table
+            .get("lang")
+            .and_then(|lang| lang.as_table())
+            .into_iter()
+            .flatten()
+            .filter_map(|(code, t)| Some((code.clone(), t.get("name")?.as_str()?.to_string())))
+            .collect();
+        Names { title, translated, aliases: Vec::new() }
+    }
 }
 
 /// Every file and folder of a project, read for the filter.
@@ -174,6 +217,7 @@ impl Index {
                 };
                 let mut text = name.clone();
                 let mut flagged = false;
+                let mut names = Names::default();
                 let scope = if files::is_card_file(path) {
                     if let Some(card) = by_path.get(path.as_path()) {
                         flagged = card.is_flagged();
@@ -209,20 +253,38 @@ impl Index {
                     Scope::Template
                 } else if path.starts_with(&lore_dir) {
                     if card::lore::is_page(root, path) {
+                        let page_text = std::fs::read_to_string(path).unwrap_or_default();
+                        if let Some(id) = card::lore::page_id(root, path) {
+                            names = Names::of_page(&card::lore::Page::new(path.clone(), id, page_text.clone()));
+                        }
                         text.push('\n');
-                        text.push_str(&std::fs::read_to_string(path).unwrap_or_default());
+                        text.push_str(&page_text);
                     }
                     Scope::Lore
                 } else {
                     Scope::All
                 };
+                // Other files' names, for Go to File; a set's few, read once.
+                if scope != Scope::Lore && scope != Scope::Cards && scope != Scope::Art {
+                    match path.extension().and_then(|ext| ext.to_str()) {
+                        Some("toml") => names = Names::of_toml(&std::fs::read_to_string(path).unwrap_or_default()),
+                        Some("md") => names = Names::of_markdown(&std::fs::read_to_string(path).unwrap_or_default()),
+                        _ => {}
+                    }
+                }
                 // Lines kept apart, so a word never matches across two.
                 let key = text.lines().map(normalize).collect::<Vec<_>>().join("\n");
-                Item { path: path.clone(), scope, text: text.to_lowercase(), key, flagged }
+                Item { path: path.clone(), scope, text: text.to_lowercase(), key, flagged, names }
             })
             .collect();
         let card_at = cards.iter().enumerate().map(|(ix, (path, _))| (path.clone(), ix)).collect();
         Index { entries, items, root: root.to_path_buf(), cards, card_at, flag_tips, facts: OnceLock::new() }
+    }
+
+    /// Every file the tree can show (whatever a filter hides), in tree
+    /// order, with its own names; virtual rows (Set overview, Cards, …) too.
+    pub fn files(&self) -> impl Iterator<Item = (&Path, &Names)> {
+        self.items.iter().map(|item| (item.path.as_path(), &item.names))
     }
 
     /// The set's cards that parse.
