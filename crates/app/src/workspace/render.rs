@@ -8,6 +8,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::*;
+use crate::build_info::Channel;
 use crate::card_tab::SaveState;
 use crate::{keys, theme};
 
@@ -70,10 +71,33 @@ fn window_controls(maximized: bool, cx: &App) -> impl IntoElement {
         .flex()
         .flex_row()
         .h_full()
-        .ml_auto()
         .child(button("window-minimize", "\u{e921}", WindowControlArea::Min))
         .child(button("window-maximize", if maximized { "\u{e923}" } else { "\u{e922}" }, WindowControlArea::Max))
         .child(button("window-close", "\u{e8bb}", WindowControlArea::Close))
+}
+
+/// "Card Set Creator (Dev)" or "(Beta)" in a dev build or a beta, so the
+/// window isn't taken for an installed release's, which shares its
+/// settings and recent sets (docs/production-builds.md, "The app's name").
+/// A release shows none.
+fn build_badge(cx: &App) -> Option<impl IntoElement + use<>> {
+    let colors = theme::colors(cx);
+    let build = crate::build_info::current();
+    let color: Hsla = match build.channel() {
+        Channel::Stable => return None,
+        Channel::Beta => colors.text_accent,
+        // One Dark's orange, as the dev icon's band.
+        Channel::Dev => rgb(0xd19a66).into(),
+    };
+    Some(
+        div()
+            .px_1p5()
+            .rounded(px(4.))
+            .bg(colors.element_background)
+            .text_size(theme::TEXT_UI_SM_SIZE)
+            .text_color(color)
+            .child(build.display_name()),
+    )
 }
 
 pub(super) fn file_name(path: &Path) -> String {
@@ -87,6 +111,10 @@ impl Workspace {
         let menu_bar = crate::menu_bar::SHOWN.then(|| self.render_menu_bar(window, cx));
         let project = self.project.read(cx);
         let code = project.set.code.clone();
+        // At the right: which build this is (not a release's), then
+        // Windows' window buttons.
+        let badge = build_badge(cx);
+        let controls = cfg!(windows).then(|| window_controls(window.is_maximized(), cx));
         div()
             .id("title-bar")
             .flex()
@@ -152,7 +180,19 @@ impl Workspace {
                         .child(code),
                 )
             })
-            .when(cfg!(windows), |el| el.child(window_controls(window.is_maximized(), cx)))
+            .when(badge.is_some() || controls.is_some(), |el| {
+                el.child(
+                    div()
+                        .ml_auto()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_2()
+                        .h_full()
+                        .children(badge)
+                        .children(controls),
+                )
+            })
     }
 
     fn render_status_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {

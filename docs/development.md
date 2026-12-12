@@ -42,9 +42,10 @@ open "target/Card Set Creator (Dev).app"  # or double-click it in the Finder
 the Finder, the Dock or Spotlight; drag it to `/Applications` to keep it.
 A build without a release tag is a dev build, and says so: "Card Set
 Creator (Dev)" is the `.app`'s name, the menu bar's and the Dock's, its
-icon has an orange DEV band (`resources/icon/AppIcon-dev.icns`), and the
-window title, the menus, About and `--version` say "Card Set Creator
-(Dev, with AI integration)", so it can't be mistaken for an installed
+icon has an orange DEV band (`resources/icon/AppIcon-dev.icns`), the
+title bar shows it at the right (as `script/run` does), and the window
+title, the menus, About and `--version` say "Card Set Creator (Dev, with
+AI integration)", so it can't be mistaken for an installed
 beta ("Card Set Creator (Beta)") or release that shares its settings and
 recent sets ([production-builds.md](production-builds.md#the-apps-name)).
 `TAG=v0.2.0-rc.1 script/bundle-mac` builds as that release would be

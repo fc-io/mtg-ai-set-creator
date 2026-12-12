@@ -106,10 +106,11 @@ note what's left of it.
 - Dev and beta builds name themselves: built
   (`docs/production-builds.md`, "The app's name"). "Card Set Creator
   (Dev)" and "(Beta)" (`build_info::current().display_name()`, and
-  "(Dev, with AI integration)" in full) in the window title, the menus,
-  About, `--version`, the macOS menu bar, Finder and Dock (a dev build's
-  `.app` is `Card Set Creator (Dev).app`; a beta's stays `Card Set
-  Creator.app` for Velopack, shown as "(Beta)" through a localized
+  "(Dev, with AI integration)" in full) at the title bar's right (none
+  for a release), in the window title, the menus, About, `--version`,
+  the macOS menu bar, Finder and Dock (a dev build's `.app` is `Card Set
+  Creator (Dev).app`, with a DEV band on its icon; a beta's stays `Card
+  Set Creator.app` for Velopack, shown as "(Beta)" through a localized
   display name), the Windows `.exe`'s FileDescription and the Linux
   `.desktop` entry. Fredrik to try. Left: the Windows installer and Start
   menu entry keep "Card Set Creator" (`--packTitle`): whether a Velopack

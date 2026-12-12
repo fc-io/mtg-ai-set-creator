@@ -853,6 +853,11 @@ adds 10 more, and it follows every new commit
   the docs and the licences. **Copy details** puts all of it on one line for a bug report
   (the same line as `--version`, [cli.md](cli.md)). Esc, a click outside
   or Close closes it.
+- A dev build (no release tag) and a beta name themselves: "Card Set
+  Creator (Dev)" or "(Beta)" at the title bar's right (orange for dev,
+  blue for beta; a release shows nothing there), and in the window
+  title, the menus, About, `--version`, the macOS menu bar and the Dock
+  ([production-builds.md](production-builds.md#the-apps-name)).
 - Help ▸ Open Source Licenses… (and About's Licenses link) opens a
   read-only tab with the app's own licence (Apache-2.0) and every crate,
   font and icon the app is built from, each licence's full text included

@@ -133,7 +133,10 @@ one with a "-" a beta):
 - **In the app** (every platform): the window title (and so the Windows
   and Linux taskbars and the Window menu), the menus' About, Quit and
   Help items, About's heading and `--version` say the full name; the macOS
-  app menu's title is the short one. Code that names the build (a set
+  app menu's title is the short one. The title bar, which the app draws
+  itself (the window title isn't shown in the window), has the short name
+  at its right in a dev build (orange) or a beta (blue); a release's has
+  none. Code that names the build (a set
   open elsewhere, say) uses `build_info::current().display_name()`.
 - **The macOS bundle** (`script/bundle-mac`, which reads the tag from
   `TAG` or `MTG_BUILD_TAG` as `build.rs` does, through `script/app-name`):
