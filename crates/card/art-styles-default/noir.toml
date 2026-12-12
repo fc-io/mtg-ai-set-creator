@@ -3,9 +3,9 @@ description = "High-contrast film noir: deep shadows, hard light, rain and smoke
 prompt = """
 Film noir illustration. Hard, low-key lighting from a single source; deep inky shadows that \
 swallow half the scene; slatted light through blinds, a streetlamp's cone, cigarette smoke and \
-rain-slick reflections. Painted in a gritty, textured manner with sharp silhouettes. Figures in \
-long coats and wide hats translated into the fantasy world: alleys of a magic city, lanterns, \
-masked agents."""
+rain-slick reflections. Painted in a gritty, textured manner with sharp silhouettes. Translated \
+into the fantasy world: alleys of a magic city, lanterns, and long coats and wide hats on any \
+figures the card prompt names."""
 avoid = "Bright cheerful colour, flat even lighting, cartoon styling, clean sterile surfaces, any text, signs or lettering."
 palette = "Near-monochrome black, grey and bone white, with one restrained accent colour such as blood red or sodium yellow."
 mood = "Tense, cynical, secretive."

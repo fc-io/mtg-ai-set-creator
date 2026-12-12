@@ -29,6 +29,12 @@ composition = "Optional composition notes."
 references = ["references/example.jpg"]   # optional, images in references/
 ```
 
+A style describes how pictures look (medium, line, palette, light,
+mood, composition, texture), never what is in them: people, creatures or
+animals it names as examples get drawn into every card. A card's own
+`art_prompt` says who and what is in its picture, extra characters
+included when the card needs them.
+
 Reference images go in `art styles/references/`. Backends that can take
 an image (Codex, OpenAI) are shown them as a guide to the look; the
 others ignore them.

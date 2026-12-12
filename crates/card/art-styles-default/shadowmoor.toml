@@ -2,9 +2,9 @@ name = "Shadowmoor"
 description = "Lorwyn's dark twisted mirror: a perpetual dusk of gloom, thorns and fear."
 prompt = """
 The plane of Shadowmoor, the dark mirror of Lorwyn after the Great Aurora: a world stuck in \
-perpetual dusk. The same meadows and forests, now twisted: gnarled thorny trees, bogs and \
-mist, scarecrows given life, gaunt hollow-eyed folk, menacing boggarts, cruel faerie light. \
-Painterly rendering with a subdued, crepuscular light, deep shadows and wisps of fog."""
+perpetual dusk. The same meadows and forests, now twisted: gnarled thorny trees, bogs and mist, \
+cruel faerie light. Painterly rendering with a subdued, crepuscular light, deep shadows and \
+wisps of fog."""
 avoid = "Bright sunny daylight, cheerful saturated colours, clean architecture, cute styling, modern technology."
 palette = "Desaturated violets, ash grey, moss green, bruise blue and sickly lantern yellow."
 mood = "Gloomy, ominous, fearful: a fairy tale gone wrong."

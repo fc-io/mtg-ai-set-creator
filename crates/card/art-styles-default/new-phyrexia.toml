@@ -1,12 +1,12 @@
 name = "New Phyrexia"
 description = "Compleated horror: oil-slick biomechanics, porcelain and sinew, metal and flesh fused."
 prompt = """
-New Phyrexia: a metal world remade by an invading machine-flesh horror. Creatures are \
-"compleated", their bodies fused with porcelain plates, wire, steel ribs and exposed sinew. \
-Glistening black oil seeps through everything. Cathedral-like spaces of bone and metal, lit by \
-furnace glow and cold white light. Detailed painterly rendering, unsettling and precise, with \
-clinical surfaces and visceral textures."""
+New Phyrexia: a metal world remade by an invading machine-flesh horror. Any creature the card \
+prompt names is "compleated", its body fused with porcelain plates, wire, steel ribs and exposed \
+sinew. Glistening black oil seeps through everything. Cathedral-like spaces of bone and metal, \
+lit by furnace glow and cold white light. Detailed painterly rendering, unsettling and precise, \
+with clinical surfaces and visceral textures."""
 avoid = "Splatter gore, bright cheerful colour, clean sci-fi robots, cute creatures, explicit body horror beyond the unsettling."
 palette = "Ivory porcelain, gunmetal, oil black, raw red sinew and furnace orange."
 mood = "Cold, inevitable horror; perfection imposed."
-composition = "Symmetrical, cathedral-like arrangements; looming figures, cramped and claustrophobic."
+composition = "Symmetrical, cathedral-like arrangements; looming forms, cramped and claustrophobic."

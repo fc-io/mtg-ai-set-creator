@@ -3,10 +3,9 @@ description = "A plane-wide city of ten guilds: dense streets, spires, bustling 
 prompt = """
 The city-plane of Ravnica: an endless metropolis of layered streets, bridges and towering \
 cathedral-like spires, markets and guildhalls. Ten guilds each with its own architecture and \
-heraldic colours. Crowds, banners, lanterns, airborne messengers, gargoyle-like statues. Detailed \
-painterly rendering with a fantasy-Baroque and Art Nouveau flavour, warm streetlights against \
-cool skies."""
+heraldic colours. Banners, lanterns, gargoyle-like statues. Detailed painterly rendering with a \
+fantasy-Baroque and Art Nouveau flavour, warm streetlights against cool skies."""
 avoid = "Wilderness without buildings, modern cars or skyscrapers, empty streets, readable signage or text."
 palette = "Rich guild colours over warm stone, brass and slate; lantern gold and evening blue."
-mood = "Bustling, intriguing, politically charged."
+mood = "Dense, intriguing, politically charged."
 composition = "Dense urban layers receding into haze; the subject placed against architecture."

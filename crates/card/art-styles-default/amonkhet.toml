@@ -2,11 +2,11 @@ name = "Amonkhet"
 description = "Ancient Egyptian inspiration: desert, monuments, gilded mummies and trials."
 prompt = """
 The plane of Amonkhet, inspired by ancient Egypt: a city beside a great river in an endless \
-desert, colossal statues with animal heads, obelisks, pyramids and gilded tombs. Proud initiates \
-in linen and gold training for trials; wrapped mummified servants; sacred animals and \
-jackal-headed gods. Luminous painterly rendering with harsh desert sun, deep blue shadows and \
-glittering gold and lapis inlay."""
+desert, colossal statues with animal heads, obelisks, pyramids and gilded tombs. Any people the \
+card prompt names wear linen and gold; its dead are wrapped mummies, its gods jackal-headed. \
+Luminous painterly rendering with harsh desert sun, deep blue shadows and glittering gold and \
+lapis inlay."""
 avoid = "Readable hieroglyphs or text, European medieval elements, modern objects, lush green forests."
 palette = "Sand gold, lapis blue, turquoise, burnished bronze and sun-bleached limestone."
 mood = "Glorious, devout, with something sinister beneath the splendour."
-composition = "Monumental scale and strong verticals; figures before colossal architecture."
+composition = "Monumental scale and strong verticals; the subject before colossal architecture."

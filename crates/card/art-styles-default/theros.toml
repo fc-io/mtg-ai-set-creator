@@ -1,13 +1,13 @@
 name = "Theros"
 description = "Greek myth: gods made of starry night, heroes, monsters, pottery-style motifs."
 prompt = """
-The plane of Theros, inspired by ancient Greek myth. Marble temples, olive groves, wine-dark seas \
-and sun-baked islands; heroes in bronze and linen, oracles, satyrs, centaurs, hydras and \
-minotaurs. The gods are shown with bodies made of a starry night sky, nebulae and constellations \
-glowing within their outlines. Decorative touches drawn from black-figure and red-figure pottery: \
-meanders, laurel bands and silhouetted figures in borders within the scene. Luminous classical \
-painterly rendering."""
+The plane of Theros, inspired by ancient Greek myth. Marble temples, olive groves, wine-dark \
+seas and sun-baked islands; any people the card prompt names dressed in bronze and linen. Its gods, \
+where the card prompt names them, have bodies made of a starry night sky, nebulae and \
+constellations glowing within their outlines. Decorative touches drawn from black-figure and \
+red-figure pottery: meanders and laurel bands within the scene. Luminous classical painterly \
+rendering."""
 avoid = "Medieval European castles, Roman legion armour as the main look, modern elements, Greek letters or inscriptions."
 palette = "Sun gold, Aegean blue, terracotta, white marble and deep starfield indigo."
 mood = "Mythic, heroic and fated."
-composition = "Classical, balanced staging like a frieze; gods towering in the sky."
+composition = "Classical, balanced staging like a frieze; a towering, luminous sky."

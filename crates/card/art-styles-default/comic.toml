@@ -3,8 +3,9 @@ description = "Inked line art with bold blacks and graphic flat colour, like a g
 prompt = """
 A graphic novel panel: confident inked line art with tapered brush strokes, heavy spotted blacks \
 and crosshatching in the shadows. Colour laid in flat and cel-shaded areas with a few soft \
-gradients, crisp highlight shapes and a subtle halftone dot texture. Exaggerated but anatomically \
-solid figures, dynamic foreshortening, speed lines and impact effects where there is action."""
+gradients, crisp highlight shapes and a subtle halftone dot texture. Exaggerated but \
+anatomically solid anatomy, dynamic foreshortening, speed lines and impact effects where there \
+is action."""
 avoid = "Speech balloons, captions, sound effects lettering, panel borders, painterly blending, photographic realism, 3D render look."
 palette = "Bold, punchy colours with a strong complementary contrast; deep blacks."
 mood = "Kinetic, punchy and dramatic."

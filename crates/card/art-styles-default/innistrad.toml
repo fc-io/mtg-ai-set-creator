@@ -1,10 +1,10 @@
 name = "Innistrad"
 description = "Gothic horror: vampires, werewolves, ghosts and zombies in a candle-lit world."
 prompt = """
-The plane of Innistrad: gothic horror in a world of foggy moors, crooked villages with half-timbered \
-houses, crumbling cathedrals, graveyards and manor houses. Vampire aristocrats, werewolves, \
-restless spirits, stitched zombies and desperate human inquisitors. Moody painterly rendering with \
-candle and moonlight, deep shadows, mist and a Victorian-era flavour of costume and architecture."""
+The plane of Innistrad: gothic horror in a world of foggy moors, crooked villages with \
+half-timbered houses, crumbling cathedrals, graveyards and manor houses. Moody painterly \
+rendering with candle and moonlight, deep shadows, mist and a Victorian-era flavour of costume \
+and architecture."""
 avoid = "Bright cheerful daylight, cartoon horror, splatter gore, modern clothing, sci-fi elements."
 palette = "Desaturated blues and greys, candle orange, blood crimson, bone and moonlight silver."
 mood = "Dread, suspense and tragic romance."

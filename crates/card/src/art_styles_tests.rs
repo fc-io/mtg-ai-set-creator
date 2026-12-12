@@ -23,6 +23,40 @@ fn every_builtin_is_detailed() {
 }
 
 #[test]
+fn builtins_describe_the_look_and_bring_no_cast() {
+    // People, creatures or animals a style names as examples are drawn
+    // into every card; the card's art_prompt brings its cast.
+    let cast = [
+        "crowds",
+        "tiny figures",
+        "looming figures",
+        "figures before",
+        "figures dwarfed",
+        "expedition parties",
+        "brave mice",
+        "vampire aristocrats",
+        "samurai",
+        "inhabitants",
+        "wizards in robes",
+        "scarecrows",
+        "kithkin",
+        "initiates",
+        "heroes in",
+        "satyrs",
+        "messengers",
+        "the character ",
+        "the figure ",
+    ];
+    for entry in builtins() {
+        let style = &entry.style;
+        let text = format!("{} {} {} {}", style.prompt, style.palette, style.mood, style.composition).to_lowercase();
+        for word in cast {
+            assert!(!text.contains(word), "{} says {word:?}", entry.id);
+        }
+    }
+}
+
+#[test]
 fn copy_default_writes_the_folder_and_never_overwrites() {
     let dir = tempfile::tempdir().unwrap();
     let written = copy_default(dir.path()).unwrap();

@@ -1,12 +1,11 @@
 name = "Bloomburrow"
 description = "Storybook woodland animals: brave mice, rabbits, frogs and otters in a cosy wild."
 prompt = """
-The plane of Bloomburrow: a world of small woodland animal folk with no humans. Brave mice with \
-tiny swords, rabbits tending gardens, frogs in reed boats, otters, bats, raccoons and squirrels in \
-cloaks and leaf armour, living in hollow trees and burrows. Everything is at a tiny scale: \
-mushrooms are umbrellas, acorns are helmets. Rich painterly storybook rendering with warm \
-light and lush seasonal colour."""
+The plane of Bloomburrow: a world of small woodland animal folk with no humans: anyone the card \
+prompt names is one of them, in a cloak and leaf armour, at home in hollow trees and burrows. \
+Everything is at a tiny scale: mushrooms are umbrellas, acorns are helmets. Rich painterly \
+storybook rendering with warm light and lush seasonal colour."""
 avoid = "Humans, gore, grim darkness, realistic predator violence, modern objects, text."
 palette = "Autumn ochres, moss greens, berry reds, warm firelight and dew-blue mornings."
 mood = "Heroic, cosy and charming."
-composition = "Low camera at animal eye level, giant grass and flowers framing the subject."
+composition = "Low camera at a tiny creature's eye level, giant grass and flowers framing the subject."

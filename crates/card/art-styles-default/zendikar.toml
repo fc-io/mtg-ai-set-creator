@@ -3,9 +3,9 @@ description = "Untamed adventure: floating hedron stones, impossible landscapes 
 prompt = """
 The plane of Zendikar: a wild world of adventure where the land itself is dangerous. Floating \
 stone hedrons carved with geometric lines hang in the air; vast chasms, upside-down waterfalls, \
-roiling sky-high cliffs, overgrown ruins and lush jungles. Expedition parties with ropes, maps and \
-climbing gear. Bright, cinematic painterly rendering with strong sunlight and dramatic scale."""
+roiling sky-high cliffs, overgrown ruins and lush jungles. Bright, cinematic painterly rendering \
+with strong sunlight and dramatic scale."""
 avoid = "Cities and civilised interiors, calm flat landscapes, gothic gloom, sci-fi technology."
 palette = "Saturated jungle greens, sandstone ochre, sky cyan and glowing hedron amber."
 mood = "Adventurous, awe-inspiring, perilous."
-composition = "Huge vertical scale, tiny figures against monumental terrain, strong depth."
+composition = "Huge vertical scale, the subject small against monumental terrain, strong depth."

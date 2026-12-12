@@ -165,10 +165,12 @@ the set except as a copy:
 - **Write one from the lore (Agent)**: as Set ▸ Art ▸ Write an Art Style from
   the Lore (Agent), below.
 
-A style says how pictures look, not what is in them: people, creatures
+A style describes the look only (medium, line, palette, light, mood,
+composition, texture), not what is in the picture: people, creatures
 or scenes given as examples in its text ("as a tomte lifts a latch")
-end up drawn into cards that have none, so leave them out; each card's
-`art_prompt` brings its cast. The agent writes styles that way, and every
+end up drawn into cards that have none, so leave them out. Each card's
+`art_prompt` brings its cast, extra characters included when the card
+needs them. The agent writes styles that way, and every
 prompt tells the image model that what a style mentions is an example
 only ([art.md](art.md#only-the-scenes-cast)).
 
@@ -334,4 +336,7 @@ cards):
 
 Every built-in has a detailed prompt, palette, mood, composition and
 avoid line, written in our own words: none names a living artist or a
-specific artwork.
+specific artwork. They describe the look only: a plane's people and
+creatures (Theros's bronze and linen, Mirrodin's grafted metal) are
+said as how anyone the card prompt names is drawn, never as a cast to
+add, and none asks for crowds or small figures for scale.

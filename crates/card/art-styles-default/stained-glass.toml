@@ -3,10 +3,10 @@ description = "A cathedral window: coloured glass panes held in dark lead lines,
 prompt = """
 A stained glass window. Shapes built from cut pieces of coloured glass joined by thick dark lead \
 came; painted grisaille details for faces, hands and folds; the glass glowing with light coming \
-from behind, with uneven texture, bubbles and streaks in the panes. Figures stylised and iconic, \
-with halos, banners of pattern and decorative borders of leaves and geometric tracery inside the \
-image."""
+from behind, with uneven texture, bubbles and streaks in the panes. Any figures stylised and \
+iconic, with halos; banners of pattern and decorative borders of leaves and geometric tracery \
+inside the image."""
 avoid = "Words or inscriptions on banners, photographic realism, soft painterly blending, 3D render, the window's stone frame or a church interior around it."
 palette = "Jewel tones: ruby, cobalt, emerald, amber and violet, with clear and pale gold glass."
 mood = "Sacred, solemn and radiant."
-composition = "Symmetrical or iconic, the figure frontal and centred within a decorative field."
+composition = "Symmetrical or iconic, the subject frontal and centred within a decorative field."

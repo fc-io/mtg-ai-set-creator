@@ -3,8 +3,8 @@ description = "16-bit era pixel art: crisp pixels, limited palette, dithering."
 prompt = """
 Hand-placed 16-bit pixel art, as in classic console role-playing games. Crisp square pixels at a \
 low native resolution scaled up without smoothing; a limited indexed palette; ordered dithering \
-for gradients; clean single-pixel outlines and careful anti-aliasing by hand. Readable sprite-like \
-characters and creatures against a layered parallax-style background of tiles."""
+for gradients; clean single-pixel outlines and careful anti-aliasing by hand. A readable, \
+sprite-like subject against a layered parallax-style background of tiles."""
 avoid = "Blurry upscaling, smooth gradients, painterly brushwork, photorealism, mixed pixel sizes, noise, JPEG artefacts, any text or HUD."
 palette = "A limited palette of about 32 colours, with strong value contrast."
 mood = "Nostalgic, adventurous and charming."
