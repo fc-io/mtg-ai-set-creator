@@ -41,7 +41,7 @@ fn foreign_letter(c: char) -> bool {
 }
 
 /// `text` without what's in quotes ("…", “…”, «…», „…“).
-fn unquoted(text: &str) -> String {
+pub(super) fn unquoted(text: &str) -> String {
     let mut out = String::new();
     let mut close: Option<char> = None;
     for c in text.chars() {
@@ -85,7 +85,7 @@ pub fn not_english(prompt: &str, names: &[&str]) -> bool {
 }
 
 /// The card's names, in English and its translations.
-fn names(card: &Card) -> Vec<&str> {
+pub(super) fn names(card: &Card) -> Vec<&str> {
     let mut names = vec![card.name.as_str()];
     names.extend(card.lang.values().filter_map(|t| t.name.as_deref()));
     names

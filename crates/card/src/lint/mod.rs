@@ -4,10 +4,11 @@
 //! the fields it names ([`apply_fix`]). The rules are in [`rules`]; the
 //! list is in `docs/set-format.md`, "Lints". Lints about art, which
 //! read the disk, are in [`art`]; an art prompt not in English in
-//! [`art_prompt`].
+//! [`art_prompt`], one with style words in [`art_prompt_style`].
 
 pub mod art;
 pub mod art_prompt;
+pub mod art_prompt_style;
 mod faces;
 mod rules;
 #[cfg(test)]
@@ -116,7 +117,7 @@ pub fn lint(card: &Card) -> Vec<Lint> {
             continue;
         }
         let wants_art = card.face_wants_art(ix);
-        let art_prompt = |id| matches!(id, "missing-art-prompt" | "art-prompt-language");
+        let art_prompt = |id| matches!(id, "missing-art-prompt" | "art-prompt-language" | "art-prompt-style");
         lints.extend(found.into_iter().filter(|lint| wants_art || !art_prompt(lint.id)).map(|lint| {
             Lint {
                 message: format!("{}: {}", face.name.trim(), lint.message),

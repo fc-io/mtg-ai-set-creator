@@ -290,3 +290,42 @@ fn an_art_prompt_not_in_english_is_flagged() {
     );
     assert!(!ids(&card(&translated)).contains(&"art-prompt-language"));
 }
+
+#[test]
+fn an_art_prompt_with_style_words_gets_a_warning() {
+    use super::art_prompt_style::style_words;
+    // fc-io/swe's Höök of Ekesberget, drawn in Red Ochre and Moonlight.
+    let hook = "In fine sepia ink and red-ochre gouache, look east over Höök’s broad, wool-clad shoulder on \
+                Ekesberget, spruce tips level with his belt, as he squints along his outstretched tattooed arm to \
+                the far side of the blue-grey Klarälven, where his boulder sends Aurén’s felt hat spinning";
+    assert_eq!(style_words(hook, &["Höök of Ekesberget"]), ["sepia ink", "gouache"]);
+    assert_eq!(
+        style_words("A tomte in a red ochre palette, watercolor, in the style of John Bauer, cinematic", &[]),
+        ["palette", "watercolor", "in the style of", "john bauer", "cinematic"]
+    );
+    assert_eq!(style_words("A heron on a moonlit shore, moonlit palette", &[]), ["palette"]);
+    assert_eq!(
+        style_words("Cel-shaded knight, 3D render, golden hour", &[]),
+        ["cel shaded", "3d render", "golden hour"]
+    );
+    // Content: colours of things, the moon in the scene, painted things, the framing.
+    for content in [
+        "A giant in a red cloak hurls a boulder across the river",
+        "Moonlight on the water as a troll wades out to the ferry",
+        "A low view of a shield-maiden with a painted shield, looking up at a burning watchtower",
+        "A close-up of a charcoal burner's hands over the warm embers of a kiln",
+    ] {
+        assert!(style_words(content, &[]).is_empty(), "{content}: {:?}", style_words(content, &[]));
+    }
+    // Quoted text and the card's names are left out.
+    assert!(style_words("A banner reading \"Moody Style\" over a gate", &[]).is_empty());
+    assert!(style_words("The Painterly Hermit sweeps her hut", &["The Painterly Hermit"]).is_empty());
+
+    let flagged = card(&BEAR.replace("art_prompt = \"A bear\"", "art_prompt = \"A bear in the woods, oil painting\""));
+    let lint = find(&flagged, "art-prompt-style");
+    assert_eq!(lint.severity, Severity::Warn);
+    assert!(lint.message.starts_with("Art prompt has style words (\"oil painting\")"), "{}", lint.message);
+    assert!(lint.message.contains("the card's art style"), "{}", lint.message);
+    assert!(lint.fix.is_none());
+    assert!(!ids(&card(BEAR)).contains(&"art-prompt-style"));
+}
