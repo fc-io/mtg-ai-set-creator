@@ -30,7 +30,7 @@ cp LICENSE NOTICE THIRD_PARTY_LICENSES.md "$stage/"
 cat > "$stage/$bin.desktop" <<EOF
 [Desktop Entry]
 Type=Application
-Name=MTG AI Set Creator
+Name=Card Set Creator (with AI integration)
 Comment=Design Magic: The Gathering sets with AI
 Exec=$bin
 Icon=$bin
@@ -40,15 +40,15 @@ StartupWMClass=$bin
 EOF
 cat > "$stage/install.sh" <<'EOF'
 #!/bin/sh
-# Installs MTG AI Set Creator for this user: the binary in ~/.local/bin, the
-# menu entry and icon in ~/.local/share.
+# Installs Card Set Creator (with AI integration) for this user: the binary
+# in ~/.local/bin, the menu entry and icon in ~/.local/share.
 set -e
 cd "$(dirname "$0")"
 mkdir -p ~/.local/bin ~/.local/share/applications ~/.local/share/icons/hicolor/512x512/apps
 install -m 755 mtg-ai-set-creator ~/.local/bin/
 install -m 644 mtg-ai-set-creator.desktop ~/.local/share/applications/
 install -m 644 mtg-ai-set-creator.png ~/.local/share/icons/hicolor/512x512/apps/
-echo "Installed: run mtg-ai-set-creator, or find MTG AI Set Creator in your app menu."
+echo "Installed: run mtg-ai-set-creator, or find Card Set Creator (with AI integration) in your app menu."
 EOF
 chmod +x "$stage/$bin" "$stage/install.sh"
 tar -C target/packager -czf "target/packages/$stem.tar.gz" "$stem"

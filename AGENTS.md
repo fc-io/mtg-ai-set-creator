@@ -1,11 +1,13 @@
 # AGENTS.md
 
-A native Rust app on GPUI (`gpui-kit` 0.7.3) for designing Magic: The
-Gathering sets with AI. A set is a folder: `set.toml` plus one card per
-file in `card/*.toml` (format: `docs/card-format.md`). The window is a
-Zed-style workspace (file tree left, one tab per card, agent chat right),
-modelled on `../native-forska.ai`, which has the same owner; borrow its
-patterns, but keep this repo self-contained (no path dependencies on it).
+Card Set Creator (with AI integration) (`crate::APP_NAME`; MTG AI Set
+Creator until beta 7) is a native Rust app on GPUI (`gpui-kit` 0.7.3)
+for designing Magic: The Gathering sets with AI. A set is a folder:
+`set.toml` plus one card per file in `card/*.toml` (format:
+`docs/card-format.md`). The window is a Zed-style workspace (file tree
+left, one tab per card, agent chat right), modelled on
+`../native-forska.ai`, which has the same owner; borrow its patterns, but
+keep this repo self-contained (no path dependencies on it).
 
 The roadmap is `TODO.md`: what's in progress, what's next and what we
 decided not to do. Keep it updated as you work: move an item to "Now"

@@ -56,7 +56,7 @@ else
   if [[ "$origin" == *"$repo"* || "$origin" == *"$repo.git" ]] && git branch -r --contains HEAD 2>/dev/null | grep -q 'origin/main'; then
     target=(--target "$(git rev-parse HEAD)")
   fi
-  notes="The sample set for File ▸ Open Sample Set in MTG AI Set Creator: $(field "$manifest" set_name) ($(field "$manifest" set_code)), $(field "$manifest" files) files, sha256 $(field "$manifest" sha256). See docs/sample-set.md."
+  notes="The sample set for File ▸ Open Sample Set in Card Set Creator (with AI integration): $(field "$manifest" set_name) ($(field "$manifest" set_code)), $(field "$manifest" files) files, sha256 $(field "$manifest" sha256). See docs/sample-set.md."
   gh release create "$tag" "$zip" "$manifest" --repo "$repo" ${target[@]+"${target[@]}"} \
     --title "Sample set v$version" --notes "$notes" --latest=false
 fi

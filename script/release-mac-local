@@ -90,7 +90,7 @@ if gh release view "$tag" >/dev/null 2>&1; then
 else
   kind=(--latest)
   case "$tag" in *-*) kind=(--prerelease --latest=false) ;; esac
-  gh release create "$tag" --verify-tag --title "MTG AI Set Creator $tag" "${kind[@]}" \
+  gh release create "$tag" --verify-tag --title "Card Set Creator (with AI integration) $tag" "${kind[@]}" \
     --notes "macOS (Apple silicon): the \`.dmg\`, or the \`Setup.pkg\` installer; checksums in \`SHA256SUMS\`. $signing" \
     -- "${files[@]}" "$out/SHA256SUMS"
 fi

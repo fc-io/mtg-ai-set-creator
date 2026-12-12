@@ -31,8 +31,8 @@ switch; `set.toml` there stands for the overview), or none.
 ### The app bundle and icon
 
 ```bash
-script/bundle-mac                          # release build → target/MTG AI Set Creator.app
-open "target/MTG AI Set Creator.app"       # or double-click it in the Finder
+script/bundle-mac                 # release build → target/Card Set Creator.app
+open "target/Card Set Creator.app"  # or double-click it in the Finder
 ```
 
 `script/bundle-mac` wraps the release binary in a `.app` (identifier

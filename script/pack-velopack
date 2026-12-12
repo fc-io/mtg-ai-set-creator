@@ -30,7 +30,13 @@ cd "$(dirname "$0")/.."
 export PATH="$HOME/.dotnet/tools:$PATH"
 
 dir=${1:?usage: script/pack-velopack <the .app or the app folder>}
-name="MTG AI Set Creator"
+# The app's name (docs/production-builds.md, "The app's name"): in full on
+# Windows (the installer, the Start menu entry), short on macOS, where it
+# may name the .app as script/bundle-mac does. The Windows exe keeps the
+# old name: it is Velopack's main exe, which installed apps update.
+name="Card Set Creator (with AI integration)"
+short_name="Card Set Creator"
+exe="MTG AI Set Creator.exe"
 id=${MTG_PACK_ID:-MtgAiSetCreator}
 out=${MTG_PACK_OUT:-target/velopack}
 tag=${TAG:-}
@@ -40,12 +46,12 @@ if [ -z "$version" ]; then
 fi
 case "$tag" in *-*) kind=beta ;; *) kind=stable ;; esac
 
-args=(pack --packId "$id" --packVersion "$version" --packDir "$dir" --packTitle "$name"
+args=(pack --packId "$id" --packVersion "$version" --packDir "$dir"
   --packAuthors fc-io --outputDir "$out" --delta None --yes)
 case "$(uname -s)" in
   Darwin)
     channel=${MTG_PACK_CHANNEL:-osx-$kind}
-    args+=(--mainExe mtg-ai-set-creator --icon resources/icon/AppIcon.icns
+    args+=(--packTitle "$short_name" --mainExe mtg-ai-set-creator --icon resources/icon/AppIcon.icns
       --bundleId com.fc-io.mtg-ai-set-creator)
     if [ -n "${APPLE_SIGNING_IDENTITY:-}" ]; then
       args+=(--signAppIdentity "$APPLE_SIGNING_IDENTITY")
@@ -67,7 +73,7 @@ case "$(uname -s)" in
     ;;
   MINGW* | MSYS* | CYGWIN*)
     channel=${MTG_PACK_CHANNEL:-win-$kind}
-    args+=(--mainExe "$name.exe" --icon resources/icon/icon.ico --shortcuts StartMenuRoot)
+    args+=(--packTitle "$name" --mainExe "$exe" --icon resources/icon/icon.ico --shortcuts StartMenuRoot)
     if [ -n "${AZURE_TRUSTED_SIGNING_FILE:-}" ]; then
       args+=(--azureTrustedSignFile "$(cygpath -w "$AZURE_TRUSTED_SIGNING_FILE")")
     elif [ -n "${WINDOWS_CERTIFICATE_PATH:-}" ]; then

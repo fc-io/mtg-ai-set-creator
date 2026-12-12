@@ -10,8 +10,8 @@ Linux's minutes). The same scripts build them locally.
 
 1. Bump the version in the workspace `Cargo.toml` (`[workspace.package]
    version`, which every crate, the macOS `Info.plist`, the Windows
-   version info and App ▸ About MTG AI Set Creator use), run `cargo
-   check` so `Cargo.lock` follows, and push it to `main`.
+   version info and App ▸ About Card Set Creator (with AI integration)
+   use), run `cargo check` so `Cargo.lock` follows, and push it to `main`.
 2. Run `cargo test --workspace` on the Mac: Actions doesn't test macOS.
 3. Tag that commit and push the tag:
 
@@ -38,8 +38,8 @@ building. The run:
    with the `dist` profile (thin LTO, stripped; in `Cargo.toml`). The
    Windows job also packs the app with Velopack (`script/pack-velopack`;
    [Automatic updates](#automatic-updates)).
-2. **GitHub Release**: the files, the Velopack files and `SHA256SUMS`, titled "MTG AI
-   Set Creator v0.2.0", with the install notes and notes generated
+2. **GitHub Release**: the files, the Velopack files and `SHA256SUMS`, titled
+   "Card Set Creator (with AI integration) v0.2.0", with the install notes and notes generated
    from the pull requests and commits since the last `v*` release (not
    the `sample-set-v*` ones or pre-releases; the first release has none). A tag with a `-` (`v0.2.0-rc.1`) makes a
    pre-release; any other becomes the repository's "latest" release
@@ -71,7 +71,7 @@ cost twice Linux's on a private repository, so don't rerun it needlessly
 
 | File | What it is |
 | --- | --- |
-| `mtg-ai-set-creator-<version>-macos-arm64.dmg` | `MTG AI Set Creator.app` (Apple silicon, macOS 11+), signed with the Developer ID and notarised ([Signing](#signing); ad hoc signed without the secrets), and a link to `/Applications` to drag it onto |
+| `mtg-ai-set-creator-<version>-macos-arm64.dmg` | `Card Set Creator.app` (Apple silicon, macOS 11+), signed with the Developer ID and notarised ([Signing](#signing); ad hoc signed without the secrets), and a link to `/Applications` to drag it onto |
 | `mtg-ai-set-creator-<version>-windows-x86_64.zip` | a folder with `MTG AI Set Creator.exe` (the app, the icon and version info embedded by `crates/app/build.rs`) and `mtg-ai-set-creator-cli.exe` (a small console program that runs it for the subcommands); unpack it anywhere and run it ([Windows](#windows)) |
 | `mtg-ai-set-creator-<version>-linux-x86_64.tar.gz` | a folder with the binary, `mtg-ai-set-creator.desktop`, the icon (512 px) and `install.sh`, which copies them to `~/.local` (no root); built on Ubuntu 22.04, so it runs on glibc 2.35 and newer |
 | `mtg-ai-set-creator-macos-arm64.dmg`, `…-windows-x86_64.zip`, `…-linux-x86_64.tar.gz` | the same three under version-less names, so `releases/latest/download/<name>` (the README's download links) is always the newest release's; pre-releases and `sample-set-v*` releases are never "latest" |
@@ -88,6 +88,33 @@ Every package carries `LICENSE`, `NOTICE` and `THIRD_PARTY_LICENSES.md`
 The icons come from `resources/icon/` (`AppIcon.icns`, `icon.ico`,
 `icon-512.png`, all made by `script/make-icon.py`;
 [development.md](development.md#the-app-bundle-and-icon)).
+
+### The app's name
+
+People see **Card Set Creator (with AI integration)** (`crate::APP_NAME`):
+the window, the menus, About, `--version`, the `.dmg`'s volume, the
+Windows version info's FileDescription and ProductName, Velopack's
+`--packTitle` on Windows (the installer and the Start menu entry) and the
+Linux `.desktop` entry. Where it doesn't fit, it's **Card Set Creator**:
+the `.app` (`Card Set Creator.app`) and its `CFBundleName` and
+`CFBundleDisplayName`, which macOS shows in the menu bar and the Dock, and
+`--packTitle` on macOS.
+Until beta 7 it was MTG AI Set Creator. What installs, updates and data
+are known by kept the old names, so existing installs keep their settings
+and updates: the Velopack package ID `MtgAiSetCreator` and its channels,
+the bundle ID `com.fc-io.mtg-ai-set-creator`, the settings and cache
+folders (`mtg-ai-set-creator`) with `settings.toml` and `recent.toml`,
+the Keychain and Credential Manager entries, `Documents/MTG Sets`, a set's
+`.mtg/` and its formats, the binary, crate and file names on the release
+(`mtg-ai-set-creator-…`), the repository, and `MTG AI Set Creator.exe`
+(Velopack's main exe, which `mtg-ai-set-creator-cli.exe` starts too). A
+set's history still commits as "MTG AI Set Creator"
+(`card::history::DEFAULT_NAME`), and the app recognises GitHub sets shared
+under either name (`sync::github::SET_DESCRIPTION`). An installed app
+updates in place, so on a Mac it stays `MTG AI Set Creator.app` in the
+Finder (the menu bar and the Dock say Card Set Creator); dragging a new
+`.dmg`'s app to Applications adds `Card Set Creator.app` beside the old
+one, which can go to the Bin (the settings stay).
 
 ## Signing
 
@@ -119,7 +146,7 @@ APPLE_SIGNING_IDENTITY="Developer ID Application: <Name> (<TEAMID>)" \
 APPLE_API_KEY=<key ID> APPLE_API_ISSUER=<issuer ID> APPLE_API_KEY_PATH=~/AuthKey_<key ID>.p8 \
   script/bundle-mac --dist
 xcrun stapler validate target/packages/*.dmg                 # "The validate action worked!"
-spctl -a -vvv -t exec "target/MTG AI Set Creator.app"        # "source=Notarized Developer ID"
+spctl -a -vvv -t exec "target/Card Set Creator.app"          # "source=Notarized Developer ID"
 ```
 
 `script/release-mac-local` signs the same way with those variables set.
@@ -320,13 +347,13 @@ loop can be run on one Mac without a release:
 ```bash
 feed=/tmp/mtg-feed; mkdir -p $feed
 script/bundle-mac                                      # version A
-MTG_PACK_ID=MtgAiSetCreatorTest MTG_PACK_OUT=$feed script/pack-velopack "target/MTG AI Set Creator.app"
+MTG_PACK_ID=MtgAiSetCreatorTest MTG_PACK_OUT=$feed script/pack-velopack "target/Card Set Creator.app"
 mkdir -p /tmp/mtg-a && ditto -x -k $feed/MtgAiSetCreatorTest-osx-stable-Portable.zip /tmp/mtg-a
 # bump the version in Cargo.toml (don't commit it), cargo check, then version B:
 script/bundle-mac
-MTG_PACK_ID=MtgAiSetCreatorTest MTG_PACK_OUT=$feed MTG_PACK_VERSION=0.1.5-test.1 script/pack-velopack "target/MTG AI Set Creator.app"
+MTG_PACK_ID=MtgAiSetCreatorTest MTG_PACK_OUT=$feed MTG_PACK_VERSION=0.1.5-test.1 script/pack-velopack "target/Card Set Creator.app"
 MTG_UPDATE_FEED=$feed MTG_SETTINGS_FILE=/tmp/mtg-a/settings.toml MTG_RECENT_FILE=/tmp/mtg-a/recent.toml \
-  "/tmp/mtg-a/MTG AI Set Creator.app/Contents/MacOS/mtg-ai-set-creator"
+  "/tmp/mtg-a/Card Set Creator.app/Contents/MacOS/mtg-ai-set-creator"
 ```
 
 A finds B, downloads it (to `~/Library/Caches/velopack/MtgAiSetCreatorTest`)
@@ -342,7 +369,7 @@ with a certificate, so each system warns the first time:
 - **macOS** (unsigned builds): "Apple could not verify…". Right-click (or Control-click) the
   app ▸ Open ▸ Open; on macOS 15 and later, try to open it once, then
   System Settings ▸ Privacy & Security ▸ "Open Anyway". Or, in Terminal,
-  `xattr -dr com.apple.quarantine "/Applications/MTG AI Set Creator.app"`.
+  `xattr -dr com.apple.quarantine "/Applications/Card Set Creator.app"`.
 - **Windows**: unzip, double-click `MTG AI Set Creator.exe` — that's the
   app; on SmartScreen's "Windows protected your PC", click More info ▸ Run
   anyway. The other file, `mtg-ai-set-creator-cli.exe`, is only for

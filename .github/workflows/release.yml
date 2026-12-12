@@ -219,6 +219,6 @@ jobs:
             echo $'\nThe first release: what the app does is in [docs/features.md](https://github.com/'"$GH_REPO/blob/$TAG"'/docs/features.md).' >> notes.md
             notes=()
           fi
-          gh release create "$TAG" --verify-tag --title "MTG AI Set Creator $TAG" \
+          gh release create "$TAG" --verify-tag --title "Card Set Creator (with AI integration) $TAG" \
             --notes-file notes.md "${notes[@]}" "${kind[@]}" \
             -- *.zip *.tar.gz *.nupkg *Setup.exe releases.*.json assets.*.json RELEASES-* SHA256SUMS

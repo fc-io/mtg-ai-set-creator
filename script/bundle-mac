@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Builds the app and wraps it in a macOS app bundle,
-# target/MTG AI Set Creator.app, with the icon (resources/icon/AppIcon.icns),
+# target/Card Set Creator.app, with the icon (resources/icon/AppIcon.icns),
 # so it can be opened from the Finder, the Dock or Spotlight.
 #
-#   script/bundle-mac                # release build → target/MTG AI Set Creator.app
+#   script/bundle-mac                # release build → target/Card Set Creator.app
 #   script/bundle-mac --dist         # dist build (LTO, stripped), and the .app in
 #                                    # target/packages/mtg-ai-set-creator-<version>-macos-arm64.dmg
 #   script/bundle-mac --dist --velopack   # and the Velopack update package and
 #                                    # installer in target/velopack (script/pack-velopack)
-#   open "target/MTG AI Set Creator.app"
+#   open "target/Card Set Creator.app"
 #
 # Without signing variables the bundle is ad hoc signed, as cargo's binaries
 # are: it runs on this Mac, and elsewhere after right-click ▸ Open. Signing
@@ -29,7 +29,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.cargo/bin:$PATH"
 
-name="MTG AI Set Creator"
+# The app's name (docs/production-builds.md, "The app's name"): the short
+# one where the full one doesn't fit (the .app, the menu bar, the Dock),
+# the full one on the .dmg's volume.
+name="Card Set Creator"
+full_name="Card Set Creator (with AI integration)"
 bin="mtg-ai-set-creator"
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 
@@ -131,7 +135,7 @@ stage=$(mktemp -d)
 ditto "$app" "$stage/$name.app"
 ln -s /Applications "$stage/Applications"
 rm -f "$dmg"
-hdiutil create -volname "$name $version" -srcfolder "$stage" -fs HFS+ -format UDZO -ov "$dmg" >/dev/null
+hdiutil create -volname "$full_name $version" -srcfolder "$stage" -fs HFS+ -format UDZO -ov "$dmg" >/dev/null
 
 if [ -n "$identity" ]; then
   codesign --force --timestamp --sign "$identity" "$dmg"

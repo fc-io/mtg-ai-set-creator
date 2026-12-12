@@ -1,11 +1,13 @@
 <img src="resources/icon/icon-1024.png" width="96" align="right" alt="The app icon">
 
-# mtg-ai-set-creator
+# Card Set Creator (with AI integration)
 
 A native Rust app (GPUI) for designing Magic: The Gathering sets with an
-AI agent. One card is one TOML file; the files are the truth, and the app
-shows them as finished cards, edits them and follows them as they change.
-A set is a folder:
+AI agent. Until beta 7 it was MTG AI Set Creator; the repository, the
+files and the settings keep the name `mtg-ai-set-creator`. One card is
+one TOML file; the files are the truth, and the app shows them as
+finished cards, edits them and follows them as they change. A set is a
+folder:
 
 ```
 my-set/
@@ -71,7 +73,7 @@ started", to connect an AI agent and GitHub.
 ### macOS (Apple silicon)
 
 1. **[Download for macOS](https://github.com/fc-io/mtg-ai-set-creator/releases/latest/download/mtg-ai-set-creator-macos-arm64.dmg)**
-2. Open the `.dmg` and drag MTG AI Set Creator onto Applications.
+2. Open the `.dmg` and drag Card Set Creator onto Applications.
 3. If macOS says it "could not verify" the app, right-click it ▸ Open ▸
    Open (on macOS 15 and later: System Settings ▸ Privacy & Security ▸
    Open Anyway). Releases built with the Apple signing secrets are
@@ -112,7 +114,7 @@ script/run                   # build and open examples/sample-set
 script/run --release         # optimised build
 script/run path/to/my-set    # open another set folder (created if missing)
 cargo run -p app -- init path/to/new-set --name "My Set" --code MYS   # a new set with the card template
-script/bundle-mac            # target/MTG AI Set Creator.app, with its icon, for the Finder and Dock
+script/bundle-mac            # target/Card Set Creator.app, with its icon, for the Finder and Dock
 ```
 
 In the app, `⌘⇧N` makes a new set, `⌃R` switches between recent sets and

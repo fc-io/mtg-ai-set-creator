@@ -66,10 +66,10 @@ cli() {
   local said
   said=$("$exe" --version)
   echo "   $said"
-  # "MTG AI Set Creator <version> (<tag>, commit …)": src/build_info.rs.
+  # "Card Set Creator (with AI integration) <version> (<tag>, commit …)": src/build_info.rs.
   case "$said" in
-    "MTG AI Set Creator $version ("*) ;;
-    *) fail "--version said '$said', not 'MTG AI Set Creator $version (…)'" ;;
+    "Card Set Creator (with AI integration) $version ("*) ;;
+    *) fail "--version said '$said', not 'Card Set Creator (with AI integration) $version (…)'" ;;
   esac
 
   step "init a set in a folder with spaces"
