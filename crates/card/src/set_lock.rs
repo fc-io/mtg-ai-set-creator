@@ -34,7 +34,8 @@ pub const HOLDER_FILE: &str = ".mtg/open.toml";
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Holder {
-    /// The app's name as people see it ("Card Set Creator").
+    /// The app's name as its build shows it: "Card Set Creator (Dev)",
+    /// "Card Set Creator (Beta)" or, for a release, "Card Set Creator".
     pub app: String,
     /// "dev" for a local build, else the release tag (`v0.1.5-beta.10`).
     pub build: String,
@@ -69,17 +70,27 @@ impl Holder {
         toml::to_string(self).unwrap_or_default()
     }
 
-    /// Who, for a message: "Card Set Creator (dev build, pid 123)",
-    /// "Card Set Creator (v0.1.5-beta.10, pid 4567)", with ", on
-    /// studio-mac" when `host` isn't `this_host`; "another app" when
-    /// nothing is known.
+    /// Who, for a message: the app's name with its kind of build, tag and
+    /// pid in one pair of brackets: "Card Set Creator (Dev, pid 123)",
+    /// "Card Set Creator (Beta, v0.1.5-beta.10, pid 4567)", "Card Set
+    /// Creator (v0.1.5, pid 89)", with ", on studio" when `host` isn't
+    /// `this_host`; "another app" when nothing is known. A holder whose
+    /// `app` has no "(Dev)" or "(Beta)" (written before builds were named
+    /// so) gets it from its build: "dev", or a tag with a "-".
     pub fn describe(&self, this_host: &str) -> String {
-        let app = if self.app.is_empty() { "another app" } else { &self.app };
-        let mut about = Vec::new();
-        match self.build.as_str() {
-            "" => {}
-            "dev" => about.push("dev build".to_string()),
-            tag => about.push(tag.to_string()),
+        let (app, kind) = match self.app.strip_suffix(')').and_then(|app| app.rsplit_once(" (")) {
+            Some((name, kind)) if !name.is_empty() && !kind.is_empty() => (name, Some(kind)),
+            _ if self.app.is_empty() => ("another app", None),
+            _ => (self.app.as_str(), None),
+        };
+        let kind = kind.or(match self.build.as_str() {
+            "dev" => Some("Dev"),
+            tag if tag.contains('-') => Some("Beta"),
+            _ => None,
+        });
+        let mut about: Vec<String> = kind.into_iter().map(str::to_string).collect();
+        if !self.build.is_empty() && self.build != "dev" {
+            about.push(self.build.clone());
         }
         if self.pid != 0 {
             about.push(format!("pid {}", self.pid));

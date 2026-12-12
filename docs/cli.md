@@ -71,7 +71,7 @@ set's lock ([development.md](development.md#a-set-open-in-two-apps)).
 When an app has the set open they say so on stderr, then go on:
 
 ```
-Sample Set is open in Card Set Creator (dev build, pid 4567); writing anyway (the app takes in the changes)
+Sample Set is open in Card Set Creator (Dev, pid 4567); writing anyway (the app takes in the changes)
 ```
 
 The window takes in files changed outside it, as it does an editor's

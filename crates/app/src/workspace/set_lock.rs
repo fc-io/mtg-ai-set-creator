@@ -15,7 +15,7 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::render::{TITLE_BAR_HEIGHT, window_controls};
+use super::render::{TITLE_BAR_HEIGHT, build_badge, window_controls};
 use super::*;
 use crate::set_lock::{Claim, Shared, can_activate, describe};
 use crate::theme;
@@ -329,7 +329,19 @@ impl Workspace {
                     window.start_window_move();
                 }
             }))
-            .when(cfg!(windows), |el| el.child(window_controls(window.is_maximized(), cx)));
+            // Which build this is, as the set's title bar shows it.
+            .child(
+                div()
+                    .ml_auto()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_2()
+                    .h_full()
+                    .when(!cfg!(windows), |el| el.pr_3())
+                    .children(build_badge(cx))
+                    .when(cfg!(windows), |el| el.child(window_controls(window.is_maximized(), cx))),
+            );
         div()
             .id("workspace")
             .key_context("Workspace")

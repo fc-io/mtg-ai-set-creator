@@ -2,7 +2,7 @@ use super::*;
 
 fn beta(pid: u32) -> Holder {
     Holder {
-        app: "Card Set Creator".into(),
+        app: "Card Set Creator (Beta)".into(),
         build: "v0.1.5-beta.10".into(),
         pid,
         host: "studio".into(),
@@ -68,11 +68,23 @@ fn open_toml_round_trips_and_a_bad_one_knows_nothing() {
 
 #[test]
 fn describing_the_holder() {
-    let dev = Holder { build: "dev".into(), host: "studio".into(), ..beta(123) };
-    assert_eq!(dev.describe("studio"), "Card Set Creator (dev build, pid 123)");
-    assert_eq!(beta(4567).describe("studio"), "Card Set Creator (v0.1.5-beta.10, pid 4567)");
-    assert_eq!(beta(4567).describe("laptop"), "Card Set Creator (v0.1.5-beta.10, pid 4567, on studio)");
+    let dev = Holder { app: "Card Set Creator (Dev)".into(), build: "dev".into(), ..beta(123) };
+    let stable = Holder { app: "Card Set Creator".into(), build: "v0.1.5".into(), ..beta(89) };
+    assert_eq!(dev.describe("studio"), "Card Set Creator (Dev, pid 123)");
+    assert_eq!(beta(4567).describe("studio"), "Card Set Creator (Beta, v0.1.5-beta.10, pid 4567)");
+    assert_eq!(stable.describe("studio"), "Card Set Creator (v0.1.5, pid 89)");
+    assert_eq!(beta(4567).describe("laptop"), "Card Set Creator (Beta, v0.1.5-beta.10, pid 4567, on studio)");
     assert_eq!(Holder::default().describe("studio"), "another app");
+    assert_eq!(Holder { pid: 7, ..Holder::default() }.describe("studio"), "another app (pid 7)");
+}
+
+#[test]
+fn a_holder_named_before_dev_and_beta_gets_its_kind_from_its_build() {
+    let old = |build: &str| Holder { app: "Card Set Creator".into(), build: build.into(), ..beta(5) };
+    assert_eq!(old("dev").describe("studio"), "Card Set Creator (Dev, pid 5)");
+    assert_eq!(old("v0.1.5-beta.10").describe("studio"), "Card Set Creator (Beta, v0.1.5-beta.10, pid 5)");
+    assert_eq!(old("v0.1.5").describe("studio"), "Card Set Creator (v0.1.5, pid 5)");
+    assert_eq!(old("").describe("studio"), "Card Set Creator (pid 5)");
     assert!(beta(1).is_here("studio") && !beta(1).is_here("laptop") && Holder::default().is_here("laptop"));
 }
 
@@ -82,7 +94,7 @@ fn describing_the_holder() {
 fn hold_the_lock_in_a_child() {
     use std::io::Write as _;
     let Some(dir) = std::env::var_os("MTG_TEST_HOLD_LOCK") else { return };
-    let _lock = SetLock::acquire(Path::new(&dir), &Holder::this_process("Card Set Creator", "dev")).unwrap();
+    let _lock = SetLock::acquire(Path::new(&dir), &Holder::this_process("Card Set Creator (Dev)", "dev")).unwrap();
     // The harness may have begun the line with the test's name.
     println!("lock held by the child");
     std::io::stdout().flush().unwrap();
@@ -122,7 +134,7 @@ fn another_process_holds_the_lock_until_it_ends() {
 
 #[test]
 fn this_process_is_described_as_itself() {
-    let me = Holder::this_process("Card Set Creator", "dev");
+    let me = Holder::this_process("Card Set Creator (Dev)", "dev");
     assert_eq!(me.pid, std::process::id());
     assert_eq!(me.host, this_host());
     assert_eq!(me.opened_at.len(), "2026-12-12T08:42:00Z".len(), "{}", me.opened_at);

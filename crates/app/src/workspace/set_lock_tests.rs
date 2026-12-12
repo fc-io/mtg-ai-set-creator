@@ -15,7 +15,7 @@ use crate::workspace::Workspace;
 
 fn other_app() -> Holder {
     Holder {
-        app: "Card Set Creator".into(),
+        app: "Card Set Creator (Beta)".into(),
         build: "v0.1.5-beta.10".into(),
         pid: 4567,
         host: card::set_lock::this_host().into(),

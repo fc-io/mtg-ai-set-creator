@@ -52,18 +52,16 @@ pub fn claim(root: &Path) -> Claim {
     }
 }
 
-/// The app's name without "(with AI integration)".
-fn app_name() -> &'static str {
-    crate::APP_NAME.split(" (").next().unwrap_or(crate::APP_NAME)
-}
-
-/// This process as the holder of a set's lock: the app, its build
-/// ("dev" or the release tag), pid, computer and the time.
+/// This process as the holder of a set's lock: the app's name as this
+/// build shows it ("Card Set Creator (Dev)", [`crate::build_info::BuildInfo::display_name`]),
+/// its build ("dev" or the release tag), pid, computer and the time.
 pub fn this_process() -> Holder {
-    Holder::this_process(app_name(), crate::build_info::current().tag_or_dev())
+    let build = crate::build_info::current();
+    Holder::this_process(build.display_name(), build.tag_or_dev())
 }
 
-/// Who `holder` is, for a message: "Card Set Creator (dev build, pid 123)".
+/// Who `holder` is, for a message: "Card Set Creator (Dev, pid 123)",
+/// "Card Set Creator (Beta, v0.1.5-beta.10, pid 4567)".
 pub fn describe(holder: &Holder) -> String {
     holder.describe(card::set_lock::this_host())
 }
@@ -134,7 +132,7 @@ mod tests {
         assert!(Arc::ptr_eq(&first, &second));
         let holder = card::set_lock::holder(&root).unwrap();
         assert_eq!(holder.pid, std::process::id());
-        assert_eq!(holder.app, "Card Set Creator");
+        assert_eq!(holder.app, crate::build_info::current().display_name());
         assert_eq!(holder.build, crate::build_info::current().tag_or_dev());
         drop(first);
         assert!(card::set_lock::holder(&root).is_some(), "the second window still has it");
@@ -146,8 +144,12 @@ mod tests {
     fn a_set_another_app_holds_is_claimed_by_nobody_here() {
         let dir = set("Elsewhere");
         let root = card::platform::canonical_or_same(dir.path());
-        let other =
-            Holder { app: "Card Set Creator".into(), build: "v0.1.5-beta.10".into(), pid: 4567, ..Holder::default() };
+        let other = Holder {
+            app: "Card Set Creator (Beta)".into(),
+            build: "v0.1.5-beta.10".into(),
+            pid: 4567,
+            ..Holder::default()
+        };
         let _theirs = SetLock::acquire(&root, &other).unwrap();
         match claim(&root) {
             Claim::Elsewhere(holder) => assert_eq!(holder, other),
@@ -156,7 +158,7 @@ mod tests {
         assert_eq!(
             open_warning(&root).as_deref(),
             Some(
-                "Elsewhere is open in Card Set Creator (v0.1.5-beta.10, pid 4567); writing anyway (the app takes in the changes)"
+                "Elsewhere is open in Card Set Creator (Beta, v0.1.5-beta.10, pid 4567); writing anyway (the app takes in the changes)"
             )
         );
     }
@@ -172,6 +174,21 @@ mod tests {
         if let Some(pid) = std::env::var("MTG_TEST_ACTIVATE_PID").ok().and_then(|pid| pid.parse().ok()) {
             assert!(activate(pid), "pid {pid} is an app");
         }
+    }
+
+    /// This build names itself as another app would read it: its name
+    /// once, its kind and tag, its pid.
+    #[test]
+    fn this_app_is_described_by_its_display_name() {
+        use crate::build_info::Channel;
+        let build = crate::build_info::current();
+        let pid = std::process::id();
+        let expected = match build.channel() {
+            Channel::Dev => format!("Card Set Creator (Dev, pid {pid})"),
+            Channel::Beta => format!("Card Set Creator (Beta, {}, pid {pid})", build.tag),
+            Channel::Stable => format!("Card Set Creator ({}, pid {pid})", build.tag),
+        };
+        assert_eq!(describe(&this_process()), expected);
     }
 
     #[test]

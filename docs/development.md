@@ -110,18 +110,28 @@ is open (`card::set_lock`): the system's advisory lock
 (`File::try_lock`: `flock` on macOS and Linux, `LockFileEx` on Windows)
 on `<set>/.mtg/open.lock`. Quitting or crashing releases it, so the file
 left behind never blocks anything. Who holds it is in
-`<set>/.mtg/open.toml` beside it (the app, its build: `dev` or the
-release tag, pid, computer and when), written after taking the lock and
-removed before letting go; not in the locked file, which no other process
-can read on Windows. `.mtg/` is in neither the history nor GitHub sync.
+`<set>/.mtg/open.toml` beside it (the app's name as its build shows it,
+"Card Set Creator (Dev)", "(Beta)" or plain,
+[production-builds.md](production-builds.md#the-apps-name); its
+build, `dev` or the release tag; pid, computer and when), written after
+taking the lock and removed before letting go; not in the locked file,
+which no other process can read on Windows. `.mtg/` is in neither the
+history nor GitHub sync.
+
+Messages name the holder once, with its kind of build, tag and pid:
+"Card Set Creator (Dev, pid 123)", "Card Set Creator (Beta,
+v0.1.5-beta.10, pid 4567)", "Card Set Creator (v0.1.5, pid 89)", and
+", on studio" for another computer (`Holder::describe`). A holder named
+without "(Dev)" or "(Beta)" gets its kind from its build (`dev`, or a
+tag with a "-").
 
 The windows of one app on a set share its lock
 (`crates/app/src/set_lock.rs`, `claim`); the last to close the set (by
 switching or closing) lets go. Opening a set another app holds
 (`workspace/set_lock.rs`: `Workspace::open_project` claims the lock, then
 `open_claimed` opens) asks first: "<set> is already open. It's open in
-Card Set Creator (dev build, pid 123). If both have it open, both write
-the same files."
+Card Set Creator (Dev, pid 123). If both have it open, both write the
+same files."
 
 - **Switch to It** brings that app to the front (on macOS, with
   `NSRunningApplication`'s `activateWithOptions:` for its pid; not shown
@@ -135,7 +145,8 @@ the same files."
 
 At launch (the last set from `recent.toml`, or the folder given) and in
 a new window, nothing opens until that's answered: the window shows "No
-set open" with Recent Sets…, Open Folder… and New Set…, and writes
+set open" with Recent Sets…, Open Folder… and New Set… (and the build's
+name at the title bar's right, as a set's window has it), and writes
 nothing to the set (not even `session.toml`). Cancel then opens the
 recent sets (without Share This Set); in a new window while the app has
 others, Cancel and Switch to It close it instead.

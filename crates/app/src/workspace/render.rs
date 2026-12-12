@@ -80,7 +80,7 @@ pub(super) fn window_controls(maximized: bool, cx: &App) -> impl IntoElement {
 /// window isn't taken for an installed release's, which shares its
 /// settings and recent sets (docs/production-builds.md, "The app's name").
 /// A release shows none.
-fn build_badge(cx: &App) -> Option<impl IntoElement + use<>> {
+pub(super) fn build_badge(cx: &App) -> Option<impl IntoElement + use<>> {
     let colors = theme::colors(cx);
     let build = crate::build_info::current();
     let color: Hsla = match build.channel() {

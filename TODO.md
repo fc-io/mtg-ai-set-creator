@@ -17,8 +17,7 @@ note what's left of it.
   its window on that set; it isn't offered on Windows and Linux; an app
   opened anyway takes the lock back only when its window is next active;
   builds from before the lock take none, so the installed beta sees
-  nothing until it updates; the holder's name comes from `APP_NAME` and
-  the build tag (to follow the Dev/Beta display names when they land).
+  nothing until it updates.
 
 - Creature-type lore pages: built (`docs/lore.md`, "Creature types").
   `lore/creature types/` (an older `creature_types/` moves there on
