@@ -120,8 +120,10 @@ every subcommand in [cli.md](cli.md).
   starts (`gohe` or `giant hest` finds Giant of Hesterslid, `lcd`
   `lore/creature types/dragons.md`); letters scattered through a name
   count only when nothing else matches. A name that is the query beats
-  one that starts with it, then word starts, then anywhere in a name,
-  then the path, then rules text; a card's art comes right below it. Each row
+  one that starts with it, then one with a word that starts with it
+  (`storm`: Eye of the Storm), then one with it anywhere (Brainstorm),
+  then initials across words, then the path, then rules text; a card's
+  art comes right below it. Each row
   has the name in the set's language with the other one beside it, the
   path, a card's mana cost and a tag (Card, Lore, Creature type, Keyword,
   Art style, Print run…); the files opened lately come first. `↵` opens the file as

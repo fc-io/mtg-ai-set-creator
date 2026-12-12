@@ -4,8 +4,9 @@
 //! its text as typed, or picks out word starts ("gohe" and "giant hest"
 //! find Giant of Hesterslid, "lcd" `lore/creature types/dragons.md`), as
 //! Zed's file finder favours them. Best first: a name that is the query,
-//! starts with it, has it at word starts, has it anywhere; then the path;
-//! then a card's type line or rules text. Letters scattered through a name
+//! starts with it, has a word that starts with it, has it anywhere, has
+//! it as initials across words; then the path; then a card's type line or
+//! rules text. Letters scattered through a name
 //! or path (j…a…t…t…e…n) count only when nothing matches better. An art
 //! image of a card that matches comes right below the card. No GPUI here,
 //! so it is tested on its own.
@@ -35,8 +36,9 @@ enum Tier {
     Scattered,
     Text,
     Path,
+    NameInitials,
     NameSubstring,
-    NameWordStarts,
+    NameWordPrefix,
     NamePrefix,
     NameExact,
 }
@@ -77,6 +79,14 @@ impl Folded {
     fn find(&self, query: &Query) -> Option<usize> {
         let at = self.text.find(&query.text)?;
         Some(self.text[..at].chars().count())
+    }
+
+    /// Where `query` is in it at the start of a word, in chars.
+    fn find_at_word(&self, query: &Query) -> Option<usize> {
+        self.text
+            .match_indices(&query.text)
+            .map(|(at, _)| self.text[..at].chars().count())
+            .find(|at| self.words.iter().any(|(start, _)| start == at))
     }
 
     /// The positions of the query's letters if each of its words is made
@@ -248,10 +258,13 @@ fn strict(file: &Prepared, query: &Query) -> Option<Hit> {
             take(Tier::NameExact, shown(span(0)));
         } else if name.text.starts_with(&query.text) {
             take(Tier::NamePrefix, shown(span(0)));
-        } else if let Some(positions) = name.word_starts(query) {
-            take(Tier::NameWordStarts, shown(positions));
+        } else if let Some(at) = name.find_at_word(query) {
+            take(Tier::NameWordPrefix, shown(span(at)));
         } else if let Some(at) = name.find(query) {
             take(Tier::NameSubstring, shown(span(at)));
+        } else if let Some(positions) = name.word_starts(query) {
+            // Initials across words only when it isn't in the name unbroken.
+            take(Tier::NameInitials, shown(positions));
         }
     }
     if file.path.find(query).is_some() || file.path.word_starts(query).is_some() {
@@ -353,11 +366,18 @@ mod tests {
             file("Storm Crow", "c"),
             file("Storm", "d"),
             file("Sudden Torment", "e"),
+            file("Eye of the Storm", "f"),
         ];
-        // "storm": exact, prefix (shorter first), word starts (S-torm), substring.
-        assert_eq!(labels(&targets, "storm"), ["Storm", "Storm Crow", "Stormbreath", "Sudden Torment", "Brainstorm"]);
-        // "st": prefixes, then word starts (Sudden Torment).
-        assert_eq!(labels(&targets, "st"), ["Storm", "Storm Crow", "Stormbreath", "Sudden Torment", "Brainstorm"]);
+        // "storm": exact, prefix (shorter first), a word's start, unbroken
+        // anywhere, then initials across words (S-torm).
+        assert_eq!(
+            labels(&targets, "storm"),
+            ["Storm", "Storm Crow", "Stormbreath", "Eye of the Storm", "Brainstorm", "Sudden Torment"]
+        );
+        assert_eq!(
+            labels(&targets, "st"),
+            ["Storm", "Storm Crow", "Stormbreath", "Eye of the Storm", "Brainstorm", "Sudden Torment"]
+        );
     }
 
     #[test]
