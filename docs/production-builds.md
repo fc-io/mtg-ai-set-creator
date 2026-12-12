@@ -343,27 +343,22 @@ packer in the release (`script/pack-velopack`).
 
 ### Turning updates on
 
-They are off in every build so far: nothing changes for users but About
-and Settings ▸ Updates, which says "Automatic updates start with the
-first public release". When the releases are public and signed:
+The switch is the repository variable `MTG_UPDATES_ENABLED`, which the
+release workflow (and `script/release-mac-local`) passes to the build:
+`beta` turns updates on in pre-releases only, `1` in every release,
+anything else (or unset) off. It is `beta` since v0.1.5-beta.9 (on for
+Beta, unsigned; [auto-updates.md](auto-updates.md)). A build without
+them says "off in this build" in About and Settings ▸ Updates.
 
-1. Make the repository public (or move the releases to a public one and
-   set its address as the default, `DEFAULT_REPO` in
-   `crates/app/src/updates/feed.rs`).
-2. Set up signing ([macOS](#signing-setup-macos),
-   [Windows](#signing-setup-windows)).
-3. Flip the switch, a repository variable that the release workflow
-   passes to the build:
+```bash
+curl -X PATCH -H "Authorization: Bearer $(gh auth token)" \
+  https://api.github.com/repos/fc-io/mtg-ai-set-creator/actions/variables/MTG_UPDATES_ENABLED \
+  -d '{"name":"MTG_UPDATES_ENABLED","value":"1"}'   # Stable too
+```
 
-   ```bash
-   gh variable set MTG_UPDATES_ENABLED -R fc-io/mtg-ai-set-creator --body 1
-   ```
-
-4. Cut a release. Its apps check for updates; users of earlier releases
-   install it by hand once (with `Setup.exe` or the `.pkg`), and from
-   then on it updates itself.
-
-Locally, `MTG_UPDATES_ENABLED=1 cargo build` builds the same way.
+The first release built with them on has to be installed by hand once
+(with `Setup.exe`, the `.pkg` or the AppImage); from then on it updates
+itself. Locally, `MTG_UPDATES_ENABLED=1 cargo build` builds the same way.
 
 ### Testing updates
 
@@ -403,8 +398,9 @@ with a certificate, so each system warns the first time:
   running commands from a terminal or scripts ([cli.md](cli.md)); you
   don't need it, and double-clicking it just flashes a console window.
 - **Linux**: nothing to approve; the AppImage needs `chmod +x` after
-  downloading (browsers drop the executable bit) and FUSE 2
-  ([install-linux.md](install-linux.md#appimage)).
+  downloading (browsers drop the executable bit) and FUSE's
+  `fusermount` (the static runtime needs no `libfuse2`;
+  [install-linux.md](install-linux.md#appimage)).
 
 ## Windows
 

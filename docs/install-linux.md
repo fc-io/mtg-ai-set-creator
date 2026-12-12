@@ -47,13 +47,15 @@ Or right-click it in your file manager ▸ Properties ▸ Permissions ▸ "Allow
 executing file as program", then double-click it. Keep it somewhere it
 can stay, such as `~/Applications`: it updates itself in place.
 
-AppImages need **FUSE 2** to run. Most desktops have it; on **Ubuntu
-24.04** and later install it once:
+It mounts itself with FUSE. Its runtime is the static one (AppImage's
+type2-runtime), so it needs only the `fusermount` program, not the
+`libfuse2` library older AppImages want: Ubuntu 24.04, Fedora and most
+desktops have it (`fuse3`). If it says it can't mount, install it:
 
 ```bash
-sudo apt install libfuse2t64     # Ubuntu 24.04 and later
-sudo apt install libfuse2        # Ubuntu 22.04, Debian
-sudo dnf install fuse-libs       # Fedora
+sudo apt install fuse3      # Debian, Ubuntu (libfuse2t64 isn't needed)
+sudo dnf install fuse3      # Fedora
+sudo pacman -S fuse3        # Arch
 ```
 
 Without FUSE (some containers and locked-down machines), run it with
@@ -129,8 +131,9 @@ started", to connect an AI agent and GitHub.
   ([production-builds.md](production-builds.md#automatic-updates)): it
   looks for a newer release at launch and every 6 hours, downloads it, and
   replaces the AppImage file when you quit. Settings ▸ Updates picks Stable
-  or Beta. (Builds before the first public, signed release say updates are
-  off.)
+  or Beta. Updates are on in the betas since v0.1.5-beta.9, the first
+  release with an AppImage; Stable's builds say "off in this build" until
+  they're turned on there too ([auto-updates.md](auto-updates.md)).
 - **`.deb` and `.rpm`**: the package manager owns the files, so the app
   doesn't touch them; About and Settings ▸ Updates say "updates via your
   package manager". Download the newer package and install it the same way
@@ -253,7 +256,9 @@ command line (`--version`, `init` in a folder with spaces, `render` of
 the sample set, each card a non-empty PNG, `print` of a booster file to a
 PDF), then starts the app on the sample set under Xvfb with Mesa's
 software Vulkan and checks it's still running with a window after 15
-seconds. The Platform check's Linux job also runs the app built with the
+seconds. The x86_64 AppImage also runs as a person would start it, with
+FUSE, on an Ubuntu 24.04 runner that has `fuse3` and no `libfuse2`. The
+Platform check's Linux job also runs the app built with the
 `screenshot` feature under Xvfb (`script/smoke-linux gui`): the welcome,
 a card with its sidebar and the set overview. GPUI can't render offscreen
 on Linux, so at each `shot:` step the app says so and holds still, and
