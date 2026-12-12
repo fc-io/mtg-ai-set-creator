@@ -30,7 +30,9 @@ pub const FROM_LORE_PROMPT: &str = "Write a new art style for this set from its 
      create_art_style action: a style that makes the set's world look like itself. Give it a short name and a \
      one-line description, and a rich, specific prompt (medium, brushwork or technique, lighting, palette, \
      composition, mood and era cues drawn from the world), an avoid line, and palette, mood and composition notes. \
-     Describe the look in your own words: name no living artist and no specific artwork. Don't change any card.";
+     Describe the look in your own words: name no living artist and no specific artwork. Say how pictures look, \
+     never what is in them: no example people, creatures, animals or scenes, which the image model would draw into \
+     every card; each card's art prompt supplies its cast. Don't change any card.";
 
 /// The most styles the prompt gives in full, besides the open one.
 const MAX_FULL: usize = 12;

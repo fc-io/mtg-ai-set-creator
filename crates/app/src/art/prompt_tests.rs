@@ -16,7 +16,9 @@ fn joins_the_scene_free_text_style_and_no_text() {
     let set = SetMeta { art_style: "Watercolour, muted palette".into(), ..Default::default() };
     let prompt = art_prompt(&card, &set, dir.path());
     assert!(prompt.starts_with("A hound of living embers. Watercolour, muted palette. Wide landscape"), "{prompt}");
-    assert!(prompt.contains("No text") && !prompt.contains("Avoid:"), "{prompt}");
+    assert!(prompt.contains("No text"), "{prompt}");
+    // A free-text style has no avoid line: the default one only.
+    assert!(prompt.ends_with(&format!("Avoid: {DEFAULT_AVOID}.")), "{prompt}");
     // No art_style: the default style, with its avoid line.
     let default = art_prompt(&card, &SetMeta::default(), dir.path());
     assert!(default.contains(&squash(&default_style())), "{default}");
@@ -69,7 +71,7 @@ fn references_that_exist_go_with_the_request() {
     let set = SetMeta { art_style: "glass".into(), ..Default::default() };
     let request = request(&Card::named("Bolt"), &set, dir.path(), 1);
     assert_eq!(request.references, [folder.join("references/glass.jpg")]);
-    assert!(request.prompt(0).ends_with("Avoid: Rust."), "{}", request.prompt(0));
+    assert!(request.prompt(0).ends_with(&format!("Avoid: Rust; {DEFAULT_AVOID}.")), "{}", request.prompt(0));
     let inline = SetMeta { art_style: "Sea glass".into(), ..Default::default() };
     assert!(super::request(&Card::named("Bolt"), &inline, dir.path(), 1).references.is_empty());
 }
@@ -230,4 +232,57 @@ fn lands_and_things_are_framed_without_a_gaze() {
     );
     let spell = art_prompt(&bolt, &set, dir.path());
     assert!(spell.contains("any figures turned toward or away from the viewer, not in side profile"), "{spell}");
+}
+
+#[test]
+fn only_the_scenes_subjects_are_drawn() {
+    let dir = root();
+    // A style whose text gives people and animals as examples of its look.
+    std::fs::write(
+        dir.path().join("art styles/folk.toml"),
+        "name = \"Folk\"\nprompt = \"Watercolour\"\ncomposition = \"Look up as a tomte lifts a latch.\"\n",
+    )
+    .unwrap();
+    for set in [oil(), SetMeta { art_style: "folk".into(), ..Default::default() }, SetMeta::default()] {
+        for card in [creature("A knight holding a gate at dawn."), built("name = \"Bolt\"\ntype_line = \"Instant\"")] {
+            for prompt in request(&card, &set, dir.path(), 2).prompts {
+                assert!(prompt.contains(ONLY_NAMED), "{prompt}");
+                assert!(prompt.contains(DEFAULT_AVOID) && prompt.ends_with('.'), "{prompt}");
+            }
+        }
+    }
+    assert!(template().contains(ONLY_NAMED) && template().contains(DEFAULT_AVOID));
+}
+
+#[test]
+fn two_named_subjects_both_stay() {
+    let dir = root();
+    let card = creature("A troll and its cat share a bowl of porridge by the hearth.");
+    let prompt = art_prompt(&card, &oil(), dir.path());
+    assert!(
+        prompt.starts_with("A troll and its cat share a bowl of porridge by the hearth. Oil painting."),
+        "{prompt}"
+    );
+    assert!(prompt.contains(ONLY_NAMED), "{prompt}");
+}
+
+#[test]
+fn no_creature_type_page_goes_into_a_prompt() {
+    let dir = root();
+    let types = dir.path().join("lore/creature types");
+    std::fs::create_dir_all(&types).unwrap();
+    std::fs::write(
+        types.join("cats.md"),
+        "# Cats\n\nCreature type: Cat\n\n## Art direction\n\nBarn cats with torn ears watch from every rafter.\n",
+    )
+    .unwrap();
+    let knight = creature("A knight holding a gate at dawn.");
+    let cat = Card::from_toml(
+        "name = \"Barn Cat\"\ntype_line = \"Creature — Cat\"\nart_prompt = \"A grey cat asleep on a sack of grain.\"",
+    )
+    .unwrap();
+    for card in [knight, cat] {
+        let prompt = art_prompt(&card, &SetMeta::default(), dir.path());
+        assert!(!prompt.contains("rafter") && !prompt.contains("Barn cats"), "{prompt}");
+    }
 }

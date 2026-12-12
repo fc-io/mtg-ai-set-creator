@@ -5,7 +5,9 @@
 //! notes, a framing picked for each image when the app built the scene
 //! and the style has no composition notes ([`super::framing`]), the art
 //! window's shape, never any text, border or card frame (which the
-//! renderer draws), and the style's avoid line. The style's reference
+//! renderer draws), only the subjects the scene names, and the style's
+//! avoid line with extra characters, bystanders, crowds and unrelated
+//! animals. The style's reference
 //! images go with the request for backends that take them.
 
 use std::path::Path;
@@ -21,6 +23,15 @@ use super::{ArtRequest, framing};
 pub fn default_style() -> String {
     art_styles::builtins().into_iter().next().map(|entry| entry.style.prompt).unwrap_or_default()
 }
+
+/// Keeps the cast to the scene's: image models otherwise add people and
+/// animals, often the ones a style's text gives as examples of its look
+/// ("a tomte lifts a latch", "a farmer carries the last pail").
+pub const ONLY_NAMED: &str = "Show only the subjects the scene above names: add no other people, creatures or \
+     animals. People, creatures or things the style text mentions are examples of its look, not part of this scene.";
+
+/// Avoided in every prompt, after the style's avoid line.
+pub const DEFAULT_AVOID: &str = "extra characters, bystanders, crowds, unrelated animals";
 
 /// What every prompt ends with.
 const NO_TEXT: &str = "A single illustration filling the whole image edge to edge. No text, letters, words, numbers, \
@@ -152,11 +163,13 @@ pub fn template() -> String {
 fn assemble(scene: &str, framing: Option<&str>, parts: &StyleParts, shape: &str) -> String {
     let framing = framing.map(|framing| format!("{framing}. ")).unwrap_or_default();
     let mut prompt = format!(
-        "{scene}. {framing}{}. {shape} composition with a clear focal point that reads when small. {NO_TEXT}",
+        "{scene}. {framing}{}. {shape} composition with a clear focal point that reads when small. {ONLY_NAMED} \
+         {NO_TEXT}",
         parts.style
     );
-    if !parts.avoid.is_empty() {
-        prompt.push_str(&format!(" Avoid: {}.", parts.avoid));
+    match parts.avoid.as_str() {
+        "" => prompt.push_str(&format!(" Avoid: {DEFAULT_AVOID}.")),
+        avoid => prompt.push_str(&format!(" Avoid: {avoid}; {DEFAULT_AVOID}.")),
     }
     prompt
 }

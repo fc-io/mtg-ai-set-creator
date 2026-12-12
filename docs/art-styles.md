@@ -165,6 +165,13 @@ the set except as a copy:
 - **Write one from the lore (Agent)**: as Set ▸ Art ▸ Write an Art Style from
   the Lore (Agent), below.
 
+A style says how pictures look, not what is in them: people, creatures
+or scenes given as examples in its text ("as a tomte lifts a latch")
+end up drawn into cards that have none, so leave them out; each card's
+`art_prompt` brings its cast. The agent writes styles that way, and every
+prompt tells the image model that what a style mentions is an example
+only ([art.md](art.md#only-the-scenes-cast)).
+
 Each new file is one history step ("Create art styles/ink-wash.toml",
 "Duplicate Noir as art styles/noir-2.toml"). The set's default is picked
 in set.toml's Preview or a style's Preview; drawing every card in a style

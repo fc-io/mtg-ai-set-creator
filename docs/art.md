@@ -194,10 +194,41 @@ four with Codex), with the longer text in its tooltip.
    is used as the style text itself;
 3. "Wide landscape composition" (or "Tall vertical" for an art window
    taller than wide) "with a clear focal point that reads when small",
-   and an instruction to fill the image with one illustration with no
-   text, letters, border, frame or card template, since the renderer
-   draws the frame;
-4. the style's avoid line, "Avoid: …".
+   an instruction to draw only the subjects the scene names
+   ([Only the scene's cast](#only-the-scenes-cast)), and one to fill the
+   image with one illustration with no text, letters, border, frame or
+   card template, since the renderer draws the frame;
+4. "Avoid: " the style's avoid line, then "extra characters, bystanders,
+   crowds, unrelated animals" (in every prompt, a free-text style's
+   too).
+
+Nothing else goes in: no lore page, creature-type page or set-wide
+art direction. The agent reads those when it writes the `art_prompt`
+([agent.md](agent.md)), so the scene already carries what matters, and
+only the card's own.
+
+### Only the scene's cast
+
+Image models fill a scene with people and animals of their own, and
+take any a style's text mentions as part of the picture: a style whose
+composition notes said "look up from the hearthstones as a tomte lifts a
+latch" and "come close enough to see what a ferrier holds out in
+payment" drew a tomte, coins held out and a cat in a lit window into a
+card about a man carrying a beam. So every prompt says, after the
+style: "Show only the subjects the scene above names: add no other
+people, creatures or animals. People, creatures or things the style text
+mentions are examples of its look, not part of this scene"
+(`art::prompt::ONLY_NAMED`), and avoids extra characters, bystanders,
+crowds and unrelated animals. Subjects the scene names stay, however
+many ("a troll and its cat").
+
+The rest is in the words: the agent is asked to name in an art prompt
+only the characters and creatures the card is about (its name, rules or
+story), and to write art styles that say how pictures look, never what
+is in them, with no example people, creatures or scenes. A style that
+already has such examples is best rewritten without them ("a figure
+against a broad, quiet shape" becomes "the subject against a broad,
+quiet shape").
 
 Between the scene and the style goes a framing ([Framing](#framing)),
 only for a scene the app built itself.
