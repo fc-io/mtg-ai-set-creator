@@ -43,7 +43,8 @@ struct Item {
 pub struct SetSwitcher {
     query: Entity<InputState>,
     items: Vec<Item>,
-    /// The set open now, marked in the list.
+    /// The set open now, marked in the list; empty in a window with none
+    /// (which has no set to share).
     current: PathBuf,
     rows: Vec<Row>,
     selected: usize,
@@ -117,7 +118,8 @@ impl SetSwitcher {
             (Row::OpenFromGitHub, "open from github"),
             (Row::ShareOnGitHub, "share on github"),
         ] {
-            if recent::fuzzy_score(&query, label).is_some() {
+            let no_set = matches!(row, Row::ShareOnGitHub) && self.current.as_os_str().is_empty();
+            if !no_set && recent::fuzzy_score(&query, label).is_some() {
                 self.rows.push(row);
             }
         }

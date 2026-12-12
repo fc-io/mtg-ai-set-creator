@@ -350,7 +350,7 @@ impl Workspace {
             .bg(colors.background)
             .text_color(colors.text)
             .font_family(theme::UI_FONT_FAMILY)
-            .text_size(theme::UI_FONT_SIZE)
+            .text_size(theme::TEXT_UI_SIZE)
             .child(title_bar)
             .child(
                 div()
@@ -384,6 +384,8 @@ impl Workspace {
             )
             .children(self.render_switcher(cx))
             .children(self.render_set_dialog(cx))
+            .children(self.render_github_dialog(cx))
+            .children(self.render_sample_dialog(cx))
             .children(self.render_lock_prompt(cx))
             .into_any_element()
     }

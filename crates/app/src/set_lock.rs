@@ -161,6 +161,19 @@ mod tests {
         );
     }
 
+    /// `MTG_TEST_ACTIVATE_PID` set to the frontmost app's pid (`lsappinfo
+    /// info -only pid "$(lsappinfo front)"`) also activates that app, which
+    /// changes nothing on screen.
+    #[test]
+    fn activating_what_isnt_an_app_says_so() {
+        assert!(!activate(u32::MAX), "not a pid");
+        // launchd: a process, not an app.
+        assert!(!activate(1));
+        if let Some(pid) = std::env::var("MTG_TEST_ACTIVATE_PID").ok().and_then(|pid| pid.parse().ok()) {
+            assert!(activate(pid), "pid {pid} is an app");
+        }
+    }
+
     #[test]
     fn a_set_nobody_has_open_gets_no_warning() {
         let dir = set("Closed");

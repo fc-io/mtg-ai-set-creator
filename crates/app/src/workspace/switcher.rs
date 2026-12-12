@@ -35,9 +35,9 @@ pub fn register_window(window: AnyWindowHandle, workspace: &Entity<Workspace>, c
 fn window_showing(root: &Path, except: &Entity<Workspace>, cx: &App) -> Option<AnyWindowHandle> {
     let windows = cx.try_global::<OpenWindows>()?;
     windows.0.iter().find_map(|(window, weak)| {
-        let workspace = weak.upgrade()?;
+        let workspace = weak.upgrade().filter(|workspace| workspace != except)?;
         let this = workspace.read(cx);
-        (workspace != *except && this.has_set_open() && this.root(cx) == root).then_some(*window)
+        (this.has_set_open() && this.root(cx) == root).then_some(*window)
     })
 }
 
