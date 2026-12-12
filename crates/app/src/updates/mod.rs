@@ -305,6 +305,9 @@ fn silent_install() -> bool {
     let Ok(locator) = locator::auto_locate_app_manifest(locator::LocationContext::FromCurrentExe) else {
         return true;
     };
+    #[cfg(target_os = "linux")]
+    let root = locator.get_appimage_path();
+    #[cfg(not(target_os = "linux"))]
     let root = locator.get_root_dir();
     let dirs = [root.parent().map(std::path::Path::to_path_buf), root.is_dir().then(|| root.clone())];
     dirs.into_iter().flatten().all(|dir| writable(&dir))
