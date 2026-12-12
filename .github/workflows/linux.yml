@@ -178,3 +178,16 @@ jobs:
             (cd "x-$image" && find . -not -path './usr/share/icons/*' | sort && du -sh usr/bin/*)
             cat "x-$image/"*.desktop
           done
+      # The AppImage run as a person would, with FUSE (not in containers):
+      # which FUSE the runtime needs (docs/install-linux.md, "AppImage").
+      - name: Run the x86_64 AppImage with FUSE
+        run: |
+          cd packages
+          image=$(ls *-linux-x86_64.AppImage)
+          chmod +x "$image"
+          dpkg -l | grep -i fuse || true
+          ls -l /dev/fuse $(command -v fusermount fusermount3) || true
+          strings -n 8 "$image" | grep -m5 -i 'fusermount\|libfuse' || true
+          ./"$image" --appimage-version || true
+          sudo apt-get install -y -q --no-install-recommends libxkbcommon-x11-0 libvulkan1
+          ./"$image" --version

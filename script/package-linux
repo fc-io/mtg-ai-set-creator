@@ -14,8 +14,8 @@
 # 0.2.0~rc.1, older than 0.2.0 to apt and dnf), else Cargo's.
 #
 # The libraries it needs are the binary's (readelf -d, NEEDED) and the ones
-# GPUI loads at run time (Vulkan, xkbcommon-x11, Wayland, X11; dlopen):
-# docs/install-linux.md lists them per distro. The .rpm names them by
+# GPUI loads at run time (Vulkan, Wayland; dlopen): docs/install-linux.md
+# lists them per distro. The .rpm names them by
 # soname, so the same package suits Fedora and openSUSE.
 set -euo pipefail
 
@@ -39,19 +39,18 @@ case "$stem" in
   *) echo "error: can't tell the architecture of $stem" >&2; exit 1 ;;
 esac
 
-# What the binary links (readelf -d) and what GPUI opens at run time.
+# What the binary links (readelf -d: libc, libgcc_s, libdbus-1, libxcb,
+# libxkbcommon, libxkbcommon-x11) and what GPUI opens at run time (dlopen:
+# libvulkan, and libwayland-client on Wayland; libEGL only as wgpu's GL
+# fallback, so not required). linux.yml prints both lists on every build.
 # Debian and Ubuntu package names (the same on 22.04, 24.04 and Debian 12):
 deb_depends=(
   "libc6 (>= 2.35)"
   libgcc-s1
   libdbus-1-3
-  libfontconfig1
-  libfreetype6
   libxcb1
   libxkbcommon0
   libxkbcommon-x11-0
-  libx11-6
-  libx11-xcb1
   libwayland-client0
   libvulkan1
 )
@@ -59,14 +58,11 @@ deb_depends=(
 # on aarch64 too).
 rpm_depends=(
   "libc.so.6(GLIBC_2.35)(64bit)"
+  "libgcc_s.so.1()(64bit)"
   "libdbus-1.so.3()(64bit)"
-  "libfontconfig.so.1()(64bit)"
-  "libfreetype.so.6()(64bit)"
   "libxcb.so.1()(64bit)"
   "libxkbcommon.so.0()(64bit)"
   "libxkbcommon-x11.so.0()(64bit)"
-  "libX11.so.6()(64bit)"
-  "libX11-xcb.so.1()(64bit)"
   "libwayland-client.so.0()(64bit)"
   "libvulkan.so.1()(64bit)"
 )
