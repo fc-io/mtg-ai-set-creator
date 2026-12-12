@@ -99,7 +99,7 @@ rare sheet, commons A and B, basic lands, 4 of every card, a cube pool)
 times a number of sheets; and booster files in `boosters/`: boosters
 collated from those runs (24 Play Boosters, sealed per player), each copy
 used once. Each file has its print settings (paper, bleed, backs) and the
-print generated from it. Sets start with none; File ▸ Print… (`⌘P`) prints
+print generated from it. Sets start with none; File ▸ Print… (`⌥⇧⌘P`) prints
 them, or every card once. Format, collation and the tabs: [print-runs.md](print-runs.md).
 A set from before has its `print/` files (and `pickorder.toml`) moved to
 the two folders when it opens.

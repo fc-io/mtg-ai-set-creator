@@ -179,11 +179,11 @@ Coming from Magic Set Editor? See [docs/mse-guide.md](docs/mse-guide.md).
 | Keys | |
 | --- | --- |
 | `⌘⇧P` | Command palette |
-| `⌘T` | Go to a card or file |
+| `⌘P` | Go to File… (any card or file) |
 | `⌘N` | New card |
 | `⌘E` | Preview / TOML |
 | `⌘⇧A` | Talk to the agent |
-| `⌘P` | Print |
+| `⌥⇧⌘P` | Print |
 | `⌘,` | Settings |
 
 On Windows and Linux, `⌘` is Ctrl. All the keys are in

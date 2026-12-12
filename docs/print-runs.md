@@ -398,7 +398,7 @@ booster file that names it; restoring it from the archive puts it back.
   the new file takes the set's runs whose templates match the slots, and
   when a slot has none, sizes runs for 24 boosters, making them). Print ▸
   Open Print Run or Boosters (`⌘⇧R`) opens the last-used file. File ▸
-  Print… (`⌘P`) opens the Print page ([Printing](#printing)), the active
+  Print… (`⌥⇧⌘P`) opens the Print page ([Printing](#printing)), the active
   tab's file chosen.
 - **Toolbar**: List · Preview · TOML · History (`⌘E` goes round them).
 - **Header**: the name with, beside it, the cog button (**Generate New
@@ -483,7 +483,7 @@ the booster numbers stay the job's.
 
 ### Printing
 
-File ▸ Print… (`⌘P`, also "File: Print…" in the palette) opens the
+File ▸ Print… (`⌥⇧⌘P`, also "File: Print…" in the palette) opens the
 **Print page**, a tab where you choose what to print:
 
 - **Sources**: the set's booster files, then its print runs (each with

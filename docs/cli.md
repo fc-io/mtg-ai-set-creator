@@ -166,7 +166,7 @@ table:
 | `--out file.pdf` | Where to write the PDF (split files: their ranges added to this name) |
 
 It prints each file written (pages, size), the total for a split job,
-and the time taken. In the app: File ▸ Print… (`⌘P`), the Print page.
+and the time taken. In the app: File ▸ Print… (`⌥⇧⌘P`), the Print page.
 
 ## `runs` and `boosters`
 

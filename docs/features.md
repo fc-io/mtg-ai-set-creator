@@ -58,7 +58,7 @@ every subcommand in [cli.md](cli.md).
   Sign Out (*you*), Share on GitHub… (Turn On Syncing… in a GitHub copy) or Open on GitHub, and Sync Now,
   Force Sync… (enabled while a conflict waits), Update README, Invite People… and Resolve Changes… only when they apply
   (Show Set Folder in Finder and Copy Set Folder Path always), and Reset
-  Sample Set… only for a sample copy. Printing is File ▸ Print… (`⌘P`), as
+  Sample Set… only for a sample copy. Printing is File ▸ Print… (`⌥⇧⌘P`), as
   on macOS. The palette
   leaves out the same commands ([development.md](development.md#the-command-palette)).
 - The file tree's Search box (🔍) searches every file (art, cards, template, by
@@ -108,9 +108,21 @@ every subcommand in [cli.md](cli.md).
 - The command palette (`⌘⇧P`, as Zed's): every command of the app,
   fuzzy-searched, with its shortcut, only those that apply to the active
   tab (card commands and the agent's card prompts on a card); the ones
-  run lately come first. Go to File or Card (`⌘T`)
-  finds any card by name, type or rules text, any art image or other file
-  of the set ([development.md](development.md#the-command-palette)).
+  run lately come first. Go to File… (`⌘P`, as Zed's and VS Code's; `⌘T`
+  too) finds any file of the set, whatever the tree's filter or the card
+  filter hides: by its name or path (`lore/creature types/dragons.md`), a
+  card by any face's name in English or a translation (Jätten i
+  Hesterslid and Giant of Hesterslid both find it), type or rules text, a
+  Markdown file by its `# ` title (a lore page by its `Also known as:`
+  names too), a keyword, art style, print run or `set.toml` by its
+  `name`. Case and accents don't count (`jatten` finds Jätten). Each row
+  has the name in the set's language with the other one beside it, the
+  path, a card's mana cost and a tag (Card, Lore, Creature type, Keyword,
+  Art style, Print run…); names the query starts beat looser and path
+  matches, and the files opened lately come first. `↵` opens the file as
+  a click in the tree does (the filter stays), `⌘↵` in a split. Printing
+  moved to `⌥⇧⌘P` (File ▸ Print…)
+  ([development.md](development.md#the-command-palette)).
 - Tabs save themselves (500 ms after the last edit, and on tab switch,
   close and quit). There is no save command
   ([development.md](development.md#saving)).
@@ -702,8 +714,8 @@ adds 10 more, and it follows every new commit
 
 - One card filter per set, for every card view: the file tree hides the
   cards it doesn't let through (other files stay; the `cards` folder shows
-  "n of N"), Cards shows only its cards, and Go to (`⌘T`)
-  lists only its cards. Print runs and printing always use every card.
+  "n of N") and Cards shows only its cards; Go to File (`⌘P`) still
+  finds every file. Print runs and printing always use every card.
 - The Filters tab (the funnel in the Search box, or View ▸ Filters…) has a
   section for each part: colour (WUBRG with "including"/"exactly",
   multicolour, colourless, land), rarity, card type (tokens, sagas,
@@ -726,7 +738,7 @@ adds 10 more, and it follows every new commit
   (Bonecrusher Giant is a creature at MV 3, a split card its halves added
   up, a modal card its front); no alternative costs. With Type: All, both
   judge the card whole (its colours a split card's halves together). The
-  file tree, Go to, Cards overview and the overviews (both sides) follow
+  file tree, Cards overview and the overviews (both sides) follow
   it.
 
 ![The set page](screenshots/overview.jpg)
@@ -985,7 +997,7 @@ adds 10 more, and it follows every new commit
   at any zoom. Right-click a card to replace it, add one, change its art or foil
   mark, or remove it; drag it to move it, in List or Preview, within a
   booster or into another ([print-runs.md](print-runs.md#editing)).
-- File ▸ Print… (`⌘P`) opens the **Print page**: choose a booster file,
+- File ▸ Print… (`⌥⇧⌘P`) opens the **Print page**: choose a booster file,
   a print run or All cards (one of each); see what it prints (cards,
   pages, ⚠ out of date, skipped cards, short boosters) with a strip of its
   first pages; set up the print (quality, paper, bleed, gap, files, crop

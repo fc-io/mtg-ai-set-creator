@@ -43,7 +43,7 @@ Windows apps:
 | `⌘K ←` / `⌘K ↑` / `⌘K ↓` | Split left / up / down |
 | `⌘K ⌘←` / `⌘K ⌘→` / `⌘K ⌘↑` / `⌘K ⌘↓` | Focus the pane to the left / right / above / below |
 | `⌘⇧P` | Command palette: run any command ([below](#command-palette-and-go-to)) |
-| `⌘T` | Go to File or Card (`⌘P` is File ▸ Print…) |
+| `⌘P` (or `⌘T`) | Go to File…: any file of the set by name, path, title or card name, in any language, whatever the filters hide ([below](#command-palette-and-go-to)) |
 | `⌘+` (`⌘=`) | Zoom in: every tab, in every window ([below](#zoom)) |
 | `⌘−` | Zoom out |
 | `⌘0` | Actual size: back to 100% |
@@ -82,7 +82,7 @@ exports; printing itself is File ▸ Print…), GitHub, Window and Help (these d
 | `⌘,` | Settings (the app menu's Settings…; [settings.md](settings.md)) |
 | `⌘⇧R` | Open Print Run or Boosters: the last-used file, else the first, else New Boosters… |
 | `⌘⇧E` | Export the set to Cockatrice (`<set>/export/<CODE>.xml`) |
-| `⌘P` | File ▸ Print…: the Print page, the active booster file or print run chosen; its Print writes `<set>/export/print/<CODE>-<file>-<paper>.pdf` and opens it in Preview |
+| `⌥⇧⌘P` | File ▸ Print…: the Print page, the active booster file or print run chosen; its Print writes `<set>/export/print/<CODE>-<file>-<paper>.pdf` and opens it in Preview |
 
 ## Zoom
 
@@ -134,6 +134,7 @@ Both pickers, as the set switcher:
 | `↑` / `↓`, `⌃P` / `⌃N`, `⌃K` / `⌃J` | Choose the previous / next row |
 | `PgUp` / `PgDn` | Move a page |
 | `↵` (or a click) | Run the command / open the file |
+| `⌘↵` | Go to File: open the file in a split on the right |
 | `Esc` (a click outside, or the same keys again) | Close |
 
 ## Agent panel

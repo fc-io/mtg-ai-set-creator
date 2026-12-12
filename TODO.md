@@ -337,7 +337,7 @@ note what's left of it.
 - Cleaner set page, Goals page and Print page: built. The set page keeps
   its numbers and the heading's buttons (Edit Goals, Fill skeleton gaps,
   Art for cards without art); the Goals page (`docs/features.md`, "Set
-  overview") edits every goal; File ▸ Print… (`⌘P`) opens the Print page
+  overview") edits every goal; File ▸ Print… (`⌥⇧⌘P`) opens the Print page
   (`docs/print-runs.md`, "Printing"). Fredrik to try. Left: printing the
   filtered cards (only booster files, runs and all cards for now); All
   cards' print setup isn't saved past the window.

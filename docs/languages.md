@@ -62,7 +62,7 @@ is drawn; type lines too, the translation's or else the dictionary's.
   set page's archetype signposts.
 - **The Keywords page** (the cards using a keyword) and **a lore page's
   cards**.
-- **Pickers**: Go to File or Card (`⌘T`), the agent's `@` and a print
+- **Pickers**: Go to File (`⌘P`), the agent's `@` and a print
   run's Add/Replace card list show the Swedish name and type line, sorted
   by it, and find a card by either name. The file tree's filter matches
   the translations too.

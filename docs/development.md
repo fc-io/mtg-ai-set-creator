@@ -364,10 +364,14 @@ The tree's mouse and key tests are `workspace/tree_nav_tests.rs`.
 
 ### The command palette
 
-`⌘⇧P` opens the command palette, `⌘T` "Go to File or Card"; both are the
-picker in `palette/mod.rs` (a query, rows ranked by `palette/fuzzy.rs`,
-only the visible rows drawn), opened over the window by
-`workspace/palette.rs`. Every command lives in one table,
+`⌘⇧P` opens the command palette, `⌘P` (and `⌘T`) Go to File…; both are
+the picker in `palette/mod.rs` (a query, rows ranked by `palette/fuzzy.rs`,
+which folds case and diacritics, only the visible rows drawn), opened over
+the window by `workspace/palette.rs`. Go to File's rows
+(`workspace/finder.rs`) come from the file tree's index
+(`workspace/tree_filter.rs`, read again as files change), never from the
+filter's rows, and opening it reads no file; the files opened in the
+window (`Project::recent_files`) come first. Every command lives in one table,
 `COMMANDS` in `crates/app/src/commands.rs`:
 
 ```rust
@@ -627,7 +631,8 @@ crates/
     │   ├── pane_render.rs drawing panes: tab bars, the tab menu, dividers
     │   ├── resize.rs    the drag handle for docks, the card sidebar and dividers
     │   ├── switcher.rs  switching sets: the picker, Open Recent, windows
-    │   ├── palette.rs   the command palette and go to over the window, card actions
+    │   ├── palette.rs   the command palette and the pickers over the window, card actions
+    │   ├── finder.rs    Go to File… (⌘P): every file, past the filters (tested in finder_tests.rs)
     │   ├── card_commands.rs what the card sidebar's commands do
     │   ├── art_jobs.rs  generating art in the background into art versions
     │   ├── art_batch.rs art for every card without art: confirm, queue, cancel, retry
@@ -641,7 +646,7 @@ crates/
     │   ├── sync_run.rs  when a shared set syncs, taking in the outcome, the cloud
     │   ├── sync_notice.rs a waiting conflict's banner and words, an unfinished git merge's buttons
     │   ├── print_runs.rs New Print Run…, New Boosters…, Size runs, ⌘⇧R, files kept current
-    │   ├── print_page.rs the Print page's tab: ⌘P, printing in the background, Cancel
+    │   ├── print_page.rs the Print page's tab: ⌥⇧⌘P, printing in the background, Cancel
     │   ├── watch.rs     the file watcher: batching events, taking them in
     │   └── render.rs    drawing it
     ├── card_tab/        a tab on a TOML file: preview/TOML views, autosave
@@ -1385,7 +1390,7 @@ it (`card::print_run`, `docs/print-runs.md`): a run's copies from its
 sheet (`print_run::runs`, striped by `print_run::sheets`), boosters
 collated from the runs' copies (`print_run::collate`, slots in
 `print_run::boosters`), runs sized for N boosters by `print_run::sizing`.
-`print` (and Print…, `⌘P`, in the app) writes the generated print's
+`print` (and Print…, `⌥⇧⌘P`, in the app) writes the generated print's
 copies in order, 9 to an A4 or US Letter page at 63 × 88 mm
 (`crates/print`), to `export/print/<code>-<file>-<paper>.pdf` (or one per
 `split_every` boosters, `split.rs`). Each card and art is drawn once per
