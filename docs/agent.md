@@ -506,6 +506,12 @@ seed doesn't fit the budget, the app compacts, modelled on OpenClaw's
   messages go as the mechanical summary instead (a line per request,
   the fields changed), and nothing is kept: "· earlier messages
   shortened (summarising them failed)".
+- When there is nothing older to summarise (the newest request, with
+  its answer and errors, is over 104,000 characters by itself), there is
+  no summary call: the messages go as when it fails, the one over the
+  budget cut ("… [cut: N more characters of this message not shown]"),
+  the chat's summary kept as it was and nothing new kept: "· a long
+  message cut to fit".
 - Codex can read the set's folder (read-only), so a seeded session that
   had messages summarised is told the whole chat is in
   `.mtg/agent/chats/<id>.json`, the one file it may read, for the exact

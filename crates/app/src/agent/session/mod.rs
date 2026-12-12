@@ -258,6 +258,7 @@ pub async fn reply<C: SessionCli>(cli: &C, request: AgentRequest) -> anyhow::Res
 /// the chat: "New Codex session, continued from this chat (the last one
 /// was full) · earlier messages summarised".
 fn notice(label: &str, lost: Option<Lost>, seed: &compaction::Seed) -> String {
+    use compaction::Shortened;
     let why = match lost {
         Some(Lost::Full) => " (the last one was full)",
         Some(Lost::Gone) => " (the last one was gone)",
@@ -265,8 +266,9 @@ fn notice(label: &str, lost: Option<Lost>, seed: &compaction::Seed) -> String {
     };
     let summarised = match (&seed.compaction, seed.shortened) {
         (Some(_), _) => " · earlier messages summarised",
-        (None, true) => " · earlier messages shortened (summarising them failed)",
-        (None, false) => "",
+        (None, Some(Shortened::SummaryFailed)) => " · earlier messages shortened (summarising them failed)",
+        (None, Some(Shortened::Cut)) => " · a long message cut to fit",
+        (None, None) => "",
     };
     format!("New {label} session, continued from this chat{why}{summarised}")
 }

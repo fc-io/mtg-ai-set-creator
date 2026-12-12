@@ -10,7 +10,7 @@ use futures::FutureExt as _;
 use futures::channel::mpsc::UnboundedSender;
 use futures::future::BoxFuture;
 
-use super::compaction::{self, Compaction, SUMMARY_END, SUMMARY_REQUEST, Seed};
+use super::compaction::{self, Compaction, SUMMARY_END, SUMMARY_REQUEST, Seed, Shortened};
 use super::diff::{OUTCOMES, SINCE, UNCHANGED};
 use super::*;
 use crate::agent::threads::{self, HISTORY_CHARS};
@@ -405,7 +405,7 @@ fn a_kept_summary_seeds_without_a_new_one_while_the_rest_fits() {
         &history,
         None,
     ));
-    assert!(seed.shortened);
+    assert_eq!(seed.shortened, Some(Shortened::SummaryFailed));
 }
 
 #[test]
@@ -429,6 +429,44 @@ fn a_failed_empty_or_cut_off_summary_falls_back_to_the_mechanical_one() {
             Some("New Codex session, continued from this chat · earlier messages shortened (summarising them failed)")
         );
     }
+}
+
+#[test]
+fn a_newest_request_over_the_budget_by_itself_is_cut_without_a_summary_call() {
+    let cut = "… [cut: 500 more characters of this message not shown]";
+    let history = vec![(Role::User, "list every card".to_string()), (Role::Agent, "a".repeat(HISTORY_CHARS + 500))];
+    // Only the new session's run is scripted: a summary call would take its answer.
+    let cli = Fake::new("codex", [answer("OK", Some("t-3"))]);
+    let reply = ask(&cli, request(context("2"), &history, "go on", chat(None, None))).unwrap();
+    let runs = cli.runs();
+    assert_eq!(runs.iter().map(|(mode, _)| mode.clone()).collect::<Vec<_>>(), [Mode::New], "no summary call");
+    assert!(runs[0].1.contains(&format!("You: {}{cut}\n", "a".repeat(HISTORY_CHARS))), "cut in the seed");
+    assert!(runs[0].1.contains("word for word, is in .mtg/agent/chats/1765500000.json"), "the rest is there");
+    let outcome = reply.session.unwrap();
+    assert_eq!(outcome.compaction, None, "nothing summarised, nothing kept");
+    assert_eq!(
+        outcome.notice.as_deref(),
+        Some("New Codex session, continued from this chat · a long message cut to fit")
+    );
+    // Seeded directly: no run at all, and the seed ends with the cut message.
+    let none = Fake::new("codex", []);
+    let seed = futures::executor::block_on(compaction::seed(&none, Path::new("/set"), &history, None));
+    assert!(none.runs().is_empty());
+    assert_eq!((seed.summary.as_ref(), seed.compaction.as_ref()), (None, None));
+    assert_eq!(seed.shortened, Some(Shortened::Cut));
+    assert!(seed.recent.last().unwrap().1.ends_with(cut));
+    // After a kept summary: it stays as it is, and nothing new is kept.
+    let mut history = [long_chat(1, 100), history].concat();
+    history[3].1 = "a".repeat(HISTORY_CHARS);
+    let kept = Compaction { upto: 2, summary: "Made a.".into(), time: 1, backend: "codex".into() };
+    let none = Fake::new("codex", []);
+    let seed = futures::executor::block_on(compaction::seed(&none, Path::new("/set"), &history, Some(&kept)));
+    assert!(none.runs().is_empty());
+    assert_eq!(
+        (seed.summary, seed.compaction, seed.shortened),
+        (Some(("Made a.".into(), 2)), None, Some(Shortened::Cut))
+    );
+    assert!(seed.recent.last().unwrap().1.ends_with("… [cut: 7 more characters of this message not shown]"));
 }
 
 #[test]

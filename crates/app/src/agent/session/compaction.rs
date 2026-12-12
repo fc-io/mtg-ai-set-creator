@@ -9,7 +9,9 @@
 //! chat for the next new session. Only when that call fails, or comes
 //! back empty or cut off, does the mechanical summary
 //! ([`threads::capped_history`]: a line per request, the changed fields)
-//! stand in.
+//! stand in. When there is nothing older to summarise (the newest
+//! request alone is over the budget) there is no call: what doesn't fit
+//! is cut ([`threads::capped_history_within`]).
 //!
 //! The app's errors are messages like any other here: they count toward
 //! the budget, a seed's newest messages include them, and the summary
@@ -71,13 +73,24 @@ pub const SUMMARY_REQUEST: &str = "Summarise the earlier part of this chat for y
 pub struct Seed {
     /// The summary of the older messages and how many it stands for.
     pub summary: Option<(String, usize)>,
-    /// The newest messages: whole, or after a failed summary with the
-    /// mechanical summary first.
+    /// The newest messages: whole, or shortened as [`Seed::shortened`]
+    /// says.
     pub recent: Vec<(Role, String)>,
     /// A summary written for this seed, to keep with the chat.
     pub compaction: Option<Compaction>,
-    /// Older messages went as the mechanical summary.
-    pub shortened: bool,
+    /// Why the messages went shortened, without a new summary.
+    pub shortened: Option<Shortened>,
+}
+
+/// Why a seed's messages went shortened ([`threads::capped_history_within`]:
+/// the mechanical summary first, a message over the budget cut).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shortened {
+    /// The summary call failed, or came back empty or cut off.
+    SummaryFailed,
+    /// There was nothing older to summarise: the newest request with its
+    /// answer and errors was over the budget by itself.
+    Cut,
 }
 
 fn chars(messages: &[(Role, String)]) -> usize {
@@ -100,6 +113,12 @@ pub async fn seed<C: SessionCli>(cli: &C, root: &Path, history: &[(Role, String)
         return Seed { summary, recent: tail.to_vec(), ..Seed::default() };
     }
     let split = split_at(history, start, threads::HISTORY_CHARS - SUMMARY_CHARS);
+    if split <= start {
+        // The newest request alone is over the budget: nothing to summarise.
+        let recent = threads::capped_history_within(tail, room(&summary));
+        let shortened = (recent != tail).then_some(Shortened::Cut);
+        return Seed { summary, recent, compaction: None, shortened };
+    }
     let input = summary_request(kept.map(|kept| kept.summary.as_str()), &history[start..split]);
     let written = cli.run(root, Mode::OneShot, input, None).await;
     match written.ok().and_then(|turn| whole_summary(&turn.answer)) {
@@ -108,11 +127,11 @@ pub async fn seed<C: SessionCli>(cli: &C, root: &Path, history: &[(Role, String)
                 Compaction { upto: split, summary: text.clone(), time: threads::now(), backend: cli.kind().into() };
             let summary = Some((text, split));
             let recent = threads::capped_history_within(&history[split..], room(&summary));
-            Seed { summary, recent, compaction: Some(compaction), shortened: false }
+            Seed { summary, recent, compaction: Some(compaction), shortened: None }
         }
         None => {
             let recent = threads::capped_history_within(tail, room(&summary));
-            Seed { summary, recent, compaction: None, shortened: true }
+            Seed { summary, recent, compaction: None, shortened: Some(Shortened::SummaryFailed) }
         }
     }
 }
@@ -196,7 +215,7 @@ pub fn seed_prompt(context: &AgentContext, seed: &Seed, message: &str, chat_file
             summary.trim()
         );
     }
-    if let Some(file) = chat_file.filter(|_| seed.summary.is_some() || seed.shortened) {
+    if let Some(file) = chat_file.filter(|_| seed.summary.is_some() || seed.shortened.is_some()) {
         let _ = writeln!(
             out,
             "\nThe whole chat, word for word, is in {file} (its \"messages\", oldest first). Only when you need the \
