@@ -3,6 +3,7 @@
 //! dock and the status bar ([`render`] draws them). It watches the project
 //! folder, so files changed outside the app (or by the agent) show at once.
 
+mod agent_apply;
 mod agent_rename;
 #[cfg(test)]
 mod agent_rename_tests;
@@ -102,7 +103,7 @@ use gpui_kit::component::input::InputState;
 use gpui_kit::*;
 
 use crate::agent::panel::AgentPanel;
-use crate::agent::{AgentAction, AgentBackend, AgentContext, Applied};
+use crate::agent::{AgentBackend, AgentContext, Applied};
 use crate::card_tab::{CardCommand, CardTab};
 use crate::project::{self, Entry, Project};
 use crate::set_overview::SetOverview;
@@ -783,148 +784,6 @@ impl Workspace {
             Some(tab) => tab.read(cx).text(cx),
             None => std::fs::read_to_string(path).unwrap_or_default(),
         }
-    }
-
-    /// Carries out what the agent's reply asks for, and says what it did.
-    pub fn apply_agent_actions(
-        &mut self,
-        actions: Vec<AgentAction>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> anyhow::Result<Vec<Applied>> {
-        self.apply_agent_batch(actions, true, window, cx)
-    }
-
-    /// [`Self::apply_agent_actions`], opening the first card and lore page
-    /// only when `open` (a big answer's later batches open none).
-    pub fn apply_agent_batch(
-        &mut self,
-        actions: Vec<AgentAction>,
-        open: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> anyhow::Result<Vec<Applied>> {
-        let root = self.root(cx);
-        let mut applied = Vec::new();
-        let mut lore_opened = !open;
-        // Whether a file came: the tree's search index is read again once, after the last.
-        let mut created = false;
-        // The new cards whose placeholder art is drawn, after the loop.
-        let mut placeholders = Vec::new();
-        // The first card made, changed or given art opens; the rest are
-        // chips, as lore pages are (a tab for each of a dozen new cards
-        // would crowd the tabs and slow every change after).
-        let mut card_opened = !open;
-        // With renames: the changes to files first, by their old paths,
-        // then the renames together, then new cards, art and tabs.
-        let mut unmade = std::collections::HashMap::new();
-        for step in crate::agent::rename::order(actions) {
-            let mut action = match step {
-                crate::agent::rename::Step::Renames(renames) => {
-                    unmade = self.apply_agent_renames(renames, &mut applied, window, cx);
-                    continue;
-                }
-                crate::agent::rename::Step::Action(action) => action,
-            };
-            crate::agent::rename::repath(&mut action, &|path| unmade.get(path).cloned());
-            match action {
-                AgentAction::CreateCard { card, art, folder } => {
-                    let path = files::create_card_in(&root, &folder, &card)?;
-                    self.agent_flag_note_on_disk(&root, &path, cx);
-                    placeholders.push(card);
-                    self.refresh_tree_rows(cx);
-                    created = true;
-                    if !std::mem::replace(&mut card_opened, true) {
-                        self.open_path(path.clone(), window, cx);
-                    }
-                    applied.push(Applied::new("Created", path.clone()));
-                    // Its art, on the file it was written to.
-                    for n in art {
-                        applied.push(self.generate_agent_art(&path, n, false, window, cx)?);
-                    }
-                }
-                AgentAction::UpdateCard { path, text } => {
-                    let open = self.card_tab_for(&path, cx);
-                    let old = match &open {
-                        Some(tab) => tab.read(cx).text(cx),
-                        None => std::fs::read_to_string(&path).unwrap_or_default(),
-                    };
-                    // Worked out before a rename moved its art: keeps it.
-                    let text = self.agent_flag_note(&root, &path, card::rename::keep_art(&root, &old, &text), cx);
-                    match open {
-                        Some(tab) => tab.update(cx, |tab, cx| tab.set_text(&text, window, cx)),
-                        None => files::atomic_write(&path, &text)?,
-                    }
-                    if !std::mem::replace(&mut card_opened, true) {
-                        self.open_path(path.clone(), window, cx);
-                    }
-                    let mut chip = Applied::new("Updated", path);
-                    chip.changes = crate::agent::actions::field_changes(&old, &text);
-                    chip.before = Some(old);
-                    applied.push(chip);
-                }
-                AgentAction::WriteLore { path, text } => {
-                    // The first page written opens; the rest are chips.
-                    applied.push(self.write_agent_lore(path, text, !lore_opened, window, cx)?);
-                    lore_opened = true;
-                    created = true;
-                }
-                AgentAction::PrintFiles(change) => applied.extend(self.write_agent_print(change, window, cx)?),
-                AgentAction::Open(path) => {
-                    self.open_path(path.clone(), window, cx);
-                    applied.push(Applied::new("Opened", path));
-                }
-                AgentAction::GenerateArt { path, n } => {
-                    let open = !std::mem::replace(&mut card_opened, true);
-                    applied.push(self.generate_agent_art(&path, n, open, window, cx)?);
-                }
-                AgentAction::Rename { .. } => {}
-                AgentAction::RestoreArchived { id, .. } => {
-                    applied.extend(self.restore_agent_archived(&id, window, cx)?)
-                }
-            }
-        }
-        if created {
-            self.refresh_entries_soon(cx);
-        }
-        // The new cards' placeholders, drawn in the background (a few
-        // milliseconds each): the cards show them when they come, as any
-        // new art.
-        let drawn = cx.background_spawn(async move {
-            for card in &placeholders {
-                crate::agent::actions::draw_placeholder_art(&root, card);
-            }
-        });
-        // The reply is one step in the history, placeholders included.
-        let root = self.root(cx);
-        match history::describe_reply(&applied, &root) {
-            Some(message) => {
-                self.write_all(cx);
-                self.commit_history_after(drawn, Some(message), cx);
-            }
-            None => drawn.detach(),
-        }
-        cx.notify();
-        Ok(applied)
-    }
-
-    /// Starts the agent's request for `n` versions of the art of the card
-    /// at `path`, opens the card if `open`, and returns its chip.
-    fn generate_agent_art(
-        &mut self,
-        path: &Path,
-        n: u32,
-        open: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> anyhow::Result<Applied> {
-        self.generate_art(path, n, window, cx)?;
-        if open {
-            self.open_path(path.to_path_buf(), window, cx);
-        }
-        let mut chip = Applied::new("Generating art for", path.to_path_buf());
-        chip.changes = vec![format!("{n} image{} with {}", if n == 1 { "" } else { "s" }, self.art_backend.name())];
-        Ok(chip)
     }
 
     fn open_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
