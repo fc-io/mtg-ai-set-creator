@@ -119,10 +119,56 @@ Windows version info's FileDescription and ProductName and the Linux
 `CFBundleDisplayName`, which macOS shows in the menu bar and the Dock, and
 Velopack's `--packTitle` on both platforms (on Windows the installer and
 the Start menu entry, where a pinned tile cuts long names short).
+
+A dev build and a beta say so, since both can run on one computer beside
+a release and share its settings and recent sets. The name follows the
+channel (`crate::build_info`, from the release tag: none is a dev build,
+one with a "-" a beta):
+
+| | Release (`v0.2.0`) | Beta (`v0.2.0-rc.1`) | Dev (no tag) |
+| --- | --- | --- | --- |
+| Short (`BuildInfo::display_name`) | Card Set Creator | Card Set Creator (Beta) | Card Set Creator (Dev) |
+| Full (`BuildInfo::full_name`) | Card Set Creator (with AI integration) | Card Set Creator (Beta, with AI integration) | Card Set Creator (Dev, with AI integration) |
+
+- **In the app** (every platform): the window title (and so the Windows
+  and Linux taskbars and the Window menu), the menus' About, Quit and
+  Help items, About's heading and `--version` say the full name; the macOS
+  app menu's title is the short one. Code that names the build (a set
+  open elsewhere, say) uses `build_info::current().display_name()`.
+- **The macOS bundle** (`script/bundle-mac`, which reads the tag from
+  `TAG` or `MTG_BUILD_TAG` as `build.rs` does, through `script/app-name`):
+  `CFBundleName` is the short name, so the menu bar says "Card Set
+  Creator (Beta)" in a beta. A dev build's `.app` is `target/Card Set
+  Creator (Dev).app`, so the Finder, the Dock and Spotlight tell it from
+  an installed release. A release's `.app`, beta or stable, stays `Card
+  Set Creator.app`: Velopack's installer names the `.app` it installs
+  after `--packTitle`, not the bundle it was given, and an update swaps
+  the bundle in place under the name it was installed with
+  ([auto-updates.md](auto-updates.md#unsigned-what-users-see)). A beta
+  named "Card Set Creator (Beta).app" would be a second install beside
+  the existing ones (the same package ID and bundle ID), and a beta user
+  who moves to the stable channel would keep "(Beta)" in the name of a
+  stable app; so `--packTitle` and the `.dmg`'s `.app` keep the release's
+  name. A beta shows as "Card Set Creator (Beta)" in the Finder, the Dock,
+  Spotlight and ⌘Tab all the same, through a localized display name:
+  `LSHasLocalizedDisplayName` and `CFBundleDisplayName` in
+  `Contents/Resources/en.lproj/InfoPlist.strings`, which macOS shows
+  only while the plain `CFBundleDisplayName` is the `.app`'s name ("Card
+  Set Creator"), so a user's own name for it still wins. An update to a
+  release replaces the bundle, and with it the "(Beta)".
+- **Windows**: the `.exe`'s FileDescription (Task Manager) is the full
+  name with "Beta" or "Dev" (`crates/app/build.rs`); ProductName stays
+  the release's. The installer and the Start menu entry keep "Card Set
+  Creator" (`--packTitle`), as on macOS.
+- **Linux**: the `.desktop` entry's `Name` is the full name with "Beta"
+  or "Dev" (`script/bundle-linux`); its file, icon and window class stay,
+  so an update or a reinstall replaces the same entry.
+
 Internal names keep `mtg-ai-set-creator` / `MtgAiSetCreator`, so
 installs, updates and data stay put: the Velopack package ID
 `MtgAiSetCreator` and its channels, the bundle ID
-`com.fc-io.mtg-ai-set-creator`, the settings and cache folders
+`com.fc-io.mtg-ai-set-creator` (a dev build's too, so it shares the
+Keychain entries and settings), the settings and cache folders
 (`mtg-ai-set-creator`) with `settings.toml` and `recent.toml`, the
 Keychain and Credential Manager entries, `Documents/MTG Sets`, a set's
 `.mtg/` and its formats, the binary, crate and release file names
@@ -131,6 +177,8 @@ Keychain and Credential Manager entries, `Documents/MTG Sets`, a set's
 set's history commits as "MTG AI Set Creator"
 (`card::history::DEFAULT_NAME`), and the app recognises GitHub sets
 shared under either description (`sync::github::SET_DESCRIPTION`).
+Files and data the app writes (a set's `README.md` and `.gitignore`, a
+PDF's creator, `settings.toml`'s header) name the app without a channel.
 
 ## Signing
 
@@ -162,7 +210,7 @@ APPLE_SIGNING_IDENTITY="Developer ID Application: <Name> (<TEAMID>)" \
 APPLE_API_KEY=<key ID> APPLE_API_ISSUER=<issuer ID> APPLE_API_KEY_PATH=~/AuthKey_<key ID>.p8 \
   script/bundle-mac --dist
 xcrun stapler validate target/packages/*.dmg                 # "The validate action worked!"
-spctl -a -vvv -t exec "target/Card Set Creator.app"          # "source=Notarized Developer ID"
+spctl -a -vvv -t exec "target/Card Set Creator (Dev).app"    # "source=Notarized Developer ID"
 ```
 
 `script/release-mac-local` signs the same way with those variables set.
@@ -387,11 +435,11 @@ loop can be run on one Mac without a release:
 ```bash
 feed=/tmp/mtg-feed; mkdir -p $feed
 script/bundle-mac                                      # version A
-MTG_PACK_ID=MtgAiSetCreatorTest MTG_PACK_OUT=$feed script/pack-velopack "target/Card Set Creator.app"
+MTG_PACK_ID=MtgAiSetCreatorTest MTG_PACK_OUT=$feed script/pack-velopack "target/Card Set Creator (Dev).app"
 mkdir -p /tmp/mtg-a && ditto -x -k $feed/MtgAiSetCreatorTest-osx-stable-Portable.zip /tmp/mtg-a
 # bump the version in Cargo.toml (don't commit it), cargo check, then version B:
 script/bundle-mac
-MTG_PACK_ID=MtgAiSetCreatorTest MTG_PACK_OUT=$feed MTG_PACK_VERSION=0.1.5-test.1 script/pack-velopack "target/Card Set Creator.app"
+MTG_PACK_ID=MtgAiSetCreatorTest MTG_PACK_OUT=$feed MTG_PACK_VERSION=0.1.5-test.1 script/pack-velopack "target/Card Set Creator (Dev).app"
 MTG_UPDATE_FEED=$feed MTG_SETTINGS_FILE=/tmp/mtg-a/settings.toml MTG_RECENT_FILE=/tmp/mtg-a/recent.toml \
   "/tmp/mtg-a/Card Set Creator.app/Contents/MacOS/mtg-ai-set-creator"
 ```

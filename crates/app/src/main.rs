@@ -93,7 +93,13 @@ use std::path::PathBuf;
 
 use crate::workspace::{Quit, Workspace};
 
+/// The app's name (docs/production-builds.md, "The app's name"). What a
+/// build shows is [`build_info::BuildInfo::full_name`], with "Dev" or
+/// "Beta" in it for those builds.
 pub const APP_NAME: &str = "Card Set Creator (with AI integration)";
+/// The app's name where the full one doesn't fit (the `.app`, the menu
+/// bar, the Dock); a build shows [`build_info::BuildInfo::display_name`].
+pub const SHORT_APP_NAME: &str = "Card Set Creator";
 
 /// The project to open: the first argument, else the set used last
 /// (still there), else the sample set: `examples/sample-set` in a
@@ -281,7 +287,7 @@ pub fn open_set_window(root: PathBuf, cx: &mut App) -> anyhow::Result<(AnyWindow
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::centered(size(px(1440.), px(900.)), cx)),
         titlebar: Some(TitlebarOptions {
-            title: Some(APP_NAME.into()),
+            title: Some(build_info::current().full_name().into()),
             appears_transparent: true,
             traffic_light_position: Some(point(px(10.), px(10.))),
         }),

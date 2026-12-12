@@ -200,7 +200,9 @@ impl MenuBar {
 
     pub fn title(self) -> &'static str {
         match self {
-            MenuBar::App => crate::APP_NAME,
+            // macOS titles it with the bundle's CFBundleName whatever it's
+            // given: the short name, "Card Set Creator (Dev)" in a dev build.
+            MenuBar::App => crate::build_info::current().display_name(),
             MenuBar::File => "File",
             MenuBar::Edit => "Edit",
             MenuBar::View => "View",
@@ -337,7 +339,7 @@ impl Command {
                 };
                 label
                     .replace(" ({zoom})", &zoom)
-                    .replace("{app}", crate::APP_NAME)
+                    .replace("{app}", crate::build_info::current().full_name())
                     .replace("{side}", state.card.flip_label())
                     .replace("{language}", state.language.as_deref().unwrap_or("the Set's Language"))
             }

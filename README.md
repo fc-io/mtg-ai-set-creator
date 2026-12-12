@@ -222,7 +222,7 @@ platform. Linux needs `script/install-linux-deps`.
 script/run                   # build and open examples/sample-set
 script/run --release         # optimised build
 script/run path/to/my-set    # open another set folder (created if missing)
-script/bundle-mac            # target/Card Set Creator.app, for the Finder and Dock
+script/bundle-mac            # target/Card Set Creator (Dev).app, for the Finder and Dock
 ```
 
 ### Tests

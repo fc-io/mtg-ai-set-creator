@@ -40,6 +40,11 @@ dir=${dir%/}
 # Windows (the installer, the Start menu entry), short on macOS, where it
 # may name the .app as script/bundle-mac does. The Windows exe keeps the
 # old name: it is Velopack's main exe, which installed apps update.
+# --packTitle stays "Card Set Creator" for betas (and dev builds) too: on
+# macOS the installer names the .app after it, and updates keep that
+# name, so a "(Beta)" there would make a second install beside the
+# existing ones and stay on after a move to the stable channel. The app
+# names its channel itself (the menu bar, the window title, About).
 name="Card Set Creator (with AI integration)"
 short_name="Card Set Creator"
 exe="MTG AI Set Creator.exe"

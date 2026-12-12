@@ -102,7 +102,10 @@ The [TLS proxy test](#the-tls-proxy-test) proves it on every platform.
   check after the first install. The bundle is ad hoc signed, and its
   seal doesn't verify after vpk adds its files (`codesign --verify` says
   "a sealed resource is missing or invalid"); that only matters to
-  Gatekeeper, which never looks. The bundle keeps its name: an install
+  Gatekeeper, which never looks. The bundle keeps its name (the one
+  `--packTitle` gave it, so a beta's `.app` is "Card Set Creator.app"
+  too, which the menu bar, the Finder and the Dock show as "Card Set
+  Creator (Beta)"; [production-builds.md](production-builds.md#the-apps-name)): an install
   from beta 7 or before would stay "MTG AI Set Creator.app", but those
   don't update, and beta 9's installer puts "Card Set Creator.app" next to
   it (delete the old one).

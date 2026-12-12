@@ -270,7 +270,7 @@ mod tests {
     /// and Set, Print, Card and GitHub menus of their own; for
     /// [`creature_tab`].
     const MENUS: &str = "\
-Card Set Creator (with AI integration)
+Card Set Creator
   About Card Set Creator (with AI integration)
   ---
   Settings…
@@ -430,7 +430,14 @@ Help
         let dump = dump(&creature_tab());
         println!("{dump}");
         assert!(MENUS.contains(crate::APP_NAME));
-        assert_eq!(dump, MENUS.replace("Show Set Folder in Finder", crate::workspace::REVEAL_LABEL));
+        // The app menu and its items name this build: "(Dev, …)" under
+        // `cargo test`, the release's name in a tagged build.
+        let info = crate::build_info::current();
+        let menus = MENUS
+            .replacen("Card Set Creator\n", &format!("{}\n", info.display_name()), 1)
+            .replace(crate::APP_NAME, info.full_name())
+            .replace("Show Set Folder in Finder", crate::workspace::REVEAL_LABEL);
+        assert_eq!(dump, menus);
         // A flag's note is the first comment of the thread: no Edit Note.
         assert!(!dump.contains("Note"), "{dump}");
     }

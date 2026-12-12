@@ -7,7 +7,7 @@ body:
     attributes:
       label: Version and platform
       description: About ▸ Copy details (App ▸ About on macOS, Help ▸ About on Windows and Linux), then paste the line here.
-      placeholder: Card Set Creator (with AI integration) 0.1.5 (v0.1.5-beta.8, …)
+      placeholder: Card Set Creator (Beta, with AI integration) 0.1.5 (v0.1.5-beta.10, …)
     validations:
       required: true
   - type: textarea

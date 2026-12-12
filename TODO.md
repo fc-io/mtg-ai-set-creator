@@ -103,6 +103,19 @@ note what's left of it.
   that way can't update; from beta 11 the `.pkg` installs for the user
   only, so only older installs are left there), no delta packages, and the `.dmg`, `.zip` and
   `.tar.gz` copies don't update themselves.
+- Dev and beta builds name themselves: built
+  (`docs/production-builds.md`, "The app's name"). "Card Set Creator
+  (Dev)" and "(Beta)" (`build_info::current().display_name()`, and
+  "(Dev, with AI integration)" in full) in the window title, the menus,
+  About, `--version`, the macOS menu bar, Finder and Dock (a dev build's
+  `.app` is `Card Set Creator (Dev).app`; a beta's stays `Card Set
+  Creator.app` for Velopack, shown as "(Beta)" through a localized
+  display name), the Windows `.exe`'s FileDescription and the Linux
+  `.desktop` entry. Fredrik to try. Left: the Windows installer and Start
+  menu entry keep "Card Set Creator" (`--packTitle`): whether a Velopack
+  update with another title renames the shortcut (and unpins it) is
+  untested, so betas don't change it; `script/run` and `cargo run` show
+  the binary's name in the macOS menu bar, as before.
 - Card frames as printed: done (the audit of 36 differences from Scryfall
   scans, then its nits, compared with the prints' real art under ours;
   `docs/templates.md`). Left, small: the nyx starfield is procedural, so

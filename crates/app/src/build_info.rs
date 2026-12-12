@@ -2,6 +2,13 @@
 //! version from Cargo, the release tag it was built from, the commit,
 //! the build date, the channel and the platform. `build.rs` records them
 //! at build time; a local `cargo build` has no tag, so it is "dev".
+//!
+//! Also the app's name as this build shows it ([`BuildInfo::display_name`],
+//! [`BuildInfo::full_name`]): "Card Set Creator (Dev)" and "Card Set
+//! Creator (Beta)" tell a dev build and a beta apart from each other and
+//! from a release, which share the settings and recent sets on one
+//! computer. `script/app-name` says the same for the bundle scripts
+//! (docs/production-builds.md, "The app's name").
 
 /// The facts, kept apart from `env!` so tests can make their own.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -31,6 +38,26 @@ impl Channel {
             Channel::Stable => "stable",
             Channel::Beta => "beta",
             Channel::Dev => "dev",
+        }
+    }
+
+    /// The app's short name in this channel (the menu bar, the Dock, the
+    /// `.app`): "Card Set Creator", with "(Beta)" or "(Dev)".
+    pub fn display_name(self) -> &'static str {
+        match self {
+            Channel::Stable => crate::SHORT_APP_NAME,
+            Channel::Beta => "Card Set Creator (Beta)",
+            Channel::Dev => "Card Set Creator (Dev)",
+        }
+    }
+
+    /// The app's full name in this channel ([`crate::APP_NAME`], with
+    /// "Beta" or "Dev" first in its brackets).
+    pub fn full_name(self) -> &'static str {
+        match self {
+            Channel::Stable => crate::APP_NAME,
+            Channel::Beta => "Card Set Creator (Beta, with AI integration)",
+            Channel::Dev => "Card Set Creator (Dev, with AI integration)",
         }
     }
 }
@@ -63,6 +90,22 @@ impl BuildInfo {
         }
     }
 
+    /// The app's name, short, as this build shows it: "Card Set Creator
+    /// (Dev)", "Card Set Creator (Beta)" or, for a release, "Card Set
+    /// Creator". For naming the build that did something (a set open in
+    /// another window or app) and where the full name doesn't fit.
+    pub fn display_name(&self) -> &'static str {
+        self.channel().display_name()
+    }
+
+    /// The app's full name as this build shows it, in the window title,
+    /// the menus, About and `--version`: "Card Set Creator (Dev, with AI
+    /// integration)", "… (Beta, with AI integration)" or, for a release,
+    /// [`crate::APP_NAME`].
+    pub fn full_name(&self) -> &'static str {
+        self.channel().full_name()
+    }
+
     pub fn commit_or_unknown(&self) -> &'static str {
         if self.commit.is_empty() { "unknown" } else { self.commit }
     }
@@ -72,7 +115,7 @@ impl BuildInfo {
     pub fn line(&self, updates: &str) -> String {
         format!(
             "{} {} ({}, commit {}, built {}, {} channel, {} {}; {updates})",
-            crate::APP_NAME,
+            self.full_name(),
             self.version,
             self.tag_or_dev(),
             self.commit_or_unknown(),
@@ -115,7 +158,7 @@ mod tests {
     fn a_dev_build_says_dev_and_its_commit() {
         assert_eq!(
             info("", "4fc31b1a").line("updates off"),
-            "Card Set Creator (with AI integration) 0.1.4 (dev, commit 4fc31b1a, built 2026-12-04, dev channel, macos aarch64; updates off)"
+            "Card Set Creator (Dev, with AI integration) 0.1.4 (dev, commit 4fc31b1a, built 2026-12-04, dev channel, macos aarch64; updates off)"
         );
         assert_eq!(info("", "").tag_or_dev(), "dev");
         assert!(info("", "").rows("x").contains(&("Commit", "unknown".into())));
@@ -128,6 +171,56 @@ mod tests {
         assert!(rows.contains(&("Channel", "beta".into())), "{rows:?}");
         assert!(rows.contains(&("Platform", "macos aarch64".into())), "{rows:?}");
         assert!(rows.contains(&("Updates", "on".into())), "{rows:?}");
+    }
+
+    #[test]
+    fn the_name_says_dev_or_beta() {
+        assert_eq!(info("", "").display_name(), "Card Set Creator (Dev)");
+        assert_eq!(info("v0.1.4-beta.2", "").display_name(), "Card Set Creator (Beta)");
+        assert_eq!(info("v0.1.4", "").display_name(), "Card Set Creator");
+        assert_eq!(info("", "").full_name(), "Card Set Creator (Dev, with AI integration)");
+        assert_eq!(info("v0.1.4-beta.2", "").full_name(), "Card Set Creator (Beta, with AI integration)");
+        assert_eq!(info("v0.1.4", "").full_name(), "Card Set Creator (with AI integration)");
+        assert_eq!(info("v0.1.4", "").full_name(), crate::APP_NAME);
+        assert!(
+            info("v0.1.4-rc.1", "abc")
+                .line("on")
+                .starts_with("Card Set Creator (Beta, with AI integration) 0.1.4 (v0.1.4-rc.1, ")
+        );
+        assert!(info("v0.1.4", "abc").line("on").starts_with("Card Set Creator (with AI integration) 0.1.4 (v0.1.4, "));
+    }
+
+    /// `script/app-name`, which names the `.app` and the Linux menu
+    /// entry, agrees with the app for every kind of tag, read as
+    /// `build.rs` reads it.
+    #[cfg(unix)]
+    #[test]
+    fn the_bundle_scripts_name_the_app_as_it_names_itself() {
+        let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../script/app-name");
+        let run = |env: &[(&str, &str)], arg: &str| {
+            let mut command = std::process::Command::new("bash");
+            command.arg(&script).env_remove("MTG_BUILD_TAG").env_remove("TAG");
+            if !arg.is_empty() {
+                command.arg(arg);
+            }
+            let out = command.envs(env.iter().copied()).output().unwrap();
+            assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+            String::from_utf8(out.stdout).unwrap().trim_end().to_string()
+        };
+        for (env, tag) in [
+            (vec![], ""),
+            (vec![("MTG_BUILD_TAG", "")], ""),
+            (vec![("TAG", "not-a-version")], ""),
+            (vec![("MTG_BUILD_TAG", "v0.1.5-beta.99")], "v0.1.5-beta.99"),
+            (vec![("TAG", "v0.1.5-rc.1")], "v0.1.5-rc.1"),
+            (vec![("MTG_BUILD_TAG", "latest"), ("TAG", "v0.2.0")], "v0.2.0"),
+            (vec![("MTG_BUILD_TAG", "v0.2.0")], "v0.2.0"),
+        ] {
+            let info = info(tag, "");
+            assert_eq!(run(&env, ""), info.display_name(), "{env:?}");
+            assert_eq!(run(&env, "--full"), info.full_name(), "{env:?}");
+            assert_eq!(run(&env, "--channel"), info.channel().name(), "{env:?}");
+        }
     }
 
     #[test]

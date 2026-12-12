@@ -31,8 +31,8 @@ switch; `set.toml` there stands for the overview), or none.
 ### The app bundle and icon
 
 ```bash
-script/bundle-mac                 # release build → target/Card Set Creator.app
-open "target/Card Set Creator.app"  # or double-click it in the Finder
+script/bundle-mac                        # release build → target/Card Set Creator (Dev).app
+open "target/Card Set Creator (Dev).app"  # or double-click it in the Finder
 ```
 
 `script/bundle-mac` wraps the release binary in a `.app` (identifier
@@ -40,6 +40,14 @@ open "target/Card Set Creator.app"  # or double-click it in the Finder
 `resources/icon/AppIcon.icns`), ad hoc signed (or with the Developer ID:
 [production-builds.md](production-builds.md#signing)), so it can be opened from
 the Finder, the Dock or Spotlight; drag it to `/Applications` to keep it.
+A build without a release tag is a dev build, and says so: "Card Set
+Creator (Dev)" is the `.app`'s name, the menu bar's and the Dock's, and
+the window title, the menus, About and `--version` say "Card Set Creator
+(Dev, with AI integration)", so it can't be mistaken for an installed
+beta ("Card Set Creator (Beta)") or release that shares its settings and
+recent sets ([production-builds.md](production-builds.md#the-apps-name)).
+`TAG=v0.2.0-rc.1 script/bundle-mac` builds as that release would be
+named (`target/Card Set Creator.app`).
 It opens the set used last, as the bare binary does. API keys for
 generated art come from the keys file there, not `~/.zshrc`
 (`docs/art.md`, "API keys"). The bare binary sets the same icon in the

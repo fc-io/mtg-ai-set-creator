@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Prints the app's name as the build being made shows it, for the bundle
+# scripts (docs/production-builds.md, "The app's name"). The same as
+# crates/app/src/build_info.rs (Channel::display_name, full_name; a test
+# there runs this script), from the release tag as crates/app/build.rs
+# reads it: MTG_BUILD_TAG, else TAG, whichever starts with "v"; none is a
+# dev build, a tag with a "-" a beta.
+#
+#   script/app-name            Card Set Creator (Dev) | Card Set Creator (Beta) | Card Set Creator
+#   script/app-name --full     Card Set Creator (Dev, with AI integration) | … | Card Set Creator (with AI integration)
+#   script/app-name --channel  dev | beta | stable
+set -euo pipefail
+
+tag=
+for candidate in "${MTG_BUILD_TAG:-}" "${TAG:-}"; do
+  case "$candidate" in v*) tag=$candidate; break ;; esac
+done
+case "$tag" in
+  "") channel=dev ;;
+  *-*) channel=beta ;;
+  *) channel=stable ;;
+esac
+
+case "${1:-}" in
+  "")
+    case $channel in
+      dev) echo "Card Set Creator (Dev)" ;;
+      beta) echo "Card Set Creator (Beta)" ;;
+      stable) echo "Card Set Creator" ;;
+    esac
+    ;;
+  --full)
+    case $channel in
+      dev) echo "Card Set Creator (Dev, with AI integration)" ;;
+      beta) echo "Card Set Creator (Beta, with AI integration)" ;;
+      stable) echo "Card Set Creator (with AI integration)" ;;
+    esac
+    ;;
+  --channel) echo "$channel" ;;
+  *) echo "usage: script/app-name [--full | --channel]" >&2; exit 2 ;;
+esac

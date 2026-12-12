@@ -66,9 +66,12 @@ cli() {
   local said
   said=$("$exe" --version)
   echo "   $said"
-  # "Card Set Creator (with AI integration) <version> (<tag>, commit …)": src/build_info.rs.
+  # "Card Set Creator (with AI integration) <version> (<tag>, commit …)",
+  # with "Beta, " or "Dev, " in the brackets for those builds: src/build_info.rs.
   case "$said" in
-    "Card Set Creator (with AI integration) $version ("*) ;;
+    "Card Set Creator (with AI integration) $version ("* | \
+      "Card Set Creator (Beta, with AI integration) $version ("* | \
+      "Card Set Creator (Dev, with AI integration) $version ("*) ;;
     *) fail "--version said '$said', not 'Card Set Creator (with AI integration) $version (…)'" ;;
   esac
 

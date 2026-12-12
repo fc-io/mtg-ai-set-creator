@@ -8,10 +8,12 @@ line; `--version` (or `-V`) prints what the build is, on one line, as
 App ▸ About's Copy details button copies it for bug reports:
 
 ```
-Card Set Creator (with AI integration) 0.1.4 (v0.1.4-beta.2, commit 4fc31b18, built 2026-12-04, beta channel, macos aarch64; not installed by the installer: updates off)
+Card Set Creator (Beta, with AI integration) 0.1.4 (v0.1.4-beta.2, commit 4fc31b18, built 2026-12-04, beta channel, macos aarch64; not installed by the installer: updates off)
 ```
 
-the version from `Cargo.toml`; the release tag it was built from (`dev`
+the app's name as the build shows it ("Beta" or "Dev" in the brackets
+for those builds, none for a release;
+[production-builds.md](production-builds.md#the-apps-name)); the version from `Cargo.toml`; the release tag it was built from (`dev`
 for a local build); the commit; the build date (UTC); the channel
 (`stable`, `beta` for a tag with a "-", or `dev`); the OS and
 architecture; and whether the app updates itself

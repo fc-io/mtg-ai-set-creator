@@ -98,7 +98,7 @@ impl Render for AboutDialog {
                     .flex_1()
                     .flex()
                     .flex_col()
-                    .child(div().text_color(colors.text).font_weight(FontWeight::SEMIBOLD).child(crate::APP_NAME))
+                    .child(div().text_color(colors.text).font_weight(FontWeight::SEMIBOLD).child(self.info.full_name()))
                     .child(
                         div()
                             .text_size(px(24.))

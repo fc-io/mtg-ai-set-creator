@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
-# Builds the app and wraps it in a macOS app bundle,
-# target/Card Set Creator.app, with the icon (resources/icon/AppIcon.icns),
-# so it can be opened from the Finder, the Dock or Spotlight.
+# Builds the app and wraps it in a macOS app bundle, with the icon
+# (resources/icon/AppIcon.icns), so it can be opened from the Finder, the
+# Dock or Spotlight: target/Card Set Creator (Dev).app for a local build,
+# target/Card Set Creator.app for a release (TAG or MTG_BUILD_TAG set to
+# its tag; docs/production-builds.md, "The app's name").
 #
-#   script/bundle-mac                # release build → target/Card Set Creator.app
+#   script/bundle-mac                # release build → target/Card Set Creator (Dev).app
 #   script/bundle-mac --dist         # dist build (LTO, stripped), and the .app in
 #                                    # target/packages/mtg-ai-set-creator-<version>-macos-arm64.dmg
 #   script/bundle-mac --dist --velopack   # and the Velopack update package and
 #                                    # installer in target/velopack (script/pack-velopack)
-#   open "target/Card Set Creator.app"
+#   open "target/Card Set Creator (Dev).app"
 #
 # Without signing variables the bundle is ad hoc signed, as cargo's binaries
 # are: it runs on this Mac, and elsewhere after right-click ▸ Open. Signing
@@ -29,11 +31,23 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.cargo/bin:$PATH"
 
-# The app's name (docs/production-builds.md, "The app's name"): the short
-# one where the full one doesn't fit (the .app, the menu bar, the Dock),
-# the full one on the .dmg's volume.
-name="Card Set Creator"
-full_name="Card Set Creator (with AI integration)"
+# The app's name as this build shows it (docs/production-builds.md, "The
+# app's name"; script/app-name): "Card Set Creator (Dev)", "Card Set
+# Creator (Beta)" or "Card Set Creator" in the menu bar (CFBundleName),
+# the Finder, the Dock and Spotlight (the display name), the full name on
+# the .dmg's volume. The .app itself is "Card Set Creator.app" for a
+# release, beta or stable: the name Velopack's installer gives it
+# (script/pack-velopack's --packTitle), which updates keep, and the
+# .dmg's; a beta's shows as "Card Set Creator (Beta)" through a localized
+# display name (below). A dev build's is "Card Set Creator (Dev).app".
+name=$(script/app-name)
+full_name=$(script/app-name --full)
+channel=$(script/app-name --channel)
+bundle_name="Card Set Creator"
+icon=resources/icon/AppIcon.icns
+if [ "$channel" = dev ]; then
+  bundle_name=$name
+fi
 bin="mtg-ai-set-creator"
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 
@@ -65,20 +79,31 @@ fi
 
 cargo build --profile "$profile" --locked -p app
 
-app="target/$name.app"
+app="target/$bundle_name.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "target/$profile/$bin" "$app/Contents/MacOS/$bin"
-cp resources/icon/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
+cp "$icon" "$app/Contents/Resources/AppIcon.icns"
 # The licence and the open-source credits (Help ▸ Open Source Licenses).
 cp LICENSE NOTICE THIRD_PARTY_LICENSES.md "$app/Contents/Resources/"
+# The Finder, the Dock and Spotlight show the .app's name, or its localized
+# CFBundleDisplayName when the plain one is the .app's name (so a user's
+# own name for it still wins): a beta's "Card Set Creator.app" shows as
+# "Card Set Creator (Beta)".
+localized_name=
+if [ "$name" != "$bundle_name" ]; then
+  localized_name=$'\n  <key>LSHasLocalizedDisplayName</key><true/>'
+  mkdir -p "$app/Contents/Resources/en.lproj"
+  printf '"CFBundleDisplayName" = "%s";\n' "$name" > "$app/Contents/Resources/en.lproj/InfoPlist.strings"
+fi
 cat > "$app/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
   <key>CFBundleName</key><string>$name</string>
-  <key>CFBundleDisplayName</key><string>$name</string>
+  <key>CFBundleDisplayName</key><string>$bundle_name</string>$localized_name
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
   <key>CFBundleIdentifier</key><string>com.fc-io.mtg-ai-set-creator</string>
   <key>CFBundleExecutable</key><string>$bin</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
@@ -132,7 +157,7 @@ if [ -n "$velopack" ]; then script/pack-velopack "$app"; fi
 mkdir -p target/packages
 dmg="target/packages/$bin-$version-macos-arm64.dmg"
 stage=$(mktemp -d)
-ditto "$app" "$stage/$name.app"
+ditto "$app" "$stage/$bundle_name.app"
 ln -s /Applications "$stage/Applications"
 rm -f "$dmg"
 hdiutil create -volname "$full_name $version" -srcfolder "$stage" -fs HFS+ -format UDZO -ov "$dmg" >/dev/null

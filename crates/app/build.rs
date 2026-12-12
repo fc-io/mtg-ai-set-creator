@@ -5,20 +5,23 @@
 //!
 //! On Windows, also embeds the app icon (resources/icon/icon.ico) and version
 //! info into the .exe: Explorer shows the icon, and GPUI loads icon
-//! resource 1 as the window and taskbar icon.
+//! resource 1 as the window and taskbar icon. Its FileDescription, which
+//! Task Manager shows, is the app's name as the build shows it, with
+//! "Beta" or "Dev" (src/build_info.rs, `Channel::full_name`).
 //! Follows native-forska.ai's resources/windows/build.rs.
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
-    build_info();
+    let tag = build_info();
     // The target, not the host: cross-builds from a Mac (cargo xwin) get
     // the icon too, with llvm-rc.
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
-        windows::embed_resources();
+        windows::embed_resources(&tag);
     }
 }
 
-fn build_info() {
+/// Records the build's facts and returns its release tag ("" for dev).
+fn build_info() -> String {
     use std::{env, path::PathBuf, process::Command};
 
     println!("cargo:rerun-if-env-changed=MTG_BUILD_TAG");
@@ -50,6 +53,7 @@ fn build_info() {
 
     let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
     println!("cargo:rustc-env=MTG_BUILD_DATE={}", civil_date(secs / 86_400));
+    tag
 }
 
 /// `YYYY-MM-DD` of a day since 1970-01-01 (UTC), by Howard Hinnant's
@@ -70,7 +74,7 @@ fn civil_date(days: u64) -> String {
 mod windows {
     use std::{env, fs, path::PathBuf};
 
-    pub fn embed_resources() {
+    pub fn embed_resources(tag: &str) {
         let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
         let icon = manifest_dir.join("../../resources/icon/icon.ico");
         println!("cargo:rerun-if-changed={}", icon.display());
@@ -79,6 +83,13 @@ mod windows {
         let numeric =
             ["MAJOR", "MINOR", "PATCH"].map(|part| env::var(format!("CARGO_PKG_VERSION_{part}")).unwrap()).join(",");
         let icon = icon.display().to_string().replace('\\', "\\\\");
+        // As src/build_info.rs names the channel (a test there checks
+        // script/app-name, which reads the tag the same way).
+        let description = match tag {
+            "" => "Card Set Creator (Dev, with AI integration)",
+            tag if tag.contains('-') => "Card Set Creator (Beta, with AI integration)",
+            _ => "Card Set Creator (with AI integration)",
+        };
         let rc = format!(
             r#"1 ICON "{icon}"
 1 VERSIONINFO
@@ -90,7 +101,7 @@ BEGIN
     BLOCK "040904b0"
     BEGIN
       VALUE "CompanyName", "fc-io"
-      VALUE "FileDescription", "Card Set Creator (with AI integration)"
+      VALUE "FileDescription", "{description}"
       VALUE "ProductName", "Card Set Creator (with AI integration)"
       VALUE "FileVersion", "{version}"
       VALUE "ProductVersion", "{version}"
