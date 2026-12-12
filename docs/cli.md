@@ -65,7 +65,7 @@ running and switching sets: [development.md](development.md#running).
 ## A set open in the app
 
 The subcommands that change a set's files (`init`, `import-mse`,
-`generate-art` without `--dry-run`, and `runs`/`boosters` `new`, `size`,
+`generate-art` without `--dry-run` or `--print-prompt`, and `runs`/`boosters` `new`, `size`,
 `runs migrate` and `generate` without `--dry-run`) first look at the
 set's lock ([development.md](development.md#a-set-open-in-two-apps)).
 When an app has the set open they say so on stderr, then go on:
@@ -223,7 +223,7 @@ The `run` and `pickorder` subcommands of earlier versions are gone.
 ## `generate-art`
 
 ```bash
-[MTG_ART=codex] mtg-ai-set-creator generate-art <set-dir> <card.toml> [n] [--face <n>] [--style <id>]
+[MTG_ART=codex] mtg-ai-set-creator generate-art <set-dir> <card.toml> [n] [--face <n>] [--style <id>] [--print-prompt]
 [MTG_ART=codex] mtg-ai-set-creator generate-art <set-dir> --missing [--dry-run] [--parallel N] [--only <files>]
 [MTG_ART=codex] mtg-ai-set-creator generate-art <set-dir> --all --style <id> [--use] [--filtered] [--only <files>] [--parallel N] [--dry-run]
 ```
@@ -238,8 +238,12 @@ file name in `card/` (`cards/` and `art/` in an older set:
 [card-format.md](card-format.md#older-folder-names)). `--face 2` draws a card's second face instead (a
 double-faced card's back, a split card's right half), named after that
 face ([card-format.md](card-format.md#layouts-and-faces)); the art's shape
-follows the face's layout (a saga's is tall, a battle's wide). Backends
-and their settings: [art.md](art.md).
+follows the face's layout (a saga's is tall, a battle's wide).
+`--print-prompt` draws nothing: it prints the exact prompt the image
+model would get, one line per image (each with its own framing when the
+app frames it), then any style reference images as `reference: <path>`
+([art.md](art.md#the-prompt)). Backends and their settings:
+[art.md](art.md).
 
 `--missing` draws one image for every card (and face) without real art
 (none, only placeholders, or a missing file; not cards with a

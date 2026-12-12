@@ -33,7 +33,7 @@ use card::{Card, art_versions, project};
 use crate::art::batch::{self, Adopt, Batch, BatchItem, Progress, Status};
 use crate::art::{ArtBackend, write_art};
 
-pub const USAGE: &str = "generate-art <set-dir> <card.toml> [n] [--face N] [--style ID] | generate-art <set-dir> --missing [--dry-run] [--parallel N] [--only FILES] | generate-art <set-dir> --all --style ID [--use] [--filtered] [--only FILES] [--parallel N] [--dry-run]";
+pub const USAGE: &str = "generate-art <set-dir> <card.toml> [n] [--face N] [--style ID] [--print-prompt] | generate-art <set-dir> --missing [--dry-run] [--parallel N] [--only FILES] | generate-art <set-dir> --all --style ID [--use] [--filtered] [--only FILES] [--parallel N] [--dry-run]";
 
 /// How often a batch looks for a stalled run, to say when one begins.
 const STALL_TICK: Duration = Duration::from_secs(1);
@@ -51,6 +51,8 @@ pub fn run(args: &[String]) {
 
 fn try_run(args: &[String]) -> anyhow::Result<()> {
     let mut args = args.to_vec();
+    let print_prompt = args.iter().any(|arg| arg == "--print-prompt");
+    args.retain(|arg| arg != "--print-prompt");
     let style = match args.iter().position(|arg| arg == "--style") {
         Some(at) => {
             let id = args.get(at + 1).cloned().ok_or_else(|| anyhow::anyhow!("--style takes a style id"))?;
@@ -71,7 +73,9 @@ fn try_run(args: &[String]) -> anyhow::Result<()> {
     let [root, card_file, rest @ ..] = args.as_slice() else {
         anyhow::bail!("usage: mtg-ai-set-creator {USAGE}");
     };
-    crate::set_lock::warn_if_open(std::path::Path::new(root));
+    if !print_prompt {
+        crate::set_lock::warn_if_open(std::path::Path::new(root));
+    }
     let n: u32 = match rest {
         [] => 1,
         [n] => n.parse().ok().filter(|n| (1..=4).contains(n)).ok_or_else(|| anyhow::anyhow!("n is 1 to 4"))?,
@@ -85,11 +89,20 @@ fn try_run(args: &[String]) -> anyhow::Result<()> {
     let whole = Card::from_toml(&std::fs::read_to_string(&path)?)?;
     let card = whole.face(face).ok_or_else(|| anyhow::anyhow!("{} has {} faces", whole.name, whole.face_count()))?;
     let set = project::load_set(&root)?;
-    let backend = crate::art::choose_backend();
     if let Some(id) = &style {
         check_style(&root, id)?;
     }
     let request = crate::art::prompt::request_in(&card, &set, &root, style.as_deref(), n);
+    if print_prompt {
+        for prompt in &request.prompts {
+            println!("{prompt}");
+        }
+        for reference in &request.references {
+            println!("reference: {}", reference.display()); // slash-ok: a real path, shown as is
+        }
+        return Ok(());
+    }
+    let backend = crate::art::choose_backend();
     let style = crate::art::prompt::resolve(&root, &card, &set, style.as_deref());
     eprintln!(
         "{} image{} of {} in {} with {}",
