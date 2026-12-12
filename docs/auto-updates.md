@@ -55,7 +55,10 @@ Later (not needed to start):
 - [ ] Delta packages (smaller downloads; each update is the whole app now).
 - [ ] The `.dmg` and `.zip` copies updating themselves (only installed
   copies do).
-- [ ] Linux updates (Velopack can pack an AppImage).
+- [ ] An update of the Linux AppImage from one release to the next
+  (packed by the release since v0.1.5-beta.8's successor, channels
+  `linux-*` and `linux-arm64-*`; the `.deb` and `.rpm` update through the
+  package manager).
 - [ ] The Windows `.zip`'s `.exe` signed too (only the installer and the
   update package are).
 

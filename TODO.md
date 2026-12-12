@@ -441,13 +441,13 @@ note what's left of it.
 
 - Releases (`docs/production-builds.md`, "TODO"): macOS Developer ID
   signing and notarisation are built (`docs/production-builds.md`,
-  "Signing") and turn on when the signing variables are set (macOS
-  releases build locally with `script/release-mac-local`, so the keychain
-  identity; Actions builds only Windows and Linux): Fredrik to make
+  "Signing") and turn on when the signing secrets are set (the release
+  workflow's macOS job builds the `.dmg` and `Setup.pkg`;
+  `script/release-mac-local` is the fallback): Fredrik to make
   the certificate and API key, then drop "aren't signed yet"
-  for macOS from `README.md`. `script/release-mac-local` hasn't made a
-  release end to end yet (v0.1.5-beta.5 was assembled by hand). Windows code signing; an AppImage or
-  `.deb`; Intel Macs; updates inside the app.
+  for macOS from `README.md`. The macOS job hasn't made a release end to
+  end yet (only dry runs). Windows code signing; Intel Macs; an apt/dnf
+  repository and signed Linux packages; updates inside the app.
 
 - Windows gaps (`docs/production-builds.md`, "Windows"): code signing
   (SmartScreen warns until then) and an installer with a Start menu
@@ -643,8 +643,10 @@ note what's left of it.
 - Real-time co-editing (live cursors, typing together): syncing through
   GitHub every few minutes, with field-level merges, covers working
   together.
-- Linux support beyond building: CI builds, tests and releases it, but
-  nobody runs it (`docs/production-builds.md`). Windows is smoke-tested in
-  CI ("Windows gaps" above).
+- Linux support beyond CI: the AppImage, `.deb`, `.rpm` and `.tar.gz`
+  (x86_64 and aarch64) are built, installed and smoke-tested on several
+  distros in CI (`docs/install-linux.md`), but nobody runs it on a real
+  desktop yet. Flatpak, Snap and AUR are out for now (Flatpak's sandbox is
+  in the way of running the user's `codex`, `claude` and `git`).
 - Using WotC frame assets or Scryfall images on custom cards: we draw our
   own frames so sets stay shareable without copyright trouble.

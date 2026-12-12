@@ -1,10 +1,12 @@
 # Production builds and releases
 
-Downloadable apps for Windows and Linux are built by
+Downloadable apps for Windows, Linux and macOS are built by
 `.github/workflows/release.yml` from a version tag and published as that
-tag's GitHub Release; the macOS ones are built on a Mac by
-`script/release-mac-local` and added to it (macOS runners cost ten times
-Linux's minutes). The same scripts build them locally.
+tag's GitHub Release (the repository is public, so GitHub's runners are
+free, macOS's included). `script/release-mac-local` can still build the
+macOS files on a Mac and add them, for a signed build or when Actions is
+down. The same scripts build them locally. Installing on Linux, for
+users: [install-linux.md](install-linux.md).
 
 ## Cutting a release
 
@@ -12,7 +14,9 @@ Linux's minutes). The same scripts build them locally.
    version`, which every crate, the macOS `Info.plist`, the Windows
    version info and App ▸ About Card Set Creator (with AI integration)
    use), run `cargo check` so `Cargo.lock` follows, and push it to `main`.
-2. Run `cargo test --workspace` on the Mac: Actions doesn't test macOS.
+2. Run `cargo test --workspace` on the Mac (the release's macOS job
+   builds and smoke-tests the app but doesn't run the tests; the Platform
+   check does, `gh workflow run ci.yml -f os=macos`).
 3. Tag that commit and push the tag:
 
    ```bash
@@ -20,8 +24,9 @@ Linux's minutes). The same scripts build them locally.
    gh run watch -R fc-io/mtg-ai-set-creator   # pick the Release run
    ```
 
-4. When the run has made the release, add the macOS files from a clean
-   checkout of the tag:
+4. The run makes the release with every platform's files. Only if its
+   macOS job can't (or to sign with the identity in your login keychain),
+   add the macOS files from a clean checkout of the tag on a Mac:
 
    ```bash
    git worktree add ../release v0.2.0 && cd ../release
@@ -32,13 +37,23 @@ The tag must match the version (`script/check-version`; `v0.2.0` or a
 pre-release of it, `v0.2.0-rc.1`), or the build jobs fail before
 building. The run:
 
-1. **Windows (x64)** and **Linux (x64)**: the Windows job runs `cargo test
-   --workspace` first (the only tests on a tag; Windows is where paths get
-   backslashes), then `script/bundle-windows` and `script/bundle-linux`
-   with the `dist` profile (thin LTO, stripped; in `Cargo.toml`). The
-   Windows job also packs the app with Velopack (`script/pack-velopack`;
-   [Automatic updates](#automatic-updates)).
-2. **GitHub Release**: the files, the Velopack files and `SHA256SUMS`, titled
+1. **Windows (x64)**: runs `cargo test --workspace` first (the only
+   tests on a tag; Windows is where paths get backslashes), then
+   `script/bundle-windows` with the `dist` profile (thin LTO, stripped; in
+   `Cargo.toml`), smoke-tests the zip and packs the app with Velopack
+   (`script/pack-velopack`; [Automatic updates](#automatic-updates)).
+2. **Linux** (`linux.yml`), on Ubuntu 22.04 runners for x86_64 and
+   aarch64: `script/bundle-linux --packages` (the `.tar.gz`, `.deb` and
+   `.rpm`; it fails if the binary needs a glibc newer than 2.35) and
+   `script/pack-velopack` (the AppImage), then each package installed and
+   run in Debian, Ubuntu, Fedora, openSUSE and Arch containers
+   ([install-linux.md](install-linux.md#how-linux-is-built-and-tested)).
+3. **macOS (arm64)**: `script/bundle-mac --dist --velopack` (the `.dmg`
+   and Velopack's `Setup.pkg`, feed and package; signed and notarised when
+   the Apple secrets are set, [Signing](#signing), else ad hoc signed),
+   and the app's subcommands smoke-tested (`script/smoke-linux cli`, which
+   runs on macOS too).
+4. **GitHub Release**, once all three have passed: the files, the Velopack files and `SHA256SUMS`, titled
    "Card Set Creator (with AI integration) v0.2.0", with the install notes and notes generated
    from the pull requests and commits since the last `v*` release (not
    the `sample-set-v*` ones or pre-releases; the first release has none). A tag with a `-` (`v0.2.0-rc.1`) makes a
@@ -52,8 +67,10 @@ notarisation variables are set, using the identity in the login keychain;
 [Signing](#signing)), and uploads the `.dmg` (also under its version-less
 name), the `osx` Velopack feed, package and `Setup.pkg`. Both it and the
 release job merge their checksums into the release's `SHA256SUMS` instead
-of replacing it, so either can run first, but not both at once. It
-appends a line saying whether the macOS app is notarised to the notes.
+of replacing it, so either can run first, but not both at once. The
+release's notes say whether the macOS app is notarised (the release job
+from whether `APPLE_SIGNING_IDENTITY` is set; `script/release-mac-local`
+adds the line if it's missing).
 
 By hand: Actions ▸ Release ▸ Run workflow, or
 
@@ -62,9 +79,9 @@ gh workflow run release.yml -R fc-io/mtg-ai-set-creator                  # dry r
 gh workflow run release.yml -R fc-io/mtg-ai-set-creator -f tag=v0.2.0    # (re)release an existing tag
 ```
 
-A dry run builds Windows and Linux from the branch and keeps the files
-only as the run's artifacts (`gh run download <run-id>`). Windows minutes
-cost twice Linux's on a private repository, so don't rerun it needlessly
+A dry run builds every platform from the branch and keeps the files only
+as the run's artifacts (`gh run download <run-id>`): `windows-x64`,
+`linux-x86_64`, `linux-aarch64`, `macos-arm64` and the `velopack-*` feeds
 (`gh run rerun <id> --failed` reruns only the failed jobs).
 
 ## The artifacts
@@ -73,20 +90,23 @@ cost twice Linux's on a private repository, so don't rerun it needlessly
 | --- | --- |
 | `mtg-ai-set-creator-<version>-macos-arm64.dmg` | `Card Set Creator.app` (Apple silicon, macOS 11+), signed with the Developer ID and notarised ([Signing](#signing); ad hoc signed without the secrets), and a link to `/Applications` to drag it onto |
 | `mtg-ai-set-creator-<version>-windows-x86_64.zip` | a folder with `MTG AI Set Creator.exe` (the app, the icon and version info embedded by `crates/app/build.rs`) and `mtg-ai-set-creator-cli.exe` (a small console program that runs it for the subcommands); unpack it anywhere and run it ([Windows](#windows)) |
-| `mtg-ai-set-creator-<version>-linux-x86_64.tar.gz` | a folder with the binary, `mtg-ai-set-creator.desktop`, the icon (512 px) and `install.sh`, which copies them to `~/.local` (no root); built on Ubuntu 22.04, so it runs on glibc 2.35 and newer |
-| `mtg-ai-set-creator-macos-arm64.dmg`, `…-windows-x86_64.zip`, `…-linux-x86_64.tar.gz` | the same three under version-less names, so `releases/latest/download/<name>` (the README's download links) is always the newest release's; pre-releases and `sample-set-v*` releases are never "latest" |
+| `mtg-ai-set-creator-<version>-linux-<arch>.AppImage` | the Linux app in one file (`<arch>` is `x86_64` or `aarch64`), made by Velopack: it updates itself ([Automatic updates](#automatic-updates)); the same file as the feed's package |
+| `mtg-ai-set-creator-<version>-linux-<arch>.deb`, `….rpm` | packages (nfpm, `script/package-linux`): `/usr/bin/mtg-ai-set-creator`, the menu entry, the icons in the hicolor theme (16 to 512 px) and the licences in `/usr/share/doc/mtg-ai-set-creator`; they declare the libraries the app needs (the `.rpm` by soname, for Fedora and openSUSE alike) and update through the package manager, not by themselves. Their version is the tag's (`0.2.0~rc.1` for `v0.2.0-rc.1`) |
+| `mtg-ai-set-creator-<version>-linux-<arch>.tar.gz` | a folder with the binary, `mtg-ai-set-creator.desktop`, the icons and `install.sh`, which copies them to `~/.local` (no root; `--uninstall` removes them) |
+| `mtg-ai-set-creator-macos-arm64.dmg`, `…-windows-x86_64.zip`, `…-linux-<arch>.AppImage`, `.deb`, `.rpm`, `.tar.gz` | the same under version-less names, so `releases/latest/download/<name>` (the README's download links) is always the newest release's; pre-releases and `sample-set-v*` releases are never "latest" |
 | `MtgAiSetCreator-win-<channel>-Setup.exe` | the Windows installer (Velopack): installs for the user only (no admin rights) in `%LocalAppData%\MtgAiSetCreator`, adds a Start menu entry and an uninstaller (Settings ▸ Apps); the installed app updates itself ([Automatic updates](#automatic-updates)) |
 | `MtgAiSetCreator-osx-<channel>-Setup.pkg` | the macOS installer (Velopack): the same `.app` as the `.dmg`'s, plus Velopack's updater |
-| `MtgAiSetCreator-<version>-<os>-<channel>-full.nupkg`, `releases.<os>-<channel>.json`, `assets.<os>-<channel>.json`, `RELEASES-<os>-<channel>` | the update feed and package the installed apps download (`<os>` is `osx` or `win`, `<channel>` `stable` or `beta`) |
+| `MtgAiSetCreator-<version>-<os>-<channel>-full.nupkg`, `releases.<os>-<channel>.json`, `assets.<os>-<channel>.json`, `RELEASES-<os>-<channel>` | the update feed and package the installed apps download (`<os>` is `osx`, `win`, `linux` (x86_64) or `linux-arm64`, `<channel>` `stable` or `beta`) |
 | `SHA256SUMS` | `sha256sum` of all of them (`sha256sum -c SHA256SUMS`, or `shasum -a 256 -c` on macOS) |
 
 Every package carries `LICENSE`, `NOTICE` and `THIRD_PARTY_LICENSES.md`
 ([licences.md](licences.md#open-source-libraries)): in the `.app`'s
-`Contents/Resources`, and beside the app in the Windows and Linux folders
-(so in Velopack's installed app too).
+`Contents/Resources`, beside the app in the Windows and Linux folders
+(so in Velopack's installed app and the AppImage too), and in
+`/usr/share/doc/mtg-ai-set-creator` from the `.deb` and `.rpm`.
 
 The icons come from `resources/icon/` (`AppIcon.icns`, `icon.ico`,
-`icon-512.png`, all made by `script/make-icon.py`;
+`icon-512.png`, `hicolor/<size>.png`, all made by `script/make-icon.py`;
 [development.md](development.md#the-app-bundle-and-icon)).
 
 ### The app's name
@@ -201,8 +221,9 @@ signed) apps.
    [Signing](#signing) shows how to check the `.dmg`, and
    `script/bundle-mac --dist --velopack` with the variables set logs vpk
    signing and notarising the app and the `.pkg`. The macOS release files
-   are built on a Mac (`script/release-mac-local`), so the repository
-   secrets matter only if a macOS job comes back to `release.yml`.
+   are built by `release.yml`'s macOS job, which signs with the
+   repository secrets (`script/release-mac-local` uses the login
+   keychain instead).
 
 ## Signing setup (Windows)
 
@@ -281,16 +302,22 @@ The app updates itself with [Velopack](https://docs.velopack.io): the
 `velopack` crate in the app (`crates/app/src/updates/`) and its `vpk`
 packer in the release (`script/pack-velopack`).
 
-- **Packing.** The release's macOS and Windows jobs run `vpk pack` on
-  the app they built: the update package (`…-full.nupkg`, the whole app;
+- **Packing.** The release's macOS, Windows and Linux jobs run `vpk pack`
+  on the app they built: the update package (`…-full.nupkg`, the whole app;
   no delta packages yet), the feed that lists it (`releases.<channel>.json`)
-  and the installers (`Setup.exe`, `Setup.pkg`), uploaded to the GitHub
-  release with the rest. The `.zip`, `.dmg` and `.tar.gz` stay for manual
-  installs; those copies don't update themselves, and Linux has no
-  updates.
+  and the installers (`Setup.exe`, `Setup.pkg`; on Linux the AppImage,
+  which is the app itself), uploaded to the GitHub release with the rest.
+  The `.zip`, `.dmg` and `.tar.gz` stay for manual installs, and the `.deb`
+  and `.rpm` for package managers; those copies don't update themselves
+  (a `.deb` or `.rpm` install says "updates via your package manager",
+  `Off::PackageManager` in `crates/app/src/updates/feed.rs`, from the app
+  being in `/usr`).
 - **Channels** come from the tag, with the OS in the name, since one
-  release holds both OSes' feeds: `osx-stable` and `win-stable` for
-  `v0.2.0`, `osx-beta` and `win-beta` for `v0.2.0-rc.1`. The Velopack
+  release holds every platform's feed: `osx-stable`, `win-stable`,
+  `linux-stable` and `linux-arm64-stable` for `v0.2.0`, `osx-beta`,
+  `win-beta`, `linux-beta` and `linux-arm64-beta` for `v0.2.0-rc.1`
+  (`feed::platform` adds the architecture on Linux, where both are
+  released). The Velopack
   version is the tag's (`0.2.0-rc.1`), so a beta is older than its
   stable release. Settings ▸ Updates ▸ Channel: Stable looks in the
   stable channel of the latest non-pre-releases; Beta in both, taking
@@ -375,7 +402,9 @@ with a certificate, so each system warns the first time:
   anyway. The other file, `mtg-ai-set-creator-cli.exe`, is only for
   running commands from a terminal or scripts ([cli.md](cli.md)); you
   don't need it, and double-clicking it just flashes a console window.
-- **Linux**: nothing; `chmod +x` is already set.
+- **Linux**: nothing to approve; the AppImage needs `chmod +x` after
+  downloading (browsers drop the executable bit) and FUSE 2
+  ([install-linux.md](install-linux.md#appimage)).
 
 ## Windows
 
@@ -450,20 +479,22 @@ Nobody here has a Windows machine, so GitHub's `windows-latest` runners
   `windows-smoke-release` artifact), so a release can't ship a zip that
   doesn't start.
 
-Windows minutes cost twice Linux's: run the Windows check after
-Windows-specific changes, not on every push.
+Run the Windows check after Windows-specific changes, not on every push
+(the minutes are free on a public repository, but a run takes a while).
 
 ## Building locally
 
 ```bash
 script/bundle-mac --dist      # macOS: target/packages/…-macos-arm64.dmg (without --dist: just the .app, release profile)
 script/release-mac-local v0.2.0   # macOS: build it and add it to the tag's release (Cutting a release)
-script/bundle-linux           # Linux, after script/install-linux-deps: target/packages/…-linux-x86_64.tar.gz
+script/bundle-linux           # Linux, after script/install-linux-deps: target/packages/…-linux-<arch>.tar.gz
+script/bundle-linux --packages   # and the .deb and .rpm (needs nfpm); then the AppImage:
+script/pack-velopack target/packager/mtg-ai-set-creator-<version>-linux-<arch>   # (needs vpk and squashfs-tools)
 script/bundle-windows         # Windows, from Git Bash with the VS Build Tools: target/packages/…-windows-x86_64.zip
 ```
 
-Each builds for the machine it runs on; CI builds Windows and Linux on
-their own runners. Windows can be cross-built from a Mac in a pinch (as
+Each builds for the machine it runs on; CI builds each platform on its
+own runners. Windows can be cross-built from a Mac in a pinch (as
 v0.1.5-beta.5 was, with Actions unavailable): `cargo install cargo-xwin`,
 Homebrew's LLVM (`clang-cl`, `llvm-rc`; `crates/app/build.rs` embeds the
 icon and version info with it) on the `PATH`, then `TAG=<tag>
@@ -489,6 +520,8 @@ the Windows tests or smoke test, so prefer the release workflow.
   portable `.app` in the `.dmg`).
 - **Windows on ARM64** (`aarch64-pc-windows-msvc`); x64 runs there
   emulated.
-- **Linux**: an AppImage or `.deb` (cargo-packager makes both).
+- **Linux**: an apt/dnf repository (so the system updates the `.deb` and
+  `.rpm` by itself) and signed packages; Flatpak (its sandbox is in the
+  way of running the `codex`, `claude` and `git` the user installed;
+  [install-linux.md](install-linux.md#not-yet)).
 - **macOS Intel** (`x86_64`) or a universal binary, if anyone needs it.
-- Linux updates (Velopack can pack an AppImage).

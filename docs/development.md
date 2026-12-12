@@ -7,7 +7,7 @@ if it isn't on your `PATH`). The app is macOS-first; it also builds and passes i
 tests on Linux and Windows (checked by CI before platform builds, "CI"
 under "Tests"), but only
 macOS is used so far. On Linux, `script/install-linux-deps` installs
-GPUI's headers (Ubuntu/Debian).
+GPUI's headers and libdbus's (Ubuntu/Debian).
 
 ## Running
 
@@ -1203,33 +1203,44 @@ with `cargo fmt --all --check` (the settings are in `rustfmt.toml`).
 (`gh workflow run fmt.yml`).
 
 The platform check, `.github/workflows/ci.yml`, runs only by hand, after
-platform-specific changes. Linux (`ubuntu-latest`) and Windows
-(`windows-latest`) each run `cargo build --workspace --all-targets
---locked` and `cargo test --workspace --locked`, so the golden images have
-to match on both and on the Mac (`card_render` draws with embedded fonts
-and tiny-skia, without the system's fonts). Clippy runs too but only
-warns. Linux gets GPUI's headers from `script/install-linux-deps`. macOS
-isn't on Actions (its minutes cost ten times Linux's): test it locally.
-The Windows job then smoke-tests the app
+platform-specific changes. Linux (`ubuntu-latest`), Windows
+(`windows-latest`) and macOS (`macos-latest`, Apple silicon) each run
+`cargo build --workspace --all-targets --locked` and `cargo test
+--workspace --locked`, so the golden images have to match on all of them
+(`card_render` draws with embedded fonts and tiny-skia, without the
+system's fonts). Clippy runs too but only warns. Linux gets GPUI's headers
+from `script/install-linux-deps`. The Windows job then smoke-tests the app
 (`script/smoke-windows`): in-app screenshots of a card, the set
 overview and the in-window menu bar (File, GitHub, the ☰ fold) from a
 `screenshot` build, and the release zip's subcommands and
 the app started as a person would; its screenshots, logs and zip are the
 `windows-smoke` artifact ([production-builds.md](production-builds.md#how-windows-is-tested)).
+The Linux job runs the same steps under Xvfb with Mesa's software Vulkan
+(`script/smoke-linux gui`; the `linux-smoke` artifact), with grabs of the
+display for screenshots, as GPUI can't render offscreen on Linux. `os=linux-packages` builds the Linux downloads (AppImage,
+`.deb`, `.rpm`, `.tar.gz`, x86_64 and aarch64) and installs and runs them
+in Debian, Ubuntu, Fedora, openSUSE and Arch containers (`linux.yml`,
+which the release runs too; [install-linux.md](install-linux.md#how-linux-is-built-and-tested)).
 
-To run it by hand, on both or one platform (`os` is `all`, `linux` or
-`windows`; the default is `all`):
+To run it by hand (`os` is `all`, `linux`, `windows`, `macos` or
+`linux-packages`; the default, `all`, is every one of them):
 
 ```bash
-gh workflow run ci.yml -R fc-io/mtg-ai-set-creator              # both
+gh workflow run ci.yml -R fc-io/mtg-ai-set-creator              # everything
 gh workflow run ci.yml -R fc-io/mtg-ai-set-creator -f os=windows
+gh workflow run ci.yml -R fc-io/mtg-ai-set-creator -f os=linux-packages
 gh run list -R fc-io/mtg-ai-set-creator --workflow ci.yml       # its runs
 ```
+
+The repository is public, so GitHub's hosted runners cost nothing, macOS
+and Windows included; the check still runs only by hand, to keep the
+queue short.
 
 or on GitHub: Actions, "Platform check", "Run workflow". It checks the
 branch it runs on (`main` unless `--ref`/the branch menu says otherwise).
 Version tags don't run it: the release workflow's Windows job runs the
-tests itself before building ([production-builds.md](production-builds.md)).
+tests itself before building, and its Linux and macOS jobs smoke-test what
+they build ([production-builds.md](production-builds.md)).
 
 Before pushing, run `cargo fmt` (and `cargo test`). Code for one platform
 goes behind `#[cfg(target_os = "…")]` with a fallback for the others, as
@@ -1241,8 +1252,8 @@ console window on Windows), set folders resolved with
 `card::platform::canonical` (no `\\?\` prefix), and per-user folders come
 from the `dirs` crate. Shortcuts use `secondary-` (⌘ on macOS, Ctrl
 elsewhere), not `cmd-`, which is the Windows key on Windows. The app is
-used on macOS; Windows is smoke-tested in CI (above), Linux only built and
-tested; run the check (above) after platform-specific changes.
+used on macOS; Windows and Linux are smoke-tested in CI (above); run the
+check (above) after platform-specific changes.
 
 ## Exporting
 

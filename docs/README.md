@@ -7,10 +7,15 @@ print runs in `print runs/` and boosters collated from them in
 `boosters/`. The files are the truth; the app
 shows them, edits them and follows them as they change.
 
-Installing and running: the [README](../README.md).
+Installing and running: the [README](../README.md); on Linux,
+[install-linux.md](install-linux.md).
 
 ## Using the app
 
+- [install-linux.md](install-linux.md): installing on Linux: which
+  download (AppImage, `.deb`, `.rpm`, `.tar.gz`), the commands, FUSE,
+  where settings live, updates, uninstalling, supported distros and
+  troubleshooting (Vulkan, Wayland/X11, the keyring, the AI CLIs)
 - [features.md](features.md): a tour of everything the app does, by area,
   with screenshots
 - [shortcuts.md](shortcuts.md): every keyboard shortcut
@@ -71,7 +76,8 @@ Installing and running: the [README](../README.md).
   offscreen screenshots, exporting
 - [card-rendering.md](card-rendering.md): how cards are drawn, and why
 - [production-builds.md](production-builds.md): the downloadable apps
-  (macOS `.dmg`, Windows `.zip`, Linux `.tar.gz`), cutting a release from
+  (macOS `.dmg`, Windows `.zip`, Linux AppImage, `.deb`, `.rpm` and
+  `.tar.gz`), cutting a release from
   a version tag, opening the unsigned apps, signing TODOs
 - [auto-updates.md](auto-updates.md): automatic updates' status and
   rollout: what's built, what's left (public releases, signing), turning

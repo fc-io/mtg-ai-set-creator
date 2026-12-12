@@ -118,8 +118,9 @@ shows each as "set ✓" or "not set" with a field to paste a new one
 (**Save**/**Replace**, or Enter) and **Clear**. They are stored in the
 macOS Keychain (service `mtg-ai-set-creator`, account `OPENAI_API_KEY` or
 `FAL_KEY`) through the `keyring` crate, which uses the Windows credential
-store and the Linux keyring elsewhere. The app never prints or shows a
-key.
+store and, on Linux, the Secret Service (GNOME Keyring, KWallet;
+[install-linux.md](install-linux.md#keys-and-the-keyring)) elsewhere. The
+app never prints or shows a key.
 
 A key is looked up in the environment (`OPENAI_API_KEY`, `FAL_KEY`;
 shown as "set ✓ by OPENAI_API_KEY (environment)"), then the Keychain,
