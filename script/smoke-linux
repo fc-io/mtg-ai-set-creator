@@ -1,0 +1,301 @@
+#!/usr/bin/env bash
+# Smoke-tests a Linux build (docs/install-linux.md, "How Linux is tested";
+# CI's Platform check and release run it). Everything it writes, logs and
+# screenshots included, goes to target/smoke/.
+#
+#   script/smoke-linux cli <binary>      the subcommands, on sets in folders with spaces
+#   script/smoke-linux live <binary>     start the app as a person would (under Xvfb when
+#                                        there's no display), check it's still running
+#                                        with a window after 15 s, then end it
+#   script/smoke-linux gui <binary>      an app built with --features screenshot: the
+#                                        welcome, a card (with its sidebar) and the set
+#                                        overview, save in-app screenshots, quit; it must
+#                                        exit with 0 within 3 minutes
+#   script/smoke-linux distro <dir>      in a distro's container (as root): install the
+#                                        package for it from <dir> (.deb on Debian and
+#                                        Ubuntu, .rpm on Fedora and openSUSE, else the
+#                                        AppImage, unpacked with --appimage-extract as
+#                                        there's no FUSE) and its test tools, then cli and
+#                                        live; on Ubuntu 24.04 and Arch also the AppImage
+#                                        and the tarball
+#
+# The app's settings, recent sets and keys go to target/smoke/home, never
+# the user's.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+root=$(pwd)
+out="$root/target/smoke"
+mkdir -p "$out/home"
+version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+export MTG_SETTINGS_FILE="$out/home/settings.toml" MTG_RECENT_FILE="$out/home/recent.toml"
+export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-$out/home/run}
+mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"
+
+fail() {
+  echo "::error::smoke: $*" >&2
+  exit 1
+}
+step() { echo "== $*"; }
+
+# A file that must be there and not empty.
+nonempty() {
+  [ -s "$1" ] || fail "missing or empty: $1"
+  echo "   ok: $1 ($(wc -c <"$1" | tr -d ' ') bytes)"
+}
+
+# A fresh copy of the sample set in a folder with spaces.
+sample_copy() {
+  local dest="$1"
+  rm -rf "$dest"
+  mkdir -p "$(dirname "$dest")"
+  cp -R examples/sample-set "$dest"
+}
+
+cli() {
+  local exe="$1" work="$out/cli work" log="$out/cli.log"
+  [ -x "$exe" ] || fail "no $exe"
+  rm -rf "$work"
+  mkdir -p "$work"
+  : >"$log"
+  run() {
+    echo "\$ $(basename "$exe") $*" | tee -a "$log"
+    local code=0
+    "$exe" "$@" >>"$log" 2>&1 || code=$?
+    if [ "$code" != 0 ]; then
+      tail -20 "$log"
+      fail "$(basename "$exe") $1 exited with $code"
+    fi
+  }
+
+  step "--version"
+  local said
+  said=$("$exe" --version)
+  echo "   $said"
+  # "Card Set Creator (with AI integration) <version> (<tag>, commit …)": src/build_info.rs.
+  case "$said" in
+    "Card Set Creator (with AI integration) $version ("*) ;;
+    *) fail "--version said '$said', not 'Card Set Creator (with AI integration) $version (…)'" ;;
+  esac
+
+  step "init a set in a folder with spaces"
+  run init "$work/My Sets/Smoke Set" --name "Smoke Set" --code SMK
+  nonempty "$work/My Sets/Smoke Set/set.toml"
+  grep -q 'SMK' "$work/My Sets/Smoke Set/set.toml" || fail "set.toml has no code SMK"
+
+  local set="$work/card sets/Sample Set"
+  sample_copy "$set"
+  step "render the sample set's cards"
+  run render "$set"
+  local images png
+  images=$(find "$set/export/images" -name '*.png' | wc -l | tr -d ' ')
+  [ "$images" -gt 0 ] || fail "render wrote no images"
+  echo "   ok: $images card images"
+  png=$(find "$set/export/images" -name '*.png' | head -1)
+  nonempty "$png"
+  [ "$(head -c 8 "$png" | od -An -tx1 | tr -d ' \n')" = 89504e470d0a1a0a ] || fail "$png isn't a PNG"
+
+  step "print a booster file to PDF"
+  run print "$set" "boosters/draft-night.toml" --quality draft --out "$work/out dir/draft night.pdf"
+  local pdf
+  pdf=$(find "$work/out dir" -name '*.pdf' | head -1)
+  nonempty "$pdf"
+  [ "$(head -c 4 "$pdf")" = "%PDF" ] || fail "$pdf isn't a PDF"
+  step "cli: all passed"
+}
+
+# A display for the app: the one there is, else a new Xvfb.
+xvfb_pid=
+display() {
+  if [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; then return; fi
+  command -v Xvfb >/dev/null || fail "no display and no Xvfb"
+  Xvfb :99 -screen 0 1440x900x24 -nolisten tcp >"$out/xvfb.log" 2>&1 &
+  xvfb_pid=$!
+  export DISPLAY=:99
+  for _ in $(seq 50); do
+    [ -e /tmp/.X11-unix/X99 ] && return
+    sleep 0.1
+  done
+  cat "$out/xvfb.log"
+  fail "Xvfb didn't start"
+}
+end_display() {
+  if [ -n "$xvfb_pid" ]; then kill "$xvfb_pid" 2>/dev/null || true; xvfb_pid=; fi
+}
+
+live() {
+  local exe="$1" set="$out/live work/Sample Set" log="$out/live.log"
+  [ -x "$exe" ] || fail "no $exe"
+  sample_copy "$set"
+  display
+  step "start $(basename "$exe") on the sample set; wait 15 s"
+  "$exe" "$set" >"$log" 2>&1 &
+  local pid=$! code
+  sleep 15
+  if ! kill -0 "$pid" 2>/dev/null; then
+    wait "$pid" && code=0 || code=$?
+    cat "$log"
+    fail "$(basename "$exe") quit within 15 s (exit code $code)"
+  fi
+  echo "   ok: running (pid $pid)"
+  if command -v xwininfo >/dev/null && [ -n "${DISPLAY:-}" ]; then
+    local windows
+    windows=$(xwininfo -root -tree | grep -i 'card set creator\|mtg-ai-set-creator' || true)
+    echo "$windows" | sed 's/^/   window: /'
+    [ -n "$windows" ] || { xwininfo -root -tree | head -40; fail "no window of the app"; }
+  else
+    echo "   (no xwininfo: not looking for the window)"
+  fi
+  if command -v xwd >/dev/null && command -v convert >/dev/null; then
+    xwd -root -silent | convert xwd:- "$out/linux-live.png" && echo "   ok: $out/linux-live.png"
+  fi
+  kill "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
+  end_display
+  echo "   log:"
+  sed 's/^/   | /' "$log" | tail -40
+  step "live: passed"
+}
+
+gui() {
+  local exe="$1" set="$out/gui work/Sample Set" log="$out/gui.log"
+  [ -x "$exe" ] || fail "no $exe"
+  sample_copy "$set"
+  rm -f "$out"/linux-gui-*.png
+  local shots=(
+    "wait:4000"
+    "info"
+    "shot:$out/linux-gui-1-start.png"
+    "size:1024x768"
+    "wait:1000"
+    "shot:$out/linux-gui-1-start-1024.png"
+    "size:1440x900"
+    "wait:1000"
+    "open:card/bitterblossom.toml"
+    "wait:4000"
+    "shot:$out/linux-gui-2-card.png"
+    "key:secondary-shift-k"
+    "wait:2000"
+    "shot:$out/linux-gui-2-card-sidebar.png"
+    "key:secondary-shift-k"
+    "key:secondary-shift-o"
+    "wait:4000"
+    "shot:$out/linux-gui-3-overview.png"
+    "quit"
+  )
+  local steps code=0
+  steps=$(IFS=,; echo "${shots[*]}")
+  display
+  step "scripted run of $(basename "$exe")"
+  MTG_SCREENSHOT_STEPS="$steps" timeout 180 "$exe" "$set" >"$log" 2>&1 || code=$?
+  end_display
+  sed 's/^/   | /' "$log" | tail -60
+  [ "$code" = 0 ] || fail "the scripted run exited with $code (124: timed out)"
+  for shot in 1-start 1-start-1024 2-card 2-card-sidebar 3-overview; do
+    nonempty "$out/linux-gui-$shot.png"
+  done
+  step "gui: passed"
+}
+
+# The AppImage, unpacked (containers have no FUSE), as the app and its CLI.
+appimage() {
+  local image="$1" dir="$out/appimage"
+  [ -f "$image" ] || fail "no AppImage in the packages"
+  rm -rf "$dir"
+  mkdir -p "$dir"
+  chmod +x "$image"
+  step "$(basename "$image"): --appimage-extract"
+  (cd "$dir" && "$image" --appimage-extract >/dev/null)
+  [ -x "$dir/squashfs-root/AppRun" ] || fail "the AppImage has no AppRun"
+  (cd "$dir/squashfs-root" && find . -maxdepth 3 -not -path './usr/share/icons/*' | sort | sed 's/^/   /')
+  step "--appimage-extract-and-run --version"
+  "$image" --appimage-extract-and-run --version
+  cli "$dir/squashfs-root/AppRun"
+}
+
+tarball() {
+  local tgz="$1" dir="$out/tarball"
+  [ -f "$tgz" ] || fail "no tarball in the packages"
+  rm -rf "$dir"
+  mkdir -p "$dir"
+  tar -C "$dir" -xzf "$tgz"
+  step "the tarball's install.sh"
+  local unpacked
+  unpacked=$(find "$dir" -maxdepth 1 -mindepth 1 -type d | head -1)
+  HOME="$out/home/tarball" sh "$unpacked/install.sh"
+  "$out/home/tarball/.local/bin/mtg-ai-set-creator" --version
+  nonempty "$out/home/tarball/.local/share/applications/mtg-ai-set-creator.desktop"
+  nonempty "$out/home/tarball/.local/share/icons/hicolor/256x256/apps/mtg-ai-set-creator.png"
+}
+
+distro() {
+  local dir="$1" arch id version_id
+  arch=$(uname -m)
+  # shellcheck disable=SC1091 # the container's
+  . /etc/os-release
+  id=$ID version_id=${VERSION_ID:-rolling}
+  step "$PRETTY_NAME ($arch), glibc $(ldd --version | head -1 | grep -o '[0-9.]*$')"
+  find_one() { find "$dir" -maxdepth 1 -name "$1" | head -1; }
+  local deb rpm image tgz
+  deb=$(find_one "mtg-ai-set-creator-*-linux-$arch.deb")
+  rpm=$(find_one "mtg-ai-set-creator-*-linux-$arch.rpm")
+  image=$(find_one "mtg-ai-set-creator-*-linux-$arch.AppImage")
+  tgz=$(find_one "mtg-ai-set-creator-*-linux-$arch.tar.gz")
+  local exe=/usr/bin/mtg-ai-set-creator
+  case "$id" in
+    debian | ubuntu)
+      [ -n "$deb" ] || fail "no .deb for $arch in $dir"
+      export DEBIAN_FRONTEND=noninteractive
+      apt-get update -q
+      # The .deb pulls in its dependencies and recommends (Mesa's Vulkan
+      # drivers among them, lavapipe for a machine without a GPU).
+      apt-get install -y -q "$deb" xvfb x11-utils
+      dpkg -s mtg-ai-set-creator | sed -n 's/^\(Version\|Depends\|Recommends\): /   \1: /p'
+      ;;
+    fedora)
+      [ -n "$rpm" ] || fail "no .rpm for $arch in $dir"
+      dnf install -y -q "$rpm" mesa-vulkan-drivers xorg-x11-server-Xvfb xwininfo
+      rpm -q --requires mtg-ai-set-creator | sed 's/^/   requires: /'
+      ;;
+    opensuse*)
+      [ -n "$rpm" ] || fail "no .rpm for $arch in $dir"
+      zypper --non-interactive install --allow-unsigned-rpm "$rpm" Mesa-vulkan-device-select libvulkan_lvp \
+        xorg-x11-server-Xvfb xwininfo
+      ;;
+    arch)
+      [ -n "$image" ] || fail "no AppImage for $arch in $dir"
+      # What the .deb and .rpm declare, by Arch's names.
+      pacman -Syu --noconfirm --needed fontconfig freetype2 libxcb libxkbcommon libxkbcommon-x11 libx11 \
+        wayland vulkan-icd-loader vulkan-swrast xorg-server-xvfb xorg-xwininfo
+      appimage "$image"
+      exe="$out/appimage/squashfs-root/AppRun"
+      [ -n "$tgz" ] && tarball "$tgz"
+      ;;
+    *) fail "no smoke test for $id" ;;
+  esac
+  if [ "$id" != arch ]; then
+    nonempty /usr/share/applications/mtg-ai-set-creator.desktop
+    nonempty /usr/share/icons/hicolor/256x256/apps/mtg-ai-set-creator.png
+    nonempty /usr/share/doc/mtg-ai-set-creator/THIRD_PARTY_LICENSES.md
+    cli "$exe"
+    if [ "$id-$version_id" = ubuntu-24.04 ]; then
+      [ -n "$image" ] && appimage "$image"
+      [ -n "$tgz" ] && tarball "$tgz"
+    fi
+  fi
+  # About and --version say how this copy updates.
+  "$exe" --version
+  live "$exe"
+  step "$PRETTY_NAME ($arch): passed"
+}
+
+case "${1:-}" in
+  cli) cli "$2" ;;
+  live) live "$2" ;;
+  gui) gui "$2" ;;
+  distro) distro "$(cd "$2" && pwd)" ;;
+  *)
+    sed -n '2,22p' "$0"
+    exit 2
+    ;;
+esac

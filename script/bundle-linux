@@ -1,55 +1,104 @@
 #!/usr/bin/env bash
-# Production Linux build (x86_64): builds with the dist profile (LTO,
-# stripped) and packs the binary, a .desktop file and the icon into
-# target/packages/mtg-ai-set-creator-<version>-linux-x86_64.tar.gz.
+# Production Linux build (x86_64 or aarch64, the machine's): builds with the
+# dist profile (LTO, stripped) and packs the binary, a .desktop file and the
+# icons into target/packages/mtg-ai-set-creator-<version>-linux-<arch>.tar.gz.
 #
 #   script/install-linux-deps        # once: a C toolchain and GPUI's headers
-#   script/bundle-linux
+#   script/bundle-linux              # the .tar.gz
+#   script/bundle-linux --packages   # and the .deb and .rpm (script/package-linux, needs nfpm)
 #
-# Run it on Linux. CI builds in an Ubuntu 22.04 container, so the binary
-# runs on glibc 2.35 and newer. The tarball unpacks to one folder with an
-# install.sh that copies the app to ~/.local (no root).
+# Run it on Linux. CI builds on Ubuntu 22.04, so the binary runs on glibc
+# 2.35 and newer (MTG_MAX_GLIBC=2.35 makes this fail if the binary needs a
+# newer one). The tarball unpacks to one folder with an install.sh
+# that copies the app to ~/.local (no root). The staged folder
+# (target/packager/<stem>) is what script/package-linux and
+# script/pack-velopack (the AppImage) pack too.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.cargo/bin:$PATH"
 
+packages=
+for arg in "$@"; do
+  case "$arg" in
+    --packages) packages=1 ;;
+    *) echo "usage: script/bundle-linux [--packages]" >&2; exit 2 ;;
+  esac
+done
+
 bin="mtg-ai-set-creator"
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+arch=$(uname -m)
+case "$arch" in
+  x86_64 | aarch64) ;;
+  arm64) arch=aarch64 ;;
+  *) echo "error: unsupported architecture $arch" >&2; exit 1 ;;
+esac
 
 cargo build --profile dist --locked -p app
 
-stem="$bin-$version-linux-x86_64"
+# The newest glibc symbol version the binary needs: the oldest glibc it
+# runs on.
+glibc=$(objdump -T "target/dist/$bin" | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -V | tail -1)
+echo "needs glibc $glibc"
+if [ -n "${MTG_MAX_GLIBC:-}" ] && [ "$(printf '%s\n' "$glibc" "$MTG_MAX_GLIBC" | sort -V | tail -1)" != "$MTG_MAX_GLIBC" ]; then
+  echo "::error::the binary needs glibc $glibc, newer than $MTG_MAX_GLIBC" >&2
+  exit 1
+fi
+
+stem="$bin-$version-linux-$arch"
 stage="target/packager/$stem"
 rm -rf "$stage"
-mkdir -p "$stage" target/packages
+mkdir -p "$stage/icons" target/packages
 cp "target/dist/$bin" "$stage/$bin"
 cp resources/icon/icon-512.png "$stage/$bin.png"
+for icon in resources/icon/hicolor/*.png; do
+  cp "$icon" "$stage/icons/$(basename "$icon" .png).png"
+done
+cp resources/icon/icon-512.png "$stage/icons/512.png"
 # The licence and the open-source credits beside the app.
 cp LICENSE NOTICE THIRD_PARTY_LICENSES.md "$stage/"
 cat > "$stage/$bin.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=Card Set Creator (with AI integration)
+GenericName=Card Set Editor
 Comment=Design Magic: The Gathering sets with AI
 Exec=$bin
 Icon=$bin
 Terminal=false
 Categories=Graphics;Game;
+Keywords=Magic;MTG;cards;set;
 StartupWMClass=$bin
 EOF
 cat > "$stage/install.sh" <<'EOF'
 #!/bin/sh
 # Installs Card Set Creator (with AI integration) for this user: the binary
-# in ~/.local/bin, the menu entry and icon in ~/.local/share.
+# in ~/.local/bin, the menu entry and icons in ~/.local/share.
+# ./install.sh --uninstall removes them again (not the settings or sets).
 set -e
 cd "$(dirname "$0")"
-mkdir -p ~/.local/bin ~/.local/share/applications ~/.local/share/icons/hicolor/512x512/apps
-install -m 755 mtg-ai-set-creator ~/.local/bin/
-install -m 644 mtg-ai-set-creator.desktop ~/.local/share/applications/
-install -m 644 mtg-ai-set-creator.png ~/.local/share/icons/hicolor/512x512/apps/
-echo "Installed: run mtg-ai-set-creator, or find Card Set Creator (with AI integration) in your app menu."
+bin=mtg-ai-set-creator
+share=${XDG_DATA_HOME:-$HOME/.local/share}
+if [ "${1:-}" = --uninstall ]; then
+  rm -f ~/.local/bin/$bin "$share/applications/$bin.desktop" "$share"/icons/hicolor/*/apps/$bin.png
+  echo "Uninstalled. Settings stay in ~/.config/mtg-ai-set-creator, sets where you saved them."
+  exit 0
+fi
+mkdir -p ~/.local/bin "$share/applications"
+install -m 755 $bin ~/.local/bin/
+install -m 644 $bin.desktop "$share/applications/"
+for icon in icons/*.png; do
+  size=$(basename "$icon" .png)
+  mkdir -p "$share/icons/hicolor/${size}x${size}/apps"
+  install -m 644 "$icon" "$share/icons/hicolor/${size}x${size}/apps/$bin.png"
+done
+command -v update-desktop-database >/dev/null && update-desktop-database "$share/applications" 2>/dev/null || true
+echo "Installed: run $bin, or find Card Set Creator (with AI integration) in your app menu."
+case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) echo "(~/.local/bin isn't on your PATH: add it to run $bin from a terminal.)" ;; esac
 EOF
 chmod +x "$stage/$bin" "$stage/install.sh"
 tar -C target/packager -czf "target/packages/$stem.tar.gz" "$stem"
 echo "target/packages/$stem.tar.gz"
+
+if [ -n "$packages" ]; then script/package-linux "$stage"; fi

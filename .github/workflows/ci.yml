@@ -1,11 +1,13 @@
 name: Platform check
 
-# Builds and tests the workspace on Linux and Windows, and smoke-tests
-# Windows: the app with in-app screenshots, and the release zip
-# (script/smoke-windows; uploaded as the windows-smoke artifact). Only by
-# hand (gh workflow run ci.yml [-f os=windows]), after platform-specific
-# changes: macOS is tested locally (its minutes cost ten times Linux's),
-# and release.yml's Windows job runs the tests itself on version tags.
+# Builds and tests the workspace on Linux, Windows and macOS, and
+# smoke-tests Windows (the app with in-app screenshots, and the release
+# zip: script/smoke-windows; the windows-smoke artifact) and Linux (the app
+# with in-app screenshots under Xvfb: script/smoke-linux; the linux-smoke
+# artifact). os=linux-packages (and all) also builds the Linux downloads
+# for x86_64 and aarch64 and smoke-tests them on several distros
+# (linux.yml). Only by hand (gh workflow run ci.yml [-f os=windows]), after
+# platform-specific changes; release.yml runs the same on version tags.
 # rustfmt runs in fmt.yml. See docs/development.md, "CI".
 on:
   workflow_dispatch:
@@ -13,7 +15,7 @@ on:
       os:
         description: Which platforms to build and test
         type: choice
-        options: [all, linux, windows]
+        options: [all, linux, windows, macos, linux-packages]
         default: all
       bundle:
         description: Bundle the Windows zip and smoke-test it
@@ -37,6 +39,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.pick.outputs.matrix }}
+      packages: ${{ steps.pick.outputs.packages }}
     steps:
       - id: pick
         env:
@@ -44,17 +47,23 @@ jobs:
         run: |
           linux='{"name":"Linux","os":"ubuntu-latest"}'
           windows='{"name":"Windows","os":"windows-latest"}'
+          macos='{"name":"macOS","os":"macos-latest"}'
+          packages=false
           case "$OS" in
-            all) include="$linux,$windows" ;;
+            all) include="$linux,$windows,$macos"; packages=true ;;
             linux) include="$linux" ;;
             windows) include="$windows" ;;
-            *) echo "::error::Unknown os '$OS' (all, linux or windows)"; exit 1 ;;
+            macos) include="$macos" ;;
+            linux-packages) include=; packages=true ;;
+            *) echo "::error::Unknown os '$OS' (all, linux, windows, macos or linux-packages)"; exit 1 ;;
           esac
           echo "matrix={\"include\":[$include]}" >> "$GITHUB_OUTPUT"
+          echo "packages=$packages" >> "$GITHUB_OUTPUT"
 
   build:
     name: ${{ matrix.name }}
     needs: plan
+    if: needs.plan.outputs.matrix != '{"include":[]}'
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
@@ -70,7 +79,10 @@ jobs:
           ref: ${{ github.ref }}
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
-        run: script/install-linux-deps
+        run: |
+          script/install-linux-deps
+          # The smoke test's display and software Vulkan (lavapipe).
+          sudo apt-get install -y -q --no-install-recommends xvfb mesa-vulkan-drivers x11-utils
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
@@ -94,6 +106,22 @@ jobs:
         run: |
           cargo build -p app --features screenshot --locked
           script/smoke-windows gui target/debug/mtg-ai-set-creator.exe
+      # The Linux smoke test: the same, under Xvfb with Mesa's software
+      # Vulkan (docs/install-linux.md, "How Linux is tested").
+      - name: "Linux smoke test: in-app screenshots"
+        if: runner.os == 'Linux' && !cancelled()
+        run: |
+          cargo build -p app --features screenshot --locked
+          script/smoke-linux gui target/debug/mtg-ai-set-creator
+      - uses: actions/upload-artifact@v7
+        if: runner.os == 'Linux' && !cancelled()
+        with:
+          name: linux-smoke
+          path: |
+            target/smoke/*.png
+            target/smoke/*.log
+          if-no-files-found: warn
+          retention-days: 14
       # The zip release.yml would publish (it smoke-tests its own the same
       # way): the subcommands, and the app started as a person would.
       - name: "Windows smoke test: the release zip"
@@ -111,3 +139,9 @@ jobs:
             target/packages/*.zip
           if-no-files-found: warn
           retention-days: 14
+
+  linux-packages:
+    name: Linux packages
+    needs: plan
+    if: needs.plan.outputs.packages == 'true'
+    uses: ./.github/workflows/linux.yml

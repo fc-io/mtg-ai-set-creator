@@ -1,0 +1,146 @@
+#!/usr/bin/env bash
+# The .deb and .rpm of a Linux build, with nfpm (https://nfpm.goreleaser.com),
+# from the folder script/bundle-linux staged (script/bundle-linux --packages
+# runs it): target/packages/mtg-ai-set-creator-<version>-linux-<arch>.deb
+# and .rpm. They install the app as /usr/bin/mtg-ai-set-creator (the app and
+# its command line, docs/cli.md), its menu entry, the icons in the hicolor
+# theme, and LICENSE, NOTICE and THIRD_PARTY_LICENSES.md in
+# /usr/share/doc/mtg-ai-set-creator. They don't update themselves: the app
+# says updates come through the package manager (crates/app/src/updates).
+#
+#   script/package-linux target/packager/mtg-ai-set-creator-<version>-linux-<arch>
+#
+# The package's version is the tag's when TAG is set (v0.2.0-rc.1 is
+# 0.2.0~rc.1, older than 0.2.0 to apt and dnf), else Cargo's.
+#
+# The libraries it needs are the binary's (readelf -d, NEEDED) and the ones
+# GPUI loads at run time (Vulkan, xkbcommon-x11, Wayland, X11; dlopen):
+# docs/install-linux.md lists them per distro. The .rpm names them by
+# soname, so the same package suits Fedora and openSUSE.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+stage=${1:?usage: script/package-linux <staged folder from script/bundle-linux>}
+stage=${stage%/}
+bin=mtg-ai-set-creator
+stem=$(basename "$stage")
+[ -x "$stage/$bin" ] || { echo "error: no $stage/$bin; run script/bundle-linux first" >&2; exit 1; }
+command -v nfpm >/dev/null || { echo "error: nfpm isn't installed (https://nfpm.goreleaser.com/install/)" >&2; exit 1; }
+
+if [ -n "${TAG:-}" ]; then
+  version=${TAG#v}
+else
+  version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+fi
+case "$stem" in
+  *-x86_64) arch=amd64 ;;
+  *-aarch64) arch=arm64 ;;
+  *) echo "error: can't tell the architecture of $stem" >&2; exit 1 ;;
+esac
+
+# What the binary links (readelf -d) and what GPUI opens at run time.
+# Debian and Ubuntu package names (the same on 22.04, 24.04 and Debian 12):
+deb_depends=(
+  "libc6 (>= 2.35)"
+  libgcc-s1
+  libfontconfig1
+  libfreetype6
+  libxcb1
+  libxkbcommon0
+  libxkbcommon-x11-0
+  libx11-6
+  libx11-xcb1
+  libwayland-client0
+  libvulkan1
+)
+# Sonames, so Fedora's and openSUSE's package names don't matter.
+rpm_depends=(
+  "libc.so.6(GLIBC_2.35)(64bit)"
+  "libfontconfig.so.1()(64bit)"
+  "libfreetype.so.6()(64bit)"
+  "libxcb.so.1()(64bit)"
+  "libxkbcommon.so.0()(64bit)"
+  "libxkbcommon-x11.so.0()(64bit)"
+  "libX11.so.6()(64bit)"
+  "libX11-xcb.so.1()(64bit)"
+  "libwayland-client.so.0()(64bit)"
+  "libvulkan.so.1()(64bit)"
+)
+
+yaml_list() {
+  local item
+  for item in "$@"; do printf '      - "%s"\n' "$item"; done
+}
+
+config=$(mktemp)
+trap 'rm -f "$config"' EXIT
+{
+  cat <<EOF
+name: $bin
+arch: $arch
+platform: linux
+version: "$version"
+version_schema: semver
+release: 1
+section: graphics
+priority: optional
+maintainer: "fc-io <https://github.com/fc-io/mtg-ai-set-creator>"
+vendor: fc-io
+homepage: https://github.com/fc-io/mtg-ai-set-creator
+license: Apache-2.0
+description: |-
+  Card Set Creator (with AI integration)
+  Design Magic: The Gathering sets with AI: one TOML file per card, cards
+  drawn as they print, an agent chat (the Codex or Claude CLI), generated
+  art, print sheets, and sets shared on GitHub.
+contents:
+  - src: $stage/$bin
+    dst: /usr/bin/$bin
+    file_info: {mode: 0755}
+  - src: $stage/$bin.desktop
+    dst: /usr/share/applications/$bin.desktop
+    file_info: {mode: 0644}
+EOF
+  for icon in "$stage"/icons/*.png; do
+    size=$(basename "$icon" .png)
+    cat <<EOF
+  - src: $icon
+    dst: /usr/share/icons/hicolor/${size}x${size}/apps/$bin.png
+    file_info: {mode: 0644}
+EOF
+  done
+  for doc in LICENSE NOTICE THIRD_PARTY_LICENSES.md; do
+    cat <<EOF
+  - src: $stage/$doc
+    dst: /usr/share/doc/$bin/$doc
+    file_info: {mode: 0644}
+EOF
+  done
+  cat <<EOF
+overrides:
+  deb:
+    depends:
+$(yaml_list "${deb_depends[@]}")
+    recommends:
+      - "mesa-vulkan-drivers | vulkan-icd"
+      - git
+      - curl
+  rpm:
+    depends:
+$(yaml_list "${rpm_depends[@]}")
+    recommends:
+      - mesa-vulkan-drivers
+      - git
+      - curl
+EOF
+} > "$config"
+
+# The rpm's soname dependencies are for 64-bit libraries on both arches.
+mkdir -p target/packages
+for format in deb rpm; do
+  out="target/packages/$stem.$format"
+  rm -f "$out"
+  nfpm package --config "$config" --packager "$format" --target "$out"
+  echo "$out"
+done

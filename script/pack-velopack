@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # Packs the built app with Velopack's vpk (docs/production-builds.md,
-# "Automatic updates"), after script/bundle-mac or script/bundle-windows:
-# the update feed (releases.<channel>.json, assets.<channel>.json), the full
-# package (.nupkg) and the installer (Windows: …-Setup.exe, a per-user
-# install in %LocalAppData% with a Start menu entry and an uninstaller;
-# macOS: …-Setup.pkg) and a portable copy (…-Portable.zip, not released),
-# into target/velopack/.
+# "Automatic updates"), after script/bundle-mac, script/bundle-windows or
+# script/bundle-linux: the update feed (releases.<channel>.json,
+# assets.<channel>.json), the full package (.nupkg) and the installer
+# (Windows: …-Setup.exe, a per-user install in %LocalAppData% with a Start
+# menu entry and an uninstaller; macOS: …-Setup.pkg) and a portable copy
+# (…-Portable.zip, not released; on Linux the AppImage, which is the app
+# itself and updates itself), into target/velopack/.
 #
-# The channel is the OS and the tag's kind: osx-stable, win-beta (a tag
-# with a "-" is a pre-release, so beta), as crates/app/src/updates expects.
+# The channel is the OS (and on Linux the architecture) and the tag's kind:
+# osx-stable, win-beta, linux-beta, linux-arm64-beta (a tag with a "-" is a
+# pre-release, so beta), as crates/app/src/updates expects.
 # No delta packages: each release's feed holds only its own full package.
 #
 # Signing, when the secrets are set (else unsigned):
@@ -23,13 +25,15 @@
 # For tests: MTG_PACK_ID (default MtgAiSetCreator), MTG_PACK_VERSION (default
 # the tag's, else Cargo's), MTG_PACK_CHANNEL, MTG_PACK_OUT.
 #
-# Usage: script/pack-velopack <app>   (the .app on macOS, the folder on Windows)
+# Usage: script/pack-velopack <app>   (the .app on macOS, the folder on Windows,
+#                                      script/bundle-linux's staged folder on Linux)
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.dotnet/tools:$PATH"
 
 dir=${1:?usage: script/pack-velopack <the .app or the app folder>}
+dir=${dir%/}
 # The app's name (docs/production-builds.md, "The app's name"): in full on
 # Windows (the installer, the Start menu entry), short on macOS, where it
 # may name the .app as script/bundle-mac does. The Windows exe keeps the
@@ -46,7 +50,7 @@ if [ -z "$version" ]; then
 fi
 case "$tag" in *-*) kind=beta ;; *) kind=stable ;; esac
 
-args=(pack --packId "$id" --packVersion "$version" --packDir "$dir"
+args=(pack --packId "$id" --packVersion "$version"
   --packAuthors fc-io --outputDir "$out" --delta None --yes)
 case "$(uname -s)" in
   Darwin)
@@ -80,12 +84,44 @@ case "$(uname -s)" in
       args+=(--signParams "/fd sha256 /td sha256 /tr http://timestamp.digicert.com /f \"$(cygpath -w "$WINDOWS_CERTIFICATE_PATH")\" /p \"${WINDOWS_CERTIFICATE_PASSWORD:-}\"")
     fi
     ;;
+  Linux)
+    # The AppDir is ours (vpk takes a folder named *.AppDir as it is): the
+    # same .desktop entry, icons and window class as the .deb's, and the
+    # app in usr/bin, where vpk adds its updater and version file.
+    case "$(uname -m)" in
+      x86_64) channel=${MTG_PACK_CHANNEL:-linux-$kind} ;;
+      aarch64 | arm64) channel=${MTG_PACK_CHANNEL:-linux-arm64-$kind} ;;
+      *) echo "error: unsupported architecture $(uname -m)" >&2; exit 1 ;;
+    esac
+    bin=mtg-ai-set-creator
+    appdir="$dir.AppDir"
+    rm -rf "$appdir"
+    mkdir -p "$appdir/usr/bin" "$appdir/usr/share/applications"
+    cp "$dir/$bin" LICENSE NOTICE THIRD_PARTY_LICENSES.md "$appdir/usr/bin/"
+    cp "$dir/$bin.desktop" "$appdir/"
+    cp "$appdir/$bin.desktop" "$appdir/usr/share/applications/"
+    cp "$dir/$bin.png" "$appdir/$bin.png"
+    cp "$dir/$bin.png" "$appdir/.DirIcon"
+    for icon in "$dir"/icons/*.png; do
+      size=$(basename "$icon" .png)
+      mkdir -p "$appdir/usr/share/icons/hicolor/${size}x${size}/apps"
+      cp "$icon" "$appdir/usr/share/icons/hicolor/${size}x${size}/apps/$bin.png"
+    done
+    cat > "$appdir/AppRun" <<EOF
+#!/bin/sh
+here=\$(dirname "\$(readlink -f "\$0")")
+exec "\$here/usr/bin/$bin" "\$@"
+EOF
+    chmod +x "$appdir/AppRun"
+    args+=(--packTitle "$short_name" --mainExe "$bin")
+    dir=$appdir
+    ;;
   *)
-    echo "error: script/pack-velopack packs macOS and Windows only" >&2
+    echo "error: script/pack-velopack packs macOS, Windows and Linux only" >&2
     exit 1
     ;;
 esac
-args+=(--channel "$channel")
+args+=(--packDir "$dir" --channel "$channel")
 
 # target/velopack starts empty; a test feed (MTG_PACK_OUT) collects
 # versions, as a feed folder does.

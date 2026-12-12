@@ -1,0 +1,180 @@
+name: Linux packages
+
+# The Linux downloads, for x86_64 and aarch64, and their smoke tests on
+# several distros (docs/install-linux.md): called by release.yml (on version
+# tags and its dry runs) and by the Platform check (ci.yml, os=linux-packages
+# or all). Never on its own.
+#
+# - build: script/bundle-linux on Ubuntu 22.04 (glibc 2.35, the oldest it
+#   runs on; the job fails if the binary needs newer), the .deb and .rpm
+#   (script/package-linux, nfpm) and the AppImage (script/pack-velopack,
+#   Velopack, which updates itself on the linux[-arm64]-<stable|beta>
+#   channels). Artifacts: linux-<arch> (the files people download) and
+#   velopack-linux-<arch> (the update feed and package).
+# - distros: installs them in each distro's container and runs
+#   script/smoke-linux distro: the CLI (--version, init, render to PNG,
+#   print to PDF) and the app started under Xvfb with Mesa's software
+#   Vulkan (lavapipe), checked running with a window after 15 s.
+# - inspect: dpkg -I, rpm -qip and the AppImage's contents, in the log.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: The v* tag being released (empty for a dry run or a check)
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  TAG: ${{ inputs.tag }}
+  MTG_UPDATES_ENABLED: ${{ vars.MTG_UPDATES_ENABLED }}
+  # Velopack's packer, the same version as the velopack crate.
+  VPK_VERSION: 1.2.161
+  NFPM_VERSION: 2.49.2
+
+jobs:
+  build:
+    name: Build (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            os: ubuntu-22.04
+            nfpm: x86_64
+          - arch: aarch64
+            os: ubuntu-22.04-arm
+            nfpm: arm64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - name: Install the build dependencies
+        run: |
+          script/install-linux-deps
+          sudo apt-get install -y -q --no-install-recommends squashfs-tools
+          curl -fsSL "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}/nfpm_${NFPM_VERSION}_Linux_${{ matrix.nfpm }}.tar.gz" |
+            sudo tar -xz -C /usr/local/bin nfpm
+          nfpm --version
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: dist
+      - name: Check the tag matches the version
+        if: inputs.tag != ''
+        run: script/check-version "$TAG"
+      # Ubuntu 22.04's glibc: a binary needing newer fails here.
+      - run: MTG_MAX_GLIBC=2.35 script/bundle-linux --packages
+      - name: What the binary links
+        run: |
+          bin=target/dist/mtg-ai-set-creator
+          readelf -d "$bin" | grep NEEDED
+          echo "loaded at run time:"
+          strings "$bin" | grep -oE '^lib[A-Za-z0-9_+-]+\.so(\.[0-9]+)*$' | sort -u
+          ldd "$bin"
+      # vpk runs on .NET 10.
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Install vpk
+        run: dotnet tool install -g vpk --version "$VPK_VERSION"
+      - name: Pack the AppImage with Velopack
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          stem="mtg-ai-set-creator-$version-linux-${{ matrix.arch }}"
+          script/pack-velopack "target/packager/$stem"
+          # The AppImage under the name the other downloads have.
+          cp target/velopack/*.AppImage "target/packages/$stem.AppImage"
+          chmod +x "target/packages/$stem.AppImage"
+          ls -l target/packages target/velopack
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-${{ matrix.arch }}
+          path: |
+            target/packages/*.tar.gz
+            target/packages/*.deb
+            target/packages/*.rpm
+            target/packages/*.AppImage
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: velopack-linux-${{ matrix.arch }}
+          path: |
+            target/velopack/*
+            !target/velopack/*.AppImage
+          if-no-files-found: error
+
+  distros:
+    name: ${{ matrix.name }} (${{ matrix.arch }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Debian 12, image: 'debian:12', arch: x86_64, os: ubuntu-24.04 }
+          - { name: Ubuntu 22.04, image: 'ubuntu:22.04', arch: x86_64, os: ubuntu-24.04 }
+          - { name: Ubuntu 24.04, image: 'ubuntu:24.04', arch: x86_64, os: ubuntu-24.04 }
+          - { name: Fedora, image: 'fedora:latest', arch: x86_64, os: ubuntu-24.04 }
+          - { name: openSUSE Tumbleweed, image: 'opensuse/tumbleweed', arch: x86_64, os: ubuntu-24.04 }
+          - { name: Arch, image: 'archlinux:latest', arch: x86_64, os: ubuntu-24.04 }
+          - { name: Debian 12, image: 'debian:12', arch: aarch64, os: ubuntu-24.04-arm }
+          - { name: Ubuntu 24.04, image: 'ubuntu:24.04', arch: aarch64, os: ubuntu-24.04-arm }
+          - { name: Fedora, image: 'fedora:latest', arch: aarch64, os: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux-${{ matrix.arch }}
+          path: target/packages
+      - name: Smoke test in ${{ matrix.image }}
+        run: |
+          docker run --rm -v "$PWD:/w" -w /w "${{ matrix.image }}" bash script/smoke-linux distro target/packages
+      - name: Name the logs' artifact
+        if: ${{ !cancelled() }}
+        run: echo "SMOKE_NAME=$(echo '${{ matrix.name }}' | tr 'A-Z ' 'a-z-')" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          # Not ending in "64": release.yml takes the *64 artifacts as files to publish.
+          name: ${{ matrix.arch }}-${{ env.SMOKE_NAME }}-smoke
+          path: |
+            target/smoke/*.png
+            target/smoke/*.log
+          if-no-files-found: warn
+          retention-days: 14
+
+  inspect:
+    name: Inspect the packages
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: linux-*
+          path: packages
+          merge-multiple: true
+      - run: sudo apt-get install -y -q --no-install-recommends rpm squashfs-tools
+      - name: The packages
+        run: |
+          cd packages
+          ls -l
+          for deb in *.deb; do echo "== $deb"; dpkg-deb -I "$deb"; dpkg-deb -c "$deb"; done
+          for rpm in *.rpm; do echo "== $rpm"; rpm -qip "$rpm"; rpm -qp --requires "$rpm"; rpm -qlp "$rpm"; done
+          for image in *.AppImage; do
+            echo "== $image ($(du -h "$image" | cut -f1)): the runtime, then the squashfs at the ELF's end"
+            file "$image"
+            offset=$(python3 -I -c 'import struct, sys
+          d = open(sys.argv[1], "rb").read(64)
+          shoff, = struct.unpack_from("<Q", d, 0x28); shentsize, shnum = struct.unpack_from("<HH", d, 0x3A)
+          print(shoff + shentsize * shnum)' "$image")
+            unsquashfs -q -o "$offset" -d "x-$image" "$image" >/dev/null
+            (cd "x-$image" && find . -not -path './usr/share/icons/*' | sort && du -sh usr/bin/*)
+            cat "x-$image/"*.desktop
+          done
