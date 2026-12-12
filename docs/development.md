@@ -97,7 +97,64 @@ set cleanly first: every tab's edits are written, its tabs saved to
 agent reply and art jobs cancelled (the status bar then says what was
 stopped). The agent panel keeps each set's chat in memory, so switching
 back shows it again (until quit). A set already open in another window
-is brought to the front rather than opened twice.
+is brought to the front rather than opened twice; one open in another
+app asks first ([below](#a-set-open-in-two-apps)).
+
+### A set open in two apps
+
+Two copies of the app (`script/run`'s dev build and the installed beta,
+which share the bundle identifier, `settings.toml` and `recent.toml`)
+could both open one set, and both would save its files, commit its
+history and sync it. So a window holds a lock on its set while the set
+is open (`card::set_lock`): the system's advisory lock
+(`File::try_lock`: `flock` on macOS and Linux, `LockFileEx` on Windows)
+on `<set>/.mtg/open.lock`. Quitting or crashing releases it, so the file
+left behind never blocks anything. Who holds it is in
+`<set>/.mtg/open.toml` beside it (the app, its build: `dev` or the
+release tag, pid, computer and when), written after taking the lock and
+removed before letting go; not in the locked file, which no other process
+can read on Windows. `.mtg/` is in neither the history nor GitHub sync.
+
+The windows of one app on a set share its lock
+(`crates/app/src/set_lock.rs`, `claim`); the last to close the set (by
+switching or closing) lets go. Opening a set another app holds
+(`workspace/set_lock.rs`: `Workspace::open_project` claims the lock, then
+`open_claimed` opens) asks first: "<set> is already open. It's open in
+Card Set Creator (dev build, pid 123). If both have it open, both write
+the same files."
+
+- **Switch to It** brings that app to the front (on macOS, with
+  `NSRunningApplication`'s `activateWithOptions:` for its pid; not shown
+  on Windows and Linux, or for an app on another computer). The window
+  keeps its set.
+- **Open Anyway** opens it without the lock, and the status bar says
+  "⚠ Also open in Card Set Creator (…)" (a click switches to it). When the
+  window is next active after the other app closed the set, it takes the
+  lock and the mark goes.
+- **Cancel** (`Esc`, or a click outside) keeps the set that was open.
+
+At launch (the last set from `recent.toml`, or the folder given) and in
+a new window, nothing opens until that's answered: the window shows "No
+set open" with Recent Sets…, Open Folder… and New Set…, and writes
+nothing to the set (not even `session.toml`). Cancel then opens the
+recent sets (without Share This Set); in a new window while the app has
+others, Cancel and Switch to It close it instead.
+
+Subcommands that change a set warn on stderr when an app has it open
+([cli.md](cli.md#a-set-open-in-the-app)).
+
+The lock is between processes on one computer: on a network drive it may
+not reach the other computer, and two computers share a set through
+GitHub ([github.md](github.md)). An app built before the lock takes
+none, so it neither asks nor is seen.
+
+Tests: `card::set_lock` (a second handle refused, in the same process
+too; released on drop and when a child process holding it is killed;
+`open.toml`), `crates/app/src/set_lock.rs` (windows sharing a lock, the
+command line's warning) and `workspace/set_lock_tests.rs` (the question
+on switching, Cancel, Open Anyway and the lock taken back; the window at
+launch; `Esc`). The other app there is a second handle in the test's
+process, which the system refuses as it would another process's.
 
 ## Shortcuts
 

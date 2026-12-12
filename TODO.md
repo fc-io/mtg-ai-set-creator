@@ -7,6 +7,19 @@ note what's left of it.
 
 ## Now
 
+- A set open in two apps (the dev build and the installed beta): built
+  (`docs/development.md`, "A set open in two apps"). A window holds
+  `<set>/.mtg/open.lock` (the system's advisory lock) while its set is
+  open; opening a set another app holds asks Switch to It (macOS), Open
+  Anyway (marked in the status bar until the lock comes back) or Cancel;
+  at launch the window waits with no set open; writing subcommands warn.
+  Fredrik to try. Left: Switch to It brings the other app forward, not
+  its window on that set; it isn't offered on Windows and Linux; an app
+  opened anyway takes the lock back only when its window is next active;
+  builds from before the lock take none, so the installed beta sees
+  nothing until it updates; the holder's name comes from `APP_NAME` and
+  the build tag (to follow the Dev/Beta display names when they land).
+
 - Creature-type lore pages: built (`docs/lore.md`, "Creature types").
   `lore/creature types/` (an older `creature_types/` moves there on
   opening), the `Creature type: Dragon` line, cards of the type on the

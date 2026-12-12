@@ -136,7 +136,8 @@ every subcommand in [cli.md](cli.md).
   Open Folder… and New Set…; `↵` switches in this window, `⌘↵` opens the
   set in a new window. File ▸ Open Recent lists them too. Each set comes
   back with the tabs and agent chat it had
-  ([development.md](development.md#switching-sets)).
+  ([development.md](development.md#switching-sets)). A set open in another
+  app asks first: Switch to It, Open Anyway or Cancel ([development.md](development.md#a-set-open-in-two-apps)).
 - New sets go in the sets folder, `~/Documents/MTG Sets`, with no folder to
   pick: **File ▸ New Set…** (`⌘⇧N`) and **New Set from Sample…** ask for
   the name and make `MTG Sets/<name>` (`<name> 2`, `3`… if it's taken),

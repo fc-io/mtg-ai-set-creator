@@ -1,5 +1,5 @@
-//! A set open in another app ([`crate::set_lock`]; `docs/set-format.md`,
-//! "Open in one app at a time"). The window holds its set's lock while the
+//! A set open in another app ([`crate::set_lock`]; `docs/development.md`,
+//! "A set open in two apps"). The window holds its set's lock while the
 //! set is open. Opening a set another app has open asks first: Switch to
 //! It, Open Anyway or Cancel. A set opened anyway is marked in the status
 //! bar until this window gets its lock, the next time the window is active

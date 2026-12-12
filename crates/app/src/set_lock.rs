@@ -4,7 +4,7 @@
 //! set open to the front ([`activate`]); and the subcommands' warning when
 //! the app has the set they change open ([`warn_if_open`]). The window's
 //! question and its marks: `workspace/set_lock.rs`. Docs:
-//! `docs/set-format.md`, "Open in one app at a time".
+//! `docs/development.md`, "A set open in two apps".
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};

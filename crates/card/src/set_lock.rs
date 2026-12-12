@@ -2,7 +2,7 @@
 //! has open, so a second one (the dev build beside the installed beta,
 //! which share the settings and the recent list) doesn't open the same set
 //! without saying so, and the command line can tell that the app has it
-//! open (`docs/set-format.md`, "Open in one app at a time").
+//! open (`docs/development.md`, "A set open in two apps").
 //!
 //! The lock is the system's advisory lock ([`File::try_lock`]: `flock` on
 //! macOS and Linux, `LockFileEx` on Windows) on `<set>/.mtg/open.lock`,

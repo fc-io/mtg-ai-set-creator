@@ -57,8 +57,28 @@ from before boosters were collated from print runs has its `print/*.toml`
 (and an older `pickorder.toml`) moved to `print runs/` and `boosters/`
 ([print-runs.md](print-runs.md#migration)). Without an argument it opens the set used
 last (the first in `recent.toml` whose folder is still there), else
-`examples/sample-set` from the checkout it was built in. More on running
-and switching sets: [development.md](development.md#running).
+`examples/sample-set` from the checkout it was built in. A set another
+copy of the app has open asks first
+([development.md](development.md#a-set-open-in-two-apps)). More on
+running and switching sets: [development.md](development.md#running).
+
+## A set open in the app
+
+The subcommands that change a set's files (`init`, `import-mse`,
+`generate-art` without `--dry-run`, and `runs`/`boosters` `new`, `size`,
+`runs migrate` and `generate` without `--dry-run`) first look at the
+set's lock ([development.md](development.md#a-set-open-in-two-apps)).
+When an app has the set open they say so on stderr, then go on:
+
+```
+Sample Set is open in Card Set Creator (dev build, pid 4567); writing anyway (the app takes in the changes)
+```
+
+The window takes in files changed outside it, as it does an editor's
+([features.md](features.md#live-file-watching)), so there's nothing to
+refuse. Commands that only read the set or write to its `export/` folder
+(`render`, `print`, `export-cockatrice`, `export-mse`, `list`, `check`,
+`--dry-run`) say nothing.
 
 ## `init`
 
