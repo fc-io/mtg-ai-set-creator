@@ -252,7 +252,8 @@ impl Workspace {
     /// Writes the open tabs to `session.toml`, unless they are being
     /// opened from it.
     pub(super) fn save_session(&self, cx: &App) {
-        if !self.restoring_session {
+        // Not for a set another app has open, while this window waits.
+        if !self.restoring_session && self.has_set_open() {
             self.session(cx).save(&self.root(cx));
         }
     }

@@ -74,6 +74,7 @@ mod screenshot;
 mod selectable;
 mod set_cards;
 mod set_dialog;
+mod set_lock;
 mod set_overview;
 mod set_progress;
 mod set_switcher;

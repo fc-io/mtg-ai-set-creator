@@ -64,6 +64,7 @@ pub(crate) mod reviews;
 mod reviews_tests;
 pub(crate) mod sample;
 mod session;
+mod set_lock;
 mod set_symbol;
 mod set_views;
 #[cfg(test)]
@@ -398,6 +399,9 @@ pub struct Workspace {
     focus_handle: FocusHandle,
     /// A passing message for the status bar.
     notice: Option<SharedString>,
+    /// The set's lock, and the question when another app has a set open
+    /// ([`set_lock`]).
+    lock: set_lock::LockState,
     _watcher: Option<notify::RecommendedWatcher>,
     _watch_task: Option<Task<()>>,
     /// The pending renumbering of the set's cards ([`numbering`]).
@@ -513,6 +517,7 @@ impl Workspace {
             menu_facts: Default::default(),
             focus_handle: cx.focus_handle(),
             notice: None,
+            lock: Default::default(),
             _watcher: None,
             _watch_task: None,
             renumber_idle: None,
@@ -532,16 +537,18 @@ impl Workspace {
         };
         workspace._subscriptions.push(tree_moves::esc_cancels_drag(cx));
         workspace.watch_tree_focus(window, cx);
+        workspace.retake_lock_when_active(window, cx);
         workspace.open_project(root, window, cx);
         workspace
     }
 
-    /// Shows the project at `root`: its tree with the folders open last
+    /// Shows the project at `root`, whose lock is `lock` ([`set_lock`]):
+    /// its tree with the folders open last
     /// time (at first only `card/`), and the tabs it had open last time ([`session`]); closes the
     /// one before cleanly ([`switcher`]): its edits written, its tabs
     /// remembered, its history committed, its watcher, agent reply and art
     /// jobs stopped.
-    pub fn open_project(&mut self, root: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+    fn open_claimed(&mut self, root: PathBuf, lock: set_lock::Opened, window: &mut Window, cx: &mut Context<Self>) {
         self.write_all(cx);
         if self.all_items().next().is_some() {
             self.save_session(cx);
@@ -565,6 +572,8 @@ impl Workspace {
         self.renaming = None;
         self.tree_preview = None;
         self.reset_panes();
+        // The last set's lock goes (unless another window has it).
+        self.lock.opened(lock);
         self.project = cx.new(|_| Project::open(root.clone()));
         self.set_cards = None;
         self.refresh_art_style_choices(cx);

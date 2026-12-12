@@ -3,7 +3,8 @@
 //! Recent, and the recent list kept up to date. Each set's open tabs come
 //! back when it opens again ([`super::session`]), and its agent thread
 //! too (the agent panel keeps one per set). A set already open in another
-//! window is brought to the front rather than opened twice.
+//! window is brought to the front rather than opened twice; one open in
+//! another app asks first ([`super::set_lock`]).
 
 use super::*;
 use crate::set_switcher::{SetSwitcher, SwitcherEvent};
@@ -35,7 +36,8 @@ fn window_showing(root: &Path, except: &Entity<Workspace>, cx: &App) -> Option<A
     let windows = cx.try_global::<OpenWindows>()?;
     windows.0.iter().find_map(|(window, weak)| {
         let workspace = weak.upgrade()?;
-        (workspace != *except && workspace.read(cx).root(cx) == root).then_some(*window)
+        let this = workspace.read(cx);
+        (workspace != *except && this.has_set_open() && this.root(cx) == root).then_some(*window)
     })
 }
 
@@ -47,7 +49,8 @@ impl Workspace {
             return;
         }
         self.palette = None;
-        let root = self.root(cx);
+        // No set marked open in a window that has none ([`super::set_lock`]).
+        let root = if self.has_set_open() { self.root(cx) } else { PathBuf::new() };
         let switcher = cx.new(|cx| SetSwitcher::new(root, window, cx));
         self._subscriptions.push(cx.subscribe_in(&switcher, window, |this, _, event: &SwitcherEvent, window, cx| {
             this.switcher = None;
@@ -69,10 +72,10 @@ impl Workspace {
     }
 
     /// Opens the set at `root` in this window, unless another window has
-    /// it, which then comes to the front.
+    /// it, which then comes to the front (or another app does: [`Self::open_project`]).
     pub(super) fn switch_to(&mut self, root: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         let root = card::platform::canonical_or_same(&root);
-        if root == self.root(cx) {
+        if root == self.root(cx) && self.has_set_open() {
             return;
         }
         if let Some(other) = window_showing(&root, &cx.entity(), cx) {
@@ -89,7 +92,7 @@ impl Workspace {
             window.update(cx, |_, window, _| window.activate_window()).ok();
             return;
         }
-        if root == self.root(cx) {
+        if root == self.root(cx) && self.has_set_open() {
             self.notice = Some("That set is open in this window".into());
             return;
         }

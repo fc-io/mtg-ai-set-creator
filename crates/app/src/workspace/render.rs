@@ -12,7 +12,7 @@ use crate::build_info::Channel;
 use crate::card_tab::SaveState;
 use crate::{keys, theme};
 
-const TITLE_BAR_HEIGHT: Pixels = px(34.);
+pub(super) const TITLE_BAR_HEIGHT: Pixels = px(34.);
 const STATUS_BAR_HEIGHT: Pixels = px(26.);
 
 /// What a click on empty title bar does to the window.
@@ -44,7 +44,7 @@ fn title_bar_double_click(click_count: usize) -> Option<TitleBarDoubleClick> {
 /// app's own there (`appears_transparent`), so it draws them, in Windows'
 /// icon font, and Windows takes their clicks (`WindowControlArea`), as in
 /// Zed.
-fn window_controls(maximized: bool, cx: &App) -> impl IntoElement {
+pub(super) fn window_controls(maximized: bool, cx: &App) -> impl IntoElement {
     let colors = theme::colors(cx);
     let button = |id: &'static str, glyph: &'static str, area: WindowControlArea| {
         let close = area == WindowControlArea::Close;
@@ -257,6 +257,7 @@ impl Workspace {
             )
             .children(self.render_print_status(cx))
             .children(self.render_batch_status(cx))
+            .children(self.render_lock_status(cx))
             .children(self.render_sync_status(cx))
             .children(update)
             .child(self.render_zoom_status(cx))
@@ -400,6 +401,10 @@ impl Workspace {
 
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // The set asked for at launch is open in another app ([`super::set_lock`]).
+        if !self.has_set_open() {
+            return self.render_parked(window, cx);
+        }
         let colors = theme::colors(cx);
         self.reveal_active_tab(window, cx);
         let root = div().id("workspace");
@@ -416,6 +421,10 @@ impl Render for Workspace {
             .track_focus(&self.focus_handle)
             // The art batch's confirmation: Return generates, Escape cancels.
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if this.lock_prompt_key(event, window, cx) {
+                    cx.stop_propagation();
+                    return;
+                }
                 if this.batch.confirm.is_none() {
                     return;
                 }
@@ -540,6 +549,8 @@ impl Render for Workspace {
             .children(self.render_set_dialog(cx))
             .children(self.render_mse_dialog(cx))
             .children(self.render_about(cx))
+            .children(self.render_lock_prompt(cx))
+            .into_any_element()
     }
 }
 
