@@ -15,6 +15,8 @@
 
 pub mod cli;
 pub mod feed;
+pub mod https;
+mod source;
 mod view;
 
 use std::time::Duration;
@@ -285,12 +287,12 @@ fn manager(source: &Source, channel: Option<(&str, bool)>) -> Result<UpdateManag
     let beta = channel.is_some_and(|(channel, _)| channel.ends_with("-beta"));
     let made = match source {
         Source::GitHub { repo, token } if feed::is_github_repo(repo) => {
-            UpdateManager::new(velopack::sources::GithubSource::new(repo, token.clone(), beta), options, None)
+            UpdateManager::new(source::GitHub::new(repo, token.clone(), beta), options, None)
         }
         Source::GitHub { repo, .. } => return Err(format!("{repo} isn't a GitHub repository's address")),
         Source::Folder(path) => UpdateManager::new(velopack::sources::FileSource::new(path), options, None),
         Source::Url(url) if url.is_empty() => UpdateManager::new(NoneSource {}, options, None),
-        Source::Url(url) => UpdateManager::new(velopack::sources::HttpSource::new(url), options, None),
+        Source::Url(url) => UpdateManager::new(source::Web::new(url), options, None),
     };
     made.map_err(|err| err.to_string())
 }

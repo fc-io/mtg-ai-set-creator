@@ -283,6 +283,7 @@ Velopack's updater, which installs it as soon as the command has ended
 
 ```
 installed: v0.1.5-beta.9 (osx-beta); looking in the beta channel from https://github.com/fc-io/mtg-ai-set-creator
+HTTPS trusts the system's certificates
 found v0.1.5-beta.10 in osx-beta
 downloaded v0.1.5-beta.10
 v0.1.5-beta.10 installs when this command has ended
@@ -296,7 +297,9 @@ without updates, a copy not installed by the installer, a `.deb` or
 (or `~/Applications/…`), on Windows
 `%LocalAppData%\MtgAiSetCreator\current\mtg-ai-set-creator-cli.exe`, on
 Linux the AppImage. `script/update-test` and the Update test workflow
-use it ([auto-updates.md](auto-updates.md)).
+use it ([auto-updates.md](auto-updates.md)). It goes through
+`HTTPS_PROXY` and trusts the system's certificates, or `SSL_CERT_FILE` /
+`SSL_CERT_DIR`'s ([auto-updates.md](auto-updates.md#networks-that-inspect-https)).
 
 ## Developer binaries
 

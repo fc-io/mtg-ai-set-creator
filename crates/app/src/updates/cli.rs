@@ -30,6 +30,7 @@ pub fn run(args: &[String]) {
         .map(|manager| manager.get_current_version_as_string())
         .unwrap_or_else(|_| "?".to_string());
     println!("installed: v{current} ({installed}); looking in the {channel} channel {}", source_label(&source));
+    println!("HTTPS trusts {}", https::describe(&https::trust()));
     let channels = feed::channels(feed::platform(std::env::consts::OS, std::env::consts::ARCH), &channel);
     let found = match find(&source, &channels, &installed) {
         Ok(Some(found)) => found,

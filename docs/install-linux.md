@@ -134,6 +134,9 @@ started", to connect an AI agent and GitHub.
   or Beta. Updates are on in the betas since v0.1.5-beta.9, the first
   release with an AppImage; Stable's builds say "off in this build" until
   they're turned on there too ([auto-updates.md](auto-updates.md)).
+  It trusts the system's certificates (`ca-certificates`, and any your
+  network's proxy added with `update-ca-certificates`), so updates work
+  where the browser does ([auto-updates.md](auto-updates.md#networks-that-inspect-https)).
 - **`.deb` and `.rpm`**: the package manager owns the files, so the app
   doesn't touch them; About and Settings ▸ Updates say "updates via your
   package manager". Download the newer package and install it the same way

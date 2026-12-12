@@ -1,0 +1,161 @@
+#!/usr/bin/env bash
+# Proves updates work behind a proxy that inspects TLS, once its root
+# certificate is in the system's store, as a company's network or an
+# antivirus does it (docs/auto-updates.md, .github/workflows/tls-proxy-test.yml).
+#
+# Lays out release <from> as installed (as script/update-test does) with
+# the app built here in place of its own, starts mitmproxy (mitmdump,
+# which signs every site with its own CA) and points HTTPS_PROXY at it,
+# then:
+#   1. the CA not trusted: `update --check` must fail on the certificate;
+#   2. adds the CA to the system's store (Linux update-ca-certificates,
+#      macOS the System keychain, Windows the machine's Root store);
+#   3. <from>'s own app (Velopack's requests, its built-in roots) still
+#      fails: what this fixes;
+#   4. the app built here: `update --check` finds <to>, and `update`
+#      downloads it through the proxy and Velopack installs it.
+#
+# For CI runners: it changes the system's trusted certificates and needs
+# sudo on Linux and macOS (and an administrator on Windows).
+#
+# Usage: script/tls-proxy-test <app> <from-tag> <to-tag>
+#   <app>                  the app built here (target/debug/mtg-ai-set-creator[.exe])
+#   MTG_UPDATE_TEST_REPO   the repository (default fc-io/mtg-ai-set-creator)
+#   MTG_UPDATE_TEST_DIR    the work folder (default a new temporary one)
+set -euo pipefail
+
+build=${1:?usage: script/tls-proxy-test <app> <from-tag> <to-tag>}
+from=${2:?usage: script/tls-proxy-test <app> <from-tag> <to-tag>}
+to=${3:?usage: script/tls-proxy-test <app> <from-tag> <to-tag>}
+repo=${MTG_UPDATE_TEST_REPO:-fc-io/mtg-ai-set-creator}
+work=${MTG_UPDATE_TEST_DIR:-$(mktemp -d)}
+mkdir -p "$work"
+work=$(cd "$work" && pwd)
+build=$(cd "$(dirname "$build")" && pwd)/$(basename "$build")
+case "$from" in *-*) kind=beta ;; *) kind=stable ;; esac
+version=${from#v}
+version=${version%%-*}
+
+say() { printf '\n== %s\n' "$*"; }
+fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
+download() {
+  curl -fsSL --retry 3 -o "$work/$1" "https://github.com/$repo/releases/download/$from/$1" ||
+    fail "no $1 in $from"
+}
+
+case "$(uname -s)" in
+  Darwin) os=macos ;;
+  MINGW* | MSYS* | CYGWIN*) os=windows ;;
+  Linux) os=linux ;;
+  *) fail "macOS, Windows and Linux only" ;;
+esac
+# Nothing in the environment that would trust the proxy's CA by itself.
+unset SSL_CERT_FILE SSL_CERT_DIR
+
+say "$from as installed, with the app built here"
+case $os in
+  macos)
+    pkg="MtgAiSetCreator-osx-$kind-Setup.pkg"
+    download "$pkg"
+    pkgutil --expand-full "$work/$pkg" "$work/pkg"
+    mkdir -p "$work/Applications"
+    ditto "$work/pkg/1.pkg/Payload/Card Set Creator.app" "$work/Applications/Card Set Creator.app"
+    installed="$work/Applications/Card Set Creator.app/Contents/MacOS/mtg-ai-set-creator"
+    ;;
+  windows)
+    setup="MtgAiSetCreator-win-$kind-Setup.exe"
+    download "$setup"
+    "$work/$setup" --silent
+    sleep 10
+    taskkill //F //IM "MTG AI Set Creator.exe" >/dev/null 2>&1 || true
+    sleep 2
+    installed="$(cygpath -u "$LOCALAPPDATA")/MtgAiSetCreator/current/MTG AI Set Creator.exe"
+    ;;
+  linux)
+    image="mtg-ai-set-creator-$version-linux-$(uname -m).AppImage"
+    download "$image"
+    chmod +x "$work/$image"
+    (cd "$work" && "./$image" --appimage-extract >/dev/null)
+    installed="$work/squashfs-root/usr/bin/mtg-ai-set-creator"
+    # Velopack finds the AppImage it replaces by this, as when it runs.
+    export APPIMAGE="$work/$image"
+    ;;
+esac
+[ -f "$installed" ] || fail "no app at $installed"
+# Swaps which app is installed: <from>'s own or the one built here (both
+# run from the install, where Velopack finds its manifest).
+stock="$work/stock-$(basename "$installed")"
+cp "$installed" "$stock"
+use() { cp "$1" "$installed"; }
+use "$build"
+
+run() {
+  "$@" > "$work/out.txt" 2>&1 && status=0 || status=$?
+  cat "$work/out.txt"
+  return $status
+}
+
+say "mitmproxy"
+mitm="$work/mitm"
+mkdir -p "$mitm"
+mitmdump --listen-host 127.0.0.1 --listen-port 8080 --set confdir="$mitm" --set flow_detail=1 > "$work/mitm.log" 2>&1 &
+proxy_pid=$!
+trap 'kill $proxy_pid 2>/dev/null || true; echo; echo "== what the proxy saw"; grep -E "GET|handshake" "$work/mitm.log" | head -n 40' EXIT
+for _ in $(seq 60); do [ -f "$mitm/mitmproxy-ca-cert.pem" ] && break; sleep 1; done
+[ -f "$mitm/mitmproxy-ca-cert.pem" ] || fail "mitmproxy didn't start"
+sleep 2
+export HTTPS_PROXY=http://127.0.0.1:8080 HTTP_PROXY=http://127.0.0.1:8080
+# A proxy that intercepts: its CA signs GitHub's certificate.
+curl -sS --cacert "$mitm/mitmproxy-ca-cert.pem" -o /dev/null -w 'through the proxy: HTTP %{http_code}\n' https://api.github.com/ ||
+  fail "the proxy doesn't intercept"
+export MTG_UPDATE_FEED="https://github.com/$repo"
+
+say "1. the proxy's CA not trusted: the check must fail"
+if run "$installed" update --check --channel "$kind"; then fail "the check passed without trusting the proxy"; fi
+grep -qiE "certificate|UnknownIssuer" "$work/out.txt" || fail "failed, but not on the certificate"
+
+say "2. the proxy's CA into the system's store"
+case $os in
+  linux)
+    sudo cp "$mitm/mitmproxy-ca-cert.pem" /usr/local/share/ca-certificates/mitmproxy-test.crt
+    sudo update-ca-certificates
+    ;;
+  macos)
+    sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain "$mitm/mitmproxy-ca-cert.pem"
+    ;;
+  windows)
+    certutil -addstore -f Root "$(cygpath -w "$mitm/mitmproxy-ca-cert.cer")"
+    ;;
+esac
+
+say "3. $from's own app (Velopack's requests, its built-in roots)"
+use "$stock"
+if run "$installed" update --check --channel "$kind"; then
+  echo "(passed: $from already trusts the system's store)"
+else
+  echo "(failed, as expected before this change)"
+fi
+use "$build"
+
+say "4. the app built here: check"
+run "$installed" update --check --channel "$kind" || fail "the check failed through the proxy"
+grep -q "HTTPS trusts the system's certificates" "$work/out.txt" || fail "not the system's certificates"
+grep -qF "found v${to#v}" "$work/out.txt" || fail "the check didn't find $to"
+
+say "4. the app built here: update"
+run "$installed" update --channel "$kind" || fail "the update failed through the proxy"
+grep -qF "downloaded v${to#v}" "$work/out.txt" || fail "$to wasn't downloaded"
+case $os in
+  linux) updated=$APPIMAGE ;;
+  *) updated=$installed ;;
+esac
+deadline=$((SECONDS + 300))
+while :; do
+  sleep 5
+  if "$updated" --version > "$work/out.txt" 2>&1 && grep -qF "($to," "$work/out.txt"; then break; fi
+  [ $SECONDS -lt $deadline ] || { cat "$work/out.txt"; fail "still not $to after 300s"; }
+done
+cat "$work/out.txt"
+grep -q "api.github.com" "$work/mitm.log" || fail "the proxy saw no request to GitHub"
+
+printf '\nPASS: %s: updates through a TLS-inspecting proxy whose CA is in the system store; not without it\n' "$os"

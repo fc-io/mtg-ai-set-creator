@@ -55,7 +55,13 @@ toml_edit.workspace = true
 semver = "1"
 # Automatic updates: checking, downloading and installing (src/updates;
 # docs/production-builds.md, "Automatic updates").
-velopack = "1.2.161"
+# `public-utils` for its `bundle::Manifest`, which a source of our own
+# (src/updates/source.rs) takes.
+velopack = { version = "1.2.161", features = ["public-utils"] }
+# Updates' HTTPS (src/updates/https.rs), trusting the OS's certificates
+# (rustls-platform-verifier), so they work behind TLS-inspecting proxies;
+# the same ureq Velopack uses. Windows' proxy setting too.
+ureq = { version = "3.5", features = ["platform-verifier", "win-system-proxy"] }
 # Deleting a card moves its file to the Trash.
 trash = "5"
 # Today's date in the old sample copy's name (src/workspace/sample.rs).
@@ -66,6 +72,11 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSImage", "NSResponder"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSData"] }
+
+# Whether Linux has a CA bundle at all (src/updates/https.rs); already in
+# the tree via rustls-platform-verifier.
+[target.'cfg(target_os = "linux")'.dependencies]
+rustls-native-certs = "0.8"
 
 [build-dependencies]
 embed-resource = "3.0.12"
