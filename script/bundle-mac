@@ -140,6 +140,12 @@ else
     security unlock-keychain -p "$keychain_password" "$keychain"
     security import "$certificate" -k "$keychain" -P "${APPLE_CERTIFICATE_PASSWORD:-}" \
       -T /usr/bin/codesign -T /usr/bin/productsign
+    # The installer's certificate, when it is a .p12 of its own.
+    if [ -n "${APPLE_INSTALLER_CERTIFICATE:-}" ]; then
+      echo "$APPLE_INSTALLER_CERTIFICATE" | base64 --decode > "$certificate"
+      security import "$certificate" -k "$keychain" -P "${APPLE_INSTALLER_CERTIFICATE_PASSWORD:-}" \
+        -T /usr/bin/codesign -T /usr/bin/productsign
+    fi
     security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" >/dev/null
     # shellcheck disable=SC2046 # the existing keychains, one word each
     security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')

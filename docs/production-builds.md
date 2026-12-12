@@ -217,6 +217,7 @@ validation off).
 | `APPLE_INSTALLER_IDENTITY` | `Developer ID Installer: <Name> (<TEAMID>)`: signs the Velopack `.pkg` with `productsign`, after `script/pack-velopack` makes it "for me only" (its certificate in the same `.p12`) |
 | `APPLE_CERTIFICATE` | the certificate and its private key exported as a `.p12`, base64 |
 | `APPLE_CERTIFICATE_PASSWORD` | the `.p12`'s export password |
+| `APPLE_INSTALLER_CERTIFICATE`, `APPLE_INSTALLER_CERTIFICATE_PASSWORD` | the installer certificate as a `.p12` of its own (base64) and its password, when it isn't in `APPLE_CERTIFICATE`'s |
 | `APPLE_API_KEY`, `APPLE_API_ISSUER`, `APPLE_API_KEY_P8` | notarising with an App Store Connect API key: its key ID, the issuer ID and the `.p8` file's contents (locally `APPLE_API_KEY_PATH`, the `.p8`'s path, instead of `_P8`) |
 | `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID` | or with an Apple ID: the Apple ID, an app-specific password and the team ID |
 
@@ -259,7 +260,10 @@ signed) apps.
    (with their keys) ▸ right-click ▸ Export 2 items… as a `.p12` with a
    password. Keep it safe: it signs as you. Export one certificate of
    each kind only: with two of the same name in the `.p12`, signing by
-   name is ambiguous and `codesign` refuses.
+   name is ambiguous and `codesign` refuses. The two can also be a
+   `.p12` each: the installer's then goes in
+   `APPLE_INSTALLER_CERTIFICATE` (and its password in
+   `APPLE_INSTALLER_CERTIFICATE_PASSWORD`).
 4. **An App Store Connect API key** for notarising: App Store Connect ▸
    Users and Access ▸ Integrations ▸ App Store Connect API ▸ Team Keys ▸
    + (Admin or Account Holder), access "Developer". Download the `.p8`
