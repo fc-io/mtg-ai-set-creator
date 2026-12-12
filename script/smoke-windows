@@ -215,7 +215,14 @@ zip_mode() {
   [ -f "$zip" ] || fail "no $zip"
   rm -rf "$dir"
   mkdir -p "$dir"
-  unzip -q "$zip" -d "$dir"
+  # Git Bash on the runners no longer always has unzip (and its tar doesn't
+  # read zips): PowerShell's Expand-Archive, as a person's Extract All would.
+  if command -v unzip >/dev/null; then
+    unzip -q "$zip" -d "$dir"
+  else
+    powershell.exe -NoProfile -NonInteractive -Command \
+      "\$ProgressPreference = 'SilentlyContinue'; Expand-Archive -LiteralPath '$(cygpath -w "$zip")' -DestinationPath '$(cygpath -w "$dir")'"
+  fi
   local app cli_exe
   app=$(find "$dir" -name 'MTG AI Set Creator.exe' | head -1)
   cli_exe=$(find "$dir" -name 'mtg-ai-set-creator-cli.exe' | head -1)

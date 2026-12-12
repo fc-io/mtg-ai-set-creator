@@ -42,7 +42,11 @@ fn workspace_with<'a>(
         gpui_kit::init(cx);
         crate::theme::init(cx);
     });
-    let dir = tempfile::tempdir().unwrap();
+    // In the temp folder as the workspace names its root (canonical): on
+    // Windows %TEMP% can be an 8.3 short path (C:\Users\RUNNER~1\…), and the
+    // tests compare dir.path()'s paths with the workspace's.
+    let temp = card::platform::canonical_or_same(&std::env::temp_dir());
+    let dir = tempfile::tempdir_in(temp).unwrap();
     std::fs::write(dir.path().join("set.toml"), "name = \"Test\"\ncode = \"TST\"\n").unwrap();
     std::fs::create_dir(dir.path().join("card")).unwrap();
     for name in cards {
