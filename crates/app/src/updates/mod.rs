@@ -13,6 +13,7 @@
 //! app not installed through Velopack (`cargo run`, the zip, a dev build, a
 //! Linux package).
 
+pub mod cli;
 pub mod feed;
 mod view;
 
@@ -251,13 +252,19 @@ async fn download(source: Source, found: Found, cx: &mut AsyncApp) -> Status {
     }
 }
 
-/// The newest release in `channels` newer than this app, if any.
+/// The newest release in `channels` newer than this app, if any. Only the
+/// first (chosen) channel has to be there: a feed without the others (a
+/// folder with only beta's) is fine.
 fn find(source: &Source, channels: &[String], installed: &str) -> Result<Option<Found>, String> {
     let mut best: Option<(semver::Version, Found)> = None;
-    for channel in channels {
-        let manager = manager(source, Some((channel, channel == installed)))?;
-        let UpdateCheck::UpdateAvailable(info) = manager.check_for_updates().map_err(|err| err.to_string())? else {
-            continue;
+    for (i, channel) in channels.iter().enumerate() {
+        let checked = manager(source, Some((channel, channel == installed)))
+            .and_then(|manager| manager.check_for_updates().map_err(|err| err.to_string()));
+        let info = match checked {
+            Ok(UpdateCheck::UpdateAvailable(info)) => info,
+            Ok(_) => continue,
+            Err(err) if i == 0 => return Err(err),
+            Err(_) => continue,
         };
         let Ok(version) = semver::Version::parse(&info.TargetFullRelease.Version) else { continue };
         if best.as_ref().is_none_or(|(newest, _)| version > *newest) {

@@ -1,20 +1,33 @@
 //! Where updates come from and whether they are on at all: the pure part
 //! of [`super`], without Velopack or a window, so it is tested here.
 //!
-//! Updates are off in every build until the release workflow builds with
-//! `MTG_UPDATES_ENABLED=1` (the repository variable of that name;
-//! `docs/production-builds.md`, "Automatic updates"), which waits for the
-//! first public, signed release. `MTG_UPDATE_FEED` turns them on anyway,
+//! Updates are off in a build unless the release workflow builds it with
+//! `MTG_UPDATES_ENABLED` (the repository variable of that name;
+//! `docs/production-builds.md`, "Automatic updates"): `1` turns them on in
+//! every build, `beta` only in pre-releases (a tag with a `-`), so Stable
+//! can stay off while Beta is on. `MTG_UPDATE_FEED` turns them on anyway,
 //! with its own feed, for testing.
 
 use std::path::{Path, PathBuf};
+
+use crate::build_info::Channel;
 
 /// The repository whose GitHub releases carry the update feeds.
 pub const DEFAULT_REPO: &str = "https://github.com/fc-io/mtg-ai-set-creator";
 
 /// Whether this build was made with updates switched on.
 pub fn enabled_at_build() -> bool {
-    matches!(option_env!("MTG_UPDATES_ENABLED"), Some("1" | "true"))
+    switched_on(option_env!("MTG_UPDATES_ENABLED"), crate::build_info::current().channel() == Channel::Beta)
+}
+
+/// Whether the switch's value (`MTG_UPDATES_ENABLED`) turns updates on in
+/// a build of this kind: `1` or `true` in any, `beta` in a beta one.
+fn switched_on(value: Option<&str>, beta: bool) -> bool {
+    match value.map(str::trim) {
+        Some("1" | "true") => true,
+        Some("beta") => beta,
+        _ => false,
+    }
 }
 
 /// Where the feed is.
@@ -31,7 +44,8 @@ pub enum Source {
 /// Why there are no updates.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Off {
-    /// The build's switch is off (before the first public release).
+    /// The build's switch is off (Stable while only Beta is on, or a
+    /// build made without it).
     NotYet,
     /// Run from `cargo run`, the zip or a dev build, not the installer.
     NotInstalled,
@@ -43,7 +57,7 @@ pub enum Off {
 impl Off {
     pub fn describe(self) -> &'static str {
         match self {
-            Off::NotYet => "off until the first public release",
+            Off::NotYet => "off in this build",
             Off::NotInstalled => "not installed by the installer: updates off",
             Off::PackageManager => "installed as a package: updates via your package manager",
         }
@@ -128,6 +142,30 @@ mod tests {
     fn off_until_the_build_switches_it_on() {
         assert_eq!(source(false, None, DEFAULT_REPO, None), Err(Off::NotYet));
         assert_eq!(source(true, None, "", None), Ok(Source::GitHub { repo: DEFAULT_REPO.into(), token: None }));
+    }
+
+    #[test]
+    fn the_switch_can_turn_on_beta_builds_only() {
+        assert!(switched_on(Some("1"), false));
+        assert!(switched_on(Some("true"), true));
+        assert!(switched_on(Some("beta"), true));
+        assert!(!switched_on(Some("beta"), false));
+        assert!(!switched_on(Some(""), true));
+        assert!(!switched_on(Some("0"), true));
+        assert!(!switched_on(None, true));
+    }
+
+    /// Velopack and `super::find` compare versions as semver: a
+    /// pre-release's numbers numerically (beta.10 after beta.9, not
+    /// between beta.1 and beta.2), and the plain release after its betas,
+    /// so a beta user is offered the stable one when it comes out.
+    #[test]
+    fn versions_order_as_semver() {
+        let v = |s: &str| semver::Version::parse(s).unwrap();
+        assert!(v("0.1.5-beta.9") < v("0.1.5-beta.10"));
+        assert!(v("0.1.5-beta.2") < v("0.1.5-beta.10"));
+        assert!(v("0.1.5-beta.10") < v("0.1.5"));
+        assert!(v("0.1.5") < v("0.1.6-beta.1"));
     }
 
     #[test]

@@ -289,7 +289,11 @@ impl SettingsView {
     fn updates_status(cx: &mut Context<Self>) -> AnyElement {
         let colors = theme::colors(cx);
         let line = match crate::updates::gate() {
-            Err(crate::updates::Off::NotYet) => "Automatic updates start with the first public release.".to_string(),
+            Err(crate::updates::Off::NotYet) => {
+                "Automatic updates aren't on in this build yet (they are in the beta releases); install a newer \
+                 release by hand."
+                    .to_string()
+            }
             Err(crate::updates::Off::NotInstalled) => {
                 "This copy wasn't installed by the installer (a dev build, cargo run, the zip or the tarball), so it doesn't \
                  update itself."
