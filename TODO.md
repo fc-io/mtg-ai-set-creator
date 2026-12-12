@@ -100,7 +100,8 @@ note what's left of it.
   test workflow. Left: signing (Fredrik: Apple, then Windows), Stable on
   (`MTG_UPDATES_ENABLED=1` before the next plain tag), the macOS
   all-users install's password prompt untested (beta 9 and 10 installed
-  that way can't update), no delta packages, and the `.dmg`, `.zip` and
+  that way can't update; from beta 11 the `.pkg` installs for the user
+  only, so only older installs are left there), no delta packages, and the `.dmg`, `.zip` and
   `.tar.gz` copies don't update themselves.
 - Card frames as printed: done (the audit of 36 differences from Scryfall
   scans, then its nits, compared with the prints' real art under ours;

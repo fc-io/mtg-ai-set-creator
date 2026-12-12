@@ -48,9 +48,17 @@ them off, and say "off in this build".
   ended (the `.app` swapped, `current` replaced, the AppImage moved over),
   started as beta 10 with updates still on, left `settings.toml` and
   `recent.toml` byte for byte, and then found itself up to date.
-- [ ] macOS installed for all users: beta 9 and 10 can't update such an
-  install (below); from beta 11 the updater asks for an administrator's
-  password, which CI can't answer, so that is untested.
+- [x] The macOS `.pkg` installs for the user only: the release
+  workflow's macOS job checks every `.pkg` it builds with
+  `script/check-pkg`: Installer offers only `CurrentUserHomeDirectory`,
+  and `installer -target CurrentUserHomeDirectory` without sudo puts the
+  user's app in `~/Applications`, where it runs and Launch Services and
+  Spotlight find it
+  ([run](https://github.com/fc-io/mtg-ai-set-creator/actions/runs/48956056087)).
+- [ ] macOS installed for all users (only with beta 10's `.pkg` and
+  before): beta 9 and 10 can't update such an install (below); from
+  beta 11 the updater asks for an administrator's password, which CI
+  can't answer, so that is untested.
 - [x] Version order: Velopack and the app compare versions as semver, so
   `0.1.5-beta.10` is newer than `0.1.5-beta.9` (numbers, not text), and
   a plain `0.1.5` newer than all its betas
@@ -98,21 +106,30 @@ The [TLS proxy test](#the-tls-proxy-test) proves it on every platform.
   from beta 7 or before would stay "MTG AI Set Creator.app", but those
   don't update, and beta 9's installer puts "Card Set Creator.app" next to
   it (delete the old one).
-- **macOS, where it goes**: the `.pkg` offers "Install for all users"
-  (`/Applications`, owned by root) or "Install for me only"
-  (`~/Applications`, the user's). For me only, updates install silently.
-  For all users, the user can't replace the root-owned bundle. Beta 9 and
-  10 ran the updater silently, so it gave up at every quit ("Not allowed
-  to ask for elevated permissions because --silent flag is set", as the
-  update test showed) and those installs never update: install the
-  newest beta again, for me only, and delete
-  `/Applications/Card Set Creator.app`. Later builds run the updater
-  silently only when the user can write the bundle and its folder
-  (`updates::silent_install`), so for all users it asks for an
-  administrator's password once per update (macOS's own dialog, through
-  `osascript`). The README and release notes say to pick "for me only".
-  An updated bundle is the user's, mode `700` (Velopack's temporary
-  folder), which is fine in `~/Applications`.
+- **macOS, where it goes**: the `.pkg` installs for the user only, in
+  `~/Applications/Card Set Creator.app` (the user's), without a password,
+  and updates install silently. Velopack's `.pkg` would also offer
+  "Install for all users" (`/Applications`, owned by root), with no
+  option against it, so `script/pack-velopack` turns that off in the
+  `.pkg`'s Distribution (`<domains enable_localSystem="false" …>`);
+  Installer then offers only "Install for me only" (an administrator can
+  still force `/Applications` from Terminal with `sudo installer -target
+  /`, which isn't held to the domains). Launch Services and Spotlight find
+  the app in `~/Applications` as they do in `/Applications`, so it is in
+  Launchpad (Apps in macOS 26) and Spotlight.
+  The cost: each account on a Mac installs its own copy. Older `.pkg`s
+  (beta 10 and before) offered both. An install for all users can't be
+  replaced by the user: beta 9 and 10 ran the updater silently, so it
+  gave up at every quit ("Not allowed to ask for elevated permissions
+  because --silent flag is set") and those installs never update; their
+  users install the newest beta with its `.pkg` (it goes to
+  `~/Applications`) and delete `/Applications/Card Set Creator.app`.
+  From beta 11 the updater runs silently only when the user can write the
+  bundle and its folder (`updates::silent_install`), so an install still
+  in `/Applications` asks for an administrator's password once per update
+  (macOS's own dialog, through `osascript`). An updated bundle is the
+  user's, mode `700` (Velopack's temporary folder), which is fine in
+  `~/Applications`.
 - **Linux**: nothing to approve; the AppImage is replaced in place (`mv`),
   so it has to be somewhere the user can write (not `/opt` or
   `/usr/local/bin`, where Velopack asks for a password with `pkexec`).
@@ -161,8 +178,8 @@ Later (not needed to start):
 
 ## Using it
 
-- **Users**: install once with `Setup.exe`, the `.pkg` ("Install for me
-  only") or the AppImage; then nothing to do. "Update ready" in the status
+- **Users**: install once with `Setup.exe`, the `.pkg` (into
+  `~/Applications`) or the AppImage; then nothing to do. "Update ready" in the status
   bar means the next quit installs it (or click it to restart now).
   Settings ▸ Updates switches channel or turns automatic installing off
   (then the status bar says "Update available" and a click downloads it).
@@ -183,7 +200,7 @@ addresses, which run out of GitHub's 60 API requests an hour without a
 token (HTTP 403), so the app gets the workflow's (`MTG_UPDATE_TOKEN`);
 users' apps make 2 or 3 requests a check. `script/update-test --system`
 installs for all users (`sudo installer`), for trying the password
-prompt by hand.
+prompt by hand; only a `.pkg` from beta 10 or before allows that.
 
 ```bash
 curl -X POST -H "Authorization: Bearer $(gh auth token)" \

@@ -95,7 +95,7 @@ as the run's artifacts (`gh run download <run-id>`): `windows-x64`,
 | `mtg-ai-set-creator-<version>-linux-<arch>.tar.gz` | a folder with the binary, `mtg-ai-set-creator.desktop`, the icons and `install.sh`, which copies them to `~/.local` (no root; `--uninstall` removes them) |
 | `mtg-ai-set-creator-macos-arm64.dmg`, `…-windows-x86_64.zip`, `…-linux-<arch>.AppImage`, `.deb`, `.rpm`, `.tar.gz` | the same under version-less names, so `releases/latest/download/<name>` (the README's download links) is always the newest release's; pre-releases and `sample-set-v*` releases are never "latest" |
 | `MtgAiSetCreator-win-<channel>-Setup.exe` | the Windows installer (Velopack): installs for the user only (no admin rights) in `%LocalAppData%\MtgAiSetCreator`, adds a Start menu entry and an uninstaller (Settings ▸ Apps); the installed app updates itself ([Automatic updates](#automatic-updates)) |
-| `MtgAiSetCreator-osx-<channel>-Setup.pkg` | the macOS installer (Velopack): the same `.app` as the `.dmg`'s, plus Velopack's updater |
+| `MtgAiSetCreator-osx-<channel>-Setup.pkg` | the macOS installer (Velopack): the same `.app` as the `.dmg`'s, plus Velopack's updater; installs for the user only, in `~/Applications`, without a password ([Automatic updates](#automatic-updates)) |
 | `MtgAiSetCreator-<version>-<os>-<channel>-full.nupkg`, `releases.<os>-<channel>.json`, `assets.<os>-<channel>.json`, `RELEASES-<os>-<channel>` | the update feed and package the installed apps download (`<os>` is `osx`, `win`, `linux` (x86_64) or `linux-arm64`, `<channel>` `stable` or `beta`) |
 | `SHA256SUMS` | `sha256sum` of all of them (`sha256sum -c SHA256SUMS`, or `shasum -a 256 -c` on macOS) |
 
@@ -148,7 +148,7 @@ minutes) and staples the ticket to it (`xcrun stapler staple`).
 | Secret | Value |
 | --- | --- |
 | `APPLE_SIGNING_IDENTITY` | `Developer ID Application: <Name> (<TEAMID>)`, as `security find-identity -v -p codesigning` prints it |
-| `APPLE_INSTALLER_IDENTITY` | `Developer ID Installer: <Name> (<TEAMID>)`: signs the Velopack `.pkg` (its certificate in the same `.p12`) |
+| `APPLE_INSTALLER_IDENTITY` | `Developer ID Installer: <Name> (<TEAMID>)`: signs the Velopack `.pkg` with `productsign`, after `script/pack-velopack` makes it "for me only" (its certificate in the same `.p12`) |
 | `APPLE_CERTIFICATE` | the certificate and its private key exported as a `.p12`, base64 |
 | `APPLE_CERTIFICATE_PASSWORD` | the `.p12`'s export password |
 | `APPLE_API_KEY`, `APPLE_API_ISSUER`, `APPLE_API_KEY_P8` | notarising with an App Store Connect API key: its key ID, the issuer ID and the `.p8` file's contents (locally `APPLE_API_KEY_PATH`, the `.p8`'s path, instead of `_P8`) |
@@ -216,7 +216,11 @@ signed) apps.
 6. **Check it** locally, with the certificates in the login keychain:
    [Signing](#signing) shows how to check the `.dmg`, and
    `script/bundle-mac --dist --velopack` with the variables set logs vpk
-   signing and notarising the app and the `.pkg`. The macOS release files
+   signing and notarising the app, then `productsign`, `notarytool` and
+   `stapler` on the `.pkg` (`script/pack-velopack` changes the `.pkg`
+   after vpk, which would break vpk's signature, so it signs it itself);
+   `spctl --assess --type install` ends with "accepted". This path hasn't
+   run with real certificates yet. The macOS release files
    are built by `release.yml`'s macOS job, which signs with the
    repository secrets (`script/release-mac-local` uses the login
    keychain instead).
@@ -303,6 +307,17 @@ packer in the release (`script/pack-velopack`).
   no delta packages yet), the feed that lists it (`releases.<channel>.json`)
   and the installers (`Setup.exe`, `Setup.pkg`; on Linux the AppImage,
   which is the app itself), uploaded to the GitHub release with the rest.
+  On macOS `script/pack-velopack` then makes the `.pkg` install for the
+  user only (`~/Applications`, no password for installing or updating):
+  vpk's Distribution offers "for all users" too and has no option against
+  it, so the script expands the `.pkg` (`pkgutil --expand`), sets
+  `<domains enable_anywhere="false" enable_currentUserHome="true"
+  enable_localSystem="false"/>`, flattens it again (`pkgutil --flatten`)
+  and checks `installer -pkg … -dominfo` says only
+  `CurrentUserHomeDirectory`; signing comes after (`productsign`,
+  [Signing](#signing)). The checksums in `SHA256SUMS` are made from these
+  final files. `script/check-pkg` installs it on the release's macOS
+  runner to prove it.
   The `.zip`, `.dmg` and `.tar.gz` stay for manual installs, and the `.deb`
   and `.rpm` for package managers; those copies don't update themselves
   (a `.deb` or `.rpm` install says "updates via your package manager",

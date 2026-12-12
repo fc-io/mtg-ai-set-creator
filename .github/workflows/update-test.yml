@@ -8,7 +8,7 @@ name: Update test
 # checks its --version says <to> and its settings are untouched
 # (script/update-test). Not macOS "for all users": that install is root's,
 # and the updater asks for an administrator's password, which a runner
-# can't give. Only by hand, once both releases are out:
+# can't give (and from beta 11 the .pkg installs for the user only). Only by hand, once both releases are out:
 #   gh workflow run update-test.yml -f from=v0.1.5-beta.9 -f to=v0.1.5-beta.10
 on:
   workflow_dispatch:

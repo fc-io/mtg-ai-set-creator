@@ -16,8 +16,9 @@
 #
 # Signing, when the secrets are set (else unsigned):
 #   macOS: APPLE_SIGNING_IDENTITY (the app), APPLE_INSTALLER_IDENTITY (the
-#     .pkg, with productsign after it is made "for me only"), notarised with APPLE_API_KEY/APPLE_API_ISSUER/APPLE_API_KEY_PATH
-#     or APPLE_ID/APPLE_PASSWORD/APPLE_TEAM_ID. Run it from script/bundle-mac
+#     .pkg, with productsign once it is made "for me only"), notarised with
+#     APPLE_API_KEY/APPLE_API_ISSUER/APPLE_API_KEY_PATH or
+#     APPLE_ID/APPLE_PASSWORD/APPLE_TEAM_ID. Run it from script/bundle-mac
 #     --velopack, which has the certificate's keychain open.
 #   Windows: AZURE_TRUSTED_SIGNING_FILE (Azure Artifact Signing's metadata
 #     JSON; the Azure login comes from the AZURE_* environment), else

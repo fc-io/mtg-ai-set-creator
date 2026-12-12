@@ -9,7 +9,8 @@
 # recent.toml are as they were.
 #
 #   macOS:   the Setup.pkg, into ~/Applications ("Install for me only"),
-#            or with --system into /Applications ("for all users", root's).
+#            or with --system into /Applications ("for all users", root's;
+#            only a .pkg from beta 10 or before offers that).
 #            --expand unpacks the .pkg's app into the work folder instead
 #            of installing it (nothing changes outside it; for a Mac that
 #            has the app installed, with HOME pointing elsewhere).
