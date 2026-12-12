@@ -3,7 +3,9 @@
 //! the set's history nor synced to GitHub). A chat holds its messages
 //! with their times, the backend that answered, the chips of what was
 //! applied and the review list's decisions. Paths are stored relative to the set, so a moved set keeps
-//! its chats.
+//! its chats. It also keeps the chat's CLI session and the summary of its
+//! older messages ([`super::session`]), and stays the full record of the
+//! chat whatever the session compacts.
 //!
 //! [`capped_history`] is what goes to the model: the newest messages whole
 //! (the app's errors too), as many as fit [`HISTORY_CHARS`], and a short
@@ -55,6 +57,14 @@ pub struct StoredChat {
     /// Resume queue.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub queue: Vec<QueuedPrompt>,
+    /// The CLI session that goes on with it, and what that session has
+    /// seen ([`super::session`]); none in chats from before sessions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session: Option<super::session::ChatSession>,
+    /// The summary of its older messages, from when a new session was
+    /// seeded from a chat too long for the budget ([`super::session::compaction`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compaction: Option<super::session::Compaction>,
 }
 
 /// A message queued while its chat waited for an answer.
@@ -229,8 +239,14 @@ pub fn verb_from(name: &str) -> &'static str {
 /// stay in and count like any message, so the agent can put right what
 /// didn't apply.
 pub fn capped_history(history: &[(Role, String)]) -> Vec<(Role, String)> {
+    capped_history_within(history, HISTORY_CHARS)
+}
+
+/// [`capped_history`] within `budget` characters instead of
+/// [`HISTORY_CHARS`] (a seed beside a summary, a summary's input).
+pub fn capped_history_within(history: &[(Role, String)], budget: usize) -> Vec<(Role, String)> {
     let mut whole = 0;
-    let mut left = HISTORY_CHARS;
+    let mut left = budget;
     for (_, text) in history.iter().rev() {
         let len = text.chars().count();
         if len > left {
@@ -246,7 +262,7 @@ pub fn capped_history(history: &[(Role, String)]) -> Vec<(Role, String)> {
     if !older.is_empty() {
         out.push((Role::Agent, summary(older)));
     }
-    out.extend(recent.iter().map(|(role, text)| (*role, cut_message(text, HISTORY_CHARS))));
+    out.extend(recent.iter().map(|(role, text)| (*role, cut_message(text, budget))));
     out
 }
 
@@ -312,6 +328,15 @@ fn cut_message(text: &str, max: usize) -> String {
 
 /// How an answer's [`changes_note`] starts.
 const CHANGES_HEADING: &str = "\n(Changes in this answer:";
+
+/// A message as the thread has it, split into its text and its
+/// [`changes_note`] (empty when it has none).
+pub fn split_changes(text: &str) -> (&str, &str) {
+    match text.find(CHANGES_HEADING) {
+        Some(at) => text.split_at(at),
+        None => (text, ""),
+    }
+}
 
 /// What an answer changed, for the thread: a line per field with its
 /// value before and after, from the `review` list's items (with whether
@@ -400,6 +425,8 @@ mod tests {
             agent: None,
             job: None,
             queue: Vec::new(),
+            session: None,
+            compaction: None,
             messages: vec![
                 StoredMessage { role: "user".into(), text: first.into(), time: updated, ..Default::default() },
                 StoredMessage {

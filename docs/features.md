@@ -794,6 +794,11 @@ adds 10 more, and it follows every new commit
   chat** and a list of past chats in the panel's header; a chat keeps
   waiting for its answer while another is shown, and the list marks the
   ones thinking and the unread answers ([agent.md](agent.md#chats)).
+  Each chat goes on in a Claude or Codex CLI session, so a long chat
+  sends only what changed with each message; when it must start over in
+  a new session (another backend, a session gone or full) it is seeded
+  from the chat, its older messages summarised by the model when they
+  don't fit ([agent.md](agent.md#sessions-and-compaction)).
   A message sent while the agent answers is queued (✎ edit, × remove)
   and goes when the answer is done; Stop pauses the queue
   ([agent.md](agent.md#queued-prompts)).

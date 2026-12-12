@@ -6,6 +6,12 @@
 //! [`AgentAction`](super::AgentAction)s the workspace carries out. The CLI
 //! itself never writes a file.
 //!
+//! Each chat has a session of its own ([`super::session`]): its first
+//! message starts one with `--session-id <a new UUID>`, later ones go on
+//! with `--resume <it>`, every flag that isolates the run passed each time.
+//! Requests without a chat or for a fresh value pass
+//! `--no-session-persistence`, as every request did before.
+//!
 //! The Claude model setting picks the model (default `sonnet`), the
 //! reasoning effort setting `--effort` (default: none passed, Claude's
 //! own), the claude executable setting the executable
@@ -23,7 +29,8 @@ use futures::channel::{mpsc::UnboundedSender, oneshot};
 use futures::future::BoxFuture;
 use serde_json::Value;
 
-use super::{AgentBackend, AgentReply, AgentRequest, actions, prompt};
+use super::session::{Mode, SessionCli, Turn};
+use super::{AgentBackend, AgentReply, AgentRequest, prompt};
 
 /// Where `claude` is often installed, for when the app is started from
 /// Finder or a Linux app menu with a short `PATH` (`~/.local/bin` is where
@@ -32,11 +39,17 @@ const KNOWN_PLACES: [&str; 4] =
     ["/opt/homebrew/bin/claude", "/usr/local/bin/claude", "~/.claude/local/claude", "~/.local/bin/claude"];
 
 pub struct ClaudeCliBackend {
+    cli: ClaudeRun,
+    name: String,
+}
+
+/// How the backend runs `claude`.
+#[derive(Clone)]
+struct ClaudeRun {
     bin: PathBuf,
     model: String,
     /// `--effort`; `None`: Claude's default.
     effort: Option<String>,
-    name: String,
 }
 
 impl ClaudeCliBackend {
@@ -58,7 +71,7 @@ impl ClaudeCliBackend {
         if let Some(effort) = &effort {
             name.push_str(&format!(" · {effort}"));
         }
-        Some(Self { name, bin, model, effort })
+        Some(Self { name, cli: ClaudeRun { bin, model, effort } })
     }
 }
 
@@ -72,17 +85,59 @@ impl AgentBackend for ClaudeCliBackend {
     }
 
     fn reply(&self, request: AgentRequest) -> BoxFuture<'static, anyhow::Result<AgentReply>> {
-        let bin = self.bin.clone();
-        let model = self.model.clone();
-        let effort = self.effort.clone();
-        async move {
-            let AgentRequest { context, message, history, stream } = request;
-            let input = prompt::user_prompt(&context, &history, &message);
-            let answer = run(&bin, &model, effort.as_deref(), &context.root, input, stream).await?;
-            Ok(actions::parse_reply(&context, &answer))
-        }
-        .boxed()
+        let cli = self.cli.clone();
+        async move { super::session::reply(&cli, request).await }.boxed()
     }
+}
+
+impl SessionCli for ClaudeRun {
+    fn kind(&self) -> &'static str {
+        "claude"
+    }
+
+    fn label(&self) -> &'static str {
+        "Claude"
+    }
+
+    fn instructions(&self) -> String {
+        prompt::SYSTEM_PROMPT.to_string()
+    }
+
+    fn reads_files(&self) -> bool {
+        false
+    }
+
+    fn run(
+        &self,
+        cwd: &Path,
+        mode: Mode,
+        input: String,
+        stream: Option<UnboundedSender<String>>,
+    ) -> BoxFuture<'static, anyhow::Result<Turn>> {
+        let ClaudeRun { bin, model, effort } = self.clone();
+        let cwd = cwd.to_path_buf();
+        async move { run(&bin, &model, effort.as_deref(), &mode, &cwd, input, stream).await }.boxed()
+    }
+}
+
+/// A new session's id: a version 4 UUID, from the time, the process, a
+/// count and the standard library's random hash keys.
+pub(crate) fn new_session_id() -> String {
+    use std::hash::{BuildHasher as _, Hasher as _};
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNT: AtomicU64 = AtomicU64::new(0);
+    let mut random = std::collections::hash_map::RandomState::new().build_hasher();
+    random.write_u64(COUNT.fetch_add(1, Ordering::Relaxed));
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(&nanos.to_le_bytes());
+    hasher.update(&std::process::id().to_le_bytes());
+    hasher.update(&random.finish().to_le_bytes());
+    let mut bytes: [u8; 16] = hasher.finalize().as_bytes()[..16].try_into().expect("16 bytes");
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+    format!("{}-{}-{}-{}-{}", &hex[..8], &hex[8..12], &hex[12..16], &hex[16..20], &hex[20..])
 }
 
 /// Kills the child when the answer is dropped (cancelled) before it's done.
@@ -124,8 +179,8 @@ impl Drop for KillOnDrop {
 }
 
 /// The command line, without the prompt (which goes on stdin): `effort`
-/// only when one is picked.
-fn args(model: &str, effort: Option<&str>) -> Vec<String> {
+/// only when one is picked; for [`Mode::New`], `--session-id new_id`.
+fn args(model: &str, effort: Option<&str>, mode: &Mode, new_id: &str) -> Vec<String> {
     let mut args: Vec<String> = [
         "-p",
         "--output-format",
@@ -141,15 +196,20 @@ fn args(model: &str, effort: Option<&str>) -> Vec<String> {
         "--tools",
         "",
         // Nothing from the user's or the project's settings, no MCP
-        // servers, no skills, no saved session.
+        // servers, no skills.
         "--setting-sources",
         "",
         "--strict-mcp-config",
         "--disable-slash-commands",
-        "--no-session-persistence",
     ]
     .map(String::from)
     .into();
+    // The chat's session, or none saved.
+    match mode {
+        Mode::OneShot => args.push("--no-session-persistence".into()),
+        Mode::New => args.extend(["--session-id".into(), new_id.into()]),
+        Mode::Resume(id) => args.extend(["--resume".into(), id.clone()]),
+    }
     if let Some(effort) = effort {
         args.push("--effort".into());
         args.push(effort.into());
@@ -157,20 +217,22 @@ fn args(model: &str, effort: Option<&str>) -> Vec<String> {
     args
 }
 
-/// Runs the CLI on `input` and returns the whole answer, sending its text
-/// to `stream` as it arrives. The process runs on a thread of its own; the
-/// future only waits for it.
+/// Runs the CLI on `input` as `mode` says and returns the whole answer
+/// and its session, sending its text to `stream` as it arrives. The
+/// process runs on a thread of its own; the future only waits for it.
 async fn run(
     bin: &Path,
     model: &str,
     effort: Option<&str>,
+    mode: &Mode,
     cwd: &Path,
     input: String,
     stream: Option<UnboundedSender<String>>,
-) -> anyhow::Result<String> {
+) -> anyhow::Result<Turn> {
     set_folder_there(cwd)?;
+    let new_id = new_session_id();
     let mut child = crate::find_bin::command(bin)
-        .args(args(model, effort))
+        .args(args(model, effort, mode, &new_id))
         .current_dir(cwd)
         .env_remove("CLAUDECODE")
         .stdin(Stdio::piped())
@@ -185,24 +247,17 @@ async fn run(
     let guard = KillOnDrop::new(child.clone());
 
     let (done_tx, done_rx) = oneshot::channel();
+    let mode = mode.clone();
     std::thread::Builder::new().name("claude-cli".into()).spawn(move || {
         let result = (|| {
             stdin.write_all(input.as_bytes())?;
             drop(stdin);
-            let mut answer = String::new();
-            let mut result = None;
+            let mut events = Events::default();
             for line in BufReader::new(stdout).lines() {
-                let Ok(event) = serde_json::from_str::<Value>(&line?) else {
-                    continue;
-                };
-                if let Some(delta) = text_delta(&event) {
-                    answer.push_str(delta);
-                    if let Some(stream) = &stream {
-                        stream.unbounded_send(delta.to_string()).ok();
-                    }
-                }
-                if event["type"] == "result" {
-                    result = Some(event);
+                if let Some(delta) = events.take(&line?)
+                    && let Some(stream) = &stream
+                {
+                    stream.unbounded_send(delta).ok();
                 }
             }
             let mut errors = String::new();
@@ -210,13 +265,54 @@ async fn run(
             if let Some(mut child) = child.lock().ok().and_then(|mut child| child.take()) {
                 child.wait().ok();
             }
-            finish(answer, result, &errors)
+            events.finish(&mode, new_id, &errors)
         })();
         done_tx.send(result).ok();
     })?;
     let answer = done_rx.await.map_err(|_| anyhow!("the Claude CLI thread stopped"))?;
     drop(guard);
     answer
+}
+
+/// What the stream-json events said so far.
+#[derive(Default)]
+struct Events {
+    /// The answer's text, streamed.
+    answer: String,
+    /// The final `result` event.
+    result: Option<Value>,
+    /// The session id the events give (each has it; `system` `init` first).
+    session: Option<String>,
+}
+
+impl Events {
+    /// Takes in one line of output; returns the text to stream, if any.
+    fn take(&mut self, line: &str) -> Option<String> {
+        let event = serde_json::from_str::<Value>(line).ok()?;
+        if let Some(id) = event["session_id"].as_str().filter(|id| !id.is_empty()) {
+            self.session = Some(id.to_string());
+        }
+        let delta = text_delta(&event).map(str::to_string);
+        if let Some(delta) = &delta {
+            self.answer.push_str(delta);
+        }
+        if event["type"] == "result" {
+            self.result = Some(event);
+        }
+        delta
+    }
+
+    /// The answer, and the session it is in (`new_id` passed for a new
+    /// one, when the events didn't say); a one-shot run's names none.
+    fn finish(self, mode: &Mode, new_id: String, stderr: &str) -> anyhow::Result<Turn> {
+        let answer = finish(self.answer, self.result, stderr)?;
+        let session = match mode {
+            Mode::OneShot => None,
+            Mode::New => self.session.or(Some(new_id)),
+            Mode::Resume(id) => self.session.or_else(|| Some(id.clone())),
+        };
+        Ok(Turn { answer, session })
+    }
 }
 
 /// The text in a streamed `content_block_delta` event.
@@ -241,7 +337,18 @@ fn finish(streamed: String, result: Option<Value>, stderr: &str) -> anyhow::Resu
     };
     let text = result["result"].as_str().unwrap_or_default().to_string();
     if result["is_error"].as_bool().unwrap_or(false) {
-        let text = if text.is_empty() { result["subtype"].to_string() } else { text };
+        // A failure before the model (a session that isn't there) has no
+        // `result`, only `errors`.
+        let errors: Vec<&str> = result["errors"]
+            .as_array()
+            .map(|errors| errors.iter().filter_map(Value::as_str).collect())
+            .unwrap_or_default();
+        let text = match (text.is_empty(), errors.is_empty(), stderr.trim()) {
+            (false, _, _) => text,
+            (true, false, _) => errors.join("; "),
+            (true, true, "") => result["subtype"].to_string(),
+            (true, true, stderr) => last_lines(stderr, 6),
+        };
         bail!("Claude: {text}");
     }
     // The result holds the last message only; prefer it, it is complete.
@@ -299,6 +406,15 @@ mod tests {
         let err = json!({"type": "result", "is_error": true, "result": "Not logged in"});
         assert!(finish(String::new(), Some(err), "").unwrap_err().to_string().contains("Not logged in"));
         assert!(finish(String::new(), None, "boom").unwrap_err().to_string().contains("boom"));
+        // As `claude -p --resume <an id it doesn't know>` ends.
+        let gone = json!({"type": "result", "subtype": "error_during_execution", "is_error": true, "result": null,
+            "errors": ["No conversation found with session ID: 00000000-0000-4000-8000-000000000000"]});
+        let err = finish(String::new(), Some(gone), "").unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "Claude: No conversation found with session ID: 00000000-0000-4000-8000-000000000000"
+        );
+        assert_eq!(super::super::session::lost(&err), Some(super::super::session::Lost::Gone));
     }
 
     #[test]
@@ -308,16 +424,87 @@ mod tests {
         let gone = dir.path().join("gone");
         let err = set_folder_there(&gone).unwrap_err().to_string();
         assert!(err.contains("isn't there") && err.contains("gone"), "{err}");
-        let reply = futures::executor::block_on(run(Path::new("/bin/sh"), "sonnet", None, &gone, String::new(), None));
+        let run = run(Path::new("/bin/sh"), "sonnet", None, &Mode::OneShot, &gone, String::new(), None);
+        let reply = futures::executor::block_on(run);
         assert!(reply.unwrap_err().to_string().contains("isn't there"));
     }
 
     #[test]
     fn passes_the_effort_only_when_picked() {
-        let plain = args("opus", None);
+        let plain = args("opus", None, &Mode::OneShot, "");
         assert!(plain.windows(2).any(|pair| pair == ["--model", "opus"]));
         assert!(!plain.iter().any(|arg| arg == "--effort"));
-        let high = args("opus", Some("high"));
+        let high = args("opus", Some("high"), &Mode::OneShot, "");
         assert!(high.windows(2).any(|pair| pair == ["--effort", "high"]), "{high:?}");
+    }
+
+    /// What isolates every run: no tools, settings, MCP servers or skills,
+    /// and the system prompt.
+    fn isolated(args: &[String]) -> bool {
+        let pair = |a: &str, b: &str| args.windows(2).any(|pair| pair == [a, b]);
+        pair("--tools", "")
+            && pair("--setting-sources", "")
+            && pair("--system-prompt", prompt::SYSTEM_PROMPT)
+            && args.iter().any(|arg| arg == "--strict-mcp-config")
+            && args.iter().any(|arg| arg == "--disable-slash-commands")
+    }
+
+    #[test]
+    fn a_chats_first_turn_starts_a_session_and_later_ones_resume_it() {
+        let id = new_session_id();
+        let first = args("haiku", None, &Mode::New, &id);
+        assert!(first.windows(2).any(|pair| pair == ["--session-id", id.as_str()]), "{first:?}");
+        assert!(!first.iter().any(|arg| arg == "--no-session-persistence" || arg == "--resume"));
+        let resumed = args("haiku", Some("low"), &Mode::Resume(id.clone()), "unused");
+        assert!(resumed.windows(2).any(|pair| pair == ["--resume", id.as_str()]), "{resumed:?}");
+        assert!(!resumed.iter().any(|arg| arg == "--session-id" || arg == "--no-session-persistence"));
+        assert!(!resumed.iter().any(|arg| arg == "unused"));
+        let once = args("haiku", None, &Mode::OneShot, &id);
+        assert!(once.iter().any(|arg| arg == "--no-session-persistence"));
+        assert!(!once.iter().any(|arg| *arg == id || arg == "--resume"));
+        for args in [&first, &resumed, &once] {
+            assert!(isolated(args), "{args:?}");
+            assert!(args.starts_with(&["-p".to_string()]));
+        }
+    }
+
+    #[test]
+    fn new_session_ids_are_version_4_uuids() {
+        let id = new_session_id();
+        let parts: Vec<&str> = id.split('-').collect();
+        assert_eq!(parts.iter().map(|part| part.len()).collect::<Vec<_>>(), [8, 4, 4, 4, 12], "{id}");
+        assert!(id.chars().all(|c| c == '-' || c.is_ascii_hexdigit()));
+        assert!(parts[2].starts_with('4') && "89ab".contains(&parts[3][..1]), "{id}");
+        assert_ne!(new_session_id(), id);
+    }
+
+    #[test]
+    fn reads_the_answer_and_the_session_id_from_the_events() {
+        // As `claude -p --output-format stream-json --verbose
+        // --include-partial-messages` writes them (shortened).
+        let id = "5b0c1f43-27a3-4c8e-9d41-0e6f3a2b7c55";
+        let lines = [
+            json!({"type": "system", "subtype": "init", "session_id": id, "tools": [], "mcp_servers": []}),
+            json!({"type": "stream_event", "session_id": id, "event": {"type": "content_block_delta",
+                "delta": {"type": "text_delta", "text": "O"}}}),
+            json!({"type": "stream_event", "session_id": id, "event": {"type": "content_block_delta",
+                "delta": {"type": "text_delta", "text": "K"}}}),
+            json!({"type": "result", "subtype": "success", "is_error": false, "result": "OK", "session_id": id}),
+        ];
+        let mut events = Events::default();
+        let streamed: Vec<_> = lines.iter().filter_map(|line| events.take(&line.to_string())).collect();
+        assert_eq!(streamed, ["O", "K"]);
+        assert_eq!(events.take("not json"), None);
+        let turn = events.finish(&Mode::New, "passed".into(), "").unwrap();
+        assert_eq!(turn, Turn { answer: "OK".into(), session: Some(id.into()) });
+        // Without ids in the events: the one passed, or resumed; none for a one-shot run.
+        let bare = || {
+            let mut events = Events::default();
+            events.take(&json!({"type": "result", "is_error": false, "result": "OK"}).to_string());
+            events
+        };
+        assert_eq!(bare().finish(&Mode::New, "passed".into(), "").unwrap().session.as_deref(), Some("passed"));
+        assert_eq!(bare().finish(&Mode::Resume("old".into()), "x".into(), "").unwrap().session.as_deref(), Some("old"));
+        assert_eq!(bare().finish(&Mode::OneShot, "x".into(), "").unwrap().session, None);
     }
 }

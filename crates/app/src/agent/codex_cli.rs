@@ -9,6 +9,13 @@
 //! Codex's JSONL events hold whole messages, not deltas, so each message
 //! streams into the panel when it is done.
 //!
+//! Each chat has a session of its own ([`super::session`]): its first
+//! message starts one (its id comes in the `thread.started` event), later
+//! ones go on with `codex exec resume <id>`, which takes no `--sandbox`
+//! or `-C`: the sandbox is set with `-c sandbox_mode="read-only"` and the
+//! folder is the process's. Requests without a chat or for a fresh value
+//! stay `--ephemeral`, as every request was before.
+//!
 //! The Codex model setting picks the model (default: Codex's own
 //! configured default), the reasoning effort setting the effort (default:
 //! Codex's configured `model_reasoning_effort`, else xhigh;
@@ -28,7 +35,8 @@ use futures::future::BoxFuture;
 use serde_json::Value;
 
 use super::claude_cli::{KillOnDrop, last_lines, set_folder_there};
-use super::{AgentBackend, AgentReply, AgentRequest, actions, prompt};
+use super::session::{Mode, SessionCli, Turn};
+use super::{AgentBackend, AgentReply, AgentRequest, prompt};
 
 /// Where `codex` is often installed, for when the app is started from
 /// Finder or a Linux app menu with a short `PATH` (`~/.local/bin` is where
@@ -47,11 +55,17 @@ pub fn developer_instructions() -> String {
 }
 
 pub struct CodexCliBackend {
+    cli: CodexRun,
+    name: String,
+}
+
+/// How the backend runs `codex`.
+#[derive(Clone)]
+struct CodexRun {
     bin: PathBuf,
     model: Option<String>,
     /// The effort picked; `None`: the default.
     effort: Option<String>,
-    name: String,
 }
 
 impl CodexCliBackend {
@@ -70,7 +84,7 @@ impl CodexCliBackend {
         if let Some(effort) = &effort {
             name.push_str(&format!(" · {effort}"));
         }
-        Some(Self { name, bin, model, effort })
+        Some(Self { name, cli: CodexRun { bin, model, effort } })
     }
 }
 
@@ -84,17 +98,42 @@ impl AgentBackend for CodexCliBackend {
     }
 
     fn reply(&self, request: AgentRequest) -> BoxFuture<'static, anyhow::Result<AgentReply>> {
-        let bin = self.bin.clone();
-        let model = self.model.clone();
-        let picked = self.effort.clone();
+        let cli = self.cli.clone();
+        async move { super::session::reply(&cli, request).await }.boxed()
+    }
+}
+
+impl SessionCli for CodexRun {
+    fn kind(&self) -> &'static str {
+        "codex"
+    }
+
+    fn label(&self) -> &'static str {
+        "Codex"
+    }
+
+    fn instructions(&self) -> String {
+        developer_instructions()
+    }
+
+    fn reads_files(&self) -> bool {
+        true
+    }
+
+    fn run(
+        &self,
+        cwd: &Path,
+        mode: Mode,
+        input: String,
+        stream: Option<UnboundedSender<String>>,
+    ) -> BoxFuture<'static, anyhow::Result<Turn>> {
+        let CodexRun { bin, model, effort: picked } = self.clone();
+        let cwd = cwd.to_path_buf();
         async move {
-            let AgentRequest { context, message, history, stream } = request;
-            let input = prompt::user_prompt(&context, &history, &message);
             let configured = super::models::codex_config_effort();
             let effort = super::models::codex_effort_arg(picked.as_deref(), configured.as_deref());
             let options = Options { model: model.as_deref(), effort: effort.as_deref() };
-            let answer = run(&bin, options, &context.root, input, stream).await?;
-            Ok(actions::parse_reply(&context, &answer))
+            run(&bin, options, &mode, &cwd, input, stream).await
         }
         .boxed()
     }
@@ -191,28 +230,32 @@ pub(crate) fn isolation_args(mcp_servers: &[String], known_features: &[String]) 
     args
 }
 
-/// The command line, without the prompt (which goes on stdin).
-fn args(options: Options, cwd: &Path, isolation: Vec<String>) -> Vec<String> {
+/// The command line, without the prompt (which goes on stdin): `exec`
+/// for a new session (`--ephemeral` for none), `exec resume <id>` to go
+/// on with one. Resuming takes no `--sandbox` or `-C`: the sandbox is set
+/// in the config and the folder is the process's.
+fn args(options: Options, cwd: &Path, isolation: Vec<String>, mode: &Mode) -> Vec<String> {
     let instructions = developer_instructions();
-    let mut args: Vec<String> = [
-        "exec",
-        "--json",
-        "--skip-git-repo-check",
-        "--ephemeral",
-        // Codex may look, but never write: the app applies the actions.
-        "--sandbox",
-        "read-only",
-        "-c",
-        "approval_policy=\"never\"",
-    ]
-    .map(String::from)
-    .into();
+    let mut args: Vec<String> = match mode {
+        Mode::Resume(_) => vec!["exec".into(), "resume".into()],
+        _ => vec!["exec".into()],
+    };
+    args.extend(["--json", "--skip-git-repo-check"].map(String::from));
+    // Codex may look, but never write: the app applies the actions.
+    match mode {
+        Mode::OneShot => args.extend(["--ephemeral", "--sandbox", "read-only"].map(String::from)),
+        Mode::New => args.extend(["--sandbox", "read-only"].map(String::from)),
+        Mode::Resume(_) => args.extend(["-c", "sandbox_mode=\"read-only\""].map(String::from)),
+    }
+    args.extend(["-c", "approval_policy=\"never\""].map(String::from));
     args.extend(isolation);
     args.push("-c".into());
     // A JSON string is a valid TOML basic string.
     args.push(format!("developer_instructions={}", Value::from(instructions)));
-    args.push("-C".into());
-    args.push(cwd.display().to_string());
+    if !matches!(mode, Mode::Resume(_)) {
+        args.push("-C".into());
+        args.push(cwd.display().to_string());
+    }
     if let Some(model) = options.model {
         args.push("-m".into());
         args.push(model.into());
@@ -221,23 +264,29 @@ fn args(options: Options, cwd: &Path, isolation: Vec<String>) -> Vec<String> {
         args.push("-c".into());
         args.push(format!("model_reasoning_effort={}", Value::from(effort)));
     }
+    if let Mode::Resume(id) = mode {
+        args.push(id.clone());
+    }
     args.push("-".into());
     args
 }
 
-/// Runs the CLI on `input` and returns the answer (its last message),
-/// sending each message to `stream` as it completes. The process runs on a
-/// thread of its own; the future only waits for it.
+/// Runs the CLI on `input` as `mode` says and returns the answer (its
+/// last message) and its session, sending each message to `stream` as it
+/// completes. The process runs on a thread of its own; the future only
+/// waits for it.
 async fn run(
     bin: &Path,
     options: Options<'_>,
+    mode: &Mode,
     cwd: &Path,
     input: String,
     stream: Option<UnboundedSender<String>>,
-) -> anyhow::Result<String> {
+) -> anyhow::Result<Turn> {
     set_folder_there(cwd)?;
+    let isolation = isolation_args(&configured_mcp_servers(), known_features(bin));
     let mut child = crate::find_bin::command(bin)
-        .args(args(options, cwd, isolation_args(&configured_mcp_servers(), known_features(bin))))
+        .args(args(options, cwd, isolation, mode))
         .current_dir(cwd)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -251,6 +300,7 @@ async fn run(
     let guard = KillOnDrop::new(child.clone());
 
     let (done_tx, done_rx) = oneshot::channel();
+    let mode = mode.clone();
     std::thread::Builder::new().name("codex-cli".into()).spawn(move || {
         let result = (|| {
             stdin.write_all(input.as_bytes())?;
@@ -271,7 +321,12 @@ async fn run(
             if let Some(mut child) = child.lock().ok().and_then(|mut child| child.take()) {
                 child.wait().ok();
             }
-            events.finish(&errors)
+            let session = match &mode {
+                Mode::OneShot => None,
+                Mode::New => events.thread.clone(),
+                Mode::Resume(id) => events.thread.clone().or_else(|| Some(id.clone())),
+            };
+            Ok(Turn { answer: events.finish(&errors)?, session })
         })();
         done_tx.send(result).ok();
     })?;
@@ -287,12 +342,18 @@ struct Events {
     messages: Vec<String>,
     error: Option<String>,
     completed: bool,
+    /// The session's id, from `thread.started`.
+    thread: Option<String>,
 }
 
 impl Events {
     /// Takes in one event; returns the text to stream, if any.
     fn take(&mut self, event: &Value) -> Option<String> {
         match event["type"].as_str()? {
+            "thread.started" => {
+                self.thread = event["thread_id"].as_str().filter(|id| !id.is_empty()).map(String::from);
+                None
+            }
             "item.completed" if event["item"]["type"] == "agent_message" => {
                 let text = event["item"]["text"].as_str()?.to_string();
                 let piece = if self.messages.is_empty() { text.clone() } else { format!("\n\n{text}") };
@@ -355,11 +416,16 @@ mod tests {
         events.take(&json!({"type": "turn.failed", "error": {"message": "Not logged in"}}));
         assert!(events.finish("").unwrap_err().to_string().contains("Not logged in"));
         assert!(Events::default().finish("boom").unwrap_err().to_string().contains("boom"));
+        // As `codex exec resume <an id it doesn't know>` ends: no events.
+        let stderr = "Error: thread/resume: thread/resume failed: no rollout found for thread id \
+                      00000000-0000-4000-8000-000000000000 (code -32600)\n";
+        let err = Events::default().finish(stderr).unwrap_err();
+        assert_eq!(super::super::session::lost(&err), Some(super::super::session::Lost::Gone));
     }
 
     #[test]
     fn passes_the_prompt_as_toml_and_the_model_only_when_set() {
-        let args = args(Options::default(), Path::new("/tmp/set"), Vec::new());
+        let args = args(Options::default(), Path::new("/tmp/set"), Vec::new(), &Mode::OneShot);
         assert!(!args.contains(&"-m".to_string()));
         assert!(!args.iter().any(|arg| arg.starts_with("model_reasoning_effort")));
         assert!(args.windows(2).any(|pair| pair == ["--sandbox", "read-only"]));
@@ -367,13 +433,69 @@ mod tests {
         let parsed: toml::Value = toml::from_str(&format!("x = {instructions}")).unwrap();
         assert!(parsed["x"].as_str().unwrap().starts_with(prompt::SYSTEM_PROMPT));
         let model = Options { model: Some("gpt-5"), ..Options::default() };
-        assert!(super::args(model, Path::new("/tmp"), Vec::new()).windows(2).any(|pair| pair == ["-m", "gpt-5"]));
+        let args = super::args(model, Path::new("/tmp"), Vec::new(), &Mode::OneShot);
+        assert!(args.windows(2).any(|pair| pair == ["-m", "gpt-5"]));
+    }
+
+    #[test]
+    fn a_chats_first_turn_starts_a_session_and_later_ones_resume_it() {
+        let options = Options { model: Some("gpt-5.4-mini"), effort: Some("low") };
+        let isolation = || isolation_args(&["node_repl".to_string()], &["plugins".to_string()]);
+        let cwd = Path::new("/tmp/set");
+        let pair = |args: &[String], a: &str, b: &str| args.windows(2).any(|pair| pair == [a, b]);
+        // Every run: JSON, read-only, never asks, isolated, the instructions.
+        let common = |args: &[String]| {
+            pair(args, "-c", "approval_policy=\"never\"")
+                && pair(args, "-c", "notify=[]")
+                && pair(args, "-c", "mcp_servers.node_repl.enabled=false")
+                && pair(args, "--disable", "plugins")
+                && pair(args, "-m", "gpt-5.4-mini")
+                && pair(args, "-c", "model_reasoning_effort=\"low\"")
+                && args.iter().any(|arg| arg.starts_with("developer_instructions="))
+                && args.iter().any(|arg| arg == "--json")
+                && args.iter().any(|arg| arg == "--skip-git-repo-check")
+                && args.last().map(String::as_str) == Some("-")
+        };
+        let first = args(options, cwd, isolation(), &Mode::New);
+        assert!(common(&first), "{first:?}");
+        assert_eq!(first[0], "exec");
+        assert!(pair(&first, "--sandbox", "read-only") && pair(&first, "-C", "/tmp/set"), "{first:?}");
+        assert!(!first.iter().any(|arg| arg == "--ephemeral" || arg == "resume"), "kept: {first:?}");
+
+        let id = "019b2c4e-8f1a-7d23-b6c4-2e9f0a1d3c57";
+        let resumed = args(options, cwd, isolation(), &Mode::Resume(id.into()));
+        assert!(common(&resumed), "{resumed:?}");
+        assert_eq!(resumed[..2], ["exec", "resume"]);
+        assert!(pair(&resumed, "-c", "sandbox_mode=\"read-only\""), "{resumed:?}");
+        // `codex exec resume` has no --sandbox, -C or --ephemeral.
+        assert!(!resumed.iter().any(|arg| ["--sandbox", "-C", "--ephemeral"].contains(&arg.as_str())), "{resumed:?}");
+        assert_eq!(resumed[resumed.len() - 2..], [id, "-"], "the id, then the prompt from stdin");
+        // The value is TOML, as `-c` reads it.
+        let value = resumed.iter().find_map(|arg| arg.strip_prefix("sandbox_mode=")).unwrap();
+        assert_eq!(toml::from_str::<toml::Value>(&format!("x = {value}")).unwrap()["x"].as_str(), Some("read-only"));
+
+        let once = args(options, cwd, isolation(), &Mode::OneShot);
+        assert!(common(&once) && once.iter().any(|arg| arg == "--ephemeral"), "{once:?}");
+    }
+
+    #[test]
+    fn reads_the_session_id_from_thread_started() {
+        // As `codex exec --json` writes them.
+        let mut events = Events::default();
+        let id = "019b2c4e-8f1a-7d23-b6c4-2e9f0a1d3c57";
+        assert_eq!(events.take(&json!({"type": "thread.started", "thread_id": id})), None);
+        events.take(&json!({"type": "turn.started"}));
+        events
+            .take(&json!({"type": "item.completed", "item": {"id": "item_0", "type": "agent_message", "text": "OK"}}));
+        events.take(&json!({"type": "turn.completed", "usage": {"input_tokens": 10}}));
+        assert_eq!(events.thread.as_deref(), Some(id));
+        assert_eq!(events.finish("").unwrap(), "OK");
     }
 
     #[test]
     fn passes_the_reasoning_effort_only_when_set() {
         let options = Options { effort: Some("high"), ..Options::default() };
-        let args = args(options, Path::new("/tmp/set"), Vec::new());
+        let args = args(options, Path::new("/tmp/set"), Vec::new(), &Mode::OneShot);
         assert!(args.windows(2).any(|pair| pair == ["-c", "model_reasoning_effort=\"high\""]), "{args:?}");
         // The value is TOML, as `-c` reads it.
         let value = args.iter().find_map(|arg| arg.strip_prefix("model_reasoning_effort=")).unwrap();
@@ -385,8 +507,8 @@ mod tests {
     fn says_when_the_set_folder_is_missing() {
         let dir = tempfile::tempdir().unwrap();
         let gone = dir.path().join("gone");
-        let reply =
-            futures::executor::block_on(run(Path::new("/bin/sh"), Options::default(), &gone, String::new(), None));
+        let run = run(Path::new("/bin/sh"), Options::default(), &Mode::OneShot, &gone, String::new(), None);
+        let reply = futures::executor::block_on(run);
         let err = reply.unwrap_err().to_string();
         assert!(err.contains("isn't there") && !err.contains("couldn't start"), "{err}");
     }

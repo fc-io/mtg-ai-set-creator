@@ -77,6 +77,10 @@ pub(super) struct Request {
 struct Landing {
     /// The backend that answered.
     backend: String,
+    /// How many of the chat's messages its session has seen once it has
+    /// this request: the ones before and the user's message (a round has
+    /// none); the answer, when it lands right after, makes one more.
+    sent: usize,
     /// It answers a round of the chat's job.
     round: bool,
     /// The request asks for a fresh value of one field: no rounds.
@@ -214,7 +218,14 @@ impl AgentPanel {
             user.references = request.references.clone();
             chat.messages.push(user);
         }
+        let sent = chat.messages.len() - 1;
         let id = super::chats::save(root.as_deref(), chat);
+        // Its CLI session goes on with it; a fresh value is one-shot.
+        let session = context.fresh.is_none().then(|| crate::agent::session::ChatState {
+            id: id.clone(),
+            session: chat.session.clone(),
+            compaction: chat.compaction.clone(),
+        });
 
         let (stream, mut chunks) = futures::channel::mpsc::unbounded();
         let name = backend.name().to_string();
@@ -228,9 +239,9 @@ impl AgentPanel {
             if context.fresh.is_none() {
                 context.versions = crate::agent::card_history::collect(&context, &message);
             }
-            backend.reply(AgentRequest { context, message, history, stream: Some(stream) }).await
+            backend.reply(AgentRequest { context, message, history, stream: Some(stream), chat: session }).await
         });
-        let landing = Landing { backend: name, round: request.round, fresh: request.fresh.is_some(), folder };
+        let landing = Landing { backend: name, sent, round: request.round, fresh: request.fresh.is_some(), folder };
         let track = request.track;
         let task = cx.spawn_in(window, {
             let id = id.clone();
@@ -383,6 +394,9 @@ impl AgentPanel {
                 return self.land(id, vec![error], window, cx);
             }
         };
+        // Its session, kept before anything else: a retried round goes on in it.
+        let carried = reply.session.is_some();
+        let notice = self.keep_session(id, &mut reply, landing.sent);
         // An answer whose actions didn't parse is kept for a look.
         if let (Some(raw), Some(root)) = (reply.raw.take(), root.as_deref()) {
             keep_failed(root, &raw, &mut reply.errors);
@@ -395,6 +409,7 @@ impl AgentPanel {
         }
         let mut message = Message::new(Role::Agent, reply.text.clone());
         message.backend = landing.backend.clone();
+        message.note = notice;
         let mut actions = reply.actions.clone();
         for action in &mut actions {
             if let AgentAction::CreateCard { folder, .. } = action
@@ -416,6 +431,11 @@ impl AgentPanel {
             chat.messages.push(message);
             at
         });
+        // The session has seen its answer, when it lands right after the
+        // message (the greeting is no message of the chat's file).
+        if let Some(session) = chat.session.as_mut().filter(|_| carried && at == Some(landing.sent + 1)) {
+            session.seen = landing.sent + 1;
+        }
         let mut extra = delivered.extra;
         if let Some(at) = at.filter(|_| !delivered.later.is_empty()) {
             let total = delivered.later.iter().map(Vec::len).sum::<usize>() + delivered.first;
@@ -446,6 +466,20 @@ impl AgentPanel {
             }
             Some(Next::Done) | None => self.land(id, extra, window, cx),
         }
+    }
+
+    /// Keeps what `reply` did to chat `id`'s CLI session: the session,
+    /// having seen the `sent` messages up to the one answered, and a new
+    /// summary of the older ones. The line to show under the answer, when
+    /// it went on in a new session.
+    fn keep_session(&mut self, id: &str, reply: &mut AgentReply, sent: usize) -> Option<String> {
+        let outcome = reply.session.take()?;
+        let chat = self.chat_mut(id)?;
+        chat.session = Some(crate::agent::session::ChatSession { seen: sent, ..outcome.session });
+        if let Some(compaction) = outcome.compaction {
+            chat.compaction = Some(compaction);
+        }
+        outcome.notice
     }
 
     /// The end of a request: `new` messages after its answer, the set

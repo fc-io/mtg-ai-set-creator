@@ -38,6 +38,9 @@ theirs where its first answer did.
   cards go to the set's archive and renamed files get their names back. Each answer that changed files is also a commit in
   the set's history (`docs/development.md`, "History").
 - Chats are saved with the set and survive restarts (see "Chats" below).
+  Each goes on in a session of the Claude or Codex CLI, so a long chat
+  sends only what changed with each message, and is summarised when it
+  must start over in a new session ([Sessions and compaction](#sessions-and-compaction)).
 - The agent finishes a whole request in one answer (up to 200 changes,
   written a batch at a time); a job bigger than that ("translate all 380
   cards") goes on in rounds by itself until it is done, with safeguards
@@ -264,8 +267,8 @@ Continue, only when it stops getting anywhere:
 - **Kept answers**: an answer whose actions block didn't parse (invalid
   or cut off) is written as it came to
   `<set>/.mtg/agent/failed/<date>_<time>.txt`, the last 10 kept
-  (`agent/failed.rs`; the CLI backends keep no session of their own,
-  `codex --ephemeral`), and its error says where ("The whole answer is
+  (`agent/failed.rs`; the CLIs' own session logs are no place to look
+  for it), and its error says where ("The whole answer is
   kept in .mtg/agent/failed/2026-12-07_110700.txt"). `.mtg/` is neither
   in the set's history nor synced.
 - **A failed round** (the backend's error) is tried again once, after 5
@@ -324,7 +327,8 @@ with its time, the backend that answered, the chips of what it changed
 (with the text from before, so "↶ Undo this reply" still works after a
 restart), its list of changes, a balance check's real cards and
 the files a message referenced with `@`; the backend and model the
-chat's header picked; and its queued messages ([Queued prompts](#queued-prompts)).
+chat's header picked; its queued messages ([Queued prompts](#queued-prompts));
+and its CLI session and summary ([Sessions and compaction](#sessions-and-compaction)).
 Paths in it are relative to the set. A chat is saved after every message;
 an empty one isn't saved at all.
 
@@ -352,7 +356,10 @@ an empty one isn't saved at all.
   on this computer: a collaborator doesn't see them, and a copied or
   downloaded set starts without them.
 
-What a message sends of its chat has a budget of 120,000 characters
+A message that starts a CLI session (and every request of the stub)
+sends its chat; later messages of a session don't, the session has it
+([Sessions and compaction](#sessions-and-compaction)). What it sends
+has a budget of 120,000 characters
 (`threads::HISTORY_CHARS`, applied once, by `threads::capped_history`
 when the prompt is built): the newest messages go whole, the user's and
 the agent's alike and any number of them, as long as they fit together,
@@ -363,14 +370,16 @@ fit become one summary: a line per earlier request of the user (the last
 with their values before and after and whether they were undone (the
 last 30; the answers' prose isn't repeated). Only a newest message over
 the budget by itself is cut, ending `… [cut: 1784 more characters of this
-message not shown]` so the agent knows it is incomplete. Each answer goes
+message not shown]` so the agent knows it is incomplete. A new session
+for a chat over the budget gets a summary the model wrote instead of
+that mechanical one ([Compaction](#compaction)). Each answer goes
 to the model with its changes (`threads::changes_note`: from its list of
 changes with whole values cut at 300 characters, else from its chips).
 The app's errors go too, labelled "App (error): …" beside "User: …"
 and "You: …" (`threads::speaker`), and count toward the budget like any
 message, so the agent can put right what didn't apply ("There is no card
-file x.toml. Did you mean …?"); the summary leaves them out. A request
-for a fresh value of one field sends no chat at all.
+file x.toml. Did you mean …?"); the mechanical summary leaves them out.
+A request for a fresh value of one field sends no chat at all.
 
 ### Earlier versions
 
@@ -398,6 +407,115 @@ The system prompt tells the model to take an earlier value from there
 ask for it. The panel reads the versions with
 git off the main thread when the message is sent (`panel/run.rs`); a
 request for a fresh value of one field doesn't carry them.
+
+## Sessions and compaction
+
+Each chat goes on in a session of the CLI that answers it, as a
+conversation in Claude Code or Codex does (`agent/session/`), so a chat
+can go on for as long as the CLI's own context management allows:
+
+- **The first message** of a chat starts a session with the whole
+  prompt, as every message did before (the request context, the chat so
+  far and the message): `claude --session-id <a new UUID>`, or `codex
+  exec` keeping its session (its id comes in the `thread.started`
+  event). The session is kept in the chat's file (`session`: the CLI,
+  its id, the set folder, a hash of the system prompt, how many of the
+  chat's messages it has seen, and a hash of each part of the request it
+  saw).
+- **Later messages** resume it (`claude --resume <id>`, `codex exec
+  resume <id>`; [the commands](#codex-cli-agentcodex_clirs-the-default))
+  and send only what changed (`agent/session/diff.rs`): each section of
+  the request context (set.toml and the goals, the set's own rules, the
+  card list, the gaps, the language, the dictionary, the wording, the
+  lore, the art styles, the keywords, the print files, the earlier
+  versions) in full when it differs from what the session last saw,
+  else one line, "# The card list: unchanged since your last message";
+  a section gone since (the goals removed) says "none now" once. The
+  open card, its lints and the files referenced with `@` go every time.
+  Then the chat's messages the session hasn't seen (a note the app
+  added, such as "Undid that reply", a balance check's real cards, a
+  message whose answer failed, the app's errors, such as an action of
+  its last answer that didn't apply, as "App (error): …"), and the
+  changes of its earlier answers
+  as they are now when it hasn't seen them so (the last answer's, which
+  are known only after it; one undone or rejected since), then the
+  message. Never the conversation so far.
+- Sections are compared by hash, not kept as text: a session needs only
+  to know whether its copy is current, and the chat's file stays small.
+  The earlier versions are hashed without their times ("5 min ago").
+- A big job's follow-up rounds and a balance check's verdict go on in
+  the chat's session. A request for a fresh value of one field, an AI
+  merge and the stub stay one-shot (`--no-session-persistence`, `codex
+  exec --ephemeral`). A chat has one answer on its way at a time
+  (`agent/panel/run.rs`; a message sent meanwhile is queued), so a
+  session never gets two turns at once.
+
+### A new session for a chat
+
+A chat with messages goes on in a **new** session, seeded from its
+file, when its session can't go on: it is another backend's (the header
+switched Codex ↔ Claude), the set folder moved, the app's system prompt
+changed (a session keeps the instructions it started with), the chat
+has none yet (a chat from before sessions), or resuming fails because
+the CLI doesn't have the session any more ("No conversation found with
+session ID", "no rollout found") or its context is full ("Prompt is too
+long", "Codex ran out of room in the model's context window"). A resume
+that fails so is tried again once, in a seeded session; any other
+failure is shown as before. The answer then says so in a small line
+under it: "New Codex session, continued from this chat", with "(the
+last one was full)" or "(the last one was gone)" when a resume failed.
+
+The seed is the whole prompt with the chat within the 120,000-character
+budget ([Chats](#chats)), the app's errors in it and counted as there:
+all of it when it fits; else the chat's summary and the messages after
+it, when they fit; else a new summary first.
+
+### Compaction
+
+While a session lives, the CLI owns its compaction: Claude Code
+compacts a session's context by itself, in `-p` too (it fails with
+"Prompt is too long · automatic compaction failed" only when that can't
+make room; its `--autocompact` flag sets the window), and Codex does too
+(`model_auto_compact_token_limit` in its config; when that isn't enough:
+"Codex ran out of room in the model's context window"). Either error is
+a full context: a new session, seeded.
+
+The chat's file is the full record; it keeps every message. When a
+seed doesn't fit the budget, the app compacts, modelled on OpenClaw's
+(`agent/session/compaction.rs`):
+
+- The older messages, all but the newest that fit 104,000 characters
+  (the rest of the budget is the summary's), are summarised by one
+  one-shot call to the same CLI ([AI prompt: Chat
+  summary](#the-ai-prompts-page)): each request with what came of it,
+  card file names, exact field values, decisions and preferences, and
+  the user's requests still open. It reads the app's errors too,
+  labelled as in the request ("App (error): …"). A request stays
+  together with its answer and the app's errors after either (up to the
+  next request), all summarised or all whole: the newest whole when it
+  is the request the split falls in. The call reads the chat's
+  summary so far and up to 300,000 characters of messages.
+- The summary is kept in the chat's file (`compaction`: the messages it
+  stands for, its text, when, and the CLI that wrote it), and the new
+  session gets it, then the newest messages whole. The answer's line
+  adds "· earlier messages summarised". The next new session reuses it
+  while the messages after it fit, and summarises again (from it) when
+  they don't.
+- When the summary call fails, or comes back empty, without its last
+  line ("END OF SUMMARY": it was cut off) or with actions, the older
+  messages go as the mechanical summary instead (a line per request,
+  the fields changed), and nothing is kept: "· earlier messages
+  shortened (summarising them failed)".
+- Codex can read the set's folder (read-only), so a seeded session that
+  had messages summarised is told the whole chat is in
+  `.mtg/agent/chats/<id>.json`, the one file it may read, for the exact
+  words of an earlier message. Claude has no tools.
+
+The CLIs keep their sessions where they keep any: Claude Code under
+`~/.claude/projects/<the set folder>/`, so they show in `claude --resume`
+only when it is run in the set's folder; Codex under `~/.codex/sessions/`,
+marked as `exec` sessions (`codex exec`'s, not an interactive
+conversation's).
 
 ## Art waits for the agent
 
@@ -531,10 +649,10 @@ Uses the locally installed and signed-in [OpenAI Codex](https://github.com/opena
 CLI (`codex login`), so no API key is needed. `codex` is looked up on
 `PATH`, then at `~/.bun/bin/codex`, `/opt/homebrew/bin/codex` and
 `/usr/local/bin/codex` (an app started from Finder has a short `PATH`).
-For each message it runs:
+For a chat's first message it runs:
 
 ```
-codex exec --json --skip-git-repo-check --ephemeral --sandbox read-only \
+codex exec --json --skip-git-repo-check --sandbox read-only \
   -c approval_policy="never" -c notify=[] \
   -c mcp_servers.<each configured server>.enabled=false \
   --disable plugins --disable apps --disable hooks --disable computer_use … \
@@ -542,7 +660,19 @@ codex exec --json --skip-git-repo-check --ephemeral --sandbox read-only \
   -C <set folder> [-m <Codex model>] [-c model_reasoning_effort="<effort>"] -
 ```
 
-with the user prompt on stdin. The system prompt goes in as Codex's
+and for later ones, in the chat's session ([Sessions and
+compaction](#sessions-and-compaction)), in the set folder:
+
+```
+codex exec resume --json --skip-git-repo-check -c sandbox_mode="read-only" \
+  -c approval_policy="never" <the same isolation> \
+  -c developer_instructions=<…> [-m <Codex model>] [-c model_reasoning_effort="<effort>"] <session id> -
+```
+
+(`codex exec resume` takes no `--sandbox` or `-C`: the sandbox is the
+`sandbox_mode` key, and the folder is the process's), with the user
+prompt on stdin. A request for a fresh value of one field and a merge
+run the first form with `--ephemeral`, keeping no session. The system prompt goes in as Codex's
 developer instructions; the user's `~/.codex/config.toml` still applies
 for the sign-in and, unless the header picks them, the model and
 reasoning effort, but the run is isolated from the rest of it:
@@ -564,8 +694,8 @@ reasoning effort, but the run is isolated from the rest of it:
 
 Login is untouched: no separate `CODEX_HOME` is used, because Codex
 refreshes and rewrites `auth.json`, and a copy would leave the user's
-sign-in with a spent refresh token. `--ephemeral` keeps the runs out of Codex's session list.
-The art backend's Codex runs (`docs/art.md`, "Codex") use the same
+sign-in with a spent refresh token. A chat's session is kept in Codex's
+session list as an `exec` session. The art backend's Codex runs (`docs/art.md`, "Codex") use the same
 isolation, with image generation on and the shell off.
 Codex's JSONL events hold whole messages, not deltas, so the answer shows
 in the panel when Codex has written it (the dots animate until then); the
@@ -595,12 +725,19 @@ folder:
 
 ```
 claude -p --output-format stream-json --verbose --include-partial-messages \
-  --model sonnet [--effort <effort>] --system-prompt <prompt::SYSTEM_PROMPT> --tools "" \
+  --model sonnet --system-prompt <prompt::SYSTEM_PROMPT> --tools "" \
   --setting-sources "" --strict-mcp-config --disable-slash-commands \
-  --no-session-persistence
+  --session-id <a new UUID> | --resume <the chat's session id> | --no-session-persistence \
+  [--effort <effort>]
 ```
 
-with the user prompt on stdin. Every tool is off and no settings, hooks,
+with the user prompt on stdin: `--session-id` for a chat's first
+message, `--resume` for later ones ([Sessions and
+compaction](#sessions-and-compaction)), `--no-session-persistence` for a
+fresh value of one field or a merge. Every flag but those goes every
+time; the system prompt too, though a session keeps the one it started
+with (a new one starts a new session). `--fork-session` (a new id for
+each resumed turn) and `--name` aren't used: the chat keeps one id. Every tool is off and no settings, hooks,
 MCP servers or `CLAUDE.md` files are loaded: the CLI only produces text,
 and the app makes the changes. The process runs on a thread of its own, so
 the window never waits for it.
@@ -1271,8 +1408,16 @@ pub struct AgentRequest {
     pub message: String,
     pub history: Vec<(Role, String)>,             // the thread so far, oldest first
     pub stream: Option<UnboundedSender<String>>,  // send text as it arrives (optional)
+    pub chat: Option<session::ChatState>,         // the chat's session, for a CLI that keeps one
 }
 ```
+
+A backend that keeps a conversation per chat implements
+`session::SessionCli` (run one turn: one-shot, a new session, or
+resumed) and answers with `session::reply`, which picks resume or seed,
+builds the message ([Sessions and compaction](#sessions-and-compaction))
+and returns the session in `AgentReply::session` for the chat to keep; the
+Claude and Codex CLIs do. Others ignore `chat`.
 
 `reply` runs on a background thread. Dropping the future means the user
 pressed Stop: release whatever is running (kill the process, abort the

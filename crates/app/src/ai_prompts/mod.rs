@@ -16,7 +16,8 @@ use std::path::{Path, PathBuf};
 use card::fresh::{FreshField, FreshRequest};
 use card::{Card, SetMeta};
 
-use crate::agent::{AgentContext, card_history, codex_cli, fresh, lore, prompt, refs, scryfall};
+use crate::agent::session::{compaction, diff};
+use crate::agent::{AgentContext, Role, card_history, codex_cli, fresh, lore, prompt, refs, scryfall};
 use crate::art;
 
 /// The open set and card, as the examples use them.
@@ -167,10 +168,10 @@ pub fn all() -> Vec<PromptDoc> {
         PromptDoc {
             id: "agent-request",
             title: "Agent request context",
-            purpose: "The user message of every agent request: the set as it is now and the message typed in the chat (or a button's request).",
+            purpose: "The user message of an agent request that starts a CLI session (a chat's first message, or the first in a new session), and of every request without one (the stub, a fresh value, a merge): the set as it is now and the message typed in the chat (or a button's request). Later messages of the chat send only what changed (Resumed session message).",
             backend: "The agent backend (Codex CLI on stdin, Claude CLI as its prompt).",
             fixed: || prompt::user_prompt(&AgentContext::default(), &[], "<the message>"),
-            dynamic: "set.toml (and goals.toml); the lore pages marked “Agent: always” in full (the set's own rules, up to 8,000 characters); one line per card (file, name, cost, type, rarity, number, P/T, rules, whether it has flavor text and an art prompt); in a set not in English, its dictionary's words and how its translated cards are worded (English → translation pairs for the cards most like the open card or the message, then the most recently changed, up to 5,000 characters); the set's goals and the 8 biggest gaps (when the set has goals or archetypes); a digest of the lore with the pages linked to the open card in full; the print runs and booster files with their status (see Print runs and boosters); the open card's TOML and its lints; the earlier versions of the open card and of cards referenced with @ or named in the message (see Earlier versions of cards); the thread: the newest messages whole, the app's errors among them (“App (error): …”, so the agent can put right what didn't apply), as many as fit 120,000 characters (only one over that by itself is cut, saying how many characters are missing), older ones as one summary of what the user asked and what the answers changed, with values; the message.",
+            dynamic: "set.toml (and goals.toml); the lore pages marked “Agent: always” in full (the set's own rules, up to 8,000 characters); one line per card (file, name, cost, type, rarity, number, P/T, rules, whether it has flavor text and an art prompt); in a set not in English, its dictionary's words and how its translated cards are worded (English → translation pairs for the cards most like the open card or the message, then the most recently changed, up to 5,000 characters); the set's goals and the 8 biggest gaps (when the set has goals or archetypes); a digest of the lore with the pages linked to the open card in full; the print runs and booster files with their status (see Print runs and boosters); the open card's TOML and its lints; the earlier versions of the open card and of cards referenced with @ or named in the message (see Earlier versions of cards); the thread: the newest messages whole, the app's errors among them (“App (error): …”, so the agent can put right what didn't apply), as many as fit 120,000 characters (only one over that by itself is cut, saying how many characters are missing), older ones as one summary of what the user asked and what the answers changed, with values; in a new session seeded from a chat that was summarised (Chat summary), that summary before the newest messages instead, and for Codex where the whole chat is (.mtg/agent/chats/<id>.json, the one file it may read); the message.",
             current: Some(current_always),
             example: |sample| {
                 format!(
@@ -285,6 +286,62 @@ pub fn all() -> Vec<PromptDoc> {
                 let mut out = String::new();
                 part(&mut out, "The message (the set's first cards stand in for what was made)", &message);
                 part(&mut out, "The whole request", &agent_prompt(sample, &message));
+                out
+            },
+        },
+        PromptDoc {
+            id: "agent-resumed",
+            title: "Resumed session message",
+            purpose: "Every message of a chat after the one that started its CLI session goes on in that session, which already has the conversation and compacts it itself: instead of the whole request context it says what changed since the session's last message.",
+            backend: "The Claude CLI (--resume <id>) and the Codex CLI (codex exec resume <id>), on stdin, with the system prompt and every isolating flag as on any call. Requests for a fresh value, merges and the stub never resume.",
+            fixed: || {
+                format!(
+                    "{}\n# <a section that didn't change>: {}\n\n<a section that changed, in full>\n\n# <a section gone since>: none now\n\n{}\nUser: <a message the session hasn't seen>\nApp (error): <an error of the app's it hasn't seen>\n\n{}\nYour answer to “<the request>”: <its changes, applied or undone>\n{}",
+                    diff::RESUMED,
+                    diff::UNCHANGED,
+                    diff::SINCE,
+                    diff::OUTCOMES,
+                    prompt::message_section("<the message>")
+                )
+            },
+            dynamic: "Each section of the request context (set.toml and the goals, the set's own rules, the card list, the gaps, the language, the dictionary, the wording, the lore, the art styles, the keywords, the print files, the earlier versions) in full when it changed since the session last saw it (compared by hash; the earlier versions without their times), else one line; a section gone since says “none now”, once. Always in full: the files referenced with @, the open card and its lints. Then the chat's messages the session hasn't seen (notes the app added, a balance check's cards, a message whose answer failed, the app's errors as “App (error): …”, such as an action of the last answer that didn't apply), within the thread's budget; the changes of earlier answers it hasn't seen as they are now (the last answer's, or one undone or rejected since); the message. Never the conversation so far.",
+            current: None,
+            example: |sample| {
+                let (sections, notes) = diff::record(&sample.context, &[], SAMPLE_MESSAGE);
+                let session = crate::agent::session::ChatSession { sections, notes, seen: 2, ..Default::default() };
+                let history = [(Role::User, SAMPLE_MESSAGE.to_string()), (Role::Agent, "<the answer>".to_string())];
+                let message = "Now give it flavor text.";
+                let resumed = diff::resumed(&sample.context, &history, message, &session);
+                format!(
+                    "{}After “{SAMPLE_MESSAGE}” and its answer, with the set unchanged:\n\n{}",
+                    which_card(sample),
+                    resumed.input
+                )
+            },
+        },
+        PromptDoc {
+            id: "agent-compaction",
+            title: "Chat summary (compaction)",
+            purpose: "When a chat goes on in a new CLI session (another backend, the set folder moved, a newer app, its session gone or full) and its messages don't fit the thread's 120,000 characters, the older ones are summarised first, a request with its answer, keeping file names, exact values, decisions and open requests. The summary is kept in the chat's file and goes to the new session in their place, with the newest messages whole; the next new session reuses it while the rest fits.",
+            backend: "The chat's CLI (Claude or Codex), one call without a session, with the agent system prompt; the answer is kept, not shown (the answer under it says “earlier messages summarised”). When it fails, or comes back empty, without its last line or with actions, the older messages go as the thread's mechanical summary instead.",
+            fixed: || compaction::SUMMARY_REQUEST.to_string(),
+            dynamic: "The chat's summary so far, when it has one; the messages to summarise, oldest first, labelled User, App (error) and You as in the request: all but the newest that fit 104,000 characters (the rest of the budget is the summary's), whole up to 300,000 characters, older ones as the mechanical summary.",
+            current: None,
+            example: |sample| {
+                let older = [
+                    (Role::User, SAMPLE_MESSAGE.to_string()),
+                    (Role::Agent, "Here is Cinder Snap: {R}, instant, 2 damage.\n(Changes in this answer:\n- cinder_snap.toml: new card (applied))".to_string()),
+                ];
+                let seed = compaction::Seed {
+                    summary: Some(("<the summary>".into(), 2)),
+                    recent: vec![(Role::User, "<the newest messages, whole>".into())],
+                    ..Default::default()
+                };
+                let chat_file = compaction::chat_file("<id>");
+                let mut out = String::new();
+                part(&mut out, "The summary call", &compaction::summary_request(None, &older));
+                let seeded = compaction::seed_prompt(&sample.context, &seed, "<the message>", Some(&chat_file));
+                part(&mut out, "The new session's first message, for Codex", &seeded);
                 out
             },
         },

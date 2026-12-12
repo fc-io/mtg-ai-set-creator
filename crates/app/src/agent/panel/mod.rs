@@ -32,6 +32,8 @@ mod review;
 mod review_print;
 mod rounds;
 mod run;
+#[cfg(test)]
+mod session_tests;
 mod setup_link;
 #[cfg(test)]
 mod tests;
@@ -118,6 +120,10 @@ struct Chat {
     queue: Vec<super::threads::QueuedPrompt>,
     /// The queue waits for Resume queue (after Stop, or reopened).
     queue_paused: bool,
+    /// Its CLI session ([`super::session`]).
+    session: Option<super::session::ChatSession>,
+    /// The summary of its older messages, for seeding a new session.
+    compaction: Option<super::session::Compaction>,
 }
 
 impl Chat {
@@ -134,6 +140,8 @@ impl Chat {
             deferred: None,
             queue: Vec::new(),
             queue_paused: false,
+            session: None,
+            compaction: None,
         }
     }
 

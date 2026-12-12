@@ -7,6 +7,21 @@ note what's left of it.
 
 ## Now
 
+- Agent sessions and compaction: built, on the `agent-sessions` branch
+  (`docs/agent.md`, "Sessions and compaction"). Each chat goes on in a
+  Claude (`--session-id`, `--resume`) or Codex (`codex exec resume`)
+  session kept in its file; a resumed message sends only the request
+  sections that changed (by hash), the open card every time, and what
+  the session hasn't seen of the chat. A new session (another backend,
+  a moved set, new instructions, a resume failing because the session
+  is gone or full, retried once) is seeded from the chat, its older
+  messages summarised by one call to the same CLI when over the budget
+  (kept as `compaction`), else the mechanical summary. Smoke-tested by
+  hand with haiku and gpt-6-luna. Fredrik to review and try. Left: a
+  CLI that compacted its session has no way to tell the app, so the
+  chat's summary is only written when a new session is seeded; a
+  summary written before a turn that then fails is not kept.
+
 - A set open in two apps (the dev build and the installed beta): built
   (`docs/development.md`, "A set open in two apps"). A window holds
   `<set>/.mtg/open.lock` (the system's advisory lock) while its set is

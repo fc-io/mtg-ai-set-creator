@@ -34,6 +34,7 @@ pub mod refs;
 pub mod rename;
 pub mod review;
 pub mod scryfall;
+pub mod session;
 pub mod stub;
 #[cfg(test)]
 pub mod stub_script;
@@ -171,6 +172,9 @@ pub struct AgentReply {
     /// The whole answer, when its actions block didn't parse (cut off or
     /// broken), for the chat to keep for a look ([`failed`]).
     pub raw: Option<String>,
+    /// The chat's CLI session after this answer, for the chat to keep
+    /// ([`session`]); none for a one-shot answer.
+    pub session: Option<session::SessionOutcome>,
 }
 
 impl AgentReply {
@@ -193,10 +197,15 @@ pub enum Role {
 pub struct AgentRequest {
     pub context: AgentContext,
     pub message: String,
+    /// Every message of the chat before `message`, errors too, in the
+    /// order of the chat's file (a session counts them by index).
     pub history: Vec<(Role, String)>,
     /// The answer's text as it arrives, in pieces. Backends that can't
     /// stream ignore it; the panel shows the final [`AgentReply`] either way.
     pub stream: Option<UnboundedSender<String>>,
+    /// The chat it is in, for a CLI that keeps a session per chat
+    /// ([`session`]); none: one-shot (a merge).
+    pub chat: Option<session::ChatState>,
 }
 
 /// Answers the user's messages. `reply` runs off the main thread; it may

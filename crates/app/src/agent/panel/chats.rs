@@ -41,6 +41,8 @@ pub(super) fn save(root: Option<&Path>, chat: &mut Chat) -> String {
         messages: chat.messages.iter().skip(1).map(|message| store(root, message)).collect(),
         job: chat.job.clone(),
         queue: chat.queue.clone(),
+        session: chat.session.clone(),
+        compaction: chat.compaction.clone(),
     };
     if let Err(err) = threads::save(root, &stored) {
         eprintln!("couldn't save the agent chat: {err:#}");
@@ -160,6 +162,8 @@ impl AgentPanel {
                 // A queue from before waits for Resume queue.
                 chat.queue_paused = !stored.queue.is_empty();
                 chat.queue = stored.queue;
+                chat.session = stored.session;
+                chat.compaction = stored.compaction;
                 self.show(chat, cx);
             }
             Err(err) => {

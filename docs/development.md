@@ -708,6 +708,7 @@ crates/
     │   ├── mod.rs       the AgentBackend trait, its request and actions, choose_backend
     │   ├── codex_cli.rs the OpenAI Codex CLI backend (the default)
     │   ├── claude_cli.rs the Claude Code CLI backend
+    │   ├── session/     a CLI session per chat: resume, the section diff, seeding and compaction
     │   ├── prompt.rs    what an LLM backend tells the model
     │   ├── actions.rs   reading and checking the model's ```actions block
     │   ├── stub.rs      the heuristic stand-in backend
