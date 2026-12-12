@@ -136,8 +136,8 @@ one with a "-" a beta):
   app menu's title is the short one. The title bar, which the app draws
   itself (the window title isn't shown in the window), has the short name
   at its right in a dev build (orange) or a beta (blue); a release's has
-  none. Code that names the build (a set
-  open elsewhere, say) uses `build_info::current().display_name()`.
+  none. Code that names the build (a set open elsewhere, say) uses
+  `build_info::current().display_name()`.
 - **The macOS bundle** (`script/bundle-mac`, which reads the tag from
   `TAG` or `MTG_BUILD_TAG` as `build.rs` does, through `script/app-name`):
   `CFBundleName` is the short name, so the menu bar says "Card Set
@@ -155,8 +155,8 @@ one with a "-" a beta):
   the existing ones (the same package ID and bundle ID), and a beta user
   who moves to the stable channel would keep "(Beta)" in the name of a
   stable app; so `--packTitle` and the `.dmg`'s `.app` keep the release's
-  name. A beta shows as "Card Set Creator (Beta)" in the Finder, the Dock,
-  Spotlight and ⌘Tab all the same, through a localized display name:
+  name. A beta shows as "Card Set Creator (Beta)" in the Finder and the
+  Dock all the same, through a localized display name:
   `LSHasLocalizedDisplayName` and `CFBundleDisplayName` in
   `Contents/Resources/en.lproj/InfoPlist.strings`, which macOS shows
   only while the plain `CFBundleDisplayName` is the `.app`'s name ("Card
