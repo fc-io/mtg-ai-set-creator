@@ -56,6 +56,31 @@ them off, and say "off in this build".
   a plain `0.1.5` newer than all its betas
   (`feed::tests::versions_order_as_semver`).
 
+## Networks that inspect HTTPS
+
+Updates trust the certificates the operating system trusts, as browsers
+do (`crates/app/src/updates/https.rs`): the Keychain on macOS, the
+certificate store on Windows, the CA bundle on Linux (`/etc/ssl/certs`,
+`/etc/pki/…`), through `rustls-platform-verifier`. So they work behind a
+proxy that inspects TLS (a company's or school's network, an antivirus
+scanning HTTPS) wherever the browser does, since those install their
+root certificate in the system. Velopack's own requests trust only the
+Mozilla roots built into it, and failed there ("invalid peer
+certificate: UnknownIssuer"; beta 10 and before), so the app fetches the
+feed and the packages itself (`updates/source.rs`, as Velopack's GitHub
+and web sources) and Velopack only checks and installs them; its updater
+(`Update.exe`, `UpdateMac`, `UpdateNix`) makes no requests.
+
+- `HTTPS_PROXY` / `ALL_PROXY` / `NO_PROXY` choose the proxy, and on
+  Windows the system's proxy setting too (not a PAC script).
+- `SSL_CERT_FILE` or `SSL_CERT_DIR` (PEM) replace the system's
+  certificates, as in OpenSSL and curl; `update` says which it trusts
+  ("HTTPS trusts the system's certificates").
+- A Linux without a CA bundle (no `ca-certificates`) falls back to the
+  built-in Mozilla roots.
+
+The [TLS proxy test](#the-tls-proxy-test) proves it on every platform.
+
 ## Unsigned: what users see
 
 - **Windows**: SmartScreen's "Windows protected your PC" when they run
@@ -173,6 +198,23 @@ are the test's own:
 
 ```bash
 HOME=$(mktemp -d) script/update-test --expand v0.1.5-beta.9 v0.1.5-beta.10
+```
+
+## The TLS proxy test
+
+`.github/workflows/tls-proxy-test.yml` (by hand) builds the app on Linux,
+macOS and Windows, lays out `<from>` as installed with it, and runs
+`script/tls-proxy-test`: mitmproxy intercepts every request
+(`HTTPS_PROXY`); without its CA in the system's store `update --check`
+must fail on the certificate; with it (`update-ca-certificates`, the
+System keychain, `certutil -addstore Root`) `<from>`'s own app still
+fails, and the app built here finds `<to>`, downloads it through the
+proxy and installs it.
+
+```bash
+curl -X POST -H "Authorization: Bearer $(gh auth token)" \
+  https://api.github.com/repos/fc-io/mtg-ai-set-creator/actions/workflows/tls-proxy-test.yml/dispatches \
+  -d '{"ref":"main","inputs":{"from":"v0.1.5-beta.9","to":"v0.1.5-beta.10"}}'
 ```
 
 ## Testing without a release

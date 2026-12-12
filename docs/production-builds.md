@@ -332,10 +332,17 @@ packer in the release (`script/pack-velopack`).
   (`cargo run`, the zip, the `.dmg`, a dev build) skips all of this; its
   About says "not installed by the installer: updates off".
 - **The feed** is the GitHub releases of Settings ▸ Updates ▸ Releases
-  from (`https://github.com/fc-io/mtg-ai-set-creator`). Velopack reads
+  from (`https://github.com/fc-io/mtg-ai-set-creator`). The app reads
   them through GitHub's API without a token (60 requests an hour per
   address; each check makes one or two); `MTG_UPDATE_TOKEN` passes one,
   for a private repository.
+- **HTTPS**: the app fetches the feed and the packages itself
+  (`updates/source.rs`, Velopack's GitHub and web sources done again)
+  with `ureq` and `rustls-platform-verifier`, so it trusts the system's
+  certificates and works behind TLS-inspecting proxies; Velopack's own
+  requests trust only its built-in roots. `SSL_CERT_FILE` and
+  `SSL_CERT_DIR` replace the system's
+  ([auto-updates.md](auto-updates.md#networks-that-inspect-https)).
 
 ### Turning updates on
 
