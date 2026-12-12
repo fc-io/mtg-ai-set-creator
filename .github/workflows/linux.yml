@@ -183,7 +183,7 @@ jobs:
       - name: Run the x86_64 AppImage with FUSE
         run: |
           cd packages
-          image=$(ls *-linux-x86_64.AppImage)
+          image=$(find . -maxdepth 1 -type f -name '*-linux-x86_64.AppImage' | head -1)
           chmod +x "$image"
           dpkg -l | grep -i fuse || true
           ls -l /dev/fuse $(command -v fusermount fusermount3) || true
