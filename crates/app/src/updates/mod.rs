@@ -6,8 +6,12 @@
 //! written. It never restarts by itself: the status bar's "Update ready"
 //! offers a restart, which reopens the same set.
 //!
+//! On Linux the AppImage is Velopack's (the `linux` and `linux-arm64`
+//! channels); the `.deb` and `.rpm` update with the system instead.
+//!
 //! Off in a build without the switch ([`feed::enabled_at_build`]) and in an
-//! app not installed through Velopack (`cargo run`, the zip, a dev build).
+//! app not installed through Velopack (`cargo run`, the zip, a dev build, a
+//! Linux package).
 
 pub mod feed;
 mod view;
@@ -60,7 +64,9 @@ fn installed_channel() -> Option<String> {
 /// Where updates come from, or why there are none.
 pub fn gate() -> Result<Source, Off> {
     if installed_channel().is_none() {
-        return Err(Off::NotInstalled);
+        let packaged =
+            cfg!(target_os = "linux") && std::env::current_exe().is_ok_and(|exe| feed::managed_by_package(&exe));
+        return Err(if packaged { Off::PackageManager } else { Off::NotInstalled });
     }
     feed::source(
         feed::enabled_at_build(),
@@ -195,7 +201,8 @@ async fn check(cx: &mut AsyncApp) -> Status {
         return status_of(cx);
     }
     cx.update(|cx| set_status(Status::Checking, cx));
-    let channels = feed::channels(std::env::consts::OS, &settings::get(Key::UpdateChannel));
+    let platform = feed::platform(std::env::consts::OS, std::env::consts::ARCH);
+    let channels = feed::channels(platform, &settings::get(Key::UpdateChannel));
     let installed = installed_channel().unwrap_or_default();
     let found = {
         let source = source.clone();

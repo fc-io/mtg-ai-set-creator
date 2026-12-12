@@ -291,8 +291,13 @@ impl SettingsView {
         let line = match crate::updates::gate() {
             Err(crate::updates::Off::NotYet) => "Automatic updates start with the first public release.".to_string(),
             Err(crate::updates::Off::NotInstalled) => {
-                "This copy wasn't installed by the installer (a dev build, cargo run or the zip), so it doesn't \
+                "This copy wasn't installed by the installer (a dev build, cargo run, the zip or the tarball), so it doesn't \
                  update itself."
+                    .to_string()
+            }
+            Err(crate::updates::Off::PackageManager) => {
+                "Installed as a .deb or .rpm package: updates come through your package manager (apt, dnf, \
+                 zypper) when you install a newer package."
                     .to_string()
             }
             Ok(_) => crate::updates::describe(cx),

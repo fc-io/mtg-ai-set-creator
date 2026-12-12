@@ -7,7 +7,7 @@
 //! first public, signed release. `MTG_UPDATE_FEED` turns them on anyway,
 //! with its own feed, for testing.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// The repository whose GitHub releases carry the update feeds.
 pub const DEFAULT_REPO: &str = "https://github.com/fc-io/mtg-ai-set-creator";
@@ -35,6 +35,9 @@ pub enum Off {
     NotYet,
     /// Run from `cargo run`, the zip or a dev build, not the installer.
     NotInstalled,
+    /// Installed by a Linux package (the `.deb` or `.rpm`), which the
+    /// system's package manager updates.
+    PackageManager,
 }
 
 impl Off {
@@ -42,6 +45,7 @@ impl Off {
         match self {
             Off::NotYet => "off until the first public release",
             Off::NotInstalled => "not installed by the installer: updates off",
+            Off::PackageManager => "installed as a package: updates via your package manager",
         }
     }
 }
@@ -78,9 +82,26 @@ pub fn is_github_repo(url: &str) -> bool {
         .unwrap_or(false)
 }
 
-/// The name an OS's packages go by in a channel: one release holds the
-/// macOS and Windows feeds side by side, so each channel has the OS in
-/// it (`osx-stable`, `win-beta`), as the release workflow packs them.
+/// Whether the app at `exe` was installed by a Linux package (the `.deb`
+/// and `.rpm` put it in `/usr/bin`), not the AppImage, the tarball (in
+/// `~/.local/bin`) or a build.
+pub fn managed_by_package(exe: &Path) -> bool {
+    exe.starts_with("/usr/")
+}
+
+/// The platform a feed is for: the OS (`std::env::consts::OS`), and on
+/// Linux the architecture too, as both are released (`linux`, `linux-arm64`).
+pub fn platform<'a>(os: &'a str, arch: &str) -> &'a str {
+    match (os, arch) {
+        ("linux", "aarch64") => "linux-arm64",
+        _ => os,
+    }
+}
+
+/// The name a platform's packages go by in a channel: one release holds
+/// every platform's feed side by side, so each channel has the platform in
+/// it (`osx-stable`, `win-beta`, `linux-arm64-beta`), as the release
+/// workflow packs them.
 pub fn channel_name(os: &str, channel: &str) -> String {
     let os = match os {
         "macos" => "osx",
@@ -137,5 +158,15 @@ mod tests {
         assert_eq!(channels("macos", "stable"), ["osx-stable"]);
         assert_eq!(channels("windows", "beta"), ["win-beta", "win-stable"]);
         assert_eq!(channel_name("linux", "stable"), "linux-stable");
+        assert_eq!(channels(platform("linux", "aarch64"), "beta"), ["linux-arm64-beta", "linux-arm64-stable"]);
+        assert_eq!(platform("linux", "x86_64"), "linux");
+        assert_eq!(platform("macos", "aarch64"), "macos");
+    }
+
+    #[test]
+    fn a_linux_package_is_in_usr() {
+        assert!(managed_by_package(Path::new("/usr/bin/mtg-ai-set-creator")));
+        assert!(!managed_by_package(Path::new("/home/me/.local/bin/mtg-ai-set-creator")));
+        assert!(!managed_by_package(Path::new("/tmp/.mount_MtgAi/usr/bin/mtg-ai-set-creator")));
     }
 }
