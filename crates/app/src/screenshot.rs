@@ -11,7 +11,9 @@
 //! - `drag:<XxY>` moves to the point in steps with the left button pressed,
 //! - `click:<XxY>`, `rclick:<XxY>`, `mclick:<XxY>` click a button,
 //! - `scroll:<dy>` scrolls by `dy` points at the mouse (negative: down),
-//! - `shot:<path.png>` renders the current frame offscreen and saves it,
+//! - `shot:<path.png>` renders the current frame offscreen and saves it
+//!   (macOS and Windows; on Linux it says so and waits a second, for a
+//!   screen grab instead),
 //! - `frames:<ms>` draws a frame every 16 ms for that long without saving
 //!   it, as a window on screen would (for timing with the render log),
 //! - `mark:<text>` writes a line to the render log (`MTG_RENDER_LOG`),
@@ -186,8 +188,13 @@ pub fn run_script(window: AnyWindowHandle, workspace: Entity<crate::workspace::W
                             }
                             Err(error) => eprintln!("screenshot: could not save {path}: {error}"),
                         },
+                        // GPUI renders offscreen on macOS and Windows only: on
+                        // Linux, say which shot it was and hold still for a
+                        // second, so a screen grab of the display can stand
+                        // in for it (script/smoke-linux gui).
                         Ok(Err(error)) | Err(error) => {
-                            eprintln!("screenshot: could not render: {error}")
+                            eprintln!("screenshot: could not render {path}: {error}");
+                            cx.background_executor().timer(Duration::from_millis(1000)).await;
                         }
                     }
                 }

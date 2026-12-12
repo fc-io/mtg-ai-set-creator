@@ -82,7 +82,7 @@ jobs:
         run: |
           script/install-linux-deps
           # The smoke test's display and software Vulkan (lavapipe).
-          sudo apt-get install -y -q --no-install-recommends xvfb mesa-vulkan-drivers x11-utils
+          sudo apt-get install -y -q --no-install-recommends xvfb mesa-vulkan-drivers x11-utils imagemagick
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
@@ -106,8 +106,10 @@ jobs:
         run: |
           cargo build -p app --features screenshot --locked
           script/smoke-windows gui target/debug/mtg-ai-set-creator.exe
-      # The Linux smoke test: the same, under Xvfb with Mesa's software
-      # Vulkan (docs/install-linux.md, "How Linux is tested").
+      # The Linux smoke test: the same steps under Xvfb with Mesa's software
+      # Vulkan, with grabs of the display for screenshots (GPUI can't render
+      # offscreen on Linux; docs/install-linux.md, "How Linux is built and
+      # tested").
       - name: "Linux smoke test: in-app screenshots"
         if: runner.os == 'Linux' && !cancelled()
         run: |

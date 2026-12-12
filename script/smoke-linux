@@ -4,12 +4,14 @@
 # screenshots included, goes to target/smoke/.
 #
 #   script/smoke-linux cli <binary>      the subcommands, on sets in folders with spaces
+#                                        (runs on macOS too)
 #   script/smoke-linux live <binary>     start the app as a person would (under Xvfb when
 #                                        there's no display), check it's still running
 #                                        with a window after 15 s, then end it
 #   script/smoke-linux gui <binary>      an app built with --features screenshot: the
 #                                        welcome, a card (with its sidebar) and the set
-#                                        overview, save in-app screenshots, quit; it must
+#                                        overview, grabs of the display at each (GPUI
+#                                        can't render offscreen on Linux), quit; it must
 #                                        exit with 0 within 3 minutes
 #   script/smoke-linux distro <dir>      in a distro's container (as root): install the
 #                                        package for it from <dir> (.deb on Debian and
@@ -123,6 +125,15 @@ end_display() {
   if [ -n "$xvfb_pid" ]; then kill "$xvfb_pid" 2>/dev/null || true; xvfb_pid=; fi
 }
 
+# A screenshot of the whole display (ImageMagick's import).
+grab() {
+  if import -window root "$1" 2>/dev/null; then
+    echo "   grabbed the display: $1"
+  else
+    echo "   (couldn't grab the display for $1)"
+  fi
+}
+
 live() {
   local exe="$1" set="$out/live work/Sample Set" log="$out/live.log"
   [ -x "$exe" ] || fail "no $exe"
@@ -140,15 +151,14 @@ live() {
   echo "   ok: running (pid $pid)"
   if command -v xwininfo >/dev/null && [ -n "${DISPLAY:-}" ]; then
     local windows
-    windows=$(xwininfo -root -tree | grep -i 'card set creator\|mtg-ai-set-creator' || true)
+    # The title has an em dash: a UTF-8 locale, or xwininfo can't print it.
+    windows=$(LC_ALL=C.UTF-8 xwininfo -root -tree | grep -i 'card set creator\|mtg-ai-set-creator' || true)
     echo "$windows" | sed 's/^/   window: /'
     [ -n "$windows" ] || { xwininfo -root -tree | head -40; fail "no window of the app"; }
   else
     echo "   (no xwininfo: not looking for the window)"
   fi
-  if command -v xwd >/dev/null && command -v convert >/dev/null; then
-    xwd -root -silent | convert xwd:- "$out/linux-live.png" && echo "   ok: $out/linux-live.png"
-  fi
+  if command -v import >/dev/null; then grab "$out/linux-live.png"; fi
   kill "$pid" 2>/dev/null || true
   wait "$pid" 2>/dev/null || true
   end_display
@@ -183,11 +193,23 @@ gui() {
     "shot:$out/linux-gui-3-overview.png"
     "quit"
   )
-  local steps code=0
+  local steps code=0 pid
   steps=$(IFS=,; echo "${shots[*]}")
   display
   step "scripted run of $(basename "$exe")"
-  MTG_SCREENSHOT_STEPS="$steps" timeout 180 "$exe" "$set" >"$log" 2>&1 || code=$?
+  MTG_SCREENSHOT_STEPS="$steps" timeout 180 "$exe" "$set" >"$log" 2>&1 &
+  pid=$!
+  # GPUI can't render offscreen on Linux: the app says which shot it
+  # couldn't take and holds still for a second, and a grab of the display
+  # stands in for it.
+  local shot
+  while kill -0 "$pid" 2>/dev/null; do
+    sed -n 's/^screenshot: could not render \(.*\.png\): .*/\1/p' "$log" | while IFS= read -r shot; do
+      [ -e "$shot" ] || grab "$shot"
+    done
+    sleep 0.2
+  done
+  wait "$pid" || code=$?
   end_display
   sed 's/^/   | /' "$log" | tail -60
   [ "$code" = 0 ] || fail "the scripted run exited with $code (124: timed out)"
@@ -234,14 +256,19 @@ distro() {
   # shellcheck disable=SC1091 # the container's
   . /etc/os-release
   id=$ID version_id=${VERSION_ID:-rolling}
-  step "$PRETTY_NAME ($arch), glibc $(ldd --version | head -1 | grep -o '[0-9.]*$')"
+  step "$PRETTY_NAME ($arch), glibc $(getconf GNU_LIBC_VERSION | cut -d' ' -f2)"
+  # The minimal images lack some of what this script uses.
+  case "$id" in
+    fedora) dnf install -y -q findutils ;;
+    opensuse*) zypper --non-interactive install findutils tar gzip ;;
+  esac
   find_one() { find "$dir" -maxdepth 1 -name "$1" | head -1; }
   local deb rpm image tgz
   deb=$(find_one "mtg-ai-set-creator-*-linux-$arch.deb")
   rpm=$(find_one "mtg-ai-set-creator-*-linux-$arch.rpm")
   image=$(find_one "mtg-ai-set-creator-*-linux-$arch.AppImage")
   tgz=$(find_one "mtg-ai-set-creator-*-linux-$arch.tar.gz")
-  local exe=/usr/bin/mtg-ai-set-creator
+  local exe=/usr/bin/mtg-ai-set-creator files=
   case "$id" in
     debian | ubuntu)
       [ -n "$deb" ] || fail "no .deb for $arch in $dir"
@@ -249,24 +276,27 @@ distro() {
       apt-get update -q
       # The .deb pulls in its dependencies and recommends (Mesa's Vulkan
       # drivers among them, lavapipe for a machine without a GPU).
-      apt-get install -y -q "$deb" xvfb x11-utils
+      apt-get install -y -q "$deb" xvfb x11-utils imagemagick
       dpkg -s mtg-ai-set-creator | sed -n 's/^\(Version\|Depends\|Recommends\): /   \1: /p'
+      files=$(dpkg -L mtg-ai-set-creator)
       ;;
     fedora)
       [ -n "$rpm" ] || fail "no .rpm for $arch in $dir"
-      dnf install -y -q "$rpm" mesa-vulkan-drivers xorg-x11-server-Xvfb xwininfo
+      dnf install -y -q "$rpm" mesa-vulkan-drivers xorg-x11-server-Xvfb xwininfo ImageMagick
       rpm -q --requires mtg-ai-set-creator | sed 's/^/   requires: /'
+      files=$(rpm -ql mtg-ai-set-creator)
       ;;
     opensuse*)
       [ -n "$rpm" ] || fail "no .rpm for $arch in $dir"
-      zypper --non-interactive install --allow-unsigned-rpm "$rpm" Mesa-vulkan-device-select libvulkan_lvp \
-        xorg-x11-server-Xvfb xwininfo
+      zypper --non-interactive install --allow-unsigned-rpm "$rpm" libvulkan_lvp xorg-x11-server-Xvfb xwininfo \
+        ImageMagick
+      files=$(rpm -ql mtg-ai-set-creator)
       ;;
     arch)
       [ -n "$image" ] || fail "no AppImage for $arch in $dir"
       # What the .deb and .rpm declare, by Arch's names.
       pacman -Syu --noconfirm --needed dbus fontconfig freetype2 libxcb libxkbcommon libxkbcommon-x11 libx11 \
-        wayland vulkan-icd-loader vulkan-swrast xorg-server-xvfb xorg-xwininfo
+        wayland vulkan-icd-loader vulkan-swrast xorg-server-xvfb xorg-xwininfo imagemagick
       appimage "$image"
       exe="$out/appimage/squashfs-root/AppRun"
       [ -n "$tgz" ] && tarball "$tgz"
@@ -274,9 +304,16 @@ distro() {
     *) fail "no smoke test for $id" ;;
   esac
   if [ "$id" != arch ]; then
+    # What the package installs (minimal images leave out /usr/share/doc
+    # on install, so the list, not the files, for the licences).
+    local want
+    for want in /usr/bin/mtg-ai-set-creator /usr/share/applications/mtg-ai-set-creator.desktop \
+      /usr/share/icons/hicolor/256x256/apps/mtg-ai-set-creator.png \
+      /usr/share/doc/mtg-ai-set-creator/THIRD_PARTY_LICENSES.md /usr/share/doc/mtg-ai-set-creator/LICENSE; do
+      grep -qxF "$want" <<<"$files" || fail "the package has no $want"
+    done
+    echo "   ok: the binary, the menu entry, the icons and the licences"
     nonempty /usr/share/applications/mtg-ai-set-creator.desktop
-    nonempty /usr/share/icons/hicolor/256x256/apps/mtg-ai-set-creator.png
-    nonempty /usr/share/doc/mtg-ai-set-creator/THIRD_PARTY_LICENSES.md
     cli "$exe"
     if [ "$id-$version_id" = ubuntu-24.04 ]; then
       [ -n "$image" ] && appimage "$image"

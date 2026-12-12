@@ -73,8 +73,8 @@ jobs:
         run: |
           bin=target/dist/mtg-ai-set-creator
           readelf -d "$bin" | grep NEEDED
-          echo "loaded at run time:"
-          strings "$bin" | grep -oE '^lib[A-Za-z0-9_+-]+\.so(\.[0-9]+)*$' | sort -u
+          echo "named in the binary (dlopen candidates):"
+          strings -n 6 "$bin" | grep -oE 'lib[A-Za-z0-9_+-]+\.so(\.[0-9]+)*' | sort -u
           ldd "$bin"
       # vpk runs on .NET 10.
       - uses: actions/setup-dotnet@v6
