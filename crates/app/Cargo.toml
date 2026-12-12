@@ -1,6 +1,6 @@
 [package]
 name = "app"
-description = "The MTG AI Set Creator desktop app: a Zed-style shell around a set project"
+description = "The Card Set Creator (with AI integration) desktop app: a Zed-style shell around a set project"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
