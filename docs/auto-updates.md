@@ -42,7 +42,7 @@ them off, and say "off in this build".
   installer on a clean machine: v0.1.5-beta.9 to v0.1.5-beta.10 on
   Windows, macOS (installed for the user) and Linux (x86_64 and aarch64)
   by the [Update test](#the-update-test)
-  ([run](https://github.com/fc-io/mtg-ai-set-creator/actions/runs/48949864727)),
+  ([run](https://github.com/fc-io/mtg-ai-set-creator/actions/runs/48950638844)),
   and on a Mac with `script/update-test --expand`. Each found beta 10 in
   the GitHub feed, downloaded it, had it installed when the command
   ended (the `.app` swapped, `current` replaced, the AppImage moved over),

@@ -857,8 +857,8 @@ adds 10 more, and it follows every new commit
   read-only tab with the app's own licence (Apache-2.0) and every crate,
   font and icon the app is built from, each licence's full text included
   ([licences.md](licences.md#open-source-libraries)).
-- Automatic updates (Velopack; not yet on, they start with the first
-  public release): an app installed with the installer looks for a new
+- Automatic updates (Velopack; on in the betas since v0.1.5-beta.9, not
+  yet in Stable; [auto-updates.md](auto-updates.md)): an app installed with the installer looks for a new
   release at launch and every 6 hours, downloads it in the background
   and installs it when you quit, after every tab is saved. It never
   restarts on its own: "Update ready: vX · installs on restart" in the

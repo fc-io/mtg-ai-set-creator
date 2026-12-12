@@ -91,18 +91,17 @@ note what's left of it.
     Swedish): have Swedish players review `locales/sv.toml`.
   - A Translate quick action in the card sidebar (today: ask the agent).
 
-- Automatic updates (Velopack) and About's build info: built
-  (`docs/auto-updates.md`: status, what's left, rollout; `docs/production-builds.md`, "Automatic updates"; `docs/features.md`,
-  "About and updates"). About and `--version` show the version, tag,
-  commit, date, channel and platform (Copy details for bug reports); the release
-  packs Setup.exe/.pkg and the update feeds; the app checks every 6 hours
-  and installs on quit, tried end to end on macOS with a local feed. Off
-  until the releases are public and signed. Fredrik: signing setup
-  (`docs/production-builds.md`, "Signing setup (macOS)", "Signing setup
-  (Windows)"), then `gh variable set MTG_UPDATES_ENABLED --body 1`. Left:
-  the release's vpk steps and Windows Setup.exe haven't run in CI yet (no
-  release since); Azure signing untried; no delta packages; the `.dmg`
-  and zip copies don't update themselves.
+- Automatic updates (Velopack) and About's build info: on for Beta,
+  unsigned, since v0.1.5-beta.9 (`MTG_UPDATES_ENABLED=beta`), off for
+  Stable (`docs/auto-updates.md`: status, proofs, what's left;
+  `docs/production-builds.md`, "Automatic updates"; `docs/features.md`,
+  "About and updates"). Proven: beta 9 to beta 10 installed with its
+  installer on Windows, macOS and Linux (x86_64, aarch64) by the Update
+  test workflow. Left: signing (Fredrik: Apple, then Windows), Stable on
+  (`MTG_UPDATES_ENABLED=1` before the next plain tag), the macOS
+  all-users install's password prompt untested (beta 9 and 10 installed
+  that way can't update), no delta packages, and the `.dmg`, `.zip` and
+  `.tar.gz` copies don't update themselves.
 - Card frames as printed: done (the audit of 36 differences from Scryfall
   scans, then its nits, compared with the prints' real art under ours;
   `docs/templates.md`). Left, small: the nyx starfield is procedural, so
@@ -448,7 +447,7 @@ note what's left of it.
   the certificate and API key, then drop "aren't signed yet"
   for macOS from `README.md`. The macOS job hasn't made a release end to
   end yet (only dry runs). Windows code signing; Intel Macs; an apt/dnf
-  repository and signed Linux packages; updates inside the app.
+  repository and signed Linux packages.
 
 - Windows gaps (`docs/production-builds.md`, "Windows"): code signing
   (SmartScreen warns until then) and an installer with a Start menu
