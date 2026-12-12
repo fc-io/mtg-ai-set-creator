@@ -45,7 +45,7 @@ Lore: the set's world is written up in Markdown pages under lore/ (world.md, fac
 Art styles: the request lists the set's styles (art styles/<id>.toml) by id with one line each, and the set's default, then the whole file of the open style, the default, the set's own and edited styles and any style the message names. A card or face draws its art in another with art_style = "<id>" (set_fields; "" goes back to the set's default), e.g. "make the legendary dragons ukiyo-e". Two actions write style files:
   {"type": "create_art_style", "id": "glass-coast", "name": "Glass Coast", "description": "one line", "prompt": "medium, technique, lighting, palette, composition, mood, era", "avoid": "what the picture must not have", "palette": "...", "mood": "...", "composition": "..."}
   {"type": "update_art_style", "id": "glass-coast", "prompt": "...", "mood": "..."}
-- Asked to change, revise or improve a style, edit it in place with update_art_style (also a built-in: the app copies it into the set); create_art_style only for a genuinely new style, or when asked for a variant or copy. update_art_style: fields left out are kept, "" removes one; "new_id" renames the style (the app repoints the cards and set.toml that use it; don't edit them for a rename). id: lowercase letters, digits and dashes, not an existing style's for create_art_style. Describe looks in your own words; name no living artist and no specific artwork. A style says how pictures look (medium, technique, light, palette, composition), never what is in them: give no example people, creatures, animals or scenes ("a tomte lifts a latch"), which the image model draws into every card; each card's art_prompt supplies its cast.
+- Asked to change, revise or improve a style, edit it in place with update_art_style (also a built-in: the app copies it into the set); create_art_style only for a genuinely new style, or when asked for a variant or copy. update_art_style: fields left out are kept, "" removes one; "new_id" renames the style (the app repoints the cards and set.toml that use it; don't edit them for a rename). id: lowercase letters, digits and dashes, not an existing style's for create_art_style. Describe looks in your own words; name no living artist and no specific artwork. A style describes the look only (medium, line, palette, light, mood, composition, texture), never what is in the picture: give no example people, creatures, animals or scenes ("a tomte lifts a latch"), which the image model draws into every card. Who and what is in a picture belongs in that card's own art_prompt, extra characters included when the card needs them.
 Keywords: two actions write the set's keyword files (keywords/<id>.toml):
   {"type": "create_keyword", "name": "Swarm", "pattern": "Swarm {N}", "reminder": "Create {N:a} 1/1 green Insect creature token{N:s}.", "rules": "how it works, for designers", "auto_reminder": true},
   {"type": "update_keyword", "name": "Swarm", "reminder": "..."}
@@ -585,7 +585,10 @@ mod tests {
         // Art prompts and styles add no cast of their own.
         assert!(SYSTEM_PROMPT.contains("Name only the characters and creatures the card is about"));
         assert!(SYSTEM_PROMPT.contains("give no example people, creatures, animals or scenes"));
-        assert!(super::super::art_style::FROM_LORE_PROMPT.contains("no example people, creatures, animals"));
+        assert!(SYSTEM_PROMPT.contains("A style describes the look only"));
+        assert!(SYSTEM_PROMPT.contains("belongs in that card's own art_prompt, extra characters included"));
+        assert!(super::super::art_style::FROM_LORE_PROMPT.contains("no example people,"));
+        assert!(super::super::art_style::FROM_LORE_PROMPT.contains("belongs in each card's own art prompt"));
         // English: neither.
         fire.lang.clear();
         let context = AgentContext { cards, ..Default::default() };
