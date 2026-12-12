@@ -61,6 +61,7 @@ pub mod rename;
 pub mod reviews;
 pub mod rules_markup;
 pub mod set_edit;
+pub mod set_lock;
 pub mod set_symbol;
 pub mod stats;
 pub mod targets;
