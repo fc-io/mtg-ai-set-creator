@@ -83,10 +83,12 @@ case $os in
 esac
 [ -f "$installed" ] || fail "no app at $installed"
 # Swaps which app is installed: <from>'s own or the one built here (both
-# run from the install, where Velopack finds its manifest).
+# run from the install, where Velopack finds its manifest). A new file
+# each time: macOS kills a binary overwritten in place (its signature is
+# cached by the file).
 stock="$work/stock-$(basename "$installed")"
 cp "$installed" "$stock"
-use() { cp "$1" "$installed"; }
+use() { rm -f "$installed"; cp "$1" "$installed"; }
 use "$build"
 
 run() {
@@ -105,8 +107,11 @@ for _ in $(seq 60); do [ -f "$mitm/mitmproxy-ca-cert.pem" ] && break; sleep 1; d
 [ -f "$mitm/mitmproxy-ca-cert.pem" ] || fail "mitmproxy didn't start"
 sleep 2
 export HTTPS_PROXY=http://127.0.0.1:8080 HTTP_PROXY=http://127.0.0.1:8080
-# A proxy that intercepts: its CA signs GitHub's certificate.
-curl -sS --cacert "$mitm/mitmproxy-ca-cert.pem" -o /dev/null -w 'through the proxy: HTTP %{http_code}\n' https://api.github.com/ ||
+# A proxy that intercepts: its CA signs GitHub's certificate (Windows'
+# curl would also want revocation information, which mitmproxy has none of).
+no_revoke=()
+if [ $os = windows ]; then no_revoke=(--ssl-no-revoke); fi
+curl -sS "${no_revoke[@]}" --cacert "$mitm/mitmproxy-ca-cert.pem" -o /dev/null -w 'through the proxy: HTTP %{http_code}\n' https://api.github.com/ ||
   fail "the proxy doesn't intercept"
 export MTG_UPDATE_FEED="https://github.com/$repo"
 
