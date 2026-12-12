@@ -28,28 +28,22 @@ shortcuts, the CLI, the card and set formats, templates, the agent and art.
 
 There are two channels:
 
-- **Stable** (v0.1.5, built as v0.1.5-beta.4; the links below): the newest
-  tested release. The links always fetch the newest stable release.
-  v0.1.5 brought the Creature and Mana cost overviews (your set against
-  the goal set), Show Set Folder and Copy Set Folder Path, set.toml's
-  editable Preview, read-only shared sets saying so, a menu bar on
-  Windows, an About showing the build, conflicts holding back only their
-  own files, and AI merge (one file or all) when an AI is set up.
-- **Beta** ([v0.1.5-beta.8](https://github.com/fc-io/mtg-ai-set-creator/releases/tag/v0.1.5-beta.8)):
-  the newest features before they're stable. New since beta 7: the new
-  name, Card Set Creator (with AI integration), with settings, sets and
-  updates carried over; renaming in place in the file tree (F2 or Enter),
-  Space to open and the arrow keys to preview; a keyword's reminder text
-  drawn once per face, as Magic prints it; the agent recording the set's
-  word choices in its dictionary (`locales/<lang>.toml`), with Undo; an
-  art style's Preview listing its cards; News listing lore pages,
-  keywords, print runs, boosters and the template too; Help ▸ Open Source
-  Licenses…. Built and tested by GitHub Actions on Windows and Linux,
-  macOS on a Mac.
-  [macOS](https://github.com/fc-io/mtg-ai-set-creator/releases/download/v0.1.5-beta.8/mtg-ai-set-creator-macos-arm64.dmg) ·
-  [Windows](https://github.com/fc-io/mtg-ai-set-creator/releases/download/v0.1.5-beta.8/mtg-ai-set-creator-windows-x86_64.zip) ·
-  [Linux](https://github.com/fc-io/mtg-ai-set-creator/releases/download/v0.1.5-beta.8/mtg-ai-set-creator-linux-x86_64.tar.gz).
-  It installs like stable (below) and replaces it.
+- **Stable** (v0.1.5, built as
+  [v0.1.5-beta.8](https://github.com/fc-io/mtg-ai-set-creator/releases/tag/v0.1.5-beta.8);
+  the links below): the newest tested release. The links always fetch the
+  newest stable release. New since the previous stable (built as
+  v0.1.5-beta.4): the new name, Card Set Creator (with AI integration);
+  creature-type lore pages and New Creature Type…; the agent applying its
+  changes at once with Undo, keeping going until a job is done, staying
+  out of the archive and recording the set's word choices in its
+  dictionary; Fix all sending the cards' texts; drawing or applying an art
+  style for the filter's cards; News; renaming in place and arrow keys in
+  the file tree; a keyword's reminder text drawn once per face; a Windows
+  download half the size; Help ▸ Open Source Licenses…. Built and tested
+  by GitHub Actions on Windows and Linux, macOS on a Mac.
+- **Beta**: nothing newer than stable right now. The next beta turns on
+  automatic updates for the Beta channel; its release notes say how to
+  install it.
 
 ### Windows
 
@@ -76,17 +70,22 @@ started", to connect an AI agent and GitHub.
    Open Anyway). Releases built with the Apple signing secrets are
    notarised and open without asking; the release notes say which.
 
-### Linux (x64)
+### Linux (x86_64 and ARM)
 
-1. **[Download for Linux](https://github.com/fc-io/mtg-ai-set-creator/releases/latest/download/mtg-ai-set-creator-linux-x86_64.tar.gz)**
-2. Unpack it and install it for your user (no root):
+**Linux: see [Install on Linux](docs/install-linux.md)**: which download to
+pick and how to install it, updates, and troubleshooting.
 
-   ```bash
-   tar xzf mtg-ai-set-creator-linux-x86_64.tar.gz
-   cd mtg-ai-set-creator-*-linux-x86_64 && ./install.sh
-   ```
+| Download | For | x86_64 | aarch64 |
+| --- | --- | --- | --- |
+| AppImage | most distros: `chmod +x` it and run it; updates itself | [AppImage](https://github.com/fc-io/mtg-ai-set-creator/releases/latest/download/mtg-ai-set-creator-linux-x86_64.AppImage) | [AppImage](https://github.com/fc-io/mtg-ai-set-creator/releases/latest/download/mtg-ai-set-creator-linux-aarch64.AppImage) |
+| `.deb` | Ubuntu, Debian, Linux Mint: `sudo apt install ./<file>.deb` | [.deb](https://github.com/fc-io/mtg-ai-set-creator/releases/latest/download/mtg-ai-set-creator-linux-x86_64.deb) | [.deb](https://github.com/fc-io/mtg-ai-set-creator/releases/latest/download/mtg-ai-set-creator-linux-aarch64.deb) |
+| `.rpm` | Fedora, openSUSE: `sudo dnf install ./<file>.rpm` | [.rpm](https://github.com/fc-io/mtg-ai-set-creator/releases/latest/download/mtg-ai-set-creator-linux-x86_64.rpm) | [.rpm](https://github.com/fc-io/mtg-ai-set-creator/releases/latest/download/mtg-ai-set-creator-linux-aarch64.rpm) |
+| `.tar.gz` | anything else: unpack, `./install.sh` (to `~/.local`, no root) | [.tar.gz](https://github.com/fc-io/mtg-ai-set-creator/releases/latest/download/mtg-ai-set-creator-linux-x86_64.tar.gz) | [.tar.gz](https://github.com/fc-io/mtg-ai-set-creator/releases/latest/download/mtg-ai-set-creator-linux-aarch64.tar.gz) |
 
-Needs glibc 2.35 or newer (Ubuntu 22.04 and later).
+Needs glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora and later) and
+a Vulkan driver. The AppImage, `.deb`, `.rpm` and the aarch64 files
+come with the next release; until then the stable release has only the
+x86_64 `.tar.gz`.
 
 Older versions, checksums (`SHA256SUMS`) and release notes:
 [all releases](https://github.com/fc-io/mtg-ai-set-creator/releases).
