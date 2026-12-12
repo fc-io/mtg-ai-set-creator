@@ -202,3 +202,37 @@ fn a_queued_prompt_starts_with_no_note_about_changes_waiting(cx: &mut TestAppCon
     let note = panel.read_with(cx, |panel, _| panel.chat.messages.last().unwrap().note.clone());
     assert_eq!(note, None);
 }
+
+#[gpui_kit::test]
+fn a_message_too_long_is_not_sent_queued_or_kept(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let gate = Arc::new(Gate::default());
+    let (panel, cx) = panel(&gate, dir.path(), cx);
+    let said =
+        |panel: &Entity<AgentPanel>, cx: &mut VisualTestContext| panel.read_with(cx, |panel, _| panel.too_long.clone());
+    let long = "x".repeat(threads::MESSAGE_CHARS + 1);
+
+    // Refused: the text stays, and nothing is in the chat or on disk.
+    type_and_send(&panel, &long, cx);
+    assert_eq!(composer(&panel, cx), long);
+    assert!(said(&panel, cx).is_some_and(|note| note.starts_with("Too long to send: 100,001 characters")));
+    assert!(texts(&panel, cx).is_empty() && threads::list(dir.path()).is_empty());
+    panel.read_with(cx, |panel, _| assert!(panel.chat.id.is_none() && !panel.is_busy()));
+    assert!(!gate.waits(&long));
+
+    // At the limit it goes, and the composer says nothing.
+    let fits = "y".repeat(threads::MESSAGE_CHARS);
+    type_and_send(&panel, &fits, cx);
+    assert_eq!(composer(&panel, cx), "");
+    assert_eq!(said(&panel, cx), None);
+    assert_eq!(texts(&panel, cx), [fits.as_str()]);
+    assert!(gate.waits(&fits));
+
+    // While that is answered: not queued, and not swapped into the queue.
+    type_and_send(&panel, "next", cx);
+    type_and_send(&panel, &long, cx);
+    panel.update_in(cx, |panel, window, cx| panel.edit_queued(0, window, cx));
+    assert_eq!(queued(&panel, cx), ["next"]);
+    assert_eq!(composer(&panel, cx), long);
+    assert!(said(&panel, cx).is_some());
+}

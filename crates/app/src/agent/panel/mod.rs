@@ -188,6 +188,9 @@ pub struct AgentPanel {
     /// The set's past chats, newest first, while the list shows.
     chat_list: Option<Vec<super::threads::ChatSummary>>,
     composer: Entity<TextareaState>,
+    /// What the composer says while its text is too long to send
+    /// ([`super::threads::too_long`]).
+    too_long: Option<String>,
     /// The messages, focused by a click in them so ⌘C copies what is
     /// selected there (not the composer's selection).
     messages_focus: FocusHandle,
@@ -225,7 +228,10 @@ impl AgentPanel {
             cx.subscribe_in(&composer, window, |this, _, event: &InputEvent, window, cx| match event {
                 // Enter with the picker open inserts its file instead.
                 InputEvent::PressEnter { shift: false, .. } if this.mention.is_none() => this.send(window, cx),
-                InputEvent::Change => this.update_mention(cx),
+                InputEvent::Change => {
+                    this.check_length(cx);
+                    this.update_mention(cx)
+                }
                 InputEvent::Blur => {
                     this.mention = None;
                     this.candidates = None;
@@ -259,6 +265,7 @@ impl AgentPanel {
             unread: HashSet::new(),
             chat_list: None,
             composer,
+            too_long: None,
             messages_focus: cx.focus_handle(),
             scroll: ScrollHandle::new(),
             dots: 0,
@@ -730,6 +737,11 @@ impl Render for AgentPanel {
                     .gap_1p5()
                     .children(self.render_mention(cx))
                     .child(crate::textarea_keys::textarea(&self.composer))
+                    .children(
+                        self.too_long
+                            .clone()
+                            .map(|note| div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.error).child(note)),
+                    )
                     .child(
                         div()
                             .flex()

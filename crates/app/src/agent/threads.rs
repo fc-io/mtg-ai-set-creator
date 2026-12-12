@@ -23,6 +23,13 @@ use super::Role;
 /// first; the ones before are summarised. The one place the thread is
 /// capped: the prompt shows what [`capped_history`] keeps as it is.
 pub const HISTORY_CHARS: usize = 120_000;
+/// The most characters of one message of the user's. A longer one isn't
+/// sent, queued or kept: the composer says so and keeps the text
+/// ([`too_long`]). It is what a file referenced with `@` may be
+/// (`refs::MAX_FILE_CHARS`), far inside any model's context.
+pub const MESSAGE_CHARS: usize = 100_000;
+// One message by itself is never over what a new session takes whole.
+const _: () = assert!(MESSAGE_CHARS <= HISTORY_CHARS - super::session::compaction::SUMMARY_CHARS);
 /// How many older user messages the summary names.
 const SUMMARY_ITEMS: usize = 12;
 /// A summarised message's length, in characters.
@@ -313,6 +320,37 @@ fn summary(older: &[(Role, String)]) -> String {
     summary
 }
 
+/// What the composer says of `message` when it is over
+/// [`MESSAGE_CHARS`], instead of sending it; `None` for one that can go.
+pub fn too_long(message: &str) -> Option<String> {
+    // Never fewer bytes than characters.
+    if message.len() <= MESSAGE_CHARS {
+        return None;
+    }
+    let len = message.chars().count();
+    (len > MESSAGE_CHARS).then(|| {
+        format!(
+            "Too long to send: {} characters, and a message can be {} at most. Shorten it, or save the text as lore \
+             pages and reference them with @.",
+            grouped(len),
+            grouped(MESSAGE_CHARS)
+        )
+    })
+}
+
+/// `n` with its thousands apart: 1,204,331.
+fn grouped(n: usize) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (ix, digit) in digits.chars().enumerate() {
+        if ix > 0 && (digits.len() - ix).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(digit);
+    }
+    out
+}
+
 /// `text`, or when it is longer than `max` characters its start and how
 /// much isn't shown, so the model knows it stops there and can say so
 /// rather than guess the rest.
@@ -567,6 +605,19 @@ mod tests {
         // One more character and the oldest of them goes to the summary too.
         history.last_mut().unwrap().1.push('!');
         assert_eq!(capped_history(&history)[1..], history[4..]);
+    }
+
+    #[test]
+    fn a_message_over_the_limit_is_too_long_to_send() {
+        assert_eq!(too_long(&"x".repeat(MESSAGE_CHARS)), None);
+        assert_eq!(too_long(&"å".repeat(MESSAGE_CHARS)), None, "characters, not bytes");
+        let note = too_long(&"å".repeat(MESSAGE_CHARS + 1)).unwrap();
+        assert_eq!(
+            note,
+            "Too long to send: 100,001 characters, and a message can be 100,000 at most. Shorten it, or save the text \
+             as lore pages and reference them with @."
+        );
+        assert_eq!([grouped(0), grouped(999), grouped(1_000), grouped(1_204_331)], ["0", "999", "1,000", "1,204,331"]);
     }
 
     #[test]

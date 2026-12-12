@@ -7,7 +7,7 @@ note what's left of it.
 
 ## Now
 
-- Agent sessions and compaction: built, on the `agent-sessions` branch
+- Agent sessions and compaction: built
   (`docs/agent.md`, "Sessions and compaction"). Each chat goes on in a
   Claude (`--session-id`, `--resume`) or Codex (`codex exec resume`)
   session kept in its file; a resumed message sends only the request
@@ -17,7 +17,11 @@ note what's left of it.
   is gone or full, retried once) is seeded from the chat, its older
   messages summarised by one call to the same CLI when over the budget
   (kept as `compaction`), else the mechanical summary. Smoke-tested by
-  hand with haiku and gpt-6-luna. Fredrik to review and try. Left: a
+  hand with haiku and gpt-6-luna, and the CLIs' own compaction in long
+  sessions with haiku and gpt-6.2-astra. A message over 100,000
+  characters isn't sent. Fredrik to review and try. Left: Codex's
+  full-context error hasn't been seen for real (its session compacted
+  instead); a
   CLI that compacted its session has no way to tell the app, so the
   chat's summary is only written when a new session is seeded; a
   summary written before a turn that then fails is not kept.

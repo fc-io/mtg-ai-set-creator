@@ -67,9 +67,9 @@ impl AgentPanel {
 
     /// Moves the shown chat's queued message `ix` back into the composer,
     /// its `@` files as tokens again; what the composer had takes its place
-    /// in the queue.
+    /// in the queue (not a text too long to send, which stays).
     pub(super) fn edit_queued(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
-        if ix >= self.chat.queue.len() {
+        if ix >= self.chat.queue.len() || self.check_length(cx) {
             return;
         }
         let typed = self.composer.read(cx).value().trim().to_string();

@@ -16,6 +16,9 @@ Several folders named: `card/`. The follow-up rounds of a request put
 theirs where its first answer did.
 
 - `⏎` sends, `⇧⏎` starts a new line.
+- A message can be 100,000 characters at most. A longer one isn't sent,
+  queued or kept: its text stays in the composer, which says so under it
+  ([A message too long](#a-message-too-long)).
 - `@` references a file of the set, which goes with the message
   ([Referencing files](#referencing-files)).
 - Mana and other symbols in braces (`{2}{W}{U}`, `{T}`) are drawn as the
@@ -478,7 +481,13 @@ compacts a session's context by itself, in `-p` too (it fails with
 make room; its `--autocompact` flag sets the window), and Codex does too
 (`model_auto_compact_token_limit` in its config; when that isn't enough:
 "Codex ran out of room in the model's context window"). Either error is
-a full context: a new session, seeded.
+a full context: a new session, seeded. Checked by hand (Claude Code
+2.1.326 with Haiku, Codex 0.171.0 with gpt-6.2-astra), as the app runs
+them: a Claude session compacted four times (167,000 tokens to 36,000
+the first time) and a Codex one ran to 268,000 tokens and came back to
+105,000, each still knowing its first message. Codex keeps the user's
+messages word for word (256,000 characters of them, the newest first)
+and compacts its own side; Claude Code summarises both.
 
 The chat's file is the full record; it keeps every message. When a
 seed doesn't fit the budget, the app compacts, modelled on OpenClaw's
@@ -522,6 +531,29 @@ The CLIs keep their sessions where they keep any: Claude Code under
 only when it is run in the set's folder; Codex under `~/.codex/sessions/`,
 marked as `exec` sessions (`codex exec`'s, not an interactive
 conversation's).
+
+### A message too long
+
+One message of the user's can be 100,000 characters
+(`threads::MESSAGE_CHARS`, what a file referenced with `@` may be). The
+composer checks its text as it changes and on Send
+(`panel/run.rs`, `check_length`). Over that, nothing is sent, queued or
+written to the chat's file; the text stays to be shortened, and a line
+under it says "Too long to send: 1,204,331 characters, and a message can
+be 100,000 at most. Shorten it, or save the text as lore pages and
+reference them with @." Nor does such a text take a queued message's
+place ([Queued prompts](#queued-prompts)).
+
+The CLIs take far more in one message, but not in a way a chat can count
+on (by hand, the versions above). Claude Code sends anything up to the
+model's context (1,000,000 tokens with Haiku) and past it sends nothing:
+"Prompt is too long · … A single-exchange conversation cannot be
+compacted". Codex took a message of 1,000,000 characters whole, and at
+its next compaction kept the first and last 128,000 with "…186025
+tokens truncated…" between, without a word to the user. With the limit,
+one message by itself always fits a new session's newest messages whole
+(104,000 characters); a request with its answer and the app's errors can
+still be over ([Compaction](#compaction)).
 
 ## Art waits for the agent
 

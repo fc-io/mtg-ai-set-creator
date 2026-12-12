@@ -140,11 +140,23 @@ impl AgentPanel {
         }
     }
 
+    /// Whether the composer's text is too long to send
+    /// ([`threads::too_long`]); it says so under it while it is.
+    pub(super) fn check_length(&mut self, cx: &mut Context<Self>) -> bool {
+        let note = crate::agent::threads::too_long(self.composer.read(cx).value().trim());
+        if self.too_long != note {
+            self.too_long = note;
+            cx.notify();
+        }
+        self.too_long.is_some()
+    }
+
     /// Sends the composer's text in the shown chat, or queues it while
-    /// the chat's request is under way ([`super::queue`]).
+    /// the chat's request is under way ([`super::queue`]). A text too long
+    /// isn't sent, queued or kept: it stays in the composer, to shorten.
     pub(super) fn send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let message = self.composer.read(cx).value().trim().to_string();
-        if message.is_empty() {
+        if message.is_empty() || self.check_length(cx) {
             return;
         }
         let references = self.composer_references(&message, cx);
