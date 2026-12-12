@@ -221,6 +221,8 @@ jobs:
           APPLE_SIGNED: ${{ secrets.APPLE_SIGNING_IDENTITY != '' }}
           # Notarised too only with the notary service's credentials.
           APPLE_NOTARISED: ${{ secrets.APPLE_API_KEY_P8 != '' || secrets.APPLE_PASSWORD != '' }}
+          # The Setup.pkg is signed (and notarised) only with the installer identity.
+          APPLE_PKG_SIGNED: ${{ secrets.APPLE_INSTALLER_IDENTITY != '' }}
         run: |
           cd artifacts
           # Version-less copies too, so releases/latest/download/<name> (the
@@ -258,6 +260,9 @@ jobs:
             mac="The macOS app is signed with a Developer ID but not notarised by Apple yet: right-click the app ▸ Open (or System Settings ▸ Privacy & Security ▸ Open Anyway)."
           else
             mac="The macOS app isn't signed yet: right-click the app ▸ Open (or System Settings ▸ Privacy & Security ▸ Open Anyway)."
+          fi
+          if [ "$APPLE_SIGNED" = true ] && [ "$APPLE_PKG_SIGNED" != true ]; then
+            mac="$mac Its \`Setup.pkg\` installer isn't signed yet: right-click it ▸ Open (the app it installs is)."
           fi
           windows="Windows (10 or 11, x64; DirectX 11 or its software renderer, WARP): unzip, double-click \`MTG AI Set Creator.exe\` — that's the app; on \"Windows protected your PC\" click More info ▸ Run anyway (it isn't signed yet). The other file, \`mtg-ai-set-creator-cli.exe\`, is only for running commands from a terminal or scripts ([docs/cli.md](https://github.com/${GH_REPO}/blob/${TAG}/docs/cli.md)); you don't need it, and double-clicking it just flashes a console window."
           cat > notes.md <<EOF

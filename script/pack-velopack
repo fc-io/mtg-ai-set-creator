@@ -70,8 +70,9 @@ case "$(uname -s)" in
       # which would break vpk's signature, so it is signed and notarised
       # there instead.
       # No entitlements, as script/bundle-mac signs: vpk's own default is
-      # for .NET apps (JIT, unsigned memory, library validation off).
-      args+=(--signAppIdentity "$APPLE_SIGNING_IDENTITY" --signEntitlements resources/macos/entitlements.plist)
+      # for .NET apps (JIT, unsigned memory, library validation off). vpk
+      # takes only a file named *.entitlements.
+      args+=(--signAppIdentity "$APPLE_SIGNING_IDENTITY" --signEntitlements resources/macos/app.entitlements)
       # vpk notarises the app with a notarytool keychain profile (and
       # this script the .pkg, below).
       profile=mtg-ai-set-creator-notary

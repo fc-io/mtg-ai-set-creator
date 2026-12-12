@@ -207,7 +207,7 @@ the `Setup.pkg` and the update package, and the `.dmg` are then signed
 with the Developer ID but not notarised, so Gatekeeper still asks on a
 download, and the `.pkg` itself stays unsigned without
 `APPLE_INSTALLER_IDENTITY`. vpk signs the app again after adding its
-updater, with `resources/macos/entitlements.plist` (none), not its own
+updater, with `resources/macos/app.entitlements` (none), not its own
 default, which is for .NET apps (JIT, unsigned memory, library
 validation off).
 
