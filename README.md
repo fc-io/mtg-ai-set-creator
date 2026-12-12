@@ -14,8 +14,12 @@ help you design, draw, check and translate them.
   them in the app or in any editor, and the app picks up the change.
 - **Real-looking cards.** Every card is drawn as a finished card from a
   card template you can change (frames, symbols, fonts).
-- **History and sharing.** Every change is kept, with undo. You can share
-  a set on GitHub and work on it together.
+- **History and sharing.** Every change is kept, with undo.
+- **GitHub built in, no Git knowledge needed.** Sign in from the app with
+  a short code, then share a set, open someone else's and work on it
+  together. The app uploads, downloads and merges for you, and when two
+  people change the same card it asks in plain words what to keep
+  ([docs/github.md](docs/github.md)).
 - **Print and export.** You can make print-ready PDFs of boosters, print
   runs or the whole set (9 cards to a page), export to Cockatrice and as card images, and import or export
   Magic Set Editor (`.mse-set`) sets.
