@@ -685,7 +685,7 @@ crates/
     ├── setup/           getting started: the empty centre's welcome (welcome.rs) and the
     │                    Connect an AI / Connect GitHub tab (ai_page.rs, github_page.rs)
     ├── history_timeline.rs the set's History tab: commits and their files
-    ├── news_view.rs     the News tab: cards, lore, keywords, runs, template per day
+    ├── news_view.rs     the News tab: cards, lore, keywords, styles, runs, template per day
     ├── live_image.rs    images of project files, reloaded when the files change
     ├── set_overview/    the set overview tab: numbers vs targets (header.rs),
     │                    skeleton, curves, archetypes, lints (panels.rs), the
@@ -968,7 +968,7 @@ downloaded), and `card::news::days` groups it by local day (the offset
 at each commit, from `chrono`; a day's commits in the same second in
 git's order) into Added, Changed, Archived and Restored, one line per
 file a day of the kinds `card::news::ItemKind::of` lists (cards, lore
-pages, creature-type pages, keywords, print runs, boosters) and one for
+pages, creature-type pages, keywords, art styles, print runs, boosters) and one for
 all of `template/`: a file's last `A` or `D` that day picks its group
 (`A` in a "Restore … from the archive" commit is Restored), edits alone
 leave it Changed; one file gone and one new of a kind in a commit that
@@ -980,7 +980,7 @@ day's first commit and after its last: a TOML file's top-level fields
 (and tables one level down, `lang.sv`), a lore page's lines added and
 removed (`card::diff`), for at most 100 lines, and never in a partial
 clone. `card::news::fill_titles` names lore pages by their title and
-keywords, runs and boosters by their `name`, from the file in the set,
+keywords, art styles, runs and boosters by their `name`, from the file in the set,
 else (gone since) from the history, so no second history walk. The workspace loads it in the background whenever
 it loads the History tab (after each commit, sync, restore and archive)
 and when "Show 10 more days" widens the span by 10 days

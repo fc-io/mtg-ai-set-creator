@@ -645,29 +645,34 @@ rules with `update_dictionary`. ([languages.md](languages.md))
 
 News (View ▸ News, or News under Issues in the tree) lists, per day and
 newest first ("Today", "Yesterday", "Mon 8 Dec", local time), which
-cards, lore pages, keywords, print runs, boosters and the card template
-were **Added**, **Changed**, **Archived** or **Restored** (from the
+cards, lore pages, keywords, art styles, print runs, boosters and the
+card template were **Added**, **Changed**, **Archived** or **Restored** (from the
 archive), read from the set's history. Each shows once a day and in one
 group (its last coming or going that day; edits alone are Changed);
 within a group cards come first, then lore pages (`lore/`, creature
-types in `lore/creature types/` included), keywords (`keywords/`), print
-runs (`print runs/`), boosters (`boosters/`) and the template
+types in `lore/creature types/` included), keywords (`keywords/`), art
+styles (the style files in `art styles/`; a reference image in
+`art styles/references/` isn't a line of its own, as adding or removing
+one through the app changes the style's `references` field), print runs
+(`print runs/`), boosters (`boosters/`) and the template
 (`template/`). A card is named as the app lists it (the Swedish name in
 a Swedish set); the others by their page title (the `# ` line) or
-`name`, with a small tag: Lore, Creature type, Keyword, Print run,
-Booster, Template. Each line says what changed, when the set's whole
-history is on this computer: a card's, keyword's or run's fields
-(`rules_text, power`; `reminder, lang`), a lore page's lines ("+12 −3
+`name`, with a small tag: Lore, Creature type, Keyword, Art style,
+Print run, Booster, Template (an art style named from its file in the
+history when it is gone). Each line says what changed, when the set's whole
+history is on this computer: a card's, keyword's, style's or run's
+fields (`rules_text, power`; `reminder, lang`; `prompt, mood, avoid`), a lore page's lines ("+12 −3
 lines"); else "edited" or "3 edits"; or "renamed from old_name.toml".
 The template is one **Card template** line a day, whatever files in
 `template/` changed, listing them ("frame.png, m15.toml changed;
 back.png added"; Added or Archived only when every file was). Then who
 (You, Agent, or `@login` in a shared set, each once) and the time of
-the day's last change. A line under the day counts the art files it
-touched too. A line opens its file on its History view at that day's
+the day's last change. A line under the day counts the card art files
+it touched too (not style references). Applying a style to the filter's
+cards changes those cards, so it shows as card changes. A line opens its file on its History view at that day's
 last version (the template opens `template/template.toml`); an archived
 one opens the Archive. The day's heading counts them ("2 cards, 1 lore
-page, 1 keyword, template"). A group of more than 10 lines in a day
+page, 1 keyword, 2 art styles, template"). A group of more than 10 lines in a day
 shows the first 5 and "Show all 23", which expands it in place ("Show
 fewer" collapses it; each day's groups stay as you left them while the
 tab is open). A day whose commits changed none of these reads "Wed 9

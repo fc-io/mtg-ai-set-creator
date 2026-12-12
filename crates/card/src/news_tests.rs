@@ -275,6 +275,12 @@ fn files_are_lines_of_their_kind() {
         ("template/.DS_Store", None),
         ("set.toml", None),
         ("card art/a.jpg", None),
+        ("art styles/ink.toml", Some(ArtStyle)),
+        ("art styles/ukiyo/night.toml", Some(ArtStyle)),
+        ("art styles/references/ink.jpg", None),
+        ("art styles/references/old.toml", None),
+        ("art styles/README.md", None),
+        ("art styles/.hidden.toml", None),
     ];
     for (file, kind) in cases {
         assert_eq!(ItemKind::of(file), kind, "{file}");
@@ -425,6 +431,143 @@ fn reads_lore_lines_keyword_fields_and_titles() {
     // An archived page is named from the history.
     let archived = &edited[0].groups.iter().find(|(g, _)| *g == Group::Archived).unwrap().1[0];
     assert_eq!((archived.file.as_str(), archived.title.as_deref()), ("lore/old.md", Some("Old Tales")));
+}
+
+#[test]
+fn art_styles_are_listed_after_keywords_and_before_runs() {
+    use Change::*;
+    let commits = [
+        commit("8", TUE + 800, "Archive art styles/noir.toml", Who::You, &[(Deleted, "art styles/noir.toml")]),
+        // The agent's update_art_style with a new id: the old file gone,
+        // the new one written, in one commit.
+        commit(
+            "7",
+            TUE + 700,
+            "Agent: Change art style: Green",
+            Who::Agent,
+            &[(Deleted, "art styles/green.toml"), (Added, "art styles/moss.toml"), (Modified, "card/elf.toml")],
+        ),
+        commit("6", TUE + 600, "Edit art styles/ink.toml", Who::You, &[(Modified, "art styles/ink.toml")]),
+        commit("5", TUE + 500, "Edit print runs/default.toml", Who::You, &[(Modified, "print runs/default.toml")]),
+        commit("4", TUE + 400, "Edit keywords/pack.toml", Who::You, &[(Modified, "keywords/pack.toml")]),
+        // create_art_style, with a reference image beside it.
+        commit(
+            "3",
+            TUE + 300,
+            "Agent: New art style: Ash",
+            Who::Agent,
+            &[(Added, "art styles/ash.toml"), (Added, "art styles/references/ash.jpg")],
+        ),
+        commit("2", TUE + 200, "Edit lore/world.md", Who::You, &[(Modified, "lore/world.md")]),
+        commit("1", TUE + 100, "Edit booster", Who::You, &[(Modified, "boosters/draft.toml")]),
+    ];
+    let days = days(&commits, utc);
+    assert_eq!(
+        summary(&days[0]),
+        [
+            (Group::Added, vec!["art styles/ash.toml"]),
+            (
+                Group::Changed,
+                vec![
+                    "card/elf.toml",
+                    "lore/world.md",
+                    "keywords/pack.toml",
+                    "art styles/moss.toml",
+                    "art styles/ink.toml",
+                    "print runs/default.toml",
+                    "boosters/draft.toml",
+                ]
+            ),
+            (Group::Archived, vec!["art styles/noir.toml"]),
+        ]
+    );
+    let changed = &days[0].groups[1].1;
+    use ItemKind::*;
+    let kinds: Vec<ItemKind> = changed.iter().map(|news| news.kind).collect();
+    assert_eq!(kinds, [Card, Lore, Keyword, ArtStyle, ArtStyle, PrintRun, Booster]);
+    assert_eq!(changed[3].renamed_from.as_deref(), Some("art styles/green.toml"));
+    assert_eq!(ArtStyle.label(), "Art style");
+    assert_eq!(days[0].also, Also { art: 0 }, "a style's reference image isn't card art");
+}
+
+#[test]
+fn a_day_with_only_an_art_style_change_has_news() {
+    let commits =
+        [commit("1", TUE, "Edit art styles/ink.toml", Who::You, &[(Change::Modified, "art styles/ink.toml")])];
+    let days = days(&commits, utc);
+    assert_eq!(summary(&days[0]), [(Group::Changed, vec!["art styles/ink.toml"])]);
+    assert_eq!(days[0].groups[0].1[0].kind, ItemKind::ArtStyle);
+}
+
+#[test]
+fn art_styles_in_the_same_second_count_in_gits_order() {
+    use Change::*;
+    let commits = [
+        commit("3", TUE + 60, "Archive art styles/noir.toml", Who::You, &[(Deleted, "art styles/noir.toml")]),
+        commit("2", TUE + 60, "Edit art styles/ink.toml", Who::You, &[(Modified, "art styles/ink.toml")]),
+        commit(
+            "1",
+            TUE + 60,
+            "Edit 2 files",
+            Who::You,
+            &[(Modified, "art styles/ink.toml"), (Modified, "art styles/noir.toml")],
+        ),
+    ];
+    let days = days(&commits, utc);
+    assert_eq!(
+        summary(&days[0]),
+        [(Group::Changed, vec!["art styles/ink.toml"]), (Group::Archived, vec!["art styles/noir.toml"])]
+    );
+    let ink = &days[0].groups[0].1[0];
+    assert_eq!((ink.first_id.as_str(), ink.last_id.as_str()), ("1", "2"));
+}
+
+#[test]
+fn reads_art_style_fields_and_names_also_when_archived_or_renamed() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir_all(root.join("art styles")).unwrap();
+    let write = |file: &str, text: &str| std::fs::write(root.join(file), text).unwrap();
+    let history = History::open(root).unwrap();
+    write("art styles/ink.toml", "name = \"Ink\"\nprompt = \"Ink wash.\"\nmood = \"Calm.\"\n");
+    write("art styles/noir.toml", "name = \"Noir\"\nprompt = \"Shadows.\"\n");
+    write("art styles/green.toml", "name = \"Green\"\nprompt = \"Moss and fern, long enough to rename.\"\n");
+    history.commit("Set up").unwrap();
+    write("art styles/ink.toml", "name = \"Ink\"\nprompt = \"Sumi ink.\"\nmood = \"Still.\"\navoid = \"Text.\"\n");
+    history.commit("Edit art styles/ink.toml").unwrap();
+    std::fs::rename(root.join("art styles/green.toml"), root.join("art styles/moss.toml")).unwrap();
+    history.commit("Rename art styles/green.toml").unwrap();
+    write("art styles/ash.toml", "name = \"Ash Moor\"\nprompt = \"Grey.\"\n");
+    history.commit_by("Agent: New art style: Ash Moor", crate::history::Author::Agent).unwrap();
+    std::fs::remove_file(root.join("art styles/noir.toml")).unwrap();
+    history.commit("Archive art styles/noir.toml").unwrap();
+
+    let commits = load(&history, 0).unwrap();
+    let edits: Vec<NewsCommit> = commits.into_iter().filter(|c| c.message != "Set up").collect();
+    let mut news = days(&edits, utc);
+    fill_fields(&history, &mut news);
+    fill_titles(&history, &mut news);
+    type Line<'a> = (Group, &'a str, Option<&'a str>, Option<&'a str>, Vec<String>);
+    // By file: the commits may share a second, which orders by file.
+    let mut lines: Vec<Line> = news[0]
+        .groups
+        .iter()
+        .flat_map(|(group, list)| {
+            list.iter()
+                .map(|n| (*group, n.file.as_str(), n.title.as_deref(), n.renamed_from.as_deref(), n.fields.clone()))
+        })
+        .collect();
+    lines.sort_by_key(|line| line.1);
+    let s = |items: &[&str]| items.iter().map(|item| item.to_string()).collect::<Vec<_>>();
+    assert_eq!(
+        lines,
+        [
+            (Group::Added, "art styles/ash.toml", Some("Ash Moor"), None, vec![]),
+            (Group::Changed, "art styles/ink.toml", Some("Ink"), None, s(&["prompt", "mood", "avoid"])),
+            (Group::Changed, "art styles/moss.toml", Some("Green"), Some("art styles/green.toml"), vec![]),
+            (Group::Archived, "art styles/noir.toml", Some("Noir"), None, vec![]),
+        ]
+    );
 }
 
 fn card_now() -> i64 {

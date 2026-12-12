@@ -1,5 +1,5 @@
 //! News (View ▸ News, or News in the tree): the cards, lore pages,
-//! keywords, print runs, boosters and card template added, changed,
+//! keywords, art styles, print runs, boosters and card template added, changed,
 //! archived and restored, day by day, newest first ([`card::news`]). Each
 //! shows once a day, a card named as the app lists it
 //! ([`crate::card_names`]), the others by their title or name with a tag
@@ -106,6 +106,7 @@ pub fn day_note(kinds: impl IntoIterator<Item = ItemKind>) -> String {
             ItemKind::Card => "card",
             ItemKind::Lore | ItemKind::CreatureType => "lore page",
             ItemKind::Keyword => "keyword",
+            ItemKind::ArtStyle => "art style",
             ItemKind::PrintRun => "print run",
             ItemKind::Booster => "booster",
             ItemKind::Template => "template",
@@ -132,7 +133,7 @@ pub fn day_note(kinds: impl IntoIterator<Item = ItemKind>) -> String {
 /// The line under the tab's title.
 pub fn subtitle(span: i64, partial: bool) -> String {
     format!(
-        "Cards, lore, keywords, print runs and the template, day by day: the last {span} days{}",
+        "Cards, lore, keywords, art styles, print runs and the template, day by day: the last {span} days{}",
         if partial { " (what changed in each shows in sets with their whole history)" } else { "" }
     )
 }
@@ -487,9 +488,10 @@ mod tests {
         assert_eq!((day_note([Card]).as_str(), day_note([Card; 3]).as_str()), ("1 card", "3 cards"));
         assert_eq!(day_note([CreatureType]), "1 lore page", "a day with only lore has news");
         assert_eq!(
-            day_note([Card, Card, Lore, CreatureType, Keyword, PrintRun, Template]),
-            "2 cards, 2 lore pages, 1 keyword, 1 print run, template"
+            day_note([Card, Card, Lore, CreatureType, Keyword, ArtStyle, ArtStyle, PrintRun, Template]),
+            "2 cards, 2 lore pages, 1 keyword, 2 art styles, 1 print run, template"
         );
+        assert_eq!(day_note([ArtStyle]), "1 art style", "a day with only a style change has news");
         let lore = NewsItem { kind: Lore, fields: vec!["+12 \u{2212}3 lines".into()], ..news(2, &[], None) };
         assert_eq!(change_detail(&lore, Group::Changed).as_deref(), Some("+12 \u{2212}3 lines"));
         let template = NewsItem {

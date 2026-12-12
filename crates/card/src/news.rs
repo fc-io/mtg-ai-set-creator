@@ -1,6 +1,6 @@
 //! The News page's model: the set's history ([`crate::history`]) as days,
-//! newest first, each listing the cards, lore pages, keywords, print runs,
-//! boosters and the card template added, changed, archived and restored
+//! newest first, each listing the cards, lore pages, keywords, art styles,
+//! print runs, boosters and the card template added, changed, archived and restored
 //! that day ([`ItemKind`]), each once, with who changed it, how often and
 //! when last. Read from `git log --name-status` alone ([`load`]), which
 //! needs no old file contents, so it is cheap in a partial clone too; which
@@ -125,6 +125,9 @@ pub enum ItemKind {
     /// A lore page in `lore/creature types/`.
     CreatureType,
     Keyword,
+    /// A style file in `art styles/` (not its `references/` images, which
+    /// the style's `references` field lists, nor the folder's README).
+    ArtStyle,
     PrintRun,
     Booster,
     /// The set's `template/` folder: one line a day, whatever files changed.
@@ -135,11 +138,13 @@ impl ItemKind {
     /// What the file at `rel` (relative to the set, with `/`) is a line
     /// about, if News lists it.
     pub fn of(rel: &str) -> Option<ItemKind> {
-        use crate::folders::{CREATURE_TYPES_DIR, KEYWORDS_DIR, LORE_DIR};
+        use crate::art_styles::REFERENCES_DIR;
+        use crate::folders::{ART_STYLES_DIR, CREATURE_TYPES_DIR, KEYWORDS_DIR, LORE_DIR};
         use crate::print_run::{BOOSTERS_DIR, RUNS_DIR};
         if rel.split('/').any(|part| part.starts_with('.')) {
             return None;
         }
+        let under_dir = |rel: &str, dir: &str| rel.strip_prefix(dir).is_some_and(|rest| rest.starts_with('/'));
         let under = |dir: &str| rel.strip_prefix(dir).and_then(|rest| rest.strip_prefix('/'));
         let toml = |dir: &str| under(dir).is_some_and(|rest| rest.ends_with(".toml"));
         if is_card(rel) {
@@ -149,6 +154,8 @@ impl ItemKind {
             Some(if creature_type { ItemKind::CreatureType } else { ItemKind::Lore })
         } else if toml(KEYWORDS_DIR) {
             Some(ItemKind::Keyword)
+        } else if toml(ART_STYLES_DIR) && !under(ART_STYLES_DIR).is_some_and(|rest| under_dir(rest, REFERENCES_DIR)) {
+            Some(ItemKind::ArtStyle)
         } else if toml(RUNS_DIR) {
             Some(ItemKind::PrintRun)
         } else if toml(BOOSTERS_DIR) {
@@ -167,6 +174,7 @@ impl ItemKind {
             ItemKind::Lore => "Lore",
             ItemKind::CreatureType => "Creature type",
             ItemKind::Keyword => "Keyword",
+            ItemKind::ArtStyle => "Art style",
             ItemKind::PrintRun => "Print run",
             ItemKind::Booster => "Booster",
             ItemKind::Template => "Template",
@@ -183,8 +191,8 @@ impl ItemKind {
     }
 }
 
-/// A line in a day's group: a card, lore page, keyword, print run, booster
-/// or the card template.
+/// A line in a day's group: a card, lore page, keyword, art style, print
+/// run, booster or the card template.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NewsItem {
     pub kind: ItemKind,
@@ -203,11 +211,11 @@ pub struct NewsItem {
     pub first_id: String,
     pub last_id: String,
     /// What changed over the day, when [`fill_fields`] read it (empty
-    /// otherwise): a card's, keyword's or run's fields, a lore page's
+    /// otherwise): a card's, keyword's, style's or run's fields, a lore page's
     /// "+12 −3 lines"; the template's files ("frame.png, m15.toml
     /// changed"), always.
     pub fields: Vec<String>,
-    /// A lore page's title, a keyword's, run's or booster's name, when
+    /// A lore page's title, a keyword's, style's, run's or booster's name, when
     /// [`fill_titles`] read it; cards are named by the app.
     pub title: Option<String>,
 }
@@ -290,12 +298,13 @@ fn is_restore(message: &str) -> bool {
 /// A commit's renames git didn't see (a partial clone looks only for exact
 /// ones): one card file gone and one new in a commit that neither archives
 /// nor restores is that card renamed; the same for lore pages, keywords,
-/// runs and boosters.
+/// art styles, runs and boosters.
 fn pair_renames(commit: &mut NewsCommit) {
     if commit.message.starts_with("Archive ") || is_restore(&commit.message) {
         return;
     }
-    let families = [ItemKind::Card, ItemKind::Lore, ItemKind::Keyword, ItemKind::PrintRun, ItemKind::Booster];
+    let families =
+        [ItemKind::Card, ItemKind::Lore, ItemKind::Keyword, ItemKind::ArtStyle, ItemKind::PrintRun, ItemKind::Booster];
     for family in families {
         let of = |change: fn(&Change) -> bool| {
             let found: Vec<usize> = (0..commit.files.len())
@@ -554,8 +563,8 @@ fn parse(out: &str, me: Option<&str>) -> Vec<NewsCommit> {
 }
 
 /// Fills in what changed over each day in the Changed lines (not the
-/// template's, which [`days`] lists): a card's, keyword's, run's or
-/// booster's fields, a lore page's lines added and removed, reading it
+/// template's, which [`days`] lists): a card's, keyword's, art style's,
+/// run's or booster's fields, a lore page's lines added and removed, reading it
 /// before the day's first commit and after its last: at most
 /// [`MAX_FIELD_DIFFS`] lines, newest first, and nothing in a partial clone,
 /// whose old versions aren't local.
@@ -588,7 +597,7 @@ pub fn fill_fields(history: &History, days: &mut [Day]) {
 }
 
 /// Fills in the lore pages' titles (their `# ` line) and the keywords',
-/// runs' and boosters' names, read from the set's files, else (for a file
+/// art styles', runs' and boosters' names, read from the set's files, else (for a file
 /// gone since) from the history, unless it's a partial clone.
 pub fn fill_titles(history: &History, days: &mut [Day]) {
     let root = history.root();
@@ -608,8 +617,8 @@ pub fn fill_titles(history: &History, days: &mut [Day]) {
     }
 }
 
-/// A lore page's title, or the `name` in a keyword's, run's or booster's
-/// file.
+/// A lore page's title, or the `name` in a keyword's, art style's, run's or
+/// booster's file.
 fn title(kind: ItemKind, file: &str, text: &str) -> Option<String> {
     match kind {
         ItemKind::Lore | ItemKind::CreatureType => {

@@ -181,7 +181,7 @@ fn news_lists_ten_days_collapses_long_groups_and_loads_more(cx: &mut TestAppCont
     assert_eq!(view.read_with(cx, |view, _| view.span), 10);
     assert_eq!(
         crate::news_view::subtitle(10, false),
-        "Cards, lore, keywords, print runs and the template, day by day: the last 10 days"
+        "Cards, lore, keywords, art styles, print runs and the template, day by day: the last 10 days"
     );
     assert_eq!(listed(cx), [(1, 12), (3, 0)]);
     let day = view.read_with(cx, |view, _| view.days()[0].day);
@@ -312,4 +312,54 @@ fn news_lists_lore_keywords_runs_and_the_template_and_opens_them(cx: &mut TestAp
     view.update(cx, |view, cx| view.open(Group::Added, &template, cx));
     cx.run_until_parked();
     assert_eq!(tab_paths(cx), [root.join("lore/world.md"), root.join("template/template.toml")]);
+}
+
+#[gpui_kit::test]
+fn news_lists_an_art_style_edit_and_opens_it_on_its_history(cx: &mut TestAppContext) {
+    use card::news::ItemKind;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let write = |file: &str, text: &str| {
+        let path = root.join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    write("set.toml", "name = \"Test\"\ncode = \"TST\"\n");
+    write("art styles/ink.toml", "name = \"Ink Wash\"\nprompt = \"Ink.\"\n");
+    card::history::History::open(root).unwrap();
+    commit_back(root, "Set up", 3);
+
+    let (workspace, cx) = open_on(root, cx);
+    let root = workspace.read_with(cx, |this, cx| this.root(cx));
+    write("art styles/ink.toml", "name = \"Ink Wash\"\nprompt = \"Sumi ink.\"\nmood = \"Still.\"\n");
+    workspace.update(cx, |this, _| this.commit_history_now(Some("Edit art styles/ink.toml")));
+
+    workspace.update_in(cx, |this, window, cx| this.open_news(window, cx));
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    let view = workspace
+        .read_with(cx, |this, _| {
+            this.all_items().find_map(|tab| match tab {
+                TabItem::News(view) => Some(view.clone()),
+                _ => None,
+            })
+        })
+        .expect("the News tab");
+    let style = view.read_with(cx, |view, _| view.days()[0].groups[0].clone());
+    assert_eq!(style.0, Group::Changed);
+    let style = style.1[0].clone();
+    assert_eq!(
+        (style.kind, style.file.as_str(), style.title.as_deref(), style.fields.clone()),
+        (ItemKind::ArtStyle, "art styles/ink.toml", Some("Ink Wash"), vec!["prompt".to_string(), "mood".to_string()])
+    );
+
+    // Clicking it opens the style on its History at the day's last version.
+    view.update(cx, |view, cx| view.open(Group::Changed, &style, cx));
+    cx.run_until_parked();
+    let path = root.join("art styles/ink.toml");
+    let tab = workspace.read_with(cx, |this, cx| this.card_tab_for(&path, cx)).expect("the style's tab");
+    tab.read_with(cx, |tab, _| {
+        assert_eq!(tab.view(), crate::card_tab::CardView::History);
+        assert_eq!(tab.selected_version(), Some(style.last_id.as_str()));
+    });
 }
