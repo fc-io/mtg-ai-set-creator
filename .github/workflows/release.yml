@@ -181,7 +181,9 @@ jobs:
       # The .dmg's app: its subcommands, as the Windows and Linux ones are.
       - name: Smoke test
         run: |
-          app=$(find target -maxdepth 1 -name '*.app' | head -1)
+          # The newest bundle: a restored cache's target/ can hold another
+          # build's (a dry run's "(Dev)" one, emptied, on a tag's run).
+          app=$(ls -dt target/*.app | head -1)
           script/smoke-linux cli "$app/Contents/MacOS/mtg-ai-set-creator"
       # The Setup.pkg installs for the user only: in ~/Applications without
       # a password, never in /Applications (script/pack-velopack).
