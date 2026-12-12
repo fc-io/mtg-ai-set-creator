@@ -428,6 +428,7 @@ impl Workspace {
             TabItem::Filters(_) => self.new_filters(cx),
             TabItem::Resolve(_) => self.new_resolve(window, cx),
             TabItem::AiPrompts(_) => self.new_ai_prompts(cx),
+            TabItem::Licenses(_) => self.new_licenses(cx),
             TabItem::ArtStyles(_) => self.new_art_styles(window, cx),
             TabItem::Keywords(_) => self.new_keywords(None, window, cx),
             TabItem::Print(_) => self.new_print_page(self.last_run.clone(), window, cx),

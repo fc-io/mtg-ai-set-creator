@@ -444,6 +444,7 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &OpenSettings, window, cx| this.open_settings(window, cx)))
             .on_action(cx.listener(Self::toggle_card_names))
             .on_action(cx.listener(|this, _: &OpenAiPrompts, window, cx| this.open_ai_prompts(window, cx)))
+            .on_action(cx.listener(|this, _: &OpenLicenses, window, cx| this.open_licenses(window, cx)))
             .on_action(
                 cx.listener(|this, _: &SetUpAi, window, cx| this.open_setup(crate::setup::SetupPage::Ai, window, cx)),
             )

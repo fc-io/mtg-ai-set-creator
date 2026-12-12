@@ -42,6 +42,10 @@ impl Workspace {
             window,
             |this, _, event: &AboutEvent, window, cx| match event {
                 AboutEvent::Dismiss => this.close_about(window, cx),
+                AboutEvent::OpenLicenses => {
+                    this.close_about(window, cx);
+                    this.open_licenses(window, cx);
+                }
             },
         ));
         dialog.update(cx, |dialog, cx| dialog.focus_handle(cx).focus(window, cx));

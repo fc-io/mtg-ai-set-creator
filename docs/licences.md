@@ -1,6 +1,33 @@
 # Licences
 
-The code is Apache-2.0.
+The code is Apache-2.0: [`LICENSE`](../LICENSE), with the copyright in
+[`NOTICE`](../NOTICE).
+
+## Open-source libraries
+
+[`THIRD_PARTY_LICENSES.md`](../THIRD_PARTY_LICENSES.md) credits every Rust
+crate the app ships (its normal dependencies on macOS, Windows and Linux),
+each licence once with the crates under it and its full text, and the
+fonts and icons built in. The app shows it, with `LICENSE` and `NOTICE`,
+in Help ▸ Open Source Licenses…, and every release package carries the
+three files ([production-builds.md](production-builds.md#the-artifacts)).
+
+Regenerate it after changing dependencies or bundled fonts with
+`script/third-party-licenses` (it needs `cargo install cargo-about
+--locked --features cli`); `script/licenses/about.toml` lists the licences
+accepted, `about.hbs` is the page. A test
+(`licenses_view::tests::third_party_licenses_match_cargo_lock`) fails when
+the file names a crate version no longer in `Cargo.lock` or misses one of
+the app's own dependencies.
+
+The crates are all under permissive licences (MIT, Apache-2.0, BSD, ISC,
+Zlib, Unicode-3.0, CC0-1.0, 0BSD, CDLA-Permissive-2.0), except two under
+MPL-2.0, a file-level copyleft that only asks for those crates' own
+source files to stay open: `dwrote` (Windows fonts, via GPUI) and
+`option-ext` (via `dirs`), both unmodified. Where a crate offers a choice
+(`MIT OR Apache-2.0 OR LGPL-2.1-or-later`, `Apache-2.0 OR GPL-2.0-only`),
+the permissive one is taken. No GPL crate is in the app, and none of
+Zed's GPL crates: GPUI and gpui-component are Apache-2.0.
 
 ## The default card template
 

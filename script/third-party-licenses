@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Writes THIRD_PARTY_LICENSES.md: the licences of every Rust crate the app
+# ships (cargo-about, with script/licenses/about.toml and about.hbs) and of
+# the fonts and icons built into it. Help ▸ Open Source Licenses shows it,
+# and the release packages carry it. Run it after changing dependencies or
+# bundled fonts; `cargo test -p app licenses` checks it's current enough.
+#
+#   script/third-party-licenses
+#
+# Needs cargo-about: cargo install cargo-about --locked --features cli
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+export PATH="$HOME/.cargo/bin:$PATH"
+
+out=THIRD_PARTY_LICENSES.md
+tmp=$(mktemp)
+trap 'rm -f "$tmp"' EXIT
+
+# --offline: from the downloaded crates' own licence files, without
+# ClearlyDefined, so the file is the same on every machine.
+cargo about generate --locked --offline --fail \
+  -c script/licenses/about.toml -m crates/app/Cargo.toml \
+  script/licenses/about.hbs -o "$tmp"
+
+# The licences of the fonts and icons, from the files beside them.
+lucide=$(cargo metadata --format-version 1 --locked --offline \
+  | python3 -I -c 'import json, sys; print(next(p["manifest_path"] for p in json.load(sys.stdin)["packages"] if p["name"] == "gpui-kit-assets"))')
+assets=(
+  "IBM Plex Sans|crates/app/assets/fonts/IBMPlexSans-LICENSE.txt"
+  "Lilex|crates/app/assets/fonts/Lilex-LICENSE.txt"
+  "Spectral and Spectral SC|crates/card_render/template-default/fonts/OFL-Spectral.txt"
+  "Petrona|crates/card_render/template-default/fonts/OFL-Petrona.txt"
+  "Source Sans 3|crates/card_render/template-default/fonts/OFL-SourceSans3.txt"
+  "Mana font|crates/card_render/assets/mana/LICENSE.md"
+  "Lucide icons|$(dirname "$lucide")/LICENSE-LUCIDE"
+)
+{
+  cat "$tmp"
+  echo "## Fonts and icons"
+  echo
+  for asset in "${assets[@]}"; do
+    echo "### ${asset%%|*}"
+    echo
+    echo '```text'
+    # Trailing spaces and blank lines trimmed, as the crates' texts are.
+    sed -e 's/[[:space:]]*$//' "${asset#*|}" | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}'
+    echo '```'
+    echo
+  done
+} | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}' > "$out"
+echo "wrote $out"

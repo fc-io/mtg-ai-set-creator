@@ -197,6 +197,7 @@ impl Workspace {
                 | TabItem::Filters(_)
                 | TabItem::Resolve(_)
                 | TabItem::AiPrompts(_)
+                | TabItem::Licenses(_)
                 | TabItem::Setup(_) => {}
                 TabItem::ArtStyles(view) => view.update(cx, |view, cx| view.files_changed(&paths, cx)),
                 TabItem::Keywords(view) => view.update(cx, |view, cx| view.files_changed(&paths, window, cx)),

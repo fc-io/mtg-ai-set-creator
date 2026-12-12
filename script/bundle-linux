@@ -25,6 +25,8 @@ rm -rf "$stage"
 mkdir -p "$stage" target/packages
 cp "target/dist/$bin" "$stage/$bin"
 cp resources/icon/icon-512.png "$stage/$bin.png"
+# The licence and the open-source credits beside the app.
+cp LICENSE NOTICE THIRD_PARTY_LICENSES.md "$stage/"
 cat > "$stage/$bin.desktop" <<EOF
 [Desktop Entry]
 Type=Application

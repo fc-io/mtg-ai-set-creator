@@ -52,6 +52,7 @@ mod icons;
 mod issues_view;
 mod keys;
 mod keywords_view;
+mod licenses_view;
 mod lint_freshness;
 mod live_image;
 mod menu_bar;

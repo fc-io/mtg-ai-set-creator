@@ -34,6 +34,7 @@ mod goals;
 mod history;
 mod keyword_rename;
 mod keywords;
+mod licenses;
 mod lore;
 #[cfg(test)]
 mod lore_tests;
@@ -121,6 +122,7 @@ pub use github::{
 pub use goals::EditGoals;
 pub use keyword_rename::RenameKeyword;
 pub use keywords::{NewKeyword, OpenKeywords};
+pub use licenses::OpenLicenses;
 pub use lore::{
     AddCreatureTypesToLore, AgentCheckLoreConsistency, AgentExpandLorePage, AgentLinkToLore, AgentLoreFlavorText,
     AgentSuggestRelatedLore, DraftLore, NewCreatureType, NewLorePage, ToggleLoreAlwaysForAgent,
@@ -274,6 +276,8 @@ pub enum TabItem {
     Resolve(Entity<crate::github::resolve::ResolveView>),
     /// Every prompt the app sends to an AI, read-only ([`ai_prompts`]).
     AiPrompts(Entity<crate::ai_prompts::view::AiPromptsView>),
+    /// The app's licence and its open-source credits ([`licenses`]).
+    Licenses(Entity<crate::licenses_view::LicensesView>),
     /// The set's art styles ([`art_styles`]).
     ArtStyles(Entity<crate::art_style_creator::ArtStyleCreator>),
     /// The set's keywords ([`keywords`]).
@@ -300,6 +304,7 @@ impl TabItem {
             TabItem::Filters(view) => view.read(cx).path(),
             TabItem::Resolve(view) => view.read(cx).path(),
             TabItem::AiPrompts(view) => view.read(cx).path(),
+            TabItem::Licenses(view) => view.read(cx).path(),
             TabItem::ArtStyles(view) => view.read(cx).path(),
             TabItem::Keywords(view) => view.read(cx).path(),
             TabItem::Print(view) => view.read(cx).path(),

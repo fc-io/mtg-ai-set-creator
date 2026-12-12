@@ -1,0 +1,33 @@
+# cargo-about's settings for THIRD_PARTY_LICENSES.md (script/third-party-licenses).
+# Only what the app ships: the app's normal dependencies (the CLI launcher
+# uses std only) on the platforms it's released for.
+
+# The licences the crates in use are under, picked from each crate's
+# choices in this order of preference. Add one only after checking it.
+accepted = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "0BSD",
+    "CC0-1.0",
+    "Unicode-3.0",
+    "CDLA-Permissive-2.0",
+    "MPL-2.0",
+]
+
+targets = [
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "x86_64-pc-windows-msvc",
+    "x86_64-unknown-linux-gnu",
+]
+
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+# Our own crates (publish = false).
+private = { ignore = true }
+# Crates whose licence files cargo-about can't read by itself.
+workarounds = ["ring", "rustls", "chrono"]

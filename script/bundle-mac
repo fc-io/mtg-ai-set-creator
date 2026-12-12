@@ -66,6 +66,8 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "target/$profile/$bin" "$app/Contents/MacOS/$bin"
 cp resources/icon/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
+# The licence and the open-source credits (Help ▸ Open Source Licenses).
+cp LICENSE NOTICE THIRD_PARTY_LICENSES.md "$app/Contents/Resources/"
 cat > "$app/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

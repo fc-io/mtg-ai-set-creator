@@ -80,6 +80,11 @@ cost twice Linux's on a private repository, so don't rerun it needlessly
 | `MtgAiSetCreator-<version>-<os>-<channel>-full.nupkg`, `releases.<os>-<channel>.json`, `assets.<os>-<channel>.json`, `RELEASES-<os>-<channel>` | the update feed and package the installed apps download (`<os>` is `osx` or `win`, `<channel>` `stable` or `beta`) |
 | `SHA256SUMS` | `sha256sum` of all of them (`sha256sum -c SHA256SUMS`, or `shasum -a 256 -c` on macOS) |
 
+Every package carries `LICENSE`, `NOTICE` and `THIRD_PARTY_LICENSES.md`
+([licences.md](licences.md#open-source-libraries)): in the `.app`'s
+`Contents/Resources`, and beside the app in the Windows and Linux folders
+(so in Velopack's installed app too).
+
 The icons come from `resources/icon/` (`AppIcon.icns`, `icon.ico`,
 `icon-512.png`, all made by `script/make-icon.py`;
 [development.md](development.md#the-app-bundle-and-icon)).

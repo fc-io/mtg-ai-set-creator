@@ -849,10 +849,14 @@ adds 10 more, and it follows every new commit
   theme: the icon, name and version, then what the build is: the release
   tag it was built from (`dev` for a local build), the commit, the build
   date, the channel (stable or beta), the OS and architecture, and
-  whether the app updates itself, with links to the GitHub repository and
-  the docs. **Copy details** puts all of it on one line for a bug report
+  whether the app updates itself, with links to the GitHub repository,
+  the docs and the licences. **Copy details** puts all of it on one line for a bug report
   (the same line as `--version`, [cli.md](cli.md)). Esc, a click outside
   or Close closes it.
+- Help ▸ Open Source Licenses… (and About's Licenses link) opens a
+  read-only tab with the app's own licence (Apache-2.0) and every crate,
+  font and icon the app is built from, each licence's full text included
+  ([licences.md](licences.md#open-source-libraries)).
 - Automatic updates (Velopack; not yet on, they start with the first
   public release): an app installed with the installer looks for a new
   release at launch and every 6 hours, downloads it in the background

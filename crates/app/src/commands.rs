@@ -625,6 +625,9 @@ pub static COMMANDS: &[Command] = &[
     command("Help: Set Up AI", When::Always, || Box::new(SetUpAi)).menu(Help, 25).separated().label("Set Up AI…"),
     command("Help: Set Up GitHub", When::Always, || Box::new(SetUpGitHub)).menu(Help, 26).label("Set Up GitHub…"),
     command("Help: AI Prompts", When::Always, || Box::new(OpenAiPrompts)).menu(Help, 30).separated(),
+    command("Help: Open Source Licenses", When::Always, || Box::new(OpenLicenses))
+        .menu(Help, 35)
+        .label("Open Source Licenses…"),
     // Only in an app that updates itself (crate::updates).
     command("Help: Check for Updates", When::Always, || Box::new(crate::updates::CheckForUpdates))
         .menu(Help, 40)

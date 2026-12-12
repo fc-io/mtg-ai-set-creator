@@ -161,10 +161,19 @@ All of them: [docs/shortcuts.md](docs/shortcuts.md).
 - [TODO.md](TODO.md): the roadmap
 - [AGENTS.md](AGENTS.md): rules for contributors and coding agents
 
-## Licences
+## Acknowledgements
 
-The code is Apache-2.0. Bundled fonts and the mana symbols (glyphs of
-Andrew Gioia's Mana font) are SIL OFL 1.1; all art in the repo is
+Built with [GPUI](https://www.gpui.rs),
+[gpui-component](https://github.com/longbridge/gpui-component) and
+[Velopack](https://velopack.io), and many other open-source crates, fonts
+and icons: [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md), also in
+the app under Help ▸ Open Source Licenses….
+
+## License
+
+Card Set Creator (with AI integration) is licensed under the
+[Apache License 2.0](LICENSE). Bundled fonts and the mana symbols (glyphs
+of Andrew Gioia's Mana font) are SIL OFL 1.1; all art in the repo is
 generated. Magic: The Gathering is a trademark of Wizards of the Coast;
-this is unofficial Fan Content under the Fan Content Policy, not approved
-or endorsed by Wizards. Details: [docs/licences.md](docs/licences.md).
+this is unofficial fan content, not approved or endorsed by Wizards.
+Details: [docs/licences.md](docs/licences.md).

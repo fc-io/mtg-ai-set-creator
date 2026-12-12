@@ -1,7 +1,8 @@
 //! App ▸ About (Help ▸ About on Windows and Linux): the app's icon, name
 //! and version, what the build is ([`crate::build_info`]) and whether it
 //! updates itself, in a dialog over the window like the app's others.
-//! Copy details copies the line `--version` prints, for bug reports.
+//! Copy details copies the line `--version` prints, for bug reports;
+//! Licenses opens the Open Source Licenses tab ([`crate::licenses_view`]).
 
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
@@ -22,6 +23,7 @@ static ICON: LazyLock<Arc<Image>> = LazyLock::new(|| {
 
 pub enum AboutEvent {
     Dismiss,
+    OpenLicenses,
 }
 
 pub struct AboutDialog {
@@ -143,6 +145,13 @@ impl Render for AboutDialog {
             .py_3()
             .child(Self::link("about-github", "GitHub", REPO))
             .child(Self::link("about-docs", "Docs", crate::workspace::DOCS_URL))
+            .child(
+                Button::new("about-licenses")
+                    .label("Licenses")
+                    .ghost()
+                    .small()
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(AboutEvent::OpenLicenses))),
+            )
             .child(div().flex_1())
             .child(
                 Button::new("about-copy")

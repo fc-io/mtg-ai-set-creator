@@ -422,6 +422,7 @@ Help
   Set Up GitHub…
   ---
   AI Prompts
+  Open Source Licenses…
 ";
 
     #[test]
