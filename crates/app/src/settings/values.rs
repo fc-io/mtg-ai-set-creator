@@ -462,6 +462,6 @@ impl Key {
 }
 
 /// A new `settings.toml`.
-pub(super) const NEW_FILE: &str = "# MTG AI Set Creator settings. Only values changed from the default are here;\n\
+pub(super) const NEW_FILE: &str = "# Card Set Creator (with AI integration) settings. Only values changed from the default are here;\n\
 # the Settings tab writes this file and follows edits to it.\n\
 # Every key and its MTG_* environment override: docs/settings.md\n";

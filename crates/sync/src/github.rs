@@ -246,7 +246,16 @@ pub fn repo_name(set_name: &str) -> String {
 /// What a repository the app creates says after the set's name in its
 /// description; it marks invitations to sets, whose files can't be seen
 /// before the invitation is accepted.
-pub const SET_DESCRIPTION: &str = "a Magic set made with MTG AI Set Creator";
+pub const SET_DESCRIPTION: &str = "a Magic set made with Card Set Creator (with AI integration)";
+
+/// What [`SET_DESCRIPTION`] said before the app was renamed: the sets
+/// shared until then still say it, and are still sets.
+const OLD_SET_DESCRIPTIONS: [&str; 1] = ["a Magic set made with MTG AI Set Creator"];
+
+/// Whether a repository's description says it holds a set.
+fn says_set(description: &str) -> bool {
+    std::iter::once(SET_DESCRIPTION).chain(OLD_SET_DESCRIPTIONS).any(|marker| description.contains(marker))
+}
 
 /// The description of the repository the app creates for a set.
 pub fn set_description(set_name: &str) -> String {
@@ -374,7 +383,7 @@ fn parse_invitations(value: &Value) -> Vec<Invitation> {
             login: item["invitee"]["login"].as_str().unwrap_or_default().to_string(),
             repo: item["repository"]["full_name"].as_str().unwrap_or_default().to_string(),
             inviter: item["inviter"]["login"].as_str().unwrap_or_default().to_string(),
-            is_set: item["repository"]["description"].as_str().is_some_and(|text| text.contains(SET_DESCRIPTION)),
+            is_set: item["repository"]["description"].as_str().is_some_and(says_set),
         })
         .collect()
 }
@@ -447,6 +456,10 @@ mod tests {
             {"id": 7, "invitee": {"login": "anna"}, "inviter": {"login": "fc"}, "repository": {"full_name": "fc/draft-night", "description": set_description("Draft Night")}},
             {"id": 8, "invitee": {"login": "anna"}, "inviter": {"login": "bo"}, "repository": {"full_name": "bo/swipe", "description": null}}
         ]);
+        // Shared before the rename, and after.
+        assert!(says_set("Old Set — a Magic set made with MTG AI Set Creator"));
+        assert!(says_set(&set_description("New Set")));
+        assert!(!says_set("my dotfiles"));
         assert_eq!(
             parse_invitations(&invitations),
             [

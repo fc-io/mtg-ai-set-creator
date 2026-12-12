@@ -115,7 +115,7 @@ mod tests {
     fn a_dev_build_says_dev_and_its_commit() {
         assert_eq!(
             info("", "4fc31b1a").line("updates off"),
-            "MTG AI Set Creator 0.1.4 (dev, commit 4fc31b1a, built 2026-12-04, dev channel, macos aarch64; updates off)"
+            "Card Set Creator (with AI integration) 0.1.4 (dev, commit 4fc31b1a, built 2026-12-04, dev channel, macos aarch64; updates off)"
         );
         assert_eq!(info("", "").tag_or_dev(), "dev");
         assert!(info("", "").rows("x").contains(&("Commit", "unknown".into())));

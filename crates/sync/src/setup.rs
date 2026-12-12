@@ -24,7 +24,7 @@ use crate::git::{self, Auth, Repo};
 use crate::progress::Progress;
 
 /// The `.gitignore` a shared set starts with.
-pub const GITIGNORE: &str = "# MTG AI Set Creator: the app's caches, session and archive, and exports.\n\
+pub const GITIGNORE: &str = "# Card Set Creator (with AI integration): the app's caches, session and archive, and exports.\n\
 .mtg/\nexport/\n.DS_Store\n*.partial\n";
 
 /// Who commits: the GitHub account's name and its no-reply email.

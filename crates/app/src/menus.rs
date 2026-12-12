@@ -270,12 +270,12 @@ mod tests {
     /// and Set, Print, Card and GitHub menus of their own; for
     /// [`creature_tab`].
     const MENUS: &str = "\
-MTG AI Set Creator
-  About MTG AI Set Creator
+Card Set Creator (with AI integration)
+  About Card Set Creator (with AI integration)
   ---
   Settings…
   ---
-  Quit MTG AI Set Creator
+  Quit Card Set Creator (with AI integration)
 File
   New Set…
   New Set from Sample…
@@ -415,7 +415,7 @@ Window
   ---
   Bring All to Front
 Help
-  MTG AI Set Creator Help
+  Card Set Creator (with AI integration) Help
   Keyboard Shortcuts
   ---
   Set Up AI…
@@ -429,8 +429,8 @@ Help
     fn menus_keep_their_items_and_order() {
         let dump = dump(&creature_tab());
         println!("{dump}");
-        let menus = MENUS.replace("MTG AI Set Creator", crate::APP_NAME);
-        assert_eq!(dump, menus.replace("Show Set Folder in Finder", crate::workspace::REVEAL_LABEL));
+        assert!(MENUS.contains(crate::APP_NAME));
+        assert_eq!(dump, MENUS.replace("Show Set Folder in Finder", crate::workspace::REVEAL_LABEL));
         // A flag's note is the first comment of the thread: no Edit Note.
         assert!(!dump.contains("Note"), "{dump}");
     }

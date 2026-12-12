@@ -90,8 +90,8 @@ BEGIN
     BLOCK "040904b0"
     BEGIN
       VALUE "CompanyName", "fc-io"
-      VALUE "FileDescription", "MTG AI Set Creator"
-      VALUE "ProductName", "MTG AI Set Creator"
+      VALUE "FileDescription", "Card Set Creator (with AI integration)"
+      VALUE "ProductName", "Card Set Creator (with AI integration)"
       VALUE "FileVersion", "{version}"
       VALUE "ProductVersion", "{version}"
     END

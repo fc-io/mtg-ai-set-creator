@@ -1,4 +1,4 @@
-//! MTG AI Set Creator: opens the set project given as the first argument,
+//! Card Set Creator (with AI integration): opens the set project given as the first argument,
 //! else the set used last ([`recent`]), else the sample set in
 //! `examples/sample-set` (or the downloaded copy), in a Zed-style window (see [`workspace`]).
 //!
@@ -91,7 +91,7 @@ use std::path::PathBuf;
 
 use crate::workspace::{Quit, Workspace};
 
-pub const APP_NAME: &str = "MTG AI Set Creator";
+pub const APP_NAME: &str = "Card Set Creator (with AI integration)";
 
 /// The project to open: the first argument, else the set used last
 /// (still there), else the sample set: `examples/sample-set` in a

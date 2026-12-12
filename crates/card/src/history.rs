@@ -173,7 +173,9 @@ pub fn is_shared(root: &Path) -> bool {
     false
 }
 
-/// The name commits of a shared set carry when its config has none.
+/// The name commits of a shared set carry when its config has none. Kept
+/// as it was before the app's rename: sets' histories hold it, and their
+/// configs say it, so it's how the app knows its own commits.
 pub const DEFAULT_NAME: &str = "MTG AI Set Creator";
 const DEFAULT_EMAIL: &str = "history@mtg-ai-set-creator.invalid";
 

@@ -588,7 +588,7 @@ impl Workspace {
         // A set whose numbers are out of order, shared or missing.
         self.schedule_renumber(window, cx);
         self.agent.update(cx, |agent, cx| agent.set_project(root.clone(), cx));
-        let title = format!("{} — MTG AI Set Creator", self.project.read(cx).display_name());
+        let title = format!("{} — {}", self.project.read(cx).display_name(), crate::APP_NAME);
         window.set_window_title(&title);
         self.remember_recent(cx);
         self.restore_session(window, cx);

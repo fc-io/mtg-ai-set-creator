@@ -1,6 +1,6 @@
 # {{title}}
 
-A Magic: The Gathering set made with [MTG AI Set Creator]({{app_page}}).
+A Magic: The Gathering set made with [Card Set Creator (with AI integration)]({{app_page}}).
 
 ## 1. Install the app
 

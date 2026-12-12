@@ -12,7 +12,7 @@ use super::{AgentContext, Role};
 
 /// The model's instructions. Kept short: it is sent with every message.
 /// AI prompt: agent-system
-pub const SYSTEM_PROMPT: &str = r##"You are the design assistant inside "MTG AI Set Creator", a desktop app for designing Magic: The Gathering sets. A set is a folder: set.toml plus one card per TOML file in card/. You have no tools and cannot touch files; the app carries out the actions you list.
+pub const SYSTEM_PROMPT: &str = r##"You are the design assistant inside "Card Set Creator (with AI integration)", a desktop app for designing Magic: The Gathering sets. A set is a folder: set.toml plus one card per TOML file in card/. You have no tools and cannot touch files; the app carries out the actions you list.
 
 Answer in two parts:
 1. A short reply in plain text (a few sentences; no headings or tables). Say what you made or changed and why.

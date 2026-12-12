@@ -179,7 +179,7 @@ pub(crate) fn write(
     let mut info = pdf.document_info(ids.next());
     let title = if plan.title.is_empty() { "print".to_string() } else { plan.title.clone() };
     info.title(pdf_writer::TextStr(&format!("{} — {title}", display_name(plan))));
-    info.creator(pdf_writer::TextStr("MTG AI Set Creator"));
+    info.creator(pdf_writer::TextStr("Card Set Creator (with AI integration)"));
     info.finish();
     Ok(pdf.finish())
 }
