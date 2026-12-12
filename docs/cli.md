@@ -269,6 +269,35 @@ comma-separated). Images and card files are written as the app writes them
 (through a temporary file), so an open window takes them in through its
 file watcher.
 
+## `update`
+
+```bash
+mtg-ai-set-creator update [--check] [--channel stable|beta]
+```
+
+What Help ▸ Check for Updates… does, without the window: looks in the
+update feed of the channel in Settings ▸ Updates (or `--channel`; Beta
+looks in Stable too), downloads a newer release and hands it to
+Velopack's updater, which installs it as soon as the command has ended
+(the app isn't started again). `--check` only says what it found.
+
+```
+installed: v0.1.5-beta.9 (osx-beta); looking in the beta channel from https://github.com/fc-io/mtg-ai-set-creator
+found v0.1.5-beta.10 in osx-beta
+downloaded v0.1.5-beta.10
+v0.1.5-beta.10 installs when this command has ended
+```
+
+or `up to date`. Exits with 1 when the check or the download fails and
+3 when this copy doesn't update itself (the reason on stderr: a build
+without updates, a copy not installed by the installer, a `.deb` or
+`.rpm`). Run the installed app's binary: on macOS
+`"/Applications/Card Set Creator.app/Contents/MacOS/mtg-ai-set-creator"`
+(or `~/Applications/…`), on Windows
+`%LocalAppData%\MtgAiSetCreator\current\mtg-ai-set-creator-cli.exe`, on
+Linux the AppImage. `script/update-test` and the Update test workflow
+use it ([auto-updates.md](auto-updates.md)).
+
 ## Developer binaries
 
 ### `card-render`
@@ -344,6 +373,7 @@ value an environment variable overrides.
 | `MTG_GITHUB_TOKEN` | The GitHub sign-in (else the Keychain) | [github.md](github.md#sign-in) |
 | `MTG_GITHUB_CLIENT_ID`, `MTG_AUTO_SYNC=0`, `MTG_SYNC_DELAY` | The OAuth App's client ID (built in; also read at build time, as the default, for a fork's own), syncing by itself, minutes after the last edit | [github.md](github.md#settings) |
 | `MTG_SAMPLE_REPO` | Where File ▸ Open Sample Set downloads from, and where `script/publish-sample` publishes (`owner/name`) | [sample-set.md](sample-set.md#the-source-repository) |
+| `MTG_UPDATES_ENABLED` (build time) | `1` builds an app with automatic updates on, `beta` only a pre-release (a tag with a "-"); the release workflows pass the repository variable of that name | [auto-updates.md](auto-updates.md) |
 | `MTG_UPDATE_CHANNEL`, `MTG_AUTO_UPDATE=0`, `MTG_UPDATE_REPO` | The update channel (`stable` or `beta`), installing updates by itself, the repository whose releases they come from | [production-builds.md](production-builds.md#automatic-updates) |
 | `MTG_REOPEN_LAST=0`, `MTG_RECENT_MAX` | Reopening the last set; how many recent sets are kept | [settings.md](settings.md#every-setting) |
 

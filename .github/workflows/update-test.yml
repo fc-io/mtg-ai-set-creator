@@ -1,0 +1,70 @@
+name: Update test
+
+# Proves the automatic update from one published release to the next on
+# clean runners (docs/auto-updates.md): installs <from> with its installer
+# (macOS the Setup.pkg, for the user and for all users; Windows the
+# Setup.exe; Linux the AppImage, x86_64 and aarch64), lets the installed app
+# update itself from the GitHub feed with `mtg-ai-set-creator update`, and
+# checks its --version says <to> and its settings are untouched
+# (script/update-test). Only by hand, once both releases are out:
+#   gh workflow run update-test.yml -f from=v0.1.5-beta.9 -f to=v0.1.5-beta.10
+on:
+  workflow_dispatch:
+    inputs:
+      from:
+        description: The release to install (a v* tag with the Velopack installers)
+        type: string
+        required: true
+      to:
+        description: The release it should update to (the newest in its channel)
+        type: string
+        required: true
+      os:
+        description: Which platforms
+        type: choice
+        options: [all, macos, windows, linux]
+        default: all
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    name: ${{ matrix.name }}
+    if: inputs.os == 'all' || inputs.os == matrix.platform
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macOS (for the user), platform: macos, os: macos-latest, mode: '' }
+          - { name: macOS (for all users), platform: macos, os: macos-latest, mode: --system }
+          - { name: Windows, platform: windows, os: windows-latest, mode: '' }
+          - { name: Linux (x86_64), platform: linux, os: ubuntu-22.04, mode: '' }
+          - { name: Linux (aarch64), platform: linux, os: ubuntu-22.04-arm, mode: '' }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: script
+      # The AppImage's FUSE 2 and the libraries the app loads (it only runs
+      # subcommands here, but links the window system's).
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends libfuse2 libxkbcommon0 libxkbcommon-x11-0 libxcb1 \
+            libx11-xcb1 libvulkan1 libwayland-client0 libfontconfig1 libfreetype6 libdbus-1-3
+      - run: script/update-test ${{ matrix.mode }} "${{ inputs.from }}" "${{ inputs.to }}"
+      - name: Velopack's log
+        if: ${{ !cancelled() }}
+        run: |
+          dirs=("${TMPDIR:-/tmp}" "$HOME/Library" "$HOME/.local" /tmp /var/tmp)
+          if [ -n "${LOCALAPPDATA:-}" ]; then dirs+=("$(cygpath -u "$LOCALAPPDATA")"); fi
+          find "${dirs[@]}" -maxdepth 4 -iname '*velopack*.log' 2>/dev/null | while read -r log; do
+            echo "== $log"; tail -n 80 "$log"
+          done
+          true

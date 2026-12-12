@@ -1,0 +1,174 @@
+#!/usr/bin/env bash
+# Proves an update from one release to the next, as a user gets it
+# (docs/auto-updates.md, .github/workflows/update-test.yml): installs
+# release <from> with its installer, starts nothing by hand, then runs the
+# installed app's `update` (crates/app/src/updates/cli.rs), which finds
+# <to> in the GitHub feed (the beta channel for a tag with a "-"),
+# downloads it and has Velopack install it once the command ends; waits for
+# the installed app's --version to say <to>, and checks settings.toml and
+# recent.toml are as they were.
+#
+#   macOS:   the Setup.pkg, into ~/Applications ("Install for me only"),
+#            or with --system into /Applications ("for all users", root's).
+#            --expand unpacks the .pkg's app into the work folder instead
+#            of installing it (nothing changes outside it; for a Mac that
+#            has the app installed, with HOME pointing elsewhere).
+#   Windows: the Setup.exe, silently (per user, %LocalAppData%).
+#   Linux:   the AppImage (FUSE 2), in the work folder.
+#
+# Starts and stops the installed app; on a computer someone uses, run it
+# with HOME (and on Windows APPDATA) pointing at an empty folder.
+#
+# Usage: script/update-test [--system | --expand] <from-tag> <to-tag>
+#   MTG_UPDATE_TEST_REPO   the repository (default fc-io/mtg-ai-set-creator)
+#   MTG_UPDATE_TEST_DIR    the work folder (default a new temporary one)
+#   MTG_UPDATE_TEST_WAIT   seconds to wait for the update (default 300)
+set -euo pipefail
+
+mode=user
+case "${1:-}" in
+  --system) mode=system; shift ;;
+  --expand) mode=expand; shift ;;
+esac
+from=${1:?usage: script/update-test [--system | --expand] <from-tag> <to-tag>}
+to=${2:?usage: script/update-test [--system | --expand] <from-tag> <to-tag>}
+repo=${MTG_UPDATE_TEST_REPO:-fc-io/mtg-ai-set-creator}
+work=${MTG_UPDATE_TEST_DIR:-$(mktemp -d)}
+wait=${MTG_UPDATE_TEST_WAIT:-300}
+mkdir -p "$work"
+work=$(cd "$work" && pwd)
+case "$from" in *-*) kind=beta ;; *) kind=stable ;; esac
+# The files carry Cargo's version: v0.1.5-beta.9's are 0.1.5's.
+version=${from#v}
+version=${version%%-*}
+
+say() { printf '\n== %s\n' "$*"; }
+fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
+download() {
+  curl -fsSL --retry 3 -o "$work/$1" "https://github.com/$repo/releases/download/$from/$1" ||
+    fail "no $1 in $from"
+}
+sha() { if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
+
+case "$(uname -s)" in
+  Darwin) os=macos; settings="$HOME/Library/Application Support/mtg-ai-set-creator" ;;
+  MINGW* | MSYS* | CYGWIN*) os=windows; settings="$(cygpath -u "$APPDATA")/mtg-ai-set-creator" ;;
+  Linux) os=linux; settings="${XDG_CONFIG_HOME:-$HOME/.config}/mtg-ai-set-creator" ;;
+  *) fail "macOS, Windows and Linux only" ;;
+esac
+
+# Settings a user had before installing: the update must leave them be.
+say "settings in $settings"
+mkdir -p "$settings"
+for file in settings.toml recent.toml; do
+  if [ -f "$settings/$file" ]; then cp -p "$settings/$file" "$work/$file.before"; fi
+done
+if [ ! -f "$settings/settings.toml" ]; then
+  printf '# update-test %s\n[updates]\nchannel = "%s"\n' "$from" "$kind" > "$settings/settings.toml"
+fi
+if [ ! -f "$settings/recent.toml" ]; then
+  printf '# update-test %s\n' "$from" > "$settings/recent.toml"
+fi
+
+stop_app() {
+  case $os in
+    windows) taskkill //F //IM "MTG AI Set Creator.exe" >/dev/null 2>&1 || true ;;
+    *) pkill -f "$1" >/dev/null 2>&1 || true ;;
+  esac
+  sleep 2
+}
+
+say "installing $from ($kind, $mode)"
+case $os in
+  macos)
+    pkg="MtgAiSetCreator-osx-$kind-Setup.pkg"
+    download "$pkg"
+    case $mode in
+      expand)
+        rm -rf "$work/pkg"
+        pkgutil --expand-full "$work/$pkg" "$work/pkg"
+        apps="$work/Applications"
+        mkdir -p "$apps"
+        ditto "$work/pkg/1.pkg/Payload/Card Set Creator.app" "$apps/Card Set Creator.app"
+        ;;
+      system)
+        sudo installer -pkg "$work/$pkg" -target /
+        apps=/Applications
+        ;;
+      user)
+        installer -pkg "$work/$pkg" -target CurrentUserHomeDirectory
+        apps="$HOME/Applications"
+        ;;
+    esac
+    app="$apps/Card Set Creator.app"
+    exe="$app/Contents/MacOS/mtg-ai-set-creator"
+    ls -ld "$app"
+    # The installer opens the app: let it start, then close it.
+    sleep 10
+    stop_app "$app/Contents/MacOS/"
+    ;;
+  windows)
+    setup="MtgAiSetCreator-win-$kind-Setup.exe"
+    download "$setup"
+    "$work/$setup" --silent
+    exe="$(cygpath -u "$LOCALAPPDATA")/MtgAiSetCreator/current/MTG AI Set Creator.exe"
+    sleep 10
+    stop_app
+    ;;
+  linux)
+    arch=$(uname -m)
+    image="mtg-ai-set-creator-$version-linux-$arch.AppImage"
+    download "$image"
+    chmod +x "$work/$image"
+    exe="$work/$image"
+    ;;
+esac
+[ -f "$exe" ] || fail "no app at $exe"
+
+# Run the app's subcommands with their output in a file (the Windows app
+# is a GUI program; a file keeps its output).
+run() {
+  "$exe" "$@" > "$work/out.txt" 2>&1 && status=0 || status=$?
+  cat "$work/out.txt"
+  return $status
+}
+
+say "the installed app"
+run --version
+grep -qF "($from," "$work/out.txt" || fail "the installed app isn't $from"
+grep -q "updates on, $kind channel" "$work/out.txt" || fail "updates aren't on in the $kind channel"
+before=$(cd "$settings" && sha settings.toml recent.toml)
+echo "$before"
+
+say "update"
+run update || fail "update failed"
+grep -qF "found v${to#v}" "$work/out.txt" || fail "update didn't find $to"
+
+say "waiting (up to ${wait}s) for Velopack to install it"
+deadline=$((SECONDS + wait))
+while :; do
+  sleep 5
+  if "$exe" --version > "$work/out.txt" 2>&1 && grep -qF "($to," "$work/out.txt"; then break; fi
+  [ $SECONDS -lt $deadline ] || { cat "$work/out.txt"; fail "still not $to after ${wait}s"; }
+done
+cat "$work/out.txt"
+grep -q "updates on, $kind channel" "$work/out.txt" || fail "updates aren't on after the update"
+
+say "settings after the update"
+after=$(cd "$settings" && sha settings.toml recent.toml)
+echo "$after"
+[ "$before" = "$after" ] || fail "settings.toml or recent.toml changed"
+
+if [ $os = macos ]; then
+  say "the updated bundle"
+  ls -ld "$app"
+  xattr -lr "$app" | grep -i quarantine && echo "(quarantined)" || echo "no quarantine attribute"
+  codesign -dv "$app" 2>&1 | grep -E 'Signature|Identifier|TeamIdentifier' || true
+  codesign --verify --deep "$app" && echo "signature valid" || echo "signature doesn't verify (unsigned build)"
+fi
+
+say "the installed app checks again"
+run update --check || fail "the updated app's check failed"
+grep -q "up to date" "$work/out.txt" || echo "(not up to date: a newer release than $to is out)"
+
+printf '\nPASS: %s updated itself from %s to %s; settings unchanged\n' "$os" "$from" "$to"

@@ -12,7 +12,8 @@
 //! `mtg-ai-set-creator generate-art <set-dir> <card.toml> [n]` new versions
 //! of a card's art, `generate-art <set-dir> --missing` art for every card
 //! without any and `generate-art <set-dir> --all --style <id>` every card's
-//! art in a style ([`art_cli`]), `mtg-ai-set-creator init <dir> [--name <name>] [--code <code>]` a new
+//! art in a style ([`art_cli`]), `mtg-ai-set-creator update [--check]` an
+//! update without the window ([`updates::cli`]), `mtg-ai-set-creator init <dir> [--name <name>] [--code <code>]` a new
 //! set project with the default card template in `<dir>/template/`.
 //!
 //! On Windows the release build is a GUI program, so no console window
@@ -126,7 +127,8 @@ fn run_subcommand() -> bool {
         "<set-dir> | --version | init <dir> [--name <name>] [--code <code>] | export-cockatrice <set-dir> [out.xml] | render <set-dir>",
         print_cli::USAGE
     ) + &format!(
-        " | {} | {} | {} | {} | {}]",
+        " | {} | {} | {} | {} | {} | {}]",
+        updates::cli::USAGE,
         runs_cli::RUNS_USAGE,
         runs_cli::BOOSTERS_USAGE,
         art_cli::USAGE,
@@ -206,6 +208,10 @@ fn run_subcommand() -> bool {
         }
         Some("export-mse") => {
             mse_cli::run_export(&args[1..]);
+            true
+        }
+        Some("update") => {
+            updates::cli::run(&args[1..]);
             true
         }
         Some("-V" | "--version") => {
