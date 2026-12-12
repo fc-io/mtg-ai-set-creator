@@ -1,6 +1,7 @@
 # TODO
 
-The project's roadmap. Keep it current: when you start something, move it
+The project's rough roadmap. It isn't always up to date: the commit log
+and the open issues are the record. Keep it as current as you can: when you start something, move it
 to "Now"; when it lands, delete it here (the commit log is the record) or
 note what's left of it.
 

@@ -85,9 +85,19 @@ you through it. More: [docs/agent.md](docs/agent.md), [docs/art.md](docs/art.md)
 - **Stable**: v0.1.5, built as
   [v0.1.5-beta.8](https://github.com/fc-io/mtg-ai-set-creator/releases/tag/v0.1.5-beta.8).
   The links always fetch the newest stable release.
-- **Beta**: nothing newer than stable right now. The next beta turns on
-  automatic updates for the Beta channel, and its release notes say how
-  to install it.
+- **Beta**:
+  [v0.1.5-beta.9](https://github.com/fc-io/mtg-ai-set-creator/releases/tag/v0.1.5-beta.9),
+  the first that **updates itself**. Install it once with its installer
+  (the release's assets): Windows `MtgAiSetCreator-win-beta-Setup.exe`,
+  macOS `MtgAiSetCreator-osx-beta-Setup.pkg`, Linux the `.AppImage`.
+  From then on it downloads each new beta in the background and installs
+  it when you quit. That includes beta 5 to 8 users: those builds don't
+  update themselves, so install beta 9 this way once. The `.zip`, `.dmg`,
+  `.tar.gz`, `.deb` and `.rpm` never update themselves. The installers
+  aren't signed yet. On Windows, click More info ▸ Run anyway. On macOS,
+  right-click the `.pkg` ▸ Open, and pick "Install for me only" so
+  updates don't ask for your password
+  ([auto-updates.md](docs/auto-updates.md#using-it)).
 
 Older versions, checksums (`SHA256SUMS`) and release notes are on the
 [releases page](https://github.com/fc-io/mtg-ai-set-creator/releases).
@@ -235,7 +245,8 @@ Architecture: [docs/development.md](docs/development.md). Card drawing:
 ### Contributing
 
 Read [AGENTS.md](AGENTS.md) first: the rules for contributors and coding
-agents. The roadmap is [TODO.md](TODO.md).
+agents. The rough roadmap is [TODO.md](TODO.md); it isn't always up to
+date, so check the commit log and open issues too.
 
 ### CI and releases
 
