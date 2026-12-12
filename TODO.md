@@ -122,7 +122,7 @@ note what's left of it.
   unsigned, since v0.1.5-beta.9 (`MTG_UPDATES_ENABLED=beta`), off for
   Stable (`docs/auto-updates.md`: status, proofs, what's left;
   `docs/production-builds.md`, "Automatic updates"; `docs/features.md`,
-  "About and updates"). Proven: beta 9 to beta 10 installed with its
+  "About and updates"). Proven: beta 9 to 10 and 10 to 11 installed with its
   installer on Windows, macOS and Linux (x86_64, aarch64) by the Update
   test workflow. Left: signing (Fredrik: Apple, then Windows), Stable on
   (`MTG_UPDATES_ENABLED=1` before the next plain tag), the macOS

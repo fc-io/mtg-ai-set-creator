@@ -39,14 +39,16 @@ them off, and say "off in this build".
   `.pkg`, the AppImages, the feeds (`releases.{osx,win,linux,linux-arm64}-beta.json`)
   uploaded to the release (v0.1.5-beta.9).
 - [x] An update from one release to the next, installed with its
-  installer on a clean machine: v0.1.5-beta.9 to v0.1.5-beta.10 on
+  installer on a clean machine: v0.1.5-beta.9 to v0.1.5-beta.10 and
+  v0.1.5-beta.10 to v0.1.5-beta.11 on
   Windows, macOS (installed for the user) and Linux (x86_64 and aarch64)
   by the [Update test](#the-update-test)
-  ([run](https://github.com/fc-io/mtg-ai-set-creator/actions/runs/48950638844)),
-  and on a Mac with `script/update-test --expand`. Each found beta 10 in
+  ([beta 10](https://github.com/fc-io/mtg-ai-set-creator/actions/runs/48950638844),
+  [beta 11](https://github.com/fc-io/mtg-ai-set-creator/actions/runs/48973125540)),
+  and on a Mac with `script/update-test --expand`. Each found the new beta in
   the GitHub feed, downloaded it, had it installed when the command
   ended (the `.app` swapped, `current` replaced, the AppImage moved over),
-  started as beta 10 with updates still on, left `settings.toml` and
+  started as the new beta with updates still on, left `settings.toml` and
   `recent.toml` byte for byte, and then found itself up to date.
 - [x] The macOS `.pkg` installs for the user only: the release
   workflow's macOS job checks every `.pkg` it builds with
@@ -63,7 +65,10 @@ them off, and say "off in this build".
   store, on Linux, macOS and Windows; failing without it, and failing
   in beta 9's own app even with it, by the
   [TLS proxy test](#the-tls-proxy-test)
-  ([run](https://github.com/fc-io/mtg-ai-set-creator/actions/runs/48957192110)).
+  ([run](https://github.com/fc-io/mtg-ai-set-creator/actions/runs/48957192110));
+  again with beta 11 built from its tag, updating from beta 10 to the
+  published beta 11
+  ([run](https://github.com/fc-io/mtg-ai-set-creator/actions/runs/48973127460)).
 - [x] Version order: Velopack and the app compare versions as semver, so
   `0.1.5-beta.10` is newer than `0.1.5-beta.9` (numbers, not text), and
   a plain `0.1.5` newer than all its betas
