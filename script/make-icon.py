@@ -5,8 +5,10 @@
     uv run --with pillow script/make-icon.py other-source.png
 
 Writes resources/icon/icon-1024.png, AppIcon.icns (macOS), icon.ico
-(Windows, embedded in the .exe by crates/app/build.rs) and icon-512.png
-(Linux, beside the .desktop file in the tarball). The
+(Windows, embedded in the .exe by crates/app/build.rs), icon-512.png
+(Linux, beside the .desktop file in the tarball; the AppImage's) and
+hicolor/<n>.png (Linux: the hicolor theme's sizes from 16 to 256, with
+icon-512.png for 512, for the .deb, the .rpm and the tarball's install.sh). The
 illustration is masked to a macOS (Big Sur and later) rounded square on
 Apple's icon grid: 824 px of content centred in a 1024 px canvas, with
 squircle corners and a soft shadow below. The .icns holds every size from
@@ -100,6 +102,16 @@ def ico(icon: Image.Image, out: Path) -> None:
     icon.save(out, format="ICO", sizes=sizes)
 
 
+# The hicolor icon theme's usual app icon sizes, but 512 (icon-512.png).
+HICOLOR = (16, 24, 32, 48, 64, 128, 256)
+
+
+def hicolor(icon: Image.Image, out: Path) -> None:
+    out.mkdir(parents=True, exist_ok=True)
+    for px in HICOLOR:
+        icon.resize((px, px), Image.LANCZOS).save(out / f"{px}.png", optimize=True)
+
+
 def main() -> None:
     source = Path(sys.argv[1]) if len(sys.argv) > 1 else OUT / "source.jpg"
     OUT.mkdir(parents=True, exist_ok=True)
@@ -108,7 +120,8 @@ def main() -> None:
     icns(icon, OUT / "AppIcon.icns")
     ico(icon, OUT / "icon.ico")
     icon.resize((512, 512), Image.LANCZOS).save(OUT / "icon-512.png", optimize=True)
-    for name in ("icon-1024.png", "AppIcon.icns", "icon.ico", "icon-512.png"):
+    hicolor(icon, OUT / "hicolor")
+    for name in ("icon-1024.png", "AppIcon.icns", "icon.ico", "icon-512.png", "hicolor"):
         print(OUT / name)
 
 
