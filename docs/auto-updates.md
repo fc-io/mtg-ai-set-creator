@@ -38,10 +38,19 @@ them off, and say "off in this build".
 - [x] The release workflow's Velopack steps on CI: `Setup.exe`, the
   `.pkg`, the AppImages, the feeds (`releases.{osx,win,linux,linux-arm64}-beta.json`)
   uploaded to the release (v0.1.5-beta.9).
-- [ ] An update from one release to the next, installed with its
-  installer on a clean machine, on Windows, macOS (for the user and for
-  all users) and Linux (x86_64 and aarch64): v0.1.5-beta.9 to
-  v0.1.5-beta.10 by the [Update test](#the-update-test).
+- [x] An update from one release to the next, installed with its
+  installer on a clean machine: v0.1.5-beta.9 to v0.1.5-beta.10 on
+  Windows, macOS (installed for the user) and Linux (x86_64 and aarch64)
+  by the [Update test](#the-update-test)
+  ([run](https://github.com/fc-io/mtg-ai-set-creator/actions/runs/48949864727)),
+  and on a Mac with `script/update-test --expand`. Each found beta 10 in
+  the GitHub feed, downloaded it, had it installed when the command
+  ended (the `.app` swapped, `current` replaced, the AppImage moved over),
+  started as beta 10 with updates still on, left `settings.toml` and
+  `recent.toml` byte for byte, and then found itself up to date.
+- [ ] macOS installed for all users: beta 9 and 10 can't update such an
+  install (below); from beta 11 the updater asks for an administrator's
+  password, which CI can't answer, so that is untested.
 - [x] Version order: Velopack and the app compare versions as semver, so
   `0.1.5-beta.10` is newer than `0.1.5-beta.9` (numbers, not text), and
   a plain `0.1.5` newer than all its betas
@@ -67,10 +76,18 @@ them off, and say "off in this build".
 - **macOS, where it goes**: the `.pkg` offers "Install for all users"
   (`/Applications`, owned by root) or "Install for me only"
   (`~/Applications`, the user's). For me only, updates install silently.
-  For all users, Velopack can't replace a root-owned bundle, so each
-  update asks for an administrator's password (macOS's own dialog,
-  through `osascript`). The README and release notes say to pick "for me
-  only".
+  For all users, the user can't replace the root-owned bundle. Beta 9 and
+  10 ran the updater silently, so it gave up at every quit ("Not allowed
+  to ask for elevated permissions because --silent flag is set", as the
+  update test showed) and those installs never update: install the
+  newest beta again, for me only, and delete
+  `/Applications/Card Set Creator.app`. Later builds run the updater
+  silently only when the user can write the bundle and its folder
+  (`updates::silent_install`), so for all users it asks for an
+  administrator's password once per update (macOS's own dialog, through
+  `osascript`). The README and release notes say to pick "for me only".
+  An updated bundle is the user's, mode `700` (Velopack's temporary
+  folder), which is fine in `~/Applications`.
 - **Linux**: nothing to approve; the AppImage is replaced in place (`mv`),
   so it has to be somewhere the user can write (not `/opt` or
   `/usr/local/bin`, where Velopack asks for a password with `pkexec`).
@@ -132,11 +149,16 @@ Later (not needed to start):
 
 `.github/workflows/update-test.yml` (by hand) proves an update between
 two published releases on clean runners, with `script/update-test`:
-install `<from>` with its installer (macOS `installer -pkg` for the user
-and with `sudo` for all users, Windows `Setup.exe --silent`, Linux the
+install `<from>` with its installer (macOS `installer -pkg -target
+CurrentUserHomeDirectory`, Windows `Setup.exe --silent`, Linux the
 AppImage on x86_64 and aarch64), run the installed app's
 `mtg-ai-set-creator update`, wait for `--version` to say `<to>`, and check
-that `settings.toml` and `recent.toml` are unchanged.
+that `settings.toml` and `recent.toml` are unchanged. The runners share
+addresses, which run out of GitHub's 60 API requests an hour without a
+token (HTTP 403), so the app gets the workflow's (`MTG_UPDATE_TOKEN`);
+users' apps make 2 or 3 requests a check. `script/update-test --system`
+installs for all users (`sudo installer`), for trying the password
+prompt by hand.
 
 ```bash
 curl -X POST -H "Authorization: Bearer $(gh auth token)" \

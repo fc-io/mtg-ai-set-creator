@@ -100,8 +100,10 @@ you through it. More: [docs/agent.md](docs/agent.md), [docs/art.md](docs/art.md)
   `.tar.gz`, `.deb` and `.rpm` never update themselves. The installers
   aren't signed yet. On Windows, click More info ▸ Run anyway. On macOS,
   right-click the `.pkg` ▸ Open, and pick "Install for me only" so
-  updates don't ask for your password
-  ([auto-updates.md](docs/auto-updates.md#using-it)).
+  updates don't ask for your password. Beta 9 and 10 installed "for all
+  users" can't update themselves: install again for you only and delete
+  `/Applications/Card Set Creator.app`
+  ([auto-updates.md](docs/auto-updates.md#unsigned-what-users-see)).
 
 Older versions, checksums (`SHA256SUMS`) and release notes are on the
 [releases page](https://github.com/fc-io/mtg-ai-set-creator/releases).
