@@ -137,7 +137,11 @@ warnings, such as "⚠ Art prompt isn't in English: the image model follows
 English best" under an update or a new card whose proposed `art_prompt`
 isn't in English (`card::lint::art_prompt`; the system prompt asks for
 art prompts in English in every set, quoting the card's names as they
-are) or a keyword's "⚠ No Swedish name". The answer's errors (an action
+are), "⚠ Art prompt has style words ("sepia ink", "gouache"): the look
+comes from the card's art style" under one with medium, palette,
+lighting or artist words (`card::lint::art_prompt_style`; art prompts
+describe only the content, [art.md](art.md#content-not-style)) or a
+keyword's "⚠ No Swedish name". The answer's errors (an action
 that didn't parse, a file that isn't in the set) are messages after it,
 as before.
 
@@ -808,7 +812,9 @@ Every LLM backend shares two modules, so they behave the same:
   archetypes the set's goals as counts (`card::design::goals_summary`:
   which set the goals are based on, rarities, colours, types, curve) and the eight biggest gaps
   against them (`card::design::gap_summary`, e.g. "Red common: 1 of 4
-  (need 3)", "Instants: 2 of 7"), the open card's full TOML and its lints
+  (need 3)", "Instants: 2 of 7"), the open card's full TOML, the art style each of its faces
+  is drawn in (name, id and a line, as context only for its art prompt:
+  "don't repeat or contradict it"; [art.md](art.md#content-not-style)) and its lints
   (`card::lint`, one line each with its fix), the earlier versions of
   the cards the message is about ([Earlier versions](#earlier-versions)),
   the last dozen messages of the thread, the lore pages marked `Agent: always` in full near the
@@ -1178,7 +1184,10 @@ and the lint's message (`prompt::fix_lints_request`, AI prompt
 `fix-lints`); images that match no card are left out, as the agent can't
 fix them. After the list come the cards' texts, so the agent needn't open
 each card (`agent::lint_texts`): per card the fields the lint is about
-(`lint_texts::lint_fields`: `art_prompt` for `art-prompt-language`,
+(`lint_texts::lint_fields`: `art_prompt` for `art-prompt-language` and
+`art-prompt-style`, each card's with the style it is drawn in as context
+and, for `art-prompt-style`, how to rewrite it to the content only
+(`lint_texts::how_to_fix`; [art.md](art.md#content-not-style)),
 `rules_text` for the templating lints, `type_line`, `mana_cost`, …) on
 the front and on each face that sets its own, or the whole file (cut at
 3,000 characters) for a lint with no clear field, the translation lints

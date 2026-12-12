@@ -564,17 +564,59 @@ fn sleep(after: Duration) -> futures::channel::oneshot::Receiver<()> {
     wait
 }
 
+/// What [`prompts_request`] lists of `items` in the set at `root` (those
+/// without an art_prompt): each as "card/x.toml (Name) in <style id>", and
+/// a [`super::prompt::style_line`] per style they are drawn in, with
+/// `one_off` (a style batch's) over the cards' and the set's.
+pub fn prompt_cards(
+    root: &Path,
+    set: &card::SetMeta,
+    items: &[MissingArt],
+    one_off: Option<&str>,
+) -> (Vec<String>, Vec<String>) {
+    let all = card::art_styles::list(root);
+    let (mut cards, mut styles) = (Vec::new(), Vec::new());
+    for item in items.iter().filter(|item| !item.has_prompt) {
+        let mut line = format!("{} ({})", card::paths::rel(root, &item.path), item.name);
+        let face = std::fs::read_to_string(&item.path)
+            .ok()
+            .and_then(|text| card::Card::from_toml(&text).ok())
+            .and_then(|card| card.face(item.face));
+        if let Some(face) = face {
+            let resolved = card::art_styles::resolve_in(&all, &set.art_style, &[one_off, face.art_style.as_deref()]);
+            let style = super::prompt::style_line(&resolved);
+            line.push_str(&format!(" in {}", resolved.id().unwrap_or("the set's text style")));
+            if !styles.contains(&style) {
+                styles.push(style);
+            }
+        }
+        cards.push(line);
+    }
+    (cards, styles)
+}
+
 /// The agent request "Write missing art prompts first" sends, for
-/// `cards` ("card/x.toml (Name)"). AI prompt: art-batch
-pub fn prompts_request(cards: &[String]) -> String {
-    format!(
+/// `cards` ("card/x.toml (Name) in 0-red"), with `styles`, a line each
+/// for the styles they are drawn in ([`super::prompt::style_line`]).
+/// AI prompt: art-batch
+pub fn prompts_request(cards: &[String], styles: &[String]) -> String {
+    let mut out = format!(
         "Write an art_prompt for each of these cards, as update_card actions that change only the art_prompt \
-         line: {}. One clear scene each, a sentence or two, fitting the card and the set's art_style, in English \
-         even in a set in another language; nothing written in the picture. Vary the framing from card to card (a \
-         close-up, a full figure, a wide shot with the subject small; eye level, slightly low or high, head-on; \
-         looking at the viewer, away or up) instead of a figure in side profile each time. Don't generate art: the art batch starts when you're done.",
-        cards.join(", ")
-    )
+         line: {}. One clear scene each, a sentence or two, fitting the card, in English even in a set in another \
+         language; nothing written in the picture. {} Vary the framing from card to card (a close-up, a full \
+         figure, a wide shot with the subject small; eye level, slightly low or high, head-on; looking at the \
+         viewer, away or up) instead of a figure in side profile each time. Don't generate art: the art batch \
+         starts when you're done.",
+        cards.join(", "),
+        crate::agent::prompt::ART_PROMPT_CONTENT,
+    );
+    if !styles.is_empty() {
+        out.push_str(&format!("\nThe art styles they are drawn in ({}):\n", super::prompt::STYLE_CONTEXT));
+        for style in styles {
+            out.push_str(&format!("- {style}\n"));
+        }
+    }
+    out
 }
 
 #[cfg(test)]

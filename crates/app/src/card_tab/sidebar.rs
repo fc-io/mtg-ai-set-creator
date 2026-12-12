@@ -130,15 +130,21 @@ pub const AGENT_PROMPTS: [(&str, &str); 5] = [
     ),
     (
         "Suggest art prompt",
-        "Suggest an art prompt for this card: a vivid, specific scene an illustrator could \
-         paint, in the style of Magic art, with a framing that suits it (how close, from where, \
-         where the subject looks) and not a side profile by default, written in English even in a \
-         set in another language. Update the card's art_prompt.",
+        "Suggest an art prompt for this card: a vivid, specific scene that describes only the \
+         content (who and what is in the picture, what is happening, where, the key moment), with a \
+         framing that suits it (how close, from where, where the subject looks) and not a side \
+         profile by default, written in English even in a set in another language. No medium, \
+         technique, palette, lighting mood, rendering, artists or \"in the style of\": the card's \
+         art style (shown under the open card) is the look, and the app adds it. Update the card's \
+         art_prompt.",
     ),
     (
         "Art prompt + art",
-        "Write a vivid art prompt for this card that fits the set's art style, in English even in \
-         a set in another language, update its art_prompt, then generate one version of its art (generate_art, n = 1).",
+        "Write a vivid art prompt for this card that describes only the content (who and what is \
+         in the picture, what is happening, where, the key moment), in English even in a set in \
+         another language, with no medium, technique, palette, lighting mood, rendering, artists or \
+         \"in the style of\": the card's art style (shown under the open card) is the look, and the \
+         app adds it. Update its art_prompt, then generate one version of its art (generate_art, n = 1).",
     ),
     (
         "Make a variant",

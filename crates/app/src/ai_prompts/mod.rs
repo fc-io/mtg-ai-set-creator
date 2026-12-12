@@ -572,7 +572,7 @@ pub fn all() -> Vec<PromptDoc> {
         PromptDoc {
             id: "art-prompt",
             title: "Art prompt",
-            purpose: "What an art backend is asked to draw for a card: the scene (its art_prompt, in English, which the agent always writes and the art-prompt-language lint checks), a framing picked at random for each image when the app built the scene (no art_prompt) and the style has no composition notes (so that art isn't always a side-profile medium shot, and the images of Generate 4 differ), the art style (its prompt, palette, mood and composition notes), the art window's shape, never any text or frame, and the style's avoid line. The style's reference images go with it to backends that take images (Codex, OpenAI).",
+            purpose: "What an art backend is asked to draw for a card: the scene (its art_prompt, in English and about the content only, which the agent always writes and the art-prompt-language and art-prompt-style lints check), a framing picked at random for each image when the app built the scene (no art_prompt) and the style has no composition notes (so that art isn't always a side-profile medium shot, and the images of Generate 4 differ), the art style after it as the look that overrides any style words in the scene (its prompt, palette, mood and composition notes), the art window's shape, never any text or frame, and the style's avoid line. The style's reference images go with it to backends that take images (Codex, OpenAI).",
             backend: "The art backend: Codex (with the shape first, see below), OpenAI images, fal or mflux, as the image prompt; each image with its own (Codex and mflux run once per image, OpenAI and fal send a request per different prompt).",
             fixed: || {
                 let mut out = String::new();
@@ -612,22 +612,33 @@ pub fn all() -> Vec<PromptDoc> {
             title: "Art batch: writing missing art prompts",
             purpose: "Set ▸ Art ▸ Generate Art for Cards Without Art…, with “Write missing art prompts first”: asks the agent for art prompts before the batch draws.",
             backend: "The agent backend, as a message with the request context.",
-            fixed: || art::batch::prompts_request(&["<card file> (<card name>)".into(), "…".into()]),
-            dynamic: "Each card without art and without an art_prompt (its file and name); then the request context.",
+            fixed: || {
+                art::batch::prompts_request(
+                    &["<card file> (<card name>) in <style id>".into(), "…".into()],
+                    &["<style name> (<id>) — <its description>".into()],
+                )
+            },
+            dynamic: "Each card without art and without an art_prompt (its file, name and the style it is drawn in), and a line per style they are drawn in; then the request context.",
             current: None,
             example: |sample| {
                 let root = &sample.context.root;
-                let cards: Vec<String> = sample
+                let items: Vec<card::art_missing::MissingArt> = sample
                     .context
                     .cards
                     .iter()
                     .filter(|(_, card)| card.art_prompt.as_deref().is_none_or(|p| p.trim().is_empty()))
-                    .map(|(path, card)| format!("{} ({})", card::paths::rel(root, path), card.name))
+                    .map(|(path, card)| card::art_missing::MissingArt {
+                        path: path.clone(),
+                        name: card.name.clone(),
+                        face: 0,
+                        has_prompt: false,
+                    })
                     .collect();
-                if cards.is_empty() {
+                if items.is_empty() {
                     return "Every card in the set has an art_prompt, so this request isn't sent.".into();
                 }
-                agent_prompt(sample, &art::batch::prompts_request(&cards))
+                let (cards, styles) = art::batch::prompt_cards(root, &sample.context.set, &items, None);
+                agent_prompt(sample, &art::batch::prompts_request(&cards, &styles))
             },
         },
         PromptDoc {

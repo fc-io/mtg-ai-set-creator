@@ -1,8 +1,9 @@
 //! What an art backend is asked to draw for a card: its `art_prompt` (or,
 //! without one, its name, type and flavor text), the art style (a
 //! one-off choice, else the face's or card's `art_style`, else the set's;
-//! [`card::art_styles::resolve`]) with its palette, mood and composition
-//! notes, a framing picked for each image when the app built the scene
+//! [`card::art_styles::resolve`]) after the scene, as the look that
+//! overrides any style words in it ([`STYLE_OVERRIDES`]), with its palette,
+//! mood and composition notes, a framing picked for each image when the app built the scene
 //! and the style has no composition notes ([`super::framing`]), the art
 //! window's shape, never any text, border or card frame (which the
 //! renderer draws), only the subjects the scene names, and the style's
@@ -29,6 +30,62 @@ pub fn default_style() -> String {
 /// ("a tomte lifts a latch", "a farmer carries the last pail").
 pub const ONLY_NAMED: &str = "Show only the subjects the scene above names: add no other people, creatures or \
      animals. People, creatures or things the style text mentions are examples of its look, not part of this scene.";
+
+/// Before the style, after the scene: the chosen style is the look, over
+/// any style words a hand-written art_prompt has (which the
+/// `art-prompt-style` lint flags).
+pub const STYLE_OVERRIDES: &str = "Draw it in this style, which overrides any conflicting style words above";
+
+/// How the agent is told the style a card is drawn in, beside its
+/// art_prompt ([`style_line`]).
+pub const STYLE_CONTEXT: &str = "context only: the image will be drawn in this style, which the app adds after the \
+     art_prompt; don't repeat or contradict it in the art_prompt";
+
+/// The most characters of a style's summary in [`style_line`].
+const STYLE_SUMMARY: usize = 200;
+
+/// `resolved` in one line for the agent: its name and id and its
+/// description (else its prompt), cut at [`STYLE_SUMMARY`] characters.
+pub fn style_line(resolved: &Resolved) -> String {
+    let (head, summary) = match resolved {
+        Resolved::Style(entry) => {
+            let description = squash(&entry.style.description);
+            let summary = if description.is_empty() { squash(&entry.style.prompt) } else { description };
+            (format!("{} ({})", entry.label(), entry.id), summary)
+        }
+        Resolved::Inline(text) => ("text, not a style id".to_string(), squash(text)),
+    };
+    let summary: String = match summary.char_indices().nth(STYLE_SUMMARY) {
+        Some((cut, _)) => format!("{}…", &summary[..cut]),
+        None => summary,
+    };
+    if summary.is_empty() { head } else { format!("{head} — {summary}") }
+}
+
+/// The styles `card`'s art is drawn in among `styles` (the set's), with
+/// `one_off` over the card's and the set's: "Art style (context only: …):
+/// <line>", and a line for each later face that wants art in another.
+pub fn style_context(styles: &[art_styles::StyleEntry], set: &SetMeta, card: &Card, one_off: Option<&str>) -> String {
+    let mut out = String::new();
+    let mut front = None;
+    for (ix, face) in card.face_cards().iter().enumerate() {
+        if !card.face_wants_art(ix) {
+            continue;
+        }
+        let line = style_line(&art_styles::resolve_in(styles, &set.art_style, &[one_off, face.art_style.as_deref()]));
+        match &front {
+            None => {
+                out.push_str(&format!("Art style ({STYLE_CONTEXT}): {line}\n"));
+                front = Some(line);
+            }
+            Some(first) if *first != line => {
+                out.push_str(&format!("face {} ({}) art style: {line}\n", ix + 1, face.name.trim()));
+            }
+            Some(_) => {}
+        }
+    }
+    out
+}
 
 /// Avoided in every prompt, after the style's avoid line.
 pub const DEFAULT_AVOID: &str = "extra characters, bystanders, crowds, unrelated animals";
@@ -163,8 +220,8 @@ pub fn template() -> String {
 fn assemble(scene: &str, framing: Option<&str>, parts: &StyleParts, shape: &str) -> String {
     let framing = framing.map(|framing| format!("{framing}. ")).unwrap_or_default();
     let mut prompt = format!(
-        "{scene}. {framing}{}. {shape} composition with a clear focal point that reads when small. {ONLY_NAMED} \
-         {NO_TEXT}",
+        "{scene}. {framing}{STYLE_OVERRIDES}: {}. {shape} composition with a clear focal point that reads when \
+         small. {ONLY_NAMED} {NO_TEXT}",
         parts.style
     );
     match parts.avoid.as_str() {

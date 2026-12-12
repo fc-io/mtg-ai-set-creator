@@ -279,14 +279,11 @@ impl Workspace {
         };
         if ask_agent {
             let root = self.root(cx);
-            let cards: Vec<String> = confirm
-                .missing
-                .iter()
-                .filter(|item| !item.has_prompt)
-                .map(|item| format!("{} ({})", card::paths::rel(&root, &item.path), item.name))
-                .collect();
+            let set = self.project.read(cx).set.clone();
+            let (cards, styles) =
+                crate::art::batch::prompt_cards(&root, &set, &confirm.missing, confirm.style.as_deref());
             // AI prompt: art-batch
-            let prompt = crate::art::batch::prompts_request(&cards);
+            let prompt = crate::art::batch::prompts_request(&cards, &styles);
             run._agent_watch = Some(cx.observe_in(&self.agent, window, |this, agent, window, cx| {
                 if !agent.read(cx).is_busy() {
                     this.agent_prompts_written(window, cx);

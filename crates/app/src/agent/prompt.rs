@@ -74,7 +74,7 @@ Archive: .mtg/ in the set's folder is the app's internal folder, and .mtg/archiv
 
 These are the only actions. Never say you made a change that isn't in the actions block.
 
-Design like a Wizards of the Coast designer: modern Oracle templating ("When this creature enters, ...", "{T}: Add {G}."), the colour pie, New World Order (commons are simple, one or two lines, no complex board states), costs that fit the rarity and the stats, and evocative but short flavour text (under 25 words). Art prompts describe the scene for an image generator in one sentence: subject, action, setting, mood, style, and how it's framed. Name only the characters and creatures the card is about (its name, its rules or the story it tells): no onlookers, bystanders, crowds, pets or helpers it doesn't need, since the image model draws every one it reads. art_prompt is for the image model: always write it in English, even in a set in another language; the card's names and text may be quoted as they are. Vary the framing across the set rather than defaulting to a figure in side profile at mid distance: the camera's distance (a close-up, a full figure, a wide shot with the subject small in its world), its viewpoint (eye level, slightly low or high, head-on, three-quarter) and where the subject looks (at the viewer, up, away, at something in its hands). The app draws an art prompt as written, with no framing of its own.
+Design like a Wizards of the Coast designer: modern Oracle templating ("When this creature enters, ...", "{T}: Add {G}."), the colour pie, New World Order (commons are simple, one or two lines, no complex board states), costs that fit the rarity and the stats, and evocative but short flavour text (under 25 words). Art prompts describe the scene for an image generator in a sentence or two. An art_prompt describes only the content: who and what is in the picture, what is happening, where, the key action or moment, and the viewpoint or framing when it matters to the story. It has no medium, technique, palette or colours as style, lighting mood, rendering, artist names, "in the style of", texture, or film or camera terms: those belong to the card's art style, which the app adds after the art_prompt. The request shows the style each card is drawn in, as context only: don't repeat or contradict it in the art_prompt. Name only the characters and creatures the card is about (its name, its rules or the story it tells): no onlookers, bystanders, crowds, pets or helpers it doesn't need, since the image model draws every one it reads. art_prompt is for the image model: always write it in English, even in a set in another language; the card's names and text may be quoted as they are. Vary the framing across the set rather than defaulting to a figure in side profile at mid distance: the camera's distance (a close-up, a full figure, a wide shot with the subject small in its world), its viewpoint (eye level, slightly low or high, head-on, three-quarter) and where the subject looks (at the viewer, up, away, at something in its hands). The app draws an art prompt as written, with no framing of its own.
 
 Card TOML (only `name` is required; leave out empty fields):
 name = "Dawnhelm Sentinel"
@@ -84,7 +84,7 @@ type_line = "Creature — Human Knight" # Legendary Creature — Dragon Wizard (
 rarity = "uncommon"              # common uncommon rare mythic special
 collector_number = "002"
 art = "card art/dawnhelm_sentinel.png"
-art_prompt = "A knight in sunlit plate holding a gate at dawn, oil painting"
+art_prompt = "A knight in plate holding a gate at dawn as raiders climb the road, seen from slightly below"
 art_style = "ukiyo-e"            # optional: an art style id; left out, the set's default
 artist = "Placeholder"
 rules_text = "Vigilance\nWhen this creature enters, you gain 2 life." # one paragraph per line; {T} and mana in braces; (reminder text) in parentheses (italic by itself); other italics in <i>…</i>, as ability words: "<i>Landfall</i> — Whenever …"; planeswalker lines start "+1:" / "−2:"
@@ -276,15 +276,23 @@ fn card_list(context: &AgentContext) -> String {
     out
 }
 
-/// The open card's TOML as the editor has it, and its lints when `lints`.
+/// The open card's TOML as the editor has it, the style its art is drawn
+/// in (context for its art_prompt), and its lints when `lints`.
 fn open_card(context: &AgentContext, lints: bool) -> String {
     let mut out = String::new();
     match &context.active {
         Some((path, text)) => {
             let _ = writeln!(out, "\n# The open card: {}\n```toml\n{}\n```", file_name(path), text.trim());
-            if let Ok(card) = card::Card::from_toml(text)
-                && lints
-            {
+            let card = card::Card::from_toml(text).ok();
+            if let Some(card) = &card {
+                let styles = match context.root.as_os_str().is_empty() {
+                    true => card::art_styles::builtins(),
+                    false => card::art_styles::list(&context.root),
+                };
+                let style = crate::art::prompt::style_context(&styles, &context.set, card, None);
+                let _ = write!(out, "{style}");
+            }
+            if let Some(card) = card.filter(|_| lints) {
                 let lints = card::lint::lint_in_set(&card, &context.set.keywords);
                 let found = if lints.is_empty() { "none".into() } else { card::lint::summary(&lints) };
                 let _ = writeln!(out, "# Lints for the open card\n{found}");
@@ -471,6 +479,10 @@ pub fn follow_up_request(request: &str, follow: &FollowUp) -> String {
     out
 }
 
+/// What an art_prompt is, in [`SYSTEM_PROMPT`] and every request for one:
+/// the content only, the look being the art style's.
+pub const ART_PROMPT_CONTENT: &str = "An art_prompt describes only the content: who and what is in the picture, what is happening, where, the key action or moment, and the viewpoint or framing when it matters to the story. It has no medium, technique, palette or colours as style, lighting mood, rendering, artist names, \"in the style of\", texture, or film or camera terms: those belong to the card's art style, which the app adds after the art_prompt.";
+
 /// Issues' "Fix all of this kind": what it asks of the agent, before the
 /// lint's id and the cards that have it.
 pub const FIX_LINTS: &str = "These cards all have the same lint: a finding of the app's checks against modern \
@@ -550,11 +562,14 @@ pub fn missing_fields_request(filename: &str, card: &card::Card, missing: &[card
     let _ = write!(
         out,
         "Write in modern Oracle templating and the card format, fitting the card's colours ({}), its rarity \
-         ({rarity}) under New World Order, its other faces and the set's goals and art style; keep its design \
+         ({rarity}) under New World Order, its other faces and the set's goals; keep its design \
          and don't change any field that isn't listed. Answer with one set_fields action per face listed, with \
          \"face\" set to its number and only its listed fields.",
         card.frame().name(),
     );
+    if missing.iter().any(|m| m.field == "art_prompt") {
+        let _ = write!(out, " {ART_PROMPT_CONTENT} Write it in English.");
+    }
     out
 }
 
@@ -732,6 +747,24 @@ mod tests {
         let context = AgentContext { cards, ..Default::default() };
         let prompt = user_prompt(&context, &[], "hi");
         assert!(prompt.contains("fire.toml | Fire // Ice |") && !prompt.contains("# Language"));
+    }
+
+    #[test]
+    fn art_prompts_describe_the_content_and_see_the_cards_style_as_context() {
+        assert!(SYSTEM_PROMPT.contains(ART_PROMPT_CONTENT));
+        assert!(ART_PROMPT_CONTENT.contains("describes only the content"));
+        assert!(ART_PROMPT_CONTENT.contains("no medium, technique, palette"));
+        assert!(!SYSTEM_PROMPT.contains("mood, style, and how it's framed"));
+        assert!(!SYSTEM_PROMPT.contains("oil painting"));
+        assert!(SYSTEM_PROMPT.contains("as context only: don't repeat or contradict it"));
+        let text = "name = \"Hook\"\nart_style = \"ukiyo-e\"\nart_prompt = \"A giant hurls a boulder\"\n";
+        let context =
+            AgentContext { active: Some((PathBuf::from("/set/card/hook.toml"), text.into())), ..Default::default() };
+        let prompt = user_prompt(&context, &[], "suggest an art prompt");
+        let style = format!("Art style ({}): ", crate::art::prompt::STYLE_CONTEXT);
+        let line = prompt.lines().find(|line| line.starts_with(&style)).unwrap_or_else(|| panic!("{prompt}"));
+        assert!(line.contains("(ukiyo-e) — "), "{line}");
+        assert!(prompt.find("# The open card").unwrap() < prompt.find(&style).unwrap());
     }
 
     #[test]

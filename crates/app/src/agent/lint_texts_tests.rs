@@ -53,6 +53,25 @@ fn fix_lints_requests_carry_each_cards_art_prompt_and_its_faces_own() {
 }
 
 #[test]
+fn fixing_style_words_asks_for_the_content_with_the_prompt_and_the_cards_style() {
+    let hook = "In fine sepia ink and red-ochre gouache, a giant hurls a boulder across the river";
+    let text = format!("{}art_style = \"ukiyo-e\"\n", creature("Hook", hook));
+    let (_dir, paths) = set(&[("hook.toml", text)]);
+    let message = fix_lints_request("art-prompt-style", &items(&paths, "art-prompt-style"));
+    assert!(message.starts_with(super::FIX_LINTS), "{message}");
+    assert!(message.contains("Rewrite each card's art_prompt to describe only the content."), "{message}");
+    assert!(message.contains(crate::agent::prompt::ART_PROMPT_CONTENT), "{message}");
+    assert!(message.contains(&format!("--- hook.toml (hook)\nart_prompt = \"{hook}\"\n")), "{message}");
+    let style = format!("Art style ({}): ", crate::art::prompt::STYLE_CONTEXT);
+    let line = message.lines().find(|line| line.starts_with(&style)).unwrap_or_else(|| panic!("{message}"));
+    assert!(line.contains("(ukiyo-e) — "), "{line}");
+    // Only the field the lint is about, and no style for other lints.
+    assert!(!message.contains("Vigilance"), "{message}");
+    let other = fix_lints_request("etb-wording", &items(&paths, "etb-wording"));
+    assert!(!other.contains("Art style (") && !other.contains("describe only the content"), "{other}");
+}
+
+#[test]
 fn texts_past_the_budget_wait_for_the_next_round() {
     let long = "word ".repeat(400);
     let cards: Vec<(String, String)> =

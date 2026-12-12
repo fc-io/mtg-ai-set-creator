@@ -346,3 +346,32 @@ fn a_style_batch_writes_new_versions_and_keeps_every_cards_art() {
     assert_eq!(std::fs::read_to_string(root.join("card/bolt.toml")).unwrap(), bolt);
     assert_eq!(std::fs::read_to_string(root.join("card/shock.toml")).unwrap(), shock);
 }
+
+#[test]
+fn the_art_prompts_request_asks_for_content_and_names_each_cards_style() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir_all(root.join("card")).unwrap();
+    std::fs::write(root.join("card/hook.toml"), "name = \"Hook\"\nart_style = \"ukiyo-e\"\n").unwrap();
+    std::fs::write(root.join("card/bolt.toml"), "name = \"Bolt\"\n").unwrap();
+    let item = |file: &str, name: &str| MissingArt {
+        path: root.join("card").join(file),
+        name: name.into(),
+        face: 0,
+        has_prompt: false,
+    };
+    let items = [item("hook.toml", "Hook"), item("bolt.toml", "Bolt")];
+    let set = card::SetMeta { art_style: "noir".into(), ..Default::default() };
+    let (cards, styles) = prompt_cards(root, &set, &items, None);
+    assert_eq!(cards, ["card/hook.toml (Hook) in ukiyo-e", "card/bolt.toml (Bolt) in noir"]);
+    assert_eq!(styles.len(), 2);
+    assert!(styles[0].contains("(ukiyo-e) — "), "{styles:?}");
+    let request = prompts_request(&cards, &styles);
+    assert!(request.contains(crate::agent::prompt::ART_PROMPT_CONTENT), "{request}");
+    assert!(!request.contains("fitting the card and the set's art_style"), "{request}");
+    assert!(request.contains(super::super::prompt::STYLE_CONTEXT), "{request}");
+    // A style batch's style is the one they are drawn in.
+    let (cards, styles) = prompt_cards(root, &set, &items, Some("anime"));
+    assert!(cards.iter().all(|card| card.ends_with(" in anime")), "{cards:?}");
+    assert_eq!(styles.len(), 1);
+}

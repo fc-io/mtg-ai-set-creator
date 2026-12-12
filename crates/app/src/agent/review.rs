@@ -362,8 +362,9 @@ pub fn split(
 pub const WARNING: &str = "⚠";
 
 /// `changes` with a [`WARNING`] line after them when a proposed art prompt
-/// isn't in English ([`card::lint::art_prompt`]), `card` being the card
-/// as it would be.
+/// isn't in English ([`card::lint::art_prompt`]), and one when it has style
+/// words ([`card::lint::art_prompt_style`]), `card` being the card as it
+/// would be.
 fn with_warnings(mut changes: Vec<FieldChange>, card: Option<&card::Card>) -> Vec<FieldChange> {
     let names: Vec<String> = card
         .map(|card| {
@@ -374,15 +375,33 @@ fn with_warnings(mut changes: Vec<FieldChange>, card: Option<&card::Card>) -> Ve
         })
         .unwrap_or_default();
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
-    let foreign = changes.iter().any(|change| {
-        let art_prompt = change.field == "art_prompt" || change.field.ends_with(": art_prompt");
-        art_prompt && change.after.as_deref().is_some_and(|text| card::lint::art_prompt::not_english(text, &names))
-    });
-    if foreign {
+    let prompts: Vec<String> = changes
+        .iter()
+        .filter(|change| change.field == "art_prompt" || change.field.ends_with(": art_prompt"))
+        .filter_map(|change| change.after.clone())
+        .collect();
+    if prompts.iter().any(|text| card::lint::art_prompt::not_english(text, &names)) {
         changes.push(FieldChange {
             field: WARNING.into(),
             before: None,
             after: Some("Art prompt isn't in English: the image model follows English best".into()),
+        });
+    }
+    let mut style: Vec<&str> = Vec::new();
+    for word in prompts.iter().flat_map(|text| card::lint::art_prompt_style::style_words(text, &names)) {
+        if !style.contains(&word) {
+            style.push(word);
+        }
+    }
+    if !style.is_empty() {
+        let quoted: Vec<String> = style.iter().map(|word| format!("\"{word}\"")).collect();
+        changes.push(FieldChange {
+            field: WARNING.into(),
+            before: None,
+            after: Some(format!(
+                "Art prompt has style words ({}): the look comes from the card's art style",
+                quoted.join(", ")
+            )),
         });
     }
     changes
@@ -636,6 +655,15 @@ mod tests {
         }
         let (_, items) = split(vec![update(english)], root, |path| std::fs::read_to_string(path).unwrap_or_default());
         assert!(items[0].changes.iter().all(|change| change.field != WARNING), "{:?}", items[0].changes);
+        // Style words in a proposed art prompt get a warning of their own.
+        let styled = "Serra Angel descending over a city at dawn, in sepia ink and gouache";
+        let (_, items) = split(vec![update(styled)], root, |path| std::fs::read_to_string(path).unwrap_or_default());
+        let last = items[0].changes.last().unwrap();
+        assert_eq!(last.field, WARNING, "{:?}", items[0].changes);
+        assert_eq!(
+            last.after.as_deref(),
+            Some("Art prompt has style words (\"sepia ink\", \"gouache\"): the look comes from the card's art style")
+        );
     }
 
     #[test]

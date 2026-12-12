@@ -15,7 +15,12 @@ fn joins_the_scene_free_text_style_and_no_text() {
     .unwrap();
     let set = SetMeta { art_style: "Watercolour, muted palette".into(), ..Default::default() };
     let prompt = art_prompt(&card, &set, dir.path());
-    assert!(prompt.starts_with("A hound of living embers. Watercolour, muted palette. Wide landscape"), "{prompt}");
+    assert!(
+        prompt.starts_with(&format!(
+            "A hound of living embers. {STYLE_OVERRIDES}: Watercolour, muted palette. Wide landscape"
+        )),
+        "{prompt}"
+    );
     assert!(prompt.contains("No text"), "{prompt}");
     // A free-text style has no avoid line: the default one only.
     assert!(prompt.ends_with(&format!("Avoid: {DEFAULT_AVOID}.")), "{prompt}");
@@ -31,7 +36,10 @@ fn a_style_id_brings_its_notes_and_avoid_line_last() {
     let card = Card::from_toml("name = \"Myr\"\nart_prompt = \"A small metal golem.\"").unwrap();
     let set = SetMeta { art_style: "mirrodin".into(), ..Default::default() };
     let prompt = art_prompt(&card, &set, dir.path());
-    assert!(prompt.starts_with("A small metal golem. The metal plane of Mirrodin."), "{prompt}");
+    assert!(
+        prompt.starts_with(&format!("A small metal golem. {STYLE_OVERRIDES}: The metal plane of Mirrodin.")),
+        "{prompt}"
+    );
     let palette = prompt.find("Palette: Polished silver").unwrap();
     let mood = prompt.find("Mood: Wondrous").unwrap();
     let no_text = prompt.find("No text").unwrap();
@@ -115,7 +123,12 @@ fn a_written_art_prompt_gets_no_framing() {
     let request = request(&card, &oil(), dir.path(), 4);
     assert_eq!(request.prompts.len(), 4);
     for prompt in &request.prompts {
-        assert!(prompt.starts_with("A knight holding a gate at dawn. Oil painting. Wide landscape"), "{prompt}");
+        assert!(
+            prompt.starts_with(&format!(
+                "A knight holding a gate at dawn. {STYLE_OVERRIDES}: Oil painting. Wide landscape"
+            )),
+            "{prompt}"
+        );
         assert!(!prompt.contains("Framing") && !prompt.contains("side-profile"), "{prompt}");
     }
     // Generate 4 on a written prompt: the same prompt four times.
@@ -260,7 +273,9 @@ fn two_named_subjects_both_stay() {
     let card = creature("A troll and its cat share a bowl of porridge by the hearth.");
     let prompt = art_prompt(&card, &oil(), dir.path());
     assert!(
-        prompt.starts_with("A troll and its cat share a bowl of porridge by the hearth. Oil painting."),
+        prompt.starts_with(&format!(
+            "A troll and its cat share a bowl of porridge by the hearth. {STYLE_OVERRIDES}: Oil painting."
+        )),
         "{prompt}"
     );
     assert!(prompt.contains(ONLY_NAMED), "{prompt}");
@@ -285,4 +300,42 @@ fn no_creature_type_page_goes_into_a_prompt() {
         let prompt = art_prompt(&card, &SetMeta::default(), dir.path());
         assert!(!prompt.contains("rafter") && !prompt.contains("Barn cats"), "{prompt}");
     }
+}
+
+#[test]
+fn the_style_comes_after_the_scene_and_overrides_its_style_words() {
+    let dir = root();
+    let card = creature("A giant hurls a boulder across the river, in fine sepia ink");
+    let set = SetMeta { art_style: "ukiyo-e".into(), ..Default::default() };
+    let prompt = art_prompt(&card, &set, dir.path());
+    let scene = prompt.find("A giant hurls a boulder").unwrap();
+    let style = prompt.find(&format!("{STYLE_OVERRIDES}: ")).unwrap();
+    let only_named = prompt.find(ONLY_NAMED).unwrap();
+    assert!(scene < style && style < prompt.find("woodblock").unwrap() && style < only_named, "{prompt}");
+    assert!(STYLE_OVERRIDES.contains("overrides any conflicting style words above"));
+}
+
+#[test]
+fn the_agent_is_told_the_style_each_face_is_drawn_in() {
+    let dir = root();
+    let styles = card::art_styles::list(dir.path());
+    let set = SetMeta { art_style: "noir".into(), ..Default::default() };
+    let card = Card::from_toml(
+        "name = \"Front\"\nart_style = \"ukiyo-e\"\nlayout = \"transform\"\n\n[[faces]]\nname = \"Back\"\nart_style = \"anime\"\n",
+    )
+    .unwrap();
+    let context = style_context(&styles, &set, &card, None);
+    let mut lines = context.lines();
+    let front = lines.next().unwrap();
+    assert!(front.starts_with(&format!("Art style ({STYLE_CONTEXT}): ")), "{context}");
+    assert!(front.contains("(ukiyo-e) — "), "{context}");
+    assert!(lines.next().unwrap().starts_with("face 2 (Back) art style: "), "{context}");
+    assert!(STYLE_CONTEXT.contains("don't repeat or contradict it"));
+    // Faces in the same style get one line; a one-off style wins.
+    let plain = Card::from_toml("name = \"Plain\"\nlayout = \"transform\"\n\n[[faces]]\nname = \"Back\"\n").unwrap();
+    assert_eq!(style_context(&styles, &set, &plain, None).lines().count(), 1);
+    assert!(style_context(&styles, &set, &plain, Some("anime")).contains("(anime)"));
+    // Text that isn't a style id is shown as it is.
+    let inline = SetMeta { art_style: "Charcoal on grey paper".into(), ..Default::default() };
+    assert!(style_context(&styles, &inline, &plain, None).contains("text, not a style id — Charcoal on grey paper"));
 }

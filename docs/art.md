@@ -184,12 +184,15 @@ four with Codex), with the longer text in its tooltip.
    best: the agent writes it in English in any set, and the
    `art-prompt-language` lint flags one that isn't;
    [set-format.md](set-format.md#lints)), or without one its name, type
-   line and flavor text;
-2. the art style ([art-styles.md](art-styles.md#picking-a-style)): a
-   one-off choice, else the face's or card's `art_style`, else the set's
-   (`art_style = "classic-painterly"` in `set.toml`), else
-   `classic-painterly`; its `prompt`, then "Palette: …", "Mood: …" and
-   "Composition: …" from its notes. An `art_style` that isn't a style id
+   line and flavor text. An art prompt says only what is in the picture
+   ([Content, not style](#content-not-style));
+2. the art style ([art-styles.md](art-styles.md#picking-a-style)), after
+   the scene and as the look that wins: "Draw it in this style, which
+   overrides any conflicting style words above: " (`art::prompt::STYLE_OVERRIDES`),
+   then the style of a one-off choice, else the face's or card's
+   `art_style`, else the set's (`art_style = "classic-painterly"` in
+   `set.toml`), else `classic-painterly`: its `prompt`, then
+   "Palette: …", "Mood: …" and "Composition: …" from its notes. An `art_style` that isn't a style id
    (`"Oil painting, dramatic light, muted palette"`, as older sets have)
    is used as the style text itself;
 3. "Wide landscape composition" (or "Tall vertical" for an art window
@@ -206,6 +209,42 @@ Nothing else goes in: no lore page, creature-type page or set-wide
 art direction. The agent reads those when it writes the `art_prompt`
 ([agent.md](agent.md)), so the scene already carries what matters, and
 only the card's own.
+
+### Content, not style
+
+An `art_prompt` describes only the content: who and what is in the
+picture, what is happening, where, the key action or moment, and the
+viewpoint or framing when it matters to the story. How it looks
+(medium, technique, palette or colours as style, lighting mood,
+rendering, artist names, "in the style of", texture, film or camera
+terms) is the art style's, which the app adds after it, so the cards of
+a style look alike and a style change reaches every card. A prompt that
+says "in fine sepia ink and red-ochre gouache" fights its card's style
+(Red Ochre and Moonlight: red-earth gouache and rough charcoal).
+
+So:
+
+- the agent is told the rule (`agent::prompt::ART_PROMPT_CONTENT`) in
+  its system prompt and in every request for an art prompt (Suggest art
+  prompt, Art prompt + art, Suggest text for missing fields, Write
+  missing art prompts, Fix all of `art-prompt-style`), and sees the
+  style each card is drawn in, its name and a line, as context only:
+  "the image will be drawn in this style, which the app adds after the
+  art_prompt; don't repeat or contradict it" (`art::prompt::style_context`,
+  under the open card, beside each card of a fix-lints request about art
+  prompts, and per style in the art batch's request);
+- the `art-prompt-style` lint ([set-format.md](set-format.md#lints))
+  flags an art prompt with style words, and the agent's review list
+  shows "⚠ Art prompt has style words (…)" under a proposed one
+  ([agent.md](agent.md)); Issues' "✦ Fix all of this kind" has the agent
+  rewrite them to the content;
+- and the prompt puts the style after the scene as the look that
+  overrides any style words left in it.
+
+Colours and light that are part of what happens are content: "a red
+cloak", "moonlight on the water", "a lantern in the dark". The same
+words as the look aren't: "a red ochre palette", "moonlit palette",
+"warm light", "golden hour".
 
 ### Only the scene's cast
 

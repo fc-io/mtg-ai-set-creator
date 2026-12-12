@@ -24,7 +24,7 @@ const TOML_CHARS: usize = 3_000;
 /// file, which holds the `[lang.*]` tables.
 pub fn lint_fields(id: &str) -> &'static [&'static str] {
     match id {
-        "art-prompt-language" => &["art_prompt"],
+        "art-prompt-language" | "art-prompt-style" => &["art_prompt"],
         "etb-wording" | "reminder-text" | "ability-word" | "keywords-one-line" | "keyword-order" | "rules-hyphen"
         | "rules-symbol" | "keyword-parameters" => &["rules_text"],
         "self-name" => &["name", "rules_text"],
@@ -116,9 +116,32 @@ fn what(id: &str) -> String {
     }
 }
 
+/// How to fix lint `id`, beyond [`FIX_LINTS`], for the lints whose fix
+/// the agent writes.
+fn how_to_fix(id: &str) -> Option<String> {
+    match id {
+        "art-prompt-style" => Some(format!(
+            "Rewrite each card's art_prompt to describe only the content. {} Keep its people, creatures, \
+             places, action and viewpoint; drop only the style words, and don't put the art style's words in \
+             their place.",
+            super::prompt::ART_PROMPT_CONTENT
+        )),
+        _ => None,
+    }
+}
+
+/// The set a card file at `path` is in: the nearest folder above it with
+/// a set.toml.
+fn set_root(path: &Path) -> Option<&Path> {
+    path.ancestors().skip(1).find(|dir| dir.join(card::project::SET_FILE).is_file())
+}
+
 /// The message Issues' "Fix all of this kind" sends: [`FIX_LINTS`], the
-/// lint's id, each card's file, name and message, then the cards' texts
-/// ([`texts_block`]) as `read` gives their files. AI prompt: fix-lints
+/// lint's id, each card's file, name and message, how to fix it
+/// ([`how_to_fix`]), then the cards' texts ([`texts_block`]) as `read`
+/// gives their files; for a lint about the art_prompt, each with the
+/// style it is drawn in ([`crate::art::prompt::style_context`]), as
+/// context. AI prompt: fix-lints
 pub fn fix_lints_request_with(
     id: &str,
     cards: &[(PathBuf, String, String)],
@@ -128,11 +151,30 @@ pub fn fix_lints_request_with(
     for (path, name, message) in cards {
         let _ = writeln!(out, "- {} ({name}): {message}", file_name(path));
     }
+    if let Some(how) = how_to_fix(id) {
+        let _ = writeln!(out, "\n{how}");
+    }
     let fields = lint_fields(id);
+    // The styles, read once, for a lint about the art_prompt.
+    let styles = fields.contains(&"art_prompt").then(|| {
+        let root = cards.first().and_then(|(path, ..)| set_root(path));
+        let set = root.and_then(|root| card::project::load_set(root).ok()).unwrap_or_default();
+        let styles = root.map(card::art_styles::list).unwrap_or_else(card::art_styles::builtins);
+        (set, styles)
+    });
     let texts: Vec<(String, String, String)> = cards
         .iter()
         .map(|(path, name, _)| {
-            let text = read(path).map(|text| card_text(&text, fields)).unwrap_or_else(|| "(unreadable)\n".into());
+            let text = match read(path) {
+                Some(text) => {
+                    let mut shown = card_text(&text, fields);
+                    if let (Some((set, styles)), Ok(card)) = (&styles, Card::from_toml(&text)) {
+                        shown.push_str(&crate::art::prompt::style_context(styles, set, &card, None));
+                    }
+                    shown
+                }
+                None => "(unreadable)\n".into(),
+            };
             (file_name(path), name.clone(), text)
         })
         .collect();
