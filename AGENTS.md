@@ -117,8 +117,11 @@ The crates depend one way: `card` ← `card_render` ← `app` (and `card` ←
   - Read-only text people may want to copy (diffs, values, messages):
     `selectable.rs` (the agent panel has its own, `agent/panel/text.rs`).
   - Multi-line text boxes: draw a `TextareaState` with
-    `textarea_keys::textarea`, never `Textarea::new`, so ⌘→/⌘← stop at
-    wrapped rows as in Zed (`textarea_keys/`).
+    `textarea_keys::textarea`, never `Textarea::new`, so their keys are
+    Zed's (`textarea_keys/`).
+- `gpui-base` comes from our fork, fc-io/gpui-kit (`[patch.crates-io]`;
+  `docs/development.md`, "Forked dependencies"): never change the fork's
+  patch without updating its `FORK.md`.
 - Card fields: add them to `Card` in `crates/card/src/card.rs` with
   `skip_serializing_if`, document them in `docs/card-format.md`, and draw
   them in `crates/card_render`. Unknown fields must keep round-tripping

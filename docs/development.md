@@ -1341,6 +1341,34 @@ elsewhere), not `cmd-`, which is the Windows key on Windows. The app is
 used on macOS; Windows and Linux are smoke-tested in CI (above); run the
 check (above) after platform-specific changes.
 
+## Forked dependencies
+
+`gpui-base`, the input layer of gpui-kit, comes from our fork
+[fc-io/gpui-kit](https://github.com/fc-io/gpui-kit), branch
+`card-set-creator`: upstream's `v0.7.3` plus one change, described in the
+fork's `FORK.md`. Text boxes stop `⌘→`/`⌘←` (End/Home) where a line
+wraps, as Zed does and as gpui-kit's code editor already did
+([shortcuts.md](shortcuts.md#agent-prompt); `textarea_keys/` puts back
+Zed's whole-line `⌘⌫`, `⌘⌦`, `⌃A` and `⌃E`). The fork is ours only: it
+isn't offered upstream. The rest of gpui-kit, and GPUI itself, come from
+crates.io as before.
+
+The root `Cargo.toml` takes it in with `[patch.crates-io]`, pinned by
+`rev` (a commit, tagged `card-set-creator-v0.7.3` in the fork so it stays
+reachable), so builds are reproducible. Cargo fetches it from GitHub, which
+CI and the release builds can do because the fork is public. Where
+cargo's own git client fails on TLS (a proxy that inspects it), set
+`CARGO_NET_GIT_FETCH_WITH_CLI=true` to fetch with `git`.
+
+To move to a newer gpui-kit: rebase the fork's branch onto the new tag as
+its `FORK.md` says, bump `gpui-kit` here, set the new `rev`, then
+`cargo update -p gpui-base` and check there is one gpui-base (`grep -c
+'^name = "gpui-base"' Cargo.lock` prints 1; a gpui-base whose version
+doesn't match what gpui-kit asks for is silently not used). Run the tests
+(`textarea_keys/tests.rs` covers the change), `script/third-party-licenses`
+and the platform check. If upstream has made the change itself, drop the
+patch and the fork.
+
 ## Exporting
 
 Every subcommand and flag: [cli.md](cli.md).

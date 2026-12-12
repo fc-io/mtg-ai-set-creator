@@ -155,7 +155,10 @@ macOS, and so do the app's other text boxes (a review comment, set.toml's
 description and archetypes, a keyword's reminder text and example, the
 Resolve changes page's AI merge): `crate::textarea_keys`. A long line
 wraps on screen into rows; `⌘→` and `⌘←` stop at the row's end or start
-first, and pressed there, at the line's.
+first, and pressed there, at the line's. At a row's end the caret sits
+after the space the line wrapped at, drawn at the end of that row, and
+what you type goes there. `⌘⌫`, `⌘⌦`, `⌃A` and `⌃E` take the whole line
+and `⌃K` the rest of the row, as in Zed.
 
 | Keys (macOS) | Windows and Linux | Action |
 | --- | --- | --- |
@@ -166,11 +169,11 @@ first, and pressed there, at the line's.
 | `⌥→` / `⌥←` | Ctrl+→ / Ctrl+← | Next / previous word (`⇧` selects) |
 | `↓` / `↑` | ↓ / ↑ | Next / previous row, wrapped ones too (`⇧` selects) |
 | `⌥⌫` / `⌥⌦` | Ctrl+Backspace / Ctrl+Delete | Delete the word before / after |
-| `⌘⌫` / `⌘⌦` | | Delete to the start / end of the line |
+| `⌘⌫` / `⌘⌦` | | Delete to the start / end of the line (at it, the newline) |
 | `⌘A` | Ctrl+A | Select all |
 | `⌃A` / `⌃E` | | Start / end of the line |
 | `⌃F` / `⌃B` / `⌃N` / `⌃P` | | Right / left / down / up |
-| `⌃K` | | Delete to the end of the line (at its end, the newline) |
+| `⌃K` | | Delete to the end of the row, then of the line (at its end, the newline) |
 | `⌃D` / `⌃H` | | Delete the character after / before |
 
 `↵` sends and `⇧↵` breaks the line, as above. The TOML and lore
