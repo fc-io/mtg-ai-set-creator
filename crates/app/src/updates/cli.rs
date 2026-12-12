@@ -49,8 +49,12 @@ pub fn run(args: &[String]) {
         fail(&format!("downloading v{version} failed: {err}"));
     }
     println!("downloaded v{version}");
+    let silent = silent_install();
+    if !silent {
+        println!("this user can't write the app's folder: installing asks for an administrator's password");
+    }
     if let Err(err) =
-        manager.wait_exit_then_apply_updates(&found.info.TargetFullRelease, true, false, Vec::<String>::new())
+        manager.wait_exit_then_apply_updates(&found.info.TargetFullRelease, silent, false, Vec::<String>::new())
     {
         fail(&format!("couldn't start installing v{version}: {err}"));
     }

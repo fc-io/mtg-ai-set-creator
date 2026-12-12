@@ -295,6 +295,32 @@ fn manager(source: &Source, channel: Option<(&str, bool)>) -> Result<UpdateManag
     made.map_err(|err| err.to_string())
 }
 
+/// Whether Velopack's updater can install without asking anyone: this
+/// user can write the app (the `.app` bundle on macOS, the install folder
+/// on Windows) and the folder it is in (the AppImage's on Linux). A macOS
+/// install "for all users" is root's: silent, the updater would give up
+/// ("Not allowed to ask for elevated permissions") at every quit; not
+/// silent, it asks for an administrator's password once per update.
+fn silent_install() -> bool {
+    let Ok(locator) = locator::auto_locate_app_manifest(locator::LocationContext::FromCurrentExe) else {
+        return true;
+    };
+    let root = locator.get_root_dir();
+    let dirs = [root.parent().map(std::path::Path::to_path_buf), root.is_dir().then(|| root.clone())];
+    dirs.into_iter().flatten().all(|dir| writable(&dir))
+}
+
+/// Whether this user can make a file in `dir` (permissions alone don't
+/// say: an admin may write `/Applications` but not a root-owned bundle in it).
+fn writable(dir: &std::path::Path) -> bool {
+    let probe = dir.join(format!(".mtg-update-probe-{}", std::process::id()));
+    let made = std::fs::File::create(&probe).is_ok();
+    if made {
+        std::fs::remove_file(&probe).ok();
+    }
+    made
+}
+
 /// Restarts into the downloaded update, reopening the set at `root`
 /// (the tabs are written as the app quits).
 pub fn restart_now(root: &std::path::Path, cx: &mut App) {
@@ -310,7 +336,9 @@ fn apply_on_quit(cx: &mut App) {
     let restart = updates.restart.clone();
     let applied = manager(&Source::Url(String::new()), None).and_then(|manager| {
         let args = restart.clone().unwrap_or_default();
-        manager.wait_exit_then_apply_updates(&asset, true, restart.is_some(), args).map_err(|err| err.to_string())
+        manager
+            .wait_exit_then_apply_updates(&asset, silent_install(), restart.is_some(), args)
+            .map_err(|err| err.to_string())
     });
     if let Err(err) = applied {
         eprintln!("mtg-ai-set-creator: couldn't install the update {}: {err}", asset.Version);
