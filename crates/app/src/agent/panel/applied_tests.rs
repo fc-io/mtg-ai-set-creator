@@ -239,9 +239,13 @@ fn a_new_card_showing_another_cards_art_gets_its_own_copy_and_undo_archives_both
 
     let ix = ask(&agent, "Copy Bolt's image to a new enchantment", cx);
     let path = root.join("card/the_leaning_tower_of_norrbarke.toml");
-    let copy = root.join(&art_dir).join("The Leaning Tower of Norrbrke.png");
+    let copy = root.join(&art_dir).join("the_leaning_tower_of_norrbarke.png");
     assert_eq!(std::fs::read(&copy).unwrap(), std::fs::read(&image).unwrap(), "the image, copied");
-    assert!(read(&path).contains(&format!("art = \"{art_dir}/The Leaning Tower of Norrbrke.png\"")), "{}", read(&path));
+    assert!(
+        read(&path).contains(&format!("art = \"{art_dir}/the_leaning_tower_of_norrbarke.png\"")),
+        "{}",
+        read(&path)
+    );
     agent.read_with(cx, |panel, _| {
         let chips: Vec<_> = panel.chat.messages[ix].applied.iter().map(|chip| (chip.verb, chip.path.clone())).collect();
         assert_eq!(chips, [("Created", path.clone()), ("Copied", copy.clone())]);

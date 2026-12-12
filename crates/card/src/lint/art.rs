@@ -58,9 +58,8 @@ fn face_art_lints(art: &ArtFolders, card: &Card) -> Vec<Lint> {
         _ => {}
     }
     let index = art.names();
-    let key = art_match::name_key(&card.name);
     if explicit.is_none_or(|art| versions.iter().any(|v| v.path == art)) {
-        for (number, paths) in index.duplicates(&key) {
+        for (number, paths) in index.name_duplicates(&card.name) {
             lints.push(lint(
                 "art-duplicate-version",
                 Severity::Warn,
@@ -157,7 +156,7 @@ pub fn unmatched_art(root: &Path, cards: &[&Card]) -> Vec<String> {
     let index = ArtIndex::cached(root);
     let art = ArtFolders::new(root);
     let faces: Vec<Card> = cards.iter().flat_map(|card| card.face_cards()).collect();
-    let keys: HashSet<String> = faces.iter().map(|card| art_match::name_key(&card.name)).collect();
+    let keys: HashSet<String> = faces.iter().flat_map(|card| art_match::name_keys(&card.name)).collect();
     let used: HashSet<String> = faces
         .iter()
         .filter(|card| card.art.is_some())

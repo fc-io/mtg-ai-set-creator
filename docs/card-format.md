@@ -433,13 +433,19 @@ equal. The key:
    aren't a suffix, nor is a dash with nothing before it (`-3`), nor
    `-0`. `-1` is version 1 written out; leading zeros are ignored
    (`-02` is 2).
-2. **Normalise what's left**: `_` counts as a space (so snake_case files
-   like `jace_the_mind_sculptor.png` match), every character that isn't
+2. **Normalise what's left**: accented letters become their plain ones
+   as in card file names (`ä` → `a`, `ö` → `o`, `ß` → `ss`, `Æ` →
+   `AE`), `_` counts as a space (so snake_case files like
+   `jace_the_mind_sculptor.png` match), every other character that isn't
    an ASCII letter `A`–`Z`, `a`–`z` or a space is dropped (`Jace, the
    Mind Sculptor` → `Jace the Mind Sculptor`, `Lim-Dûl's Vault` →
-   `LimDls Vault`, `Æther Vial` → `ther Vial`, `Borrowing 100,000
+   `LimDuls Vault`, `Æther Vial` → `AEther Vial`, `Borrowing 100,000
    Arrows` → `Borrowing Arrows`), runs of spaces become one, the ends are
    trimmed, and case is ignored.
+
+Art named before accents were folded, with them dropped instead
+(`Norrbrke.png` for "Norrbärke"), still matches its card, beside any
+new `Norrbarke-2.png`; nothing is renamed. New files get the folded name.
 
 So `Niv-Mizzet, Parun.png` and `nivmizzet_parun.png` are Niv-Mizzet's art,
 but `niv_mizzet_parun.png` is not (`niv mizzet parun` ≠ `nivmizzet

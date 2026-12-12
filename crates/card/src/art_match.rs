@@ -1,11 +1,17 @@
 //! Matching images to cards by name. A card's name and an image's file
 //! stem match when their keys are equal: a trailing version suffix (a dash
 //! of any kind, then digits: `Serra Angel – 2`, `serra_angel-2`) is split
-//! off, `_` counts as a space, everything but ASCII letters and spaces is
+//! off, accented letters are folded as in slugs ([`crate::fold`]: `ä` →
+//! `a`), `_` counts as a space, everything but ASCII letters and spaces is
 //! dropped, spaces are collapsed and trimmed, and case is ignored
 //! ([`art_key`], [`name_key`]). Every image in `card art/`, or in a
 //! subfolder of it at any depth, whose key is a card's name key is a
 //! version of that card's art ([`ArtIndex`]).
+//!
+//! Before accents were folded they were dropped, so older sets may have
+//! art named `Norrbrke.png` for `Norrbärke`: a card matches files with
+//! that key too ([`name_keys`], [`ArtIndex::name_versions`]), while new
+//! files get the folded name ([`clean_name`]).
 //! Rules and decisions: `docs/card-format.md`, "Art versions".
 
 use std::collections::HashMap;
@@ -52,11 +58,19 @@ pub fn split_suffix(text: &str) -> (&str, Option<u32>) {
     (base, Some(number))
 }
 
-/// `text` as a key: `_` as a space, every character but ASCII `A`–`Z`,
-/// `a`–`z` and space dropped, runs of spaces collapsed, trimmed and
-/// lowercased. `Jace, the Mind Sculptor` is `jace the mind sculptor`,
-/// `Lim-Dûl's Vault` `limdls vault`, `Æther Vial` `ther vial`.
+/// `text` as a key: accented letters folded ([`crate::fold`]), `_` as a
+/// space, every character but ASCII `A`–`Z`, `a`–`z` and space dropped,
+/// runs of spaces collapsed, trimmed and lowercased. `Jace, the Mind
+/// Sculptor` is `jace the mind sculptor`, `Lim-Dûl's Vault` `limduls
+/// vault`, `Æther Vial` `aether vial`.
 pub fn normalize(text: &str) -> String {
+    dropped_key(&crate::fold::fold(text))
+}
+
+/// [`normalize`] without folding: accented letters dropped as any other
+/// character (`Norrbärke` → `norrbrke`), the key art had before they were
+/// folded. Only for matching such older files ([`name_keys`]).
+pub fn dropped_key(text: &str) -> String {
     let mut key = String::with_capacity(text.len());
     for ch in text.chars() {
         let ch = if ch == '_' { ' ' } else { ch };
@@ -86,12 +100,24 @@ pub fn name_key(name: &str) -> String {
     normalize(split_suffix(name).0)
 }
 
-/// `name` with only ASCII letters and single spaces, case kept: the base
-/// of new art files when the card's slug doesn't match its name
-/// (`Jace, the Mind Sculptor` → `Jace the Mind Sculptor`).
+/// The keys whose art is the card's named `name`: its [`name_key`], and
+/// the key it had before accents were folded ([`dropped_key`]) when that
+/// differs and isn't empty, so `Norrbärke` matches both `Norrbarke.png`
+/// and an older `Norrbrke.png`.
+pub fn name_keys(name: &str) -> Vec<String> {
+    let base = split_suffix(name).0;
+    let key = normalize(base);
+    let dropped = dropped_key(base);
+    if dropped.is_empty() || dropped == key { vec![key] } else { vec![key, dropped] }
+}
+
+/// `name` with accented letters folded ([`crate::fold`]) and only ASCII
+/// letters and single spaces, case kept: the base of new art files when
+/// the card's slug doesn't match its name (`Jace, the Mind Sculptor` →
+/// `Jace the Mind Sculptor`, `Norrbärke, 1` → `Norrbarke`).
 pub fn clean_name(name: &str) -> String {
     let mut clean = String::new();
-    for ch in name.chars() {
+    for ch in crate::fold::fold(name).chars() {
         if ch == ' ' || ch == '_' {
             if !clean.is_empty() && !clean.ends_with(' ') {
                 clean.push(' ');
@@ -196,27 +222,55 @@ impl ArtIndex {
     /// The versions of `key`: one file per number, the first by path when
     /// several have the same number.
     pub fn versions(&self, key: &str) -> Vec<&ArtFile> {
-        let mut versions: Vec<&ArtFile> = Vec::new();
-        for file in self.with_key(key) {
-            if versions.last().is_none_or(|last| last.number != file.number) {
-                versions.push(file);
-            }
-        }
-        versions
+        first_per_number(self.with_key(key).iter())
     }
 
     /// Numbers of `key` that more than one file claims, with the files.
     pub fn duplicates(&self, key: &str) -> Vec<(u32, Vec<&str>)> {
-        let mut found: Vec<(u32, Vec<&str>)> = Vec::new();
-        for file in self.with_key(key) {
-            match found.last_mut() {
-                Some((number, paths)) if *number == file.number => paths.push(&file.path),
-                _ => found.push((file.number, vec![&file.path])),
-            }
-        }
-        found.retain(|(_, paths)| paths.len() > 1);
-        found
+        claimed_twice(self.with_key(key).iter())
     }
+
+    /// Every file matching the card named `name`, by any of its
+    /// [`name_keys`] (an older `Norrbrke.png` too), by number, then path.
+    pub fn with_name(&self, name: &str) -> Vec<&ArtFile> {
+        let mut files: Vec<&ArtFile> = name_keys(name).iter().flat_map(|key| self.with_key(key)).collect();
+        files.sort_by(|a, b| (a.number, &a.path).cmp(&(b.number, &b.path)));
+        files
+    }
+
+    /// [`Self::versions`] of the card named `name` ([`Self::with_name`]).
+    pub fn name_versions(&self, name: &str) -> Vec<&ArtFile> {
+        first_per_number(self.with_name(name).into_iter())
+    }
+
+    /// [`Self::duplicates`] of the card named `name` ([`Self::with_name`]).
+    pub fn name_duplicates(&self, name: &str) -> Vec<(u32, Vec<&str>)> {
+        claimed_twice(self.with_name(name).into_iter())
+    }
+}
+
+/// `files` (by number) with one per number, the first.
+fn first_per_number<'a>(files: impl Iterator<Item = &'a ArtFile>) -> Vec<&'a ArtFile> {
+    let mut versions: Vec<&ArtFile> = Vec::new();
+    for file in files {
+        if versions.last().is_none_or(|last| last.number != file.number) {
+            versions.push(file);
+        }
+    }
+    versions
+}
+
+/// The numbers more than one of `files` (by number) has, with their paths.
+fn claimed_twice<'a>(files: impl Iterator<Item = &'a ArtFile>) -> Vec<(u32, Vec<&'a str>)> {
+    let mut found: Vec<(u32, Vec<&str>)> = Vec::new();
+    for file in files {
+        match found.last_mut() {
+            Some((number, paths)) if *number == file.number => paths.push(&file.path),
+            _ => found.push((file.number, vec![&file.path])),
+        }
+    }
+    found.retain(|(_, paths)| paths.len() > 1);
+    found
 }
 
 /// The art folders one pass over many cards looks in, each read at most

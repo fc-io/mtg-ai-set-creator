@@ -43,14 +43,14 @@ fn no_suffix_without_a_dash_a_base_or_a_number_from_one() {
 fn normalises_to_ascii_letters_and_single_spaces() {
     assert_eq!(normalize("Jace, the Mind Sculptor"), "jace the mind sculptor");
     assert_eq!(normalize("jace_the_mind_sculptor"), "jace the mind sculptor");
-    assert_eq!(normalize("Lim-Dûl's Vault"), "limdls vault");
-    assert_eq!(normalize("Æther Vial"), "ther vial");
+    assert_eq!(normalize("Lim-Dûl's Vault"), "limduls vault");
+    assert_eq!(normalize("Æther Vial"), "aether vial");
     assert_eq!(normalize("Fire // Ice"), "fire ice");
     assert_eq!(normalize("Borrowing 100,000 Arrows"), "borrowing arrows");
     assert_eq!(normalize("Niv-Mizzet, Parun"), "nivmizzet parun");
     assert_eq!(normalize("  Sol   Ring  "), "sol ring");
     assert_eq!(normalize("__x__"), "x");
-    assert_eq!(normalize("Ætherling"), "therling");
+    assert_eq!(normalize("Ætherling"), "aetherling");
     assert_eq!(normalize("∞"), "");
 }
 
@@ -68,6 +68,48 @@ fn keys_of_names_and_stems() {
     assert_eq!(clean_name("Jace, the Mind Sculptor"), "Jace the Mind Sculptor");
     assert_eq!(clean_name("Niv-Mizzet, Parun"), "NivMizzet Parun");
     assert_eq!(clean_name("Fire // Ice"), "Fire Ice");
+}
+
+#[test]
+fn accented_letters_fold_as_in_slugs() {
+    assert_eq!(clean_name("The Leaning Tower of Norrbärke"), "The Leaning Tower of Norrbarke");
+    assert_eq!(clean_name("Gruvrået, som lånade"), "Gruvraet som lanade");
+    assert_eq!(clean_name("Öde äng"), "Ode ang");
+    assert_eq!(clean_name("Straße der Æsir"), "Strasse der AEsir");
+    assert_eq!(clean_name("Brød, Über Élan"), "Brod Uber Elan");
+    assert_eq!(name_key("Norrbärke - 2"), "norrbarke");
+    assert_eq!(art_key("Norrbärke – 2"), ("norrbarke".into(), 2));
+    // The same folding as card files: a slug keys as the name does.
+    for name in ["Bjära", "Ödegården", "Straße", "Ægir", "Cœur de Élan"] {
+        assert_eq!(normalize(&crate::project::slug(name)), name_key(name), "{name}");
+    }
+}
+
+#[test]
+fn a_name_also_keys_with_its_accents_dropped() {
+    assert_eq!(dropped_key("The Leaning Tower of Norrbärke"), "the leaning tower of norrbrke");
+    assert_eq!(name_keys("Norrbärke - 2"), ["norrbarke", "norrbrke"]);
+    assert_eq!(name_keys("Serra Angel"), ["serra angel"]);
+    // Nothing left with them dropped: no second key.
+    assert_eq!(name_keys("Åå"), ["aa"]);
+}
+
+#[test]
+fn a_name_matches_art_named_either_way() {
+    let dir = tempfile::tempdir().unwrap();
+    let art = dir.path().join("card art");
+    std::fs::create_dir_all(&art).unwrap();
+    for file in ["Norrbrke.png", "Norrbarke-2.png", "norrbarke-3.png", "Norrbärke-3.jpg", "Norrbacke.png"] {
+        std::fs::write(art.join(file), b"").unwrap();
+    }
+    let index = ArtIndex::scan(dir.path());
+    let paths = |files: Vec<&ArtFile>| files.into_iter().map(|file| file.path.clone()).collect::<Vec<_>>();
+    assert_eq!(
+        paths(index.name_versions("Norrbärke")),
+        ["card art/Norrbrke.png", "card art/Norrbarke-2.png", "card art/Norrbärke-3.jpg"]
+    );
+    assert_eq!(index.name_duplicates("Norrbärke"), [(3, vec!["card art/Norrbärke-3.jpg", "card art/norrbarke-3.png"])]);
+    assert_eq!(paths(index.name_versions("Norrbrke")), ["card art/Norrbrke.png"]);
 }
 
 #[test]

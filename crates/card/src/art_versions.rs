@@ -62,10 +62,11 @@ pub fn card_art_path(root: &Path, card: &Card) -> String {
 }
 
 /// The versions in `card art/` matching the card's name (`index` is
-/// [`ArtIndex::scan`] or [`ArtIndex::cached`] of the project).
+/// [`ArtIndex::scan`] or [`ArtIndex::cached`] of the project), files named
+/// before accents were folded too ([`ArtIndex::name_versions`]).
 pub fn matched_versions(index: &ArtIndex, card: &Card) -> Vec<ArtVersion> {
     index
-        .versions(&art_match::name_key(&card.name))
+        .name_versions(&card.name)
         .into_iter()
         .map(|file| ArtVersion { number: file.number, path: file.path.clone() })
         .collect()
@@ -203,11 +204,14 @@ pub fn highest_version(root: &Path, art: &str) -> u32 {
 /// - if its `art` is a file in `card art/` that doesn't match its name, that
 ///   file's base (the older rule, so new versions show beside it);
 /// - if it has matched versions, the base of the lowest one
-///   (`card art/serra_angel.png`, `card art/Serra Angel.png`);
-/// - else its slug if that matches its name (`card art/serra_angel.png`),
-///   else its name with only ASCII letters and spaces: `Niv-Mizzet,
-///   Parun` is `card art/NivMizzet Parun.png`, since `niv_mizzet_parun` keys
-///   as `niv mizzet parun`, not `nivmizzet parun`.
+///   (`card art/serra_angel.png`, `card art/Serra Angel.png`), or when
+///   that is named the older way, accents dropped (`Norrbrke.png` for
+///   `Norrbärke`), the new base below in its folder;
+/// - else its slug if that matches its name (`card art/serra_angel.png`,
+///   `Bjära` `card art/bjara.png`), else its name with accents folded and
+///   only ASCII letters and spaces: `Niv-Mizzet, Parun` is `card
+///   art/NivMizzet Parun.png`, since `niv_mizzet_parun` keys as `niv mizzet
+///   parun`, not `nivmizzet parun`.
 pub fn version_base(root: &Path, card: &Card) -> String {
     version_base_at(root, card, None)
 }
@@ -226,9 +230,6 @@ pub fn version_base_at(root: &Path, card: &Card, file: Option<&Path>) -> String 
     {
         return numbered_path(art, 1, "png");
     }
-    if let Some(first) = matched.first() {
-        return numbered_path(&first.path, 1, "png");
-    }
     let key = art_match::name_key(&card.name);
     let slug = slug(&card.name);
     let base = if art_match::normalize(&slug) == key || key.is_empty() {
@@ -236,6 +237,13 @@ pub fn version_base_at(root: &Path, card: &Card, file: Option<&Path>) -> String 
     } else {
         art_match::clean_name(split_version(&card.name).0)
     };
+    if let Some(first) = matched.first() {
+        let (folder, first_base, _) = folder_and_base(&first.path);
+        if art_match::normalize(&first_base) == key {
+            return numbered_path(&first.path, 1, "png");
+        }
+        return join(&folder, &format!("{base}.png"));
+    }
     let folder = match file.and_then(|file| card_subfolder(root, file)) {
         Some(sub) if root.join(art_dir_name(root)).join(&sub).is_dir() => format!("{}/{sub}", art_dir_name(root)),
         _ => art_dir_name(root).to_string(),

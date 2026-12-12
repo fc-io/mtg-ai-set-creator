@@ -168,7 +168,9 @@ pub fn plan(root: &Path, renames: &[(PathBuf, PathBuf)], read: &dyn Fn(&Path) ->
     let mut users: HashMap<String, HashSet<&Path>> = HashMap::new();
     for (path, card) in &cards {
         for face in card.face_cards() {
-            users.entry(art_match::name_key(&face.name)).or_default().insert(path);
+            for key in art_match::name_keys(&face.name) {
+                users.entry(key).or_default().insert(path);
+            }
             if let Some(explicit) = face.art.as_deref().map(str::trim).filter(|art| !art.is_empty()) {
                 let stem =
                     Path::new(explicit).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
@@ -201,7 +203,7 @@ pub fn plan(root: &Path, renames: &[(PathBuf, PathBuf)], read: &dyn Fn(&Path) ->
         // The art named after the old file: in the art folder, and beside
         // the card's own `art` wherever that is; not when that is the art
         // of the card's name.
-        let named_after = faces.iter().any(|face| art_match::name_key(&face.name) == old_key);
+        let named_after = faces.iter().any(|face| art_match::name_keys(&face.name).contains(&old_key));
         let mut files: Vec<(String, u32)> = match named_after {
             true => Vec::new(),
             false => art.with_key(&old_key).iter().map(|file| (file.path.clone(), file.number)).collect(),

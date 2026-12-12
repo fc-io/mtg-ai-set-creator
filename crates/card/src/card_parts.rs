@@ -148,9 +148,12 @@ impl PartIndex {
     /// The card's overrides: per part, its versions (one file per number,
     /// the first by path), lowest first; parts in name order.
     pub fn for_card(&self, card: &Card) -> Vec<(String, Vec<&PartFile>)> {
-        let key = art_match::name_key(&card.name);
+        // Files named before accents were folded match too.
+        let keys = art_match::name_keys(&card.name);
+        let mut files: Vec<&PartFile> = self.files.iter().filter(|file| keys.contains(&file.key)).collect();
+        files.sort_by(|a, b| (&a.part, a.number, &a.path).cmp(&(&b.part, b.number, &b.path)));
         let mut parts: Vec<(String, Vec<&PartFile>)> = Vec::new();
-        for file in self.files.iter().filter(|file| file.key == key) {
+        for file in files {
             match parts.last_mut() {
                 Some((part, versions)) if *part == file.part => {
                     if versions.last().is_none_or(|last| last.number != file.number) {

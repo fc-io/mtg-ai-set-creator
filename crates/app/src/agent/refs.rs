@@ -343,7 +343,7 @@ fn image_info(root: &Path, rel: &str) -> String {
     let versions = card::art_versions::art_versions(root, rel);
     let card = card::project::card_files(root).into_iter().find_map(|file| {
         let card = card::Card::from_toml(&std::fs::read_to_string(&file).ok()?).ok()?;
-        (card::art_match::normalize(&card.name) == card::art_match::normalize(base)).then_some((file, card))
+        card::art_match::name_keys(&card.name).contains(&card::art_match::normalize(base)).then_some((file, card))
     });
     if let Some((file, card)) = card {
         let file = card::paths::rel(root, &file);

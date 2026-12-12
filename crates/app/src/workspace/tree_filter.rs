@@ -203,7 +203,9 @@ impl Index {
         let mut by_key: HashMap<String, Vec<&Card>> = HashMap::new();
         for (path, card) in &cards {
             by_path.entry(path.as_path()).or_insert(card);
-            by_key.entry(art_match::name_key(&card.name)).or_default().push(card);
+            for key in art_match::name_keys(&card.name) {
+                by_key.entry(key).or_default().push(card);
+            }
         }
         let items = entries
             .iter()

@@ -126,7 +126,7 @@ fn new_versions_are_named_after_the_card() {
     assert_eq!(version_base(root, &Card::named("Shivan Dragon")), "art/shivan_dragon.png");
     assert_eq!(version_base(root, &Card::named("Jace, the Mind Sculptor")), "art/jace_the_mind_sculptor.png");
     assert_eq!(version_base(root, &Card::named("Niv-Mizzet, Parun")), "art/NivMizzet Parun.png");
-    assert_eq!(version_base(root, &Card::named("Lim-Dûl's Vault")), "art/LimDls Vault.png");
+    assert_eq!(version_base(root, &Card::named("Lim-Dûl's Vault")), "art/LimDuls Vault.png");
     // An `art` elsewhere in card art/ keeps its base.
     let mut card = Card::named("Shivan Dragon");
     card.art = Some("art/other.png".into());
@@ -259,16 +259,16 @@ fn another_cards_art_is_copied_to_the_cards_own() {
     let mut tower = Card::named("The Leaning Tower of Norrbärke");
     tower.art = Some("card art/giant_of_uvberget-2.png".into());
     // Named as the app names a card's new versions, so it matches the card's
-    // name (`card::art_match` keeps only ASCII letters: "Norrbrke").
+    // name: its slug, accents folded as in its card file ("Norrbarke").
     let copy =
-        ("card art/giant_of_uvberget-2.png".to_string(), "card art/The Leaning Tower of Norrbrke.png".to_string());
+        ("card art/giant_of_uvberget-2.png".to_string(), "card art/the_leaning_tower_of_norrbarke.png".to_string());
     assert_eq!(own_copy(root, &tower, None), Some(copy));
     // A version of its own already there: the copy is its next version.
-    std::fs::write(root.join("card art/The Leaning Tower of Norrbrke.png"), b"").unwrap();
+    std::fs::write(root.join("card art/the_leaning_tower_of_norrbarke.png"), b"").unwrap();
     let (_, to) = own_copy(root, &tower, None).unwrap();
-    assert_eq!(to, "card art/The Leaning Tower of Norrbrke-2.png");
+    assert_eq!(to, "card art/the_leaning_tower_of_norrbarke-2.png");
     // Its own version, no image, or an image outside the art folder: nothing to copy.
-    tower.art = Some("card art/The Leaning Tower of Norrbrke.png".into());
+    tower.art = Some("card art/the_leaning_tower_of_norrbarke.png".into());
     assert_eq!(own_copy(root, &tower, None), None);
     tower.art = Some("card art/gone.png".into());
     assert_eq!(own_copy(root, &tower, None), None);
@@ -276,4 +276,52 @@ fn another_cards_art_is_copied_to_the_cards_own() {
     assert_eq!(own_copy(root, &tower, None), None);
     let giant = Card { art: Some("card art/giant_of_uvberget-2.png".into()), ..Card::named("Giant of Uvberget") };
     assert_eq!(own_copy(root, &giant, None), None);
+}
+
+#[test]
+fn art_named_with_accents_dropped_still_matches() {
+    // Art an older version named "Norrbrke" (accents dropped), not renamed.
+    let dir = project(&["card art/The Leaning Tower of Norrbrke.png", "card art/giant_of_uvberget.png"]);
+    let root = dir.path();
+    let tower = Card::named("The Leaning Tower of Norrbärke");
+    let old = "card art/The Leaning Tower of Norrbrke.png";
+    image::RgbImage::new(2, 2).save(root.join(old)).unwrap();
+    assert_eq!(numbers(&card_versions(root, &tower)), [(1, old)]);
+    assert_eq!(primary_art(root, &tower).as_deref(), Some(old));
+    // A new version gets the folded name, beside it, and both are versions.
+    assert_eq!(next_card_version(root, &tower), 2);
+    let new = card_version_path(root, &tower, 2);
+    assert_eq!(new, "card art/the_leaning_tower_of_norrbarke-2.png");
+    std::fs::write(root.join(&new), b"").unwrap();
+    assert_eq!(numbers(&card_versions(root, &tower)), [(1, old), (2, new.as_str())]);
+    assert_eq!(card_version_path(root, &tower, 3), "card art/the_leaning_tower_of_norrbarke-3.png");
+    // Neither file is unmatched, and the card isn't without art.
+    let giant = Card::named("Giant of Uvberget");
+    assert!(crate::lint::art::unmatched_art(root, &[&tower, &giant]).is_empty());
+    assert!(!crate::art_missing::needs_art(root, &tower));
+    let ids: Vec<&str> = crate::lint::art::card_art_lints(root, &tower).iter().map(|lint| lint.id).collect();
+    assert!(ids.is_empty(), "{ids:?}");
+    // The other way round: the copy of another card's art takes the next
+    // folded name too.
+    let copying = Card { art: Some("card art/giant_of_uvberget.png".into()), ..tower.clone() };
+    let (_, to) = own_copy(root, &copying, None).unwrap();
+    assert_eq!(to, "card art/the_leaning_tower_of_norrbarke-3.png");
+    // Names that differ only in accents share art, and are linted.
+    let other = Card::named("The Leaning Tower of Norrbarke");
+    assert!(crate::lint::art::shared_key_lints(&[&tower, &other]).iter().all(Option::is_some));
+    let plain = Card::named("The Leaning Tower of Norrbrke");
+    assert!(crate::lint::art::shared_key_lints(&[&tower, &plain]).iter().all(Option::is_none));
+}
+
+#[test]
+fn new_art_names_fold_accents() {
+    let dir = project(&[]);
+    let root = dir.path();
+    let base = |name: &str| version_base(root, &Card::named(name));
+    assert_eq!(base("Bjära"), "card art/bjara.png");
+    assert_eq!(base("Ödegården"), "card art/odegarden.png");
+    assert_eq!(base("Straße der Æsir"), "card art/strasse_der_aesir.png");
+    // A name its slug doesn't key as keeps its words, folded.
+    assert_eq!(base("Ödets-Äng"), "card art/OdetsAng.png");
+    assert_eq!(base("Lim-Dûl's Vault"), "card art/LimDuls Vault.png");
 }

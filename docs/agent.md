@@ -815,8 +815,8 @@ card doesn't share the file: when the change is written
 (`workspace/agent_apply.rs`), an `art` that names an image that isn't one
 of the card's own versions is copied to the card's next version, named
 after the card as new versions are (`card::art_versions::own_copy`;
-`card art/The Leaning Tower of Norrbrke.png`, since art matches names by
-their ASCII letters, [art.md](art.md)), and `art` points at the copy. So
+`card art/the_leaning_tower_of_norrbarke.png`, accents folded as in card
+file names, [art.md](art.md)), and `art` points at the copy. So
 each card owns its art: new versions go beside its own, and the art
 picker doesn't list the other card's. The copy has a "Copied" chip, and
 Undo archives it with the card. Sharing one file between two cards (`art`

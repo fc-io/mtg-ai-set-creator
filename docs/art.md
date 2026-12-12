@@ -8,7 +8,10 @@ A card with no art at all gets version 1, `card art/<card>.png`; for a
 card in a subfolder of `card/` (`card/red/`) that goes in the same
 subfolder of `card art/` (`card art/red/<card>.png`) when that folder
 exists (`version_base_at`). A card with art already gets new versions
-beside its lowest one, wherever that is.
+beside its lowest one, wherever that is. Accented letters in the name are
+folded as in card file names ("Norrbärke" → `norrbarke.png` or `The Tower
+of Norrbarke.png`, not `Norrbrke`); art an older version named with them
+dropped still matches, and new versions beside it get the folded name.
 
 ## In the app
 
