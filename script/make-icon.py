@@ -3,6 +3,7 @@
 
     uv run --with pillow script/make-icon.py                      # resources/icon/source.jpg
     uv run --with pillow script/make-icon.py other-source.png
+    uv run --with pillow script/make-icon.py --dev                # AppIcon-dev.icns from icon-1024.png
 
 Writes resources/icon/icon-1024.png, AppIcon.icns (macOS), icon.ico
 (Windows, embedded in the .exe by crates/app/build.rs), icon-512.png
@@ -13,6 +14,12 @@ illustration is masked to a macOS (Big Sur and later) rounded square on
 Apple's icon grid: 824 px of content centred in a 1024 px canvas, with
 squircle corners and a soft shadow below. The .icns holds every size from
 16 to 1024 at 1x and 2x, made with `sips` and `iconutil` (macOS only).
+
+--dev writes AppIcon-dev.icns, the icon of a dev build's .app
+(script/bundle-mac): icon-1024.png with an orange "DEV" band across the
+tile's lower part, so a dev build is told from an installed release in the
+Dock and the Finder. It holds sizes up to 256 at 2x (the Dock's largest),
+which keeps the file small. Run it again after changing the icon.
 """
 
 import math
@@ -21,7 +28,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from PIL import Image, ImageChops, ImageDraw, ImageFilter
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "resources" / "icon"
@@ -79,13 +86,33 @@ def master(source: Path) -> Image.Image:
     return icon
 
 
-def icns(icon: Image.Image, out: Path) -> None:
+# The app's UI font, for the dev icon's band.
+FONT = ROOT / "crates" / "app" / "assets" / "fonts" / "IBMPlexSans-SemiBold.ttf"
+
+
+def dev_icon(icon: Image.Image) -> Image.Image:
+    """`icon` with an orange "DEV" band across the tile's lower part."""
+    offset = (CANVAS - CONTENT) // 2
+    top, bottom = round(CONTENT * 0.66), round(CONTENT * 0.86)
+    band = Image.new("RGBA", (CONTENT, CONTENT), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(band)
+    draw.rectangle((0, top, CONTENT, bottom), fill=(242, 120, 24, 240))
+    font = ImageFont.truetype(str(FONT), size=round((bottom - top) * 0.74))
+    draw.text((CONTENT / 2, (top + bottom) / 2), "DEV", font=font, fill=(255, 255, 255, 255), anchor="mm")
+    # Inside the rounded square only.
+    band.putalpha(ImageChops.multiply(band.getchannel("A"), squircle_mask(CONTENT)))
+    out = icon.copy()
+    out.alpha_composite(band, (offset, offset))
+    return out
+
+
+def icns(icon: Image.Image, out: Path, sizes=(16, 32, 128, 256, 512)) -> None:
     with tempfile.TemporaryDirectory() as tmp:
         iconset = Path(tmp) / "AppIcon.iconset"
         iconset.mkdir()
         master_png = Path(tmp) / "master.png"
         icon.save(master_png)
-        for size in (16, 32, 128, 256, 512):
+        for size in sizes:
             for scale in (1, 2):
                 px = size * scale
                 name = f"icon_{size}x{size}{'@2x' if scale == 2 else ''}.png"
@@ -113,6 +140,11 @@ def hicolor(icon: Image.Image, out: Path) -> None:
 
 
 def main() -> None:
+    if sys.argv[1:] == ["--dev"]:
+        icon = dev_icon(Image.open(OUT / "icon-1024.png").convert("RGBA"))
+        icns(icon, OUT / "AppIcon-dev.icns", sizes=(16, 32, 128, 256))
+        print(OUT / "AppIcon-dev.icns")
+        return
     source = Path(sys.argv[1]) if len(sys.argv) > 1 else OUT / "source.jpg"
     OUT.mkdir(parents=True, exist_ok=True)
     icon = master(source)

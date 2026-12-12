@@ -39,7 +39,9 @@ export PATH="$HOME/.cargo/bin:$PATH"
 # release, beta or stable: the name Velopack's installer gives it
 # (script/pack-velopack's --packTitle), which updates keep, and the
 # .dmg's; a beta's shows as "Card Set Creator (Beta)" through a localized
-# display name (below). A dev build's is "Card Set Creator (Dev).app".
+# display name (below). A dev build's is "Card Set Creator (Dev).app",
+# with a DEV band on its icon (resources/icon/AppIcon-dev.icns, from
+# script/make-icon.py --dev).
 name=$(script/app-name)
 full_name=$(script/app-name --full)
 channel=$(script/app-name --channel)
@@ -47,6 +49,7 @@ bundle_name="Card Set Creator"
 icon=resources/icon/AppIcon.icns
 if [ "$channel" = dev ]; then
   bundle_name=$name
+  icon=resources/icon/AppIcon-dev.icns
 fi
 bin="mtg-ai-set-creator"
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)

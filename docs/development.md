@@ -41,8 +41,9 @@ open "target/Card Set Creator (Dev).app"  # or double-click it in the Finder
 [production-builds.md](production-builds.md#signing)), so it can be opened from
 the Finder, the Dock or Spotlight; drag it to `/Applications` to keep it.
 A build without a release tag is a dev build, and says so: "Card Set
-Creator (Dev)" is the `.app`'s name, the menu bar's and the Dock's, and
-the window title, the menus, About and `--version` say "Card Set Creator
+Creator (Dev)" is the `.app`'s name, the menu bar's and the Dock's, its
+icon has an orange DEV band (`resources/icon/AppIcon-dev.icns`), and the
+window title, the menus, About and `--version` say "Card Set Creator
 (Dev, with AI integration)", so it can't be mistaken for an installed
 beta ("Card Set Creator (Beta)") or release that shares its settings and
 recent sets ([production-builds.md](production-builds.md#the-apps-name)).
@@ -62,8 +63,9 @@ corners don't cut it), masked edge to edge to a macOS rounded square on
 Apple's grid (824 px in 1024) by `uv run --with pillow script/make-icon.py`, which writes
 `icon-1024.png` and `AppIcon.icns` (16 to 1024 px, with `sips` and
 `iconutil`), plus `icon.ico` for the Windows `.exe` (embedded by
-`crates/app/build.rs`) and `icon-512.png` for Linux. Run it again after
-replacing `source.jpg`. The downloadable builds (`script/bundle-mac
+`crates/app/build.rs`) and `icon-512.png` for Linux; `--dev` then makes
+`AppIcon-dev.icns`, the icon with a DEV band, for dev builds' `.app`. Run
+both again after replacing `source.jpg`. The downloadable builds (`script/bundle-mac
 --dist`, `bundle-windows`, `bundle-linux`) and releases are in
 [production-builds.md](production-builds.md).
 

@@ -139,7 +139,10 @@ one with a "-" a beta):
   `TAG` or `MTG_BUILD_TAG` as `build.rs` does, through `script/app-name`):
   `CFBundleName` is the short name, so the menu bar says "Card Set
   Creator (Beta)" in a beta. A dev build's `.app` is `target/Card Set
-  Creator (Dev).app`, so the Finder, the Dock and Spotlight tell it from
+  Creator (Dev).app`, with a DEV band on its icon
+  (`resources/icon/AppIcon-dev.icns`, `script/make-icon.py --dev`; the
+  app sets its Dock icon itself only when it isn't in a bundle,
+  `src/app_icon.rs`), so the Finder, the Dock and Spotlight tell it from
   an installed release. A release's `.app`, beta or stable, stays `Card
   Set Creator.app`: Velopack's installer names the `.app` it installs
   after `--packTitle`, not the bundle it was given, and an update swaps
