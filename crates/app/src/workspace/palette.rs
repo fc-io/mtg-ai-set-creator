@@ -51,8 +51,11 @@ pub(super) enum PaletteKind {
     NewRun(Vec<super::print_runs::NewRun>),
     /// New Boosters… asking which type.
     NewBoosters(Vec<card::print_run::Kind>),
-    /// New Lore Page… asking which template.
-    NewLore(Vec<card::lore::Template>),
+    /// New Lore Page… asking which template; in a folder (from its "+" or
+    /// right-click menu), then asking for the page's name.
+    NewLore(Vec<card::lore::Template>, Option<PathBuf>),
+    /// New Lore Page… in a folder asking for the page's name.
+    NewLoreName(card::lore::Template, PathBuf),
     /// A print run or booster tab's card picker (Replace with…, Add a card…).
     Cards(WeakEntity<CardTab>, crate::card_tab::CardPick, Vec<String>),
     /// Flag for Review… asking for a note on these card files (the first
@@ -114,6 +117,9 @@ impl Workspace {
                     this.set_flags(paths, Some(note), window, cx)
                 }
                 (PaletteEvent::Text(name), PaletteKind::NewCreatureType) => this.create_creature_type(name, window, cx),
+                (PaletteEvent::Text(name), PaletteKind::NewLoreName(template, folder)) => {
+                    this.create_lore_page_in(*template, folder.clone(), name, window, cx)
+                }
                 _ => {}
             }
             if let PaletteEvent::Confirm(ix) | PaletteEvent::ConfirmSplit(ix) = event {
@@ -131,13 +137,16 @@ impl Workspace {
                     PaletteKind::Files(paths) => this.open_path(paths[*ix].clone(), window, cx),
                     PaletteKind::NewRun(choices) => this.create_run(choices[*ix], window, cx),
                     PaletteKind::NewBoosters(kinds) => this.create_boosters(kinds[*ix], window, cx),
-                    PaletteKind::NewLore(templates) => this.create_lore_page(templates[*ix], window, cx),
+                    PaletteKind::NewLore(templates, None) => this.create_lore_page(templates[*ix], window, cx),
+                    PaletteKind::NewLore(templates, Some(folder)) => {
+                        this.name_lore_page(templates[*ix], folder, window, cx)
+                    }
                     PaletteKind::Cards(tab, pick, names) => {
                         if let Some(tab) = tab.upgrade() {
                             tab.update(cx, |tab, cx| tab.pick_card(pick, &names[*ix], window, cx));
                         }
                     }
-                    PaletteKind::FlagNote(_) | PaletteKind::NewCreatureType => {}
+                    PaletteKind::FlagNote(_) | PaletteKind::NewCreatureType | PaletteKind::NewLoreName(..) => {}
                 }
             }
             cx.notify();

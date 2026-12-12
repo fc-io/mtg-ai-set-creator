@@ -1,7 +1,8 @@
 //! The file tree in the left dock, and managing cards from it: a filter
 //! box over every file (what it matches: [`super::tree_filter`]), "+" on
-//! the card folder (and on `lore/`, New Lore Page…, [`super::lore`]),
-//! and on each card (hover buttons, or a right-click menu) Duplicate,
+//! the card folder (and on `lore/` and every folder in it, New Lore
+//! Page…, [`super::lore`]), and on each card and lore page (hover
+//! buttons, or a right-click menu) Duplicate,
 //! Rename (the file) and Delete (to the set's archive, [`super::archive`]). Other
 //! files get Delete too, and art and part files Rename
 //! ([`super::file_delete`]).
@@ -32,6 +33,8 @@ use crate::theme;
 pub(super) enum Plus {
     Card,
     Lore,
+    /// Any other folder under `lore/`, at any depth.
+    LoreFolder,
     CreatureType,
     Keyword,
     ArtStyle,
@@ -52,6 +55,7 @@ impl Plus {
         ]
         .into_iter()
         .find_map(|(dir, plus)| (dir == path).then_some(plus))
+        .or_else(|| path.starts_with(card::folders::lore_dir(root)).then_some(Plus::LoreFolder))
     }
 
     /// The button's element id.
@@ -59,6 +63,7 @@ impl Plus {
         match self {
             Plus::Card => "tree-new-card",
             Plus::Lore => "tree-new-lore",
+            Plus::LoreFolder => "tree-new-lore-in",
             Plus::CreatureType => "tree-new-creature-type",
             Plus::Keyword => "tree-new-keyword",
             Plus::ArtStyle => "tree-new-art-style",
@@ -69,15 +74,52 @@ impl Plus {
     pub(super) fn items(self) -> Vec<(&'static str, PlusAction)> {
         let creature_type: (&'static str, PlusAction) =
             ("New Creature Type…", |this, _, window, cx| this.new_creature_type(window, cx));
+        let lore_page_in: (&'static str, PlusAction) = ("New Lore Page…", Workspace::new_lore_page_in);
         match self {
             Plus::Card => vec![("New Card", Workspace::new_card_in)],
             Plus::Lore => vec![("New Lore Page…", |this, _, window, cx| this.new_lore_page(window, cx)), creature_type],
-            Plus::CreatureType => vec![creature_type],
+            Plus::LoreFolder => vec![lore_page_in],
+            Plus::CreatureType => vec![creature_type, lore_page_in],
             Plus::Keyword => vec![("New Keyword…", Workspace::new_keyword_in)],
             // As Set ▸ Create New Art Style…: the page makes the file and opens it.
             Plus::ArtStyle => vec![("New Art Style…", |this, _, window, cx| this.open_art_styles(window, cx))],
         }
     }
+}
+
+/// A row of a right-click menu before Copy Path: an item, or a line.
+pub(super) enum MenuRow {
+    Item(&'static str, PlusAction),
+    Separator,
+}
+
+/// A folder's right-click menu: what its "+" makes (`kind`), New Folder…,
+/// and Rename… and Move to Archive but on the set's own folders (`top`).
+pub(super) fn folder_menu(kind: Option<Plus>, top: bool) -> Vec<MenuRow> {
+    let mut rows: Vec<MenuRow> =
+        kind.map(Plus::items).unwrap_or_default().into_iter().map(|(label, act)| MenuRow::Item(label, act)).collect();
+    rows.push(MenuRow::Item("New Folder…", Workspace::new_folder));
+    if !top {
+        rows.push(MenuRow::Separator);
+        rows.push(MenuRow::Item("Rename…", Workspace::start_rename));
+        rows.push(MenuRow::Item("Move to Archive", Workspace::archive_folder));
+    }
+    rows
+}
+
+/// A lore page's right-click menu, as a card's: New Lore Page… in its
+/// folder, Duplicate, Rename… and Move to Archive.
+pub(super) fn lore_page_menu() -> Vec<MenuRow> {
+    vec![
+        MenuRow::Item("New Lore Page…", |this, path, window, cx| {
+            let folder = path.parent().map(Path::to_path_buf).unwrap_or_default();
+            this.new_lore_page_in(folder, window, cx)
+        }),
+        MenuRow::Item("Duplicate", Workspace::duplicate_lore_page),
+        MenuRow::Item("Rename…", Workspace::start_rename),
+        MenuRow::Separator,
+        MenuRow::Item("Move to Archive", Workspace::delete_file),
+    ]
 }
 
 /// A small glyph for a file tree row.
@@ -323,7 +365,6 @@ impl Workspace {
         let root = self.root(cx);
         let set_file = root.join(files::SET_FILE);
         let cards_dir = card::folders::cards_dir(&root);
-        let lore_dir = card::folders::lore_dir(&root);
         let keywords_dir = card::folders::keywords_dir(&root);
         let active_path = self.active_tree_path(cx);
         let query = self.filter_query(cx);
@@ -405,7 +446,6 @@ impl Workspace {
                 let flagged = flag.is_some();
                 let names_tip = names_tips[ix].clone();
                 let is_cards_dir = path == cards_dir;
-                let is_lore_dir = path == lore_dir;
                 let plus = Plus::of(&root, &path);
                 let in_keywords = is_dir && path.starts_with(&keywords_dir);
                 let top_folder = is_dir && tree_moves::is_top_folder(&root, &path);
@@ -418,6 +458,7 @@ impl Workspace {
                 let deletable = !is_dir && !is_card && file_delete::can_delete(&root, &path);
                 let renamable = deletable && tree_rename::can_rename(&root, &path, false);
                 let is_style = deletable && card::art_styles::is_style_file(&path);
+                let is_lore_page = deletable && card::lore::is_page(&root, &path);
                 let rename_field = self.rename_field(&path, cx);
                 let renaming = rename_field.is_some();
                 let label = match rename_field {
@@ -601,11 +642,14 @@ impl Workspace {
                                 .flex_row()
                                 .invisible()
                                 .group_hover("tree-row", |el| el.visible())
-                                .when(is_style, |el| {
+                                .when(is_style || is_lore_page, |el| {
                                     el.child(icon_button(("tree-duplicate", ix), "⧉").on_click(cx.listener(
                                         move |this, _, window, cx| {
                                             cx.stop_propagation();
-                                            this.duplicate_art_style_file(dup.clone(), window, cx)
+                                            match is_style {
+                                                true => this.duplicate_art_style_file(dup.clone(), window, cx),
+                                                false => this.duplicate_lore_page(dup.clone(), window, cx),
+                                            }
                                         },
                                     )))
                                 })
@@ -649,26 +693,22 @@ impl Workspace {
                                 .ok();
                         })
                     };
+                    let rows = |menu: PopupMenu, rows: Vec<MenuRow>| {
+                        rows.into_iter().fold(menu, |menu, row| match row {
+                            MenuRow::Item(label, act) => menu.item(item(label, act)),
+                            MenuRow::Separator => menu.item(PopupMenuItem::separator()),
+                        })
+                    };
                     if is_dir {
-                        let menu = match (in_cards, is_lore_dir, in_keywords) {
-                            (true, _, _) => menu.item(item("New Card", Workspace::new_card_in)),
-                            (_, true, _) => menu
-                                .item(item("New Lore Page…", |this, _, window, cx| this.new_lore_page(window, cx)))
-                                .item(item("New Creature Type…", |this, _, window, cx| {
-                                    this.new_creature_type(window, cx)
-                                })),
-                            (_, _, true) => menu.item(item("New Keyword…", Workspace::new_keyword_in)),
-                            _ => menu,
+                        let kind = match (in_cards, in_keywords) {
+                            (true, _) => Some(Plus::Card),
+                            (_, true) => Some(Plus::Keyword),
+                            _ => plus.filter(|kind| *kind != Plus::ArtStyle),
                         };
-                        let menu = menu.item(item("New Folder…", Workspace::new_folder));
-                        if top_folder {
-                            return copies(menu);
-                        }
-                        return copies(
-                            menu.item(PopupMenuItem::separator())
-                                .item(item("Rename…", Workspace::start_rename))
-                                .item(item("Move to Archive", Workspace::archive_folder)),
-                        );
+                        return copies(rows(menu, folder_menu(kind, top_folder)));
+                    }
+                    if is_lore_page {
+                        return copies(rows(menu, lore_page_menu()));
                     }
                     if deletable {
                         let menu =
@@ -798,7 +838,16 @@ impl Workspace {
 
 #[cfg(test)]
 mod tests {
-    use super::Plus;
+    use super::{MenuRow, Plus, folder_menu, lore_page_menu};
+
+    fn labels(rows: Vec<MenuRow>) -> Vec<&'static str> {
+        rows.into_iter()
+            .map(|row| match row {
+                MenuRow::Item(label, _) => label,
+                MenuRow::Separator => "-",
+            })
+            .collect()
+    }
 
     #[test]
     fn the_card_lore_keyword_and_art_style_folders_have_a_plus() {
@@ -810,6 +859,34 @@ mod tests {
         assert_eq!(Plus::of(root, &root.join("lore/creature types")), Some(Plus::CreatureType));
         assert_eq!(Plus::ArtStyle.items()[0].0, "New Art Style…");
         assert_eq!(Plus::of(root, &root.join("card art")), None);
-        assert_eq!(Plus::of(root, &root.join("lore/places")), None);
+    }
+
+    #[test]
+    fn every_folder_under_lore_has_a_plus_making_a_page_there() {
+        let root = std::path::Path::new("/set");
+        for folder in ["lore/places", "lore/characters", "lore/gods/old ones", "lore/creature types/giants"] {
+            assert_eq!(Plus::of(root, &root.join(folder)), Some(Plus::LoreFolder), "{folder}");
+        }
+        let items = |kind: Plus| kind.items().into_iter().map(|(label, _)| label).collect::<Vec<_>>();
+        assert_eq!(items(Plus::LoreFolder), ["New Lore Page…"]);
+        assert_eq!(items(Plus::CreatureType), ["New Creature Type…", "New Lore Page…"]);
+        assert_eq!(items(Plus::Lore), ["New Lore Page…", "New Creature Type…"]);
+    }
+
+    #[test]
+    fn lore_pages_and_folders_have_right_click_menus_as_cards() {
+        assert_eq!(labels(lore_page_menu()), ["New Lore Page…", "Duplicate", "Rename…", "-", "Move to Archive"]);
+        assert_eq!(
+            labels(folder_menu(Some(Plus::LoreFolder), false)),
+            ["New Lore Page…", "New Folder…", "-", "Rename…", "Move to Archive"]
+        );
+        assert_eq!(
+            labels(folder_menu(Some(Plus::CreatureType), false)),
+            ["New Creature Type…", "New Lore Page…", "New Folder…", "-", "Rename…", "Move to Archive"]
+        );
+        assert_eq!(
+            labels(folder_menu(Some(Plus::Lore), true)),
+            ["New Lore Page…", "New Creature Type…", "New Folder…"]
+        );
     }
 }

@@ -44,7 +44,103 @@ impl Workspace {
             .collect();
         let view =
             cx.new(|cx| Palette::new("New lore page from a template…", "No template matches", items, window, cx));
-        self.show_palette(view, PaletteKind::NewLore(Template::ALL.to_vec()), window, cx);
+        self.show_palette(view, PaletteKind::NewLore(Template::ALL.to_vec(), None), window, cx);
+    }
+
+    /// New Lore Page… in `folder` (a lore folder's "+" or right-click
+    /// menu): the same template picker, the folder's own template first
+    /// ([`Template::for_folder`]), then the page's name.
+    pub(super) fn new_lore_page_in(&mut self, folder: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        let root = self.root(cx);
+        let first = Template::for_folder(&root, &folder);
+        let templates: Vec<Template> =
+            std::iter::once(first).chain(Template::ALL.into_iter().filter(|t| *t != first)).collect();
+        let detail = format!("{}/", card::paths::rel(&root, &folder));
+        let items = templates
+            .iter()
+            .map(|template| PaletteItem {
+                label: template.label().to_string(),
+                detail: detail.clone(),
+                ..Default::default()
+            })
+            .collect();
+        let view =
+            cx.new(|cx| Palette::new("New lore page from a template…", "No template matches", items, window, cx));
+        self.show_palette(view, PaletteKind::NewLore(templates, Some(folder)), window, cx);
+    }
+
+    /// New Lore Page… in a folder, the template picked: asks for the
+    /// page's name.
+    pub(super) fn name_lore_page(
+        &mut self,
+        template: Template,
+        folder: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let view = cx.new(|cx| {
+            Palette::prompt(
+                format!("New {} page: its name?", template.label().to_lowercase()),
+                "",
+                "Its title: the page is <folder>/<name>.md, headed # <Name>",
+                window,
+                cx,
+            )
+        });
+        self.show_palette(view, PaletteKind::NewLoreName(template, folder), window, cx);
+    }
+
+    /// Writes a page from `template` named `name` in `folder`
+    /// ([`Template::page_in`]) and opens it to edit, the tree on it.
+    pub(super) fn create_lore_page_in(
+        &mut self,
+        template: Template,
+        folder: PathBuf,
+        name: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (path, text) = template.page_in(&folder, name);
+        match files::atomic_write(&path, &text) {
+            Ok(()) => self.open_new_lore_page(path, window, cx),
+            Err(err) => self.notice = Some(format!("Couldn't make a lore page: {err}").into()),
+        }
+        cx.notify();
+    }
+
+    /// Duplicate on a lore page: a copy beside it titled "<Title> Copy"
+    /// ([`card::lore::duplicate_page`]), opened.
+    pub(super) fn duplicate_lore_page(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        self.write_all(cx);
+        let result = std::fs::read_to_string(&path).and_then(|text| {
+            let (copy, text) = card::lore::duplicate_page(&path, &text);
+            files::atomic_write(&copy, &text)?;
+            Ok(copy)
+        });
+        match result {
+            Ok(copy) => {
+                self.refresh_entries_from(cx);
+                self.open_path(copy, window, cx);
+            }
+            Err(err) => self.notice = Some(format!("Couldn't duplicate: {err}").into()),
+        }
+        cx.notify();
+    }
+
+    /// Shows a page just written: its folders open, the tab on its text.
+    fn open_new_lore_page(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        let root = self.root(cx);
+        let mut folder = path.parent();
+        while let Some(dir) = folder.filter(|dir| dir.starts_with(&root) && *dir != root) {
+            self.expanded.insert(dir.to_path_buf());
+            folder = dir.parent();
+        }
+        self.left_open = true;
+        self.refresh_entries_from(cx);
+        self.open_path(path, window, cx);
+        if let Some(tab) = self.active_card_tab().cloned() {
+            tab.update(cx, |tab, cx| tab.set_view(crate::card_tab::CardView::Toml, window, cx));
+        }
     }
 
     /// Writes a page from `template` and opens it to edit, the tree on it.

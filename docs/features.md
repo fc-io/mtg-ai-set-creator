@@ -69,7 +69,9 @@ every subcommand in [cli.md](cli.md).
   (below). The tree has new, duplicate,
   rename and delete for cards; delete (to the archive) for every other file
   but `set.toml`, rename for art, part and art style files (a style's
-  cards follow its new id), and duplicate for art style files; every real file and folder's right-click
+  cards follow its new id), and duplicate for art style files and lore
+  pages (a lore page's right-click menu matches a card's:
+  [lore.md](lore.md#new-lore-page)); every real file and folder's right-click
   menu ends with Copy Path and Copy Relative Path (`card/serra_angel.toml`)
   ([development.md](development.md#the-file-tree)). `set.toml`'s row
   opens the file, on its Preview ([below](#settoml)). Under it are rows
@@ -81,7 +83,7 @@ every subcommand in [cli.md](cli.md).
   or archived ([development.md](development.md#the-set-page-cards-and-issues)). Every folder can have
   subfolders (`card/red/`, `card art/red/`, `print runs/events/`), read as
   if their files were in the folder; New Folder… (right-click a folder,
-  or the "+" menu on `card/`, `lore/`, `lore/creature types/`, `keywords/` and `art styles/`,
+  or the "+" menu on `card/`, `lore/` and every folder in it, `keywords/` and `art styles/`,
   whose New Art Style… opens Create New Art Style as the Set menu does), Rename… and Move to Archive on
   folders, and drag and drop of files and folders between the folders of
   the same content folder (the target highlights, a closed folder opens
@@ -830,7 +832,11 @@ adds 10 more, and it follows every new commit
   a README in new sets. Pages open in a tab with **Edit**, **Preview**
   (rendered Markdown, links, the set's images) and **History**, and save
   themselves. **Set ▸ New Lore Page…** (or **+** on `lore/` in the tree)
-  starts a page from a Character, Faction, Place, Event or Blank template.
+  starts a page from a Character, Faction, Place, Event or Blank template;
+  the **+** on any folder in `lore/` (or its right-click menu) makes a
+  page there, named as you type, and a page's right-click menu has New
+  Lore Page…, Duplicate, Rename… and Move to Archive
+  ([lore.md](lore.md#new-lore-page)).
 - Cards link pages with `lore = ["characters/keiga"]`; a page's sidebar
   lists the cards that link it or name it, a card's sidebar its linked
   pages, and a lint notes flavor text quoting someone without a page.

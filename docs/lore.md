@@ -142,6 +142,32 @@ Edit, and the tree shows it; rename it with the tree's ✎. Lore pages can
 be renamed and moved to the archive from the tree like other files; a
 rename doesn't change the cards that link the old id.
 
+Every folder under `lore/`, at any depth (`characters/`, `places/`, a
+folder of your own), has a **+** in the tree with **New Lore Page…** and
+**New Folder…**; on `lore/creature types/` it has New Creature Type…
+first, then New Lore Page…. New Lore Page… in a folder (from its **+** or
+its right-click menu) asks for a template, the folder's own first
+(Character in `characters/`, else Blank), then the page's name, and writes
+`<folder>/<name>.md` (`Sun King` → `sun-king.md`, numbered past a page
+there) headed `# Sun King`, and opens it in Edit.
+
+Right-click menus, as cards':
+
+- a lore page: **New Lore Page…** (in its folder), **Duplicate**,
+  **Rename…** (in place, as `F2`), **Move to Archive**, Copy Path and Copy
+  Relative Path. Duplicate (also the ⧉ on hover) writes
+  `<name>-copy.md` beside it (numbered past one there) with the title
+  `# <Title> Copy` and every other line kept, `Creature type:` and
+  `Agent: always` too, so a copied creature-type page describes the same
+  type until you change its line; the copy opens.
+- a folder under `lore/`: what its **+** has, **New Folder…**,
+  **Rename…** and **Move to Archive** (its pages as one archive entry);
+  `lore/` itself has no Rename or Move to Archive.
+
+Like a new card or a duplicated card, a new or duplicated page goes into
+the set's history with the next burst of changes, and can be moved to the
+archive and restored from there.
+
 ## Cards and lore
 
 A card links pages with an optional `lore` field

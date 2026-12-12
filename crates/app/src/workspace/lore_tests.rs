@@ -1,4 +1,5 @@
-//! Lore: Always Read by the Agent on an open lore page, and creature-type
+//! Lore: Always Read by the Agent on an open lore page, New Lore Page… in
+//! a folder and Duplicate on a page, and creature-type
 //! pages with their cards.
 
 use gpui_kit::{Entity, VisualTestContext};
@@ -99,4 +100,38 @@ fn an_old_creature_types_folder_moves_with_one_history_commit(cx: &mut gpui_kit:
         assert!(last[0].files.iter().any(|(_, path)| path == "card/alpha.toml"), "{:?}", last[0].files);
         assert!(history.changed_files().unwrap().is_empty());
     });
+}
+
+#[gpui_kit::test]
+fn new_lore_page_in_a_folder_and_duplicate_write_and_open_pages(cx: &mut gpui_kit::TestAppContext) {
+    let (workspace, cx, _dir) = workspace(&["alpha"], cx);
+    let root = workspace.read_with(cx, |this, cx| this.root(cx));
+    let gods = root.join("lore/gods");
+    std::fs::create_dir_all(&gods).unwrap();
+    let open = |workspace: &Entity<Workspace>, cx: &mut VisualTestContext| {
+        workspace.read_with(cx, |this, cx| this.active_card_tab().map(|tab| tab.read(cx).path().to_path_buf()))
+    };
+
+    // The folder's "+": the template picker for that folder, then the name.
+    workspace.update_in(cx, |this, window, cx| this.new_lore_page_in(gods.clone(), window, cx));
+    let picking = workspace.read_with(cx, |this, _| match &this.palette.as_ref().map(|open| &open.kind) {
+        Some(super::palette::PaletteKind::NewLore(templates, Some(folder))) => (templates[0], folder.clone()),
+        _ => panic!("the template picker"),
+    });
+    assert_eq!(picking, (card::lore::Template::Blank, gods.clone()));
+    workspace.update_in(cx, |this, window, cx| {
+        this.close_palette(window, cx);
+        this.create_lore_page_in(card::lore::Template::Blank, gods.clone(), "Sun King", window, cx)
+    });
+    cx.run_until_parked();
+    let page = gods.join("sun-king.md");
+    assert!(std::fs::read_to_string(&page).unwrap().starts_with("# Sun King\n"));
+    assert_eq!(open(&workspace, cx), Some(page.clone()));
+
+    std::fs::write(&page, "# Sun King\nAgent: always\n\nBright.\n").unwrap();
+    workspace.update_in(cx, |this, window, cx| this.duplicate_lore_page(page.clone(), window, cx));
+    cx.run_until_parked();
+    let copy = gods.join("sun-king-copy.md");
+    assert_eq!(std::fs::read_to_string(&copy).unwrap(), "# Sun King Copy\nAgent: always\n\nBright.\n");
+    assert_eq!(open(&workspace, cx), Some(copy));
 }
