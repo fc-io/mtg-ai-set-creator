@@ -251,3 +251,29 @@ fn face_edits_touch_only_the_face_table() {
     );
     assert!(toggle_printed_text(root, text, 3, 1).is_err());
 }
+
+#[test]
+fn another_cards_art_is_copied_to_the_cards_own() {
+    let dir = project(&["card art/giant_of_uvberget.png", "card art/giant_of_uvberget-2.png"]);
+    let root = dir.path();
+    let mut tower = Card::named("The Leaning Tower of Norrbärke");
+    tower.art = Some("card art/giant_of_uvberget-2.png".into());
+    // Named as the app names a card's new versions, so it matches the card's
+    // name (`card::art_match` keeps only ASCII letters: "Norrbrke").
+    let copy =
+        ("card art/giant_of_uvberget-2.png".to_string(), "card art/The Leaning Tower of Norrbrke.png".to_string());
+    assert_eq!(own_copy(root, &tower, None), Some(copy));
+    // A version of its own already there: the copy is its next version.
+    std::fs::write(root.join("card art/The Leaning Tower of Norrbrke.png"), b"").unwrap();
+    let (_, to) = own_copy(root, &tower, None).unwrap();
+    assert_eq!(to, "card art/The Leaning Tower of Norrbrke-2.png");
+    // Its own version, no image, or an image outside the art folder: nothing to copy.
+    tower.art = Some("card art/The Leaning Tower of Norrbrke.png".into());
+    assert_eq!(own_copy(root, &tower, None), None);
+    tower.art = Some("card art/gone.png".into());
+    assert_eq!(own_copy(root, &tower, None), None);
+    tower.art = Some("../card art/giant_of_uvberget.png".into());
+    assert_eq!(own_copy(root, &tower, None), None);
+    let giant = Card { art: Some("card art/giant_of_uvberget-2.png".into()), ..Card::named("Giant of Uvberget") };
+    assert_eq!(own_copy(root, &giant, None), None);
+}

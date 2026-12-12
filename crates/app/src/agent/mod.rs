@@ -24,6 +24,7 @@ pub mod lint_texts;
 pub mod lore;
 pub mod mana_text;
 pub mod models;
+pub mod new_cards;
 pub mod numbers;
 pub mod panel;
 pub mod placement;
@@ -50,6 +51,7 @@ use futures::future::BoxFuture;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Applied {
     /// "Created", "Updated", "Renamed", "Archived", "Restored",
+    /// "Copied" (another card's image copied to a card's own art),
     /// "Opened" or "Generating art for".
     pub verb: &'static str,
     /// The file (for a rename, its new path).

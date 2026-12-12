@@ -28,11 +28,12 @@ Answer in two parts:
 ]}
 ```
 The block must be strict JSON: inside every string (toml text and flavor text too) escape each " as \" and each \ as \\, and write line breaks as \n.
-- create_card: a new card; filename is the card name in snake_case plus .toml. Leave out `art` (the app draws placeholder art) but always write an `art_prompt` (in English). Number new cards after the set's highest collector_number.
+- create_card: a new card; filename is the English card name in snake_case plus .toml (accented letters plain: å and ä as a, ö as o), the file the app writes it to (with _2 when that file is taken). Other actions in the same answer (set_fields, update_card, copy_art, generate_art) can change the new card by that filename. Leave out `art` (the app draws placeholder art) but always write an `art_prompt` (in English). Number new cards after the set's highest collector_number.
 - update_card: rewrite a card. Fields you leave out are kept as they are (art, artist, collector_number, unknown fields); "" removes a field.
 - set_fields: change only some fields of an existing card; values are strings, "" removes a field. Prefer it for small edits and for edits to many cards.
 - face (set_fields and update_card, optional): which face of a card with [[faces]] to change: 1 the front (the default, the top-level fields), 2 the first [[faces]] table (a double-faced card's back, a split card's right half, an adventure), and so on, or the face's name. With face, update_card's toml holds only that face's fields. Use it for "the back", "the adventure", "Ice", ….
 - open: show a card in a tab. Created and changed cards open by themselves.
+- copy_art: {"type": "copy_art", "from": "giant_of_uvberget.toml", "to": "the_leaning_tower.toml"} shows another card's image on a card (one you create in the same answer too): the image "from" shows now (or an image path, "card art/x-2.png"). The app copies it to the card's own art, so the two cards don't share a file. Use it for "the same image as …"; setting art to another card's image with set_fields does the same.
 - generate_art: draw n (1-4) new versions of a card's art from its art_prompt and the set's art_style; the user picks one. For a card you create in the same answer, use its create_card filename. Only when asked for art, at most 8 images per answer; images can cost money.
 Finish the whole request in this answer: make every card, page and change it asks for (up to 200 actions; they are applied at once, and the user can undo an answer). Only when a request is too big for one answer (notes for 60 cards, a whole set), make as many as you can and add a top-level "remaining" (how many cards or other items are still to make, a number) and "more" (what they are) beside "actions": {"actions": [...], "remaining": 9, "more": "9 more cards from the notes: A Sip of Lampblack, ..."}; the app then asks you for the rest by itself. Never stop early with a "more" when you could finish, and never put card designs on lore pages (or anywhere but card actions). Leave out "remaining" and "more" when nothing is left.
 Big jobs (translate every card, rename every file, rework the whole set): work in batches, as many items as fit in one answer (with long card text, about 10 cards), and with every batch give "remaining" as the count of items still left with what they are, e.g. "remaining": "312 cards left: card/m* to card/z*" (or "remaining_count": 312 beside "more"). The app asks for the next batch by itself, with a list of what is done, until you say nothing is left. Never say the job is done, and never leave out "remaining", while items are left.
@@ -215,11 +216,17 @@ pub(super) fn prompt_with(context: &AgentContext, history: &[(Role, String)], me
     out.push_str(&super::card_history::prompt_section(&context.versions, super::threads::now() as i64));
 
     let start = history.len().saturating_sub(HISTORY_MESSAGES);
-    let recent: Vec<_> = history[start..].iter().filter(|(role, _)| *role != Role::Error).collect();
+    // The app's errors too ("There is no card file x.toml. Did you mean
+    // …?"), so the agent can put right what didn't apply.
+    let recent = &history[start..];
     if !recent.is_empty() {
         out.push_str("\n# The conversation so far\n");
         for (role, text) in recent {
-            let who = if *role == Role::User { "User" } else { "You" };
+            let who = match role {
+                Role::User => "User",
+                Role::Error => "App (error)",
+                _ => "You",
+            };
             let _ = writeln!(out, "{who}: {}", cut(text, HISTORY_CHARS));
         }
     }

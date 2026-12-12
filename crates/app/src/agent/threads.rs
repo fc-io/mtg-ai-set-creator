@@ -207,6 +207,7 @@ pub fn role_from(name: &str) -> Role {
 pub fn verb_from(name: &str) -> &'static str {
     match name {
         "Created" => "Created",
+        "Copied" => "Copied",
         "Updated" => "Updated",
         "Generating art for" => "Generating art for",
         "Renamed" => "Renamed",

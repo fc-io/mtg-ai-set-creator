@@ -400,6 +400,7 @@ impl AgentPanel {
             .hover(|el| el.bg(colors.ghost_element_hover).text_color(colors.text))
             .child(div().text_color(colors.border_focused).child(match applied.verb {
                 "Created" => "+",
+                "Copied" => "⧉",
                 "Updated" => "✎",
                 "Generating art for" => "✦",
                 "Renamed" => "⇄",
@@ -435,10 +436,9 @@ impl AgentPanel {
         if self.applying_label(ix).is_some() {
             return None;
         }
-        let undoable = message
-            .applied
-            .iter()
-            .any(|applied| applied.verb == "Created" || applied.before.is_some() || !applied.moved.is_empty());
+        let undoable = message.applied.iter().any(|applied| {
+            matches!(applied.verb, "Created" | "Copied") || applied.before.is_some() || !applied.moved.is_empty()
+        });
         if !undoable {
             return None;
         }

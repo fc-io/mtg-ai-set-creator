@@ -651,6 +651,7 @@ Every LLM backend shares two modules, so they behave the same:
     {"type": "set_fields",  "filename": "delver_of_secrets.toml", "face": 2, "fields": {"flavor_text": "…"}},
     {"type": "open",        "filename": "serra_angel.toml"},
     {"type": "generate_art", "filename": "serra_angel.toml", "n": 1},
+    {"type": "copy_art",    "from": "giant_of_uvberget.toml", "to": "the_leaning_tower_of_norrbarke.toml"},
     {"type": "create_lore", "path": "characters/keiga.md", "markdown": "# Keiga…"},
     {"type": "update_lore", "path": "world.md", "markdown": "<the whole page>"},
     {"type": "rename_card", "filename": "singe.toml", "to": "sveda.toml"},
@@ -676,10 +677,18 @@ Every LLM backend shares two modules, so they behave the same:
 
   `parse_reply` turns the block into `AgentAction`s, and checks each one
   first: file names must be plain names of existing files in `card/` (an
-  answer can't write anywhere else; `generate_art` may also name a card
-  the answer creates), and every card's TOML must parse with
+  answer can't write anywhere else), or of a card the same answer
+  creates ([Cards an answer creates](#cards-an-answer-creates)), and every card's TOML must parse with
   the `card` crate. An action that fails is reported in the chat as an error
-  and nothing is written for it; the others still apply. An action `type`
+  and nothing is written for it; the others still apply. A file that isn't
+  there is first looked for with accents folded and by card name, English
+  or translated (`uvbergsjätten.toml` finds `giant_of_uvberget.toml`, when
+  only one card has the name); else the error names the closest card files,
+  the set's and the answer's new ones ("There is no card file
+  the_leaning_tower_of_norrbake.toml. Did you mean
+  the_leaning_tower_of_norrbarke.toml?", `agent/new_cards.rs`). The
+  request's conversation includes the app's errors ("App (error): …"), so
+  the next message can put them right. An action `type`
   the app doesn't have is named ("The agent asked for an action the app
   doesn't have: create_spoiler"). The JSON parser decides where the
   block's JSON ends, so a ```` ``` ```` inside a string (a code block in a
@@ -778,13 +787,47 @@ name and reminder; one without a name there gets a warning line in its
 review item ("⚠ No Swedish name: the Swedish cards won't get reminder
 text"), with nothing translated for it.
 
+### Cards an answer creates
+
+A `create_card` isn't written until the answer is, so the answer's other
+actions on the new card (`set_fields`, `update_card`, `copy_art`,
+`generate_art`, `open`) can't find its file on disk: they find it among
+the answer's creates (`agent/new_cards.rs`), before or after it in the
+answer, by the create's `filename` or the card's names (the English
+name, the file the app names it, `<slug>.toml`, or a translated name),
+with or without `.toml`, accents folded: `det_lutande_tornet_i_norrbärke`
+finds the card `name = "The Leaning Tower of Norrbärke"` with `[lang.sv]
+name = "Det lutande tornet i Norrbärke"`. The create's own `filename`
+always means the new card; a name alone means it only when no card on
+disk has that file. Such an action is read just after its create and
+changes the `AgentAction::CreateCard` itself, so the card is written
+once, as the answer left it, and its row in the list shows it whole.
+`open` on it does nothing (a new card opens by itself). The system prompt
+tells the agent how the app names the file (the snake_case of the
+English name, `_2` when taken), and the "Created" row shows the file it
+got.
+
+`copy_art` (`{"from": <card file or image path>, "to": <card file>}`)
+shows another card's image on a card: the image `from` shows now (its
+`art`, else its lowest version by name) or an art-folder image path.
+`set_fields` with `art` set to another card's image does the same. The
+card doesn't share the file: when the change is written
+(`workspace/agent_apply.rs`), an `art` that names an image that isn't one
+of the card's own versions is copied to the card's next version, named
+after the card as new versions are (`card::art_versions::own_copy`;
+`card art/The Leaning Tower of Norrbrke.png`, since art matches names by
+their ASCII letters, [art.md](art.md)), and `art` points at the copy. So
+each card owns its art: new versions go beside its own, and the art
+picker doesn't list the other card's. The copy has a "Copied" chip, and
+Undo archives it with the card. Sharing one file between two cards (`art`
+naming the other's image) would make that image's versions the new
+card's too; the `art-key-shared` lint is about names, not files, and
+doesn't fire either way.
+
 `generate_art` asks the art backend for 1 to 4 new versions of a card's
 art (at most 8 images per reply, `MAX_ART_IMAGES`, counting art for new
-cards; more aren't made); see `docs/art.md`. It may name a card a
-`create_card` of the same answer makes, before or after it: by the
-create's `filename`, or the file the app names the card after
-(`<slug of its name>.toml`); an existing file of that name wins. That
-art goes with the new card (`AgentAction::CreateCard`'s `art`, on the card's row of the answer's
+cards; more aren't made); see `docs/art.md`. Art for a card the answer
+creates ([above](#cards-an-answer-creates)) goes with the new card (`AgentAction::CreateCard`'s `art`, on the card's row of the answer's
 changes) and starts once the card is written, on
 the file it got. A card and its art always come in the same batch, and
 one new card gets at most 8 images. Art for a file that neither exists nor is created is an error

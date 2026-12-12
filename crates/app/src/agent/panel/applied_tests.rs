@@ -222,3 +222,33 @@ fn update_dictionary_writes_its_keys_reloads_the_locale_and_undo_restores_the_fi
     cx.run_until_parked();
     assert_eq!(read(&path), before, "Undo restores the file");
 }
+
+#[gpui_kit::test]
+fn a_new_card_showing_another_cards_art_gets_its_own_copy_and_undo_archives_both(cx: &mut TestAppContext) {
+    let replies = Arc::new(Replies::default());
+    let (_workspace, agent, cx, dir) = crate::workspace::tests::workspace_and_agent(&["Bolt"], replies.clone(), cx);
+    let root = dir.path();
+    let art_dir = card::folders::art_dir_name(root).to_string();
+    let image = root.join(&art_dir).join("Bolt-2.png");
+    card::art::write_placeholder(&image, "bolt", card::Frame::Red).unwrap();
+    // As parse_reply makes it from create_card and a set_fields or copy_art.
+    let mut tower = card::Card::named("The Leaning Tower of Norrbärke");
+    tower.art = Some(format!("{art_dir}/Bolt-2.png"));
+    let action = AgentAction::CreateCard { card: tower, art: vec![], folder: String::new() };
+    replies.0.lock().unwrap().push_back(reply("Made it.", vec![action]));
+
+    let ix = ask(&agent, "Copy Bolt's image to a new enchantment", cx);
+    let path = root.join("card/the_leaning_tower_of_norrbarke.toml");
+    let copy = root.join(&art_dir).join("The Leaning Tower of Norrbrke.png");
+    assert_eq!(std::fs::read(&copy).unwrap(), std::fs::read(&image).unwrap(), "the image, copied");
+    assert!(read(&path).contains(&format!("art = \"{art_dir}/The Leaning Tower of Norrbrke.png\"")), "{}", read(&path));
+    agent.read_with(cx, |panel, _| {
+        let chips: Vec<_> = panel.chat.messages[ix].applied.iter().map(|chip| (chip.verb, chip.path.clone())).collect();
+        assert_eq!(chips, [("Created", path.clone()), ("Copied", copy.clone())]);
+    });
+
+    agent.update_in(cx, |panel, window, cx| panel.undo(ix, window, cx));
+    cx.run_until_parked();
+    assert!(!path.exists() && !copy.exists(), "Undo archives the card and its copy");
+    assert!(image.exists(), "Bolt keeps its art");
+}

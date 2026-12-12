@@ -43,7 +43,9 @@ pub(super) fn commit(history: &SharedHistory, message: Option<&str>) -> anyhow::
 pub fn describe_reply(applied: &[Applied], root: &Path) -> Option<String> {
     let parts: Vec<String> = applied
         .iter()
-        .filter(|applied| matches!(applied.verb, "Created" | "Updated" | "Archived" | "Renamed" | "Restored"))
+        .filter(|applied| {
+            matches!(applied.verb, "Created" | "Copied" | "Updated" | "Archived" | "Renamed" | "Restored")
+        })
         .map(|applied| {
             // With `/` on every OS, as the history names files.
             let rel = |path: &Path| card::paths::rel(root, path);
@@ -284,7 +286,7 @@ impl Workspace {
                     self.write_text(&change.path, before, window, cx);
                     undone += 1;
                 }
-                ("Created", _) => {
+                ("Created" | "Copied", _) => {
                     let name = self
                         .current_text(&change.path, cx)
                         .filter(|_| !card::print_run::is_print_file(&change.path))

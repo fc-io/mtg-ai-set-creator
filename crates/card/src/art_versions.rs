@@ -315,6 +315,24 @@ pub fn copy_version_path_at(
     }
 }
 
+/// When the card's `art` names an image in the art folder that isn't one
+/// of its own versions (another card's art, which matches that card's
+/// name), where the card's own copy of it goes: its next version
+/// ([`copy_version_path_at`], in the image's format), so each card owns
+/// its art and new versions go beside its own. `(the image, the copy)`.
+pub fn own_copy(root: &Path, card: &Card, file: Option<&Path>) -> Option<(String, String)> {
+    let art = explicit_art(card)?;
+    if strip_art_dir(art).is_none() || art.split('/').any(|part| part == "..") || !root.join(art).is_file() {
+        return None;
+    }
+    if art_matches_name(card, &matched_versions(&ArtIndex::cached(root), card)) {
+        return None;
+    }
+    let own = Card { art: None, ..card.clone() };
+    let number = next_card_version_at(root, &own, file);
+    Some((art.to_string(), copy_version_path_at(root, &own, number, Some(&root.join(art)), file)))
+}
+
 /// Face `face` (0 the front) of the card file `text`, as a card of its own.
 fn face_of(text: &str, face: usize) -> anyhow::Result<Card> {
     Card::from_toml(text)?.face(face).ok_or_else(|| anyhow::anyhow!("the card has no face {}", face + 1))

@@ -2,9 +2,10 @@
 //! updates, lore, print files and renames, starting its art, and its
 //! history commit (`docs/agent.md`, "Applied changes").
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use card::project as files;
+use anyhow::Context as _;
+use card::{Card, art_versions, project as files};
 use gpui_kit::*;
 
 use super::{Workspace, history};
@@ -54,7 +55,9 @@ impl Workspace {
             };
             crate::agent::rename::repath(&mut action, &|path| unmade.get(path).cloned());
             match action {
-                AgentAction::CreateCard { card, art, folder } => {
+                AgentAction::CreateCard { mut card, art, folder } => {
+                    // Another card's art it shows becomes its own copy.
+                    let copied = own_art(&root, &mut card, None)?;
                     let path = files::create_card_in(&root, &folder, &card)?;
                     self.agent_flag_note_on_disk(&root, &path, cx);
                     placeholders.push(card);
@@ -64,6 +67,7 @@ impl Workspace {
                         self.open_path(path.clone(), window, cx);
                     }
                     applied.push(Applied::new("Created", path.clone()));
+                    applied.extend(copied.map(|copy| Applied::new("Copied", copy)));
                     // Its art, on the file it was written to.
                     for n in art {
                         applied.push(self.generate_agent_art(&path, n, false, window, cx)?);
@@ -77,6 +81,7 @@ impl Workspace {
                     };
                     // Worked out before a rename moved its art: keeps it.
                     let text = self.agent_flag_note(&root, &path, card::rename::keep_art(&root, &old, &text), cx);
+                    let (text, copied) = own_art_text(&root, &path, &old, text)?;
                     match open {
                         Some(tab) => tab.update(cx, |tab, cx| tab.set_text(&text, window, cx)),
                         None => files::atomic_write(&path, &text)?,
@@ -88,6 +93,7 @@ impl Workspace {
                     chip.changes = crate::agent::actions::field_changes(&old, &text);
                     chip.before = Some(old);
                     applied.push(chip);
+                    applied.extend(copied.map(|copy| Applied::new("Copied", copy)));
                 }
                 AgentAction::WriteLore { path, text } => {
                     // The first page written opens; the rest are chips.
@@ -151,5 +157,38 @@ impl Workspace {
         let mut chip = Applied::new("Generating art for", path.to_path_buf());
         chip.changes = vec![format!("{n} image{} with {}", if n == 1 { "" } else { "s" }, self.art_backend.name())];
         Ok(chip)
+    }
+}
+
+/// Copies the image the new card's `art` names to the card's own art, when
+/// it is another card's ([`art_versions::own_copy`]: the agent reusing a
+/// card's image), and points `art` at the copy: the copy's path. So each
+/// card owns its art: its versions go beside its own, and Undo archives
+/// the copy (its "Copied" chip).
+fn own_art(root: &Path, card: &mut Card, file: Option<&Path>) -> anyhow::Result<Option<PathBuf>> {
+    let Some((from, to)) = art_versions::own_copy(root, card, file) else {
+        return Ok(None);
+    };
+    let target = root.join(&to);
+    if let Some(dir) = target.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    std::fs::copy(root.join(&from), &target).with_context(|| format!("couldn't copy {from} to {to}"))?;
+    card.art = Some(to);
+    Ok(Some(target))
+}
+
+/// [`own_art`] for an update to the card file at `path` from `old` to
+/// `text`, when it changes the card's `art`: the text pointing at the copy.
+fn own_art_text(root: &Path, path: &Path, old: &str, text: String) -> anyhow::Result<(String, Option<PathBuf>)> {
+    let Ok(mut card) = Card::from_toml(&text) else {
+        return Ok((text, None));
+    };
+    if Card::from_toml(old).is_ok_and(|old| old.art == card.art) {
+        return Ok((text, None));
+    }
+    match own_art(root, &mut card, Some(path))? {
+        Some(copy) => Ok((files::set_string_field(&text, "art", card.art.as_deref().unwrap_or_default()), Some(copy))),
+        None => Ok((text, None)),
     }
 }

@@ -12,7 +12,9 @@
 //! reply in a few at a time ([`batch`]). What the answer says is left (its
 //! `"remaining"` and `"more"`) the panel asks for in another round. Art
 //! asked for a card the reply creates goes with that card's
-//! [`AgentAction::CreateCard`] ([`new_card_art`]), in the same batch.
+//! [`AgentAction::CreateCard`], in the same batch, and set_fields,
+//! update_card and copy_art on it change the card before it is written
+//! ([`super::new_cards`]).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -22,6 +24,7 @@ use card::{Card, art, folders, project};
 use serde_json::Value;
 
 use super::answer_json::{Block, FENCE, block};
+use super::new_cards::{self, NewCards};
 use super::{AgentAction, AgentContext, AgentReply};
 
 /// The most card, lore page and print changes one reply may make, all
@@ -102,17 +105,19 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
     let mut notes: Vec<String> = Vec::new();
     // Renames first: the other actions may name a card by either name.
     let (renames, mut renamed) = super::rename::scan(context, &actions);
-    let new_art = new_card_art(context, &renames, &actions);
+    // The actions on cards the answer creates, each read just after its create.
+    let new_cards = NewCards::scan(&actions);
+    let on_new = new_cards.refs(context, &renames, &actions);
     // The reply's CreateCard for each create_card made: index → index.
     let mut made: BTreeMap<usize, usize> = BTreeMap::new();
-    for ix in reading_order(actions.len(), &new_art) {
+    for ix in reading_order(actions.len(), &on_new) {
         let action = &actions[ix];
         let kind = action.get("type").and_then(Value::as_str).unwrap_or_default();
         if let Some(rename) = renamed.remove(&ix) {
             match rename {
                 Ok(Some(rename)) => reply.actions.push(rename),
                 Ok(None) => {}
-                Err(err) => reply.errors.push(format!("{err:#}")),
+                Err(err) => reply.errors.push(new_cards::describe(context, &new_cards, &err)),
             }
             continue;
         }
@@ -131,18 +136,33 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
             }
             continue;
         }
-        if let Some(create) = new_art.get(&ix) {
-            let filename = action.get("filename").and_then(Value::as_str).unwrap_or_default();
+        if let Some(create) = on_new.get(&ix) {
+            let filename = new_cards::target(kind, action);
+            let Some(&at) = made.get(create) else {
+                reply.errors.push(match kind {
+                    "generate_art" => {
+                        format!("generate_art {filename}: its new card wasn't made, so neither is its art")
+                    }
+                    _ => format!("{kind} {filename}: its new card wasn't made, so this change wasn't either"),
+                });
+                continue;
+            };
+            if kind != "generate_art" {
+                // A new card opens when it is written.
+                if kind != "open"
+                    && let Err(err) =
+                        edit_new_card(context, &renames, action, *create, &mut reply.actions[at], &mut reply.errors)
+                {
+                    reply.errors.push(format!("{err:#}"));
+                }
+                continue;
+            }
             let n = match art_count(action, filename) {
                 Ok(n) => n,
                 Err(err) => {
                     reply.errors.push(format!("{err:#}"));
                     continue;
                 }
-            };
-            let Some(&at) = made.get(create) else {
-                reply.errors.push(format!("generate_art {filename}: its new card wasn't made, so neither is its art"));
-                continue;
             };
             // A card and its art come in one batch, so its art must fit in one.
             if let AgentAction::CreateCard { art, .. } = &mut reply.actions[at] {
@@ -155,7 +175,7 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
             }
             continue;
         }
-        match parse_action(context, &edits, &renames, action, &mut reply.errors) {
+        match parse_action(context, &edits, &renames, None, action, &mut reply.errors) {
             Ok(Some(action)) => {
                 // A later action on a file already changed (another face's
                 // set_fields) builds on that change, in the same update.
@@ -187,7 +207,7 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
                 reply.actions.push(action);
             }
             Ok(None) => {}
-            Err(err) => reply.errors.push(format!("{err:#}")),
+            Err(err) => reply.errors.push(new_cards::describe(context, &new_cards, &err)),
         }
     }
     // Each action names its file as the renames leave it.
@@ -376,50 +396,41 @@ pub fn batches(actions: Vec<AgentAction>) -> Vec<Vec<AgentAction>> {
     out
 }
 
-/// Each `generate_art` in `actions` that names no existing card file (nor
-/// a new name `renames` gives one) but a card a `create_card` of them
-/// makes, before or after it (by the create's `filename`, or the file the
-/// app names the card after, `<slug of its name>.toml`), with that
-/// create's index.
-fn new_card_art(context: &AgentContext, renames: &super::rename::Renames, actions: &[Value]) -> BTreeMap<usize, usize> {
-    let field = |action: &Value, key: &str| action.get(key).and_then(Value::as_str).unwrap_or_default().to_string();
-    let creates: Vec<(usize, Vec<String>)> = actions
-        .iter()
-        .enumerate()
-        .filter(|(_, action)| field(action, "type") == "create_card")
-        .map(|(ix, action)| {
-            let mut files: Vec<String> = card_file_name(&field(action, "filename")).into_iter().collect();
-            let name = Card::from_toml(&field(action, "toml")).map(|card| card.name).unwrap_or_default();
-            if !name.trim().is_empty() {
-                files.push(format!("{}.toml", project::slug(&name)));
-            }
-            (ix, files)
-        })
-        .collect();
-    actions
-        .iter()
-        .enumerate()
-        .filter(|(_, action)| field(action, "type") == "generate_art")
-        .filter_map(|(ix, action)| {
-            let filename = field(action, "filename");
-            if renames.card_path(context, &filename).is_ok() {
-                return None;
-            }
-            let file = card_file_name(&filename).ok()?;
-            let (create, _) =
-                creates.iter().find(|(_, files)| files.iter().any(|new| new.eq_ignore_ascii_case(&file)))?;
-            Some((ix, *create))
-        })
-        .collect()
+/// Applies `action` (a set_fields, update_card or copy_art on the card the
+/// answer's create_card `create` makes) to that card, `new` (its
+/// [`AgentAction::CreateCard`]), so it is written as the answer left it.
+fn edit_new_card(
+    context: &AgentContext,
+    renames: &super::rename::Renames,
+    action: &Value,
+    create: usize,
+    new: &mut AgentAction,
+    errors: &mut Vec<String>,
+) -> anyhow::Result<()> {
+    let AgentAction::CreateCard { card, .. } = new else { return Ok(()) };
+    if action.get("type").and_then(Value::as_str) == Some("copy_art") {
+        let from = action.get("from").and_then(Value::as_str).unwrap_or_default();
+        card.art = Some(new_cards::art_source(context, renames, from)?);
+        return Ok(());
+    }
+    // The card as a file of its own, which no file on disk is.
+    let path = folders::cards_dir(&context.root).join(format!(".new-card-{create}.toml"));
+    let edits = Edits::from([(path.clone(), card.to_toml())]);
+    if let Some(AgentAction::UpdateCard { text, .. }) =
+        parse_action(context, &edits, renames, Some(&path), action, errors)?
+    {
+        *card = Card::from_toml(&text)?;
+    }
+    Ok(())
 }
 
-/// The order to read `len` actions in: as given, except that art for a
-/// new card (`new_art`) comes just after its card's create_card.
-fn reading_order(len: usize, new_art: &BTreeMap<usize, usize>) -> Vec<usize> {
+/// The order to read `len` actions in: as given, except that an action on
+/// a new card (`on_new`) comes just after its card's create_card.
+fn reading_order(len: usize, on_new: &BTreeMap<usize, usize>) -> Vec<usize> {
     let mut order = Vec::with_capacity(len);
-    for ix in (0..len).filter(|ix| !new_art.contains_key(ix)) {
+    for ix in (0..len).filter(|ix| !on_new.contains_key(ix)) {
         order.push(ix);
-        order.extend(new_art.iter().filter(|(_, create)| **create == ix).map(|(art, _)| *art));
+        order.extend(on_new.iter().filter(|(_, create)| **create == ix).map(|(art, _)| *art));
     }
     order
 }
@@ -429,19 +440,25 @@ type Edits = std::collections::HashMap<PathBuf, String>;
 
 /// One action, checked; `renames` resolves card names (the old one or the
 /// new one of a card the answer renames) to the files as they are now.
+/// With `new_card`, the action is on a card the answer creates, held in
+/// `edits` at that (unwritten) path.
 /// A field the action can't set while its others can (a translated
 /// art_prompt, [`untranslated`]) goes in `errors`, and the rest applies.
 fn parse_action(
     context: &AgentContext,
     edits: &Edits,
     renames: &super::rename::Renames,
+    new_card: Option<&Path>,
     action: &Value,
     errors: &mut Vec<String>,
 ) -> anyhow::Result<Option<AgentAction>> {
     let kind = action.get("type").and_then(Value::as_str).unwrap_or_default();
     let filename = action.get("filename").and_then(Value::as_str).unwrap_or_default();
     let toml = action.get("toml").and_then(Value::as_str);
-    let card_path = |context: &AgentContext, filename: &str| renames.card_path(context, filename);
+    let card_path = |context: &AgentContext, filename: &str| match new_card {
+        Some(path) => Ok(path.to_path_buf()),
+        None => renames.card_path(context, filename),
+    };
     match kind {
         "create_card" => {
             let toml = toml.ok_or_else(|| anyhow!("create_card without toml"))?;
@@ -594,6 +611,20 @@ fn parse_action(
         "generate_art" => {
             let path = card_path(context, filename)?;
             Ok(Some(AgentAction::GenerateArt { path, n: art_count(action, filename)? }))
+        }
+        // Another card's art (or an image) shown on this card: the app copies
+        // it to the card's own art when it writes the change.
+        "copy_art" => {
+            let to = action.get("to").and_then(Value::as_str).unwrap_or_default();
+            let path = card_path(context, to)?;
+            let from = action.get("from").and_then(Value::as_str).unwrap_or_default();
+            let art = super::new_cards::art_source(context, renames, from)?;
+            let current = current_text(context, edits, &path)?;
+            let face = target_face(action, &current, to)?;
+            let mut doc: toml_edit::DocumentMut =
+                current.parse().with_context(|| format!("{to} doesn't parse now, so its art can't be set"))?;
+            card::face_edit::set_value(card::face_edit::table_mut(&mut doc, face)?, "art", art);
+            Ok(changed(context, edits, path, doc.to_string()))
         }
         "" => bail!("The agent asked for an action without a type"),
         other => bail!("The agent asked for an action the app doesn't have: {other}"),
@@ -764,7 +795,8 @@ pub(super) fn card_file_name(filename: &str) -> anyhow::Result<String> {
 
 /// The existing card file named `filename` in the card folder
 /// ([`card_file_name`]), or, for a plain name, the one card in a subfolder
-/// with that name ([`card::card_ids`]).
+/// with that name ([`card::card_ids`]), else the one card whose file or
+/// card name it is with accents folded ([`new_cards::folded_match`]).
 pub(super) fn card_path(context: &AgentContext, filename: &str) -> anyhow::Result<PathBuf> {
     let file = card_file_name(filename)?;
     let path = folders::cards_dir(&context.root).join(&file);
@@ -777,7 +809,10 @@ pub(super) fn card_path(context: &AgentContext, filename: &str) -> anyhow::Resul
             let paths: Vec<String> = cards.iter().map(|card| format!("{}.toml", card.rel)).collect();
             bail!("{filename} is ambiguous: write {}", paths.join(" or "))
         }
-        card::card_ids::Lookup::Missing => bail!("There is no card file {filename}"),
+        card::card_ids::Lookup::Missing => match new_cards::folded_match(context, filename) {
+            Some(path) => Ok(path),
+            None => Err(new_cards::NoCard(filename.to_string()).into()),
+        },
     }
 }
 
