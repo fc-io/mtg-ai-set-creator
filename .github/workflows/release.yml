@@ -219,6 +219,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           APPLE_SIGNED: ${{ secrets.APPLE_SIGNING_IDENTITY != '' }}
+          # Notarised too only with the notary service's credentials.
+          APPLE_NOTARISED: ${{ secrets.APPLE_API_KEY_P8 != '' || secrets.APPLE_PASSWORD != '' }}
         run: |
           cd artifacts
           # Version-less copies too, so releases/latest/download/<name> (the
@@ -250,8 +252,10 @@ jobs:
           case "$TAG" in *-*) kind=(--prerelease --latest=false) ;; esac
           setup="Windows also has \`MtgAiSetCreator-win-*-Setup.exe\`, an installer (per user, no admin rights; a Start menu entry, uninstall in Settings ▸ Apps), and macOS \`MtgAiSetCreator-osx-*-Setup.pkg\`. The \`.nupkg\` and \`releases.*.json\` files are the apps' update feed."
           linux="Linux (x86_64 and aarch64, glibc 2.35 or newer): the \`.AppImage\` for most (it updates itself), the \`.deb\` for Debian and Ubuntu, the \`.rpm\` for Fedora and openSUSE (both update with the system), or the \`.tar.gz\`; see [docs/install-linux.md](https://github.com/${GH_REPO}/blob/${TAG}/docs/install-linux.md)."
-          if [ "$APPLE_SIGNED" = true ]; then
+          if [ "$APPLE_SIGNED" = true ] && [ "$APPLE_NOTARISED" = true ]; then
             mac="The macOS app is signed and notarised by Apple."
+          elif [ "$APPLE_SIGNED" = true ]; then
+            mac="The macOS app is signed with a Developer ID but not notarised by Apple yet: right-click the app ▸ Open (or System Settings ▸ Privacy & Security ▸ Open Anyway)."
           else
             mac="The macOS app isn't signed yet: right-click the app ▸ Open (or System Settings ▸ Privacy & Security ▸ Open Anyway)."
           fi

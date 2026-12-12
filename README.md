@@ -143,9 +143,8 @@ Open the `.dmg` and drag Card Set Creator onto Applications.
 
 Not notarised yet: if macOS says it "could not verify" the app,
 right-click it ▸ Open ▸ Open (on macOS 15 and later: System Settings ▸
-Privacy & Security ▸ Open Anyway). Releases built with the Apple signing
-secrets are notarised and open without asking, and their release notes
-say so.
+Privacy & Security ▸ Open Anyway). Releases notarised by Apple open
+without asking, and their release notes say so.
 
 ### Linux
 
