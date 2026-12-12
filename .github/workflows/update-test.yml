@@ -29,18 +29,30 @@ permissions:
   contents: read
 
 jobs:
+  plan:
+    name: Pick platforms
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.pick.outputs.matrix }}
+    steps:
+      - id: pick
+        env:
+          OS: ${{ inputs.os }}
+        run: |
+          all='[
+            {"name":"macOS (for the user)","platform":"macos","os":"macos-latest","mode":""},
+            {"name":"macOS (for all users)","platform":"macos","os":"macos-latest","mode":"--system"},
+            {"name":"Windows","platform":"windows","os":"windows-latest","mode":""},
+            {"name":"Linux (x86_64)","platform":"linux","os":"ubuntu-22.04","mode":""},
+            {"name":"Linux (aarch64)","platform":"linux","os":"ubuntu-22.04-arm","mode":""}]'
+          echo "matrix={\"include\":$(jq -c --arg os "$OS" 'map(select($os == "all" or .platform == $os))' <<< "$all")}" >> "$GITHUB_OUTPUT"
+
   update:
     name: ${{ matrix.name }}
-    if: inputs.os == 'all' || inputs.os == matrix.platform
+    needs: plan
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - { name: macOS (for the user), platform: macos, os: macos-latest, mode: '' }
-          - { name: macOS (for all users), platform: macos, os: macos-latest, mode: --system }
-          - { name: Windows, platform: windows, os: windows-latest, mode: '' }
-          - { name: Linux (x86_64), platform: linux, os: ubuntu-22.04, mode: '' }
-          - { name: Linux (aarch64), platform: linux, os: ubuntu-22.04-arm, mode: '' }
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
