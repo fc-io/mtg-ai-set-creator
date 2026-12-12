@@ -14,7 +14,7 @@
 #            of installing it (nothing changes outside it; for a Mac that
 #            has the app installed, with HOME pointing elsewhere).
 #   Windows: the Setup.exe, silently (per user, %LocalAppData%).
-#   Linux:   the AppImage (FUSE 2), in the work folder.
+#   Linux:   the AppImage (fusermount, from fuse3), in the work folder.
 #
 # Starts and stops the installed app; on a computer someone uses, run it
 # with HOME (and on Windows APPDATA) pointing at an empty folder.

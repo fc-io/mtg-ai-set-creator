@@ -43,8 +43,8 @@ jobs:
             {"name":"macOS (for the user)","platform":"macos","os":"macos-latest","mode":""},
             {"name":"macOS (for all users)","platform":"macos","os":"macos-latest","mode":"--system"},
             {"name":"Windows","platform":"windows","os":"windows-latest","mode":""},
-            {"name":"Linux (x86_64)","platform":"linux","os":"ubuntu-22.04","mode":""},
-            {"name":"Linux (aarch64)","platform":"linux","os":"ubuntu-22.04-arm","mode":""}]'
+            {"name":"Linux (x86_64)","platform":"linux","os":"ubuntu-24.04","mode":""},
+            {"name":"Linux (aarch64)","platform":"linux","os":"ubuntu-24.04-arm","mode":""}]'
           echo "matrix={\"include\":$(jq -c --arg os "$OS" 'map(select($os == "all" or .platform == $os))' <<< "$all")}" >> "$GITHUB_OUTPUT"
 
   update:
@@ -62,13 +62,14 @@ jobs:
       - uses: actions/checkout@v7
         with:
           sparse-checkout: script
-      # The AppImage's FUSE 2 and the libraries the app loads (it only runs
-      # subcommands here, but links the window system's).
+      # The AppImage's fusermount (fuse3; docs/install-linux.md) and the
+      # libraries the app loads (it only runs subcommands here, but links the
+      # window system's).
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends libfuse2 libxkbcommon0 libxkbcommon-x11-0 libxcb1 \
+          sudo apt-get install -y -q --no-install-recommends fuse3 libxkbcommon0 libxkbcommon-x11-0 libxcb1 \
             libx11-xcb1 libvulkan1 libwayland-client0 libfontconfig1 libfreetype6 libdbus-1-3
       - run: script/update-test ${{ matrix.mode }} "${{ inputs.from }}" "${{ inputs.to }}"
       - name: Velopack's log
