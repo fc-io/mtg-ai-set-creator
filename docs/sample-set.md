@@ -33,9 +33,11 @@ go back to.
 The dialog shows the download's progress (**Hide** lets it carry on in
 the status bar) and says plainly what went wrong:
 
-- **Sign in with GitHub to download the sample set**: the sample is
-  published in a private repository, so only people with access can
-  download it. **Sign In with GitHub…** opens the sign-in
+- **Sign in with GitHub to download the sample set**: shown when the
+  sample's repository is private (Settings ▸ Sample Set ▸ Repository
+  pointing at one), so only people with access can download it; the
+  default repository is public and needs no sign-in. **Sign In with
+  GitHub…** opens the sign-in
   ([github.md](github.md#sign-in)); once you're in, the download starts
   again by itself.
 - **Couldn't reach GitHub…**: offline. If a sample was downloaded before,
@@ -73,14 +75,12 @@ The app lists the repository's releases through the GitHub API, takes the
 newest `sample-set-v<N>` by number (not date; drafts and the app's own
 releases are skipped), downloads its manifest and zip by asset id, and
 sends the signed-in GitHub token with the requests when there is one (to
-the API only: the redirect to GitHub's storage doesn't get it). A
-collaborator on a private repository can download; nobody else can, and
-without a token GitHub answers 404, which the app takes as "sign in". If
-the source repository is ever public, or the sample moves to a public one
-(a dedicated `fc-io/mtg-sample-set`, say, created by its owner), anyone
-can download it without signing in and no code changes: publish there
-with `MTG_SAMPLE_REPO=fc-io/mtg-sample-set script/publish-sample` and make
-that the setting's default (`sync::sample::DEFAULT_REPO`).
+the API only: the redirect to GitHub's storage doesn't get it). The
+default repository is public, so anyone can download without signing in.
+From a private repository only collaborators can; without a token GitHub
+answers 404, which the app takes as "sign in". To publish elsewhere:
+`MTG_SAMPLE_REPO=<owner>/<repo> script/publish-sample`, and point the
+setting (or its default, `sync::sample::DEFAULT_REPO`) there.
 
 ## Publishing
 

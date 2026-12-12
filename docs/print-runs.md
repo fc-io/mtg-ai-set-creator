@@ -1,10 +1,8 @@
 # Print runs and boosters
 
-> **Implemented.** Boosters used to be drawn slot by slot straight from
-> the set's card list, with no limit on copies. Now they are made the
-> way a factory makes them: first **print runs** (a finite number of
-> physical cards), then **boosters collated** from those runs. Sets from
-> before move over when they open ([Migration](#migration)).
+Boosters are made the way a factory makes them: first **print runs** (a
+finite number of physical cards), then **boosters collated** from those
+runs. Older sets move over when they open ([Migration](#migration)).
 
 ## The model
 

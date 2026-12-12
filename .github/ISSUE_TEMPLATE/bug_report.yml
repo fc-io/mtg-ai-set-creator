@@ -1,0 +1,31 @@
+name: Bug report
+description: Something doesn't work as it should
+labels: [bug]
+body:
+  - type: input
+    id: details
+    attributes:
+      label: Version and platform
+      description: About ▸ Copy details (App ▸ About on macOS, Help ▸ About on Windows and Linux), then paste the line here.
+      placeholder: Card Set Creator (with AI integration) 0.1.5 (v0.1.5-beta.8, …)
+    validations:
+      required: true
+  - type: textarea
+    id: what-you-did
+    attributes:
+      label: What you did
+      description: The steps, so we can do the same.
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: And what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: Screenshot
+      description: If you can, drag a screenshot in here.
