@@ -59,6 +59,11 @@ them off, and say "off in this build".
   before): beta 9 and 10 can't update such an install (below); from
   beta 11 the updater asks for an administrator's password, which CI
   can't answer, so that is untested.
+- [x] Updates through a proxy that inspects TLS, its CA in the system's
+  store, on Linux, macOS and Windows; failing without it, and failing
+  in beta 9's own app even with it, by the
+  [TLS proxy test](#the-tls-proxy-test)
+  ([run](https://github.com/fc-io/mtg-ai-set-creator/actions/runs/48957192110)).
 - [x] Version order: Velopack and the app compare versions as semver, so
   `0.1.5-beta.10` is newer than `0.1.5-beta.9` (numbers, not text), and
   a plain `0.1.5` newer than all its betas
