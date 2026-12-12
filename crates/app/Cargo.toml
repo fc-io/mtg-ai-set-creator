@@ -27,8 +27,9 @@ card_render.workspace = true
 # The card image cache's folder (src/card_image/store.rs).
 dirs = "6"
 # API keys in the macOS Keychain (src/settings/secrets.rs); the Windows
-# credential store and the Linux keyring elsewhere.
-keyring = { version = "3", features = ["apple-native", "windows-native", "linux-native"] }
+# credential store, and on Linux the Secret Service (GNOME Keyring, KWallet;
+# through libdbus), which keeps them across reboots, unlike keyutils.
+keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
 # Smooth (Lanczos3, SIMD) downscaling of card images to a display's size.
 fast_image_resize = { version = "6.2", features = ["image"] }
 futures.workspace = true

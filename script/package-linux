@@ -44,6 +44,7 @@ esac
 deb_depends=(
   "libc6 (>= 2.35)"
   libgcc-s1
+  libdbus-1-3
   libfontconfig1
   libfreetype6
   libxcb1
@@ -54,9 +55,11 @@ deb_depends=(
   libwayland-client0
   libvulkan1
 )
-# Sonames, so Fedora's and openSUSE's package names don't matter.
+# Sonames, so Fedora's and openSUSE's package names don't matter ("(64bit)"
+# on aarch64 too).
 rpm_depends=(
   "libc.so.6(GLIBC_2.35)(64bit)"
+  "libdbus-1.so.3()(64bit)"
   "libfontconfig.so.1()(64bit)"
   "libfreetype.so.6()(64bit)"
   "libxcb.so.1()(64bit)"
@@ -136,7 +139,6 @@ $(yaml_list "${rpm_depends[@]}")
 EOF
 } > "$config"
 
-# The rpm's soname dependencies are for 64-bit libraries on both arches.
 mkdir -p target/packages
 for format in deb rpm; do
   out="target/packages/$stem.$format"

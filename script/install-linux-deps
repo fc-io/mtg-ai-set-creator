@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Installs what building the app needs on Ubuntu/Debian: a C toolchain and
-# GPUI's X11, Wayland, Vulkan and font headers. Used by CI
+# GPUI's X11, Wayland, Vulkan and font headers, and libdbus's for the
+# keyring (the Secret Service). Used by CI
 # (.github/workflows/ci.yml); the list follows native-forska.ai's.
 set -euo pipefail
 
@@ -14,6 +15,7 @@ DEBIAN_FRONTEND=noninteractive $sudo apt-get install -y -q --no-install-recommen
   clang \
   curl \
   git \
+  libdbus-1-dev \
   libfontconfig-dev \
   libfreetype-dev \
   libvulkan-dev \

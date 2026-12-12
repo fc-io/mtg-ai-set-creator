@@ -265,7 +265,7 @@ distro() {
     arch)
       [ -n "$image" ] || fail "no AppImage for $arch in $dir"
       # What the .deb and .rpm declare, by Arch's names.
-      pacman -Syu --noconfirm --needed fontconfig freetype2 libxcb libxkbcommon libxkbcommon-x11 libx11 \
+      pacman -Syu --noconfirm --needed dbus fontconfig freetype2 libxcb libxkbcommon libxkbcommon-x11 libx11 \
         wayland vulkan-icd-loader vulkan-swrast xorg-server-xvfb xorg-xwininfo
       appimage "$image"
       exe="$out/appimage/squashfs-root/AppRun"
