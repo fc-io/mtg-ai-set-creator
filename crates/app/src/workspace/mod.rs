@@ -602,59 +602,6 @@ impl Workspace {
         cx.notify();
     }
 
-    /// A set from before print runs: its `pickorder.toml` becomes a print
-    /// run (or boosters with their runs); a set from before boosters were
-    /// collated from print runs: its `print/*.toml` become print runs and
-    /// booster files (`card::print_run::layout_migrate`). The old files go
-    /// to the archive, in a history commit of their own (the history is
-    /// held meanwhile, so the opening snapshot can't take half of it).
-    /// What to tell the user, if anything happened.
-    fn migrate_pick_order(&mut self, root: &std::path::Path, cx: &mut Context<Self>) -> Option<String> {
-        use card::print_run::{layout_migrate, migrate};
-        if !migrate::needed(root) && !layout_migrate::needed(root) {
-            return None;
-        }
-        let history = self.history.clone();
-        let guard = history.as_ref().and_then(|history| history.lock().ok());
-        let snapshot = |message: &str| {
-            if let Some(history) = &guard
-                && history.changed_files().is_ok_and(|changed| !changed.is_empty())
-                && let Err(err) = history.commit_by(message, card::history::Author::You)
-            {
-                eprintln!("mtg-ai-set-creator: history: {err:#}");
-            }
-        };
-        snapshot("Snapshot on opening");
-        let mut told = Vec::new();
-        match migrate::migrate(root) {
-            Ok(Some(migrated)) => told.push(format!(
-                "Moved the pick order to {} (pickorder.toml is in the archive)",
-                card::paths::rel(root, &migrated.run)
-            )),
-            Ok(None) => {}
-            Err(err) => told.push(format!("Couldn't move the pick order: {err:#}")),
-        }
-        match layout_migrate::migrate(root) {
-            Ok(Some(migrated)) => {
-                let mut line = format!(
-                    "Moved {} old print run{} to print runs/ and boosters/ (the old files are in the archive)",
-                    migrated.archived.len(),
-                    if migrated.archived.len() == 1 { "" } else { "s" }
-                );
-                if let Some(note) = migrated.notes.first() {
-                    line.push_str(&format!("; {note}"));
-                }
-                told.push(line);
-            }
-            Ok(None) => {}
-            Err(err) => told.push(format!("Couldn't move the old print runs: {err:#}")),
-        }
-        snapshot("Move print runs to print runs/ and boosters/");
-        drop(guard);
-        self.refresh_entries_from(cx);
-        (!told.is_empty()).then(|| told.join(". "))
-    }
-
     /// Draws and loads the set's card images in the background at the
     /// preview's size, so cards show at once when opened
     /// ([`crate::card_image::warm`]).

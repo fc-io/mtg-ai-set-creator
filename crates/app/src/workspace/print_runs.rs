@@ -4,7 +4,8 @@
 //! set's runs (sized for 24 boosters when a slot has none); Size runs
 //! (the booster tab) makes the runs fill exactly N boosters. `⌘⇧R` opens
 //! the last-used file. Renaming or deleting a card in the app rewrites
-//! every file that names it.
+//! every file that names it. Opening a set from before print runs moves
+//! its pick order and old print files to them ([`Workspace::migrate_pick_order`]).
 
 use std::path::PathBuf;
 
@@ -400,5 +401,60 @@ impl Workspace {
     /// After a card file was renamed in the app: every run follows.
     pub(super) fn runs_renamed(&mut self, from: &str, to: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.edit_runs(|text| print_run::edit::rename_card(text, from, to), window, cx);
+    }
+}
+
+impl Workspace {
+    /// A set from before print runs: its `pickorder.toml` becomes a print
+    /// run (or boosters with their runs); a set from before boosters were
+    /// collated from print runs: its `print/*.toml` become print runs and
+    /// booster files (`card::print_run::layout_migrate`). The old files go
+    /// to the archive, in a history commit of their own (the history is
+    /// held meanwhile, so the opening snapshot can't take half of it).
+    /// What to tell the user, if anything happened.
+    pub(super) fn migrate_pick_order(&mut self, root: &std::path::Path, cx: &mut Context<Self>) -> Option<String> {
+        use card::print_run::{layout_migrate, migrate};
+        if !migrate::needed(root) && !layout_migrate::needed(root) {
+            return None;
+        }
+        let history = self.history.clone();
+        let guard = history.as_ref().and_then(|history| history.lock().ok());
+        let snapshot = |message: &str| {
+            if let Some(history) = &guard
+                && history.changed_files().is_ok_and(|changed| !changed.is_empty())
+                && let Err(err) = history.commit_by(message, card::history::Author::You)
+            {
+                eprintln!("mtg-ai-set-creator: history: {err:#}");
+            }
+        };
+        snapshot("Snapshot on opening");
+        let mut told = Vec::new();
+        match migrate::migrate(root) {
+            Ok(Some(migrated)) => told.push(format!(
+                "Moved the pick order to {} (pickorder.toml is in the archive)",
+                card::paths::rel(root, &migrated.run)
+            )),
+            Ok(None) => {}
+            Err(err) => told.push(format!("Couldn't move the pick order: {err:#}")),
+        }
+        match layout_migrate::migrate(root) {
+            Ok(Some(migrated)) => {
+                let mut line = format!(
+                    "Moved {} old print run{} to print runs/ and boosters/ (the old files are in the archive)",
+                    migrated.archived.len(),
+                    if migrated.archived.len() == 1 { "" } else { "s" }
+                );
+                if let Some(note) = migrated.notes.first() {
+                    line.push_str(&format!("; {note}"));
+                }
+                told.push(line);
+            }
+            Ok(None) => {}
+            Err(err) => told.push(format!("Couldn't move the old print runs: {err:#}")),
+        }
+        snapshot("Move print runs to print runs/ and boosters/");
+        drop(guard);
+        self.refresh_entries_from(cx);
+        (!told.is_empty()).then(|| told.join(". "))
     }
 }
