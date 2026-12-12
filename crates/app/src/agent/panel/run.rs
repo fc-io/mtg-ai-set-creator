@@ -198,14 +198,11 @@ impl AgentPanel {
         };
         let Some(chat) = chat.filter(|chat| chat.run.is_none()) else { return };
         // A fresh value is asked for without the thread, which may quote
-        // the field's old value.
+        // the field's old value. The whole chat goes: the prompt keeps what
+        // fits its budget (`threads::capped_history`).
         let history = match context.fresh {
             Some(_) => Vec::new(),
-            None => {
-                let thread: Vec<_> =
-                    chat.messages.iter().skip(1).map(|message| (message.role, balance::thread_text(message))).collect();
-                super::super::threads::capped_history(&thread)
-            }
+            None => chat.messages.iter().skip(1).map(|message| (message.role, balance::thread_text(message))).collect(),
         };
         let message = request.message;
         // A job's round has no message of the user's in the chat.

@@ -188,7 +188,8 @@ pub enum Role {
 }
 
 /// One message to a backend: the project as it is now, the thread so far
-/// (oldest first, without `message`) and somewhere to stream the answer.
+/// (oldest first, without `message`, whole: the prompt keeps what fits its
+/// budget, [`threads::capped_history`]) and somewhere to stream the answer.
 pub struct AgentRequest {
     pub context: AgentContext,
     pub message: String,

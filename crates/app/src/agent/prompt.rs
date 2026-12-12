@@ -103,15 +103,12 @@ power = "3"
 toughness = "2"
 In JSON, the toml string escapes quotes and newlines (\" and \n)."##;
 
-/// How many earlier messages of the thread go with a new one.
-const HISTORY_MESSAGES: usize = 12;
-/// Longer earlier messages are cut to this many characters.
-const HISTORY_CHARS: usize = 2000;
 /// Rules text in the card list is cut to this many characters.
 const RULES_CHARS: usize = 160;
 
 /// AI prompt: agent-request. The prompt for one message: the project as it is now, the recent
-/// thread and the message. A request for a fresh value of one field
+/// thread (`history`, the whole chat: [`super::threads::capped_history`]
+/// keeps what fits its budget) and the message. A request for a fresh value of one field
 /// (`context.fresh`) leaves out that field's value everywhere, with the
 /// thread and the lints ([`super::fresh::user_prompt`]).
 pub fn user_prompt(context: &AgentContext, history: &[(Role, String)], message: &str) -> String {
@@ -215,19 +212,14 @@ pub(super) fn prompt_with(context: &AgentContext, history: &[(Role, String)], me
     }
     out.push_str(&super::card_history::prompt_section(&context.versions, super::threads::now() as i64));
 
-    let start = history.len().saturating_sub(HISTORY_MESSAGES);
-    // The app's errors too ("There is no card file x.toml. Did you mean
-    // …?"), so the agent can put right what didn't apply.
-    let recent = &history[start..];
+    // The thread within its budget, each message whole; the only place it
+    // is capped. The app's errors too ("There is no card file x.toml. Did
+    // you mean …?"), so the agent can put right what didn't apply.
+    let recent = super::threads::capped_history(history);
     if !recent.is_empty() {
         out.push_str("\n# The conversation so far\n");
-        for (role, text) in recent {
-            let who = match role {
-                Role::User => "User",
-                Role::Error => "App (error)",
-                _ => "You",
-            };
-            let _ = writeln!(out, "{who}: {}", cut(text, HISTORY_CHARS));
+        for (role, text) in &recent {
+            let _ = writeln!(out, "{}: {text}", super::threads::speaker(*role));
         }
     }
     let _ = write!(out, "\n# The user's message\n{message}\n");
@@ -555,6 +547,57 @@ mod tests {
         assert!(prompt.ends_with("make it better\n"));
         assert!(prompt.contains("# Lints for the open card\nwarn missing-art-prompt"));
         assert!(!prompt.contains("# Biggest gaps"));
+        assert!(!prompt.contains("[cut:"), "nothing cut");
+    }
+
+    #[test]
+    fn the_thread_goes_whole_within_its_budget() {
+        use crate::agent::threads::HISTORY_CHARS;
+        // A pasted lore text of ~4,000 characters and a long answer.
+        let paste =
+            format!("# Folk\n{}### Klädsel\n\nEn lång, mörk mantel.\n", "Lore that goes on and on. ".repeat(150));
+        let answer = format!("Here it is.\n{}", "Ångest. ".repeat(500));
+        assert!(paste.chars().count() > 3900 && answer.chars().count() > 3900);
+        let history = vec![(Role::User, paste.clone()), (Role::Agent, answer.clone())];
+        let prompt = user_prompt(&AgentContext::default(), &history, "copy the clothing from above");
+        assert!(prompt.contains(&format!("User: {paste}\nYou: {answer}\n")), "both whole");
+        assert!(!prompt.contains("[cut:") && !prompt.contains("(Summary of"));
+        // No count cap: 30 short messages all go.
+        let history: Vec<_> = (0..30)
+            .map(|i| if i % 2 == 0 { (Role::User, format!("ask {i}")) } else { (Role::Agent, format!("answer {i}")) })
+            .collect();
+        let prompt = user_prompt(&AgentContext::default(), &history, "hi");
+        let all: String =
+            history.iter().map(|(role, text)| format!("{}: {text}\n", crate::agent::threads::speaker(*role))).collect();
+        assert!(prompt.contains(&format!("# The conversation so far\n{all}\n# The user's message")), "{prompt}");
+        // Over the budget: the oldest summarised, the newest whole.
+        let big = |i: usize| format!("{i:02} {}", "x".repeat(HISTORY_CHARS / 4 - 3));
+        let history: Vec<_> = (0..6).map(|i| (Role::User, big(i))).collect();
+        let prompt = user_prompt(&AgentContext::default(), &history, "hi");
+        assert!(
+            prompt.contains("# The conversation so far\nYou: (Summary of the 2 earlier messages"),
+            "oldest summarised"
+        );
+        let newest: String = (2..6).map(|i| format!("User: {}\n", big(i))).collect();
+        assert!(prompt.contains(&format!("\n{newest}\n# The user's message")), "newest whole");
+        assert!(!prompt.contains(&format!("User: {}", big(1))));
+    }
+
+    #[test]
+    fn the_apps_errors_go_in_the_thread_so_the_agent_can_put_them_right() {
+        let missing = "There is no card file the_leaning_tower_of_norrbake.toml. \
+                       Did you mean the_leaning_tower_of_norrbarke.toml?";
+        let history = vec![
+            (Role::User, "Give the tower Bolt's art".to_string()),
+            (Role::Agent, "Done.".to_string()),
+            (Role::Error, missing.to_string()),
+        ];
+        let prompt = user_prompt(&AgentContext::default(), &history, "try again");
+        let thread = format!(
+            "# The conversation so far\nUser: Give the tower Bolt's art\nYou: Done.\nApp (error): {missing}\n\n\
+             # The user's message\ntry again\n"
+        );
+        assert!(prompt.ends_with(&thread), "{prompt}");
     }
 
     #[test]
@@ -630,7 +673,6 @@ mod tests {
         let notes: String =
             (1..=21).map(|i| format!("{i}. Card {i}: {}\n", "a long design note that goes on. ".repeat(3))).collect();
         let request = format!("Add all these cards:\n{notes}");
-        assert!(request.chars().count() > HISTORY_CHARS, "longer than the thread keeps");
         let done = "Done for it so far (2: 2 new cards):\n- Ember Hound (card/ember_hound.toml): new card, applied\n\
                     - Wick Moth (card/wick_moth.toml): new card, undone by the user";
         let follow = FollowUp {
@@ -687,6 +729,7 @@ mod tests {
         // The whole message goes to the model, however long, after the thread.
         let message = follow_up_request(&request, &follow);
         let prompt = user_prompt(&AgentContext::default(), &[(Role::User, request.clone())], &message);
+        assert!(prompt.contains(&format!("User: {request}\n")), "whole in the thread too");
         assert!(prompt.ends_with(&format!("# The user's message\n{message}\n")));
     }
 

@@ -5,8 +5,10 @@
 //! applied and the review list's decisions. Paths are stored relative to the set, so a moved set keeps
 //! its chats.
 //!
-//! [`capped_history`] is what goes to the model: the last messages, and a
-//! short summary of the ones before them, with what their answers changed.
+//! [`capped_history`] is what goes to the model: the newest messages whole
+//! (the app's errors too), as many as fit [`HISTORY_CHARS`], and a short
+//! summary of the ones before them, with what their answers changed; each
+//! line labelled by [`speaker`].
 
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -15,8 +17,10 @@ use serde::{Deserialize, Serialize};
 
 use super::Role;
 
-/// The messages sent to the model as they are; older ones are summarised.
-pub const RECENT_MESSAGES: usize = 10;
+/// How many characters of a chat's messages go to the model whole, newest
+/// first; the ones before are summarised. The one place the thread is
+/// capped: the prompt shows what [`capped_history`] keeps as it is.
+pub const HISTORY_CHARS: usize = 120_000;
 /// How many older user messages the summary names.
 const SUMMARY_ITEMS: usize = 12;
 /// A summarised message's length, in characters.
@@ -217,18 +221,51 @@ pub fn verb_from(name: &str) -> &'static str {
     }
 }
 
-/// What goes to the model of `history` (oldest first): the last
-/// [`RECENT_MESSAGES`] as they are, and before them, when there are more,
-/// one message summarising the older ones: what the user asked, briefly,
-/// and the changes the answers made, with their values (the
-/// [`changes_note`] of each, the last [`SUMMARY_CHANGES`] lines).
-/// Errors are left out.
+/// What goes to the model of `history` (oldest first): the newest messages
+/// whole, as many as fit [`HISTORY_CHARS`] together (any number of them),
+/// and before them, when there are more, one message summarising the older
+/// ones ([`summary`]). Only a newest message over the budget by itself is
+/// cut, saying how much is missing ([`cut_message`]). The app's errors
+/// stay in and count like any message, so the agent can put right what
+/// didn't apply.
 pub fn capped_history(history: &[(Role, String)]) -> Vec<(Role, String)> {
-    let history: Vec<_> = history.iter().filter(|(role, _)| *role != Role::Error).cloned().collect();
-    if history.len() <= RECENT_MESSAGES {
-        return history;
+    let mut whole = 0;
+    let mut left = HISTORY_CHARS;
+    for (_, text) in history.iter().rev() {
+        let len = text.chars().count();
+        if len > left {
+            break;
+        }
+        left -= len;
+        whole += 1;
     }
-    let (older, recent) = history.split_at(history.len() - RECENT_MESSAGES);
+    // The newest alone over the budget goes cut.
+    let kept = whole.max(usize::from(!history.is_empty()));
+    let (older, recent) = history.split_at(history.len() - kept);
+    let mut out = Vec::new();
+    if !older.is_empty() {
+        out.push((Role::Agent, summary(older)));
+    }
+    out.extend(recent.iter().map(|(role, text)| (*role, cut_message(text, HISTORY_CHARS))));
+    out
+}
+
+/// Who said a message of the thread, as every prompt that shows the thread
+/// labels it: "User", "App (error)" for the app's errors ("There is no card
+/// file x.toml. Did you mean …?") and "You" for the agent.
+pub fn speaker(role: Role) -> &'static str {
+    match role {
+        Role::User => "User",
+        Role::Error => "App (error)",
+        Role::Agent => "You",
+    }
+}
+
+/// The message standing for `older` messages in the thread: what the user
+/// asked, briefly (the last [`SUMMARY_ITEMS`]), and the changes the answers
+/// made, with their values (the [`changes_note`] of each, the last
+/// [`SUMMARY_CHANGES`] lines). Errors aren't summarised.
+fn summary(older: &[(Role, String)]) -> String {
     let asked: Vec<_> = older.iter().filter(|(role, _)| *role == Role::User).map(|(_, text)| text).collect();
     let skipped = asked.len().saturating_sub(SUMMARY_ITEMS);
     let mut summary =
@@ -257,8 +294,19 @@ pub fn capped_history(history: &[(Role, String)]) -> Vec<(Role, String)> {
         }
     }
     summary.push(')');
-    let mut out = vec![(Role::Agent, summary)];
-    out.extend(recent.iter().cloned());
+    summary
+}
+
+/// `text`, or when it is longer than `max` characters its start and how
+/// much isn't shown, so the model knows it stops there and can say so
+/// rather than guess the rest.
+fn cut_message(text: &str, max: usize) -> String {
+    let len = text.chars().count();
+    if len <= max {
+        return text.to_string();
+    }
+    let mut out: String = text.chars().take(max).collect();
+    out.push_str(&format!("… [cut: {} more characters of this message not shown]", len - max));
     out
 }
 
@@ -441,26 +489,69 @@ mod tests {
     }
 
     #[test]
-    fn short_history_goes_as_it_is_without_errors() {
+    fn short_history_goes_as_it_is_errors_too() {
         let history =
             vec![(Role::User, "a".to_string()), (Role::Error, "boom".to_string()), (Role::Agent, "b".to_string())];
-        assert_eq!(capped_history(&history), vec![(Role::User, "a".into()), (Role::Agent, "b".into())]);
+        assert_eq!(capped_history(&history), history);
+        let labels: Vec<_> = history.iter().map(|(role, _)| speaker(*role)).collect();
+        assert_eq!(labels, ["User", "App (error)", "You"]);
     }
 
     #[test]
-    fn long_history_keeps_the_last_messages_and_summarises_the_rest() {
+    fn errors_count_toward_the_budget_and_arent_summarised() {
+        let big = |i: usize| format!("ask {i:02} {}", "x".repeat(HISTORY_CHARS / 4 - 7));
+        let mut history: Vec<_> = (0..4).map(|i| (Role::User, big(i))).collect();
+        history.insert(1, (Role::Error, "There is no card file x.toml.".into()));
+        // The error takes room: the oldest request no longer fits.
+        let capped = capped_history(&history);
+        assert_eq!(capped[1..], history[1..]);
+        let summary = &capped[0].1;
+        assert!(summary.starts_with("(Summary of the 1 earlier messages"), "{summary}");
+        // An error before the newest goes into the summary's count only.
+        history.insert(0, (Role::Error, "Stopped.".into()));
+        let summary = &capped_history(&history)[0].1;
+        assert!(summary.starts_with("(Summary of the 2 earlier messages"), "{summary}");
+        assert!(!summary.contains("Stopped."), "{summary}");
+    }
+
+    #[test]
+    fn many_messages_go_whole_while_they_fit_the_budget() {
         let history: Vec<_> = (0..30)
             .map(|i| if i % 2 == 0 { (Role::User, format!("ask {i}")) } else { (Role::Agent, format!("answer {i}")) })
             .collect();
+        assert_eq!(capped_history(&history), history, "no count cap");
+        let long = vec![(Role::User, "p".repeat(4000)), (Role::Agent, "a".repeat(4000))];
+        assert_eq!(capped_history(&long), long);
+    }
+
+    #[test]
+    fn over_the_budget_the_oldest_are_summarised_and_the_newest_go_whole() {
+        // Four of these fill the budget exactly.
+        let big = |i: usize| format!("ask {i:02} {}", "x".repeat(HISTORY_CHARS / 4 - 7));
+        let mut history: Vec<_> = (0..6).map(|i| (Role::User, big(i))).collect();
+        history.insert(1, (Role::Agent, "answer 1".into()));
         let capped = capped_history(&history);
-        assert_eq!(capped.len(), RECENT_MESSAGES + 1);
-        assert_eq!(capped.last().unwrap().1, "answer 29");
-        assert_eq!(capped[1].1, "ask 20");
+        assert_eq!(capped.len(), 5);
+        assert_eq!(capped[1..], history[3..], "the newest whole");
         let summary = &capped[0].1;
-        assert!(summary.starts_with("(Summary of the 20 earlier messages"), "{summary}");
-        assert!(summary.contains("- ask 0") && summary.contains("- ask 18"), "{summary}");
-        assert!(!summary.contains("answer"), "{summary}");
-        assert!(!summary.contains("ask 20"), "{summary}");
+        assert!(summary.starts_with("(Summary of the 3 earlier messages"), "{summary}");
+        assert!(summary.contains("\n- ask 00 xxx") && summary.contains("\n- ask 01 xxx"), "{summary}");
+        assert!(!summary.contains("answer") && !summary.contains("ask 02"), "{summary}");
+        // One more character and the oldest of them goes to the summary too.
+        history.last_mut().unwrap().1.push('!');
+        assert_eq!(capped_history(&history)[1..], history[4..]);
+    }
+
+    #[test]
+    fn a_message_over_the_budget_by_itself_is_cut_saying_how_much() {
+        let history = vec![(Role::User, "hi".to_string()), (Role::User, "y".repeat(HISTORY_CHARS + 1784))];
+        let capped = capped_history(&history);
+        assert_eq!(capped.len(), 2);
+        assert!(capped[0].1.starts_with("(Summary of the 1 earlier messages"), "{}", capped[0].1);
+        let cut = format!("{}… [cut: 1784 more characters of this message not shown]", "y".repeat(HISTORY_CHARS));
+        assert_eq!(capped[1], (Role::User, cut));
+        assert_eq!(cut_message("åäö", 3), "åäö");
+        assert_eq!(cut_message("åäö", 1), "å… [cut: 2 more characters of this message not shown]");
     }
 
     #[test]
@@ -496,7 +587,7 @@ mod tests {
             (Role::User, "Write new flavor for Kilnwick Fanatic".to_string()),
             (Role::Agent, format!("Here is a punchier line.{note}")),
         ];
-        history.extend((0..RECENT_MESSAGES).map(|i| (Role::User, format!("later {i}"))));
+        history.push((Role::User, "x".repeat(HISTORY_CHARS)));
         let summary = &capped_history(&history)[0].1;
         assert!(summary.contains("- Write new flavor for Kilnwick Fanatic"), "{summary}");
         assert!(

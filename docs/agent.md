@@ -352,15 +352,25 @@ an empty one isn't saved at all.
   on this computer: a collaborator doesn't see them, and a copied or
   downloaded set starts without them.
 
-What a message sends of its chat is capped (`threads::capped_history`):
-the last 10 messages as they are, and before them, in a long chat, one
-summary: a line per earlier request of the user (the last 12) and the
-fields the older answers changed, with their values before and after and
-whether they were undone (the last 30; the
-answers' prose isn't repeated). Each answer goes to the model with its
-changes (`threads::changes_note`: from its list of changes with whole values
-cut at 300 characters, else from its chips). Errors are never sent. A
-request for a fresh value of one field sends no chat at all.
+What a message sends of its chat has a budget of 120,000 characters
+(`threads::HISTORY_CHARS`, applied once, by `threads::capped_history`
+when the prompt is built): the newest messages go whole, the user's and
+the agent's alike and any number of them, as long as they fit together,
+so a pasted text the next message refers to ("copy the clothing from
+above") arrives all there. The messages before the first that doesn't
+fit become one summary: a line per earlier request of the user (the last
+12, each cut at 90 characters) and the fields the older answers changed,
+with their values before and after and whether they were undone (the
+last 30; the answers' prose isn't repeated). Only a newest message over
+the budget by itself is cut, ending `… [cut: 1784 more characters of this
+message not shown]` so the agent knows it is incomplete. Each answer goes
+to the model with its changes (`threads::changes_note`: from its list of
+changes with whole values cut at 300 characters, else from its chips).
+The app's errors go too, labelled "App (error): …" beside "User: …"
+and "You: …" (`threads::speaker`), and count toward the budget like any
+message, so the agent can put right what didn't apply ("There is no card
+file x.toml. Did you mean …?"); the summary leaves them out. A request
+for a fresh value of one field sends no chat at all.
 
 ### Earlier versions
 
