@@ -3,3 +3,4 @@ target/
 examples/sample-set/export/
 # The app's history of a set (card::history).
 .mtg/
+__pycache__/
