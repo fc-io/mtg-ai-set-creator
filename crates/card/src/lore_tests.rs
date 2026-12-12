@@ -219,6 +219,37 @@ fn templates_make_numbered_pages() {
 }
 
 #[test]
+fn a_page_in_a_folder_is_named_and_titled_from_what_is_typed() {
+    let dir = set_with(&[("gods/sun-king.md", "# Sun King\n")]);
+    let root = dir.path();
+    let gods = root.join("lore/gods");
+    assert_eq!(Template::for_folder(root, &root.join("lore/characters")), Template::Character);
+    assert_eq!(Template::for_folder(root, &gods), Template::Blank);
+    let (path, text) = Template::Blank.page_in(&gods, "Moon Queen");
+    assert_eq!(path, gods.join("moon-queen.md"));
+    assert!(text.starts_with("# Moon Queen\n"));
+    let (path, _) = Template::Blank.page_in(&gods, " Sun King ");
+    assert_eq!(path, gods.join("sun-king-2.md"), "numbered past a page there");
+    let (path, text) = Template::Character.page_in(&gods, "  ");
+    assert_eq!((path, text.lines().next()), (gods.join("new-character.md"), Some("# New Character")));
+    assert_eq!(page_slug("Gisela and Bruna"), "gisela-and-bruna");
+    assert_eq!(page_slug("!!"), "page");
+}
+
+#[test]
+fn a_duplicate_page_is_retitled_and_keeps_its_header_lines() {
+    let dir = set_with(&[("creature types/troll.md", "")]);
+    let path = dir.path().join("lore/creature types/troll.md");
+    let text = "# Troll\nCreature type: Troll\nAgent: always\n\nBig.\n# Not the title\n";
+    let (copy, copied) = duplicate_page(&path, text);
+    assert_eq!(copy, path.with_file_name("troll-copy.md"));
+    assert_eq!(copied, "# Troll Copy\nCreature type: Troll\nAgent: always\n\nBig.\n# Not the title\n");
+    std::fs::write(&copy, &copied).unwrap();
+    assert_eq!(duplicate_page(&path, text).0, path.with_file_name("troll-copy-2.md"));
+    assert_eq!(duplicate_page(&path, "No title.\n").1, "# troll Copy\n\nNo title.\n");
+}
+
+#[test]
 fn reads_the_always_marker_in_both_languages() {
     let page = |text: &str| Page::new("x.md".into(), "x".into(), text.into());
     let marked = page("# Språkbruk\nAgent: always\n\nGubbe för Creature.\n");

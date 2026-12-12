@@ -114,6 +114,71 @@ impl Template {
             other => format!("New {}", other.label()),
         }
     }
+
+    /// The template whose folder `dir` is (`lore/characters` → Character),
+    /// else Blank: the one New Lore Page… in that folder offers first.
+    pub fn for_folder(root: &Path, dir: &Path) -> Template {
+        let rel = dir.strip_prefix(lore_dir(root)).ok().and_then(|rel| rel.to_str()).unwrap_or_default();
+        Template::ALL.into_iter().find(|template| template.folder() == rel).unwrap_or(Template::Blank)
+    }
+
+    /// New Lore Page… in the folder `dir`: `<dir>/<slug>.md` (numbered
+    /// past a page already there) titled `# <name>`, or the template's
+    /// own title when `name` is blank.
+    pub fn page_in(self, dir: &Path, name: &str) -> (PathBuf, String) {
+        let title = match name.trim() {
+            "" => self.title(),
+            name => name.to_string(),
+        };
+        (free_page_path(dir, &page_slug(&title)), self.text(&title))
+    }
+}
+
+/// A lore page's file name for `title`: lowercase words joined by `-`
+/// (`Gisela and Bruna` → `gisela-and-bruna`), as the sample set's pages.
+pub fn page_slug(title: &str) -> String {
+    match crate::fold::fold(title).chars().any(|ch| ch.is_ascii_alphanumeric()) {
+        true => crate::project::slug(title).replace('_', "-"),
+        false => "page".into(),
+    }
+}
+
+/// `<dir>/<stem>.md`, or `<stem>-2.md`, … past the files already there.
+fn free_page_path(dir: &Path, stem: &str) -> PathBuf {
+    let mut path = dir.join(format!("{stem}.md"));
+    let mut n = 2;
+    while path.exists() {
+        path = dir.join(format!("{stem}-{n}.md"));
+        n += 1;
+    }
+    path
+}
+
+/// Duplicate on a lore page, as a card's: the copy's path beside it,
+/// `<stem>-copy.md` (numbered past one already there), and its text with
+/// the title `# <Title> Copy` (one added at the top if the page has
+/// none, from its file name). Every other line stays, `Creature type:`
+/// and `Agent: always` included.
+pub fn duplicate_page(path: &Path, text: &str) -> (PathBuf, String) {
+    let stem = path.file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default();
+    let dir = path.parent().unwrap_or(Path::new(""));
+    let copy = free_page_path(dir, &format!("{stem}-copy"));
+    let mut done = false;
+    let mut lines: Vec<String> = text
+        .split_inclusive('\n')
+        .map(|line| match line.strip_prefix("# ") {
+            Some(title) if !done => {
+                done = true;
+                let end = &title[title.trim_end().len()..];
+                format!("# {} Copy{end}", title.trim_end())
+            }
+            _ => line.to_string(),
+        })
+        .collect();
+    if !done {
+        lines.insert(0, format!("# {stem} Copy\n\n"));
+    }
+    (copy, lines.concat())
 }
 
 /// Writes `lore/README.md` and makes `lore/creature types/` if the set
