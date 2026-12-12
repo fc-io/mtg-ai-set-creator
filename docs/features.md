@@ -115,11 +115,16 @@ every subcommand in [cli.md](cli.md).
   Hesterslid and Giant of Hesterslid both find it), type or rules text, a
   Markdown file by its `# ` title (a lore page by its `Also known as:`
   names too), a keyword, art style, print run or `set.toml` by its
-  `name`. Case and accents don't count (`jatten` finds Jätten). Each row
+  `name`. Case and accents don't count (`jatten` finds Jätten). The query
+  must be in a name, the path or a card's text as typed, or pick out word
+  starts (`gohe` or `giant hest` finds Giant of Hesterslid, `lcd`
+  `lore/creature types/dragons.md`); letters scattered through a name
+  count only when nothing else matches. A name that is the query beats
+  one that starts with it, then word starts, then anywhere in a name,
+  then the path, then rules text; a card's art comes right below it. Each row
   has the name in the set's language with the other one beside it, the
   path, a card's mana cost and a tag (Card, Lore, Creature type, Keyword,
-  Art style, Print run…); names the query starts beat looser and path
-  matches, and the files opened lately come first. `↵` opens the file as
+  Art style, Print run…); the files opened lately come first. `↵` opens the file as
   a click in the tree does (the filter stays), `⌘↵` in a split. Printing
   moved to `⌥⇧⌘P` (File ▸ Print…)
   ([development.md](development.md#the-command-palette)).

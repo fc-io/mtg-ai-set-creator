@@ -27,6 +27,7 @@ mod file_tree;
 mod fill_gaps;
 mod filters;
 mod finder;
+mod finder_rank;
 mod flag_notes;
 mod flags;
 mod folders;

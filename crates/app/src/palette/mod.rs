@@ -57,6 +57,9 @@ pub struct RowExtra {
     pub mana: String,
 }
 
+/// Ranks a picker's items for a query, in place of [`rank`].
+type Ranker = Box<dyn Fn(&str) -> Vec<Ranked>>;
+
 /// A row that matches the query, and where.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ranked {
@@ -135,6 +138,8 @@ pub struct Palette {
     prompt: bool,
     /// ⌘↵ opens the row in a split ([`Palette::with_split`]).
     split: bool,
+    /// Ranks the items for a query instead of [`rank`] ([`Palette::with_ranker`]).
+    ranker: Option<Ranker>,
     _subscription: Subscription,
 }
 
@@ -170,6 +175,7 @@ impl Palette {
             empty,
             prompt: false,
             split: false,
+            ranker: None,
             _subscription: subscription,
         }
     }
@@ -178,6 +184,13 @@ impl Palette {
     /// [`PaletteEvent::ConfirmSplit`].
     pub fn with_split(mut self) -> Self {
         self.split = true;
+        self
+    }
+
+    /// Ranks with `ranker` (Go to File's stricter match) instead of [`rank`].
+    pub fn with_ranker(mut self, ranker: impl Fn(&str) -> Vec<Ranked> + 'static) -> Self {
+        self.rows = ranker("");
+        self.ranker = Some(Box::new(ranker));
         self
     }
 
@@ -217,7 +230,10 @@ impl Palette {
 
     fn filter(&mut self, cx: &mut Context<Self>) {
         let query = self.query.read(cx).value().to_string();
-        self.rows = rank(&self.items, &query);
+        self.rows = match &self.ranker {
+            Some(ranker) => ranker(&query),
+            None => rank(&self.items, &query),
+        };
         self.selected = 0;
         self.scroll.scroll_to_item(0, ScrollStrategy::Top);
         cx.notify();

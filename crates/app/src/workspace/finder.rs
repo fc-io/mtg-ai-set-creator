@@ -14,13 +14,15 @@ use std::collections::HashMap;
 
 use crate::palette::{Palette, PaletteItem, RowExtra};
 
+use super::finder_rank::{FinderIndex, Target};
 use super::palette::{OpenPalette, PaletteKind};
 use super::tree_filter::Names;
 use super::*;
 
-/// A card scores this much more than another file named the same (its
-/// art image), so it comes first.
+/// Among equal matches, cards come before other files, and the files
+/// opened lately before both.
 const CARD_BOOST: i32 = 4;
+const RECENT_BOOST: i32 = 8;
 
 impl Workspace {
     pub(super) fn toggle_go_to_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -31,9 +33,14 @@ impl Workspace {
         self.write_all(cx);
         let root = self.root(cx);
         let project = self.project.read(cx);
-        let (paths, (items, extras)) = finder_items(&root, &self.search, &project.set, &project.recent_files);
+        let (paths, (items, (extras, targets))) =
+            finder_items(&root, &self.search, &project.set, &project.recent_files);
+        let index = FinderIndex::new(targets);
         let view = cx.new(|cx| {
-            Palette::new("Go to File…", "No file matches", items, window, cx).with_split().with_extras(extras)
+            Palette::new("Go to File…", "No file matches", items, window, cx)
+                .with_split()
+                .with_extras(extras)
+                .with_ranker(move |query| index.rank(query))
         });
         self.show_palette(view, PaletteKind::Files(paths), window, cx);
     }
@@ -74,13 +81,11 @@ fn kind(root: &Path, path: &Path) -> (&'static str, u8) {
 /// (newest first), then by kind ([`kind`]: cards, overviews, set.toml,
 /// lore, …, art last) and name. Cards show their name
 /// as the app lists cards ([`crate::card_names`]), with the other
-/// language's beside it when it differs, and their mana cost.
-pub(super) fn finder_items(
-    root: &Path,
-    index: &tree_filter::Index,
-    set: &card::SetMeta,
-    recent: &[PathBuf],
-) -> (Vec<PathBuf>, (Vec<PaletteItem>, Vec<RowExtra>)) {
+/// language's beside it when it differs, and their mana cost. With each,
+/// what [`FinderIndex`] finds it by: an art image the card it belongs to.
+type Rows = (Vec<PathBuf>, (Vec<PaletteItem>, (Vec<RowExtra>, Vec<Target>)));
+
+pub(super) fn finder_items(root: &Path, index: &tree_filter::Index, set: &card::SetMeta, recent: &[PathBuf]) -> Rows {
     let listed = crate::card_names::locale(set);
     let recency: HashMap<&Path, usize> = recent.iter().enumerate().map(|(ix, path)| (path.as_path(), ix)).collect();
     let mut rows: Vec<(usize, u8, PathBuf, (PaletteItem, RowExtra))> = index
@@ -98,24 +103,44 @@ pub(super) fn finder_items(
             };
             item.keys = tag.into();
             item.aliases.push(file_name);
-            item.extra = format!("{rel} {}", item.extra);
             item.detail = rel;
-            if tag == "Card" {
-                item.boost = CARD_BOOST;
-            }
             let recent = recency.get(path).copied().unwrap_or(usize::MAX);
+            item.boost = match (recent != usize::MAX, tag == "Card") {
+                (true, _) => RECENT_BOOST,
+                (false, true) => CARD_BOOST,
+                (false, false) => 0,
+            };
             (recent, order, path.to_path_buf(), (item, extra))
         })
         .collect();
     rows.sort_by(|a, b| {
         (a.0, a.1).cmp(&(b.0, b.1)).then_with(|| a.3.0.label.to_lowercase().cmp(&b.3.0.label.to_lowercase()))
     });
-    // Before a query, the recent ones lead whatever their kind (cards'
-    // boost aside, the list's order decides); with one, they win ties.
-    for row in rows.iter_mut().take_while(|row| row.0 != usize::MAX) {
-        row.3.0.boost = CARD_BOOST;
+    // Each card by its name's key, for the art images named after it.
+    let art_dir = card::folders::art_dir(root);
+    let mut card_at: HashMap<String, usize> = HashMap::new();
+    for (ix, (_, _, path, _)) in rows.iter().enumerate() {
+        if let Some(card) = index.card(path) {
+            card_at.entry(card::art_match::name_key(&card.name)).or_insert(ix);
+        }
     }
-    rows.into_iter().map(|(_, _, path, row)| (path, row)).unzip()
+    rows.into_iter()
+        .map(|(_, _, path, (item, extra))| {
+            let parent = (path.starts_with(&art_dir) && card::art_match::has_art_extension(&path))
+                .then(|| path.file_stem().map(|stem| stem.to_string_lossy().into_owned()))
+                .flatten()
+                .and_then(|stem| card_at.get(&card::art_match::art_key(&stem).0).copied());
+            let target = Target {
+                label: item.label.clone(),
+                aliases: item.aliases.clone(),
+                path: item.detail.clone(),
+                text: item.extra.clone(),
+                parent,
+                boost: item.boost,
+            };
+            (path, (item, (extra, target)))
+        })
+        .unzip()
 }
 
 /// A card's row: its listed name, the other one, every name it has.

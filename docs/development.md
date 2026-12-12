@@ -367,7 +367,8 @@ The tree's mouse and key tests are `workspace/tree_nav_tests.rs`.
 `⌘⇧P` opens the command palette, `⌘P` (and `⌘T`) Go to File…; both are
 the picker in `palette/mod.rs` (a query, rows ranked by `palette/fuzzy.rs`,
 which folds case and diacritics, only the visible rows drawn), opened over
-the window by `workspace/palette.rs`. Go to File's rows
+the window by `workspace/palette.rs`. Go to File ranks with its own,
+stricter match (`workspace/finder_rank.rs`, tested). Its rows
 (`workspace/finder.rs`) come from the file tree's index
 (`workspace/tree_filter.rs`, read again as files change), never from the
 filter's rows, and opening it reads no file; the files opened in the
@@ -633,6 +634,7 @@ crates/
     │   ├── switcher.rs  switching sets: the picker, Open Recent, windows
     │   ├── palette.rs   the command palette and the pickers over the window, card actions
     │   ├── finder.rs    Go to File… (⌘P): every file, past the filters (tested in finder_tests.rs)
+    │   ├── finder_rank.rs its ranking: names, word starts, paths, text, scattered last
     │   ├── card_commands.rs what the card sidebar's commands do
     │   ├── art_jobs.rs  generating art in the background into art versions
     │   ├── art_batch.rs art for every card without art: confirm, queue, cancel, retry

@@ -27,6 +27,11 @@ fn set(cx: &mut TestAppContext) -> (Entity<Workspace>, &mut VisualTestContext, t
         .unwrap();
     std::fs::create_dir_all(root.join("keywords")).unwrap();
     std::fs::write(root.join("keywords/skyward.toml"), "name = \"Skyward\"\n").unwrap();
+    // Its art, and art whose letters are scattered through by "jatten".
+    std::fs::create_dir_all(root.join("card art")).unwrap();
+    for art in ["giant_of_hesterslid.png", "jade_battlement.png", "bushi_tenderfoot.jpg"] {
+        std::fs::write(root.join("card art").join(art), "").unwrap();
+    }
     // A file named after a card: the name beats a path that matches.
     std::fs::create_dir_all(root.join("notes/bolt")).unwrap();
     std::fs::write(root.join("notes/bolt/ideas.md"), "Lightning ideas\n").unwrap();
@@ -88,6 +93,15 @@ fn english_swedish_and_markdown_names_find_their_files(cx: &mut TestAppContext) 
     assert_eq!(find(&palette, "wyrms", cx)[0], "Dragons of the Spire");
     assert_eq!(find(&palette, "lore/creature types/dragons.md", cx)[0], "Dragons of the Spire");
     assert_eq!(find(&palette, "skyward", cx)[0], "Skyward");
+}
+
+#[gpui_kit::test]
+fn a_name_finds_its_card_and_art_not_scattered_letters(cx: &mut TestAppContext) {
+    let (workspace, cx, _dir) = set(cx);
+    let palette = open_finder(&workspace, cx);
+    assert_eq!(find(&palette, "jatten", cx), ["Giant of Hesterslid", "giant_of_hesterslid.png"]);
+    assert_eq!(find(&palette, "gohe", cx)[..2], ["Giant of Hesterslid", "giant_of_hesterslid.png"]);
+    assert_eq!(find(&palette, "lcd", cx), ["Dragons of the Spire"]);
 }
 
 #[gpui_kit::test]
