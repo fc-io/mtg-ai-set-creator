@@ -83,6 +83,8 @@ awk 'FNR == NR { mine[substr($0, 67)] = 1; print; next } !(substr($0, 67) in min
 
 if xcrun stapler validate "$out"/*-"$version"-macos-arm64.dmg >/dev/null 2>&1; then
   signing="The macOS app is signed and notarised by Apple."
+elif [ -n "${APPLE_SIGNING_IDENTITY:-}" ]; then
+  signing="The macOS app is signed with a Developer ID but not notarised by Apple yet: right-click the app ▸ Open (or System Settings ▸ Privacy & Security ▸ Open Anyway)."
 else
   signing="The macOS app isn't signed yet: right-click the app ▸ Open (or System Settings ▸ Privacy & Security ▸ Open Anyway)."
 fi

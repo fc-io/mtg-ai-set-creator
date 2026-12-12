@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- None: the app is one Rust binary that loads only system libraries.
+     script/pack-velopack passes this to vpk, whose default entitlements are
+     for .NET apps (JIT, unsigned memory, no library validation). -->
+<plist version="1.0">
+<dict/>
+</plist>

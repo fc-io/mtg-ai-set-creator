@@ -69,7 +69,9 @@ case "$(uname -s)" in
       # Not --signInstallIdentity: the .pkg is changed after vpk (below),
       # which would break vpk's signature, so it is signed and notarised
       # there instead.
-      args+=(--signAppIdentity "$APPLE_SIGNING_IDENTITY")
+      # No entitlements, as script/bundle-mac signs: vpk's own default is
+      # for .NET apps (JIT, unsigned memory, library validation off).
+      args+=(--signAppIdentity "$APPLE_SIGNING_IDENTITY" --signEntitlements resources/macos/entitlements.plist)
       # vpk notarises the app with a notarytool keychain profile (and
       # this script the .pkg, below).
       profile=mtg-ai-set-creator-notary

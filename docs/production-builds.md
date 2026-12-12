@@ -68,9 +68,11 @@ notarisation variables are set, using the identity in the login keychain;
 name), the `osx` Velopack feed, package and `Setup.pkg`. Both it and the
 release job merge their checksums into the release's `SHA256SUMS` instead
 of replacing it, so either can run first, but not both at once. The
-release's notes say whether the macOS app is notarised (the release job
-from whether `APPLE_SIGNING_IDENTITY` is set; `script/release-mac-local`
-adds the line if it's missing).
+release's notes say how the macOS app is signed: signed and notarised,
+signed with a Developer ID but not notarised yet, or not signed (the
+release job from which secrets are set, the notary service's
+credentials too; `script/release-mac-local` adds the line if it's
+missing).
 
 By hand: Actions ▸ Release ▸ Run workflow, or
 
@@ -199,6 +201,16 @@ the `.dmg`; with notarisation credentials too, `--dist` sends the `.dmg`
 to Apple's notary service (`xcrun notarytool submit --wait`, a few
 minutes) and staples the ticket to it (`xcrun stapler staple`).
 
+The certificate alone (`APPLE_SIGNING_IDENTITY`, `APPLE_CERTIFICATE`,
+`APPLE_CERTIFICATE_PASSWORD`) is enough to sign: the app, in the `.dmg`,
+the `Setup.pkg` and the update package, and the `.dmg` are then signed
+with the Developer ID but not notarised, so Gatekeeper still asks on a
+download, and the `.pkg` itself stays unsigned without
+`APPLE_INSTALLER_IDENTITY`. vpk signs the app again after adding its
+updater, with `resources/macos/entitlements.plist` (none), not its own
+default, which is for .NET apps (JIT, unsigned memory, library
+validation off).
+
 | Secret | Value |
 | --- | --- |
 | `APPLE_SIGNING_IDENTITY` | `Developer ID Application: <Name> (<TEAMID>)`, as `security find-identity -v -p codesigning` prints it |
@@ -245,7 +257,9 @@ signed) apps.
 3. **One `.p12` with both**: Keychain Access ▸ login ▸ My Certificates,
    select "Developer ID Application: …" and "Developer ID Installer: …"
    (with their keys) ▸ right-click ▸ Export 2 items… as a `.p12` with a
-   password. Keep it safe: it signs as you.
+   password. Keep it safe: it signs as you. Export one certificate of
+   each kind only: with two of the same name in the `.p12`, signing by
+   name is ambiguous and `codesign` refuses.
 4. **An App Store Connect API key** for notarising: App Store Connect ▸
    Users and Access ▸ Integrations ▸ App Store Connect API ▸ Team Keys ▸
    + (Admin or Account Holder), access "Developer". Download the `.p8`
@@ -273,8 +287,11 @@ signed) apps.
    signing and notarising the app, then `productsign`, `notarytool` and
    `stapler` on the `.pkg` (`script/pack-velopack` changes the `.pkg`
    after vpk, which would break vpk's signature, so it signs it itself);
-   `spctl --assess --type install` ends with "accepted". This path hasn't
-   run with real certificates yet. The macOS release files
+   `spctl --assess --type install` ends with "accepted". Signing has run
+   in `release.yml` with the repository's certificate (a dry run: the
+   `.dmg`, the app in it, in the `Setup.pkg` and in the update package
+   all signed and verifying); `productsign`, `notarytool` and `stapler`
+   haven't run with real credentials yet. The macOS release files
    are built by `release.yml`'s macOS job, which signs with the
    repository secrets (`script/release-mac-local` uses the login
    keychain instead).
