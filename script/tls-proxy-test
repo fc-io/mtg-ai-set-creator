@@ -111,7 +111,7 @@ export HTTPS_PROXY=http://127.0.0.1:8080 HTTP_PROXY=http://127.0.0.1:8080
 # curl would also want revocation information, which mitmproxy has none of).
 no_revoke=()
 if [ $os = windows ]; then no_revoke=(--ssl-no-revoke); fi
-curl -sS "${no_revoke[@]}" --cacert "$mitm/mitmproxy-ca-cert.pem" -o /dev/null -w 'through the proxy: HTTP %{http_code}\n' https://api.github.com/ ||
+curl -sS ${no_revoke[@]+"${no_revoke[@]}"} --cacert "$mitm/mitmproxy-ca-cert.pem" -o /dev/null -w 'through the proxy: HTTP %{http_code}\n' https://api.github.com/ ||
   fail "the proxy doesn't intercept"
 export MTG_UPDATE_FEED="https://github.com/$repo"
 
