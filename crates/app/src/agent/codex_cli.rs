@@ -31,8 +31,10 @@ use super::claude_cli::{KillOnDrop, last_lines, set_folder_there};
 use super::{AgentBackend, AgentReply, AgentRequest, actions, prompt};
 
 /// Where `codex` is often installed, for when the app is started from
-/// Finder with a short `PATH`.
-const KNOWN_PLACES: [&str; 3] = ["~/.bun/bin/codex", "/opt/homebrew/bin/codex", "/usr/local/bin/codex"];
+/// Finder or a Linux app menu with a short `PATH` (`~/.local/bin` is where
+/// the Linux installers put it).
+const KNOWN_PLACES: [&str; 4] =
+    ["~/.bun/bin/codex", "/opt/homebrew/bin/codex", "/usr/local/bin/codex", "~/.local/bin/codex"];
 
 /// Added to the shared system prompt: Codex is an agent with a shell, which
 /// it doesn't need here.

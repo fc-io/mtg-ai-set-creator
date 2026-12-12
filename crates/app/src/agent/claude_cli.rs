@@ -26,8 +26,10 @@ use serde_json::Value;
 use super::{AgentBackend, AgentReply, AgentRequest, actions, prompt};
 
 /// Where `claude` is often installed, for when the app is started from
-/// Finder with a short `PATH`.
-const KNOWN_PLACES: [&str; 3] = ["/opt/homebrew/bin/claude", "/usr/local/bin/claude", "~/.claude/local/claude"];
+/// Finder or a Linux app menu with a short `PATH` (`~/.local/bin` is where
+/// the Linux installers put it).
+const KNOWN_PLACES: [&str; 4] =
+    ["/opt/homebrew/bin/claude", "/usr/local/bin/claude", "~/.claude/local/claude", "~/.local/bin/claude"];
 
 pub struct ClaudeCliBackend {
     bin: PathBuf,
