@@ -1,7 +1,8 @@
 //! This app's side of a set's lock ([`card::set_lock`]): which sets it
 //! holds, shared by its windows on the same set ([`claim`]); who it is in
 //! the lock's `open.toml` ([`this_process`]); bringing the app that has a
-//! set open to the front ([`activate`]). The window's
+//! set open to the front ([`activate`]); and the subcommands' warning when
+//! the app has the set they change open ([`warn_if_open`]). The window's
 //! question and its marks: `workspace/set_lock.rs`. Docs:
 //! `docs/set-format.md`, "Open in one app at a time".
 
@@ -95,6 +96,24 @@ pub fn activate(_pid: u32) -> bool {
     false
 }
 
+/// For a subcommand about to change the set at `root`: when an app has the
+/// set open, says so on stderr. The command goes on: the app takes in files
+/// changed outside it, as it does an editor's.
+pub fn warn_if_open(root: &Path) {
+    if let Some(line) = open_warning(root) {
+        eprintln!("{line}");
+    }
+}
+
+/// [`warn_if_open`]'s line, if an app has the set open.
+fn open_warning(root: &Path) -> Option<String> {
+    let holder = card::set_lock::holder(root)?;
+    let name = card::project::load_set(root).ok().map(|set| set.name).filter(|name| !name.is_empty());
+    // slash-ok: a folder's name, no separators.
+    let name = name.unwrap_or_else(|| root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
+    Some(format!("{name} is open in {}; writing anyway (the app takes in the changes)", describe(&holder)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -134,5 +153,18 @@ mod tests {
             Claim::Elsewhere(holder) => assert_eq!(holder, other),
             claim => panic!("expected another app to have it, got {claim:?}"),
         }
+        assert_eq!(
+            open_warning(&root).as_deref(),
+            Some(
+                "Elsewhere is open in Card Set Creator (v0.1.5-beta.10, pid 4567); writing anyway (the app takes in the changes)"
+            )
+        );
+    }
+
+    #[test]
+    fn a_set_nobody_has_open_gets_no_warning() {
+        let dir = set("Closed");
+        assert_eq!(open_warning(dir.path()), None);
+        assert!(!dir.path().join(".mtg").exists(), "asking made nothing");
     }
 }

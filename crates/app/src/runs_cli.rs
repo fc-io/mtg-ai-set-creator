@@ -71,6 +71,15 @@ fn try_run(folder: Folder, args: &[String]) -> anyhow::Result<bool> {
     let root = PathBuf::from(args.first().ok_or_else(|| usage(folder))?);
     let rest = &args[1.min(args.len())..];
     let more = &rest[1.min(rest.len())..];
+    // The app may have the set open: say so before changing its files.
+    let writes = match rest.first().map(String::as_str) {
+        Some("new" | "size" | "migrate") => true,
+        Some("generate") => !more.iter().any(|arg| arg == "--dry-run"),
+        _ => false,
+    };
+    if writes {
+        crate::set_lock::warn_if_open(&root);
+    }
     match rest.first().map(String::as_str) {
         Some("list") => list(&root, folder),
         Some("new") if folder == Folder::Runs => new_run(&root, more),

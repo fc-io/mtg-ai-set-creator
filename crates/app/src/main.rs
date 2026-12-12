@@ -151,6 +151,7 @@ fn run_subcommand() -> bool {
             };
             let flag =
                 |name: &str| args.iter().position(|arg| arg == name).and_then(|i| args.get(i + 1)).map(String::as_str);
+            set_lock::warn_if_open(&PathBuf::from(dir));
             match project::init(&PathBuf::from(dir), flag("--name"), flag("--code")) {
                 Ok(made) => println!("{dir}: {} files and folders made", made.len()),
                 Err(err) => {

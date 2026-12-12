@@ -71,6 +71,7 @@ fn try_run(args: &[String]) -> anyhow::Result<()> {
     let [root, card_file, rest @ ..] = args.as_slice() else {
         anyhow::bail!("usage: mtg-ai-set-creator {USAGE}");
     };
+    crate::set_lock::warn_if_open(std::path::Path::new(root));
     let n: u32 = match rest {
         [] => 1,
         [n] => n.parse().ok().filter(|n| (1..=4).contains(n)).ok_or_else(|| anyhow::anyhow!("n is 1 to 4"))?,
@@ -334,6 +335,7 @@ fn draw_batch(args: &BatchArgs, backend: Arc<dyn ArtBackend>) -> anyhow::Result<
     if args.dry_run || selection.items.is_empty() {
         return Ok(None);
     }
+    crate::set_lock::warn_if_open(root);
     let references = args.style.as_deref().and_then(|id| card::art_styles::find(root, id));
     if references.is_some_and(|entry| !entry.reference_paths(root).is_empty()) && !backend.takes_references() {
         eprintln!("{} draws from the prompt alone: the style's reference images are left out", backend.name());

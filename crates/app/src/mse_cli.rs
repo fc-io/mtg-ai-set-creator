@@ -60,6 +60,7 @@ fn try_import(args: &[String]) -> anyhow::Result<()> {
     let art = !take_switch(&mut args, "--no-art");
     let [file, root] = args.as_slice() else { bail!("usage: mtg-ai-set-creator {IMPORT_USAGE}") };
     let root = PathBuf::from(root);
+    crate::set_lock::warn_if_open(&root);
     let report = mse::import(&PathBuf::from(file), &root, ImportOptions { conflict, art })?;
     if report.new_set {
         crate::project::init(&root, None, None)?;
