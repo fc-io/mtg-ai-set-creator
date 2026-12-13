@@ -823,9 +823,12 @@ adds 10 more, and it follows every new commit
   points to; [agent.md](agent.md)); a reply
   that changed cards can be undone ([agent.md](agent.md)). Its changes
   apply at once, no Accept step: under the answer a row per card or file
-  (name and path; a click opens its field diff, before → after),
-  warnings shown, and **↶ Undo this reply**
-  ([agent.md](agent.md#applied-changes)).
+  (name and path; the name opens the card, the rest of the row its field
+  diff, before → after), warnings shown, and **↶ Undo this reply**
+  ([agent.md](agent.md#applied-changes)). Card names in the answer's
+  text (any face's, translated ones, file names like `card/x.toml`;
+  lore page titles and keywords too) are links that open the card
+  ([agent.md](agent.md#card-links)).
   The agent finishes a whole request in one answer (up to 200 changes,
   written a batch at a time); a big job ("translate all 380 cards to
   Swedish") goes on in rounds by itself until it is done ("Round 7 · 68

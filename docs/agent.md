@@ -112,8 +112,11 @@ written straight away, a batch at a time ([Big requests](#big-requests);
 renames in the last batch), the header saying "Applying 24 of 120…"
 meanwhile, then "3 changes". Each row has the card's name and file
 ("Bolt · Update · bolt.toml", "+ Ember Hound · New card ·
-ember_hound.toml", "⇄ Rename singe.toml → sveda.toml"); a click opens its
-diff:
+ember_hound.toml", "⇄ Rename singe.toml → sveda.toml"). The name is a
+link (underlined on hover, its file as the tooltip) that opens the card,
+lore page, keyword or art style as a click in the tree does (a rename's
+new file; a file archived since, the Archive tab); a click on the rest of
+the row opens its diff:
 
 - an update: the fields it changed, `field: before → after` (the before
   struck through; a later face's fields prefixed with its name), whole
@@ -583,6 +586,38 @@ included), the Codex art backend starts no new run.
   runs held back, "(2 images, 1 waiting)" for both (`run::pending_status`).
 - The other art backends (OpenAI, fal.ai, mflux, placeholder) don't wait,
   nor does `generate-art` without a window (it has no agent).
+
+## Card links
+
+The set's cards in an answer's text are links: a click opens the card as
+a click in the tree does (one archived since: the Archive tab;
+`agent/card_links.rs`, `agent/panel/links.rs`). The system prompt asks
+the agent to write each card, lore page or keyword it names as
+`[[Card Name]]`, shown without the brackets (a name the set doesn't have
+is plain text); a Markdown link to a set file (`[the giant](card/giant_of_hesterslid.toml)`)
+links it too. Older answers and plain mentions are found by name:
+
+- a card's name, any face's and its translations (`Giant of Hesterslid`,
+  `Jätten i Hesterslid`), a lore page's title and other names, a
+  keyword's (from `keywords/`, its translations too); a card's name wins
+  over a page's of the same name;
+- file names: `card/giant_of_hesterslid.toml`, `giant_of_hesterslid.toml`,
+  `lore/world.md` (or `world.md`, `characters/keiga.md`);
+- matched ignoring case and accents (`card::fold`: "Jatten" finds
+  "Jätten"), only as whole words ("Islands" isn't "Island");
+- not in code (fenced blocks, `inline code`), URLs, images or links
+  already there;
+- names under three letters, and single common words ("Flying",
+  "Draw", "Land", the evergreen keywords, `COMMON` in
+  `card_links.rs`), aren't found in plain text; written as `[[Flying]]`
+  they link. Real card names such as "Island" or "Counterspell" do link.
+
+The names come from the file tree's search index (`tree_filter::Index`,
+read again when the set changes), made once per read; each message's
+links are kept until its text or the names change, so a long chat
+doesn't match them again each frame. **Copy** copies `[[Card]]` as
+`Card`. Your own messages aren't linked; their `@` chips open the file
+([Referencing files](#referencing-files)).
 
 ## Copying text
 
