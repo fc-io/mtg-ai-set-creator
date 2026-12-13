@@ -14,6 +14,17 @@ help you design, draw, check and translate cards.
   them in the app or in any editor, and the app picks up the change.
 - **Real-looking cards.** Every card is drawn as a finished card from a
   card template you can change (frames, symbols, fonts).
+- **Stats at a glance.** The Set overview counts colours, rarities, card
+  types and the mana curve; the Creature overview shows power and
+  toughness by mana value, and the Mana cost overview the curve and
+  colour balance.
+- **Goals.** Base the set's goals on a real set (Zendikar, Ravnica,
+  Bloomburrow, …) or set your own in `goals.toml`, and the overviews
+  show where your set is under or over
+  ([docs/set-format.md](docs/set-format.md#goals)).
+- **Print runs and boosters for Limited.** Print sheets by rarity,
+  boosters collated from them as a factory does, and a PDF of the
+  boosters for a draft night ([docs/print-runs.md](docs/print-runs.md)).
 - **History and sharing.** Every change is kept, with undo.
 - **GitHub built in, no Git knowledge needed.** Sign in from the app with
   a short code, then share a set, open someone else's and work on it
@@ -56,6 +67,39 @@ The frame colour follows the mana cost. All the fields are in
 
 </details>
 
+<details>
+<summary>Stats: the Creature and Mana cost overviews</summary>
+
+Your cards (coloured: under, on or over the goal) beside the set the
+goals are based on (grey).
+
+![The Creature overview: power, toughness and P/T against Zendikar](docs/screenshots/overview-creatures.jpg)
+
+![The Mana cost overview: mana values, coloured pips and cost shapes against Zendikar](docs/screenshots/overview-mana.jpg)
+
+</details>
+
+<details>
+<summary>Goals: the Set overview and its gaps</summary>
+
+Goals based on Zendikar: each count against its goal, and the colour ×
+rarity skeleton with its empty slots. ✦ Fill skeleton gaps asks the AI
+for cards for the biggest gaps.
+
+![The Set overview with goals based on Zendikar](docs/screenshots/set-goals.jpg)
+
+</details>
+
+<details>
+<summary>Print runs and boosters: a draft night</summary>
+
+24 boosters of 15 cards, collated from the sample set's print runs, on
+43 pages of 9 cards.
+
+![A booster file: each booster's cards](docs/screenshots/print-runs.jpg)
+
+</details>
+
 ## What the AI adds
 
 - **Design cards in a chat.** Ask for new cards or changes, and they're
@@ -66,8 +110,12 @@ The frame colour follows the mana cost. All the fields are in
   Fix all repairs a kind of issue on every card.
 - **Balance check.** Compare a card with similar real cards and get a
   verdict.
-- **Flavour text and lore.** Write flavour text, and draft and expand the
-  set's world.
+- **Flavour text and lore.** Write flavour text, draft the set's world
+  from the cards, expand lore pages and check them against the cards.
+- **Uses your own lore.** The agent reads the pages marked `Agent: always`
+  (a wording guide, say) and the creature-type and linked pages of the
+  cards it works on, so cards, flavour text and art prompts fit your
+  world ([docs/lore.md](docs/lore.md#the-agent-and-lore)).
 - **Translate a set** (to Swedish, say), using the set's own dictionary.
 - **Creature-type pages** describe how each creature type looks and
   behaves, and guide the art.
@@ -86,36 +134,41 @@ you through it. More: [docs/agent.md](docs/agent.md), [docs/art.md](docs/art.md)
 | **macOS** (Apple silicon) | [Download .dmg](https://github.com/fc-io/mtg-ai-set-creator/releases/latest/download/mtg-ai-set-creator-macos-arm64.dmg) |
 | **Linux** (x86_64, aarch64) | [Pick a download](#linux) · [Install on Linux](docs/install-linux.md) |
 
-- **Stable**: v0.1.5, built as
-  [v0.1.5-beta.12](https://github.com/fc-io/mtg-ai-set-creator/releases/tag/v0.1.5-beta.12).
+- **Stable**:
+  [v0.1.6](https://github.com/fc-io/mtg-ai-set-creator/releases/tag/v0.1.6).
   The links always fetch the newest stable release. The macOS app is
   signed and notarised by Apple.
 - **Beta**: nothing newer than stable right now.
-- **Automatic updates**: install once with the installer from the
-  release's assets: Windows `MtgAiSetCreator-win-beta-Setup.exe`, macOS
-  `MtgAiSetCreator-osx-beta-Setup.pkg` (installs into your own
+- **Automatic updates**: install once with the stable installer from the
+  [release's assets](https://github.com/fc-io/mtg-ai-set-creator/releases/latest):
+  Windows `MtgAiSetCreator-win-stable-Setup.exe`, macOS
+  `MtgAiSetCreator-osx-stable-Setup.pkg` (installs into your own
   Applications folder, no password), Linux the `.AppImage`. From then on
-  the app downloads each new release in the background and installs it
-  when you quit. These installers follow the Beta channel. The `.zip`,
-  `.dmg`, `.tar.gz`, `.deb` and `.rpm` don't update themselves. If you
-  installed beta 9 or 10 "for all users", install the `.pkg` again and
-  delete `/Applications/Card Set Creator.app`
+  the app downloads each new stable release in the background and
+  installs it when you quit. If you installed a beta, you keep getting
+  betas (and the stable releases newer than them); to follow stable only,
+  pick Settings ▸ Updates ▸ Channel ▸ Stable, or reinstall with the
+  stable installer. The `.zip`, `.dmg`, `.tar.gz`, `.deb` and `.rpm`
+  don't update themselves. If you installed beta 9 or 10 "for all
+  users", install the `.pkg` again and delete
+  `/Applications/Card Set Creator.app`
   ([auto-updates.md](docs/auto-updates.md#unsigned-what-users-see)).
 
 Older versions, checksums (`SHA256SUMS`) and release notes are on the
 [releases page](https://github.com/fc-io/mtg-ai-set-creator/releases).
 
 <details>
-<summary>What's new in v0.1.5</summary>
+<summary>What's new in v0.1.6</summary>
 
-Since the previous stable (built as v0.1.5-beta.8): automatic updates
-(installers, on every platform, also through networks that inspect
-HTTPS); Linux packages (AppImage, `.deb`, `.rpm`, x86_64 and aarch64);
-macOS signed and notarised; ⌘P Go to File…; text boxes that work like
-Zed's; the agent creating a card and editing it or copying another
-card's art in one answer; art prompts that describe only the scene, with
-the look coming from the art style and no random extra characters; "+"
-and right-click menus for lore folders and pages; News listing art styles.
+Since the previous stable (v0.1.5, built as v0.1.5-beta.8): automatic
+updates (installers, on every platform, also through networks that
+inspect HTTPS); Linux packages (AppImage, `.deb`, `.rpm`, x86_64 and
+aarch64); macOS signed and notarised; ⌘P Go to File…; text boxes that
+work like Zed's; the agent creating a card and editing it or copying
+another card's art in one answer; art styles that describe only the
+look, and art with no extra characters the scene doesn't name; "+" and
+right-click menus for lore folders and pages; News listing art styles;
+a warning before opening a set that another copy of the app has open.
 
 </details>
 
