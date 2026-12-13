@@ -281,9 +281,9 @@ download and install a newer one when it's out.
 
 3. **Make a card**
 
-   - Set ▸ New Card: `⌘N` (Windows/Linux: Ctrl+N)
-   - or ask the agent, View ▸ Focus Agent: `⌘⇧A` (Ctrl+Shift+A), for
-     example "a blue flyer that draws a card"
+   - Set ▸ New Card (Mac: `⌘N`, Windows/Linux: Ctrl+N)
+   - or ask the agent, View ▸ Focus Agent (Mac: `⌘⇧A`, Windows/Linux:
+     Ctrl+Shift+A), for example "a blue flyer that draws a card"
 
 4. **Explore a sample set** (optional)
 
@@ -291,7 +291,7 @@ download and install a newer one when it's out.
 
 5. **Make another set** (optional)
 
-   - File ▸ New Set…: `⌘⇧N` (Ctrl+Shift+N)
+   - File ▸ New Set… (Mac: `⌘⇧N`, Windows/Linux: Ctrl+Shift+N)
    - or File ▸ New Set from Sample… to start from a copy of the sample
 
 Coming from Magic Set Editor? See [docs/mse-guide.md](docs/mse-guide.md).
