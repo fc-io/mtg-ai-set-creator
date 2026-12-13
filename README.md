@@ -134,41 +134,36 @@ you through it. More: [docs/agent.md](docs/agent.md), [docs/art.md](docs/art.md)
 | **macOS** (Apple silicon) | [Download .dmg](https://github.com/fc-io/mtg-ai-set-creator/releases/latest/download/mtg-ai-set-creator-macos-arm64.dmg) |
 | **Linux** (x86_64, aarch64) | [Pick a download](#linux) · [Install on Linux](docs/install-linux.md) |
 
-- **Stable**:
-  [v0.1.6](https://github.com/fc-io/mtg-ai-set-creator/releases/tag/v0.1.6).
+- **Stable**: v0.1.5, built as
+  [v0.1.5-beta.12](https://github.com/fc-io/mtg-ai-set-creator/releases/tag/v0.1.5-beta.12).
   The links always fetch the newest stable release. The macOS app is
   signed and notarised by Apple.
 - **Beta**: nothing newer than stable right now.
-- **Automatic updates**: install once with the stable installer from the
-  [release's assets](https://github.com/fc-io/mtg-ai-set-creator/releases/latest):
-  Windows `MtgAiSetCreator-win-stable-Setup.exe`, macOS
-  `MtgAiSetCreator-osx-stable-Setup.pkg` (installs into your own
+- **Automatic updates**: install once with the installer from the
+  release's assets: Windows `MtgAiSetCreator-win-beta-Setup.exe`, macOS
+  `MtgAiSetCreator-osx-beta-Setup.pkg` (installs into your own
   Applications folder, no password), Linux the `.AppImage`. From then on
-  the app downloads each new stable release in the background and
-  installs it when you quit. If you installed a beta, you keep getting
-  betas (and the stable releases newer than them); to follow stable only,
-  pick Settings ▸ Updates ▸ Channel ▸ Stable, or reinstall with the
-  stable installer. The `.zip`, `.dmg`, `.tar.gz`, `.deb` and `.rpm`
-  don't update themselves. If you installed beta 9 or 10 "for all
-  users", install the `.pkg` again and delete
-  `/Applications/Card Set Creator.app`
+  the app downloads each new release in the background and installs it
+  when you quit. These installers follow the Beta channel. The `.zip`,
+  `.dmg`, `.tar.gz`, `.deb` and `.rpm` don't update themselves. If you
+  installed beta 9 or 10 "for all users", install the `.pkg` again and
+  delete `/Applications/Card Set Creator.app`
   ([auto-updates.md](docs/auto-updates.md#unsigned-what-users-see)).
 
 Older versions, checksums (`SHA256SUMS`) and release notes are on the
 [releases page](https://github.com/fc-io/mtg-ai-set-creator/releases).
 
 <details>
-<summary>What's new in v0.1.6</summary>
+<summary>What's new in v0.1.5</summary>
 
-Since the previous stable (v0.1.5, built as v0.1.5-beta.8): automatic
-updates (installers, on every platform, also through networks that
-inspect HTTPS); Linux packages (AppImage, `.deb`, `.rpm`, x86_64 and
-aarch64); macOS signed and notarised; ⌘P Go to File…; text boxes that
-work like Zed's; the agent creating a card and editing it or copying
-another card's art in one answer; art styles that describe only the
-look, and art with no extra characters the scene doesn't name; "+" and
-right-click menus for lore folders and pages; News listing art styles;
-a warning before opening a set that another copy of the app has open.
+Since the previous stable (built as v0.1.5-beta.8): automatic updates
+(installers, on every platform, also through networks that inspect
+HTTPS); Linux packages (AppImage, `.deb`, `.rpm`, x86_64 and aarch64);
+macOS signed and notarised; ⌘P Go to File…; text boxes that work like
+Zed's; the agent creating a card and editing it or copying another
+card's art in one answer; art prompts that describe only the scene, with
+the look coming from the art style and no random extra characters; "+"
+and right-click menus for lore folders and pages; News listing art styles.
 
 </details>
 
