@@ -268,25 +268,27 @@ download and install a newer one when it's out.
    `Documents/MTG Sets`), with **Get started** in the middle.
 2. **Connect an AI**: choose Connect an AI there (or Help ▸ Set Up AI…)
    and pick the Codex or Claude CLI.
-3. **Make a card**: press `⌘N`, or ask the agent (`⌘⇧A`): "a blue
-   flyer that draws a card".
+3. **Make a card**: Set ▸ New Card (`⌘N` / Ctrl+N), or ask the agent
+   (View ▸ Focus Agent, `⌘⇧A` / Ctrl+Shift+A): "a blue flyer that
+   draws a card".
 4. **Explore a finished set** (optional): File ▸ Open Sample Set
    ([docs/sample-set.md](docs/sample-set.md)). A new set of your own:
-   `⌘⇧N`, or File ▸ New Set from Sample… to start from a copy of it.
+   File ▸ New Set… (`⌘⇧N` / Ctrl+Shift+N), or File ▸ New Set from
+   Sample… to start from a copy of it.
 
 Coming from Magic Set Editor? See [docs/mse-guide.md](docs/mse-guide.md).
 
-| Keys | |
-| --- | --- |
-| `⌘⇧P` | Command palette |
-| `⌘P` | Go to File… (any card or file) |
-| `⌘N` | New card |
-| `⌘E` | Preview / TOML |
-| `⌘⇧A` | Talk to the agent |
-| `⌥⇧⌘P` | Print |
-| `⌘,` | Settings |
+| | macOS | Windows / Linux | Menu |
+| --- | --- | --- | --- |
+| Command palette | `⌘⇧P` | Ctrl+Shift+P | View ▸ Command Palette… |
+| Go to File… (any card or file) | `⌘P` | Ctrl+P | File ▸ Go to File… |
+| New card | `⌘N` | Ctrl+N | Set ▸ New Card |
+| Preview / TOML | `⌘E` | Ctrl+E | View ▸ Toggle Preview / TOML |
+| Talk to the agent | `⌘⇧A` | Ctrl+Shift+A | View ▸ Focus Agent |
+| Print | `⌥⇧⌘P` | Ctrl+Alt+Shift+P | File ▸ Print… |
+| Settings | `⌘,` | Ctrl+, | Card Set Creator ▸ Settings… (Windows/Linux: File ▸ Settings…) |
 
-On Windows and Linux, `⌘` is Ctrl. All the keys are in
+Every command is also in the command palette. All the keys are in
 [docs/shortcuts.md](docs/shortcuts.md).
 
 ## Working together
