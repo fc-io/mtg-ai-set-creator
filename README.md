@@ -236,10 +236,6 @@ Open `MtgAiSetCreator-osx-stable-Setup.pkg` and click through the
 installer: it installs Card Set Creator into your own Applications
 folder (`~/Applications`), without a password, and opens it.
 
-The app is signed and notarised by Apple, so it opens without asking.
-A build that isn't says so in its release notes
-([opening it](docs/production-builds.md#opening-the-unsigned-apps)).
-
 ### Linux
 
 | Download | For | x86_64 | aarch64 |
