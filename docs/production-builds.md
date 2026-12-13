@@ -33,6 +33,13 @@ users: [install-linux.md](install-linux.md).
    script/release-mac-local v0.2.0     # --create if the release doesn't exist yet
    ```
 
+Promoting a beta to stable = cut the next plain version (vX.Y.Z+1)
+from that beta's code with `MTG_UPDATES_ENABLED=1`; don't relabel a
+beta release as stable (its installers and update files stay in the
+beta channel). If `main` has app changes since the beta, cut it from a
+`release/vX.Y.Z` branch made from the beta's tag, with only the version
+bump and README/release docs (v0.1.6 was beta 12 this way).
+
 The tag must match the version (`script/check-version`; `v0.2.0` or a
 pre-release of it, `v0.2.0-rc.1`), or the build jobs fail before
 building. The run:
@@ -439,8 +446,9 @@ packer in the release (`script/pack-velopack`).
 The switch is the repository variable `MTG_UPDATES_ENABLED`, which the
 release workflow (and `script/release-mac-local`) passes to the build:
 `beta` turns updates on in pre-releases only, `1` in every release,
-anything else (or unset) off. It is `beta` since v0.1.5-beta.9 (on for
-Beta, unsigned; [auto-updates.md](auto-updates.md)). A build without
+anything else (or unset) off. It was `beta` from v0.1.5-beta.9 (on for
+Beta only) and is `1` since v0.1.6 (Stable too;
+[auto-updates.md](auto-updates.md)). A build without
 them says "off in this build" in About and Settings ▸ Updates.
 
 ```bash

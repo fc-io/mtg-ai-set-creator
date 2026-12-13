@@ -188,6 +188,9 @@ TOML) are exempt.
   builds Windows, Linux (x86_64 and aarch64, smoke-tested on several
   distros) and macOS and makes the release. `script/release-mac-local
   <tag>` is the fallback for macOS.
+- Promoting a beta to stable = cut the next plain version (vX.Y.Z+1)
+  from that beta's code with `MTG_UPDATES_ENABLED=1`; don't relabel a
+  beta release as stable.
 
 ## Landing changes
 

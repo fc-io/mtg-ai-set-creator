@@ -86,23 +86,23 @@ you through it. More: [docs/agent.md](docs/agent.md), [docs/art.md](docs/art.md)
 | **macOS** (Apple silicon) | [Download .dmg](https://github.com/fc-io/mtg-ai-set-creator/releases/latest/download/mtg-ai-set-creator-macos-arm64.dmg) |
 | **Linux** (x86_64, aarch64) | [Pick a download](#linux) · [Install on Linux](docs/install-linux.md) |
 
-- **Stable**: v0.1.5, built as
-  [v0.1.5-beta.8](https://github.com/fc-io/mtg-ai-set-creator/releases/tag/v0.1.5-beta.8).
-  The links always fetch the newest stable release.
-- **Beta**:
-  [v0.1.5-beta.12](https://github.com/fc-io/mtg-ai-set-creator/releases/tag/v0.1.5-beta.12).
-  Betas **update themselves** since beta 9. Install one once with its installer
-  (the release's assets): Windows `MtgAiSetCreator-win-beta-Setup.exe`,
-  macOS `MtgAiSetCreator-osx-beta-Setup.pkg`, Linux the `.AppImage`.
-  From then on it downloads each new beta in the background and installs
-  it when you quit. That includes beta 5 to 8 users: those builds don't
-  update themselves, so install the newest beta this way once. The `.zip`, `.dmg`,
-  `.tar.gz`, `.deb` and `.rpm` never update themselves. The installers
-  aren't signed yet. On Windows, click More info ▸ Run anyway. On macOS,
-  right-click the `.pkg` ▸ Open; it installs into your own Applications
-  folder (`~/Applications`), without asking for a password, and updates
-  the same way. If you installed beta 9 or 10 "for all users", it can't
-  update itself: install the newest beta with its `.pkg` and delete
+- **Stable**:
+  [v0.1.6](https://github.com/fc-io/mtg-ai-set-creator/releases/tag/v0.1.6).
+  The links always fetch the newest stable release. The macOS app is
+  signed and notarised by Apple.
+- **Beta**: nothing newer than stable right now.
+- **Automatic updates**: install once with the stable installer from the
+  [release's assets](https://github.com/fc-io/mtg-ai-set-creator/releases/latest):
+  Windows `MtgAiSetCreator-win-stable-Setup.exe`, macOS
+  `MtgAiSetCreator-osx-stable-Setup.pkg` (installs into your own
+  Applications folder, no password), Linux the `.AppImage`. From then on
+  the app downloads each new stable release in the background and
+  installs it when you quit. If you installed a beta, you keep getting
+  betas (and the stable releases newer than them); to follow stable only,
+  pick Settings ▸ Updates ▸ Channel ▸ Stable, or reinstall with the
+  stable installer. The `.zip`, `.dmg`, `.tar.gz`, `.deb` and `.rpm`
+  don't update themselves. If you installed beta 9 or 10 "for all
+  users", install the `.pkg` again and delete
   `/Applications/Card Set Creator.app`
   ([auto-updates.md](docs/auto-updates.md#unsigned-what-users-see)).
 
@@ -110,17 +110,17 @@ Older versions, checksums (`SHA256SUMS`) and release notes are on the
 [releases page](https://github.com/fc-io/mtg-ai-set-creator/releases).
 
 <details>
-<summary>What's new in v0.1.5</summary>
+<summary>What's new in v0.1.6</summary>
 
-Since the previous stable (built as v0.1.5-beta.4): creature-type lore
-pages and New Creature Type…; the agent applying its changes at once with
-Undo, keeping going until a job is done, staying out of the archive and
-recording the set's word choices in its dictionary; Fix all sending the
-cards' texts; drawing or applying an art style for the filter's cards;
-News; renaming in place and arrow keys in the file tree; a keyword's
-reminder text drawn once per face; a Windows download half the size;
-Help ▸ Open Source Licenses…. Built and tested by GitHub Actions on
-Windows and Linux, macOS on a Mac.
+Since the previous stable (v0.1.5, built as v0.1.5-beta.8): automatic
+updates (installers, on every platform, also through networks that
+inspect HTTPS); Linux packages (AppImage, `.deb`, `.rpm`, x86_64 and
+aarch64); macOS signed and notarised; ⌘P Go to File…; text boxes that
+work like Zed's; the agent creating a card and editing it or copying
+another card's art in one answer; art styles that describe only the
+look, and art with no extra characters the scene doesn't name; "+" and
+right-click menus for lore folders and pages; News listing art styles;
+a warning before opening a set that another copy of the app has open.
 
 </details>
 
