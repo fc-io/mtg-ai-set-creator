@@ -29,6 +29,56 @@ Magic has never been printed in Swedish, so the Swedish terms are this
 app's own choices ([below](#the-dictionary)). Change any of them for your
 set in its `locales/sv.toml`.
 
+## Quick look
+
+- **Switch the set**: `language = "sv"` in `set.toml`, or Language on
+  its Preview ([below](#the-sets-language)).
+- **Switch one card**: the **SV** button in a card tab's toolbar shows
+  it in English (**EN**) and back.
+- **Switch the names**: View ▸ Show Card Names in English names the
+  cards in English in tabs, lists and pickers
+  ([Names in the app](#names-in-the-app)).
+
+The same card from the swe set, `language = "EN"` and `"sv"`:
+
+![Giant of Hesterslid in English beside Jätten i Hesterslid in Swedish](screenshots/translation-en-sv.jpg)
+
+Its translation is a table in its own file (art and art prompt left
+out; [Translating a card](#translating-a-card)):
+
+```toml
+name = "Giant of Hesterslid"
+mana_cost = "{4}{R}{R}"
+type_line = "Creature — Giant"
+rules_text = "When this creature enters, stonecast 3. Then stonecast 4."
+flavor_text = "Two steeples, two bells. He broke the stone pin neatly in half."
+power = "4"
+toughness = "4"
+
+[lang.sv]
+name = "Jätten i Hesterslid"
+type_line = "Gubbe — Jätte"
+rules_text = "När den här gubben kommer in, utför Stenkast 3. Utför sen Stenkast 4."
+flavor_text = "Två torn, två klockor. Han bröt vagnens tågsticka i två jämna delar."
+```
+
+The set's own words, over the app's built-in Swedish, in
+`locales/sv.toml` (an excerpt; [The dictionary](#the-dictionary)):
+
+```toml
+[types]
+Creature = "Gubbe"
+Instant = "Snabbformel"
+
+[reminder.this]
+"this creature" = "denna gubbe"
+
+[glossary]
+"battlefield" = "brädet"
+"target creature" = "targeta en gubbe"
+"exile" = "exila"
+```
+
 ## The set's language
 
 ```toml

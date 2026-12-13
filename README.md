@@ -140,7 +140,7 @@ help you design, draw, check and translate cards.
   dictionary. A card tab's **SV**
   button shows that card in English (**EN**) and back; View ▸ Show Card
   Names in English names the cards in English in tabs, lists and
-  pickers ([docs/languages.md](docs/languages.md)).
+  pickers ([docs/languages.md](docs/languages.md#quick-look)).
 
   <details><summary>A Swedish card and the set's dictionary</summary>
 

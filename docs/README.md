@@ -115,7 +115,9 @@ Details: [agent.md](agent.md).
 - **Keywords**: the set's own keywords, a file each in `keywords/`, with
   reminder text drawn on the cards: [keywords.md](keywords.md).
 - **Languages**: a set drawn in Swedish (or another language), with
-  `[lang.sv]` translations and a dictionary: [languages.md](languages.md).
+  `[lang.sv]` translations and a dictionary: [languages.md](languages.md)
+  ([a quick look](languages.md#quick-look): switching language, a
+  Swedish card and its dictionary).
 
 ## Printing and exporting
 
