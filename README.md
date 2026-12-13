@@ -285,7 +285,7 @@ download and install a newer one when it's out.
    - or ask the agent, View ▸ Focus Agent: `⌘⇧A` (Ctrl+Shift+A), for
      example "a blue flyer that draws a card"
 
-4. **Explore a finished set** (optional)
+4. **Explore a sample set** (optional)
 
    - File ▸ Open Sample Set ([docs/sample-set.md](docs/sample-set.md))
 
