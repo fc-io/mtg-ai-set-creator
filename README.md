@@ -136,10 +136,9 @@ nothing else to install. New sets go in `Documents\MTG Sets`.
 
 Open the `.dmg` and drag Card Set Creator onto Applications.
 
-Not notarised yet: if macOS says it "could not verify" the app,
-right-click it ▸ Open ▸ Open (on macOS 15 and later: System Settings ▸
-Privacy & Security ▸ Open Anyway). Releases notarised by Apple open
-without asking, and their release notes say so.
+The app is signed and notarised by Apple, so it opens without asking.
+A build that isn't says so in its release notes
+([opening it](docs/production-builds.md#opening-the-unsigned-apps)).
 
 ### Linux
 

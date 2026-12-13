@@ -122,13 +122,15 @@ note what's left of it.
     Swedish): have Swedish players review `locales/sv.toml`.
   - A Translate quick action in the card sidebar (today: ask the agent).
 
-- Automatic updates (Velopack) and About's build info: on for Beta,
-  unsigned, since v0.1.5-beta.9 (`MTG_UPDATES_ENABLED=beta`), off for
+- Automatic updates (Velopack) and About's build info: on for Beta
+  since v0.1.5-beta.9 (`MTG_UPDATES_ENABLED=beta`; the macOS builds
+  signed and notarised since beta 12, Windows unsigned), off for
   Stable (`docs/auto-updates.md`: status, proofs, what's left;
   `docs/production-builds.md`, "Automatic updates"; `docs/features.md`,
-  "About and updates"). Proven: beta 9 to 10 and 10 to 11 installed with its
+  "About and updates"). Proven: beta 9 to 10, 10 to 11 and 11 to 12 (on
+  macOS an unsigned install to the signed one) installed with its
   installer on Windows, macOS and Linux (x86_64, aarch64) by the Update
-  test workflow. Left: signing (Fredrik: Apple, then Windows), Stable on
+  test workflow. Left: Windows signing (Fredrik), Stable on
   (`MTG_UPDATES_ENABLED=1` before the next plain tag), the macOS
   all-users install's password prompt untested (beta 9 and 10 installed
   that way can't update; from beta 11 the `.pkg` installs for the user
@@ -486,14 +488,12 @@ note what's left of it.
   default, so anyone can download it without signing in.
 
 - Releases (`docs/production-builds.md`, "TODO"): macOS Developer ID
-  signing and notarisation are built (`docs/production-builds.md`,
-  "Signing") and turn on when the signing secrets are set (the release
-  workflow's macOS job builds the `.dmg` and `Setup.pkg`;
-  `script/release-mac-local` is the fallback): Fredrik to make
-  the certificate and API key, then drop "aren't signed yet"
-  for macOS from `README.md`. The macOS job hasn't made a release end to
-  end yet (only dry runs). Windows code signing; Intel Macs; an apt/dnf
-  repository and signed Linux packages.
+  signing and notarisation are on since v0.1.5-beta.12
+  (`docs/production-builds.md`, "Signing": the release workflow's macOS
+  job signs and notarises the app, the `.dmg` and the `Setup.pkg` with
+  the repository's secrets; `script/release-mac-local` is the fallback).
+  Left: Windows code signing; Intel Macs; an apt/dnf repository and
+  signed Linux packages.
 
 - Windows gaps (`docs/production-builds.md`, "Windows"): code signing
   (SmartScreen warns until then) and an installer with a Start menu

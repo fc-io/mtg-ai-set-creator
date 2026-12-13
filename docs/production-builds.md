@@ -291,11 +291,12 @@ signed) apps.
    signing and notarising the app, then `productsign`, `notarytool` and
    `stapler` on the `.pkg` (`script/pack-velopack` changes the `.pkg`
    after vpk, which would break vpk's signature, so it signs it itself);
-   `spctl --assess --type install` ends with "accepted". Signing has run
-   in `release.yml` with the repository's certificate (a dry run: the
-   `.dmg`, the app in it, in the `Setup.pkg` and in the update package
-   all signed and verifying); `productsign`, `notarytool` and `stapler`
-   haven't run with real credentials yet. The macOS release files
+   `spctl --assess --type install` ends with "accepted". All of it runs
+   in `release.yml` with the repository's secrets since v0.1.5-beta.12:
+   its `.dmg`, the app in it and the `Setup.pkg` are signed, notarised
+   and stapled (`spctl`: "accepted, source=Notarized Developer ID";
+   `pkgutil --check-signature`: "trusted by the Apple notary service"),
+   the app with no entitlements. The macOS release files
    are built by `release.yml`'s macOS job, which signs with the
    repository secrets (`script/release-mac-local` uses the login
    keychain instead).
@@ -599,8 +600,9 @@ the Windows tests or smoke test, so prefer the release workflow.
 
 ## TODO
 
-- **Signing**: the certificates and secrets ([macOS](#signing-setup-macos),
-  [Windows](#signing-setup-windows)); the Windows `.zip`'s `.exe` stays
+- **Signing**: Windows, its certificate and secrets
+  ([Windows](#signing-setup-windows); macOS is done, since
+  v0.1.5-beta.12); the Windows `.zip`'s `.exe` stays
   unsigned even then (only the Velopack package is signed).
 - **Updates**: delta packages (`vpk download` of the previous release
   before packing); the `.dmg`'s app updating itself too (the Velopack

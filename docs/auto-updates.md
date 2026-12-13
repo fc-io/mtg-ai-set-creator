@@ -7,9 +7,10 @@ is the checklist.
 
 ## Status
 
-**On for Beta, unsigned, since
-[v0.1.5-beta.9](https://github.com/fc-io/mtg-ai-set-creator/releases/tag/v0.1.5-beta.9).
-Off for Stable.** The switch is the repository variable
+**On for Beta since
+[v0.1.5-beta.9](https://github.com/fc-io/mtg-ai-set-creator/releases/tag/v0.1.5-beta.9)
+(the macOS builds signed and notarised since v0.1.5-beta.12; Windows
+unsigned). Off for Stable.** The switch is the repository variable
 `MTG_UPDATES_ENABLED`, set to `beta`: the release workflow builds
 pre-releases (tags with a `-`) with updates on and plain `vX.Y.Z` tags
 with them off (`feed::enabled_at_build`; `1` would turn on both).
@@ -39,12 +40,14 @@ them off, and say "off in this build".
   `.pkg`, the AppImages, the feeds (`releases.{osx,win,linux,linux-arm64}-beta.json`)
   uploaded to the release (v0.1.5-beta.9).
 - [x] An update from one release to the next, installed with its
-  installer on a clean machine: v0.1.5-beta.9 to v0.1.5-beta.10 and
-  v0.1.5-beta.10 to v0.1.5-beta.11 on
+  installer on a clean machine: v0.1.5-beta.9 to v0.1.5-beta.10,
+  v0.1.5-beta.10 to v0.1.5-beta.11 and v0.1.5-beta.11 to v0.1.5-beta.12
+  (on macOS an unsigned install to the signed, notarised one) on
   Windows, macOS (installed for the user) and Linux (x86_64 and aarch64)
   by the [Update test](#the-update-test)
   ([beta 10](https://github.com/fc-io/mtg-ai-set-creator/actions/runs/48950638844),
-  [beta 11](https://github.com/fc-io/mtg-ai-set-creator/actions/runs/48973125540)),
+  [beta 11](https://github.com/fc-io/mtg-ai-set-creator/actions/runs/48973125540),
+  [beta 12](https://github.com/fc-io/mtg-ai-set-creator/actions/runs/49056864460)),
   and on a Mac with `script/update-test --expand`. Each found the new beta in
   the GitHub feed, downloaded it, had it installed when the command
   ended (the `.app` swapped, `current` replaced, the AppImage moved over),
@@ -104,7 +107,11 @@ The [TLS proxy test](#the-tls-proxy-test) proves it on every platform.
 - **Windows**: SmartScreen's "Windows protected your PC" when they run
   `Setup.exe` (More info ▸ Run anyway). Updates install without asking:
   Velopack's updater replaces `%LocalAppData%\MtgAiSetCreator\current`.
-- **macOS**: the downloaded `.pkg` is quarantined, so Gatekeeper refuses
+- **macOS**: signed and notarised since v0.1.5-beta.12 (the app, the
+  `.dmg` and the `.pkg`; [production-builds.md](production-builds.md#signing)),
+  so Gatekeeper accepts a download and the bundle's seal verifies. An
+  unsigned build (an older release, or one built without the secrets):
+  the downloaded `.pkg` is quarantined, so Gatekeeper refuses
   it at first (right-click ▸ Open, or Privacy & Security ▸ Open Anyway).
   The app it installs isn't quarantined (Installer doesn't quarantine its
   payload), and neither is an update: Velopack downloads it itself and
