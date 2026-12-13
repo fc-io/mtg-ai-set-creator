@@ -5,9 +5,8 @@ Card Set Creator (with AI integration) runs on 64-bit Linux, on Intel/AMD
 22.04 and later, Debian 12 and later, Linux Mint 21 and later, Fedora,
 openSUSE Tumbleweed, Arch and others as new. The downloads are on each
 [release](https://github.com/fc-io/mtg-ai-set-creator/releases); the
-links below always fetch the newest stable one. (The AppImage, `.deb`,
-`.rpm` and the aarch64 files come with the first release after
-v0.1.5-beta.8, which has only the x86_64 `.tar.gz`.)
+links below always fetch the newest stable one. Most people want the
+AppImage: it updates itself.
 
 ## Which download?
 

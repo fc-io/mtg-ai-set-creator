@@ -131,9 +131,14 @@ you through it. More: [docs/agent.md](docs/agent.md), [docs/art.md](docs/art.md)
 
 | | |
 | --- | --- |
-| **Windows** (x64) | [Download .zip](https://github.com/fc-io/mtg-ai-set-creator/releases/latest/download/mtg-ai-set-creator-windows-x86_64.zip) |
-| **macOS** (Apple silicon) | [Download .dmg](https://github.com/fc-io/mtg-ai-set-creator/releases/latest/download/mtg-ai-set-creator-macos-arm64.dmg) |
-| **Linux** (x86_64, aarch64) | [Pick a download](#linux) · [Install on Linux](docs/install-linux.md) |
+| **Windows** (x64) | [Download the installer](https://github.com/fc-io/mtg-ai-set-creator/releases/latest/download/MtgAiSetCreator-win-stable-Setup.exe) |
+| **macOS** (Apple silicon) | [Download the installer](https://github.com/fc-io/mtg-ai-set-creator/releases/latest/download/MtgAiSetCreator-osx-stable-Setup.pkg) |
+| **Linux** | AppImage: [x86_64](https://github.com/fc-io/mtg-ai-set-creator/releases/latest/download/mtg-ai-set-creator-linux-x86_64.AppImage) · [aarch64](https://github.com/fc-io/mtg-ai-set-creator/releases/latest/download/mtg-ai-set-creator-linux-aarch64.AppImage) · [Install on Linux](docs/install-linux.md) |
+
+Download and install; the app keeps itself up to date (it downloads new
+versions in the background and installs them when you quit).
+[Other downloads](#other-downloads): a portable `.zip` or `.dmg`, and
+`.deb`, `.rpm` and `.tar.gz` packages for Linux.
 
 - **Stable**:
   [v0.1.6](https://github.com/fc-io/mtg-ai-set-creator/releases/tag/v0.1.6).
@@ -142,20 +147,10 @@ you through it. More: [docs/agent.md](docs/agent.md), [docs/art.md](docs/art.md)
   until then Windows says "Windows protected your PC" the first time
   you run a download: click More info ▸ Run anyway. Updates of an
   installed app don't ask again.
-- **Beta**: nothing newer than stable right now.
-- **Automatic updates**: install once with the stable installer from the
-  [release's assets](https://github.com/fc-io/mtg-ai-set-creator/releases/latest):
-  Windows `MtgAiSetCreator-win-stable-Setup.exe`, macOS
-  `MtgAiSetCreator-osx-stable-Setup.pkg` (installs into your own
-  Applications folder, no password), Linux the `.AppImage`. From then on
-  the app downloads each new stable release in the background and
-  installs it when you quit. If you installed a beta, you keep getting
-  betas (and the stable releases newer than them); to follow stable only,
-  pick Settings ▸ Updates ▸ Channel ▸ Stable, or reinstall with the
-  stable installer. The `.zip`, `.dmg`, `.tar.gz`, `.deb` and `.rpm`
-  don't update themselves. If you installed beta 9 or 10 "for all
-  users", install the `.pkg` again and delete
-  `/Applications/Card Set Creator.app`
+- **Beta**: nothing newer than stable right now. If you installed a
+  beta, you keep getting betas; switch with Settings ▸ Updates ▸
+  Channel. If you installed beta 9 or 10 "for all users", install the
+  `.pkg` again and delete `/Applications/Card Set Creator.app`
   ([auto-updates.md](docs/auto-updates.md#unsigned-what-users-see)).
 
 Older versions, checksums (`SHA256SUMS`) and release notes are on the
@@ -178,20 +173,19 @@ a warning before opening a set that another copy of the app has open.
 
 ### Windows
 
-1. Unzip the download anywhere (right-click ▸ Extract All…).
-2. Double-click `MTG AI Set Creator.exe`: that's the app. You don't need
-   the other file, `mtg-ai-set-creator-cli.exe`. It's for running commands
-   from a terminal ([docs/cli.md](docs/cli.md)).
-
-Not signed yet: if "Windows protected your PC" appears, click More info ▸
-Run anyway.
+1. Run `MtgAiSetCreator-win-stable-Setup.exe`. On "Windows protected
+   your PC", click More info ▸ Run anyway.
+2. It installs and starts Card Set Creator, for you only (no admin
+   rights). It's in the Start menu; uninstall it in Settings ▸ Apps.
 
 Needs Windows 10 or 11 on x64. It works without a GPU too, and there's
 nothing else to install. New sets go in `Documents\MTG Sets`.
 
 ### macOS
 
-Open the `.dmg` and drag Card Set Creator onto Applications.
+Open `MtgAiSetCreator-osx-stable-Setup.pkg` and click through the
+installer: it installs Card Set Creator into your own Applications
+folder (`~/Applications`), without a password, and opens it.
 
 The app is signed and notarised by Apple, so it opens without asking.
 A build that isn't says so in its release notes
@@ -209,6 +203,19 @@ A build that isn't says so in its release notes
 Needs glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora and later) and
 a Vulkan driver. Commands, updates and troubleshooting are in
 [Install on Linux](docs/install-linux.md).
+
+### Other downloads
+
+Portable copies and system packages. They don't update themselves:
+download and install a newer one when it's out.
+
+- **Windows** [`.zip`](https://github.com/fc-io/mtg-ai-set-creator/releases/latest/download/mtg-ai-set-creator-windows-x86_64.zip):
+  unzip it anywhere and double-click `MTG AI Set Creator.exe`
+  (`mtg-ai-set-creator-cli.exe` is only for commands in a terminal,
+  [docs/cli.md](docs/cli.md)).
+- **macOS** [`.dmg`](https://github.com/fc-io/mtg-ai-set-creator/releases/latest/download/mtg-ai-set-creator-macos-arm64.dmg):
+  open it and drag Card Set Creator onto Applications.
+- **Linux** `.deb`, `.rpm` and `.tar.gz`: in the [Linux](#linux) table.
 
 ## Getting started
 
