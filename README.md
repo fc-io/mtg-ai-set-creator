@@ -264,32 +264,34 @@ download and install a newer one when it's out.
 
 ## Getting started
 
-1. **Start**: the first launch opens a new, empty set, *My Set* (in
+1. **Start**
+
+   The first launch opens a new, empty set, *My Set* (in
    `Documents/MTG Sets`), with **Get started** in the middle.
-2. **Connect an AI**: choose Connect an AI there (or Help ▸ Set Up AI…)
-   and pick the Codex or Claude CLI.
-3. **Make a card**: Set ▸ New Card (`⌘N` / Ctrl+N), or ask the agent
-   (View ▸ Focus Agent, `⌘⇧A` / Ctrl+Shift+A): "a blue flyer that
-   draws a card".
-4. **Explore a finished set** (optional): File ▸ Open Sample Set
-   ([docs/sample-set.md](docs/sample-set.md)). A new set of your own:
-   File ▸ New Set… (`⌘⇧N` / Ctrl+Shift+N), or File ▸ New Set from
-   Sample… to start from a copy of it.
+
+2. **Connect an AI**
+
+   - Choose **Connect an AI** in Get started
+   - or Help ▸ Set Up AI…
+
+   Pick the Codex or Claude CLI.
+
+3. **Make a card**
+
+   - Set ▸ New Card: `⌘N` (Windows/Linux: Ctrl+N)
+   - or ask the agent, View ▸ Focus Agent: `⌘⇧A` (Ctrl+Shift+A), for
+     example "a blue flyer that draws a card"
+
+4. **Explore a finished set** (optional)
+
+   - File ▸ Open Sample Set ([docs/sample-set.md](docs/sample-set.md))
+
+5. **Make another set** (optional)
+
+   - File ▸ New Set…: `⌘⇧N` (Ctrl+Shift+N)
+   - or File ▸ New Set from Sample… to start from a copy of the sample
 
 Coming from Magic Set Editor? See [docs/mse-guide.md](docs/mse-guide.md).
-
-| | macOS | Windows / Linux | Menu |
-| --- | --- | --- | --- |
-| Command palette | `⌘⇧P` | Ctrl+Shift+P | View ▸ Command Palette… |
-| Go to File… (any card or file) | `⌘P` | Ctrl+P | File ▸ Go to File… |
-| New card | `⌘N` | Ctrl+N | Set ▸ New Card |
-| Preview / TOML | `⌘E` | Ctrl+E | View ▸ Toggle Preview / TOML |
-| Talk to the agent | `⌘⇧A` | Ctrl+Shift+A | View ▸ Focus Agent |
-| Print | `⌥⇧⌘P` | Ctrl+Alt+Shift+P | File ▸ Print… |
-| Settings | `⌘,` | Ctrl+, | Card Set Creator ▸ Settings… (Windows/Linux: File ▸ Settings…) |
-
-Every command is also in the command palette. All the keys are in
-[docs/shortcuts.md](docs/shortcuts.md).
 
 ## Working together
 
@@ -303,6 +305,21 @@ no Git needed). The app then uploads, downloads and merges by itself
   sets you're invited to (**Accept**) and your own; pick one and it
   downloads and opens. Without an invitation you can still open it
   read-only.
+
+## Keyboard shortcuts
+
+| | macOS | Windows / Linux | Menu |
+| --- | --- | --- | --- |
+| Command palette | `⌘⇧P` | Ctrl+Shift+P | View ▸ Command Palette… |
+| Go to File… (any card or file) | `⌘P` | Ctrl+P | File ▸ Go to File… |
+| New card | `⌘N` | Ctrl+N | Set ▸ New Card |
+| Preview / TOML | `⌘E` | Ctrl+E | View ▸ Toggle Preview / TOML |
+| Talk to the agent | `⌘⇧A` | Ctrl+Shift+A | View ▸ Focus Agent |
+| Print | `⌥⇧⌘P` | Ctrl+Alt+Shift+P | File ▸ Print… |
+| Settings | `⌘,` | Ctrl+, | Card Set Creator ▸ Settings… (Windows/Linux: File ▸ Settings…) |
+
+Every command is also in the command palette. All the keys are in
+[docs/shortcuts.md](docs/shortcuts.md).
 
 ## Reporting bugs
 
