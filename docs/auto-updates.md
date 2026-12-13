@@ -178,6 +178,8 @@ Later (not needed to start):
   85 to 92 MB).
 - [ ] The `.dmg`, `.zip` and `.tar.gz` copies updating themselves (only
   installed copies do; Velopack can't update a copy it didn't install).
+  They [say when one is out](#copies-that-dont-update-themselves) and
+  offer the installer.
 - [ ] The Windows `.zip`'s `.exe` signed too (only the installer and the
   update package would be).
 - [ ] Velopack's GitHub source reads the newest 10 releases, sample-set
@@ -196,7 +198,8 @@ Later (not needed to start):
   v0.1.5-beta.8 was, for v0.1.5) does **not** reach Stable: its update
   files stay in the beta channel. Release it again under a plain tag.
 - Users of the `.dmg`, `.zip`, `.tar.gz`, `.deb` or `.rpm` don't get
-  updates; point them to the installers.
+  updates installed, but their app tells them when a new version is out
+  and links to its installer (or package): [below](#copies-that-dont-update-themselves).
 
 ## Using it
 
@@ -208,6 +211,58 @@ Later (not needed to start):
   Users of beta 5 to 8 (and v0.1.5) install the newest beta once this
   way: their builds have updates off.
 - **Bug reports**: About ▸ Copy details, and paste the line.
+
+## Copies that don't update themselves
+
+Velopack only updates a copy its installer installed. Every other copy
+(the Windows `.zip`, the `.dmg`'s app dragged to Applications, the Linux
+`.tar.gz`, and the `.deb` and `.rpm`) still looks for a new version, so
+nobody is left behind, from the first release after v0.1.6 (older
+copies say "not installed by the installer: updates off"):
+
+- **When**: at launch and every 6 hours, as installed copies do, unless
+  Settings ▸ Updates ▸ Check for updates is off (`[updates] check`,
+  `MTG_CHECK_UPDATES`; it turns off the automatic checks in installed
+  copies too). Help ▸ Check for Updates… always looks.
+- **What**: the same feed as an installed copy (the GitHub releases'
+  `releases.<channel>.json` for the Settings' channel, Beta looking in
+  Stable too), through the same HTTPS agent and the system's
+  certificates (`updates/notice.rs`, `updates/source.rs`). This copy's
+  version is its release tag's (a beta's Cargo version is the plain one).
+- **What it shows**: "vX.Y.Z is available" in the status bar. A click
+  opens "Card Set Creator vX.Y.Z is available" with **Download
+  Installer** (the browser downloads this platform's installer from that
+  release: `MtgAiSetCreator-win-<channel>-Setup.exe`,
+  `MtgAiSetCreator-osx-<channel>-Setup.pkg` on Apple silicon, the
+  AppImage for the architecture), **Release Notes** (the release's page)
+  and **Later**. A `.deb` or `.rpm` copy says "Update with your package
+  manager: download the new .deb, then, in the folder it downloaded to,
+  run: `sudo apt install ./mtg-ai-set-creator-linux-x86_64.deb`" (`sudo
+  dnf install ./….rpm` for the `.rpm`) with **Download .deb** instead.
+  Help ▸ Check for Updates… shows the same, or "You have the newest
+  version". It never downloads or installs anything by itself.
+- **The offer**: a `.zip`, `.dmg` or `.tar.gz` copy (not a package's,
+  whose users chose it, and not a dev build) asks once a launch, after
+  the first check: "This copy doesn't update itself" / "Install Card Set
+  Creator so it keeps itself up to date? Install downloads the installer
+  in your browser; open it to install. This copy stays where it is."
+  with **Install** (opens the installer's download), **Not Now** and
+  **Don't Ask Again**, which sets Settings ▸ Updates ▸ Offer the
+  installer off (`[updates] offer_installer = false`). Nothing is moved or
+  deleted.
+- **Where it is decided**: `updates::mode` (`feed::mode`, tested in
+  `feed::tests::only_an_installed_copy_installs_others_notify`): a
+  Velopack manifest beside the app means installed (unchanged); else an
+  app in `/usr/` on Linux is a package's; else a portable copy; a dev
+  build (no release tag) does nothing unless `MTG_UPDATE_FEED` asks.
+- **Without the window**: `update --check` in such a copy prints
+  `v0.1.6 available: https://github.com/fc-io/mtg-ai-set-creator/releases/download/v0.1.6/MtgAiSetCreator-win-stable-Setup.exe`
+  ([cli.md](cli.md#update)).
+- **Proven** on Windows, macOS and Linux (x86_64 and aarch64) by the
+  update test's portable copy (below): v0.1.5-beta.12's `.zip`, `.dmg`
+  and `.tar.gz`, with this code's app built as beta 12, on the Beta
+  channel, report v0.1.6 with the platform's installer, whose URL
+  downloads ([run](https://github.com/fc-io/mtg-ai-set-creator/actions/runs/49061864652)).
 
 ## The update test
 
@@ -239,6 +294,20 @@ stable release, before there is a newer one to update to):
 curl -X POST -H "Authorization: Bearer $(gh auth token)" \
   https://api.github.com/repos/fc-io/mtg-ai-set-creator/actions/workflows/update-test.yml/dispatches \
   -d '{"ref":"main","inputs":{"from":"v0.1.6","to":"v0.1.6","check":true}}'
+```
+
+With `copy` set to `portable` it proves [a copy that doesn't update
+itself](#copies-that-dont-update-themselves) instead, with
+`script/portable-update-check`: it builds this checkout's app as
+`<from>` (`MTG_BUILD_TAG`, as `<from>`'s own app predates the check),
+puts it in `<from>`'s `.zip`, `.dmg` or `.tar.gz` copy, and `update
+--check` has to name `<to>` and the platform's installer, whose URL has
+to download:
+
+```bash
+curl -X POST -H "Authorization: Bearer $(gh auth token)" \
+  https://api.github.com/repos/fc-io/mtg-ai-set-creator/actions/workflows/update-test.yml/dispatches \
+  -d '{"ref":"main","inputs":{"from":"v0.1.5-beta.12","to":"v0.1.6","copy":"portable"}}'
 ```
 
 On a Mac that has the app installed, `script/update-test --expand` unpacks

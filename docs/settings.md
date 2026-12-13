@@ -103,6 +103,8 @@ lists them as developer overrides.
 | `updates` | `channel` | `stable` (`beta` in a beta build) | `MTG_UPDATE_CHANNEL` | `stable`: releases only; `beta`: pre-releases too, whichever is newer ([production-builds.md](production-builds.md#automatic-updates)) |
 | `updates` | `auto_install` | `true` | `MTG_AUTO_UPDATE` | Download updates in the background and install them when the app quits; off: the status bar says when one is out, and a click downloads it |
 | `updates` | `repo` | `https://github.com/fc-io/mtg-ai-set-creator` | `MTG_UPDATE_REPO` | The GitHub repository whose releases the updates come from |
+| `updates` | `check` | `true` | `MTG_CHECK_UPDATES` | Look for a new version at launch and every 6 hours; off: only Help ▸ Check for Updates… looks ([auto-updates.md](auto-updates.md#copies-that-dont-update-themselves)) |
+| `updates` | `offer_installer` | `true` | `MTG_OFFER_INSTALLER` | In a copy that doesn't update itself (the `.zip`, `.dmg` or `.tar.gz`): offer once a launch to install the one that does; "Don't Ask Again" sets it to `false` |
 | `advanced` | `codex_bin` | (looked for) | `MTG_CODEX_BIN` | The `codex` executable |
 | `advanced` | `claude_bin` | (looked for) | `MTG_CLAUDE_BIN` | The `claude` executable |
 | `advanced` | `mflux_bin` | (looked for) | `MTG_MFLUX_BIN` | The `mflux-generate` executable |

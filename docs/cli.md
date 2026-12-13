@@ -315,10 +315,22 @@ downloaded v0.1.5-beta.10
 v0.1.5-beta.10 installs when this command has ended
 ```
 
-or `up to date`. Exits with 1 when the check or the download fails and
-3 when this copy doesn't update itself (the reason on stderr: a build
-without updates, a copy not installed by the installer, a `.deb` or
-`.rpm`). Run the installed app's binary: on macOS
+or `up to date`. A copy that doesn't update itself (the `.zip`, the
+`.dmg`'s app, the `.tar.gz`, a `.deb` or `.rpm`) only looks, and says
+where the new version's installer (or package) is
+([auto-updates.md](auto-updates.md#copies-that-dont-update-themselves)):
+
+```
+this copy: v0.1.5-beta.12 (not installed by the installer, doesn't update itself); looking in the beta channel from https://github.com/fc-io/mtg-ai-set-creator
+HTTPS trusts the system's certificates
+v0.1.6 available: https://github.com/fc-io/mtg-ai-set-creator/releases/download/v0.1.6/MtgAiSetCreator-win-stable-Setup.exe
+release notes: https://github.com/fc-io/mtg-ai-set-creator/releases/tag/v0.1.6
+```
+
+Exits with 1 when the check or the download fails and 3 when this copy
+doesn't update itself: without `--check`, after saying where the new
+version is; with no updates at all, with the reason on stderr (a dev
+build, or a build without updates). Run the installed app's binary: on macOS
 `"/Applications/Card Set Creator.app/Contents/MacOS/mtg-ai-set-creator"`
 (or `~/Applications/…`), on Windows
 `%LocalAppData%\MtgAiSetCreator\current\mtg-ai-set-creator-cli.exe`, on

@@ -907,6 +907,15 @@ adds 10 more, and it follows every new commit
   for Updates…; Settings ▸ Updates picks the channel (Stable or Beta)
   and whether updates install by themselves
   ([production-builds.md](production-builds.md#automatic-updates)).
+- A copy that doesn't update itself (the `.zip`, the `.dmg`'s app, the
+  `.tar.gz`, a `.deb` or `.rpm`) still looks, on the same schedule
+  (Settings ▸ Updates ▸ Check for updates), and says "vX.Y.Z is
+  available" in the status bar: a click offers the installer for this
+  computer (or, for a package, the new `.deb`/`.rpm` and the command
+  that installs it) and the release notes; it never downloads anything
+  itself. The `.zip`, `.dmg` and `.tar.gz` offer once a launch to install
+  the copy that keeps itself up to date (Install, Not Now, Don't Ask
+  Again) ([auto-updates.md](auto-updates.md#copies-that-dont-update-themselves)).
 
 ## GitHub
 
