@@ -135,6 +135,57 @@ help you design, draw, check and translate cards.
   cards it works on, so cards, flavour text and art prompts fit your
   world ([docs/lore.md](docs/lore.md#the-agent-and-lore)).
 - **Translate a set** (to Swedish, say), using the set's own dictionary.
+  With `language = "sv"` in `set.toml` (or Language on its Preview),
+  every card is drawn in Swedish from its `[lang.sv]` table and the
+  dictionary. A card tab's **SV**
+  button shows that card in English (**EN**) and back; View ▸ Show Card
+  Names in English names the cards in English in tabs, lists and
+  pickers ([docs/languages.md](docs/languages.md)).
+
+  <details><summary>A Swedish card and the set's dictionary</summary>
+
+  The same card with `language = "EN"` and `"sv"`:
+
+  ![Giant of Hesterslid in English beside Jätten i Hesterslid in Swedish](docs/screenshots/translation-en-sv.jpg)
+
+  The translation is a table in the card's own file (art and art
+  prompt left out):
+
+  ```toml
+  name = "Giant of Hesterslid"
+  mana_cost = "{4}{R}{R}"
+  type_line = "Creature — Giant"
+  rules_text = "When this creature enters, stonecast 3. Then stonecast 4."
+  flavor_text = "Two steeples, two bells. He broke the stone pin neatly in half."
+  power = "4"
+  toughness = "4"
+
+  [lang.sv]
+  name = "Jätten i Hesterslid"
+  type_line = "Gubbe — Jätte"
+  rules_text = "När den här gubben kommer in, utför Stenkast 3. Utför sen Stenkast 4."
+  flavor_text = "Två torn, två klockor. Han bröt vagnens tågsticka i två jämna delar."
+  ```
+
+  The set's own words go in `locales/sv.toml`, over the app's built-in
+  Swedish (an excerpt):
+
+  ```toml
+  [types]
+  Creature = "Gubbe"
+  Instant = "Snabbformel"
+
+  [reminder.this]
+  "this creature" = "denna gubbe"
+
+  [glossary]
+  "battlefield" = "brädet"
+  "target creature" = "targeta en gubbe"
+  "exile" = "exila"
+  ```
+
+  </details>
+
 - **Creature-type pages** describe how each creature type looks and
   behaves, and guide the art.
 - **AI merge.** When two people changed the same card, the AI can merge
