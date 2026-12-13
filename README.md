@@ -273,8 +273,6 @@ download and install a newer one when it's out.
 4. **Explore a finished set** (optional): File ▸ Open Sample Set
    ([docs/sample-set.md](docs/sample-set.md)). A new set of your own:
    `⌘⇧N`, or File ▸ New Set from Sample… to start from a copy of it.
-5. **Share it** (optional): Help ▸ Set Up GitHub… to back up, share and
-   work together ([docs/github.md](docs/github.md)).
 
 Coming from Magic Set Editor? See [docs/mse-guide.md](docs/mse-guide.md).
 
@@ -290,6 +288,19 @@ Coming from Magic Set Editor? See [docs/mse-guide.md](docs/mse-guide.md).
 
 On Windows and Linux, `⌘` is Ctrl. All the keys are in
 [docs/shortcuts.md](docs/shortcuts.md).
+
+## Working together
+
+Sign in once with Help ▸ Set Up GitHub… (a short code in the browser,
+no Git needed). The app then uploads, downloads and merges by itself
+([docs/github.md](docs/github.md)).
+
+- **Share your set**: GitHub ▸ Share on GitHub…, then GitHub ▸ Invite
+  People… with their GitHub usernames.
+- **Join a set someone shared**: GitHub ▸ Open from GitHub… lists the
+  sets you're invited to (**Accept**) and your own; pick one and it
+  downloads and opens. Without an invitation you can still open it
+  read-only.
 
 ## Reporting bugs
 
